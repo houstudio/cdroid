@@ -67,6 +67,31 @@ lives in-process in the GUI app (see `src/gui/app/`), not here: the semantic
 tree and gesture dispatch only exist inside the process that owns the View
 hierarchy.
 
+## screencap / input — the argv fallback pair
+
+Parallel doors onto the same data the helper serves, but **app-independent**
+(a diagnostic screencap is most useful exactly when the app is hung):
+
+```
+screencap [-p] [file.png]
+```
+Capture order: `/dev/fb0` present → **cdgraph** (`GFXInit` +
+`GFXCreateSurface(dispid 0, hw)` + `GFXLockSurface`, linked against the same
+tvhal the app builds with — the fb-family production path); else **DRM** KMS
+plane walk + dumb-buffer mmap of the scanout (backends where a second
+process cannot see the app's memory through cdgraph); else **$DISPLAY**
+root-window XGetImage (dev hosts). PNG via cairo's C API.
+
+```
+input tap <x> <y> | swipe <x1> <y1> <x2> <y2> [ms] | keyevent <code|NAME> | text <s>
+```
+Injection rides the kernel/device path the app already watches: **uinput**
+on boards (root) — the framework's own `VirtualTouchscreen`/`VirtualKeyboard`
+(AOSP keycode table + MT protocol compiled in; InputEventSource's inotify
+watch picks the new device up live) — or **XTEST** on `$DISPLAY` (the xlib
+backend translates X events into the same in-process inject pipe; one Xvfb
+per app gives multi-app isolation for free via `DISPLAY`).
+
 ## Boot / auto-start recipes
 
 CDROID is a single-foreground-GUI-process model (one process holds the drm

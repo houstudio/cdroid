@@ -2,6 +2,7 @@
 #include <map>
 #include <bitset>
 #include <chrono>
+#include <cmath>
 namespace cdroid {
 
 constexpr size_t MAX_POINTERS = 16;
