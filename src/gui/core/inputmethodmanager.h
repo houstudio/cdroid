@@ -24,6 +24,10 @@ namespace cdroid{
 
 class InputMethodManager{
 public:
+    /** Agent/test mode: never show the soft keyboard (--no-ime). */
+    void setSuppressed(bool suppressed) { mSuppressed = suppressed; }
+    bool isSuppressed() const { return mSuppressed; }
+public:
     /* A registered input method + the keyboard layout it uses (a layout
      * resource id, R.xml.<name>; 0 = none). The layout lives here (a UI
      * concern), not on InputMethod (an engine), so the engine stays decoupled
@@ -35,6 +39,7 @@ public:
     };
 private:
     friend class IMEWindow;
+    bool mSuppressed = false;
     int mInputType;
     std::vector<ImMethod>imeMethods;
     int setInputMethod(InputMethod*,const std::string&name);

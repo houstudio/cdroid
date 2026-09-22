@@ -109,7 +109,7 @@ bool App::addAppOptions(const std::string& group,
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
-    bool debug= false,showFPS = false, help = false;
+    bool debug= false,showFPS = false, help = false, noIme = false;
     int artemisHelperPort = 0;
     std::string autoTest, autoTestRecord, testScript, orientation, inputMode;
     std::string logo, datapath;
@@ -145,7 +145,10 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
          "127.0.0.1 — /ping /snapshot /action for external agent control; bare "
          "flag = protocol default 18888; a taken port auto-probes the round "
          "x000 series 10000..64000 (X11-DISPLAY-style, first free slot wins)",
-         cxxopts::value<int>(artemisHelperPort)->implicit_value("18888")->default_value("0"));
+         cxxopts::value<int>(artemisHelperPort)->implicit_value("18888")->default_value("0"))
+        ("no-ime","never show the soft keyboard (agent/test runs: it covers the "
+         "screen and every a11y snapshot; text entry rides ACTION_SET_TEXT)",
+         cxxopts::value<bool>(noIme)->default_value("false"));
 
     Looper::prepareMainLooper();
     options.allow_unrecognised_options();
@@ -323,6 +326,7 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // editor show/hide actually engage, instead of silently no-oping on a null
     // singleton.
     InputMethodManager::getInstance();
+    if (noIme) InputMethodManager::getInstance().setSuppressed(true);
 }
 
 std::atomic<App*>App::mInst;

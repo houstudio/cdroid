@@ -18,10 +18,12 @@
 #include <core/app.h>
 #include <core/graphdevice.h>
 #include <core/handler.h>
+#include <core/inputmethodmanager.h>
 #include <core/looper.h>
 #include <core/systemclock.h>
 #include <core/windowmanager.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
+#include <view/keyevent.h>
 #include <view/motionevent.h>
 #include <view/view.h>
 #include <widget/cdwindow.h>
@@ -419,15 +421,27 @@ void captureScreen(TreeData& t) {
 void collectTree(TreeData& t) {
     const auto t0 = std::chrono::steady_clock::now();
     t.pkg = App::getInstance().getPackageName();
-    AccessibilityNodeInfo* root = UiAutomation::getInstance().getRootInActiveWindow();
-    if (root == nullptr) {
+    // Dump EVERY window, like the Java helper: an active window alone hides
+    // the rest of the screen (a PopupWindow or IME on top collapses the
+    // snapshot onto its own 3-node tree and the agent goes blind). Each
+    // window contributes one root node; window_count reports how many.
+    WindowManager::getInstance().enumWindows([&](Window* w) -> bool {
+        WindowManager::getInstance().setAccessibilityFetchFlags(
+                w, AccessibilityNodeInfo::FLAG_REPORT_VIEW_IDS);
+        AccessibilityNodeInfo* root = w->createAccessibilityNodeInfo();
+        if (root != nullptr) {
+            root->setSealed(true);   // the service boundary seals roots; getters enforce it
+            NodeData rd;
+            rd.windowRoot = true;
+            collectNode(root, 0, 0, rd, t);
+            t.roots.push_back(std::move(rd));
+        }
+        return true;   // keep enumerating
+    });
+    if (t.roots.empty()) {
         t.error = "No active window or root node found";
         return;
     }
-    NodeData rd;
-    rd.windowRoot = true;
-    collectNode(root, 0, 0, rd, t);
-    t.roots.push_back(std::move(rd));
     captureScreen(t);
     const auto t1 = std::chrono::steady_clock::now();
     t.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
@@ -721,6 +735,19 @@ bool injectTap(double x, double y) {
     const int64_t now = SystemClock::uptimeMillis();
     injectMotion(MotionEvent::ACTION_DOWN, (float)x, (float)y, now, now);
     injectMotion(MotionEvent::ACTION_UP, (float)x, (float)y, now, now + 60);
+    // An agent never needs the on-screen keyboard: text entry rides
+    // ACTION_SET_TEXT (the type command). But focusing an editable pops the
+    // IME, which resizes the window and desynchronizes every on-screen
+    // coordinate from the tree — the classic agent-hosting pitfall. Fold
+    // the keyboard back down immediately; focus stays, geometry stays.
+    postToUi([]() {
+        Window* w = WindowManager::getInstance().getFocusedWindow();
+        View* focus = w != nullptr ? w->findFocus() : nullptr;
+        InputMethodManager* imm = InputMethodManager::peekInstance();
+        if (focus != nullptr && imm != nullptr) {
+            imm->hideSoftInputFromView(focus, 0);
+        }
+    });
     return true;
 }
 
@@ -833,6 +860,21 @@ std::string executeCommand(const Json& cmd) {
     }
     if (name == "clear") return injectTypeText("", false) ? "{\"success\":true}"
                                                           : "{\"success\":false}";
+    if (name == "keyevent") {
+        // Raw key injection (the adb `input keyevent` bridge): AOSP keycode
+        // down+up through the same inject queue taps/swipe ride.
+        const int code = cmd.at("code").type == Json::NUM ? (int)cmd.at("code").num : -1;
+        if (code < 0) return "{\"success\":false,\"error\":\"Invalid keycode\"}";
+        KeyEvent down, up;
+        const int64_t now = SystemClock::uptimeMillis();
+        down.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_DOWN,
+                        kInjectedFlag, code, 0, 0, 0, now, now);
+        up.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_UP,
+                      kInjectedFlag, code, 0, 0, 0, now, now + 50);
+        UiAutomation::getInstance().injectInputEvent(down, true);
+        UiAutomation::getInstance().injectInputEvent(up, true);
+        return "{\"success\":true}";
+    }
     if (name == "clipboard") {
         // CDROID has no ClipboardManager; the host logs the failure and its
         // text-entry path falls back to ADBKeyboard / input text.

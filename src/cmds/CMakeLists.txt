@@ -69,8 +69,4 @@ if(CMDS_CAIRO_FOUND)
     # own pkg-config include dirs do not ride the cdroid link.
     target_include_directories(input PRIVATE ${CMDS_CAIRO_INCLUDE_DIRS})
 endif()
-if(X11_FOUND)
-    target_compile_definitions(input PRIVATE HAVE_X11=1)
-    target_link_libraries(input PRIVATE ${X11_LIBRARIES} Xtst)
-endif()
 install(TARGETS input DESTINATION bin)

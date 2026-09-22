@@ -455,6 +455,10 @@ void InputMethodManager::fitIMEWindow(){
 
 void InputMethodManager::setInputType(int inputType){
     LOGD("setInputType type=%d (prev=%d)",inputType,mInputType);
+    // --no-ime: not even the (invisible) keyboard window may be created —
+    // an IME window in the stack displaces the app as the active window and
+    // every a11y snapshot collapses onto the 3-node keyboard tree.
+    if (mSuppressed) return;
     ensureIMEWindow(); // the window must exist before we can show/hide or switch keyboards
     if(mInputType==inputType)
         return;
@@ -649,6 +653,13 @@ bool InputMethodManager::isActive(View*v){
 }
 
 void InputMethodManager::showSoftInput(View*v,int /*flags*/){
+    // Agent/test runs never want the on-screen keyboard: it covers half the
+    // screen (and, through the window stack, every a11y snapshot) while text
+    // entry rides ACTION_SET_TEXT. --no-ime silences the whole request.
+    if (mSuppressed) {
+        LOGD("showSoftInput suppressed (--no-ime)");
+        return;
+    }
     // Android: request the IME to show for this view. In the in-process model
     // that is: designate v as the commit target and make the keyboard visible.
     // Never silently no-op: ensure the keyboard window exists first (it used to
