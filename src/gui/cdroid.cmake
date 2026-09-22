@@ -71,6 +71,7 @@ if(ENABLE_DIALOGS OR ENABLE_SPINNER)
         app/dialog.cc
         app/uiautomation.cc
         app/autotest.cc
+        app/artemishelper.cc
         app/dialogtitle.cc         # com.android.internal.widget.DialogTitle
         app/progressdialog.cc
     )

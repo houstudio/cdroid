@@ -69,6 +69,7 @@
 #include <core/inputeventsource.h>
 #include <core/windowmanager.h>
 #include <app/autotest.h>
+#include <app/artemishelper.h>
 #include <core/inputmethodmanager.h>
 #include <widget/internal_R.h>
 
@@ -109,6 +110,7 @@ bool App::addAppOptions(const std::string& group,
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
     bool debug= false,showFPS = false, help = false;
+    int artemisHelperPort = 0;
     std::string autoTest, autoTestRecord, testScript, orientation, inputMode;
     std::string logo, datapath;
     LogParseModules(argc,argv);
@@ -138,7 +140,12 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
          cxxopts::value<std::string>(testScript))
         ("input-mode","input reader mode: thread (dedicated reader thread, default) | "
          "choreographer (per-frame CALLBACK_INPUT polling, no reader thread)",
-         cxxopts::value<std::string>(inputMode)->default_value("thread"));
+         cxxopts::value<std::string>(inputMode)->default_value("thread"))
+        ("artemis-helper","ARTEMIS accessibility-helper responder (protocol v2) on "
+         "127.0.0.1 — /ping /snapshot /action for external agent control; bare "
+         "flag = protocol default 18888; a taken port auto-probes the round "
+         "x000 series 10000..64000 (X11-DISPLAY-style, first free slot wins)",
+         cxxopts::value<int>(artemisHelperPort)->implicit_value("18888")->default_value("0"));
 
     Looper::prepareMainLooper();
     options.allow_unrecognised_options();
@@ -300,6 +307,11 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     } else if (inputMode != "thread") {
         LOGW("unknown --input-mode=%s, using thread", inputMode.c_str());
     }
+    // --artemis-helper: serve the ARTEMIS helper protocol in-process. The
+    // server thread only bridges onto this (already prepared) main looper,
+    // so starting here — before the first window exists — is safe: early
+    // /snapshot calls answer the "no active window" shape.
+    if (artemisHelperPort > 0) ArtemisHelper::getInstance().start(artemisHelperPort);
     Typeface::loadPreinstalledSystemFontMap();
 
     InputEventSource*inputsource=&InputEventSource::getInstance();
