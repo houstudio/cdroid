@@ -61,15 +61,17 @@ static constexpr int kMaxMessageSize=2048;
 static char msgBoddy[kMaxMessageSize];
 
 static void LogInit() {
-    // A redirected stdout (file/pipe: autotest soaks, valgrind, CI) defaults to
-    // full 4K buffering — a healthy-but-quiet GUI then presents as a hung main
-    // loop and has been misdiagnosed as a deadlock more than once. A tty is
-    // line-buffered already; match that for non-tty sinks (cout rides stdio
-    // while sync_with_stdio holds, so the async path is covered too).
-    static std::once_flag sStdoutMode;
-    std::call_once(sStdoutMode, []() {
-        if (!isatty(fileno(stdout)))
-            setvbuf(stdout, nullptr, _IOLBF, 0);
+    // Diagnostics go to stderr, never stdout: on Android ALOGx writes to
+    // logd and stdout stays the program's own output channel, and CDROID's
+    // adb-facing CLI tools (pm/am/dumpsys — and any tool linking libcdroid)
+    // get their pipes grepped by adb clients. Library static-init logs used
+    // to ride stdout and polluted those pipes before main() could say
+    // anything; stderr is the faithful and safe sink. A redirected stderr
+    // (file/pipe: autotest soaks, valgrind, CI) is unbuffered by C, so a
+    // healthy-but-quiet GUI still cannot present as a hung main loop.
+    static std::once_flag sStderrMode;
+    std::call_once(sStderrMode, []() {
+        setvbuf(stderr, nullptr, _IOLBF, 0);
     });
 #if defined(ASYNC_LOG)&&ASYNC_LOG
     static std::once_flag sInit;
@@ -84,7 +86,7 @@ static void LogInit() {
                 std::string msg;
                 if(dbgMessages.size()==0)dbgMessages.wait_and_pop(msg,INT_MAX);
                 else dbgMessages.try_and_pop(msg);
-                std::cout<<msg;
+                std::cerr<<msg;
             }
         });
         th.detach();
@@ -112,7 +114,7 @@ void LogPrintf(int level,const char*file,const char*func,int line,const char*for
 #if defined(ASYNC_LOG )&&ASYNC_LOG
     dbgMessages.push(msgBoddy);
 #else
-    printf("%s",msgBoddy);
+    fprintf(stderr,"%s",msgBoddy);
 #endif
 }
 
@@ -212,7 +214,7 @@ LogMessage::~LogMessage() {
 #if defined(ASYNC_LOG)&&ASYNC_LOG
         dbgMessages.push(log_entry_);
 #else
-	printf("%s",log_entry_.c_str());
+	fprintf(stderr, "%s", log_entry_.c_str());
 #endif
     }
 }
