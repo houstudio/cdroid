@@ -37,7 +37,35 @@ own directory, so installed apps run with zero runtime changes.
 am start [-n] <pkg>[/.Activity]      # fork + detach (adb shell friendly)
 am start --exec <pkg>                # replace THIS process with the app
 am force-stop <pkg>
+am broadcast [-n <cmp>] [-a <act>] [--es k v]
+                                     # reports AOSP completion; no receiver
+                                     # runtime exists (ARTEMIS token push)
 ```
+
+`pm install` also accepts APK-shaped payloads with no `bin/` entry (real
+Android APKs such as ARTEMIS's accessibility helper): the artifact stages as
+`base.apk` and the registry entry carries no exe — bookkeeping for
+`dumpsys package`, launchable by nobody.
+
+## The ARTEMIS liars: settings / svc / wm / dumpsys / getprop
+
+[ARTEMIS](https://github.com/google/artemis) drives Android devices over
+plain adb shell commands, so a CDROID target answers the same commands with
+the same output shapes and the agent works unmodified:
+
+| tool | role | notes |
+|---|---|---|
+| `settings` | `android.provider.Settings` CLI | store: `<root>/system/settings.conf` (header-only `cmds/settingsstore.h`, shared with svc) |
+| `svc` | power/usb policy | `svc power stayon` lands in the store; everything else no-ops |
+| `wm` | window manager | `size` reads /dev/fb0 → `$SCREEN_SIZE`; `dismiss-keyguard` = instant success (no keyguard exists) |
+| `dumpsys` | service dumper | `trust` → `deviceLocked=false`; `package` → registry (grep `versionCode=`); `power` → `mStayOn=`; `window`/`activity activities` → foreground resolved by /proc scan (am's own cmdline match) |
+| `getprop` | property service | Android-coherent ro.* (SDK 28, matching `Build::VERSION::SDK_INT`); `sys.boot_completed=1` |
+
+The heavy half of the ARTEMIS integration — the a11y helper protocol
+(HTTP on 127.0.0.1:18888 behind `adb forward`, `/snapshot` + `/action`) —
+lives in-process in the GUI app (see `src/gui/app/`), not here: the semantic
+tree and gesture dispatch only exist inside the process that owns the View
+hierarchy.
 
 ## Boot / auto-start recipes
 

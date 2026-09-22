@@ -18,8 +18,17 @@ include_directories(
     ${CMAKE_BINARY_DIR}/include/porting
 )
 
-foreach(tool pm am)
+# Registry-backed tools — pm/am/dumpsys all read (or write) packages.xml.
+foreach(tool pm am dumpsys)
     add_executable(${tool} ${tool}/main.cc packagedb.cc)
     target_link_libraries(${tool} PRIVATE cdroid)
+    install(TARGETS ${tool} DESTINATION bin)
+endforeach()
+
+# Freestanding tools — no registry, no framework link. settings/svc share
+# the header-only settings store; wm reads the framebuffer; getprop only
+# pulls constexpr facts out of the generated build header.
+foreach(tool settings svc wm getprop)
+    add_executable(${tool} ${tool}/main.cc)
     install(TARGETS ${tool} DESTINATION bin)
 endforeach()
