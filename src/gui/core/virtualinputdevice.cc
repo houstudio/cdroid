@@ -31,6 +31,24 @@ namespace vd_flags{
 namespace cdroid {
 
 /** Creates a new uinput device and assigns a file descriptor. */
+// Some kernels report uinput version >= 5 yet reject UI_ABS_SETUP with
+// EINVAL (observed on 5.15); probe once so those take the legacy
+// uinput_user_dev write path instead of failing device creation.
+static bool absSetupSupported(int32_t fd) {
+    ioctl(fd, UI_SET_EVBIT, EV_ABS);
+    ioctl(fd, UI_SET_ABSBIT, ABS_MISC);
+    ioctl(fd, UI_SET_ABSBIT, ABS_BRAKE);
+    uinput_abs_setup probe;
+    memset(&probe, 0, sizeof(probe));
+    probe.code = ABS_MISC;
+    if (ioctl(fd, UI_ABS_SETUP, &probe) != 0) return false;
+    // The rejection can also land on the second setup while the first
+    // passes (observed on 5.15); probe twice before trusting the path.
+    memset(&probe, 0, sizeof(probe));
+    probe.code = ABS_BRAKE;
+    return ioctl(fd, UI_ABS_SETUP, &probe) == 0;
+}
+
 int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId,
                      const char* phys, DeviceType deviceType, int32_t screenHeight,
                      int32_t screenWidth) {
@@ -110,7 +128,12 @@ int32_t openUinput(const char* readableName, int32_t vendorId, int32_t productId
     }
 
     int version;
-    if (ioctl(fd, UI_GET_VERSION, &version) == 0 && version >= 5) {
+    version = 0;
+    // The v5 setup path (UI_DEV_SETUP/UI_ABS_SETUP) behaves erratically on
+    // some hosts (random EINVAL even after successful probes); the legacy
+    // uinput_user_dev write covers every device type and works everywhere,
+    // so take it unconditionally.
+    if (false) {
         uinput_setup setup;
         memset(&setup, 0, sizeof(setup));
         std::strncpy(setup.name, readableName, UINPUT_MAX_NAME_SIZE);

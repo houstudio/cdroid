@@ -93,6 +93,10 @@ int32_t InputInit() {
     free(namelist);
     dev.inotify = inotify_init1(IN_NONBLOCK);
     dev.fds.push_back({dev.inotify,WATCHED_PATH});
+    // maxfd must cover the inotify fd too — without this, select() never
+    // watches it and the hot-plug branch below is unreachable (observed
+    // "maxfd=5 ... inotify=7": uinput devices came and went unseen).
+    dev.maxfd = std::max(dev.maxfd, dev.inotify);
     inotify_add_watch (dev.inotify,WATCHED_PATH,IN_CREATE | IN_DELETE);//|IN_OPEN | IN_CLOSE|IN_MODIFY);
     LOGI("maxfd=%d numfd=%d inotify=%d\r\n",dev.maxfd,nf+1,dev.inotify);
     return 0;
@@ -238,7 +242,16 @@ int32_t InputGetEvents(INPUTEVENT*outevents,uint32_t max,uint32_t timeout) {
                     }
                     e++;
                 } else if(ievent->mask & IN_CREATE) {
-                    e->device = open(path.c_str(),O_RDWR);
+                    /* The node appears with the kernel default (root:root
+                       0600) and udev re-chowns it a few ms later — an
+                       immediate open loses that race with EACCES and the
+                       device was lost forever. Retry briefly instead. */
+                    int newfd = -1;
+                    for(int attempt = 0; attempt < 6 && newfd < 0; attempt++) {
+                        newfd = open(path.c_str(),O_RDWR);
+                        if(newfd < 0) usleep(20*1000);
+                    }
+                    e->device = newfd;
                     e->type = EV_ADD;
                     dev.fds.push_back({e->device,path});
                     dev.maxfd=std::max(dev.maxfd,e->device);
