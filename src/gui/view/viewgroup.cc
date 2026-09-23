@@ -4640,7 +4640,12 @@ int ViewGroup::ViewLocationHolder::compareBoundsOfTree(ViewLocationHolder* holde
 }
 
 void ViewGroup::ViewLocationHolder::init(ViewGroup* root, View* view) {
-    Rect viewLocation = mLocation;
+    /* Java's "Rect viewLocation = mLocation" is a REFERENCE assignment — the
+     * two calls below write through to mLocation. A C++ value copy leaves
+     * mLocation at (0,0,0,0) for every holder: all comparisons tie, the
+     * comparator answers -1 for every pair, and the sort degenerates into a
+     * full reversal. Take the reference. */
+    Rect& viewLocation = mLocation;
     view->getDrawingRect(viewLocation);
     root->offsetDescendantRectToMyCoords(view, viewLocation);
     mView = view;
@@ -4692,7 +4697,12 @@ void ViewGroup::ChildListForAccessibility::init(ViewGroup* parent, bool sort) {
             ViewLocationHolder* holder = ViewLocationHolder::obtain(parent, child);
             holders.push_back(holder);
         }
-        std::sort(holders.begin(),holders.end());
+        /* AOSP init() routes through sort(holders) — the strategy-toggling
+         * wrapper below, NOT a bare sort. Sorting the raw pointer vector
+         * compares ADDRESSES: every a11y child list came out in heap order
+         * (pseudo-random per run), scrambling the hierarchy for anything
+         * that counts nodes top-to-bottom (a11y dump, agents). */
+        ChildListForAccessibility::sort(holders);
         for (int i = 0; i < childCount; i++) {
             ViewLocationHolder* holder = holders.at(i);
             children[i]=holder->mView;
@@ -4706,14 +4716,28 @@ void ViewGroup::ChildListForAccessibility::sort(std::vector<ViewGroup::ViewLocat
     // This is gross but the least risky solution. The current comparison
     // strategy breaks transitivity but produces very good results. Coming
     // up with a new strategy requires time which we do not have, so ...
+    /* Collections.sort(holders) orders by ViewLocationHolder.compareTo and is
+     * backed by TimSort — a STABLE merge sort. The C++ translation therefore
+     * must be std::stable_sort with the comparator spelled out (the holders
+     * are raw pointers; a bare sort compares addresses). Stability is not
+     * cosmetic here: the STRIPE strategy "breaks transitivity" (AOSP's own
+     * comment above), TimSort detects the contract violation and throws into
+     * the LOCATION fallback, while introsort's unguarded partition walks off
+     * the array under such a comparator — observed as a SIGSEGV inside
+     * __unguarded_partition with a garbage 0x111 holder. Merge sort never
+     * scans outside the range, so the invalid comparator degrades to an
+     * arbitrary-but-bounded order instead of UB. */
+    const auto byCompareTo = [](ViewLocationHolder* a, ViewLocationHolder* b) {
+        return a->compareTo(b) < 0;
+    };
     try {
         ViewLocationHolder::setComparisonStrategy(ViewLocationHolder::COMPARISON_STRATEGY_STRIPE);
-        std::sort(holders.begin(),holders.end());
+        std::stable_sort(holders.begin(),holders.end(), byCompareTo);
     } catch (std::exception& e) {
         // Note that in practice this occurs extremely rarely in a couple
         // of pathological cases.
         ViewLocationHolder::setComparisonStrategy(ViewLocationHolder::COMPARISON_STRATEGY_LOCATION);
-        std::sort(holders.begin(),holders.end());
+        std::stable_sort(holders.begin(),holders.end(), byCompareTo);
     }
 }
 
