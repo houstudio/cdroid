@@ -111,7 +111,7 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
     bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
-    std::string autoTest, autoTestRecord, testScript, orientation, inputMode, helperBind;
+    std::string autoTest, autoTestRecord, testScript, orientation, inputMode, helperBind, shotFormat;
     std::string logo, datapath;
     LogParseModules(argc,argv);
     mInst = this;
@@ -153,6 +153,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
          "Java-helper value)",cxxopts::value<int>(shotQuality)->default_value("80"))
         ("shot-scale","helper screenshot downscale denominator (default 2 = "
          "half size; 1 = native)",cxxopts::value<int>(shotScale)->default_value("2"))
+        ("shot-format","helper screenshot codec: jpeg (default, Java-helper "
+         "parity) | png (lossless — text UIs compress smaller and keep 1px "
+         "carets legible)",cxxopts::value<std::string>(shotFormat)->default_value("jpeg"))
         ("helper-bind","helper listener scope: lo (loopback, default) | all "
          "(0.0.0.0 — direct agent access on a trusted intranet, no adb forward)",
          cxxopts::value<std::string>(helperBind)->default_value("lo"));
@@ -323,6 +326,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // /snapshot calls answer the "no active window" shape.
     if (artemisHelperPort > 0) {
         ArtemisHelper::setShotParams(shotQuality, shotScale);
+        ArtemisHelper::setShotFormatPng(shotFormat == "png");
+        if (shotFormat != "png" && shotFormat != "jpeg")
+            LOGW("unknown --shot-format=%s, using jpeg", shotFormat.c_str());
         ArtemisHelper::getInstance().start(artemisHelperPort, helperBind == "all");
     }
     Typeface::loadPreinstalledSystemFontMap();

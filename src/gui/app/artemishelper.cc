@@ -402,6 +402,7 @@ void collectNode(AccessibilityNodeInfo* n, int depth, int index, NodeData& out, 
 // --shot-quality/--shot-scale knobs.
 int g_shotQuality = 80;
 int g_shotScaleDenom = 2;
+int g_shotPng = 0;
 
 void captureScreen(TreeData& t) {
     Canvas* primary = GraphDevice::getInstance().getPrimaryContext();
@@ -420,11 +421,13 @@ void captureScreen(TreeData& t) {
         t.width = img->get_width();
         t.height = img->get_height();
     }
-    // Downscale per --shot-scale before encoding: the agent consumes
-    // normalized 0-1000 coordinates, so shrinking loses nothing actionable
-    // while the vision-token bill (and payload) drops with the pixels.
-    // t.width/t.height report the DOWNSCALED bitmap — the ratio the host
-    // actually pairs with the image (HierarchyDumper semantics).
+    // Downscale per --shot-scale before encoding: the vision-token bill (and
+    // payload) drops with the pixels. t.width/t.height keep reporting the
+    // SCREEN size regardless: the host normalizes element bounds (always in
+    // screen pixels) and pixel taps against these dims, so reporting the
+    // downscaled bitmap size would silently halve every injected coordinate
+    // whenever the scale changes (it also has to match the shot=0 path,
+    // readScreenSize).
     const int w = t.width, h = t.height;
     const int denom = g_shotScaleDenom > 1 ? g_shotScaleDenom : 1;
     Cairo::RefPtr<Cairo::ImageSurface> frame;
@@ -435,8 +438,6 @@ void captureScreen(TreeData& t) {
         ctx->scale(1.0 / denom, 1.0 / denom);
         ctx->set_source(target, 0, 0);
         ctx->paint();
-        t.width = w / denom;
-        t.height = h / denom;
     } else {
         frame = std::dynamic_pointer_cast<Cairo::ImageSurface>(target);
     }
@@ -444,11 +445,15 @@ void captureScreen(TreeData& t) {
         t.shotError = "takeScreenshot failed: no image surface";
         return;
     }
-    // Frame -> JPEG (quality/scale = the --shot-* knobs) through the codec
-    // library's Bitmap.compress face (Java-helper parity: JPEG q80).
+    // Frame -> JPEG/PNG (format/quality/scale = the --shot-* knobs) through
+    // the codec library's Bitmap.compress face (Java-helper parity: JPEG q80;
+    // --shot-format png serves text UIs, where lossless beats q80 on both
+    // size and 1px-caret legibility).
     frame->flush();
-    if (!compress(frame.get(), CompressFormat::JPEG, g_shotQuality, t.png)) {
-        t.shotError = "takeScreenshot failed: jpeg encode error";
+    const CompressFormat fmt = g_shotPng ? CompressFormat::PNG : CompressFormat::JPEG;
+    if (!compress(frame.get(), fmt, g_shotQuality, t.png)) {
+        t.shotError = g_shotPng ? "takeScreenshot failed: png encode error"
+                                : "takeScreenshot failed: jpeg encode error";
         return;
     }
     t.hasShot = true;
@@ -1162,11 +1167,11 @@ void handleConnection(int fd) {
         if ((req.path == "/ping" || req.path == "/") && req.method == "GET") {
             respond(fd, 200, "application/json; charset=utf-8", buildPing(), keepAlive);
         } else if (req.path == "/screenshot" && req.method == "GET") {
-            // On-demand single frame: raw JPEG bytes (the checkpoint /
+            // On-demand single frame: raw image bytes (the checkpoint /
             // verification path — the tree polls don't need it).
             TreeData t = buildTreeOnUi(true);
             if (t.hasShot) {
-                respond(fd, 200, "image/jpeg", t.png, keepAlive);
+                respond(fd, 200, g_shotPng ? "image/png" : "image/jpeg", t.png, keepAlive);
             } else {
                 respond(fd, 500, "application/json; charset=utf-8",
                         "{\"success\":false,\"error\":" + jsonString(
@@ -1242,6 +1247,10 @@ int tryListen(int port, bool bindAll) {
 void ArtemisHelper::setShotParams(int quality, int scaleDenom) {
     if (quality >= 1 && quality <= 100) g_shotQuality = quality;
     if (scaleDenom >= 1 && scaleDenom <= 8) g_shotScaleDenom = scaleDenom;
+}
+
+void ArtemisHelper::setShotFormatPng(bool png) {
+    g_shotPng = png ? 1 : 0;
 }
 
 void ArtemisHelper::start(int port, bool bindAll) {

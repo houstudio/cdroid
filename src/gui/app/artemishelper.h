@@ -59,8 +59,11 @@ public:
     void start(int port = DEFAULT_PORT, bool bindAll = false);
 
     /** --shot-quality/--shot-scale: JPEG quality (1-100, default 80, the
-     *  Java-helper value) and downscale denominator (default 2 = half). */
+     *  Java-helper value) and downscale denominator (default 2 = half).
+     *  --shot-format png switches the codec to lossless PNG (text UIs:
+     *  smaller than q80 AND keeps 1px carets legible for the vision model). */
     static void setShotParams(int quality, int scaleDenom);
+    static void setShotFormatPng(bool png);
     void stop();
     bool isRunning() const { return mRunning; }
     int port() const { return mPort; }
