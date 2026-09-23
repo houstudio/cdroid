@@ -25,10 +25,13 @@ ChildHelper::ChildHelper(ChildHelper::Callback& callback){
 }
 
 ChildHelper::~ChildHelper(){
-    Bucket*tmp =mBucket;
-    while(tmp){
-        tmp= mBucket->mNext;
+    // Walk the chain by moving the head: the old loop re-read mBucket->mNext
+    // and re-deleted mBucket (the FIRST bucket) every iteration — UB plus a
+    // double free as soon as the chain has ≥2 buckets.
+    while(mBucket){
+        Bucket* next = mBucket->mNext;
         delete mBucket;
+        mBucket = next;
     }
 }
 
