@@ -127,8 +127,11 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         }
         const int64_t endTime = SystemClock::elapsedRealtime();
 
-        // Try to maintain a consistent period of time between redraws.
-        const int64_t delay = std::max((int64_t) 0, startTime + 20 - endTime);
+        // Try to maintain a consistent period of time between redraws. AOSP
+        // paces at 20 ms; cdroid's software renderer redraws the whole window
+        // per tick, so 20 ms pegs the UI thread at 100% CPU — 50 ms minimum
+        // (matches REDRAW_PERIOD_RUNNING in stopwatchfragment.cc).
+        const int64_t delay = std::max((int64_t) 0, startTime + 50 - endTime);
         if (mTimersView != nullptr) mTimersView->postDelayed(mTimeUpdateRunnable, delay);
     };
 

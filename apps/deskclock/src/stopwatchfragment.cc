@@ -33,7 +33,11 @@ using data::DataModel;
 using uidata::UiDataModel;
 
 namespace {
-constexpr int REDRAW_PERIOD_RUNNING = 25;
+// AOSP ticks the hundredths at 25 ms; cdroid's software renderer redraws the
+// whole window per tick, so 25 ms pegs the UI thread at 100% CPU (50 Hz full
+// redraw). 50 ms keeps the hundredths legible at a sustainable cost (user call
+// 2026-09-23: minimum 50).
+constexpr int REDRAW_PERIOD_RUNNING = 50;
 constexpr int REDRAW_PERIOD_PAUSED = 500;
 } // namespace
 
