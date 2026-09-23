@@ -235,8 +235,19 @@ InputDevice::InputDevice(int32_t fdev){
         }
     }
     mKeyMap = nullptr;
+    /* Pipe-inject devices (INJECTDEV_*) carry FINAL AOSP keycodes in the code
+     * field — the hal-level analog of InputManager.injectInputEvent, whose
+     * finished KeyEvents never cross a scan-code KeyLayoutMap. Binding any .kl
+     * here (a stray Vendor_0010_Productor_0080.kl in the data path once did)
+     * re-reads those codes as evdev scan codes and garbles every injection
+     * (26=POWER became LEFTBRACE; WM_DELETE's power-off died with it). The
+     * .kcm chain below is untouched: injected keys still resolve characters. */
+    const bool finalKeycodeDevice = (fdev==INJECTDEV_KEY)||(fdev==INJECTDEV_TOUCH)
+                                  ||(fdev==INJECTDEV_MOUSE);
     std::string fname=App::getInstance().getDataPath()+getName()+".kl";
-    if(0==access(fname.c_str(),F_OK)){
+    if(finalKeycodeDevice){
+        LOGI("fd[%d] pipe-inject device: no .kl (codes are final AOSP keycodes)",fdev);
+    }else if(0==access(fname.c_str(),F_OK)){
         KeyLayoutMap::load(fname,mKeyMap);
     }else{
         fname = TextUtils::stringPrintf("%s/Vendor_%04x_Productor_%04x.kl",
