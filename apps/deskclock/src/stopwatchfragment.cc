@@ -164,6 +164,14 @@ StopwatchFragment::StopwatchFragment() : DeskClockFragment(uidata::Tab::STOPWATC
 }
 
 StopwatchFragment::~StopwatchFragment() {
+    // Not every teardown path runs onDestroyView/onStop (a FragmentManager
+    // purge can delete fragments directly), and the data models are
+    // process-global singletons: they would keep firing this fragment's
+    // watchers after it dies (autotest SIGSEGV via StopwatchTextController).
+    // remove() drops every match, so this is idempotent with the
+    // onDestroyView/onStop pair.
+    DataModel::getDataModel().removeStopwatchListener(mStopwatchWatcher);
+    UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
     delete mGradientItemDecoration;
     delete mLapsAdapter;
     delete mStopwatchTextController;
@@ -171,6 +179,13 @@ StopwatchFragment::~StopwatchFragment() {
 
 View* StopwatchFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container,
                                       Bundle* savedInstanceState) {
+    // onCreateView may run again on the same instance; never blindly
+    // overwrite the owned pointers (leak + a controller referencing views
+    // of a dead tree). mLapsLayoutManager is excluded: its ownership moves
+    // to the RecyclerView at setLayoutManager() time.
+    delete mLapsAdapter;
+    delete mGradientItemDecoration;
+    delete mStopwatchTextController;
     mLapsAdapter = new LapsAdapter(*getContext());
     mLapsLayoutManager = new LinearLayoutManager(getContext());
     mGradientItemDecoration = new GradientItemDecoration(*getContext());

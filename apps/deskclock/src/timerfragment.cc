@@ -194,6 +194,14 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
 }
 
 TimerFragment::~TimerFragment() {
+    // Not every teardown path runs onDestroyView (a FragmentManager purge
+    // can delete fragments directly), and the data model is a process-global
+    // singleton: unregister while the adapter is still alive — remove()
+    // drops every match, so this is idempotent with onDestroyView.
+    if (mAdapter != nullptr) {
+        data::DataModel::getDataModel().removeTimerListener(mAdapter->mTimerListener);
+    }
+    data::DataModel::getDataModel().removeTimerListener(mTimerWatcher);
     // ~AnimatorSet unregisters from the AnimationHandler even mid-flip.
     delete mPageFlipAnimator;
     delete mAdapter;
@@ -201,6 +209,13 @@ TimerFragment::~TimerFragment() {
 
 View* TimerFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container,
                                   Bundle* savedInstanceState) {
+    // onCreateView may run again on the same instance; unregister the OLD
+    // adapter's listener while it is still alive, then drop it — never
+    // blindly overwrite (leak + a registry entry for a dead adapter).
+    if (mAdapter != nullptr) {
+        data::DataModel::getDataModel().removeTimerListener(mAdapter->mTimerListener);
+        delete mAdapter;
+    }
     View* view = inflater->inflate(R::layout::timer_fragment, container, false);
     Utils::setDefaultBackground(view);
 
