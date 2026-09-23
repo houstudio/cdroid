@@ -18,7 +18,7 @@
 #ifndef __FRAMESQUENCE_WEBP_H__
 #define __FRAMESQUENCE_WEBP_H__
 
-#include <image-decoders/framesequence.h>
+#include <codecs/framesequence.h>
 struct WebPDecoderConfig;
 struct WebPIterator;
 namespace cdroid{

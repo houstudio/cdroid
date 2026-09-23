@@ -20,7 +20,7 @@ include_directories(
    ${CMAKE_SOURCE_DIR}/src/gui/core
    ${CMAKE_SOURCE_DIR}/src/gui/view
    ${CMAKE_SOURCE_DIR}/src/gui/cairomm
-   ${CMAKE_SOURCE_DIR}/src/gui/image-decoders
+   ${CMAKE_SOURCE_DIR}/src/gui/codecs
    ${CMAKE_SOURCE_DIR}/src/porting/include
    ${CMAKE_SOURCE_DIR}/src/gui/text/minikin/include
    ${CMAKE_SOURCE_DIR}/src/3rdparty/pinyin/include

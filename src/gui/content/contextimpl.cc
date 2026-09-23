@@ -22,7 +22,7 @@
 #include <content/typedvalue.h>             // TypedValue (tvOf / TYPE_STRING)
 #include <content/asset.h>                  // Asset / _FileAsset (buffer-backed)
 #include <core/iostreams.h>                 // AssetInputStream
-#include <image-decoders/imagedecoder.h>    // ImageDecoder::loadImage
+#include <codecs/imagedecoder.h>    // ImageDecoder::loadImage
 #include <text/textutils.h>                 // TextUtils::utf16_utf8
 #include <porting/cdlog.h>                  // LOGD/LOGV_IF
 #include <zip.h>                            // libzip (pak registry handles)

@@ -15,8 +15,8 @@ endif()
 aux_source_directory(cairomm  SRCS_CAIROMM)
 aux_source_directory(utils SRCS_UTILS)
 aux_source_directory(navigation SRCS_NAVIGATION)
-add_subdirectory(image-decoders)
-aux_source_directory(image-decoders SRCS_IMAGEDECODERS)
+add_subdirectory(codecs)
+aux_source_directory(codecs SRCS_IMAGEDECODERS)
 
 GetGitVersion(CDROID)
 message("VERSION=${CDROID_VERSION} ${CDROID_VERSION_MAJOR}.${CDROID_VERSION_MINOR}.${CDROID_VERSION_PATCH}
@@ -59,7 +59,7 @@ target_include_directories(
     ${PROJECT_SOURCE_DIR}/core
     ${PROJECT_SOURCE_DIR}/view
     ${PROJECT_SOURCE_DIR}/cairomm
-    ${PROJECT_SOURCE_DIR}/image-decoders
+    ${PROJECT_SOURCE_DIR}/codecs
     ${PROJECT_SOURCE_DIR}/../porting/include
     ${PROJECT_SOURCE_DIR}/text/minikin/include
     ${CMAKE_SOURCE_DIR}/src/3rdparty/pinyin/include
@@ -87,10 +87,10 @@ file(GLOB_RECURSE allfiles RELATIVE "${PROJECT_SOURCE_DIR}/" "*.h")
 
 # i18n headers are internal: the java.text face (content/) wraps the engine,
 # so the vendored i18n/*.h must not be copied into the public include tree.
-# image-decoders stays private (codec internals) except imagedecoder.h below —
+# codecs stays private (codec internals) except imagedecoder.h below —
 # android.graphics.ImageDecoder is public SDK and apps load drawables through
 # ImageDecoder::decodeDrawable.
-SET(exclude_dirs private image-decoders content/i18n)
+SET(exclude_dirs private codecs content/i18n)
 set(filtered_files "")
 set(filtered_files "")
 
@@ -108,8 +108,8 @@ foreach(file ${allfiles})
     endif()
 endforeach()
 # Public-SDK exception: ImageDecoder is the app-facing decode entry
-# (decodeDrawable); the rest of image-decoders stays private.
-list(APPEND filtered_files "image-decoders/imagedecoder.h")
+# (decodeDrawable); the rest of codecs stays private.
+list(APPEND filtered_files "codecs/imagedecoder.h")
 # Re-run the header copy below whenever any tracked header changes. file(COPY) only runs at
 # configure time; without this, editing a src header leaves the ${CMAKE_BINARY_DIR}/include/gui
 # copy stale (apps include the copy) until you touch CMakeLists / re-run cmake by hand.
@@ -143,7 +143,11 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cdroid.pc" DESTINATION "${CMAKE_INSTA
 message("CDROID_DEPLIBS=${CDROID_DEPLIBS}")
 target_link_libraries(cdroid
     PUBLIC  ${CDROID_PUBLIC_DEPLIBS} tvhal cdtext androidfw  # androidfw PUBLIC: symbols exported from cdroid.so so tests/apps link ONE copy
-    PRIVATE image-decoders ${CDROID_PRIVATE_DEPLIBS})
+    PRIVATE codecs ${CDROID_PRIVATE_DEPLIBS}
+    # artemishelper encodes screenshots as JPEG directly (Java-helper parity);
+    # resolved transitively via codecs today, explicit for configs
+    # that build the decoder set without JPEG.
+    ${JPEG_LIBRARIES})
 # Prune libcdroid.so's DT_NEEDED to only the libs it actually references. The Find*.cmake modules
 # are old-style (return flat ${LIBS}, not imported targets with INTERFACE_LINK_LIBRARIES), so
 # transitive sub-deps land on the link line: pixman (via cairo), z/bz2 (via zip),

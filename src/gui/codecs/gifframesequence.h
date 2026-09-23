@@ -15,32 +15,26 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
-#ifndef __FRAMESQUENCE_PNG_H__
-#define __FRAMESQUENCE_PNG_H__
-#include <vector>
-#include <cairomm/surface.h>
-#include <image-decoders/imagedecoder.h>
-#include <image-decoders/framesequence.h>
-namespace cdroid{
+#ifndef __FRAMESQUENCE_GIF_H__
+#define __FRAMESQUENCE_GIF_H__
 
-class PngFrameSequence : public FrameSequence {
+#include "codecs/framesequence.h"
+namespace cdroid{
+class GifFrameSequence : public FrameSequence {
 private:
-    int32_t mImageWidth;
-    int32_t mImageHeight;
-    int32_t mFrameCount;
-    uint32_t mDataSize;
-    uint8_t *mDataBytes;
+    struct GifFileType* mGif;
     int mLoopCount;
     uint32_t mBgColor;
+    // array of bool per frame - if true, frame data is used by a later DISPOSE_PREVIOUS frame
+    bool* mPreservedFrames;
+    // array of ints per frame - if >= 0, points to the index of the preserve that frame needs
+    int* mRestoringFrames;
 public:
-    class ApngFrame;
-    class PngFrameSequenceState;
-    friend PngFrameSequenceState;
-    /*PNG_MAGIC "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A"*/
-    static constexpr int PNG_HEADER_SIZE = 8;
+    class GifFrameSequenceState;
+    static constexpr uint32_t GIF_HEADER_SIZE = 6;/*GIF87a or GIF89a*/
 public:
-    PngFrameSequence(std::istream&);
-    ~PngFrameSequence()override;
+    GifFrameSequence(std::istream&);
+    ~GifFrameSequence()override;
 
     int getWidth() const override;
     int getHeight() const override;
@@ -51,28 +45,28 @@ public:
     }
 
     virtual FrameSequenceState* createState() const override;
+
+    GifFileType* getGif() const { return mGif; }
     uint32_t getBackgroundColor() const { return mBgColor; }
-    static bool isPNG(const uint8_t*,uint32_t);
+    bool getPreservedFrame(int frameIndex) const { return mPreservedFrames[frameIndex]; }
+    int getRestoringFrame(int frameIndex) const { return mRestoringFrames[frameIndex]; }
+    static  bool isGIF(const uint8_t*,uint32_t);
 };
 
-class PngFrameSequence::PngFrameSequenceState : public FrameSequenceState {
+class GifFrameSequence::GifFrameSequenceState : public FrameSequenceState {
 private:
-    png_structp png_ptr;
-    png_infop png_info;
-    uint8_t*mBytesAt;
-    int32_t mFrameIndex;
-    uint8_t*mFrame;
-    uint8_t*mBuffer;
-    uint8_t*mPrevFrame;
-    const PngFrameSequence& mFrameSequence;
-    void resetPngIO();
+    const GifFrameSequence& mFrameSequence;
+    uint32_t* mPreserveBuffer;
+    int mPreserveBufferFrame;
+    void savePreserveBuffer(uint32_t* outputPtr, int outputPixelStride, int frameNr);
+    void restorePreserveBuffer(uint32_t* outputPtr, int outputPixelStride);
 public:
-    PngFrameSequenceState(const PngFrameSequence& frameSequence);
-    ~PngFrameSequenceState()override;
+    GifFrameSequenceState(const GifFrameSequence& frameSequence);
+    ~GifFrameSequenceState()override;
     // returns frame's delay time in ms
     long drawFrame(int frameNr, uint32_t* outputPtr, int outputPixelStride, int previousFrameNr)override;
-};
 
+};
 }/*endof namespace*/
-#endif //__FRAMESQUENCE_PNG_H__
+#endif //__FRAMESQUENCE_GIF_H__
 

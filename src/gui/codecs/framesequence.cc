@@ -16,10 +16,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <gui_features.h>
-#include <image-decoders/framesequence.h>
-#include <image-decoders/gifframesequence.h>
-#include <image-decoders/pngframesequence.h>
-#include <image-decoders/webpframesequence.h>
+#include <codecs/framesequence.h>
+#include <codecs/gifframesequence.h>
+#include <codecs/pngframesequence.h>
+#include <codecs/webpframesequence.h>
 #include <core/iostreams.h>   // AssetInputStream / MemoryInputStream
 #include <content/asset.h>
 #include <content/resources.h>

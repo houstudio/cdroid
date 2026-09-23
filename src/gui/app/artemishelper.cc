@@ -28,7 +28,10 @@
 #include <view/view.h>
 #include <widget/cdwindow.h>
 #include <widget/textview.h>
+#include <text/selection.h>
+#include <text/editable.h>
 #include <cairomm/surface.h>
+#include <imageencoder.h>
 #include <porting/cdlog.h>
 
 #include <arpa/inet.h>
@@ -319,7 +322,7 @@ struct NodeData {
     bool checkable = false, checked = false, clickable = false, enabled = true,
          focusable = false, focused = false, scrollable = false,
          longClickable = false, password = false, selected = false,
-         visible = true, windowRoot = false;
+         visible = true, editable = false, windowRoot = false;
     std::vector<NodeData> children;
 };
 
@@ -366,6 +369,7 @@ void collectNode(AccessibilityNodeInfo* n, int depth, int index, NodeData& out, 
     out.scrollable = n->isScrollable(); out.longClickable = n->isLongClickable();
     out.password = n->isPassword();     out.selected = n->isSelected();
     out.visible = n->isVisibleToUser();
+    out.editable = out.cls.find("EditText") != std::string::npos;
     t.nodeCount++;
     if (depth >= kMaxDepth || t.nodeCount >= kMaxNodes) {
         t.truncated = true;
@@ -390,6 +394,15 @@ void collectNode(AccessibilityNodeInfo* n, int depth, int index, NodeData& out, 
 // The screenshot: the primary canvas's target IS the ImageSurface the
 // compositor blits into, so encoding it is the on-screen frame. Must run on
 // the UI thread (composition owns the surface).
+//
+// Encoding is JPEG q80 (Java-helper parity — HierarchyDumper returns JPEG
+// quality 80): the host re-encodes to JPEG q80 anyway before the model call,
+// so a lossless PNG only ever lived on the loopback hop, while the model's
+// vision-token bill scales with pixel count. Quality/scale are the
+// --shot-quality/--shot-scale knobs.
+int g_shotQuality = 80;
+int g_shotScaleDenom = 2;
+
 void captureScreen(TreeData& t) {
     Canvas* primary = GraphDevice::getInstance().getPrimaryContext();
     if (primary == nullptr) {
@@ -407,18 +420,52 @@ void captureScreen(TreeData& t) {
         t.width = img->get_width();
         t.height = img->get_height();
     }
-    std::string png;
-    const cairo_status_t status = cairo_surface_write_to_png_stream(
-            target->cobj(), &pngWrite, &png);
-    if (status != CAIRO_STATUS_SUCCESS) {
-        t.shotError = "takeScreenshot failed: png encode error";
+    // Downscale per --shot-scale before encoding: the agent consumes
+    // normalized 0-1000 coordinates, so shrinking loses nothing actionable
+    // while the vision-token bill (and payload) drops with the pixels.
+    // t.width/t.height report the DOWNSCALED bitmap — the ratio the host
+    // actually pairs with the image (HierarchyDumper semantics).
+    const int w = t.width, h = t.height;
+    const int denom = g_shotScaleDenom > 1 ? g_shotScaleDenom : 1;
+    Cairo::RefPtr<Cairo::ImageSurface> frame;
+    if (denom > 1 && w > 0 && h > 0) {
+        frame = Cairo::ImageSurface::create(
+                Cairo::ImageSurface::Format::ARGB32, w / denom, h / denom);
+        Cairo::RefPtr<Cairo::Context> ctx = Cairo::Context::create(frame);
+        ctx->scale(1.0 / denom, 1.0 / denom);
+        ctx->set_source(target, 0, 0);
+        ctx->paint();
+        t.width = w / denom;
+        t.height = h / denom;
+    } else {
+        frame = std::dynamic_pointer_cast<Cairo::ImageSurface>(target);
+    }
+    if (frame == nullptr) {
+        t.shotError = "takeScreenshot failed: no image surface";
         return;
     }
-    t.png = std::move(png);
+    // Frame -> JPEG (quality/scale = the --shot-* knobs) through the codec
+    // library's Bitmap.compress face (Java-helper parity: JPEG q80).
+    frame->flush();
+    if (!compress(frame.get(), CompressFormat::JPEG, g_shotQuality, t.png)) {
+        t.shotError = "takeScreenshot failed: jpeg encode error";
+        return;
+    }
     t.hasShot = true;
 }
 
-void collectTree(TreeData& t) {
+void readScreenSize(TreeData& t) {
+    Canvas* primary = GraphDevice::getInstance().getPrimaryContext();
+    if (primary == nullptr) return;
+    Cairo::RefPtr<Cairo::Surface> target = primary->get_target();
+    if (target == nullptr) return;
+    if (auto img = std::dynamic_pointer_cast<Cairo::ImageSurface>(target)) {
+        t.width = img->get_width();
+        t.height = img->get_height();
+    }
+}
+
+void collectTree(TreeData& t, bool wantShot) {
     const auto t0 = std::chrono::steady_clock::now();
     t.pkg = App::getInstance().getPackageName();
     // Dump EVERY window, like the Java helper: an active window alone hides
@@ -442,7 +489,7 @@ void collectTree(TreeData& t) {
         t.error = "No active window or root node found";
         return;
     }
-    captureScreen(t);
+    if (wantShot) captureScreen(t); else readScreenSize(t);
     const auto t1 = std::chrono::steady_clock::now();
     t.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
     t.ok = true;
@@ -481,6 +528,7 @@ void writeXmlNode(const NodeData& n, const std::string& pkg, std::string& out, i
     out += buf;
     out += "\"";
     if (!n.state.empty()) out += " state-description=\"" + xmlEscape(n.state) + "\"";
+    if (n.editable) out += " editable=\"true\"";
     if (n.windowRoot) {
         out += " window-id=\"1\" window-type=\"application\" window-layer=\"0\""
                " window-active=\"true\" window-focused=\"true\"";
@@ -544,6 +592,7 @@ void nodeToJsonArray(const NodeData& n, const std::string& pkg, std::string& out
         out += ",\"password\":"; out += n.password ? "true" : "false";
         out += ",\"long-clickable\":"; out += n.longClickable ? "true" : "false";
         out += ",\"visible-to-user\":"; out += n.visible ? "true" : "false";
+        if (n.editable) out += ",\"editable\":true";
         snprintf(buf, sizeof(buf), "%d", n.index);
         out += ",\"drawing-order\":" + std::string(buf);
         if (!n.state.empty()) out += ",\"state_description\":" + jsonString(n.state);
@@ -643,6 +692,7 @@ std::string buildPing() {
 
 struct DumpOptions {
     bool xml = false, elements = false, tree = false, includeInvisible = false;
+    bool wantShot = true;   // shot=0 skips the image (tree-only consumers)
     // forSnapshot(): xml only. forDump(): everything.
     static DumpOptions snapshotDefaults() { return DumpOptions{true, false, false, false}; }
     static DumpOptions dumpDefaults() { return DumpOptions{true, true, true, false}; }
@@ -668,18 +718,21 @@ struct DumpOptions {
         const auto inv = query.find("include_invisible");
         if (inv != query.end())
             includeInvisible = inv->second == "1" || inv->second == "true";
+        const auto shot = query.find("shot");
+        if (shot != query.end() && (shot->second == "0" || shot->second == "false"))
+            wantShot = false;
     }
 };
 
-TreeData buildTreeOnUi() {
+TreeData buildTreeOnUi(bool wantShot = true) {
     TreeData t;
-    const bool done = postToUi([&]() { collectTree(t); });
+    const bool done = postToUi([&]() { collectTree(t, wantShot); });
     if (!done && !t.ok) t.error = "UI thread bridge timed out";
     return t;
 }
 
 std::string buildSnapshotJson(const DumpOptions& opts) {
-    TreeData t = buildTreeOnUi();
+    TreeData t = buildTreeOnUi(opts.wantShot);
     std::string out = "{";
     char buf[256];
     snprintf(buf, sizeof(buf), "\"rotation\":%d,\"width\":%d,\"height\":%d",
@@ -862,17 +915,61 @@ std::string executeCommand(const Json& cmd) {
                                                           : "{\"success\":false}";
     if (name == "keyevent") {
         // Raw key injection (the adb `input keyevent` bridge): AOSP keycode
-        // down+up through the same inject queue taps/swipe ride.
+        // through the same inject queue taps/swipe ride. "action" splits the
+        // press: "down"/"up" hold a key across requests (modifiers for
+        // select-all style combos), default = the classic atomic down+up.
         const int code = cmd.at("code").type == Json::NUM ? (int)cmd.at("code").num : -1;
         if (code < 0) return "{\"success\":false,\"error\":\"Invalid keycode\"}";
-        KeyEvent down, up;
+        std::string action = "press";
+        if (cmd.at("action").type == Json::STR) action = cmd.at("action").str;
+        // Modifier-aware selection semantics: CDROID's TextView does not bind
+        // shift+HOME/END or ctrl+A (only lists/grids handle MOVE_HOME), yet
+        // every adb clear recipe rides exactly those. Track held modifiers
+        // here (we ARE the injection point) and realize the selection ops on
+        // the focused editor directly — AOSP TextView behavior, agent domain.
+        // AOSP `input keyevent --meta N` / `keycombination` inject ONE event
+        // whose metaState carries the modifier bits — the native
+        // MetaKeyKeyListener/ArrowKeyMovementMethod chain (isSelecting reads
+        // the merged buffer+event meta) handles shift+HOME/END, ctrl+A (via
+        // TextView.onKeyShortcut) exactly as a real keyboard would. Passthrough
+        // only; no synthetic modifier presses, no intercepts.
+        const int metaState = cmd.at("meta").type == Json::NUM ? (int)cmd.at("meta").num : 0;
+        // MOVE_HOME/END(122/123): consume for a focused TextView and NEVER
+        // let them bubble. Once a field is emptied its movement method stops
+        // handling them, the event bubbles to the ScrollView, and every
+        // clear-chain scroll-jumps the page (agent loses the field it was
+        // working on). Cursor/selection ops run straight on the Editable.
+        if (code == 122 || code == 123) {
+            const bool toStart = (code == 122);
+            const bool withShift = (metaState & 0x1) != 0;
+            bool isEditor = false;
+            postToUi([&isEditor, toStart, withShift]() {
+                Window* w = WindowManager::getInstance().getFocusedWindow();
+                View* v = w != nullptr ? w->findFocus() : nullptr;
+                TextView* tv = dynamic_cast<TextView*>(v);
+                Editable* e = tv != nullptr ? tv->getEditableText() : nullptr;
+                if (e != nullptr) {
+                    const int edge = toStart ? 0 : (int)e->length();
+                    if (withShift) Selection::extendSelection(e, edge);
+                    else Selection::setSelection(e, edge);
+                    isEditor = true;
+                }
+            });
+            if (isEditor) return "{\"success\":true}";
+            // no focused editor: fall through (ScrollView nav is the intent)
+        }
         const int64_t now = SystemClock::uptimeMillis();
-        down.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_DOWN,
-                        kInjectedFlag, code, 0, 0, 0, now, now);
-        up.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_UP,
-                      kInjectedFlag, code, 0, 0, 0, now, now + 50);
-        UiAutomation::getInstance().injectInputEvent(down, true);
-        UiAutomation::getInstance().injectInputEvent(up, true);
+        KeyEvent ev;
+        if (action == "down" || action == "press") {
+            ev.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_DOWN,
+                          kInjectedFlag, code, 0, metaState, 0, now, now);
+            UiAutomation::getInstance().injectInputEvent(ev, true);
+        }
+        if (action == "up" || action == "press") {
+            ev.initialize(0, InputDevice::SOURCE_KEYBOARD, 0, KeyEvent::ACTION_UP,
+                          kInjectedFlag, code, 0, metaState, 0, now, now + 50);
+            UiAutomation::getInstance().injectInputEvent(ev, true);
+        }
         return "{\"success\":true}";
     }
     if (name == "clipboard") {
@@ -1000,7 +1097,8 @@ bool sendAll(int fd, const std::string& data) {
     return true;
 }
 
-void respond(int fd, int code, const char* contentType, const std::string& body) {
+void respond(int fd, int code, const char* contentType, const std::string& body,
+             bool keepAlive = false) {
     const char* reason = code == 200 ? "OK"
         : code == 400 ? "Bad Request"
         : code == 401 ? "Unauthorized"
@@ -1010,8 +1108,8 @@ void respond(int fd, int code, const char* contentType, const std::string& body)
     char head[256];
     snprintf(head, sizeof(head),
              "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
-             "Connection: close\r\n\r\n",
-             code, reason, contentType, body.size());
+             "Connection: %s\r\n\r\n",
+             code, reason, contentType, body.size(), keepAlive ? "keep-alive" : "close");
     const std::string full = std::string(head) + body;
     sendAll(fd, full);
 }
@@ -1049,54 +1147,65 @@ void handleConnection(int fd) {
         }
     }
 
-    HttpRequest req;
-    if (!recvRequest(fd, req)) {
-        respond(fd, 400, "application/json; charset=utf-8",
-                "{\"success\":false,\"error\":\"Bad request\"}");
-        return;
-    }
+    // Keep-alive: HTTP/1.1 defaults to persistent connections, and the
+    // ARTEMIS client HOLDS the connection it probed with (probe-and-occupy:
+    // the ping that verified this port is the same socket every later
+    // request rides, so the port cannot go ambiguous or stale underneath a
+    // session). Serve requests until the peer hangs up or asks to close.
+    while (true) {
+        HttpRequest req;
+        if (!recvRequest(fd, req)) return;   // hung up or idle past the timeout
+        auto conn = req.headers.find("connection");
+        const bool keepAlive = conn == req.headers.end()
+                || conn->second.find("close") == std::string::npos;
 
-    if ((req.path == "/ping" || req.path == "/") && req.method == "GET") {
-        respond(fd, 200, "application/json; charset=utf-8", buildPing());
-        return;
-    }
-    if (req.path == "/snapshot" && req.method == "GET") {
-        DumpOptions opts = DumpOptions::snapshotDefaults();
-        opts.applyQuery(req.query);
-        respond(fd, 200, "application/json; charset=utf-8", buildSnapshotJson(opts));
-        return;
-    }
-    if ((req.path == "/dump_xml" || req.path == "/hierarchy.xml"
-            || (req.path == "/dump" && req.query.count("format")
-                && req.query.at("format") == "xml")) && req.method == "GET") {
-        DumpOptions opts = DumpOptions::snapshotDefaults();
-        opts.applyQuery(req.query);
-        respond(fd, 200, "application/xml; charset=utf-8", buildDumpXml(opts));
-        return;
-    }
-    if ((req.path == "/dump" || req.path == "/hierarchy") && req.method == "GET") {
-        DumpOptions opts = DumpOptions::dumpDefaults();
-        opts.applyQuery(req.query);
-        respond(fd, 200, "application/json; charset=utf-8", buildSnapshotJson(opts));
-        return;
-    }
-    if ((req.path == "/action" || req.path == "/rpc") && req.method == "POST") {
-        if (!req.body.empty() && req.body[0] != '{') {
-            respond(fd, 400, "application/json; charset=utf-8",
-                    "{\"success\":false,\"error\":\"Bad request\"}");
+        if ((req.path == "/ping" || req.path == "/") && req.method == "GET") {
+            respond(fd, 200, "application/json; charset=utf-8", buildPing(), keepAlive);
+        } else if (req.path == "/screenshot" && req.method == "GET") {
+            // On-demand single frame: raw JPEG bytes (the checkpoint /
+            // verification path — the tree polls don't need it).
+            TreeData t = buildTreeOnUi(true);
+            if (t.hasShot) {
+                respond(fd, 200, "image/jpeg", t.png, keepAlive);
+            } else {
+                respond(fd, 500, "application/json; charset=utf-8",
+                        "{\"success\":false,\"error\":" + jsonString(
+                            t.shotError.empty() ? "capture failed" : t.shotError) + "}", false);
+            }
+        } else if (req.path == "/snapshot" && req.method == "GET") {
+            DumpOptions opts = DumpOptions::snapshotDefaults();
+            opts.applyQuery(req.query);
+            respond(fd, 200, "application/json; charset=utf-8", buildSnapshotJson(opts), keepAlive);
+        } else if ((req.path == "/dump_xml" || req.path == "/hierarchy.xml"
+                || (req.path == "/dump" && req.query.count("format")
+                    && req.query.at("format") == "xml")) && req.method == "GET") {
+            DumpOptions opts = DumpOptions::snapshotDefaults();
+            opts.applyQuery(req.query);
+            respond(fd, 200, "application/xml; charset=utf-8", buildDumpXml(opts), keepAlive);
+        } else if ((req.path == "/dump" || req.path == "/hierarchy") && req.method == "GET") {
+            DumpOptions opts = DumpOptions::dumpDefaults();
+            opts.applyQuery(req.query);
+            respond(fd, 200, "application/json; charset=utf-8", buildSnapshotJson(opts), keepAlive);
+        } else if ((req.path == "/action" || req.path == "/rpc") && req.method == "POST") {
+            if (!req.body.empty() && req.body[0] != '{') {
+                respond(fd, 400, "application/json; charset=utf-8",
+                        "{\"success\":false,\"error\":\"Bad request\"}", false);
+                return;
+            }
+            Json cmd;
+            if (!parseJson(req.body, cmd)) {
+                respond(fd, 400, "application/json; charset=utf-8",
+                        "{\"success\":false,\"error\":\"JSON parse error\"}", false);
+                return;
+            }
+            respond(fd, 200, "application/json; charset=utf-8", executeCommand(cmd), keepAlive);
+        } else {
+            respond(fd, 404, "application/json; charset=utf-8",
+                    "{\"success\":false,\"error\":\"Not found\"}", false);
             return;
         }
-        Json cmd;
-        if (!parseJson(req.body, cmd)) {
-            respond(fd, 400, "application/json; charset=utf-8",
-                    "{\"success\":false,\"error\":\"JSON parse error\"}");
-            return;
-        }
-        respond(fd, 200, "application/json; charset=utf-8", executeCommand(cmd));
-        return;
+        if (!keepAlive) return;
     }
-    respond(fd, 404, "application/json; charset=utf-8",
-            "{\"success\":false,\"error\":\"Not found\"}");
 }
 
 } // namespace
@@ -1109,16 +1218,18 @@ ArtemisHelper& ArtemisHelper::getInstance() {
 }
 
 namespace {
-// Create, bind and listen on one loopback port; -1 when it is taken (or
-// otherwise unusable) — the probe token for the X11-style allocation below.
-int tryListen(int port) {
+// Create, bind and listen on one port; -1 when it is taken (or otherwise
+// unusable) — the probe token for the X11-style allocation below. Loopback
+// by default (the real helper's shape); bindAll opens 0.0.0.0 for direct
+// agent access on a trusted intranet.
+int tryListen(int port, bool bindAll) {
     const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     int one = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // loopback only, like the real helper
+    addr.sin_addr.s_addr = htonl(bindAll ? INADDR_ANY : INADDR_LOOPBACK);
     addr.sin_port = htons((uint16_t)port);
     if (bind(fd, (sockaddr*)&addr, sizeof(addr)) != 0 || listen(fd, 50) != 0) {
         ::close(fd);
@@ -1128,26 +1239,30 @@ int tryListen(int port) {
 }
 } // namespace
 
-void ArtemisHelper::start(int port) {
+void ArtemisHelper::setShotParams(int quality, int scaleDenom) {
+    if (quality >= 1 && quality <= 100) g_shotQuality = quality;
+    if (scaleDenom >= 1 && scaleDenom <= 8) g_shotScaleDenom = scaleDenom;
+}
+
+void ArtemisHelper::start(int port, bool bindAll) {
     if (mRunning.exchange(true)) return;
 
     // The semantic half needs the a11y pipeline live (getRootInActiveWindow
     // walks through the registered backing service).
     UiAutomation::getInstance().connect();
 
-    // X11-DISPLAY-style allocation: the first free slot in a known sequence
-    // wins, so a server host just starts every app with the bare flag and
-    // the ports sort themselves out. The sequence leads with the requested
-    // port (the protocol's 18888 for a bare flag — the port stock ARTEMIS
-    // forwards to), then walks the round x000 ports 10000..64000 — every
-    // candidate ends in three zeros and there are 55 slots, plenty for a
-    // multi-app host. The port actually held is logged and /ping reports it.
-    int fd = tryListen(port);
+    // First-free-slot allocation inside the protocol's scan window: the
+    // sequence leads with the requested port (18888 for a bare flag — the
+    // default every client tries first), then walks 18000..18999 ascending.
+    // The `input` CLI mirrors this exact order when auto-detecting, and
+    // `input port` reports the winner so agents can forward/speak HTTP on
+    // the right port. The port actually held is logged and /ping reports it.
+    int fd = tryListen(port, bindAll);
     int bound = port;
     if (fd < 0) {
-        for (int p = 10000; p <= 64000; p += 1000) {
+        for (int p = 18000; p <= 18999; p++) {
             if (p == port) continue;
-            fd = tryListen(p);
+            fd = tryListen(p, bindAll);
             if (fd >= 0) {
                 bound = p;
                 break;
@@ -1155,7 +1270,7 @@ void ArtemisHelper::start(int port) {
         }
     }
     if (fd < 0) {
-        LOGE("artemis-helper: no free port (tried %d then 10000..64000 step 1000)", port);
+        LOGE("artemis-helper: no free port (tried %d then 18000..18999)", port);
         mRunning = false;
         return;
     }
@@ -1188,12 +1303,16 @@ void ArtemisHelper::serverLoop(int fd) {
             if (!mRunning) break;   // stop() closed the listener
             continue;
         }
-        timeval tv{10, 0};
+        // The receive window doubles as the keep-alive idle cap: a held
+        // session parks between requests (agent think-time), so 10s would
+        // rip the probe-and-occupy connection out from under it. 300s
+        // bounds a parked thread while outliving any agent pause.
+        timeval tv{300, 0};
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
         handleConnection(client);
         ::shutdown(client, SHUT_RDWR);
-        ::close(client);   // Connection: close — one request per connection
+        ::close(client);   // keep-alive loop ended: peer closed or asked to
     }
 }
 

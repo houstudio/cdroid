@@ -25,7 +25,7 @@
 #include <cairomm/context.h>
 #include <cairomm/region.h>
 #include <cairomm/fontface.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <windowmanager.h>
 #include <widget/cdwindow.h>
 #include <systemclock.h>

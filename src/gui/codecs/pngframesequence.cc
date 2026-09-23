@@ -21,7 +21,7 @@
 #include <png.h>
 #include <fstream>
 #ifdef PNG_APNG_SUPPORTED
-#include <image-decoders/pngframesequence.h>
+#include <codecs/pngframesequence.h>
 
 namespace cdroid {
 //REF: https://gitee.com/suyimin1/APNG4Android

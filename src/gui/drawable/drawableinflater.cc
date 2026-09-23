@@ -18,7 +18,7 @@
 #include <drawable/drawables.h>
 #include <drawable/animationscalelistdrawable.h>
 #include <content/typedvalue.h>
-#include <image-decoders/imagedecoder.h>  // ImageDecoder::decodeDrawable(Resources, id)
+#include <codecs/imagedecoder.h>  // ImageDecoder::decodeDrawable(Resources, id)
 #include <widgetEx/wear/roundeddrawable.h>
 #include <text/textutils.h>
 namespace cdroid{

@@ -17,7 +17,7 @@
  *********************************************************************************/
 #include <widget/internal_R.h>
 #include <drawable/bitmapdrawable.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <content/typedarray.h>
 #include <core/context.h>
 #include <content/typedvalue.h>

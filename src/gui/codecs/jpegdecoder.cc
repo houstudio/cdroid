@@ -20,7 +20,7 @@
 #include <setjmp.h>
 #include <jpeglib.h>
 #include <gui_features.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <cdlog.h>
 #if ENABLE(LCMS)
 #include <lcms2.h>

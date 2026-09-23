@@ -21,7 +21,7 @@
 #include <gui_features.h>
 #include <core/context.h>
 #include <cairomm/surface.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <porting/cdlog.h>
 #include <vector>
 #include <cstring>

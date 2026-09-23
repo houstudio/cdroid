@@ -40,7 +40,7 @@
 #include <core/systemclock.h>
 #include <drawable/drawables.h>
 #include <drawable/drawableinflater.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <sys/types.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -109,9 +109,9 @@ bool App::addAppOptions(const std::string& group,
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
-    bool debug= false,showFPS = false, help = false, noIme = false;
-    int artemisHelperPort = 0;
-    std::string autoTest, autoTestRecord, testScript, orientation, inputMode;
+    bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false;
+    int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
+    std::string autoTest, autoTestRecord, testScript, orientation, inputMode, helperBind;
     std::string logo, datapath;
     LogParseModules(argc,argv);
     mInst = this;
@@ -143,12 +143,19 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
          cxxopts::value<std::string>(inputMode)->default_value("thread"))
         ("artemis-helper","ARTEMIS accessibility-helper responder (protocol v2) on "
          "127.0.0.1 — /ping /snapshot /action for external agent control; bare "
-         "flag = protocol default 18888; a taken port auto-probes the round "
-         "x000 series 10000..64000 (X11-DISPLAY-style, first free slot wins)",
+         "flag = protocol default 18888; a taken port takes the first free slot "
+         "in 18000..18999 (the range `input port` auto-detects)",
          cxxopts::value<int>(artemisHelperPort)->implicit_value("18888")->default_value("0"))
         ("no-ime","never show the soft keyboard (agent/test runs: it covers the "
          "screen and every a11y snapshot; text entry rides ACTION_SET_TEXT)",
-         cxxopts::value<bool>(noIme)->default_value("false"));
+         cxxopts::value<bool>(noIme)->default_value("false"))
+        ("shot-quality","helper screenshot JPEG quality 1-100 (default 80, the "
+         "Java-helper value)",cxxopts::value<int>(shotQuality)->default_value("80"))
+        ("shot-scale","helper screenshot downscale denominator (default 2 = "
+         "half size; 1 = native)",cxxopts::value<int>(shotScale)->default_value("2"))
+        ("helper-bind","helper listener scope: lo (loopback, default) | all "
+         "(0.0.0.0 — direct agent access on a trusted intranet, no adb forward)",
+         cxxopts::value<std::string>(helperBind)->default_value("lo"));
 
     Looper::prepareMainLooper();
     options.allow_unrecognised_options();
@@ -314,7 +321,10 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // server thread only bridges onto this (already prepared) main looper,
     // so starting here — before the first window exists — is safe: early
     // /snapshot calls answer the "no active window" shape.
-    if (artemisHelperPort > 0) ArtemisHelper::getInstance().start(artemisHelperPort);
+    if (artemisHelperPort > 0) {
+        ArtemisHelper::setShotParams(shotQuality, shotScale);
+        ArtemisHelper::getInstance().start(artemisHelperPort, helperBind == "all");
+    }
     Typeface::loadPreinstalledSystemFontMap();
 
     InputEventSource*inputsource=&InputEventSource::getInstance();

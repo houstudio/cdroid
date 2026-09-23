@@ -19,7 +19,7 @@
 #include <cairomm/context.h>
 #include <cairomm/surface.h>
 #include <drawable/drawable.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <core/systemclock.h>
 #include <cdlog.h>
 #if ENABLE(LCMS)

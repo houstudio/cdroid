@@ -5,7 +5,7 @@
 #include <framesequence.h>
 #include <gui/cdroid.h>
 #include <text/textutils.h>
-#include <image-decoders/framesequence.h>
+#include <codecs/framesequence.h>
 #include <dirent.h>
 #include <sys/stat.h>
 static void scan_dir(const char*dir);

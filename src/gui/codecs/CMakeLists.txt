@@ -1,4 +1,4 @@
-project(image-decoders C CXX)
+project(codecs C CXX)
 find_package(PNG REQUIRED)
 find_package(LCMS2)
 find_package(Fontconfig)
@@ -8,6 +8,7 @@ set(DECODER_SRCS
     gifdecoder.cc
     pngdecoder.cc
     jpegdecoder.cc
+    imageencoder.cc
     jpeg2000decoder.cc
     webpdecoder.cc
     framesequence.cc
@@ -45,7 +46,7 @@ if(ENABLE_WEBP)
    # cdroid directly uses WebP* (libwebp) and WebPDemux* (libwebpdemux). The other webp sub-libs
    # (webpdecoder/sharpyuv/webpmux) are transitive — webp.so NEEDED them — so the old
    # ${WEBP_LIBRARIES} (which flattened all of them) leaked them onto cdroid's link line and tripped
-   # link-what-you-use "unused direct dependencies" (image-decoders is STATIC, so its libs land on
+   # link-what-you-use "unused direct dependencies" (codecs is STATIC, so its libs land on
    # cdroid's link line).
    list(APPEND IMAGE_DEPLIBS ${WEBP_LIBRARY} ${WEBP_DEMUX_LIBRARY})
 endif()
@@ -58,8 +59,8 @@ if(ENABLE_LCMS)
     include_directories(${LCMS2_INCLUDE_DIRS})
 endif()
 
-add_library(image-decoders STATIC ${DECODER_SRCS})
-target_link_libraries(image-decoders ${IMAGE_DEPLIBS})
+add_library(codecs STATIC ${DECODER_SRCS})
+target_link_libraries(codecs ${IMAGE_DEPLIBS})
 
 add_executable(imagetest image-test.cc)
-target_link_libraries(imagetest tvhal cdroid ${IMAGE_DEPLIBS} ${JPEG_LIBRARIES} image-decoders)
+target_link_libraries(imagetest tvhal cdroid ${IMAGE_DEPLIBS} ${JPEG_LIBRARIES} codecs)

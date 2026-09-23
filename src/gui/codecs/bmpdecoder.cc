@@ -7,7 +7,7 @@
 
 #include <core/context.h>
 #include <cairomm/surface.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <drawable/drawable.h>
 #include <porting/cdlog.h>
 #include <cstring>

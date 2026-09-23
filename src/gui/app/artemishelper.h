@@ -45,16 +45,22 @@ public:
 
     static ArtemisHelper& getInstance();
 
-    // Binds 127.0.0.1:<port> and starts serving (idempotent). Safe to call
-    // from the App constructor: the server thread only bridges onto the
-    // main looper, which is prepared before any app flag is applied.
+    // Binds <bind-all ? 0.0.0.0 : 127.0.0.1>:<port> and starts serving
+    // (idempotent). Safe to call from the App constructor: the server thread
+    // only bridges onto the main looper, which is prepared before any app
+    // flag is applied.
     //
     // The port is PER-APP: a server host runs many CDROID apps side by side
     // and only one listener can own a port — default 18888 fits the single-
-    // app device; multi-app hosts must assign each app its own (the ARTEMIS
-    // host side reaches it through `adb forward tcp:N tcp:<port>`, so the
-    // assignment lives in deployment config, not here).
-    void start(int port = DEFAULT_PORT);
+    // app device; multi-app hosts hand each app its own port and may bind
+    // all interfaces (--helper-bind all) so agents reach
+    // http://<server-ip>:<port> directly, no adb forward tunnel at all
+    // (trusted intranet only: the control port is unauthenticated).
+    void start(int port = DEFAULT_PORT, bool bindAll = false);
+
+    /** --shot-quality/--shot-scale: JPEG quality (1-100, default 80, the
+     *  Java-helper value) and downscale denominator (default 2 = half). */
+    static void setShotParams(int quality, int scaleDenom);
     void stop();
     bool isRunning() const { return mRunning; }
     int port() const { return mPort; }

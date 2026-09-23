@@ -18,7 +18,7 @@
 #include <drawable/ninepatch.h>
 #include <drawable/ninepatchrenderer.h>
 #include <core/context.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <porting/cdlog.h>
 /*
  * REFS:

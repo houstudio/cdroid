@@ -17,7 +17,7 @@
  *********************************************************************************/
 #include <core/context.h>
 #include <cairomm/surface.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <gui_features.h>
 #include <cdlog.h>
 

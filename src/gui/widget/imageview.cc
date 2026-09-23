@@ -20,7 +20,7 @@
 #include <widget/imageview.h>
 #include <widget/framework_styleable.h>
 #include <core/uri.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <text/textutils.h>
 #include <porting/cdlog.h>
 #include <fstream>

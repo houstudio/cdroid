@@ -19,7 +19,7 @@
 #if ENABLE(WEBP)
 #include <core/context.h>
 #include <cairomm/surface.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <webp/decode.h>
 #include <webp/demux.h>
 #include <fstream>

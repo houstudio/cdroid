@@ -29,7 +29,7 @@
 #include <drawable/colordrawable.h>   // ColorDrawable (color-drawable path)
 #include <drawable/colorstatelist.h>  // ColorStateList cache + createFromXml
 #include <drawable/drawableinflater.h>  // DrawableInflater::inflateFromXml (xml drawable self-load)
-#include <image-decoders/imagedecoder.h>  // ImageDecoder::decodeDrawable(id) (image self-load)
+#include <codecs/imagedecoder.h>  // ImageDecoder::decodeDrawable(id) (image self-load)
 #include <core/context.h>             // inflation bridge (mCtx)
 #include <core/xmlpullparser.h>       // ColorStateList::createFromXml inline inflate
 #include <content/xmlblock.h>          // XmlBlock::Parser (binary-strict getXml sniff)

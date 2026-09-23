@@ -18,7 +18,7 @@
 #include <widget/internal_R.h>
 #include <drawable/ninepatchdrawable.h>
 #include <drawable/ninepatchrenderer.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <content/asset.h>
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>

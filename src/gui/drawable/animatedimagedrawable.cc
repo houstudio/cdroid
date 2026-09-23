@@ -26,8 +26,8 @@
 #include <view/view.h>
 #include <view/gravity.h>
 #include <view/choreographer.h>
-#include <image-decoders/imagedecoder.h>
-#include <image-decoders/framesequence.h>
+#include <codecs/imagedecoder.h>
+#include <codecs/framesequence.h>
 #include <content/asset.h>
 #include <content/resources.h>
 #include <core/context.h>

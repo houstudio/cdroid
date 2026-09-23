@@ -23,8 +23,8 @@
 #include <drawable/bitmapdrawable.h>
 #include <drawable/ninepatchdrawable.h>
 #include <drawable/animatedimagedrawable.h>
-#include <image-decoders/framesequence.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/framesequence.h>
+#include <codecs/imagedecoder.h>
 #include <content/typedvalue.h>  // TypedValue (id-based decodeDrawable path)
 #include <content/asset.h>            // Asset (openRawResource / openAsset face)
 #include <core/iostreams.h>           // AssetInputStream

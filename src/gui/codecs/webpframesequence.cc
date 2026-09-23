@@ -23,7 +23,7 @@
 #include <webp/decode.h>
 #include <webp/demux.h>
 #include <fstream>
-#include <image-decoders/webpframesequence.h>
+#include <codecs/webpframesequence.h>
 
 #define CHUNK_HEADER_SIZE  8     // Size of a chunk header.
 #define TAG_SIZE           4     // Size of a chunk tag (e.g. "VP8L").
