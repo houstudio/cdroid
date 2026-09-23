@@ -28,6 +28,7 @@ Embedded teams keep reinventing UI frameworks, and the results are rarely as goo
 - **Binary AXML resources end to end** — aapt2-compiled XML + `resources.arsc` packed into `.pak` archives, real resource ids in generated `R.h`, build-time resource overlay.
 - **android.app services in-process** — AlarmManager (suspend-aware delivery, no dedicated thread), dialogs, a minimal PendingIntent.
 - **In-process accessibility** — AccessibilityService + node tree, plus UiAutomation semantic test drivers (`--auto-test` sweep, `--test-script` DSL).
+- **ARTEMIS agent loop** — external AI agents drive CDROID apps like an Android device: in-process a11y helper (`--artemis-helper`, protocol v2 snapshots/actions over loopback), the app-independent argv pair (`screencap` / `input` with uinput injection), adb-facing command shims, and `--no-ime` for agent runs.
 - **Vector graphics via Cairo** — no `Bitmap` class; `Cairo::ImageSurface` plays that role.
 - **Multi-window / multi-layer compositor** with damage-region rendering.
 - **Faithful text stack:** spans, `StaticLayout`/`DynamicLayout`, minikin line-breaking, fonts.xml family/fallback chain, color emoji (CBDT), `KeyCharacterMap`, IME.

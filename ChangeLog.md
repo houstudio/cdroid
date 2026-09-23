@@ -1,4 +1,11 @@
 # **V5.6.8**
+  - ARTEMIS external-agent loop end to end: in-process accessibility helper (--artemis-helper,
+    protocol v2 /ping /snapshot /action, multi-window trees) + the app-independent argv pair
+    (screencap / input, uinput injection) + adb-facing shims (settings/svc/wm/dumpsys/getprop,
+    APK-only pm install); --no-ime for agent runs
+  - input stack: uinput v5 UI_ABS_SETUP path restored (uninitialized absinfo was the erratic
+    EINVAL); hot-plug reader is zero-sleep now (tick-driven pending opens, IN_ATTRIB wake);
+    X11-free uinput direct path with linger-safe tail events
   - binary AXML resources end to end (aapt2 AXML + resources.arsc + 9-patch chunks in pak, R.h from real arsc ids)
   - AttributeSet and attributes on int resource ids; TypedArray/TypedValue aligned with AOSP
   - build-time resource overlay; multi-pak 0x7f id pinning; i18n.dat packed into pak
