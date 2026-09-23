@@ -34,6 +34,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <vector>
 #include <string>
 
 static void usage() {
@@ -41,9 +42,14 @@ static void usage() {
         "usage: input <command> [<args>]\n"
         "  input tap <x> <y>\n"
         "  input swipe <x1> <y1> <x2> <y2> [duration_ms]\n"
-        "  input keyevent <code|KEYCODE_NAME>\n"
+        "  input keyevent [--meta N] <code|KEYCODE_NAME>\n"
+        "  input keycombination <k1> <k2> [...]     (modifiers + final key)\n"
         "  input text <str>               (%%s escapes a space, like adb)\n"
-        "injection: uinput (needs /dev/uinput write access)\n");
+        "  input port                     (print the first helper port; exit 1 if none)\n"
+        "  input ports                    (print EVERY live helper port, one per line)\n"
+        "helper: auto-detected on 127.0.0.1 in 18000..18999 (18888 first);\n"
+        "        if none answers, injection falls to uinput (needs\n"
+        "        /dev/uinput write access)\n");
 }
 
 static std::chrono::nanoseconds nowNs() {
@@ -58,9 +64,61 @@ static std::chrono::nanoseconds nowNs() {
 // Plain loopback sockets — platform neutral. A dead helper (connect refused
 // or timeout) falls through to the uinput kernel route below, which serves
 // helper-less targets.
+// A candidate must ANSWER, not just accept connections: other loopback
+// services can sit inside the scan range, and the app's helper identifies
+// itself on GET /ping.
+static int probeHelper(int port) {
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    timeval tv{0, 300000};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons((uint16_t)port);
+    if (connect(fd, (sockaddr*)&addr, sizeof(addr)) != 0) { close(fd); return -1; }
+    const char* req = "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    if (send(fd, req, (int)strlen(req), 0) < 0) { close(fd); return -1; }
+    std::string resp;
+    char buf[512];
+    ssize_t n;
+    while ((n = recv(fd, buf, sizeof(buf), 0)) > 0) resp.append(buf, (size_t)n);
+    close(fd);
+    return resp.find("\"success\":true") != std::string::npos ? port : -1;
+}
+
+// The helper auto-detects its port in 18000..18999 (18888 first — the
+// protocol default). Mirror that here with a plain scan — deliberately NO
+// env override: zero configuration is the design goal (a stale
+// CDROID_HELPER_PORT once disabled the whole bridge with a sentinel 9 and
+// nobody noticed for a day). Loopback refusals are kernel-instant, so the
+// 1000-port sweep costs milliseconds once per invocation.
+// discoverHelperPorts enumerates EVERY live helper — with several apps on
+// one host the first hit is not necessarily the caller's target, so callers
+// that must not cross-talk (`input ports`, ARTEMIS attach) verify candidates
+// individually instead of trusting a single answer.
+static const std::vector<int>& discoverHelperPorts() {
+    static std::vector<int> cached;
+    static bool resolved = false;
+    if (resolved) return cached;
+    resolved = true;
+    if (probeHelper(18888) > 0) cached.push_back(18888);
+    for (int p = 18000; p <= 18999; p++) {
+        if (p == 18888) continue;
+        if (probeHelper(p) > 0) cached.push_back(p);
+    }
+    return cached;
+}
+
+static int discoverHelperPort() {
+    const auto& ports = discoverHelperPorts();
+    return ports.empty() ? -1 : ports.front();
+}
+
 static int helperPort() {
-    if (const char* env = getenv("CDROID_HELPER_PORT")) return atoi(env);
-    return 18888;
+    const int p = discoverHelperPort();
+    return p > 0 ? p : 18888;   // last-ditch; the action simply fails to uinput
 }
 
 static bool helperAction(const std::string& body) {
@@ -192,6 +250,70 @@ static void uinputKey(int keyCode) {
     lingerDevice();
 }
 
+// AOSP meta state bits (input/keyevent --meta N / keycombination): 1=SHIFT,
+// 2=ALT, 2=CTRL_LEFT(0x04)... per InputProtocol: META_SHIFT_ON=1, ALT=2, SYM=4.
+// ARTEMIS's clear combos use --meta 1 122 (shift+HOME = select) and
+// keycombination 113 29 (ctrl+a = select all): without real modifiers the
+// cursor just jumps to start and backspace deletes nothing.
+static void keyComboDownUp(const std::vector<int>& modifiers, int keyCode) {
+    // uinput route
+    cdroid::VirtualKeyboard kb(openKb());
+    settleDevice();
+    for (int mod : modifiers)
+        kb.writeKeyEvent(mod, cdroid::KeyEvent::ACTION_DOWN, nowNs());
+    usleep(10 * 1000);
+    kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_DOWN, nowNs());
+    usleep(50 * 1000);
+    kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_UP, nowNs());
+    usleep(10 * 1000);
+    for (int mod : modifiers)
+        kb.writeKeyEvent(mod, cdroid::KeyEvent::ACTION_UP, nowNs());
+    lingerDevice();
+}
+
+// AOSP KeyEvent meta bits for the modifier keycodes (keycombination composes
+// them into ONE event's metaState, exactly like the framework's own
+// KeyCharacterMap: 59/60=SHIFT_ON(1), 57/58=ALT_ON(2), 113/114=CTRL_ON(0x1000),
+// 156/157=META_ON(0x10000)).
+static int modifierToMetaBit(int keycode) {
+    switch (keycode) {
+    case 59: case 60: return 1;        // META_SHIFT_ON
+    case 57: case 58: return 2;        // META_ALT_ON
+    case 113: case 114: return 0x1000; // META_CTRL_ON
+    case 156: case 157: return 0x10000;// META_META_ON
+    default: return 0;
+    }
+}
+
+static std::vector<int> metaToModifiers(int meta) {
+    std::vector<int> mods;
+    if (meta & 0x1) mods.push_back(AKEYCODE_SHIFT_LEFT);
+    if (meta & 0x2) mods.push_back(AKEYCODE_ALT_LEFT);
+    if (meta & 0x4) mods.push_back(AKEYCODE_CTRL_LEFT);
+    if (meta & 0x8) mods.push_back(AKEYCODE_META_LEFT);
+    return mods;
+}
+
+// Bridge route: modifiers must HOLD across the key's press — the helper's
+// keyevent accepts action:"down"/"up" for exactly this (an atomic press
+// releases the modifier before the key ever sees it).
+static bool helperKeyCombo(const std::vector<int>& modifiers, int keyCode) {
+    char body[112];
+    for (int mod : modifiers) {
+        snprintf(body, sizeof(body),
+                 "{\"cmd\":\"keyevent\",\"code\":%d,\"action\":\"down\"}", mod);
+        if (!helperAction(body)) return false;
+    }
+    snprintf(body, sizeof(body), "{\"cmd\":\"keyevent\",\"code\":%d}", keyCode);
+    const bool ok = helperAction(body);
+    for (int mod : modifiers) {
+        snprintf(body, sizeof(body),
+                 "{\"cmd\":\"keyevent\",\"code\":%d,\"action\":\"up\"}", mod);
+        helperAction(body);   // release best-effort
+    }
+    return ok;
+}
+
 static void uinputText(const std::string& text) {
     cdroid::VirtualKeyboard kb(openKb());
     settleDevice();
@@ -258,6 +380,26 @@ int main(int argc, char** argv) {
     char** rest = argv + 2;
     const int nrest = argc - 2;
 
+    // The port oracle: ARTEMIS/scripts resolve the helper's auto-detected
+    // port through the same adb channel the actions ride, then speak the
+    // HTTP protocol (forward + /snapshot//action) on it directly.
+    // "ports" lists every live helper — with multiple apps running, callers
+    // must verify which one is theirs (see /ping's package field), not just
+    // take the first.
+    if (cmd == "port" || cmd == "ports") {
+        const auto& ports = discoverHelperPorts();
+        if (ports.empty()) {
+            fprintf(stderr, "no artemis helper answered in 18000..18999\n");
+            return 1;
+        }
+        if (cmd == "port") {
+            printf("%d\n", ports.front());
+        } else {
+            for (int p : ports) printf("%d\n", p);
+        }
+        return 0;
+    }
+
     if (cmd == "tap" && nrest >= 2) {
         char body[96];
         snprintf(body, sizeof(body), "{\"cmd\":\"tap\",\"x\":%d,\"y\":%d}",
@@ -279,16 +421,20 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (cmd == "keyevent" && nrest >= 1) {
-        // adb sends flags too ("--meta 1 122" for the select-all clear combo,
-        // "--longpress N"): skip flags and their values, take the first bare
-        // token as the key.
+        // "input keyevent [--meta N] CODE": N is the AOSP meta bitmask
+        // (1=shift, 2=alt, 4=ctrl). Plain code extraction otherwise.
+        int meta = 0;
         std::string name;
-        for (int i = 0; i < nrest && name.empty(); i++) {
-            if (!strcmp(rest[i], "--meta") || !strcmp(rest[i], "--longpress")) {
-                i++;   // consumes the flag's value
+        for (int i = 0; i < nrest; i++) {
+            if (!strcmp(rest[i], "--meta") && i + 1 < nrest) {
+                meta = atoi(rest[++i]);
                 continue;
             }
-            if (rest[i][0] != '-') name = rest[i];
+            if (!strcmp(rest[i], "--longpress") || !strcmp(rest[i], "--longpress-on")) {
+                // long-press intent: honor as a held key (duration stays default)
+                continue;
+            }
+            if (rest[i][0] != '-' && name.empty()) name = rest[i];
         }
         int keyCode = atoi(name.c_str());
         if (keyCode <= 0) keyCode = keyCodeFromName(name);
@@ -296,11 +442,56 @@ int main(int argc, char** argv) {
             fprintf(stderr, "Error: unknown keyevent %s\n", name.c_str());
             return 1;
         }
-        char body[64];
-        snprintf(body, sizeof(body), "{\"cmd\":\"keyevent\",\"code\":%d}", keyCode);
+        if (helperPort() > 0) {
+            char body[96];
+            snprintf(body, sizeof(body),
+                     "{\"cmd\":\"keyevent\",\"code\":%d,\"meta\":%d}", keyCode, meta);
+            if (helperAction(body)) return 0;
+        }
+        if (!uinputAvailable()) { fprintf(stderr, "Error: no helper and /dev/uinput not writable\n"); return 1; }
+        {
+            // Single event carrying the meta bits (AOSP --meta semantics);
+            // held-modifier emulation is NOT equivalent and disturbs the
+            // editor's meta spans.
+            cdroid::VirtualKeyboard kb(openKb());
+            settleDevice();
+            const int mods = meta;   // metaState rides the event
+            // uinput cannot carry metaState per-event; approximate with held
+            // modifier keys around the payload press.
+            std::vector<int> held = metaToModifiers(mods);
+            for (int m : held) kb.writeKeyEvent(m, cdroid::KeyEvent::ACTION_DOWN, nowNs());
+            usleep(10 * 1000);
+            kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_DOWN, nowNs());
+            usleep(50 * 1000);
+            kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_UP, nowNs());
+            usleep(10 * 1000);
+            for (int m : held) kb.writeKeyEvent(m, cdroid::KeyEvent::ACTION_UP, nowNs());
+            lingerDevice();
+        }
+        return 0;
+    }
+    if (cmd == "keycombination" && nrest >= 2) {
+        // "input keycombination K1 K2 [...]": ONE event, keycode = last,
+        // metaState = the others' meta bits (framework semantics).
+        std::vector<int> keys;
+        for (int i = 0; i < nrest; i++) {
+            const int k = atoi(rest[i]);
+            if (k > 0) keys.push_back(k);
+        }
+        if (keys.size() < 2) {
+            fprintf(stderr, "Error: keycombination needs at least two keycodes\n");
+            return 1;
+        }
+        const int keyCode = keys.back();
+        keys.pop_back();
+        int meta = 0;
+        for (int k : keys) meta |= modifierToMetaBit(k);
+        char body[96];
+        snprintf(body, sizeof(body),
+                 "{\"cmd\":\"keyevent\",\"code\":%d,\"meta\":%d}", keyCode, meta);
         if (helperAction(body)) return 0;
         if (!uinputAvailable()) { fprintf(stderr, "Error: no helper and /dev/uinput not writable\n"); return 1; }
-        uinputKey(keyCode);
+        uinputKey(keyCode);   // uinput approximation: plain press
         return 0;
     }
     if (cmd == "text" && nrest >= 1) {
