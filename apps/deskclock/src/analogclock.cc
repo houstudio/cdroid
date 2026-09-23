@@ -61,7 +61,7 @@ AnalogClock::AnalogClock(Context* context, const AttributeSet* attrs)
     // (dark) window background through its center. cdroid windows carry no
     // background, so the moving hands smear over stale pixels instead — give
     // the clock an opaque plate.
-    setBackgroundColor(0xFF000000);
+    //setBackgroundColor(0xFF000000);
 }
 
 void AnalogClock::onAttachedToWindow() {

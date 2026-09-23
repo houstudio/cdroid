@@ -30,7 +30,7 @@ void ScreensaverActivity::onCreate(Bundle* savedInstanceState) {
     content->setLayoutParams(new ViewGroup::LayoutParams(
             ViewGroup::LayoutParams::MATCH_PARENT, ViewGroup::LayoutParams::MATCH_PARENT));
     // Black saver backdrop.
-    content->setBackgroundColor(0xFF000000);
+    //content->setBackgroundColor(0xFF000000);
     addView(content);
 
     const data::ClockStyle style = data::DataModel::getDataModel().getScreensaverClockStyle();
