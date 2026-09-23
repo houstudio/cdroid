@@ -742,7 +742,7 @@ void TextView::initView() {
     mShadowDy = 0.0f;
     mShadowColor = 0;
     mCurTextColor= mCurHintTextColor=0;
-    // 新增的成员变量初始化
+    // Initialization of members added after the initial port.
     mAutoLinkMask = 0;
     mLinksClickable = true;
     mCursorVisible = true;
@@ -5556,7 +5556,7 @@ void TextView::stopTextActionMode() {
 }
 
 bool TextView::canCut()const {
-    // 对齐 Android TextView.canCut: 复制条件 + 文本可编辑 (可剪切)。
+    // Mirrors android.widget.TextView.canCut: copy conditions + editable text.
     return canCopy() && (dynamic_cast<Editable*>(mText) != nullptr);
 }
 
@@ -5607,28 +5607,48 @@ bool TextView::selectAllText() {
     return length > 0;
 }
 
-// 对齐 AOSP TextView.onTextContextMenuItem (TextView.java:15200)。clipboard 本轮留空:
-// copy/cut/paste 为桩 (LOG + 关 ActionMode), selectAll 调 selectAllText 实操。
+// Mirrors AOSP TextView.onKeyShortcut (TextView.java:13504): Ctrl-only shortcuts.
+// Clipboard is not ported so X/C/V/Y/Z are stubs, but A (select all) is the
+// native terminus of the agent's clear chain (input keycombination 113 29).
+bool TextView::onKeyShortcut(int keyCode, KeyEvent& event) {
+    if (KeyEvent::metaStateHasModifiers(event.getMetaState(), KeyEvent::META_CTRL_ON)) {
+        switch (keyCode) {
+        case KeyEvent::KEYCODE_A:
+            if (canSelectText()) {
+                return onTextContextMenuItem(ID_SELECT_ALL);
+            }
+            break;
+        default:
+            break;   // Z/X/C/V/Y: clipboard/undo not ported, fall to super
+        }
+    }
+    return View::onKeyShortcut(keyCode, event);
+}
+
+// Mirrors AOSP TextView.onTextContextMenuItem (TextView.java:15200). Clipboard
+// stays out of scope here: copy/cut/paste are stubs (log + close ActionMode);
+// selectAll calls selectAllText for real.
 bool TextView::onTextContextMenuItem(int id) {
     switch (id) {
     case ID_SELECT_ALL:
         selectAllText();
-        if (mEditor) mEditor->invalidateTextActionMode(); // 刷新位置 (canSelectAllText 变 false)
+        if (mEditor) mEditor->invalidateTextActionMode(); // refresh menu (canSelectAllText turns false)
         return true;
     case ID_CUT:
     case ID_COPY:
     case ID_PASTE:
-        // TODO(clipboard): ClipboardManager 未移植, copy/cut/paste 暂为桩。
+        // TODO(clipboard): ClipboardManager not ported; copy/cut/paste are stubs.
         LOGD("TextView::onTextContextMenuItem: clipboard not ported (id=0x%x)", id);
-        if (mEditor) mEditor->stopTextActionMode(); // 对齐 Android: copy/paste 后关 ActionMode
+        if (mEditor) mEditor->stopTextActionMode(); // matches Android: close ActionMode after copy/paste
         return true;
     default:
         return false;
     }
 }
 
-// 对齐 AOSP TextView.performLongClick: super(View.performLongClick) + 转发 Editor。
-// 文本选择的长按逻辑(选词/插入 ActionMode)归 Editor, 不放 TextView (AGENTS.md 分层)。
+// Mirrors AOSP TextView.performLongClick: super(View.performLongClick) + forward to Editor.
+// Long-press text selection (word-select / insertion ActionMode) belongs to
+// Editor, not TextView (AGENTS.md layering).
 bool TextView::performLongClick() {
     bool handled = View::performLongClick();
     if (mEditor != nullptr) {

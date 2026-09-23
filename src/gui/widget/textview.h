@@ -399,7 +399,8 @@ public:
     bool hasOverlappingRendering()const override;
     std::string getSelectedText()const;
     // Text context menu (align android.R.id.*; Editor.java/TextView.java:15179).
-    // clipboard 本轮留空: copy/cut/paste 为桩, selectAll 实操。
+    // Clipboard stays out of scope here: copy/cut/paste are stubs, selectAll is live.
+    bool onKeyShortcut(int keyCode, KeyEvent& event) override;
     bool onTextContextMenuItem(int id);
     bool performLongClick()override;
     // Android public API — touch→offset, cursor visibility, IME-on-focus,
