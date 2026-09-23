@@ -141,6 +141,14 @@ static void settleDevice() {
     usleep(400 * 1000);
 }
 
+/* After the final write the process must NOT exit immediately: closing the
+ * uinput fd destroys the device and the kernel FLUSHES every client's
+ * unread buffer — the app's 20ms poll loses the tail (a tap's UP frame)
+ * within the ~200us lifecycle. Linger so the poll drains us first. */
+static void lingerDevice() {
+    usleep(300 * 1000);
+}
+
 static void uinputTap(int x, int y) {
     cdroid::VirtualTouchscreen ts(openTs());
     settleDevice();
@@ -151,6 +159,7 @@ static void uinputTap(int x, int y) {
     ts.writeTouchEvent(0, cdroid::MotionEvent::TOOL_TYPE_FINGER,
                        cdroid::MotionEvent::ACTION_UP,
                        (float)x, (float)y, 0.0f, 1.0f, nowNs());
+    lingerDevice();
 }
 
 static void uinputSwipe(int x1, int y1, int x2, int y2, int durationMs) {
@@ -171,6 +180,7 @@ static void uinputSwipe(int x1, int y1, int x2, int y2, int durationMs) {
     ts.writeTouchEvent(0, cdroid::MotionEvent::TOOL_TYPE_FINGER,
                        cdroid::MotionEvent::ACTION_UP,
                        (float)x2, (float)y2, 0.0f, 1.0f, nowNs());
+    lingerDevice();
 }
 
 static void uinputKey(int keyCode) {
@@ -179,11 +189,13 @@ static void uinputKey(int keyCode) {
     kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_DOWN, nowNs());
     usleep(50 * 1000);
     kb.writeKeyEvent(keyCode, cdroid::KeyEvent::ACTION_UP, nowNs());
+    lingerDevice();
 }
 
 static void uinputText(const std::string& text) {
     cdroid::VirtualKeyboard kb(openKb());
     settleDevice();
+    usleep(100 * 1000);   // first-char grace: focus handoff after a tap
     for (char c : text) {
         int keyCode = 0;
         bool shift = false;
@@ -208,6 +220,7 @@ static void uinputText(const std::string& text) {
         }
         usleep(20 * 1000);
     }
+    lingerDevice();
 }
 
 // The subset ARTEMIS/adb actually sends by name; everything else arrives
@@ -266,7 +279,17 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (cmd == "keyevent" && nrest >= 1) {
-        const std::string name = rest[0];
+        // adb sends flags too ("--meta 1 122" for the select-all clear combo,
+        // "--longpress N"): skip flags and their values, take the first bare
+        // token as the key.
+        std::string name;
+        for (int i = 0; i < nrest && name.empty(); i++) {
+            if (!strcmp(rest[i], "--meta") || !strcmp(rest[i], "--longpress")) {
+                i++;   // consumes the flag's value
+                continue;
+            }
+            if (rest[i][0] != '-') name = rest[i];
+        }
         int keyCode = atoi(name.c_str());
         if (keyCode <= 0) keyCode = keyCodeFromName(name);
         if (keyCode < 0) {
