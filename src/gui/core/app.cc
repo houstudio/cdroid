@@ -349,6 +349,10 @@ std::atomic<App*>App::mInst;
 
 App::~App(){
     LOGD("~App %p",this);
+    // Connection threads must be gone before the GUI singletons below die:
+    // a served request bridges onto this (now stopped) main looper and reads
+    // WindowManager/GraphDevice. Bounded wait — see ArtemisHelper::stop().
+    ArtemisHelper::getInstance().stop();
     auto inst = InputMethodManager::peekInstance();
     if(inst)inst->shutDown();
     // Detach the i18n buffer BEFORE mI18nData (member) frees: anything touching

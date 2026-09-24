@@ -18,6 +18,7 @@
 #include <core/app.h>
 #include <core/graphdevice.h>
 #include <core/handler.h>
+#include <core/inputeventsource.h>
 #include <core/inputmethodmanager.h>
 #include <core/looper.h>
 #include <core/systemclock.h>
@@ -55,6 +56,94 @@
 #include <vector>
 
 namespace cdroid {
+
+// ---- payload types (cdroid scope so the private method declarations in
+// artemishelper.h can name them; nothing outside this TU uses them) ----
+
+// Minimal JSON reader payload for /action bodies: objects, arrays, strings
+// (with \uXXXX → UTF-8), numbers, booleans, null. The bodies are flat, but
+// the parser is general enough not to care.
+struct Json {
+    enum Type { NUL, BOOL, NUM, STR, OBJ, ARR } type = NUL;
+    bool boolean = false;
+    double num = 0;
+    std::string str;
+    std::map<std::string, Json> obj;
+    std::vector<Json> arr;
+
+    const Json& at(const std::string& key) const {
+        static const Json kNull;
+        const auto it = obj.find(key);
+        return it == obj.end() ? kNull : it->second;
+    }
+};
+
+struct NodeData {
+    int index = 0;
+    std::string text, resId, cls, desc, state;
+    int l = 0, t = 0, r = 0, b = 0;
+    bool checkable = false, checked = false, clickable = false, enabled = true,
+         focusable = false, focused = false, scrollable = false,
+         longClickable = false, password = false, selected = false,
+         visible = true, editable = false, windowRoot = false;
+    std::vector<NodeData> children;
+};
+
+struct TreeData {
+    bool ok = false;
+    std::string error;
+    std::string pkg;
+    int width = 0, height = 0, rotation = 0;
+    int nodeCount = 0, skippedInvisible = 0;
+    bool truncated = false;
+    bool hasShot = false;
+    std::string png;
+    std::string shotError;
+    std::vector<NodeData> roots;
+    int64_t elapsedMs = 0;
+};
+
+struct DumpOptions {
+    bool xml = false, elements = false, tree = false, includeInvisible = false;
+    bool wantShot = true;   // shot=0 skips the image (tree-only consumers)
+    // forSnapshot(): xml only. forDump(): everything.
+    static DumpOptions snapshotDefaults() { return DumpOptions{true, false, false, false}; }
+    static DumpOptions dumpDefaults() { return DumpOptions{true, true, true, false}; }
+
+    void applyQuery(const std::map<std::string, std::string>& query) {
+        const auto fields = query.find("fields");
+        if (fields != query.end()) {
+            xml = elements = tree = false;
+            std::string rest = fields->second;
+            size_t pos = 0;
+            while (pos <= rest.size()) {
+                size_t comma = rest.find(',', pos);
+                std::string token = rest.substr(pos,
+                        comma == std::string::npos ? std::string::npos : comma - pos);
+                while (!token.empty() && token.back() == ' ') token.pop_back();
+                if (token == "xml") xml = true;
+                else if (token == "elements") elements = true;
+                else if (token == "tree") tree = true;
+                if (comma == std::string::npos) break;
+                pos = comma + 1;
+            }
+        }
+        const auto inv = query.find("include_invisible");
+        if (inv != query.end())
+            includeInvisible = inv->second == "1" || inv->second == "true";
+        const auto shot = query.find("shot");
+        if (shot != query.end() && (shot->second == "0" || shot->second == "false"))
+            wantShot = false;
+    }
+};
+
+struct HttpRequest {
+    std::string method, path;
+    std::map<std::string, std::string> query;
+    std::map<std::string, std::string> headers;   // lowercase names
+    std::string body;
+};
+
 namespace {
 
 // MotionEvent flag marking our injections — autotest's recorder-suppression
@@ -66,7 +155,7 @@ constexpr int kMaxDepth = 75;     // HierarchyDumper.MAX_DEPTH
 constexpr int kMaxNodes = 8000;   // HierarchyDumper.MAX_NODES
 constexpr size_t kMaxHeaderBytes = 16 * 1024;
 constexpr size_t kMaxBodyBytes = 4 * 1024 * 1024;
-constexpr int kBridgeTimeoutMs = 5000;  // host allows 6s (8s for /snapshot)
+constexpr int kMaxConnections = 8;      // parked keep-alive threads cap
 
 // ---------------------------------------------------------------- json out
 
@@ -144,24 +233,6 @@ std::string xmlEscape(const std::string& s) {
 }
 
 // ---------------------------------------------------------------- json in
-
-// Minimal JSON reader for /action bodies: objects, arrays, strings (with
-// \uXXXX → UTF-8), numbers, booleans, null. The bodies are flat, but the
-// parser is general enough not to care.
-struct Json {
-    enum Type { NUL, BOOL, NUM, STR, OBJ, ARR } type = NUL;
-    bool boolean = false;
-    double num = 0;
-    std::string str;
-    std::map<std::string, Json> obj;
-    std::vector<Json> arr;
-
-    const Json& at(const std::string& key) const {
-        static const Json kNull;
-        const auto it = obj.find(key);
-        return it == obj.end() ? kNull : it->second;
-    }
-};
 
 void appendUtf8(std::string& out, uint32_t cp) {
     if (cp <= 0x7f) out += (char)cp;
@@ -315,31 +386,6 @@ bool parseJson(const std::string& text, Json& out) {
 
 // ---------------------------------------------------- tree data (UI thread)
 
-struct NodeData {
-    int index = 0;
-    std::string text, resId, cls, desc, state;
-    int l = 0, t = 0, r = 0, b = 0;
-    bool checkable = false, checked = false, clickable = false, enabled = true,
-         focusable = false, focused = false, scrollable = false,
-         longClickable = false, password = false, selected = false,
-         visible = true, editable = false, windowRoot = false;
-    std::vector<NodeData> children;
-};
-
-struct TreeData {
-    bool ok = false;
-    std::string error;
-    std::string pkg;
-    int width = 0, height = 0, rotation = 0;
-    int nodeCount = 0, skippedInvisible = 0;
-    bool truncated = false;
-    bool hasShot = false;
-    std::string png;
-    std::string shotError;
-    std::vector<NodeData> roots;
-    int64_t elapsedMs = 0;
-};
-
 // Screenshot sink, straight at the cairo C API: vendored cairomm's
 // write_to_png_stream slot machinery passes a garbage closure on the second
 // call (slot stored per-surface, deleted as "old" then re-registered — the
@@ -350,7 +396,10 @@ cairo_status_t pngWrite(void* closure, const unsigned char* data, unsigned int l
     return CAIRO_STATUS_SUCCESS;
 }
 
-void collectNode(AccessibilityNodeInfo* n, int depth, int index, NodeData& out, TreeData& t) {
+} // namespace
+
+void ArtemisHelper::collectNode(AccessibilityNodeInfo* n, int depth, int index,
+                                 NodeData& out, TreeData& t) {
     // n is pool-owned (obtain/recycle): extract the data, walk the children
     // (fresh obtains of their own), then recycle — the autotest dump rule.
     out.index = index;
@@ -391,20 +440,18 @@ void collectNode(AccessibilityNodeInfo* n, int depth, int index, NodeData& out, 
     n->recycle();
 }
 
-// The screenshot: the primary canvas's target IS the ImageSurface the
-// compositor blits into, so encoding it is the on-screen frame. Must run on
-// the UI thread (composition owns the surface).
+// The screenshot reads the primary canvas's target — the ImageSurface the
+// compositor blits into — so it stays backend-neutral: whatever cdgraph
+// backend owns the screen keeps that surface current (graph_xlib presents
+// it to X itself; see GFXBlit's main-surface path). Must run on the UI
+// thread (composition owns the surface).
 //
 // Encoding is JPEG q80 (Java-helper parity — HierarchyDumper returns JPEG
 // quality 80): the host re-encodes to JPEG q80 anyway before the model call,
 // so a lossless PNG only ever lived on the loopback hop, while the model's
 // vision-token bill scales with pixel count. Quality/scale are the
-// --shot-quality/--shot-scale knobs.
-int g_shotQuality = 80;
-int g_shotScaleDenom = 2;
-int g_shotPng = 0;
-
-void captureScreen(TreeData& t) {
+// --shot-quality/--shot-scale knobs (mShot* members).
+void ArtemisHelper::captureScreen(TreeData& t) {
     Canvas* primary = GraphDevice::getInstance().getPrimaryContext();
     if (primary == nullptr) {
         t.shotError = "takeScreenshot failed: no primary context";
@@ -429,7 +476,7 @@ void captureScreen(TreeData& t) {
     // whenever the scale changes (it also has to match the shot=0 path,
     // readScreenSize).
     const int w = t.width, h = t.height;
-    const int denom = g_shotScaleDenom > 1 ? g_shotScaleDenom : 1;
+    const int denom = mShotScaleDenom > 1 ? mShotScaleDenom : 1;
     Cairo::RefPtr<Cairo::ImageSurface> frame;
     if (denom > 1 && w > 0 && h > 0) {
         frame = Cairo::ImageSurface::create(
@@ -450,16 +497,16 @@ void captureScreen(TreeData& t) {
     // --shot-format png serves text UIs, where lossless beats q80 on both
     // size and 1px-caret legibility).
     frame->flush();
-    const CompressFormat fmt = g_shotPng ? CompressFormat::PNG : CompressFormat::JPEG;
-    if (!compress(frame.get(), fmt, g_shotQuality, t.png)) {
-        t.shotError = g_shotPng ? "takeScreenshot failed: png encode error"
+    const CompressFormat fmt = mShotPng ? CompressFormat::PNG : CompressFormat::JPEG;
+    if (!compress(frame.get(), fmt, mShotQuality, t.png)) {
+        t.shotError = mShotPng ? "takeScreenshot failed: png encode error"
                                 : "takeScreenshot failed: jpeg encode error";
         return;
     }
     t.hasShot = true;
 }
 
-void readScreenSize(TreeData& t) {
+void ArtemisHelper::readScreenSize(TreeData& t) {
     Canvas* primary = GraphDevice::getInstance().getPrimaryContext();
     if (primary == nullptr) return;
     Cairo::RefPtr<Cairo::Surface> target = primary->get_target();
@@ -470,9 +517,14 @@ void readScreenSize(TreeData& t) {
     }
 }
 
-void collectTree(TreeData& t, bool wantShot) {
+void ArtemisHelper::collectTree(TreeData& t, bool wantShot) {
     const auto t0 = std::chrono::steady_clock::now();
     t.pkg = App::getInstance().getPackageName();
+    // Deterministic post-injection reads: within one Looper iteration posted
+    // runnables run BEFORE the event-handler drain, so a tap enqueued just
+    // before this snapshot (same wake cycle, any connection) would still be
+    // pending — deliver pending injections first, then walk the tree.
+    InputEventSource::getInstance().flushInjectedEvents();
     // Dump EVERY window, like the Java helper: an active window alone hides
     // the rest of the screen (a PopupWindow or IME on top collapses the
     // snapshot onto its own 3-node tree and the agent goes blind). Each
@@ -503,7 +555,8 @@ void collectTree(TreeData& t, bool wantShot) {
 // ------------------------------------------------------ tree serialization
 
 // A11yNode.writeXml's fixed attribute order.
-void writeXmlNode(const NodeData& n, const std::string& pkg, std::string& out, int& nodeSeq) {
+void ArtemisHelper::writeXmlNode(const NodeData& n, const std::string& pkg,
+                                  std::string& out, int& nodeSeq) {
     char buf[256];
     out += "<node index=\"";
     snprintf(buf, sizeof(buf), "%d", n.index);
@@ -548,7 +601,7 @@ void writeXmlNode(const NodeData& n, const std::string& pkg, std::string& out, i
     out += "</node>";
 }
 
-std::string treeToXml(const TreeData& t) {
+std::string ArtemisHelper::treeToXml(const TreeData& t) {
     std::string out = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n";
     char head[64];
     snprintf(head, sizeof(head), "<hierarchy rotation=\"%d\"", t.rotation);
@@ -566,12 +619,16 @@ std::string treeToXml(const TreeData& t) {
 
 // A11yNode.toBaseJson field set. "Interesting" nodes only — the flat list
 // carries content or interactivity, exactly like collectFlatElements.
+namespace {
+// A11yNode "interesting" predicate for the flat elements list.
 bool nodeInteresting(const NodeData& n) {
     return !n.text.empty() || !n.desc.empty() || !n.resId.empty() || !n.state.empty()
         || n.clickable || n.scrollable || n.checkable || n.focusable || n.longClickable;
 }
+} // namespace
 
-void nodeToJsonArray(const NodeData& n, const std::string& pkg, std::string& out, bool& first) {
+void ArtemisHelper::nodeToJsonArray(const NodeData& n, const std::string& pkg,
+                                     std::string& out, bool& first) {
     if (nodeInteresting(n)) {
         char buf[256];
         if (!first) out += ",";
@@ -610,7 +667,7 @@ void nodeToJsonArray(const NodeData& n, const std::string& pkg, std::string& out
     for (const NodeData& c : n.children) nodeToJsonArray(c, pkg, out, first);
 }
 
-std::string treeToElements(const TreeData& t) {
+std::string ArtemisHelper::treeToElements(const TreeData& t) {
     std::string out = "[";
     bool first = true;
     for (const NodeData& r : t.roots) nodeToJsonArray(r, t.pkg, out, first);
@@ -618,7 +675,8 @@ std::string treeToElements(const TreeData& t) {
     return out;
 }
 
-void nodeToTreeJson(const NodeData& n, const std::string& pkg, std::string& out) {
+void ArtemisHelper::nodeToTreeJson(const NodeData& n, const std::string& pkg,
+                                    std::string& out) {
     // Reuse the flat serializer for the node itself (it emits the braces),
     // then nest the children under "children" — toTreeJson's shape. A node
     // the flat filter drops is still a tree node.
@@ -643,7 +701,7 @@ void nodeToTreeJson(const NodeData& n, const std::string& pkg, std::string& out)
     out += "]}";
 }
 
-std::string treeToJson(const TreeData& t) {
+std::string ArtemisHelper::treeToJson(const TreeData& t) {
     std::string out = "[";
     bool first = true;
     for (const NodeData& r : t.roots) {
@@ -660,15 +718,14 @@ std::string treeToJson(const TreeData& t) {
 // Post work to the main looper and wait. The state is shared_ptr-held so a
 // timeout abandons safely — the runnable completes into dead state without
 // touching anyone's stack.
-bool postToUi(const std::function<void()>& fn, int timeoutMs = kBridgeTimeoutMs) {
+bool ArtemisHelper::postToUi(const std::function<void()>& fn, int timeoutMs) {
     struct Bridge {
         std::mutex m;
         std::condition_variable cv;
         bool done = false;
     };
     auto st = std::make_shared<Bridge>();
-    static Handler sUiHandler(Looper::getMainLooper());
-    const bool posted = sUiHandler.post([st, fn]() {
+    const bool posted = mUiHandler.post([st, fn]() {
         fn();
         {
             std::lock_guard<std::mutex> lock(st->m);
@@ -683,60 +740,26 @@ bool postToUi(const std::function<void()>& fn, int timeoutMs = kBridgeTimeoutMs)
 
 // ------------------------------------------------------------ responders
 
-std::string buildPing() {
+std::string ArtemisHelper::buildPing() {
     char head[256];
     snprintf(head, sizeof(head),
              "{\"success\":true,\"service\":\"ArtemisAccessibilityService\""
              ",\"version_code\":6,\"version_name\":\"1.2.0\""
              ",\"protocol_version\":2,\"port\":%d"
              ",\"auth_required\":false,\"token_set\":false,\"authenticated\":true",
-             ArtemisHelper::getInstance().port());
+             port());
     return std::string(head) + ",\"package\":"
         + jsonString(App::getInstance().getPackageName()) + ",\"activity\":\"\"}";
 }
 
-struct DumpOptions {
-    bool xml = false, elements = false, tree = false, includeInvisible = false;
-    bool wantShot = true;   // shot=0 skips the image (tree-only consumers)
-    // forSnapshot(): xml only. forDump(): everything.
-    static DumpOptions snapshotDefaults() { return DumpOptions{true, false, false, false}; }
-    static DumpOptions dumpDefaults() { return DumpOptions{true, true, true, false}; }
-
-    void applyQuery(const std::map<std::string, std::string>& query) {
-        const auto fields = query.find("fields");
-        if (fields != query.end()) {
-            xml = elements = tree = false;
-            std::string rest = fields->second;
-            size_t pos = 0;
-            while (pos <= rest.size()) {
-                size_t comma = rest.find(',', pos);
-                std::string token = rest.substr(pos,
-                        comma == std::string::npos ? std::string::npos : comma - pos);
-                while (!token.empty() && token.back() == ' ') token.pop_back();
-                if (token == "xml") xml = true;
-                else if (token == "elements") elements = true;
-                else if (token == "tree") tree = true;
-                if (comma == std::string::npos) break;
-                pos = comma + 1;
-            }
-        }
-        const auto inv = query.find("include_invisible");
-        if (inv != query.end())
-            includeInvisible = inv->second == "1" || inv->second == "true";
-        const auto shot = query.find("shot");
-        if (shot != query.end() && (shot->second == "0" || shot->second == "false"))
-            wantShot = false;
-    }
-};
-
-TreeData buildTreeOnUi(bool wantShot = true) {
+TreeData ArtemisHelper::buildTreeOnUi(bool wantShot) {
     TreeData t;
     const bool done = postToUi([&]() { collectTree(t, wantShot); });
     if (!done && !t.ok) t.error = "UI thread bridge timed out";
     return t;
 }
 
-std::string buildSnapshotJson(const DumpOptions& opts) {
+std::string ArtemisHelper::buildSnapshotJson(const DumpOptions& opts) {
     TreeData t = buildTreeOnUi(opts.wantShot);
     std::string out = "{";
     char buf[256];
@@ -772,7 +795,7 @@ std::string buildSnapshotJson(const DumpOptions& opts) {
     return out;
 }
 
-std::string buildDumpXml(const DumpOptions& opts) {
+std::string ArtemisHelper::buildDumpXml(const DumpOptions& opts) {
     TreeData t = buildTreeOnUi();
     return t.ok ? treeToXml(t) :
         "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n<hierarchy rotation=\"0\" />\n";
@@ -780,7 +803,8 @@ std::string buildDumpXml(const DumpOptions& opts) {
 
 // ------------------------------------------------------------- injection
 
-void injectMotion(int action, float x, float y, int64_t downTime, int64_t eventTime) {
+void ArtemisHelper::injectMotion(int action, float x, float y,
+                                  int64_t downTime, int64_t eventTime) {
     MotionEvent* e = MotionEvent::obtain(downTime, eventTime, action, x, y, 0);
     e->setSource(InputDevice::SOURCE_TOUCHSCREEN);
     e->setFlags(e->getFlags() | kInjectedFlag);
@@ -788,7 +812,7 @@ void injectMotion(int action, float x, float y, int64_t downTime, int64_t eventT
     e->recycle();
 }
 
-bool injectTap(double x, double y) {
+bool ArtemisHelper::injectTap(double x, double y) {
     if (x < 0 || y < 0) return false;
     const int64_t now = SystemClock::uptimeMillis();
     injectMotion(MotionEvent::ACTION_DOWN, (float)x, (float)y, now, now);
@@ -809,18 +833,21 @@ bool injectTap(double x, double y) {
     return true;
 }
 
-bool injectLongPress(double x, double y, long duration) {
+bool ArtemisHelper::injectLongPress(double x, double y, long duration) {
     if (x < 0 || y < 0) return false;
     if (duration < 500) duration = 500;
     if (duration > 5000) duration = 5000;
     const int64_t now = SystemClock::uptimeMillis();
     injectMotion(MotionEvent::ACTION_DOWN, (float)x, (float)y, now, now);
-    usleep(1000 * duration);   // serial server: the press blocks the wire, as the gesture would
+    // The press paces on this connection's thread while the gesture mutex
+    // holds the global stream — other connections queue behind, exactly as
+    // the old serial wire did.
+    usleep(1000 * duration);
     injectMotion(MotionEvent::ACTION_UP, (float)x, (float)y, now, now + duration);
     return true;
 }
 
-bool injectSwipe(double x1, double y1, double x2, double y2, long duration) {
+bool ArtemisHelper::injectSwipe(double x1, double y1, double x2, double y2, long duration) {
     if (duration < 50) duration = 50;
     if (duration > 5000) duration = 5000;
     const int64_t now = SystemClock::uptimeMillis();
@@ -840,7 +867,7 @@ bool injectSwipe(double x1, double y1, double x2, double y2, long duration) {
 
 // ACTION_SET_TEXT, collapsed: the focused editable is a TextView, and
 // ACTION_SET_TEXT on a TextView is setText — run it on the UI thread.
-bool injectTypeText(const std::string& text, bool append) {
+bool ArtemisHelper::injectTypeText(const std::string& text, bool append) {
     bool ok = false;
     const bool done = postToUi([&]() {
         Window* w = WindowManager::getInstance().getActiveApplicationWindow();
@@ -856,7 +883,7 @@ bool injectTypeText(const std::string& text, bool append) {
     return done && ok;
 }
 
-bool performGlobal(const std::string& name) {
+bool ArtemisHelper::performGlobal(const std::string& name) {
     // Unary + on each in-class static constexpr: the map initializer would
     // otherwise odr-use them, and C++14 (no implicit inline) has no
     // out-of-class definitions to satisfy the linker with.
@@ -883,11 +910,12 @@ bool performGlobal(const std::string& name) {
 // -------------------------------------------------------------- dispatch
 
 // Returns the response body for a command (all success/error shapes).
-std::string executeCommand(const Json& cmd) {
+std::string ArtemisHelper::executeCommand(const Json& cmd) {
     const std::string name = cmd.at("cmd").type == Json::STR ? cmd.at("cmd").str : "";
     if (name == "ping") return buildPing();
 
     if (name == "tap" || name == "double_tap" || name == "long_press") {
+        std::lock_guard<std::mutex> gesture(mGestureMutex);
         const double x = cmd.at("x").type == Json::NUM ? cmd.at("x").num : -1;
         const double y = cmd.at("y").type == Json::NUM ? cmd.at("y").num : -1;
         if (x < 0 || y < 0) return "{\"success\":false,\"error\":\"Invalid coordinates\"}";
@@ -904,6 +932,7 @@ std::string executeCommand(const Json& cmd) {
         return ok ? "{\"success\":true}" : "{\"success\":false}";
     }
     if (name == "swipe") {
+        std::lock_guard<std::mutex> gesture(mGestureMutex);
         const double x1 = cmd.at("x1").num, y1 = cmd.at("y1").num;
         const double x2 = cmd.at("x2").num, y2 = cmd.at("y2").num;
         long duration = 300;
@@ -919,6 +948,7 @@ std::string executeCommand(const Json& cmd) {
     if (name == "clear") return injectTypeText("", false) ? "{\"success\":true}"
                                                           : "{\"success\":false}";
     if (name == "keyevent") {
+        std::lock_guard<std::mutex> gesture(mGestureMutex);
         // Raw key injection (the adb `input keyevent` bridge): AOSP keycode
         // through the same inject queue taps/swipe ride. "action" splits the
         // press: "down"/"up" hold a key across requests (modifiers for
@@ -998,14 +1028,7 @@ std::string executeCommand(const Json& cmd) {
 
 // ----------------------------------------------------------------- http
 
-struct HttpRequest {
-    std::string method, path;
-    std::map<std::string, std::string> query;
-    std::map<std::string, std::string> headers;   // lowercase names
-    std::string body;
-};
-
-bool readAll(int fd, std::string& out, size_t want, size_t cap) {
+bool ArtemisHelper::readAll(int fd, std::string& out, size_t want, size_t cap) {
     char buf[16 * 1024];
     while (out.size() < want) {
         const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
@@ -1016,7 +1039,7 @@ bool readAll(int fd, std::string& out, size_t want, size_t cap) {
     return true;
 }
 
-bool recvRequest(int fd, HttpRequest& req) {
+bool ArtemisHelper::recvRequest(int fd, HttpRequest& req) {
     std::string raw;
     // headers until CRLFCRLF
     while (true) {
@@ -1092,7 +1115,7 @@ bool recvRequest(int fd, HttpRequest& req) {
     return readAll(fd, req.body, contentLength, kMaxBodyBytes);
 }
 
-bool sendAll(int fd, const std::string& data) {
+bool ArtemisHelper::sendAll(int fd, const std::string& data) {
     size_t sent = 0;
     while (sent < data.size()) {
         const ssize_t n = ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
@@ -1102,8 +1125,8 @@ bool sendAll(int fd, const std::string& data) {
     return true;
 }
 
-void respond(int fd, int code, const char* contentType, const std::string& body,
-             bool keepAlive = false) {
+void ArtemisHelper::respond(int fd, int code, const char* contentType,
+                             const std::string& body, bool keepAlive) {
     const char* reason = code == 200 ? "OK"
         : code == 400 ? "Bad Request"
         : code == 401 ? "Unauthorized"
@@ -1119,7 +1142,7 @@ void respond(int fd, int code, const char* contentType, const std::string& body,
     sendAll(fd, full);
 }
 
-void handleConnection(int fd) {
+void ArtemisHelper::handleConnection(int fd) {
     // Peek the first byte: '{' means the JSON-RPC line mode (one line of
     // JSON + '\n', same command dispatcher) instead of an HTTP request.
     {
@@ -1171,7 +1194,7 @@ void handleConnection(int fd) {
             // verification path — the tree polls don't need it).
             TreeData t = buildTreeOnUi(true);
             if (t.hasShot) {
-                respond(fd, 200, g_shotPng ? "image/png" : "image/jpeg", t.png, keepAlive);
+                respond(fd, 200, mShotPng ? "image/png" : "image/jpeg", t.png, keepAlive);
             } else {
                 respond(fd, 500, "application/json; charset=utf-8",
                         "{\"success\":false,\"error\":" + jsonString(
@@ -1213,8 +1236,6 @@ void handleConnection(int fd) {
     }
 }
 
-} // namespace
-
 // ------------------------------------------------------------ lifecycle
 
 ArtemisHelper& ArtemisHelper::getInstance() {
@@ -1222,12 +1243,17 @@ ArtemisHelper& ArtemisHelper::getInstance() {
     return sInstance;
 }
 
-namespace {
+ArtemisHelper::ArtemisHelper()
+    // The main looper is prepared before app flags apply (App ctor order),
+    // and getInstance() is first called from there — see start()'s comment.
+    : mUiHandler(Looper::getMainLooper()) {
+}
+
 // Create, bind and listen on one port; -1 when it is taken (or otherwise
 // unusable) — the probe token for the X11-style allocation below. Loopback
 // by default (the real helper's shape); bindAll opens 0.0.0.0 for direct
 // agent access on a trusted intranet.
-int tryListen(int port, bool bindAll) {
+int ArtemisHelper::tryListen(int port, bool bindAll) {
     const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     int one = 1;
@@ -1242,15 +1268,15 @@ int tryListen(int port, bool bindAll) {
     }
     return fd;
 }
-} // namespace
 
 void ArtemisHelper::setShotParams(int quality, int scaleDenom) {
-    if (quality >= 1 && quality <= 100) g_shotQuality = quality;
-    if (scaleDenom >= 1 && scaleDenom <= 8) g_shotScaleDenom = scaleDenom;
+    ArtemisHelper& h = getInstance();
+    if (quality >= 1 && quality <= 100) h.mShotQuality = quality;
+    if (scaleDenom >= 1 && scaleDenom <= 8) h.mShotScaleDenom = scaleDenom;
 }
 
 void ArtemisHelper::setShotFormatPng(bool png) {
-    g_shotPng = png ? 1 : 0;
+    getInstance().mShotPng = png ? 1 : 0;
 }
 
 void ArtemisHelper::start(int port, bool bindAll) {
@@ -1301,6 +1327,42 @@ void ArtemisHelper::stop() {
         ::close(mListenFd);
         mListenFd = -1;
     }
+    // Kick every live connection out of its (up to 300s) parked recv so the
+    // threads exit now, then wait for them — bounded by the postToUi bridge
+    // timeout plus slack: ~App calls this BEFORE the GUI singletons die, so
+    // a request still being served must not touch WindowManager/Looper/
+    // GraphDevice after their destructors ran (the old detached-thread exit
+    // raced exactly there).
+    std::vector<int> fds;
+    {
+        std::lock_guard<std::mutex> lock(mConnMutex);
+        fds = mConnFds;
+    }
+    for (int cfd : fds) ::shutdown(cfd, SHUT_RDWR);
+    std::unique_lock<std::mutex> lock(mConnMutex);
+    mConnCv.wait_for(lock, std::chrono::milliseconds(kBridgeTimeoutMs + 1000),
+                     [this]() { return mActiveConns == 0; });
+}
+
+void ArtemisHelper::connectionMain(int client) {
+    handleConnection(client);
+    ::shutdown(client, SHUT_RDWR);
+    ::close(client);   // keep-alive loop ended: peer closed or asked to
+    unregisterConnection(client);
+}
+
+void ArtemisHelper::unregisterConnection(int client) {
+    {
+        std::lock_guard<std::mutex> lock(mConnMutex);
+        for (size_t i = 0; i < mConnFds.size(); i++) {
+            if (mConnFds[i] == client) {
+                mConnFds.erase(mConnFds.begin() + i);
+                break;
+            }
+        }
+    }
+    mActiveConns--;
+    mConnCv.notify_all();
 }
 
 void ArtemisHelper::serverLoop(int fd) {
@@ -1319,9 +1381,33 @@ void ArtemisHelper::serverLoop(int fd) {
         timeval tv{300, 0};
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        handleConnection(client);
-        ::shutdown(client, SHUT_RDWR);
-        ::close(client);   // keep-alive loop ended: peer closed or asked to
+        // Cap concurrent connections: each parked keep-alive thread holds
+        // resources for up to the 300s receive window, so an unbounded
+        // stream of probe connections would accumulate them without limit.
+        {
+            std::lock_guard<std::mutex> lock(mConnMutex);
+            if (mActiveConns >= kMaxConnections) {
+                ::close(client);
+                continue;
+            }
+            mActiveConns++;
+            mConnFds.push_back(client);
+        }
+        // One detached thread per connection: a serial accept loop let one
+        // held session (the console's live-screen frame poller) starve every
+        // other client — agent actions queued behind it and never landed.
+        // Cross-connection safety is the gesture mutex (whole-gesture
+        // serialization) plus the event pool's internal lock; thread
+        // construction itself can throw (resource exhaustion) and must not
+        // escape into std::terminate — close and keep serving instead.
+        try {
+            std::thread(&ArtemisHelper::connectionMain, this, client).detach();
+        } catch (const std::system_error& e) {
+            LOGE("artemis-helper: connection thread spawn failed: %s", e.what());
+            ::shutdown(client, SHUT_RDWR);
+            ::close(client);
+            unregisterConnection(client);
+        }
     }
 }
 
