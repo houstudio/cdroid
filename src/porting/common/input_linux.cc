@@ -105,6 +105,9 @@ int32_t InputInit() {
         }
         return fd>0;
     },nullptr);
+    for (int i = 0; i < nf; i++) {
+        free(namelist[i]); // scandir's contract: each entry is caller-owned
+    }
     free(namelist);
     dev.inotify = inotify_init1(IN_NONBLOCK);
     dev.fds.push_back({dev.inotify,WATCHED_PATH});
