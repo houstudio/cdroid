@@ -6,11 +6,15 @@
  * SupplicantClient::defaultCtrlPath(); WPA_CTRL_PATH overrides it (the
  * mac80211_hwsim bench runs the supplicant at /tmp/wpa-hwsim/wlan0).
  *
- * Threading: WifiManager callbacks arrive on the supplicant monitor thread —
- * every listener marshals through View::post and re-checks mAlive; listeners
- * are removed in onDestroyView.
+ * Threading: onViewCreated installs the main-looper dispatcher on the
+ * WifiManager (its Executor seam) — every listener callback arrives on the
+ * UI thread, like AOSP's broadcast/executor delivery. The View::post hop
+ * and the mAlive re-check inside each listener stay as belt-and-suspenders;
+ * listeners are removed in onDestroyView.
  *********************************************************************************/
 #include <core/app.h>
+#include <core/handler.h>
+#include <core/looper.h>
 #include <cdroid.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentfactory.h>
@@ -74,6 +78,19 @@ public:
         // starts the event pump; idempotent.
         WifiManager& wifi = WifiManager::getInstance();
         wifi.initialize();
+        /* Executor seam: AOSP delivers the client-facing wifi callbacks on
+         * the main thread (SCAN_RESULTS_AVAILABLE_ACTION is a broadcast →
+         * main-thread onReceive; executor-taking registrations otherwise).
+         * Without this, listeners run on the supplicant monitor thread —
+         * views are not thread-safe and the listener snapshot races
+         * onDestroyView. The Handler is built lazily on first dispatch:
+         * the main looper exists only after App bootstrap, so a file-scope
+         * static would bind a nullptr looper. */
+        wifi.setEventDispatcher([](std::function<void()> runnable) {
+            static cdroid::Handler* const main =
+                    new cdroid::Handler(cdroid::Looper::getMainLooper());
+            main->post(runnable);
+        });
         /* Listener slots (CallbackBase typedefs — lambdas capturing this,
          * registered as copies). */
         mNetworkStateListener = [this](const cdroid::WifiInfo&) {
