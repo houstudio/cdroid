@@ -319,6 +319,15 @@ int InputEventSource::handleEvents(){
     }
     /*Injected events ride the same drain — process then recycle, exactly
       like device-queued ones (the InputDispatcher injection-entry analog).*/
+    ret += flushInjectedEvents();
+    return ret;
+}
+
+int InputEventSource::flushInjectedEvents(){
+    int ret = 0;
+    WindowManager& wm = WindowManager::getInstance();
+    /*Recursive: handleEvents() calls this under its own mtxEvents hold.*/
+    std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     while(!mInjectedEvents.empty()){
         InputEvent*e = mInjectedEvents.front();
         mInjectedEvents.pop();
@@ -367,6 +376,12 @@ bool InputEventSource::injectInputEvent(InputEvent&event,int mode){
     InputEvent* injected = event.copy();
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     mInjectedEvents.push(injected);
+    /*The queue is only drained by doEventHandlers on the main looper; wake
+      it now (the reader thread does the same for device events, and AOSP's
+      InputDispatcher wakes on inject too) — otherwise an injection into an
+      otherwise-idle loop sits undelivered until the next wake happens to
+      fire, and a state read posted right after observes stale UI.*/
+    Looper::getMainLooper()->wake();
     LOGV("injectInputEvent(mode=%d) queued", mode);
     return true;
 }

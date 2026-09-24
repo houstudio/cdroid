@@ -120,6 +120,14 @@ public:
        CDROID drivers run on the UI thread and wait by pumping the looper,
        e.g. UiAutomation::executeAndWaitForEvent).*/
     bool injectInputEvent(InputEvent& event, int mode);
+    /*Deliver every pending injected event NOW (process + recycle — the exact
+      drain handleEvents() runs). For state readers that must observe the
+      post-injection UI deterministically: within one Looper iteration posted
+      runnables run BEFORE doEventHandlers drains mInjectedEvents, so a
+      runnable posted right after injectInputEvent would otherwise still see
+      the pre-injection state. Main-looper thread only (it dispatches into
+      the view tree via WindowManager::processEvent).*/
+    int flushInjectedEvents();
     /*Lookup an input device by id (== fd) WITHOUT creating it — a pure registry
       query, the equivalent of Android InputManagerGlobal.getInputDevice(id).
       Returns nullptr if no device with that id is registered (e.g. a synthetic
