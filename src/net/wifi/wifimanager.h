@@ -366,6 +366,8 @@ private:
     void ensureSoftApStoreLoaded();
     void setWifiApStateAndNotify(int newState);
     void notifyWifiApStateListeners(int state);
+    /* SoftApCallback#onStateChanged fan-out (rides the AP-state transitions). */
+    void notifySoftApStateChanged(int state, int failureCode);
     /* WifiApConfigStore-style default: "AndroidAP_" + 4 random digits,
      * random WPA2 passphrase (stored on first use). */
     SoftApConfiguration defaultSoftApConfiguration();

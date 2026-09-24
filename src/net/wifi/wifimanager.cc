@@ -507,17 +507,33 @@ int WifiManager::compareSignalLevel(int rssiA, int rssiB) {
 /* --- listeners ---------------------------------------------------------------- */
 
 void WifiManager::addWifiStateListener(const WifiStateListener& listener) {
-    /* Resolve BEFORE enlisting: the resolve's notify chain must not
-     * already contain this listener, or it receives the sticky state
-     * twice (one delivery, like AOSP's sticky broadcast). */
-    const int state = getWifiState();
+    /* Sticky delivery, exactly once (AOSP sticky broadcast semantics).
+     * Enlist-and-peek atomically under mStateMutex so no transition can
+     * land in the gap (a swallowed transition would park the listener on a
+     * stale sticky value); State→Listeners is the only nesting order. Then
+     * either replay the already-known state, or let the lazy resolve's
+     * notify chain — inline or dispatched — carry the transition as this
+     * listener's single delivery. Residual, benign: a registration racing
+     * the first resolve's posted-but-undrained notify can see the same
+     * state twice (consumers are idempotent setters). */
+    int sticky;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mWifiStateListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mWifiStateListeners.push_back(listener);
+        }
+        sticky = mWifiState;
     }
-    if (state != WIFI_STATE_UNKNOWN) {
-        WifiStateListener replay = listener;   /* operator() is non-const */
-        replay(state);
+    if (sticky != WIFI_STATE_UNKNOWN) {
+        /* Sticky onReceive is main-thread in AOSP: route the replay through
+         * the dispatcher when one is installed (inline headless). */
+        runOnEventThread([this, listener, sticky] {
+            WifiStateListener replay = listener;   /* operator() is non-const */
+            replay(sticky);
+        });
+    } else {
+        getWifiState();   /* first resolver: its notify chain now includes us */
     }
 }
 
@@ -545,11 +561,14 @@ void WifiManager::addNetworkStateListener(const NetworkStateListener& listener) 
     }
     /* Sticky semantics, like NetworkCallback.onAvailable firing at
      * registration — but only once something real was reported: replaying
-     * a pristine default WifiInfo is a spurious "not connected" event. */
+     * a pristine default WifiInfo is a spurious "not connected" event.
+     * Dispatched like the real transitions (sticky onReceive is main). */
     const WifiInfo info = getConnectionInfo();
     if (info.getSupplicantState() != SupplicantState::UNINITIALIZED) {
-        NetworkStateListener replay = listener;   /* operator() is non-const */
-        replay(info);
+        runOnEventThread([this, listener, info] {
+            NetworkStateListener replay = listener;   /* operator() is non-const */
+            replay(info);
+        });
     }
 }
 
@@ -1236,14 +1255,22 @@ bool WifiManager::startSoftAp(const WifiConfiguration* wifiConfig) {
 }
 
 void WifiManager::addWifiApStateListener(const WifiApStateListener& listener) {
-    /* Sticky dispatch like addWifiStateListener (AOSP sticky broadcast). */
-    const int state = getWifiApState();
+    /* Sticky dispatch like addWifiStateListener (AOSP sticky broadcast):
+     * atomic enlist-and-peek under mStateMutex so no transition lands in
+     * the gap, replay through the dispatcher (sticky onReceive is main). */
+    int sticky;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mWifiApListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mWifiApListeners.push_back(listener);
+        }
+        sticky = mWifiApState;
     }
-    WifiApStateListener replay = listener;   /* operator() is non-const */
-    replay(state);
+    runOnEventThread([this, listener, sticky] {
+        WifiApStateListener replay = listener;   /* operator() is non-const */
+        replay(sticky);
+    });
 }
 
 void WifiManager::removeWifiApStateListener(const WifiApStateListener& listener) {
@@ -1265,14 +1292,23 @@ void WifiManager::setWifiApStateAndNotify(int newState) {
     }
     notifyWifiApStateListeners(newState);
     /* SoftApCallback#onStateChanged rides the same transitions (AOSP fans
-     * the single SoftApManager state into both surfaces). */
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onStateChanged(newState, failureCode);
+     * the single SoftApManager state into both surfaces) — dispatched like
+     * every other listener notification: the hostapd monitor thread and the
+     * SoftAp idle-timer thread reach this too (the tenth dispatch site; the
+     * original seam pass missed it). */
+    notifySoftApStateChanged(newState, failureCode);
+}
+
+void WifiManager::notifySoftApStateChanged(int state, int failureCode) {
+    runOnEventThread([this, state, failureCode] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onStateChanged(state, failureCode);
+    });
 }
 
 void WifiManager::notifyWifiApStateListeners(int state) {
