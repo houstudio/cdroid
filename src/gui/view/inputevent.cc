@@ -154,7 +154,10 @@ std::ostream& operator<<(std::ostream& out, const InputEvent& event) {
 
 // --- PooledInputEventFactory ---
 PooledInputEventFactory& PooledInputEventFactory::getInstance(){
-    static PooledInputEventFactory mInst;
+    // thread_local = AOSP's thread confinement (a per-InputConsumer factory,
+    // InputTransport consumer thread only) made explicit: each thread owns
+    // its pool, so obtain/recycle stay lock-free on the touch hot path.
+    static thread_local PooledInputEventFactory mInst;
     return mInst;
 }
 

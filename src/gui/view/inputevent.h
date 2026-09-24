@@ -159,6 +159,15 @@ public:
     void recycle(InputEvent* event);
     static PooledInputEventFactory& getInstance();
 private:
+    /*Lock-free like AOSP: the native PooledInputEventFactory (Input.cpp)
+      carries no synchronization — it is thread-confined there, a
+      per-InputConsumer member consumed on the owning Looper thread only.
+      CDROID's access points span threads (input-reader thread, main
+      looper, agent injectors), so confinement comes from getInstance()'s
+      thread_local instance: every thread owns a private pool and no lock
+      ever touches the input hot path. An event obtained on one thread may
+      be recycled into another's pool — the pool is only an allocation
+      cache; ownership follows the event, not the pool.*/
     const size_t mMaxPoolSize;
     std::queue<KeyEvent*> mKeyEventPool;
     std::queue<MotionEvent*> mMotionEventPool;
