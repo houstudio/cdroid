@@ -195,6 +195,18 @@ public:
 
         QuickControls::get().attachTo(*this);
     }
+
+    void onDestroy() override {
+        QuickControls::get().detachFrom(*this);
+        // The pager is a onCreate local in this port; the view tree is still
+        // alive here, so re-resolve it for the adapter teardown.
+        if (auto* pager = (ViewPager*) findViewById(R::id::viewpager)) {
+            auto* adapter = pager->getAdapter();
+            pager->setAdapter(nullptr);
+            delete adapter;
+        }
+        FragmentActivity::onDestroy();
+    }
 };
 REGISTER_ACTIVITY(TabActivity);
 

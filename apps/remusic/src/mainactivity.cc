@@ -907,6 +907,16 @@ private:
             });
     }
 
+    void onDestroy() override {
+        QuickControls::get().detachFrom(*this);
+        if (mPager != nullptr) {
+            auto* adapter = mPager->getAdapter();
+            mPager->setAdapter(nullptr);
+            delete adapter;
+        }
+        FragmentActivity::onDestroy();
+    }
+
     ViewPager* mPager = nullptr;
     FrameLayout* mThemeSheet = nullptr;
 };

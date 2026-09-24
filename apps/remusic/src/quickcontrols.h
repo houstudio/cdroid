@@ -21,6 +21,7 @@ class QuickControls {
 public:
     static QuickControls& get();
     void attachTo(cdroid::Window& host);   // idempotent per host
+    void detachFrom(cdroid::Window& host); // drop the back-pointer before the host dies
 
 private:
     void updateInfo();

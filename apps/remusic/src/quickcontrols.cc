@@ -76,6 +76,14 @@ void QuickControls::attachTo(Window& host) {
     updateInfo();
 }
 
+void QuickControls::detachFrom(Window& host) {
+    if (mHost != &host) return;
+    // The service listener captures raw view pointers of the dying host;
+    // the mHost back-pointer alone must never outlive teardown either.
+    MediaPlaybackService::getInstance().removeListener(this);
+    mHost = nullptr;
+}
+
 void QuickControls::updateInfo() {
     if (mHost == nullptr) return;
     if (auto* title = (TextView*) mHost->findViewById(R::id::playbar_info))
