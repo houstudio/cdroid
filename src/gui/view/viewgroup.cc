@@ -4623,7 +4623,16 @@ int ViewGroup::ViewLocationHolder::compareBoundsOfTree(ViewLocationHolder* holde
     if ((child1 != nullptr) && (child2 != nullptr)) {
         ViewLocationHolder* childHolder1 = ViewLocationHolder::obtain(holder1->mRoot, child1);
         ViewLocationHolder* childHolder2 = ViewLocationHolder::obtain(holder1->mRoot, child2);
-        return compareBoundsOfTree(childHolder1, childHolder2);
+        const int result = compareBoundsOfTree(childHolder1, childHolder2);
+        /* Both holders come from holder1's root (AOSP ViewGroup.java:9341 —
+         * the two roots are equal by construction). AOSP lets GC reclaim
+         * them; C++ must recycle explicitly (pool idiom, like
+         * AccessibilityEvent::recycle) — without these two calls every
+         * tie-break comparison leaks its holder pair (definite-lost 40B
+         * blocks in vg autotest rounds). */
+        childHolder1->recycle();
+        childHolder2->recycle();
+        return result;
     }
 
     // If only one has a child, use that one
