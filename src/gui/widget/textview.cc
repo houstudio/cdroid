@@ -6830,10 +6830,14 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
 }
 
 void TextView::sendAccessibilityEventInternal(int eventType) {
-    LOGD_IF(AccessibilityManager::getInstance(mContext).isEnabled(),"TODO");
-    /*if (eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED && mEditor != nullptr) {
-        mEditor->mProcessTextIntentActionsHandler.initializeAccessibilityActions();
-    }*/
+    /*AOSP specializes this only to let the Editor re-resolve PROCESS_TEXT
+      activities into accessibility actions on accessibility-focus gains
+      (Editor.ProcessTextIntentActionsHandler.initializeAccessibilityActions:
+      PackageManager.queryIntentActivities(ACTION_PROCESS_TEXT) -> one
+      AccessibilityAction per resolver). CDROID has no app model to query,
+      so the resolver set is empty by construction and the faithful result
+      — "no process-text actions" — is exactly this pass-through. DEFERRED
+      until an intent/package registry worth asking exists.*/
     View::sendAccessibilityEventInternal(eventType);
 }
 
