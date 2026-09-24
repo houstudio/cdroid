@@ -924,7 +924,7 @@ void WifiManager::ensureSoftApStoreLoaded() {
     }
 }
 
-int WifiManager::getWifiApState() {
+int WifiManager::getWifiApState() const{
     std::lock_guard<std::mutex> lock(mStateMutex);
     return mWifiApState;
 }

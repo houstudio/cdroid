@@ -248,7 +248,7 @@ public:
 
     static const MacAddress ALL_ZEROS_MAC_ADDRESS;
 
-    int getWifiApState();
+    int getWifiApState()const;
     bool isWifiApEnabled()const;
     /* Stored configuration, or the framework default (random SSID +
      * WPA2_PSK passphrase, WifiApConfigStore shape) when none was set.
