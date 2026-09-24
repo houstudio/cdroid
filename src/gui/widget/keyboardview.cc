@@ -1003,6 +1003,17 @@ std::string KeyboardView::KeyboardViewTouchHelper::getKeyDescription(int virtual
 }
 
 void KeyboardView::KeyboardViewTouchHelper::onPopulateEventForVirtualView(int virtualViewId, AccessibilityEvent& event) {
+    // A gone key (keyboard switched mid-walk — stale focused/hovered ids ride
+    // ExploreByTouchHelper's FOCUS_CLEARED/EXIT sends past the swap) must not
+    // violate the helper's populate contract: empty text AND description makes
+    // createEventForChild throw (the soak48h-family abort). Describe the
+    // keyboard itself so the stale-id event flows harmlessly; pair with the
+    // bounds guard in getKeyDescription below.
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        event.setContentDescription("keyboard");
+        return;
+    }
     event.setContentDescription(getKeyDescription(virtualViewId));
 }
 
