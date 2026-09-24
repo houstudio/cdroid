@@ -295,23 +295,17 @@ int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
     return 0;//dispLayer->SetOpacity(dispLayer,alpha);
 }
 
-static void  X11Expose(int x,int y,int w,int h) {
-    XExposeEvent e;
-    memset(&e,0,sizeof(e));
-    e.type = Expose;
-    e.send_event = True;
-    e.display= x11Display;
-    e.window = x11Window;
-    e.x = x ;
-    e.y = y ;
-    e.width = w;
-    e.height= h;
-    e.count = 1;
-    if(x11Display&&mainSurface) {
-        XPutImage(x11Display,x11Window,mainGC,mainSurface,x,y,x,y,w,h);
-        //XSendEvent(x11Display,x11Window,False,0,(XEvent*)&e);
-        //XPutBackEvent(x11Display,(XEvent*)&e);
-    }
+/*Present a LOGICAL-screen rect of the main surface. The main-surface buffer
+  holds the logical screen at origin (0,0) — the core wraps it as a w*h
+  ImageSurface with no margins — while the X window/pixmap embed it at the
+  margin offset. Both targets must stay current: the Expose handler restores
+  the window from the pixmap (XCopyArea), so both use window coordinates.*/
+static void X11Present(int x,int y,int w,int h) {
+    if(x11Display==NULL || mainSurface==NULL) return;
+    XPutImage(x11Display,x11Pixmap,mainGC,mainSurface,x,y,
+              x+screenMargin.x,y+screenMargin.y,w,h);
+    XPutImage(x11Display,x11Window,mainGC,mainSurface,x,y,
+              x+screenMargin.x,y+screenMargin.y,w,h);
 }
 
 static pixman_color_t argb32_to_pixman_color(uint32_t argb) {
@@ -347,7 +341,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
     pixman_image_unref(src_image);
 #endif
     if(surface==mainSurface) {
-        X11Expose(rec.x,rec.y,rec.w,rec.h);
+        X11Present(rec.x,rec.y,rec.w,rec.h);
     }
     return E_OK;
 }
@@ -424,9 +418,6 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
 #ifndef USE_PIXMAN
     pbs += rs.y*nsrc->bytes_per_line+rs.x*4;
     pbd += dy*ndst->bytes_per_line+dx*4;
-    if(ndst==mainSurface) {
-        pbd += (screenMargin.x*4 + screenMargin.h*ndst->bytes_per_line);
-    }
     for(unsigned int y=0; y<rs.h; y++) {
         memcpy(pbd,pbs,rs.w*4);
         pbs += nsrc->bytes_per_line;
@@ -442,8 +433,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
 #endif
     LOGV("src (%d,%d,%d,%d) dst (%d,%d,%d,%d)",rs.x,rs.y,rs.w,rs.h,dx,dy,rs.w,rs.h);
     if((ndst==mainSurface)&&x11Display) {
-        XPutImage(x11Display,x11Pixmap,mainGC,ndst,rs.x,rs.y,dx,dy,rs.w,rs.h);
-        X11Expose(dx+screenMargin.x,dy+screenMargin.h,rs.w,rs.h);
+        X11Present(dx,dy,rs.w,rs.h);
     }
     return 0;
 }
@@ -512,7 +502,10 @@ static void* X11EventProc(void*p) {
             }
             break;
         case ConfigureNotify:
-            XPutImage(x11Display,x11Window,mainGC,mainSurface,0,0,0,0,mainSurface->width,mainSurface->height);
+            /*Full refresh of the LOGICAL area only — the buffer's margin
+              frame is never presented: buffer (0,0) -> window at the offset.*/
+            X11Present(0,0,mainSurface->width -screenMargin.x - screenMargin.w,
+                           mainSurface->height-screenMargin.y - screenMargin.h);
             break;
         case KeyPress:/* 当检测到键盘按键,退出消息循环 */
         case KeyRelease:
