@@ -319,15 +319,18 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
 
     // Collapse handler.
     itemView->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr) holder->collapse();
     });
     arrow->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr) holder->collapse();
     });
     // Edit time handler.
     clock->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onClockClicked(holder->item);
@@ -335,6 +338,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Edit label handler.
     editLabel->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onEditLabelClicked(holder->item);
@@ -342,6 +346,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Vibrator checkbox handler.
     vibrateCheckBox->setOnClickListener([this](View& view) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->setAlarmVibrationEnabled(holder->item,
@@ -350,6 +355,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Ringtone editor handler.
     ringtone->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onRingtoneClicked(*this->itemView->getContext(),
@@ -358,6 +364,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Delete alarm handler.
     deleteView->setOnClickListener([this](View& view) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onDeleteClicked(holder);
@@ -367,6 +374,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     });
     // Repeat checkbox handler.
     repeat->setOnClickListener([this](View& view) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         const bool checked = ((CheckBox*) &view)->isChecked();
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
@@ -377,6 +385,7 @@ ExpandedAlarmViewHolder::ExpandedAlarmViewHolder(View* itemView)
     // Day buttons handler.
     for (int i = 0; i < 7; i++) {
         dayButtons[i]->setOnClickListener([this, i](View& view) {
+            if (!boundHolderAlive()) return;
             AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
             const bool isChecked = ((CompoundButton*) &view)->isChecked();
             if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {

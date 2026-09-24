@@ -153,19 +153,23 @@ CollapsedAlarmViewHolder::CollapsedAlarmViewHolder(View* itemView)
 
     // Expand handler.
     itemView->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr) holder->expand();
     });
     alarmLabel->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr) holder->expand();
     });
     arrow->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr) holder->expand();
     });
     // Edit time handler.
     clock->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->onClockClicked(holder->item);

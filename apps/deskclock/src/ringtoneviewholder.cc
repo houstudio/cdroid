@@ -25,6 +25,7 @@ RingtoneViewHolder::RingtoneViewHolder(View* itemView) : ItemViewHolder(itemView
     mImageView = (ImageView*) itemView->findViewById(R::id::ringtone_image);
 
     itemView->setOnClickListener([this](View&) {
+        if (!boundHolderAlive()) return;
         RingtoneHolder* holder = dynamic_cast<RingtoneHolder*>(itemHolder);
         if (holder == nullptr) return;
         // View.OnClickListener.onClick

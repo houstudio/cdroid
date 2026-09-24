@@ -19,6 +19,10 @@ AlarmItemViewHolder::AlarmItemViewHolder(View* itemView) : ItemViewHolder(itemVi
     arrow = (ImageView*) itemView->findViewById(R::id::arrow);
 
     onOff->setOnCheckedChangeListener([this](CompoundButton&, bool isChecked) {
+        /* Retire inside the dataset-swap → rebind window (upstream's GC
+         * keeps the holder alive there; see ItemViewHolder::boundHolderAlive
+         * — 25 invalid reads in the vg sweep round). */
+        if (!boundHolderAlive()) return;
         AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
         if (holder != nullptr && holder->alarmTimeClickHandler != nullptr) {
             holder->alarmTimeClickHandler->setAlarmEnabled(holder->item, isChecked);
@@ -27,11 +31,16 @@ AlarmItemViewHolder::AlarmItemViewHolder(View* itemView) : ItemViewHolder(itemVi
 }
 
 AlarmTimeClickHandler* AlarmItemViewHolder::getClickHandler() {
+    /* Same window as the listeners: the member can point at a freed holder
+     * between a dataset swap / removeItem and the rebind. */
+    if (!boundHolderAlive()) return nullptr;
     AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(itemHolder);
     return holder != nullptr ? holder->alarmTimeClickHandler : nullptr;
 }
 
 void AlarmItemViewHolder::onBindItemView(ItemHolder& itemHolder) {
+    /* mBoundHolderAlive is refreshed by the base bindItemView before this
+     * runs, so the bind-side setChecked below passes the guard above. */
     AlarmItemHolder* holder = dynamic_cast<AlarmItemHolder*>(&itemHolder);
     const data::Alarm& alarm = holder->item;
     bindOnOffSwitch(alarm);
