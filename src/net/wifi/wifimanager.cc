@@ -686,45 +686,68 @@ void WifiManager::setWifiStateAndNotify(int newState) {
     notifyWifiStateListeners(newState);
 }
 
-void WifiManager::notifyWifiStateListeners(int state) {
-    std::vector<WifiStateListener> listeners;
+void WifiManager::setEventDispatcher(const EventDispatcher& dispatcher) {
+    std::lock_guard<std::mutex> lock(mDispatcherMutex);
+    mEventDispatcher = dispatcher;
+}
+
+void WifiManager::runOnEventThread(std::function<void()> notification) {
+    EventDispatcher dispatcher;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mWifiStateListeners;
+        std::lock_guard<std::mutex> lock(mDispatcherMutex);
+        dispatcher = mEventDispatcher;
     }
-    for (WifiStateListener listener : listeners) listener(state);
+    if (dispatcher) dispatcher(std::move(notification));
+    else notification();
+}
+
+void WifiManager::notifyWifiStateListeners(int state) {
+    runOnEventThread([this, state] {
+        std::vector<WifiStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mWifiStateListeners;
+        }
+        for (WifiStateListener listener : listeners) listener(state);
+    });
 }
 
 void WifiManager::notifyScanResultsListeners() {
-    std::vector<ScanResultsListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mScanResultsListeners;
-    }
-    for (ScanResultsListener listener : listeners) listener();
+    runOnEventThread([this] {
+        std::vector<ScanResultsListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mScanResultsListeners;
+        }
+        for (ScanResultsListener listener : listeners) listener();
+    });
 }
 
 void WifiManager::notifyNetworkStateListeners() {
-    WifiInfo info;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        info = mConnectionInfo;
-    }
-    std::vector<NetworkStateListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mNetworkStateListeners;
-    }
-    for (NetworkStateListener listener : listeners) listener(info);
+    runOnEventThread([this] {
+        WifiInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            info = mConnectionInfo;
+        }
+        std::vector<NetworkStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mNetworkStateListeners;
+        }
+        for (NetworkStateListener listener : listeners) listener(info);
+    });
 }
 
 void WifiManager::notifyRssiListeners(int rssi) {
-    std::vector<RssiListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mRssiListeners;
-    }
-    for (RssiListener listener : listeners) listener(rssi);
+    runOnEventThread([this, rssi] {
+        std::vector<RssiListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mRssiListeners;
+        }
+        for (RssiListener listener : listeners) listener(rssi);
+    });
 }
 
 void WifiManager::updateConnectionInfoFromStatus() {
@@ -906,7 +929,7 @@ int WifiManager::getWifiApState() {
     return mWifiApState;
 }
 
-bool WifiManager::isWifiApEnabled() {
+bool WifiManager::isWifiApEnabled() const{
     return getWifiApState() == WIFI_AP_STATE_ENABLED;
 }
 
@@ -1253,12 +1276,14 @@ void WifiManager::setWifiApStateAndNotify(int newState) {
 }
 
 void WifiManager::notifyWifiApStateListeners(int state) {
-    std::vector<WifiApStateListener> listeners;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        listeners = mWifiApListeners;
-    }
-    for (WifiApStateListener listener : listeners) listener(state);
+    runOnEventThread([this, state] {
+        std::vector<WifiApStateListener> listeners;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            listeners = mWifiApListeners;
+        }
+        for (WifiApStateListener listener : listeners) listener(state);
+    });
 }
 
 /* --- SoftApCallback plumbing --------------------------------------------------- */
@@ -1291,43 +1316,49 @@ void WifiManager::unregisterSoftApCallback(const SoftApCallback& callback) {
 }
 
 void WifiManager::notifySoftApClientsChanged(int reasonCode) {
-    std::vector<WifiClient> clients;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        clients = mSoftApClients;
-    }
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onConnectedClientsChanged(clients, reasonCode);
+    runOnEventThread([this, reasonCode] {
+        std::vector<WifiClient> clients;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            clients = mSoftApClients;
+        }
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onConnectedClientsChanged(clients, reasonCode);
+    });
 }
 
 void WifiManager::notifySoftApCallbacksInfo() {
-    SoftApInfo info;
-    {
-        std::lock_guard<std::mutex> lock(mStateMutex);
-        info = mSoftApInfo;
-    }
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onInfoChanged({info});
+    runOnEventThread([this] {
+        SoftApInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            info = mSoftApInfo;
+        }
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onInfoChanged({info});
+    });
 }
 
 void WifiManager::notifySoftApCallbacksCapability() {
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onCapabilityChanged(SoftApCapability());
+    runOnEventThread([this] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onCapabilityChanged(SoftApCapability());
+    });
 }
 
 /* --- Soft AP P3: enforcement, randomization, idle shutdown ------------------- */
@@ -1343,15 +1374,18 @@ void WifiManager::enforceBlockedClient(const MacAddress& mac) {
     /* deny_mac_file normally rejects these at association already — this is
      * the runtime half (list changes without restart) + the callback. */
     mHostapd.request("DISASSOCIATE " + mac.toString());
-    std::vector<SoftApCallback> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        callbacks = mSoftApCallbacks;
-    }
-    for (const SoftApCallback& callback : callbacks)
-        callback.onBlockedClientConnecting(
-                WifiClient(mac, softApInterface()),
-                SoftApCallback::SAP_CLIENT_BLOCK_REASON_CODE_BLOCKED_BY_USER);
+    const std::string iface = softApInterface();
+    runOnEventThread([this, mac, iface] {
+        std::vector<SoftApCallback> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            callbacks = mSoftApCallbacks;
+        }
+        for (const SoftApCallback& callback : callbacks)
+            callback.onBlockedClientConnecting(
+                    WifiClient(mac, iface),
+                    SoftApCallback::SAP_CLIENT_BLOCK_REASON_CODE_BLOCKED_BY_USER);
+    });
 }
 
 SoftApConfiguration WifiManager::withRandomizedBssid(

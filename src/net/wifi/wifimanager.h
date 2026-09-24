@@ -34,8 +34,11 @@ class DhcpServer;
  * library graduates into src/gui/net/wifi).
  *
  * Synchronous methods issue ctrl_iface requests on the caller thread;
- * events arrive on the SupplicantClient monitor thread unless a dispatcher
- * was installed (see SupplicantClient::setDispatcher).
+ * supplicant/hostapd event handling runs on their monitor threads (blocking
+ * ctrl requests must stay off the UI thread) — every app-facing listener
+ * notification is dispatched through the optional EventDispatcher
+ * (setEventDispatcher), the Executor analog of AOSP WifiManager's
+ * executor-taking callback registrations.
  *
  * Radio enable/disable (rfkill / interface control) needs a platform hook
  * that does not exist yet: setWifiEnabled is supplicant-client scoped, see
@@ -100,8 +103,8 @@ public:
      * Port of WifiManager.SoftApCallback (@SystemApi, android-36) —
      * EventSet + std::function slots (identity in EventSet, unset slots
      * are no-ops). The Executor marshaling folds into the shared
-     * dispatcher seam: callbacks arrive on the hostapd monitor thread
-     * unless a dispatcher is installed.
+     * dispatcher seam (setEventDispatcher): callbacks arrive on the
+     * hostapd monitor thread unless a dispatcher is installed.
      */
     class SoftApCallback : public EventSet {
     public:
@@ -137,8 +140,18 @@ public:
      * event pump. Idempotent; returns false when the daemon is unreachable
      * (monitor keeps retrying in the background). */
     bool initialize(const std::string& ctrlPath = SupplicantClient::defaultCtrlPath());
-    /* Transport seam: the cdroid integration installs a main-looper
-     * dispatcher here before any listener is registered. */
+    /* Threading seam: when installed, every listener notification (wifi/
+     * scan/network/RSSI/AP state, SoftAp callbacks) is dispatched through
+     * it — the Executor analog of AOSP's executor-taking WifiManager
+     * callbacks (and of the broadcast era, where SCAN_RESULTS_AVAILABLE_
+     * ACTION reached apps as a main-thread onReceive). The cdroid
+     * integration installs a main-looper dispatcher before any listener is
+     * registered; without one, notifications run inline on the calling
+     * thread (headless module tests). Snapshots are taken at dispatch
+     * time, so an unregister that ran first is never overridden. */
+    using EventDispatcher = std::function<void(std::function<void()>)>;
+    void setEventDispatcher(const EventDispatcher& dispatcher);
+    /* Transport handle for module-phase benches (hwsim). */
     SupplicantClient& getSupplicantClient() { return mClient; }
 
     /* --- Wi-Fi state ------------------------------------------------------ */
@@ -236,7 +249,7 @@ public:
     static const MacAddress ALL_ZEROS_MAC_ADDRESS;
 
     int getWifiApState();
-    bool isWifiApEnabled();
+    bool isWifiApEnabled()const;
     /* Stored configuration, or the framework default (random SSID +
      * WPA2_PSK passphrase, WifiApConfigStore shape) when none was set.
      * Persistence across restarts is TODO(porting). */
@@ -319,10 +332,15 @@ private:
     std::string interfaceName() const;
     int addOrUpdateNetwork(const WifiConfiguration& config);
     void setWifiStateAndNotify(int newState);
+    /* Dispatch entry for every listener notification: through the
+     * installed EventDispatcher when present (the body — including the
+     * listener snapshot — runs on the dispatch thread, so a removal that
+     * ran first always wins), inline on the caller otherwise. */
+    void runOnEventThread(std::function<void()> notification);
     /* Copy-then-dispatch tails shared by the event branches: snapshot the
-     * state under its lock, snapshot the listener copies, then call out.
-     * (CallbackBase copies are invoked on writable copies — operator()
-     * is non-const.) */
+     * state under its lock, snapshot the listener copies, then call out
+     * (via runOnEventThread — CallbackBase copies are invoked on writable
+     * copies, operator() is non-const). */
     void notifyWifiStateListeners(int state);
     void notifyScanResultsListeners();
     void notifyNetworkStateListeners();
@@ -408,6 +426,10 @@ private:
     std::vector<WifiConfiguration> mConfiguredNetworksCache;
     bool mConfigsDirty = true;
 
+    /* Optional dispatch seam (setEventDispatcher): installed from the app
+     * thread, snapshotted from the monitor/poll/timer threads. */
+    std::mutex mDispatcherMutex;
+    EventDispatcher mEventDispatcher;
     std::mutex mListenersMutex;
     std::vector<WifiStateListener> mWifiStateListeners;
     std::vector<ScanResultsListener> mScanResultsListeners;
