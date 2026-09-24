@@ -4394,9 +4394,18 @@ void View::announceForAccessibility(const std::string& text) {
     if (AccessibilityManager::getInstance(mContext).isEnabled() && mParent != nullptr) {
         AccessibilityEvent* event = AccessibilityEvent::obtain(
                 AccessibilityEvent::TYPE_ANNOUNCEMENT);
-        onInitializeAccessibilityEventInternal(*event);
+        // AOSP View.java:8971-8978: route through the delegate-aware public
+        // initializer, add the text, then clear the content description the
+        // initialize pass just copied (a service reading the description
+        // first would speak the stale view description, not the announcement).
+        onInitializeAccessibilityEvent(*event);
         event->getText().push_back(text);
-        mParent->requestSendAccessibilityEvent(this, *event);
+        event->setContentDescription(std::string());
+        if (!mParent->requestSendAccessibilityEvent(this, *event)) {
+            // Dropped in the bubble — recycle (obtain-then-drop), matching
+            // sendAccessibilityEventInternal's handling below.
+            event->recycle();
+        }
     }
 }
 
