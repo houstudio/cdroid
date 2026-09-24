@@ -11,6 +11,8 @@
  * Run with DISPLAY pointing at an X server (export DISPLAY="localhost:13.0").
  *********************************************************************************/
 #include <cdroid.h>
+#include <core/handler.h>
+#include <core/looper.h>
 #include <R.h>
 #include <memory>
 #include <preference/preferencefragment.h>
@@ -181,8 +183,10 @@ public:
     }
 
     // --- Network & internet screen (cdnet: WifiManager + EthernetManager) --
-    // Everything below runs on the main thread except the WifiManager
-    // callback, which marshals through a file-local main-looper Handler.
+    // Everything below runs on the main thread; WifiManager callbacks arrive
+    // on the main looper via the EventDispatcher seam (installed in
+    // setupNetworkScreen before initialize) — the handler hop inside
+    // onNetworkStateChanged is belt-and-suspenders only.
     void setupNetworkScreen();
     void refreshWifiStatus();
     void refreshIpSummary();
@@ -247,8 +251,8 @@ public:
                 : std::string("Off"));
     }
 
-    // WifiManager network-state handler (monitor thread; forwarded from
-    // the mWifiNetworkListener slot).
+    // WifiManager network-state handler (main thread via the EventDispatcher
+    // seam; forwarded from the mWifiNetworkListener slot).
     void onNetworkStateChanged(const cdroid::WifiInfo&);
 
     // preferencedemo::BluetoothCallback (main thread; BluetoothEventManager).
@@ -470,7 +474,8 @@ std::string SettingsFragment::networkDetailsText() {
 }
 
 void SettingsFragment::onNetworkStateChanged(const cdroid::WifiInfo&) {
-    // Supplicant monitor thread -> main looper (the preference UI lives there).
+    // Arrives on the main looper (EventDispatcher seam); the hop below is
+    // belt-and-suspenders against a future registration before the seam.
     if (!*mNetAlive) return;
     static cdroid::Handler sNetHandler(cdroid::Looper::getMainLooper());
     // Capture the lifetime token, not just this: a lambda already queued
@@ -532,6 +537,17 @@ void SettingsFragment::setupNetworkScreen() {
     // defaultCtrlPath: WPA_CTRL_PATH if set, else the system socket) and
     // starts the event pump; idempotent.
     cdroid::WifiManager& wifi = cdroid::WifiManager::getInstance();
+    /* Executor seam (same as printerdemo/wifi_fragment.cc) — install BEFORE
+     * initialize(): the pump's first event must not dispatch inline, and the
+     * listeners below must not run on the supplicant monitor / netlink
+     * threads (the dispatch-time snapshot race with onDestroy is the crash
+     * class the seam closes). The Handler is built lazily on first dispatch:
+     * the main looper exists only after App bootstrap. */
+    wifi.setEventDispatcher([](std::function<void()> runnable) {
+        static cdroid::Handler* const main =
+                new cdroid::Handler(cdroid::Looper::getMainLooper());
+        main->post(runnable);
+    });
     wifi.initialize();
     mWifiNetworkListener = [this](const cdroid::WifiInfo& info) {
         onNetworkStateChanged(info);
