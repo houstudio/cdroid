@@ -987,6 +987,14 @@ void KeyboardView::KeyboardViewTouchHelper::getVisibleVirtualViews(std::vector<i
 }
 
 std::string KeyboardView::KeyboardViewTouchHelper::getKeyDescription(int virtualViewId) {
+    // Same stale-id guard as onPopulateNodeForVirtualView below: a keyboard
+    // switch mid-walk leaves event-path ids pointing past (or into freed keys
+    // of) the NEW mKeys — the unguarded path read a wild Key* and died in the
+    // std::string ctor (soak48h crash, step 550 'Apps alias' IME query).
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        return std::string();
+    }
     Keyboard::Key* key = mHost->mKeys[virtualViewId];
     if (key->label.size()) return key->label;
     if (key->text.size()) return key->text;
