@@ -22,13 +22,16 @@
 #endif
 #include <time.h>
 #include <pixman.h>
-static Display*x11Display= NULL;
+static Display*x11Display= NULL;       /*drawing connection — main thread only*/
+static Display*x11EventDisplay= NULL;  /*dedicated event connection — X11EventProc only*/
 static pthread_t xEventThreadId = 0;      // X11EventProc thread; joined in onExit()
 static volatile int xEventRunning = 0;    // its loop flag; cleared by onExit()
 static Window x11Window = 0;
 static Visual *x11Visual = NULL;
 static Atom WM_DELETE_WINDOW;
-static GC mainGC = 0;
+static GC mainGC = 0;                    /*on x11Display (drawing)*/
+static GC eventGC = 0;                   /*on x11EventDisplay (Expose restores)*/
+static volatile int x11RefreshPending = 0; /*latched by ConfigureNotify (event thread), consumed by GFXFlip (main)*/
 static XImage*mainSurface = NULL;
 static Pixmap x11Pixmap;
 static void* X11EventProc(void*p);
@@ -90,14 +93,18 @@ static void InjectREL(unsigned long time,int type,int axis,int value) {
     InputInjectEvents(&i,1,1);
 }
 static void onExit() {
-    LOGD("X11 Graph shutdown(x11Display=%p)!",x11Display);
+    LOGD("X11 Graph shutdown(x11Display=%p x11EventDisplay=%p)!",x11Display,x11EventDisplay);
     if(x11Display) {
+        Display* evd = x11EventDisplay ? x11EventDisplay : x11Display;
         // Stop the X11 event thread BEFORE tearing the display down: it sits
         // blocked in XNextEvent, and XCloseDisplay below frees the xcb state
         // it dereferences (valgrind: invalid write in xcb_wait_for_event).
         // pthread_cancel alone hangs the join (XNextEvent blocks inside xcb
         // mutexes, away from cancellation points) — clear the loop flag and
-        // WAKE the blocked read with a self-addressed ClientMessage instead.
+        // WAKE the blocked read instead. The wake rides ExposureMask: with
+        // the split connections only the event connection selected anything,
+        // so a NoEventMask SendEvent (window-creator delivery) would land on
+        // the drawing connection's dead queue.
         if (xEventThreadId) {
             xEventRunning = 0;
             XEvent wake;
@@ -105,15 +112,23 @@ static void onExit() {
             wake.type = ClientMessage;
             wake.xclient.window = x11Window;
             wake.xclient.format = 32;
-            XSendEvent(x11Display, x11Window, False, NoEventMask, &wake);
-            XFlush(x11Display);
+            XSendEvent(evd, x11Window, False, ExposureMask, &wake);
+            XFlush(evd);
             pthread_join(xEventThreadId, NULL);
             xEventThreadId = 0;
         }
         XFreePixmap(x11Display,x11Pixmap);
         XFreeGC(x11Display,mainGC);
-        XSelectInput(x11Display,x11Window,0);
+        if (eventGC) {
+            XFreeGC(x11EventDisplay,eventGC);
+            eventGC = 0;
+        }
+        XSelectInput(evd,x11Window,0);
         XDestroyWindow(x11Display,x11Window);
+        if (x11EventDisplay) {
+            XCloseDisplay(x11EventDisplay);
+            x11EventDisplay = NULL;
+        }
         XCloseDisplay(x11Display);
         x11Display = NULL;
     }
@@ -151,21 +166,60 @@ int32_t GFXInit() {
         width += screenMargin.x + screenMargin.w;
         height+= screenMargin.y + screenMargin.h;
         Window rootWindow = RootWindow(x11Display, screen);
-        x11Window=XCreateSimpleWindow(x11Display, rootWindow, 0, 0,width,height,
+        /*Dedicated event connection: X11EventProc parks in XNextEvent, and
+          sharing one Display between that thread and the main thread's
+          drawing deadlocks the main thread inside libX11 (reply/event race
+          on the shared connection's stream — XInitThreads does not make
+          that pattern live). The WINDOW is created on the event connection:
+          a WM's WM_DELETE rides a NoEventMask SendEvent, which the server
+          delivers to the window's creator — it must land in the queue
+          X11EventProc reads, not the drawing connection's (never drained).
+          Both connections talk to the same server; the pixmap/GC/window
+          XIDs are server-side objects usable from either. The drawing
+          connection selects nothing, so nothing ever queues on it. Expose/
+          ConfigureNotify draw through eventGC; FillRect/Blit/Present stay
+          on mainGC. When the second open fails, fall back to the legacy
+          shared-connection mode (XInitThreads-only).*/
+        x11EventDisplay = XOpenDisplay(NULL);
+        if (x11EventDisplay == NULL) {
+            /*Handoff item 1: treat as init failure. The first open succeeded,
+              so this ~never fires; silently falling back to the shared
+              single-connection mode would resurrect the very deadlock this
+              split exists to kill. Bail to offscreen mode (== missing
+              DISPLAY), which GFXCreateSurface's no-display branch serves.*/
+            LOGE("graph_xlib: event-connection XOpenDisplay failed — offscreen mode");
+            XCloseDisplay(x11Display);
+            x11Display = NULL;
+            atexit(onExit);
+            return E_OK;
+        }
+        Display* evd = x11EventDisplay;
+        x11Window=XCreateSimpleWindow(evd, rootWindow, 0, 0,width,height,
                     1, BlackPixel(x11Display, screen), WhitePixel(x11Display, screen));
+        /*Cross-connection ordering: the two sockets' request streams have NO
+          server-side ordering, so every request below that references the
+          window's XID from the DRAWING connection (CreatePixmap/CreateGC)
+          must wait until the server has actually processed CreateWindow —
+          one init-time round trip buys that (a flush is not enough).*/
+        XSync(evd, False);
         x11Pixmap = XCreatePixmap(x11Display, x11Window, width, height,DefaultDepth(x11Display, screen));
         WM_DELETE_WINDOW = XInternAtom(x11Display, "WM_DELETE_WINDOW", False);
-        XSetWMProtocols(x11Display,x11Window, &WM_DELETE_WINDOW, 1);
+        XSetWMProtocols(evd,x11Window, &WM_DELETE_WINDOW, 1);
         mainGC = XCreateGC(x11Display,x11Window,0, &values);
-        XSelectInput(x11Display, x11Window, ExposureMask | KeyPressMask|KeyReleaseMask |ResizeRedirectMask|
+        eventGC = XCreateGC(x11EventDisplay,x11Window,0, &values);
+        XSelectInput(evd, x11Window, ExposureMask | KeyPressMask|KeyReleaseMask |ResizeRedirectMask|
                      ButtonPressMask | ButtonReleaseMask | PointerMotionMask | Button1MotionMask | Button2MotionMask );
-        XMapWindow(x11Display,x11Window);
+        XMapWindow(evd,x11Window);
 #ifdef HAVE_XCURCOR_H
         GFXHANDLE hcur = GFXCreateCursor(NULL);
         GFXAttachCursor(hcur);
         GFXMoveCursor(100,200);
 #endif
-        XFlush(x11Display);
+        /*Round trip (not just flush): the pixmap/GC above live on the drawing
+          connection, while X11EventProc's Expose restore XCopyArea's from the
+          pixmap on the EVENT connection — they must exist server-side before
+          that thread can ever run.*/
+        XSync(x11Display, False);
         LOGI("screenMargin=(%d,%d,%d,%d)[%s]",screenMargin.x,screenMargin.y,screenMargin.w,screenMargin.h,strMargin);
         pthread_create(&xEventThreadId,NULL,X11EventProc,NULL);
     }
@@ -348,9 +402,17 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
 
 int32_t GFXFlip(GFXHANDLE surface) {
     XImage *img=(XImage*)surface;
-    if(mainSurface==surface) {
-        GFXRect rect= {0,0,img->width,img->height};
-        //X11Expose(0,0,img->width,img->height);//very slowly
+    if(mainSurface==surface && x11Display) {
+        /*Handoff item 4: ConfigureNotify (event thread) only latches the
+          flag — the full refresh runs HERE, on the drawing connection, on
+          the thread that owns the buffer (no cross-thread read of
+          mainSurface while GFXBlit memcpys into it, and deterministic
+          ordering for window-shape changes).*/
+        if (x11RefreshPending) {
+            x11RefreshPending = 0;
+            X11Present(0,0,img->width -screenMargin.x - screenMargin.w,
+                           img->height-screenMargin.y - screenMargin.h);
+        }
     }
     return 0;
 }
@@ -478,6 +540,12 @@ static int xKeyboardFocusTaken = 0;
 static void* X11EventProc(void*p) {
     XEvent event;
     int i,keysym,key=0,down;
+    /*This thread owns the dedicated event connection; the drawing connection
+      (x11Display) is main-thread-only and NOTHING here may call through it
+      (handoff item 3). window/pixmap XIDs are server-side objects, legal to
+      use from this connection; restores draw through eventGC, created on it.*/
+    Display* dpy = x11EventDisplay;
+    GC gc = eventGC;
     xEventRunning = 1;
 #if HAVE_PRCTL
     prctl(PR_SET_NAME,"X11Thread",0,0,0);
@@ -485,27 +553,28 @@ static void* X11EventProc(void*p) {
     pthread_setname_np(pthread_self(), "X11Thread");
 #endif
     while(xEventRunning) {
-        const int rc = XNextEvent(x11Display, &event);
+        const int rc = XNextEvent(dpy, &event);
         switch(event.type) {
         case Expose:
             if(mainSurface) {
                 XExposeEvent e = event.xexpose;
-                XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,e.x,e.y,e.width,e.height,e.x,e.y);
+                XCopyArea(dpy, x11Pixmap, x11Window, gc,e.x,e.y,e.width,e.height,e.x,e.y);
             }
             // No WM runs on the target: nothing would ever grant keyboard focus,
             // so key events reached the window only by luck. The window is
             // viewable by first Expose — take focus once (at map time
             // XSetInputFocus fails with BadMatch on an unviewable window).
             if (!xKeyboardFocusTaken) {
-                XSetInputFocus(x11Display, x11Window, RevertToPointerRoot, CurrentTime);
+                XSetInputFocus(dpy, x11Window, RevertToPointerRoot, CurrentTime);
                 xKeyboardFocusTaken = 1;
             }
             break;
         case ConfigureNotify:
-            /*Full refresh of the LOGICAL area only — the buffer's margin
-              frame is never presented: buffer (0,0) -> window at the offset.*/
-            X11Present(0,0,mainSurface->width -screenMargin.x - screenMargin.w,
-                           mainSurface->height-screenMargin.y - screenMargin.h);
+            /*Handoff item 4: latch only. The full refresh runs on the main
+              thread at the next GFXFlip — drawing here would both touch the
+              drawing-side buffer concurrently with GFXBlit's memcpys and
+              interleave unordered with main-thread presents.*/
+            x11RefreshPending = 1;
             break;
         case KeyPress:/* 当检测到键盘按键,退出消息循环 */
         case KeyRelease:
