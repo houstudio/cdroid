@@ -59,6 +59,7 @@ protected:
 
     InfoRecord* obtainInfoRecord();
     void recycleInfoRecord(InfoRecord* record);
+    void freeInfoRecord(InfoRecord* record);
     void drainInfoRecordCache();
 private:
     friend RecyclerView;

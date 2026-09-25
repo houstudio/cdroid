@@ -36,6 +36,11 @@ AdapterHelper::AdapterHelper(Callback callback, bool disableRecycler)
 }
 
 AdapterHelper::~AdapterHelper(){
+    // Ops still pending or postponed (a notify landed but the layout pass never
+    // completed — e.g. teardown mid-layout) are owned here; upstream leans on
+    // GC. The UpdateOp pool frees its cached entries in its own destructor.
+    recycleUpdateOpsAndClearList(mPendingUpdates);
+    recycleUpdateOpsAndClearList(mPostponedList);
     delete mOpReorderer;
 }
 
