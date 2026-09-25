@@ -527,10 +527,26 @@ void WifiManager::addWifiStateListener(const WifiStateListener& listener) {
     }
     if (sticky != WIFI_STATE_UNKNOWN) {
         /* Sticky onReceive is main-thread in AOSP: route the replay through
-         * the dispatcher when one is installed (inline headless). */
-        runOnEventThread([this, listener, sticky] {
-            WifiStateListener replay = listener;   /* operator() is non-const */
-            replay(sticky);
+         * the dispatcher when one is installed (inline headless). The replay
+         * re-checks REGISTRATION and re-reads the CURRENT state at drain
+         * time: invoking a captured closure re-opens the post→drain window
+         * (soak48h r3), and a post-time snapshot can deliver stale state
+         * after a fresher notify posted in between. */
+        runOnEventThread([this, listener] {
+            WifiStateListener replay;
+            {
+                std::lock_guard<std::mutex> lock(mListenersMutex);
+                const auto it = std::find(mWifiStateListeners.begin(),
+                        mWifiStateListeners.end(), listener);
+                if (it == mWifiStateListeners.end()) return;   // unregistered
+                replay = *it;   /* operator() is non-const */
+            }
+            int current;
+            {
+                std::lock_guard<std::mutex> lock(mStateMutex);
+                current = mWifiState;
+            }
+            if (current != WIFI_STATE_UNKNOWN) replay(current);
         });
     } else {
         getWifiState();   /* first resolver: its notify chain now includes us */
@@ -555,21 +571,40 @@ void WifiManager::removeScanResultsListener(const ScanResultsListener& listener)
 }
 
 void WifiManager::addNetworkStateListener(const NetworkStateListener& listener) {
+    /* Atomic enlist-and-peek under mStateMutex (State->Listeners nesting,
+     * like addWifiStateListener): no transition can land in the gap. The
+     * sticky replay is dispatched, registration re-checked AND re-snapshotted
+     * at drain time — a transition posted between enlist and replay-post
+     * then delivers fresh-first, and the replay reads the CURRENT cache
+     * (never stale). Cache snapshot only: getConnectionInfo() round-trips
+     * STATUS+SIGNAL_POLL on the registering (UI) thread. */
+    WifiInfo info;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mNetworkStateListeners.push_back(listener);
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mNetworkStateListeners.push_back(listener);
+        }
+        info = mConnectionInfo;
     }
-    /* Sticky semantics, like NetworkCallback.onAvailable firing at
-     * registration — but only once something real was reported: replaying
-     * a pristine default WifiInfo is a spurious "not connected" event.
-     * Dispatched like the real transitions (sticky onReceive is main). */
-    const WifiInfo info = getConnectionInfo();
-    if (info.getSupplicantState() != SupplicantState::UNINITIALIZED) {
-        runOnEventThread([this, listener, info] {
-            NetworkStateListener replay = listener;   /* operator() is non-const */
-            replay(info);
-        });
-    }
+    if (info.getSupplicantState() == SupplicantState::UNINITIALIZED) return;
+    runOnEventThread([this, listener] {
+        NetworkStateListener replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mNetworkStateListeners.begin(),
+                    mNetworkStateListeners.end(), listener);
+            if (it == mNetworkStateListeners.end()) return;
+            replay = *it;
+        }
+        WifiInfo current;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            current = mConnectionInfo;
+        }
+        if (current.getSupplicantState() != SupplicantState::UNINITIALIZED)
+            replay(current);
+    });
 }
 
 void WifiManager::removeNetworkStateListener(const NetworkStateListener& listener) {
@@ -1267,9 +1302,23 @@ void WifiManager::addWifiApStateListener(const WifiApStateListener& listener) {
         }
         sticky = mWifiApState;
     }
-    runOnEventThread([this, listener, sticky] {
-        WifiApStateListener replay = listener;   /* operator() is non-const */
-        replay(sticky);
+    runOnEventThread([this, listener] {
+        /* Registration re-checked, state re-read at drain time (post→drain
+         * window + stale-snapshot ordering — see addWifiStateListener). */
+        WifiApStateListener replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mWifiApListeners.begin(),
+                    mWifiApListeners.end(), listener);
+            if (it == mWifiApListeners.end()) return;
+            replay = *it;
+        }
+        int current;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            current = mWifiApState;
+        }
+        replay(current);
     });
 }
 
@@ -1325,24 +1374,46 @@ void WifiManager::notifyWifiApStateListeners(int state) {
 /* --- SoftApCallback plumbing --------------------------------------------------- */
 
 void WifiManager::registerSoftApCallback(const SoftApCallback& callback) {
-    /* sticky: current state, info and capability arrive at registration
-     * (the binder path replays them from SoftApManager). */
+    /* Sticky: current state, info and capability arrive at registration
+     * (the binder path replays them from SoftApManager). Atomic
+     * enlist-and-peek under mStateMutex (State->Listeners nesting, like
+     * addWifiStateListener); replay dispatched, registration re-checked and
+     * state re-read at drain time. */
     int state;
     int failureCode = 0;
     SoftApInfo info;
     {
-        std::lock_guard<std::mutex> lock(mListenersMutex);
-        mSoftApCallbacks.push_back(callback);
-    }
-    {
         std::lock_guard<std::mutex> lock(mStateMutex);
+        {
+            std::lock_guard<std::mutex> listenersLock(mListenersMutex);
+            mSoftApCallbacks.push_back(callback);
+        }
         state = mWifiApState;
         if (state == WIFI_AP_STATE_FAILED) failureCode = mWifiApFailureReason;
         info = mSoftApInfo;
     }
-    callback.onStateChanged(state, failureCode);
-    callback.onInfoChanged({info});
-    callback.onCapabilityChanged(SoftApCapability());
+    runOnEventThread([this, callback] {
+        SoftApCallback replay;
+        {
+            std::lock_guard<std::mutex> lock(mListenersMutex);
+            const auto it = std::find(mSoftApCallbacks.begin(),
+                    mSoftApCallbacks.end(), callback);
+            if (it == mSoftApCallbacks.end()) return;
+            replay = *it;
+        }
+        int state;
+        int failureCode = 0;
+        SoftApInfo info;
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            state = mWifiApState;
+            if (state == WIFI_AP_STATE_FAILED) failureCode = mWifiApFailureReason;
+            info = mSoftApInfo;
+        }
+        replay.onStateChanged(state, failureCode);
+        replay.onInfoChanged({info});
+        replay.onCapabilityChanged(SoftApCapability());
+    });
 }
 
 void WifiManager::unregisterSoftApCallback(const SoftApCallback& callback) {
