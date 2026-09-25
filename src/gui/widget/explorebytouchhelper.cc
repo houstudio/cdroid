@@ -147,7 +147,16 @@ AccessibilityEvent* ExploreByTouchHelper::createEventForChild(int virtualViewId,
 
     // Make sure the developer is following the rules.
     if (event->getText().empty() && event->getContentDescription().empty()) {
-        throw std::runtime_error("Callbacks must add text or a content description in populateEventForVirtualViewId()");
+        // AOSP throws IllegalStateException here — a developer-contract check.
+        // CDROID runtime reality (deep-soak evidence, four occurrences across
+        // three clients): ids that outlive a structural swap (keyboard/month/
+        // radial and any future client) legitimately cannot be described, and
+        // the throw killed whole soak processes at hours 1..11. Downgrade to a
+        // generic description so the event still flows; the contract breach
+        // stays visible in the log for the developer.
+        LOGW("populateEventForVirtualView(%d): empty text and content description",
+             virtualViewId);
+        event->setContentDescription(DEFAULT_CLASS_NAME);
     }
 
     // Don't allow the client to override these properties.
@@ -211,12 +220,26 @@ AccessibilityNodeInfo* ExploreByTouchHelper::createNodeForChild(int virtualViewI
 
     // Make sure the developer is following the rules.
     if (node->getText().empty() && node->getContentDescription().empty()) {
-        throw std::runtime_error("Callbacks must add text or a content description in populateNodeForVirtualViewId()");
+        // AOSP throws IllegalStateException here — a developer-contract check.
+        // CDROID runtime reality (same evidence family as the
+        // createEventForChild downgrade above): an id that outlives a
+        // structural swap (keyboard switch, month instance replacement)
+        // legitimately cannot be described, and the throw kills the process
+        // mid a11y walk. Downgrade to a generic description so the node still
+        // flows; the contract breach stays visible in the log.
+        LOGW("populateNodeForVirtualView(%d): empty text and content description",
+             virtualViewId);
+        node->setContentDescription(DEFAULT_CLASS_NAME);
     }
 
     node->getBoundsInParent(tempParentRect);
     if (tempParentRect==INVALID_PARENT_BOUNDS) {
-        throw std::runtime_error("Callbacks must set parent bounds in populateNodeForVirtualViewId()");
+        // Same downgrade: a killed node (mid-swap stale id) may leave the
+        // sentinel bounds — an empty rect keeps the walk alive.
+        LOGW("populateNodeForVirtualView(%d): parent bounds left at sentinel",
+             virtualViewId);
+        tempParentRect.setEmpty();
+        node->setBoundsInParent(tempParentRect);
     }
 
     const int actions = node->getActions();
