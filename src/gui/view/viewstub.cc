@@ -77,6 +77,12 @@ void ViewStub::replaceSelfWithView(View* view, ViewGroup* parent) {
     ViewGroup::LayoutParams* layoutParams = getLayoutParams();
     if (layoutParams) {
         parent->addView(view, index, layoutParams);
+        /* The params pointer is TRANSFERRED: addView stores it in the
+         * inflated view, whose ~View will delete it (GC in AOSP hands the
+         * object over the same way). Relinquish it here so a caller that
+         * deletes the replaced stub (AlertController::resolvePanel) does
+         * not free the live panel's LayoutParams. */
+        mLayoutParams = nullptr;
     } else {
         parent->addView(view, index);
     }

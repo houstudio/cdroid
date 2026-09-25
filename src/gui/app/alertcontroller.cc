@@ -247,8 +247,11 @@ ViewGroup* AlertController::resolvePanel(View* customPanel,View* defaultPanel){
     // ViewStubs (button bar / title) that must be inflated here before use.
     if(customPanel==nullptr){
         // Inflate the default panel, if needed.
-        if(dynamic_cast<ViewStub*>(defaultPanel)!=nullptr){
-            defaultPanel=((ViewStub*)defaultPanel)->inflate();
+        if(auto* stub = dynamic_cast<ViewStub*>(defaultPanel)){
+            defaultPanel = stub->inflate();
+            /* AOSP relies on GC to reclaim the replaced stub; the port owns
+             * it — delete it here, like the default-panel branch below. */
+            delete stub;
         }
         return (ViewGroup*)defaultPanel;
     }
@@ -261,8 +264,12 @@ ViewGroup* AlertController::resolvePanel(View* customPanel,View* defaultPanel){
         }
     }
     // Inflate the custom panel, if needed.
-    if(dynamic_cast<ViewStub*>(customPanel)!=nullptr){
-        customPanel=((ViewStub*)customPanel)->inflate();
+    if(auto* stub = dynamic_cast<ViewStub*>(customPanel)){
+        customPanel = stub->inflate();
+        /* AOSP relies on GC for the replaced stub; the port owns it. This is
+         * the deskclock TimePicker path — one stub leaked per dialog open
+         * (vg rounds: 5-6 blocks of ~6.4KB each). */
+        delete stub;
     }
     return (ViewGroup*)customPanel;
 }
