@@ -11,6 +11,7 @@
 #include <widget/linearlayout.h>
 #include <widget/toast.h>
 #include "printer_common.h"
+#include "printerportal.h"
 #include "R.h"
 
 // ---------------------------------------------------------------------------
@@ -62,6 +63,31 @@ public:
                 }, 1700);
             });
         };
+        // android.print trial row: real pipeline (no maintenance animation),
+        // hidden entirely when the print stack is not built in.
+        if (cdroid::View* prow = view->findViewById(printerdemo::R::id::m_printpage)) {
+            if (!printerdemo::PrinterPortal::available()) {
+                prow->setVisibility(cdroid::View::GONE);
+            } else {
+                prow->setOnClickListener([this](cdroid::View&) {
+                    auto* vm = sharedPrinterVM(this);
+                    if (vm == nullptr) return;
+                    // Refresh the telemetry first so the report carries live
+                    // device data, then print the rendered status page.
+                    printerdemo::PrinterPortal::refreshTelemetry(*vm, [this](bool) {
+                        if (getContext() == nullptr) return;
+                        if (!printerdemo::PrinterPortal::printStatusReport(*getContext(),
+                                *sharedPrinterVM(this))) {
+                            cdroid::Toast::makeText(getContext(),
+                                    "未发现可用打印机（mDNS 无应答）")->show();
+                        } else {
+                            cdroid::Toast::makeText(getContext(),
+                                    "状态报告已提交打印")->show();
+                        }
+                    });
+                });
+            }
+        }
         act(printerdemo::R::id::m_clean,    "清洗打印头");
         act(printerdemo::R::id::m_nozzle,   "喷嘴检查");
         act(printerdemo::R::id::m_align,    "打印头校准");

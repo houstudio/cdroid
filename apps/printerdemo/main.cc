@@ -36,6 +36,7 @@
 #include <widget/toolbar.h>
 #include <widgetEx/navigationview/bottomnavigationview.h>
 #include "printer_common.h"
+#include "printerportal.h"
 #include "R.h"
 
 // Persisted theme choice — re-read by every new window (AOSP recreate +
@@ -66,6 +67,9 @@ public:
     }
     void onCreate(cdroid::Bundle* savedInstanceState) override{
         FragmentActivity::onCreate(savedInstanceState);
+        // android.print port trial: wire the print stack (no-op unless the
+        // gated module is linked in) and latch the first mDNS printer.
+        printerdemo::PrinterPortal::init();
         mNavHost = new cdroid::NavHostFragment(printerdemo::R::navigation::nav_graph);
         getSupportFragmentManager()->beginTransaction()
             ->replace(printerdemo::R::id::nav_host_container, mNavHost)

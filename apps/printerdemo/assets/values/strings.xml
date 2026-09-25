@@ -103,4 +103,6 @@
     <string name="maintain_model">Print head assembly</string>
     <string name="drum_life">Print head life</string>
     <string name="maintain_selftest_desc">Sensors · feed · comm check</string>
+    <string name="maintain_printpage">Print status report page</string>
+    <string name="maintain_printpage_desc">mDNS discovery -> IPP Print-Job over the android.print port</string>
 </resources>

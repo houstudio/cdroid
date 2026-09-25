@@ -27,4 +27,15 @@ link_directories(${CMAKE_BINARY_DIR}/lib ${CMAKE_BINARY_DIR}/src/net)
 add_executable(printerdemo ${DEMO_SRCS})
 CreatePAK(printerdemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/printerdemo.pak ${PROJECT_SOURCE_DIR}/R.h)
 target_link_libraries(printerdemo PRIVATE cdroid cdnet)
+
+# android.print port trial (src/print module): opt-in link behind the same
+# root gate. Default builds keep the historical link set; printerportal.h
+# degrades to inline no-ops without CDROID_PRINT_ENABLED defined.
+if(CDROID_BUILD_PRINT)
+    target_sources(printerdemo PRIVATE printerportal.cc)
+    target_compile_definitions(printerdemo PRIVATE CDROID_PRINT_ENABLED)
+    target_include_directories(printerdemo PRIVATE ${CMAKE_SOURCE_DIR}/src/print)
+    target_link_libraries(printerdemo PRIVATE cdprint cdprintbuiltin cdprintnet)
+endif()
+
 install(TARGETS printerdemo DESTINATION bin)

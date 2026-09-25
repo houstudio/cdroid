@@ -54,6 +54,33 @@ public:
     const std::string& getStatus() const { return mStatus; }
     const std::string& getNetwork() const { return mNetwork; }
 
+    // Applies live device telemetry read over IPP (printer-state / marker
+    // levels / media / address). Plain parameters so this header stays free
+    // of print-stack includes; PrinterPortal does the caps -> value mapping.
+    void applyTelemetry(const std::string& status,
+            const std::vector<std::pair<std::string, int>>& inks,
+            const std::string& paperName, int paperRemaining, int paperCapacity,
+            const std::string& network) {
+        if (!status.empty()) mStatus = status;
+        if (inks.size() == mInks.size()) {
+            for (size_t i = 0; i < inks.size(); ++i) {
+                mInks[i].level = inks[i].second * 10;  // percent -> tenths
+            }
+        } else if (!inks.empty()) {
+            mInks.clear();
+            static const int kColors[] = {(int)0xFF2E3440, (int)0xFF0288D1,
+                (int)0xFFD81B60, (int)0xFFF9A825};
+            for (size_t i = 0; i < inks.size(); ++i) {
+                mInks.push_back(InkCartridge{inks[i].first, inks[i].second * 10,
+                        kColors[i % 4], 20});
+            }
+        }
+        if (!paperName.empty()) mPaper.name = paperName;
+        if (paperCapacity > 0) mPaper.capacity = paperCapacity;
+        mPaper.remaining = paperRemaining;
+        if (!network.empty()) mNetwork = network;
+    }
+
     // Each page/event drains 1% from the relevant tanks (INK_UNIT tenths = 1.0%).
     static constexpr int INK_UNIT = 10;
 

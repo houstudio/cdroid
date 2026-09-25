@@ -99,4 +99,6 @@
     <string name="maintain_model">打印头组件</string>
     <string name="drum_life">打印头寿命</string>
     <string name="maintain_selftest_desc">检查传感器 · 送纸 · 通信</string>
+    <string name="maintain_printpage">打印状态报告页</string>
+    <string name="maintain_printpage_desc">android.print 移植栈 mDNS 发现 · IPP 提交直印本机数据</string>
 </resources>
