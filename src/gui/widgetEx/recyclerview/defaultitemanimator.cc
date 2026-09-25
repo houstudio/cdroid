@@ -44,8 +44,16 @@ DefaultItemAnimator::ChangeInfo::ChangeInfo(RecyclerView::ViewHolder* oldHolder,
 }
 
 DefaultItemAnimator::~DefaultItemAnimator(){
-    /*TODO*/
-    LOGD("MAYBE must do somethings");
+    /* AOSP frees all of these via GC. Safe subset for the port: the PENDING
+     * structs never went through animateMoveImpl/animateChangeImpl, so no
+     * PropertyAnimator listener holds a reference into them — delete them.
+     * (In-flight structs in mMovesList/mChangesList are NOT touched: their
+     * &info is captured by view listeners and their posted runnables may
+     * still fire; that half-built lifecycle is tracked separately.) */
+    for (MoveInfo* moveInfo : mPendingMoves) delete moveInfo;
+    mPendingMoves.clear();
+    for (ChangeInfo* changeInfo : mPendingChanges) delete changeInfo;
+    mPendingChanges.clear();
 }
 
 void DefaultItemAnimator::runPendingAnimations() {
@@ -565,6 +573,9 @@ void DefaultItemAnimator::endAnimations() {
         view->setTranslationX(0);
         dispatchMoveFinished(*item->holder);
         mPendingMoves.erase(mPendingMoves.begin()+i);//.remove(i);
+        /* Pending moves never entered animateMoveImpl — no listener holds a
+         * reference; delete (endAnimation's matching loop already does). */
+        delete item;
     }
     count = (int)mPendingRemovals.size();
     for (int i = count - 1; i >= 0; i--) {
@@ -582,6 +593,9 @@ void DefaultItemAnimator::endAnimations() {
     count = (int)mPendingChanges.size();
     for (int i = count - 1; i >= 0; i--) {
         endChangeAnimationIfNecessary(*mPendingChanges.at(i));
+        /* Still pending = never through animateChangeImpl = no listener
+         * captured &info; delete like the pending moves above. */
+        delete mPendingChanges.at(i);
     }
     mPendingChanges.clear();
     if (!isRunning()) {
@@ -600,6 +614,10 @@ void DefaultItemAnimator::endAnimations() {
             view->setTranslationX(0);
             dispatchMoveFinished(*moveInfo->holder);
             moves->erase(moves->begin()+j);//.remove(j);
+            /* These moves never entered animateMoveImpl (that path deletes
+             * via the mover runnable, whose find() guard no-ops on an
+             * already-erased vector) — safe to delete here. */
+            delete moveInfo;
             if (moves->empty()) {
                 delete moves;
                 mMovesList.erase(mMovesList.begin()+i);//remove(moves);

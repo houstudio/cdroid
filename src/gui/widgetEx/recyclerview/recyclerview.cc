@@ -4324,6 +4324,14 @@ RecyclerView::Recycler::~Recycler(){
     // during teardown. The pool frees its own set in its destructor.
     for (ViewHolder* vh : mCachedViews) delete vh;
     mCachedViews.clear();
+    // mChangedScrap / mAttachedScrap are AOSP-GC lists too: delete the
+    // holders inside, not just the vector (a teardown mid-layout leaves
+    // them populated).
+    if (mChangedScrap != nullptr) {
+        for (ViewHolder* vh : *mChangedScrap) delete vh;
+    }
+    for (ViewHolder* vh : mAttachedScrap) delete vh;
+    mAttachedScrap.clear();
     delete mRecyclerPool;
     delete mChangedScrap;
 }
