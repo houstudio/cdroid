@@ -161,8 +161,10 @@ public:
          * listeners registered on a dead object (soak48h r3). The destructor
          * always runs and the members are still valid here — REMOVE the
          * listeners (root fix) and flip the token (belt for entries already
-         * captured into an in-flight closure). */
+         * captured into an in-flight closure). The connect dialog is ours
+         * too (caller-owns contract — see connectTo). */
         detach();
+        delete mConnectDialog;
     }
 
     // --- WifiManager listener handlers (monitor/app threads; forwarded
@@ -310,7 +312,13 @@ private:
         cdroid::Context* ctx = getContext();
         auto* input = new cdroid::EditText(ctx);
         input->setHint("密码");
-        cdroid::AlertDialog::Builder(ctx)
+        /* The port's Dialog contract is caller-owns (AOSP leans on GC):
+         * Builder::show() returns the dialog, and dropping it leaked one
+         * AlertController per secured-row tap (vg pd30: all 4 definite-lost
+         * blocks). Retire any predecessor and hold the new one until the
+         * next connect or teardown. */
+        delete mConnectDialog;
+        mConnectDialog = cdroid::AlertDialog::Builder(ctx)
             .setTitle("连接 " + ssid)
             .setView(input)
             .setPositiveButton("连接", [this, alive = mAlive, input, ssid](cdroid::DialogInterface&, int){
@@ -336,6 +344,8 @@ private:
     /* Liveness TOKEN: the shared_ptr control block outlives the object, so
      * listener copies can test aliveness after the fragment is deleted. */
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(false);
+    /** The connect-password dialog (caller-owns contract; see connectTo). */
+    cdroid::AlertDialog* mConnectDialog = nullptr;
     WifiManager::NetworkStateListener mNetworkStateListener;
     WifiManager::ScanResultsListener mScanResultsListener;
     WifiManager::WifiStateListener mWifiStateListener;
