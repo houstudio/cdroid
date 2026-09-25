@@ -40,6 +40,8 @@ enum MediaSize {
     JIS_B4 = 46,
     JPN_HAGAKI_PC = 71,
     INDEX_CARD_4X6 = 74,
+    NO_10_ENVELOPE = 81,
+    INTERNATIONAL_DL = 90,
     INDEX_CARD_5X7 = 122,
     ARCH_A = 176,
     ARCH_B = 177,
@@ -69,7 +71,9 @@ struct MediaSizeTableElement {
     int heightInMicrometers;
 };
 
-/* The full known-media table (33 entries, table order preserved). */
+/* The full known-media table (33 upstream entries in table order, plus the
+ * two envelope rows below that the stock ippeveprinter test printer
+ * advertises and the bips table lacks). */
 const MediaSizeTableElement* supportedMediaSizes();
 size_t supportedMediaSizeCount();
 

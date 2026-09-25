@@ -3,9 +3,14 @@
  * printers manually added by the user.
  *
  * Deviations from upstream (PDF-direct subset):
- *  - Persistence is a simple "<dataDir>/manual_printers" file with one
- *    printer uri per line (upstream: JSON DiscoveredPrinter records under
- *    two legacy file names; the JSON reader/writer is not ported).
+ *  - Persistence lives in the SavedDiscovery base as a line-based
+ *    "<dataDir>/manual_printers" file (upstream: JSON DiscoveredPrinter
+ *    records under two legacy file names; the JSON reader/writer is not
+ *    ported). add(uri) appends by resolved endpoint identity
+ *    (host+port+path, scheme-insensitive) so repeated adds -- and
+ *    duplicate lines already sitting in the file -- collapse to one
+ *    printer instead of accumulating entries across runs; remove(uri)
+ *    drops every stored form of that printer (see saveddiscovery.h).
  *  - addManualPrinter() does NOT probe the eight candidate IPP_URIS
  *    templates with CapabilitiesCache before adding (upstream
  *    CapabilitiesFinder); this port's entry point is the plain add(uri)
@@ -31,20 +36,12 @@ public:
     /** Add a manually-added printer uri ("ipp://host[:port][/path]"). */
     void add(const std::string& uri);
 
-    /** Remove a manually-added printer by uri. */
+    /** Remove a manually-added printer by uri (all stored forms of it). */
     void remove(const std::string& uri);
 
 protected:
     void onStart() override;
     void onStop() override;
-
-    /** Line-based persistence override of the SavedDiscovery stub. */
-    void load() override;
-    void save() override;
-
-private:
-    /** Absolute path of the persisted list (one uri per line). */
-    std::string mFilePath;
 };
 
 } // namespace bips

@@ -27,6 +27,7 @@ const char STRING_PRINTER_OFFLINE[] = "Printer is offline";
 const char STRING_UNREADABLE_INPUT[] = "Unreadable content";
 const char STRING_PRINTER_CHECK[] = "Check printer";
 const char STRING_PDF_NOT_SUPPORTED[] = "Printer cannot print PDF documents";
+const char STRING_PRINTER_BUSY[] = "Printer is busy";
 
 } // namespace
 
@@ -85,7 +86,17 @@ void LocalPrintJob::cancel() {
         case STATE_DELIVERING:
             // Request cancel and wait for completion
             mState = STATE_CANCEL;
-            mBackend->cancel();
+            if (mBusyRetry != nullptr) {
+                // Between busy retries: the blocked attempt already
+                // returned, so nothing is in flight on the printer, the
+                // backend has nothing to cancel and no report would ever
+                // come back. Drop the retry and settle the job locally.
+                mBusyRetry->cancel();
+                mBusyRetry = nullptr;
+                finish(false, std::string());
+            } else {
+                mBackend->cancel();
+            }
             break;
 
         default:
@@ -164,6 +175,13 @@ void LocalPrintJob::deliver() {
     // (Upstream upgrades to IPPS here when the capabilities demand it and a
     // certificate exchange may block the job in STATE_SECURITY -- no TLS.)
 
+    if (mBusyRetry != nullptr) {
+        // A retry timer is still armed (late duplicate BLOCKED report); it
+        // must not fire alongside the delivery started below.
+        mBusyRetry->cancel();
+        mBusyRetry = nullptr;
+    }
+
     if (!mCapabilities.canPrintPdf) {
         // PDF-direct only: no format conversion exists in this port.
         LOGW("LocalPrintJob: printer %s lacks PDF support; failing job",
@@ -173,6 +191,8 @@ void LocalPrintJob::deliver() {
     }
 
     mState = STATE_DELIVERING;
+    // BLOCKED -> STARTED on every (re)attempt: the framework state machine
+    // must accept this transition for the busy retry to be visible.
     mPrintJob.start();
     std::weak_ptr<LocalPrintJob> self = shared_from_this();
     mBackend->print(mPath, mPrintJob, mCapabilities, [self](const JobStatus& jobStatus) {
@@ -204,6 +224,12 @@ void LocalPrintJob::handleJobStatus(const JobStatus& jobStatus) {
 
     if (jobState == JOB_STATE_BLOCKED) {
         if (mState == STATE_CANCEL) {
+            // Upstream merely returns here: its native conversation stays
+            // alive and reports the cancellation later. In this port a busy
+            // BLOCKED report is the LAST thing the attempt produces (the
+            // blocking net face has already returned), so nothing else
+            // would settle the cancelled job -- finish it now.
+            finish(false, std::string());
             return;
         }
         std::string blockedReason = jobStatus.getBlockedReason();
@@ -211,6 +237,10 @@ void LocalPrintJob::handleJobStatus(const JobStatus& jobStatus) {
             blockedReason = STRING_PRINTER_CHECK;
         }
         mPrintJob.block(blockedReason);
+        // The delivery attempt is over (the blocking net face reports the
+        // rejection and returns) but the job is not: stay queued-blocked
+        // and re-attempt while the printer is still busy.
+        scheduleBusyRetry();
         return;
     }
 
@@ -219,13 +249,57 @@ void LocalPrintJob::handleJobStatus(const JobStatus& jobStatus) {
             return;
         }
         mPrintJob.start();
+        // The printer took the job: the busy budget starts over should a
+        // later attempt stall again.
+        mBusyRetryCount = 0;
     }
+}
+
+void LocalPrintJob::scheduleBusyRetry() {
+    if (mState != STATE_DELIVERING) {
+        return;
+    }
+    if (mBusyRetry != nullptr) {
+        // A retry is already armed for this stall; one timer per stall.
+        return;
+    }
+    if (mBusyRetryCount >= BUSY_RETRY_MAX) {
+        // Upstream gives up once MAX_IDLE_WAIT (the 5-minute window) is
+        // spent and the job fails with the busy reason still recorded.
+        LOGW("LocalPrintJob: printer still busy after %d retries; failing job",
+                mBusyRetryCount);
+        finish(false, STRING_PRINTER_BUSY);
+        return;
+    }
+    mBusyRetryCount++;
+    const int attempt = mBusyRetryCount;
+    std::weak_ptr<LocalPrintJob> self = shared_from_this();
+    mBusyRetry = mPrintService->delay(BUSY_RETRY_DELAY_MILLIS, [self, attempt] {
+        std::shared_ptr<LocalPrintJob> job = self.lock();
+        if (job == nullptr) {
+            return;
+        }
+        // Clear the armed marker before anything else: from here on, a
+        // concurrent cancel must take the in-flight branch
+        // (mBackend->cancel()), not the local pending-retry drop.
+        job->mBusyRetry = nullptr;
+        if (job->mState != STATE_DELIVERING) {
+            return;  // cancelled or finished while the retry was pending
+        }
+        LOGI("LocalPrintJob: retrying busy job (attempt %d of %d)", attempt,
+                BUSY_RETRY_MAX);
+        job->deliver();
+    });
 }
 
 void LocalPrintJob::finish(bool success, const std::string& error) {
     mPrintService->getDiscovery()->stop(this);
     if (mDiscoveryTimeout != nullptr) {
         mDiscoveryTimeout->cancel();
+    }
+    if (mBusyRetry != nullptr) {
+        mBusyRetry->cancel();
+        mBusyRetry = nullptr;
     }
     mPrintService->getCapabilitiesCache()->cancel(mCapsRequest);
     mCapsRequest = nullptr;

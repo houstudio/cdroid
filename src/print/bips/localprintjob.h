@@ -42,6 +42,20 @@ public:
     /** Maximum time to wait to find a printer before failing the job. */
     static const int DISCOVERY_TIMEOUT = 2 * 60 * 1000;
 
+    /*
+     * Bounded busy-retry budget (CDROID seam). Upstream waits for the
+     * printer INSIDE the native job conversation: lib_wprint polls the
+     * printer state once a second for MAX_IDLE_WAIT (5 minutes), reporting
+     * JOB_STATE_BLOCKED + device-busy while it waits, and fails the job
+     * only when the window is exhausted. The blocking net face ends the
+     * attempt at the busy rejection instead, so LocalPrintJob itself
+     * re-attempts the delivery on a slower cadence (a retry is a full
+     * Print-Job exchange, not a cheap status poll) bounded by the same
+     * 5-minute window.
+     */
+    static const int BUSY_RETRY_DELAY_MILLIS = 10 * 1000;
+    static const int BUSY_RETRY_MAX = 30;  // 30 x 10s = 5 min, upstream MAX_IDLE_WAIT
+
     /**
      * Construct the object; use start() to begin job processing. Like
      * upstream, the ctor tells the job it is blocked (until start()).
@@ -82,6 +96,12 @@ private:
     void handleJobStatus(const JobStatus& jobStatus);
 
     /**
+     * Arm the bounded busy retry after a BLOCKED report (see
+     * BUSY_RETRY_DELAY_MILLIS); fails the job once the budget is spent.
+     */
+    void scheduleBusyRetry();
+
+    /**
      * Terminate the job, issuing appropriate notifications.
      *
      * @param success true if the printer reported successful completion
@@ -106,6 +126,10 @@ private:
     std::function<void(LocalPrintJob*)> mCompleteConsumer;
     std::string mPath;
     std::shared_ptr<DelayedAction> mDiscoveryTimeout;
+    /** Armed between a busy BLOCKED report and the next delivery attempt. */
+    std::shared_ptr<DelayedAction> mBusyRetry;
+    /** Busy retries spent so far; reset when the printer takes the job. */
+    int mBusyRetryCount = 0;
     cdroid::net::ipp::LocalPrinterCapabilities mCapabilities;
     std::shared_ptr<CapabilitiesCache::RequestHandle> mCapsRequest;
 };

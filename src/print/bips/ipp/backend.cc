@@ -139,6 +139,14 @@ void Backend::print(const std::string& pathUri, cdroid::printservice::PrintJob& 
 
 void Backend::onStartTaskFinished(int result) {
     mStartTask = nullptr;
+    if (result == ERROR_BUSY) {
+        // The net layer already reported JOB_STATE_BLOCKED (busy) through
+        // jobCallback and LocalPrintJob has blocked the framework job. The
+        // attempt is over but the job is not: no DONE report may fire here
+        // (it would fail the job) and the listener must stay armed for the
+        // bounded busy retry that re-enters Backend::print.
+        return;
+    }
     if (result > 0) {
         mCurrentJobStatus = JobStatus::Builder(mCurrentJobStatus).setId(result).build();
     } else if (mJobStatusListener) {
@@ -162,7 +170,20 @@ void Backend::onStartTaskFinished(int result) {
 void Backend::cancel() {
     if (mStartTask != nullptr) {
         mStartTask->cancel(true);
-    } else if (mCurrentJobStatus.getId() != JobStatus::ID_UNKNOWN) {
+        // The flagged task aborts the document transfer at the next chunk,
+        // which only helps while nothing was accepted yet. If the printer
+        // already took the job (a device job id arrived through
+        // jobCallback), kill it on the device as well -- upstream reaches
+        // this through the monitor-side CancelJobTask.
+        if (mCurrentJobStatus.getId() > 0) {
+            cancelJob(DiscoveredPrinter::buildUri("ipp", mDestinationHost, mDestinationPort,
+                        mDestinationPath),
+                    mCurrentJobStatus.getId());
+        }
+    } else if (mCurrentJobStatus.getId() > 0) {
+        // getId() > 0 rather than upstream's "!= ID_UNKNOWN": the RUNNING
+        // report carries jobId 0 until the Print-Job response assigns one,
+        // and a Cancel-Job with job-id 0 is meaningless.
         cancelJob(DiscoveredPrinter::buildUri("ipp", mDestinationHost, mDestinationPort,
                     mDestinationPath),
                 mCurrentJobStatus.getId());

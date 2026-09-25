@@ -83,6 +83,15 @@ const MediaSizeTableElement kSupportedMediaSizes[] = {
       "asme_f_28x40in", 711200, 1016000 },
     { SUPER_B, "SuperB", 13000, 19000, kUnknownValue, kUnknownValue,
       "na_super-b_13x19in", 330200, 482600 },
+
+    // CDROID additions over the bips table (codes are the bips media_sizes.h
+    // values): the stock ippeveprinter advertises these two envelopes in
+    // media-supported / media-col-ready, and without table rows they would
+    // be dropped from the parsed capabilities.
+    { NO_10_ENVELOPE, "Env10", 4125, 9500, kUnknownValue, kUnknownValue,
+      "na_number-10_4.125x9.5in", 104775, 241300 },
+    { INTERNATIONAL_DL, "EnvDL", 4331, 8661, 110, 220,
+      "iso_dl_110x220mm", 110000, 220000 },
 };
 
 const size_t kSupportedMediaSizeCount =

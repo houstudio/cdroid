@@ -15,10 +15,12 @@
  * cancel() can kill an in-flight printer job through CancelJobTask. The
  * landed cdroid::net::ipp::startJob blocks through the whole document
  * exchange and delivers its terminal report before returning, so a job is
- * finished by the time StartJobTask completes; cancel() therefore only
- * flags a still-running StartJobTask (upstream's first branch) and the
- * CancelJobTask path stays available for callers that drive it explicitly
- * (Backend::cancelJob).
+ * finished by the time StartJobTask completes; cancel() therefore flags a
+ * still-running StartJobTask (upstream's first branch) -- the task hands a
+ * cooperative cancel probe to the net layer so the document transfer aborts
+ * at the next chunk -- and additionally fires the CancelJobTask branch when
+ * the printer has already accepted the job (a device job id is known), so
+ * the cancel reaches the printer and not only the client.
  *
  * The PdfRender singleton lifecycle (native PDF conversion) is not ported:
  * this cluster is PDF-direct only. closeDocument() therefore clears the
@@ -53,6 +55,11 @@ public:
     static const int ERROR_FILE = -1;
     static const int ERROR_CANCEL = -2;
     static const int ERROR_UNKNOWN = -3;
+    // CDROID seam: the net face reports server-error-busy as net::ipp::BUSY;
+    // mapping it here lets onStartTaskFinished leave the job blocked (and
+    // the listener armed for LocalPrintJob's bounded retry) instead of
+    // failing it.
+    static const int ERROR_BUSY = -4;
 
     /** Capabilities consumer: receives an owned pointer, nullptr on failure. */
     using CapabilitiesConsumer =

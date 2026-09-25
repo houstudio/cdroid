@@ -197,5 +197,20 @@ std::string DiscoveredPrinter::getScheme(const std::string& uri) {
     return schemeEnd == std::string::npos ? std::string() : uri.substr(0, schemeEnd);
 }
 
+std::string DiscoveredPrinter::resolvedIdentity(const std::string& uri) {
+    std::string scheme;
+    std::string host;
+    int port = -1;
+    std::string path;
+    if (!parseUri(uri, &scheme, &host, &port, &path)) {
+        return uri;
+    }
+    std::string identity = host;
+    identity += ":";
+    identity += std::to_string(port);
+    identity += path;
+    return identity;
+}
+
 } // namespace bips
 } // namespace cdroid

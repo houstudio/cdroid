@@ -22,8 +22,15 @@
 #include <cups/http.h>
 #include <cups/ipp.h>
 
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -417,6 +424,14 @@ void addRollSupportedSizes(unsigned int width, unsigned int minHeight, unsigned 
  * parse_getMediaSupported port: media-col-ready first (with roll sources),
  * then media-ready, then media-supported. Fills the pwg names of every
  * matched table row.
+ *
+ * Upstream stopped at the first source that yielded any entry, which starves
+ * media-supported when the ready collections only partially match the known
+ * table (stock ippeveprinter: media-col-ready letter + number-10 vs a
+ * 5-entry media-supported -> 1 of 5 landed). Keep the upstream precedence
+ * order — earlier sources are entered first and addMediaIfNotDuplicate keeps
+ * their rows on duplicates — but let every source contribute, so the
+ * advertised sizes all reach LocalPrinterCapabilities.supportedMediaNames.
  */
 void parseMediaSupported(ipp_t* response, std::vector<std::string>* mediaNames) {
     std::vector<int> sizesIdxCodes;
@@ -472,9 +487,9 @@ void parseMediaSupported(ipp_t* response, std::vector<std::string>* mediaNames) 
             }
         }
     }
-    // Check media-ready if no supported media was found in media-col-ready
-    if (sizesIdxTable.empty()
-            && (attrptr = ippFindAttribute(response, "media-ready", IPP_TAG_KEYWORD)) != nullptr) {
+    // Check media-ready next in precedence order (duplicates of the
+    // media-col-ready rows are dropped by addMediaIfNotDuplicate)
+    if ((attrptr = ippFindAttribute(response, "media-ready", IPP_TAG_KEYWORD)) != nullptr) {
         for (int i = 0; i < ippGetCount(attrptr); ++i) {
             const char* tag = ippGetString(attrptr, i, nullptr);
             const int idx = tag ? ippFindMediaSize(tag) : -1;
@@ -483,10 +498,9 @@ void parseMediaSupported(ipp_t* response, std::vector<std::string>* mediaNames) 
             addMediaIfNotDuplicate(idx, &sizesIdxCodes, &sizesIdxTable, mediaSize);
         }
     }
-    // Nothing in media-ready or media-col-ready: check media-supported
-    if (sizesIdxTable.empty()
-            && (attrptr = ippFindAttribute(response, "media-supported", IPP_TAG_KEYWORD))
-                    != nullptr) {
+    // Last in precedence: media-supported carries everything the printer
+    // advertises, so any size the ready sources missed still lands
+    if ((attrptr = ippFindAttribute(response, "media-supported", IPP_TAG_KEYWORD)) != nullptr) {
         for (int i = 0; i < ippGetCount(attrptr); ++i) {
             const char* keyword = ippGetString(attrptr, i, nullptr);
             const int idx = keyword ? ippFindMediaSize(keyword) : -1;
@@ -785,6 +799,10 @@ LocalPrinterCapabilities* getCapabilities(const std::string& host, int port,
         "printer-name",
         "printer-location",
         "printer-uuid",
+        // requested-attributes is authoritative for printers that honor it
+        // (ippeveprinter, RFC 8011): an unrequested printer-state is omitted
+        // and the enum parse below would find nothing.
+        "printer-state",
         "printer-uri-supported",
         "uri-security-supported",
         "uri-authentication-supported",
@@ -1043,7 +1061,8 @@ int orientationFromRenderFlags(int renderFlags) {
 }  // namespace
 
 Status startJob(const std::string& host, int port, const std::string& path,
-        LocalJobParams& params, const std::string& pdfPath, JobCallback cb) {
+        LocalJobParams& params, const std::string& pdfPath, JobCallback cb,
+        const CancelProbe& cancelled) {
     // _init port: uri + connection
     const std::string uriPath = path.empty() ? std::string(DEFAULT_IPP_URI_RESOURCE) : path;
     const int ippPortNumber = normalizedIppPort(port);
@@ -1053,9 +1072,25 @@ Status startJob(const std::string& host, int port, const std::string& path,
     http_t* http = connect(host, ippPortNumber);
     if (http == nullptr) {
         LOG("startJob: connect failed for %s", printerUri.c_str());
-        return ERROR;
+        // Connect-level failure, not a job rejection: the caller may fall
+        // back to raw 9100 delivery (never the other way around).
+        return UNREACHABLE;
     }
     HttpGuard httpGuard(http);
+
+    // Keep the send buffer near one chunk: with the kernel default (send
+    // autotuning reaches megabytes) the whole document would sit in the
+    // socket buffer, every cupsWriteRequestData would return immediately
+    // and the cooperative cancel probe below would never get a chance to
+    // abort a stalled transfer mid-document. A small buffer restores
+    // per-chunk backpressure from the printer.
+    {
+        const int fd = httpGetFd(http);
+        if (fd >= 0) {
+            const int sndbuf = 65536;  // one document chunk
+            ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
+        }
+    }
 
     if (!params.userAgent.empty()) {
         httpSetDefaultField(http, HTTP_FIELD_USER_AGENT, params.userAgent.c_str());
@@ -1063,6 +1098,16 @@ Status startJob(const std::string& host, int port, const std::string& path,
 
     JobCallbackParams callbackParams;
     callbackParams.printOrientation = orientationFromRenderFlags(params.renderFlags);
+
+    if (cancelled && cancelled()) {
+        LOG("startJob: cancelled before validate_job");
+        if (cb) {
+            callbackParams.jobState = JOB_STATE_DONE;
+            callbackParams.jobDoneResult = JOB_DONE_CANCELLED;
+            cb(callbackParams);
+        }
+        return CANCELLED;
+    }
 
     // _validate_job port
     {
@@ -1074,8 +1119,20 @@ Status startJob(const std::string& host, int port, const std::string& path,
         if (!response
                 || std::strncmp(ippErrorString(cupsLastError()), okString,
                         std::strlen(okString)) != 0) {
-            LOG("startJob: validate_job failed: ipp_status %d %s", cupsLastError(),
-                    ippErrorString(cupsLastError()));
+            const ipp_status_t ippStatus = cupsLastError();
+            LOG("startJob: validate_job failed: ipp_status %d %s", ippStatus,
+                    ippErrorString(ippStatus));
+            if (ippStatus == IPP_PRINTER_BUSY) {
+                // Occupied printer (single-task devices): block-and-retry
+                // territory, not a failure.
+                if (cb) {
+                    callbackParams.jobState = JOB_STATE_BLOCKED;
+                    callbackParams.blockedReasons.push_back(BLOCKED_REASON__BUSY);
+                    callbackParams.httpState = static_cast<int>(httpGetStatus(http));
+                    cb(callbackParams);
+                }
+                return BUSY;
+            }
             if (cb) {
                 callbackParams.jobState = JOB_STATE_DONE;
                 callbackParams.jobDoneResult = JOB_DONE_ERROR;
@@ -1142,6 +1199,18 @@ Status startJob(const std::string& host, int port, const std::string& path,
     char buffer[65536];
     size_t length;
     while ((length = std::fread(buffer, 1, sizeof(buffer), fp)) != 0) {
+        if (cancelled && cancelled()) {
+            std::fclose(fp);
+            LOG("startJob: cancelled mid-stream, aborting document transfer");
+            if (cb) {
+                callbackParams.jobState = JOB_STATE_DONE;
+                callbackParams.jobDoneResult = JOB_DONE_CANCELLED;
+                cb(callbackParams);
+            }
+            // Closing the http session (httpGuard) truncates the chunked
+            // request, so the printer discards the partial job.
+            return CANCELLED;
+        }
         if (!params.userAgent.empty()) {
             httpSetDefaultField(http, HTTP_FIELD_USER_AGENT, params.userAgent.c_str());
         }
@@ -1176,6 +1245,11 @@ Status startJob(const std::string& host, int port, const std::string& path,
         if (rawResponse == nullptr || ippStatus != IPP_OK) {
             LOG("end_job: Print-Job rejected: ipp_status %d %s", ippStatus,
                     ippErrorString(ippStatus));
+            if (ippStatus == IPP_PRINTER_BUSY) {
+                // The transfer was accepted but the printer will not take
+                // the job (occupied): the job is blocked, not failed.
+                result = BUSY;
+            }
         } else {
             result = OK;
         }
@@ -1214,6 +1288,12 @@ Status startJob(const std::string& host, int port, const std::string& path,
             callbackParams.jobDoneResult = JOB_DONE_OK;
         } else if (result == CANCELLED) {
             callbackParams.jobDoneResult = JOB_DONE_CANCELLED;
+        } else if (result == BUSY) {
+            // Busy is not a completion: report BLOCKED with the busy reason
+            // (lib_wprint's BLOCKED_REASONS_PRINTER_BUSY mapping) so the job
+            // settles in the framework's blocked state, waiting for a retry.
+            callbackParams.jobState = JOB_STATE_BLOCKED;
+            callbackParams.blockedReasons.push_back(BLOCKED_REASON__BUSY);
         } else {
             callbackParams.jobDoneResult = JOB_DONE_ERROR;
         }
@@ -1258,6 +1338,139 @@ Status cancelJob(const std::string& host, int port, const std::string& path, int
     LOG("cancelJob: IPP_Status for cancel request was %d %s", ippStatus,
             ippErrorString(ippStatus));
     return OK;
+}
+
+namespace {
+
+/* File descriptor RAII for rawPrint (plain ::close). */
+struct FdGuard {
+    int fd;
+    explicit FdGuard(int f) : fd(f) {}
+    ~FdGuard() {
+        if (fd >= 0) ::close(fd);
+    }
+    FdGuard(const FdGuard&) = delete;
+    FdGuard& operator=(const FdGuard&) = delete;
+};
+
+/* Open a blocking TCP connection to host:port with a bounded connect phase
+ * (non-blocking connect + select, HTTP_TIMEOUT_MILLIS) so an unreachable
+ * host cannot pin the worker thread for the kernel default. Returns -1 on
+ * failure. */
+int connectRaw(const std::string& host, int port) {
+    struct addrinfo hints;
+    std::memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+
+    struct addrinfo* results = nullptr;
+    if (::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &results) != 0) {
+        LOG("rawPrint: cannot resolve %s", host.c_str());
+        return -1;
+    }
+
+    int fd = -1;
+    for (struct addrinfo* ai = results; ai != nullptr && fd < 0; ai = ai->ai_next) {
+        fd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (fd < 0) {
+            continue;
+        }
+
+        // Non-blocking connect so the attempt is bounded by select() below.
+        const int flags = ::fcntl(fd, F_GETFL, 0);
+        if (flags >= 0) {
+            ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+        }
+        const int rc = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
+        if (rc != 0 && errno != EINPROGRESS) {
+            ::close(fd);
+            fd = -1;
+            continue;
+        }
+        if (rc != 0) {
+            fd_set writeFds;
+            FD_ZERO(&writeFds);
+            FD_SET(fd, &writeFds);
+            struct timeval timeout;
+            timeout.tv_sec = HTTP_TIMEOUT_MILLIS / 1000;
+            timeout.tv_usec = (HTTP_TIMEOUT_MILLIS % 1000) * 1000;
+            if (::select(fd + 1, nullptr, &writeFds, nullptr, &timeout) <= 0) {
+                LOG("rawPrint: connect to %s:%d timed out", host.c_str(), port);
+                ::close(fd);
+                fd = -1;
+                continue;
+            }
+            int socketError = 0;
+            socklen_t errorLen = sizeof(socketError);
+            if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &errorLen) != 0
+                    || socketError != 0) {
+                LOG("rawPrint: connect to %s:%d failed: %s", host.c_str(), port,
+                        std::strerror(socketError != 0 ? socketError : errno));
+                ::close(fd);
+                fd = -1;
+                continue;
+            }
+        }
+
+        // Back to blocking I/O with a send timeout for the streaming phase.
+        if (flags >= 0) {
+            ::fcntl(fd, F_SETFL, flags);
+        }
+        struct timeval sendTimeout;
+        sendTimeout.tv_sec = DEFAULT_IPP_TIMEOUT / 1000;
+        sendTimeout.tv_usec = (DEFAULT_IPP_TIMEOUT % 1000) * 1000;
+        ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof(sendTimeout));
+    }
+    ::freeaddrinfo(results);
+    return fd;
+}
+
+}  // namespace
+
+Status rawPrint(const std::string& host, const std::string& pdfPath, int port) {
+    const int effectivePort = port > 0 ? port : RAW_PRINT_PORT;
+
+    int fd = connectRaw(host, effectivePort);
+    if (fd < 0) {
+        return ERROR;
+    }
+    FdGuard fdGuard(fd);
+
+    std::FILE* fp = std::fopen(pdfPath.c_str(), "rb");
+    if (fp == nullptr) {
+        LOG("rawPrint: cannot open %s", pdfPath.c_str());
+        return ERROR;
+    }
+
+    Status result = OK;
+    char buffer[65536];
+    size_t length;
+    while ((length = std::fread(buffer, 1, sizeof(buffer), fp)) != 0) {
+        size_t sent = 0;
+        while (sent < length) {
+            // MSG_NOSIGNAL: a printer closing early must not raise SIGPIPE.
+            const ssize_t n = ::send(fd, buffer + sent, length - sent, MSG_NOSIGNAL);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                LOG("rawPrint: send to %s:%d failed: %s", host.c_str(), effectivePort,
+                        std::strerror(errno));
+                result = ERROR;
+                break;
+            }
+            sent += static_cast<size_t>(n);
+        }
+        if (result != OK) {
+            break;
+        }
+    }
+    std::fclose(fp);
+
+    // Closing the stream is the end-of-job signal a JetDirect listener
+    // prints on; ~FdGuard issues it.
+    if (result == OK) {
+        LOG("rawPrint: streamed %s to %s:%d", pdfPath.c_str(), host.c_str(), effectivePort);
+    }
+    return result;
 }
 
 namespace {

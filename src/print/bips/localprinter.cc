@@ -74,6 +74,10 @@ const CustomMediaSize kCustomMediaSizes[] = {
     { "om_dsc-photo_89x119mm", "89x119 mm", 3504, 4685 },
     { "om_card_54x86mm", "54x86 mm", 2126, 3386 },
     { "oe_photo-l_3.5x5in", "Photo L", 3500, 5000 },
+    // Envelopes the stock ippeveprinter advertises; framework MediaSize has
+    // no constants for them, so they ride the custom-size path.
+    { "na_number-10_4.125x9.5in", "#10 Envelope", 4125, 9500 },
+    { "iso_dl_110x220mm", "DL Envelope", 4331, 8661 },
 };
 
 const char* standardIdForPwg(const std::string& pwgName) {

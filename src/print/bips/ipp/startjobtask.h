@@ -35,6 +35,8 @@
 #include <string>
 #include <unistd.h>
 
+#include <porting/cdlog.h>
+
 namespace cdroid {
 namespace bips {
 
@@ -265,20 +267,73 @@ inline int StartJobTask::doInBackground() {
                 if (backend != nullptr) {
                     backend->jobCallback(params.jobId, params);
                 }
-            });
-
-    if (!localPdf.empty()) {
-        // Upstream leaves the copy for the job-done cleanup; the blocking
-        // net conversation is over, so remove it right away.
-        std::remove(localPdf.c_str());
-    }
+            },
+            // lib_wprint polled job_params.cancelled between chunks; the
+            // task's cancelled flag plays the same cooperative probe here,
+            // so Backend::cancel() aborts an in-flight transfer at the next
+            // chunk boundary instead of waiting the exchange out.
+            [this] { return isCancelled(); });
 
     if (status == cdroid::net::ipp::OK) {
         const int jobId = mJobParams.jobId;
+        if (jobId > 0 && isCancelled()) {
+            // Cancel landed after the printer accepted the job: kill it on
+            // the device before reporting the cancellation (best effort;
+            // Backend::cancel() may have sent the same request already).
+            cdroid::net::ipp::cancelJob(host, port, path, jobId);
+            if (!localPdf.empty()) std::remove(localPdf.c_str());
+            return Backend::ERROR_CANCEL;
+        }
+        if (!localPdf.empty()) {
+            // Upstream leaves the copy for the job-done cleanup; the blocking
+            // net conversation is over, so remove it right away.
+            std::remove(localPdf.c_str());
+        }
         return jobId > 0 ? jobId : Backend::ERROR_UNKNOWN;
     }
     if (status == cdroid::net::ipp::CANCELLED) {
+        if (!localPdf.empty()) std::remove(localPdf.c_str());
         return Backend::ERROR_CANCEL;
+    }
+    if (status == cdroid::net::ipp::BUSY) {
+        // Blocked, not failed: Backend keeps the listener armed and
+        // LocalPrintJob retries the delivery (framework STATE_BLOCKED).
+        if (!localPdf.empty()) std::remove(localPdf.c_str());
+        return Backend::ERROR_BUSY;
+    }
+    if (status == cdroid::net::ipp::UNREACHABLE) {
+        // Last resort: the IPP endpoint on 631 could not be reached at all
+        // (a connect-level failure, never a job rejection), so try the
+        // JetDirect listener on the same host before giving up.
+        LOGE("StartJobTask: IPP endpoint %s:%d unreachable; falling back to raw %d "
+                "delivery (last resort)", host.c_str(), port,
+                cdroid::net::ipp::RAW_PRINT_PORT);
+        const cdroid::net::ipp::Status raw = cdroid::net::ipp::rawPrint(host, documentPath);
+        if (!localPdf.empty()) {
+            std::remove(localPdf.c_str());
+        }
+        if (raw == cdroid::net::ipp::OK) {
+            if (isCancelled()) {
+                return Backend::ERROR_CANCEL;
+            }
+            // Raw 9100 has no job id and no state channel: report the
+            // completion through the normal callback so the job finishes
+            // like an IPP delivery, and return "success without a job id".
+            std::shared_ptr<Backend> backend = backendWeak.lock();
+            if (backend != nullptr) {
+                cdroid::net::ipp::JobCallbackParams params;
+                params.jobState = cdroid::net::ipp::JOB_STATE_DONE;
+                params.jobDoneResult = cdroid::net::ipp::JOB_DONE_OK;
+                backend->jobCallback(0, params);
+            }
+            return 0;
+        }
+        LOGE("StartJobTask: raw %d fallback to %s failed",
+                cdroid::net::ipp::RAW_PRINT_PORT, host.c_str());
+        return Backend::ERROR_UNKNOWN;
+    }
+    if (!localPdf.empty()) {
+        std::remove(localPdf.c_str());
     }
     return Backend::ERROR_UNKNOWN;
 }

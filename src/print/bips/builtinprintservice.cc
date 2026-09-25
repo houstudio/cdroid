@@ -8,6 +8,7 @@
 #include <bips/discovery/mdnsdiscovery.h>
 #include <bips/discovery/multidiscovery.h>
 #include <bips/discovery/nsdresolvequeue.h>
+#include <bips/discovery/saveddiscovery.h>
 #include <bips/ipp/backend.h>
 #include <bips/ipp/capabilitiescache.h>
 #include <bips/jobqueue.h>
@@ -25,6 +26,13 @@ namespace {
 const int IPPS_PRINTER_DELAY = 150;
 
 const char DEFAULT_DATA_DIR[] = "/tmp/cdroid-print";
+
+/* SavedDiscovery is a leaf of the discovery fan-out with no service-header
+ * member (this file is wiring-only in this round): hold the instance beside
+ * the service it serves. Exactly one BuiltInPrintService exists per process
+ * in-tree (bipstests); a second construction retires this instance, which
+ * is inert once stopped and whose destructor touches no service state. */
+std::unique_ptr<SavedDiscovery> gSavedDiscovery;
 
 } // namespace
 
@@ -55,10 +63,16 @@ BuiltInPrintService::BuiltInPrintService(const cdroid::ComponentName& componentN
     }
     mManualDiscovery.reset(new ManualDiscovery(this));
 
+    // Persist mDNS finds into <dataDir>/saved_printers and replay them as
+    // found placeholders at each session start (a printer stays selectable
+    // on later sessions; upstream keeps persistence inside ManualDiscovery
+    // only -- see saveddiscovery.h for the deviation).
+    gSavedDiscovery.reset(new SavedDiscovery(this, mMdnsDiscovery.get()));
+
     // (Upstream delays P2P discovery by 1 s so all others are found first;
     // P2P is not ported.)
-    std::vector<Discovery*> allChildren{mMdnsDiscovery.get(), mManualDiscovery.get()};
-    mAllDiscovery.reset(new MultiDiscovery(this, mMdnsDiscovery.get(), allChildren));
+    std::vector<Discovery*> allRest{mManualDiscovery.get()};
+    mAllDiscovery.reset(new MultiDiscovery(this, gSavedDiscovery.get(), allRest));
 
     mJobQueue.reset(new JobQueue());
 
@@ -78,6 +92,9 @@ BuiltInPrintService::~BuiltInPrintService() {
     if (mAllDiscovery != nullptr) {
         mAllDiscovery->stopAll();
     }
+    // Retire the wrapper while the mDNS subtree it holds is still alive
+    // (see gSavedDiscovery above).
+    gSavedDiscovery.reset();
 
     // Stop the backend's pending monitor state (job-status listener,
     // in-flight StartJobTask handle, spooled temp copies). The destructor

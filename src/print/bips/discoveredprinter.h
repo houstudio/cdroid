@@ -109,6 +109,14 @@ public:
             const std::string& path);
     /** Scheme part of a uri, or "" when none. */
     static std::string getScheme(const std::string& uri);
+    /**
+     * Resolved endpoint identity "host:port/path" of a network path uri,
+     * dropping the scheme so the ipp:// and ipps:// spellings of one
+     * printer collapse to a single key (a missing port yields -1; a uri
+     * without a "//" authority falls back to the raw string). Shared by the
+     * saved-printer lists to dedup entries by printer, not by uri text.
+     */
+    static std::string resolvedIdentity(const std::string& uri);
 
 private:
     std::string mUuid;

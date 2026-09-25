@@ -30,17 +30,23 @@ namespace cdroid {
 namespace net {
 namespace ipp {
 
-/* bips jni/include/wtypes.h status_t */
+/* bips jni/include/wtypes.h status_t. BUSY and UNREACHABLE are CDROID
+ * seams: upstream surfaced both through the long-lived native monitor
+ * (blocked-reason callbacks), while this blocking face must tell the two
+ * delivery outcomes apart in its return value. */
 enum Status {
     OK = 0,        // request succeeded
     ERROR = -1,    // unspecified error
     CANCELLED = -2,  // cancelled
     CORRUPT = -3,  // corrupt data detected
+    BUSY = -4,     // printer answered server-error-busy (0x0507): not a failure
+    UNREACHABLE = -5,  // no connection could be established at all
 };
 
 /* bips ipphelper.h constants */
 const int DEFAULT_IPP_TIMEOUT = 15 * 1000;      // most operations, ms
 const int HTTP_TIMEOUT_MILLIS = 30000;          // connect timeout, ms
+const int RAW_PRINT_PORT = 9100;                // JetDirect / AppSocket port
 const int IPP_SERVICE_ERROR_MAX_RETRIES = 3;
 const int IPP_BAD_REQUEST_MAX_RETRIES = 2;
 const int IPP_INTERNAL_ERROR_MAX_RETRIES = 1;
@@ -85,6 +91,14 @@ struct IppVersionSupported {
 
 /* Job progress callback; invoked with the mapped JobCallbackParams. */
 typedef std::function<void(const JobCallbackParams&)> JobCallback;
+
+/*
+ * Cooperative cancellation probe for startJob (the jq->job_params.cancelled
+ * checks of lib_wprint's send loop): polled before the Validate-Job
+ * exchange, between document chunks and before the completion read. Empty
+ * probe (or a probe returning false) keeps the conversation running.
+ */
+typedef std::function<bool()> CancelProbe;
 
 /*
  * TLS server-certificate seam (bips ipp_server_cert_cb + cupsSetServerCertCB).
@@ -132,9 +146,37 @@ LocalPrinterCapabilities* getCapabilities(const std::string& host, int port,
  * reading the job-id from the completion response into params.jobId.
  * cb (when set) receives a RUNNING report once the document is accepted and
  * a final report carrying the JOB_DONE_* result.
+ *
+ * Delivery semantics (over the upstream shape, which reported everything
+ * through the monitor thread):
+ *   - A server-error-busy (0x0507, IPP_PRINTER_BUSY) answer at Validate-Job
+ *     or at the final
+ *     Print-Job response is NOT a failure: cb gets a JOB_STATE_BLOCKED
+ *     report carrying BLOCKED_REASON__BUSY (lib_wprint's busy mapping) and
+ *     the return value is BUSY, so the caller can block-and-retry instead
+ *     of failing the job.
+ *   - A connect-level failure (no TCP session to port 631 at all) returns
+ *     UNREACHABLE so the caller can tell "printer unreachable" from "job
+ *     rejected" and may fall back to rawPrint().
+ *   - A cancelled probe aborts the conversation mid-stream (the http session
+ *     is closed, truncating the chunked request so the printer discards the
+ *     partial job), reports JOB_DONE_CANCELLED and returns CANCELLED.
  */
 Status startJob(const std::string& host, int port, const std::string& path,
-        LocalJobParams& params, const std::string& pdfPath, JobCallback cb);
+        LocalJobParams& params, const std::string& pdfPath, JobCallback cb,
+        const CancelProbe& cancelled = CancelProbe());
+
+/*
+ * Last-resort raw print (CDROID seam; bips has no JetDirect path): open a
+ * plain TCP connection to host:port (default the JetDirect 9100), stream
+ * the whole file and close. There is no job id, no state and no
+ * cancellation -- closing the stream is the end-of-job signal the device
+ * prints on. Connect failures time out after HTTP_TIMEOUT_MILLIS, writes
+ * after DEFAULT_IPP_TIMEOUT. Strictly a fallback for printers whose IPP
+ * endpoint is unreachable; never call it after a job rejection.
+ */
+Status rawPrint(const std::string& host, const std::string& pdfPath,
+        int port = RAW_PRINT_PORT);
 
 /*
  * Cancel a job (port of the IPP_CANCEL_JOB half of ippstatus_monitor.c
