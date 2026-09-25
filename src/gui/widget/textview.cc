@@ -857,6 +857,13 @@ TextView::~TextView() {
 }
 
 void TextView::setTextInternal(CharSequence* text) {
+    /* AOSP may alias mText and mHint (GC keeps the shared object alive);
+     * the port cannot — ~TextView's delete mText/delete mHint and every
+     * layout-safe free would double-free it. If a caller handed us the live
+     * hint (setText(getHint())), store a fresh owned copy instead. */
+    if (text != nullptr && text == mHint) {
+        text = TextUtils::stringOrSpannedString(text);
+    }
     // NOTE: do NOT free the old mText/mTransformed here. DynamicLayout holds
     // mBase = mText (and displays mTransformed) and dereferences mBase in its
     // destructor (dynamic_cast + removeSpan). Freeing the text here would leave
@@ -1907,16 +1914,28 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     // checkForRelayout() below has torn down any DynamicLayout referencing it (a
     // DynamicLayout dereferences its base text in its destructor, so freeing the
     // text earlier crashes in ~DynamicLayout). See the CharSequence ownership rule.
+    /* De-alias at entry: AOSP may store the same object as mText AND
+     * mTransformed AND mHint (GC keeps one copy); the port cannot — every
+     * layout-safe free and ~TextView would double-free it. If the caller
+     * handed us the live hint (setText(getHint())), work on a fresh owned
+     * copy from here on; mText, mTransformed and the tail free logic all
+     * see an owned pointer. */
+    if (text != nullptr && text == mHint) {
+        text = TextUtils::stringOrSpannedString(text);
+    }
     CharSequence* prevText = mText;
     CharSequence* prevTransformed = mTransformed;
     // Free a now-orphaned previous value of `text` after transforming it. A transform
     // (removeSuggestionSpans / InputFilter) may return a fresh object that supersedes
     // `text`, orphaning it. Free the orphan unless it is a pointer setText manages
-    // elsewhere: mCharWrapper (a reused member, freed once in the dtor), or prevText /
+    // elsewhere: mCharWrapper (a reused member, freed once in the dtor), prevText /
     // prevTransformed (the old mText/mTransformed, freed by the layout-safe logic at the
-    // end of this function). Same guard the EDITABLE/SPANNABLE/Precomputed branches use.
+    // end of this function), or mHint (a caller may legitimately pass the live hint —
+    // setText(getHint()); setHint owns it). Same guard the EDITABLE/SPANNABLE/Precomputed
+    // branches use.
     auto freeOrphan = [&](CharSequence* p) {
-        if (p != nullptr && p != mCharWrapper && p != prevText && p != prevTransformed) {
+        if (p != nullptr && p != mCharWrapper && p != prevText && p != prevTransformed
+                && p != mHint) {
             delete p;
         }
     };
@@ -2007,9 +2026,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
             // manages it elsewhere. Going through the factory (not a hardcoded new) lets
             // setEditableFactory() customize buffer creation, like Android.
             text = mEditableFactory(text);
-            if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                delete original;
-            }
+            freeOrphan(original);
         }
         //setFilters(t, mFilters);
         InputMethodManager* imm = getInputMethodManager();
@@ -2043,9 +2060,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
             {
                 CharSequence* original = text;
                 text = precomputed;
-                if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                    delete original;
-                }
+                freeOrphan(original);
             }
             break;
         case PrecomputedText::Params::USABLE:/*pass through*/
@@ -2058,9 +2073,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         // elsewhere (mCharWrapper member, or prevText/prevTransformed freed at the end).
         CharSequence* original = text;
         text = mSpannableFactory(text);
-        if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-            delete original;
-        }
+        freeOrphan(original);
     } else if (dynamic_cast<CharWrapper*>(text)!=nullptr) {
         // Flatten the char-array wrapper into an owned String* (CharWrapper is
         // never Spanned, so stringOrSpannedString takes its toString() branch ->
@@ -2085,9 +2098,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         if (s2 != nullptr && Linkify::addLinks(s2, mAutoLinkMask)) {
             if (original != nullptr) {
                 text = s2;
-                if (original != mCharWrapper && original != prevText && original != prevTransformed) {
-                    delete original;
-                }
+                freeOrphan(original);
                 if (type != BufferType::EDITABLE) type = BufferType::SPANNABLE;
             }
             setTextInternal(text);
