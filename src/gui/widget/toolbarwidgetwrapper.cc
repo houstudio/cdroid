@@ -24,7 +24,10 @@ ToolbarWidgetWrapper::ToolbarWidgetWrapper(Toolbar* toolbar, bool style)
     mSubtitle = mToolbar->getSubtitle();
     mTitleSet = !mTitle.empty();
     mNavIcon = mToolbar->getNavigationIcon();
-    mDefaultNavigationIcon = mToolbar->getContext()->getDrawable(R::drawable::ic_ab_back_holo_dark);
+    if (Drawable* d = mToolbar->getContext()->getDrawable(R::drawable::ic_ab_back_holo_dark)) {
+        mDefaultNavigationIconState = d->getConstantState();
+        delete d;
+    }
     // style==true reads the ActionBar style theme attrs; it is intentionally not ported (the only
     // call site, ToolbarActionBar, passes false). For style==false upstream runs detectDisplayOptions().
     if(!style){
@@ -52,7 +55,12 @@ int ToolbarWidgetWrapper::detectDisplayOptions(){
     int opts = ActionBar::DISPLAY_SHOW_TITLE | ActionBar::DISPLAY_SHOW_HOME | ActionBar::DISPLAY_USE_LOGO;
     if(mToolbar->getNavigationIcon() != nullptr){
         opts |= ActionBar::DISPLAY_HOME_AS_UP;
-        mDefaultNavigationIcon = mToolbar->getNavigationIcon();
+        // Snapshot the state (not the pointer): the nav button view owns and
+        // may destroy that drawable, and upstream only survives the alias
+        // because of GC.
+        if (Drawable* nav = mToolbar->getNavigationIcon()) {
+            mDefaultNavigationIconState = nav->getConstantState();
+        }
     }
     return opts;
 }
@@ -184,7 +192,17 @@ void ToolbarWidgetWrapper::setNavigationContentDescription(const std::string& de
 
 void ToolbarWidgetWrapper::updateNavigationIcon(){
     if((mDisplayOpts & ActionBar::DISPLAY_HOME_AS_UP) != 0){
-        mToolbar->setNavigationIcon(mNavIcon != nullptr ? mNavIcon : mDefaultNavigationIcon);
+        if (mNavIcon != nullptr) {
+            mToolbar->setNavigationIcon(mNavIcon);
+        } else if (mDefaultNavigationIconState != nullptr) {
+            // A fresh instance per hand-off: the nav button view owns (and on
+            // replace deletes) whatever it is given, so the state snapshot —
+            // not a shared instance — must be the source.
+            mToolbar->setNavigationIcon(mDefaultNavigationIconState->newDrawable(
+                    &mToolbar->getContext()->getResources()));
+        } else {
+            mToolbar->setNavigationIcon(mDefaultNavigationIcon);
+        }
     }else{
         mToolbar->setNavigationIcon(nullptr);
     }

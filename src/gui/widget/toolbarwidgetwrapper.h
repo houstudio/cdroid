@@ -10,6 +10,9 @@
  * Only the style=false path is supported (the only ctor call site is ToolbarActionBar's
  * `new ToolbarWidgetWrapper(toolbar, false)`); the style=true theme-attr block is not ported.
  *********************************************************************************/
+#include <memory>
+
+#include <drawable/drawable.h>
 #include <widget/decortoolbar.h>
 #include <widget/actionbar.h>
 #include <string>
@@ -88,7 +91,13 @@ private:
     Drawable* mIcon = nullptr;                   // borrowed
     Drawable* mLogo = nullptr;                   // borrowed
     Drawable* mNavIcon = nullptr;                // borrowed; app Up indicator (setHomeAsUpIndicator)
-    Drawable* mDefaultNavigationIcon = nullptr;  // borrowed; theme homeAsUpIndicator fallback
+    Drawable* mDefaultNavigationIcon = nullptr;  // borrowed; only used when the state below is null
+    /* Snapshot of the default Up indicator's ConstantState (upstream keeps the
+     * Drawable itself alive with GC). The instance from getDrawable() is
+     * discarded after extraction; the fallback hands newDrawable() clones to
+     * the nav button view, which owns them — so nothing here is ever freed
+     * twice or outlives the view that shows it. */
+    std::shared_ptr<Drawable::ConstantState> mDefaultNavigationIconState;
     bool mTitleSet = false;
     std::string mTitle;
     std::string mSubtitle;
