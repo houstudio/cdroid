@@ -174,6 +174,14 @@ public:
         return !mBoundHolderAlive || mBoundHolderAlive->load();
     }
 
+    /** The bound ItemHolder, or nullptr when unbound or when the holder
+     *  died in the dataset-swap → rebind window. Listener bodies should use
+     *  this instead of the raw `itemHolder` member so the guard cannot be
+     *  forgotten. */
+    ItemHolder* boundItemHolder() const {
+        return boundHolderAlive() ? itemHolder : nullptr;
+    }
+
 protected:
     /** Liveness token of the bound ItemHolder; refreshed by bindItemView. */
     std::shared_ptr<std::atomic<bool>> mBoundHolderAlive;

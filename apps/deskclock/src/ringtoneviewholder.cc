@@ -25,8 +25,7 @@ RingtoneViewHolder::RingtoneViewHolder(View* itemView) : ItemViewHolder(itemView
     mImageView = (ImageView*) itemView->findViewById(R::id::ringtone_image);
 
     itemView->setOnClickListener([this](View&) {
-        if (!boundHolderAlive()) return;
-        RingtoneHolder* holder = dynamic_cast<RingtoneHolder*>(itemHolder);
+        RingtoneHolder* holder = dynamic_cast<RingtoneHolder*>(boundItemHolder());
         if (holder == nullptr) return;
         // View.OnClickListener.onClick
         if (holder->hasPermissions()) {
@@ -78,6 +77,9 @@ void RingtoneViewHolder::onBindItemView(ItemHolder& itemHolder) {
         // OnCreateContextMenuListener: long-press offers "Remove sound".
         itemView->setOnCreateContextMenuListener([this](ContextMenu& contextMenu, View&,
                 ContextMenuInfo*) {
+            /* Guarded like every other listener: notifyItemClicked routes
+             * into the picker's handler, which reads the bound holder. */
+            if (boundItemHolder() == nullptr) return;
             notifyItemClicked(CLICK_LONG_PRESS);
             contextMenu.add(Menu::NONE, 0, Menu::NONE,
                     itemView->getContext()->getString(R::string::remove_sound));
