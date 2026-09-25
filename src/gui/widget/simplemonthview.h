@@ -64,16 +64,18 @@ private:
     int mDesiredDaySelectorRadius;
 
     std::string mMonthYearLabel;
-    int mMonth;
-    int mYear;
+    // Java int fields default to zero; the explicit = 0 keeps an a11y poll
+    // between attach and first onLayout from computing garbage day bounds.
+    int mMonth = 0;
+    int mYear = 0;
     // Dimensions as laid out.
-    int mMonthHeight;
-    int mDayOfWeekHeight;
+    int mMonthHeight = 0;
+    int mDayOfWeekHeight = 0;
     int mDayHeight;
-    int mCellWidth;
-    int mDaySelectorRadius;
-    int mPaddedWidth;
-    int mPaddedHeight;
+    int mCellWidth = 0;
+    int mDaySelectorRadius = 0;
+    int mPaddedWidth = 0;
+    int mPaddedHeight = 0;
     /** The day of month for the selected day, or -1 if no day is selected. */
     int mActivatedDay = -1;
 
@@ -84,10 +86,10 @@ private:
     int mWeekStart = DEFAULT_WEEK_START;
 
     /** The number of days (ex. 28) in the current month. */
-    int mDaysInMonth;
+    int mDaysInMonth = 0;
 
     /*The day of week (ex. Calendar.SUNDAY) for the first day of the current month. */
-    int mDayOfWeekStart;
+    int mDayOfWeekStart = 0;
 
     /** The day of month for the first (inclusive) enabled day. */
     int mEnabledDayStart = 1;
