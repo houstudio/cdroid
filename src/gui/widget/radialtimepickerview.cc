@@ -935,10 +935,14 @@ void RadialTimePickerView::RadialPickerTouchHelper::getVisibleVirtualViews(std::
 
 void RadialTimePickerView::RadialPickerTouchHelper::onPopulateEventForVirtualView(
         int virtualViewId, AccessibilityEvent& event) {
-    // AccessibilityEvent has no setClassName/setContentDescription in this port;
-    // intentionally left minimal (accessibility not required for this view).
-    (void) virtualViewId;
-    (void) event;
+    // AOSP RadialTimePickerView.RadialPickerTouchHelper populates the event
+    // with the virtual view's description. The port's former no-op violated
+    // ExploreByTouchHelper's populate contract — empty text AND description
+    // makes createEventForChild throw, so ANY accessibility event on the
+    // radial picker (an autotest focus request, deep soak) aborted the
+    // process.
+    event.setContentDescription(getVirtualViewDescription(
+            getTypeFromId(virtualViewId), getValueFromId(virtualViewId)));
 }
 
 void RadialTimePickerView::RadialPickerTouchHelper::onPopulateNodeForVirtualView(

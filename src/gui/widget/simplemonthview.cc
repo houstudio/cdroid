@@ -899,7 +899,17 @@ void SimpleMonthView::MonthViewTouchHelper::getVisibleVirtualViews(std::vector<i
 }
 
 void SimpleMonthView::MonthViewTouchHelper::onPopulateEventForVirtualView(int virtualViewId, AccessibilityEvent& event) {
-    event.setContentDescription(getDayDescription(virtualViewId));
+    // AOSP formats a localized date (DateFormat); that half is unported and
+    // getDayDescription() currently returns "" for every day, which violates
+    // ExploreByTouchHelper's populate contract (empty text AND description
+    // makes createEventForChild throw — any a11y EVENT on the calendar
+    // aborted the process). Use the day text for valid days; a stale id (a
+    // month swap mid-walk) falls back to a non-empty view name.
+    if (mSMV->isValidDayOfMonth(virtualViewId)) {
+        event.setContentDescription(getDayText(virtualViewId));
+    } else {
+        event.setContentDescription("calendar");
+    }
 }
 
 void SimpleMonthView::MonthViewTouchHelper::onPopulateNodeForVirtualView(int virtualViewId, AccessibilityNodeInfo& node) {
