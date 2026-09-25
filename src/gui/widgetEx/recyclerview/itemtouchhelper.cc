@@ -230,7 +230,10 @@ void ItemTouchHelper::setupCallbacks() {
 }
 
 void ItemTouchHelper::destroyCallbacks() {
-    mRecyclerView->removeItemDecoration(this);
+    // Detach WITHOUT deleting: removeItemDecoration owns-and-frees the
+    // decoration, which would self-free the helper mid-detach (the caller
+    // then deletes it explicitly after attachToRecyclerView(nullptr)).
+    mRecyclerView->detachItemDecoration(this);
     mRecyclerView->removeOnItemTouchListener(mOnItemTouchListener);
     mRecyclerView->removeOnChildAttachStateChangeListener(mOnChildAttachStateChangeListener);
     // clean all attached
