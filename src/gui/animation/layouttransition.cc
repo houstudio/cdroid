@@ -430,9 +430,13 @@ void LayoutTransition::runChangeTransition(ViewGroup* parent, View* newView, int
 
     // This is the cleanup step. When we get this rendering event, we know that all of
     // the appropriate animations have been set up and run. Now we can clear out the
-    // layout listeners. They capture themselves through shared_ptrs so the callbacks
-    // remove the registered copies (a by-value self-capture would hold the empty
-    // pre-assignment functor and never match on removal).
+    // layout listeners. The removal targets must be captured by raw pointers, NOT
+    // the shared_ptrs: a strong self-capture would make the listener's own functor
+    // keep its control block alive — a cycle that strands the block whenever
+    // teardown skips detach() (valgrind: definite-lost control blocks, one per
+    // LayoutTransition). Sound because every path resetting mPreDrawCleanup /
+    // mAttachStateCleanup dereferences these targets first (remove-before-reset),
+    // and ~LayoutTransition removes the registered copies before the members die.
     if (!mPreDrawCleanup) {
         auto onPreDrawListener = std::make_shared<ViewTreeObserver::OnPreDrawListener>();
         auto onAttachStateListener = std::make_shared<View::OnAttachStateChangeListener>();
@@ -443,9 +447,11 @@ void LayoutTransition::runChangeTransition(ViewGroup* parent, View* newView, int
             }
             layoutChangeListenerMap.clear();
         };
-        auto detach = [this,parent,onPreDrawListener,onAttachStateListener](){
-            parent->getViewTreeObserver()->removeOnPreDrawListener(*onPreDrawListener);
-            parent->removeOnAttachStateChangeListener(*onAttachStateListener);
+        auto detach = [this,parent,
+                       preDrawTarget = onPreDrawListener.get(),
+                       attachTarget = onAttachStateListener.get()](){
+            parent->getViewTreeObserver()->removeOnPreDrawListener(*preDrawTarget);
+            parent->removeOnAttachStateChangeListener(*attachTarget);
             mPreDrawCleanup.reset();
             mAttachStateCleanup.reset();
             mCleanupParent = nullptr;

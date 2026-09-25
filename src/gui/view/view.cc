@@ -2125,8 +2125,15 @@ void View::dispatchDetachedFromWindow(){
     }
 
     if(mListenerInfo){
-        for(auto& l:mListenerInfo->mOnAttachStateChangeListeners){
-            if(l.onViewDetachedFromWindow)l.onViewDetachedFromWindow(*this);
+        // Snapshot like dispatchAttachedToWindow (AOSP iterates a
+        // CopyOnWriteArrayList): a listener may remove itself or release its
+        // own keep-alive from the callback (LayoutTransition's detach()
+        // resets mAttachStateCleanup), and iterating the live vector would
+        // both invalidate the iterator and let the executing closure die.
+        std::vector<View::OnAttachStateChangeListener> listeners =
+                mListenerInfo->mOnAttachStateChangeListeners;
+        for (OnAttachStateChangeListener& listener : listeners) {
+            if(listener.onViewDetachedFromWindow)listener.onViewDetachedFromWindow(*this);
         }
     }
 	
