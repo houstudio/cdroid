@@ -128,18 +128,22 @@ void DeskClock::onCreate(Bundle* savedInstanceState) {
     ValueAnimator* leftShowAnimation = AnimatorUtils::getScaleAnimator(mLeftButton, {0.0f, 1.0f});
     ValueAnimator* rightShowAnimation = AnimatorUtils::getScaleAnimator(mRightButton, {0.0f, 1.0f});
 
+    /* Mid-sequence refresh callbacks (AOSP rides them on the shared
+     * instances; the port's dedicated copies below must behave the same). */
+    auto onUpdateFabEnd = [this](Animator&, bool) {
+        getSelectedDeskClockFragment().onUpdateFab(*mFab);
+    };
+    auto onUpdateFabButtonsEnd = [this](Animator&, bool) {
+        getSelectedDeskClockFragment().onUpdateFabButtons(*mLeftButton, *mRightButton);
+    };
     {
         Animator::AnimatorListener l;
-        l.onAnimationEnd = [this](Animator&, bool) {
-            getSelectedDeskClockFragment().onUpdateFab(*mFab);
-        };
+        l.onAnimationEnd = onUpdateFabEnd;
         hideFabAnimation->addListener(l);
     }
     {
         Animator::AnimatorListener l;
-        l.onAnimationEnd = [this](Animator&, bool) {
-            getSelectedDeskClockFragment().onUpdateFabButtons(*mLeftButton, *mRightButton);
-        };
+        l.onAnimationEnd = onUpdateFabButtonsEnd;
         leftHideAnimation->addListener(l);
     }
 
@@ -154,18 +158,42 @@ void DeskClock::onCreate(Bundle* savedInstanceState) {
     mShowAnimation->setDuration(duration);
     mShowAnimation->play(showFabAnimation)->with(leftShowAnimation).with(rightShowAnimation);
 
-    // Build the reusable animation that hides and shows only the fab.
+    // Build the reusable animation that hides and shows only the fab. The
+    // combined sets use DEDICATED child copies: AOSP shares the instances
+    // above across all four sets (GC reclaims each exactly once), but the
+    // port's ~AnimatorSet deletes its children — sharing would double-free
+    // at teardown. The copies carry the same end listeners so the
+    // mid-sequence fab/button refresh still fires (AOSP's callbacks ride on
+    // the shared instances).
+    ValueAnimator* fabOnlyHideAnimation = AnimatorUtils::getScaleAnimator(mFab, {1.0f, 0.0f});
+    ValueAnimator* fabOnlyShowAnimation = AnimatorUtils::getScaleAnimator(mFab, {0.0f, 1.0f});
+    ValueAnimator* buttonsLeftHideAnimation = AnimatorUtils::getScaleAnimator(mLeftButton, {1.0f, 0.0f});
+    ValueAnimator* buttonsRightHideAnimation = AnimatorUtils::getScaleAnimator(mRightButton, {1.0f, 0.0f});
+    ValueAnimator* buttonsLeftShowAnimation = AnimatorUtils::getScaleAnimator(mLeftButton, {0.0f, 1.0f});
+    ValueAnimator* buttonsRightShowAnimation = AnimatorUtils::getScaleAnimator(mRightButton, {0.0f, 1.0f});
+    {
+        Animator::AnimatorListener l;
+        l.onAnimationEnd = onUpdateFabEnd;
+        fabOnlyHideAnimation->addListener(l);
+    }
+    {
+        Animator::AnimatorListener l;
+        l.onAnimationEnd = onUpdateFabButtonsEnd;
+        buttonsLeftHideAnimation->addListener(l);
+    }
+
     delete mUpdateFabOnlyAnimation;
     mUpdateFabOnlyAnimation = new AnimatorSet();
     mUpdateFabOnlyAnimation->setDuration(duration);
-    mUpdateFabOnlyAnimation->play(showFabAnimation)->after(hideFabAnimation);
+    mUpdateFabOnlyAnimation->play(fabOnlyShowAnimation)->after(fabOnlyHideAnimation);
 
-    // Build the reusable animation that hides and shows only the buttons.
+    // Build the reusable animation that hides and shows only the buttons
+    // (dedicated copies — see the fab-only comment above).
     delete mUpdateButtonsOnlyAnimation;
     mUpdateButtonsOnlyAnimation = new AnimatorSet();
     mUpdateButtonsOnlyAnimation->setDuration(duration);
-    mUpdateButtonsOnlyAnimation->play(leftShowAnimation)->with(rightShowAnimation)
-            .after(leftHideAnimation).after(rightHideAnimation);
+    mUpdateButtonsOnlyAnimation->play(buttonsLeftShowAnimation)->with(buttonsRightShowAnimation)
+            .after(buttonsLeftHideAnimation).after(buttonsRightHideAnimation);
 
     // Customize the view pager.
     mFragmentTabPagerAdapter = new FragmentTabPagerAdapter(*this);
@@ -321,6 +349,32 @@ void DeskClock::onStop() {
 
 void DeskClock::onDestroy() {
     UiDataModel::getUiDataModel().removeTabListener(mTabChangeWatcher);
+    /* AOSP holds the four fab/button AnimatorSets and the tab adapter as
+     * GC-managed fields; the port owns them. Since onCreate gives the
+     * combined sets dedicated child copies, every child animator lives in
+     * exactly one set's node map — deleting the four sets frees the whole
+     * animation graph exactly once. Plain delete (NO cancel first): cancel
+     * fires the end listeners — mAutoStartShowListener would restart
+     * mShowAnimation mid-teardown — while ~AnimatorSet unregisters from the
+     * AnimationHandler mid-run without dispatching (TimerFragment's
+     * mPageFlipAnimator precedent). */
+    auto retireAnimation = [](AnimatorSet*& animation) {
+        delete animation;
+        animation = nullptr;
+    };
+    retireAnimation(mHideAnimation);
+    retireAnimation(mShowAnimation);
+    retireAnimation(mUpdateFabOnlyAnimation);
+    retireAnimation(mUpdateButtonsOnlyAnimation);
+    /* Adapter teardown mirrors remusic's onDestroy (e2afde84e): detach and
+     * delete BEFORE super — setAdapter(nullptr) runs a fragment transaction
+     * (finishUpdate → executePendingTransactions → detachFragment), which
+     * reads freed fragment state if FragmentActivity::onDestroy has already
+     * destroyed the fragments (observed SIGSEGV at step 33 of the 2h vg
+     * round when this ran after super). */
+    if (mFragmentTabPager != nullptr) mFragmentTabPager->setAdapter(nullptr);
+    delete mFragmentTabPagerAdapter;
+    mFragmentTabPagerAdapter = nullptr;
     FragmentActivity::onDestroy();
 }
 

@@ -207,6 +207,7 @@ TimerFragment::~TimerFragment() {
     data::DataModel::getDataModel().removeTimerListener(mTimerWatcher);
     // ~AnimatorSet unregisters from the AnimationHandler even mid-flip.
     delete mPageFlipAnimator;
+    delete mRemoveTimerAnimator;
     delete mAdapter;
 }
 
@@ -615,6 +616,11 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
     AnimatorSet* animatorSet = new AnimatorSet();
     AnimatorSet::Builder* builder = animatorSet->play(fadeOut);
     builder->before(fadeIn);
+    /* AOSP drops this set after start() (GC reclaims it); the port owns it —
+     * replace any predecessor first, like mPageFlipAnimator's pattern
+     * (plain delete, no cancel: the dtor unregisters mid-run). */
+    delete mRemoveTimerAnimator;
+    mRemoveTimerAnimator = animatorSet;
     animatorSet->start();
 }
 

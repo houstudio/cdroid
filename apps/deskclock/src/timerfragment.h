@@ -59,6 +59,9 @@ private:
     // on re-entry and delete in ~TimerFragment (valgrind: the set's child
     // fade/translate ObjectAnimators lost at timerfragment.cc:68 each flip).
     AnimatorSet* mPageFlipAnimator = nullptr;
+    /* The animateTimerRemove set. AOSP drops the pointer (GC reclaims after
+     * the run); the port owns it like mPageFlipAnimator. */
+    AnimatorSet* mRemoveTimerAnimator = nullptr;
 
 public:
     TimerFragment();

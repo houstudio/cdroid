@@ -64,9 +64,14 @@ void AlarmStateManager::scheduleInstanceStateChange(Context& context, Calendar& 
     change->instance = instance;
     change->newState = newState;
     ScheduledChange* raw = change;
-    change->handler.postDelayed([context = &context, raw]() {
+    /* Do NOT capture the scheduling activity: the post can drain long after
+     * it is destroyed (late state change at app exit read a freed Context —
+     * vg invalid reads + the exit SIGSEGV). AOSP normalizes to the
+     * application context here; the app-singleton context lives for the
+     * process, and getSharedPreferences/setAlarmState only need it. */
+    change->handler.postDelayed([raw]() {
         scheduledChanges().erase(raw->instance.mId);
-        Context& ctx = *context;
+        Context& ctx = App::getInstance();
         Alarminstance current = raw->instance;
         int state = raw->newState;
         delete raw;
