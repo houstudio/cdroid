@@ -800,18 +800,17 @@ TextView::~TextView() {
     //delete mLinkTextColor;
     delete mBoring;
     delete mHintBoring;
-    // Free every owned layout, each distinct object exactly once. The mSavedLayout /
-    // mSavedHintLayout caches and mSavedMarqueeModeLayout (the second layout swapped
-    // with mLayout in marquee-fade-switch mode) may ALIAS mLayout/mHintLayout or each
-    // other (makeSingleLayout's useSaved path reuses the cache), so dedupe by pointer
-    // identity — a naive per-pointer delete would double-free. Layouts reference
-    // mText/mHint (DynamicLayout::mBase) and dereference that base in their own dtor,
-    // so they MUST be destroyed before the text objects below. (The three mSaved* were
-    // previously never freed → leaked.) delete nullptr is a safe no-op.
-    std::set<Layout*> layouts = { mLayout, mHintLayout, static_cast<Layout*>(mSavedLayout),
-                                  static_cast<Layout*>(mSavedHintLayout), mSavedMarqueeModeLayout
-                                };
-    for (Layout* l : layouts) delete l;
+    // The layout heap owns every layout this view ever built (see mLayoutHeap)
+    // and its destruction frees them all, each exactly once — the slots'
+    // aliasing (mSaved* caches, marquee swap) is irrelevant to ownership.
+    // LOAD-BEARING: this explicit clear is the ONLY structure that gets the
+    // order right. Layouts reference mText/mHint (DynamicLayout::mBase) and
+    // dereference that base in their own dtor, so they MUST die before the
+    // text objects freed below in this body. Do not rely on member order:
+    // the heap is declared BEFORE the text members (so it would be destroyed
+    // AFTER them), and member destruction runs after this body anyway, when
+    // the text is already gone.
+    mLayoutHeap.clear();
     mLayout = mHintLayout = nullptr;
     mSavedLayout = mSavedHintLayout = nullptr;
     mSavedMarqueeModeLayout = nullptr;
@@ -3300,6 +3299,29 @@ void TextView::setEms(int ems) {
     invalidate();
 }
 
+void TextView::ownLayout(Layout* layout) {
+    if (layout == nullptr) return;
+    // replaceOrMake hands the SAME object back (in-place re-init), and a
+    // slot move (nullLayouts adoption) re-registers an already-owned layout.
+    for (const std::unique_ptr<Layout>& owned : mLayoutHeap) {
+        if (owned.get() == layout) return;
+    }
+    mLayoutHeap.emplace_back(layout);
+}
+
+void TextView::sweepUnreferencedLayouts() {
+    const Layout* const slots[] = { mLayout, mHintLayout,
+            static_cast<Layout*>(mSavedLayout), static_cast<Layout*>(mSavedHintLayout),
+            mSavedMarqueeModeLayout };
+    mLayoutHeap.erase(std::remove_if(mLayoutHeap.begin(), mLayoutHeap.end(),
+            [&slots](const std::unique_ptr<Layout>& owned) {
+                for (const Layout* slot : slots) {
+                    if (slot == owned.get()) return false;
+                }
+                return true;
+            }), mLayoutHeap.end());
+}
+
 void TextView::nullLayouts() {
     if (dynamic_cast<BoringLayout*>(mLayout) && mSavedLayout == nullptr) {
         mSavedLayout = (BoringLayout*) mLayout;
@@ -3309,22 +3331,10 @@ void TextView::nullLayouts() {
         mSavedHintLayout = (BoringLayout*) mHintLayout;
         mHintLayout = nullptr;
     }
-    if( (mLayout!=nullptr) && (mSavedLayout!=mLayout) ) {
-        delete mLayout;
-    }
-    if( (mHintLayout!=nullptr) && (mSavedHintLayout!=mHintLayout) ) {
-        delete mHintLayout;
-    }
-    // AOSP just nulls the parked marquee layout (GC reclaims it); ours is an
-    // owned pointer (see ~TextView) — free it, unless it aliases one of the
-    // BoringLayout caches parked above (makeSingleLayout's useSaved path can
-    // hand the same object to both mSavedLayout and mSavedMarqueeModeLayout).
-    Layout* oldMarquee = mSavedMarqueeModeLayout;
     mSavedMarqueeModeLayout = mLayout = mHintLayout = nullptr;
-    if (oldMarquee != nullptr && oldMarquee != mSavedLayout
-            && oldMarquee != mSavedHintLayout) {
-        delete oldMarquee;
-    }
+    // Slot ownership ended here; whatever no slot keeps dies now (upstream's
+    // GC-equivalent — replaces the previously hand-rolled alias-guard deletes).
+    sweepUnreferencedLayouts();
     delete mBoring;
     delete mHintBoring;
     mBoring = mHintBoring = nullptr;
@@ -3381,47 +3391,35 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
         mTextDir = getTextDirectionHeuristic();
     }
 
-    if( (mSavedLayout!=mLayout) && (mLayout!=nullptr) ) {
-        delete mLayout;
-    }
+    /* Peak-memory parity with the old pre-delete guard (RAM-constrained
+     * targets): drop the outgoing text layout BEFORE the rebuild and sweep,
+     * so the old and new layouts never coexist. Nothing between here and the
+     * assignment below reads mLayout (oldDir was captured above;
+     * makeSingleLayout reads only mSavedLayout/mTransformed); an object
+     * aliased into the mSavedLayout cache survives the sweep via its slot. */
+    mLayout = nullptr;
+    sweepUnreferencedLayouts();
     mLayout = makeSingleLayout(wantWidth, boring, ellipsisWidth, alignment, shouldEllipsize,
                                effectiveEllipsize, effectiveEllipsize == mEllipsize);
     if (switchEllipsize) {
         TextUtils::TruncateAt oppositeEllipsize = effectiveEllipsize == TextUtils::TruncateAt::MARQUEE
                 ? TextUtils::TruncateAt::END : TextUtils::TruncateAt::MARQUEE;
-        // Free the previous mSavedMarqueeModeLayout before overwriting — makeNewLayout
-        // runs on every relayout while in marquee-fade-switch mode, so otherwise each
-        // relayout leaks the prior layout. It may ALIAS another live TEXT layout: the
-        // marquee start/stop swap trades it with mLayout, and makeSingleLayout's useSaved
-        // path may have made it == the mSavedLayout cache. It can never be a hint layout
-        // (mHintLayout/mSavedHintLayout) — makeSingleLayout builds only from mText/
-        // mTransformed, and the marquee swap only exchanges text layouts — so those are
-        // not checked. Free it only if distinct from the text layouts currently held
-        // (incl. the one just assigned below).
-        Layout* oldMarquee = mSavedMarqueeModeLayout;
+        // The outgoing parked layout (if any) is dropped for the sweep below —
+        // it may alias mLayout or the mSavedLayout cache (marquee swap trades
+        // it with mLayout; useSaved may have parked the same object twice).
         mSavedMarqueeModeLayout = makeSingleLayout(wantWidth, boring, ellipsisWidth, alignment,
                                   shouldEllipsize, oppositeEllipsize, effectiveEllipsize != mEllipsize);
-        if (oldMarquee != nullptr && oldMarquee != mLayout
-                && oldMarquee != static_cast<Layout*>(mSavedLayout)
-                && oldMarquee != mSavedMarqueeModeLayout) {
-            delete oldMarquee;
-        }
     }
 
     shouldEllipsize = mEllipsize != TextUtils::TruncateAt::NONE;
-    // Free the previous hint layout unless it is the cached BoringLayout we are
-    // about to reuse — mSavedHintLayout aliases that object and it is rebuilt in
-    // place via replaceOrMake below, so it must survive. Any other previous hint
-    // layout (a StaticLayout from a wrapping/multiline hint, or a non-saved
-    // BoringLayout from the ellipsize branch) is a distinct object that would leak
-    // if merely overwritten. makeNewLayout runs on every re-measure (onMeasure),
-    // so free it here, BEFORE nulling. The old code nulled first, which made the
-    // delete-guard inside the boring branch dead (mHintLayout was already null)
-    // and orphaned a StaticLayout hint layout on each re-measure.
-    if (mSavedHintLayout != mHintLayout && mHintLayout != nullptr) {
-        delete mHintLayout;
-    }
+    // The outgoing hint layout is dropped for the sweep; an entry still
+    // referenced by mSavedHintLayout survives it (the replaceOrMake path
+    // below re-inits that object in place). Upstream nulls and lets GC
+    // collect. Sweep here, before the rebuild, for peak parity with the old
+    // free-before-nulling discipline (and with the text layout's pre-sweep
+    // above): old and new hint layouts never coexist.
     mHintLayout = nullptr;
+    sweepUnreferencedLayouts();
 
     if (mHint != nullptr) {
         if (shouldEllipsize) hintWidth = wantWidth;
@@ -3476,7 +3474,13 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
             }
             mHintLayout = builder->build();
         }
+        // Register the (possibly freshly built) hint layout; ownLayout's
+        // dedupe makes the replaceOrMake in-place path a no-op.
+        ownLayout(mHintLayout);
     }
+
+    // Layouts replaced above that no slot keeps: freed now (GC-equivalent).
+    sweepUnreferencedLayouts();
 
     if (bringIntoView || (testDirChange && oldDir != mLayout->getParagraphDirection(0))) {
         registerForPreDraw();
@@ -3576,6 +3580,9 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         }
         result = builder->build();
     }
+    // Register the result with the owner heap (dedupe-guarded: the useSaved
+    // replaceOrMake paths hand back the already-owned cache object).
+    ownLayout(result);
     return result;
 }
 

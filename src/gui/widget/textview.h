@@ -18,6 +18,9 @@
 #ifndef __TEXTVIEW_H__
 #define __TEXTVIEW_H__
 
+#include <memory>
+#include <vector>
+
 #include <view/view.h>
 #include <core/typeface.h>
 #include <widget/scroller.h>
@@ -178,6 +181,20 @@ private:
     BoringLayout::Metrics* mBoring;
     BoringLayout::Metrics* mHintBoring;
 private:
+    /* Owner arena for every Layout built for this view (upstream leans on GC).
+     * The layout slots — mLayout/mHintLayout (protected above) and the
+     * mSaved* caches — are raw observers that freely alias one another
+     * (nullLayouts adopts, makeSingleLayout's useSaved path parks, the
+     * marquee branch builds a second one), so per-slot ownership is not
+     * expressible. Instead: ownLayout() registers each freshly built object
+     * (dedupe-guarded — replaceOrMake hands back the same object), the slots
+     * just move raw pointers, sweepUnreferencedLayouts() drops heap entries no
+     * slot references, and the heap's destruction frees the rest. Public API
+     * is unchanged (getLayout() keeps returning a raw pointer). */
+    std::vector<std::unique_ptr<Layout>> mLayoutHeap;
+    void ownLayout(Layout* layout);
+    void sweepUnreferencedLayouts();
+
     int getActionIdForEnterEvent()const;
     bool shouldAdvanceFocusOnEnter()const;
     bool isDirectionalNavigationKey(int keyCode)const;
