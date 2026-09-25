@@ -8,6 +8,8 @@
 #include <content/androidfw/assetmanager2.h>
 
 #include <algorithm>
+#include <mutex>
+#include <unordered_map>
 #include <cstring>
 #include <iterator>
 #include <map>
@@ -1152,16 +1154,70 @@ std::unique_ptr<Theme> AssetManager2::NewTheme() {
 }
 
 // CDROID seam: the themed-cache identity source (process-monotonic).
+// Atomic: Themes can be created from binder-adjacent threads, and a
+// duplicated generation would make two live themes share (generation, id)
+// cache keys — cross-theme drawable/CSL bleed.
 static uint32_t NextThemeGeneration() {
-  static uint32_t sGeneration = 0;
-  return ++sGeneration;
+  static std::atomic<uint32_t> sGeneration{0};
+  return sGeneration.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+namespace {
+// Live-theme registry: engine identity -> its CURRENT cache generation (the
+// prune half of AOSP ThemedResourceCache). Keyed by engine pointer with a
+// generation VALUE — an upsert at every bump retires the theme's previous
+// generation implicitly (a live-generation SET would need remove-old at each
+// bump site instead). Generations are process-unique, so "key generation is
+// some live theme's current one" == "entry is reachable through a live
+// theme". Guarded: Themes can be created from binder-adjacent threads.
+struct ThemeGenerationRegistry {
+  std::mutex mutex;
+  std::unordered_map<const Theme*, uint32_t> live;
+  std::atomic<uint64_t> version{1};   // 0 reserved: no cache has ever pruned
+};
+ThemeGenerationRegistry& ThemeGenRegistry() {
+  static ThemeGenerationRegistry registry;
+  return registry;
+}
+}  // namespace
+
+void Theme::BumpCacheGeneration() {
+  // Both writes under one lock: a cache put that observes the new generation
+  // through cacheGeneration() and then snapshots the live set is guaranteed
+  // to see this registration too (same mutex orders the pair) — no window
+  // where a fresh entry is keyed with a generation the registry lacks and a
+  // racing prune evicts it.
+  auto& registry = ThemeGenRegistry();
+  std::lock_guard<std::mutex> lock(registry.mutex);
+  cache_generation_ = NextThemeGeneration();
+  registry.live[this] = cache_generation_;
+  registry.version.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Theme::CollectLiveCacheGenerations(std::unordered_set<uint32_t>& out) {
+  auto& registry = ThemeGenRegistry();
+  std::lock_guard<std::mutex> lock(registry.mutex);
+  out.clear();
+  out.reserve(registry.live.size());
+  for (const auto& entry : registry.live) {
+    out.insert(entry.second);
+  }
+}
+
+uint64_t Theme::CacheGenerationRegistryVersion() {
+  return ThemeGenRegistry().version.load(std::memory_order_relaxed);
 }
 
 Theme::Theme(AssetManager2* asset_manager) : asset_manager_(asset_manager) {
-  cache_generation_ = NextThemeGeneration();
+  BumpCacheGeneration();
 }
 
-Theme::~Theme() = default;
+Theme::~Theme() {
+  auto& registry = ThemeGenRegistry();
+  std::lock_guard<std::mutex> lock(registry.mutex);
+  registry.live.erase(this);
+  registry.version.fetch_add(1, std::memory_order_relaxed);
+}
 
 struct Theme::Entry {
   uint32_t attr_res_id;
@@ -1179,7 +1235,7 @@ struct ThemeEntryKeyComparer {
 } // namespace
 
 base::expected<base::monostate, NullOrIOError> Theme::ApplyStyle(uint32_t resid, bool force) {
-  cache_generation_ = NextThemeGeneration();
+  BumpCacheGeneration();
   auto bag = asset_manager_->GetBag(resid);
   if (!bag.has_value()) {
     return base::unexpected<NullOrIOError>(bag.error());
@@ -1226,10 +1282,15 @@ base::expected<base::monostate, NullOrIOError> Theme::ApplyStyle(uint32_t resid,
 void Theme::Rebase(AssetManager2* am, const uint32_t* style_ids, const uint8_t* force,
                    size_t style_count) {
   // Reset the entries without changing the vector capacity to prevent reallocations during
-  // ApplyStyle.
+  // ApplyStyle. No bump here: each ApplyStyle below bumps (and a fresh
+  // generation per replayed style is harmless bookkeeping) — one bump per
+  // rebase would suffice, but the empty-rebase case must still bump because
+  // entries_ changed with no styles replayed.
   entries_.clear();
   asset_manager_ = am;
-  cache_generation_ = NextThemeGeneration();
+  if (style_count == 0) {
+    BumpCacheGeneration();
+  }
   for (size_t i = 0; i < style_count; i++) {
     ApplyStyle(style_ids[i], force[i]);
   }
@@ -1279,7 +1340,7 @@ base::expected<base::monostate, NullOrIOError> Theme::ResolveAttributeReference(
 
 void Theme::Clear() {
   entries_.clear();
-  cache_generation_ = NextThemeGeneration();
+  BumpCacheGeneration();
 }
 
 void Theme::RebaseToBase() {
@@ -1289,7 +1350,7 @@ void Theme::RebaseToBase() {
   // otherwise keep serving pre-rebase values.
   entries_ = base_entries_;
   type_spec_flags_ = base_type_spec_flags_;
-  cache_generation_ = NextThemeGeneration();
+  BumpCacheGeneration();
 }
 
 void Theme::GetAllAttributes(std::vector<uint32_t>& out) const {
@@ -1313,7 +1374,7 @@ base::expected<base::monostate, IOError> Theme::SetTo(const Theme& source) {
     // entries/flags/base coherent.
     base_entries_ = entries_;
     base_type_spec_flags_ = type_spec_flags_;
-    cache_generation_ = NextThemeGeneration();
+    BumpCacheGeneration();
     return base::expected<base::monostate, IOError>();
   }
 

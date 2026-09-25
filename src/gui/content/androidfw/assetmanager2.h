@@ -18,10 +18,12 @@
 #define __CDROID_ANDROIDFW_ASSETMANAGER2_H_
 
 #include <array>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <content/androidfw/apkassets.h>
 #include <content/androidfw/expected.h>
@@ -558,6 +560,20 @@ class Theme {
   // share a value.
   uint32_t cacheGeneration() const { return cache_generation_; }
 
+  // CDROID seam: live-generation registry — the prune half of AOSP's
+  // ThemedResourceCache semantics. Themes enter at construction, refresh
+  // their entry on every generation bump, and leave at destruction; a
+  // generation is LIVE only while it is some live theme's CURRENT
+  // generation (generations are process-unique, so a bump retires the
+  // theme's previous one). The themed caches in ResourcesImpl snapshot
+  // CollectLiveCacheGenerations() at put() time (size-gated) and drop
+  // entries whose generation retired — upstream leans on WeakReference +
+  // pruneLocked for this.
+  static void CollectLiveCacheGenerations(std::unordered_set<uint32_t>& out);
+  // Monotonic registry revision (advanced by theme death and by generation
+  // supersession): lets the caches skip the prune walk when nothing retired.
+  static uint64_t CacheGenerationRegistryVersion();
+
   // CDROID seam: the AOSP @hide ThemeImpl.getAllAttributes() face (attr ids
   // this theme currently has values for), vector out-param form.
   void GetAllAttributes(std::vector<uint32_t>& out) const;
@@ -575,6 +591,9 @@ class Theme {
 
   struct Entry;
  private:
+  // Assigns the next process generation and refreshes this theme's registry
+  // entry (engine -> current generation) in one step.
+  void BumpCacheGeneration();
   Theme(const Theme&) = delete;
   Theme& operator=(const Theme&) = delete;
 

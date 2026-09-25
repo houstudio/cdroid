@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <fstream>
 #include <sstream>
 
@@ -503,6 +504,33 @@ static uint64_t themedCacheKey(int id, const void* themeEngine) {
     return (theme << 32) | (uint32_t)id;
 }
 
+// AOSP ThemedResourceCache.pruneLocked(): drop entries whose generation no
+// longer belongs to any live theme (dead dialogs/popup themes, superseded
+// mutations). Lazy on two gates, like AOSP's shouldPrune() size threshold:
+// the registry revision must have advanced AND the map must have grown past
+// the threshold — below it the retained retired entries are bounded-small
+// and every put skips the walk. Unthemed keys (generation 0) always stay.
+// The live set is snapshotted once under a single registry lock; the walk
+// itself stays off the registry mutex.
+template <typename EntryMap>
+static void PruneRetiredThemedGenerations(EntryMap& entries, uint64_t& prunedVersion) {
+    static constexpr size_t kPruneThreshold = 64;
+    const uint64_t version = Theme::CacheGenerationRegistryVersion();
+    if (version == prunedVersion) return;
+    if (entries.size() < kPruneThreshold) return;   // not updating prunedVersion: retry when grown
+    prunedVersion = version;
+    std::unordered_set<uint32_t> live;
+    Theme::CollectLiveCacheGenerations(live);
+    for (auto it = entries.begin(); it != entries.end();) {
+        const uint32_t generation = static_cast<uint32_t>(it->first >> 32);
+        if (generation != 0 && live.count(generation) == 0) {
+            it = entries.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 class ResourcesImpl::DrawableCache {
 public:
     void clear() { mEntries.clear(); }   // AOSP onConfigurationChange drops entries
@@ -514,9 +542,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
         if (cs) mEntries[key] = cs;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::weak_ptr<Drawable::ConstantState>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 class ResourcesImpl::ColorStateListCache {
@@ -528,9 +558,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ColorStateList>& csl) {
         if (csl) mEntries[key] = csl;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ColorStateList>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 // AOSP ConfigurationBoundResourceCache<Animator> / <StateListAnimator> on
@@ -548,9 +580,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ConstantState<Animator*>>& cs) {
         if (cs) mEntries[key] = cs;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ConstantState<Animator*>>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 class ResourcesImpl::StateListAnimatorCache {
@@ -562,9 +596,11 @@ public:
     }
     void put(uint64_t key, const std::shared_ptr<ConstantState<StateListAnimator*>>& cs) {
         if (cs) mEntries[key] = cs;
+        PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
 private:
     std::unordered_map<uint64_t, std::shared_ptr<ConstantState<StateListAnimator*>>> mEntries;
+    uint64_t mPrunedVersion = 0;
 };
 
 // AOSP ResourcesImpl.updateConfiguration(config, metrics, compat): apply the
