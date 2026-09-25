@@ -159,13 +159,25 @@ public:
         }
     }
 
+    ~SettingsFragment() override {
+        /* onDestroy covers the normal path; a FragmentManager purge can skip
+         * it — the destructor always runs and members are still valid:
+         * REMOVE the listener (root fix), flip the tokens (belt; mBtAlive
+         * covers the pairing posts even though the raw bluetooth callback
+         * registrations remain a known purge gap). */
+        mNetAlive->store(false);
+        mBtAlive->store(false);
+        cdroid::WifiManager::getInstance().removeNetworkStateListener(
+                mWifiNetworkListener);
+    }
+
     void onDestroy() override {
-        *mNetAlive = false;
+        mNetAlive->store(false);
         cdroid::WifiManager::getInstance().removeNetworkStateListener(
                 mWifiNetworkListener);
         preferencedemo::LocalBluetoothManager::getInstance()
                 ->getEventManager()->unregisterCallback(this);
-        *mBtAlive = false;
+        mBtAlive->store(false);
         if (mDeviceList != nullptr) mDeviceList->onStop();
         if (mBtCallbacksRegistered) {
             preferencedemo::LocalBluetoothManager::getInstance()
@@ -199,7 +211,10 @@ public:
      * shared_ptr by value, so a post queued on the monitor thread that runs
      * after the fragment is destroyed reads *mNetAlive==false and returns
      * without touching the freed fragment. */
-    std::shared_ptr<bool> mNetAlive = std::make_shared<bool>(false);
+    /* Atomic variant matches printerdemo's token: benign under any future
+     * inline (headless) notify path instead of a data race. */
+    std::shared_ptr<std::atomic<bool>> mNetAlive =
+            std::make_shared<std::atomic<bool>>(false);
     cdroid::WifiManager::NetworkStateListener mWifiNetworkListener;
 
     // --- Bluetooth screens (AOSP Settings bluetooth, see bluetooth/) ------
@@ -207,7 +222,10 @@ public:
     void setupBluetoothPairingScreen();   // BluetoothPairingDetail-shaped
     void refreshBluetoothStatus();        // device-name row + footer MAC
     void showDeviceRenameDialog();
-    std::shared_ptr<bool> mBtAlive = std::make_shared<bool>(false);
+    /* Atomic, like mNetAlive: written on main, read on the BlueZ monitor
+     * thread (pairing callbacks) — plain bool was a data race. */
+    std::shared_ptr<std::atomic<bool>> mBtAlive =
+            std::make_shared<std::atomic<bool>>(false);
     std::unique_ptr<preferencedemo::DeviceListPreferenceFragment> mDeviceList;
     cdroid::BluetoothPan* mBtPan = nullptr;   // network screen; closed in onDestroy
     /* One guarded registration of the pairing agent + event callback for
@@ -476,19 +494,19 @@ std::string SettingsFragment::networkDetailsText() {
 void SettingsFragment::onNetworkStateChanged(const cdroid::WifiInfo&) {
     // Arrives on the main looper (EventDispatcher seam); the hop below is
     // belt-and-suspenders against a future registration before the seam.
-    if (!*mNetAlive) return;
+    if (!mNetAlive->load()) return;
     static cdroid::Handler sNetHandler(cdroid::Looper::getMainLooper());
     // Capture the lifetime token, not just this: a lambda already queued
     // when the fragment is destroyed must not dereference it.
     sNetHandler.post([this, alive = mNetAlive]{
-        if (!*alive) return;
+        if (!alive->load()) return;
         refreshWifiStatus();
         refreshIpSummary();
     });
 }
 
 void SettingsFragment::setupNetworkScreen() {
-    *mNetAlive = true;
+    mNetAlive->store(true);
     // Bluetooth tethering row (AOSP BluetoothTetherPreferenceController):
     // the switch drives start/stopTethering(TETHERING_BLUETOOTH), which
     // provisions the bt-pan bridge/DHCP/NAT data plane (Tethering/netd half,
@@ -549,7 +567,11 @@ void SettingsFragment::setupNetworkScreen() {
         main->post(runnable);
     });
     wifi.initialize();
-    mWifiNetworkListener = [this](const cdroid::WifiInfo& info) {
+    /* Capture the liveness token in the SLOT itself: reaching into `this`
+     * to read mNetAlive already dereferences the fragment (a purge path can
+     * skip onDestroy and leave the listener registered on a dead object). */
+    mWifiNetworkListener = [this, alive = mNetAlive](const cdroid::WifiInfo& info) {
+        if (!alive->load()) return;
         onNetworkStateChanged(info);
     };
     wifi.addNetworkStateListener(mWifiNetworkListener);
@@ -811,7 +833,7 @@ void SettingsFragment::buildEthernetSection() {
 // --- Bluetooth screens (AOSP Settings bluetooth; classes in bluetooth/) ------
 
 void SettingsFragment::setupConnectedScreen() {
-    *mBtAlive = true;
+    mBtAlive->store(true);
     cdroid::BluetoothAdapter& bt = cdroid::BluetoothAdapter::getDefaultAdapter();
 
     // BluetoothEnabler: the switch drives the radio; adapter flips come back
@@ -851,7 +873,7 @@ void SettingsFragment::setupConnectedScreen() {
 }
 
 void SettingsFragment::setupBluetoothPairingScreen() {
-    *mBtAlive = true;
+    mBtAlive->store(true);
     ensureBluetoothCallbacks();
 
     // DevicePickerFragment shape: the available-devices ProgressCategory
@@ -961,7 +983,7 @@ void SettingsFragment::onScanningStateChanged(bool started) {
 
 void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                                         int pairingVariant, uint32_t passkey) {
-    if (!*mBtAlive) return;
+    if (!mBtAlive->load()) return;
     static cdroid::Handler sBtHandler(cdroid::Looper::getMainLooper());
     sBtHandler.post([this, alive = mBtAlive, device, pairingVariant, passkey]() mutable {
         if (!*alive) return;
@@ -1034,7 +1056,7 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
 
 void SettingsFragment::onDisplayPasskey(const cdroid::BluetoothDevice& device,
                                         uint32_t passkey, int) {
-    if (!*mBtAlive) return;
+    if (!mBtAlive->load()) return;
     static cdroid::Handler sBtHandler(cdroid::Looper::getMainLooper());
     sBtHandler.post([this, alive = mBtAlive, device, passkey]() mutable {
         if (!*alive) return;
@@ -1048,7 +1070,7 @@ void SettingsFragment::onDisplayPasskey(const cdroid::BluetoothDevice& device,
 }
 
 void SettingsFragment::onPairingCancelled(const cdroid::BluetoothDevice&) {
-    if (!*mBtAlive) return;
+    if (!mBtAlive->load()) return;
     static cdroid::Handler sBtHandler(cdroid::Looper::getMainLooper());
     sBtHandler.post([this, alive = mBtAlive]{
         if (!*alive) return;

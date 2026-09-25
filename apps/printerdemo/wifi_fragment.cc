@@ -55,6 +55,16 @@ static bool isSecured(const std::string& capabilities) {
         || capabilities.find("SAE") != std::string::npos;
 }
 
+/* Lazy main-looper handler for the wifi-event hop: posting through the
+ * VIEW (root->post) ties the pending runnable to the view's lifetime —
+ * under the purge path (no onDestroyView) the view can be reclaimed while
+ * the fragment token is still true. A process-lifetime handler removes
+ * that dependency; the posted bodies carry their own token guards. */
+static cdroid::Handler& wifiUiHandler() {
+    static cdroid::Handler* const h = new cdroid::Handler(cdroid::Looper::getMainLooper());
+    return *h;
+}
+
 class WifiFragment : public cdroid::Fragment {
 public:
     void onCreate(cdroid::Bundle* savedInstanceState) override {
@@ -71,7 +81,7 @@ public:
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override {
         cdroid::Fragment::onViewCreated(view, nullptr);
         mRoot = view;
-        mAlive = true;
+        mAlive->store(true);
 
         // The transport binds the library default (SupplicantClient::
         // defaultCtrlPath: WPA_CTRL_PATH if set, else the system socket) and
@@ -94,11 +104,20 @@ public:
         wifi.initialize();
         /* Listener slots (CallbackBase typedefs — lambdas capturing this,
          * registered as copies). */
-        mNetworkStateListener = [this](const cdroid::WifiInfo&) {
+        /* Each slot captures the liveness token (not just this): the guard
+         * must be readable after the fragment is deleted — a purge path can
+         * skip onDestroyView, and the listener stays registered on a dead
+         * object until the next notify retires it via the token. */
+        mNetworkStateListener = [this, alive = mAlive](const cdroid::WifiInfo&) {
+            if (!alive->load()) return;
             onNetworkStateChanged();
         };
-        mScanResultsListener = [this] { onScanResultsAvailable(); };
-        mWifiStateListener = [this](int wifiState) {
+        mScanResultsListener = [this, alive = mAlive] {
+            if (!alive->load()) return;
+            onScanResultsAvailable();
+        };
+        mWifiStateListener = [this, alive = mAlive](int wifiState) {
+            if (!alive->load()) return;
             onWifiStateChanged(wifiState);
         };
         wifi.addNetworkStateListener(mNetworkStateListener);
@@ -136,27 +155,34 @@ public:
         cdroid::Fragment::onDestroyView();
     }
 
+    ~WifiFragment() override {
+        /* detach() in onDestroyView covers the normal path; a FragmentManager
+         * purge can delete the fragment WITHOUT onDestroyView, leaving the
+         * listeners registered on a dead object (soak48h r3). The destructor
+         * always runs and the members are still valid here — REMOVE the
+         * listeners (root fix) and flip the token (belt for entries already
+         * captured into an in-flight closure). */
+        detach();
+    }
+
     // --- WifiManager listener handlers (monitor/app threads; forwarded
     //     from the slot members wired in onViewCreated) ----------------------
     void onNetworkStateChanged() {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this]{ if (mAlive) { refreshStatus(); refreshConnectedRow(); } });
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive]{ if (alive->load()) { refreshStatus(); refreshConnectedRow(); } });
     }
 
     void onScanResultsAvailable() {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this]{ if (mAlive) refreshList(); });
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive]{ if (alive->load()) refreshList(); });
     }
 
     void onWifiStateChanged(int wifiState) {
-        cdroid::View* root = mRoot;
-        if (root == nullptr || !mAlive) return;
-        root->post([this, wifiState]{
-            if (!mAlive) return;
+        if (!mAlive->load()) return;
+        wifiUiHandler().post([this, alive = mAlive, wifiState]{
+            if (!alive->load()) return;
             mSyncingSwitch = true;   /* keep the echo out of the toggle handler */
-            if (mSwitch) mSwitch->setChecked(WifiManager::getInstance().isWifiEnabled());
+            if (mSwitch) mSwitch->setChecked(wifiState == WifiManager::WIFI_STATE_ENABLED);
             mSyncingSwitch = false;
             refreshStatus();
         });
@@ -164,7 +190,7 @@ public:
 
 private:
     void detach() {
-        mAlive = false;
+        mAlive->store(false);
         WifiManager& wifi = WifiManager::getInstance();
         wifi.removeNetworkStateListener(mNetworkStateListener);
         wifi.removeScanResultsListener(mScanResultsListener);
@@ -174,7 +200,7 @@ private:
     void doScan() {
         if (mDetail) mDetail->setText("扫描中…");
         WifiManager::getInstance().startScan();
-        if (mRoot) mRoot->postDelayed([this]{ if (mAlive) refreshList(); }, 2500);
+        wifiUiHandler().postDelayed([this, alive = mAlive]{ if (alive->load()) refreshList(); }, 2500);
         refreshStatus();
     }
 
@@ -266,8 +292,10 @@ private:
      * caller (UI) thread, so a stack-local value is enough. */
     WifiManager::ActionListener connectListener() {
         WifiManager::ActionListener listener;
-        listener.onSuccess = [this] { toast("已连接"); };
-        listener.onFailure = [this](int) { toast("连接失败"); };
+        /* connect() answers synchronously today; guard anyway — the async
+         * connect flow is a declared TODO and would outlive the fragment. */
+        listener.onSuccess = [this, alive = mAlive] { if (alive->load()) toast("已连接"); };
+        listener.onFailure = [this, alive = mAlive](int) { if (alive->load()) toast("连接失败"); };
         return listener;
     }
 
@@ -285,7 +313,10 @@ private:
         cdroid::AlertDialog::Builder(ctx)
             .setTitle("连接 " + ssid)
             .setView(input)
-            .setPositiveButton("连接", [this, input, ssid](cdroid::DialogInterface&, int){
+            .setPositiveButton("连接", [this, alive = mAlive, input, ssid](cdroid::DialogInterface&, int){
+                /* The dialog outlives the fragment: a purge/destroy while it
+                 * is up must retire the connect, not run on freed memory. */
+                if (!alive->load()) return;
                 const std::string psk = input->getText();
                 WifiConfiguration cfg;
                 cfg.SSID = quoted(ssid);
@@ -302,7 +333,9 @@ private:
             cdroid::Toast::makeText(ctx, text, cdroid::Toast::LENGTH_SHORT)->show();
     }
 
-    std::atomic<bool> mAlive { false };
+    /* Liveness TOKEN: the shared_ptr control block outlives the object, so
+     * listener copies can test aliveness after the fragment is deleted. */
+    std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(false);
     WifiManager::NetworkStateListener mNetworkStateListener;
     WifiManager::ScanResultsListener mScanResultsListener;
     WifiManager::WifiStateListener mWifiStateListener;
