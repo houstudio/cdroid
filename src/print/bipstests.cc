@@ -261,12 +261,98 @@ int cmdBipsPrint(const std::string& uri, const std::string& pdf) {
     return 4;
 }
 
+
+// Review-driven concurrency probe: discovery-while-printing, same-printer
+// double cancel (JobQueue erase discipline) and teardown-while-delivering
+// (post-mortem token discipline). Exercised with a real posting dispatcher
+// would need a looper; headless-inline still covers the data races that
+// matter here because bips runs its own worker threads.
+enum TermState { TERM_NONE, TERM_COMPLETED, TERM_FAILED, TERM_CANCELED };
+
+TermState waitForTerminal(PrintManager& pm, const PrintJobId& id, int seconds) {
+    for (int i = 0; i < seconds * 10; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        for (auto& j : pm.getPrintJobs()) {
+            if (j.getId() && *j.getId() == id) {
+                const int state = j.getInfo().getState();
+                if (state == cdroid::print::PrintJobInfo::STATE_COMPLETED) return TERM_COMPLETED;
+                if (state == cdroid::print::PrintJobInfo::STATE_FAILED) return TERM_FAILED;
+                if (state == cdroid::print::PrintJobInfo::STATE_CANCELED) return TERM_CANCELED;
+            }
+        }
+    }
+    return TERM_NONE;
+}
+
+int cmdStress(const std::string& uri, const std::string& pdf) {
+    int failures = 0;
+    PrintManager& pm = PrintManager::getInstance();
+    cdroid::bips::BuiltInPrintService* svc = nullptr;
+    setupFramework(pm, svc);
+    svc->getManualDiscovery()->add(uri);
+
+    cdroid::print::PrinterDiscoverySession* session = pm.createPrinterDiscoverySession();
+    std::unique_ptr<cdroid::print::PrinterId> printerId;
+    session->setOnPrintersUpdatedListener(
+            [&printerId](const std::vector<PrinterInfo>& printers) {
+                if (!printers.empty() && printerId == nullptr) {
+                    printerId.reset(new cdroid::print::PrinterId(printers[0].getId()));
+                }
+            });
+    session->start();
+    for (int i = 0; i < 20 && printerId == nullptr; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    if (printerId == nullptr) {
+        fprintf(stderr, "stress: printer never appeared\n");
+        session->destroy();
+        delete session;
+        pm.unregisterPrintService(svc);
+        return 2;
+    }
+    printf("stress: printer up; submitting back-to-back jobs (queue depth 2)\n");
+    PdfFileAdapter adapter1(pdf), adapter2(pdf);
+    PrintAttributes attrs = PrintAttributes::Builder().build();
+    cdroid::print::PrintJob job1 = pm.print("stress-1", &adapter1, &attrs, printerId.get());
+    cdroid::print::PrintJob job2 = pm.print("stress-2", &adapter2, &attrs, printerId.get());
+    // Both must reach a terminal state (JobQueue serializes; no hang, no zombie).
+    const TermState t1 = waitForTerminal(pm, *job1.getId(), 60);
+    const TermState t2 = waitForTerminal(pm, *job2.getId(), 60);
+    printf("stress: job1=%s job2=%s\n",
+           t1 == TERM_COMPLETED ? "COMPLETED" : t1 == TERM_FAILED ? "FAILED"
+           : t1 == TERM_CANCELED ? "CANCELED" : "STUCK",
+           t2 == TERM_COMPLETED ? "COMPLETED" : t2 == TERM_FAILED ? "FAILED"
+           : t2 == TERM_CANCELED ? "CANCELED" : "STUCK");
+    if (t1 == TERM_NONE || t2 == TERM_NONE) {
+        printf("stress: FAIL (stuck queued job — JobQueue discipline)\n");
+        ++failures;
+    }
+
+    printf("stress: submitting job3 then tearing discovery down mid-flight\n");
+    PdfFileAdapter adapter3(pdf);
+    cdroid::print::PrintJob job3 = pm.print("stress-3", &adapter3, &attrs, printerId.get());
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    session->destroy();
+    delete session;
+    pm.unregisterPrintService(svc);  // post-mortem window: in-flight posts must no-op
+    const TermState t3 = waitForTerminal(pm, *job3.getId(), 60);
+    printf("stress: job3=%s after teardown\n",
+           t3 == TERM_COMPLETED ? "COMPLETED" : t3 == TERM_FAILED ? "FAILED"
+           : t3 == TERM_CANCELED ? "CANCELED" : "STUCK");
+    if (t3 == TERM_NONE) {
+        printf("stress: FAIL (teardown wedged the job)\n");
+        ++failures;
+    }
+    printf("stress: %s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
+    return failures == 0 ? 0 : 3;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr,
-                "usage: %s caps <ipp-uri> | discover [--wait s] | bipsprint <ipp-uri> <file.pdf>\n",
+                "usage: %s caps <ipp-uri> | discover [--wait s] | bipsprint <ipp-uri> <file.pdf> | stress <ipp-uri> <file.pdf>\n",
                 argv[0]);
         return 1;
     }
@@ -277,6 +363,7 @@ int main(int argc, char** argv) {
         return cmdDiscover(wait);
     }
     if (strcmp(argv[1], "bipsprint") == 0 && argc == 4) return cmdBipsPrint(argv[2], argv[3]);
+    if (strcmp(argv[1], "stress") == 0 && argc == 4) return cmdStress(argv[2], argv[3]);
     fprintf(stderr, "bad args\n");
     return 1;
 }

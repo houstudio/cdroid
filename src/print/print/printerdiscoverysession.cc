@@ -11,6 +11,12 @@ namespace print {
 
 PrinterDiscoverySession::PrinterDiscoverySession(PrintManager& printManager)
     : mPrintManager(&printManager) {
+    // Register with the manager BEFORE creating any service-side sessions:
+    // those attach the spooler as their observer and may replay printers
+    // immediately, and PrintManager routes such deltas only to tracked
+    // sessions — a live-but-untracked window here would drop the updates
+    // (they cannot be recovered; the merged list starts empty).
+    printManager.registerDiscoverySession(this);
     // PrintManagerService.createPrinterDiscoverySession: attach one
     // service-side session per enabled service. The service owns the session
     // object; createPrinterDiscoverySession() wires the spooler in as its

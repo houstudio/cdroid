@@ -907,8 +907,12 @@ PrintAttributes PrintAttributes::asPortrait() const {
             oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
     attributes.setResolution(newResolution);
 
-    // Do not rotate the physical margins.
-    attributes.setMinMargins(*getMinMargins());
+    // Do not rotate the physical margins. Java hands the @Nullable
+    // getMinMargins() straight to setMinMargins(), which just assigns the
+    // null reference: unset margins stay unset (nothing is dereferenced).
+    if (getMinMargins() != nullptr) {
+        attributes.setMinMargins(*getMinMargins());
+    }
 
     attributes.setColorMode(getColorMode());
     attributes.setDuplexMode(getDuplexMode());
@@ -932,8 +936,11 @@ PrintAttributes PrintAttributes::asLandscape() const {
             oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
     attributes.setResolution(newResolution);
 
-    // Do not rotate the physical margins.
-    attributes.setMinMargins(*getMinMargins());
+    // Do not rotate the physical margins (Java: nullable pass-through, see
+    // asPortrait()).
+    if (getMinMargins() != nullptr) {
+        attributes.setMinMargins(*getMinMargins());
+    }
 
     attributes.setColorMode(getColorMode());
     attributes.setDuplexMode(getDuplexMode());

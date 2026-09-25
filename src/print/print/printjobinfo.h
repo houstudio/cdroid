@@ -353,7 +353,7 @@ private:
     int32_t mAppId = 0;                          // The id of the app that created the job.
     std::string mTag;                            // Optional tag assigned by a print service.
     int64_t mCreationTime = 0;                   // The wall time when the print job was created.
-    int32_t mCopies = 1;                         // How many copies to print.
+    int32_t mCopies = 0;                         // How many copies to print.
     std::vector<PageRange> mPageRanges;          // The pages to print.
     const PrintAttributes* mAttributes = nullptr; // The print job attributes.
     const PrintDocumentInfo* mDocumentInfo = nullptr; // Info about the printed document.

@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -64,9 +65,13 @@ bool startsWith(const char* text, const char* prefix) {
     return std::strncmp(text, prefix, std::strlen(prefix)) == 0;
 }
 
-/* bips module-static negotiated version (process-global like upstream) */
+/* bips module-static negotiated version (process-global like upstream).
+ * Unlike bips this face is called from several worker threads at once
+ * (discovery + job backends), so every access goes through gIppVersionLock:
+ * the (major, minor) pair must never be read or written torn. */
 int gIppVersionMajor = 2;
 int gIppVersionMinor = 0;
+std::mutex gIppVersionLock;
 
 /* TLS server-certificate seam (bips ipp_server_cert_cb sat here) */
 ServerCertValidator gServerCertValidator;
@@ -219,20 +224,23 @@ Status testAndSetIppVersion(const std::string& printerUri, http_t* http, int maj
 
             IppVersionSupported ippVersions;
             parseIppVersions(response, &ippVersions);
-            if (ippVersions.supportsIpp20) {
-                gIppVersionMajor = 2;
-                gIppVersionMinor = 0;
-                returnValue = OK;
-            } else if (ippVersions.supportsIpp11) {
-                gIppVersionMajor = 1;
-                gIppVersionMinor = 1;
-                returnValue = OK;
-            } else if (ippVersions.supportsIpp10) {
-                gIppVersionMajor = 1;
-                gIppVersionMinor = 0;
-                returnValue = OK;
-            } else {
-                returnValue = ERROR;
+            {
+                std::lock_guard<std::mutex> guard(gIppVersionLock);
+                if (ippVersions.supportsIpp20) {
+                    gIppVersionMajor = 2;
+                    gIppVersionMinor = 0;
+                    returnValue = OK;
+                } else if (ippVersions.supportsIpp11) {
+                    gIppVersionMajor = 1;
+                    gIppVersionMinor = 1;
+                    returnValue = OK;
+                } else if (ippVersions.supportsIpp10) {
+                    gIppVersionMajor = 1;
+                    gIppVersionMinor = 0;
+                    returnValue = OK;
+                } else {
+                    returnValue = ERROR;
+                }
             }
         }
         if (response != nullptr) ippDelete(response);
@@ -737,19 +745,31 @@ Status setIppVersion(ipp_t* request, const std::string& printerUri, http_t* http
         return ERROR;
     }
     switch (useExistingVersion) {
-        case NEW_REQUEST_SEQUENCE:
+        case NEW_REQUEST_SEQUENCE: {
+            std::lock_guard<std::mutex> guard(gIppVersionLock);
             gIppVersionMajor = 2;
             gIppVersionMinor = 0;
             break;
+        }
         case IPP_VERSION_RESOLVED:
             break;
         case IPP_VERSION_UNSUPPORTED:
+            // determineIppVersion re-probes (1.1, then 1.0, then 2.0) and
+            // takes the lock itself inside testAndSetIppVersion; holding it
+            // here would self-deadlock, so it must NOT span this call.
             if (determineIppVersion(printerUri, http) != OK) {
                 return ERROR;
             }
             break;
     }
-    ippSetVersion(request, gIppVersionMajor, gIppVersionMinor);
+    int major;
+    int minor;
+    {
+        std::lock_guard<std::mutex> guard(gIppVersionLock);
+        major = gIppVersionMajor;
+        minor = gIppVersionMinor;
+    }
+    ippSetVersion(request, major, minor);
     return OK;
 }
 
@@ -893,8 +913,13 @@ ipp_t* fillJob(ipp_op_t ippOp, const std::string& printerUri, const LocalJobPara
                 IPP_PRINT_ORIENTATION_LANDSCAPE);
     }
 
-    // Add copies support if required and allowed
-    if (params.copiesSupported && params.printFormat == PRINT_FORMAT_PDF) {
+    // Add copies support if required and allowed. Printers reject copies=0
+    // (RFC 8011 bounds "copies" at 1..MAX) and PrintJobInfo.getCopies() is 0
+    // when unset (PrintJobInfo.java:179 leaves the field at the Java int
+    // default), so a non-positive count sends NO attribute and the printer
+    // default (one copy) applies — never zero.
+    if (params.copiesSupported && params.printFormat == PRINT_FORMAT_PDF
+            && params.numCopies > 0) {
         ippAddInteger(request, IPP_TAG_JOB, IPP_TAG_INTEGER, "copies", params.numCopies);
     }
 
@@ -1141,9 +1166,19 @@ Status startJob(const std::string& host, int port, const std::string& path,
     if (status != HTTP_CONTINUE) {
         LOG("end_job: error from cupsWriteRequestData: status %d", status);
     } else {
-        result = OK;
         ipp_t* rawResponse = cupsGetResponse(http, httpResource.c_str());
         IppPtr response(adopt(rawResponse));
+        // The final IPP status rides on the response, not on the HTTP
+        // continue: a printer accepts the transfer (HTTP 200) and may still
+        // reject the job (server-error-busy on single-task devices, etc.).
+        // Reporting OK without this check marks unprinted jobs COMPLETED.
+        const ipp_status_t ippStatus = cupsLastError();
+        if (rawResponse == nullptr || ippStatus != IPP_OK) {
+            LOG("end_job: Print-Job rejected: ipp_status %d %s", ippStatus,
+                    ippErrorString(ippStatus));
+        } else {
+            result = OK;
+        }
         ipp_attribute_t* attrptr = rawResponse
                 ? ippFindAttribute(rawResponse, "job-id", IPP_TAG_INTEGER) : nullptr;
         if (attrptr == nullptr) {
@@ -1153,7 +1188,7 @@ Status startJob(const std::string& host, int port, const std::string& path,
             LOG("end_job: job_id %d received", params.jobId);
         }
 
-        if (rawResponse) {
+        if (rawResponse != nullptr && result == OK) {
             for (attrptr = ippFirstAttribute(rawResponse); attrptr;
                     attrptr = ippNextAttribute(rawResponse)) {
                 const char* name = ippGetName(attrptr);

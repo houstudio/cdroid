@@ -31,6 +31,15 @@
  * PrintServiceClient mutators and fan out the PrintJobStateChangeListeners
  * via the dispatcher.
  *
+ * Threading contract (the bips single-threaded rule, see
+ * src/print/bips/discovery/discovery.h): the worker NEVER runs service or
+ * adapter code inline — every service-entry callback (onPrintJobQueued,
+ * onRequestCancelPrintJob) hops through PrintManager's EventDispatcher like
+ * the adapter calls do, and every posted body checks the spooler's
+ * alive-token (mAlive) plus the current job state before acting, so posts
+ * left in the queue by teardown are skipped, not run against a dead
+ * spooler.
+ *
  * The spooler never deletes the app's PrintDocumentAdapter (the app owns it,
  * like the activity-scoped delegate upstream); the record's pointer is
  * cleared after onFinish is posted. Spooled records are kept for the
@@ -43,6 +52,7 @@
 #include <print/printmanager.h>
 #include <printservice/printjob.h>
 
+#include <atomic>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -66,10 +76,13 @@ struct JobRecord {
     PrintDocumentInfo documentInfo;            // layout result
     bool hasDocumentInfo = false;
     std::string error;                         // last failure/block reason
-    int documentFd = -1;     // read-only fd lent to services (-1 = closed)
     std::string documentPath;                  // spool file (<jobsDir>/job_<n>.pdf)
     int fileNo = 0;                            // spool file sequence number
-    os::CancellationSignal* activeSignal = nullptr;  // set during layout/write
+    /* Live while the worker is inside this job's layout/write; shared so a
+     * cancellation racing the worker's frame unwind keeps the signal alive
+     * (the cancel listener must fire OUTSIDE mMutex — P1-5 — which means
+     * the pointer outlives the lock, and the stack frame may not). */
+    std::shared_ptr<os::CancellationSignal> activeSignal;
     std::vector<printservice::PrintService*> dispatchedServices;
 };
 
@@ -112,7 +125,13 @@ public:
     void onPrintersAdded(const std::vector<PrinterInfo>& printers) override;
     void onPrintersRemoved(const std::vector<PrinterId>& printerIds) override;
 
-    /* --- PrintDocumentSource (spooled-document reads) -------------------- */
+    /* --- PrintDocumentSource (spooled-document reads) --------------------
+     * DUP-PER-OPEN policy: every openDocumentFd() hands out a fresh
+     * descriptor with its own file offset; the borrower owns it and closes
+     * it (closeDocumentFd() or ::close — no spooler bookkeeping either
+     * way). A single cached fd would force concurrent readers of one
+     * document to share one offset and would double-close on the second
+     * borrower. */
     int openDocumentFd(const PrintJobId& jobid) override;
     void closeDocumentFd(int fd) override;
     std::string getDocumentPath(const PrintJobId& jobid) override;
@@ -131,8 +150,25 @@ private:
     void dispatchToServices(JobRecord& record);
     void notifyJobStateChanged();
 
+    /* Posts one MSG_ON_PRINTJOB_QUEUED service entry through the framework
+     * dispatcher (the worker thread never runs service code); the body
+     * re-validates the alive token, the service registration and the job
+     * state before calling in. Requires mMutex NOT held. */
+    void postJobQueued(printservice::PrintService* service, const PrintJobInfo& info);
+
+    /* True once ~PrintSpooler flagged the worker to stop (the shutdown-aware
+     * adapter waits in the .cc poll this instead of blocking forever on a
+     * future only the dispatcher thread could settle — P1-7). */
+    bool isShuttingDown();
+
     PrintManager& mPrintManager;
     std::string mJobsDir;   // <spoolDir>/print_jobs
+
+    /* Alive token shared with every posted body capturing this spooler:
+     * ~PrintSpooler clears it before joining, so a post drained after
+     * teardown skips instead of touching freed state (canonical
+     * alive-token pattern, cf. bips/ipp/backend.cc). */
+    std::shared_ptr<std::atomic<bool>> mAlive;
 
     std::mutex mMutex;
     std::condition_variable mJobAvailable;

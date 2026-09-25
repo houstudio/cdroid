@@ -44,7 +44,11 @@ class PrintService;
 struct PrintDocumentSource {
     /**
      * Opens the spooled document for reading; -1 when nothing is spooled.
-     * Each successful open must be balanced with closeDocumentFd(fd).
+     * DUP-PER-OPEN: every call returns a fresh descriptor with its own
+     * file offset; the caller owns it and must close it — balance each
+     * successful open with closeDocumentFd(fd) (a plain ::close is
+     * equivalent). Never share one fd between readers: they would
+     * overwrite each other's file positions.
      */
     virtual int openDocumentFd(const cdroid::print::PrintJobId& printJobId) = 0;
     virtual void closeDocumentFd(int fd) = 0;
@@ -55,9 +59,10 @@ struct PrintDocumentSource {
 
 /**
  * Port of android.printservice.PrintDocument: the printed document as the
- * service sees it. getDataFd() hands out the borrowed spooled fd -- read
- * it fully, then balance it with PrintDocumentSource::closeDocumentFd
- * (upstream makes closing the caller's job too).
+ * service sees it. getDataFd() opens a private copy of the spooled fd
+ * (own file offset) -- read it fully, then balance it with
+ * PrintDocumentSource::closeDocumentFd (upstream makes closing the
+ * caller's job too).
  */
 class PrintDocument {
 public:

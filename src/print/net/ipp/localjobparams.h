@@ -75,6 +75,11 @@ struct LocalJobParams {
     int mediaTray = TRAY_SRC_AUTO_SELECT;
 
     int renderFlags = 0;
+    /* Copy count carried into the IPP "copies" job attribute. Defaults to 1
+     * as the IPP-safe floor: PrintJobInfo.getCopies() is 0 when unset (the
+     * Java field has no initializer, PrintJobInfo.java:179), and printers
+     * reject copies=0 — fillJob therefore sends no attribute at all when the
+     * effective count is <= 0 and the printer default applies. */
     int numCopies = 1;
     int colorSpace = COLOR_SPACE_COLOR;
 

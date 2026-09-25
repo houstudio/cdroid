@@ -34,8 +34,14 @@ std::shared_ptr<CapabilitiesCache::RequestHandle> CapabilitiesCache::request(
         CapabilitiesCache* cache = this;
         const cdroid::net::ipp::LocalPrinterCapabilities copy = *cached;
         std::shared_ptr<RequestHandle> heldHandle = handle;
-        mService->post([cache, heldHandle, copy] {
-            if (cache->mIsStopped || heldHandle->cancelled
+        // The cache dies with the service (unique_ptr member); the token is
+        // cleared in ~BuiltInPrintService before member destruction, so
+        // checking it INSIDE the posted body proves `cache` is still alive
+        // when the body surfaces (it may sit in the queue across teardown).
+        const std::shared_ptr<std::atomic<bool>> serviceAlive =
+                mService->getAliveToken();
+        mService->post([cache, heldHandle, copy, serviceAlive] {
+            if (!serviceAlive->load() || cache->mIsStopped || heldHandle->cancelled
                     || !heldHandle->callback) {
                 return;
             }
@@ -203,14 +209,23 @@ void CapabilitiesCache::onRequestComplete(const std::shared_ptr<Request>& reques
         }
     }
 
-    // Fan out (a copy per callback; each owns its pointer).
-    for (const std::shared_ptr<RequestHandle>& callback : request->mCallbacks) {
-        if (!callback->cancelled && callback->callback) {
-            callback->callback(
-                    owned != nullptr
-                            ? new cdroid::net::ipp::LocalPrinterCapabilities(*owned)
-                            : nullptr);
+    // Fan out (a copy per callback; each owns its pointer). The consumers
+    // run inline on this thread and re-enter the cache (LocalPrinter ->
+    // session -> handlePrinter -> request()/cancel(); LocalPrintJob ->
+    // finish() -> cancel()), so iterate a snapshot and drain the request's
+    // list first: a re-entrant cancel() must not be able to mutate the very
+    // vector being iterated, and close() during the fan-out must stop the
+    // dispensing.
+    std::vector<std::shared_ptr<RequestHandle>> callbacks;
+    callbacks.swap(request->mCallbacks);
+    for (const std::shared_ptr<RequestHandle>& callback : callbacks) {
+        if (mIsStopped || callback->cancelled || !callback->callback) {
+            continue;
         }
+        callback->callback(
+                owned != nullptr
+                        ? new cdroid::net::ipp::LocalPrinterCapabilities(*owned)
+                        : nullptr);
     }
     startNextRequest();
 }

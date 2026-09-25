@@ -55,19 +55,32 @@ public:
     PrintedPdfDocument(const PrintedPdfDocument&) = delete;
     PrintedPdfDocument& operator=(const PrintedPdfDocument&) = delete;
 
-    /* Starts a new page (pageNumber >= 0). Do not start a page before the
-     * previous one is finished; nullptr after close(). */
+    /* Starts a new page (pageNumber >= 0). Returns nullptr — and the document
+     * stays usable for writeTo()/close() — when the document is closed, when
+     * the surface has already been finished (a writeTo() ran: a cairo surface
+     * cannot take further pages), or while the previous page is unfinished
+     * (Java startPage throws IllegalStateException in the same spots; the
+     * headless caller contract here is "nullptr means retry after
+     * finishPage/close"). */
     Page* startPage(int pageNumber);
 
-    /* Emits the page (show_page boundary) and deletes it. */
+    /* Emits the page (show_page boundary) and deletes it. No-op (LOGE) when
+     * page is null or is not the current unfinished page of THIS document —
+     * Java finishPage throws IllegalStateException("invalid page") there;
+     * this face must not crash (a stale pointer of a double finish or a page
+     * from another document must never be dereferenced). */
     void finishPage(Page* page);
 
     /* Finishes the surface and writes the PDF bytes to the destination
-     * descriptor (8k buffered), or to a file path. */
+     * descriptor (8k buffered), or to a file path. Clean no-op (LOGE) on a
+     * closed document. */
     void writeTo(os::ParcelFileDescriptor& destination);
     void writeTo(const std::string& path);
 
-    /* Finishes the surface and removes the backing temp file. */
+    /* Finishes the surface and removes the backing temp file. An unfinished
+     * page is disposed of first (Java close() throws "Current page not
+     * finished!" — the destructor path cannot throw, so it cleans up).
+     * Idempotent. */
     void close();
 
     /* Page size in PostScript points (1/72 inch). */
@@ -86,6 +99,8 @@ private:
     int mPageHeight;
     Rect mContentRect;
     bool mClosed;
+    bool mFinished;      /* surface finished (writeTo): no further pages */
+    Page* mCurrentPage;  /* the unfinished page, like PdfDocument.mCurrentPage */
 };
 
 } // namespace print

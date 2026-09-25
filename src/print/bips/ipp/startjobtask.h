@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <unistd.h>
 
 namespace cdroid {
 namespace bips {
@@ -54,7 +55,14 @@ private:
     int getColorSpace() const;
     std::string getDocumentCategory() const;
 
-    BuiltInPrintService* mPrintService;
+    /*
+     * The service is NOT held: this task runs on a detached worker that can
+     * outlive BuiltInPrintService, so everything the worker needs from it is
+     * copied at construction. mDataDir is that copy of getDataDir() (the
+     * raw pointer plus a live-service dereference mid doInBackground was a
+     * post-mortem hazard).
+     */
+    std::string mDataDir;
     std::weak_ptr<Backend> mBackend;
     std::string mDestination;
     cdroid::net::ipp::LocalPrinterCapabilities mCapabilities;
@@ -69,7 +77,7 @@ inline StartJobTask::StartJobTask(BuiltInPrintService* printService,
         std::weak_ptr<Backend> backend, const std::string& destination,
         cdroid::printservice::PrintJob& printJob,
         const cdroid::net::ipp::LocalPrinterCapabilities& capabilities)
-    : mPrintService(printService)
+    : mDataDir(printService->getDataDir())
     , mBackend(backend)
     , mDestination(destination)
     , mCapabilities(capabilities)
@@ -92,7 +100,10 @@ inline void StartJobTask::populateJobParams() {
 
     mJobParams.borderless = isBorderless() ? 1 : 0;
     mJobParams.duplex = getSides();
-    mJobParams.numCopies = mJobInfo.getCopies();
+    // Java PrintJobInfo defaults copies to 0 ("unset"); upstream the
+    // PrintActivity guarantees >= 1 before the job reaches a service, so
+    // this seam applies the same floor here (fillJob also suppresses <=0).
+    mJobParams.numCopies = mJobInfo.getCopies() > 0 ? mJobInfo.getCopies() : 1;
     mJobParams.pdfRenderResolution = 300; // RESOLUTION_300_DPI
     mJobParams.fitToPage = !getFillPage();
     mJobParams.fillPage = getFillPage();
@@ -207,14 +218,20 @@ inline int StartJobTask::doInBackground() {
     std::string documentPath = mPrintJob.getDocument().getDataPath();
     if (documentPath.empty()) {
         // Fallback: copy the spooled fd into the temp jobs folder.
-        if (!Backend::makeDirectory(mPrintService->getDataDir() + "/"
-                    + Backend::TEMP_JOB_FOLDER)) {
+        if (!Backend::makeDirectory(mDataDir + "/" + Backend::TEMP_JOB_FOLDER)) {
             return Backend::ERROR_FILE;
         }
-        localPdf = mPrintService->getDataDir() + "/" + Backend::TEMP_JOB_FOLDER + "/"
-                + mJobId + ".pdf";
+        localPdf = mDataDir + "/" + Backend::TEMP_JOB_FOLDER + "/" + mJobId + ".pdf";
         const int fd = mPrintJob.getDocument().getDataFd();
-        if (fd < 0 || !Backend::copyFdToFile(fd, localPdf)) {
+        if (fd < 0) {
+            return Backend::ERROR_FILE;
+        }
+        // The spooler dups the document per openDocumentFd (coordinated
+        // contract), so this fd is owned by the task: close it once the
+        // copy is done, on both the success and failure paths.
+        const bool copied = Backend::copyFdToFile(fd, localPdf);
+        ::close(fd);
+        if (!copied) {
             return Backend::ERROR_FILE;
         }
         documentPath = localPdf;

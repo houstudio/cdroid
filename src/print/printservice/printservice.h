@@ -196,6 +196,13 @@ inline cdroid::print::PrinterId PrintService::generatePrinterId(const std::strin
 inline void PrintService::setClient(cdroid::print::PrintServiceClient* client)
 {
     mClient = client;
+    if (mDiscoverySession) {
+        /* A session created in the connect window (registerPrintService's
+         * wiring post not drained yet) picks the client up here instead of
+         * staying observer-less; on disconnect this only silences a
+         * session that is about to be torn down anyway. */
+        mDiscoverySession->setObserver(mClient);
+    }
     if (mClient) {
         onConnected();
     } else {
@@ -221,6 +228,14 @@ inline void PrintService::createPrinterDiscoverySession()
     }
     if (session->getId() == mLastSessionId) {
         throw std::logic_error("cannot reuse session instances");
+    }
+    if (mDiscoverySession) {
+        /* The previous session must not leak when a new one replaces it:
+         * tear it down exactly like destroyPrinterDiscoverySession()
+         * would (upstream simply drops the reference; the GC does this). */
+        mDiscoverySession->destroy();
+        delete mDiscoverySession;
+        mDiscoverySession = nullptr;
     }
     mDiscoverySession = session;
     mLastSessionId = session->getId();

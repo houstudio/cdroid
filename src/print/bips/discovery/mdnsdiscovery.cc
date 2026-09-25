@@ -150,15 +150,19 @@ void MdnsDiscovery::onStart() {
     mServiceListener.onDiscoveryStopped =
             [this, serviceAlive](const std::string& /*serviceType*/) {
                 if (!serviceAlive->load()) {
-                    return;
+                    return; // Service died; post() itself would be a UAF
                 }
-                // Notify loss of all known printers on the service thread
+                // Notify loss of all known printers on the service thread.
+                // The service-alive/generation guard runs INSIDE the posted
+                // body (Discovery::post wraps the action with the token
+                // check), so a body queued before teardown never touches
+                // this dead discovery.
                 post([this] { allPrintersLost(); });
             };
     mServiceListener.onServiceFound = [this, serviceAlive](
             const cdroid::net::nsd::NsdServiceInfo& info) {
         if (!serviceAlive->load()) {
-            return;
+            return; // Service died; post() itself would be a UAF
         }
         post([this, info] {
             mResolvers.emplace_back(new Resolver(this, info));
@@ -167,7 +171,7 @@ void MdnsDiscovery::onStart() {
     mServiceListener.onServiceLost = [this, serviceAlive](
             const cdroid::net::nsd::NsdServiceInfo& info) {
         if (!serviceAlive->load()) {
-            return;
+            return; // Service died; post() itself would be a UAF
         }
         // Seek the missing printer by name and notify its loss
         post([this, info] {

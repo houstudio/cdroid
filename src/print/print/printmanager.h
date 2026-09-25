@@ -170,9 +170,28 @@ public:
     /* Internal: the in-process spooler (lazily created on first job). */
     PrintSpooler* getSpooler();
 
+    /* Internal: a client session registers itself as the FIRST thing its
+     * constructor does (PrinterDiscoverySession calls this), closing the
+     * window where the service-side sessions it is about to create report
+     * printers into a session this manager does not track yet — those
+     * deltas would be dropped. */
+    void registerDiscoverySession(PrinterDiscoverySession* session);
+
     /* Internal: a client session tore itself down (destroy()/destructor);
      * drop it so queued printer dispatches cannot reach it. */
     void forgetDiscoverySession(PrinterDiscoverySession* session);
+
+    /* Internal: whether the service is currently registered. Posted
+     * service-entry callbacks re-check this inside their body, so a
+     * service unregistered (and possibly destroyed) while a post sat in
+     * the dispatcher queue is skipped, not dereferenced. The service
+     * owner must still keep it alive until in-flight callbacks settle —
+     * the same contract the raw registration pointer carries. */
+    bool isPrintServiceRegistered(printservice::PrintService* service) const;
+
+    /* Internal: whether the session is currently tracked; the posted
+     * printer-delta bodies re-check this for the same reason as above. */
+    bool isDiscoverySessionTracked(PrinterDiscoverySession* session) const;
 
 private:
     PrintManager();

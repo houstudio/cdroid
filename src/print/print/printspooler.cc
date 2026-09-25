@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <future>
@@ -63,11 +64,45 @@ private:
     std::promise<T> mPromise;
 };
 
+/* How often the shutdown-aware adapter waits below re-check mQuit. */
+const std::chrono::milliseconds kShutdownPoll(20);
+
+/* Bounded, teardown-safe adapter-result wait (P1-7). A plain future::get()
+ * can deadlock teardown: the only thread able to settle the future is the
+ * dispatcher's, and ~PrintSpooler — which joins the worker — may be running
+ * ON it. Polling keeps the wait interruptible; when shutdown overtakes the
+ * adapter, the one-shot mailbox is failed locally (the adapter's own result
+ * still wins the race if it lands first). */
+template <typename T>
+T waitAdapterResult(const std::function<bool()>& quitPending, std::future<T>& future,
+        const std::shared_ptr<Once<T>>& mailbox, const std::function<T()>& makeShutdown) {
+    while (future.wait_for(kShutdownPoll) != std::future_status::ready) {
+        if (quitPending()) mailbox->set(makeShutdown());
+    }
+    return future.get();
+}
+
+/* Shutdown results for the two mailboxes above. */
+LayoutResult shutdownLayoutResult() {
+    LayoutResult result;
+    result.kind = LayoutResult::kFailed;
+    result.error = "PrintSpooler shutting down";
+    return result;
+}
+
+WriteResult shutdownWriteResult() {
+    WriteResult result;
+    result.kind = WriteResult::kFailed;
+    result.error = "PrintSpooler shutting down";
+    return result;
+}
+
 } // namespace
 
 PrintSpooler::PrintSpooler(PrintManager& printManager, const std::string& spoolDir)
     : mPrintManager(printManager)
-    , mJobsDir(spoolDir + "/print_jobs") {
+    , mJobsDir(spoolDir + "/print_jobs")
+    , mAlive(std::make_shared<std::atomic<bool>>(true)) {
     ensureDir(spoolDir);
     ensureDir(mJobsDir);
     mWorker = std::thread(&PrintSpooler::workerLoop, this);
@@ -78,10 +113,23 @@ PrintSpooler::~PrintSpooler() {
         std::lock_guard<std::mutex> lock(mMutex);
         mQuit = true;
     }
+    // Drop the posted-body token BEFORE joining: every posted service entry
+    // checks it first, so posts still queued at teardown skip instead of
+    // touching freed spooler state. The join below cannot deadlock because
+    // the worker's adapter waits are shutdown-aware (bounded polls that
+    // fail their mailbox once mQuit is observed) — no in-flight future
+    // needs the dispatcher to settle before the worker can exit (P1-7;
+    // the dispatcher thread may be the very one running this destructor).
+    mAlive->store(false);
     mJobAvailable.notify_all();
     if (mWorker.joinable()) {
         mWorker.join();
     }
+}
+
+bool PrintSpooler::isShuttingDown() {
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mQuit;
 }
 
 JobRecord* PrintSpooler::findRecordLocked(const PrintJobId& jobid) {
@@ -216,26 +264,23 @@ int PrintSpooler::openDocumentFd(const PrintJobId& jobid) {
     std::lock_guard<std::mutex> lock(mMutex);
     JobRecord* record = findRecordLocked(jobid);
     if (record == nullptr || record->documentPath.empty()) return -1;
-    if (record->documentFd != -1) return record->documentFd;
-    record->documentFd = ::open(record->documentPath.c_str(), O_RDONLY);
-    if (record->documentFd < 0) {
+    // DUP-PER-OPEN (P1-8a): every borrower gets a fresh descriptor with its
+    // own file offset and owns it until it closes it (closeDocumentFd() or
+    // ::close). The previous single cached fd made concurrent readers share
+    // one offset, and the record-matching close double-closed on the second
+    // borrower's balance call.
+    const int fd = ::open(record->documentPath.c_str(), O_RDONLY);
+    if (fd < 0) {
         LOGE("PrintSpooler: cannot open spooled document %s (%s)",
                 record->documentPath.c_str(), strerror(errno));
-        record->documentFd = -1;
     }
-    return record->documentFd;
+    return fd;
 }
 
 void PrintSpooler::closeDocumentFd(int fd) {
-    if (fd < 0) return;
-    std::lock_guard<std::mutex> lock(mMutex);
-    for (std::unique_ptr<JobRecord>& record : mRecords) {
-        if (record->documentFd == fd) {
-            record->documentFd = -1;
-            break;
-        }
-    }
-    ::close(fd);
+    // DUP-PER-OPEN: the fd belongs to the borrower; there is no spooler-side
+    // fd bookkeeping to update.
+    if (fd >= 0) ::close(fd);
 }
 
 std::string PrintSpooler::getDocumentPath(const PrintJobId& jobid) {
@@ -253,7 +298,7 @@ void PrintSpooler::onPrintersRemoved(const std::vector<PrinterId>& printerIds) {
 }
 
 void PrintSpooler::dispatchQueuedJobs(printservice::PrintService* service) {
-    std::vector<JobRecord*> candidates;
+    std::vector<PrintJobInfo> candidates;
     {
         std::lock_guard<std::mutex> lock(mMutex);
         for (std::unique_ptr<JobRecord>& record : mRecords) {
@@ -266,22 +311,47 @@ void PrintSpooler::dispatchQueuedJobs(printservice::PrintService* service) {
                     break;
                 }
             }
-            if (!dispatched) candidates.push_back(record.get());
+            if (!dispatched) candidates.push_back(record->info);
         }
     }
-    for (JobRecord* record : candidates) {
-        PrintJobInfo info;
+    // P0-1: the service entry hops through the framework dispatcher — the
+    // registering caller (and the spooler worker) never run service code
+    // inline; the already-dispatched re-check lives inside the posted body.
+    for (const PrintJobInfo& info : candidates) {
+        postJobQueued(service, info);
+    }
+}
+
+void PrintSpooler::postJobQueued(printservice::PrintService* service,
+        const PrintJobInfo& info) {
+    if (info.getId() == nullptr) return;
+    const PrintJobId jobid = *info.getId();
+    const std::shared_ptr<std::atomic<bool>> alive = mAlive;
+    mPrintManager.postToDispatcher([this, alive, service, info, jobid] {
+        // Teardown / teardown-race guards (canonical alive-token pattern).
+        if (!alive->load()) return;  // spooler destroyed while queued
+        if (!mPrintManager.isPrintServiceRegistered(service)) return;
         {
             std::lock_guard<std::mutex> lock(mMutex);
-            info = record->info;
+            JobRecord* record = findRecordLocked(jobid);
+            if (record == nullptr
+                    || record->info.getState() != PrintJobInfo::STATE_QUEUED) {
+                return;  // raced away while the post was in flight
+            }
+            for (printservice::PrintService* known : record->dispatchedServices) {
+                if (known == service) return;  // already dispatched
+            }
         }
         // PrintService.MyHandler MSG_ON_PRINTJOB_QUEUED: the framework base
         // class builds the service-side PrintJob from (service, info, client).
         printservice::PrintJob job(service, info, this);
         service->onPrintJobQueued(job);
-        std::lock_guard<std::mutex> lock(mMutex);
-        record->dispatchedServices.push_back(service);
-    }
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            JobRecord* record = findRecordLocked(jobid);
+            if (record != nullptr) record->dispatchedServices.push_back(service);
+        }
+    });
 }
 
 void PrintSpooler::forgetService(printservice::PrintService* service) {
@@ -306,7 +376,7 @@ void PrintSpooler::workerLoop() {
         {
             std::unique_lock<std::mutex> lock(mMutex);
             mJobAvailable.wait(lock, [this] { return mQuit || !mQueue.empty(); });
-            if (mQueue.empty()) return;  // woken by shutdown
+            if (mQuit) return;  // teardown: exit promptly, queued work is abandoned
             jobid = mQueue.front();
             mQueue.erase(mQueue.begin());
         }
@@ -315,6 +385,7 @@ void PrintSpooler::workerLoop() {
 }
 
 void PrintSpooler::processJob(const PrintJobId& jobid) {
+    const std::function<bool()> quitting = [this] { return isShuttingDown(); };
     PrintDocumentAdapter* adapter = nullptr;
     PrintAttributes newAttributes;
     std::string documentPath;
@@ -336,30 +407,49 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
     }
 
     // Phase 1: onStart() on the caller/main thread; wait for its return
-    // (PrintDocumentAdapterDelegate MSG_ON_START).
+    // (PrintDocumentAdapterDelegate MSG_ON_START). A throwing adapter folds
+    // into a false result (P1-6): the mailbox is always set, so the worker
+    // can never block forever on an exception the dispatcher swallowed.
     {
-        auto done = std::make_shared<std::promise<void>>();
-        std::future<void> finished = done->get_future();
+        auto done = std::make_shared<Once<bool>>();
+        std::future<bool> finished = done->getFuture();
         mPrintManager.postToDispatcher([adapter, done] {
-            adapter->onStart();
-            done->set_value();
+            try {
+                adapter->onStart();
+                done->set(true);
+            } catch (const std::exception& e) {
+                LOGE("PrintSpooler: adapter onStart threw: %s", e.what());
+                done->set(false);
+            } catch (...) {
+                LOGE("PrintSpooler: adapter onStart threw an unknown exception");
+                done->set(false);
+            }
         });
-        finished.wait();
+        if (!waitAdapterResult<bool>(quitting, finished, done, [] { return false; })) {
+            setPrintJobState(jobid, PrintJobInfo::STATE_FAILED, "adapter onStart failed");
+            JobRecord* record = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(mMutex);
+                record = findRecordLocked(jobid);
+            }
+            if (record != nullptr) finishAdapter(*record);
+            return;
+        }
     }
 
     // Phase 2: onLayout(). First layout starts from empty old attributes
     // (upstream: the print UI's initial pass has old == new == defaults).
     PrintAttributes oldAttributes;
-    os::CancellationSignal layoutSignal;
+    auto layoutSignal = std::make_shared<os::CancellationSignal>();
     {
         std::lock_guard<std::mutex> lock(mMutex);
         JobRecord* record = findRecordLocked(jobid);
-        if (record != nullptr) record->activeSignal = &layoutSignal;
+        if (record != nullptr) record->activeSignal = layoutSignal;
     }
     auto layoutDone = std::make_shared<Once<LayoutResult>>();
     std::future<LayoutResult> layoutFinished = layoutDone->getFuture();
     mPrintManager.postToDispatcher([adapter, &oldAttributes, &newAttributes,
-            &layoutSignal, layoutDone] {
+            layoutSignal, layoutDone] {
         PrintDocumentAdapter::LayoutResultCallback callback;
         callback.onLayoutFinished = [layoutDone](const PrintDocumentInfo& info, bool changed) {
             LayoutResult result;
@@ -379,16 +469,40 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
             result.kind = LayoutResult::kCancelled;
             layoutDone->set(std::move(result));
         };
-        adapter->onLayout(oldAttributes, newAttributes, layoutSignal, callback, nullptr);
+        // P1-6: a throwing adapter must neither leave the mailbox unset (the
+        // worker would block forever) nor terminate the dispatch thread —
+        // fold any exception into the failure result.
+        try {
+            adapter->onLayout(oldAttributes, newAttributes, *layoutSignal, callback,
+                    nullptr);
+        } catch (const std::exception& e) {
+            LOGE("PrintSpooler: adapter onLayout threw: %s", e.what());
+            LayoutResult result;
+            result.kind = LayoutResult::kFailed;
+            result.error = e.what();
+            layoutDone->set(std::move(result));
+        } catch (...) {
+            LOGE("PrintSpooler: adapter onLayout threw an unknown exception");
+            LayoutResult result;
+            result.kind = LayoutResult::kFailed;
+            result.error = "adapter threw during onLayout";
+            layoutDone->set(std::move(result));
+        }
     });
-    const LayoutResult layoutResult = layoutFinished.get();
+    const LayoutResult layoutResult = waitAdapterResult<LayoutResult>(quitting,
+            layoutFinished, layoutDone, shutdownLayoutResult);
     {
         std::lock_guard<std::mutex> lock(mMutex);
         JobRecord* record = findRecordLocked(jobid);
         if (record != nullptr) record->activeSignal = nullptr;
     }
     if (layoutResult.kind == LayoutResult::kCancelled) {
-        // The cancel path already moved the job to CANCELED.
+        // Cancellation normally arrives through requestCancelPrintJob, which
+        // settles the state itself; a self-inflicted cancellation (the
+        // adapter reporting onLayoutCancelled unprompted) must not leave a
+        // CREATED zombie: settle any not-yet-terminal job to CANCELED
+        // (idempotent — terminal states are immutable below).
+        setPrintJobState(jobid, PrintJobInfo::STATE_CANCELED, "");
         JobRecord* record = nullptr;
         {
             std::lock_guard<std::mutex> lock(mMutex);
@@ -427,17 +541,17 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
         return;
     }
     os::ParcelFileDescriptor destination(fd);
-    os::CancellationSignal writeSignal;
+    auto writeSignal = std::make_shared<os::CancellationSignal>();
     {
         std::lock_guard<std::mutex> lock(mMutex);
         JobRecord* record = findRecordLocked(jobid);
-        if (record != nullptr) record->activeSignal = &writeSignal;
+        if (record != nullptr) record->activeSignal = writeSignal;
     }
     std::vector<PageRange> allPages;
     allPages.push_back(PageRange::ALL_PAGES);
     auto writeDone = std::make_shared<Once<WriteResult>>();
     std::future<WriteResult> writeFinished = writeDone->getFuture();
-    mPrintManager.postToDispatcher([adapter, &allPages, &destination, &writeSignal,
+    mPrintManager.postToDispatcher([adapter, &allPages, &destination, writeSignal,
             writeDone] {
         PrintDocumentAdapter::WriteResultCallback callback;
         callback.onWriteFinished = [writeDone](const std::vector<PageRange>&) {
@@ -456,9 +570,26 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
             result.kind = WriteResult::kCancelled;
             writeDone->set(std::move(result));
         };
-        adapter->onWrite(allPages, destination, writeSignal, callback);
+        // P1-6, same as onLayout: fold a throwing adapter into the failure
+        // result so the mailbox always settles.
+        try {
+            adapter->onWrite(allPages, destination, *writeSignal, callback);
+        } catch (const std::exception& e) {
+            LOGE("PrintSpooler: adapter onWrite threw: %s", e.what());
+            WriteResult result;
+            result.kind = WriteResult::kFailed;
+            result.error = e.what();
+            writeDone->set(std::move(result));
+        } catch (...) {
+            LOGE("PrintSpooler: adapter onWrite threw an unknown exception");
+            WriteResult result;
+            result.kind = WriteResult::kFailed;
+            result.error = "adapter threw during onWrite";
+            writeDone->set(std::move(result));
+        }
     });
-    const WriteResult writeResult = writeFinished.get();
+    const WriteResult writeResult = waitAdapterResult<WriteResult>(quitting,
+            writeFinished, writeDone, shutdownWriteResult);
     {
         std::lock_guard<std::mutex> lock(mMutex);
         JobRecord* record = findRecordLocked(jobid);
@@ -466,6 +597,8 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
     }
 
     if (writeResult.kind == WriteResult::kCancelled) {
+        // Same settle-to-CANCELED rule as a cancelled layout (no zombie).
+        setPrintJobState(jobid, PrintJobInfo::STATE_CANCELED, "");
         JobRecord* record = nullptr;
         {
             std::lock_guard<std::mutex> lock(mMutex);
@@ -508,8 +641,18 @@ void PrintSpooler::finishAdapter(JobRecord& record) {
     }
     if (adapter != nullptr) {
         // MyHandler.MSG_ON_FINISH — fire and forget; the app owns the adapter
-        // and may dispose of it once onFinish returns.
-        mPrintManager.postToDispatcher([adapter] { adapter->onFinish(); });
+        // and may dispose of it once onFinish returns. Exceptions are logged
+        // and swallowed (P1-6): the job is already settled, there is nothing
+        // left to fail.
+        mPrintManager.postToDispatcher([adapter] {
+            try {
+                adapter->onFinish();
+            } catch (const std::exception& e) {
+                LOGE("PrintSpooler: adapter onFinish threw: %s", e.what());
+            } catch (...) {
+                LOGE("PrintSpooler: adapter onFinish threw an unknown exception");
+            }
+        });
     }
 }
 
@@ -521,19 +664,18 @@ void PrintSpooler::dispatchToServices(JobRecord& record) {
         info = record.info;
     }
     const std::vector<printservice::PrintService*> services = mPrintManager.getPrintServices();
+    // P0-1: every service entry goes through the framework dispatcher —
+    // this runs on the spooler worker thread, which must never run service
+    // code (the bips single-threaded contract).
     for (printservice::PrintService* service : services) {
-        // PrintService.MyHandler MSG_ON_PRINTJOB_QUEUED: the framework base
-        // class builds the service-side PrintJob from (service, info, client).
-        printservice::PrintJob job(service, info, this);
-        service->onPrintJobQueued(job);
-        std::lock_guard<std::mutex> lock(mMutex);
-        record.dispatchedServices.push_back(service);
+        postJobQueued(service, info);
     }
 }
 
 void PrintSpooler::requestCancelPrintJob(const PrintJobId& jobid) {
     PrintJobInfo info;
     std::vector<printservice::PrintService*> targets;
+    std::shared_ptr<os::CancellationSignal> signal;
     {
         std::lock_guard<std::mutex> lock(mMutex);
         JobRecord* record = findRecordLocked(jobid);
@@ -545,17 +687,28 @@ void PrintSpooler::requestCancelPrintJob(const PrintJobId& jobid) {
             return;
         }
         // Abort an in-flight layout/write: a well-behaved adapter observes
-        // the signal and reports the cancelled result.
-        if (record->activeSignal != nullptr) record->activeSignal->cancel();
+        // the signal and reports the cancelled result. Snapshot the SHARED
+        // signal — its cancel listener must fire OUTSIDE mMutex (P1-5:
+        // listeners run inline on this thread and may call back into the
+        // spooler, deadlocking the non-recursive mutex), and sharing keeps
+        // the object alive even if the worker's frame unwinds first.
+        signal = record->activeSignal;
         targets = record->dispatchedServices;
     }
+    if (signal != nullptr) signal->cancel();
     if (!targets.empty()) {
         // PrintManagerService.cancelPrintJob: the owning services get
-        // onRequestCancelPrintJob and call job.cancel() back through the
-        // client mutator.
+        // onRequestCancelPrintJob — on the framework thread (P0-1), through
+        // the dispatcher — and call job.cancel() back through the client
+        // mutator.
+        const std::shared_ptr<std::atomic<bool>> alive = mAlive;
         for (printservice::PrintService* service : targets) {
-            printservice::PrintJob job(service, info, this);
-            service->onRequestCancelPrintJob(job);
+            mPrintManager.postToDispatcher([this, alive, service, info] {
+                if (!alive->load()) return;  // spooler destroyed while queued
+                if (!mPrintManager.isPrintServiceRegistered(service)) return;
+                printservice::PrintJob job(service, info, this);
+                service->onRequestCancelPrintJob(job);
+            });
         }
     } else {
         setPrintJobState(jobid, PrintJobInfo::STATE_CANCELED, "");

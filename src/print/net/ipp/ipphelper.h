@@ -111,7 +111,8 @@ std::string getResourceFromURI(const std::string& uri);
 /* set_ipp_version port: stamps the negotiated IPP version on a request; with
  * IPP_VERSION_UNSUPPORTED it re-probes the printer (1.1, then 1.0, then 2.0
  * like determine_ipp_version). The negotiated version is process-global, as
- * upstream (not thread-safe, same as bips). */
+ * upstream; unlike bips the (major, minor) pair is guarded by an internal
+ * mutex so concurrent discovery/job workers never see it torn. */
 Status setIppVersion(ipp_t* request, const std::string& printerUri, http_t* http,
         IppVersionState useExistingVersion);
 

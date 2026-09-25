@@ -79,6 +79,15 @@ BuiltInPrintService::~BuiltInPrintService() {
         mAllDiscovery->stopAll();
     }
 
+    // Stop the backend's pending monitor state (job-status listener,
+    // in-flight StartJobTask handle, spooled temp copies). The destructor
+    // is the honest teardown point -- not onDisconnected(): that is a
+    // framework lifecycle callback the in-process registration model may
+    // never deliver, so it stays logging-only.
+    if (mBackend != nullptr) {
+        mBackend->exit();
+    }
+
     mAlive->store(false);
 }
 
@@ -116,17 +125,27 @@ EventDispatcher BuiltInPrintService::getEventDispatcher() {
         std::lock_guard<std::mutex> lock(mDispatcherMutex);
         dispatcher = mDispatcher;
     }
+    // The alive check must live INSIDE the posted body, not at post time:
+    // the task may sit in a queue while the service is destroyed, and the
+    // bodies capture raw pointers to service-owned state. ~BuiltInPrintService
+    // clears the token before member destruction runs, so a live token at
+    // execution time implies the members those bodies touch still exist.
     if (dispatcher) {
         return [alive, dispatcher](std::function<void()> task) {
-            if (alive->load()) {
-                dispatcher(std::move(task));
-            }
+            dispatcher([alive, task = std::move(task)]() {
+                if (alive->load()) {
+                    task();
+                }
+            });
         };
     }
     return [alive](std::function<void()> task) {
-        if (alive->load()) {
-            cdroid::print::PrintManager::getInstance().postToDispatcher(std::move(task));
-        }
+        cdroid::print::PrintManager::getInstance().postToDispatcher(
+                [alive, task = std::move(task)]() {
+                    if (alive->load()) {
+                        task();
+                    }
+                });
     };
 }
 

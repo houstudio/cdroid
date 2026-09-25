@@ -15,7 +15,13 @@ const PrintJobId* PrintJob::getId() const {
 
 const PrintJobInfo& PrintJob::getInfo() {
     if (!isInImmutableState() && mCachedInfo.getId() != nullptr) {
-        mCachedInfo = mPrintManager->getPrintJobInfo(*mCachedInfo.getId());
+        PrintJobInfo fresh = mPrintManager->getPrintJobInfo(*mCachedInfo.getId());
+        // An empty snapshot (null id: unknown job / spooler miss) must not
+        // clobber the cached info — keep serving the last known state
+        // instead of degrading every query on this handle.
+        if (fresh.getId() != nullptr) {
+            mCachedInfo = std::move(fresh);
+        }
     }
     return mCachedInfo;
 }

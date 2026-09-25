@@ -105,7 +105,20 @@ private:
     int64_t mTimeout;
     bool mPriority;
 
-    /** Socket of the in-flight online probe, or -1 (forceCancel closes it). */
+    /**
+     * Socket of the in-flight online probe, or -1 when nobody owns one.
+     *
+     * Exchange-ownership discipline (worker = doInBackground, canceler =
+     * forceCancel): the worker publishes the fd with store(fd) and always
+     * RETRIEVES it with exchange(-1) before closing; the canceler takes it
+     * with exchange(-1) only. Exactly one side observes the fd (atomic
+     * exchange), so exactly one side closes it -- the loser of the race
+     * must tolerate losing without closing. The invariant that makes -1
+     * the sole sentinel: the worker removes the fd from mSocketFd BEFORE
+     * closing it, so a non-negative value read by the canceler is always a
+     * live, close-owned-by-nobody-yet descriptor (never a closed number
+     * some other thread may have reallocated).
+     */
     std::atomic<int> mSocketFd {-1};
 };
 
@@ -123,6 +136,9 @@ inline bool GetCapabilitiesTask::isDeviceOnline(const std::string& host, int por
 
     bool online = false;
     for (struct addrinfo* ai = result; ai != nullptr && !online; ai = ai->ai_next) {
+        if (isCancelled()) {
+            break; // upstream checks between addresses
+        }
         const int fd = ::socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (fd < 0) {
             continue;
@@ -130,7 +146,7 @@ inline bool GetCapabilitiesTask::isDeviceOnline(const std::string& host, int por
         mSocketFd.store(fd);
 
         // Non-blocking connect + poll so the probe honors mTimeout and
-        // forceCancel() can break it by closing the socket.
+        // forceCancel() can break it by taking (and closing) the socket.
         int flags = ::fcntl(fd, F_GETFL, 0);
         ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
         const int connectResult = ::connect(fd, ai->ai_addr, ai->ai_addrlen);
@@ -149,8 +165,12 @@ inline bool GetCapabilitiesTask::isDeviceOnline(const std::string& host, int por
             }
         }
 
-        ::close(fd);
-        mSocketFd.store(-1);
+        // Retake the fd before closing (see mSocketFd): if forceCancel()
+        // took it in the meantime (exchange returns -1), the canceler owns
+        // the close and we must not touch the descriptor again.
+        if (mSocketFd.exchange(-1) == fd) {
+            ::close(fd);
+        }
     }
     ::freeaddrinfo(result);
     return online;
@@ -158,6 +178,10 @@ inline bool GetCapabilitiesTask::isDeviceOnline(const std::string& host, int por
 
 inline void GetCapabilitiesTask::forceCancel() {
     cancel(true);
+    // Take the socket by exchange-ownership (see mSocketFd): a non-negative
+    // prev means the worker's probe is (or was) blocked on it -- shut it
+    // down to break the poll, then close. -1 means no probe owns a socket
+    // or the worker already retook it for its own close: do nothing.
     const int fd = mSocketFd.exchange(-1);
     if (fd >= 0) {
         ::shutdown(fd, SHUT_RDWR);

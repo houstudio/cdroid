@@ -168,13 +168,34 @@ PrinterDiscoverySession* PrintManager::createPrinterDiscoverySession() {
         LOGE("PrintManager: createPrinterDiscoverySession must be called"
                 " from the main thread");
     }
+    // The session registers itself with this manager as the first thing its
+    // constructor does (before it creates any service-side sessions), so
+    // there is no live-but-untracked window in which early printer deltas
+    // would be dropped.
     PrinterDiscoverySession* session = new PrinterDiscoverySession(*this);
     if (!onMain) session->destroy();
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-        mDiscoverySessions.push_back(session);
-    }
     return session;
+}
+
+void PrintManager::registerDiscoverySession(PrinterDiscoverySession* session) {
+    std::lock_guard<std::mutex> lock(mMutex);
+    mDiscoverySessions.push_back(session);
+}
+
+bool PrintManager::isDiscoverySessionTracked(PrinterDiscoverySession* session) const {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (const PrinterDiscoverySession* known : mDiscoverySessions) {
+        if (known == session) return true;
+    }
+    return false;
+}
+
+bool PrintManager::isPrintServiceRegistered(printservice::PrintService* service) const {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (const printservice::PrintService* known : mPrintServices) {
+        if (known == service) return true;
+    }
+    return false;
 }
 
 void PrintManager::forgetDiscoverySession(PrinterDiscoverySession* session) {
@@ -199,18 +220,31 @@ void PrintManager::registerPrintService(printservice::PrintService* service) {
         }
         mPrintServices.push_back(service);
     }
-    PrintSpooler* spooler = getSpooler();
-    // Wiring contract fixed with the printservice cluster (see its
-    // printservice.h header comment): connect with the spooler's client
-    // face, hand over the spooled-document source behind
-    // printservice::PrintJob::getDocument(), then a newly bound service
-    // receives the already queued jobs (RemotePrintService connect).
-    service->setClient(spooler);
-    service->setDocumentSource(spooler);
-    spooler->dispatchQueuedJobs(service);
+    // The service-entry callbacks (onConnected plus the queued-job replay)
+    // run on the framework thread: hop through the dispatcher when one is
+    // installed, inline otherwise (headless tests). Unregister removes the
+    // registry entry first, so a wiring post left in the queue when the
+    // service goes away is skipped by the registered-check inside its body.
+    postToDispatcher([this, service] {
+        if (!isPrintServiceRegistered(service)) return;
+        PrintSpooler* spooler = getSpooler();
+        // Wiring contract fixed with the printservice cluster (see its
+        // printservice.h header comment): connect with the spooler's client
+        // face, hand over the spooled-document source behind
+        // printservice::PrintJob::getDocument(), then a newly bound service
+        // receives the already queued jobs (RemotePrintService connect).
+        service->setClient(spooler);
+        service->setDocumentSource(spooler);
+        spooler->dispatchQueuedJobs(service);
+    });
 }
 
 void PrintManager::unregisterPrintService(printservice::PrintService* service) {
+    // Deliberately NOT dispatcher-hopped (asymmetric with register): the
+    // unregistering caller may destroy the service object the moment this
+    // returns, so onDisconnected and the unbind teardown run inline on the
+    // caller (framework) thread; queued service-entry posts meanwhile see
+    // the registry entry gone and no-op.
     std::vector<PrinterDiscoverySession*> sessions;
     {
         std::lock_guard<std::mutex> lock(mMutex);
@@ -275,8 +309,15 @@ void PrintManager::dispatchPrintersAdded(const std::vector<PrinterInfo>& printer
     }
     for (PrinterDiscoverySession* session : sessions) {
         // Merge on the dispatch thread (upstream: the observer hops to the
-        // client's main handler before handlePrintersAdded).
-        postToDispatcher([session, printers] { session->handlePrintersAdded(printers); });
+        // client's main handler before handlePrintersAdded). The tracked
+        // re-check inside the posted body closes the UAF window: a session
+        // destroyed while this post sat queued (its destroy()/destructor
+        // unregisters it under the same mutex) is skipped, not
+        // dereferenced.
+        postToDispatcher([this, session, printers] {
+            if (!isDiscoverySessionTracked(session)) return;
+            session->handlePrintersAdded(printers);
+        });
     }
 }
 
@@ -287,7 +328,11 @@ void PrintManager::dispatchPrintersRemoved(const std::vector<PrinterId>& printer
         sessions = mDiscoverySessions;
     }
     for (PrinterDiscoverySession* session : sessions) {
-        postToDispatcher([session, printerIds] { session->handlePrintersRemoved(printerIds); });
+        // Same tracked re-check as dispatchPrintersAdded.
+        postToDispatcher([this, session, printerIds] {
+            if (!isDiscoverySessionTracked(session)) return;
+            session->handlePrintersRemoved(printerIds);
+        });
     }
 }
 

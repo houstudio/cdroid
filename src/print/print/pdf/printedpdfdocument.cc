@@ -79,7 +79,9 @@ int PrintedPdfDocument::Page::getNumber() const {
 
 PrintedPdfDocument::PrintedPdfDocument(Context& context, PrintAttributes& attributes)
     : mContext(context)
-    , mClosed(false) {
+    , mClosed(false)
+    , mFinished(false)
+    , mCurrentPage(nullptr) {
     // Compute the size of the target canvas from the attributes
     // (PrintedPdfDocument.java:84-90, verbatim). A null media size (unset
     // attributes) is a refused document — upstream would NPE here.
@@ -145,27 +147,48 @@ PrintedPdfDocument::Page* PrintedPdfDocument::startPage(int pageNumber) {
         LOGE("PrintedPdfDocument: startPage on a closed document");
         return nullptr;
     }
+    if (mFinished) {
+        // Java allows pages after writeTo(), but a finished cairo surface is
+        // one-way; content drawn on it would be silently discarded.
+        LOGE("PrintedPdfDocument: startPage on a finished document");
+        return nullptr;
+    }
     if (pageNumber < 0) {
         // PageInfo.Builder rejects a negative page number upstream.
         LOGE("PrintedPdfDocument: pageNumber must be non-negative");
         return nullptr;
     }
+    if (mCurrentPage != nullptr) {
+        // Java startPage: throwIfCurrentPageNotFinished.
+        LOGE("PrintedPdfDocument: startPage before the previous page is finished");
+        return nullptr;
+    }
     Canvas* canvas = new Canvas(mSurface);
-    return new Page(canvas, pageNumber);
+    mCurrentPage = new Page(canvas, pageNumber);
+    return mCurrentPage;
 }
 
 void PrintedPdfDocument::finishPage(Page* page) {
     if (page == nullptr) return;
+    if (page != mCurrentPage) {
+        // Java throws IllegalStateException("invalid page"); a null check is
+        // not enough here — a foreign page, a finished page or the stale
+        // pointer of a double finish must not be dereferenced.
+        LOGE("PrintedPdfDocument: finishPage on a page not owned by this document");
+        return;
+    }
     // show_page (NOT copy_page): emits the page and clears the surface for
     // the next one; deleting the Page destroys its cairo context.
     page->mCanvas->show_page();
+    mCurrentPage = nullptr;
     delete page;
 }
 
 void PrintedPdfDocument::ensureFinished() {
-    if (!mClosed && mSurface) {
+    if (!mClosed && !mFinished && mSurface) {
         // Flush the PDF epilogue; no further pages may be started after.
         mSurface->finish();
+        mFinished = true;
     }
 }
 
@@ -195,6 +218,14 @@ void PrintedPdfDocument::writeTo(const std::string& path) {
 
 void PrintedPdfDocument::close() {
     if (mClosed) return;
+    if (mCurrentPage != nullptr) {
+        // Java close() throws "Current page not finished!"; this face also
+        // runs from the destructor, where throwing is not an option — dispose
+        // of the abandoned page (its canvas goes first, then the surface).
+        LOGE("PrintedPdfDocument: closing a document with an unfinished page");
+        delete mCurrentPage;
+        mCurrentPage = nullptr;
+    }
     if (mSurface) {
         mSurface->finish();
         mSurface.reset();

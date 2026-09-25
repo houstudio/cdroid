@@ -21,10 +21,21 @@ void JobQueue::print(std::shared_ptr<LocalPrintJob> job) {
 }
 
 void JobQueue::cancel(const cdroid::print::PrinterId& printerId) {
+    // Collect the ids first, cancel second (upstream iterates a copy of
+    // mJobs): cancel(PrintJobId) erases from mJobs, and cancelling the
+    // current job can reentrantly run its finish callback, which advances
+    // the queue (clears mCurrent, promotes and starts the next job) -- a
+    // live iterator over mJobs would be invalidated mid-loop and skip the
+    // second queued job for this printer.
+    std::vector<cdroid::print::PrintJobId> ids;
     for (const std::shared_ptr<LocalPrintJob>& job : mJobs) {
         if (jobTargetsPrinter(*job, printerId)) {
-            cancel(job->getPrintJobId());
+            ids.push_back(job->getPrintJobId());
         }
+    }
+
+    for (const cdroid::print::PrintJobId& id : ids) {
+        cancel(id);
     }
 
     if (mCurrent != nullptr && jobTargetsPrinter(*mCurrent, printerId)) {

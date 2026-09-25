@@ -50,7 +50,17 @@ public:
     static std::shared_ptr<DelayedAction> post(const EventDispatcher& dispatcher,
             int delayMs, std::function<void()> toRun);
 
-    /** Cancel this action. No effect after the action has run. */
+    /**
+     * Cancel this action. No effect after the action has run.
+     *
+     * NOT synchronous: cancel() only wins the race when the timing thread
+     * has not yet handed the runnable to the dispatcher. Once the delay has
+     * elapsed and the runnable was dispatched (or is already queued behind
+     * other posts), it cannot be recalled -- the body may still run once
+     * after cancel() returns. Callers that must never observe a late body
+     * couple cancel() with their own alive-token check inside the runnable
+     * (the pattern BuiltInPrintService::getEventDispatcher installs).
+     */
     void cancel();
 
 private:

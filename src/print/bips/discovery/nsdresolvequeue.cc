@@ -70,20 +70,30 @@ void NsdResolveQueue::NsdResolveRequest::start() {
                 [self, queue, serviceAlive](const cdroid::net::nsd::NsdServiceInfo& info,
                         int errorCode) {
                     if (!serviceAlive->load()) {
-                        return; // The service died; nothing to relay to
+                        return; // The service died; post() itself would be a UAF
                     }
-                    queue->mPrintService->post([self, queue, info, errorCode] {
-                        if (self->mListener.onResolveFailed) {
-                            self->mListener.onResolveFailed(info, errorCode);
-                        }
-                        queue->popFront();
-                    });
+                    // The token check runs INSIDE the posted body: the body
+                    // touches queue- and service-owned state, which may die
+                    // while it sits in the dispatcher queue.
+                    queue->mPrintService->post(
+                            [self, queue, serviceAlive, info, errorCode] {
+                                if (!serviceAlive->load()) {
+                                    return; // Marshalled past teardown; drop
+                                }
+                                if (self->mListener.onResolveFailed) {
+                                    self->mListener.onResolveFailed(info, errorCode);
+                                }
+                                queue->popFront();
+                            });
                 },
                 [self, queue, serviceAlive](const cdroid::net::nsd::NsdServiceInfo& info) {
                     if (!serviceAlive->load()) {
-                        return; // The service died; nothing to relay to
+                        return; // The service died; post() itself would be a UAF
                     }
-                    queue->mPrintService->post([self, queue, info] {
+                    queue->mPrintService->post([self, queue, serviceAlive, info] {
+                        if (!serviceAlive->load()) {
+                            return; // Marshalled past teardown; drop
+                        }
                         if (self->mListener.onServiceResolved) {
                             self->mListener.onServiceResolved(info);
                         }

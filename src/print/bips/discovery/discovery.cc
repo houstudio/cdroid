@@ -58,8 +58,15 @@ void Discovery::post(const std::function<void()>& action) {
     // Stamp the action with the current generation; stop() bumps it so
     // stale actions from a stopped run are dropped when they surface.
     const int generation = mGeneration;
-    mPrintService->post([this, generation, action] {
-        if (!mStarted || generation != mGeneration) {
+    // Carry the service alive token into the posted body: this discovery is
+    // service-owned (unique_ptr member), the body below captures `this`, and
+    // the service may die while the body sits in a dispatcher queue. The
+    // token flips in ~BuiltInPrintService before member destruction, so a
+    // live token at execution time proves `this` is still intact.
+    const std::shared_ptr<std::atomic<bool>> serviceAlive =
+            mPrintService->getAliveToken();
+    mPrintService->post([this, generation, serviceAlive, action] {
+        if (!serviceAlive->load() || !mStarted || generation != mGeneration) {
             return;
         }
         action();
