@@ -3,6 +3,7 @@ out*
 apps/*
 !apps/deskclock
 !apps/printerdemo
+!apps/printtest
 !apps/preferencedemo
 !apps/remusic
 !apps/weardemos
