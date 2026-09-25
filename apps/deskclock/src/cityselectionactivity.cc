@@ -415,7 +415,17 @@ void CitySelectionActivity::onResume() {
 void CitySelectionActivity::onPause() {
     Window::onPause();
 
-    mDropShadowController->stop();
+    // Same discipline as the other three owners (deskclock/settings/ringtone):
+    // stop unregisters the UiDataModel tab-scroll listener (it captures this),
+    // and the delete pairs with onResume's fresh controller — leaving the
+    // pointer alive made the next resume overwrite-leak the whole controller.
+    // Null-guarded like the siblings: WindowManager has three pause dispatch
+    // sites (two posted) and a historical double-dispatch record.
+    if (mDropShadowController != nullptr) {
+        mDropShadowController->stop();
+        delete mDropShadowController;
+        mDropShadowController = nullptr;
+    }
 
     // Save the selected cities.
     data::DataModel::getDataModel().setSelectedCities(mCitiesAdapter->getSelectedCities());
