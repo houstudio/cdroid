@@ -602,7 +602,9 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
 
     ObjectAnimator* fadeOut = ObjectAnimator::ofFloat(mViewPager, View::ALPHA, {1.0f, 0.0f});
     fadeOut->setDuration(duration);
-    fadeOut->setInterpolator(new DecelerateInterpolator());
+    // Owned singletons: a new'd interpolator would leak (nothing deletes it —
+    // Animator does not own its TimeInterpolator).
+    fadeOut->setInterpolator(DecelerateInterpolator::Instance);
     Animator::AnimatorListener outListener;
     outListener.onAnimationEnd = [this, timerToRemove](Animator&, bool) {
         data::DataModel::getDataModel().removeTimer(timerToRemove);
@@ -611,7 +613,7 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
 
     ObjectAnimator* fadeIn = ObjectAnimator::ofFloat(mViewPager, View::ALPHA, {0.0f, 1.0f});
     fadeIn->setDuration(duration);
-    fadeIn->setInterpolator(new AccelerateInterpolator());
+    fadeIn->setInterpolator(AccelerateInterpolator::Instance);
 
     AnimatorSet* animatorSet = new AnimatorSet();
     AnimatorSet::Builder* builder = animatorSet->play(fadeOut);

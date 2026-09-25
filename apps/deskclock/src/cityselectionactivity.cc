@@ -63,7 +63,16 @@ private:
         TextView* name;
         TextView* time;
         CheckBox* selected;
+        /* Stable-address copy backing the CheckBox tag: getCity() returns a
+         * reference into mFilteredCities, which filter() reallocates — a tag
+         * borrowing that address dangles until the next rebind (upstream's
+         * GC keeps the old City object alive instead). */
+        std::unique_ptr<data::City> city;
     };
+
+    /** One CityItemHolder per inflated item view (its convertView tag).
+     * Upstream leans on GC; the adapter owns them here. */
+    std::vector<CityItemHolder*> mItemHolders;
 
 public:
     CityAdapter(Context* context, actionbarmenu::SearchMenuItemController* searchMenuItemController)
@@ -71,6 +80,10 @@ public:
           mInflater(LayoutInflater::from(context)) {
         mCalendar = Calendar::getInstance();
         mCalendar->setTimeInMillis(SystemClock::currentTimeMillis());
+    }
+
+    ~CityAdapter() {
+        for (CityItemHolder* holder : mItemHolders) delete holder;
     }
 
     // --- upstream SectionIndexer is not ported (no fast-scroll thumb); the
@@ -116,11 +129,13 @@ public:
             holder->time = (TextView*) convertView->findViewById(R::id::city_time);
             holder->selected = (CheckBox*) convertView->findViewById(R::id::city_onoff);
             convertView->setTag(holder);
+            mItemHolders.push_back(holder);
         }
 
         // Bind data into the child views.
         CityItemHolder* holder = (CityItemHolder*) convertView->getTag();
-        holder->selected->setTag((void*) &city);
+        holder->city = std::make_unique<data::City>(city);
+        holder->selected->setTag((void*) holder->city.get());
         holder->selected->setChecked(isSelected(city));
         holder->selected->setContentDescription(city.name);
         holder->selected->setOnCheckedChangeListener([this](CompoundButton& b, bool isChecked) {
@@ -355,7 +370,8 @@ CitySelectionActivity::CitySelectionActivity() : Window(0, 0, -1, -1) {
 
 CitySelectionActivity::~CitySelectionActivity() {
     delete mCitiesAdapter;
-    delete mSearchMenuItemController;
+    // mSearchMenuItemController is owned by mOptionsMenuManager (it was added
+    // via addMenuItemController); the manager frees it with the other controllers.
     delete mDropShadowController;
 }
 

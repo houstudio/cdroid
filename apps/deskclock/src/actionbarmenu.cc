@@ -18,6 +18,10 @@ std::vector<MenuItemController*> MenuItemControllerFactory::buildMenuItemControl
     return std::vector<MenuItemController*>();
 }
 
+OptionsMenuManager::~OptionsMenuManager() {
+    for (MenuItemController* controller : mControllers) delete controller;
+}
+
 OptionsMenuManager& OptionsMenuManager::addMenuItemController(
         const std::vector<MenuItemController*>& controllers) {
     for (MenuItemController* controller : controllers) {
