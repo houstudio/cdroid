@@ -143,6 +143,10 @@ bool ItemAnimator::animateChange(RecyclerView::ViewHolder& oldHolder,
 
     const int64_t changeDuration = getChangeDuration();
     auto* prePayloadInfo = dynamic_cast<PayloadItemHolderInfo*>(&preLayoutInfo);
+    /* Interior pointer of an arena-owned ItemHolderInfo (RecyclerView's
+     * mItemHolderInfoArena): must be consumed synchronously, which both
+     * OnAnimateChangeListener implementations do — a listener that stored it
+     * would dangle once the arena clears at the next dispatchLayoutStep1. */
     std::vector<Object*>* payloads = prePayloadInfo ? &prePayloadInfo->payloads : nullptr;
 
     if (newHolder != nullptr && &oldHolder == newHolder) {

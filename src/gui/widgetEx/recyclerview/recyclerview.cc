@@ -2898,6 +2898,9 @@ void RecyclerView::dispatchLayoutStep1() {
     mState->mIsMeasuring = false;
     startInterceptRequestLayout();
     mViewInfoStore->clear();
+    // The previous pass's infos were consumed by its process(); anything left
+    // belongs to an aborted pass (teardown can interrupt between steps).
+    mItemHolderInfoArena.clear();
     onEnterLayoutOrScroll();
     processAdapterUpdatesAndSetAnimationFlags();
     saveFocusInfo();
@@ -2917,6 +2920,7 @@ void RecyclerView::dispatchLayoutStep1() {
             }
             ItemAnimator::ItemHolderInfo* animationInfo = mItemAnimator->recordPreLayoutInformation(*mState, *holder,
                    ItemAnimator::buildAdapterChangeFlagsForAnimations(holder),*holder->getUnmodifiedPayloads());
+            mItemHolderInfoArena.emplace_back(animationInfo);
             mViewInfoStore->addToPreLayout(holder, animationInfo);
             if (mState->mTrackOldChangeHolders && holder->isUpdated() && !holder->isRemoved()
                     && !holder->shouldIgnore() && !holder->isInvalid()) {
@@ -2960,6 +2964,7 @@ void RecyclerView::dispatchLayoutStep1() {
                 }
                 ItemAnimator::ItemHolderInfo* animationInfo = mItemAnimator->recordPreLayoutInformation(
                         *mState, *viewHolder, flags,*viewHolder->getUnmodifiedPayloads());
+                mItemHolderInfoArena.emplace_back(animationInfo);
                 if (wasHidden) {
                     recordAnimationInfoIfBouncedHiddenView(viewHolder, animationInfo);
                 } else {
@@ -3019,6 +3024,7 @@ void RecyclerView::dispatchLayoutStep3() {
             }
             long key = getChangedHolderKey(*holder);
             ItemAnimator::ItemHolderInfo* animationInfo = mItemAnimator->recordPostLayoutInformation(*mState, *holder);
+            mItemHolderInfoArena.emplace_back(animationInfo);
             ViewHolder* oldChangeViewHolder = mViewInfoStore->getFromOldChangeHolders(key);
             if (oldChangeViewHolder && !oldChangeViewHolder->shouldIgnore()) {
                 // run a change animation
@@ -3047,8 +3053,9 @@ void RecyclerView::dispatchLayoutStep3() {
                         animateChange(*oldChangeViewHolder, holder, *preInfo, *postInfo,
                                 oldDisappearing, newDisappearing);
                     }
-                    delete preInfo;
-                    delete postInfo;
+                    // Both are arena-owned: the record may still alias preInfo
+                    // for process()'s DISAPPEARED branch (upstream shares the
+                    // same object via GC), so neither may be freed here.
                 }
             } else {
                 mViewInfoStore->addToPostLayout(holder, animationInfo);
@@ -4577,6 +4584,7 @@ RecyclerView::ViewHolder* RecyclerView::Recycler::tryGetViewHolderForPositionByD
             changeFlags |= ItemAnimator::FLAG_APPEARED_IN_PRE_LAYOUT;
             ItemAnimator::ItemHolderInfo* info = mRV->mItemAnimator->recordPreLayoutInformation(
 	            *mRV->mState, *holder, changeFlags, *holder->getUnmodifiedPayloads());
+            mRV->mItemHolderInfoArena.emplace_back(info);
             mRV->recordAnimationInfoIfBouncedHiddenView(holder,info);
         }
     }

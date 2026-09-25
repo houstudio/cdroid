@@ -30,10 +30,11 @@ ViewInfoStore::~ViewInfoStore(){
 }
 
 void ViewInfoStore::clear() {
-    // InfoRecords in the map are owned here (obtained via obtainInfoRecord);
-    // freeInfoRecord releases record and infos (upstream leans on GC).
+    // InfoRecords are owned here (obtained via obtainInfoRecord); their
+    // ItemHolderInfos are borrowed from RecyclerView's per-layout arena and
+    // are NOT freed (upstream leans on GC for both).
     for (auto& entry : mLayoutHolderMap) {
-        freeInfoRecord(entry.second);
+        recycleInfoRecord(entry.second);
     }
     mLayoutHolderMap.clear();
     mOldChangedHolders.clear();
@@ -47,8 +48,6 @@ void ViewInfoStore::addToPreLayout(RecyclerView::ViewHolder* holder, RecyclerVie
         record = obtainInfoRecord();
         mLayoutHolderMap.insert({holder,record});
     }
-    // Overwriting an un-popped pre-info would leak it (upstream's GC tolerates).
-    delete record->preInfo;
     record->preInfo = info;
     record->flags |= InfoRecord::FLAG_PRE;
 }
@@ -76,19 +75,20 @@ RecyclerView::ItemAnimator::ItemHolderInfo* ViewInfoStore::popFromLayoutStep(Rec
     InfoRecord* record = it->second;
     if ((record != nullptr) && (record->flags & flag) != 0) {
         record->flags &= ~flag;
-        RecyclerView::ItemAnimator::ItemHolderInfo* info;
+        RecyclerView::ItemAnimator::ItemHolderInfo* info = nullptr;
         if (flag == InfoRecord::FLAG_PRE) {
             info = record->preInfo;
-            // Null the slot: when the record survives (the other flag is still
-            // set) the caller-owned info must not linger here — process()
-            // deletes record->preInfo later, which would double-free it.
-            record->preInfo = nullptr;
         } else if (flag == InfoRecord::FLAG_POST) {
             info = record->postInfo;
-            record->postInfo = nullptr;
         } else {
             LOGE("Must provide flag PRE or POST");
+            return nullptr;
         }
+        // AOSP keeps the field aliased on purpose: a record surviving with
+        // its other flag still set is re-read by process() (the DISAPPEARED
+        // branch passes the SAME preInfo object that animateChange already
+        // consumed — GC aliasing). The info is arena-owned by the RecyclerView
+        // here, so leaving the alias costs nothing and keeps that sharing.
         // if not pre-post flag is left, clear.
         if ((record->flags & (InfoRecord::FLAG_PRE | InfoRecord::FLAG_POST)) == 0) {
             mLayoutHolderMap.erase(it);
@@ -112,8 +112,6 @@ void ViewInfoStore::addToAppearedInPreLayoutHolders(RecyclerView::ViewHolder* ho
         mLayoutHolderMap.insert({holder,record});
     }
     record->flags |= InfoRecord::FLAG_APPEAR;
-    // See addToPreLayout: an un-popped pre-info must not be clobbered.
-    delete record->preInfo;
     record->preInfo = info;
 }
 
@@ -136,8 +134,6 @@ void ViewInfoStore::addToPostLayout(RecyclerView::ViewHolder* holder, RecyclerVi
         record = obtainInfoRecord();
         mLayoutHolderMap.insert({holder,record});
     }
-    // See addToPreLayout: an un-popped post-info must not be clobbered.
-    delete record->postInfo;
     record->postInfo = info;
     record->flags |= InfoRecord::FLAG_POST;
 }
@@ -197,7 +193,7 @@ void ViewInfoStore::process(ProcessCallback callback) {
         } else if (_Debug) {
             LOGE("record without any reasonable flag combination:/");
         }
-        freeInfoRecord(record);
+        recycleInfoRecord(record);
     }
 }
 
@@ -212,7 +208,7 @@ void ViewInfoStore::removeViewHolder(RecyclerView::ViewHolder* holder) {
     if( it!= mLayoutHolderMap.end() ){
         InfoRecord*info = it->second;
         if(info) {
-            freeInfoRecord(info);
+            recycleInfoRecord(info);
         }
         mLayoutHolderMap.erase(it);
     }
@@ -239,15 +235,6 @@ ViewInfoStore::InfoRecord* ViewInfoStore::obtainInfoRecord() {
     record->postInfo = nullptr;
     record->flags = 0;
     return record;
-}
-
-void ViewInfoStore::freeInfoRecord(InfoRecord* record) {
-    // Single ownership rule for a record leaving the map (upstream leans on
-    // GC): the record's un-popped pre/post ItemHolderInfos die with it, then
-    // the record itself goes through the recycle path.
-    delete record->preInfo;
-    delete record->postInfo;
-    recycleInfoRecord(record);
 }
 
 void ViewInfoStore::recycleInfoRecord(InfoRecord* record) {

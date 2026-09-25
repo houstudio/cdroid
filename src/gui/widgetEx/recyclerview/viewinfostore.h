@@ -32,6 +32,11 @@ protected:
         static constexpr int FLAG_PRE_AND_POST = FLAG_PRE | FLAG_POST;
         static constexpr int FLAG_APPEAR_PRE_AND_POST = FLAG_APPEAR | FLAG_PRE | FLAG_POST;
         int flags;
+        /* Borrowed: every ItemHolderInfo is owned by the RecyclerView's
+         * per-layout arena (mItemHolderInfoArena) and stays aliased in the
+         * record even after a pop — process()'s DISAPPEARED branch re-reads
+         * the same preInfo that animateChange consumed (upstream's GC
+         * aliasing). Never delete through these. */
         RecyclerView::ItemAnimator::ItemHolderInfo* preInfo;
         RecyclerView::ItemAnimator::ItemHolderInfo* postInfo;
     private:
@@ -59,7 +64,6 @@ protected:
 
     InfoRecord* obtainInfoRecord();
     void recycleInfoRecord(InfoRecord* record);
-    void freeInfoRecord(InfoRecord* record);
     void drainInfoRecordCache();
 private:
     friend RecyclerView;

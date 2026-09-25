@@ -17,6 +17,9 @@
  *********************************************************************************/
 #ifndef __RECYCLER_VIEW_H__
 #define __RECYCLER_VIEW_H__
+#include <memory>
+#include <vector>
+
 #include <view/viewgroup.h>
 #include <widget/observable.h>
 #include <widget/nestedscrollview.h>
@@ -140,6 +143,12 @@ public:
         virtual ItemHolderInfo* recordPreLayoutInformation(State& state,ViewHolder& viewHolder, int changeFlags,std::vector<Object*>& payloads);
         ItemHolderInfo* recordPostLayoutInformation(State& state,ViewHolder& viewHolder);
 
+        /* Lifetime contract (narrower than androidx, where GC keeps infos
+         * alive indefinitely): the ItemHolderInfo arguments below are owned
+         * by the RecyclerView's per-layout arena and die when the next
+         * dispatchLayoutStep1 begins. Implementations must consume them
+         * synchronously — copy out bounds/payloads, never stash the pointer
+         * or an interior pointer for later. */
         virtual bool animateDisappearance(ViewHolder& viewHolder,ItemHolderInfo& preLayoutInfo, ItemHolderInfo* postLayoutInfo)=0;
         virtual bool animateAppearance(ViewHolder& viewHolder,ItemHolderInfo* preLayoutInfo, ItemHolderInfo& postLayoutInfo)=0;
         virtual bool animatePersistence(ViewHolder& viewHolder,ItemHolderInfo& preLayoutInfo, ItemHolderInfo& postLayoutInfo)=0;
@@ -250,6 +259,12 @@ private:/*private variables*/
     AdapterHelper* mAdapterHelper;
     ChildHelper* mChildHelper;
     ViewInfoStore* mViewInfoStore;
+    /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
+     * during one layout pass (upstream leans on GC and aliases one info between
+     * the change animation and process()'s DISAPPEARED branch). ViewInfoStore
+     * and the animators only borrow; cleared at the head of the next
+     * dispatchLayoutStep1 and destroyed with the RecyclerView. */
+    std::vector<std::unique_ptr<ItemAnimator::ItemHolderInfo>> mItemHolderInfoArena;
     Runnable mItemAnimatorRunner;
     Runnable mUpdateChildViewsRunnable;
     void* /*ViewInfoStore_ProcessCallback*/ mViewInfoProcessCallback;
