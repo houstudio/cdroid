@@ -88,6 +88,11 @@ DynamicAnimation::DynamicAnimation(void* object,const FloatProperty* property) {
 }
 
 DynamicAnimation::~DynamicAnimation(){
+    // A running animation deleted mid-flight would stay registered in the
+    // AnimationHandler's frame-callback list (the next pulse then dereferences
+    // a freed object). Unregister, mirroring stop()'s removeCallback and
+    // ~ValueAnimator's removeAnimationCallback.
+    if (mRunning) AnimationHandler::getInstance().removeCallback(this);
 }
 
 DynamicAnimation& DynamicAnimation::setStartValue(float startValue) {
