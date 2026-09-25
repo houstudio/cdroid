@@ -259,6 +259,13 @@ private:/*private variables*/
     AdapterHelper* mAdapterHelper;
     ChildHelper* mChildHelper;
     ViewInfoStore* mViewInfoStore;
+    /* Holders the recycler could not re-home (transient state / not
+     * recyclable): upstream drops them and lets the ItemAnimator finish
+     * path re-cycle them later, with GC as the backstop — the port must keep
+     * them owned in the meantime. Entries leave on the next successful
+     * recycleViewHolderInternal; ~RecyclerView frees the rest after the
+     * item animator is gone. */
+    std::vector<ViewHolder*> mAbandonedHolders;
     /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
      * during one layout pass (upstream leans on GC and aliases one info between
      * the change animation and process()'s DISAPPEARED branch). ViewInfoStore

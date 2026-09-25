@@ -123,6 +123,11 @@ RecyclerView::~RecyclerView(){
     delete mViewInfoStore;
     delete mViewFlinger;
     delete mItemAnimator;
+    // Abandoned holders (never re-cycled by the animator finish path) are
+    // freed only after the animator itself is gone, so its destructor cannot
+    // touch a freed holder. ~ViewHolder deletes the itemView with it.
+    for (ViewHolder* holder : mAbandonedHolders) delete holder;
+    mAbandonedHolders.clear();
     delete mRecycler;
     delete mObserver;
     delete mLeftGlow;
@@ -4722,6 +4727,14 @@ void RecyclerView::Recycler::recycleCachedViewAt(int cachedViewIndex) {
 }
 
 void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
+    // A re-visit of a previously abandoned holder (transient state cleared,
+    // animation finished): it is about to regain a real home below, so drop
+    // the keep-alive adoption first.
+    auto abandoned = std::find(mRV->mAbandonedHolders.begin(),
+                               mRV->mAbandonedHolders.end(), &holder);
+    if (abandoned != mRV->mAbandonedHolders.end()) {
+        mRV->mAbandonedHolders.erase(abandoned);
+    }
     if (holder.isScrap() || holder.itemView->getParent() != nullptr) {
         LOGE("Scrapped or attached views may not be recycled. isScrap:%d isAttached:%d",
               holder.isScrap(),(holder.itemView->getParent() != nullptr));
@@ -4791,10 +4804,20 @@ void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
     // even if the holder is not removed, we still call this method so that it is removed
     // from view holder lists.
     mRV->mViewInfoStore->removeViewHolder(&holder);
-    if (!cached && !recycled && transientStatePreventsRecycling) {
-        //TODO:PoolingContainer.callPoolingContainerOnRelease(holder.itemView);
-        holder.mBindingAdapter = nullptr;
-        holder.mOwnerRecyclerView = nullptr;
+    if (!cached && !recycled) {
+        // Not recyclable right now (transient state / animation running):
+        // upstream leaves the holder for the ItemAnimator finish path to
+        // re-cycle and lets GC collect it if that never happens. We adopt it
+        // instead — erased above on re-visit, freed with the RecyclerView.
+        // Detached only: an attached holder's itemView belongs to the view
+        // tree and dies with it (~ViewHolder would double-free it).
+        if (holder.itemView->getParent() == nullptr) {
+            mRV->mAbandonedHolders.push_back(&holder);
+        }
+        if (transientStatePreventsRecycling) {
+            holder.mBindingAdapter = nullptr;
+            holder.mOwnerRecyclerView = nullptr;
+        }
     }
 }
 
