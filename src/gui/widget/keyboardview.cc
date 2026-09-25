@@ -1018,10 +1018,13 @@ void KeyboardView::KeyboardViewTouchHelper::onPopulateEventForVirtualView(int vi
 }
 
 void KeyboardView::KeyboardViewTouchHelper::onPopulateNodeForVirtualView(int virtualViewId, AccessibilityNodeInfo& node) {
-    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()) {
-        // The key is gone (keyboard switched mid-walk) — kill the node.
+    if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+            || mHost->mKeys[virtualViewId] == nullptr) {
+        // The key is gone (keyboard switched mid-walk) — kill the node. Pair
+        // with the event-path guard above: describe the keyboard itself so the
+        // node populate keeps the helper's text-or-description contract.
         mTempRect.setEmpty();
-        node.setContentDescription("");
+        node.setContentDescription("keyboard");
         node.setBoundsInParent(mTempRect);
         node.setVisibleToUser(false);
         return;
@@ -1040,7 +1043,10 @@ void KeyboardView::KeyboardViewTouchHelper::onPopulateNodeForVirtualView(int vir
 bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int virtualViewId, int action, Bundle* arguments) {
     switch (action) {
         case AccessibilityNodeInfo::ACTION_CLICK:
-            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()) {
+            // Same stale-id shape the node/event paths guard: a null slot
+            // must not reach key->x below.
+            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+                    || mHost->mKeys[virtualViewId] == nullptr) {
                 return false;
             }
             // Same path a real touch takes (press feedback, multi-tap, commit).
