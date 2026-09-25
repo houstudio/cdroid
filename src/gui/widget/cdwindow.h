@@ -161,6 +161,12 @@ private:
     View* getCommonPredecessor(View* first, View* second);
     void postSendWindowContentChangedCallback(View*source,int changeType);
     void removeSendWindowContentChangedCallback();
+    /* CDROID: called from View::dispatchDetachedFromWindow while the view is
+     * still alive — a removed view is DELETED here (AOSP GC keeps it
+     * readable), so a pending content-changed post must forget it as its
+     * merge source at detach time. (Defined in the .cc: the nested event
+     * class is incomplete at this point in the header.) */
+    void dropPendingA11ySource(View* view);
     friend class AlertController;  // flushes pending posts before freeing swapped panels
     void drawAccessibilityFocusedDrawableIfNeeded(Canvas& canvas);
     bool getAccessibilityFocusedRect(Rect& bounds);
@@ -554,6 +560,18 @@ public:
     void runOrPost(View* source, int changeType);
     void removeCallbacks();
     void removeCallbacksAndRun();
+    /* CDROID addition beyond AOSP: AOSP relies on GC — a removed mSource
+     * stays readable and its nulled parent ends the common-predecessor walk
+     * (landing on "no common predecessor -> prefer the new source").
+     * CDROID DELETES removed views, so the pending run must forget its
+     * source the moment that view detaches, while the object is still
+     * valid. Called from View::dispatchDetachedFromWindow. */
+    void dropDetachedSource(View* view) {
+        /* removeCallbacks() clears mSource/mChangeTypes AND unposts the
+         * queued run (a posted-but-stale entry would let a later runOrPost
+         * queue a second copy, and the stale run would see no source). */
+        if (mSource == view) removeCallbacks();
+    }
 };
 }  // namespace cdroid
 

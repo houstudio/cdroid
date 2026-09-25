@@ -2142,6 +2142,14 @@ void View::dispatchDetachedFromWindow(){
         //mScrollCache->mRunner.reset();
         /*reset will caused crash on remove views in some case*/
     }
+    /* CDROID: the pending window-content-changed accessibility post may
+     * still hold this view as its merge source; AOSP's GC keeps a removed
+     * view readable, but we DELETE removed views — forget the source at
+     * detach (SendWindowContentChangedAccessibilityEvent::dropDetachedSource). */
+    if(mAttachInfo && mAttachInfo->mRootView){
+        Window* win = dynamic_cast<Window*>(mAttachInfo->mRootView);
+        if(win) win->dropPendingA11ySource(this);
+    }
     mAttachInfo = nullptr;
     if(mOverlay){
         mOverlay->getOverlayView()->dispatchDetachedFromWindow();

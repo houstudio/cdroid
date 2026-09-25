@@ -219,6 +219,10 @@ Window::~Window(){
         mSendWindowContentChangedAccessibilityEvent->removeCallbacks();
     }
     delete mSendWindowContentChangedAccessibilityEvent;
+    /* Null after delete: a child attached past this point (direct window
+     * destruction without the finishClose cascade) dispatches detach, which
+     * calls dropPendingA11ySource on this member. */
+    mSendWindowContentChangedAccessibilityEvent = nullptr;
     if (mAccessibilityFocusedVirtualView != nullptr) {
         // The host View dies with the tree; the node is ours — return it to
         // the a11y node pool (recycle, not a bare delete: pool bookkeeping).
@@ -323,6 +327,11 @@ View* Window::getCommonPredecessor(View* first, View* second){
     for (View* v = second; v != nullptr; v = v->mParent)
         if (seen.count(v)) return v;
     return nullptr;
+}
+
+void Window::dropPendingA11ySource(View* view) {
+    if (mSendWindowContentChangedAccessibilityEvent != nullptr)
+        mSendWindowContentChangedAccessibilityEvent->dropDetachedSource(view);
 }
 
 void Window::postSendWindowContentChangedCallback(View*source,int changeType){
