@@ -11,10 +11,24 @@ DeviceListPreferenceFragment::DeviceListPreferenceFragment(Host* host)
     : mHost(host) {
     mLocalManager = LocalBluetoothManager::getInstance();
     mLocalAdapter = mLocalManager->getBluetoothAdapter();
+    // EventSet + lambda (CDROID standard play): the callback surface is a
+    // value member, not an inherited interface held by raw pointer.
+    mCallbacks.onBluetoothStateChanged =
+            [this](int bluetoothState) { onBluetoothStateChanged(bluetoothState); };
+    mCallbacks.onScanningStateChanged =
+            [this](bool started) { onScanningStateChanged(started); };
+    mCallbacks.onDeviceAdded =
+            [this](CachedBluetoothDevice* cachedDevice) { onDeviceAdded(cachedDevice); };
+    mCallbacks.onDeviceDeleted =
+            [this](CachedBluetoothDevice* cachedDevice) { onDeviceDeleted(cachedDevice); };
+    mCallbacks.onDeviceBondStateChanged =
+            [this](CachedBluetoothDevice* cachedDevice, int bondState) {
+                onDeviceBondStateChanged(cachedDevice, bondState);
+            };
 }
 
 void DeviceListPreferenceFragment::onStart() {
-    mLocalManager->getEventManager()->registerCallback(this);
+    mLocalManager->getEventManager()->registerCallback(mCallbacks);
 }
 
 void DeviceListPreferenceFragment::onStop() {
@@ -34,7 +48,7 @@ void DeviceListPreferenceFragment::onStop() {
         delete kv.second;
     }
     mDevicePreferenceMap.clear();
-    mLocalManager->getEventManager()->unregisterCallback(this);
+    mLocalManager->getEventManager()->unregisterCallback(mCallbacks);
 }
 
 bool DeviceListPreferenceFragment::onPreferenceClick(cdroid::Preference* preference) {

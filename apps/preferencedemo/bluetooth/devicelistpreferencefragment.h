@@ -27,7 +27,10 @@
 
 namespace preferencedemo {
 
-class DeviceListPreferenceFragment : public BluetoothCallback {
+/** AOSP DeviceListPreferenceFragment; the BluetoothCallback surface is a
+ *  held EventSet member wired with lambdas (CDROID standard play) instead
+ *  of interface inheritance. */
+class DeviceListPreferenceFragment {
 public:
     /** The SettingsFragment surface this logic needs (AOSP: the Fragment). */
     class Host {
@@ -48,13 +51,14 @@ public:
      *  preference was a device row handled here. */
     bool onPreferenceClick(cdroid::Preference* preference);
 
-    // BluetoothCallback (main thread, dispatched by BluetoothEventManager).
-    void onBluetoothStateChanged(int bluetoothState) override;
-    void onScanningStateChanged(bool started) override;
-    void onDeviceAdded(CachedBluetoothDevice* cachedDevice) override;
-    void onDeviceDeleted(CachedBluetoothDevice* cachedDevice) override;
+    // BluetoothCallback surface (main thread, dispatched by
+    // BluetoothEventManager; wired into mCallbacks in the ctor).
+    void onBluetoothStateChanged(int bluetoothState);
+    void onScanningStateChanged(bool started);
+    void onDeviceAdded(CachedBluetoothDevice* cachedDevice);
+    void onDeviceDeleted(CachedBluetoothDevice* cachedDevice);
     void onDeviceBondStateChanged(CachedBluetoothDevice* cachedDevice,
-                                  int bondState) override;
+                                  int bondState);
 
     /** SettingsLib BluetoothDeviceFilter, reduced to the filters used:
      *  ALL (pairing screen), BONDED (paired category), UNBONDED. */
@@ -83,6 +87,9 @@ protected:
     LocalBluetoothManager* mLocalManager = nullptr;
     cdroid::PreferenceGroup* mDeviceListGroup = nullptr;
     bool mScanEnabled = false;
+    /** BluetoothCallback surface: value member, slots wired in the ctor,
+     *  registered/removed by identity in onStart/onStop. */
+    BluetoothCallback mCallbacks;
 
 private:
     void createDevicePreference(CachedBluetoothDevice* cachedDevice);

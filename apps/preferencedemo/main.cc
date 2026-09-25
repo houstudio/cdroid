@@ -100,7 +100,6 @@ int screenXmlFor(const std::string& key) {
 class SettingsActivity;
 
 class SettingsFragment : public PreferenceFragment,
-                          public preferencedemo::BluetoothCallback,
                           public preferencedemo::DeviceListPreferenceFragment::Host {
 public:
     void onCreatePreferences(cdroid::Bundle* /*savedInstanceState*/,
@@ -162,26 +161,34 @@ public:
     ~SettingsFragment() override {
         /* onDestroy covers the normal path; a FragmentManager purge can skip
          * it — the destructor always runs and members are still valid:
-         * REMOVE the listener (root fix), flip the tokens (belt; mBtAlive
-         * covers the pairing posts even though the raw bluetooth callback
-         * registrations remain a known purge gap). */
+         * REMOVE the registrations (root fix), flip the tokens (belt for
+         * closures borrowed before the removal drained). */
         mNetAlive->store(false);
         mBtAlive->store(false);
         cdroid::WifiManager::getInstance().removeNetworkStateListener(
                 mWifiNetworkListener);
+        if (mBtCallbacksRegistered) {
+            preferencedemo::LocalBluetoothManager::getInstance()
+                    ->getEventManager()->unregisterCallback(mBtCallbacks);
+            cdroid::BluetoothAdapter::getDefaultAdapter()
+                    .removePairingListener(mPairingListener);
+            mBtCallbacksRegistered = false;
+        }
+        /* The device list holds its own EventSet registration (lambdas
+         * capture the freed fragment); onStop removes it — idempotent with
+         * the onDestroy call. */
+        if (mDeviceList != nullptr) mDeviceList->onStop();
     }
 
     void onDestroy() override {
         mNetAlive->store(false);
         cdroid::WifiManager::getInstance().removeNetworkStateListener(
                 mWifiNetworkListener);
-        preferencedemo::LocalBluetoothManager::getInstance()
-                ->getEventManager()->unregisterCallback(this);
         mBtAlive->store(false);
         if (mDeviceList != nullptr) mDeviceList->onStop();
         if (mBtCallbacksRegistered) {
             preferencedemo::LocalBluetoothManager::getInstance()
-                    ->getEventManager()->unregisterCallback(this);
+                    ->getEventManager()->unregisterCallback(mBtCallbacks);
             mBtCallbacksRegistered = false;
         }
         if (mBtPan != nullptr) {
@@ -226,12 +233,16 @@ public:
      * thread (pairing callbacks) — plain bool was a data race. */
     std::shared_ptr<std::atomic<bool>> mBtAlive =
             std::make_shared<std::atomic<bool>>(false);
+    /** BluetoothCallback surface: EventSet value member (slots wired in
+     *  ensureBluetoothCallbacks), removed by identity in onDestroy and in
+     *  the destructor (purge mirror). */
+    preferencedemo::BluetoothCallback mBtCallbacks;
     std::unique_ptr<preferencedemo::DeviceListPreferenceFragment> mDeviceList;
     cdroid::BluetoothPan* mBtPan = nullptr;   // network screen; closed in onDestroy
     /* One guarded registration of the pairing agent + event callback for
-     * every BT screen (BluetoothEventManager::unregisterCallback removes
-     * only the first occurrence, so a second registerCallback would leave a
-     * stale pointer behind onDestroy's single unregister). */
+     * every BT screen (unregisterCallback removes every equal EventSet
+     * registration, so re-entry is safe; the flag still keeps the
+     * pairing-agent lifetime 1:1 with the first BT screen). */
     bool mBtCallbacksRegistered = false;
     /* Pairing listener slot (value semantics — EventSet + lambdas). */
     cdroid::BluetoothPairingListener mPairingListener;
@@ -255,8 +266,29 @@ public:
                 };
         cdroid::BluetoothAdapter::getDefaultAdapter().registerPairingAgent("DisplayYesNo");
         cdroid::BluetoothAdapter::getDefaultAdapter().addPairingListener(mPairingListener);
+        /* EventSet + lambda (CDROID standard play): the callback surface is
+         * a value member — register/unregister by identity, purge-safe via
+         * the destructor mirror. Tokens keep borrowed closures from touching
+         * a destroyed fragment (dispatch is main-thread, belt only). */
+        mBtCallbacks.onBluetoothStateChanged =
+                [this, alive = mBtAlive](int bluetoothState) {
+                    if (!alive->load()) return;
+                    onBluetoothStateChanged(bluetoothState);
+                };
+        mBtCallbacks.onScanningStateChanged =
+                [this, alive = mBtAlive](bool started) {
+                    if (!alive->load()) return;
+                    onScanningStateChanged(started);
+                };
+        /* Unset slots (device add/delete/bond/attributes) stay no-ops: the
+         * device rows live in DeviceListPreferenceFragment's own callback.
+         * Flip the token BEFORE registering: this screen (Network &
+         * internet) does not pass through the pairing screens' later
+         * store(true), and dead-token slots would swallow the radio-state
+         * fan-out (stale tether row). */
+        mBtAlive->store(true);
         preferencedemo::LocalBluetoothManager::getInstance()
-                ->getEventManager()->registerCallback(this);
+                ->getEventManager()->registerCallback(mBtCallbacks);
         mBtCallbacksRegistered = true;
     }
     void refreshTetheringSummary() {
@@ -273,9 +305,10 @@ public:
     // seam; forwarded from the mWifiNetworkListener slot).
     void onNetworkStateChanged(const cdroid::WifiInfo&);
 
-    // preferencedemo::BluetoothCallback (main thread; BluetoothEventManager).
-    void onBluetoothStateChanged(int bluetoothState) override;
-    void onScanningStateChanged(bool started) override;
+    // BluetoothCallback surface (main thread; BluetoothEventManager via the
+    // mBtCallbacks EventSet member wired in ensureBluetoothCallbacks).
+    void onBluetoothStateChanged(int bluetoothState);
+    void onScanningStateChanged(bool started);
     // preferencedemo::DeviceListPreferenceFragment::Host.
     cdroid::Preference* findPreference(const std::string& key) override {
         return PreferenceFragment::findPreference(key);
