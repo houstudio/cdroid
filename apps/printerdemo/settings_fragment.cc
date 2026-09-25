@@ -40,6 +40,15 @@ public:
                                cdroid::Bundle*) override{
         return inflater->inflate(printerdemo::R::layout::fragment_settings, container, false);
     }
+    ~SettingsFragment() override {
+        /* Purge-safe ownership close-out (see WifiFragment's dtor).
+         * dismiss FIRST: only dismiss()->close() frees the Window stack
+         * (WindowManager::removeWindow unlists but does not free); deleting
+         * a still-showing dialog would leak the whole window tree. */
+        if (mDetailsDialog != nullptr) mDetailsDialog->dismiss();
+        delete mDetailsDialog;
+    }
+
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override{
         cdroid::Fragment::onViewCreated(view, nullptr);
         cdroid::SeekBar* seek = (cdroid::SeekBar*)view->findViewById(printerdemo::R::id::seek_brightness);
@@ -102,6 +111,10 @@ public:
     }
 
 private:
+    /** The network-details dialog (caller-owns contract — see
+     *  showNetworkDetails). */
+    cdroid::AlertDialog* mDetailsDialog = nullptr;
+
     // WifiInfo's int is little-endian packed (AOSP): first octet = low byte.
     static std::string ipToString(uint32_t ip) {
         if (!ip) return std::string();
@@ -145,7 +158,14 @@ private:
         body->setPadding(48, 36, 48, 8);
         auto* scroll = new cdroid::ScrollView(ctx);
         scroll->addView(body);
-        cdroid::AlertDialog::Builder(ctx)
+        /* Caller-owns Dialog contract (see WifiFragment::connectTo): hold
+         * the dialog — dropping Builder::show()'s return leaked one
+         * AlertController per details open (vg pd15fix). Retiring a
+         * still-showing dialog needs dismiss() first (frees the window
+         * stack; a bare delete would leak it). */
+        if (mDetailsDialog != nullptr) mDetailsDialog->dismiss();
+        delete mDetailsDialog;
+        mDetailsDialog = cdroid::AlertDialog::Builder(ctx)
             .setTitle("网络详情")
             .setView(scroll)
             .setPositiveButton("确定", [](cdroid::DialogInterface&, int){})

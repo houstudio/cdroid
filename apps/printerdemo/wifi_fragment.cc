@@ -162,8 +162,10 @@ public:
          * always runs and the members are still valid here — REMOVE the
          * listeners (root fix) and flip the token (belt for entries already
          * captured into an in-flight closure). The connect dialog is ours
-         * too (caller-owns contract — see connectTo). */
+         * too (caller-owns contract — see connectTo); dismiss first so the
+         * window stack is freed, then the shell. */
         detach();
+        if (mConnectDialog != nullptr) mConnectDialog->dismiss();
         delete mConnectDialog;
     }
 
@@ -251,7 +253,16 @@ private:
     void refreshList() {
         if (mList == nullptr) return;
         refreshStatus();
+        /* Removal does NOT delete (the port's removal-keeps-ownership
+         * convention): this page news every row TextView, so it owns them —
+         * collect, detach, then free, or each refresh leaks the whole old
+         * list (vg: 2KB+ direct per churn, the biggest wifi-page family). */
+        std::vector<cdroid::View*> oldRows;
+        for (int i = 0; i < mList->getChildCount(); i++) {
+            oldRows.push_back(mList->getChildAt(i));
+        }
         mList->removeAllViews();
+        for (cdroid::View* row : oldRows) delete row;
         cdroid::Context* ctx = getContext();
 
         const std::vector<ScanResult> results = WifiManager::getInstance().getScanResults();
@@ -268,11 +279,9 @@ private:
         std::sort(sorted.begin(), sorted.end(),
                   [](const ScanResult& a, const ScanResult& b){ return a.level > b.level; });
         const std::string cur = unquoted(WifiManager::getInstance().getConnectionInfo().getSSID());
-        bool first = true;
         for (const ScanResult& r : sorted) {
             const std::string ssid = unquoted(r.SSID);
             if (ssid.empty()) continue;   // hidden APs — out of scope for the trial
-            first = false;
             auto* row = new cdroid::TextView(ctx);
             row->setText((ssid == cur ? "✓ " : "") + ssid
                          + (isSecured(r.capabilities) ? "  🔒" : "")
@@ -315,8 +324,10 @@ private:
         /* The port's Dialog contract is caller-owns (AOSP leans on GC):
          * Builder::show() returns the dialog, and dropping it leaked one
          * AlertController per secured-row tap (vg pd30: all 4 definite-lost
-         * blocks). Retire any predecessor and hold the new one until the
-         * next connect or teardown. */
+         * blocks). Retire any predecessor (dismiss first: only
+         * dismiss()->close() frees the window stack) and hold the new one
+         * until the next connect or teardown. */
+        if (mConnectDialog != nullptr) mConnectDialog->dismiss();
         delete mConnectDialog;
         mConnectDialog = cdroid::AlertDialog::Builder(ctx)
             .setTitle("连接 " + ssid)
