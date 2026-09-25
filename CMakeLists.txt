@@ -90,9 +90,16 @@ add_subdirectory(src/gui)
 add_subdirectory(src/gui/app/espresso)
 add_subdirectory(src/3rdparty)
 # android.print port (android.print/printservice API + BuiltInPrintService
-# backend + vendored libcups/mdns). Opt-in trial module: default builds never
-# see any of it — every target below the gate is compiled out when OFF.
-option(CDROID_BUILD_PRINT "Build the android.print port (src/print, libcups)" OFF)
+# backend + vendored libcups + vcpkg mdns). Graduated into the default
+# NATIVE build; cross products stay opt-in until their vcpkg triplet has
+# the mdns port installed (then: -DCDROID_BUILD_PRINT=ON).
+if(CMAKE_CROSSCOMPILING)
+    set(CDROID_BUILD_PRINT_DEFAULT OFF)
+else()
+    set(CDROID_BUILD_PRINT_DEFAULT ON)
+endif()
+option(CDROID_BUILD_PRINT "Build the android.print port (src/print, libcups)"
+        ${CDROID_BUILD_PRINT_DEFAULT})
 if(CDROID_BUILD_PRINT)
     add_subdirectory(src/3rdparty/libcups)
     add_subdirectory(src/print)
