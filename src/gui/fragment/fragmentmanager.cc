@@ -118,9 +118,29 @@ void FragmentManager::dispatchStateChange(int state){
     // right mCurState (which would otherwise add fragments at INITIALIZING).
     mExecutingActions = true;
     mCurState = state;
-    for(Fragment* f : mAdded){
-        if(!f) continue;
-        FragmentStateManager* fsm = getOrCreateStateManager(f);
+    /* androidx FragmentStore.dispatchStateChange drives EVERY active
+     * FragmentStateManager; the port iterated mAdded only, so RETAINED
+     * fragments (an OP_REPLACE-displaced fragment parked at CREATED for
+     * pop-restore) never received the destroy transition — dispatchDestroy's
+     * sweep then refused them (reclaimFragment requires INITIALIZING) and
+     * ~FragmentManager's sole-owner delete skipped performDestroy/
+     * performDetach: no onDestroy, ever (the P12 purge hole; every
+     * "unregister in onDestroy" contract dangles on this path). Driving all
+     * FSMs is safe for normal transitions too: computeExpectedState caps
+     * non-added fragments at CREATED, and the INITIALIZING pass steps every
+     * state down the full ladder.
+     * Snapshot first (dispatchDestroy's idiom): a lifecycle callback that
+     * commitNow()s can insert into mStateManagers mid-drive (execSingleAction
+     * bypasses the mExecutingActions guard) — an FSM created during this
+     * pass simply rides the next dispatch. The mFragmentManager filter keeps
+     * a lazily-created FSM for a FOREIGN manager's fragment (a
+     * saveFragmentInstanceState caller's) from being double-driven. */
+    std::vector<FragmentStateManager*> managers;
+    managers.reserve(mStateManagers.size());
+    for(auto& kv : mStateManagers){
+        if(kv.second && kv.first->mFragmentManager == this) managers.push_back(kv.second);
+    }
+    for(FragmentStateManager* fsm : managers){
         fsm->setFragmentManagerState(state);
         fsm->moveToExpectedState();
     }
