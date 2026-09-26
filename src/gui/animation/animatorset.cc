@@ -258,6 +258,12 @@ void AnimatorSet::end() {
         return;
     }
     if (isStarted()) {
+        // android-35 AnimatorSet.java:484 — "mStarted = false; // don't allow
+        // reentrancy": a child's end listener firing synchronously inside the
+        // sweep below can call back into end() and re-run it. The port was
+        // missing this guard (flagged in the audit as end()'s second
+        // divergence).
+        mStarted = false;
         // Iterate the animations that haven't finished or haven't started, and end them.
         if (mReversing) {
             // Between start() and first frame, mLastEventId would be unset (i.e. -1)
@@ -281,7 +287,14 @@ void AnimatorSet::end() {
                 }
             }
         } else {
-            while (mLastEventId < mEvents.size() - 1) {
+            // Java compares int < int (AnimatorSet.java): with mLastEventId == -1
+            // (end() between start() and the first frame, e.g. during startDelay)
+            // the unsigned size_t comparison makes (size_t)-1 == ULONG_MAX and the
+            // sweep runs ZERO iterations — the children never end, which wedges
+            // every owner counting child ends (Transition clones' mNumInstances
+            // never reaches zero -> whole animator trees leak). Cast like the
+            // reversing branch above.
+            while (mLastEventId < (int)mEvents.size() - 1) {
                 // Avoid potential reentrant loop caused by child animators manipulating
                 // AnimatorSet's lifecycle (i.e. not a recommended approach).
                 mLastEventId = mLastEventId + 1;
