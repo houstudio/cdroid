@@ -24,7 +24,7 @@
 namespace cdroid{
 using namespace cdroid::internal;
 
-std::map<std::pair<int,void*>,std::shared_ptr<Interpolator>>AnimationUtils::mInterpolators;
+std::map<int,std::shared_ptr<Interpolator>>AnimationUtils::mInterpolators;
 
 int64_t AnimationUtils::currentAnimationTimeMillis(){
     return SystemClock::uptimeMillis();
@@ -132,26 +132,27 @@ Animation* AnimationUtils::makeInChildBottomAnimation(Context* c){
 Interpolator* AnimationUtils::loadInterpolator(Context*context,int id){
     if (id == 0) return nullptr;  // AOSP: 0 → null
     // AOSP java:413-416: open through the context's resources, style through
-    // its theme (cache key (id, theme engine) — see the header).
+    // its theme. Cache key is the id alone (see the header for the audited
+    // premise: interpolator XML reads only literal attributes, so an entry
+    // is theme-independent and the table stays bounded).
     Resources& res = context->getResources();
     Resources::Theme theme = context->getTheme();
-    auto it = mInterpolators.find({id, theme._engineHandle()});
+    auto it = mInterpolators.find(id);
     if (it != mInterpolators.end()) return it->second.get();
     auto parser = res.getXml(id);
     std::shared_ptr<Interpolator> interpolator = createInterpolatorFromXml(&res, &theme, *parser);
-    if (interpolator) mInterpolators.emplace(std::make_pair(id, theme._engineHandle()), interpolator);
+    if (interpolator) mInterpolators.emplace(id, interpolator);
     return interpolator.get();
 }
 
 // AOSP @hide loadInterpolator(Resources, Theme, int) (java:435-440).
 Interpolator* AnimationUtils::loadInterpolator(Resources* res,const Resources::Theme* theme,int id){
     if (id == 0) return nullptr;  // AOSP: 0 → null
-    void* engine = theme ? theme->_engineHandle() : nullptr;
-    auto it = mInterpolators.find({id, engine});
+    auto it = mInterpolators.find(id);
     if (it != mInterpolators.end()) return it->second.get();
     auto parser = res->getXml(id);
     std::shared_ptr<Interpolator> interpolator = createInterpolatorFromXml(res, theme, *parser);
-    if (interpolator) mInterpolators.emplace(std::make_pair(id, engine), interpolator);
+    if (interpolator) mInterpolators.emplace(id, interpolator);
     return interpolator.get();
 }
 

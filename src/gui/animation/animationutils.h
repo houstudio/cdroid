@@ -28,12 +28,18 @@ namespace cdroid{
 
 class AnimationUtils{
 private:
-    // Interpolator cache, keyed by resource id (AOSP AnimationUtils caches by
-    // @InterpolatorRes int). The legacy string overload resolves its name to an
-    // id and shares this cache. Keyed (id, theme engine) — same theme under a
-    // different engine resolves independently, matching the themed animator
-    // cache on Resources (AOSP has no interpolator cache; every load re-parses).
-    static std::map<std::pair<int,void*>,std::shared_ptr<Interpolator>>mInterpolators;
+    // Interpolator cache, keyed by resource id alone — the table is bounded by
+    // the number of distinct interpolator resources (dozens), so it never
+    // grows with theme/dialog churn. (The previous (id, theme-engine-address)
+    // key re-cached the same resource under every dialog theme's new engine
+    // address and never retired dead ones: PathInterpolator +612/h in soak.)
+    // PREMISE, audited against android-12 and android-35 (neither caches
+    // interpolators at all): interpolator XML reads only literal attributes
+    // (factor/tension/cycles/pathData) — no ?attr theme references anywhere
+    // in-tree, so an id-keyed entry is theme-independent. If a resource ever
+    // introduces ?attr here, this keying serves cross-theme bleed and must be
+    // reverted or folded into the interpolator-ownership rework.
+    static std::map<int,std::shared_ptr<Interpolator>>mInterpolators;
     static Animation* createAnimationFromXml(Context* c, XmlPullParser& parser,AnimationSet* parent,const AttributeSet& attrs);
     static LayoutAnimationController* createLayoutAnimationFromXml(Context* c,XmlPullParser& parser,const AttributeSet& attrs);
     // AOSP createInterpolatorFromXml(Resources, Theme, parser) (java:452): the
