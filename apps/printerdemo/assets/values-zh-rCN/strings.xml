@@ -20,6 +20,11 @@
     <string name="label_resolution">分辨率</string>
     <string name="paper_remaining">约剩 200 张 · 250 张纸盒</string>
     <string name="home_functions">快捷功能</string>
+    <string name="print_label">打印文件</string>
+    <string name="action_print">打印文件</string>
+    <string name="sub_print">浏览 PDF / 图片 / 文本 · 直接打印</string>
+    <string name="print_current_dir">当前目录</string>
+    <string name="print_files_title">文件夹与可打印文件</string>
     <string name="maintain_nozzle_check">喷嘴检查</string>
     <string name="maintain_head">喷头维护</string>
     <string name="label_ink">墨量</string>

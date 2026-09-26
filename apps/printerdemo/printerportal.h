@@ -41,6 +41,12 @@ public:
      * usable printer. */
     static bool printStatusReport(cdroid::Context& context, PrinterViewModel& vm);
 
+    /* Prints an existing local PDF file (byte-exact, PDF-direct) to the
+     * default printer through the same pipeline. Returns false when there
+     * is no usable printer or the file cannot be opened; the caller raises
+     * the toast. */
+    static bool printFile(cdroid::Context& context, const std::string& path);
+
     /* Re-reads Get-Printer-Attributes from the default printer and applies
      * the live telemetry (state / marker levels / media) to the ViewModel;
      * `done` (main thread) fires afterwards. No-op without a printer. */
@@ -56,6 +62,9 @@ namespace printerdemo {
 inline bool PrinterPortal::available() { return false; }
 inline void PrinterPortal::init() {}
 inline bool PrinterPortal::printStatusReport(cdroid::Context&, PrinterViewModel&) {
+    return false;
+}
+inline bool PrinterPortal::printFile(cdroid::Context&, const std::string&) {
     return false;
 }
 inline void PrinterPortal::refreshTelemetry(PrinterViewModel&,

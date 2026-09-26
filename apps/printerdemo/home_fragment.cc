@@ -15,6 +15,7 @@
 #include <drawable/gradientdrawable.h>
 #include <widget/textview.h>
 #include "printer_common.h"
+#include "printerportal.h"
 #include "R.h"
 
 static void setWeight(cdroid::View* v, float w){
@@ -101,6 +102,15 @@ public:
         go(printerdemo::R::id::card_scan,     printerdemo::R::id::action_home_to_scan);
         go(printerdemo::R::id::card_maintain, printerdemo::R::id::action_home_to_maintain);
         go(printerdemo::R::id::card_settings, printerdemo::R::id::action_home_to_settings);
+        // Local-file print lives behind the gated print stack; without it the
+        // hero card drops out entirely (same self-hiding as the maintain row).
+        if(cdroid::View* printCard = view->findViewById(printerdemo::R::id::card_print)){
+            if(printerdemo::PrinterPortal::available()){
+                go(printerdemo::R::id::card_print, printerdemo::R::id::action_home_to_print);
+            }else{
+                printCard->setVisibility(cdroid::View::GONE);
+            }
+        }
 
         // Function-card entrance via the transition framework (Fade) — the cards start invisible
         // in XML; beginDelayedTransition animates them fading in. No legacy view animations.
@@ -108,7 +118,9 @@ public:
             view->findViewById(printerdemo::R::id::card_copy),
             view->findViewById(printerdemo::R::id::card_scan),
             view->findViewById(printerdemo::R::id::card_maintain),
-            view->findViewById(printerdemo::R::id::card_settings)
+            view->findViewById(printerdemo::R::id::card_settings),
+            printerdemo::PrinterPortal::available()
+                    ? view->findViewById(printerdemo::R::id::card_print) : nullptr
         };
         cdroid::Fade fade;
         cdroid::TransitionManager::beginDelayedTransition((cdroid::ViewGroup*)view, &fade);
@@ -136,7 +148,19 @@ public:
 
         // Render the shared device model (ink, paper, status, counters) — the layouts
         // hold no hardcoded telemetry; the ViewModel is the single source.
-        if(auto* vm = sharedPrinterVM(this)) bindPrinter(view, *vm);
+        if(auto* vm = sharedPrinterVM(this)) {
+            bindPrinter(view, *vm);
+            // Live telemetry: pull the real printer's state / marker levels /
+            // default media (Get-Printer-Attributes) and re-render the bars.
+            // The portal posts `done` back on the main thread; the gated build
+            // reports false immediately (no printer stack linked in).
+            if(printerdemo::PrinterPortal::available()){
+                printerdemo::PrinterPortal::refreshTelemetry(*vm, [this, view](bool){
+                    if(getContext() == nullptr || view == nullptr) return;
+                    if(auto* live = sharedPrinterVM(this)) bindPrinter(view, *live);
+                });
+            }
+        }
     }
     void onDestroyView() override{
         if(mHeroAnim){ mHeroAnim->cancel(); mHeroAnim = nullptr; }

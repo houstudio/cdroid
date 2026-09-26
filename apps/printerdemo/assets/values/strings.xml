@@ -24,6 +24,11 @@
     <string name="label_resolution">Resolution</string>
     <string name="paper_remaining">~200 sheets · 250-sheet tray</string>
     <string name="home_functions">Quick actions</string>
+    <string name="print_label">Print file</string>
+    <string name="action_print">Print file</string>
+    <string name="sub_print">Browse PDF / image / text files · print directly</string>
+    <string name="print_current_dir">Current folder</string>
+    <string name="print_files_title">Folders and printable files</string>
     <string name="maintain_nozzle_check">Nozzle check</string>
     <string name="maintain_head">Print head</string>
     <string name="label_ink">Ink</string>

@@ -8,11 +8,14 @@
 
     <fragment android:id="@+id/home" android:name="HomeFragment"
         android:label="@string/home_label" app:route="home">
+        <action android:id="@+id/action_home_to_print"    app:destination="@id/print"/>
         <action android:id="@+id/action_home_to_copy"     app:destination="@id/copy"/>
         <action android:id="@+id/action_home_to_scan"     app:destination="@id/scan"/>
         <action android:id="@+id/action_home_to_maintain" app:destination="@id/maintain"/>
         <action android:id="@+id/action_home_to_settings" app:destination="@id/settings"/>
     </fragment>
+
+    <fragment android:id="@+id/print" android:name="PrintFragment" android:label="@string/print_label" app:route="print"/>
 
     <fragment android:id="@+id/copy"     android:name="CopyFragment"     android:label="@string/copy_label"     app:route="copy"/>
     <fragment android:id="@+id/scan"     android:name="ScanFragment"     android:label="扫描"                    app:route="scan"/>

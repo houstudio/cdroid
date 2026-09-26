@@ -211,6 +211,29 @@
             android:layout_marginTop="14dp" android:layout_marginBottom="8dp"
             android:text="@string/home_functions" android:textSize="16sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
 
+        <!-- Print a local file: full-width hero row (the panel's primary job);
+             hidden at runtime when the print stack is not linked in. -->
+        <LinearLayout android:id="@+id/card_print"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:minHeight="74dp" android:orientation="horizontal" android:gravity="center_vertical"
+            android:clickable="true" android:focusable="true"
+            android:background="?attr/cardRipple"
+            android:padding="14dp" android:visibility="invisible">
+            <FrameLayout android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/chip_blue">
+                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"
+                    android:src="@drawable/ic_print_blue" android:importantForAccessibility="no"/>
+            </FrameLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="13dp" android:layout_marginEnd="8dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/action_print" android:textSize="15sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/sub_print" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+            </LinearLayout>
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no"/>
+        </LinearLayout>
+
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
 <LinearLayout android:id="@+id/card_copy"
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Local-file print page: current-path header + directory/file rows built in
+     code (the app's card/row idiom; one row per entry, folders first). -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" android:text="@string/print_current_dir"
+            android:textSize="13sp" android:textColor="?android:attr/textColorSecondary"/>
+        <TextView android:id="@+id/print_path"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:background="?attr/cardBackground" android:padding="12dp"
+            android:textSize="13sp" android:textStyle="bold"
+            android:textColor="?android:attr/textColorPrimary"
+            android:singleLine="true" android:ellipsize="start"/>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:layout_marginBottom="8dp"
+            android:text="@string/print_files_title" android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary"/>
+        <LinearLayout android:id="@+id/list_files"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="?attr/cardBackground"
+            android:padding="6dp"/>
+    </LinearLayout>
+</ScrollView>

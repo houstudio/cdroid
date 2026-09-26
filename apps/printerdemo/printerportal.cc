@@ -7,6 +7,13 @@
 
 #ifdef CDROID_PRINT_ENABLED
 
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+#include <fstream>
+#include <memory>
+
 #include <cdroid.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
@@ -26,6 +33,10 @@
 #include <net/nsd/nsdmanager.h>
 #include <net/ipp/ipphelper.h>
 #include <net/ipp/localprintercapabilities.h>
+#include <text/String.h>
+#include <text/staticlayout.h>
+#include <text/textpaint.h>
+#include <codecs/imagedecoder.h>
 #include <porting/cdlog.h>
 
 using cdroid::print::PrintManager;
@@ -76,6 +87,7 @@ public:
             CancellationSignal&, WriteResultCallback callback) override {
         PrintAttributes attributes = PrintAttributes::Builder()
                 .setMediaSize(PrintAttributes::MediaSize::ISO_A4())
+                .setMinMargins(PrintAttributes::Margins::NO_MARGINS)
                 .setColorMode(PrintAttributes::COLOR_MODE_MONOCHROME)
                 .build();
         cdroid::print::PrintedPdfDocument document(mContext, attributes);
@@ -144,6 +156,255 @@ cdroid::LinearLayout* StatusReportAdapter::buildReport(int pageWidth) {
         13, 0xFF808080);
     return root;
 }
+
+}  // namespace
+
+namespace {
+
+/* Byte-exact pass-through of a local PDF: onLayout reports an unknown page
+ * count (the spooler never asks us to re-render), onWrite streams the file
+ * into the destination fd. Upstream analog: PrintDocumentAdapter samples
+ * that print a downloaded/exported file. */
+class FilePrintAdapter : public PrintDocumentAdapter {
+public:
+    explicit FilePrintAdapter(const std::string& path) : mPath(path) {
+        const size_t slash = mPath.rfind('/');
+        mName = slash == std::string::npos ? mPath : mPath.substr(slash + 1);
+    }
+
+    void onLayout(PrintAttributes&, PrintAttributes&, CancellationSignal&,
+            LayoutResultCallback callback, cdroid::Bundle*) override {
+        PrintDocumentInfo info = PrintDocumentInfo::Builder(mName)
+                .setPageCount(PrintDocumentInfo::PAGE_COUNT_UNKNOWN)
+                .setContentType(PrintDocumentInfo::CONTENT_TYPE_DOCUMENT)
+                .build();
+        callback.onLayoutFinished(info, true);
+    }
+
+    void onWrite(std::vector<PageRange>&, ParcelFileDescriptor& destination,
+            CancellationSignal&, WriteResultCallback callback) override {
+        const int in = ::open(mPath.c_str(), O_RDONLY);
+        if (in < 0) {
+            callback.onWriteFailed("cannot open " + mPath + ": " + strerror(errno));
+            return;
+        }
+        const int out = destination.getFd();
+        char buffer[64 * 1024];
+        ssize_t n;
+        while ((n = ::read(in, buffer, sizeof(buffer))) > 0) {
+            ssize_t written = 0;
+            while (written < n) {
+                const ssize_t w = ::write(out, buffer + written, n - written);
+                if (w < 0) {
+                    ::close(in);
+                    callback.onWriteFailed(std::string("write failed: ") + strerror(errno));
+                    return;
+                }
+                written += w;
+            }
+        }
+        ::close(in);
+        if (n < 0) {
+            callback.onWriteFailed(std::string("read failed: ") + strerror(errno));
+            return;
+        }
+        std::vector<PageRange> all{PageRange::ALL_PAGES};
+        callback.onWriteFinished(all);
+    }
+
+private:
+    std::string mPath;
+    std::string mName;
+};
+
+}  // namespace
+
+namespace {
+
+/* Document classification for printFile: PDF goes through byte-exact,
+ * images and text are rasterized/typeset onto A4 pages by the adapters
+ * below (the print pipeline itself stays PDF-direct). */
+enum class DocKind { kPdf, kImage, kText };
+
+bool endsWithCI(const std::string& text, const char* suffix) {
+    const size_t n = strlen(suffix);
+    return text.size() >= n
+            && strcasecmp(text.c_str() + text.size() - n, suffix) == 0;
+}
+
+bool isOneOf(const std::string& ext, std::initializer_list<const char*> set) {
+    for (const char* candidate : set) {
+        if (strcasecmp(ext.c_str(), candidate) == 0) return true;
+    }
+    return false;
+}
+
+DocKind kindOf(const std::string& path) {
+    const size_t slash = path.rfind('/');
+    const size_t dot = path.rfind('.');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) {
+        return DocKind::kPdf;   // no extension: treat as PDF (caller filtered)
+    }
+    const std::string ext = path.substr(dot + 1);
+    if (isOneOf(ext, {"png", "jpg", "jpeg", "bmp", "webp", "gif"})) return DocKind::kImage;
+    if (isOneOf(ext, {"txt", "log", "md", "c", "h", "hpp", "cc", "cpp", "hxx",
+                      "java", "py", "xml", "json", "ini", "conf", "sh", "cmake", "mk"})) {
+        return DocKind::kText;
+    }
+    return DocKind::kPdf;       // pdf and everything else
+}
+
+std::string baseNameOf(const std::string& path) {
+    const size_t slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+PrintAttributes a4ColorAttributes() {
+    // PrintedPdfDocument refuses attributes without BOTH a media size and
+    // explicit margins (PrintedPdfDocument.java NPEs on the margins field).
+    return PrintAttributes::Builder()
+            .setMediaSize(PrintAttributes::MediaSize::ISO_A4())
+            .setMinMargins(PrintAttributes::Margins::NO_MARGINS)
+            .setColorMode(PrintAttributes::COLOR_MODE_COLOR)
+            .build();
+}
+
+/* One A4 page holding the image centered, aspect preserved, inside the
+ * content rect. The decode path is the ImageView file:// one
+ * (ImageDecoder::decodeDrawableStream, imageview.cc). */
+class ImagePrintAdapter : public PrintDocumentAdapter {
+public:
+    ImagePrintAdapter(cdroid::Context& context, const std::string& path)
+        : mContext(context), mPath(path) {}
+
+    void onLayout(PrintAttributes&, PrintAttributes&, CancellationSignal&,
+            LayoutResultCallback callback, cdroid::Bundle*) override {
+        PrintDocumentInfo info = PrintDocumentInfo::Builder(baseNameOf(mPath))
+                .setPageCount(1)
+                .setContentType(PrintDocumentInfo::CONTENT_TYPE_DOCUMENT)
+                .build();
+        callback.onLayoutFinished(info, true);
+    }
+
+    void onWrite(std::vector<PageRange>&, ParcelFileDescriptor& destination,
+            CancellationSignal&, WriteResultCallback callback) override {
+        auto stream = std::make_unique<std::ifstream>(mPath, std::ios::binary);
+        if (!stream || !*stream) {
+            callback.onWriteFailed("cannot open " + mPath);
+            return;
+        }
+        cdroid::Drawable* image = cdroid::ImageDecoder::decodeDrawableStream(
+                &mContext, std::move(stream), mPath);
+        if (image == nullptr) {
+            callback.onWriteFailed("cannot decode image " + mPath);
+            return;
+        }
+        PrintAttributes attributes = a4ColorAttributes();
+        cdroid::print::PrintedPdfDocument document(mContext, attributes);
+        cdroid::print::PrintedPdfDocument::Page* page = document.startPage(0);
+        if (page == nullptr) {
+            delete image;
+            callback.onWriteFailed("PrintedPdfDocument refused the attributes");
+            return;
+        }
+        cdroid::Canvas& canvas = page->getCanvas();
+        canvas.set_source_rgb(1.0, 1.0, 1.0);   // opaque white page
+        canvas.paint();
+        const cdroid::Rect content = document.getPageContentRect();
+        const int iw = image->getIntrinsicWidth();
+        const int ih = image->getIntrinsicHeight();
+        if (iw > 0 && ih > 0) {
+            const float scale = std::min(content.width / (float)iw,
+                    content.height / (float)ih);
+            const int w = (int)(iw * scale);
+            const int h = (int)(ih * scale);
+            const int left = content.left + (content.width - w) / 2;
+            const int top = content.top + (content.height - h) / 2;
+            image->setBounds(left, top, left + w, top + h);
+            image->draw(canvas);
+        }
+        delete image;
+        document.finishPage(page);
+        document.writeTo(destination);
+        document.close();
+        std::vector<PageRange> all{PageRange::ALL_PAGES};
+        callback.onWriteFinished(all);
+    }
+
+private:
+    cdroid::Context& mContext;
+    std::string mPath;
+};
+
+/* Typesets the whole (capped) text through StaticLayout and paginates by
+ * content-rect height; per page it draws the visible line range. */
+class TextPrintAdapter : public PrintDocumentAdapter {
+public:
+    TextPrintAdapter(cdroid::Context& context, const std::string& path)
+        : mContext(context), mPath(path) {}
+
+    void onLayout(PrintAttributes&, PrintAttributes&, CancellationSignal&,
+            LayoutResultCallback callback, cdroid::Bundle*) override {
+        PrintDocumentInfo info = PrintDocumentInfo::Builder(baseNameOf(mPath))
+                .setPageCount(PrintDocumentInfo::PAGE_COUNT_UNKNOWN)
+                .setContentType(PrintDocumentInfo::CONTENT_TYPE_DOCUMENT)
+                .build();
+        callback.onLayoutFinished(info, true);
+    }
+
+    void onWrite(std::vector<PageRange>&, ParcelFileDescriptor& destination,
+            CancellationSignal&, WriteResultCallback callback) override {
+        std::ifstream in(mPath, std::ios::binary);
+        if (!in) {
+            callback.onWriteFailed("cannot open " + mPath);
+            return;
+        }
+        std::string utf8((std::istreambuf_iterator<char>(in)),
+                std::istreambuf_iterator<char>());
+        if (utf8.empty()) utf8 = "(empty file)";
+        if (utf8.size() > 256 * 1024) utf8.resize(256 * 1024);   // sanity cap
+
+        PrintAttributes attributes = a4ColorAttributes();
+        cdroid::print::PrintedPdfDocument document(mContext, attributes);
+        const cdroid::Rect content = document.getPageContentRect();
+        cdroid::String text(utf8);
+        cdroid::TextPaint paint;
+        paint.setTextSize(10);
+        paint.setColor(0xFF202020);
+        cdroid::StaticLayout layout(&text, &paint, content.width,
+                cdroid::Layout::Alignment::ALIGN_NORMAL, 1.0f, 0.0f, true);
+
+        const int pageHeight = content.height;
+        const int totalPages = std::max(1,
+                (layout.getHeight() + pageHeight - 1) / pageHeight);
+        int line = 0;
+        const int lineCount = layout.getLineCount();
+        for (int p = 0; p < totalPages; ++p) {
+            cdroid::print::PrintedPdfDocument::Page* page = document.startPage(p);
+            if (page == nullptr) break;
+            cdroid::Canvas& canvas = page->getCanvas();
+            canvas.set_source_rgb(1.0, 1.0, 1.0);
+            canvas.paint();
+            const int pageTop = p * pageHeight;
+            const int pageBottom = pageTop + pageHeight;
+            const int firstLine = line;
+            while (line < lineCount && layout.getLineTop(line) < pageBottom) ++line;
+            canvas.save();
+            canvas.translate(content.left, content.top - pageTop);
+            layout.drawText(canvas, firstLine, line - 1);
+            canvas.restore();
+            document.finishPage(page);
+        }
+        document.writeTo(destination);
+        document.close();
+        std::vector<PageRange> all{PageRange::ALL_PAGES};
+        callback.onWriteFinished(all);
+    }
+
+private:
+    cdroid::Context& mContext;
+    std::string mPath;
+};
 
 }  // namespace
 
@@ -220,6 +481,26 @@ bool PrinterPortal::printStatusReport(cdroid::Context& context, PrinterViewModel
             .setColorMode(PrintAttributes::COLOR_MODE_MONOCHROME)
             .build();
     PrintManager::getInstance().print("device-status-report", adapter, &attributes,
+            sDefaultPrinterId);
+    return true;
+}
+
+bool PrinterPortal::printFile(cdroid::Context& context, const std::string& path) {
+    if (sDefaultPrinterId == nullptr) return false;
+    // PDF passes through byte-exact; images/text are rendered to A4 PDF pages
+    // first (see the adapters above) — the wire format stays application/pdf.
+    PrintDocumentAdapter* adapter = nullptr;
+    const DocKind kind = kindOf(path);
+    switch (kind) {
+        case DocKind::kImage: adapter = new ImagePrintAdapter(context, path); break;
+        case DocKind::kText:  adapter = new TextPrintAdapter(context, path);  break;
+        case DocKind::kPdf:   adapter = new FilePrintAdapter(path);           break;
+    }
+    // Same process-lifetime sink as printStatusReport (see comment there).
+    static std::vector<PrintDocumentAdapter*> sInFlight;
+    sInFlight.push_back(adapter);
+    PrintAttributes attributes = a4ColorAttributes();
+    PrintManager::getInstance().print(baseNameOf(path), adapter, &attributes,
             sDefaultPrinterId);
     return true;
 }

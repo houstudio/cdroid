@@ -16,6 +16,7 @@ set(DEMO_SRCS
    main.cc
    printer_common.cc
    home_fragment.cc
+   print_fragment.cc
    copy_fragment.cc
    scan_fragment.cc
    maintain_fragment.cc
