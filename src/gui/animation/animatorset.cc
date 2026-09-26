@@ -268,9 +268,12 @@ void AnimatorSet::end() {
         if (mReversing) {
             // Between start() and first frame, mLastEventId would be unset (i.e. -1)
             mLastEventId = (mLastEventId == -1 )? int(mEvents.size()) : mLastEventId;
-            while (mLastEventId > 0) {
-                mLastEventId = mLastEventId - 1;
-                AnimationEvent* event = mEvents.at(mLastEventId);
+            // android-35 AnimatorSet.java:489: LOCAL loop variable — a child's
+            // end/reverse listener re-entering end()/endAnimation() resets the
+            // MEMBER to -1 mid-sweep, so looping on the member lets reentry
+            // clobber the iteration (truncation, or a full re-scan from -1).
+            for (int eventId = mLastEventId - 1; eventId >= 0; eventId--) {
+                AnimationEvent* event = mEvents.at(eventId);
                 Animator* anim = event->mNode->mAnimation;
                 auto it=mNodeMap.find(anim);
                 if (it->second->mEnded) {
@@ -287,18 +290,16 @@ void AnimatorSet::end() {
                 }
             }
         } else {
-            // Java compares int < int (AnimatorSet.java): with mLastEventId == -1
-            // (end() between start() and the first frame, e.g. during startDelay)
-            // the unsigned size_t comparison makes (size_t)-1 == ULONG_MAX and the
-            // sweep runs ZERO iterations — the children never end, which wedges
-            // every owner counting child ends (Transition clones' mNumInstances
-            // never reaches zero -> whole animator trees leak). Cast like the
-            // reversing branch above.
-            while (mLastEventId < (int)mEvents.size() - 1) {
+            // android-35 AnimatorSet.java:506: LOCAL loop variable — the member
+            // is read once as the starting point and nothing is written back
+            // (endAnimation() below owns the post-end state). Local also makes
+            // the int-vs-int comparison naturally safe for the -1 sentinel that
+            // the old size_t promotion wrapped into ULONG_MAX (zero-iteration
+            // bug), and immune to the mid-sweep reentry reset above.
+            for (int eventId = mLastEventId + 1; eventId < (int)mEvents.size(); eventId++) {
                 // Avoid potential reentrant loop caused by child animators manipulating
                 // AnimatorSet's lifecycle (i.e. not a recommended approach).
-                mLastEventId = mLastEventId + 1;
-                AnimationEvent* event = mEvents.at(mLastEventId);
+                AnimationEvent* event = mEvents.at(eventId);
                 Animator* anim = event->mNode->mAnimation;
                 auto it = mNodeMap.find(anim);
                 if (it->second->mEnded) {

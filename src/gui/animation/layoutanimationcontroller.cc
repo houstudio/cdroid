@@ -61,7 +61,10 @@ LayoutAnimationController::LayoutAnimationController(Animation* animation)
 
 LayoutAnimationController::~LayoutAnimationController(){
     delete mAnimation;
-    delete mInterpolator;
+    // mInterpolator is NOT freed: it came from AnimationUtils::loadInterpolator
+    // (the process-resident interpolator cache — the ownership contract in
+    // animationutils.h says cached loads are borrows) or from a bare
+    // setInterpolator caller whose pointer stays caller-owned.
 }
 
 int LayoutAnimationController::getOrder()const{
@@ -141,7 +144,10 @@ int64_t LayoutAnimationController::getDelayForView(View* view){
     const float totalDelay = delay * params->count;
 
     if (mInterpolator == nullptr) {
-        mInterpolator = new LinearInterpolator();
+        // The owned-singleton rule (see animationutils.h): a new'd
+        // interpolator would leak — nothing deletes it now that ~LAC treats
+        // the member as a borrow.
+        mInterpolator = const_cast<LinearInterpolator*>(LinearInterpolator::Instance);
     }
 
     float normalizedDelay = viewDelay / totalDelay;
