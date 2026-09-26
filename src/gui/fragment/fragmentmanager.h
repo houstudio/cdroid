@@ -205,6 +205,10 @@ private:
     // for reclaimFragment: OP_REMOVE+addToBackStack drives a fragment to INITIALIZING while its record
     // still points at it, and executePopOps reuses that pointer; deleting it would UAF on pop.
     bool isFragmentReferencedByBackStack(Fragment* f) const;
+    // No-GC orphan sweep for hard-removed container-less fragments (DialogFragments shown via
+    // show(FragmentManager, tag)): they can never own an SEC operation, so no effect-end hook
+    // ever calls reclaimFragment for them — without this sweep they leak until dispatchDestroy.
+    void reclaimContainerlessOrphans();
 
     // --- private data ---
     std::unordered_map<Fragment*, FragmentStateManager*> mStateManagers;

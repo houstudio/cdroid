@@ -403,8 +403,9 @@ void FragmentManager::removeFragment(Fragment* f){
     // AnimationEffect's onAnimationEnd (posted async) calls completeEffect->complete->fsm->
     // moveToExpectedState after this returns — if we deleted the fragment/FSM now that callback
     // would dereference freed memory (observed: getSpecialEffectsController->mContainer dangling).
-    // Real fix needs the reclamation to wait until the SEC op's effects truly end (like the view
-    // reclaim in TransitionEffect/AnimationEffect), or fragment ref-counting — a separate effort.
+    // Reclamation instead: container-ed fragments via the SEC effect-end hook (TransitionEffect /
+    // AnimationEffect end); container-less fragments (DialogFragments, which can never own an SEC
+    // operation) via reclaimContainerlessOrphans() at the end of the exec/pop paths.
 }
 
 // Effect-end-gated reclamation of a hard-removed Fragment instance (CDROID has no GC). Called from
@@ -449,6 +450,31 @@ bool FragmentManager::isFragmentReferencedByBackStack(Fragment* f) const {
     // the pointer once they run. Small window, but scanning it keeps the guard sound.
     for(const BackStackRecord* r : mPendingActions) if(recordHolds(r)) return true;
     return false;
+}
+
+// Hard-removed container-less fragments have no reclamation path of their own: removeFragment
+// deliberately defers the delete to the SEC effect-end hook, but getSpecialEffectsController
+// returns null without a container — a DialogFragment added via add(fragment, tag) never gets an
+// operation, so the hook never fires and the fragment (+ its FragmentStateManager) sits in
+// mStateManagers until the dispatchDestroy destroy-sweep. In a long soak that is one leaked
+// fragment per dialog open/close (e.g. every ListPreferenceDialogFragment). The guards together
+// mean "irreversibly removed, nothing can still reach it":
+//   mRemoving     — went through removeFragment (not a fresh pre-add instance, not a detach)
+//   INITIALIZING  — fully stepped down (not a retainFragment instance parked at CREATED)
+//   not in mActive — dropped from the live registry (not merely added-but-lagging the FM state)
+//   no container  — no SEC operation / exit effect can still hold it (the deferred-delete reason)
+//   not back-stack-referenced — no future pop reuses this exact instance
+// reclaimFragment re-checks its own sentinels, so this is idempotent with the destroy-sweep.
+void FragmentManager::reclaimContainerlessOrphans(){
+    std::vector<Fragment*> orphans;
+    for(auto& kv : mStateManagers){
+        Fragment* f = kv.first;
+        if(f->mRemoving && f->mState == Fragment::INITIALIZING && f->mContainer == nullptr
+           && !mActive.count(f->mWho) && !isFragmentReferencedByBackStack(f)){
+            orphans.push_back(f);
+        }
+    }
+    for(Fragment* f : orphans) reclaimFragment(f);
 }
 
 // Retain a fragment removed by a *reversible* (added-to-back-stack) transaction. androidx
@@ -636,6 +662,7 @@ bool FragmentManager::popBackStackImmediate(){
     mBackStack.pop_back();
     record->executePopOps();
     delete record;
+    reclaimContainerlessOrphans(); // a popped ADD removes container-less fragments with no hook
     return true;
 }
 
@@ -658,6 +685,7 @@ bool FragmentManager::popBackStackImmediate(const std::string& name, int flags){
         record->executePopOps();
         delete record;
     }
+    reclaimContainerlessOrphans(); // DialogFragment.dismissInternal pops by tag through here
     return true;
 }
 
@@ -687,6 +715,9 @@ bool FragmentManager::saveBackStack(const std::string& name){
         record->executePopOps();   // fragments torn down; FSM.saveState (mBeingSaved) → mSavedState
         delete record;
     }
+    // Saved state is captured values (restoreBackStack re-instantiates via the FragmentFactory),
+    // so the old container-less instances can be reclaimed right away.
+    reclaimContainerlessOrphans();
     mBackStackStates[name] = std::move(bs);
     return true;
 }
@@ -852,6 +883,11 @@ void FragmentManager::executeOpsTogether(std::vector<BackStackRecord*>& records,
     for(int i = startIndex; i < endIndex; i++){
         if(!isRecordPop[i] && !records[i]->isAddedToBackStack()) delete records[i];
     }
+    // 4) No-GC orphan sweep: container-less fragments hard-removed by these records have no SEC
+    //    effect-end hook to reclaim them (see reclaimContainerlessOrphans). Must run after step 2
+    //    — the state convergence pass re-registers every op.mFragment, so freeing earlier would
+    //    insert a fresh FSM keyed by a dangling pointer.
+    reclaimContainerlessOrphans();
 }
 
 cdroid::View* FragmentManager::findViewByTransitionName(cdroid::View* root, const std::string& name){
