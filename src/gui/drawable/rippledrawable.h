@@ -75,8 +75,8 @@ private:
     int  mDensity;
     float mBackgroundOpacity;
     float mTargetBackgroundOpacity;
-    RippleForeground* mRipple;
-    ValueAnimator*mBackgroundAnimation;
+    RippleForeground* mRipple = nullptr;
+    ValueAnimator*mBackgroundAnimation = nullptr;
 private:
     RippleDrawable(std::shared_ptr<RippleState> state, Resources* res);
     void cancelExitingRipples();
@@ -99,6 +99,9 @@ private:
     void enterPatternedBackgroundAnimation(bool focused, bool hovered);
     void startBackgroundAnimation();
     void updateStateFromTypedArray(const TypedArray& a);
+    // android-35 RippleDrawable.verifyRequiredAttributes: logs when <ripple>
+    // carries no color (resolved now or pending in mTouchThemeAttrs).
+    void verifyRequiredAttributes(const TypedArray& a);
 protected:
     bool onStateChange(const std::vector<int>&stateSet)override;
     void onBoundsChange(const Rect& bounds)override;

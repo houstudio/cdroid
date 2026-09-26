@@ -25,7 +25,6 @@ using namespace cdroid::internal;
 
 RippleDrawable::RippleState::RippleState(LayerState* orig, RippleDrawable* owner, Resources* res)
     :LayerDrawable::LayerState(orig,owner,res){
-    //mTouchThemeAttrs = orig->mTouchThemeAttrs;
     mColor = nullptr;
     mEffectColor = ColorStateList::valueOf(RippleDrawable::DEFAULT_EFFECT_COLOR);
     mMaxRadius = RADIUS_AUTO;
@@ -101,6 +100,17 @@ RippleDrawable::RippleDrawable(const RefPtr<ColorStateList>& color,Drawable* con
 }
 
 RippleDrawable::~RippleDrawable(){
+    /* The patterned background animator (a fresh ValueAnimator per
+     * enter/exit show — android-35 :870-884 news one every time and lets GC
+     * collect; the field is never nulled there) is owned here: freed at the
+     * arm sites when replaced, and whatever instance is parked on the field
+     * at death (naturally ended, awaiting its replacement) dies with the
+     * drawable. */
+    if (mBackgroundAnimation) {
+        mBackgroundAnimation->cancel();   // no-op when already ended
+        delete mBackgroundAnimation;
+        mBackgroundAnimation = nullptr;
+    }
     // mRipple (the active, not-yet-exited ripple) is not in mExitingRipples — free it.
     delete mRipple;
     mRipple = nullptr;
@@ -352,7 +362,11 @@ void RippleDrawable::applyTheme(const Resources::Theme& t) {
 
     if (!state->mTouchThemeAttrs.empty()) {
         auto a = t.resolveAttributes(state->mTouchThemeAttrs, R::styleable::RippleDrawable);
-        if (a) updateStateFromTypedArray(*a);
+        if (a) {
+            updateStateFromTypedArray(*a);
+            // android-35 :641-646: update then verify the required color.
+            verifyRequiredAttributes(*a);
+        }
         state->mTouchThemeAttrs.clear();
     }
 
@@ -562,7 +576,16 @@ void RippleDrawable::drawSolid(Canvas& canvas){
 
 void RippleDrawable::exitPatternedBackgroundAnimation() {
     mTargetBackgroundOpacity = 0;
-    if (mBackgroundAnimation) mBackgroundAnimation->cancel();
+    /* android-35 (RippleDrawable.java:832-838) cancels the old animator and
+     * lets GC reclaim it; the port must free it explicitly. Safe here: the
+     * animator carries only an update listener (no end listener of its own)
+     * and cancel() synchronously unregisters it from the AnimationHandler,
+     * so nothing references it once cancel() returns. */
+    if (mBackgroundAnimation) {
+        mBackgroundAnimation->cancel();
+        delete mBackgroundAnimation;
+        mBackgroundAnimation = nullptr;
+    }
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
@@ -581,7 +604,13 @@ void RippleDrawable::exitPatternedAnimation() {
 void RippleDrawable::enterPatternedBackgroundAnimation(bool focused, bool hovered) {
     mBackgroundOpacity = 0;
     mTargetBackgroundOpacity = focused ? .6f : hovered ? .2f : 0.f;
-    if (mBackgroundAnimation) mBackgroundAnimation->cancel();
+    /* Same as exitPatternedBackgroundAnimation: android-35 :856-868 cancels
+     * and leans on GC; free the predecessor here. */
+    if (mBackgroundAnimation) {
+        mBackgroundAnimation->cancel();
+        delete mBackgroundAnimation;
+        mBackgroundAnimation = nullptr;
+    }
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
@@ -644,9 +673,26 @@ void RippleDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet
 
     LayerDrawable::inflate(r,parser,atts, theme);
 
-    if (ta) updateStateFromTypedArray(*ta);
+    if (ta) {
+        updateStateFromTypedArray(*ta);
+        // android-35 :553: updateStateFromTypedArray(a); verifyRequiredAttributes(a)
+        verifyRequiredAttributes(*ta);
+    }
 
     updateLocalState();
+}
+
+// android-35 RippleDrawable.verifyRequiredAttributes (:619-626): <ripple>
+// requires a color — either resolved now or pending in the theme attrs.
+// AOSP throws XmlPullParserException; the port's drawable convention (see
+// InsetDrawable::verifyRequiredAttributes) logs instead, keeping a bad
+// resource from taking the process down at inflate time.
+void RippleDrawable::verifyRequiredAttributes(const TypedArray& a) {
+    if (mState->mColor == nullptr
+            && (mState->mTouchThemeAttrs.empty()
+                || !a.hasValue(R::styleable::RippleDrawable_color))) {
+        LOGE("<ripple> tag requires a valid color attribute");
+    }
 }
 
 void RippleDrawable::updateStateFromTypedArray(const TypedArray& a) {
