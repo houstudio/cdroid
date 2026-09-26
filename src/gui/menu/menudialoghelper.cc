@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <menu/menubuilder.h>
+#include <core/handler.h>
 #include <menu/menudialoghelper.h>
 #include <menu/listmenupresenter.h>
 #include <widget/internal_R.h>
@@ -136,6 +137,12 @@ void MenuDialogHelper::onCloseMenu(MenuBuilder& menu, bool allMenusAreClosing) {
         Dialog* d = mDialog;
         mDialog = nullptr;
         d->dismiss();
+        /* android-35 MenuDialogHelper drops its only reference in
+         * onDismiss and lets GC reclaim the dialog; the port's equivalent
+         * is a posted delete AFTER the dismiss-driven window teardown
+         * (same-looper FIFO: close() posted its work first). */
+        Handler* h = new Handler();
+        h->post([h, d]() { delete d; delete h; });
     }
     if (mPresenterCallback.onCloseMenu != nullptr) {
         mPresenterCallback.onCloseMenu(menu, allMenusAreClosing);

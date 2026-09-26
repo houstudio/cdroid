@@ -728,6 +728,10 @@ void SettingsFragment::showWifiPicker() {
         row->setClickable(true);
         row->setOnClickListener([this, r, secured, dialog](cdroid::View&) {
             dialog->dismiss();
+            // CDROID port tax (AOSP leans on GC here): the picker has no
+            // other owner once the row is clicked — free it with the
+            // in-tree bluetoothdevicepreference dismiss+delete pattern.
+            delete dialog;
             cdroid::WifiConfiguration cfg;
             cfg.SSID = "\"" + r.SSID + "\"";
             if (!secured) {
