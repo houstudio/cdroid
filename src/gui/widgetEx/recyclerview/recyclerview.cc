@@ -103,6 +103,18 @@ RecyclerView::RecyclerView(Context* context,const AttributeSet* pAttrs,int defSt
 }
 
 RecyclerView::~RecyclerView(){
+    // FIRST, drain while every member is still alive: ~View later calls
+    // onDetachedFromWindow() with base-class virtual dispatch (the dynamic
+    // type is already just View), so RecyclerView's override — the one that
+    // ends the item animations — NEVER runs when a still-attached RV is
+    // deleted directly (window posted-deletes, skip-detach callers). Without
+    // this drain the DefaultItemAnimator's in-flight lists and the recycler's
+    // scrap are freed with their holders un-deleted, orphaning whole row
+    // trees (ImageView+VectorDrawable+animators — the soak FK residual:
+    // 32 leaked CityViewHolders against 0 live RecyclerViews, 858 FK / 636
+    // steps). removeAndRecycleViews() routes everything through the audited
+    // endAnimations→recycle→adopt/free machinery.
+    removeAndRecycleViews();
     // CDROID ownership design: the RecyclerView owns its registered
     // ItemDecorations. Sever ownership (mOwnerRV = null) BEFORE each delete:
     // the decoration dtor's self-detach must be a no-op here — it would
