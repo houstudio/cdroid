@@ -5,6 +5,7 @@
 // getColorStateList(int). Header stays declaration-only.
 
 #include "context.h"
+#include <view/layoutinflater.h>   // LayoutInflater (per-Context storage seam)
 #include "content/resourcesimpl.h"   // cdroid::ResourcesImpl (+ Theme)
 #include "resources.h"      // cdroid::Resources (full def — getResources() returns it)
 #include <content/typedarray.h>       // TypedArray (constructed below)
@@ -257,6 +258,16 @@ std::string Context::getSharedPreferencesPath(const std::string& name) const {
 // Context.getFileStreamPath(name): <filesDir>/<name> (AOSP :1404).
 std::string Context::getFileStreamPath(const std::string& name) const {
     return getFilesDir() + "/" + name;
+}
+
+// ---- per-Context LayoutInflater (see the header seam) ----
+Context::Context() = default;
+
+Context::~Context() = default;
+
+LayoutInflater* Context::getLayoutInflater() {
+    if (!mLayoutInflater) mLayoutInflater.reset(new LayoutInflater(this));
+    return mLayoutInflater.get();
 }
 
 } // namespace cdroid

@@ -47,6 +47,7 @@ class TypedArray;
 class Resources;       // cdroid::Resources (resources.h) — the GUI subclass
 class SharedPreferences;
 class Looper;
+class LayoutInflater;
 
 // Porting scope: Context's system-service face — permissions (check/enforce),
 // broadcasts, services, ContentResolver, getSystemService, PackageManager,
@@ -56,7 +57,16 @@ class Looper;
 // prefs) are modeled, with case-by-case seams documented at each method.
 class Context{
 public:
-    virtual ~Context() = default;
+    /* CDROID seam: per-Context LayoutInflater storage (the AOSP
+     * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape). The
+     * inflater is lazily created on first request and freed with the
+     * context — LayoutInflater::from() delegates here. Replaces the former
+     * process-wide static cache keyed by raw Context* (which never retired
+     * entries: +111-131 LayoutInflater/h in soak, and address reuse could
+     * serve a new context a stale inflater bound to a dead one). */
+    LayoutInflater* getLayoutInflater();
+    Context();
+    virtual ~Context();
     virtual std::string getPackageName() const = 0;
     // CDROID seam: androidx ActivityNavigator ends in context.startActivity(intent). CDROID has no
     // framework "start Activity by Intent" (Activity == Window, instantiated by `new`, not by name),
@@ -201,6 +211,9 @@ public:
             const std::string& name, int mode);
 
 private:
+    // Per-context LayoutInflater (see the public seam above). unique_ptr with
+    // a forward-declared type: construction/destruction live in context.cc.
+    std::unique_ptr<LayoutInflater> mLayoutInflater;
     // String.valueOf-shaped argument converters for the variadic getString/
     // getQuantityString overloads above.
     static const std::string& fmtArg(const std::string& s) { return s; }

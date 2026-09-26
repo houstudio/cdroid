@@ -52,9 +52,13 @@ private:
     Filter mFilter;
     std::unordered_map<std::string,bool>mFilterMap;
     // ContextThemeWrappers created for android:theme tag overrides. AOSP relies
-    // on GC; CDROID views hold a raw Context*, so the inflater (cached per
-    // Context by from()) owns the wrappers for the process lifetime.
+    // on GC; CDROID views hold a raw Context*, so the inflater (per-Context,
+    // freed with its context via Context::getLayoutInflater) owns the wrappers
+    // for the context's lifetime. Deduplicated by (themeResId, parent) — the
+    // parallel vectors index into mThemeContexts.
     std::vector<std::unique_ptr<ContextThemeWrapper>> mThemeContexts;
+    std::vector<int> mThemeContextResIds;
+    std::vector<Context*> mThemeContextParents;
     std::shared_ptr<FactoryMerger> mFactoryMerger;
     bool mFactorySet;
 private:
@@ -65,6 +69,7 @@ private:
     void parseInclude(XmlPullParser&parser, Context*,View*prent,const AttributeSet& attrs);
 protected:
     friend MenuInflater;
+    friend class Context;   // per-Context lazy storage (Context::getLayoutInflater)
     LayoutInflater(Context*ctx);
     View* createViewFromTag(View* parent,const std::string& name, Context* context,const AttributeSet& attrs,bool ignoreThemeAttr);
     void rInflateChildren(XmlPullParser& parser, View* parent,const AttributeSet& attrs,bool finishInflate);

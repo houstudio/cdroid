@@ -37,21 +37,20 @@ static constexpr const char* ATTR_LAYOUT = "layout";
 static const uint32_t ATTRS_THEME[] = { (uint32_t)cdroid::internal::R::attr::theme, 0 };
 
 static std::unordered_map<std::string,LayoutInflater::ViewInflater> mFlateMapper;
-static std::unordered_map<Context*,std::shared_ptr<LayoutInflater>> mInflaters;
-
+/* CDROID seam: from() delegates to the per-Context lazy member (the AOSP
+ * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape) — the former
+ * process-wide static cache keyed by raw Context* retired: it never dropped
+ * dead contexts' entries (linear LayoutInflater growth in soak) and address
+ * reuse could hand a new context an inflater bound to a dead one. The
+ * inflater — and its android:theme wrapper chain (mThemeContexts, the
+ * borrowed-context keep-alive below) — now dies with its context. */
 LayoutInflater::LayoutInflater(Context*context) {
     mContext = context;
     mFactorySet = false;
 }
 
 LayoutInflater*LayoutInflater::from(Context*context) {
-    auto it = mInflaters.find(context);
-    if(it== mInflaters.end()){
-        LayoutInflater*layoutInfater = new LayoutInflater(context);
-        mInflaters.insert({context,std::shared_ptr<LayoutInflater>(layoutInfater)});
-        return layoutInfater;
-    }
-    return it->second.get();
+    return context->getLayoutInflater();
 }
 
 LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name) {
@@ -339,12 +338,30 @@ View* LayoutInflater::onCreateView(Context* viewContext, View* parent, const std
 
 View* LayoutInflater::createViewFromTag(View* parent,const std::string& name, Context* context,const AttributeSet& attrs,bool ignoreThemeAttr) {
     if (!ignoreThemeAttr) {
-        // AOSP: apply a theme wrapper if the tag carries android:theme.
+        // AOSP: apply a theme wrapper if the tag carries android:theme
+        // (a fresh ContextThemeWrapper per encounter there — GC reclaims).
+        // CDROID: the per-Context inflater owns the wrappers for the
+        // context's lifetime, so dedupe by (themeResId, parent context) —
+        // a themed tag repeated across many rows of one layout then shares
+        // a single wrapper instead of one per view.
         auto ta = context->obtainStyledAttributes(&attrs, ATTRS_THEME);
         const int themeResId = ta->getResourceId(0, 0);
         if (themeResId != 0) {
-            mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
-            context = mThemeContexts.back().get();
+            ContextThemeWrapper* themed = nullptr;
+            for (size_t i = 0; i < mThemeContexts.size(); i++) {
+                if (mThemeContextResIds[i] == themeResId
+                        && mThemeContextParents[i] == context) {
+                    themed = mThemeContexts[i].get();
+                    break;
+                }
+            }
+            if (themed == nullptr) {
+                mThemeContextResIds.push_back(themeResId);
+                mThemeContextParents.push_back(context);
+                mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
+                themed = mThemeContexts.back().get();
+            }
+            context = themed;
         }
     }
     try{
