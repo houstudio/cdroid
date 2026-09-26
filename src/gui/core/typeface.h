@@ -83,7 +83,6 @@ private:
     static std::vector<std::shared_ptr<Typeface>> sSystemFontFaces;
     static std::unordered_map<std::string,std::shared_ptr<Typeface>> sSystemFontMap;
     static std::unordered_map<std::string,std::vector<FontFamily>>systemFallbackMap;
-    static std::unordered_map<void*,Typeface*>sStyledTypefaceCache;
 private:
     struct Deleter;
     static void setDefault(Typeface* t);

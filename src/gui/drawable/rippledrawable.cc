@@ -519,6 +519,16 @@ void RippleDrawable::drawContent(Canvas& canvas) {
 }
 
 void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
+    // android-35 RippleDrawable.java:956-958 (drawPatternedBackground head):
+    // the enter/exit paths only ARM mRunBackgroundAnimation; the draw pass
+    // consumes it here and starts the opacity animator. BEFORE the
+    // nothing-to-draw early return below — armed-by-focus with no active
+    // ripple must still consume the flag (and run the animator), or it stays
+    // armed forever.
+    if (mRunBackgroundAnimation) {
+        startBackgroundAnimation();
+    }
+
     RippleForeground* active = mRipple;
     if ((active == nullptr) && mExitingRipples.empty() && (mBackground == nullptr || !mBackground->isVisible())) {
         // Move along, nothing to draw here.
