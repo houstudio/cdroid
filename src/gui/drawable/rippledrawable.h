@@ -99,6 +99,9 @@ private:
     void enterPatternedBackgroundAnimation(bool focused, bool hovered);
     void startBackgroundAnimation();
     void updateStateFromTypedArray(const TypedArray& a);
+    // Cancel + free the patterned background animator (android-35 leans on
+    // GC for this at :832-838/:856-868; the port owns it — see the .cc).
+    void freeBackgroundAnimation();
     // android-35 RippleDrawable.verifyRequiredAttributes: logs when <ripple>
     // carries no color (resolved now or pending in mTouchThemeAttrs).
     void verifyRequiredAttributes(const TypedArray& a);

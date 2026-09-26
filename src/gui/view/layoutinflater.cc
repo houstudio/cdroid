@@ -50,6 +50,9 @@ LayoutInflater::LayoutInflater(Context*context) {
 }
 
 LayoutInflater*LayoutInflater::from(Context*context) {
+    // Null has no callers today (audited); fail soft rather than crash on
+    // the member access, matching the old cache's nullptr-entry behavior.
+    if (context == nullptr) return nullptr;
     return context->getLayoutInflater();
 }
 

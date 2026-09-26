@@ -106,11 +106,7 @@ RippleDrawable::~RippleDrawable(){
      * arm sites when replaced, and whatever instance is parked on the field
      * at death (naturally ended, awaiting its replacement) dies with the
      * drawable. */
-    if (mBackgroundAnimation) {
-        mBackgroundAnimation->cancel();   // no-op when already ended
-        delete mBackgroundAnimation;
-        mBackgroundAnimation = nullptr;
-    }
+    freeBackgroundAnimation();
     // mRipple (the active, not-yet-exited ripple) is not in mExitingRipples — free it.
     delete mRipple;
     mRipple = nullptr;
@@ -584,18 +580,23 @@ void RippleDrawable::drawSolid(Canvas& canvas){
     canvas.restore();
 }
 
-void RippleDrawable::exitPatternedBackgroundAnimation() {
-    mTargetBackgroundOpacity = 0;
-    /* android-35 (RippleDrawable.java:832-838) cancels the old animator and
-     * lets GC reclaim it; the port must free it explicitly. Safe here: the
-     * animator carries only an update listener (no end listener of its own)
-     * and cancel() synchronously unregisters it from the AnimationHandler,
-     * so nothing references it once cancel() returns. */
+/* android-35 (RippleDrawable.java:832-838 / :856-868) cancels the old
+ * background animator and lets GC reclaim it; the port must free it
+ * explicitly. Safe at every site: the animator carries only an update
+ * listener (no end listener of its own) and cancel() synchronously
+ * unregisters it from the AnimationHandler, so nothing references it once
+ * cancel() returns. */
+void RippleDrawable::freeBackgroundAnimation() {
     if (mBackgroundAnimation) {
-        mBackgroundAnimation->cancel();
+        mBackgroundAnimation->cancel();   // no-op when already ended
         delete mBackgroundAnimation;
         mBackgroundAnimation = nullptr;
     }
+}
+
+void RippleDrawable::exitPatternedBackgroundAnimation() {
+    mTargetBackgroundOpacity = 0;
+    freeBackgroundAnimation();
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
@@ -616,11 +617,7 @@ void RippleDrawable::enterPatternedBackgroundAnimation(bool focused, bool hovere
     mTargetBackgroundOpacity = focused ? .6f : hovered ? .2f : 0.f;
     /* Same as exitPatternedBackgroundAnimation: android-35 :856-868 cancels
      * and leans on GC; free the predecessor here. */
-    if (mBackgroundAnimation) {
-        mBackgroundAnimation->cancel();
-        delete mBackgroundAnimation;
-        mBackgroundAnimation = nullptr;
-    }
+    freeBackgroundAnimation();
     // after cancel
     mRunBackgroundAnimation = true;
     invalidateSelf(false);
