@@ -115,6 +115,13 @@ public:
     PrintJob print(const std::string& printJobName, PrintDocumentAdapter* documentAdapter,
             PrintAttributes* attributes, const PrinterId* printerId);
 
+    /* CDROID seam: the dialog-less counterpart of the print screen's copies
+     * stepper — PrintJobInfo.copies (upstream the PrintActivity sets it from
+     * its UI; the bips consumer clamps to >= 1). copies <= 0 keeps the
+     * PrintJobInfo default. */
+    PrintJob print(const std::string& printJobName, PrintDocumentAdapter* documentAdapter,
+            PrintAttributes* attributes, const PrinterId* printerId, int32_t copies);
+
     /* The print jobs created through this manager. */
     std::vector<PrintJob> getPrintJobs();
 

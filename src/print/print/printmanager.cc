@@ -95,6 +95,12 @@ PrintJob PrintManager::print(const std::string& printJobName,
 PrintJob PrintManager::print(const std::string& printJobName,
         PrintDocumentAdapter* documentAdapter, PrintAttributes* attributes,
         const PrinterId* printerId) {
+    return print(printJobName, documentAdapter, attributes, printerId, 0);
+}
+
+PrintJob PrintManager::print(const std::string& printJobName,
+        PrintDocumentAdapter* documentAdapter, PrintAttributes* attributes,
+        const PrinterId* printerId, int32_t copies) {
     // Upstream throws IllegalStateException/IllegalArgumentException here;
     // this port's error style is LOGE + refusal.
     if (!isOnMainThread()) {
@@ -120,6 +126,9 @@ PrintJob PrintManager::print(const std::string& printJobName,
     builder.setAttributes(finalAttributes);
     if (printerId != nullptr) {
         builder.setPrinterId(*printerId);
+    }
+    if (copies > 0) {
+        builder.setCopies(copies);
     }
     PrintJobInfo printJob = builder.build();
 

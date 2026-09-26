@@ -31,11 +31,21 @@ struct PaperTray {
     int percent() const { return capacity > 0 ? (remaining * 100 + capacity / 2) / capacity : 0; }
 };
 
+// The file awaiting the print-options screen (browser -> options handoff bus).
+struct PendingPrintFile {
+    std::string path;
+    std::string name;
+    long long size = 0;
+    bool valid = false;
+};
+
 // Holds the live device telemetry (ink levels, paper, job counters, status) that
 // every Fragment renders or mutates. Scoped to the FragmentActivity, so a single
 // instance is shared across the NavHostFragment's sibling destinations.
 class PrinterViewModel : public cdroid::lifecycle::ViewModel {
 public:
+    // Browser -> options handoff: the file the options screen configures.
+    PendingPrintFile pendingPrint;
     PrinterViewModel()
         : mInks({ {"K", 850, (int)0xFF2E3440, 20},
                   {"C", 600, (int)0xFF0288D1, 20},

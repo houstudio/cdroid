@@ -25,6 +25,17 @@
     <string name="sub_print">浏览 PDF / 图片 / 文本 · 直接打印</string>
     <string name="print_current_dir">当前目录</string>
     <string name="print_files_title">文件夹与可打印文件</string>
+    <string name="printopt_label">打印选项</string>
+    <string name="printopt_preview">预览</string>
+    <string name="printopt_pdf_note">PDF 文档（暂不支持预览）</string>
+    <string name="printopt_printer">打印机</string>
+    <string name="printopt_copies">份数</string>
+    <string name="printopt_paper">纸张尺寸</string>
+    <string name="printopt_color">色彩</string>
+    <string name="printopt_color_color">彩色</string>
+    <string name="printopt_color_mono">黑白</string>
+    <string name="printopt_cancel">取消</string>
+    <string name="printopt_print">打印</string>
     <string name="maintain_nozzle_check">喷嘴检查</string>
     <string name="maintain_head">喷头维护</string>
     <string name="label_ink">墨量</string>

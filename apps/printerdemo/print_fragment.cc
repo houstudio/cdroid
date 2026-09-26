@@ -15,12 +15,14 @@
 #include <sys/stat.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentfactory.h>
+#include <navigation/navcontroller.h>
 #include <transition/slide.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <app/alertdialog.h>
 #include <widget/R.h>
+#include "printer_common.h"
 #include "printerportal.h"
 #include "R.h"
 
@@ -241,30 +243,17 @@ private:
             const std::string full = mDir == "/" ? "/" + pdf.first : mDir + "/" + pdf.first;
             const off_t size = pdf.second;
             row->setOnClickListener([this, alive = mAlive, full, name = pdf.first, size](cdroid::View&) {
-                if (alive->load()) confirmPrint(full, name, size);
+                if (!alive->load()) return;
+                // Hand off to the options screen via the shared ViewModel.
+                if (auto* vm = sharedPrinterVM(this)) {
+                    vm->pendingPrint = printerdemo::PendingPrintFile{full, name, size, true};
+                }
+                if (cdroid::NavController* nc = navControllerOf(this))
+                    nc->navigate(printerdemo::R::id::action_print_to_options);
             });
         }
         if (dirs.empty() && pdfs.empty()) addHint("当前目录没有可打印的文件（PDF / 图片 / 文本）");
     }
 
-    void confirmPrint(const std::string& path, const std::string& name, off_t size) {
-        cdroid::Context* ctx = getContext();
-        if (ctx == nullptr) return;
-        cdroid::AlertDialog::Builder(ctx)
-                .setTitle("打印 " + name)
-                .setMessage(humanSize(size) + "\n将通过默认打印机 (IPP) 直接打印")
-                .setPositiveButton("打印", [this, alive = mAlive, path](cdroid::DialogInterface&, int) {
-                    /* The dialog outlives the fragment: re-check aliveness. */
-                    if (!alive->load() || getContext() == nullptr) return;
-                    if (printerdemo::PrinterPortal::printFile(*getContext(), path)) {
-                        cdroid::Toast::makeText(getContext(), "已提交打印")->show();
-                    } else {
-                        cdroid::Toast::makeText(getContext(),
-                                "未发现可用打印机（mDNS 无应答）")->show();
-                    }
-                })
-                .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-                .show();
-    }
 };
 REGISTER_FRAGMENT(PrintFragment);

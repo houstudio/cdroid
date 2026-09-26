@@ -51,10 +51,22 @@ using cdroid::os::CancellationSignal;
 namespace printerdemo {
 namespace {
 
+/* Media table the options screen indexes into (PrintParams::mediaIndex). */
+const PrintAttributes::MediaSize& mediaOf(int index) {
+    switch (index) {
+        case 1: return PrintAttributes::MediaSize::ISO_A5();
+        case 2: return PrintAttributes::MediaSize::ISO_B4();
+        case 3: return PrintAttributes::MediaSize::NA_LETTER();
+        default: return PrintAttributes::MediaSize::ISO_A4();
+    }
+}
+
 cdroid::bips::BuiltInPrintService* sService = nullptr;
 std::string sDefaultPrinterUri;   // uuid-form identity uri of the first seen
 std::string sDefaultPrinterPath;  // ipp://host:port/rp from the nsd TXT
 cdroid::print::PrinterId* sDefaultPrinterId = nullptr;  // owned copy
+std::vector<PrinterPortal::PrintTarget> sPrinters;   // live discovery list
+std::vector<cdroid::print::PrinterId*> sPrinterIds;  // owned copies (job targets)
 
 void installDispatcher() {
     // wifi_fragment.cc pattern: post onto the main-looper Handler.
@@ -224,7 +236,7 @@ namespace {
 /* Document classification for printFile: PDF goes through byte-exact,
  * images and text are rasterized/typeset onto A4 pages by the adapters
  * below (the print pipeline itself stays PDF-direct). */
-enum class DocKind { kPdf, kImage, kText };
+using DocKind = PrinterPortal::DocKind;   // kPdf/kImage/kText live on the portal
 
 bool endsWithCI(const std::string& text, const char* suffix) {
     const size_t n = strlen(suffix);
@@ -240,18 +252,7 @@ bool isOneOf(const std::string& ext, std::initializer_list<const char*> set) {
 }
 
 DocKind kindOf(const std::string& path) {
-    const size_t slash = path.rfind('/');
-    const size_t dot = path.rfind('.');
-    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) {
-        return DocKind::kPdf;   // no extension: treat as PDF (caller filtered)
-    }
-    const std::string ext = path.substr(dot + 1);
-    if (isOneOf(ext, {"png", "jpg", "jpeg", "bmp", "webp", "gif"})) return DocKind::kImage;
-    if (isOneOf(ext, {"txt", "log", "md", "c", "h", "hpp", "cc", "cpp", "hxx",
-                      "java", "py", "xml", "json", "ini", "conf", "sh", "cmake", "mk"})) {
-        return DocKind::kText;
-    }
-    return DocKind::kPdf;       // pdf and everything else
+    return PrinterPortal::classify(path);
 }
 
 std::string baseNameOf(const std::string& path) {
@@ -455,6 +456,18 @@ void PrinterPortal::init() {
     cdroid::print::PrinterDiscoverySession* session = pm.createPrinterDiscoverySession();
     session->setOnPrintersUpdatedListener(
             [](const std::vector<PrinterInfo>& printers) {
+                // Live list refresh for the picker (owned id copies included:
+                // print() takes the pointer at submit time).
+                for (cdroid::print::PrinterId* id : sPrinterIds) delete id;
+                sPrinterIds.clear();
+                sPrinters.clear();
+                for (const PrinterInfo& info : printers) {
+                    PrinterPortal::PrintTarget target;
+                    target.localId = info.getId().getLocalId();
+                    target.name = info.getName();
+                    sPrinterIds.push_back(new cdroid::print::PrinterId(info.getId()));
+                    sPrinters.push_back(target);
+                }
                 if (sDefaultPrinterId != nullptr || printers.empty()) return;
                 const PrinterInfo& first = printers.front();
                 sDefaultPrinterId = new cdroid::print::PrinterId(first.getId());
@@ -492,9 +505,9 @@ bool PrinterPortal::printFile(cdroid::Context& context, const std::string& path)
     PrintDocumentAdapter* adapter = nullptr;
     const DocKind kind = kindOf(path);
     switch (kind) {
-        case DocKind::kImage: adapter = new ImagePrintAdapter(context, path); break;
-        case DocKind::kText:  adapter = new TextPrintAdapter(context, path);  break;
-        case DocKind::kPdf:   adapter = new FilePrintAdapter(path);           break;
+        case DOC_IMAGE: adapter = new ImagePrintAdapter(context, path); break;
+        case DOC_TEXT:  adapter = new TextPrintAdapter(context, path);  break;
+        case DOC_PDF:   adapter = new FilePrintAdapter(path);           break;
     }
     // Same process-lifetime sink as printStatusReport (see comment there).
     static std::vector<PrintDocumentAdapter*> sInFlight;
@@ -502,6 +515,67 @@ bool PrinterPortal::printFile(cdroid::Context& context, const std::string& path)
     PrintAttributes attributes = a4ColorAttributes();
     PrintManager::getInstance().print(baseNameOf(path), adapter, &attributes,
             sDefaultPrinterId);
+    return true;
+}
+
+PrinterPortal::DocKind PrinterPortal::classify(const std::string& path) {
+    const size_t slash = path.rfind('/');
+    const size_t dot = path.rfind('.');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) {
+        return DOC_PDF;   // no extension: treat as PDF (the list filtered)
+    }
+    const std::string ext = path.substr(dot + 1);
+    auto oneOf = [&ext](std::initializer_list<const char*> set) {
+        for (const char* candidate : set) {
+            if (strcasecmp(ext.c_str(), candidate) == 0) return true;
+        }
+        return false;
+    };
+    if (oneOf({"png", "jpg", "jpeg", "bmp", "webp", "gif"})) return DOC_IMAGE;
+    if (oneOf({"txt", "log", "md", "c", "h", "hpp", "cc", "cpp", "hxx",
+               "java", "py", "xml", "json", "ini", "conf", "sh", "cmake", "mk"})) {
+        return DOC_TEXT;
+    }
+    return DOC_PDF;       // pdf and everything else
+}
+
+std::vector<PrinterPortal::PrintTarget> PrinterPortal::getPrinters() {
+    return sPrinters;
+}
+
+bool PrinterPortal::printFile(cdroid::Context& context, const std::string& path,
+        const PrintParams& params) {
+    // Resolve the target printer: explicit localId from the picker, else the
+    // latched default. Falls back to the plain pipeline when neither exists.
+    cdroid::print::PrinterId* target = nullptr;
+    if (!params.printerLocalId.empty()) {
+        for (size_t i = 0; i < sPrinters.size() && i < sPrinterIds.size(); ++i) {
+            if (sPrinters[i].localId == params.printerLocalId) {
+                target = sPrinterIds[i];
+                break;
+            }
+        }
+    }
+    if (target == nullptr) target = sDefaultPrinterId;
+    if (target == nullptr) return false;
+
+    PrintDocumentAdapter* adapter = nullptr;
+    switch (kindOf(path)) {
+        case DOC_IMAGE: adapter = new ImagePrintAdapter(context, path); break;
+        case DOC_TEXT:  adapter = new TextPrintAdapter(context, path);  break;
+        case DOC_PDF:   adapter = new FilePrintAdapter(path);           break;
+    }
+    static std::vector<PrintDocumentAdapter*> sInFlight;
+    sInFlight.push_back(adapter);
+    PrintAttributes attributes = PrintAttributes::Builder()
+            .setMediaSize(mediaOf(params.mediaIndex))
+            .setMinMargins(PrintAttributes::Margins::NO_MARGINS)
+            .setColorMode(params.color ? PrintAttributes::COLOR_MODE_COLOR
+                                       : PrintAttributes::COLOR_MODE_MONOCHROME)
+            .build();
+    const int32_t copies = params.copies > 0 ? (params.copies > 99 ? 99 : params.copies) : 1;
+    PrintManager::getInstance().print(baseNameOf(path), adapter, &attributes,
+            target, copies);
     return true;
 }
 
