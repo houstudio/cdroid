@@ -3139,7 +3139,9 @@ bool TextView::suggestedSizeFitsInSpace(int suggestedSizeInPx,const RectF& avail
     .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
     .setUseBoundsForWidth(mUseBoundsForWidth);
 
-    StaticLayout* layout = layoutBuilder->build();
+    // AOSP leans on GC for this probe layout; the port owns it — RAII frees it
+    // on every exit (all three return paths below used to leak one per call).
+    std::unique_ptr<StaticLayout> layout(layoutBuilder->build());
     // Lines overflow.
     if (maxLines != -1 && layout->getLineCount() > maxLines) {
         return false;
