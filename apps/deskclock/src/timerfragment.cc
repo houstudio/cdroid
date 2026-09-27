@@ -43,7 +43,14 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
 
         View* toView = mAnimToView;
         const bool toTimers = (toView == mTimersView);
-        const data::Timer* timerToRemove = mAnimTimerToRemove;
+        // The fade-out end listener fires ~animationDuration later; by then the
+        // armed mAnimTimerToRemove may already be freed (or moved inside the
+        // TimerModel vector by another add/remove). Copy by value at arm time
+        // (the onDeleteClicked precedent) — vg caught the end listener reading
+        // the freed Timer through TimerDAO::removeTimer / Timer::operator==.
+        const bool hasTimerToRemove = (mAnimTimerToRemove != nullptr);
+        const data::Timer timerToRemove = hasTimerToRemove
+                ? *mAnimTimerToRemove : data::Timer();
         const int64_t animationDuration =
                 uidata::UiDataModel::getUiDataModel().getLongAnimationDuration();
 
@@ -73,7 +80,7 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
             // The fade-out animation and fab-shrinking animation should run together.
             updateFab(FabContainer::FAB_AND_BUTTONS_SHRINK);
         };
-        fadeOutListener.onAnimationEnd = [this, toTimers, timerToRemove](Animator&, bool) {
+        fadeOutListener.onAnimationEnd = [this, toTimers, hasTimerToRemove, timerToRemove](Animator&, bool) {
             if (toTimers) {
                 showTimersView(FabContainer::FAB_AND_BUTTONS_EXPAND);
 
@@ -82,8 +89,8 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
             } else {
                 showCreateTimerView(FabContainer::FAB_AND_BUTTONS_EXPAND);
             }
-            if (timerToRemove != nullptr) {
-                data::DataModel::getDataModel().removeTimer(*timerToRemove);
+            if (hasTimerToRemove) {
+                data::DataModel::getDataModel().removeTimer(timerToRemove);
             }
 
             // Update the fab and button states now that the correct view is visible and
@@ -109,8 +116,19 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         // No GC: the fragment owns this set (AOSP lets it be collected after
         // the anonymous run). Kill any still-running predecessor first so a
         // rapid flip cannot leave two sets animating the same views.
+        // Plain delete, NEVER cancel() (the P1/P8 teardown rule): cancel
+        // detonates the children's end listeners re-entrantly — the fade-out
+        // listener runs its full removeTimer side effect inside the kill and
+        // the timerRemoved watcher can re-arm animateToView, and the burst
+        // has strung invalid reads through the animation handler pulse (vg:
+        // TimerDAO::removeTimer / Timer::operator== reading the freed
+        // closure's Timer copy). Delete does not fire end listeners, so
+        // reset the view props the killed set's own listener would have.
         if (mPageFlipAnimator != nullptr) {
-            mPageFlipAnimator->cancel();
+            mTimersView->setTranslationY(0.0f);
+            mCreateTimerView->setTranslationY(0.0f);
+            mTimersView->setAlpha(1.0f);
+            mCreateTimerView->setAlpha(1.0f);
             delete mPageFlipAnimator;
         }
         mPageFlipAnimator = animatorSet;
@@ -605,9 +623,13 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
     // Owned singletons: a new'd interpolator would leak (nothing deletes it —
     // Animator does not own its TimeInterpolator).
     fadeOut->setInterpolator(DecelerateInterpolator::Instance);
+    // Copy by value: capturing the const& parameter copies the reference, not the
+    // Timer — the end listener fires later, after the referent may be freed
+    // (same dangling family the fade-out listener fix in mPreDrawListener covers).
+    const data::Timer timerCopy = timerToRemove;
     Animator::AnimatorListener outListener;
-    outListener.onAnimationEnd = [this, timerToRemove](Animator&, bool) {
-        data::DataModel::getDataModel().removeTimer(timerToRemove);
+    outListener.onAnimationEnd = [this, timerCopy](Animator&, bool) {
+        data::DataModel::getDataModel().removeTimer(timerCopy);
     };
     fadeOut->addListener(outListener);
 
