@@ -7061,9 +7061,15 @@ std::vector<Object*>* RecyclerView::ViewHolder::getUnmodifiedPayloads() {
 }
 
 void RecyclerView::ViewHolder::resetInternal() {
-    if (/*sDebugAssertionsEnabled &&*/ isTmpDetached()) {
-        throw std::logic_error("Attempting to reset temp-detached ViewHolder: "
-                ". ViewHolders should be fully detached before resetting.");
+    // AOSP's resetInternal has no tmp-detached check at all; the flag residue is
+    // tolerated there (recycleViewHolderInternal only Log.e's about it). The port's
+    // throw was an invented invariant and killed real laps flows (lap hammer: an
+    // add-animation finishing over a hidden-reused holder reaches the pool with the
+    // stale FLAG_TMP_DETACHED — definite crash at fd=1000/2000). Downgrade to the
+    // AOSP-parity log; the reset below clears the residue (mFlags = 0).
+    if (isTmpDetached()) {
+        LOGE("Attempting to reset temp-detached ViewHolder: %p"
+             " (tolerated, AOSP parity — the flag residue is cleared by the reset)", this);
     }
     mFlags = 0;
     mPosition = NO_POSITION;
