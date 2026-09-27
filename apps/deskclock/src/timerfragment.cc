@@ -43,14 +43,12 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
 
         View* toView = mAnimToView;
         const bool toTimers = (toView == mTimersView);
-        // The fade-out end listener fires ~animationDuration later; by then the
-        // armed mAnimTimerToRemove may already be freed (or moved inside the
-        // TimerModel vector by another add/remove). Copy by value at arm time
-        // (the onDeleteClicked precedent) — vg caught the end listener reading
-        // the freed Timer through TimerDAO::removeTimer / Timer::operator==.
-        const bool hasTimerToRemove = (mAnimTimerToRemove != nullptr);
-        const data::Timer timerToRemove = hasTimerToRemove
-                ? *mAnimTimerToRemove : data::Timer();
+        // The fade-out end listener fires ~animationDuration later; the Timer
+        // must be a value by then (onDeleteClicked precedent). The member copy
+        // is taken in animateToView at call time — the caller's reference
+        // (a stack local) is dead by this pre-draw.
+        const bool hasTimerToRemove = mHasAnimTimerToRemove;
+        const data::Timer timerToRemove = mAnimTimerToRemove;
         const int64_t animationDuration =
                 uidata::UiDataModel::getUiDataModel().getLongAnimationDuration();
 
@@ -665,7 +663,10 @@ void TimerFragment::animateToView(View* toView, const data::Timer* timerToRemove
 
     // Arm the one-shot pre-draw callback (see the header note).
     mAnimToView = toView;
-    mAnimTimerToRemove = timerToRemove;
+    // Copy the Timer NOW: the pointer refers to the caller's stack local
+    // (onLeftButtonClick), which dies on return — the pre-draw fires next frame.
+    mHasAnimTimerToRemove = (timerToRemove != nullptr);
+    if (timerToRemove != nullptr) mAnimTimerToRemove = *timerToRemove;
     mAnimAnimateDown = animateDown;
     mPreDrawArmed = true;
     toView->getViewTreeObserver()->addOnPreDrawListener(mPreDrawListener);

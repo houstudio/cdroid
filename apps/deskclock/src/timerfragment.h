@@ -51,7 +51,12 @@ private:
     ViewTreeObserver::OnPreDrawListener mPreDrawListener;
     bool mPreDrawArmed = false;
     View* mAnimToView = nullptr;
-    const data::Timer* mAnimTimerToRemove = nullptr;
+    // By value: the only non-null caller (onLeftButtonClick) passes a pointer to
+    // its stack-local Timer, dead before the next-frame pre-draw fires. Upstream
+    // stores per-call params in the anonymous listener's capture (a Java
+    // reference into a live object); the member here is that capture.
+    data::Timer mAnimTimerToRemove;
+    bool mHasAnimTimerToRemove = false;
     bool mAnimAnimateDown = false;
 
     // The page-flip AnimatorSet built by the pre-draw callback. AOSP leaves it
