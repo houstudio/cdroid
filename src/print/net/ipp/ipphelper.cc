@@ -1673,6 +1673,66 @@ void monitorJobs(const std::string& host, int port, const std::string& path, int
     }
 }
 
+void getCompletedJobStats(const std::string& host, int port, const std::string& path,
+        int& jobCount, int& impressions) {
+    jobCount = -1;   // transport/IPP failure until proven otherwise
+    impressions = 0;
+    // Same request shape as monitorJobs' poll (ippstatus_monitor.c), with
+    // which-jobs=completed and the lifetime counter attribute.
+    static const char* kPattrs[] = {"job-id", "job-impressions-completed"};
+    const std::string uriPath = path.empty() ? std::string(DEFAULT_IPP_URI_RESOURCE) : path;
+    const int ippPortNumber = normalizedIppPort(port);
+    const std::string printerUri = assemblePrinterUri(IPP_PREFIX, host, ippPortNumber, uriPath);
+    const std::string httpResource = getResourceFromURI(printerUri);
+
+    http_t* http = connect(host, ippPortNumber);
+    if (http == nullptr) return;
+    HttpGuard httpGuard(http);
+
+    IppPtr request(ippNewRequest(IPP_GET_JOBS), &ippDelete);
+    if (!request) return;
+    ippAddString(request.get(), IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr,
+            printerUri.c_str());
+    ippAddString(request.get(), IPP_TAG_OPERATION, IPP_TAG_KEYWORD, "which-jobs", nullptr,
+            "completed");
+    ippAddString(request.get(), IPP_TAG_OPERATION, IPP_TAG_NAME, "requesting-user-name",
+            nullptr, "");  // bips always sends the attribute
+    // No explicit limit: a printer with more history than a capped request
+    // would silently under-count the lifetime totals.
+    ippAddStrings(request.get(), IPP_TAG_OPERATION, IPP_TAG_KEYWORD, "requested-attributes",
+            2, nullptr, kPattrs);
+
+    IppPtr response(doCupsRequest(http, request.get(), httpResource, printerUri),
+            &ippDelete);
+    if (!response) {
+        LOG("getCompletedJobStats: response is null, ipp_status %d: %s", cupsLastError(),
+                ippErrorString(cupsLastError()));
+        return;
+    }
+    jobCount = 0;
+    bool inJob = false;
+    for (ipp_attribute_t* attr = ippFirstAttribute(response.get()); attr != nullptr;
+            attr = ippNextAttribute(response.get())) {
+        if (ippGetGroupTag(attr) == IPP_TAG_JOB) {
+            if (!inJob) {
+                ++jobCount;   // one attributes group per job
+                inJob = true;
+            }
+            const char* name = ippGetName(attr);   // separators have none
+            if (name != nullptr
+                    && strcmp(name, "job-impressions-completed") == 0
+                    && ippGetValueTag(attr) == IPP_TAG_INTEGER) {
+                const int value = ippGetInteger(attr, 0);
+                if (value > 0) {   // printers may report -1 "unknown"
+                    impressions += value;
+                }
+            }
+        } else {
+            inJob = false;
+        }
+    }
+}
+
 }  // namespace ipp
 }  // namespace net
 }  // namespace cdroid

@@ -36,6 +36,10 @@
     <string name="printopt_color_mono">黑白</string>
     <string name="printopt_cancel">取消</string>
     <string name="printopt_print">打印</string>
+    <string name="printers_label">打印机</string>
+    <string name="printers_rescan">重新搜索</string>
+    <string name="printers_add">添加打印机（IP / 主机名）</string>
+    <string name="printers_all">全部打印机…</string>
     <string name="maintain_nozzle_check">喷嘴检查</string>
     <string name="maintain_head">喷头维护</string>
     <string name="label_ink">墨量</string>
@@ -104,7 +108,6 @@
     <string name="scan_mode_summary">彩色 · 300 dpi · PDF</string>
     <string name="scan_source">稿台 / ADF</string>
     <string name="scan_summary_label">扫描设置</string>
-    <string name="ink_footnote">原装墨盒 · 86X 系列</string>
     <string name="paper_type">普通纸 80g/m²</string>
     <string name="ip_value">192.168.1.50 · 静态</string>
     <string name="sleep_value">15 分钟后休眠</string>

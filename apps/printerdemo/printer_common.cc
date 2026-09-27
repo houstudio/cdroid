@@ -13,6 +13,12 @@
 
 std::string sLocaleTag = "zh-CN";
 
+uint32_t themedColor(cdroid::Context& ctx, uint32_t attrId, uint32_t fallback) {
+    const uint32_t attrs[2] = {attrId, 0};   // sentinel-terminated
+    auto ta = ctx.obtainStyledAttributes(attrs);
+    return ta ? ta->getColor(0, fallback) : fallback;
+}
+
 cdroid::NavController* navControllerOf(cdroid::Fragment* f){
     cdroid::NavHostFragment* host = dynamic_cast<cdroid::NavHostFragment*>(f->getParentFragment());
     return host ? host->getNavController() : nullptr;

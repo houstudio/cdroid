@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <atomic>
 #include <memory>
 #include <fragment/fragment.h>
 #include <fragment/fragmentfactory.h>
@@ -52,6 +53,10 @@ class PrintOptionsFragment : public cdroid::Fragment{
     bool mPrinterListOpen = false;
     cdroid::LinearLayout* mPrinterList = nullptr;
     cdroid::TextView* mPrinterName = nullptr;
+    /* Liveness token + portal listener ticket (the printers-changed feed
+     * keeps the dropdown live; see onViewCreated). */
+    std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(false);
+    int64_t mListenerTicket = 0;
 
 public:
     void onCreate(cdroid::Bundle* savedInstanceState) override{
@@ -91,17 +96,23 @@ public:
         }
 
         // ---- printer picker -----------------------------------------------
+        mAlive->store(true);
         mPrinterList = (cdroid::LinearLayout*)view->findViewById(R::id::printer_list);
         mPrinterName = (cdroid::TextView*)view->findViewById(R::id::printer_name);
         if (cdroid::View* row = view->findViewById(R::id::printer_row)) {
             row->setOnClickListener([this](cdroid::View&) { togglePrinterList(); });
         }
         rebuildPrinterRows();
-        if (mPrinterName != nullptr && mParams.printerLocalId.empty()) {
-            const auto printers = printerdemo::PrinterPortal::getPrinters();
-            mPrinterName->setText(printers.empty() ? std::string("默认打印机（未发现）")
-                                                   : printers.front().name);
-        }
+        refreshDefaultLabel();
+        // Live dropdown: mDNS printers landing later (or a default picked on
+        // the search page) refresh the rows and the label without re-entry.
+        // The portal fires on the main thread already; rebuild directly.
+        mListenerTicket = printerdemo::PrinterPortal::addPrintersChangedListener(
+                [this, alive = mAlive] {
+                    if (!alive->load()) return;
+                    rebuildPrinterRows();
+                    refreshDefaultLabel();
+                });
 
         // ---- copies stepper -----------------------------------------------
         if (cdroid::Button* minus = (cdroid::Button*)view->findViewById(R::id::copies_minus)) {
@@ -155,7 +166,37 @@ public:
         }
     }
 
+    void onDestroyView() override {
+        detach();
+        cdroid::Fragment::onDestroyView();
+    }
+
+    ~PrintOptionsFragment() override {
+        /* onDestroyView covers the normal path; a FragmentManager purge can
+         * delete the fragment without it (wifi page precedent). */
+        detach();
+    }
+
 private:
+    void detach() {
+        mAlive->store(false);
+        if (mListenerTicket != 0) {
+            printerdemo::PrinterPortal::removePrintersChangedListener(mListenerTicket);
+            mListenerTicket = 0;
+        }
+    }
+
+    /* The collapsed row's label: the explicit pick, else the latched
+     * default, else the first seen, else the not-found note. */
+    void refreshDefaultLabel() {
+        if (mPrinterName == nullptr || !mParams.printerLocalId.empty()) return;
+        const auto printers = printerdemo::PrinterPortal::getPrinters();
+        const std::string defaultName = printerdemo::PrinterPortal::getDefaultPrinterName();
+        if (!defaultName.empty()) mPrinterName->setText(defaultName);
+        else mPrinterName->setText(printers.empty() ? std::string("默认打印机（未发现）")
+                                                    : printers.front().name);
+    }
+
     void updateCopies(cdroid::View* view) {
         if (cdroid::TextView* value = (cdroid::TextView*)view->findViewById(
                 printerdemo::R::id::copies_value)) {
@@ -199,11 +240,25 @@ private:
 
     void rebuildPrinterRows() {
         if (mPrinterList == nullptr) return;
+        /* This page owns its rows: collect, detach, free (the port's
+         * removeAllViews keeps child ownership — and this rebuild now also
+         * runs on every discovery change, so a leak would compound). */
+        std::vector<cdroid::View*> oldRows;
+        for (int i = 0; i < mPrinterList->getChildCount(); i++) {
+            oldRows.push_back(mPrinterList->getChildAt(i));
+        }
         mPrinterList->removeAllViews();
+        for (cdroid::View* row : oldRows) delete row;
+
         const auto printers = printerdemo::PrinterPortal::getPrinters();
+        // The ✓ rides the explicit pick while one is set, else the default.
+        const std::string pickedId = mParams.printerLocalId.empty()
+                ? printerdemo::PrinterPortal::getDefaultPrinter()
+                : mParams.printerLocalId;
         for (const auto& target : printers) {
             cdroid::TextView* row = new cdroid::TextView(getContext());
-            row->setText(target.name);
+            const std::string text = target.localId == pickedId ? "✓ " : "";
+            row->setText(text + target.name);
             row->setTextSize(14);
             row->setPadding(20, 14, 20, 14);
             row->setClickable(true);
@@ -225,6 +280,24 @@ private:
                     cdroid::ViewGroup::LayoutParams::MATCH_PARENT,
                     cdroid::ViewGroup::LayoutParams::WRAP_CONTENT));
         }
+        // The system picker's "All printers…" escape hatch: the search page
+        // (live list, rescan, manual add) sits one hop deeper.
+        cdroid::TextView* all = new cdroid::TextView(getContext());
+        if (getContext() != nullptr) {
+            all->setText(getContext()->getString(
+                    printerdemo::R::string::printers_all));
+        }
+        all->setTextSize(13);
+        all->setPadding(20, 12, 20, 12);
+        all->setClickable(true);
+        all->setOnClickListener([this](cdroid::View&) {
+            if (mPrinterListOpen) togglePrinterList();   // collapse first: the view may be rebuilt on return
+            if (cdroid::NavController* nc = navControllerOf(this))
+                nc->navigate(printerdemo::R::id::action_options_to_printers);
+        });
+        mPrinterList->addView(all, new cdroid::LinearLayout::LayoutParams(
+                cdroid::ViewGroup::LayoutParams::MATCH_PARENT,
+                cdroid::ViewGroup::LayoutParams::WRAP_CONTENT));
     }
 };
 REGISTER_FRAGMENT(PrintOptionsFragment);

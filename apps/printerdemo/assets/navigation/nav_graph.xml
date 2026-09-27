@@ -19,7 +19,11 @@
         <action android:id="@+id/action_print_to_options" app:destination="@id/print_options"/>
     </fragment>
 
-    <fragment android:id="@+id/print_options" android:name="PrintOptionsFragment" android:label="@string/printopt_label" app:route="print_options"/>
+    <fragment android:id="@+id/print_options" android:name="PrintOptionsFragment" android:label="@string/printopt_label" app:route="print_options">
+        <action android:id="@+id/action_options_to_printers" app:destination="@id/printers"/>
+    </fragment>
+
+    <fragment android:id="@+id/printers" android:name="PrintersFragment" android:label="@string/printers_label" app:route="printers"/>
 
     <fragment android:id="@+id/copy"     android:name="CopyFragment"     android:label="@string/copy_label"     app:route="copy"/>
     <fragment android:id="@+id/scan"     android:name="ScanFragment"     android:label="扫描"                    app:route="scan"/>

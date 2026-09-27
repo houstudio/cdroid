@@ -11,6 +11,7 @@
 #ifndef __PRINTER_PORTAL_H__
 #define __PRINTER_PORTAL_H__
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -27,10 +28,12 @@ class PrinterViewModel;
 class PrinterPortal {
 public:
     /* A discovered printer as the picker shows it: the PrinterId localId
-     * (uuid-form on real printers) and its display name. */
+     * (uuid-form on real printers), its display name, and the description
+     * bips fills with the host ("host (location)" upstream). */
     struct PrintTarget {
         std::string localId;
         std::string name;
+        std::string description;
     };
 
     /* User-adjustable print parameters (the print-screen seam). */
@@ -76,6 +79,39 @@ public:
      * session). Empty until the first mDNS pass lands. */
     static std::vector<PrintTarget> getPrinters();
 
+    /* Registers a callback fired on the main thread whenever the live list
+     * above changes (session merge, manual add, rescan). Returns a ticket
+     * for removePrintersChangedListener(); 0 when the stack is absent. */
+    static int64_t addPrintersChangedListener(std::function<void()> listener);
+    static void removePrintersChangedListener(int64_t ticket);
+
+    /* Kick a fresh discovery pass on the persistent session (stop + start:
+     * the mDNS browse restarts and the saved/manual lists replay, like the
+     * system print picker re-requesting discovery on a stale list). */
+    static void rescan();
+
+    /* Manually add a printer uri "ipp://host[:port][/path]" (persisted in
+     * the bips manual list; announced into the live list immediately).
+     * Returns false when the uri is not ipp://-shaped. */
+    static bool addManualPrinter(const std::string& uri);
+
+    /* Make the live printer with this localId the default print target
+     * (what printFile()/printStatusReport() submit to). Returns false when
+     * no live printer matches. Note the home-page telemetry still follows
+     * the nsd-latched printer path until the next resolve updates it. */
+    static bool setDefaultPrinter(const std::string& localId);
+
+    /* localId / display name of the current default printer ("" until one
+     * latches or the user picks one). */
+    static std::string getDefaultPrinter();
+    static std::string getDefaultPrinterName();
+
+    /* True once a discovery pass has gone quiet with an empty list (5s after
+     * the last change event) — the cue to show "未发现打印机" instead of the
+     * eternal "正在搜索打印机…" (mDNS browse has no completion signal).
+     * Flips back to false on every rescan. */
+    static bool isSearchSettled();
+
     /* Re-reads Get-Printer-Attributes from the default printer and applies
      * the live telemetry (state / marker levels / media) to the ViewModel;
      * `done` (main thread) fires afterwards. No-op without a printer. */
@@ -102,6 +138,26 @@ inline bool PrinterPortal::printFile(cdroid::Context&, const std::string&,
 }
 inline std::vector<PrintTarget> PrinterPortal::getPrinters() {
     return std::vector<PrintTarget>();
+}
+inline int64_t PrinterPortal::addPrintersChangedListener(std::function<void()>) {
+    return 0;
+}
+inline void PrinterPortal::removePrintersChangedListener(int64_t) {}
+inline void PrinterPortal::rescan() {}
+inline bool PrinterPortal::addManualPrinter(const std::string&) {
+    return false;
+}
+inline bool PrinterPortal::setDefaultPrinter(const std::string&) {
+    return false;
+}
+inline std::string PrinterPortal::getDefaultPrinter() {
+    return std::string();
+}
+inline std::string PrinterPortal::getDefaultPrinterName() {
+    return std::string();
+}
+inline bool PrinterPortal::isSearchSettled() {
+    return true;   // nothing is ever searching without the print stack
 }
 inline DocKind PrinterPortal::classify(const std::string&) {
     return DOC_PDF;

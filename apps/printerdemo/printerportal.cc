@@ -30,6 +30,7 @@
 #include <os/parcelfiledescriptor.h>
 #include <os/cancellationsignal.h>
 #include <bips/builtinprintservice.h>
+#include <bips/discovery/manualdiscovery.h>
 #include <net/nsd/nsdmanager.h>
 #include <net/ipp/ipphelper.h>
 #include <net/ipp/localprintercapabilities.h>
@@ -64,9 +65,51 @@ const PrintAttributes::MediaSize& mediaOf(int index) {
 cdroid::bips::BuiltInPrintService* sService = nullptr;
 std::string sDefaultPrinterUri;   // uuid-form identity uri of the first seen
 std::string sDefaultPrinterPath;  // ipp://host:port/rp from the nsd TXT
+std::string sDefaultPrinterName;  // display name of the default printer
 cdroid::print::PrinterId* sDefaultPrinterId = nullptr;  // owned copy
 std::vector<PrinterPortal::PrintTarget> sPrinters;   // live discovery list
 std::vector<cdroid::print::PrinterId*> sPrinterIds;  // owned copies (job targets)
+// The persistent client session (quiet pass in init() + app-driven rescans).
+cdroid::print::PrinterDiscoverySession* sSession = nullptr;
+// App-level change listeners (ticket-keyed so a dead fragment's removal by
+// ticket is always safe), fired on the dispatch (main) thread.
+std::vector<std::pair<int64_t, std::function<void()>>> sChangeListeners;
+int64_t sNextListenerTicket = 1;
+// Search-settle state: mDNS browse has no completion signal, so "the pass is
+// over" = 5s of quiet after the last change event. sSearchGeneration
+// invalidates in-flight settle timers (each change bumps it).
+bool sSearchSettled = false;
+uint32_t sSearchGeneration = 0;
+
+cdroid::Handler& portalHandler() {
+    static cdroid::Handler* const h = new cdroid::Handler(cdroid::Looper::getMainLooper());
+    return *h;
+}
+
+/* Fire the app change listeners on the dispatch (main) thread — the one
+ * delivery path for list/default changes so every page stays in step. */
+void firePrintersChanged() {
+    std::vector<std::function<void()>> toFire;
+    toFire.reserve(sChangeListeners.size());
+    for (const auto& entry : sChangeListeners) toFire.push_back(entry.second);
+    for (const std::function<void()>& fire : toFire) fire();
+}
+
+/* (Re)arm the settle timer: 5s of list-quiet with an empty list settles the
+ * pass; any change event re-arms it. Settling fires the change listeners so
+ * the UIs re-read isSearchSettled() and swap 正在搜索打印机… for 未发现打印机. */
+void armSearchSettle() {
+    sSearchSettled = false;
+    const uint32_t generation = ++sSearchGeneration;
+    portalHandler().postDelayed([generation]() {
+        if (generation != sSearchGeneration || !sPrinters.empty()) return;
+        sSearchSettled = true;
+        std::vector<std::function<void()>> toFire;
+        toFire.reserve(sChangeListeners.size());
+        for (const auto& entry : sChangeListeners) toFire.push_back(entry.second);
+        for (const std::function<void()>& fire : toFire) fire();
+    }, 5000);
+}
 
 void installDispatcher() {
     // wifi_fragment.cc pattern: post onto the main-looper Handler.
@@ -237,19 +280,6 @@ namespace {
  * images and text are rasterized/typeset onto A4 pages by the adapters
  * below (the print pipeline itself stays PDF-direct). */
 using DocKind = PrinterPortal::DocKind;   // kPdf/kImage/kText live on the portal
-
-bool endsWithCI(const std::string& text, const char* suffix) {
-    const size_t n = strlen(suffix);
-    return text.size() >= n
-            && strcasecmp(text.c_str() + text.size() - n, suffix) == 0;
-}
-
-bool isOneOf(const std::string& ext, std::initializer_list<const char*> set) {
-    for (const char* candidate : set) {
-        if (strcasecmp(ext.c_str(), candidate) == 0) return true;
-    }
-    return false;
-}
 
 DocKind kindOf(const std::string& path) {
     return PrinterPortal::classify(path);
@@ -453,8 +483,8 @@ void PrinterPortal::init() {
 
     // One quiet discovery pass to latch the first printer as the default.
     PrintManager& pm = PrintManager::getInstance();
-    cdroid::print::PrinterDiscoverySession* session = pm.createPrinterDiscoverySession();
-    session->setOnPrintersUpdatedListener(
+    sSession = pm.createPrinterDiscoverySession();
+    sSession->setOnPrintersUpdatedListener(
             [](const std::vector<PrinterInfo>& printers) {
                 // Live list refresh for the picker (owned id copies included:
                 // print() takes the pointer at submit time).
@@ -465,19 +495,40 @@ void PrinterPortal::init() {
                     PrinterPortal::PrintTarget target;
                     target.localId = info.getId().getLocalId();
                     target.name = info.getName();
+                    target.description = info.getDescription();
+                    // Manual/saved placeholders carry no name until the
+                    // printer answers (upstream fills it from the caps
+                    // probe); show the host instead of a blank row.
+                    if (target.name.empty()) target.name = target.description;
+                    if (target.name.empty()) target.name = "未命名打印机";
                     sPrinterIds.push_back(new cdroid::print::PrinterId(info.getId()));
                     sPrinters.push_back(target);
                 }
-                if (sDefaultPrinterId != nullptr || printers.empty()) return;
-                const PrinterInfo& first = printers.front();
-                sDefaultPrinterId = new cdroid::print::PrinterId(first.getId());
-                // bips derives the PrinterId localId from the printer URI
-                // (DiscoveredPrinter::getId -> generatePrinterId(getUri())).
-                sDefaultPrinterUri = first.getId().getLocalId();
-                LOGD("printerdemo: default printer latched: %s",
-                     sDefaultPrinterUri.c_str());
+                if (sDefaultPrinterId == nullptr && !printers.empty()) {
+                    const PrinterInfo& first = printers.front();
+                    sDefaultPrinterId = new cdroid::print::PrinterId(first.getId());
+                    // bips derives the PrinterId localId from the printer URI
+                    // (DiscoveredPrinter::getId -> generatePrinterId(getUri())).
+                    sDefaultPrinterUri = first.getId().getLocalId();
+                    sDefaultPrinterName = first.getName();
+                    LOGD("printerdemo: default printer latched: %s",
+                         sDefaultPrinterUri.c_str());
+                } else if (sDefaultPrinterId != nullptr) {
+                    // Keep the default's display name in step with the merge.
+                    for (const PrinterPortal::PrintTarget& target : sPrinters) {
+                        if (target.localId == sDefaultPrinterUri) {
+                            sDefaultPrinterName = target.name;
+                            break;
+                        }
+                    }
+                }
+                // App listeners (copy: a listener body may unregister itself).
+                firePrintersChanged();
+                // Each merge re-arms the settle timer (see armSearchSettle).
+                armSearchSettle();
             });
-    session->start();
+    sSession->start();
+    armSearchSettle();   // a fully silent pass (no saved printers) settles too
     // The session keeps running quietly (framework merges later passes);
     // leaving it alive mirrors the system print UI's persistent session.
 }
@@ -541,6 +592,73 @@ PrinterPortal::DocKind PrinterPortal::classify(const std::string& path) {
 
 std::vector<PrinterPortal::PrintTarget> PrinterPortal::getPrinters() {
     return sPrinters;
+}
+
+int64_t PrinterPortal::addPrintersChangedListener(std::function<void()> listener) {
+    const int64_t ticket = sNextListenerTicket++;
+    sChangeListeners.emplace_back(ticket, std::move(listener));
+    return ticket;
+}
+
+void PrinterPortal::removePrintersChangedListener(int64_t ticket) {
+    for (size_t i = 0; i < sChangeListeners.size(); ++i) {
+        if (sChangeListeners[i].first == ticket) {
+            sChangeListeners.erase(sChangeListeners.begin() + i);
+            break;
+        }
+    }
+}
+
+void PrinterPortal::rescan() {
+    if (sSession == nullptr) return;
+    // stop + start on the persistent session: the service-side session
+    // survives, the mDNS browse restarts and the saved/manual lists replay
+    // (the stop's all-printers-lost flushes the merged list first, so the
+    // change listeners see the sweep as list churn). An empty list may not
+    // produce any event at all — re-arm the settle pass here regardless.
+    sSession->stopPrinterDiscovery();
+    sSession->startPrinterDiscovery(std::vector<cdroid::print::PrinterId>());
+    armSearchSettle();
+}
+
+bool PrinterPortal::addManualPrinter(const std::string& uri) {
+    if (sService == nullptr) return false;
+    // bips is PDF-direct IPP; only ipp:// uris are meaningful entries. The
+    // app page completes a bare host before calling in.
+    if (uri.compare(0, 6, "ipp://") != 0) return false;
+    // ManualDiscovery::add persists the entry and, with discovery started,
+    // announces it into the live list (the session merge fires the change
+    // listeners above on the main thread).
+    sService->getManualDiscovery()->add(uri);
+    return true;
+}
+
+bool PrinterPortal::setDefaultPrinter(const std::string& localId) {
+    for (size_t i = 0; i < sPrinters.size() && i < sPrinterIds.size(); ++i) {
+        if (sPrinters[i].localId != localId) continue;
+        delete sDefaultPrinterId;
+        sDefaultPrinterId = new cdroid::print::PrinterId(*sPrinterIds[i]);
+        sDefaultPrinterUri = localId;
+        sDefaultPrinterName = sPrinters[i].name;
+        LOGD("printerdemo: default printer set: %s", localId.c_str());
+        // Same bus as the discovery merge: pages with a live view (options
+        // dropdown ✓ marks, printers list, home spinner) re-read in step.
+        firePrintersChanged();
+        return true;
+    }
+    return false;
+}
+
+std::string PrinterPortal::getDefaultPrinter() {
+    return sDefaultPrinterUri;
+}
+
+std::string PrinterPortal::getDefaultPrinterName() {
+    return sDefaultPrinterName;
+}
+
+bool PrinterPortal::isSearchSettled() {
+    return sSearchSettled;
 }
 
 bool PrinterPortal::printFile(cdroid::Context& context, const std::string& path,
@@ -617,6 +735,11 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
                     : "纸盒 1 · " + caps->mediaDefault;
             vm.applyTelemetry(status, inks, paperName, vm.getPaper().remaining,
                     vm.getPaper().capacity, host + ":" + std::to_string(port));
+            // Lifetime print counter: completed-job impressions (pages).
+            // No IPP surface for scans — that counter stays session-local.
+            int jobs = -1, pages = 0;
+            cdroid::net::ipp::getCompletedJobStats(host, port, path, jobs, pages);
+            if (jobs >= 0) vm.applyJobCounters(jobs, pages);
             delete caps;
         }
         if (done) {

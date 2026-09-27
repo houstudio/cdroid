@@ -40,6 +40,10 @@
     <string name="printopt_color_mono">Monochrome</string>
     <string name="printopt_cancel">Cancel</string>
     <string name="printopt_print">Print</string>
+    <string name="printers_label">Printers</string>
+    <string name="printers_rescan">Rescan</string>
+    <string name="printers_add">Add printer (IP / host)</string>
+    <string name="printers_all">All printers…</string>
     <string name="maintain_nozzle_check">Nozzle check</string>
     <string name="maintain_head">Print head</string>
     <string name="label_ink">Ink</string>
@@ -108,7 +112,6 @@
     <string name="scan_mode_summary">Color · 300 dpi · PDF</string>
     <string name="scan_source">Flatbed / ADF</string>
     <string name="scan_summary_label">Scan settings</string>
-    <string name="ink_footnote">Genuine cartridges · 86X series</string>
     <string name="paper_type">Plain 80g/m²</string>
     <string name="ip_value">192.168.1.50 · static</string>
     <string name="sleep_value">Sleep after 15 min</string>

@@ -87,68 +87,52 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- INK: vertical cartridge bars (weights driven by PrinterViewModel) -->
+        <!-- INK + PRINTER bar: cartridge bars squeezed left (weight), the
+             default-printer pick + file-print entry stacked on the right -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:orientation="vertical"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:background="?attr/cardBackground"
             android:paddingLeft="16dp" android:paddingRight="16dp"
             android:paddingTop="14dp" android:paddingBottom="12dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:text="@string/label_ink" android:textSize="15sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <!-- 墨量 caption: row header at the left, vertically centered
+                     against the bars. -->
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/ink_footnote" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
+                    android:layout_marginEnd="16dp" android:text="@string/label_ink"
+                    android:textSize="15sp" android:textStyle="bold"
+                    android:textColor="?android:attr/textColorPrimary"/>
+                <!-- Cartridge bars: built in code from the ViewModel's live tank
+                     list (IPP marker-names/marker-levels — any count, any name);
+                     the XML carries no hardcoded K/C/M/Y columns anymore. -->
+                <LinearLayout android:id="@+id/ink_row"
+                    android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="horizontal"
+                    android:gravity="center"/>
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="14dp" android:orientation="horizontal" android:gravity="center">
-                <!-- K 85% -->
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
-                    <LinearLayout android:layout_width="30dp" android:layout_height="80dp" android:weightSum="100" android:orientation="vertical" android:background="?attr/progressTrack" android:padding="3dp">
-                        <View android:id="@+id/ink_k_space" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="15"/>
-                        <View android:id="@+id/ink_k_fill" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="85" android:background="?attr/inkBlackFill"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="K" android:textSize="13sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-                        <TextView android:id="@+id/ink_k_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:text="85%" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
-                    </LinearLayout>
+            <!-- Printer pick + file-print entry (whole column hides without
+                 the print stack) -->
+            <LinearLayout android:id="@+id/printer_bar"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="14dp" android:orientation="vertical"
+                android:gravity="center_horizontal">
+                <LinearLayout android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <Spinner android:id="@+id/spinner_printer"
+                        android:layout_width="220dp" android:layout_height="40dp"
+                        android:spinnerMode="dropdown" android:background="@drawable/spinner_bg"
+                        android:paddingLeft="10dp" android:paddingRight="0dp"/>
                 </LinearLayout>
-                <!-- C 60% -->
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
-                    <LinearLayout android:layout_width="30dp" android:layout_height="80dp" android:weightSum="100" android:orientation="vertical" android:background="?attr/progressTrack" android:padding="3dp">
-                        <View android:id="@+id/ink_c_space" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="40"/>
-                        <View android:id="@+id/ink_c_fill" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="60" android:background="@drawable/ink_fill_c"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="C" android:textSize="13sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-                        <TextView android:id="@+id/ink_c_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:text="60%" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
-                    </LinearLayout>
-                </LinearLayout>
-                <!-- M 40% (low) -->
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
-                    <LinearLayout android:layout_width="30dp" android:layout_height="80dp" android:weightSum="100" android:orientation="vertical" android:background="?attr/progressTrack" android:padding="3dp">
-                        <View android:id="@+id/ink_m_space" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="60"/>
-                        <View android:id="@+id/ink_m_fill" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="40" android:background="@drawable/ink_fill_m"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="M" android:textSize="13sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-                        <TextView android:id="@+id/ink_m_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:text="40%" android:textSize="11sp" android:textColor="#FF7A7A7A"/>
-                    </LinearLayout>
-                </LinearLayout>
-                <!-- Y 72% -->
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
-                    <LinearLayout android:layout_width="30dp" android:layout_height="80dp" android:weightSum="100" android:orientation="vertical" android:background="?attr/progressTrack" android:padding="3dp">
-                        <View android:id="@+id/ink_y_space" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="28"/>
-                        <View android:id="@+id/ink_y_fill" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="72" android:background="@drawable/ink_fill_y"/>
-                    </LinearLayout>
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Y" android:textSize="13sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-                        <TextView android:id="@+id/ink_y_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:text="72%" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
-                    </LinearLayout>
-                </LinearLayout>
+                <Button android:id="@+id/card_print"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:text="@string/action_print"
+                    android:visibility="invisible"/>
             </LinearLayout>
         </LinearLayout>
 
@@ -210,29 +194,6 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:layout_marginBottom="8dp"
             android:text="@string/home_functions" android:textSize="16sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-
-        <!-- Print a local file: full-width hero row (the panel's primary job);
-             hidden at runtime when the print stack is not linked in. -->
-        <LinearLayout android:id="@+id/card_print"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:minHeight="74dp" android:orientation="horizontal" android:gravity="center_vertical"
-            android:clickable="true" android:focusable="true"
-            android:background="?attr/cardRipple"
-            android:padding="14dp" android:visibility="invisible">
-            <FrameLayout android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/chip_blue">
-                <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"
-                    android:src="@drawable/ic_print_blue" android:importantForAccessibility="no"/>
-            </FrameLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:layout_marginStart="13dp" android:layout_marginEnd="8dp" android:orientation="vertical">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/action_print" android:textSize="15sp" android:textStyle="bold" android:textColor="?android:attr/textColorPrimary"/>
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" android:text="@string/sub_print" android:textSize="11sp" android:textColor="?android:attr/textColorSecondary"/>
-            </LinearLayout>
-            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no"/>
-        </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
 <LinearLayout android:id="@+id/card_copy"

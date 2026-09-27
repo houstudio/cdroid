@@ -28,16 +28,9 @@
 
 namespace {
 
-/* Theme-aware text colors: resolve ?android:attr/textColor[Primary|Secondary]
- * against the live theme (AOSP Resources.Theme.obtainStyledAttributes) so the
- * dark theme (AppTheme_Dark) stays readable — hardcoded palette values would
- * vanish on the dark card background. recreate() rebuilds every fragment, so
- * resolving once per onViewCreated tracks theme switches. */
-uint32_t themedColor(cdroid::Context& ctx, uint32_t attrId, uint32_t fallback) {
-    const uint32_t attrs[2] = {attrId, 0};   // sentinel-terminated
-    auto ta = ctx.obtainStyledAttributes(attrs);
-    return ta ? ta->getColor(0, fallback) : fallback;
-}
+/* Theme-aware text colors live in printer_common (themedColor): resolve
+ * ?android:attr/textColor[Primary|Secondary] once per onViewCreated —
+ * recreate() rebuilds every fragment, so that tracks theme switches. */
 
 
 std::string parentOf(const std::string& dir) {

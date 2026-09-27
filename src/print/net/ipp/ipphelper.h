@@ -194,6 +194,16 @@ Status cancelJob(const std::string& host, int port, const std::string& path, int
 void monitorJobs(const std::string& host, int port, const std::string& path, int jobId,
         JobCallback cb, std::atomic<bool>& stop);
 
+/*
+ * Completed-job statistics (CDROID addition for the demo panel's lifetime
+ * counters): one Get-Jobs(which-jobs=completed) round-trip. On return
+ * jobCount holds the number of completed jobs and impressions the summed
+ * job-impressions-completed (pages printed). jobCount <0 signals a
+ * transport/IPP failure (counters unknown, caller keeps its current value).
+ */
+void getCompletedJobStats(const std::string& host, int port, const std::string& path,
+        int& jobCount, int& impressions);
+
 }  // namespace ipp
 }  // namespace net
 }  // namespace cdroid

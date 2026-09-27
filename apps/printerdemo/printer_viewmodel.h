@@ -8,20 +8,39 @@
 #define __PRINTER_VIEWMODEL_H__
 #include <lifecycle/viewmodel.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <cctype>
 #include <string>
 #include <vector>
 #include <algorithm>
 
 namespace printerdemo {
 
-// One tank of the CMYK cartridge set.
+// One ink tank: label is the K/C/M/Y letter for the demo defaults, or the
+// IPP marker name verbatim once real telemetry lands ("black cartridge",
+// "photo black", "light cyan", ...).
 struct InkCartridge {
-    std::string label;   // "K" | "C" | "M" | "Y"
+    std::string label;   // "K" | "C" | "M" | "Y" | IPP marker name
     int level;           // remaining level in tenths of a percent, 0..1000 (850 == 85.0%)
     int color;           // ARGB fill color
     int lowThreshold;    // below this percent the level is flagged "low"
     int percent() const { return (level + 5) / 10; } // rounded to whole percent
 };
+
+// Fill color for a marker: the dye the name says (single letters first, then
+// substrings so "photo black"/"light cyan" inherit), a gray family, else the
+// CMYK cycle so any exotic marker still gets a distinct bar.
+inline int markerColor(const std::string& marker, size_t fallbackIndex) {
+    std::string n;
+    for (char c : marker) n += (char)tolower((unsigned char)c);
+    static const int kCycle[] = {(int)0xFF2E3440, (int)0xFF0288D1,
+            (int)0xFFD81B60, (int)0xFFF9A825};
+    if (n == "k" || n.find("black") != std::string::npos) return (int)0xFF2E3440;
+    if (n == "c" || n.find("cyan") != std::string::npos) return (int)0xFF0288D1;
+    if (n == "m" || n.find("magenta") != std::string::npos) return (int)0xFFD81B60;
+    if (n == "y" || n.find("yellow") != std::string::npos) return (int)0xFFF9A825;
+    if (n.find("gra") != std::string::npos) return (int)0xFF9E9E9E;  // gray/grey
+    return kCycle[fallbackIndex % 4];
+}
 
 // A paper tray: sheets loaded vs. capacity.
 struct PaperTray {
@@ -77,18 +96,27 @@ public:
                 mInks[i].level = inks[i].second * 10;  // percent -> tenths
             }
         } else if (!inks.empty()) {
+            // Real marker set (any count): rebuild the tank list verbatim —
+            // a mono laser shows one bar, a photo printer six.
             mInks.clear();
-            static const int kColors[] = {(int)0xFF2E3440, (int)0xFF0288D1,
-                (int)0xFFD81B60, (int)0xFFF9A825};
             for (size_t i = 0; i < inks.size(); ++i) {
                 mInks.push_back(InkCartridge{inks[i].first, inks[i].second * 10,
-                        kColors[i % 4], 20});
+                        markerColor(inks[i].first, i), 20});
             }
         }
         if (!paperName.empty()) mPaper.name = paperName;
         if (paperCapacity > 0) mPaper.capacity = paperCapacity;
         mPaper.remaining = paperRemaining;
         if (!network.empty()) mNetwork = network;
+    }
+
+    // Lifetime print counter from the real device: IPP completed-job
+    // impressions (pages), falling back to the completed-job count when the
+    // printer reports no per-job impressions. No IPP surface exists for
+    // scans — that counter stays session-local.
+    void applyJobCounters(int completedJobs, int impressions) {
+        if (impressions > 0) mTotalPrints = impressions;
+        else if (completedJobs > 0) mTotalPrints = completedJobs;
     }
 
     // Each page/event drains 1% from the relevant tanks (INK_UNIT tenths = 1.0%).

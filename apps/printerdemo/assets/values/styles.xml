@@ -25,8 +25,8 @@
         <item name="android:textColorPrimary">@color/app_text_primary</item>
         <item name="android:textColorSecondary">@color/app_text_secondary</item>
         <item name="cardBackground">@drawable/card_bg</item>
-        <item name="cardRipple">@drawable/ripple_card</item>
         <item name="inkBlackFill">@drawable/ink_fill_k</item>
+        <item name="cardRipple">@drawable/ripple_card</item>
         <item name="navBackground">@drawable/bg_nav</item>
         <item name="progressTrack">@drawable/progress_track_bg</item>
         <item name="colorSurfaceVariant">#ffe0e0e0</item>
@@ -47,8 +47,8 @@
         <item name="android:textColorPrimary">@color/app_text_primary_dark</item>
         <item name="android:textColorSecondary">@color/app_text_secondary_dark</item>
         <item name="cardBackground">@drawable/card_bg_dark</item>
-        <item name="cardRipple">@drawable/ripple_card_dark</item>
         <item name="inkBlackFill">@drawable/ink_fill_k_dark</item>
+        <item name="cardRipple">@drawable/ripple_card_dark</item>
         <item name="navBackground">@drawable/bg_nav_dark</item>
         <item name="progressTrack">@drawable/progress_track_bg_dark</item>
         <item name="colorSurfaceVariant">#ff2a2a2c</item>
