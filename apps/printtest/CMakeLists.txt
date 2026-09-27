@@ -3,8 +3,8 @@
 # module shape; cdprintbuiltin comes later and is NOT referenced).
 #
 # Self-gated: apps/CMakeLists.txt adds every app directory, so this file must
-# turn itself into a no-op for default builds (CDROID_BUILD_PRINT=OFF).
-if(NOT CDROID_BUILD_PRINT)
+# turn itself into a no-op for default builds (ENABLE_PRINT=OFF).
+if(NOT ENABLE_PRINT)
     return()
 endif()
 

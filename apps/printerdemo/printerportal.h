@@ -3,7 +3,7 @@
  *
  * The app code never #includes print headers directly: when the module is
  * built in (CDROID_PRINT_ENABLED, set by the CMake gate behind
- * CDROID_BUILD_PRINT) the real implementation in printerportal.cc links
+ * ENABLE_PRINT) the real implementation in printerportal.cc links
  * cdprint/cdprintnet/cdprintbuiltin; otherwise every entry is an inline
  * no-op and available() is false, so the default printerdemo build is
  * byte-for-byte its old self (the extra maintain row hides itself).

@@ -90,17 +90,9 @@ add_subdirectory(src/gui)
 add_subdirectory(src/gui/app/espresso)
 add_subdirectory(src/3rdparty)
 # android.print port (android.print/printservice API + BuiltInPrintService
-# backend + vendored libcups + vcpkg mdns). Graduated into the default
-# NATIVE build; cross products stay opt-in until their vcpkg triplet has
-# the mdns port installed (then: -DCDROID_BUILD_PRINT=ON).
-if(CMAKE_CROSSCOMPILING)
-    set(CDROID_BUILD_PRINT_DEFAULT OFF)
-else()
-    set(CDROID_BUILD_PRINT_DEFAULT ON)
-endif()
-option(CDROID_BUILD_PRINT "Build the android.print port (src/print, libcups)"
-        ${CDROID_BUILD_PRINT_DEFAULT})
-if(CDROID_BUILD_PRINT)
+# backend + vendored libcups + vcpkg mdns). Switch: ENABLE_PRINT,
+# declared in cmake/options.cmake.
+if(ENABLE_PRINT)
     add_subdirectory(src/3rdparty/libcups)
     add_subdirectory(src/print)
 endif()

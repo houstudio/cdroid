@@ -47,6 +47,19 @@ option(ENABLE_MENU "Enable MENU(Experience)" ON)
 option(ENABLE_WEARABLE_WIDGETS "Enable wearable Widgets(Experience)" ON)
 option(ENABLE_KPLOT "Enable QT KPlot " ON)
 option(ENABLE_ACHART "Enable AChartEngine " ON)
+# android.print port (src/print + BuiltInPrintService backend). libcups is
+# vendored in 3rdparty (always buildable); the only external dep is the
+# header-only vcpkg mdns port (probed via MDNS_INCLUDE_DIR, shared with
+# src/print's REQUIRED find_path). Default ON when mdns.h is found; forced
+# OFF when not — which also fails soft: opting in without mdns would die at
+# src/print's REQUIRED find anyway. (Condition-flip wart: install mdns later
+# and the previously forced-OFF cache may stick; -UENABLE_PRINT clears it.)
+find_path(MDNS_INCLUDE_DIR mdns.h)
+if(MDNS_INCLUDE_DIR)
+    set(ENABLE_PRINT_DEFAULT ON)
+else()
+    set(ENABLE_PRINT_DEFAULT OFF)
+endif()
 
 cmake_dependent_option(ENABLE_GIF "enable gif encode and decoder" ON "GIF_FOUND" OFF)
 cmake_dependent_option(ENABLE_JPEG "enable jpeg decoder" ON "JPEG_FOUND" OFF)
@@ -56,6 +69,7 @@ cmake_dependent_option(ENABLE_AUDIO "Enabled Audio(Sound Effect)" ON "RTAUDIO_FO
 cmake_dependent_option(ENABLE_BARCODE "Enable BarCode(QrCode Code11 Code49 Code93...)" OFF "zint_FOUND" OFF)
 cmake_dependent_option(ENABLE_LOTTIE "Enable Lottie Animation" ON "cmake_dependent_option" OFF)
 cmake_dependent_option(ENABLE_LCMS "Enable Little CMS (a color management engine)" OFF "LCMS2_FOUND" OFF)
+cmake_dependent_option(ENABLE_PRINT "Enable the android.print port (src/print, vendored libcups)" ON "ENABLE_PRINT_DEFAULT" OFF)
 
 # --- Public vs private link split (drives target_link_libraries + cdroid.pc) ---
 # PUBLIC: exposed in cdroid's public headers → consumers compile/link against them too.
