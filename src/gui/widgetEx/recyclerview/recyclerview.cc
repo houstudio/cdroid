@@ -3092,7 +3092,29 @@ void RecyclerView::dispatchLayoutStep3() {
     mState->mRunPredictiveAnimations = false;
     mLayout->mRequestedSimpleAnimations = false;
     if (mRecycler->mChangedScrap != nullptr) {
-        mRecycler->mChangedScrap->clear();
+        // AOSP clears the changed scrap here and lets GC swallow whatever the
+        // change animations do not re-home. The port must route the leftovers
+        // somewhere or the holder AND its whole row tree go ownerless (the
+        // laps hammer: rows touched by notifyItemChanged during pre-layout,
+        // definite-lost at ~2 rows/cycle; every list rebind walks this path).
+        // quickRecycleScrapView is the established scrap-leftover settle
+        // (getScrapOrHiddenViewForId type-mismatch + removeAndRecycleViews):
+        // it clears the scrap flags and recycles; a holder still under a
+        // change animation refuses recycling and lands in mAbandonedHolders
+        // until the animator's finish path recycles it for real.
+        std::vector<ViewHolder*>* changed = mRecycler->mChangedScrap;
+        mRecycler->mChangedScrap = nullptr;
+        for (ViewHolder* vh : *changed) {
+            if (vh->itemView->getParent() == this) {
+                // Re-homed by this layout pass; the view tree owns the row.
+                vh->mScrapContainer = nullptr;
+                vh->mInChangeScrap = false;
+                vh->clearReturnedFromScrapFlag();
+            } else {
+                mRecycler->quickRecycleScrapView(vh->itemView);
+            }
+        }
+        delete changed;
     }
     if (mLayout->mPrefetchMaxObservedInInitialPrefetch) {
         // Initial prefetch has expanded cache, so reset until next prefetch.
