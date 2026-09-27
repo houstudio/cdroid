@@ -124,7 +124,22 @@ static void onExit() {
             eventGC = 0;
         }
         XSelectInput(evd,x11Window,0);
+        /* Land the attr change NOW: this rides the EVENT connection, whose
+         * output only flushes at its close below — by then the drawing
+         * connection's destroy (issued next) has already killed the XID
+         * server-side, and the stale SelectInput reports BadWindow (opcode 2)
+         * during the event connection's teardown sync. Same cross-connection
+         * ordering rule as the destroy's XSync below. */
+        XFlush(evd);
         XDestroyWindow(x11Display,x11Window);
+        /* Sync the destroy before the creator connection closes: the window
+         * was created on the EVENT display (GFXInit), and closing that
+         * connection auto-destroys it server-side. Without this sync the
+         * queued destroy on the drawing connection lands on the dead XID and
+         * the BadWindow error surfaces in the XCloseDisplay(XSync) below —
+         * the X default error handler then exit(1)s the app instead of the
+         * graceful exit(0) (every scripted/auto-test exit died this way). */
+        XSync(x11Display, False);
         if (x11EventDisplay) {
             XCloseDisplay(x11EventDisplay);
             x11EventDisplay = NULL;
