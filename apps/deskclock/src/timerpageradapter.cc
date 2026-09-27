@@ -86,6 +86,13 @@ void TimerPagerAdapter::destroyItem(ViewGroup* /*container*/, int /*position*/, 
 
     mFragments.erase(fragment->getTimerId());
     mCurrentTransaction->remove(fragment);
+    // Same port-tax guard FragmentStatePagerAdapter::destroyItem carries: the
+    // remove transaction deletes the Fragment when it executes, so a stale
+    // mCurrentPrimaryItem would dangle into the next setPrimaryItem's
+    // setItemVisible(old, false) -> setMenuVisibility (fragment.cc mHost deref).
+    if (fragment == mCurrentPrimaryItem) {
+        mCurrentPrimaryItem = nullptr;
+    }
 }
 
 void TimerPagerAdapter::setPrimaryItem(ViewGroup* /*container*/, int /*position*/, void* object) {
