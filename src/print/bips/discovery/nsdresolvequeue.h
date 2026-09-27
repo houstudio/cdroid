@@ -54,8 +54,6 @@ public:
         NsdResolveQueue* mQueue;
         cdroid::net::nsd::NsdServiceInfo mServiceInfo;
         Listener mListener;
-        bool mStarted = false;
-        bool mCancelled = false;
     };
 
     explicit NsdResolveQueue(BuiltInPrintService* printService);

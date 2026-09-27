@@ -44,8 +44,11 @@ public:
             port = 631; // ippPort() default
         }
 
-        // Success will result in a jobCallback (upstream comment).
-        cdroid::net::ipp::cancelJob(host, port, path, mJobId);
+        // Success will result in a jobCallback (upstream comment). The
+        // requesting user must match the name StartJobTask created the job
+        // with, or RFC 8011 originator-checked printers refuse the cancel.
+        cdroid::net::ipp::cancelJob(host, port, path, mJobId,
+                cdroid::net::ipp::REQUESTING_USER_NAME);
         return nullptr;
     }
 

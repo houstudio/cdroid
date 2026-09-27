@@ -110,10 +110,20 @@ inline void StartJobTask::populateJobParams() {
     mJobParams.fitToPage = !getFillPage();
     mJobParams.fillPage = getFillPage();
     mJobParams.jobName = mJobInfo.getLabel();
-    mJobParams.jobOriginatingUserName = "CDROID"; // Build.MODEL analog
+    mJobParams.jobOriginatingUserName = cdroid::net::ipp::REQUESTING_USER_NAME; // Build.MODEL analog
     mJobParams.autoRotate = false;
     mJobParams.portraitMode = mediaSize == nullptr || mediaSize->isPortrait();
     mJobParams.landscapeMode = !mJobParams.portraitMode;
+    // wprintGetFinalJobParameters folded the orientation booleans onto the
+    // render flags _fill_job reads (upstream that native seam lives in
+    // backend.cpp, which this merged port replaces) — without it,
+    // orientation-requested never reaches the IPP request.
+    if (mJobParams.portraitMode) {
+        mJobParams.renderFlags |= cdroid::net::ipp::RENDER_FLAG_PORTRAIT_MODE;
+    }
+    if (mJobParams.landscapeMode) {
+        mJobParams.renderFlags |= cdroid::net::ipp::RENDER_FLAG_LANDSCAPE_MODE;
+    }
     mJobParams.mediaSize = mediaSize != nullptr
             ? LocalPrinter::toMediaCode(*mediaSize)
             : 0;
@@ -280,7 +290,8 @@ inline int StartJobTask::doInBackground() {
             // Cancel landed after the printer accepted the job: kill it on
             // the device before reporting the cancellation (best effort;
             // Backend::cancel() may have sent the same request already).
-            cdroid::net::ipp::cancelJob(host, port, path, jobId);
+            cdroid::net::ipp::cancelJob(host, port, path, jobId,
+                    cdroid::net::ipp::REQUESTING_USER_NAME);
             if (!localPdf.empty()) std::remove(localPdf.c_str());
             return Backend::ERROR_CANCEL;
         }

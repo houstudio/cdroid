@@ -59,6 +59,11 @@ enum RenderFlags {
     RENDER_FLAG_LANDSCAPE_MODE = (1 << 8),        // LANDSCAPE_MODE
 };
 
+/* requesting-user-name stamped on every IPP exchange (Print-Job via
+ * fillJob and Cancel-Job alike): printers enforcing RFC 8011 originator
+ * matching reject a cancel whose user differs from the job's creator. */
+static constexpr char REQUESTING_USER_NAME[] = "CDROID";
+
 struct LocalJobParams {
     /* Job identifier; written back by startJob from the Print-Job response */
     int jobId = 0;

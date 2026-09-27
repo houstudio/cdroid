@@ -1,6 +1,8 @@
 /* Port of com.android.bips.ipp.Backend (Java half; natives -> net::ipp). */
 #include <bips/ipp/backend.h>
 
+#include <fileutil.h>
+
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -270,56 +272,13 @@ std::string Backend::getIp(const std::string& address) {
 }
 
 bool Backend::makeDirectory(const std::string& path) {
-    if (path.empty()) {
-        return false;
-    }
-    std::string partial;
-    size_t start = 0;
-    while (start < path.size()) {
-        const size_t end = path.find('/', start);
-        partial.append(path, start,
-                (end == std::string::npos ? path.size() : end) - start);
-        if (!partial.empty()) {
-            if (::mkdir(partial.c_str(), 0770) != 0 && errno != EEXIST) {
-                return false;
-            }
-        }
-        if (end == std::string::npos) {
-            break;
-        }
-        partial.push_back('/');
-        start = end + 1;
-    }
-    return true;
+    // The shared module helper (fileutil.h) — same contract, one canonical
+    // implementation across PrintSpooler / PrintedPdfDocument / Backend.
+    return cdroid::print::makeDirectoryTree(path, 0770);
 }
 
 bool Backend::copyFdToFile(int fd, const std::string& path) {
-    if (fd < 0) {
-        return false;
-    }
-    std::FILE* out = std::fopen(path.c_str(), "wb");
-    if (out == nullptr) {
-        return false;
-    }
-    char buffer[8192];
-    bool ok = true;
-    for (;;) {
-        const ssize_t n = ::read(fd, buffer, sizeof(buffer));
-        if (n < 0) {
-            ok = false;
-            break;
-        }
-        if (n == 0) {
-            break;
-        }
-        if (std::fwrite(buffer, 1, static_cast<size_t>(n), out)
-                != static_cast<size_t>(n)) {
-            ok = false;
-            break;
-        }
-    }
-    std::fclose(out);
-    return ok;
+    return cdroid::print::copyFdToFile(fd, path);
 }
 
 void Backend::deleteAllIn(const std::string& dir) {

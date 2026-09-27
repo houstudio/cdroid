@@ -56,8 +56,6 @@ NsdResolveQueue::NsdResolveRequest::NsdResolveRequest(NsdResolveQueue* queue,
 NsdResolveQueue::NsdResolveRequest::~NsdResolveRequest() = default;
 
 void NsdResolveQueue::NsdResolveRequest::start() {
-    mStarted = true;
-
     // Keep the request alive until the (fire-once) completion surfaces on
     // the bips dispatcher thread (upstream: the queue owns the request).
     std::shared_ptr<NsdResolveRequest> self = shared_from_this();
@@ -109,7 +107,6 @@ void NsdResolveQueue::NsdResolveRequest::cancel() {
         for (auto it = mQueue->mResolveRequests.begin(); it != mQueue->mResolveRequests.end();
                 ++it) {
             if (it->get() == this) {
-                mCancelled = true;
                 mQueue->mResolveRequests.erase(it);
                 return;
             }

@@ -127,11 +127,10 @@ void Discovery::stop() {
 }
 
 void Discovery::printerFound(const DiscoveredPrinter& printer) {
-    auto it = mPrinters.find(printer.getUri());
-    if (it != mPrinters.end() && it->second == printer) {
+    const auto entry = mPrinters.find(printer.getUri());
+    if (entry != mPrinters.end() && entry->second == printer) {
         return; // Already have the reported printer, ignoring
     }
-    auto entry = mPrinters.find(printer.getUri());
     if (entry != mPrinters.end()) {
         entry->second = printer;
     } else {

@@ -1,13 +1,13 @@
 #include <print/pdf/printedpdfdocument.h>
 
 #include <porting/cdlog.h>
+#include <fileutil.h>
 
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -19,44 +19,6 @@ namespace {
 /* PrintedPdfDocument.java:66-67. */
 const int MILS_PER_INCH = 1000;
 const int POINTS_IN_INCH = 72;
-
-const size_t kCopyBufferSize = 8192;
-
-/* mkdir -p semantics via ::mkdir, EEXIST is fine. */
-void ensureDir(const std::string& path) {
-    std::string partial;
-    for (size_t i = 0; i < path.size(); i++) {
-        const char c = path[i];
-        if (c == '/' && !partial.empty()) {
-            ::mkdir(partial.c_str(), 0755);
-        }
-        partial.push_back(c);
-    }
-    if (!partial.empty()) {
-        ::mkdir(partial.c_str(), 0755);
-    }
-}
-
-/* Stream one file's bytes into an fd with an 8k buffer. */
-bool copyFileToFd(const std::string& path, int fd) {
-    FILE* in = ::fopen(path.c_str(), "rb");
-    if (in == nullptr) {
-        LOGE("PrintedPdfDocument: cannot open %s (%s)", path.c_str(), strerror(errno));
-        return false;
-    }
-    std::vector<char> buffer(kCopyBufferSize);
-    bool ok = true;
-    while (true) {
-        const size_t readCount = ::fread(buffer.data(), 1, buffer.size(), in);
-        if (readCount > 0 && ::write(fd, buffer.data(), readCount) < 0) {
-            LOGE("PrintedPdfDocument: error writing document (%s)", strerror(errno));
-            ok = false;
-        }
-        if (readCount < buffer.size()) break;
-    }
-    ::fclose(in);
-    return ok;
-}
 
 } // namespace
 
@@ -121,7 +83,7 @@ PrintedPdfDocument::PrintedPdfDocument(Context& context, PrintAttributes& attrib
     // faithful stand-in for PdfDocument's native buffer).
     std::string dir = mContext.getCacheDir();
     if (dir.empty()) dir = "/tmp";
-    ensureDir(dir);
+    makeDirectoryTree(dir, 0755);
     mTempPath = dir + "/printedpdfdocument_XXXXXX";
     std::vector<char> pattern(mTempPath.begin(), mTempPath.end());
     pattern.push_back('\0');

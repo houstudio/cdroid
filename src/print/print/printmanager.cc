@@ -120,6 +120,15 @@ PrintJob PrintManager::print(const std::string& printJobName,
     // no print dialog the caller's attributes are final. The spooler assigns
     // the PrintJobId (upstream: the spooler's createPrintJob does).
     PrintAttributes finalAttributes = (attributes != nullptr) ? *attributes : PrintAttributes();
+    // The dialog-less seam must not carry an unset color mode into a job:
+    // upstream the print UI resolves COLOR_MODE_* from the printer's
+    // capabilities before any service sees the job, and bips' own
+    // dialog-less print activities request COLOR_MODE_COLOR outright. A 0
+    // reaching StartJobTask::getColorSpace() would silently downgrade the
+    // document to monochrome.
+    if (finalAttributes.getColorMode() == 0) {
+        finalAttributes.setColorMode(PrintAttributes::COLOR_MODE_COLOR);
+    }
     PrintJobInfo::Builder builder(nullptr);
     builder.setName(printJobName);
     builder.setState(PrintJobInfo::STATE_CREATED);

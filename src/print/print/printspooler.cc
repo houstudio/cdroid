@@ -1,6 +1,7 @@
 #include <print/printspooler.h>
 
 #include <porting/cdlog.h>
+#include <fileutil.h>
 #include <printservice/printservice.h>
 
 #include <atomic>
@@ -9,28 +10,12 @@
 #include <cstring>
 #include <fcntl.h>
 #include <future>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace cdroid {
 namespace print {
 
 namespace {
-
-/* mkdir -p semantics via ::mkdir, EEXIST is fine (module-plan storage rule). */
-void ensureDir(const std::string& path) {
-    std::string partial;
-    for (size_t i = 0; i < path.size(); i++) {
-        const char c = path[i];
-        if (c == '/' && !partial.empty()) {
-            ::mkdir(partial.c_str(), 0755);
-        }
-        partial.push_back(c);
-    }
-    if (!partial.empty()) {
-        ::mkdir(partial.c_str(), 0755);
-    }
-}
 
 /* Layout/write outcome carried from the adapter's result callback (running
  * on the dispatch thread) back to the worker thread. */
@@ -103,8 +88,10 @@ PrintSpooler::PrintSpooler(PrintManager& printManager, const std::string& spoolD
     : mPrintManager(printManager)
     , mJobsDir(spoolDir + "/print_jobs")
     , mAlive(std::make_shared<std::atomic<bool>>(true)) {
-    ensureDir(spoolDir);
-    ensureDir(mJobsDir);
+    // mkdir -p semantics, EEXIST is fine (module-plan storage rule; the
+    // shared module helper — see fileutil.h).
+    makeDirectoryTree(spoolDir, 0755);
+    makeDirectoryTree(mJobsDir, 0755);
     mWorker = std::thread(&PrintSpooler::workerLoop, this);
 }
 
@@ -403,7 +390,10 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
         const PrintAttributes* attributes = record->info.getAttributes();
         newAttributes = (attributes != nullptr) ? *attributes : PrintAttributes();
         documentPath = mJobsDir + "/job_" + std::to_string(record->fileNo) + ".pdf";
-        record->documentPath = documentPath;
+        // record->documentPath is published only AFTER the write lands (see
+        // the spooled block below): a job failing mid-write must stay
+        // un-dispatchable and un-restartable — the half-written file is not
+        // a document.
     }
 
     // Phase 1: onStart() on the caller/main thread; wait for its return
@@ -448,8 +438,11 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
     }
     auto layoutDone = std::make_shared<Once<LayoutResult>>();
     std::future<LayoutResult> layoutFinished = layoutDone->getFuture();
-    mPrintManager.postToDispatcher([adapter, &oldAttributes, &newAttributes,
-            layoutSignal, layoutDone] {
+    // The attribute captures are BY VALUE: on shutdown the worker's bounded
+    // wait gives up and this frame unwinds while the posted body may still
+    // sit in the dispatcher queue — stack references would dangle there.
+    mPrintManager.postToDispatcher([adapter, oldAttributes, newAttributes,
+            layoutSignal, layoutDone]() mutable {
         PrintDocumentAdapter::LayoutResultCallback callback;
         callback.onLayoutFinished = [layoutDone](const PrintDocumentInfo& info, bool changed) {
             LayoutResult result;
@@ -540,7 +533,11 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
         if (record != nullptr) finishAdapter(*record);
         return;
     }
-    os::ParcelFileDescriptor destination(fd);
+    // Shared with the posted body for the same frame-outlives-post reason:
+    // its (deleted-copy) fd holder must stay alive until every holder is
+    // done; the fd closes when the last one goes away.
+    std::shared_ptr<os::ParcelFileDescriptor> destination(
+            new os::ParcelFileDescriptor(fd));
     auto writeSignal = std::make_shared<os::CancellationSignal>();
     {
         std::lock_guard<std::mutex> lock(mMutex);
@@ -551,8 +548,9 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
     allPages.push_back(PageRange::ALL_PAGES);
     auto writeDone = std::make_shared<Once<WriteResult>>();
     std::future<WriteResult> writeFinished = writeDone->getFuture();
-    mPrintManager.postToDispatcher([adapter, &allPages, &destination, writeSignal,
-            writeDone] {
+    // allPages/destination BY VALUE (see the onLayout capture note above).
+    mPrintManager.postToDispatcher([adapter, allPages, destination, writeSignal,
+            writeDone]() mutable {
         PrintDocumentAdapter::WriteResultCallback callback;
         callback.onWriteFinished = [writeDone](const std::vector<PageRange>&) {
             WriteResult result;
@@ -573,7 +571,7 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
         // P1-6, same as onLayout: fold a throwing adapter into the failure
         // result so the mailbox always settles.
         try {
-            adapter->onWrite(allPages, destination, *writeSignal, callback);
+            adapter->onWrite(allPages, *destination, *writeSignal, callback);
         } catch (const std::exception& e) {
             LOGE("PrintSpooler: adapter onWrite threw: %s", e.what());
             WriteResult result;
@@ -624,6 +622,10 @@ void PrintSpooler::processJob(const PrintJobId& jobid) {
     {
         std::lock_guard<std::mutex> lock(mMutex);
         record = findRecordLocked(jobid);
+        if (record != nullptr) {
+            // The write landed: only now is the spool file a document.
+            record->documentPath = documentPath;
+        }
     }
     if (record == nullptr) return;
     finishAdapter(*record);
@@ -731,6 +733,11 @@ void PrintSpooler::requestRestartPrintJob(const PrintJobId& jobid) {
             return;
         }
         record->info.setState(PrintJobInfo::STATE_QUEUED);
+        // Upstream restart re-notifies the owning services unconditionally
+        // (setPrintJobState(QUEUED) fires sendOnPrintJobQueued); the
+        // postJobQueued already-dispatched dedupe must not swallow this
+        // re-delivery, so the failed delivery bookkeeping is dropped.
+        record->dispatchedServices.clear();
     }
     notifyJobStateChanged();
     dispatchToServices(*record);

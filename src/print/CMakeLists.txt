@@ -5,6 +5,7 @@
 #
 # Include roots:
 #   src/print            -> <print/...> <printservice/...> <os/...> <net/...>
+#                           <fileutil.h> (module-internal POSIX file helpers)
 #   src/gui              -> <core/bundle.h> <core/componentname.h> ... (cdroid's
 #                           own include dirs are PRIVATE, do not propagate)
 #   ${CMAKE_BINARY_DIR}/include -> <porting/cdlog.h>

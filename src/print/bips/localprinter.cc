@@ -233,14 +233,14 @@ void LocalPrinter::found(const DiscoveredPrinter& printer) {
 }
 
 void LocalPrinter::track() {
-    mTracking = true;
     // CDROID seam (module plan): upstream track() only maintained a P2P
-    // connection; here tracking forces a fresh capabilities fetch and a
-    // republish, so state tracking actually refreshes printer state.
-    if (!mHasCapabilities || mTracking) {
-        mPrintService->getCapabilitiesCache()->remove(mDiscoveredPrinter.getPath());
-        found(mDiscoveredPrinter);
-    }
+    // connection; here tracking unconditionally forces a fresh capabilities
+    // fetch and a republish, so state tracking actually refreshes printer
+    // state. (The old `!mHasCapabilities || mTracking` condition was always
+    // true — mTracking had just been set — and is gone.)
+    mTracking = true;
+    mPrintService->getCapabilitiesCache()->remove(mDiscoveredPrinter.getPath());
+    found(mDiscoveredPrinter);
 }
 
 void LocalPrinter::stopTracking() {

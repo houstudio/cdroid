@@ -1,6 +1,8 @@
 /* Port of android.print.PrintAttributes (android-35). */
 #include <print/printattributes.h>
 
+#include <porting/cdlog.h>
+
 #include <algorithm>
 #include <bitset>
 #include <deque>
@@ -879,6 +881,14 @@ void PrintAttributes::setColorMode(int32_t colorMode) {
 }
 
 bool PrintAttributes::isPortrait() const {
+    // Java dereferences straight into an NPE on an unset media size; this
+    // port's error style is LOGE + the portrait default (PrintedPdfDocument
+    // ctor precedent) — reachable only through the dialog-less print seam,
+    // which upstream never produced.
+    if (mMediaSize == nullptr) {
+        LOGE("PrintAttributes: isPortrait without a media size");
+        return true;
+    }
     return mMediaSize->isPortrait();
 }
 
@@ -898,14 +908,18 @@ PrintAttributes PrintAttributes::asPortrait() const {
 
     PrintAttributes attributes;
 
-    // Rotate the media size.
+    // Rotate the media size. (Reaching the rotation means isPortrait() was
+    // false, which requires a media size to be set.)
     attributes.setMediaSize(getMediaSize()->asPortrait());
 
-    // Rotate the resolution.
+    // Rotate the resolution. An unset resolution stays unset (Java would NPE
+    // on it; unset-in/unset-out matches the margins pass-through below).
     const Resolution* oldResolution = getResolution();
-    const Resolution newResolution(oldResolution->getId(), oldResolution->getLabel(),
-            oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
-    attributes.setResolution(newResolution);
+    if (oldResolution != nullptr) {
+        const Resolution newResolution(oldResolution->getId(), oldResolution->getLabel(),
+                oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
+        attributes.setResolution(newResolution);
+    }
 
     // Do not rotate the physical margins. Java hands the @Nullable
     // getMinMargins() straight to setMinMargins(), which just assigns the
@@ -924,17 +938,26 @@ PrintAttributes PrintAttributes::asLandscape() const {
     if (!isPortrait()) {
         return *this;
     }
+    if (getMediaSize() == nullptr) {
+        // Unset media size: isPortrait() above reported the portrait
+        // default, but there is nothing to rotate (Java NPEs here; LOGE +
+        // refusal is this port's style).
+        LOGE("PrintAttributes: asLandscape without a media size");
+        return *this;
+    }
 
     PrintAttributes attributes;
 
     // Rotate the media size.
     attributes.setMediaSize(getMediaSize()->asLandscape());
 
-    // Rotate the resolution.
+    // Rotate the resolution (unset stays unset, see asPortrait()).
     const Resolution* oldResolution = getResolution();
-    const Resolution newResolution(oldResolution->getId(), oldResolution->getLabel(),
-            oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
-    attributes.setResolution(newResolution);
+    if (oldResolution != nullptr) {
+        const Resolution newResolution(oldResolution->getId(), oldResolution->getLabel(),
+                oldResolution->getVerticalDpi(), oldResolution->getHorizontalDpi());
+        attributes.setResolution(newResolution);
+    }
 
     // Do not rotate the physical margins (Java: nullable pass-through, see
     // asPortrait()).

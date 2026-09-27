@@ -1335,6 +1335,15 @@ Status cancelJob(const std::string& host, int port, const std::string& path, int
 
     ipp_status_t ippStatus = cupsLastError();
     (void)ippStatus;
+    if (ippStatus >= IPP_STATUS_ERROR_BAD_REQUEST) {
+        // An error status (e.g. client-error-not-authorized on a
+        // user-checked cancel, or not-possible with no matching job id)
+        // means the job was NOT canceled on the device — report it instead
+        // of a silent OK.
+        LOG("cancelJob: cancel refused, IPP status %d %s", ippStatus,
+                ippErrorString(ippStatus));
+        return ERROR;
+    }
     LOG("cancelJob: IPP_Status for cancel request was %d %s", ippStatus,
             ippErrorString(ippStatus));
     return OK;

@@ -27,13 +27,6 @@ const int IPPS_PRINTER_DELAY = 150;
 
 const char DEFAULT_DATA_DIR[] = "/tmp/cdroid-print";
 
-/* SavedDiscovery is a leaf of the discovery fan-out with no service-header
- * member (this file is wiring-only in this round): hold the instance beside
- * the service it serves. Exactly one BuiltInPrintService exists per process
- * in-tree (bipstests); a second construction retires this instance, which
- * is inert once stopped and whose destructor touches no service state. */
-std::unique_ptr<SavedDiscovery> gSavedDiscovery;
-
 } // namespace
 
 BuiltInPrintService::BuiltInPrintService(const cdroid::ComponentName& componentName,
@@ -67,12 +60,12 @@ BuiltInPrintService::BuiltInPrintService(const cdroid::ComponentName& componentN
     // found placeholders at each session start (a printer stays selectable
     // on later sessions; upstream keeps persistence inside ManualDiscovery
     // only -- see saveddiscovery.h for the deviation).
-    gSavedDiscovery.reset(new SavedDiscovery(this, mMdnsDiscovery.get()));
+    mSavedDiscovery.reset(new SavedDiscovery(this, mMdnsDiscovery.get()));
 
     // (Upstream delays P2P discovery by 1 s so all others are found first;
     // P2P is not ported.)
     std::vector<Discovery*> allRest{mManualDiscovery.get()};
-    mAllDiscovery.reset(new MultiDiscovery(this, gSavedDiscovery.get(), allRest));
+    mAllDiscovery.reset(new MultiDiscovery(this, mSavedDiscovery.get(), allRest));
 
     mJobQueue.reset(new JobQueue());
 
@@ -93,8 +86,8 @@ BuiltInPrintService::~BuiltInPrintService() {
         mAllDiscovery->stopAll();
     }
     // Retire the wrapper while the mDNS subtree it holds is still alive
-    // (see gSavedDiscovery above).
-    gSavedDiscovery.reset();
+    // (see the mSavedDiscovery declaration).
+    mSavedDiscovery.reset();
 
     // Stop the backend's pending monitor state (job-status listener,
     // in-flight StartJobTask handle, spooled temp copies). The destructor
@@ -122,6 +115,14 @@ cdroid::printservice::PrinterDiscoverySession* BuiltInPrintService::
 }
 
 void BuiltInPrintService::onPrintJobQueued(cdroid::printservice::PrintJob& printJob) {
+    // CDROID hardening (upstream has no guard here): the spooler checks
+    // QUEUED at dispatch time, but the PrintJob it hands over wraps a
+    // snapshot — refuse a redelivery whose live state already moved on
+    // instead of pushing a second LocalPrintJob through the pipeline.
+    if (!printJob.isQueued()) {
+        LOGW("BuiltInPrintService: ignoring non-queued print job redelivery");
+        return;
+    }
     mJobQueue->print(std::shared_ptr<LocalPrintJob>(
             new LocalPrintJob(this, mBackend.get(), printJob)));
 }

@@ -49,6 +49,7 @@ class MultiDiscovery;
 class MdnsDiscovery;
 class ManualDiscovery;
 class NsdResolveQueue;
+class SavedDiscovery;
 class Discovery;
 
 class BuiltInPrintService : public cdroid::printservice::PrintService {
@@ -144,6 +145,9 @@ private:
     std::unique_ptr<MdnsDiscovery> mIppsDiscovery; // only when kBrowseIpps
     std::unique_ptr<ManualDiscovery> mManualDiscovery;
     std::unique_ptr<MultiDiscovery> mMdnsDiscovery;
+    /* Declared after the mDNS subtree it wraps so destruction order keeps
+     * that subtree alive longer; retired explicitly in the destructor. */
+    std::unique_ptr<SavedDiscovery> mSavedDiscovery;
     std::unique_ptr<MultiDiscovery> mAllDiscovery;
 };
 
