@@ -2379,7 +2379,7 @@ void TextView::checkForRelayout() {
     if(mLayoutParams==nullptr || mLayout==nullptr) return;
     if (( (mLayoutParams->width != LayoutParams::WRAP_CONTENT)
             || (mMaxWidthMode == mMinWidthMode && mMaxWidth == mMinWidth))
-            && ((mHint==nullptr)||(mHintLayout==nullptr) )
+            && ((mHint==nullptr)||(mHintLayout!=nullptr) )
             && (mRight - mLeft - getCompoundPaddingLeft() - getCompoundPaddingRight() > 0)) {
         // Static width, so try making a new text layout.
 
