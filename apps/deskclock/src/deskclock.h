@@ -99,6 +99,7 @@ public:
     void onPause() override;
     void onStop() override;
     void onDestroy() override;
+    void onBackPressed() override;
 
     bool onCreateOptionsMenu(Menu& menu) override;
     bool onPrepareOptionsMenu(Menu& menu) override;
