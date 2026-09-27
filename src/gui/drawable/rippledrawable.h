@@ -61,20 +61,24 @@ private:
     Drawable* mMask;/*The masking layer, e.g. the layer with id R.id.mask. */
     RippleBackground* mBackground;
  
-    bool mHasValidMask;
-    bool mRippleActive;
-    bool mHasPending;
-    bool mOverrideBounds;
-    bool mForceSoftware;
-    bool mAddRipple;
-    bool mRunBackgroundAnimation;
-    bool mExitingAnimation;
-    float mPendingX;
-    float mPendingY;
+    // android-35 declares these bare (RippleDrawable.java:190-232) relying on Java's
+    // implicit zero-defaults; the C++ port must spell them out or the first read is
+    // uninitialised — 3c9a21a12's unconditional draw-pass consumption of
+    // mRunBackgroundAnimation exposed exactly that (vg: uninit at :524).
+    bool mHasValidMask = false;
+    bool mRippleActive = false;
+    bool mHasPending = false;
+    bool mOverrideBounds = false;
+    bool mForceSoftware = false;
+    bool mAddRipple = false;
+    bool mRunBackgroundAnimation = false;
+    bool mExitingAnimation = false;
+    float mPendingX = 0.f;
+    float mPendingY = 0.f;
     std::vector<RippleForeground*>mExitingRipples;
-    int  mDensity;
-    float mBackgroundOpacity;
-    float mTargetBackgroundOpacity;
+    int  mDensity = 0;
+    float mBackgroundOpacity = 0.f;
+    float mTargetBackgroundOpacity = 0.f;
     RippleForeground* mRipple = nullptr;
     ValueAnimator*mBackgroundAnimation = nullptr;
 private:
