@@ -34,6 +34,8 @@
 #include <core/build.h>
 #include <cassert>
 
+
+
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -3099,9 +3101,19 @@ void RecyclerView::dispatchLayoutStep3() {
         // definite-lost at ~2 rows/cycle; every list rebind walks this path).
         // quickRecycleScrapView is the established scrap-leftover settle
         // (getScrapOrHiddenViewForId type-mismatch + removeAndRecycleViews):
-        // it clears the scrap flags and recycles; a holder still under a
-        // change animation refuses recycling and lands in mAbandonedHolders
-        // until the animator's finish path recycles it for real.
+        // it clears the scrap flags and recycles. A holder whose change
+        // animation is still in flight must NOT take that path: VPA maintains
+        // the itemView's transient state (viewpropertyanimator), but
+        // recycleViewHolderInternal's refuse branch tests flags
+        // (isRecyclable), not transient state — an in-flight holder passes,
+        // FLAG_UPDATE blocks only the cache, not the pool, and
+        // putRecycledView deletes the holder outright once the type pool is
+        // full (no animation check). The animator's ChangeInfo/VPAs would then
+        // write freed memory every frame (the soak12h-r3 heap corruption,
+        // harvested far away by a themed-cache AnimatorSet prune). Adopt such
+        // holders instead: the item animator's finish path re-visits
+        // recycleViewHolderInternal once the animation settles, and
+        // ~RecyclerView clears whatever remains.
         std::vector<ViewHolder*>* changed = mRecycler->mChangedScrap;
         mRecycler->mChangedScrap = nullptr;
         for (ViewHolder* vh : *changed) {
@@ -3110,6 +3122,18 @@ void RecyclerView::dispatchLayoutStep3() {
                 vh->mScrapContainer = nullptr;
                 vh->mInChangeScrap = false;
                 vh->clearReturnedFromScrapFlag();
+            } else if (vh->itemView->hasTransientState()) {
+                vh->mScrapContainer = nullptr;
+                vh->mInChangeScrap = false;
+                vh->clearReturnedFromScrapFlag();
+                // Detached only (mirrors recycleViewHolderInternal's adoption
+                // guard): an itemView still attached to another parent (change
+                // cross-fade transition overlay) belongs to that parent — its
+                // animation-end path owns the recycle; adopting it here would
+                // double-free under ~ViewHolder.
+                if (vh->itemView->getParent() == nullptr) {
+                    mAbandonedHolders.push_back(vh);
+                }
             } else {
                 mRecycler->quickRecycleScrapView(vh->itemView);
             }
