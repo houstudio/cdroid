@@ -17,6 +17,7 @@
 #include <linux/input.h>
 #if HAVE_SYS_PRCTL_H
 #include <sys/prctl.h>
+#include <sys/mman.h>
 #elif HAVE_LINUX_PRCTL_H
 #include <linux/prctl.h>
 #endif
@@ -36,6 +37,31 @@ static XImage*mainSurface = NULL;
 static Pixmap x11Pixmap;
 static void* X11EventProc(void*p);
 static GFXRect screenMargin= {0}; //{60,0,60,0};
+
+/* Surface pixel buffers of this size or larger bypass the malloc arena.
+ * Window canvases are multi-MB and churn constantly (open/close/resize),
+ * and freed arena holes of interleaved sizes never return to the OS — on
+ * long UI sweeps that residency, not live data, dominates RSS growth
+ * (deskclock 7h soak + massif + heaptrack, 2026-09-28). Page-aligned
+ * anonymous mmap frees to the OS at once on destroy and arrives
+ * pre-zeroed, preserving the calloc semantics the pixman/XPutImage paths
+ * rely on. */
+#define GFX_SURFACE_MMAP_MIN (512*1024)
+
+static char* surface_buffer_alloc(uint32_t bytes) {
+    if (bytes >= GFX_SURFACE_MMAP_MIN) {
+        void* p = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        return p == MAP_FAILED ? NULL : (char*)p;
+    }
+    return (char*)calloc(1, bytes);
+}
+
+static void surface_buffer_free(void* p, uint32_t bytes) {
+    if (p == NULL) return;
+    if (bytes >= GFX_SURFACE_MMAP_MIN) munmap(p, bytes);
+    else free(p);
+}
 #define USE_PIXMAN 1
 #define SENDKEY(k,down) {InjectKey(EV_KEY,k,down);}
 #if 1
@@ -454,8 +480,16 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     }
     /* Zero-initialized like an AOSP Bitmap (nativeCreate calloc's the
        buffer): uninitialized bytes propagate through pixman composites and
-       XPutImage (valgrind: uninit reads in sse2_composite_over_*, writev). */
-    img->data= (char*)calloc(1,height*img->bytes_per_line);
+       XPutImage (valgrind: uninit reads in sse2_composite_over_*, writev).
+       mmap-backed buffers keep the pre-zeroed property and additionally
+       return to the OS on destroy instead of stranding arena holes. */
+    img->data = surface_buffer_alloc(height*img->bytes_per_line);
+    if (img->data != NULL && (uint32_t)(height*img->bytes_per_line) >= GFX_SURFACE_MMAP_MIN) {
+        /* An mmap'd buffer cannot ride XDestroyImage's XFree of data — mark
+         * destroy_image NULL so GFXDestroySurface frees it with munmap
+         * directly (the convention the no-display branch already uses). */
+        img->f.destroy_image = NULL;
+    }
     *surface = img;
     LOGD("%p  size=%dx%dx%d %db",img,width,height,img->bytes_per_line,img->bits_per_pixel);
     if(hwsurface) {
@@ -522,9 +556,12 @@ int32_t GFXDestroySurface(GFXHANDLE surface) {
         // Created via XCreateImage: XDestroyImage frees data + the image.
         XDestroyImage(img);
     } else {
-        // Offscreen shell from GFXCreateSurface's no-display branch: the
-        // function pointers were never initialized, free directly.
-        if (img->data) free(img->data);
+        // Offscreen shell from GFXCreateSurface's no-display branch (or an
+        // mmap'd big buffer whose destroy_image was nulled at create): the
+        // free is ours. Size comes from the image fields — deterministic
+        // re-derivation of the alloc rule, no marker needed.
+        surface_buffer_free(img->data,
+                (uint32_t)img->height * (uint32_t)img->bytes_per_line);
         free(img);
     }
     return 0;

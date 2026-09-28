@@ -47,6 +47,13 @@ public:
         int dx = 0, dy = 0;  // compose-time translation (SLIDE exit)
         Rect lastRect;       // bounds at the previous compose (swept damage)
         Animator* animator = nullptr; // drives alpha/dx/dy; freed by removeGhost
+        // When captureGhost backed the snapshot with an mmap'd buffer (arena
+        // bypass for multi-MB snapshots), its ownership lives here: cairo
+        // never frees for_data pixel buffers, and the surface must not
+        // outlive the mapping — ~GhostLayer releases both, in order.
+        void* mmapBuffer = nullptr;
+        size_t mmapBytes = 0;
+        ~GhostLayer();
     };
 private:
     int mScreenWidth;

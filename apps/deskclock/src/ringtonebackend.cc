@@ -160,6 +160,14 @@ void RingtoneBackend::stop() {
         if (mAudio->isStreamRunning()) mAudio->abortStream();
         if (mAudio->isStreamOpen()) mAudio->closeStream();
     }
+    // Release the decoded buffer with the stream (AOSP MediaPlayer semantics:
+    // stop frees the decoder's resources). mPcm.clear() would KEEP the
+    // capacity — after the longest ringtone has played once, ~2.9MB stays
+    // resident forever; swap-to-empty returns it and the next open()
+    // re-decodes. Past closeStream() the RtAudio callback is gone, so the
+    // buffer has no concurrent reader under this lock.
+    std::vector<int16_t>().swap(mPcm);
+    mCursor = 0;
 }
 
 int32_t RingtoneBackend::audioCallback(void* outputBuffer, void* /*inputBuffer*/,

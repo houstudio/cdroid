@@ -28,6 +28,7 @@
 #include <codecs/imagedecoder.h>
 #include <windowmanager.h>
 #include <widget/cdwindow.h>
+#include <sys/mman.h>
 #include <systemclock.h>
 #include <thread>
 #if defined(__linux__)||defined(__unix__)
@@ -454,6 +455,15 @@ void GraphDevice::composeSurfaces(){
     if(commitedRects)GFXFlip(mPrimarySurface);
     mLastComposeTime = SystemClock::uptimeMillis();
     mPendingCompose = 0;
+}
+
+GraphDevice::GhostLayer::~GhostLayer() {
+    // Drop the cairo surface BEFORE unmapping its pixels: the RefPtr release
+    // destroys the (for_data) image surface, which never touches the buffer,
+    // and any later user of a dangling snapshot is already a bug. Freeing in
+    // this order keeps the mapping valid for the surface's whole lifetime.
+    snapshot.reset();
+    if (mmapBuffer != nullptr) ::munmap(mmapBuffer, mmapBytes);
 }
 
 GraphDevice::GhostLayer* GraphDevice::addGhost(

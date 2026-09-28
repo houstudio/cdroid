@@ -632,6 +632,14 @@ private:
     public:
         Bitmap bitmap;  // used by HWUI pipeline and software
         bool dirty = true;
+        // When the bitmap is mmap-backed (arena bypass for multi-MB
+        // full-screen caches; see allocateBitmapIfNeeded), its ownership
+        // lives here — cairo never frees for_data pixel buffers, and the
+        // surface must not outlive the mapping: ~Cache releases both,
+        // in order.
+        void* mmapBuffer = nullptr;
+        size_t mmapBytes = 0;
+        ~Cache();
     };
     void updatePaint(TreeProperties*prop,Cairo::RefPtr<Cairo::Pattern>&stroke,Cairo::RefPtr<Cairo::Pattern>&fill);
     bool allocateBitmapIfNeeded(Cache& cache, int width, int height);

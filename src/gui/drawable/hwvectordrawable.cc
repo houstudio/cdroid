@@ -21,6 +21,7 @@
 #include <core/pathmeasure.h>
 #include <porting/cdlog.h>
 #include <float.h>
+#include <sys/mman.h>
 namespace cdroid{
 namespace hwui{
 const int Tree::MAX_CACHED_BITMAP_SIZE = 2048;
@@ -496,8 +497,44 @@ void Tree::updateBitmapCache(Bitmap& bitmap, bool useStagingData) {
     }
 }
 
+Tree::Cache::~Cache() {
+    // Drop the cairo surface BEFORE unmapping its pixels: the RefPtr release
+    // destroys the (for_data) image surface, which never touches the buffer,
+    // and the mapping stays valid for the surface's whole lifetime.
+    bitmap.reset();
+    if (mmapBuffer != nullptr) ::munmap(mmapBuffer, mmapBytes);
+}
+
 bool Tree::allocateBitmapIfNeeded(Cache& cache, int width, int height) {
     if (!canReuseBitmap(cache.bitmap, width, height)) {
+        // Release the outgoing bitmap's backing first: a reused Cache slot
+        // may hold an mmap'd buffer whose mapping must die with its surface.
+        cache.bitmap.reset();
+        if (cache.mmapBuffer != nullptr) {
+            ::munmap(cache.mmapBuffer, cache.mmapBytes);
+            cache.mmapBuffer = nullptr;
+            cache.mmapBytes = 0;
+        }
+        // Arena bypass for the big caches (same policy as GFXCreateSurface's
+        // surface_buffer_alloc and Window::captureGhost): full-screen cache
+        // bitmaps are multi-MB and re-created whenever a larger scale is
+        // requested; malloc-arena holes of interleaved sizes never return
+        // to the OS, mmap frees at once. Smaller bitmaps ride cairo's own
+        // allocation. Pre-zeroed pages match a fresh image surface.
+        static constexpr size_t CACHE_BITMAP_MMAP_MIN = 512 * 1024;
+        const size_t bytes = (size_t)width * (size_t)height * 4;
+        if (bytes >= CACHE_BITMAP_MMAP_MIN) {
+            void* buf = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
+                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (buf != MAP_FAILED) {
+                cache.mmapBuffer = buf;
+                cache.mmapBytes = bytes;
+                cache.bitmap = Cairo::ImageSurface::create(
+                        static_cast<unsigned char*>(buf),
+                        Cairo::Surface::Format::ARGB32, width, height, width * 4);
+                return true;
+            }
+        }
         cache.bitmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,width, height);//Bitmap::allocateHeapBitmap(info);
         return true;
     }
