@@ -53,6 +53,23 @@ public:
            content area (see content()), not to the Window directly. -1/-1 =
            the display's full size (see Window ctor). */
         mStage = new cdroid::Window(0, 0, -1, -1);
+        /* The default theme arms activity_open_enter (slide + fade-along) on
+           every activity-style window. Per animator tick BOTH legs composite
+           the full-screen surface synchronously (setSurfaceTranslation and
+           Window::setAlpha compose directly in sync builds), and while the
+           animator self-posts the looper never re-enters epoll_wait — the
+           FIRST test's pump was eaten by ~0.45s of transition compositing and
+           timerfd deliveries starved (AlarmManagerTest.testSetListenerFiresOnce
+           deterministically lost its 60ms alarm under a 300ms pump; the fd sat
+           readable, level-triggered, unpolled). A test stage wants no entrance
+           animation: clearEnterTransition() is the named full-undo seam, and
+           the exit leg is disarmed symmetrically (a stray future close of the
+           stage would otherwise fire a full-screen ghost capture at teardown).
+         * Nothing re-arms either leg: the re-arm paths are setTheme() and
+           setWindowAnimations(), both only before the first draw — the stage
+           never calls them. */
+        mStage->clearEnterTransition();
+        mStage->setExitTransition(nullptr);
 
         /* Root tree — side-by-side panes. A DrawerLayout drawer used to
            overlay the test screen, hiding the UI under inspection; a
