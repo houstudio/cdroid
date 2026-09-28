@@ -1257,10 +1257,11 @@ public:
 protected:
     void onBackPressed() override {
         // The back stack pops the nested-screen fragment; its own header bar
-        // shows the parent title again.
-        if (!getSupportFragmentManager()->popBackStackImmediate()) {
-            FragmentActivity::onBackPressed();
-        }
+        // shows the parent title again. At the root screen BACK is swallowed:
+        // the main window is the app's face and must not close on it (leaving
+        // the app is the window-manager close's job). PREFDEMO_AUTOCYCLE pops
+        // sub-screens through this same path and exits via App::exit(0).
+        getSupportFragmentManager()->popBackStackImmediate();
     }
 };
 

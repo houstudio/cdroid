@@ -4,8 +4,8 @@
 
 #include <animation/objectanimator.h>
 #include <core/activityfactory.h>
-#include <core/app.h>
 #include <core/intent.h>
+#include <fragment/fragmentmanager.h>
 #include <widget/internal_R.h>
 #include <menu/menuitem.h>
 #include <view/layoutinflater.h>
@@ -349,17 +349,14 @@ void DeskClock::onStop() {
 }
 
 void DeskClock::onBackPressed() {
-    // Back out of the root activity: FragmentActivity pops the fragment back
-    // stack first and (when nothing pops, as at the tab root — the only
-    // addToBackStack user is LabelDialogFragment, whose dialog window eats
-    // its own BACK) falls through to Window::onBackPressed()'s close().
-    // Upstream the system then reaps the finished process; cdroid's App loop
-    // keeps polling with zero windows, so a BACK out of the root activity
-    // must also quit here or the process lingers headless (an auto-test
-    // monkey leg idled 5h in exactly that state after BACK from the
-    // screensaver settings).
-    FragmentActivity::onBackPressed();
-    App::getInstance().exit(0);
+    // The root activity never exits on BACK: pop whatever fragment stack can
+    // pop (in practice nothing — the only addToBackStack user is
+    // LabelDialogFragment, whose dialog window eats its own BACK, and there
+    // is no NavHost) and swallow the key at the tab root instead of falling
+    // through to Window::onBackPressed()'s close(). Closing here used to
+    // strand the process headless (a monkey-walk leg idled 5h polling with
+    // zero windows); leaving the app is the window-manager close's job.
+    if (getSupportFragmentManager()->popBackStackImmediate()) return;
 }
 
 void DeskClock::onDestroy() {

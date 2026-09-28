@@ -4,7 +4,8 @@
  * One FragmentActivity hosts DemoTabsFragment as the root: every demo
  * self-registers at static init through REGISTER_DEMO_FRAGMENT and appears as
  * one scrollable tab (order = "/"-path order: Layouts/, then Views/). BACK at
- * the root exits. The ApiDemos-style category list shell
+ * the root is swallowed (the main window ignores BACK exit; see
+ * WidgetsDemoActivity::onBackPressed). The ApiDemos-style category list shell
  * (demolistfragment.cc) stays available, unwired, until the final page-set
  * decision.
  *********************************************************************************/
@@ -166,6 +167,15 @@ public:
             };
             postDelayed([step](){ (*step)(); }, 250);
         }
+    }
+
+    void onBackPressed() override {
+        // The seeded root is added, not back-stacked (FragmentNavigator's
+        // initial-navigation rule), so BACK has nothing to pop — and must not
+        // fall through to Window::onBackPressed()'s close(): the main window
+        // ignores BACK exit (leaving the app is the window-manager close's
+        // job; WIDGETSDEMO_AUTOCYCLE exits via App::exit(0)).
+        if (getSupportFragmentManager()->popBackStackImmediate()) return;
     }
 };
 

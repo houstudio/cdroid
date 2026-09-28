@@ -137,6 +137,17 @@ public:
             return false;
         });
     }
+
+    void onBackPressed() override {
+        // FragmentActivity::onBackPressed's chain minus the final close():
+        // sub-pages pop through the NavHost (then the host back stack), but
+        // at the home destination BACK is swallowed — the main window never
+        // closes/exits on it (leaving the app is the window-manager close's
+        // job).
+        cdroid::NavController* nc = (mNavHost != nullptr) ? mNavHost->getNavController() : nullptr;
+        if ((nc != nullptr && nc->popBackStack())
+                || getSupportFragmentManager()->popBackStackImmediate()) return;
+    }
 };
 
 REGISTER_ACTIVITY(PrinterDemoWindow);
