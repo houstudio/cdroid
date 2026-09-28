@@ -300,16 +300,16 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
                     AnimatorSet* set = new AnimatorSet();
                     set->playTogether({topLeftAnimator, bottomRightAnimator});
                     // viewBounds is shared by both child animators (AOSP news it per
-                    // call and lets GC reclaim). Own it for the set's lifetime: the set
-                    // always ends — normally, or forced by endAnimatorsOver at teardown —
-                    // and its children are finished then (valgrind: 32B definite per
-                    // size-changing ChangeBounds pair otherwise, deskclock sweep).
-                    auto* vb = viewBounds;
-                    auto fired = std::make_shared<bool>(false);
+                    // call and lets GC reclaim). Own it for the set's lifetime via
+                    // the listener closure: released only when the Animator's
+                    // listener list dies — after ~AnimatorSet has freed the
+                    // children, its last users — and without needing an end
+                    // callback, since destructors never dispatch end. The set can
+                    // be freed without ever ending (never-started path), which is
+                    // what leaked the 32B ViewBounds in the deskclock hammer.
+                    auto vb = std::shared_ptr<ViewBounds>(viewBounds);
                     Animator::AnimatorListener vbOwner;
-                    vbOwner.onAnimationEnd = [vb, fired](Animator&, bool){
-                        if(*fired) return; *fired = true; delete vb;
-                    };
+                    vbOwner.onAnimationEnd = [vb](Animator&, bool){};
                     set->addListener(vbOwner);
                     anim = set;
                 }

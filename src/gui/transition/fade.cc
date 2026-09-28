@@ -18,6 +18,7 @@
 #include <transition/fade.h>
 
 #include <cstdlib>
+#include <memory>
 
 #include <animation/animator.h>
 #include <animation/objectanimator.h>
@@ -67,14 +68,18 @@ Animator* Fade::createAnimation(View* view, float startAlpha, float endAlpha) {
         LOGD("%s: Created animator %p", LOG_TAG, (void*)anim);
     }
 
-    FadeAnimatorListener* listenerState = new FadeAnimatorListener(view);
+    // AOSP news the FadeAnimatorListener and lets GC reclaim it. Own it in the
+    // listener closure instead of deleting in onAnimationEnd: destructors never
+    // dispatch end (they only unregister from AnimationHandler), so an animator
+    // destroyed before its natural end never fires onAnimationEnd and the state
+    // would leak (valgrind deskclock hammer: 32B definite per never-ended fade).
+    auto listenerState = std::make_shared<FadeAnimatorListener>(view);
     Animator::AnimatorListener listener;
     listener.onAnimationStart = [listenerState](Animator& a, bool) {
         listenerState->onAnimationStart(a);
     };
     listener.onAnimationEnd   = [listenerState](Animator& a, bool) {
         listenerState->onAnimationEnd(a);
-        delete listenerState;
     };
     anim->addListener(listener);
     // No transition-level onTransitionEnd here (AOSP Fade has none): the
