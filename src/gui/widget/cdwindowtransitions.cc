@@ -538,7 +538,14 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
     cancelTransitionAnimator();
     mInTransition = true;
     Animator::AnimatorListener endListener;
-    endListener.onAnimationEnd = [this, onEnd, enter, t](Animator&, bool) {
+    // Capture fades BY VALUE: the swap paths (setEnterTransition / setExitTransition /
+    // applyWindowAnimationStyle) delete the ActivityTransition without canceling this
+    // animator, so a raw t here dangles for the listener's whole lifetime — valgrind
+    // caught the end-listener reading freed memory at t->fadesAlong() when the enter
+    // transition was swapped mid-animation. Same idiom as the SLIDE update listener
+    // below (fades frozen at wire time).
+    const bool endFades = t->fadesAlong();
+    endListener.onAnimationEnd = [this, onEnd, enter, endFades](Animator&, bool) {
         if (mDestroyed) return;  // ~Window is tearing us down — don't run finishClose / replace
         mInTransition = false;
         // Identity landing (AOSP onAnimationFinished commits the final surface transaction):
@@ -546,7 +553,7 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
         // is removed/hidden right after, and an interrupted exit's re-enter lands here anyway.
         if (enter) {
             setSurfaceTranslation(0, 0);
-            if (t->fadesAlong()) setAlpha(1.f);
+            if (endFades) setAlpha(1.f);
         }
         if (onEnd) onEnd();
         // The animator is NOT deleted here (delete-in-end-callback). It stays in
