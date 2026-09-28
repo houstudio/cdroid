@@ -71,11 +71,14 @@ AdapterView::AdapterView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 }
 
 AdapterView::~AdapterView(){
-    // Contract unregister, once, at the base: the adapter outlives this
-    // view, so its observable must not keep our (this-capturing) copy.
-    // Derived early-free sites (YearPickerView) null mAdapter first and
-    // the guard skips. Subclasses are safe by construction now.
-    unregisterAdapterObserver();
+    /* NO unregister-forward at destruction (amends 28ad8dc8d): the forward
+     * rides mAdapter into the host's DATA adapter, and teardown orderings
+     * where the host freed that adapter first fault here (printerdemo
+     * fragment churn, 2026-09-28 sweep SIGSEGV). The stale-copy hazard
+     * the forward was plugging is covered by the observer's alive guard
+     * (registerAdapterObserver): a copy left in a still-live adapter
+     * fires as a no-op after this view's death instead of dereferencing
+     * it. setAdapter-time swaps still unregister while provably alive. */
     if (mSelectionNotifierAlive) *mSelectionNotifierAlive = false;  // belt
     //delete mAdapter;
     //adapter maybe shared by morethan one adapterview,we consider
@@ -624,8 +627,15 @@ AdapterView::AdapterContextMenuInfo::AdapterContextMenuInfo(View* view, int pos,
 
 void AdapterView::registerAdapterObserver(Adapter* adapter) {
     mDataSetObserver = DataSetObserver();
-    mDataSetObserver.onChanged     = [this]{ onAdapterDataChanged(); };
-    mDataSetObserver.onInvalidated = [this]{ onAdapterDataInvalidated(); };
+    /* Death-guard the copies we hand out (same alive-flag pattern as the
+     * selection notifier below and ListPopupWindow's observer): the
+     * EventSet copy outlives this view inside the adapter, and teardown
+     * orderings where the host frees the data adapter first would fault
+     * any dtor-time unregister-forward — so teardown forwards nothing,
+     * and a stale copy fires as a no-op instead of dereferencing this. */
+    auto alive = mSelectionNotifierAlive;
+    mDataSetObserver.onChanged     = [alive, this]{ if(!*alive) return; onAdapterDataChanged(); };
+    mDataSetObserver.onInvalidated = [alive, this]{ if(!*alive) return; onAdapterDataInvalidated(); };
     if (adapter != nullptr) adapter->registerDataSetObserver(mDataSetObserver);
 }
 
