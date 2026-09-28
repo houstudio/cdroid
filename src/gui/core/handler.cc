@@ -232,12 +232,13 @@ bool Handler::postDelayed(const Runnable& r,long delayMillis){
 }
 
 bool Handler::postAtFrontOfQueue(const Runnable&r){
-    /* NOTE: still routed when=now, not the when==0 head insert of
-     * Handler.java:557 — that ordering flip (View::postUpdate and its
-     * keep-clear/gesture pair) is a separate pending change, deliberately
-     * not riding this leak fix. */
     if (mQueue == nullptr) { LOGW("postAtFrontOfQueue: looper gone, dropping callback"); return false; }
-    return sendMessageDelayed(getPostMessage(r),0);
+    /* Handler.java:557-559 verbatim: when==0, the true head insert —
+     * sendMessageDelayed(m,0) stamps "now" and the queue's insertion walk
+     * slots it BEHIND every already-due message, silently demoting the
+     * only in-tree caller (View::postUpdate, incl. the back-to-back
+     * keep-clear/gesture pair) from front-of-queue to FIFO-among-due. */
+    return sendMessageAtFrontOfQueue(getPostMessage(r));
 }
 
 }//namespace cdroid
