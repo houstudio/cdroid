@@ -153,19 +153,24 @@ class HomeFragment : public cdroid::Fragment{
     cdroid::Spinner* mPrinterSpinner = nullptr;
     int64_t mListenerTicket = 0;
     bool mSyncingSpinner = false;   // programmatic setSelection echo guard
-    bool mViewGone = false;         // view tree destroyed => popup gone too
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(false);
 public:
     ~HomeFragment() override {
-        /* The portal feed must not fire into a dead fragment (purge/exit can
-         * skip onDestroyView) — retire the ticket first. The adapter is
-         * freed only when the view tree is already gone (popup gone with
-         * it): at app exit the fragment dies BEFORE the window teardown, and
-         * the Spinner popup's unregistration would run through a deleted
-         * adapter (UAF at spinner.cc:313) — there we let it leak with the
-         * dying process instead. */
+        /* Retire the portal feed first (purge/exit can skip onDestroyView),
+         * then detach the adapter from a still-attached Spinner BEFORE
+         * freeing it: setAdapter(nullptr) nulls the view's data pointer
+         * (onMeasure/measureContentWidth and layout/makeView are null-safe)
+         * and retires the dropdown wrap through the popup's own swap path
+         * while the adapter is still alive, so the later ~DropdownPopup
+         * sever has nothing left to forward into a freed adapter. Without
+         * it, the purge path's interval between member death and the
+         * window sweep is exposed to queued traversals (~WindowManager
+         * drains messages before sweeping) and to the popup ListView's
+         * unregister. */
         detach();
-        if(mViewGone) delete mPrinterAdapter;
+        if (mPrinterSpinner != nullptr) mPrinterSpinner->setAdapter(nullptr);
+        delete mPrinterAdapter;
+        mPrinterAdapter = nullptr;
     }
     void onCreate(cdroid::Bundle* savedInstanceState) override{
         cdroid::Fragment::onCreate(savedInstanceState);
@@ -209,7 +214,6 @@ public:
             mAlive->store(true);
             mPrinterSpinner = (cdroid::Spinner*)view->findViewById(
                     printerdemo::R::id::spinner_printer);
-            mViewGone = false;   // fresh tree: the popup hazard resets with it
             if(mPrinterSpinner != nullptr){
                 delete mPrinterAdapter;   // view re-created: the old adapter's tree is gone
                 mPrinterAdapter = new cdroid::ArrayAdapter<std::string>(
@@ -328,17 +332,15 @@ public:
     void onDestroyView() override{
         if(mHeroAnim){ mHeroAnim->cancel(); mHeroAnim = nullptr; }
         detach();   // retire the portal feed before the view goes
-        mViewGone = true;
         cdroid::Fragment::onDestroyView();
     }
     void onDestroy() override{
-        /* The adapter is NOT freed here: at app exit the fragment dies BEFORE
-         * the Spinner's dropdown popup, and the popup's teardown unregisters
-         * its observer through the DropDownAdapter wrap — deleting here makes
-         * that a UAF (spinner.cc:313). onViewCreated's delete-old (after the
-         * previous view tree is fully gone) is the only safe retire point;
-         * fragment death without a re-inflate only happens at exit, where a
-         * never-freed adapter is process-lifetime noise. */
+        /* Same retire contract as the destructor (see there); after
+         * onDestroyView the tree — and the Spinner with it — is already
+         * gone, so the bare delete suffices. onViewCreated's delete-old
+         * stays for the re-inflate path. */
+        delete mPrinterAdapter;
+        mPrinterAdapter = nullptr;
         mPrinterSpinner = nullptr;
         cdroid::Fragment::onDestroy();
     }

@@ -131,6 +131,9 @@ private:
     ForwardingListener* mForwardingListener;
     SpinnerAdapter* mTempAdapter;
     bool mDisableChildrenWhenDisabled;
+    /* DropDownAdapter is Spinner's nested class exactly as in Spinner.java
+     * (:988, private static inner class); defined in the .cc. */
+    class DropDownAdapter;
     void setUpChild(View* child, bool addChild);
     View* makeView(int position, bool addChild);
 protected:
