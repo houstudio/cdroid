@@ -313,11 +313,6 @@ class Spinner::DropDownAdapter:public Adapter {
             }
         }
 
-        /* C++-only ownership seam (AOSP holds a GC reference here): sever the
-         * back-pointer so popup teardown cannot flow into a data adapter the
-         * host already freed. Every method above already has the null path. */
-        void detachAdapter() { mAdapter = nullptr; }
-
         bool areAllItemsEnabled() const override{
             return (mAdapter==nullptr)||mAdapter->areAllItemsEnabled();
         }
@@ -543,16 +538,17 @@ Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAtt
 }
 
 Spinner::DropdownPopup::~DropdownPopup(){
-    // Sever the live wrap's back-pointer FIRST: the ListPopupWindow base
-    // below destructs the dropdown ListView, whose DataSetObserver
-    // unregistration flows through the wrap into the data adapter. In
-    // fragment destruction the host's adapter MEMBER dies before the base's
-    // view tree, so that forward reads freed memory (AOSP is safe only
-    // because GC pins the adapter); after detach every wrap method takes
-    // its null path (getCount 0, unregister a no-op).
-    if (DropDownAdapter* wrap = dynamic_cast<DropDownAdapter*>(mAdapter)) {
-        wrap->detachAdapter();
-    }
+    /* Contract-shaped teardown: the host adapter OUTLIVES this popup (the
+     * port's rule — the owner frees adapters only after their views;
+     * AbsListView detaches the same way), so unregister the popup observer
+     * through the still-live wrap first, then retire the base's adapter
+     * reference: the retirement below deletes the wrap, and the base dtor's
+     * own hygiene pass must not forward through it. An app whose adapter
+     * died first violated the contract and faults here like any other
+     * adapter-outlives-views violation; apps detaching properly
+     * (Spinner::setAdapter(nullptr) before freeing) already unregistered. */
+    unregisterPopupObserver();
+    retireAdapterReference();
     // The ListPopupWindow base (popup window + dropdown ListView) destructs
     // AFTER this body, and the ListView dereferences mAdapter until its tree
     // dies — deleting the wrap here was the Spinner::~Spinner 0x0 virtual
@@ -749,14 +745,10 @@ Spinner::DialogPopup::DialogPopup(Spinner*spinner){
 }
 
 Spinner::DialogPopup::~DialogPopup(){
-    // Sever the wrap's back-pointer first (same seam as DropdownPopup): the
-    // dialog ListView's teardown unregisters its observer THROUGH the wrap,
-    // and the host may have freed the data adapter before the Spinner dies
-    // (fragment member order). Delete the wrap only AFTER the dialog, so
-    // that unregister reads a live (severed) wrap instead of freed memory.
-    if (DropDownAdapter* wrap = dynamic_cast<DropDownAdapter*>(mListAdapter)) {
-        wrap->detachAdapter();
-    }
+    // Contract-shaped teardown (see ~DropdownPopup): the host adapter
+    // outlives this popup, so the dialog ListView's teardown unregisters
+    // its observer THROUGH the still-live wrap cleanly. Delete the wrap
+    // only AFTER the dialog, so that unregister reads live memory.
     // Not dismissed (never opened, or still showing): we own the dialog —
     // ~Dialog removes a live window itself. ~AlertDialog stays protected
     // ("use dismiss()"), so delete through the public base dtor; virtual

@@ -157,16 +157,15 @@ class HomeFragment : public cdroid::Fragment{
 public:
     ~HomeFragment() override {
         /* Retire the portal feed first (purge/exit can skip onDestroyView),
-         * then detach the adapter from a still-attached Spinner BEFORE
-         * freeing it: setAdapter(nullptr) nulls the view's data pointer
-         * (onMeasure/measureContentWidth and layout/makeView are null-safe)
-         * and retires the dropdown wrap through the popup's own swap path
-         * while the adapter is still alive, so the later ~DropdownPopup
-         * sever has nothing left to forward into a freed adapter. Without
-         * it, the purge path's interval between member death and the
-         * window sweep is exposed to queued traversals (~WindowManager
-         * drains messages before sweeping) and to the popup ListView's
-         * unregister. */
+         * then honor the adapter-outlives-views contract before freeing:
+         * setAdapter(nullptr) detaches while the adapter is provably alive
+         * (the popup's swap path unregisters its observers) and nulls the
+         * view's data pointer (onMeasure/measureContentWidth and
+         * layout/makeView are null-safe). Without it, the purge path's
+         * interval between member death and the window sweep is exposed to
+         * queued traversals (~WindowManager drains messages before
+         * sweeping) and the popup teardown would unregister through a
+         * freed adapter — a contract violation that now faults loudly. */
         detach();
         if (mPrinterSpinner != nullptr) mPrinterSpinner->setAdapter(nullptr);
         delete mPrinterAdapter;

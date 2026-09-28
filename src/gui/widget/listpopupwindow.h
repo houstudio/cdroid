@@ -65,6 +65,23 @@ private:
     PopupWindow::OnDismissListener mOnDismissListener;
 protected:
     PopupWindow*mPopup;
+    /* Derived teardown that DELETES the adapter it handed to setAdapter
+     * (Spinner's popups retire their DropDownAdapter wrap in their own
+     * destructor) must call this first: it clears our adapter reference so
+     * our dtor's observer-unregister hygiene cannot forward through the
+     * freed wrap (Spinner's sever ordering intentionally makes that
+     * unregister a no-op for a dead host anyway). */
+    void retireAdapterReference() { mAdapter = nullptr; }
+    /* Contract-shaped teardown: unregister the popup observer through the
+     * adapter while it is provably alive — the caller guarantees the
+     * adapter outlives this window (the port's rule everywhere: the owner
+     * frees adapters only after their views; AbsListView detaches the same
+     * way). Derived classes that delete their adapter in their own
+     * destructor call this first, then retireAdapterReference. */
+    void unregisterPopupObserver() {
+        if (mAdapter != nullptr && mObserver != nullptr)
+            mAdapter->unregisterDataSetObserver(mObserver);
+    }
 private:
     void initPopupWindow();
     void removePromptView();

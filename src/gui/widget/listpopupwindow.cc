@@ -89,6 +89,17 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
 ListPopupWindow::~ListPopupWindow(){
     *mAliveFlag = false;  // the dismiss wrapper must not run on a dead object
     LOGD("%p mPopup=%p",this,mPopup);
+    /* Unregister the observer BEFORE deleting it: it was registered on the
+     * adapter (setAdapter), and a plain delete leaves the freed observer
+     * listed in a still-live adapter's observable — a later
+     * notifyDataSetChanged would call into freed memory (AOSP is GC-covered
+     * on both sides). OWNERSHIP CONTRACT: the adapter outlives this window
+     * — the owner frees it only after the views are gone — or detaches
+     * first via the public setAdapter(nullptr), which unregisters while
+     * the adapter is provably alive. */
+    if (mAdapter != nullptr && mObserver != nullptr) {
+        mAdapter->unregisterDataSetObserver(mObserver);
+    }
     delete mHandler;
     delete mPopup;
     delete mObserver;
