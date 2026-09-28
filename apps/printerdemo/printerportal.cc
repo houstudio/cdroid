@@ -743,7 +743,11 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
             delete caps;
         }
         if (done) {
-            cdroid::Handler* const main =
+            // One lazily-created main-looper handler shared by every refresh
+            // (a fresh `new` Handler per call leaked one per telemetry pull —
+            // the printersUiHandler() idiom; C++ magic statics keep the
+            // first-touch race safe).
+            static cdroid::Handler* const main =
                     new cdroid::Handler(cdroid::Looper::getMainLooper());
             main->post([done, ok] { done(ok); });
         }

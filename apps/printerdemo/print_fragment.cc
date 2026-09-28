@@ -185,7 +185,17 @@ private:
         namespace R = printerdemo::R;
         if (mPath != nullptr) mPath->setText(mDir);
         if (mList == nullptr) return;
+        /* This page owns its rows: the port's removeAllViews detaches but
+         * never deletes (see the options/search pages' rebuilds) — collect,
+         * detach, free, or every directory hop leaks the whole previous
+         * listing (vg on a 5-reload churn: ~2.7MB direct+indirect, rows +
+         * icon drawables + text layouts + measure caches). */
+        std::vector<cdroid::View*> oldRows;
+        for (int i = 0; i < mList->getChildCount(); i++) {
+            oldRows.push_back(mList->getChildAt(i));
+        }
         mList->removeAllViews();
+        for (cdroid::View* row : oldRows) delete row;
 
         if (mDir != "/") {
             cdroid::View* up = addRow(R::drawable::ic_home, "..", "上一级");
