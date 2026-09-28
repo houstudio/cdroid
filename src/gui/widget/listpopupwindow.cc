@@ -96,6 +96,12 @@ void ListPopupWindow::initPopupWindow(){
     mDropDownVerticalOffset = 0;
     mDropDownHorizontalOffset = 0;
     mPopup = nullptr;
+    // The only member initPopupWindow used to miss — and the one the
+    // observer-migration guards read first (setAdapter's unregister check,
+    // and the dtor's): an uninitialised mAdapter made every fresh window's
+    // first setAdapter branch on garbage (valgrind: conditional jump on
+    // uninitialised value at listpopupwindow.cc setAdapter).
+    mAdapter = nullptr;
     mObserver = DataSetObserver();
     mPromptView = nullptr;
     mDropDownList = nullptr;

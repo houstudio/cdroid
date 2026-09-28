@@ -760,8 +760,18 @@ Spinner::DialogPopup::~DialogPopup(){
         delete owner;
         delete mListAdapter;
     } else if (mListAdapter != nullptr) {
-        Adapter* wrap = mListAdapter;
-        mSpinner->post([wrap] { delete wrap; });
+        // No dialog object held. If a dismiss already POSTED this dialog's
+        // deletion, its ListView may still touch the wrap until that post
+        // runs — defer past it. Otherwise the dialog was never shown and
+        // nothing else references the wrap: free it NOW (a teardown-time
+        // post gets dropped by the dying looper and leaked one 48B wrap per
+        // unopened dialog spinner at every page teardown).
+        if (mDialogTeardownPosted) {
+            Adapter* wrap = mListAdapter;
+            mSpinner->post([wrap] { delete wrap; });
+        } else {
+            delete mListAdapter;
+        }
     }
     mListAdapter = nullptr;
 }
@@ -829,6 +839,7 @@ void Spinner::DialogPopup::dismiss(){
     Dialog* owner = mPopup;
     Adapter* pendingWrap = mPendingAdapterDelete;
     mPendingAdapterDelete = nullptr;
+    mDialogTeardownPosted = true;
     mSpinner->post([owner, pendingWrap]() {
         delete owner;          // dialog dies first (its ListView stops touching mAdapter)
         delete pendingWrap;    // then the retired wrap is safe to free

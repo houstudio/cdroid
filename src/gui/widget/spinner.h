@@ -60,6 +60,10 @@ private:
         // Wrap replaced while a popup was up: freed AFTER the dialog's tree
         // dies (the popup ListView keeps dereferencing mAdapter until then).
         Adapter* mPendingAdapterDelete = nullptr;
+        // true once dismiss() POSTED this dialog's deletion and it may not
+        // have run yet (mPopup is already null then, so the dtor cannot tell
+        // "dying dialog tree still out there" from "never shown" by pointer).
+        bool mDialogTeardownPosted = false;
         std::string mPrompt;
         void onClick(DialogInterface& dialog, int which);
     public:

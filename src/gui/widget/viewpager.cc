@@ -42,9 +42,16 @@ static VPInterpolator sVPInterpolator;
 DECLARE_WIDGET2(ViewPager, "androidx.viewpager.widget.ViewPager");
 
 ViewPager::~ViewPager(){
-    // Contract teardown: the adapter outlives the pager — clear our observer
-    // slot there so its notify cannot fire into a freed pager.
-    if (mAdapter != nullptr) mAdapter->setViewPagerObserver(DataSetObserver());
+    // Lower the liveness gate the registered observer copies check: a notify
+    // on a still-live adapter now no-ops instead of firing into this freed
+    // pager. Calling INTO the adapter here (the old contract teardown,
+    // setViewPagerObserver(DataSetObserver())) presumed it outlived the
+    // pager — owners that free their adapter first (DayPickerView's old
+    // dtor, deskclock's VerticalViewPager hosts) turned that call into a
+    // write into freed memory plus a leaked 24B EventSet control block per
+    // pager. The stale copy stays registered (bounded, one per pager) and
+    // fires as a no-op — the accepted ListPopupWindow teardown shape.
+    *mAliveFlag = false;
 
     delete mLeftEdge;
     delete mRightEdge;
@@ -86,6 +93,7 @@ void ViewPager::initViewPager(const AttributeSet*atts){
     mScrollState = SCROLL_STATE_IDLE;
     mAdapter  = nullptr;
     mObserver = DataSetObserver();
+    mAliveFlag = std::make_shared<bool>(true);
     mInLayout = false;
     mFirstLayout = true;
     mPageTransformer = nullptr;
@@ -208,10 +216,12 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
 
     if (mAdapter != nullptr) {
         /* Value-semantic observer: the callbacks travel with the copy the
-         * adapter stores; both events simply re-sync the pager state. */
+         * adapter stores; both events simply re-sync the pager state. The
+         * shared alive flag retires the copy when this pager dies. */
         mObserver = DataSetObserver();
-        mObserver.onChanged     = [this]{ dataSetChanged(); };
-        mObserver.onInvalidated = [this]{ dataSetChanged(); };
+        std::shared_ptr<bool> alive = mAliveFlag;
+        mObserver.onChanged     = [this, alive]{ if (!*alive) return; dataSetChanged(); };
+        mObserver.onInvalidated = [this, alive]{ if (!*alive) return; dataSetChanged(); };
         mAdapter->setViewPagerObserver(mObserver);
         mPopulatePending = false;
         const bool wasFirstLayout = mFirstLayout;
