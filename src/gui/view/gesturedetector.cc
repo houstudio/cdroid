@@ -104,6 +104,16 @@ GestureDetector::~GestureDetector() {
         mPreviousUpEvent->recycle();
         mPreviousUpEvent = nullptr;
     }
+    // Same GC-to-pool story as the events above, and it was missed the same
+    // way: a detector dying mid-gesture (no ACTION_UP reaches it, so the
+    // UP-path recycle never runs) abandoned its tracker — one definite-lost
+    // VelocityTracker per such death. The pool reuses blocks across holders,
+    // so valgrind blames whichever holder FIRST allocated each leaked block
+    // (ViewDragHelper/ScrollView stacks included); the last holder is here.
+    if (mVelocityTracker) {
+        mVelocityTracker->recycle();
+        mVelocityTracker = nullptr;
+    }
 }
 
 void GestureDetector::init(Context* context) {
