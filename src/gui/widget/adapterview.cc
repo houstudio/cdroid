@@ -71,6 +71,11 @@ AdapterView::AdapterView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 }
 
 AdapterView::~AdapterView(){
+    // Contract unregister, once, at the base: the adapter outlives this
+    // view, so its observable must not keep our (this-capturing) copy.
+    // Derived early-free sites (YearPickerView) null mAdapter first and
+    // the guard skips. Subclasses are safe by construction now.
+    unregisterAdapterObserver();
     if (mSelectionNotifierAlive) *mSelectionNotifierAlive = false;  // belt
     //delete mAdapter;
     //adapter maybe shared by morethan one adapterview,we consider
@@ -617,57 +622,56 @@ AdapterView::AdapterContextMenuInfo::AdapterContextMenuInfo(View* view, int pos,
     targetView(view),position(pos),id(_id){
 }
 
-AdapterDataSetObserver::AdapterDataSetObserver(AdapterView*lv){
-    mAdapterView = lv;
+void AdapterView::registerAdapterObserver(Adapter* adapter) {
+    mDataSetObserver = DataSetObserver();
+    mDataSetObserver.onChanged     = [this]{ onAdapterDataChanged(); };
+    mDataSetObserver.onInvalidated = [this]{ onAdapterDataInvalidated(); };
+    if (adapter != nullptr) adapter->registerDataSetObserver(mDataSetObserver);
 }
 
-AdapterView* AdapterDataSetObserver::getAdapterView()const{
-    return mAdapterView;
+void AdapterView::unregisterAdapterObserver() {
+    if (mAdapter != nullptr && mDataSetObserver)
+        mAdapter->unregisterDataSetObserver(mDataSetObserver);
+    mDataSetObserver = DataSetObserver();
 }
 
-void AdapterDataSetObserver::onChanged() {
-    AdapterView* adv = mAdapterView;
-    adv->mDataChanged = true;
-    adv->mOldItemCount= adv->mItemCount;
-    adv->mItemCount   = adv->getAdapter()->getCount();
+void AdapterView::onAdapterDataChanged() {
+    mDataChanged = true;
+    mOldItemCount= mItemCount;
+    mItemCount   = getAdapter()->getCount();
     // Detect the case where a cursor that was previously invalidated has
     // been repopulated with new data.
-    if (adv->getAdapter()->hasStableIds() //&& mInstanceState != null
-          && adv->mOldItemCount == 0 && adv->mItemCount > 0) {
-         adv->onRestoreInstanceState(adv->mInstanceState);
+    if (getAdapter()->hasStableIds() //&& mInstanceState != null
+          && mOldItemCount == 0 && mItemCount > 0) {
+         onRestoreInstanceState(mInstanceState);
          //mInstanceState = null;
     } else {
-         adv->rememberSyncState();
+         rememberSyncState();
     }
-    adv->checkFocus();
-    adv->requestLayout();
+    checkFocus();
+    requestLayout();
 }
 
-void AdapterDataSetObserver::onInvalidated() {
-    AdapterView* adv = mAdapterView;
-    adv->mDataChanged = true;
+void AdapterView::onAdapterDataInvalidated() {
+    mDataChanged = true;
 
-    if (adv->getAdapter()->hasStableIds()) {
+    if (getAdapter()->hasStableIds()) {
         // Remember the current state for the case where our hosting activity is being
         // stopped and later restarted
         //mInstanceState = AdapterView.this.onSaveInstanceState();
         //adv->mInstanceState = adv->onSaveInstanceState();
     }
     // Data is invalid so we should reset our state
-    adv->mOldItemCount = adv->mItemCount;
-    adv->mItemCount = 0;
-    adv->mSelectedPosition = AdapterView::INVALID_POSITION;
-    adv->mSelectedRowId    = AdapterView::INVALID_ROW_ID;
-    adv->mNextSelectedPosition = AdapterView::INVALID_POSITION;
-    adv->mNextSelectedRowId    = AdapterView::INVALID_ROW_ID;
-    adv->mNeedSync = false;
+    mOldItemCount = mItemCount;
+    mItemCount = 0;
+    mSelectedPosition = AdapterView::INVALID_POSITION;
+    mSelectedRowId    = AdapterView::INVALID_ROW_ID;
+    mNextSelectedPosition = AdapterView::INVALID_POSITION;
+    mNextSelectedRowId    = AdapterView::INVALID_ROW_ID;
+    mNeedSync = false;
 
-    adv->checkFocus();
-    adv->requestLayout();
-}
-
-void AdapterDataSetObserver::clearSavedState() {
-     //mInstanceState = null;
+    checkFocus();
+    requestLayout();
 }
 
 }//namespace

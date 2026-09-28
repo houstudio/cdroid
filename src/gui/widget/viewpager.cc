@@ -42,7 +42,10 @@ static VPInterpolator sVPInterpolator;
 DECLARE_WIDGET2(ViewPager, "androidx.viewpager.widget.ViewPager");
 
 ViewPager::~ViewPager(){
-    delete mObserver;
+    // Contract teardown: the adapter outlives the pager — clear our observer
+    // slot there so its notify cannot fire into a freed pager.
+    if (mAdapter != nullptr) mAdapter->setViewPagerObserver(DataSetObserver());
+
     delete mLeftEdge;
     delete mRightEdge;
     delete mMarginDrawable;
@@ -82,7 +85,7 @@ void ViewPager::initViewPager(const AttributeSet*atts){
     mScrollingCacheEnabled = false;
     mScrollState = SCROLL_STATE_IDLE;
     mAdapter  = nullptr;
-    mObserver = nullptr;
+    mObserver = DataSetObserver();
     mInLayout = false;
     mFirstLayout = true;
     mPageTransformer = nullptr;
@@ -185,7 +188,7 @@ void ViewPager::setScrollState(int newState){
 
 void ViewPager::setAdapter(PagerAdapter* adapter){
     if (mAdapter) {
-        mAdapter->setViewPagerObserver(nullptr);
+        mAdapter->setViewPagerObserver(DataSetObserver());   // clear
         mAdapter->startUpdate(this);
         for (int i = 0; i < mItems.size(); i++) {
             ItemInfo* ii = mItems[i];
@@ -204,7 +207,11 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
     mExpectedAdapterCount = 0;
 
     if (mAdapter != nullptr) {
-        if (mObserver == nullptr)  mObserver = new PagerObserver(this);
+        /* Value-semantic observer: the callbacks travel with the copy the
+         * adapter stores; both events simply re-sync the pager state. */
+        mObserver = DataSetObserver();
+        mObserver.onChanged     = [this]{ dataSetChanged(); };
+        mObserver.onInvalidated = [this]{ dataSetChanged(); };
         mAdapter->setViewPagerObserver(mObserver);
         mPopulatePending = false;
         const bool wasFirstLayout = mFirstLayout;

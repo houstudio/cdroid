@@ -59,11 +59,7 @@ Adapter*GridView::getAdapter() {
 }
 
 void GridView::setAdapter(Adapter* adapter) {
-    if (mAdapter  && mDataSetObserver ) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-        mDataSetObserver = nullptr;
-    }
+    if (mAdapter) unregisterAdapterObserver();   // contract swap-path unregister
 
     resetList();
     mRecycler->clear();
@@ -81,8 +77,7 @@ void GridView::setAdapter(Adapter* adapter) {
         mDataChanged = true;
         checkFocus();
 
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
 
         mRecycler->setViewTypeCount(mAdapter->getViewTypeCount());
 

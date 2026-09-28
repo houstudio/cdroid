@@ -62,10 +62,7 @@ AdapterViewAnimator::~AdapterViewAnimator(){
     for(auto v:mViewsMap)
         delete v.second;
     mViewsMap.clear();
-    if(mDataSetObserver){
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-    }
+    // Observer unregister lives in ~AdapterView (base) now.
 }
 
 AdapterViewAnimator::ViewAndMetaData::ViewAndMetaData(View* view, int relativeIndex, int adapterPosition, long itemId) {
@@ -78,7 +75,6 @@ AdapterViewAnimator::ViewAndMetaData::ViewAndMetaData(View* view, int relativeIn
 void AdapterViewAnimator::initViewAnimator(){
     mInAnimation = nullptr;
     mOutAnimation= nullptr;
-    mDataSetObserver = nullptr;
     mPendingCheckForTap = [this](){
         if (mTouchMode == TOUCH_MODE_DOWN_IN_CURRENT_VIEW) {
             View* v = getCurrentView();
@@ -587,17 +583,15 @@ Adapter* AdapterViewAnimator::getAdapter() {
 }
 
 void AdapterViewAnimator::setAdapter(Adapter* adapter) {
-    if (mAdapter != nullptr && mDataSetObserver != nullptr) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
+    if (mAdapter != nullptr && mDataSetObserver.onChanged) {
+        unregisterAdapterObserver();
     }
 
     mAdapter = adapter;
     checkFocus();
 
     if (mAdapter != nullptr) {
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
         mItemCount = mAdapter->getCount();
     }
     setFocusable(true);

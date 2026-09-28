@@ -301,13 +301,13 @@ class Spinner::DropDownAdapter:public Adapter {
             return (mAdapter != nullptr) && mAdapter->hasStableIds();
         }
 
-        void registerDataSetObserver(DataSetObserver* observer) override{
+        void registerDataSetObserver(const DataSetObserver& observer) override{
             if (mAdapter != nullptr) {
                 mAdapter->registerDataSetObserver(observer);
             }
         }
 
-        void unregisterDataSetObserver(DataSetObserver* observer) override{
+        void unregisterDataSetObserver(const DataSetObserver& observer) override{
             if (mAdapter != nullptr) {
                 mAdapter->unregisterDataSetObserver(observer);
             }
@@ -747,15 +747,23 @@ Spinner::DialogPopup::DialogPopup(Spinner*spinner){
 Spinner::DialogPopup::~DialogPopup(){
     // Contract-shaped teardown (see ~DropdownPopup): the host adapter
     // outlives this popup, so the dialog ListView's teardown unregisters
-    // its observer THROUGH the still-live wrap cleanly. Delete the wrap
-    // only AFTER the dialog, so that unregister reads live memory.
-    // Not dismissed (never opened, or still showing): we own the dialog —
-    // ~Dialog removes a live window itself. ~AlertDialog stays protected
-    // ("use dismiss()"), so delete through the public base dtor; virtual
-    // dispatch still runs the full ~AlertDialog chain.
-    Dialog* owner = mPopup;
-    delete owner;
-    delete mListAdapter;
+    // its observer THROUGH the still-live wrap cleanly — the wrap must die
+    // only AFTER the dialog. When dismiss() already POSTED the dialog's
+    // deletion, this destructor runs before that lambda: hand the wrap to
+    // the same looper order (a dropped teardown post leaks the wrap — the
+    // accepted dying-looper edge — instead of freeing it under the dialog).
+    // ~AlertDialog stays protected ("use dismiss()"); delete through the
+    // public base dtor, virtual dispatch still runs the full chain.
+    if (mPopup != nullptr) {
+        Dialog* owner = mPopup;
+        mPopup = nullptr;
+        delete owner;
+        delete mListAdapter;
+    } else if (mListAdapter != nullptr) {
+        Adapter* wrap = mListAdapter;
+        mSpinner->post([wrap] { delete wrap; });
+    }
+    mListAdapter = nullptr;
 }
 
 void Spinner::DialogPopup::setAdapter(Adapter*adapter){

@@ -149,8 +149,13 @@ TabLayout::~TabLayout(){
     delete mTabSelectedIndicator;
     delete mScrollAnimator;
     delete mAdapterChangeListener;
-    delete mPagerAdapterObserver;
     delete mTabIndicatorInterpolator;
+    // Contract teardown: unregister our (this-capturing) observer copy from
+    // the pager adapter, which outlives this view.
+    if (mPagerAdapter != nullptr && mPagerAdapterObserver) {
+        mPagerAdapter->unregisterDataSetObserver(mPagerAdapterObserver);
+        mPagerAdapterObserver = DataSetObserver();
+    }
 }
 
 void TabLayout::initTabLayout(){
@@ -173,7 +178,7 @@ void TabLayout::initTabLayout(){
     mTabIndicatorTimeInterpolator = FastOutSlowInInterpolator::Instance;
     mTabIndicatorInterpolator = nullptr;
     mTabIndicatorGravity  = INDICATOR_GRAVITY_BOTTOM;
-    mPagerAdapterObserver = nullptr;
+    mPagerAdapterObserver = DataSetObserver();
     mAdapterChangeListener= nullptr;
     mTabSelectedIndicator = nullptr;
     mRequestedTabMinWidth = INVALID_WIDTH;
@@ -679,18 +684,21 @@ int TabLayout::getTabScrollRange() {
 }
 
 void TabLayout::setPagerAdapter(PagerAdapter* adapter,bool addObserver){
-    if (mPagerAdapter  && mPagerAdapterObserver) {
+    /* Former PagerAdapterObserver as value-semantic callbacks: all three
+     * events (incl. the old clearSavedState, now folded in) repopulate. */
+    if (mPagerAdapter && static_cast<bool>(mPagerAdapterObserver)) {
         // If we already have a PagerAdapter, unregister our observer
         mPagerAdapter->unregisterDataSetObserver(mPagerAdapterObserver);
+        mPagerAdapterObserver = DataSetObserver();
     }
 
     mPagerAdapter = adapter;
 
     if (addObserver && adapter != nullptr) {
         // Register our observer on the new adapter
-        if (mPagerAdapterObserver == nullptr) {
-            mPagerAdapterObserver = new PagerAdapterObserver(this);
-        }
+        mPagerAdapterObserver = DataSetObserver();
+        mPagerAdapterObserver.onChanged     = [this]{ populateFromPagerAdapter(); };
+        mPagerAdapterObserver.onInvalidated = [this]{ populateFromPagerAdapter(); };
         adapter->registerDataSetObserver(mPagerAdapterObserver);
     }
 
@@ -2022,22 +2030,6 @@ void TabLayout::TabLayoutOnPageChangeListener::doPageSelected(int position){
                 && (mPreviousScrollState == ViewPager::SCROLL_STATE_IDLE);
         mTabLayout->selectTab(mTabLayout->getTabAt(position), updateIndicator);
     }
-}
-
-TabLayout::PagerAdapterObserver::PagerAdapterObserver(TabLayout*tab){
-    mTabLayout = tab;
-}
-
-void TabLayout::PagerAdapterObserver::onChanged(){
-    mTabLayout->populateFromPagerAdapter();
-}
-
-void TabLayout::PagerAdapterObserver::onInvalidated(){
-    mTabLayout->populateFromPagerAdapter();
-}
-
-void TabLayout::PagerAdapterObserver::clearSavedState(){
-    mTabLayout->populateFromPagerAdapter();
 }
 
 TabLayout::AdapterChangeListener::AdapterChangeListener(TabLayout* tabLayout){

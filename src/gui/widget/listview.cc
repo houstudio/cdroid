@@ -142,7 +142,7 @@ void ListView::addHeaderView(View* v,void* data, bool isSelectable) {
 
         // In the case of re-adding a header view, or adding one later on,
         // we need to notify the observer.
-        if (mDataSetObserver ) mDataSetObserver->onChanged();
+        if (mAdapter) onAdapterDataChanged();
     }
 }
 
@@ -158,9 +158,7 @@ bool ListView::removeHeaderView(View* v) {
     if (mHeaderViewInfos.size()) {
         bool result = false;
         if (mAdapter != nullptr && ((HeaderViewListAdapter*) mAdapter)->removeHeader(v)) {
-            if (mDataSetObserver != nullptr) {
-                mDataSetObserver->onChanged();
-            }
+            if (mAdapter) onAdapterDataChanged();
             result = true;
         }
         removeFixedViewInfo(v, mHeaderViewInfos);
@@ -200,7 +198,7 @@ void ListView::addFooterView(View* v,void* data, bool isSelectable) {
 
         // In the case of re-adding a footer view, or adding one later on,
         // we need to notify the observer.
-        if (mDataSetObserver)mDataSetObserver->onChanged();
+        if (mAdapter) onAdapterDataChanged();
     }
 }
 
@@ -216,9 +214,7 @@ bool ListView::removeFooterView(View* v) {
     if (mFooterViewInfos.size() > 0) {
         bool result = false;
         if (mAdapter && ((HeaderViewListAdapter*) mAdapter)->removeFooter(v)) {
-            if (mDataSetObserver != nullptr) {
-                mDataSetObserver->onChanged();
-            }
+            if (mAdapter) onAdapterDataChanged();
             result = true;
         }
         removeFixedViewInfo(v, mFooterViewInfos);
@@ -228,11 +224,7 @@ bool ListView::removeFooterView(View* v) {
 }
 
 void ListView::setAdapter(Adapter* adapter) {
-    if (mAdapter  && mDataSetObserver ) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-        mDataSetObserver = nullptr;
-    }
+    if (mAdapter) unregisterAdapterObserver();   // contract swap-path unregister
 
     resetList();
     mRecycler->clear();
@@ -254,8 +246,7 @@ void ListView::setAdapter(Adapter* adapter) {
         mItemCount = mAdapter->getCount();
         checkFocus();
 
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+        registerAdapterObserver(mAdapter);
 
         mRecycler->setViewTypeCount(mAdapter->getViewTypeCount());
 

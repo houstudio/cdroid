@@ -35,7 +35,6 @@ void AbsListView::initAbsListView() {
     setFocusableInTouchMode(true);
     setWillNotDraw(false);
     setAlwaysDrawnWithCacheEnabled(false);
-    mDataSetObserver = nullptr;
     mScrollingCacheEnabled   = false;
     mFastScrollAlwaysVisible = false;
     setScrollingCacheEnabled(true);
@@ -171,7 +170,6 @@ AbsListView::~AbsListView() {
     delete mEdgeGlowTop;
     delete mEdgeGlowBottom;
     delete mPositionScroller;
-    delete mDataSetObserver;
 
     delete mPendingCheckForLongPress;
     delete mPendingCheckForTap;
@@ -1019,7 +1017,8 @@ void AbsListView::setFilterText(const std::string& filterText) {
             // Set filtered to true so we will display the filter window when our main
             // window is ready
             mFiltered = true;
-            mDataSetObserver->clearSavedState();
+            // (AdapterDataSetObserver::clearSavedState was an empty no-op;
+            // dropped with the observer class)
         }
     }
 }
@@ -2167,9 +2166,8 @@ void AbsListView::onAttachedToWindow() {
     if (mTextFilterEnabled && mPopup  && !mGlobalLayoutListenerAddedFilter) {
         treeObserver->addOnGlobalLayoutListener(mGlobalLayoutListener);
     }
-    if (mAdapter && (mDataSetObserver==nullptr)) {
-        mDataSetObserver = new AdapterDataSetObserver(this);
-        mAdapter->registerDataSetObserver(mDataSetObserver);
+    if (mAdapter && !static_cast<bool>(mDataSetObserver)) {   // registered once per adapter
+        registerAdapterObserver(mAdapter);
 
         // Data may have changed while we were detached. Refresh.
         mDataChanged = true;
@@ -2205,11 +2203,10 @@ void AbsListView::onDetachedFromWindow() {
         mGlobalLayoutListenerAddedFilter = false;
     }
 
-    if (mAdapter && mDataSetObserver) {
-        mAdapter->unregisterDataSetObserver(mDataSetObserver);
-        delete mDataSetObserver;
-        mDataSetObserver = nullptr;
-    }
+    // Contract unregister: the adapter outlives this view; the observer is
+    // AdapterView's value member (this also closes the old dangling entry a
+    // bare object-delete left in a surviving adapter's observable).
+    if (mAdapter) unregisterAdapterObserver();
 
     /*if (mScrollStrictSpan != nullptr) {
         mScrollStrictSpan.finish();

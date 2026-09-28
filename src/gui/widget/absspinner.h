@@ -34,7 +34,7 @@ protected:
         void clear();
     };
     RecycleBin*mRecycler;
-    DataSetObserver* mDataSetObserver;
+    /* mDataSetObserver lives on AdapterView (value member) */
     int mHeightMeasureSpec;
     int mWidthMeasureSpec;
     int mSelectionLeftPadding;

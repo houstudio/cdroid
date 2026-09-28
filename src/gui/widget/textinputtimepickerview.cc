@@ -85,7 +85,14 @@ TextInputTimePickerView::TextInputTimePickerView(Context* context,const Attribut
 }
 
 TextInputTimePickerView::~TextInputTimePickerView(){
+    /* Adapter-outlives-views contract: detach the Spinner FIRST (its
+     * popup teardown unregisters our observers through the adapter while
+     * it is still alive), THEN free the adapter. Deleting it here while
+     * the base's view tree still holds the Spinner left the popup's
+     * teardown forwarding into freed memory. */
+    if (mAmPmSpinner != nullptr) mAmPmSpinner->setAdapter(nullptr);
     delete mAdapter;
+    mAdapter = nullptr;
 }
 
 void TextInputTimePickerView::setListener(const OnValueTypedListener& listener) {

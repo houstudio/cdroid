@@ -290,7 +290,7 @@ protected:
     float mVerticalScrollFactor;
     int mLayoutMode;
     RecycleBin*mRecycler;
-    AdapterDataSetObserver*mDataSetObserver;
+    /* mDataSetObserver lives on AdapterView (value member) */
     SparseBooleanArray* mCheckStates;
     LongSparseArray<int>* mCheckedIdStates;
     Drawable* mSelector;

@@ -122,6 +122,13 @@ CalendarViewLegacyDelegate::CalendarViewLegacyDelegate(CalendarView* delegator, 
 }
 
 CalendarViewLegacyDelegate::~CalendarViewLegacyDelegate(){
+    /* Contract teardown: the week list's AdapterView observer must come off
+     * the (still-live) adapter before this delegate dies, and the adapter
+     * itself is ours — it never was freed (a pre-existing leak the observer
+     * migration made visible). mListView is a child of the delegator's
+     * tree, alive here; setAdapter(nullptr) unregisters cleanly. */
+    if (mListView != nullptr) mListView->setAdapter(nullptr);
+    delete mAdapter;
     delete mSelectedDateVerticalBar;  // owned per CDROID drawable contract
     delete mScrollStateChangedRunnable;
 }
@@ -442,27 +449,22 @@ bool CalendarViewLegacyDelegate::isSameDate(Calendar& firstDate, Calendar& secon
 
 // Fires onSelectedDayChange when the adapter's selected day changes
 // (programmatic setDate/setSelectedDay -> notifyDataSetChanged). Mirrors AOSP.
-class CalendarViewLegacyDelegate::SelectedDayObserver : public DataSetObserver {
-    CalendarViewLegacyDelegate* const mDelegate;
-public:
-    SelectedDayObserver(CalendarViewLegacyDelegate* d) : mDelegate(d) {}
-    void onChanged() override {
-        if (mDelegate->mOnDateChangeListener) {
-            Calendar selectedDay = mDelegate->mAdapter->getSelectedDay();
-            mDelegate->mOnDateChangeListener(*mDelegate->mDelegator,
-                    selectedDay.get(Calendar::YEAR),
-                    selectedDay.get(Calendar::MONTH),
-                    selectedDay.get(Calendar::DAY_OF_MONTH));
-        }
-    }
-    void onInvalidated() override {}
-    void clearSavedState() override {}
-};
-
 void CalendarViewLegacyDelegate::setUpAdapter() {
     if (mAdapter == nullptr) {
         mAdapter = new WeeksAdapter(this,mContext);
-        mAdapter->registerDataSetObserver(new SelectedDayObserver(this));
+        /* Former SelectedDayObserver as a value-semantic callback; the
+         * delegate dtor detaches the list and frees the adapter. */
+        DataSetObserver selectedDayObserver;
+        selectedDayObserver.onChanged = [this]{
+            if (mOnDateChangeListener) {
+                Calendar selectedDay = mAdapter->getSelectedDay();
+                mOnDateChangeListener(*mDelegator,
+                        selectedDay.get(Calendar::YEAR),
+                        selectedDay.get(Calendar::MONTH),
+                        selectedDay.get(Calendar::DAY_OF_MONTH));
+            }
+        };
+        mAdapter->registerDataSetObserver(selectedDayObserver);
         mListView->setAdapter(mAdapter);
     }
 

@@ -48,8 +48,8 @@ public:
     View* getView(int position, View* convertView, ViewGroup* parent)override;
     int getItemViewType(int position)const override;
     int getViewTypeCount()const override;
-    void registerDataSetObserver(DataSetObserver* observer)override;
-    void unregisterDataSetObserver(DataSetObserver* observer)override;
+    void registerDataSetObserver(const DataSetObserver& observer)override;
+    void unregisterDataSetObserver(const DataSetObserver& observer)override;
     Adapter* getWrappedAdapter();
 };
 

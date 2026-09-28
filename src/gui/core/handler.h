@@ -47,6 +47,24 @@ private:
     std::atomic<MessageQueue*> mQueue;   // :1000 (from mLooper->getQueue())
     Callback mCallback;
     bool mAsynchronous;     // :1003
+public:
+    /* std::atomic deletes the implicit copy — Handler IS meaningfully
+     * copyable (all fields are sharable state: same looper, same queue);
+     * deskclock's PeriodicRunnable holds one by value. Copy loads the
+     * atomic once; the result shares the source's queue view. */
+    Handler(const Handler& other)
+        : mLooper(other.mLooper), mQueue(other.mQueue.load()),
+          mCallback(other.mCallback), mAsynchronous(other.mAsynchronous) {}
+    Handler& operator=(const Handler& other) {
+        if (this != &other) {
+            mLooper = other.mLooper;
+            mQueue = other.mQueue.load();
+            mCallback = other.mCallback;
+            mAsynchronous = other.mAsynchronous;
+        }
+        return *this;
+    }
+private:
 private:
     static void handleCallback(Message* message);                 // :994
     static Message* getPostMessage(const Runnable& r);            // :980

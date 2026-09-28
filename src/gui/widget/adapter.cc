@@ -20,27 +20,47 @@
 
 namespace cdroid{
 
-void Adapter::registerDataSetObserver(DataSetObserver* observer) {
-    if(observer!=nullptr)
-        mObservers.push_back(observer);
+void Adapter::registerDataSetObserver(const DataSetObserver& observer) {
+    /* DataSetObservable.registerObserver (AOSP) throws on a duplicate;
+     * the port's library convention is LOGE + REJECT (the duplicate is NOT
+     * inserted — a re-registration of the same identity would double-fire
+     * every notify). EventSet identity makes the check exact (a copy
+     * matches its stored original). */
+    for(auto&obs:mObservers){
+        if(obs==observer){
+            LOGE("registerDataSetObserver: observer already registered (rejected)");
+            return;
+        }
+    }
+    mObservers.push_back(observer);
 }
 
-void Adapter::unregisterDataSetObserver(DataSetObserver* observer) {
-    auto it=std::find(mObservers.begin(),mObservers.end(),observer);
-    if(it!=mObservers.end())mObservers.erase(it);
+void Adapter::unregisterDataSetObserver(const DataSetObserver& observer) {
+    for(auto it=mObservers.begin();it!=mObservers.end();++it){
+        if(*it==observer){   // EventSet identity: matches the copy we stored
+            mObservers.erase(it);
+            return;
+        }
+    }
 }
 
+/* Iterate a SNAPSHOT (a host may unregister itself from inside onChanged —
+ * the live vector can shrink mid-notify, an OOB read for the index loop)
+ * and in REVERSE registration order, as AOSP's Observable.notifyCallbacks
+ * does: the most recently registered observer fires first. The snapshot
+ * copies share the functors, so invocation is identical to the original. */
 void Adapter::notifyDataSetChanged(){
-    int sz=mObservers.size()-1;
-    for(int i=sz;i>=0;i--){
-        DataSetObserver*obs=mObservers[i];
-        obs->onChanged();
+    const std::vector<DataSetObserver> observers = mObservers;
+    for(auto it=observers.rbegin();it!=observers.rend();++it){
+        if(it->onChanged) it->onChanged();
     }
 }
 
 void Adapter::notifyDataSetInvalidated(){
-    int sz=mObservers.size()-1;
-    for(int i=sz;i>=0;i--) mObservers[i]->onInvalidated();
+    const std::vector<DataSetObserver> observers = mObservers;
+    for(auto it=observers.rbegin();it!=observers.rend();++it){
+        if(it->onInvalidated) it->onInvalidated();
+    }
 }
 
 long Adapter::getItemId(int position)const{
@@ -77,7 +97,7 @@ bool Adapter::isEmpty()const{
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
 PagerAdapter::PagerAdapter(){
-    mViewPagerObserver = nullptr;
+    mViewPagerObserver = DataSetObserver();   // empty callbacks = none
 }
 
 PagerAdapter::~PagerAdapter(){
@@ -122,25 +142,34 @@ void PagerAdapter::setPrimaryItem(ViewGroup* container, int position,void*object
 }
 
 void PagerAdapter::notifyDataSetChanged(){
-    const int sz=mObservers.size()-1;
-    if(mViewPagerObserver)
-        mViewPagerObserver->onChanged();
-    for(int i=sz;i>=0;i--){
-        DataSetObserver*obs=mObservers[i];
-        obs->onChanged();
+    if(mViewPagerObserver.onChanged)
+        mViewPagerObserver.onChanged();
+    const std::vector<DataSetObserver> observers = mObservers;   // snapshot+reverse (see Adapter)
+    for(auto it=observers.rbegin();it!=observers.rend();++it){
+        if(it->onChanged) it->onChanged();
     }
 }
 
-void PagerAdapter::registerDataSetObserver(DataSetObserver* observer){
+void PagerAdapter::registerDataSetObserver(const DataSetObserver& observer){
+    for(auto&obs:mObservers){
+        if(obs==observer){
+            LOGE("registerDataSetObserver: observer already registered (rejected)");
+            return;
+        }
+    }
     mObservers.push_back(observer);
 };
 
-void PagerAdapter::unregisterDataSetObserver(DataSetObserver* observer){
-    auto it=std::find(mObservers.begin(),mObservers.end(),observer);
-    if(it!=mObservers.end())mObservers.erase(it);
+void PagerAdapter::unregisterDataSetObserver(const DataSetObserver& observer){
+    for(auto it=mObservers.begin();it!=mObservers.end();++it){
+        if(*it==observer){
+            mObservers.erase(it);
+            return;
+        }
+    }
 }
 
-void PagerAdapter::setViewPagerObserver(DataSetObserver* observer){
+void PagerAdapter::setViewPagerObserver(const DataSetObserver& observer){
     mViewPagerObserver = observer;
 }
 }//namespace

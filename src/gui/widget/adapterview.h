@@ -26,7 +26,6 @@ private:
     // detach-purge can be skipped on teardown paths that delete the tree
     // directly, and the posted lambda must never fire into a freed AdapterView.
     std::shared_ptr<bool> mSelectionNotifierAlive = nullptr;
-friend class AdapterDataSetObserver;
 public:
     enum{
         ITEM_VIEW_TYPE_IGNORE=-1,
@@ -106,6 +105,15 @@ protected:
     OnItemClickListener mOnItemClickListener;
     OnItemLongClickListener mOnItemLongClickListener;
     void onDetachedFromWindow()override;
+    /* Value-semantic data observer (AOSP AdapterView.mDataSetObserver field
+     * + its AdapterDataSetObserver, collapsed): registered per live adapter
+     * via registerAdapterObserver(), unregistered at teardown by contract.
+     * The callbacks simply forward to the two hooks below. */
+    DataSetObserver mDataSetObserver;
+    void registerAdapterObserver(Adapter* adapter);
+    void unregisterAdapterObserver();
+    void onAdapterDataChanged();
+    void onAdapterDataInvalidated();
     void onDatasetChange(int );
     void onLayout(bool changed, int left, int top, int width, int height)override; 
     virtual void handleDataChanged();
@@ -159,17 +167,6 @@ public:
     bool onRequestSendAccessibilityEventInternal(View* child, AccessibilityEvent& event)override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
     void onInitializeAccessibilityEventInternal(AccessibilityEvent& event)override;
-};
-
-class AdapterDataSetObserver:public DataSetObserver{
-protected:
-    AdapterView*mAdapterView;
-public:
-    AdapterDataSetObserver(AdapterView*adv);
-    AdapterView*getAdapterView()const;
-    void onChanged()override;
-    void onInvalidated()override;
-    void clearSavedState()override;
 };
 
 }//namespace

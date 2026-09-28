@@ -44,7 +44,7 @@ private:
     bool mModal = true;
     bool mDropDownAlwaysVisible = false;
     bool mForceIgnoreOutsideTouch = false;
-    DataSetObserver*mObserver;
+    DataSetObserver mObserver;   // value; onChanged set = registered
     View*mPromptView;
     View*mDropDownAnchorView;
     Drawable*mDropDownListHighlight;
@@ -79,8 +79,9 @@ protected:
      * way). Derived classes that delete their adapter in their own
      * destructor call this first, then retireAdapterReference. */
     void unregisterPopupObserver() {
-        if (mAdapter != nullptr && mObserver != nullptr)
+        if (mAdapter != nullptr && static_cast<bool>(mObserver))
             mAdapter->unregisterDataSetObserver(mObserver);
+        mObserver = DataSetObserver();   // clear: the sentinel must read "absent"
     }
 private:
     void initPopupWindow();

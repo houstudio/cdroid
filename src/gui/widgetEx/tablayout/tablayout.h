@@ -188,15 +188,6 @@ private:
         AdapterChangeListener(TabLayout* tabLayout);
         void setAutoRefresh(bool autoRefresh);
     };
-    class PagerAdapterObserver:public DataSetObserver{
-    protected:
-        TabLayout*mTabLayout;
-    public:
-        PagerAdapterObserver(TabLayout*tab);
-        void onChanged()override;
-        void onInvalidated()override;
-        void clearSavedState()override;
-    };
     class SlidingTabIndicator:public LinearLayout{
     private:
         friend TabLayout;
@@ -307,7 +298,7 @@ protected:
     ViewPager* mViewPager;
     std::vector<Tab*>mTabs;
     PagerAdapter* mPagerAdapter;
-    DataSetObserver* mPagerAdapterObserver;
+    DataSetObserver mPagerAdapterObserver;   // value; onChanged set = registered
     AdapterChangeListener* mAdapterChangeListener;
     TabLayoutOnPageChangeListener mPageChangeListener;
 

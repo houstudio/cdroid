@@ -57,7 +57,6 @@ SET(CORE_SOURCES
     core/process.cc
     core/queuedwork.cc       # android.app.QueuedWork (core placement: generic infra)
     core/countdowntimer.cc
-    core/scheduler.cc
     core/systemclock.cc
     core/tokenizer.cc
     core/xmlpullparser.cc

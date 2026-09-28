@@ -55,8 +55,9 @@ protected:
 
     std::unordered_map<int, ViewAndMetaData*> mViewsMap;
     std::vector<int> mPreviousViews;
-    DataSetObserver* mDataSetObserver;
-    Adapter* mAdapter;
+    /* mDataSetObserver lives on AdapterView (value member) */
+    /* mAdapter is AdapterView's member now (a local shadow left the base
+     * dtor's central unregister reading a null base slot). */
 
     bool mAnimateFirstTime = true;
     bool mDeferNotifyDataSetChanged = false;

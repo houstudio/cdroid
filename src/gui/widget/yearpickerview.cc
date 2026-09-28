@@ -149,7 +149,10 @@ YearPickerView::YearPickerView(Context*ctx,const AttributeSet* pAttrs,int defSty
 
 YearPickerView::~YearPickerView(){
     // mAdapter is new'ed in the ctor and exclusively ours (AdapterView does
-    // not own adapters — the creator frees them).
+    // not own adapters — the creator frees them). Contract: unregister our
+    // data observer BEFORE freeing — the base ListView's teardown would
+    // otherwise unregister through the freed adapter.
+    unregisterAdapterObserver();
     delete mAdapter;
     mAdapter = nullptr;
 }

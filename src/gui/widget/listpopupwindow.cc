@@ -23,24 +23,6 @@
 namespace cdroid{
 using namespace cdroid::internal;
 
-class PopupDataSetObserver:public DataSetObserver{
-private:
-    ListPopupWindow*mListPopupWindow;
-public:
-    PopupDataSetObserver(ListPopupWindow*p){
-        mListPopupWindow = p;
-    }
-    void onChanged()override{
-        if(mListPopupWindow->isShowing())
-            mListPopupWindow->show();
-    }
-    void onInvalidated()override{
-        mListPopupWindow->dismiss();
-    }
-    void clearSavedState()override{
-    }
-};
-
 ListPopupWindow::ListPopupWindow(Context*ctx)
     :ListPopupWindow(ctx,nullptr){}
 
@@ -97,12 +79,11 @@ ListPopupWindow::~ListPopupWindow(){
      * — the owner frees it only after the views are gone — or detaches
      * first via the public setAdapter(nullptr), which unregisters while
      * the adapter is provably alive. */
-    if (mAdapter != nullptr && mObserver != nullptr) {
+    if (mAdapter != nullptr && mObserver.onChanged) {
         mAdapter->unregisterDataSetObserver(mObserver);
     }
     delete mHandler;
     delete mPopup;
-    delete mObserver;
     delete mDropDownListHighlight;
 }
 
@@ -115,7 +96,7 @@ void ListPopupWindow::initPopupWindow(){
     mDropDownVerticalOffset = 0;
     mDropDownHorizontalOffset = 0;
     mPopup = nullptr;
-    mObserver = nullptr;
+    mObserver = DataSetObserver();
     mPromptView = nullptr;
     mDropDownList = nullptr;
     mDropDownAnchorView = nullptr;
@@ -147,13 +128,22 @@ void ListPopupWindow::initPopupWindow(){
 }
 
 void ListPopupWindow::setAdapter(Adapter*adapter){
-    if( mObserver == nullptr){
-        mObserver = new PopupDataSetObserver(this);
-    } else if( mAdapter!=nullptr){
+    /* Former PopupDataSetObserver, as value-semantic callbacks: data change
+     * re-shows a showing popup (resize), invalidation dismisses it. The
+     * unregister uses EventSet identity against the copy stored by the
+     * previous adapter. */
+    if( mAdapter!=nullptr && static_cast<bool>(mObserver)){
         mAdapter->unregisterDataSetObserver(mObserver);
     }
     mAdapter = adapter;
-    if(adapter) adapter->registerDataSetObserver(mObserver);
+    if(adapter){
+        mObserver = DataSetObserver();
+        mObserver.onChanged     = [this]{ if(isShowing()) show(); };
+        mObserver.onInvalidated = [this]{ dismiss(); };
+        adapter->registerDataSetObserver(mObserver);
+    } else {
+        mObserver = DataSetObserver();
+    }
     if(mDropDownList)
         mDropDownList->setAdapter(mAdapter);
 }
@@ -319,7 +309,14 @@ void ListPopupWindow::postShow(){
 }
 
 void ListPopupWindow::show() {
-     const int height = buildDropDown();
+    /* Dismiss unregisters our observer (see there); a re-show must observe
+     * again for the resize-on-change behavior. */
+    if (mAdapter != nullptr && !static_cast<bool>(mObserver)) {
+        mObserver.onChanged     = [this]{ if(isShowing()) show(); };
+        mObserver.onInvalidated = [this]{ dismiss(); };
+        mAdapter->registerDataSetObserver(mObserver);
+    }
+    const int height = buildDropDown();
 
      const bool noInputMethod = isInputMethodNotNeeded();
      mPopup->setWindowLayoutType(mDropDownWindowLayoutType);
@@ -420,6 +417,11 @@ void ListPopupWindow::dismiss() {
     // deferred-exit world needed (a re-show racing the dying decor) is gone —
     // the decor is already removed by the time the wrapper runs.
     mPopup->dismiss();
+    /* The dismissal contract (the borrowed-adapter test's): at
+     * teardown-complete everything is still alive, and the host may free a
+     * borrowed adapter right after onDismiss — so unregister our observer
+     * HERE, not at destruction. show() re-registers on the next open. */
+    unregisterPopupObserver();
 }
 
 // Drop the borrowed adapter and our pointer to the drop-down list. The list

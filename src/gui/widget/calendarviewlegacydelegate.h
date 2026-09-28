@@ -82,7 +82,6 @@ private:
 private:
     class WeeksAdapter;
     class WeekView;
-    class SelectedDayObserver;
     class ScrollStateRunnable{
     private:
         CalendarViewLegacyDelegate*mDelegate;
@@ -95,7 +94,6 @@ private:
         void run();
     };
     friend ScrollStateRunnable;
-    friend class SelectedDayObserver;
     CalendarView*mDelegator;
     int mWeekSeparatorLineWidth;
     int mDateTextSize;

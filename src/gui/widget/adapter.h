@@ -19,14 +19,26 @@
 #define __ADAPTER_H__
 #include <view/viewgroup.h>
 #include <widget/textview.h>
+#include <core/callbackbase.h>   // EventSet: the copy-stable identity base
+#include <functional>
 
 namespace cdroid{
-class DataSetObserver{
+/* Value-semantic data observer (the port's EventSet idiom replaces the
+ * former observer INTERFACE): EventSet gives copies a shared, comparable
+ * identity, so a stored copy unregisters its source while the callbacks
+ * stay plain std::function; no observer OBJECT is ever new'd or deleted.
+ * Hosts capture a liveness token inside the lambda: a dead host no-ops
+ * instead of dangling (AOSP's GC-pinned reference, ported). The former
+ * clearSavedState() hook had only empty overrides and is gone. */
+class DataSetObserver:public EventSet{
 public:
-    virtual ~DataSetObserver()=default;
-    virtual void onChanged()=0;
-    virtual void onInvalidated()=0;
-    virtual void clearSavedState()=0;
+    std::function<void()> onChanged;
+    std::function<void()> onInvalidated;
+    /* "Has at least one callback" — the registered sentinel for teardown
+     * paths (an onInvalidated-only observer must not read as absent). */
+    explicit operator bool() const {
+        return static_cast<bool>(onChanged) || static_cast<bool>(onInvalidated);
+    }
 };
 
 struct SectionIndexer{
@@ -46,8 +58,10 @@ public:
     void setNotifyOnChange(bool notifyOnChange) {
         mNotifyOnChange = notifyOnChange;
     }
-    virtual void registerDataSetObserver(DataSetObserver* observer);
-    virtual void unregisterDataSetObserver(DataSetObserver* observer);
+    /* Value semantics: the observer is COPIED into the registry (the
+     * caller keeps its own copy to unregister by identity). */
+    virtual void registerDataSetObserver(const DataSetObserver& observer);
+    virtual void unregisterDataSetObserver(const DataSetObserver& observer);
     virtual void notifyDataSetChanged();
     virtual void notifyDataSetInvalidated();
     virtual int  getCount()const=0;
@@ -63,7 +77,7 @@ public:
     virtual bool isEnabled(int position)const;//for listadapter
     virtual View*getDropDownView(int position, View* convertView, ViewGroup* parent);//only for spinneradapter
 private:
-    std::vector<DataSetObserver*> mObservers;
+    std::vector<DataSetObserver> mObservers;
 };
 
 typedef Adapter ListAdapter,SpinnerAdapter,BaseAdapter;
@@ -165,8 +179,8 @@ public:
 
 class PagerAdapter{
 protected:
-    std::vector<DataSetObserver*> mObservers;
-    DataSetObserver* mViewPagerObserver;
+    std::vector<DataSetObserver> mObservers;
+    DataSetObserver mViewPagerObserver;   // value; empty callbacks = none set
 public:
     static constexpr int POSITION_UNCHANGED =-1;
     static constexpr int POSITION_NONE = -2;
@@ -184,9 +198,9 @@ public:
     virtual void notifyDataSetChanged();
     virtual Parcelable* saveState();
     virtual void restoreState(Parcelable* state);
-    void registerDataSetObserver(DataSetObserver* observer);
-    void unregisterDataSetObserver(DataSetObserver* observer);
-    void setViewPagerObserver(DataSetObserver* observer);
+    void registerDataSetObserver(const DataSetObserver& observer);
+    void unregisterDataSetObserver(const DataSetObserver& observer);
+    void setViewPagerObserver(const DataSetObserver& observer);
     virtual std::string getPageTitle(int position){return std::string();}
     /*Returns the proportional width of a given page as a percentage of the
      * ViewPager's measured width from (0.f-1.f]*/
