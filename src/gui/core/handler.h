@@ -20,6 +20,7 @@
 #include <core/looper.h>
 #include <core/message.h>      // cdroid::Message (reference semantics, aligning with android.os.Message)
 #include <core/callbackbase.h>
+#include <atomic>              // mQueue: Looper::onLooperDestroyed nulls it cross-thread
 namespace cdroid{
 
 /**
@@ -39,7 +40,11 @@ public:
     using Callback = std::function<bool(Message&)>;  // android.os.Handler.Callback
 private:
     Looper*mLooper;
-    MessageQueue* mQueue;   // :1000 (from mLooper->getQueue())
+    /* Java's mQueue is final — never nulled, so posters race nothing. The
+     * port's onLooperDestroyed nulls it from the dying looper's thread while
+     * background posters read it (View::postUpdate is documented racy), so
+     * the pointer itself is atomic; each use still snapshots locally. */
+    std::atomic<MessageQueue*> mQueue;   // :1000 (from mLooper->getQueue())
     Callback mCallback;
     bool mAsynchronous;     // :1003
 private:

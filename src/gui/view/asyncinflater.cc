@@ -123,7 +123,7 @@ void AsyncLayoutInflater::InflateThread::runInner() {
 
     Handler*h = request->inflater->mHandler;
     Message* msg = h->obtainMessage(0/*what*/,0,0,request);
-    h->sendMessage(msg);
+    if (!h->sendMessage(msg)) msg->recycle();   // GC stand-in on the dead-looper path
     //Message::obtain(request->inflater->mHandler, 0, request).sendToTarget();
 }
 

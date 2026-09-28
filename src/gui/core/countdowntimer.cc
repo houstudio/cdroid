@@ -55,7 +55,10 @@ public:
                 // complete, skip to next interval
                 while (delay < 0) delay += mCountDownTimer->mCountdownInterval;
             }
-            sendMessageDelayed(obtainMessage(MSG), delay);
+            /* The obtained Message is ours when the send fails (dead
+             * looper at teardown): recycle it — Java drops the ref for GC. */
+            Message* tick = obtainMessage(MSG);
+            if (!sendMessageDelayed(tick, delay)) tick->recycle();
         }
     }
 };
@@ -86,7 +89,8 @@ void CountDownTimer::start() {
         return;
     }
     mStopTimeInFuture = SystemClock::elapsedRealtime() + mMillisInFuture;
-    mHandler->sendMessage(mHandler->obtainMessage(MSG));
+    Message* start = mHandler->obtainMessage(MSG);
+    if (!mHandler->sendMessage(start)) start->recycle();   // GC stand-in
 }
 
 void CountDownTimer::onTick(int64_t millisUntilFinished){

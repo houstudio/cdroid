@@ -272,8 +272,9 @@ bool GestureDetector::onTouchEvent(MotionEvent& ev) {
 
         if (mIsLongpressEnabled) {
             mHandler->removeMessages(LONG_PRESS);
-            mHandler->sendMessageAtTime(mHandler->obtainMessage(LONG_PRESS, TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS, 0 /* arg2 */),
-                    mCurrentDownEvent->getDownTime() + ViewConfiguration::getLongPressTimeout());
+            Message* lp = mHandler->obtainMessage(LONG_PRESS, TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS, 0 /* arg2 */);
+            if (!mHandler->sendMessageAtTime(lp, mCurrentDownEvent->getDownTime() + ViewConfiguration::getLongPressTimeout()))
+                lp->recycle();   // GC stand-in on the dead-looper path
         }
         mHandler->sendEmptyMessageAtTime(SHOW_PRESS, mCurrentDownEvent->getDownTime() + TAP_TIMEOUT);
         handled |= (mListener.onDown?mListener.onDown(ev):false);
@@ -307,8 +308,10 @@ bool GestureDetector::onTouchEvent(MotionEvent& ev) {
                         // reschedule long press with a modified timeout.
                         const long longPressTimeout = ViewConfiguration::getLongPressTimeout();
                         mHandler->removeMessages(LONG_PRESS);
-                        mHandler->sendMessageAtTime(mHandler->obtainMessage(LONG_PRESS,TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS,0 /* arg2 */),
-                                ev.getDownTime() + (long) (longPressTimeout * mAmbiguousGestureMultiplier));
+                        Message* lp = mHandler->obtainMessage(LONG_PRESS,TOUCH_GESTURE_CLASSIFIED__CLASSIFICATION__LONG_PRESS,0 /* arg2 */);
+                        if (!mHandler->sendMessageAtTime(lp,
+                                ev.getDownTime() + (long) (longPressTimeout * mAmbiguousGestureMultiplier)))
+                            lp->recycle();   // GC stand-in on the dead-looper path
                     }
                     // Inhibit default scroll. If a gesture is ambiguous, we prevent scroll
                     // until the gesture is resolved.

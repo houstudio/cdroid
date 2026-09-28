@@ -31,7 +31,7 @@ Handler::Handler(Looper*looper,Callback callback)
 Handler::~Handler(){
     // Clear this Handler's pending messages from the Java MessageQueue first (Android relies on GC;
     // C++ must clear explicitly to avoid UAF).
-    if(mQueue) mQueue->removeCallbacksAndMessages(this,nullptr);
+    if(mQueue) mQueue.load()->removeCallbacksAndMessages(this,nullptr);
     if(mLooper){
         mLooper->removeMessages(this);   // libutils mMessageEnvelopes leftovers (posted via looper->sendMessage)
         mLooper->removeHandler(this);
@@ -102,31 +102,31 @@ MessageQueue* Handler::getQueue()const{
 
 // —— has/remove: delegate to MessageQueue (real impl, replacing the old LOGE("TODO")/hardcoded stubs) ——
 bool Handler::hasMessages(int what){
-    return mQueue && mQueue->hasMessages(this,what,nullptr);
+    return mQueue && mQueue.load()->hasMessages(this,what,nullptr);
 }
 
 bool Handler::hasMessages(int what,void*object){
-    return mQueue && mQueue->hasMessages(this,what,object);
+    return mQueue && mQueue.load()->hasMessages(this,what,object);
 }
 
 bool Handler::hasCallbacks(const Runnable& r){
-    return mQueue && mQueue->hasMessages(this,r,nullptr);
+    return mQueue && mQueue.load()->hasMessages(this,r,nullptr);
 }
 
 void Handler::removeMessages(int what){
-    if(mQueue) mQueue->removeMessages(this,what,nullptr);
+    if(mQueue) mQueue.load()->removeMessages(this,what,nullptr);
 }
 
 void Handler::removeMessages(int what,void*object){
-    if(mQueue) mQueue->removeMessages(this,what,object);
+    if(mQueue) mQueue.load()->removeMessages(this,what,object);
 }
 
 void Handler::removeCallbacks(const Runnable& r){
-    if(mQueue) mQueue->removeMessages(this,r,nullptr);
+    if(mQueue) mQueue.load()->removeMessages(this,r,nullptr);
 }
 
 void Handler::removeCallbacksAndMessages(void*token){
-    if(mQueue) mQueue->removeCallbacksAndMessages(this,token);
+    if(mQueue) mQueue.load()->removeCallbacksAndMessages(this,token);
 }
 
 // —— send/post (aligning with Handler.java) ——
@@ -139,11 +139,13 @@ bool Handler::sendEmptyMessage(int what){
 }
 
 bool Handler::sendEmptyMessageDelayed(int what,long delayMillis){
+    if (mQueue == nullptr) { LOGW("sendEmptyMessageDelayed: looper gone, dropping what=%d", what); return false; }
     Message* msg = Message::obtain(this,what);
     return sendMessageDelayed(msg,delayMillis);
 }
 
 bool Handler::sendEmptyMessageAtTime(int what,int64_t uptimeMillis){
+    if (mQueue == nullptr) { LOGW("sendEmptyMessageAtTime: looper gone, dropping what=%d", what); return false; }
     Message* msg = Message::obtain(this,what);
     return sendMessageAtTime(msg,uptimeMillis);
 }
@@ -154,19 +156,21 @@ bool Handler::sendMessageDelayed(Message* msg,long delayMillis){
 }
 
 bool Handler::sendMessageAtTime(Message* msg,int64_t uptimeMillis){
-    if(mQueue==nullptr){
+    MessageQueue* const queue = mQueue;   // snapshot: Handler.java:751
+    if(queue==nullptr){
         LOGW("sendMessageAtTime: no mQueue (looper not set)");
         return false;
     }
-    return enqueueMessage(mQueue,msg,uptimeMillis);
+    return enqueueMessage(queue,msg,uptimeMillis);
 }
 
 bool Handler::sendMessageAtFrontOfQueue(Message* msg){
-    if(mQueue==nullptr){
+    MessageQueue* const queue = mQueue;   // snapshot: Handler.java:751
+    if(queue==nullptr){
         LOGW("sendMessageAtFrontOfQueue: no mQueue (looper not set)");
         return false;
     }
-    return enqueueMessage(mQueue,msg,0);
+    return enqueueMessage(queue,msg,0);
 }
 
 // Handler.java:782-791
@@ -197,23 +201,42 @@ Message* Handler::obtainMessage(int what,int arg1,int arg2,void*obj){
     return Message::obtain(this,what,arg1,arg2,obj);
 }
 
+/* The self-obtaining senders (post family, sendEmptyMessage*) must not
+ * obtain a Message they cannot deliver: on the dead-looper path
+ * (onLooperDestroyed nulls mQueue) Java drops the obtained reference for
+ * GC, C++ would leak it whole (vg: one 88B Message + its callback block
+ * per teardown-time post — e.g. the scrollbar fade awakened while
+ * fragments apply special-effect state during the exit sweep). The
+ * pre-check owns the fix; the quitting-queue path needs none —
+ * MessageQueue::enqueueMessage already recycles there
+ * (MessageQueue.java:599). Recycling at the wrapper instead would
+ * double-recycle against that path (pool-full deletes the Message). */
 bool Handler::post(const Runnable& r){
+    if (mQueue == nullptr) { LOGW("post: looper gone, dropping callback"); return false; }
     return sendMessageDelayed(getPostMessage(r),0);
 }
 
 bool Handler::postAtTime(const Runnable& r,int64_t uptimeMillis){
+    if (mQueue == nullptr) { LOGW("postAtTime: looper gone, dropping callback"); return false; }
     return sendMessageAtTime(getPostMessage(r),uptimeMillis);
 }
 
 bool Handler::postAtTime(const Runnable& r,void* token,int64_t uptimeMillis){
+    if (mQueue == nullptr) { LOGW("postAtTime: looper gone, dropping callback"); return false; }
     return sendMessageAtTime(getPostMessage(r,token),uptimeMillis);
 }
 
 bool Handler::postDelayed(const Runnable& r,long delayMillis){
+    if (mQueue == nullptr) { LOGW("postDelayed: looper gone, dropping callback"); return false; }
     return sendMessageDelayed(getPostMessage(r),delayMillis);
 }
 
 bool Handler::postAtFrontOfQueue(const Runnable&r){
+    /* NOTE: still routed when=now, not the when==0 head insert of
+     * Handler.java:557 — that ordering flip (View::postUpdate and its
+     * keep-clear/gesture pair) is a separate pending change, deliberately
+     * not riding this leak fix. */
+    if (mQueue == nullptr) { LOGW("postAtFrontOfQueue: looper gone, dropping callback"); return false; }
     return sendMessageDelayed(getPostMessage(r),0);
 }
 
