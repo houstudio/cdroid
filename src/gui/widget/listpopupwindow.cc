@@ -138,8 +138,16 @@ void ListPopupWindow::setAdapter(Adapter*adapter){
     mAdapter = adapter;
     if(adapter){
         mObserver = DataSetObserver();
-        mObserver.onChanged     = [this]{ if(isShowing()) show(); };
-        mObserver.onInvalidated = [this]{ dismiss(); };
+        /* The registered copy outlives this window inside the adapter's
+         * EventSet (value semantics — 28ad8dc8d): if the popup dies without
+         * unregistering (teardown ordering, or the host freed the data
+         * adapter first, where an unregister-forward would itself fault),
+         * a later data change fires this stale copy. Guard it with the
+         * shared alive flag — same pattern as the dismiss wrapper — so a
+         * stale copy is a no-op instead of a use-after-free on `this`. */
+        auto alive = mAliveFlag;
+        mObserver.onChanged     = [alive, this]{ if(!*alive) return; if(isShowing()) show(); };
+        mObserver.onInvalidated = [alive, this]{ if(!*alive) return; dismiss(); };
         adapter->registerDataSetObserver(mObserver);
     } else {
         mObserver = DataSetObserver();

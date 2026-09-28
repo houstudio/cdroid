@@ -538,16 +538,16 @@ Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAtt
 }
 
 Spinner::DropdownPopup::~DropdownPopup(){
-    /* Contract-shaped teardown: the host adapter OUTLIVES this popup (the
-     * port's rule — the owner frees adapters only after their views;
-     * AbsListView detaches the same way), so unregister the popup observer
-     * through the still-live wrap first, then retire the base's adapter
-     * reference: the retirement below deletes the wrap, and the base dtor's
-     * own hygiene pass must not forward through it. An app whose adapter
-     * died first violated the contract and faults here like any other
-     * adapter-outlives-views violation; apps detaching properly
-     * (Spinner::setAdapter(nullptr) before freeing) already unregistered. */
-    unregisterPopupObserver();
+    /* NO unregister-forward here (amends a8183fec2): the forward rides the
+     * wrap into the host's DATA adapter, and real fragment teardowns reach
+     * this destructor with that adapter already freed (printerdemo's
+     * HomeFragment churn, 2026-09-28 test-machine SIGSEGV at spinner.cc's
+     * forward) — the "adapter outlives views" contract does not survive
+     * view-recreate orderings, so a teardown-time forward can always meet
+     * a dangling adapter. The leak a8183fec2 was plugging is now covered
+     * upstream: ListPopupWindow's observer copies carry the shared alive
+     * flag, so a copy left registered in a still-live adapter fires as a
+     * no-op after this popup's death instead of use-after-freeing it. */
     retireAdapterReference();
     // The ListPopupWindow base (popup window + dropdown ListView) destructs
     // AFTER this body, and the ListView dereferences mAdapter until its tree
