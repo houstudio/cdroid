@@ -749,11 +749,13 @@ void Window::setSurfaceTranslation(int dx,int dy){
         WindowManager::getInstance().exposeRegionBelow(this, vacated);
     const Rect selfLocal = Rect::Make(0, 0, getWidth(), getHeight());
     mPendingRgn->do_union((Cairo::RectangleInt&)selfLocal);
-    // Compose directly, not flip(): this runs from the Choreographer's
-    // ANIMATION callback (window SLIDE transitions, the swipe-dismiss drag,
-    // the spring-back), outside any traversal — flip() only arms the sync-mode
-    // compose counter nothing pumps (see setAlpha).
-    GraphDevice::getInstance().composeSurfaces();
+    // Not flip() (its sync-mode counter pumps nothing — see setAlpha) and
+    // not an inline compose either (per-tick full-screen composites starve
+    // addFd deliveries for the animation's whole duration — see setAlpha):
+    // requestCompose() coalesces to one composite per looper drain. Runs
+    // from the Choreographer's ANIMATION callback (window SLIDE transitions,
+    // the swipe-dismiss drag, the spring-back), outside any traversal.
+    GraphDevice::getInstance().requestCompose();
 }
 
 WindowManager::LayoutParams& Window::getAttributes(){
@@ -896,13 +898,14 @@ View& Window::setAlpha(float alpha){
         mPendingRgn->do_union(full);
         // The fade animator drives this from the Choreographer's ANIMATION
         // callback, NOT from a traversal — flip() only arms mPendingCompose,
-        // which nothing pumps in sync (non-COMPOSE_ASYNC) builds, so every
-        // fade frame composed nothing and the screen stayed frozen at the
-        // last traversal's frame (a themed enter fade left the window blank
-        // until some input damage finally triggered a traversal). Compose
-        // directly here, exactly like GraphDevice::composeGhosts' frames —
-        // the other Choreographer-driven, traversal-independent driver.
-        GraphDevice::getInstance().composeSurfaces();
+        // which nothing pumps in sync (non-COMPOSE_ASYNC) builds (the frozen
+        // fade 08c07ca86 fixed by composing inline). Inline-per-tick proved
+        // worse: each tick is a full-screen composite and the looper ran the
+        // animator's due-run for 0.4s+ without re-entering epoll, starving
+        // every addFd delivery (bisection: 163ms -> 412ms alarm latency at
+        // that commit). requestCompose() posts instead — one composite per
+        // looper drain, always drained, no freeze, no starvation.
+        GraphDevice::getInstance().requestCompose();
     }
     return *this;
 }

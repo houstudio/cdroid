@@ -271,8 +271,34 @@ void GraphDevice::doCompose(){
 }
 
 void GraphDevice::requestCompose(){
+#if COMPOSE_ASYNC
     std::unique_lock<std::mutex> lock(mMutex);
     mCV.notify_all();
+#else
+    /* Sync builds: coalesce to ONE compose per looper drain. The heavy
+     * per-tick callers (Window::setAlpha / setSurfaceTranslation, each a
+     * full-screen pixman composite) composed inline per animator tick
+     * since 08c07ca86 — the looper then ran due messages for 0.4s+
+     * without re-entering epoll, starving every Looper::addFd delivery
+     * (bisection 2026-09-28: first-pump alarm latency stepped 163ms ->
+     * 412ms at exactly that commit). Posting the compose instead yields
+     * one composite per drain, and the posted runnable always runs (any
+     * poll drains it), so the sync-mode "flip() pumps nothing" freeze
+     * that commit worked around cannot return. Main-thread callers. */
+    if (mComposePosted) return;
+    mComposePosted = true;
+    static Handler sComposeHop(Looper::getMainLooper());
+    /* postDelayed(1), not post: a due-now compose runs inside the SAME
+     * drain as the animator ticks that requested it, and a due-now tick
+     * chain keeps that drain (and its interleaved composites) alive for
+     * the animation's whole duration. One tick of delay pushes every
+     * composite into the NEXT drain, so the current drain always ends and
+     * the looper re-enters epoll between composites. */
+    sComposeHop.postDelayed([this](){
+        mComposePosted = false;
+        composeSurfaces();
+    }, 1);
+#endif
 }
 
 void GraphDevice::lock(){

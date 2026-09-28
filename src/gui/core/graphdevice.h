@@ -61,6 +61,7 @@ private:
     int mFormat;
     int mComposing;
     int mPendingCompose;
+    bool mComposePosted = false;   // sync-mode coalescing flag (requestCompose)
     int mRotation;
     bool mQuitFlag;
     bool mShowFPS;
