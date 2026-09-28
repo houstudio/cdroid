@@ -14,8 +14,9 @@
 using namespace cdroid;
 
 // A demo page = one inflated layout + one post-inflation setup hook. Rank =
-// the pre-refactor tab order (kept verbatim: Buttons, Progress, Text, Images,
-// Animation, Lists, Misc, DateTime, Constraint, Motion, Switchers).
+// the tab order (pre-refactor pages kept in their original order: Buttons,
+// Progress, Text, Images, Animation, then the classic-AdapterView page ahead
+// of Lists: Adapter, Lists, Misc, DateTime, Constraint, Motion, Switchers).
 #define DEMO_PAGE_FRAGMENT(ClassName, PathValue, LayoutRes, SetupFn, Rank)            \
     class ClassName : public Fragment {                                               \
     public:                                                                           \
@@ -36,9 +37,10 @@ DEMO_PAGE_FRAGMENT(ProgressPage,   "Views/Progress",           widgetsDemo::R::l
 DEMO_PAGE_FRAGMENT(TextPage,       "Views/Text",               widgetsDemo::R::layout::page_text,       setupText,       3)
 DEMO_PAGE_FRAGMENT(ImagesPage,     "Views/Images",             widgetsDemo::R::layout::page_images,     setupImages,     4)
 DEMO_PAGE_FRAGMENT(AnimationPage,  "Views/Animation",          widgetsDemo::R::layout::page_animation,  setupAnimation,  5)
-DEMO_PAGE_FRAGMENT(ListsPage,      "Views/Lists",              widgetsDemo::R::layout::page_lists,      setupLists,      6)
-DEMO_PAGE_FRAGMENT(MiscPage,       "Views/Misc",               widgetsDemo::R::layout::page_misc,       setupMisc,       7)
-DEMO_PAGE_FRAGMENT(DateTimePage,   "Views/DateTime/Pickers",   widgetsDemo::R::layout::page_datetime,   setupDateTime,   8)
-DEMO_PAGE_FRAGMENT(ConstraintPage, "Layouts/ConstraintLayout", widgetsDemo::R::layout::page_constraint, setupConstraint, 9)
-DEMO_PAGE_FRAGMENT(MotionPage,     "Layouts/MotionLayout",     widgetsDemo::R::layout::page_motion,     setupMotion,    10)
-DEMO_PAGE_FRAGMENT(SwitchersPage,  "Views/Switchers",          widgetsDemo::R::layout::page_flipper,    setupFlipper,   11)
+DEMO_PAGE_FRAGMENT(AdapterPage,    "Views/Adapter",            widgetsDemo::R::layout::page_adapter,    setupAdapter,    6)
+DEMO_PAGE_FRAGMENT(ListsPage,      "Views/Lists",              widgetsDemo::R::layout::page_lists,      setupLists,      7)
+DEMO_PAGE_FRAGMENT(MiscPage,       "Views/Misc",               widgetsDemo::R::layout::page_misc,       setupMisc,       8)
+DEMO_PAGE_FRAGMENT(DateTimePage,   "Views/DateTime/Pickers",   widgetsDemo::R::layout::page_datetime,   setupDateTime,   9)
+DEMO_PAGE_FRAGMENT(ConstraintPage, "Layouts/ConstraintLayout", widgetsDemo::R::layout::page_constraint, setupConstraint, 10)
+DEMO_PAGE_FRAGMENT(MotionPage,     "Layouts/MotionLayout",     widgetsDemo::R::layout::page_motion,     setupMotion,    11)
+DEMO_PAGE_FRAGMENT(SwitchersPage,  "Views/Switchers",          widgetsDemo::R::layout::page_flipper,    setupFlipper,   12)

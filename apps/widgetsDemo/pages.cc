@@ -16,6 +16,11 @@
 #include <widget/textclock.h>
 #include <widget/calendarview.h>
 #include <widget/spinner.h>
+#include <widget/abslistview.h>
+#include <widget/listview.h>
+#include <widget/gridview.h>
+#include <drawable/gradientdrawable.h>
+#include <drawable/colordrawable.h>
 #include <widget/edittext.h>
 #include <widget/imageview.h>
 #include <drawable/vectordrawable.h>
@@ -151,6 +156,51 @@ public:
         mAdapter->remove(vh.getAbsoluteAdapterPosition());
     }
 };
+
+// The classic-AdapterView page's ListView rows: one styled TextView per
+// string (the pre-RecyclerView ArrayAdapter idiom, like StringSpinnerAdapter).
+class ClassicListAdapter : public ArrayAdapter<std::string> {
+public:
+    View* getView(int position, View* convertView, ViewGroup* parent) override {
+        TextView* tv = (TextView*)convertView;
+        if (tv == nullptr) {
+            tv = new TextView(parent->getContext());
+            tv->setLayoutParams(new AbsListView::LayoutParams(
+                    AbsListView::LayoutParams::MATCH_PARENT, 48));
+            tv->setTextColor(0xFFECEFF2);
+            tv->setTextSize(16);
+            tv->setGravity(Gravity::CENTER_VERTICAL);
+            tv->setPadding(28, 0, 28, 0);
+        }
+        tv->setText(getItemAt(position));
+        return tv;
+    }
+};
+
+// GridView cells: rounded gradient-less GradientDrawable tile per position,
+// color cycling the demo palette. setBackground owns the drawable, so the
+// recycled cell's previous tile is freed on rebind.
+constexpr int kTileColors[4] = {(int)0xFF4EA1FF, (int)0xFF7C5CFF, (int)0xFF22C1A6, (int)0xFFF5A623};
+class ClassicGridAdapter : public ArrayAdapter<std::string> {
+public:
+    View* getView(int position, View* convertView, ViewGroup* parent) override {
+        TextView* tv = (TextView*)convertView;
+        if (tv == nullptr) {
+            tv = new TextView(parent->getContext());
+            tv->setLayoutParams(new AbsListView::LayoutParams(
+                    AbsListView::LayoutParams::MATCH_PARENT, 75));
+            tv->setGravity(Gravity::CENTER);
+            tv->setTextColor(0xFF10151F);
+            tv->setTextSize(20);
+        }
+        GradientDrawable* tile = new GradientDrawable();
+        tile->setCornerRadius(12);
+        tile->setColor(kTileColors[position % 4]);
+        tv->setBackground(tile);
+        tv->setText(getItemAt(position));
+        return tv;
+    }
+};
 } // namespace
 
 void setupButtons(View* page) {
@@ -182,7 +232,7 @@ void setupButtons(View* page) {
 
     RadioGroup* rg = (RadioGroup*)page->findViewById(widgetsDemo::R::id::radiogroup);
     if (rg) rg->setOnCheckedChangeListener([result](CompoundButton& v, bool c) {
-        if (c) setResult(result, "Radio: " + ((RadioButton*)&v)->getText().toString()->toUTF8());
+        if (c) setResult(result, "Radio: " + ((RadioButton*)&v)->getText().toUTF8());
     });
 
     RatingBar* rating = (RatingBar*)page->findViewById(widgetsDemo::R::id::rating);
@@ -360,6 +410,91 @@ void setupAnimation(View* page) {
                 if (other) other->setActivated(other == tab);
             }
         });
+    }
+}
+// Classic AdapterView family page: ListView, GridView and both Spinner
+// spinnerModes, each fed by an ArrayAdapter — the widget generation
+// RecyclerView (the next tab) replaced. Item clicks and selections mirror
+// into the header's feedback line.
+void setupAdapter(View* page) {
+    TextView* feedback = (TextView*)page->findViewById(widgetsDemo::R::id::ad_feedback_tv);
+
+    ListView* lv = (ListView*)page->findViewById(widgetsDemo::R::id::ad_lv);
+    if (lv && lv->getAdapter() == nullptr) {
+        auto* adapter = new ClassicListAdapter();
+        static const char* planets[] = {
+            "Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"
+        };
+        for (const char* p : planets) adapter->add(p);
+        lv->setAdapter(adapter);
+        lv->setDivider(new ColorDrawable(0x1FFFFFFF));
+        lv->setDividerHeight(1);
+        // Creator-owns rule: anchor the demo adapter's deletion to the list.
+        lv->setTag(View::generateViewId(), adapter,
+                   [](void* p) { delete static_cast<ClassicListAdapter*>(p); });
+        lv->setOnItemClickListener([feedback](AdapterView&, View& v, int position, long) {
+            if (feedback) feedback->setText(std::string("ListView 点击: ")
+                    + ((TextView&)v).getText().toUTF8()
+                    + " · position " + std::to_string(position));
+        });
+    }
+
+    GridView* gv = (GridView*)page->findViewById(widgetsDemo::R::id::ad_gv);
+    if (gv && gv->getAdapter() == nullptr) {
+        auto* adapter = new ClassicGridAdapter();
+        static const char* branches[] = {
+            "子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"
+        };
+        for (const char* b : branches) adapter->add(b);
+        gv->setAdapter(adapter);
+        gv->setTag(View::generateViewId(), adapter,
+                   [](void* p) { delete static_cast<ClassicGridAdapter*>(p); });
+        gv->setOnItemClickListener([feedback](AdapterView&, View& v, int position, long) {
+            if (feedback) feedback->setText(std::string("GridView 点击: ")
+                    + ((TextView&)v).getText().toUTF8()
+                    + " · position " + std::to_string(position));
+        });
+    }
+
+    // The two spinnerModes on one data pattern: dialog wraps the choice list
+    // in an AlertDialog (prompt = its title), dropdown anchors a
+    // ListPopupWindow at the spinner.
+    Spinner* spDialog = (Spinner*)page->findViewById(widgetsDemo::R::id::ad_spinner_dialog);
+    if (spDialog && spDialog->getAdapter() == nullptr) {
+        auto* adapter = new StringSpinnerAdapter();
+        adapter->add("静音");
+        adapter->add("振动");
+        adapter->add("铃声");
+        adapter->add("铃声 + 振动");
+        spDialog->setAdapter(adapter);
+        spDialog->setTag(View::generateViewId(), adapter,
+                         [](void* p) { delete static_cast<StringSpinnerAdapter*>(p); });
+        spDialog->setSelection(2);
+        AdapterView::OnItemSelectedListener listener;
+        listener.onItemSelected = [feedback](AdapterView&, View& v, int, long) {
+            if (feedback) feedback->setText(std::string("Spinner (dialog) 选中: ")
+                    + ((TextView&)v).getText().toUTF8());
+        };
+        spDialog->setOnItemSelectedListener(listener);
+    }
+
+    Spinner* spDropdown = (Spinner*)page->findViewById(widgetsDemo::R::id::ad_spinner_dropdown);
+    if (spDropdown && spDropdown->getAdapter() == nullptr) {
+        auto* adapter = new StringSpinnerAdapter();
+        adapter->add("小");
+        adapter->add("标准");
+        adapter->add("大");
+        adapter->add("特大");
+        spDropdown->setAdapter(adapter);
+        spDropdown->setTag(View::generateViewId(), adapter,
+                           [](void* p) { delete static_cast<StringSpinnerAdapter*>(p); });
+        spDropdown->setSelection(1);
+        AdapterView::OnItemSelectedListener listener;
+        listener.onItemSelected = [feedback](AdapterView&, View& v, int, long) {
+            if (feedback) feedback->setText(std::string("Spinner (dropdown) 选中: ")
+                    + ((TextView&)v).getText().toUTF8());
+        };
+        spDropdown->setOnItemSelectedListener(listener);
     }
 }
 void setupLists(View* page) {

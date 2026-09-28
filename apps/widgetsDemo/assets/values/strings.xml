@@ -35,6 +35,8 @@
     <string name="ph_climate_d">ConstraintLayout · Flow · Barrier · 约束动画</string>
     <string name="ph_curtain_t">运动布局</string>
     <string name="ph_curtain_d">MotionLayout · MotionScene · Carousel 轮播</string>
+    <string name="ph_adapter_t">传统列表 AdapterView</string>
+    <string name="ph_adapter_d">ListView · GridView · Spinner 双模式 · ArrayAdapter 数据驱动</string>
 
     <!-- Section captions -->
     <string name="sec_buttons">按钮 Buttons</string>
@@ -98,4 +100,11 @@
     <string name="flip_ts_next">下一条消息</string>
     <string name="sec_imageswitcher">ImageSwitcher · 2 秒自动切换</string>
     <string name="flip_isw_next">下一张图片</string>
+    <string name="sec_ad_lv">ListView · ArrayAdapter</string>
+    <string name="sec_ad_gv">GridView · 四列网格</string>
+    <string name="sec_ad_spinner">Spinner · spinnerMode 对照</string>
+    <string name="ad_feedback_hint">点击列表行、网格或 Spinner 选项，反馈会显示在这里…</string>
+    <string name="ad_spinner_hint_dialog">spinnerMode=dialog&#10;AlertDialog 弹窗选择</string>
+    <string name="ad_spinner_hint_dropdown">spinnerMode=dropdown&#10;ListPopupWindow 下拉</string>
+    <string name="ad_spinner_prompt">请选择情景模式</string>
 </resources>
