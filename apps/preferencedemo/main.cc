@@ -60,6 +60,20 @@ using cdroid::FragmentActivity;
 
 namespace {
 
+/** Fire-and-forget dialog shells. CDROID dialogs are owner-managed
+ *  (dialog.h: dismiss does not delete), so a Builder chain whose result is
+ *  dropped leaks the shell on every show. Free it from the dismiss
+ *  listener, in a looper post: by then the button path's posted
+ *  auto-dismiss has already dequeued, so this post lands behind the
+ *  window teardown — Spinner's DialogPopup::dismiss posted-delete shape. */
+void showAutoDelete(cdroid::AlertDialog* dialog) {
+    dialog->setOnDismissListener([dialog](cdroid::Dialog&) {
+        cdroid::Handler* h = new cdroid::Handler();
+        h->post([h, dialog]() { delete dialog; delete h; });
+    });
+    dialog->show();
+}
+
 /** Resolve a theme color (fallback = the hardcoded Material Light value).
  *  Attrs like textColorPrimary resolve to a ColorStateList reference — the
  *  resourceId must be loaded (->getDefaultColor), not used as a raw ARGB. */
@@ -458,16 +472,16 @@ public:
     }
 
     void confirmFactoryReset() {
-        auto* b = new cdroid::AlertDialog::Builder(requireContext());
-        b->setTitle("Erase all data?")
-         .setMessage("This will reset all settings on this device. This action cannot be undone.")
-         .setPositiveButton("Erase all data",
-            [this](cdroid::Dialog&, int) {
-                cdroid::Toast::makeText(requireContext(), "Reset (demo)",
-                        cdroid::Toast::LENGTH_SHORT)->show();
-            })
-         .setNegativeButton("Cancel", nullptr);
-        b->create()->show();
+        showAutoDelete(cdroid::AlertDialog::Builder(requireContext())
+            .setTitle("Erase all data?")
+            .setMessage("This will reset all settings on this device. This action cannot be undone.")
+            .setPositiveButton("Erase all data",
+                [this](cdroid::Dialog&, int) {
+                    cdroid::Toast::makeText(requireContext(), "Reset (demo)",
+                            cdroid::Toast::LENGTH_SHORT)->show();
+                })
+            .setNegativeButton("Cancel", nullptr)
+            .create());
     }
 };
 
@@ -748,7 +762,7 @@ void SettingsFragment::showWifiPicker() {
             if (c == nullptr) return;
             auto* input = new cdroid::EditText(c);
             input->setHint("密码");
-            cdroid::AlertDialog::Builder(c)
+            showAutoDelete(cdroid::AlertDialog::Builder(c)
                 .setTitle("连接 " + r.SSID)
                 .setView(input)
                 .setPositiveButton("连接",
@@ -761,7 +775,7 @@ void SettingsFragment::showWifiPicker() {
                                             cdroid::Toast::LENGTH_SHORT)->show();
                 })
                 .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-                .show();
+                .create());
         });
         list->addView(row);
     }
@@ -777,11 +791,11 @@ void SettingsFragment::showNetworkDetails() {
     body->setPadding(48, 36, 48, 8);
     auto* scroll = new cdroid::ScrollView(ctx);
     scroll->addView(body);
-    cdroid::AlertDialog::Builder(ctx)
+    showAutoDelete(cdroid::AlertDialog::Builder(ctx)
         .setTitle("网络详情")
         .setView(scroll)
         .setPositiveButton("确定", [](cdroid::DialogInterface&, int) {})
-        .show();
+        .create());
 }
 
 void SettingsFragment::buildEthernetSection() {
@@ -964,7 +978,7 @@ void SettingsFragment::showDeviceRenameDialog() {
             preferencedemo::LocalBluetoothManager::getInstance()->getBluetoothAdapter();
     auto* input = new cdroid::EditText(ctx);
     input->setText(adapter->getName());
-    cdroid::AlertDialog::Builder(ctx)
+    showAutoDelete(cdroid::AlertDialog::Builder(ctx)
         .setTitle("设备名称")
         .setView(input)
         .setPositiveButton("保存", [this, input](cdroid::DialogInterface&, int) {
@@ -973,7 +987,7 @@ void SettingsFragment::showDeviceRenameDialog() {
             refreshBluetoothStatus();
         })
         .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-        .show();
+        .create());
 }
 
 // preferencedemo::BluetoothCallback (main thread).
@@ -1034,7 +1048,7 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                 || pairingVariant == BluetoothDevice::PAIRING_VARIANT_PIN_16_DIGITS) {
             auto* input = new cdroid::EditText(c);
             input->setHint("PIN");
-            cdroid::AlertDialog::Builder(c)
+            showAutoDelete(cdroid::AlertDialog::Builder(c)
                 .setTitle("输入 " + display + " 的 PIN")
                 .setView(input)
                 .setPositiveButton("配对", [input](cdroid::DialogInterface&, int) {
@@ -1045,11 +1059,11 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                     cdroid::BluetoothAdapter::getDefaultAdapter()
                         .cancelPairingUserInput();
                 })
-                .show();
+                .create());
         } else if (pairingVariant == BluetoothDevice::PAIRING_VARIANT_PASSKEY) {
             auto* input = new cdroid::EditText(c);
             input->setHint("6 位数字密钥");
-            cdroid::AlertDialog::Builder(c)
+            showAutoDelete(cdroid::AlertDialog::Builder(c)
                 .setTitle("输入 " + display + " 的密钥")
                 .setView(input)
                 .setPositiveButton("配对", [input](cdroid::DialogInterface&, int) {
@@ -1063,7 +1077,7 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                     cdroid::BluetoothAdapter::getDefaultAdapter()
                         .cancelPairingUserInput();
                 })
-                .show();
+                .create());
         } else if (pairingVariant == BluetoothDevice::PAIRING_VARIANT_PASSKEY_CONFIRMATION
                 || pairingVariant == BluetoothDevice::PAIRING_VARIANT_CONSENT) {
             // Numeric comparison: the user must compare the code on both
@@ -1073,7 +1087,7 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                     && passkey != 0) {
                 message += "\n核对双方设备显示的数字: " + std::to_string(passkey);
             }
-            cdroid::AlertDialog::Builder(c)
+            showAutoDelete(cdroid::AlertDialog::Builder(c)
                 .setTitle("配对请求")
                 .setMessage(message)
                 .setPositiveButton("配对", [](cdroid::DialogInterface&, int) {
@@ -1084,7 +1098,7 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                     cdroid::BluetoothAdapter::getDefaultAdapter()
                         .replyPairingConfirmation(false);
                 })
-                .show();
+                .create());
         } else {
             bt.cancelPairingUserInput();
         }
