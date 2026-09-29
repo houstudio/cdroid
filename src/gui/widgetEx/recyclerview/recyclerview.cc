@@ -139,8 +139,14 @@ RecyclerView::~RecyclerView(){
     delete mItemAnimator;
     // Abandoned holders (never re-cycled by the animator finish path) are
     // freed only after the animator itself is gone, so its destructor cannot
-    // touch a freed holder. ~ViewHolder deletes the itemView with it.
-    for (ViewHolder* holder : mAbandonedHolders) delete holder;
+    // touch a freed holder. ~ViewHolder deletes the itemView with it — but
+    // only when nothing else owns the view: a holder adopted from the changed
+    // scrap while its itemView was still attached elsewhere (cross-fade
+    // overlay) leaves that parent the owner, and an unguarded delete would
+    // double-free the view. Only the wrapper leaks in that case (bounded).
+    for (ViewHolder* holder : mAbandonedHolders) {
+        if (holder->itemView->getParent() == nullptr) delete holder;
+    }
     mAbandonedHolders.clear();
     delete mRecycler;
     delete mObserver;
@@ -3085,35 +3091,38 @@ void RecyclerView::dispatchLayoutStep3() {
         mViewInfoStore->process(*(ViewInfoStore::ProcessCallback*)mViewInfoProcessCallback);
     }
 
-    mLayout->removeAndRecycleScrapInt(*mRecycler);
-    mState->mPreviousLayoutItemCount = mState->mItemCount;
-    mDataSetHasChangedAfterLayout = false;
-    mDispatchItemsChangedEvent = false;
     mState->mRunSimpleAnimations = false;
 
     mState->mRunPredictiveAnimations = false;
     mLayout->mRequestedSimpleAnimations = false;
     if (mRecycler->mChangedScrap != nullptr) {
-        // AOSP clears the changed scrap here and lets GC swallow whatever the
-        // change animations do not re-home. The port must route the leftovers
-        // somewhere or the holder AND its whole row tree go ownerless (the
-        // laps hammer: rows touched by notifyItemChanged during pre-layout,
-        // definite-lost at ~2 rows/cycle; every list rebind walks this path).
-        // quickRecycleScrapView is the established scrap-leftover settle
-        // (getScrapOrHiddenViewForId type-mismatch + removeAndRecycleViews):
-        // it clears the scrap flags and recycles. A holder whose change
-        // animation is still in flight must NOT take that path: VPA maintains
-        // the itemView's transient state (viewpropertyanimator), but
-        // recycleViewHolderInternal's refuse branch tests flags
-        // (isRecyclable), not transient state — an in-flight holder passes,
-        // FLAG_UPDATE blocks only the cache, not the pool, and
-        // putRecycledView deletes the holder outright once the type pool is
-        // full (no animation check). The animator's ChangeInfo/VPAs would then
-        // write freed memory every frame (the soak12h-r3 heap corruption,
-        // harvested far away by a themed-cache AnimatorSet prune). Adopt such
-        // holders instead: the item animator's finish path re-visits
-        // recycleViewHolderInternal once the animation settles, and
-        // ~RecyclerView clears whatever remains.
+        // AOSP clears the changed scrap at step3's end and lets GC swallow
+        // whatever the change animations do not re-home. The port must route
+        // the leftovers somewhere or the holder AND its whole row tree go
+        // ownerless (the laps hammer: rows touched by notifyItemChanged
+        // during pre-layout, definite-lost at ~2 rows/cycle; every list
+        // rebind walks this path). quickRecycleScrapView is the established
+        // scrap-leftover settle (getScrapOrHiddenViewForId type-mismatch +
+        // removeAndRecycleViews): it clears the scrap flags and recycles. A
+        // holder whose change animation is still in flight must NOT take
+        // that path: VPA maintains the itemView's transient state
+        // (viewpropertyanimator), but recycleViewHolderInternal's refuse
+        // branch tests flags (isRecyclable), not transient state — an
+        // in-flight holder passes, FLAG_UPDATE blocks only the cache, not
+        // the pool, and putRecycledView deletes the holder outright once the
+        // type pool is full (no animation check). The animator's ChangeInfo/
+        // VPAs would then write freed memory every frame (the soak12h-r3
+        // heap corruption, harvested far away by a themed-cache AnimatorSet
+        // prune). Adopt such holders instead: the item animator's finish
+        // path re-visits recycleViewHolderInternal once the animation
+        // settles, and ~RecyclerView clears whatever remains.
+        //
+        // ORDER: this harvest MUST run BEFORE the removeAndRecycleScrapInt
+        // call below — its clearScrap() empties mChangedScrap with a bare
+        // vector::clear() while the pointer stays non-null, so a harvest
+        // placed after it would silently iterate an already emptied list.
+        // That dead placement leaked exactly the rows this block was written
+        // to save (the hammer's remaining whole-row family).
         std::vector<ViewHolder*>* changed = mRecycler->mChangedScrap;
         mRecycler->mChangedScrap = nullptr;
         for (ViewHolder* vh : *changed) {
@@ -3126,20 +3135,25 @@ void RecyclerView::dispatchLayoutStep3() {
                 vh->mScrapContainer = nullptr;
                 vh->mInChangeScrap = false;
                 vh->clearReturnedFromScrapFlag();
-                // Detached only (mirrors recycleViewHolderInternal's adoption
-                // guard): an itemView still attached to another parent (change
-                // cross-fade transition overlay) belongs to that parent — its
-                // animation-end path owns the recycle; adopting it here would
-                // double-free under ~ViewHolder.
-                if (vh->itemView->getParent() == nullptr) {
-                    mAbandonedHolders.push_back(vh);
-                }
+                // Adopt unconditionally, parented or not: the adoption house
+                // deletes at ~RecyclerView with a parent guard, so an
+                // itemView still attached to another parent (change cross-fade
+                // transition overlay) stays that parent's — only the wrapper
+                // would leak there, never a double free. The old skip (clear
+                // flags, drop on the floor, trust the animation-end path)
+                // orphaned the holder whenever that path never came back.
+                mAbandonedHolders.push_back(vh);
             } else {
                 mRecycler->quickRecycleScrapView(vh->itemView);
             }
         }
         delete changed;
     }
+
+    mLayout->removeAndRecycleScrapInt(*mRecycler);
+    mState->mPreviousLayoutItemCount = mState->mItemCount;
+    mDataSetHasChangedAfterLayout = false;
+    mDispatchItemsChangedEvent = false;
     if (mLayout->mPrefetchMaxObservedInInitialPrefetch) {
         // Initial prefetch has expanded cache, so reset until next prefetch.
         // This prevents initial prefetches from expanding the cache permanently.
