@@ -95,11 +95,16 @@ InputEventSource::~InputEventSource(){
     mRunning = false;
     // Wait the reader thread out before the members (incl. mtxEvents) die —
     // its select() polls with a 20ms timeout, so this joins in bounded time.
-    // clearEvents() already dropped the flag at shutdown; this covers the
-    // dtor being reached without it.
     if (mInputThread.joinable()) mInputThread.join();
+    // Drain and recycle both queues now that no producer is left. The old
+    // comment assumed a shutdown-time clearEvents() call that no exit path
+    // ever made — undelivered injected events (auto-test swipes queued just
+    // before exit) leaked at every teardown (valgrind: MotionEvent copies
+    // from injectInputEvent's event.copy()).
+    clearEvents();
     // Choreographer mode: drop the pending poll record before the members
-    // die (no-op in Thread mode — the thread join above covered that path).
+    // die (no-op in Thread mode — the thread join above covered that path;
+    // clearEvents also stops it — idempotent).
     stopFramePolling();
     Looper::getMainLooper()->removeEventHandler(this);
     LOGD("%p Destroied",this);
