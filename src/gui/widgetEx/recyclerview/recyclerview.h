@@ -140,7 +140,7 @@ public:
         void setRemoveDuration(long removeDuration);
         long getChangeDuration()const;
         void setChangeDuration(long changeDuration);
-        virtual ItemHolderInfo* recordPreLayoutInformation(State& state,ViewHolder& viewHolder, int changeFlags,std::vector<Object*>& payloads);
+        virtual ItemHolderInfo* recordPreLayoutInformation(State& state,ViewHolder& viewHolder, int changeFlags,std::vector<void*>& payloads);
         ItemHolderInfo* recordPostLayoutInformation(State& state,ViewHolder& viewHolder);
 
         /* Lifetime contract (narrower than androidx, where GC keeps infos
@@ -163,7 +163,7 @@ public:
         virtual void onAnimationStarted(ViewHolder& viewHolder);
         bool isRunning(const ItemAnimatorFinishedListener& listener);/*final*/
         virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
-        virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<Object*>& payloads);
+        virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<void*>& payloads);
         void dispatchAnimationsFinished();/*final*/
         virtual ItemHolderInfo* obtainHolderInfo();
     };
@@ -438,7 +438,7 @@ protected:
     void offsetPositionRecordsForMove(int from, int to);
     void offsetPositionRecordsForInsert(int positionStart, int itemCount);
     void offsetPositionRecordsForRemove(int positionStart, int itemCount,bool applyToPreLayout);
-    void viewRangeUpdate(int positionStart, int itemCount, Object* payload);
+    void viewRangeUpdate(int positionStart, int itemCount, void* payload);
     bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
     void processDataSetCompletelyChanged(bool dispatchItemsChanged);
     void markKnownViewsInvalid();
@@ -638,7 +638,7 @@ class RecyclerView::AdapterDataObserver{
 public:
     virtual void onChanged();
     virtual void onItemRangeChanged(int positionStart, int itemCount);
-    virtual void onItemRangeChanged(int positionStart, int itemCount,Object* payload);
+    virtual void onItemRangeChanged(int positionStart, int itemCount,void* payload);
     virtual void onItemRangeInserted(int positionStart, int itemCount);
     virtual void onItemRangeRemoved(int positionStart, int itemCount);
     virtual void onItemRangeMoved(int fromPosition, int toPosition, int itemCount);
@@ -674,7 +674,7 @@ public:
     virtual ~Adapter();
     virtual ViewHolder*onCreateViewHolder(ViewGroup* parent, int viewType)=0;
     virtual void onBindViewHolder(ViewHolder& holder, int position)=0;
-    void onBindViewHolder(ViewHolder& holder, int position,std::vector<Object*>& payloads);
+    void onBindViewHolder(ViewHolder& holder, int position,std::vector<void*>& payloads);
     int findRelativeAdapterPositionIn(Adapter&,const ViewHolder&,int localPosition)const;
     ViewHolder*createViewHolder(ViewGroup* parent, int viewType);
     void bindViewHolder(ViewHolder& holder, int position);
@@ -694,9 +694,9 @@ public:
     virtual void onDetachedFromRecyclerView(RecyclerView& recyclerView);
     virtual void notifyDataSetChanged()final;
     virtual void notifyItemChanged(int position)final;
-    virtual void notifyItemChanged(int position,Object* payload)final;
+    virtual void notifyItemChanged(int position,void* payload)final;
     virtual void notifyItemRangeChanged(int positionStart, int itemCount)final;
-    virtual void notifyItemRangeChanged(int positionStart, int itemCount,Object* payload)final;
+    virtual void notifyItemRangeChanged(int positionStart, int itemCount,void* payload)final;
     virtual void notifyItemInserted(int position)final;
     virtual void notifyItemMoved(int fromPosition, int toPosition)final;
     virtual void notifyItemRangeInserted(int positionStart, int itemCount)final;
@@ -915,7 +915,7 @@ public:
     virtual void onItemsAdded(RecyclerView& recyclerView, int positionStart,int itemCount);
     virtual void onItemsRemoved(RecyclerView& recyclerView, int positionStart,int itemCount);
     virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount);
-    virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount,Object* payload);
+    virtual void onItemsUpdated(RecyclerView& recyclerView, int positionStart,int itemCount,void* payload);
     virtual void onItemsMoved(RecyclerView& recyclerView, int from, int to,int itemCount);
     virtual int computeHorizontalScrollExtent(State& state);
     virtual int computeHorizontalScrollOffset(State& state);
@@ -1091,7 +1091,7 @@ private:
     int mWasImportantForAccessibilityBeforeHidden=View::IMPORTANT_FOR_ACCESSIBILITY_AUTO;
     bool mInChangeScrap = false;
     Recycler* mScrapContainer = nullptr;
-    static std::vector<Object*> FULLUPDATE_PAYLOADS;
+    static std::vector<void*> FULLUPDATE_PAYLOADS;
 
     void createPayloadsIfNeeded();
     void onEnteredHiddenState(RecyclerView& parent);
@@ -1125,8 +1125,8 @@ protected:
     ViewHolder* mShadowingHolder;
     RecyclerView* mNestedRecyclerView;
     RecyclerView* mOwnerRecyclerView;
-    std::vector<Object*> mPayloads;
-    std::vector<Object*>* mUnmodifiedPayloads;
+    std::vector<void*> mPayloads;
+    std::vector<void*>* mUnmodifiedPayloads;
     RecyclerView::Adapter* mBindingAdapter;
 public:
     View*itemView;
@@ -1152,9 +1152,9 @@ public:
     bool isAdapterPositionUnknown()const;
     void setFlags(int flags, int mask);
     void addFlags(int flags);
-    void addChangePayload(Object* payload);
+    void addChangePayload(void* payload);
     void clearPayload();
-    std::vector<Object*>* getUnmodifiedPayloads();
+    std::vector<void*>* getUnmodifiedPayloads();
     void resetInternal();
     bool isUpdated()const;
     /**
@@ -1269,7 +1269,7 @@ public:
     void notifyChanged();
     void notifyStateRestorationPolicyChanged();
     void notifyItemRangeChanged(int positionStart, int itemCount);
-    void notifyItemRangeChanged(int positionStart, int itemCount,Object* payload);
+    void notifyItemRangeChanged(int positionStart, int itemCount,void* payload);
     void notifyItemRangeInserted(int positionStart, int itemCount);
     void notifyItemRangeRemoved(int positionStart, int itemCount);
     void notifyItemMoved(int fromPosition, int toPosition);
@@ -1283,7 +1283,7 @@ protected:
 public:
     RecyclerViewDataObserver(RecyclerView*rv);
     void onChanged()override;
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload)override;
+    void onItemRangeChanged(int positionStart, int itemCount, void* payload)override;
     void onItemRangeInserted(int positionStart, int itemCount)override;
     void onItemRangeRemoved(int positionStart, int itemCount)override;
     void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;
@@ -1325,7 +1325,7 @@ protected:
     int mRemainingScrollVertical;    
     int mTargetPosition = RecyclerView::NO_POSITION;
 private:
-    SparseArray<Object*> mData;
+    SparseArray<void*> mData;
 protected:
     void assertLayoutStep(int accepted);
     //State& reset();
@@ -1336,8 +1336,8 @@ public:
     bool willRunPredictiveAnimations()const;
     bool willRunSimpleAnimations()const;
     void remove(int resourceId);
-    Object* get(int resourceId)const;
-    void put(int resourceId, Object* data);
+    void* get(int resourceId)const;
+    void put(int resourceId, void* data);
     int getTargetScrollPosition()const;
     bool hasTargetScrollPosition()const;
     bool didStructureChange()const;

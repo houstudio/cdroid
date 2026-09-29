@@ -1499,7 +1499,7 @@ void FlexboxLayoutManager::onItemsAdded(RecyclerView& recyclerView, int position
     updateDirtyPosition(positionStart);
 }
 
-void FlexboxLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount, Object* payload) {
+void FlexboxLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount, void* payload) {
     RecyclerView::LayoutManager::onItemsUpdated(recyclerView, positionStart, itemCount, payload);
     updateDirtyPosition(positionStart);
 }

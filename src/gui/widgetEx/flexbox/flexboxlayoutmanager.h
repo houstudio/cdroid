@@ -212,7 +212,7 @@ public:
     bool checkLayoutParams(const RecyclerView::LayoutParams* lp) const override;
     void onAdapterChanged(RecyclerView::Adapter* oldAdapter, RecyclerView::Adapter* newAdapter) override;
     void onItemsAdded(RecyclerView& recyclerView, int positionStart, int itemCount) override;
-    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount, Object* payload) override;
+    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount, void* payload) override;
     void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount) override;
     void onItemsRemoved(RecyclerView& recyclerView, int positionStart, int itemCount) override;
     void onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount) override;

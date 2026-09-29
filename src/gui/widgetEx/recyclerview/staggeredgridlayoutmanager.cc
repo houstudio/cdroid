@@ -1089,7 +1089,7 @@ void StaggeredGridLayoutManager::onItemsMoved(RecyclerView& recyclerView, int fr
 }
 
 void StaggeredGridLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,
-        Object* payload) {
+        void* payload) {
     handleUpdate(positionStart, itemCount, AdapterHelper::UpdateOp::UPDATE);
 }
 

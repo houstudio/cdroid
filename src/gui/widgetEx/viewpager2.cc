@@ -1079,7 +1079,7 @@ void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, in
 }
 
 void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, int itemCount,
-        Object* payload){
+        void* payload){
     onChanged();
 }
 

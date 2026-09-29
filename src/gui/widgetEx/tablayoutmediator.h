@@ -79,7 +79,7 @@ public:
         mTabLayoutMediator->populateTabsFromPagerAdapter();
     }
 
-    void onItemRangeChanged(int positionStart, int itemCount,Object* payload) override{
+    void onItemRangeChanged(int positionStart, int itemCount,void* payload) override{
         mTabLayoutMediator->populateTabsFromPagerAdapter();
     }
 

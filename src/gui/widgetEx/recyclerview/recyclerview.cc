@@ -500,7 +500,7 @@ void RecyclerView::initAdapterManager() {
         mItemsAddedOrRemoved = true;
     };
 
-    cbk.markViewHoldersUpdated = [this](int positionStart, int itemCount, Object* payload) {
+    cbk.markViewHoldersUpdated = [this](int positionStart, int itemCount, void* payload) {
         viewRangeUpdate(positionStart, itemCount, payload);
         mItemsChanged = true;
     };
@@ -3541,7 +3541,7 @@ void RecyclerView::offsetPositionRecordsForRemove(int positionStart, int itemCou
     requestLayout();
 }
 
-void RecyclerView::viewRangeUpdate(int positionStart, int itemCount, Object* payload) {
+void RecyclerView::viewRangeUpdate(int positionStart, int itemCount, void* payload) {
     const int childCount = mChildHelper->getUnfilteredChildCount();
     const int positionEnd = positionStart + itemCount;
 
@@ -4159,7 +4159,7 @@ void RecyclerView::RecyclerViewDataObserver::onChanged() {
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onItemRangeChanged(int positionStart, int itemCount, Object* payload) {
+void RecyclerView::RecyclerViewDataObserver::onItemRangeChanged(int positionStart, int itemCount, void* payload) {
     mRV->assertNotInLayoutOrScroll(std::string());
     if (mRV->mAdapterHelper->onItemRangeChanged(positionStart, itemCount, payload)) {
         triggerUpdateProcessor();
@@ -5353,7 +5353,7 @@ RecyclerView::Adapter::~Adapter(){
     delete mObservable;
 }
 
-void RecyclerView::Adapter::onBindViewHolder(ViewHolder& holder, int position,std::vector<Object*>& payloads) {
+void RecyclerView::Adapter::onBindViewHolder(ViewHolder& holder, int position,std::vector<void*>& payloads) {
     onBindViewHolder(holder, position);
 }
 
@@ -5454,7 +5454,7 @@ void RecyclerView::Adapter::notifyItemChanged(int position) {
     mObservable->notifyItemRangeChanged(position, 1);
 }
 
-void RecyclerView::Adapter::notifyItemChanged(int position,Object* payload) {
+void RecyclerView::Adapter::notifyItemChanged(int position,void* payload) {
     mObservable->notifyItemRangeChanged(position, 1, payload);
 }
 
@@ -5462,7 +5462,7 @@ void RecyclerView::Adapter::notifyItemRangeChanged(int positionStart, int itemCo
     mObservable->notifyItemRangeChanged(positionStart, itemCount);
 }
 
-void RecyclerView::Adapter::notifyItemRangeChanged(int positionStart, int itemCount,Object* payload) {
+void RecyclerView::Adapter::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
     mObservable->notifyItemRangeChanged(positionStart, itemCount, payload);
 }
 
@@ -6610,7 +6610,7 @@ void RecyclerView::LayoutManager::onItemsUpdated(RecyclerView& recyclerView, int
 }
 
 void RecyclerView::LayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart,
-        int itemCount,Object* payload) {
+        int itemCount,void* payload) {
     onItemsUpdated(recyclerView, positionStart, itemCount);
 }
 
@@ -6960,7 +6960,7 @@ void RecyclerView::ItemDecoration::getItemOffsets(Rect& outRect, View& view,Recy
 }*/
 
 ////////////////////////////////////////////////Beginning of ViewHolder///////////////////////////////////////
-std::vector<Object*> RecyclerView::ViewHolder::FULLUPDATE_PAYLOADS;
+std::vector<void*> RecyclerView::ViewHolder::FULLUPDATE_PAYLOADS;
 RecyclerView::ViewHolder::ViewHolder(View* itemView) {
     FATAL_IF(itemView == nullptr,"itemView may not be null");
     this->itemView = itemView;
@@ -7147,7 +7147,7 @@ void RecyclerView::ViewHolder::addFlags(int flags) {
     mFlags |= flags;
 }
 
-void RecyclerView::ViewHolder::addChangePayload(Object* payload) {
+void RecyclerView::ViewHolder::addChangePayload(void* payload) {
     if (payload == nullptr) {
         addFlags(FLAG_ADAPTER_FULLUPDATE);
     } else if ((mFlags & FLAG_ADAPTER_FULLUPDATE) == 0) {
@@ -7168,7 +7168,7 @@ void RecyclerView::ViewHolder::clearPayload() {
     mFlags = mFlags & ~FLAG_ADAPTER_FULLUPDATE;
 }
 
-std::vector<Object*>* RecyclerView::ViewHolder::getUnmodifiedPayloads() {
+std::vector<void*>* RecyclerView::ViewHolder::getUnmodifiedPayloads() {
     if ((mFlags & FLAG_ADAPTER_FULLUPDATE) == 0) {
         if ( mPayloads.size() == 0) {
             // Initial state,  no update being called.
@@ -7460,7 +7460,7 @@ void RecyclerView::AdapterDataObserver::onItemRangeChanged(int positionStart, in
     // do nothing
 }
 
-void RecyclerView::AdapterDataObserver::onItemRangeChanged(int positionStart, int itemCount,Object* payload) {
+void RecyclerView::AdapterDataObserver::onItemRangeChanged(int positionStart, int itemCount,void* payload) {
     // fallback to onItemRangeChanged(positionStart, itemCount) if app
     // does not override this method.
     onItemRangeChanged(positionStart, itemCount);
@@ -7780,7 +7780,7 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
     notifyItemRangeChanged(positionStart, itemCount, nullptr);
 }
 
-void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,Object* payload) {
+void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
     // since onItemRangeChanged() is implemented by the app, it could do anything, including
     // removing itself from {@link mObservers} - and that could cause problems if
     // an iterator is used on the ArrayList {@link mObservers}.
@@ -7858,14 +7858,14 @@ void RecyclerView::State::remove(int resourceId) {
     mData.remove(resourceId);
 }
 
-Object* RecyclerView::State::get(int resourceId) const{
+void* RecyclerView::State::get(int resourceId) const{
     if (0==mData.size()) {
         return nullptr;
     }
     return mData.get(resourceId);
 }
 
-void RecyclerView::State::put(int resourceId, Object* data) {
+void RecyclerView::State::put(int resourceId, void* data) {
     mData.put(resourceId, data);
 }
 
@@ -7934,7 +7934,7 @@ void RecyclerView::ItemAnimator::setListener(const ItemAnimator::ItemAnimatorLis
 }
 
 RecyclerView::ItemAnimator::ItemHolderInfo* RecyclerView::ItemAnimator::recordPreLayoutInformation(State& state,
-       ViewHolder& viewHolder, int changeFlags,std::vector<Object*>& payloads) {
+       ViewHolder& viewHolder, int changeFlags,std::vector<void*>& payloads) {
     return obtainHolderInfo()->setFrom(viewHolder);
 }
 
@@ -7991,7 +7991,7 @@ bool RecyclerView::ItemAnimator::canReuseUpdatedViewHolder(ViewHolder& viewHolde
     return true;
 }
 
-bool RecyclerView::ItemAnimator::canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<Object*>& payloads) {
+bool RecyclerView::ItemAnimator::canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<void*>& payloads) {
     return canReuseUpdatedViewHolder(viewHolder);
 }
 

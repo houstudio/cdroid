@@ -30,7 +30,7 @@ public:
     // Invoked by ItemHolder.notifyItemChanged().
     CallbackBase<void, ItemHolder&> onItemChanged;
     // Invoked by ItemHolder.notifyItemChanged(payload) (payload variant).
-    CallbackBase<void, ItemHolder&, Object*> onItemChangedWithPayload;
+    CallbackBase<void, ItemHolder&, void*> onItemChangedWithPayload;
 };
 
 /** Callback interface for handling when an item is clicked. */
@@ -95,7 +95,7 @@ public:
     }
 
     /** Invokes the payload variant of onItemChanged for all listeners. */
-    void notifyItemChanged(Object* payload) {
+    void notifyItemChanged(void* payload) {
         std::vector<OnItemChangedListener> listeners = mOnItemChangedListeners;
         for (OnItemChangedListener& listener : listeners) {
             if (listener.onItemChangedWithPayload) listener.onItemChangedWithPayload(*this, payload);
@@ -231,7 +231,7 @@ public:
             }
         };
         mItemChangedNotifier.onItemChangedWithPayload =
-                [this](ItemHolder& itemHolder, Object* payload) {
+                [this](ItemHolder& itemHolder, void* payload) {
             if (mOnItemChangedListener.onItemChangedWithPayload) {
                 mOnItemChangedListener.onItemChangedWithPayload(itemHolder, payload);
             }

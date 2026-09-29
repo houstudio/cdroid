@@ -52,6 +52,14 @@ public:
         items.erase(items.begin()+idx);
         notifyItemRemoved(idx);
     }
+    void removeRange(int idx, int count){
+        items.erase(items.begin()+idx, items.begin()+idx+count);
+        notifyItemRangeRemoved(idx, count);
+    }
+    void insertRange(int idx, int count){
+        for (int k = 0; k < count; k++) items.insert(items.begin()+idx, "RANGE row " + std::to_string(k));
+        notifyItemRangeInserted(idx, count);
+    }
     void insert(int idx, const std::string&str){
         items.insert(items.begin()+idx, str);
         notifyItemInserted(idx);
@@ -68,7 +76,7 @@ public:
         notifyDataSetChanged();
     }
     long getItemId(int position)override {return position;}
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload)override{
+    void onItemRangeChanged(int positionStart, int itemCount, void* payload)override{
         LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
     }
     void onItemRangeInserted(int positionStart, int itemCount)override{
@@ -158,6 +166,7 @@ int main(int argc,const char*argv[]){
      *                 (upstream anchors the viewport; new rows wait above it)
      *   mid-insert  : 5 x insert(5) - predictive appearance + row shifts
      *   remove      : 5 x remove(5) - disappearance + shift-in animations
+     *   move        : notifyItemMoved + remove + insert mix (OpReorderer paths)
      *   smooth      : smoothScrollToPosition far end and back
      */
     if (!hammer.empty()) {
@@ -211,6 +220,25 @@ int main(int argc,const char*argv[]){
                 rv->postDelayed([rv, tick, dumpChildren]() {
                     dumpChildren("settled");
                     rv->postDelayed(*tick, 2000);
+                }, 800);
+                (*step)++;
+            };
+        } else if (hammer == "move") {
+            *tick = [rv, adapter, step, tick, dumpChildren]() {
+                if (*step >= 5) { App::getInstance().exit(0); return; }
+                adapter->notifyItemMoved(10, 12);        // reorder path (swapMoveRemove et al)
+                dumpChildren("right-after-move");
+                rv->postDelayed([rv, adapter, tick, dumpChildren]() {
+                    adapter->removeRange(5, 3);
+                    dumpChildren("right-after-remove");
+                    rv->postDelayed([rv, adapter, tick, dumpChildren]() {
+                        adapter->insertRange(5, 2);
+                        dumpChildren("right-after-insert");
+                        rv->postDelayed([rv, tick, dumpChildren]() {
+                            dumpChildren("settled");
+                            rv->postDelayed(*tick, 2000);
+                        }, 800);
+                    }, 800);
                 }, 800);
                 (*step)++;
             };

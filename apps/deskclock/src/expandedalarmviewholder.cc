@@ -21,13 +21,13 @@ namespace cdroid {
 namespace deskclock {
 namespace alarms {
 
-Animator* ExpandedAlarmViewHolder::onAnimateChange(std::vector<Object*>* payloads,
+Animator* ExpandedAlarmViewHolder::onAnimateChange(std::vector<void*>* payloads,
         int fromLeft, int fromTop, int fromRight, int fromBottom, int64_t duration) {
     if (payloads == nullptr || payloads->empty()) {
         return nullptr;
     }
     bool hasRepeatDaysPayload = false;
-    for (Object* payload : *payloads) {
+    for (void* payload : *payloads) {
         if (payload == AlarmItemHolder::ANIMATE_REPEAT_DAYS()) {
             hasRepeatDaysPayload = true;
             break;

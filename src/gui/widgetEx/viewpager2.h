@@ -280,7 +280,7 @@ public:
     void onChanged()override;
 
     virtual void onItemRangeChanged(int positionStart, int itemCount)final;
-    virtual void onItemRangeChanged(int positionStart, int itemCount,Object* payload)final;
+    virtual void onItemRangeChanged(int positionStart, int itemCount,void* payload)final;
     void onItemRangeInserted(int positionStart, int itemCount)override;
     void onItemRangeRemoved(int positionStart, int itemCount)override;
     void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;

@@ -56,7 +56,7 @@ public:
         return items.size();
     }
     long getItemId(int position)override {return position;}
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload)override{
+    void onItemRangeChanged(int positionStart, int itemCount, void* payload)override{
         LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
     }
     void onItemRangeInserted(int positionStart, int itemCount)override{

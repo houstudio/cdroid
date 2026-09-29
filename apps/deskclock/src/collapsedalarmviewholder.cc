@@ -49,7 +49,7 @@ Animator* CollapsedAlarmViewHolder::onAnimateChange(RecyclerView::ViewHolder& ol
     return changeAnimatorSet;
 }
 
-Animator* CollapsedAlarmViewHolder::onAnimateChange(std::vector<Object*>* /*payloads*/,
+Animator* CollapsedAlarmViewHolder::onAnimateChange(std::vector<void*>* /*payloads*/,
         int /*fromLeft*/, int /*fromTop*/, int /*fromRight*/, int /*fromBottom*/,
         int64_t /*duration*/) {
     /* There are no possible partial animations for collapsed view holders. */

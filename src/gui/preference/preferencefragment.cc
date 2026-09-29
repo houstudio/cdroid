@@ -159,7 +159,7 @@ public:
 
     void onChanged() override { scrollToPreference(); }
     void onItemRangeChanged(int positionStart, int itemCount) override { scrollToPreference(); }
-    void onItemRangeChanged(int positionStart, int itemCount, Object* payload) override {
+    void onItemRangeChanged(int positionStart, int itemCount, void* payload) override {
         scrollToPreference();
     }
     void onItemRangeInserted(int positionStart, int itemCount) override { scrollToPreference(); }

@@ -189,7 +189,7 @@ public:
     void onItemsAdded(RecyclerView& recyclerView, int positionStart, int itemCount)override;
     void onItemsChanged(RecyclerView& recyclerView)override;
     void onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount)override;
-    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,Object* payload)override;
+    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,void* payload)override;
     bool canScrollVertically()const override;
     bool canScrollHorizontally()const override;
     int scrollHorizontallyBy(int dx, RecyclerView::Recycler& recycler, RecyclerView::State& state)override;

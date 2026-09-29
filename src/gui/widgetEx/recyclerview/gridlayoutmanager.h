@@ -123,7 +123,7 @@ public:
 
     void onItemsChanged(RecyclerView& recyclerView)override;
     void onItemsRemoved(RecyclerView& recyclerView, int positionStart, int itemCount)override;
-    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,Object* payload)override;
+    void onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,void* payload)override;
     void onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount)override;
     LayoutParams* generateDefaultLayoutParams()const override;
     LayoutParams* generateLayoutParams(Context* c,const AttributeSet* attrs)const override;

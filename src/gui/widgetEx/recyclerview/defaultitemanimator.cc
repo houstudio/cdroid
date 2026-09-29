@@ -233,7 +233,7 @@ void DefaultItemAnimator::animateAddImpl(RecyclerView::ViewHolder& holder) {
     al.onAnimationStart = [this,&holder](Animator&animator,bool isReverse){
         onAddAnimationStart(&holder,animator,isReverse);
     };
-    al.onAnimationCancel = [view](Animator&, bool) {
+    al.onAnimationCancel = [view](Animator&) {
         view->setAlpha(1);  // add's end does not restore alpha; cancel is the only path
     };
     al.onAnimationEnd = [this,&holder](Animator&animator,bool isReverse){
@@ -681,7 +681,7 @@ void DefaultItemAnimator::cancelAll(std::vector<RecyclerView::ViewHolder*>& view
     }
 }
 
-bool DefaultItemAnimator::canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder, std::vector<Object*>& payloads) {
+bool DefaultItemAnimator::canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder, std::vector<void*>& payloads) {
     // Virtual dispatch, like Java's super call chain: a further-derived
     // 1-arg override must still see the empty-payload path.
     return !payloads.empty() || canReuseUpdatedViewHolder(viewHolder);

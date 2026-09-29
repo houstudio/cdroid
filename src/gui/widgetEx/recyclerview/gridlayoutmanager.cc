@@ -575,7 +575,7 @@ void GridLayoutManager::onItemsRemoved(RecyclerView& recyclerView, int positionS
 }
 
 void GridLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionStart, int itemCount,
-        Object* payload) {
+        void* payload) {
     mSpanSizeLookup->invalidateSpanIndexCache();
     mSpanSizeLookup->invalidateSpanGroupIndexCache();
 }
