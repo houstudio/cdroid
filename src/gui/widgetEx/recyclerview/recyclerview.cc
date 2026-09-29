@@ -3295,6 +3295,26 @@ void RecyclerView::animateChange(ViewHolder& oldHolder,ViewHolder* newHolder,
     }
 }
 
+void RecyclerView::removeAllViewsInLayout() {
+    // androidx inherits ViewGroup.removeAllViewsInLayout (no override), so an
+    // app clearing the list this way strips the children raw and GC eats the
+    // rows — AOSP DeskClock's first-lap clear (doAddLap) walks exactly this
+    // path. Without a GC the raw strip erased the children without recycling
+    // and leaked whole row trees (lap-hammer P3: 12 holders/2 cycles, clean
+    // flags, parent=null, never entering the recycler). Route them through
+    // the recycler instead. End the in-flight animations FIRST (the
+    // removeAndRecycleViews order): recycling a row an animator still tracks
+    // crashed the finish callback into a stale scrap container.
+    if (mItemAnimator != nullptr) {
+        mItemAnimator->endAnimations();
+    }
+    if (mLayout != nullptr) {
+        mLayout->removeAndRecycleAllViews(*mRecycler);
+    } else {
+        ViewGroup::removeAllViewsInLayout();
+    }
+}
+
 void RecyclerView::onLayout(bool changed, int l, int t, int w, int h) {
     dispatchLayout();
     mFirstLayoutComplete = true;

@@ -465,6 +465,11 @@ public:
     void swapAdapter(Adapter* adapter, bool removeAndRecycleExistingViews);
     void setAdapter(Adapter* adapter);
     Adapter* getAdapter();
+    // AOSP deskclock's first-lap clear strips the rows this way; without the
+    // override the raw ViewGroup path erased them unrecycled (lap-hammer P3:
+    // 12 holders / 2 cycles, whole row trees definite-lost). Routes through
+    // the recycler instead — the no-GC translation of androidx's behavior.
+    void removeAllViewsInLayout()override;
     void removeAndRecycleViews();
     void setRecyclerListener(const RecyclerListener& listener);
     void addRecyclerListener(const RecyclerListener& listener);

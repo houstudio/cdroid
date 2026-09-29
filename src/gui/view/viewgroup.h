@@ -425,10 +425,14 @@ public:
     virtual void removeView(View* view);/*only remove view from children,no deleteion*/
     virtual void removeViewAt(int idx);
     virtual void removeAllViews();
+    // AOSP ViewGroup members are implicitly virtual; the port made this one
+    // non-virtual, so a RecyclerView receiving removeAllViewsInLayout() ran
+    // the raw ViewGroup strip (children erased without recycling) instead of
+    // an override. Signature-fidelity fix.
+    virtual void removeAllViewsInLayout();
     virtual void removeViews(int start, int count);
     virtual void removeViewInLayout(View* view);
     virtual void removeViewsInLayout(int start,int count);
-    void removeAllViewsInLayout();
     View* findViewTraversal(int)override;
     View* findViewByPredicateTraversal(const Predicate<View*>&predicate,View* childToSkip)override;
     View* findViewWithTagTraversal(void*tag)override;
