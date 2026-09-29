@@ -48,7 +48,7 @@ private:
     int  mPositionTargetedByScrollInDirection = INVALID_POSITION;
 protected:
     bool mPendingSpanCountChange = false;
-    bool mUsingSpansToEstimateScrollBarDimensions;
+    bool mUsingSpansToEstimateScrollBarDimensions = false;  // Java field default
     int mSpanCount = DEFAULT_SPAN_COUNT;
     int mRowWithAccessibilityFocus = INVALID_POSITION;
     int mColumnWithAccessibilityFocus = INVALID_POSITION;

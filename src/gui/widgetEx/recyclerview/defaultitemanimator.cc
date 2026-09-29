@@ -108,8 +108,14 @@ void DefaultItemAnimator::runPendingAnimations() {
             auto it = std::find(mChangesList.begin(),mChangesList.end(),changes);
             if(it!=mChangesList.end()){
                 for (ChangeInfo* change : *changes) {
-                    animateChangeImpl(*change);
-                    //delete change;
+                    if (change->oldHolder == nullptr && change->newHolder == nullptr) {
+                        // Swept by endAnimations: both animations were already
+                        // cancelled, useCount never moves again - reclaim here
+                        // (upstream leans on GC for exactly this case).
+                        delete change;
+                    } else {
+                        animateChangeImpl(*change);
+                    }
                 }
                 changes->clear();
                 delete changes;
@@ -171,8 +177,8 @@ void DefaultItemAnimator::onRemoveAnimationEnd(RecyclerView::ViewHolder*holder,A
     holder->itemView->setAlpha(1);
     dispatchRemoveFinished(*holder);
     auto it = std::find(mRemoveAnimations.begin(),mRemoveAnimations.end(),holder);
-    if(it!=mRemoveAnimations.end())mRemoveAnimations.erase(it);//mRemoveAnimations.remove(holder);
-    else LOGE("not found.....");
+    if(it!=mRemoveAnimations.end())mRemoveAnimations.erase(it);
+    else LOGD_IF(_Debug,"remove animation finished for a holder not in mRemoveAnimations");
     dispatchFinishedWhenDone();
 }
 
@@ -213,7 +219,9 @@ void DefaultItemAnimator::onAddAnimationEnd(RecyclerView::ViewHolder*holder,Anim
     animation.setListener({});
     dispatchAddFinished(*holder);
     auto it = std::find(mAddAnimations.begin(), mAddAnimations.end(),holder);
-    mAddAnimations.erase(it);//mAddAnimations.remove(holder);
+    if (it != mAddAnimations.end()) {
+        mAddAnimations.erase(it);  // List.remove is a no-op when absent
+    }
     dispatchFinishedWhenDone();
 }
 
@@ -224,6 +232,9 @@ void DefaultItemAnimator::animateAddImpl(RecyclerView::ViewHolder& holder) {
     Animator::AnimatorListener al;
     al.onAnimationStart = [this,&holder](Animator&animator,bool isReverse){
         onAddAnimationStart(&holder,animator,isReverse);
+    };
+    al.onAnimationCancel = [view](Animator&, bool) {
+        view->setAlpha(1);  // add's end does not restore alpha; cancel is the only path
     };
     al.onAnimationEnd = [this,&holder](Animator&animator,bool isReverse){
         onAddAnimationEnd(&holder,animator,isReverse);
@@ -270,7 +281,9 @@ void DefaultItemAnimator::onMoveAnimationEnd(RecyclerView::ViewHolder*holder,Ani
     animation.setListener({});
     dispatchMoveFinished(*holder);
     auto it = std::find(mMoveAnimations.begin(),mMoveAnimations.end(),holder);
-    mMoveAnimations.erase(it);//mMoveAnimations.remove(holder);
+    if (it != mMoveAnimations.end()) {
+        mMoveAnimations.erase(it);  // List.remove is a no-op when absent
+    }
     dispatchFinishedWhenDone();
 }
 
@@ -334,7 +347,7 @@ bool DefaultItemAnimator::animateChange(RecyclerView::ViewHolder& oldHolder, Rec
 void DefaultItemAnimator::onChangeAnimationStart(bool old,ChangeInfo*changeInfo,Animator& animator,bool isReverse){
     RecyclerView::ViewHolder* holder = old?changeInfo->oldHolder:changeInfo->newHolder;
     View*view = holder == nullptr ? nullptr : holder->itemView;
-    if(view&&holder)dispatchChangeStarting(*holder, true);
+    if(view&&holder)dispatchChangeStarting(*holder, old);  // old side passes true, new side false
 }
 
 void DefaultItemAnimator::onChangeAnimationEnd(bool old,ChangeInfo*changeInfo,Animator& animator,bool isReverse){
@@ -351,10 +364,11 @@ void DefaultItemAnimator::onChangeAnimationEnd(bool old,ChangeInfo*changeInfo,An
         if(it!=mChangeAnimations.end())
             mChangeAnimations.erase(it);
         dispatchFinishedWhenDone();
-        //LOGD("changeInfo %p useCount=%d",changeInfo,changeInfo->useCount);
-        if(--changeInfo->useCount==0){
-            delete changeInfo;
-        }
+    }
+    // The refcount must drop even when the holder was already nulled out by
+    // an endAnimations sweep - otherwise the ChangeInfo leaks.
+    if(--changeInfo->useCount==0){
+        delete changeInfo;
     }
 }
 
@@ -668,6 +682,8 @@ void DefaultItemAnimator::cancelAll(std::vector<RecyclerView::ViewHolder*>& view
 }
 
 bool DefaultItemAnimator::canReuseUpdatedViewHolder(RecyclerView::ViewHolder& viewHolder, std::vector<Object*>& payloads) {
-    return !payloads.empty() || SimpleItemAnimator::canReuseUpdatedViewHolder(viewHolder);//, payloads);
+    // Virtual dispatch, like Java's super call chain: a further-derived
+    // 1-arg override must still see the empty-payload path.
+    return !payloads.empty() || canReuseUpdatedViewHolder(viewHolder);
 }
 }/*endof namespace*/

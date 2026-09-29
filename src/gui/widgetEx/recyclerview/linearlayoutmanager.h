@@ -186,18 +186,19 @@ protected:
     static constexpr int ITEM_DIRECTION_TAIL = 1;
     static constexpr int SCROLLING_OFFSET_NaN = INT_MIN;//Integer.MIN_VALUE;
 protected:
-    int mOffset;
-    int mAvailable;
-    int mCurrentPosition;
-    int mItemDirection;
-    int mLayoutDirection;
-    int mScrollingOffset;
+    /* Java relies on field-default zeros; C++ must spell them out. */
+    int mOffset = 0;
+    int mAvailable = 0;
+    int mCurrentPosition = 0;
+    int mItemDirection = 0;
+    int mLayoutDirection = 0;
+    int mScrollingOffset = 0;
     int mExtraFillSpace = 0;
     int mNoRecycleSpace = 0;
-    int mLastScrollDelta;
+    int mLastScrollDelta = 0;
     bool mRecycle = true;
     bool mIsPreLayout = false;
-    bool mInfinite;
+    bool mInfinite = false;
     std::vector<RecyclerView::ViewHolder*> mScrapList;
 private:
     friend LinearLayoutManager;

@@ -582,6 +582,7 @@ void GridLayoutManager::onItemsUpdated(RecyclerView& recyclerView, int positionS
 
 void GridLayoutManager::onItemsMoved(RecyclerView& recyclerView, int from, int to, int itemCount) {
     mSpanSizeLookup->invalidateSpanIndexCache();
+    mSpanSizeLookup->invalidateSpanGroupIndexCache();
 }
 
 GridLayoutManager::LayoutParams* GridLayoutManager::generateDefaultLayoutParams()const {
@@ -916,7 +917,7 @@ View* GridLayoutManager::findReferenceChild(RecyclerView::Recycler& recycler, Re
 int GridLayoutManager::getSpanGroupIndex(RecyclerView::Recycler& recycler, RecyclerView::State& state,
         int viewPosition) {
     if (!state.isPreLayout()) {
-        return mSpanSizeLookup->getSpanGroupIndex(viewPosition, mSpanCount);
+        return mSpanSizeLookup->getCachedSpanGroupIndex(viewPosition, mSpanCount);
     }
     const int adapterPosition = recycler.convertPreLayoutPositionToPostLayout(viewPosition);
     if (adapterPosition == -1) {
@@ -926,7 +927,7 @@ int GridLayoutManager::getSpanGroupIndex(RecyclerView::Recycler& recycler, Recyc
         LOGW("Cannot find span size for pre layout position. ",viewPosition);
         return 0;
     }
-    return mSpanSizeLookup->getSpanGroupIndex(adapterPosition, mSpanCount);
+    return mSpanSizeLookup->getCachedSpanGroupIndex(adapterPosition, mSpanCount);
 }
 
 int GridLayoutManager::getSpanIndex(RecyclerView::Recycler& recycler, RecyclerView::State& state, int pos) {

@@ -22,7 +22,7 @@
 namespace cdroid{
 class DefaultItemAnimator:public SimpleItemAnimator {
 private:
-    static constexpr bool _Debug = true;
+    static constexpr bool _Debug = false;
     static const TimeInterpolator* sDefaultInterpolator;
 protected:
     class MoveInfo;
