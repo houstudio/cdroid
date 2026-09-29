@@ -1023,6 +1023,10 @@ protected:
     std::vector<ViewHolder*>* mChangedScrap;
     std::vector<ViewHolder*> mCachedViews;
     RecycledViewPool* mRecyclerPool;
+    /* True for the lazily self-created pool (ours to free), false for one
+     * injected via setRecycledViewPool - the caller keeps owning it, which
+     * is what makes sharing a pool across RecyclerViews safe. */
+    bool mRecyclerPoolOwned = false;
     void updateViewCacheSize();
     bool validateViewHolderForOffsetPosition(ViewHolder* holder);
     View* getViewForPosition(int position, bool dryRun);

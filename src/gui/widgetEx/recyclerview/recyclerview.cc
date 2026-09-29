@@ -742,9 +742,16 @@ void RecyclerView::onRestoreInstanceState(Parcelable& state) {
 
     mPendingSavedState = (SavedState*)& state;
     ViewGroup::onRestoreInstanceState(*mPendingSavedState->getSuperState());
-    if (mLayout != nullptr && mPendingSavedState->mLayoutState != nullptr) {
-        mLayout->onRestoreInstanceState(*mPendingSavedState->mLayoutState);
-    }
+    // Hand the layout state to the LayoutManager only from dispatchLayoutStep2,
+    // behind the adapter's canRestoreState() gate - never eagerly here.
+    // Historically, some app developers have used onRestoreInstanceState(State) in ways it
+    // was never intended. For example, some devs have used it to manually set a state they
+    // updated themselves such that passing the state here would cause a LayoutManager to
+    // receive it and update its internal state accordingly, even if state was already
+    // previously restored. Therefore, it is necessary to always call requestLayout to retain
+    // the functionality even if it otherwise seems like a strange thing to do.
+    // ¯\_(ツ)_/¯
+    requestLayout();
 }
 
 void RecyclerView::dispatchSaveInstanceState(SparseArray<Parcelable*>& container) {
@@ -4440,7 +4447,9 @@ RecyclerView::Recycler::~Recycler(){
     }
     for (ViewHolder* vh : mAttachedScrap) delete vh;
     mAttachedScrap.clear();
-    delete mRecyclerPool;
+    if (mRecyclerPoolOwned) {
+        delete mRecyclerPool;  // injected (shared) pools stay with their caller
+    }
     delete mChangedScrap;
 }
 
@@ -5216,8 +5225,12 @@ void RecyclerView::Recycler::setRecycledViewPool(RecycledViewPool* pool) {
     poolingContainerDetach(mRV->mAdapter);
     if (mRecyclerPool != nullptr) {
         mRecyclerPool->detach();
+        if (mRecyclerPoolOwned) {
+            delete mRecyclerPool;  // self-created pool is ours to reclaim
+        }
     }
     mRecyclerPool = pool;
+    mRecyclerPoolOwned = false;  // injected pools stay caller-owned (shareable)
     if (mRecyclerPool && (mRV->getAdapter() != nullptr)) {
         mRecyclerPool->attach();
     }
@@ -5256,6 +5269,7 @@ void RecyclerView::Recycler::onDetachedFromWindow() {
 RecyclerView::RecycledViewPool& RecyclerView::Recycler::getRecycledViewPool() {
     if (mRecyclerPool == nullptr) {
         mRecyclerPool = new RecycledViewPool();
+        mRecyclerPoolOwned = true;
         maybeSendPoolingContainerAttach();
     }
     return *mRecyclerPool;
