@@ -70,6 +70,13 @@ void setResult(TextView* tv, const std::string& msg) {
 // the classic spinner chrome; the dropdown rows stay plain text.
 class StringSpinnerAdapter : public ArrayAdapter<std::string> {
 private:
+    // Trailing closed-row indicator: dialog-mode spinners advertise the
+    // choice list with "...", dropdown-mode with the chevron.
+    const bool mDotsIndicator;
+public:
+    explicit StringSpinnerAdapter(bool dotsIndicator = false)
+        : mDotsIndicator(dotsIndicator) {}
+private:
     static TextView* styledLabel(Context* ctx) {
         TextView* tv = new TextView(ctx);
         tv->setTextColor(0xFFECEFF2);
@@ -98,29 +105,27 @@ public:
             TextView* label = styledLabel(ctx);
             label->setPadding(16, 0, 0, 0);
             row->addView(label, new LinearLayout::LayoutParams(
-                    ViewGroup::LayoutParams::WRAP_CONTENT,
-                    ViewGroup::LayoutParams::WRAP_CONTENT));
-            // The "..." affordance: three dots chasing the label, then the
-            // spring pushes the chevron to the right edge.
-            ImageView* dots = new ImageView(ctx);
-            dots->setImageDrawable(ctx->getDrawable(
-                    widgetsDemo::R::drawable::ic_dots));
-            LinearLayout::LayoutParams* dotsLp = new LinearLayout::LayoutParams(
-                    16, 4);
-            dotsLp->leftMargin = 6;
-            dotsLp->gravity = Gravity::CENTER_VERTICAL;
-            row->addView(dots, dotsLp);
-            row->addView(new View(ctx), new LinearLayout::LayoutParams(
                     0, ViewGroup::LayoutParams::WRAP_CONTENT, 1));
-            TextView* arrow = new TextView(ctx);
-            arrow->setText("▼");
-            arrow->setTextColor(0xFF9AA4B2);
-            arrow->setTextSize(12);
-            arrow->setGravity(Gravity::CENTER);
-            arrow->setPadding(4, 0, 12, 0);
-            row->addView(arrow, new LinearLayout::LayoutParams(
-                    ViewGroup::LayoutParams::WRAP_CONTENT,
-                    ViewGroup::LayoutParams::WRAP_CONTENT));
+            if (mDotsIndicator) {
+                ImageView* dots = new ImageView(ctx);
+                dots->setImageDrawable(ctx->getDrawable(
+                        widgetsDemo::R::drawable::ic_dots));
+                LinearLayout::LayoutParams* dotsLp =
+                        new LinearLayout::LayoutParams(16, 4);
+                dotsLp->rightMargin = 12;
+                dotsLp->gravity = Gravity::CENTER_VERTICAL;
+                row->addView(dots, dotsLp);
+            } else {
+                TextView* arrow = new TextView(ctx);
+                arrow->setText("▼");
+                arrow->setTextColor(0xFF9AA4B2);
+                arrow->setTextSize(12);
+                arrow->setGravity(Gravity::CENTER);
+                arrow->setPadding(4, 0, 12, 0);
+                row->addView(arrow, new LinearLayout::LayoutParams(
+                        ViewGroup::LayoutParams::WRAP_CONTENT,
+                        ViewGroup::LayoutParams::WRAP_CONTENT));
+            }
         }
         ((TextView*)row->getChildAt(0))->setText(getItemAt(position));
         return row;
@@ -513,7 +518,7 @@ void setupAdapter(View* page) {
     // ListPopupWindow at the spinner.
     Spinner* spDialog = (Spinner*)page->findViewById(widgetsDemo::R::id::ad_spinner_dialog);
     if (spDialog && spDialog->getAdapter() == nullptr) {
-        auto* adapter = new StringSpinnerAdapter();
+        auto* adapter = new StringSpinnerAdapter(true /* dots indicator */);
         adapter->add("静音");
         adapter->add("振动");
         adapter->add("铃声");
