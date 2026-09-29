@@ -64,23 +64,75 @@ void setResult(TextView* tv, const std::string& msg) {
     if (tv) tv->setText(msg);
 }
 
-// Minimal Spinner adapter: one styled TextView row per string.
+// Minimal Spinner adapter: one styled TextView row per string. The CLOSED
+// row (what the spinner shows) carries the affordance — label (single line,
+// end-ellipsized so overflow reads "...") plus a "▼" chevron on the right,
+// the classic spinner chrome; the dropdown rows stay plain text.
 class StringSpinnerAdapter : public ArrayAdapter<std::string> {
+private:
+    static TextView* styledLabel(Context* ctx) {
+        TextView* tv = new TextView(ctx);
+        tv->setTextColor(0xFFECEFF2);
+        tv->setTextSize(18);
+        tv->setGravity(Gravity::CENTER_VERTICAL);
+        tv->setSingleLine(true);
+        tv->setEllipsize(TextUtils::TruncateAt::END);
+        return tv;
+    }
 public:
     View* getView(int position, View* convertView, ViewGroup* parent) override {
-        return getDropDownView(position, convertView, parent);
+        LinearLayout* row = dynamic_cast<LinearLayout*>(convertView);
+        if (row == nullptr) {
+            Context* ctx = parent->getContext();
+            row = new LinearLayout(ctx);
+            row->setOrientation(LinearLayout::HORIZONTAL);
+            row->setGravity(Gravity::CENTER_VERTICAL);
+            /* Spinner::setUpChild measures the closed row with the row's OWN
+             * layout params: wrap_content collapses it to content width and
+             * the weight-1 label never stretches (the chevron parks right
+             * after the text). Match the spinner box so the label fills and
+             * the arrow lands on the right edge. */
+            row->setLayoutParams(new ViewGroup::LayoutParams(
+                    ViewGroup::LayoutParams::MATCH_PARENT,
+                    ViewGroup::LayoutParams::MATCH_PARENT));
+            TextView* label = styledLabel(ctx);
+            label->setPadding(16, 0, 0, 0);
+            row->addView(label, new LinearLayout::LayoutParams(
+                    ViewGroup::LayoutParams::WRAP_CONTENT,
+                    ViewGroup::LayoutParams::WRAP_CONTENT));
+            // The "..." affordance: three dots chasing the label, then the
+            // spring pushes the chevron to the right edge.
+            ImageView* dots = new ImageView(ctx);
+            dots->setImageDrawable(ctx->getDrawable(
+                    widgetsDemo::R::drawable::ic_dots));
+            LinearLayout::LayoutParams* dotsLp = new LinearLayout::LayoutParams(
+                    16, 4);
+            dotsLp->leftMargin = 6;
+            dotsLp->gravity = Gravity::CENTER_VERTICAL;
+            row->addView(dots, dotsLp);
+            row->addView(new View(ctx), new LinearLayout::LayoutParams(
+                    0, ViewGroup::LayoutParams::WRAP_CONTENT, 1));
+            TextView* arrow = new TextView(ctx);
+            arrow->setText("▼");
+            arrow->setTextColor(0xFF9AA4B2);
+            arrow->setTextSize(12);
+            arrow->setGravity(Gravity::CENTER);
+            arrow->setPadding(4, 0, 12, 0);
+            row->addView(arrow, new LinearLayout::LayoutParams(
+                    ViewGroup::LayoutParams::WRAP_CONTENT,
+                    ViewGroup::LayoutParams::WRAP_CONTENT));
+        }
+        ((TextView*)row->getChildAt(0))->setText(getItemAt(position));
+        return row;
     }
     View* getDropDownView(int position, View* convertView, ViewGroup* parent) override {
         TextView* tv = (TextView*)convertView;
         if (tv == nullptr) {
-            tv = new TextView(parent->getContext());
+            tv = styledLabel(parent->getContext());
+            tv->setPadding(16, 0, 16, 0);
             tv->setFocusable(false);
         }
         tv->setText(getItemAt(position));
-        tv->setTextColor(0xFFECEFF2);
-        tv->setTextSize(18);
-        tv->setGravity(Gravity::CENTER_VERTICAL);
-        tv->setPadding(16, 0, 16, 0);
         return tv;
     }
 };
@@ -471,9 +523,10 @@ void setupAdapter(View* page) {
                          [](void* p) { delete static_cast<StringSpinnerAdapter*>(p); });
         spDialog->setSelection(2);
         AdapterView::OnItemSelectedListener listener;
-        listener.onItemSelected = [feedback](AdapterView&, View& v, int, long) {
+        listener.onItemSelected = [feedback](AdapterView& parent, View&, int position, long) {
+            // The closed row is a LinearLayout now; take the value from the adapter.
             if (feedback) feedback->setText(std::string("Spinner (dialog) 选中: ")
-                    + ((TextView&)v).getText().toUTF8());
+                    + (*(std::string*)parent.getItemAtPosition(position)));
         };
         spDialog->setOnItemSelectedListener(listener);
     }
@@ -490,9 +543,9 @@ void setupAdapter(View* page) {
                            [](void* p) { delete static_cast<StringSpinnerAdapter*>(p); });
         spDropdown->setSelection(1);
         AdapterView::OnItemSelectedListener listener;
-        listener.onItemSelected = [feedback](AdapterView&, View& v, int, long) {
+        listener.onItemSelected = [feedback](AdapterView& parent, View&, int position, long) {
             if (feedback) feedback->setText(std::string("Spinner (dropdown) 选中: ")
-                    + ((TextView&)v).getText().toUTF8());
+                    + (*(std::string*)parent.getItemAtPosition(position)));
         };
         spDropdown->setOnItemSelectedListener(listener);
     }
