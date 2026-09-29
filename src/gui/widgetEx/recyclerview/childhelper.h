@@ -49,7 +49,7 @@ private:
     static constexpr bool _Debug = false;
     int mRemoveStatus = REMOVE_STATUS_NONE;
     /** The view to remove in REMOVE_STATUS_IN_REMOVE. */
-    View* mViewInRemoveView;
+    View* mViewInRemoveView = nullptr;
 private:
     void hideViewInternal(View* child);
     bool unhideViewInternal(View* child);

@@ -100,6 +100,10 @@ void ChildHelper::removeView(View* view){
     mViewInRemoveView = view;
     const int index = mCallback.indexOfChild(view);
     if (index < 0) {
+        // Java resets the status in finally; the early return must too, or the
+        // helper is wedged in REMOVE_STATUS_IN_REMOVE forever.
+        mRemoveStatus = REMOVE_STATUS_NONE;
+        mViewInRemoveView = nullptr;
         return;
     }
     if (mBucket->remove(index)) {
@@ -224,23 +228,29 @@ bool ChildHelper::isHidden(View* view){
 void ChildHelper::hide(View* view){
     const int offset = mCallback.indexOfChild(view);
     if (offset < 0) {
-        FATAL("view is not a child, cannot hide %p",view);
+        // Java throws here; falling through would bucket-set index -1 (UB,
+        // spuriously marks child #63 hidden) and pollute mHiddenViews.
+        LOGE("view is not a child, cannot hide %p",(void*)view);
+        return;
     }
     if (_Debug && mBucket->get(offset)) {
-        FATAL("trying to hide same view twice, how come ?%p ",view);
+        LOGE("trying to hide same view twice, how come ?%p ",(void*)view);
+        return;
     }
     mBucket->set(offset);
     hideViewInternal(view);
-    LOGD_IF(_Debug,"hiding child %p at offset",view,offset);
+    LOGD_IF(_Debug,"hiding child %p at offset %d",(void*)view,offset);
 }
 
 void ChildHelper::unhide(View* view){
     const int offset = mCallback.indexOfChild(view);
     if (offset < 0) {
-        FATAL("view is not a child, cannot hide %p",view);
+        LOGE("view is not a child, cannot unhide %p",(void*)view);
+        return;
     }
     if (!mBucket->get(offset)) {
-        FATAL("trying to unhide a view that was not hidden",view);
+        LOGE("trying to unhide a view that was not hidden %p",(void*)view);
+        return;
     }
     mBucket->clear(offset);
     unhideViewInternal(view);
@@ -283,12 +293,16 @@ static unsigned long RotateRight(unsigned long num, int distance) {
 }
 
 static int BitCount(long num) {
+    // Unsigned shift: with bit 63 set (hidden child at real offset 63, 65+
+    // children grids) the signed arithmetic shift never reaches zero and the
+    // loop hangs the UI thread. Java's Long.bitCount handles the sign bit.
+    unsigned long bits = (unsigned long)num;
     int count = 0;
-    while (num != 0) {
-        if (num & 1) {
+    while (bits != 0) {
+        if (bits & 1) {
             count++;
         }
-        num >>= 1;
+        bits >>= 1;
     }
     return count;
 }

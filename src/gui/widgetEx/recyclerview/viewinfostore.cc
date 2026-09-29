@@ -19,7 +19,7 @@
 #include <widgetEx/recyclerview/viewinfostore.h>
 
 namespace cdroid{
-static constexpr int _Debug=1;
+static constexpr int _Debug=0;
 
 ViewInfoStore::ViewInfoStore():mPool(20){
 }
