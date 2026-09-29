@@ -36,7 +36,7 @@ void SearchMenuItemController::onCreateOptionsItem(Menu& menu) {
     mSearchView->setSingleLine(true);
     mTextWatcher = new SearchTextWatcher();
     mTextWatcher->onTextChanged = [this](CharSequence& s, int, int, int) {
-        mQueryText = s.toString()->str();
+        mQueryText = s.toUTF8();
         if (mOnQueryTextChange) mOnQueryTextChange(mQueryText);
     };
     mSearchView->addTextChangedListener(*mTextWatcher);
