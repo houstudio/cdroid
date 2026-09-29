@@ -201,8 +201,6 @@ void RecyclerView::initRecyclerView(){
         *0.84f;// look and feel tuning
 
     mAccessibilityDelegate = nullptr;
-    mInterceptingOnItemTouchListener = nullptr;
-    mInterceptingOnItemTouchListener = nullptr;
     mMinMaxLayoutPositions[0] = mMinMaxLayoutPositions[1] = 0;
     mScrollOffset[0] = mScrollOffset[1] = 0;
     mScrollConsumed[0] = mScrollConsumed[1] = 0;
@@ -2057,21 +2055,21 @@ void RecyclerView::assertNotInLayoutOrScroll(const std::string& message) {
     }
 }
 
-void RecyclerView::addOnItemTouchListener(OnItemTouchListener listener) {
+void RecyclerView::addOnItemTouchListener(const OnItemTouchListener& listener) {
     auto it = std::find(mOnItemTouchListeners.begin(),mOnItemTouchListeners.end(),listener);
     if(it==mOnItemTouchListeners.end())
     mOnItemTouchListeners.push_back(listener);
 }
 
-void RecyclerView::removeOnItemTouchListener(OnItemTouchListener listener) {
+void RecyclerView::removeOnItemTouchListener(const OnItemTouchListener& listener) {
     //mOnItemTouchListeners.remove(listener);
     auto it = std::find(mOnItemTouchListeners.begin(),mOnItemTouchListeners.end(),listener);
     if(mOnItemTouchListeners.end()!=it){
-        if (mInterceptingOnItemTouchListener == &(*it)) {
-            mInterceptingOnItemTouchListener = nullptr;
+        if (mInterceptingOnItemTouchListener == listener) {
+            mInterceptingOnItemTouchListener = OnItemTouchListener{};
         }
+        mOnItemTouchListeners.erase(it);  // erase(end()) is UB: only inside the found-branch
     }
-    mOnItemTouchListeners.erase(it);
 }
 
 bool RecyclerView::dispatchToOnItemTouchListeners(MotionEvent& e) {
@@ -2092,16 +2090,16 @@ bool RecyclerView::dispatchToOnItemTouchListeners(MotionEvent& e) {
     // intercepting OnItemTouchEvent should still have a chance to intercept, and if it does,
     // the previously intercepting OnItemTouchEvent should get an ACTION_CANCEL event.
 
-    if (mInterceptingOnItemTouchListener == nullptr) {
+    if (!mInterceptingOnItemTouchListener.onInterceptTouchEvent) {
         if (e.getAction() == MotionEvent::ACTION_DOWN) {
             return false;
         }
         return findInterceptingOnItemTouchListener(e);
     } else {
-        mInterceptingOnItemTouchListener->onTouchEvent(*this, e);
+        mInterceptingOnItemTouchListener.onTouchEvent(*this, e);
         const int action = e.getAction();
         if (action == MotionEvent::ACTION_CANCEL || action == MotionEvent::ACTION_UP) {
-            mInterceptingOnItemTouchListener = nullptr;
+            mInterceptingOnItemTouchListener = OnItemTouchListener{};
         }
         return true;
     }
@@ -2113,7 +2111,7 @@ bool RecyclerView::findInterceptingOnItemTouchListener(MotionEvent& e) {
     for (int i = 0; i < listenerCount; i++) {
         OnItemTouchListener& listener = mOnItemTouchListeners.at(i);
         if (listener.onInterceptTouchEvent(*this, e) && action != MotionEvent::ACTION_CANCEL) {
-            mInterceptingOnItemTouchListener = &listener;
+            mInterceptingOnItemTouchListener = listener;
             return true;
         }
     }
@@ -2129,7 +2127,7 @@ bool RecyclerView::onInterceptTouchEvent(MotionEvent& e) {
 
     // Clear the active onInterceptTouchListener.  None should be set at this time, and if one
     // is, it's because some other code didn't follow the standard contract.
-    mInterceptingOnItemTouchListener = nullptr;
+    mInterceptingOnItemTouchListener = OnItemTouchListener{};
     if (findInterceptingOnItemTouchListener(e)) {
         cancelScroll();
         MotionEvent* cancelEvent = MotionEvent::obtain(e);
@@ -2137,7 +2135,7 @@ bool RecyclerView::onInterceptTouchEvent(MotionEvent& e) {
         const int listenerCount = mOnItemTouchListeners.size();
         for (int i = 0; i < listenerCount; i++) {
             OnItemTouchListener& listener = mOnItemTouchListeners.at(i);
-            if (/*listener == nullptr ||*/ &listener == mInterceptingOnItemTouchListener) {
+            if (listener == mInterceptingOnItemTouchListener) {
                 continue;
             } else {
                 listener.onInterceptTouchEvent(*this, *cancelEvent);
@@ -5575,6 +5573,7 @@ RecyclerView::LayoutManager::~LayoutManager(){
     delete mHorizontalBoundCheck;
     delete mVerticalBoundCheck;
     delete mSmoothScroller;
+    delete mRetiredSmoothScroller;
 }
 
 void RecyclerView::LayoutManager::setRecyclerView(RecyclerView* recyclerView) {
@@ -5813,9 +5812,16 @@ void RecyclerView::LayoutManager::smoothScrollToPosition(RecyclerView& recyclerV
  * @param smoothScroller Instance which defines how smooth scroll should be animated
  */
 void RecyclerView::LayoutManager::startSmoothScroll(SmoothScroller* smoothScroller) {
-    if (mSmoothScroller && (smoothScroller != mSmoothScroller) && mSmoothScroller->isRunning()) {
-        mSmoothScroller->stop();
+    if (smoothScroller == mSmoothScroller || smoothScroller == mRetiredSmoothScroller) {
+        // Restarting the very instance we still own would delete-then-use
+        // below; upstream logs "started more than once" and reuses it.
+        return;
     }
+    if (mSmoothScroller && mSmoothScroller->isRunning()) {
+        mSmoothScroller->stop();  // retires (not frees) the old scroller
+    }
+    delete mRetiredSmoothScroller;
+    mRetiredSmoothScroller = nullptr;
     delete mSmoothScroller;
     mSmoothScroller = smoothScroller;
     mSmoothScroller->start(mRecyclerView, this);
@@ -6641,7 +6647,12 @@ void RecyclerView::LayoutManager::stopSmoothScroller() {
 
 void RecyclerView::LayoutManager::onSmoothScrollerStopped(SmoothScroller* smoothScroller) {
     if (mSmoothScroller == smoothScroller) {
-        delete mSmoothScroller;
+        // Ownership (no-GC translation): the scroller cannot be deleted here —
+        // this callback runs from inside SmoothScroller::stop(), which keeps
+        // writing members after we return. Retire it instead; the next
+        // startSmoothScroll swap or ~LayoutManager reclaims the slot.
+        delete mRetiredSmoothScroller;
+        mRetiredSmoothScroller = mSmoothScroller;
         mSmoothScroller = nullptr;
     }
 }

@@ -203,6 +203,13 @@ public:/*public classes*/
     };
     typedef CallbackBase<int,int,int>ChildDrawingOrderCallback;
     typedef std::function<View*(Recycler&,int,int)>ViewCacheExtension;
+    class OnItemTouchListener:public EventSet{
+    public:
+        /* Plain callables; identity comparison (==) is EventSet's job. */
+        std::function<bool(RecyclerView&,MotionEvent&)>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
+        std::function<void(RecyclerView&,MotionEvent&)>onTouchEvent;//(RecyclerView& rv,MotionEvent& e);
+        std::function<void(bool)>onRequestDisallowInterceptTouchEvent;//(bool disallowIntercept);
+    };
     /*class ViewCacheExtension {
     public:
         virtual View* getViewForPositionAndType(Recycler& recycler, int position,int type)=0;
@@ -243,7 +250,6 @@ private:/*private variables*/
     ChildDrawingOrderCallback mChildDrawingOrderCallback;
     mutable NestedScrollingChildHelper* mScrollingChildHelper;
     ScrollFeedbackProvider* mScrollFeedbackProvider;
- 
     int mMinMaxLayoutPositions[2];
     int mScrollOffset[2];
     int mScrollConsumed[2];
@@ -340,7 +346,12 @@ protected:
     Adapter* mAdapter;
     std::unique_ptr<LayoutManager> mLayout;
     RecyclerListener mRecyclerListener;
-    OnItemTouchListener* mInterceptingOnItemTouchListener;
+    /* Value copy of the listener currently intercepting the gesture
+     * (EventSet copies share the mID identity, so == and dispatch behave
+     * like the original). A raw pointer into mOnItemTouchListeners would
+     * dangle on vector growth/shuffle mid-gesture. "No interceptor" is the
+     * empty state of the callables themselves. */
+    OnItemTouchListener mInterceptingOnItemTouchListener;
     std::vector<RecyclerListener>mRecyclerListeners;
     std::vector<ItemDecoration*> mItemDecorations;
     std::vector<OnItemTouchListener> mOnItemTouchListeners;
@@ -536,8 +547,8 @@ public:
     void addFocusables(std::vector<View*>& views, int direction, int focusableMode)override;
     bool isAttachedToWindow()const override;
 
-    void addOnItemTouchListener(OnItemTouchListener listener);
-    void removeOnItemTouchListener(OnItemTouchListener listener);
+    void addOnItemTouchListener(const OnItemTouchListener& listener);
+    void removeOnItemTouchListener(const OnItemTouchListener& listener);
 
     bool onInterceptTouchEvent(MotionEvent& e)override;
     void requestDisallowInterceptTouchEvent(bool disallowIntercept)override;
@@ -718,13 +729,6 @@ private:
     friend class RecyclerView;
 };
 
-class RecyclerView::OnItemTouchListener:public EventSet{
-public:
-    CallbackBase<bool,RecyclerView&,MotionEvent&>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
-    CallbackBase<void,RecyclerView&,MotionEvent&>onTouchEvent;//(RecyclerView& rv,MotionEvent& e);
-    CallbackBase<void,bool>onRequestDisallowInterceptTouchEvent;//(bool disallowIntercept);
-};
-
 class RecyclerView::LayoutManager{
 private:
     friend GapWorker;
@@ -751,6 +755,11 @@ protected:
     ViewBoundsCheck* mHorizontalBoundCheck;
     ViewBoundsCheck* mVerticalBoundCheck;
     SmoothScroller* mSmoothScroller;
+    /* Scroller that finished (stop() ran) but is still owned by us: freed on
+     * the next startSmoothScroll swap or in ~LayoutManager — never inside
+     * SmoothScroller::stop(), which keeps touching members after the stop
+     * callback returns. */
+    SmoothScroller* mRetiredSmoothScroller = nullptr;
     bool mRequestedSimpleAnimations = false;
     bool mIsAttachedToWindow = false;
     bool mAutoMeasure = false;
@@ -976,13 +985,14 @@ protected:
     void attachForPoolingContainer(Adapter*adapter);
     void detachForPoolingContainer(Adapter*adapter, bool isBeingReplaced);
 public:
-    // AOSP default is 5. TEMPORARY MITIGATION (dedicated study pending):
-    // pool overflow DELETES the ViewHolder+itemView, while a live transition
-    // clone (default Fade on fragment replace) still holds those views in its
-    // captured startValues -> UAF at preDraw. A larger default keeps typical
-    // screens (the 14-row Settings root) from spilling; the overflow-delete
-    // vs transition-lifetime problem itself is tracked for a proper fix.
-    static constexpr int DEFAULT_MAX_SCRAP = 32;
+    // AOSP default, restored 2026-09-29: the leak families that forced the
+    // temporary =32 (changed-scrap harvest 383ce84f2, removeAllViewsInLayout
+    // recycling 0fb96039c, abandoned-holder adoption) are closed and the
+    // deskclock baseline is 256B. Pool overflow still DELETEs the holder
+    // (the no-GC translation of "drop it"); if the transition-clone-holds-
+    // views UAF ever resurfaces, the fix belongs at that delete site, not
+    // here.
+    static constexpr int DEFAULT_MAX_SCRAP = 5;
     RecycledViewPool();
     virtual ~RecycledViewPool();
     void clear();
