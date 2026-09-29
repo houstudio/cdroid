@@ -47,7 +47,13 @@ public:
 
         RecyclerView* rv = (RecyclerView*)root->findViewById(weardemos::R::id::rv_container);
         rv->setLayoutManager(new LinearLayoutManager(getContext()));
-        rv->setAdapter(new DemoAdapter());
+        RecyclerView::Adapter* adapter = new DemoAdapter();
+        rv->setAdapter(adapter);
+        // RecyclerView does not own its adapter (androidx): anchor its
+        // lifetime to the view — the widgetsDemo pages.cc idiom. Bare
+        // setAdapter(new ...) leaked one adapter per demo visit.
+        rv->setTag(View::generateViewId(), adapter,
+                   [](void* p) { delete static_cast<DemoAdapter*>(p); });
     }
 };
 REGISTER_ACTIVITY(SimpleRecyclerViewDemo);
