@@ -1452,10 +1452,10 @@ bool RecyclerView::fling(int velocityX, int velocityY, int minFlingVelocity, int
     const bool bCanScrollHorizontal = mLayout->canScrollHorizontally();
     const bool bCanScrollVertical = mLayout->canScrollVertically();
 
-    if ((bCanScrollHorizontal==false) || (std::abs(velocityX) < mMinFlingVelocity)) {
+    if ((bCanScrollHorizontal==false) || (std::abs(velocityX) < minFlingVelocity)) {
         velocityX = 0;
     }
-    if ((bCanScrollVertical==false) || (std::abs(velocityY) < mMinFlingVelocity)) {
+    if ((bCanScrollVertical==false) || (std::abs(velocityY) < minFlingVelocity)) {
         velocityY = 0;
     }
     if ((velocityX == 0) && (velocityY == 0)) {
@@ -1523,8 +1523,8 @@ bool RecyclerView::fling(int velocityX, int velocityY, int minFlingVelocity, int
                 nestedScrollAxis |= View::SCROLL_AXIS_VERTICAL;
             }
             startNestedScroll(nestedScrollAxis, View::TYPE_NON_TOUCH);
-            velocityX = std::max(-mMaxFlingVelocity, std::min(velocityX, mMaxFlingVelocity));
-            velocityY = std::max(-mMaxFlingVelocity, std::min(velocityY, mMaxFlingVelocity));
+            velocityX = std::max(-maxFlingVelocity, std::min(velocityX, maxFlingVelocity));
+            velocityY = std::max(-maxFlingVelocity, std::min(velocityY, maxFlingVelocity));
             mViewFlinger->fling(velocityX, velocityY);
             return true;
         }
@@ -1778,11 +1778,17 @@ void RecyclerView::ensureBottomGlow() {
 }
 
 void RecyclerView::invalidateGlows() {
+    // These four are owned (freed in ~RecyclerView): drop, then null.
+    delete mLeftGlow;
+    delete mTopGlow;
+    delete mRightGlow;
+    delete mBottomGlow;
     mLeftGlow = mRightGlow = mTopGlow = mBottomGlow = nullptr;
 }
 
 void RecyclerView::setEdgeEffectFactory(EdgeEffectFactory* edgeEffectFactory) {
     assert(edgeEffectFactory);//Preconditions.checkNotNull(edgeEffectFactory);
+    delete mEdgeEffectFactory;  // owned; Java leans on GC here
     mEdgeEffectFactory = edgeEffectFactory;
     invalidateGlows();
 }
@@ -3380,7 +3386,7 @@ void RecyclerView::draw(Canvas& c) {
         const int padding = mClipToPadding ? getPaddingTop() : 0;
         c.save();
         c.rotate_degrees(90);
-        c.translate(-padding, -width);
+        c.translate(padding, -width);
         needsInvalidate |= mRightGlow && mRightGlow->draw(c);
         c.restore();
     }
@@ -5178,7 +5184,8 @@ void RecyclerView::Recycler::offsetPositionRecordsForInsert(int insertedAt, int 
         ViewHolder* holder = mCachedViews.at(i);
         if (holder && holder->mPosition >= insertedAt) {
             LOGD_IF(sDebugAssertionsEnabled,"offsetPositionRecordsForInsert cached %d holder %p now at position %d",i,holder,(holder->mPosition + count));
-            holder->offsetPosition(count, true);
+            // insertions only affect post layout hence don't apply them to pre-layout.
+            holder->offsetPosition(count, false);
         }
     }
 }
@@ -5634,7 +5641,9 @@ void RecyclerView::LayoutManager::setMeasuredDimensionFromChildren(int widthSpec
             maxY = bounds.bottom();
         }
     }
-    mRecyclerView->mTempRect.set(minX, minY, maxX, maxY);
+    // Rect is (x,y,w,h): Java feeds (l,t,r,b) into Rect.width()/height(),
+    // so hand over extents, not the far coordinates.
+    mRecyclerView->mTempRect.set(minX, minY, maxX - minX, maxY - minY);
     setMeasuredDimension(mRecyclerView->mTempRect, widthSpec, heightSpec);
 }
 
@@ -6391,8 +6400,13 @@ void RecyclerView::LayoutManager::getTransformedBoundingBox(View* child, bool in
             Cairo::Rectangle recd={double(out.left),double(out.top),
                 double(out.width),double(out.height)};
             childMatrix.transform_rectangle(recd);
-            out.set((int) std::floor(recd.x),(int) std::floor(recd.y),
-                 (int) std::ceil(recd.width),(int) std::ceil(recd.height) );
+            // Ceil the far edges, not the extents: ceil(x)+ceil(w) can be a
+            // pixel short of ceil(x+w) whenever frac(x) > 0.
+            const int l = (int) std::floor(recd.x);
+            const int t = (int) std::floor(recd.y);
+            out.set(l, t,
+                 (int) std::ceil(recd.x + recd.width) - l,
+                 (int) std::ceil(recd.y + recd.height) - t);
             tempRectF.set(static_cast<float>(recd.x),static_cast<float>(recd.y),
                 static_cast<float>(recd.width),static_cast<float>(recd.height));
         }
