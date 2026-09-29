@@ -161,7 +161,7 @@ public:
         virtual void onAnimationFinished(ViewHolder& viewHolder);
         void dispatchAnimationStarted(ViewHolder& viewHolder);/*final*/
         virtual void onAnimationStarted(ViewHolder& viewHolder);
-        bool isRunning(ItemAnimatorFinishedListener listener);/*final*/
+        bool isRunning(const ItemAnimatorFinishedListener& listener);/*final*/
         virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
         virtual bool canReuseUpdatedViewHolder(ViewHolder& viewHolder,std::vector<Object*>& payloads);
         void dispatchAnimationsFinished();/*final*/
@@ -197,9 +197,9 @@ public:/*public classes*/
         CallbackBase<void,RecyclerView&,int,int>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
     };
     typedef CallbackBase<void,ViewHolder&>RecyclerListener;// onViewRecycled(ViewHolder& holder);
-    struct OnChildAttachStateChangeListener {
-        CallbackBase<void,View&>onChildViewAttachedToWindow;
-        CallbackBase<void,View&>onChildViewDetachedFromWindow;
+    struct OnChildAttachStateChangeListener:public EventSet {
+        std::function<void(View&)>onChildViewAttachedToWindow;
+        std::function<void(View&)>onChildViewDetachedFromWindow;
     };
     typedef CallbackBase<int,int,int>ChildDrawingOrderCallback;
     typedef std::function<View*(Recycler&,int,int)>ViewCacheExtension;
@@ -1008,7 +1008,6 @@ private:
     friend RecyclerView;
     RecyclerView*mRV;
     static constexpr int DEFAULT_CACHE_SIZE = 2;
-    std::vector<ViewHolder*> mUnmodifiableAttachedScrap;
     int mRequestedCacheMax = DEFAULT_CACHE_SIZE;
     RecyclerView::ViewCacheExtension mViewCacheExtension;
 
@@ -1020,6 +1019,12 @@ private:
 protected:
     int mViewCacheMax = DEFAULT_CACHE_SIZE;
     std::vector<ViewHolder*> mAttachedScrap;
+    /* Java: mUnmodifiableAttachedScrap = Collections.unmodifiableList(
+     * mAttachedScrap) — a read-only view. The const-reference member is the
+     * C++ counterpart: bound at construction, never rebindable, callers can
+     * only read through it. (Reference member: Recycler is non-copyable by
+     * design — one instance per RecyclerView.) */
+    const std::vector<ViewHolder*>& mUnmodifiableAttachedScrap = mAttachedScrap;
     std::vector<ViewHolder*>* mChangedScrap;
     std::vector<ViewHolder*> mCachedViews;
     RecycledViewPool* mRecyclerPool;
@@ -1068,7 +1073,7 @@ public:
     virtual ~Recycler();
     void clear();
     void setViewCacheSize(int viewCount);
-    std::vector<ViewHolder*> getScrapList();
+    const std::vector<ViewHolder*>& getScrapList() const;
     void bindViewToPosition(View* view, int position);
     int convertPreLayoutPositionToPostLayout(int position);
     View* getViewForPosition(int position);

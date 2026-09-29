@@ -81,7 +81,7 @@ protected:
     void addToPostLayout(RecyclerView::ViewHolder* holder, RecyclerView::ItemAnimator::ItemHolderInfo* info);
     void addToDisappearedInLayout(RecyclerView::ViewHolder* holder);
     void removeFromDisappearedInLayout(RecyclerView::ViewHolder* holder);
-    void process(ProcessCallback callback);
+    void process(const ProcessCallback& callback);
     void removeViewHolder(RecyclerView::ViewHolder* holder);
     void onDetach();
 public:

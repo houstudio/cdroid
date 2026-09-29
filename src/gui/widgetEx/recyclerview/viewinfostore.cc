@@ -159,7 +159,7 @@ void ViewInfoStore::removeFromDisappearedInLayout(RecyclerView::ViewHolder* hold
     record->flags &= ~InfoRecord::FLAG_DISAPPEARED;
 }
 
-void ViewInfoStore::process(ProcessCallback callback) {
+void ViewInfoStore::process(const ProcessCallback& callback) {
     for(auto it = mLayoutHolderMap.begin();it!=mLayoutHolderMap.end();){
         RecyclerView::ViewHolder* viewHolder = it->first;
         InfoRecord* record = it->second;

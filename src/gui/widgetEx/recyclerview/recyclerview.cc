@@ -656,13 +656,12 @@ void RecyclerView::addOnChildAttachStateChangeListener(const OnChildAttachStateC
 }
 
 void RecyclerView::removeOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener) {
-    if (mOnChildAttachStateListeners.size() == 0) {
-        return;
-    }
-    for(auto it=mOnChildAttachStateListeners.begin();it!=mOnChildAttachStateListeners.end();it++){
-        if ((it->onChildViewAttachedToWindow==listener.onChildViewAttachedToWindow)
-                && (it->onChildViewDetachedFromWindow==listener.onChildViewDetachedFromWindow))
-            mOnChildAttachStateListeners.erase(it);
+    // EventSet identity (==) matches the registered copy; std::function
+    // objects are not equality-comparable, and erase-in-loop would dangle.
+    auto it = std::find(mOnChildAttachStateListeners.begin(),
+                        mOnChildAttachStateListeners.end(), listener);
+    if (it != mOnChildAttachStateListeners.end()) {
+        mOnChildAttachStateListeners.erase(it);
     }
 }
 
@@ -4473,7 +4472,11 @@ void RecyclerView::Recycler::updateViewCacheSize() {
     }
 }
 
-std::vector<RecyclerView::ViewHolder*> RecyclerView::Recycler::getScrapList() {
+const std::vector<RecyclerView::ViewHolder*>& RecyclerView::Recycler::getScrapList() const {
+    // Upstream: mUnmodifiableAttachedScrap = Collections.unmodifiableList(
+    // mAttachedScrap) — a live view, not a separate list. The old C++ member
+    // was a separate never-populated vector, which starved every predictive
+    // pass of scrap; it is now a const-reference view bound to mAttachedScrap.
     return mUnmodifiableAttachedScrap;
 }
 
@@ -7972,8 +7975,8 @@ void RecyclerView::ItemAnimator::onAnimationStarted(ViewHolder& viewHolder) {
 
 }
 
-bool RecyclerView::ItemAnimator::isRunning(ItemAnimatorFinishedListener listener) {
-    bool running = isRunning();
+bool RecyclerView::ItemAnimator::isRunning(const ItemAnimatorFinishedListener& listener) {
+    const bool running = isRunning();
     if (listener != nullptr) {
         if (!running) {
             listener();//.onAnimationsFinished();
