@@ -37,7 +37,7 @@ LinearLayoutManager::LinearLayoutManager(Context* context,int orientation,bool r
     mStackFromEnd = false;
     mShouldReverseLayout = false;
     mSmoothScrollbarEnabled  = true;
-    mRecycleChildrenOnDetach = true;
+    mRecycleChildrenOnDetach = false;  // upstream default: keep children across temporary detaches
     mInitialPrefetchItemCount = 2;
     mPendingScrollPosition = RecyclerView::NO_POSITION;
     mPendingScrollPositionOffset = INVALID_OFFSET;
@@ -167,6 +167,10 @@ Parcelable* LinearLayoutManager::onSaveInstanceState() {
 void LinearLayoutManager::onRestoreInstanceState(Parcelable& state) {
     if (dynamic_cast<SavedState*>(&state)) {
         mPendingSavedState = (SavedState*)&state;
+        if (mPendingScrollPosition != RecyclerView::NO_POSITION) {
+            // An explicit pending scroll must win over the saved anchor.
+            mPendingSavedState->invalidateAnchor();
+        }
         requestLayout();
         LOGD("loaded saved state");
     } else if (_Debug) {

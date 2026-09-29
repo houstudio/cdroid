@@ -99,7 +99,7 @@ protected:
     LayoutState* createLayoutState();
     void validateChildOrder();
 protected:
-    int getExtraLayoutSpace(RecyclerView::State& state);
+    virtual int getExtraLayoutSpace(RecyclerView::State& state);
     virtual void calculateExtraLayoutSpace(RecyclerView::State& state,int extraLayoutSpace[2]);
     virtual void onAnchorReady(RecyclerView::Recycler& recycler, RecyclerView::State& state,
             AnchorInfo& anchorInfo, int firstLayoutItemDirection);

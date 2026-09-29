@@ -28,7 +28,6 @@ GridLayoutManager::GridLayoutManager(Context* context,const AttributeSet* pAttrs
     Properties properties = getProperties(context, pAttrs, defStyleAttr, defStyleRes);
     mSpanSizeLookup = new DefaultSpanSizeLookup();
     setSpanCount(properties.spanCount);
-    mPendingSpanCountChange = false;
 }
 
 GridLayoutManager::GridLayoutManager(Context* context, int spanCount)
@@ -684,7 +683,10 @@ int GridLayoutManager::findPositionOfLastItemOnARowAboveForHorizontalGrid(int st
     // ... the generated map - {0 -> 6, 1 -> 6, 2 -> 7} - can be used to scroll left from,
     // say, "3" (adapter position 2) in the third row to "7" (adapter position 6) on the
     // second row, and then to "5" (adapter position 4).
-    std::map<int,int> rowToLastItemPositionMap;
+    /* Java uses a reverse-order TreeMap + Map.put: keys iterate descending
+     * (nearest row above first) and put OVERWRITES (last item of the row
+     * wins). std::greater + operator[] reproduces both. */
+    std::map<int,int,std::greater<int>> rowToLastItemPositionMap;
     for (int position = 0; position < getItemCount(); position++) {
         std::set<int> rows = getRowIndices(position);
         for (int row: rows) {
@@ -695,7 +697,7 @@ int GridLayoutManager::findPositionOfLastItemOnARowAboveForHorizontalGrid(int st
                 }*/
                 return INVALID_POSITION;
             }
-            rowToLastItemPositionMap.insert({row, position});
+            rowToLastItemPositionMap[row] = position;  // overwrite: last item wins
         }
     }
 
