@@ -30,8 +30,12 @@ struct AlarmStateManager::ScheduledChange {
     int newState;
 };
 
-std::map<int64_t, AlarmStateManager::ScheduledChange*>& AlarmStateManager::scheduledChanges() {
-    static std::map<int64_t, ScheduledChange*> sChanges;
+std::map<int64_t, std::unique_ptr<AlarmStateManager::ScheduledChange>>&
+AlarmStateManager::scheduledChanges() {
+    /* Registered after the main Looper's static, so it is destroyed FIRST
+     * (atexit LIFO): the pending changes' ~Handler calls run while the
+     * Looper object is still alive (its queue already quit). */
+    static std::map<int64_t, std::unique_ptr<ScheduledChange>> sChanges;
     return sChanges;
 }
 
@@ -60,21 +64,21 @@ void AlarmStateManager::scheduleInstanceStateChange(Context& context, Calendar& 
     LOGI("Scheduling state change %d to instance %lld in %lldms",
          newState, (long long) instance.mId, (long long) delay);
 
-    ScheduledChange* change = new ScheduledChange();
+    auto change = std::make_unique<ScheduledChange>();
     change->instance = instance;
     change->newState = newState;
-    ScheduledChange* raw = change;
+    ScheduledChange* raw = change.get();
     /* Do NOT capture the scheduling activity: the post can drain long after
      * it is destroyed (late state change at app exit read a freed Context —
      * vg invalid reads + the exit SIGSEGV). AOSP normalizes to the
      * application context here; the app-singleton context lives for the
      * process, and getSharedPreferences/setAlarmState only need it. */
     change->handler.postDelayed([raw]() {
-        scheduledChanges().erase(raw->instance.mId);
-        Context& ctx = App::getInstance();
+        // Copy out before the erase frees the change (the map owns it).
         Alarminstance current = raw->instance;
         int state = raw->newState;
-        delete raw;
+        scheduledChanges().erase(raw->instance.mId);
+        Context& ctx = App::getInstance();
         // Re-read: the instance may have been mutated/deleted since scheduling.
         if (!Alarminstance::getInstance(*prefs(ctx), current.mId, current)) {
             LOGW("Scheduled instance %lld no longer exists", (long long) current.mId);
@@ -82,16 +86,17 @@ void AlarmStateManager::scheduleInstanceStateChange(Context& context, Calendar& 
         }
         setAlarmState(ctx, current, state);
     }, (long) delay);
-    scheduledChanges()[instance.mId] = change;
+    // A reschedule of the same instance replaces the map slot: unique_ptr
+    // assignment deletes the outgoing change, whose ~Handler dequeues its
+    // still-pending post (the stale lambda can never fire on freed memory).
+    scheduledChanges()[instance.mId] = std::move(change);
 }
 
 void AlarmStateManager::cancelScheduledInstanceStateChange(const Alarminstance& instance) {
-    auto it = scheduledChanges().find(instance.mId);
-    if (it != scheduledChanges().end()) {
-        it->second->handler.removeCallbacks(nullptr);
-        delete it->second;
-        scheduledChanges().erase(it);
-    }
+    // Erase owns the free: ~ScheduledChange drops its private Handler, whose
+    // ~Handler dequeues the pending post (each change posts on its own
+    // Handler, so the sweep touches no other callbacks).
+    scheduledChanges().erase(instance.mId);
 }
 
 void AlarmStateManager::setSilentState(Context& context, Alarminstance& instance) {
