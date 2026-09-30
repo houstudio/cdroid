@@ -1,4 +1,6 @@
-# **V5.6.8**
+# **V5.8.8**
+  - RecyclerView: androidx alignment sweep (helpers, snap, GapWorker, ItemTouchHelper, SGLM) + crash fixes
+  - RecyclerView: DiffUtil / SortedList / ConcatAdapter / AsyncListDiffer / AsyncListUtil ports
   - ARTEMIS external-agent loop end to end: in-process accessibility helper (--artemis-helper,
     protocol v2 /ping /snapshot /action, multi-window trees) + the app-independent argv pair
     (screencap / input, uinput injection) + adb-facing shims (settings/svc/wm/dumpsys/getprop,
