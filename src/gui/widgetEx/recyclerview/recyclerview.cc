@@ -148,6 +148,17 @@ RecyclerView::~RecyclerView(){
         if (holder->itemView->getParent() == nullptr) delete holder;
     }
     mAbandonedHolders.clear();
+    // Pool-overflow leftovers (drain runnable never fired).
+    for (ViewHolder* holder : mOverflowHolders) {
+        if (holder->itemView->getParent() == nullptr) delete holder;
+    }
+    mOverflowHolders.clear();
+    // Retired rows: freed here, once no transition or a11y reference can
+    // exist anymore.
+    for (View* view : mRetiredViews) {
+        delete view;
+    }
+    mRetiredViews.clear();
     delete mRecycler;
     delete mObserver;
     delete mLeftGlow;
@@ -3332,11 +3343,23 @@ void RecyclerView::removeAllViewsInLayout() {
     if (mItemAnimator != nullptr) {
         mItemAnimator->endAnimations();
     }
-    if (mLayout != nullptr) {
-        mLayout->removeAndRecycleAllViews(*mRecycler);
-    } else {
-        ViewGroup::removeAllViewsInLayout();
+    // Strip every child and RETIRE it instead of recycling: transitions the
+    // app arms around this call (DeskClock's doAddLap), their per-frame
+    // property writes and the a11y tree reference these rows for longer than
+    // any grace period - upstream drops them for GC and never reuses them
+    // either. Freed with the RecyclerView (see the dtor).
+    const int childCount = mChildHelper != nullptr ? mChildHelper->getChildCount() : 0;
+    for (int i = childCount - 1; i >= 0; i--) {
+        View* child = mChildHelper->getChildAt(i);
+        if (child == nullptr) continue;
+        ViewHolder* holder = getChildViewHolderInt(child);
+        if (holder != nullptr && holder->shouldIgnore()) continue;
+        mRetiredViews.push_back(child);
     }
+    if (mLayout != nullptr) {
+        mLayout->removeAllViews();  // detach only, no recycling
+    }
+    ViewGroup::removeAllViewsInLayout();
 }
 
 void RecyclerView::onLayout(bool changed, int l, int t, int w, int h) {
@@ -4259,6 +4282,7 @@ RecyclerView::ViewHolder* RecyclerView::RecycledViewPool::getRecycledView(int vi
             if (!scrapHeap.at(i)->isAttachedToTransitionOverlay()) {
                 ViewHolder*ret =scrapHeap.at(i);
                 scrapHeap.erase(scrapHeap.begin()+i);//remove(i);
+                ret->mInRecycler = false;  // handed out
                 return ret;
             }
         }
@@ -4284,7 +4308,14 @@ void RecyclerView::RecycledViewPool::putRecycledView(ViewHolder* scrap) {
     const int viewType = scrap->getItemViewType();
     std::vector<ViewHolder*>& scrapHeap = getScrapDataForType(viewType)->mScrapHeap;
     if (mScrap.get(viewType)->mMaxScrap <= scrapHeap.size()) {
-        delete scrap;//chenyang:)
+        /* The caller's frames may still touch this holder after we return
+         * (recycleView's animator tail, the sweeper loop) - upstream drops it
+         * for GC, deleting here frees the object under its own call stack. */
+        if (mOverflowSink) {
+            mOverflowSink(scrap);
+        } else {
+            delete scrap;  // no sink installed: standalone pool, nothing else can hold it
+        }
         return;
     }
     if (sDebugAssertionsEnabled){
@@ -4837,11 +4868,19 @@ void RecyclerView::Recycler::recycleCachedViewAt(int cachedViewIndex) {
 void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
     // A re-visit of a previously abandoned holder (transient state cleared,
     // animation finished): it is about to regain a real home below, so drop
-    // the keep-alive adoption first.
+    // the keep-alive adoption first (this also clears mInRecycler so the
+    // guard below does not block the re-homing).
     auto abandoned = std::find(mRV->mAbandonedHolders.begin(),
                                mRV->mAbandonedHolders.end(), &holder);
     if (abandoned != mRV->mAbandonedHolders.end()) {
+        holder.mInRecycler = false;
         mRV->mAbandonedHolders.erase(abandoned);
+    }
+    // No-GC reentrancy guard: the animation-finish callback may recycle a row
+    // right before the layout manager's removeAndRecycleAllViews sweeps the
+    // same row - a second hop must be a plain no-op.
+    if (holder.mInRecycler) {
+        return;
     }
     if (holder.isScrap() || holder.itemView->getParent() != nullptr) {
         LOGE("Scrapped or attached views may not be recycled. isScrap:%d isAttached:%d",
@@ -4893,6 +4932,7 @@ void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
                 targetCacheIndex = cacheIndex + 1;
             }
             mCachedViews.insert(mCachedViews.begin()+targetCacheIndex,&holder);//add(targetCacheIndex, holder);
+            holder.mInRecycler = true;  // leaves with the cache-pop paths
             cached = true;
         }
         if (!cached) {
@@ -4921,6 +4961,7 @@ void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
         // tree and dies with it (~ViewHolder would double-free it).
         if (holder.itemView->getParent() == nullptr) {
             mRV->mAbandonedHolders.push_back(&holder);
+        holder.mInRecycler = true;  // adoption is a recycler home too
         }
         if (transientStatePreventsRecycling) {
             holder.mBindingAdapter = nullptr;
@@ -4947,6 +4988,7 @@ void RecyclerView::Recycler::addViewHolderToRecycledViewPool(ViewHolder& holder,
     }
     holder.mBindingAdapter = nullptr;
     holder.mOwnerRecyclerView = nullptr;
+    holder.mInRecycler = true;  // pool owns (or overflows) it from here
     getRecycledViewPool().putRecycledView(&holder);
 }
 
@@ -5078,6 +5120,7 @@ RecyclerView::ViewHolder* RecyclerView::Recycler::getScrapOrHiddenOrCachedHolder
                 && !holder->isAttachedToTransitionOverlay()) {
             if (!dryRun) {
                 mCachedViews.erase(mCachedViews.begin()+i);//remove(i);
+                holder->mInRecycler = false;  // back in play
             }
             LOGD_IF(sDebugAssertionsEnabled,"getScrapOrHiddenOrCachedHolderForPosition(%d) found match in cache:%p",position,holder);
             return holder;
@@ -5128,6 +5171,7 @@ RecyclerView::ViewHolder* RecyclerView::Recycler::getScrapOrCachedViewForId(long
             if (type == holder->getItemViewType()) {
                 if (!dryRun) {
                     mCachedViews.erase(mCachedViews.begin()+i);//remove(i);
+                    holder->mInRecycler = false;  // back in play
                 }
                 return holder;
             } else if (!dryRun) {
@@ -5273,9 +5317,26 @@ RecyclerView::RecycledViewPool& RecyclerView::Recycler::getRecycledViewPool() {
     if (mRecyclerPool == nullptr) {
         mRecyclerPool = new RecycledViewPool();
         mRecyclerPoolOwned = true;
+        mRecyclerPool->mOverflowSink = [rv = mRV](ViewHolder* overflow) {
+            rv->mOverflowHolders.push_back(overflow);
+            if (!rv->mOverflowDrainPosted) {
+                rv->mOverflowDrainPosted = true;
+                rv->postOnAnimation([rv]() { rv->drainOverflowHolders(); });
+            }
+        };
         maybeSendPoolingContainerAttach();
     }
     return *mRecyclerPool;
+}
+
+void RecyclerView::drainOverflowHolders() {
+    // Runs from the animation queue: every recycling call stack has unwound,
+    // nobody can still hold a borrowed pointer into these holders.
+    mOverflowDrainPosted = false;
+    std::vector<ViewHolder*> holders = std::move(mOverflowHolders);
+    for (ViewHolder* vh : holders) {
+        delete vh;
+    }
 }
 
 void RecyclerView::Recycler::viewRangeUpdate(int positionStart, int itemCount) {

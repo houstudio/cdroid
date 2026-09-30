@@ -272,6 +272,19 @@ private:/*private variables*/
      * recycleViewHolderInternal; ~RecyclerView frees the rest after the
      * item animator is gone. */
     std::vector<ViewHolder*> mAbandonedHolders;
+    /* Holders the pool refused (full): freed next frame via
+     * drainOverflowHolders - never synchronously under the recycling call
+     * stack, which still touches the holder after putRecycledView returns. */
+    std::vector<ViewHolder*> mOverflowHolders;
+    bool mOverflowDrainPosted = false;
+    void drainOverflowHolders();
+    /* Rows stripped by removeAllViewsInLayout: RETIRED, not recycled. The
+     * app typically arms a delayed transition around that call (DeskClock's
+     * doAddLap); the transition's captured values, its per-frame property
+     * writes and the a11y tree keep referencing the rows for longer than any
+     * grace period. Upstream drops them for GC (never reused either); the
+     * no-GC equivalent is a keep-alive zone freed with the RecyclerView. */
+    std::vector<View*> mRetiredViews;
     /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
      * during one layout pass (upstream leans on GC and aliases one info between
      * the change animation and process()'s DISAPPEARED branch). ViewInfoStore
@@ -984,6 +997,10 @@ protected:
     ScrapData* getScrapDataForType(int viewType);
     void attachForPoolingContainer(Adapter*adapter);
     void detachForPoolingContainer(Adapter*adapter, bool isBeingReplaced);
+    /* Pool-overflow destination: set by the owning Recycler; receives holders
+     * the pool cannot take so they are freed a frame later, never under the
+     * recycling call stack that still uses them. */
+    std::function<void(ViewHolder*)> mOverflowSink;
 public:
     // AOSP default, restored 2026-09-29: the leak families that forced the
     // temporary =32 (changed-scrap harvest 383ce84f2, removeAllViewsInLayout
@@ -1086,6 +1103,7 @@ private:
     friend GapWorker;
     friend RecyclerView;
     friend RecyclerView::ItemAnimator;
+    friend class RecyclerView::RecycledViewPool;  // pops clear mInRecycler
     int mFlags;
     int mIsRecyclableCount = 0;
     int mWasImportantForAccessibilityBeforeHidden=View::IMPORTANT_FOR_ACCESSIBILITY_AUTO;
@@ -1128,6 +1146,11 @@ protected:
     std::vector<void*> mPayloads;
     std::vector<void*>* mUnmodifiedPayloads;
     RecyclerView::Adapter* mBindingAdapter;
+    /* No-GC reentrancy guard: true while the holder sits in a recycler
+     * container (mCachedViews / pool / mAbandonedHolders / overflow zone).
+     * Upstream survives double-recycle on GC reference semantics; the port
+     * would double-insert and (pool full) delete-then-use. */
+    bool mInRecycler = false;
 public:
     View*itemView;
 public:
