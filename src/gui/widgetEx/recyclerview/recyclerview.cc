@@ -265,6 +265,7 @@ void RecyclerView::initRecyclerView(){
     mViewInfoProcessCallback = visCBK;
     mUpdateChildViewsRunnable = [this](){ doUpdateChildViews();};
     mItemAnimatorRunner = [this](){doItemAnimator();};
+    mClearIsExpectingEnterFocusRequest = [this]() { mIsExpectingEnterFocusRequest = false; };
 }
 
 void RecyclerView::initAutofill() {
@@ -1878,8 +1879,18 @@ View* RecyclerView::focusSearch(View* focused, int direction){
         requestChildOnScreen(result, nullptr);
         return focused;
     }
-    return isPreferredNextFocus(focused, result, direction)
-            ? result : ViewGroup::focusSearch(focused, direction);
+    if (isPreferredNextFocus(focused, result, direction)) {
+        return result;
+    }
+    // We've failed to move within ourselves, and we're bubbling up the view
+    // tree. At this point, we're treating the focus search as focus leaving,
+    // so flip the flag before the super call when we get called back by our
+    // parents. (Upstream guards the reset in try/finally; this path does not
+    // throw in C++, a straight reset is equivalent.)
+    mIsFocusLeaving = true;
+    View* superResult = ViewGroup::focusSearch(focused, direction);
+    mIsFocusLeaving = false;
+    return superResult;
 }
 
 bool RecyclerView::isPreferredNextFocus(View* focused, View* next, int direction) {
@@ -1976,8 +1987,84 @@ bool RecyclerView::requestChildRectangleOnScreen(View* child, Rect& rect, bool i
 
 void RecyclerView::addFocusables(std::vector<View*>& views, int direction, int focusableMode) {
     if (mLayout == nullptr || !mLayout->onAddFocusables(*this, views, direction, focusableMode)) {
-	    ViewGroup::addFocusables(views, direction, focusableMode);
+        // Decide if we are going to treat this request for adding focusables as a focus enter
+        const bool treatAsFocusEnter = FOCUS_LOOPING_FIX_SUPPORTED
+                && !mHasFocusEnterFailed
+                && (!hasFocus() || mIsFocusLeaving)
+                && (direction == View::FOCUS_FORWARD || direction == View::FOCUS_BACKWARD);
+        if (treatAsFocusEnter) {
+            // The RecyclerView does not have focus or contain focus right now, or the focus
+            // has left and this call is the result of the super.focusSearch chain trying
+            // to find focus again. This means that this addFocusables request is coming from
+            // outside the RecyclerView, which means that we want to treat this request as a
+            // focus enter rather than simply what focusable children are currently available,
+            // so we add this RecyclerView to be found before the children regardless of the
+            // super.addFocusables descendant behavior.
+            if (direction == View::FOCUS_FORWARD) {
+                views.push_back(this);
+            }
+            ViewGroup::addFocusables(views, direction, focusableMode);
+            if (direction == View::FOCUS_BACKWARD) {
+                views.push_back(this);
+            }
+            // Flip the flag that we have returned ourselves for an addFocusables request,
+            // which means we should treat a requestFocus on ourselves as an enter. This
+            // will be picked back up in requestFocus below.
+            // In the case where this request doesn't result in a focus request, post a
+            // cleanup callback to clear this flag to avoid an unrelated focus request being
+            // treated as a focus enter.
+            removeCallbacks(mClearIsExpectingEnterFocusRequest);
+            mIsExpectingEnterFocusRequest = true;
+            post(mClearIsExpectingEnterFocusRequest);
+        } else {
+            ViewGroup::addFocusables(views, direction, focusableMode);
+        }
     }
+}
+
+bool RecyclerView::requestFocus(int direction, Rect* previouslyFocusedRect) {
+    // The request on us came from the addFocusables call, so treat this as a focus enter
+    if (mIsExpectingEnterFocusRequest) {
+        removeCallbacks(mClearIsExpectingEnterFocusRequest);
+        mIsExpectingEnterFocusRequest = false;
+        // Upstream: mAdapter/mLayout/isComputingLayout/mLayoutSuppressed only.
+        // CDROID deviation: the activation-window focus request can arrive
+        // before the first traversal, and re-entering layout from inside
+        // requestFocus then corrupts the heap (weardemos startup); Android's
+        // ViewRootImpl only runs focus search after the first traversal, so
+        // upstream never sees this ordering.
+        const bool canRunFocusEnter = (mAdapter != nullptr) && (mLayout != nullptr)
+                && mFirstLayoutComplete
+                && !isComputingLayout() && !mLayoutSuppressed;
+        View* result = nullptr;
+        if (canRunFocusEnter) {
+            consumePendingUpdateOperations();
+            result = mLayout->onFocusEnter(direction, *mRecycler, *mState);
+        }
+        if (result != nullptr && result->requestFocus(direction, previouslyFocusedRect)) {
+            return true;
+        }
+        // We've tried to redirect focus, but we failed. First let's try the super call, in
+        // case we are focusable ourselves.
+        if (ViewGroup::requestFocus(direction, previouslyFocusedRect)) {
+            return true;
+        }
+        // No luck. At this point, our enter focus failed, and we need to try to ensure that
+        // the focus gets moved somehow.
+        mHasFocusEnterFailed = true;
+        View* rootViewFocus = getRootView()->findFocus();
+        View* superFocusSearch = rootViewFocus != nullptr
+                ? ViewGroup::focusSearch(rootViewFocus, direction) : nullptr;
+        if (superFocusSearch != nullptr) {
+            superFocusSearch->requestFocus(direction, previouslyFocusedRect);
+        }
+        mHasFocusEnterFailed = false;
+        // Either the super focusSearch succeeded, or focus search completely failed.
+        // At this point the best we can do is return true anyway since we did claim to be a
+        // focusable view, but focus may not have actually moved.
+        return true;
+    }
+    return ViewGroup::requestFocus(direction, previouslyFocusedRect);
 }
 
 bool RecyclerView::onRequestFocusInDescendants(int direction, Rect* previouslyFocusedRect) {
@@ -6535,6 +6622,10 @@ int RecyclerView::LayoutManager::getLeftDecorationWidth(View* child) const{
 
 int RecyclerView::LayoutManager::getRightDecorationWidth(View* child) const{
     return ((LayoutParams*) child->getLayoutParams())->mDecorInsets.width;
+}
+
+View* RecyclerView::LayoutManager::onFocusEnter(int direction, Recycler& recycler, State& state) {
+    return nullptr;
 }
 
 View* RecyclerView::LayoutManager::onFocusSearchFailed(View* focused, int direction,Recycler& recycler,State& state) {

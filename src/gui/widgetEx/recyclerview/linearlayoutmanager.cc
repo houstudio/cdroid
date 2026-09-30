@@ -166,7 +166,11 @@ Parcelable* LinearLayoutManager::onSaveInstanceState() {
 
 void LinearLayoutManager::onRestoreInstanceState(Parcelable& state) {
     if (dynamic_cast<SavedState*>(&state)) {
-        mPendingSavedState = (SavedState*)&state;
+        // Clone into an owned copy (upstream re-aliases the incoming
+        // reference and lets GC absorb it): the dtor and the consume path
+        // below free the pending state, so a borrowed caller pointer would
+        // be a double free.
+        mPendingSavedState = new SavedState(*((SavedState*)&state));
         if (mPendingScrollPosition != RecyclerView::NO_POSITION) {
             // An explicit pending scroll must win over the saved anchor.
             mPendingSavedState->invalidateAnchor();
@@ -306,6 +310,10 @@ bool LinearLayoutManager::computeScrollVectorForPosition(int targetPosition,Poin
 }
 
 void LinearLayoutManager::onLayoutChildren(RecyclerView::Recycler& recycler, RecyclerView::State& state){
+    onLayoutChildrenInt(recycler, state);
+}
+
+void LinearLayoutManager::onLayoutChildrenInt(RecyclerView::Recycler& recycler, RecyclerView::State& state){
     // layout algorithm:
     // 1) by checking children and other variables, find an anchor coordinate and an anchor
     //  item position.
@@ -496,6 +504,7 @@ void LinearLayoutManager::onLayoutChildren(RecyclerView::Recycler& recycler, Rec
 
 void LinearLayoutManager::onLayoutCompleted(RecyclerView::State& state) {
     LayoutManager::onLayoutCompleted(state);
+    delete mPendingSavedState; // owned clone from onRestoreInstanceState
     mPendingSavedState = nullptr; // we don't need this anymore
     mPendingScrollPosition = RecyclerView::NO_POSITION;
     mPendingScrollPositionOffset = INVALID_OFFSET;
@@ -1500,6 +1509,11 @@ View* LinearLayoutManager::findOnePartiallyOrCompletelyInvisibleChild(int fromIn
 
 View* LinearLayoutManager::onFocusSearchFailed(View* focused, int direction,
         RecyclerView::Recycler& recycler, RecyclerView::State& state) {
+    return onFocusSearchFailedInternal(direction, recycler, state);
+}
+
+View* LinearLayoutManager::onFocusSearchFailedInternal(int direction,
+        RecyclerView::Recycler& recycler, RecyclerView::State& state) {
     resolveShouldLayoutReverse();
     if (getChildCount() == 0) {
         return nullptr;
@@ -1542,6 +1556,98 @@ View* LinearLayoutManager::onFocusSearchFailed(View* focused, int direction,
         return nextFocus;
     }
     return nextCandidate;
+}
+
+View* LinearLayoutManager::findFirstFocusableChildClosestToEnd() {
+    int fromIndex;
+    int toIndex;
+    int step;
+    if (mShouldReverseLayout) {
+        fromIndex = 0;
+        toIndex = getChildCount();
+        step = 1;
+    } else {
+        fromIndex = getChildCount() - 1;
+        toIndex = -1;
+        step = -1;
+    }
+
+    for (int i = fromIndex; i != toIndex; i += step) {
+        View* child = getChildAt(i);
+        if (child != nullptr && child->hasFocusable()) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+View* LinearLayoutManager::findFirstFocusableChildClosestToStart() {
+    int fromIndex;
+    int toIndex;
+    int step;
+    if (mShouldReverseLayout) {
+        fromIndex = getChildCount() - 1;
+        toIndex = -1;
+        step = -1;
+    } else {
+        fromIndex = 0;
+        toIndex = getChildCount();
+        step = 1;
+    }
+
+    for (int i = fromIndex; i != toIndex; i += step) {
+        View* child = getChildAt(i);
+        if (child != nullptr && child->hasFocusable()) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+View* LinearLayoutManager::onFocusEnter(int direction,
+        RecyclerView::Recycler& recycler, RecyclerView::State& state) {
+    resolveShouldLayoutReverse();
+    if (getChildCount() == 0) {
+        return nullptr;
+    }
+
+    const int layoutDir = convertFocusDirectionToLayoutDirection(direction);
+    if (layoutDir == LayoutState::INVALID_LAYOUT) {
+        return nullptr;
+    }
+    ensureLayoutState();
+    int enterScrollPosition;
+    // STEP 1: Determine whether we should scroll to the beginning or end of the list
+    if ((layoutDir == LayoutState::LAYOUT_START) ^ mShouldReverseLayout) {
+        enterScrollPosition = state.getItemCount() - 1;
+    } else {
+        enterScrollPosition = 0;
+    }
+    // STEP 2: Scroll to the correct side of the list
+    View* desiredView = findViewByPosition(enterScrollPosition);
+    if (desiredView != nullptr) {
+        // Step 2a: if we already have the view for the side, scroll to it
+        smoothScrollToPosition(*mRecyclerView, state, enterScrollPosition);
+    } else {
+        // Step 2b: otherwise, jump to it
+        mPendingScrollPosition = enterScrollPosition;
+        // And trigger a full onLayoutChildren after updating the pending scroll position
+        onLayoutChildrenInt(recycler, state);
+    }
+
+    // STEP 3: Try to find the focusable child closest to the correct side
+    View* nextFocus;
+    if (layoutDir == LayoutState::LAYOUT_START) {
+        nextFocus = findFirstFocusableChildClosestToEnd();
+    } else {
+        nextFocus = findFirstFocusableChildClosestToStart();
+    }
+    if (nextFocus != nullptr && nextFocus->hasFocusable()) {
+        return nextFocus;
+    }
+    // We failed to find a focusable View within the currently rendered elements. Now that
+    // we have all the elements starting from the correct side, fallback to onFocusSearchFailed
+    return onFocusSearchFailedInternal(direction, recycler, state);
 }
 
 void LinearLayoutManager::logChildren() {

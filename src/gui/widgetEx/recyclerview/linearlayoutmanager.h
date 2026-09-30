@@ -85,6 +85,9 @@ private:
     View* findFirstPartiallyOrCompletelyInvisibleChild();
     View* findLastPartiallyOrCompletelyInvisibleChild();
 
+    View* findFirstFocusableChildClosestToEnd();
+    View* findFirstFocusableChildClosestToStart();
+
     void logChildren();
 protected:
     int mOrientation = RecyclerView::DEFAULT_ORIENTATION;
@@ -147,6 +150,7 @@ public:
     void smoothScrollToPosition(RecyclerView& recyclerView, RecyclerView::State& state,int position)override;
     bool computeScrollVectorForPosition(int targetPosition,PointF&point)override;
     void onLayoutChildren(RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    void onLayoutChildrenInt(RecyclerView::Recycler& recycler, RecyclerView::State& state);
     void onLayoutCompleted(RecyclerView::State& state)override;
     void scrollToPosition(int position)override;
     void scrollToPositionWithOffset(int position, int offset);
@@ -173,6 +177,10 @@ public:
     int findLastCompletelyVisibleItemPosition();
     View* onFocusSearchFailed(View* focused, int focusDirection,
             RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    View* onFocusEnter(int direction,
+            RecyclerView::Recycler& recycler, RecyclerView::State& state)override;
+    View* onFocusSearchFailedInternal(int direction,
+            RecyclerView::Recycler& recycler, RecyclerView::State& state);
     bool supportsPredictiveItemAnimations()override;
     bool prepareForDrop(View* view,View* target, int x, int y)override;
 };

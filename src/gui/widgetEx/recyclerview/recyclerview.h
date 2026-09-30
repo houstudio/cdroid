@@ -374,6 +374,21 @@ protected:
     bool mFirstLayoutComplete;
     bool mLayoutWasDefered;
     bool mLayoutSuppressed;
+    // Focus-looping fix (androidx 1.4+). Upstream gates the family on
+    // SDK_INT >= 26; CDROID's view core is aligned to android-36, so the
+    // gate is open here. RUNTIME CAVEAT (do not blindly revert): entering
+    // the focus path before the first layout completes re-enters
+    // onLayoutChildrenInt from inside the window-activation focus request
+    // and corrupts the heap (weardemos startup, rc=139) - upstream has no
+    // first-layout guard because ViewRootImpl runs focus search after the
+    // first traversal, while CDROID's cdwindow activation calls
+    // addFocusables earlier. requestFocus's canRunFocusEnter therefore adds
+    // a documented mFirstLayoutComplete deviation.
+    static constexpr bool FOCUS_LOOPING_FIX_SUPPORTED = true;
+    bool mIsExpectingEnterFocusRequest = false;
+    bool mIsFocusLeaving = false;
+    bool mHasFocusEnterFailed = false;
+    Runnable mClearIsExpectingEnterFocusRequest;
     bool mAdapterUpdateDuringMeasure;
     bool mDataSetHasChangedAfterLayout = false;
     bool mDispatchItemsChangedEvent = false;
@@ -558,6 +573,10 @@ public:
     void requestChildFocus(View* child, View* focused)override;
     bool requestChildRectangleOnScreen(View* child, Rect& rect, bool immediate)override;
     void addFocusables(std::vector<View*>& views, int direction, int focusableMode)override;
+    // Keep the one-argument/convenience requestFocus overloads visible: the
+    // override below would otherwise hide them (viewpager2 calls the 1-arg form).
+    using View::requestFocus;
+    bool requestFocus(int direction, Rect* previouslyFocusedRect)override;
     bool isAttachedToWindow()const override;
 
     void addOnItemTouchListener(const OnItemTouchListener& listener);
@@ -916,6 +935,9 @@ public:
     int getLeftDecorationWidth(View* child) const;
     int getRightDecorationWidth(View* child) const;
     virtual View* onFocusSearchFailed(View* focused, int direction,Recycler& recycler,State& state);
+    /** Called when the RecyclerView gains focus from outside, giving the LayoutManager a
+     chance to request focus on the correct child for the direction focus is entering. */
+    virtual View* onFocusEnter(int direction, Recycler& recycler, State& state);
     virtual View* onInterceptFocusSearch(View* focused, int direction);
     virtual bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate);
     virtual bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate,bool focusedChildVisible);
