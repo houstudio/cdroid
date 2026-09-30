@@ -109,4 +109,18 @@ void TypefaceSpan::updateMeasureState(TextPaint& paint) const {
     }
 }
 
+// AOSP LocaleSpan (LocaleSpan.java:116-128): both state applications apply
+// the span's locale list to the paint.
+void LocaleSpan::updateDrawState(TextPaint& paint) const {
+    apply(paint, mLocales);
+}
+
+void LocaleSpan::updateMeasureState(TextPaint& paint) const {
+    apply(paint, mLocales);
+}
+
+void LocaleSpan::apply(Paint& paint, const LocaleList& locales) {
+    paint.setTextLocales(locales);
+}
+
 }/*endof namespace*/

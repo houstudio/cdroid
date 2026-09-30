@@ -3,6 +3,7 @@
 #include <core/typeface.h>
 #include <text/textpaint.h>
 #include <text/parcelablespan.h>
+#include <content/LocaleList.h>
 namespace cdroid{
 
 /*AOSP: `MetricAffectingSpan extends CharacterStyle implements UpdateLayout` —
@@ -101,6 +102,26 @@ public:
     TypefaceSpan* clone() const override { return new TypefaceSpan(*this); }
 private:
     std::string mFamily;
+};
+
+/*AOSP android.text.style.LocaleSpan (LocaleSpan.java): a MetricAffectingSpan
+  carrying a LocaleList; measure/draw both route through
+  Paint.setTextLocales so the spanned range picks locale-specific font
+  selection and shaping.*/
+class LocaleSpan : public MetricAffectingSpan {
+public:
+    explicit LocaleSpan(const Locale& locale) : mLocales(locale, nullptr) {}
+    explicit LocaleSpan(const LocaleList& locales) : mLocales(locales) {}
+
+    const LocaleList& getLocales() const { return mLocales; }
+    Locale getLocale() const { return mLocales.get(0); }   // deprecated in AOSP
+
+    void updateDrawState(TextPaint& paint) const override;
+    void updateMeasureState(TextPaint& paint) const override;
+    LocaleSpan* clone() const override { return new LocaleSpan(*this); }
+private:
+    static void apply(Paint& paint, const LocaleList& locales);
+    LocaleList mLocales;
 };
 
 }/*endof namespace*/

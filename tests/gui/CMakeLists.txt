@@ -21,6 +21,8 @@ include_directories(
    ${CMAKE_BINARY_DIR}/include/porting
    ${CMAKE_BINARY_DIR}/include
    ${CMAKE_SOURCE_DIR}/src/gui
+   # text tests introspect MinikinPaint::localeListId (paint_locale_tests.cc)
+   ${CMAKE_SOURCE_DIR}/src/gui/text/minikin/include
    ${CMAKE_BINARY_DIR}/include/gui
    ${CMAKE_BINARY_DIR}/include/uriparser
 )
