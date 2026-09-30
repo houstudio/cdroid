@@ -38,6 +38,8 @@
 #include <text/editable.h>
 #include <text/style/clickablespan.h>
 #include <text/method/passwordtransformationmethod.h>
+#include <text/character.h>
+#include <content/decimalformatsymbols.h>
 #include <text/method/allcapstransformationmethod.h>
 #include <text/method/singlelinetransformationmethod.h>
 #include <text/method/keylistener.h>
@@ -4025,15 +4027,15 @@ const TextDirectionHeuristic*TextView::getTextDirectionHeuristic()const {
         return TextDirectionHeuristics::LTR;
     }
 
-    /*if (mEditor != nullptr && (mEditor->mInputType & InputType::TYPE_MASK_CLASS)  == InputType::TYPE_CLASS_PHONE) {
+    if (mEditor != nullptr && (mEditor->mInputType & InputType::TYPE_MASK_CLASS) == InputType::TYPE_CLASS_PHONE) {
         // Phone numbers must be in the direction of the locale's digits. Most locales have LTR
         // digits, but some locales, such as those written in the Adlam or N'Ko scripts, have
         // RTL digits.
-        final DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(getTextLocale());
-         String zero = symbols.getDigitStrings()[0];
+        const DecimalFormatSymbols symbols = DecimalFormatSymbols::getInstance(getTextLocale());
+        const std::u16string zero = TextUtils::utf8_utf16(symbols.getZeroDigitString());
         // In case the zero digit is multi-codepoint, just use the first codepoint to determine
         // direction.
-        const int firstCodepoint = zero.codePointAt(0);
+        const int firstCodepoint = zero.empty() ? 0 : Character::codePointAt(zero.c_str(), 0);
         const uint8_t digitDirection = Character::getDirectionality(firstCodepoint);
         if (digitDirection == Character::DIRECTIONALITY_RIGHT_TO_LEFT
                 || digitDirection == Character::DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
@@ -4041,7 +4043,7 @@ const TextDirectionHeuristic*TextView::getTextDirectionHeuristic()const {
         } else {
             return TextDirectionHeuristics::LTR;
         }
-    }*/
+    }
 
     // Always need to resolve layout direction first
     const bool defaultIsRtl = (getLayoutDirection() == View::LAYOUT_DIRECTION_RTL);
