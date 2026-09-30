@@ -1127,6 +1127,9 @@ bool TextLine::equalAttributes(const TextPaint& lp, const TextPaint& rp) {
             lp.getTypeface() == rp.getTypeface()
            // && lp.getXfermode() == rp.getXfermode()
            // && lp.getTextLocales().equals(rp.getTextLocales())
+           //   ^ restored below: locale-differing paints must not share a
+           //     cached TextLine (font selection / shaping differ).
+            && lp.getTextLocales() == rp.getTextLocales()
            // && TextUtils.equals(lp.getFontFeatureSettings(), rp.getFontFeatureSettings())
            // && TextUtils.equals(lp.getFontVariationSettings(), rp.getFontVariationSettings())
            // && lp.getShadowLayerRadius() == rp.getShadowLayerRadius()

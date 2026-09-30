@@ -5,6 +5,7 @@
 #include <vector>
 #include <cairomm/pattern.h>
 #include <core/rect.h>
+#include <content/LocaleList.h>
 namespace minikin{
     class MinikinPaint;
 }
@@ -67,6 +68,9 @@ private:
     // (getTypeface() keeps the contract) while text ops resolve the default
     // typeface. Every mTypeface consumer goes through here.
     Typeface* effectiveTypeface() const;
+    // AOSP Paint.syncTextLocalesWithMinikin (Paint.java:1849): register
+    // mTextLocales with minikin and keep MinikinPaint.localeListId in sync.
+    void syncTextLocalesWithMinikin();
     Typeface*mTypeface;
     std::shared_ptr<minikin::MinikinPaint>mMinikinPaint;
     int mColor;
@@ -87,6 +91,8 @@ private:
     float mWordSpace;
     float mLetterSpacing;
     std::string mFontFeatureSettings;
+    LocaleList mTextLocales;   // AOSP Paint.mLocales (Paint.java:99); ctor seeds
+                               // it from LocaleList::getAdjustedDefault()
     bool mElegantTextHeight = false;   // stored; minikin's MinikinPaint has no
                                        // `elegant` field in this version, so not yet
                                        // propagated to layout (CJK elegant height).
@@ -165,6 +171,10 @@ public:
     float getLetterSpacing()const{return mLetterSpacing;}
     void setFontFeatureSettings(const std::string& settings);   // defined in paint.cc (propagates to minikin)
     std::string getFontFeatureSettings()const{return mFontFeatureSettings;}
+    Locale getTextLocale()const;                     // AOSP Paint.java:1780
+    const LocaleList& getTextLocales()const;         // AOSP Paint.java:1790
+    void setTextLocale(const Locale& locale);        // AOSP Paint.java:1802
+    void setTextLocales(const LocaleList& locales);  // AOSP Paint.java:1840
     float getWordSpacing()const{return mWordSpace;}
     void setWordSpacing(float v);   // defined in paint.cc (propagates to minikin)
     void setElegantTextHeight(bool v){ mElegantTextHeight=v; }   // see mElegantTextHeight note

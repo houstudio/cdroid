@@ -137,7 +137,10 @@ MeasuredText::Builder& MeasuredText::Builder::appendReplacementRun(Paint& paint,
     //Preconditions.checkArgument(end <= mText.length, "Replacement exceeds the text length");
     //nAddReplacementRun(mNativePtr, paint, mCurrentOffset, end, width);
     //addReplacementRun(int32_t start, int32_t end, float width, uint32_t localeListId
-    ((minikin::MeasuredTextBuilder*)mNativePtr)->addReplacementRun(mCurrentOffset,end,width,0);
+    //AOSP MeasuredText JNI passes the paint's locale list id (not 0) so the
+    //replacement run's hyphenation/shaping context matches the surrounding text.
+    ((minikin::MeasuredTextBuilder*)mNativePtr)->addReplacementRun(mCurrentOffset,end,width,
+            paint.getMinikinPaint()->localeListId);
     mCurrentOffset = end;
     LOGD("");
     return *this;

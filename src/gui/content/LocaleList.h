@@ -90,6 +90,15 @@ public:
     // unset (ULocale.addLikelySubtags upstream; a compact table here).
     static std::string getLikelyScript(const Locale& locale);
 
+    // "language-Script-REGION" shaped for the vendored minikin Locale parser
+    // (Paint locale sync / fonts.xml <family lang> registration). The vendored
+    // myicu uloc_* layer is a pass-through — no case folding, no likely-subtag
+    // expansion — so a raw "zh-cn" would register as region-less "zh" and
+    // zh-Hans/zh-Hant could never be told apart; the script is made explicit
+    // here (getLikelyScript) instead. Empty language → empty string (caller
+    // drops the tag).
+    static std::string minikinLanguageTag(const Locale& locale);
+
 private:
     int findFirstMatchIndex(const Locale& supportedLocale) const;
     int computeFirstMatchIndex(const std::vector<std::string>& supportedLocales,

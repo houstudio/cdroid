@@ -1,5 +1,6 @@
 #include <memory>
 #include <iostream>
+#include <stdexcept>
 #include <text/paint.h>
 #include <text/textutils.h>
 #include <text/spannablestring.h>
@@ -54,6 +55,10 @@ Paint::Paint(){
     mMinikinPaint->size=12;
     mMinikinPaint->scaleX=1.0;
     mMinikinPaint->skewX=0;
+    // AOSP Paint(int) ctor (Paint.java:709): every paint is born with the
+    // process default locale — this is how an untagged TextView ends up with
+    // config-locale font selection.
+    setTextLocales(LocaleList::getAdjustedDefault());
 }
 
 Paint::Paint(int flags):Paint(){
@@ -100,6 +105,7 @@ void Paint::set(const Paint&o){
     mWordSpace = o.mWordSpace;
     mLetterSpacing = o.mLetterSpacing;
     mFontFeatureSettings = o.mFontFeatureSettings;
+    mTextLocales = o.mTextLocales;   // AOSP setClassVariablesFrom (Paint.java:796); the MinikinPaint clone below already carries localeListId
     mElegantTextHeight = o.mElegantTextHeight;   // AOSP nSet copies every field
     // Clone (not share) the MinikinPaint, matching android Paint's nSet deep-copy. Without this,
     // per-line mutations on a work paint (e.g. justify's setWordSpacing/setLetterSpacing) would
@@ -141,6 +147,49 @@ void Paint::setFontFeatureSettings(const std::string& settings){
     if (settings == mFontFeatureSettings) return;
     mFontFeatureSettings = settings;
     mMinikinPaint->fontFeatureSettings = settings;   // Android: Paint.fontFeatureSettings → MinikinPaint (FontFeatureUtils parses it)
+}
+
+// AOSP Paint.getTextLocale (Paint.java:1780): the primary locale.
+Locale Paint::getTextLocale() const {
+    return mTextLocales.get(0);
+}
+
+// AOSP Paint.getTextLocales (Paint.java:1790).
+const LocaleList& Paint::getTextLocales() const {
+    return mTextLocales;
+}
+
+// AOSP Paint.setTextLocale (Paint.java:1802): no-op when already the single
+// locale, so the minikin layout cache (keyed on localeListId) stays valid.
+void Paint::setTextLocale(const Locale& locale) {
+    if (mTextLocales.size() == 1 && locale == mTextLocales.get(0)) return;
+    mTextLocales = LocaleList(locale, nullptr);
+    syncTextLocalesWithMinikin();
+}
+
+// AOSP Paint.setTextLocales (Paint.java:1840).
+void Paint::setTextLocales(const LocaleList& locales) {
+    if (locales.isEmpty()) throw std::invalid_argument("locales cannot be null or empty");
+    if (locales == mTextLocales) return;
+    mTextLocales = locales;
+    syncTextLocalesWithMinikin();
+}
+
+// AOSP Paint.syncTextLocalesWithMinikin (Paint.java:1849) + the hwui JNI
+// (registerLocaleList → setMinikinLocaleListId). The Java-side tags→id memo
+// cache is unnecessary: minikin's LocaleListCache already memoizes by string.
+// Tags are built through LocaleList::minikinLanguageTag (explicit script,
+// canonical casing) because the vendored myicu uloc_* layer normalizes
+// nothing — a raw "zh-cn" would silently register as region-less "zh".
+void Paint::syncTextLocalesWithMinikin() {
+    std::string tags;
+    for (int i = 0; i < mTextLocales.size(); i++) {
+        const std::string tag = LocaleList::minikinLanguageTag(mTextLocales.get(i));
+        if (tag.empty()) continue;
+        if (!tags.empty()) tags += ',';
+        tags += tag;
+    }
+    mMinikinPaint->localeListId = minikin::registerLocaleList(tags);
 }
 
 void Paint::setTextSkewX(float v){
