@@ -175,12 +175,10 @@ int PagerSnapHelper::distanceToCenter(RecyclerView::LayoutManager& layoutManager
         View& targetView, OrientationHelper& helper) {
     const int childCenter = helper.getDecoratedStart(&targetView)
             + (helper.getDecoratedMeasurement(&targetView) / 2);
-    int containerCenter;
-    if (layoutManager.getClipToPadding()) {
-        containerCenter = helper.getStartAfterPadding() + helper.getTotalSpace() / 2;
-    } else {
-        containerCenter = helper.getEnd() / 2;
-    }
+    // Upstream has no clipToPadding branch here; the variant came in with the
+    // original port snapshot (45e90df70) and shifts the snap center when
+    // clipToPadding is off. Keep the reference formula.
+    const int containerCenter = helper.getStartAfterPadding() + helper.getTotalSpace() / 2;
     return childCenter - containerCenter;
 }
 
@@ -193,12 +191,7 @@ View* PagerSnapHelper::findCenterView(RecyclerView::LayoutManager& layoutManager
     }
 
     View* closestChild = nullptr;
-    int center;
-    if (layoutManager.getClipToPadding()) {
-        center = helper.getStartAfterPadding() + helper.getTotalSpace() / 2;
-    } else {
-        center = helper.getEnd() / 2;
-    }
+    const int center = helper.getStartAfterPadding() + helper.getTotalSpace() / 2;
     int absClosest = INT_MAX;//Integer.MAX_VALUE;
 
     for (int i = 0; i < childCount; i++) {
@@ -210,28 +203,6 @@ View* PagerSnapHelper::findCenterView(RecyclerView::LayoutManager& layoutManager
         /** if child center is closer than previous closest, set it as closest  **/
         if (absDistance < absClosest) {
             absClosest = absDistance;
-            closestChild = child;
-        }
-    }
-    return closestChild;
-}
-
-View* PagerSnapHelper::findStartView(RecyclerView::LayoutManager& layoutManager,OrientationHelper& helper) {
-    int childCount = layoutManager.getChildCount();
-    if (childCount == 0) {
-        return nullptr;
-    }
-
-    View* closestChild = nullptr;
-    int startest = INT_MAX;// Integer.MAX_VALUE;
-
-    for (int i = 0; i < childCount; i++) {
-        View* child = layoutManager.getChildAt(i);
-        int childStart = helper.getDecoratedStart(child);
-
-        /** if child is more to start than previous closest, set it as closest  **/
-        if (childStart < startest) {
-            startest = childStart;
             closestChild = child;
         }
     }
@@ -250,6 +221,9 @@ OrientationHelper* PagerSnapHelper::getOrientationHelper(RecyclerView::LayoutMan
 
 OrientationHelper& PagerSnapHelper::getVerticalHelper(RecyclerView::LayoutManager& layoutManager) {
     if (mVerticalHelper == nullptr || mVerticalHelper->getLayoutManager() != &layoutManager) {
+        // Without a GC the helper replaced on a LayoutManager change leaks -
+        // free the stale one (upstream drops the reference).
+        delete mVerticalHelper;
         mVerticalHelper = OrientationHelper::createVerticalHelper(&layoutManager);
     }
     return *mVerticalHelper;
@@ -257,6 +231,7 @@ OrientationHelper& PagerSnapHelper::getVerticalHelper(RecyclerView::LayoutManage
 
 OrientationHelper& PagerSnapHelper::getHorizontalHelper(RecyclerView::LayoutManager& layoutManager) {
     if (mHorizontalHelper == nullptr || mHorizontalHelper->getLayoutManager() != &layoutManager) {
+        delete mHorizontalHelper;
         mHorizontalHelper = OrientationHelper::createHorizontalHelper(&layoutManager);
     }
     return *mHorizontalHelper;

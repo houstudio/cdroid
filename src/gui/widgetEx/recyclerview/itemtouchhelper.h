@@ -227,6 +227,12 @@ protected:
     bool mEnded;
     float mFraction;
     Animator::AnimatorListener mAnimatorListener;
+    // No-GC liveness token: runnables posted by postDispatchSwipe capture the
+    // animation pointer (upstream keeps it alive with GC); the explicit
+    // deletes in endRecoverAnimation/destroyCallbacks/onDrawOver would leave
+    // those queued runnables dangling. Holders lock the weak token and bail
+    // out when the animation is already freed.
+    std::shared_ptr<bool> mAlive;
 public:
     RecoverAnimation(RecyclerView::ViewHolder* viewHolder, int animationType,
             int actionState, float startDx, float startDy, float targetX, float targetY);

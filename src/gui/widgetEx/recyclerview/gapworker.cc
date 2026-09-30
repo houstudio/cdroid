@@ -71,10 +71,11 @@ void GapWorker::LayoutPrefetchRegistryImpl::addPosition(int layoutPosition, int 
     if (mPrefetchArray.empty()) {
         mPrefetchArray.resize(4);
         std::fill(mPrefetchArray.begin(),mPrefetchArray.end(), -1);
-    } else if (storagePosition >= mPrefetchArray.size()) {
-        auto& oldArray = mPrefetchArray;
-        mPrefetchArray.reserve(storagePosition * 2);
-        //System.arraycopy(oldArray, 0, mPrefetchArray, 0, oldArray.length);
+    } else if (storagePosition >= (int)mPrefetchArray.size()) {
+        // Upstream: new int[storagePosition * 2] + arraycopy of the old data.
+        // reserve() alone never grew size() and the writes below indexed
+        // past it (UB with more than two prefetch positions).
+        mPrefetchArray.resize(storagePosition * 2);
     }
 
     // add position
@@ -111,9 +112,19 @@ GapWorker::GapWorker(){
     mRunnable = [this](){run();};
 }
 
+GapWorker::~GapWorker(){
+    // Task pool (upstream leans on GC); the worker itself is process-lived,
+    // this only fires at teardown.
+    for (Task* task : mTasks){
+        delete task;
+    }
+    mTasks.clear();
+}
+
 void GapWorker::add(RecyclerView* recyclerView) {
     auto it = std::find(mRecyclerViews.begin(),mRecyclerViews.end(),recyclerView);
-    if (RecyclerView::sDebugAssertionsEnabled && (it==mRecyclerViews.end()) ) {
+    // Upstream: throw when the view IS already present (contains).
+    if (RecyclerView::sDebugAssertionsEnabled && (it != mRecyclerViews.end()) ) {
         throw std::logic_error("RecyclerView already present in worker list!");
     }
     mRecyclerViews.push_back(recyclerView);

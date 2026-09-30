@@ -45,13 +45,8 @@ void LinearSnapHelper::calculateDistanceToFinalSnap(
 }
 
 int LinearSnapHelper::findTargetSnapPosition(RecyclerView::LayoutManager& layoutManager, int velocityX, int velocityY) {
-    PointF vectorForEnd;
-
     const int itemCount = layoutManager.getItemCount();
     if (itemCount == 0) {
-        return RecyclerView::NO_POSITION;
-    }
-    if(!layoutManager.computeScrollVectorForPosition(itemCount - 1,vectorForEnd)){
         return RecyclerView::NO_POSITION;
     }
     View* currentView = findSnapView(layoutManager);
@@ -61,6 +56,13 @@ int LinearSnapHelper::findTargetSnapPosition(RecyclerView::LayoutManager& layout
 
     const int currentPosition = layoutManager.getPosition(currentView);
     if (currentPosition == RecyclerView::NO_POSITION) {
+        return RecyclerView::NO_POSITION;
+    }
+
+    // deltaJumps sign comes from the velocity which may not match the order of
+    // children in the LayoutManager; the vector gives the direction.
+    PointF vectorForEnd;
+    if(!layoutManager.computeScrollVectorForPosition(itemCount - 1,vectorForEnd)){
         return RecyclerView::NO_POSITION;
     }
 
@@ -197,6 +199,9 @@ float LinearSnapHelper::computeDistancePerChild(RecyclerView::LayoutManager& lay
 
 OrientationHelper& LinearSnapHelper::getVerticalHelper(RecyclerView::LayoutManager& layoutManager) {
     if (mVerticalHelper == nullptr || mVerticalHelper->getLayoutManager() != &layoutManager) {
+        // Without a GC the helper replaced on a LayoutManager change leaks -
+        // free the stale one (upstream drops the reference).
+        delete mVerticalHelper;
         mVerticalHelper = OrientationHelper::createVerticalHelper(&layoutManager);
     }
     return *mVerticalHelper;
@@ -204,6 +209,7 @@ OrientationHelper& LinearSnapHelper::getVerticalHelper(RecyclerView::LayoutManag
 
 OrientationHelper& LinearSnapHelper::getHorizontalHelper(RecyclerView::LayoutManager& layoutManager) {
     if (mHorizontalHelper == nullptr || mHorizontalHelper->getLayoutManager() != &layoutManager) {
+        delete mHorizontalHelper;
         mHorizontalHelper = OrientationHelper::createHorizontalHelper(&layoutManager);
     }
     return *mHorizontalHelper;

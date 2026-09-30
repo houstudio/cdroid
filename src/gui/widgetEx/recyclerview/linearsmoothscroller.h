@@ -40,8 +40,6 @@ protected:
     bool mTargetVectorUsable;
 private:
     float getSpeedPerPixel();
-protected:
-    float calculateSpeedPerPixel(const DisplayMetrics& displayMetrics) const;
 public:
     LinearSmoothScroller(Context* context);
     ~LinearSmoothScroller()override;

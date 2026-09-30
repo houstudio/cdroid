@@ -247,9 +247,6 @@ void ItemTouchHelper::destroyCallbacks() {
     mRecoverAnimations.clear();
     mOverdrawChild = nullptr;
     mOverdrawChildPosition = -1;
-    if(mRecyclerView){
-        mRecyclerView->detachItemDecoration(this); // detach only: remove deletes
-    }
     releaseVelocityTracker();
     stopGestureDetection();
 }
@@ -441,7 +438,12 @@ void ItemTouchHelper::select(RecyclerView::ViewHolder* selected, int actionState
 void ItemTouchHelper::postDispatchSwipe(RecoverAnimation* anim,int swipeDir) {
     // wait until animations are complete.
     MyRecoverAnimation*myAnim = dynamic_cast<MyRecoverAnimation*>(anim);
-    myAnim->mRunnable = ([this,anim,swipeDir]() {
+    myAnim->mRunnable = ([this,anim,swipeDir,alive = std::weak_ptr<bool>(anim->mAlive)]() {
+        if (alive.expired()) {
+            // the animation was freed (endRecoverAnimation / destroyCallbacks /
+            // onDrawOver sweep) while this runnable was still queued
+            return;
+        }
         if (mRecyclerView && mRecyclerView->isAttachedToWindow() && !anim->mOverridden
                 && (anim->mViewHolder->getAbsoluteAdapterPosition() != RecyclerView::NO_POSITION) ) {
             RecyclerView::ItemAnimator* animator = mRecyclerView->getItemAnimator();
@@ -1131,7 +1133,8 @@ void ItemTouchHelper::Callback::onSelectedChanged(RecyclerView::ViewHolder* view
 
 int ItemTouchHelper::Callback::getMaxDragScroll(RecyclerView& recyclerView) {
     if (mCachedMaxScrollSpeed == -1) {
-        mCachedMaxScrollSpeed = 10;//recyclerView.getResources().getDimensionPixelSize(R.dimen.item_touch_helper_max_drag_scroll_per_frame);
+        mCachedMaxScrollSpeed = (int) recyclerView.getContext()->getDimension(
+                cdroid::internal::R::dimen::item_touch_helper_max_drag_scroll_per_frame);
     }
     return mCachedMaxScrollSpeed;
 }
@@ -1342,6 +1345,7 @@ ItemTouchHelper::RecoverAnimation::RecoverAnimation(RecyclerView::ViewHolder* vi
     mOverridden = false;
     mEnded = false;
     mIsPendingCleanup = false;
+    mAlive = std::make_shared<bool>(true);
     mValueAnimator = ValueAnimator::ofFloat({0.f, 1.f});
     ValueAnimator::AnimatorUpdateListener ls;
     ls/*onAnimationUpdate*/ = [this](ValueAnimator& animation) {
@@ -1366,6 +1370,7 @@ ItemTouchHelper::RecoverAnimation::RecoverAnimation(RecyclerView::ViewHolder* vi
 }
 
 ItemTouchHelper::RecoverAnimation::~RecoverAnimation(){
+    *mAlive = false;  // invalidate the posted-runnable liveness token first
     delete mValueAnimator;
 }
 

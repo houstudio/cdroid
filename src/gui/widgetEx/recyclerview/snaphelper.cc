@@ -68,6 +68,9 @@ void SnapHelper::attachToRecyclerView(RecyclerView* recyclerView){
     mRecyclerView = recyclerView;
     if (mRecyclerView != nullptr) {
         setupCallbacks();
+        // A re-attach replaces the scroller; without a GC the old one must be
+        // freed here (upstream just drops the reference).
+        delete mGravityScroller;
         mGravityScroller = new Scroller(mRecyclerView->getContext(), DecelerateInterpolator::Instance);
         snapToTargetExistingView();
     }
@@ -101,13 +104,15 @@ bool SnapHelper::snapFromFling(RecyclerView::LayoutManager& layoutManager, int v
         return false;
     }
 
-    const int targetPosition = findTargetSnapPosition(layoutManager, velocityX, velocityY);
-    if (targetPosition == RecyclerView::NO_POSITION) {
+    RecyclerView::SmoothScroller* smoothScroller = createScroller(layoutManager);
+    if (smoothScroller == nullptr) {
         return false;
     }
 
-    RecyclerView::SmoothScroller* smoothScroller = createScroller(layoutManager);
-    if (smoothScroller == nullptr) {
+    const int targetPosition = findTargetSnapPosition(layoutManager, velocityX, velocityY);
+    if (targetPosition == RecyclerView::NO_POSITION) {
+        // Upstream drops the scroller for GC on this bail-out; free it here.
+        delete smoothScroller;
         return false;
     }
 

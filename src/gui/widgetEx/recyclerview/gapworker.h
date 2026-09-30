@@ -68,8 +68,8 @@ protected:
      * Prefetch information associated with a specific RecyclerView.
      */
     class LayoutPrefetchRegistryImpl:public RecyclerView::LayoutManager::LayoutPrefetchRegistry {
-        int mPrefetchDx=5;
-        int mPrefetchDy=5;
+        int mPrefetchDx=0;
+        int mPrefetchDy=0;
         int mCount;
         std::vector<int> mPrefetchArray;
     protected:
@@ -85,6 +85,7 @@ protected:
     };
 public:
     GapWorker();
+    ~GapWorker();
     void add(RecyclerView* recyclerView);
     void remove(RecyclerView* recyclerView);
     void prefetch(int64_t deadlineNs);
