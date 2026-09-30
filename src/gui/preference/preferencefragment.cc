@@ -172,6 +172,16 @@ public:
 PreferenceFragment::~PreferenceFragment() {
     // mDividerDecoration is owned by the list RecyclerView (RV owns its
     // decorations by design); it dies with the view tree.
+    // The adapter must outlive the list: the base Fragment dtor deletes the
+    // view tree (RecyclerView included) only AFTER this derived body, and the
+    // RV's teardown walk calls mAdapter->onViewDetachedFromWindow for every
+    // attached row. onDestroyView severs the binding first (unbindPreferences:
+    // setAdapter(null), then free); when the fragment is reclaimed with its
+    // view tree intact (FragmentManager::reclaimFragment) that path never
+    // ran - replicate the severance here before the delete belt.
+    if (mList != nullptr && mBoundAdapter != nullptr) {
+        mList->setAdapter(nullptr);
+    }
     delete mBoundAdapter;   // belt: onDestroyView normally unbinds first
     delete mPreferenceManager;
 }

@@ -250,6 +250,10 @@ ClockFragment::~ClockFragment() {
     // both null out mCityAdapter.
     uidata::UiDataModel::getUiDataModel().removePeriodicCallback(mQuarterHourUpdater);
     if (mCityAdapter != nullptr) {
+        // The view tree outlives this body (Fragment::~Fragment frees it, and
+        // onDestroyView runs before that too) and the city list's teardown
+        // walk calls back into its adapter - sever the binding before freeing.
+        if (mCityList != nullptr) mCityList->setAdapter(nullptr);
         DataModel::getDataModel().removeCityListener(mCityAdapter->getCityListener());
         delete mCityAdapter;
         mCityAdapter = nullptr;
@@ -323,6 +327,10 @@ void ClockFragment::onDestroyView() {
     DeskClockFragment::onDestroyView();
     uidata::UiDataModel::getUiDataModel().removePeriodicCallback(mQuarterHourUpdater);
     if (mCityAdapter != nullptr) {
+        // The view tree outlives this body (Fragment::~Fragment frees it, and
+        // onDestroyView runs before that too) and the city list's teardown
+        // walk calls back into its adapter - sever the binding before freeing.
+        if (mCityList != nullptr) mCityList->setAdapter(nullptr);
         DataModel::getDataModel().removeCityListener(mCityAdapter->getCityListener());
         delete mCityAdapter;
         mCityAdapter = nullptr;

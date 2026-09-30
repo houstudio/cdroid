@@ -33,6 +33,10 @@ AlarmClockFragment::AlarmClockFragment() : DeskClockFragment(uidata::Tab::ALARMS
 }
 
 AlarmClockFragment::~AlarmClockFragment() {
+    // The view tree outlives this derived body (Fragment::~Fragment frees it)
+    // and the alarms list's teardown walk calls back into its adapter - sever
+    // the binding before freeing.
+    if (mRecyclerView != nullptr) mRecyclerView->setAdapter(nullptr);
     delete mItemAdapter;
     delete mAlarmUpdateHandler;
     delete mAlarmTimeClickHandler;

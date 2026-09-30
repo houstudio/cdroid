@@ -106,6 +106,10 @@ RingtonePickerActivity::RingtonePickerActivity() : FragmentActivity(0, 0, -1, -1
 }
 
 RingtonePickerActivity::~RingtonePickerActivity() {
+    // The content view tree outlives this derived body (Window::~Window frees
+    // it) and the ringtone list's teardown walk calls back into its adapter -
+    // sever the binding before freeing.
+    if (mRecyclerView != nullptr) mRecyclerView->setAdapter(nullptr);
     delete mRingtoneAdapter;
     delete mDropShadowController;
 }

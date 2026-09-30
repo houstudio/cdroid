@@ -470,6 +470,14 @@ public:
 // --- presenter ----------------------------------------------------------------
 
 NavigationMenuPresenter::~NavigationMenuPresenter(){
+    // Sever before freeing: mMenuView (a RecyclerView, deleted later with the
+    // NavigationView's view tree - this presenter dies in NavigationView's
+    // derived dtor body) still holds mAdapter, and the RV's teardown walk
+    // calls mAdapter->onViewDetachedFromWindow for every attached row.
+    // Same sever-then-free order the RV unbind paths use.
+    if (mMenuView != nullptr) {
+        mMenuView->setAdapter(nullptr);
+    }
     delete mAdapter;
 }
 

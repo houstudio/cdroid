@@ -176,7 +176,13 @@ StopwatchFragment::~StopwatchFragment() {
     // onDestroyView/onStop pair.
     DataModel::getDataModel().removeStopwatchListener(mStopwatchWatcher);
     UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
-    delete mGradientItemDecoration;
+    // mGradientItemDecoration is owned by the laps RecyclerView once
+    // registered (addItemDecoration sets mOwnerRV) - the RV frees it with the
+    // view tree; a delete here would double-free against ~RecyclerView's
+    // decoration loop. The laps list's teardown walk calls back into its
+    // adapter, so sever that binding before freeing it (the view tree
+    // outlives this derived body).
+    if (mLapsList != nullptr) mLapsList->setAdapter(nullptr);
     delete mLapsAdapter;
     delete mStopwatchTextController;
 }
@@ -186,9 +192,13 @@ View* StopwatchFragment::onCreateView(LayoutInflater* inflater, ViewGroup* conta
     // onCreateView may run again on the same instance; never blindly
     // overwrite the owned pointers (leak + a controller referencing views
     // of a dead tree). mLapsLayoutManager is excluded: its ownership moves
-    // to the RecyclerView at setLayoutManager() time.
+    // to the RecyclerView at setLayoutManager() time; same for
+    // mGradientItemDecoration once addItemDecoration registers it - the OLD
+    // list keeps owning the OLD decoration and frees it with its tree.
+    // The old list is still alive here (the view dies with the fragment), so
+    // sever its adapter binding before dropping the adapter.
+    if (mLapsList != nullptr) mLapsList->setAdapter(nullptr);
     delete mLapsAdapter;
-    delete mGradientItemDecoration;
     delete mStopwatchTextController;
     mLapsAdapter = new LapsAdapter(*getContext());
     mLapsLayoutManager = new LinearLayoutManager(getContext());

@@ -137,6 +137,13 @@ WearableActionDrawerView::~WearableActionDrawerView() {
     // Upstream relies on GC. CDROID: the adapter and the menu are owned here. updatePeekIcons
     // may have detached mActionList (setDrawerContent(nullptr) removes without deleting), so
     // free it only when no parent owns it.
+    // Sever the binding before freeing the adapter: the base-class dtor below
+    // deletes the view tree, and the list's teardown walk (removeAndRecycleAll
+    // -> dispatchChildDetached) calls back into its adapter per row. Same
+    // order unbindPreferences-style teardown uses: setAdapter(null), then free.
+    if (mActionList != nullptr) {
+        mActionList->setAdapter(static_cast<RecyclerView::Adapter*>(nullptr));
+    }
     delete mActionListAdapter;
     delete mMenu;
     if (mActionList != nullptr && mActionList->getParent() == nullptr) {
