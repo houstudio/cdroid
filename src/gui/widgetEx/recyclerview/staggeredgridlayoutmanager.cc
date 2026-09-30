@@ -457,6 +457,7 @@ void StaggeredGridLayoutManager::onLayoutCompleted(RecyclerView::State& state) {
     LayoutManager::onLayoutCompleted(state);
     mPendingScrollPosition = RecyclerView::NO_POSITION;
     mPendingScrollPositionOffset = INVALID_OFFSET;
+    delete mPendingSavedState; // owned clone from onRestoreInstanceState
     mPendingSavedState = nullptr; // we don't need this anymore
     mAnchorInfo->reset();
 }
@@ -543,7 +544,12 @@ void StaggeredGridLayoutManager::applyPendingSavedState(AnchorInfo& anchorInfo) 
     }
     if (mPendingSavedState->mSpanLookupSize > 1) {
         mLazySpanLookup->mData = mPendingSavedState->mSpanLookup;
-        mLazySpanLookup->mFullSpanItems = mPendingSavedState->mFullSpanItems;
+        // Deep copy: the lookup owns its own set; the (borrowed, caller-owned)
+        // pending state keeps its own.
+        mLazySpanLookup->mFullSpanItems.reserve(mPendingSavedState->mFullSpanItems.size());
+        for (LazySpanLookup::FullSpanItem* fsi : mPendingSavedState->mFullSpanItems) {
+            mLazySpanLookup->mFullSpanItems.push_back(new LazySpanLookup::FullSpanItem(*fsi));
+        }
     }
 }
 
@@ -811,7 +817,11 @@ int StaggeredGridLayoutManager::updateSpecWithExtra(int spec, int startInset, in
 
 void StaggeredGridLayoutManager::onRestoreInstanceState(Parcelable& state) {
     if (dynamic_cast<SavedState*>(&state)) {
-        mPendingSavedState =(SavedState*) &state;
+        // Clone into an owned copy (upstream re-aliases the incoming
+        // reference and lets GC absorb it): the dtor and the consume path
+        // below free the pending state, so a borrowed caller pointer would
+        // be a double free.
+        mPendingSavedState = new SavedState(*((SavedState*)&state));
         if (mPendingScrollPosition != RecyclerView::NO_POSITION) {
             mPendingSavedState->invalidateAnchorPositionInfo();
             mPendingSavedState->invalidateSpanInfo();
@@ -823,54 +833,56 @@ void StaggeredGridLayoutManager::onRestoreInstanceState(Parcelable& state) {
 }
 
 Parcelable* StaggeredGridLayoutManager::onSaveInstanceState() {
-#if 0
+    // Revived from the early-port #if 0 stub; the body follows upstream
+    // StaggeredGridLayoutManager.onSaveInstanceState with the no-GC twist
+    // that the FullSpanItem list is deep-copied instead of shared.
     if (mPendingSavedState != nullptr) {
-        return new SavedState(mPendingSavedState);
+        return new SavedState(*mPendingSavedState);
     }
-    SavedState state = new SavedState();
-    state.mReverseLayout = mReverseLayout;
-    state.mAnchorLayoutFromEnd = mLastLayoutFromEnd;
-    state.mLastLayoutRTL = mLastLayoutRTL;
+    SavedState* state = new SavedState();
+    state->mReverseLayout = mReverseLayout;
+    state->mAnchorLayoutFromEnd = mLastLayoutFromEnd;
+    state->mLastLayoutRTL = mLastLayoutRTL;
 
-    if (mLazySpanLookup != nullptr && mLazySpanLookup.mData.size()){// != null) {
-        state.mSpanLookup = mLazySpanLookup.mData;
-        state.mSpanLookupSize = state.mSpanLookup.length;
-        state.mFullSpanItems = mLazySpanLookup.mFullSpanItems;
+    if (mLazySpanLookup != nullptr && mLazySpanLookup->mData.size()) {
+        state->mSpanLookup = mLazySpanLookup->mData;
+        state->mSpanLookupSize = (int)state->mSpanLookup.size();
+        state->mFullSpanItems.reserve(mLazySpanLookup->mFullSpanItems.size());
+        for (LazySpanLookup::FullSpanItem* fsi : mLazySpanLookup->mFullSpanItems) {
+            state->mFullSpanItems.push_back(new LazySpanLookup::FullSpanItem(*fsi));
+        }
     } else {
-        state.mSpanLookupSize = 0;
+        state->mSpanLookupSize = 0;
     }
 
     if (getChildCount() > 0) {
-        state.mAnchorPosition = mLastLayoutFromEnd ? getLastChildPosition()
+        state->mAnchorPosition = mLastLayoutFromEnd ? getLastChildPosition()
                 : getFirstChildPosition();
-        state.mVisibleAnchorPosition = findFirstVisibleItemPositionInt();
-        state.mSpanOffsetsSize = mSpanCount;
-        state.mSpanOffsets.resize(mSpanCount);// = new int[mSpanCount];
+        state->mVisibleAnchorPosition = findFirstVisibleItemPositionInt();
+        state->mSpanOffsetsSize = mSpanCount;
+        state->mSpanOffsets.resize(mSpanCount);
         for (int i = 0; i < mSpanCount; i++) {
             int line;
             if (mLastLayoutFromEnd) {
-                line = mSpans[i]->getEndLine(Span.INVALID_LINE);
+                line = mSpans[i]->getEndLine(Span::INVALID_LINE);
                 if (line != Span::INVALID_LINE) {
                     line -= mPrimaryOrientation->getEndAfterPadding();
                 }
             } else {
-                line = mSpans[i]->getStartLine(Span.INVALID_LINE);
+                line = mSpans[i]->getStartLine(Span::INVALID_LINE);
                 if (line != Span::INVALID_LINE) {
                     line -= mPrimaryOrientation->getStartAfterPadding();
                 }
             }
-            state.mSpanOffsets[i] = line;
+            state->mSpanOffsets[i] = line;
         }
     } else {
-        state.mAnchorPosition = RecyclerView::NO_POSITION;
-        state.mVisibleAnchorPosition = RecyclerView::NO_POSITION;
-        state.mSpanOffsetsSize = 0;
+        state->mAnchorPosition = RecyclerView::NO_POSITION;
+        state->mVisibleAnchorPosition = RecyclerView::NO_POSITION;
+        state->mSpanOffsetsSize = 0;
     }
     LOGD_IF(_Debug,"saved state:%p" ,state);
     return state;
-#else
-    return nullptr;
-#endif
 }
 // androidx SGlM.java:1301-1333 — span-aware collection item info + visible
 // range in the scrolled event (translated from the blocked Java below).
@@ -2240,6 +2252,7 @@ int StaggeredGridLayoutManager::LazySpanLookup::forceInvalidateAfter(int positio
             FullSpanItem* fsi = mFullSpanItems.at(i);
             if (fsi->mPosition >= position) {
                 mFullSpanItems.erase(mFullSpanItems.begin()+i);//remove(i);
+                delete fsi;
             }
         }
     }
@@ -2300,11 +2313,19 @@ void StaggeredGridLayoutManager::LazySpanLookup::ensureSize(int position) {
     }
 }
 
+StaggeredGridLayoutManager::LazySpanLookup::~LazySpanLookup() {
+    for (FullSpanItem* fsi : mFullSpanItems){
+        delete fsi;
+    }
+    mFullSpanItems.clear();
+}
+
 void StaggeredGridLayoutManager::LazySpanLookup::clear() {
     if (mData.size()){// != null) {
         //Arrays.fill(mData, LayoutParams::INVALID_SPAN_ID);
         std::fill(mData.begin(),mData.end(),(int)LayoutParams::INVALID_SPAN_ID);
     }
+    for (FullSpanItem* fsi : mFullSpanItems) delete fsi;
     mFullSpanItems.clear();// = null;
 }
 
@@ -2314,8 +2335,10 @@ void StaggeredGridLayoutManager::LazySpanLookup::offsetForRemoval(int positionSt
     }
     ensureSize(positionStart + itemCount);
     //System.arraycopy(mData, positionStart + itemCount, mData, positionStart,mData.size() - positionStart - itemCount);
-    std::copy(mData.begin()+positionStart + itemCount, mData.begin() + itemCount +
-		    mData.size() - positionStart - itemCount, mData.begin()+positionStart);
+    // The source range ends at mData.length (upstream srcPos + length == len);
+    // the old arithmetic ended at end()-positionStart and dropped that many
+    // entries from the shift whenever positionStart > 0.
+    std::copy(mData.begin() + positionStart + itemCount, mData.end(), mData.begin() + positionStart);
     //Arrays.fill(mData, mData.size() - itemCount, mData.size(), LayoutParams::INVALID_SPAN_ID);
     std::fill(mData.end() - itemCount , mData.end() , (int)LayoutParams::INVALID_SPAN_ID);
     offsetFullSpansForRemoval(positionStart, itemCount);
@@ -2333,6 +2356,7 @@ void StaggeredGridLayoutManager::LazySpanLookup::offsetFullSpansForRemoval(int p
         }
         if (fsi->mPosition < end) {
             mFullSpanItems.erase(mFullSpanItems.begin()+i);//remove(i);
+            delete fsi;
         } else {
             fsi->mPosition -= itemCount;
         }
@@ -2375,6 +2399,7 @@ int StaggeredGridLayoutManager::LazySpanLookup::invalidateFullSpansAfter(int pos
     if (item != nullptr) {
 	auto it = std::find(mFullSpanItems.begin(),mFullSpanItems.end(),item);
         mFullSpanItems.erase(it);//.remove(item);
+        delete item;
     }
     int nextFsiIndex = -1;
     const int count = (int)mFullSpanItems.size();
@@ -2387,8 +2412,10 @@ int StaggeredGridLayoutManager::LazySpanLookup::invalidateFullSpansAfter(int pos
     }
     if (nextFsiIndex != -1) {
         FullSpanItem* fsi = mFullSpanItems.at(nextFsiIndex);
+        const int fsiPosition = fsi->mPosition;  // read before the free
         mFullSpanItems.erase(mFullSpanItems.begin()+nextFsiIndex);//remove(nextFsiIndex);
-        return fsi->mPosition;
+        delete fsi;
+        return fsiPosition;
     }
     return RecyclerView::NO_POSITION;
 }
@@ -2404,7 +2431,19 @@ void StaggeredGridLayoutManager::LazySpanLookup::addFullSpanItem(FullSpanItem* f
             if (_Debug) {
                 FATAL("two fsis for same position");
             } else {
+                // Read before the free: upstream keeps comparing the removed
+                // entry after remove(i) (GC keeps it readable); capture the
+                // position so the tail comparison below never touches freed
+                // memory. A duplicate's position equals ours, so this
+                // comparison is always true and the insert replaces the
+                // removed slot.
+                const int removedPosition = other->mPosition;
                 mFullSpanItems.erase(mFullSpanItems.begin()+i);//.remove(i);
+                delete other;
+                if (removedPosition >= fullSpanItem->mPosition) {
+                    mFullSpanItems.insert(mFullSpanItems.begin()+i,fullSpanItem);//add(i, fullSpanItem);
+                    return;
+                }
             }
         }
         if (other->mPosition >= fullSpanItem->mPosition) {
@@ -2521,7 +2560,17 @@ StaggeredGridLayoutManager::SavedState::SavedState(SavedState& other) {
     mReverseLayout = other.mReverseLayout;
     mAnchorLayoutFromEnd = other.mAnchorLayoutFromEnd;
     mLastLayoutRTL = other.mLastLayoutRTL;
-    mFullSpanItems = other.mFullSpanItems;
+    // Deep copy: both SavedStates own their FullSpanItem sets (upstream
+    // shares the list reference and lets GC sort it out).
+    mFullSpanItems.reserve(other.mFullSpanItems.size());
+    for (LazySpanLookup::FullSpanItem* fsi : other.mFullSpanItems) {
+        mFullSpanItems.push_back(new LazySpanLookup::FullSpanItem(*fsi));
+    }
+}
+
+StaggeredGridLayoutManager::SavedState::~SavedState() {
+    for (LazySpanLookup::FullSpanItem* fsi : mFullSpanItems) delete fsi;
+    mFullSpanItems.clear();
 }
 
 void StaggeredGridLayoutManager::SavedState::invalidateSpanInfo() {
@@ -2529,6 +2578,7 @@ void StaggeredGridLayoutManager::SavedState::invalidateSpanInfo() {
     mSpanOffsetsSize = 0;
     mSpanLookupSize = 0;
     mSpanLookup.clear();// = null;
+    for (LazySpanLookup::FullSpanItem* fsi : mFullSpanItems) delete fsi;
     mFullSpanItems.clear();// = null;
 }
 

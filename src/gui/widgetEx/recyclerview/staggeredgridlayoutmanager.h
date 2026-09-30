@@ -285,6 +285,9 @@ protected:
     void offsetForRemoval(int positionStart, int itemCount);
     void offsetForAddition(int positionStart, int itemCount);
 public:
+    // Owns the FullSpanItem* entries it holds (upstream leans on GC); every
+    // erase path frees the entry, and so does the destructor.
+    ~LazySpanLookup();
     void addFullSpanItem(FullSpanItem* fullSpanItem);
     FullSpanItem* getFullSpanItem(int position);
 
@@ -329,7 +332,11 @@ protected:
 public:
     SavedState();
     SavedState(Parcel& in);
+    // Deep copy: the copy owns its own FullSpanItem set (the source keeps
+    // owning its own) - the cross-structure assignments must never share
+    // pointers in a no-GC build.
     SavedState(SavedState& other);
+    ~SavedState()override;
     int describeContents();//override;
     void writeToParcel(Parcel& dest, int flags)override;
 };
