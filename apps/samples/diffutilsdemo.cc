@@ -6,6 +6,7 @@
 #include <widgetEx/recyclerview/concatadapter.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 #include <widgetEx/recyclerview/defaultitemanimator.h>
+#include <widgetEx/recyclerview/asynclistutil.h>
 
 #include <cstdlib>
 #include <memory>
@@ -220,6 +221,57 @@ static void runConcatRound(ConcatPhase& phase, int round) {
     LOGD("CONCAT op round=%d total=%d", round, phase.concat->getItemCount());
 }
 
+/* ============================== phase 4: AsyncListUtil ============================== */
+
+class AsyncViewCallback;
+
+struct AsyncPhase {
+    RowAdapter* adapter;
+    AsyncListUtil<int>* util = nullptr;
+    AsyncViewCallback* viewCallback = nullptr;
+    RecyclerView* rv = nullptr;
+};
+
+class AsyncDataCallback : public AsyncListUtil<int>::DataCallback {
+public:
+    int refreshData() override { return 64; }
+    void fillData(std::vector<int>& data, int startPosition, int itemCount) override {
+        for (int i = 0; i < itemCount; i++) {
+            data[i] = startPosition + i; // "loads" instantly
+        }
+    }
+};
+
+class AsyncViewCallback : public AsyncListUtil<int>::ViewCallback {
+private:
+    RecyclerView* mRv;
+public:
+    int loadedEvents = 0;
+    explicit AsyncViewCallback(RecyclerView* rv) : mRv(rv) {}
+    void getItemRangeInto(int outRange[2]) override {
+        LinearLayoutManager* lm = (LinearLayoutManager*) mRv->getLayoutManager();
+        outRange[0] = std::max(0, lm->findFirstVisibleItemPosition());
+        outRange[1] = std::max(outRange[0], lm->findLastVisibleItemPosition());
+    }
+    void onDataRefresh() override {
+        mRv->getAdapter()->notifyDataSetChanged();
+    }
+    void onItemLoaded(int position) override {
+        loadedEvents++;
+        mRv->getAdapter()->notifyItemChanged(position);
+    }
+};
+
+static void runAsyncRound(AsyncPhase& phase, int round) {
+    phase.util->onRangeChanged();
+    if (phase.util->getItemCount() > 0) {
+        const int* item = phase.util->getItem(5); // exercises the missing-position path
+        LOGD("ASYNC item5=%s", item ? std::to_string(*item).c_str() : "loading");
+    }
+    LOGD("ASYNC op round=%d itemCount=%d loadedEvents=%d", round,
+            phase.util->getItemCount(), phase.viewCallback->loadedEvents);
+}
+
 /* ============================== rig ============================== */
 
 int main(int argc, const char* argv[]) {
@@ -253,12 +305,22 @@ int main(int argc, const char* argv[]) {
     concat.b = new RowAdapter({"Concat B1", "Concat B2", "Concat B3"});
     concat.concat = new ConcatAdapter({concat.a, concat.b});
 
+    AsyncPhase async;
+    async.adapter = new RowAdapter();
+    static AsyncDataCallback sAsyncData;
+    static RecyclerView* sRv = rv;
+
     const bool wantDiff = phaseArg == "all" || phaseArg == "diff";
     const bool wantSorted = phaseArg == "all" || phaseArg == "sorted";
     const bool wantConcat = phaseArg == "all" || phaseArg == "concat";
+    const bool wantAsync = phaseArg == "all" || phaseArg == "async";
 
     int round = 0;
     const int remaining = loops * 4; // each phase fires once per 4-tick cycle
+
+    // AsyncListUtil needs the live RecyclerView for its range queries; it is
+    // created lazily on its first slot so the initial layout has happened.
+    bool asyncReady = false;
 
     // Self-referencing runnable holder (posting a copy of the function would
     // otherwise not reach the next iteration) - the shared_ptr idiom from the
@@ -269,6 +331,22 @@ int main(int argc, const char* argv[]) {
         if (slot == 0 && wantDiff) runDiffRound(diff, round / 4);
         if (slot == 1 && wantSorted) runSortedRound(sorted, round / 4);
         if (slot == 2 && wantConcat) runConcatRound(concat, round / 4);
+        if (slot == 3 && wantAsync) {
+            if (!asyncReady) {
+                async.viewCallback = new AsyncViewCallback(sRv);
+                async.util = new AsyncListUtil<int>(10, sAsyncData, *async.viewCallback);
+                async.rv = sRv;
+                // the async phase owns the RecyclerView from here on
+                std::vector<std::string> rows;
+                for (int i = 0; i < async.util->getItemCount(); i++) {
+                    rows.push_back("Async row " + std::to_string(i));
+                }
+                async.adapter->swap(rows);
+                sRv->setAdapter(async.adapter);
+                asyncReady = true;
+            }
+            runAsyncRound(async, round / 4);
+        }
         round++;
         if (round >= remaining) {
             LOGD("RIG done rounds=%d diffSize=%d sortedSize=%d concatTotal=%d", round,

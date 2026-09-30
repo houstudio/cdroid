@@ -77,6 +77,10 @@ public:
     class FastScroller;
     class Adapter;
     class ViewHolder;
+    // androidx.recyclerview.widget.ListAdapter lives at RV scope: the bare
+    // name is taken by the android.widget ListAdapter typedef in
+    // widget/adapter.h (package nesting disambiguates the two upstreams).
+    template <class T> class ListAdapter;
     class Recycler;
     class State;
     class SavedState;

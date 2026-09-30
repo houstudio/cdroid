@@ -52,10 +52,8 @@ public:
     void onChanged(int position, int count) override {
         mAdapter.notifyItemRangeChanged(position, count);
     }
-
-    void onChanged(int position, int count, void* payload) override {
-        mAdapter.notifyItemRangeChanged(position, count, payload);
-    }
+    // no 3-arg override: upstream inherits Callback's default, which drops
+    // the payload (only the 2-arg form reaches the adapter)
 };
 
 } /*endof namespace*/
