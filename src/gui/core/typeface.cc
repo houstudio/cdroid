@@ -35,6 +35,8 @@
 #include <core/fontlistparser.h>
 #include <functional>
 #include <text/textutils.h>
+#include <content/LocaleList.h>
+#include <minikin/LocaleList.h>
 #include <cairomm/matrix.h>
 #include <core/context.h>
 #include <ft2build.h>
@@ -282,6 +284,46 @@ static std::vector<FallbackFamilyEntry>& fallbackFamilies() {
     return chain;
 }
 
+// fonts.xml <family lang="..."> per family key (family name, or the face's own
+// name for unnamed fallback families). Filled by loadFromFontsXml; first
+// registration wins (fonts.xml order priority). Consumed by buildFamily to
+// give each FontFamily its locale list id the way AOSP's SystemFonts does at
+// parse time — that id is what FontCollection::calcLocaleMatchingScore scores
+// the paint locale against (CJK Han-variant disambiguation etc.).
+static std::unordered_map<std::string, std::string>& familyLangs() {
+    static std::unordered_map<std::string, std::string> map;
+    return map;
+}
+
+// "<family lang>" (comma-separated tags, possibly lowercase like "zh-cn") to
+// canonical "language-Script-REGION" tags for minikin. See
+// LocaleList::minikinLanguageTag: the vendored myicu uloc_* layer does no case
+// folding / likely-subtag expansion, so raw tags must be canonicalized on this
+// side or "zh-cn" registers as region-less "zh".
+static std::string canonicalLangTags(const std::string& lang) {
+    std::string tags;
+    size_t pos = 0;
+    while (pos <= lang.size()) {
+        const size_t comma = lang.find(',', pos);
+        std::string tag = lang.substr(pos, comma == std::string::npos
+                ? std::string::npos : comma - pos);
+        const size_t b = tag.find_first_not_of(" \t");
+        if (b != std::string::npos) {
+            const size_t e = tag.find_last_not_of(" \t");
+            tag = tag.substr(b, e - b + 1);
+            const std::string canonical =
+                    LocaleList::minikinLanguageTag(Locale::forLanguageTag(tag));
+            if (!canonical.empty()) {
+                if (!tags.empty()) tags += ',';
+                tags += canonical;
+            }
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return tags;
+}
+
 // One FontCollection per UNIQUE family that is actually used, cached & shared by all
 // Typefaces of that family (e.g. regular/bold/italic of "DejaVu Sans" share one).
 static std::shared_ptr<minikin::FontCollection> collectionForFamily(const std::string& family) {
@@ -491,6 +533,9 @@ int Typeface::loadFromFontsXml(const std::string& fontDir, const std::string& xm
             sSystemFontMap.insert({fnt.fileName, tf});               // unique key per font
             const std::string famKey = !fam.name.empty() ? fam.name : tf->getFamily();
             if (!famKey.empty()) sSystemFontMap.insert({famKey, tf}); // family-name key
+            // First registration wins (fonts.xml order): the lang feeds
+            // buildFamily's FontFamily locale list id.
+            if (!fam.lang.empty()) familyLangs().emplace(famKey, fam.lang);
             ++loaded;
         }
     }
@@ -668,7 +713,19 @@ std::shared_ptr<minikin::FontFamily>Typeface::buildFamily(const std::string&fami
             LOGD("    ->[%d](%s): %s",fonts.size()-1,f->getFamily().c_str(),f->mFileName.c_str());
         }
     }
-    return minikin::FontFamily::create(std::move(fonts));
+    // AOSP SystemFonts/FontListParser: <family lang="..."> becomes the family's
+    // locale list id (the paint locale is scored against it during fallback
+    // selection). Canonicalize first — see canonicalLangTags above. A family
+    // without lang keeps kEmptyLocaleListId, byte-identical to the 1-arg
+    // create() used before.
+    const auto langIt = familyLangs().find(family);
+    const std::string langTags = (langIt == familyLangs().end()) ? std::string()
+                                                                 : canonicalLangTags(langIt->second);
+    const uint32_t localeListId = langTags.empty() ? minikin::kEmptyLocaleListId
+                                                   : minikin::registerLocaleList(langTags);
+    return minikin::FontFamily::create(localeListId, minikin::FamilyVariant::DEFAULT,
+                                        std::move(fonts), false /*isCustomFallback*/,
+                                        false /*isDefaultFallback*/);
 }
 void Typeface::buildSystemFallback() {
     // Build the shared fallback chain: one FontFamily per unique font FILE, in
