@@ -82,6 +82,7 @@ class TextAppearanceAttributes {
     int mShadowColor = 0;
     float mLetterSpacing = 0;
     std::string mFontFeatureSettings;
+    LocaleList mTextLocales;   // AOSP attributes.mTextLocales (TextView.java:4373); empty = unset (Java null)
     float mShadowDx = 0, mShadowDy = 0, mShadowRadius = 0;
     bool mFontFamilyExplicit = false;
     bool mAllCaps = false;
@@ -177,6 +178,20 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
         case R::styleable::TextAppearance_fontFeatureSettings:
             mFontFeatureSettings = a->getString(i);
             break;
+        case R::styleable::TextAppearance_textLocale: {
+            // AOSP readTextAppearance (TextView.java:4368): parse the
+            // comma-separated language tags; an unparseable/empty string keeps
+            // the previous value. Because TextView_textLocale and
+            // TextAppearance_textLocale are the same attr resource, the ctor's
+            // element re-read delivers android:textLocale here too — no
+            // TextView_* case needed (same as AOSP's sAppearanceValues map).
+            const std::string localeString = a->getString(i);
+            if (!localeString.empty()) {
+                const LocaleList localeList = LocaleList::forLanguageTags(localeString);
+                if (!localeList.isEmpty()) mTextLocales = localeList;
+            }
+            break;
+        }
         default:
             break;
         }
@@ -773,6 +788,16 @@ void TextView::initView() {
 // field; the in-process IMM has no InputConnection to restart).
 void TextView::onConfigurationChanged(Configuration& newConfig){
     View::onConfigurationChanged(newConfig);
+    // AOSP TextView.onConfigurationChanged (TextView.java:4653): re-apply the
+    // process default locale unless the app set one explicitly
+    // (mLocalesChanged). App::handleConfigurationChanged has already moved
+    // LocaleList::setDefault by the time this runs. The relayout below stays
+    // unconditional (CDROID predates this change relayouting on every config
+    // change; AOSP scopes it to the locale branch but handles the rest via
+    // activity recreation).
+    if (!mLocalesChanged) {
+        mTextPaint.setTextLocales(LocaleList::getDefault());
+    }
     if (mLayout != nullptr) {
         nullLayouts();
         requestLayout();
@@ -1381,6 +1406,10 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
 
     if (attr->mTextSize != -1) setRawTextSize(attr->mTextSize, true /* shouldRequestLayout */);
 
+    if (!attr->mTextLocales.isEmpty()) {
+        setTextLocales(attr->mTextLocales);   // AOSP applyTextStyle (TextView.java:4482)
+    }
+
     if ((attr->mTypefaceIndex != -1) && !attr->mFontFamilyExplicit) {
         attr->mFontFamily.clear();
     }
@@ -1768,6 +1797,39 @@ void TextView::setFontFeatureSettings(const std::string& fontFeatureSettings) {
 
 std::string TextView::getFontFeatureSettings() const {
     return mTextPaint.getFontFeatureSettings();
+}
+
+// AOSP TextView.getTextLocale (TextView.java:4564).
+Locale TextView::getTextLocale() const {
+    return mTextPaint.getTextLocale();
+}
+
+// AOSP TextView.getTextLocales (TextView.java:4573).
+const LocaleList& TextView::getTextLocales() const {
+    return mTextPaint.getTextLocales();
+}
+
+// AOSP TextView.setTextLocale (TextView.java:4620): an explicit locale latches
+// mLocalesChanged so later configuration changes no longer override it.
+void TextView::setTextLocale(const Locale& locale) {
+    mLocalesChanged = true;
+    mTextPaint.setTextLocale(locale);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+}
+
+// AOSP TextView.setTextLocales (TextView.java:4641).
+void TextView::setTextLocales(const LocaleList& locales) {
+    mLocalesChanged = true;
+    mTextPaint.setTextLocales(locales);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
 }
 
 void TextView::setJustificationMode(int justificationMode) {

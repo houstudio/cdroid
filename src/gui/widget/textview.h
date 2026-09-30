@@ -35,6 +35,7 @@
 #include <text/inputfilter.h>
 #include <text/method/transformationmethod.h>
 #include <text/method/keylistener.h>
+#include <content/LocaleList.h>
 
 namespace cdroid {
 class Layout;
@@ -136,6 +137,9 @@ private:
     int mLastInputSource=InputDevice::SOURCE_TOUCHSCREEN;
     int mPrimePointerId=NO_POINTER_ID;
     int mFontWeightAdjustment;
+    // AOSP TextView.java:863: an explicit setTextLocale(s) (or the textLocale
+    // attr) stops onConfigurationChanged from re-applying the process default.
+    bool mLocalesChanged = false;
     int mAutoLinkMask;
     int mGesturePreviewHighlightStart=-1;
     int mGesturePreviewHighlightEnd=-1;
@@ -504,6 +508,10 @@ public:
     void setLetterSpacing(float letterSpacing);
     void setFontFeatureSettings(const std::string& fontFeatureSettings);
     std::string getFontFeatureSettings() const;
+    Locale getTextLocale() const;                     // AOSP TextView.java:4564
+    const LocaleList& getTextLocales() const;         // AOSP TextView.java:4573
+    void setTextLocale(const Locale& locale);         // AOSP TextView.java:4620
+    void setTextLocales(const LocaleList& locales);   // AOSP TextView.java:4641
     void setJustificationMode(int justificationMode);
     int getJustificationMode() const;
     void setUseBoundsForWidth(bool useBoundsForWidth);
