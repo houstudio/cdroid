@@ -63,6 +63,14 @@ const City& CityModel::getHomeCity() {
 
 const std::vector<City>& CityModel::getUnselectedCities() {
     if (!mUnselectedCitiesLoaded) {
+        // AOSP assigns a fresh list here (mUnselectedCities = unselectedCities);
+        // the loaded flags are reset by setSelectedCities()/toggleCitySort(),
+        // so this rebuild runs again on every Cities-page visit. The reused
+        // vector must be cleared first or each rebuild appends another full
+        // copy of the unselected cities (valgrind: ~332 City copies stuck
+        // live per visit, growing for the life of the process).
+        mUnselectedCitiesCache.clear();
+
         // Create a set of selections to identify the unselected cities.
         const std::vector<City>& selected = getSelectedCities();
         auto isSelected = [&](const City& city) {
