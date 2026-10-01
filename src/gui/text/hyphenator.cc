@@ -35,14 +35,44 @@ std::string buildEntryName(const std::string& locale) {
     return "hyph-" + lowerLocale + ".hyb";
 }
 
+// 'h' 'y' 0xAD 0x62 little-endian (mk_hyb_file.py writes this first).
+constexpr uint32_t HYPHENATION_DATA_MAGIC = 0x62AD7968;
+
+struct Header {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t alphabet_offset;
+    uint32_t trie_offset;
+    uint32_t pattern_offset;
+    uint32_t file_size;
+};
+static_assert(sizeof(Header) == 24, "hyb header layout must match mk_hyb_file.py");
+
 const uint8_t* loadPatternData(const std::string& locale) {
     Asset* asset = App::getInstance().getAssets().openNonAsset(
             buildEntryName(locale).c_str(), Asset::ACCESS_BUFFER);
     if (asset == nullptr) {
         return nullptr;  // Open failed.
     }
+    // The hyb header is {magic, version, alphabet_offset, trie_offset,
+    // pattern_offset, file_size} and minikin's parser does NO validation on
+    // it (AOSP trusts /system data; see the "TODO: check header magic" in
+    // Hyphenator.cpp). CDROID paks are product-assembled, so guard here:
+    // wrong magic or a file_size mismatch (truncation / stray padding) means
+    // a truncated or corrupted blob whose tables would be read out of bounds
+    // — skip the locale, it falls back to the soft-hyphen-only hyphenator.
+    const size_t size = (size_t)asset->getLength();
+    const Header* header = reinterpret_cast<const Header*>(asset->getBuffer(false));
+    if (size < sizeof(Header) || header->magic != HYPHENATION_DATA_MAGIC ||
+        header->file_size != size) {
+        LOGE("Hyphenation pattern data for %s is corrupt or truncated "
+             "(size=%zu, header says %u) — skipping",
+             locale.c_str(), size, header->file_size);
+        delete asset;
+        return nullptr;
+    }
     patternAssets().push_back(asset);
-    return reinterpret_cast<const uint8_t*>(asset->getBuffer(false));
+    return reinterpret_cast<const uint8_t*>(header);
 }
 
 void addHyphenatorWithoutPatternFile(const std::string& locale, int minPrefix,
