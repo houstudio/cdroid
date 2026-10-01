@@ -37,6 +37,7 @@
 #include <cstdlib>
 #include <cerrno>
 #include <text/textutils.h>
+#include <text/hyphenator.h>
 #include <core/systemclock.h>
 #include <drawable/drawables.h>
 #include <drawable/drawableinflater.h>
@@ -232,6 +233,10 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // Orientation must land before the first inflate (and ideally before the
     // theme build below) so -land/-port variants resolve on first lookup.
     applyOrientationConfig(orientation);
+    // AOSP: Zygote runs Hyphenator.init() before any layout (android.text
+    // .Hyphenator is @hide); populate minikin's HyphenatorMap from the pak
+    // now that every pak is loaded and the theme build follows.
+    Hyphenator::init();
     setTheme(mApplicationTheme ? mApplicationTheme
                                : (int)cdroid::internal::R::style::Theme_Material);
     // AOSP: the system starts the manifest's launcher activity — app main()

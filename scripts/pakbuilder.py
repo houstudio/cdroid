@@ -281,7 +281,7 @@ def _serialize_cdNp(nptc, nplb, npol):
 # Audio feeds the ringtone stack (raw/*.ogg open through Resources::openRawResource);
 # without the extension the file is dropped from the pak while the arsc still
 # names it — openRawResource returns null at runtime.
-BIN_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".apng", ".webp", ".ttf", ".otf", ".ttc", ".dat",
+BIN_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".apng", ".webp", ".ttf", ".otf", ".ttc", ".dat", ".hyb",
             ".ogg", ".oga", ".mp3", ".wav", ".flac", ".m4a", ".opus")
 
 

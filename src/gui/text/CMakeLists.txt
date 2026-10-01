@@ -12,6 +12,7 @@ add_library(cdtext
     layout.cc
     staticlayout.cc
     boringlayout.cc
+    hyphenator.cc
     dynamiclayout.cc
     precomputedtext.cc
     paint.cc
