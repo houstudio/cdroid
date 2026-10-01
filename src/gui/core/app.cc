@@ -112,7 +112,7 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
     bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
-    std::string autoTest, autoTestRecord, testScript, orientation, inputMode, helperBind, shotFormat;
+    std::string autoTest, autoTestRecord, testScript, orientation, uiMode, inputMode, helperBind, shotFormat;
     std::string logo, datapath;
     LogParseModules(argc,argv);
     mInst = this;
@@ -127,6 +127,11 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("orientation","force resource orientation (land|landscape|port|portrait; "
          "default: launcher manifest's screenOrientation > screen shape)",
          cxxopts::value<std::string>(orientation))
+        ("uiMode","force resource uiMode: normal|desk|car|television|appliance|"
+         "watch|vrheadset, optionally with night like 'car,night' (or 'night' "
+         "alone); selects values-car/-tv/-night, drawable-tv/... variants; "
+         "default: none set -> default config wins",
+         cxxopts::value<std::string>(uiMode))
         ("R,rotate","display rotate(90*n)",cxxopts::value<int>(rotation)->default_value("0"))
         ("l,logo","show logo",cxxopts::value<std::string>(logo))
         ("data","data directory",cxxopts::value<std::string>(datapath))
@@ -233,6 +238,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // Orientation must land before the first inflate (and ideally before the
     // theme build below) so -land/-port variants resolve on first lookup.
     applyOrientationConfig(orientation);
+    // UiMode rides the same seed (car/television products want values-car/
+    // values-tv picked for the very first inflate too).
+    applyUiModeConfig(uiMode);
     // AOSP: Zygote runs Hyphenator.init() before any layout (android.text
     // .Hyphenator is @hide); populate minikin's HyphenatorMap from the pak
     // now that every pak is loaded and the theme build follows.
@@ -1160,6 +1168,52 @@ void App::applyOrientationConfig(const std::string& forced) {
     LOGI("orientation=%s (%s)",
          orientation == ResTable_config::ORIENTATION_LAND ? "landscape" : "portrait",
          source);
+}
+// UiMode into the arsc request config so values-car/values-tv/values-night/
+// drawable-tv/... variants select. AOSP owns this in UiModeManager (device
+// type from system properties + the night time table) applying it to every
+// Resources; CDROID has no system-service layer, so like orientation it is
+// resolved ONCE here at startup, before the theme build and any inflate:
+// --uiMode '<type>[,night]' where type is normal|desk|car|television|
+// appliance|watch|vrheadset (night alone selects values-night variants).
+void App::applyUiModeConfig(const std::string& forced) {
+    if (arscEngine() == nullptr || forced.empty()) return;
+    int type = Configuration::UI_MODE_TYPE_UNDEFINED;
+    int night = Configuration::UI_MODE_NIGHT_UNDEFINED;
+    size_t pos = 0;
+    while (pos <= forced.size()) {
+        const size_t sep = forced.find_first_of(",|", pos);
+        const std::string tok = forced.substr(pos,
+                sep == std::string::npos ? std::string::npos : sep - pos);
+        if (tok == "normal")          type = Configuration::UI_MODE_TYPE_NORMAL;
+        else if (tok == "desk")       type = Configuration::UI_MODE_TYPE_DESK;
+        else if (tok == "car")        type = Configuration::UI_MODE_TYPE_CAR;
+        else if (tok == "television" || tok == "tv")
+                                      type = Configuration::UI_MODE_TYPE_TELEVISION;
+        else if (tok == "appliance")  type = Configuration::UI_MODE_TYPE_APPLIANCE;
+        else if (tok == "watch")      type = Configuration::UI_MODE_TYPE_WATCH;
+        else if (tok == "vrheadset" || tok == "vr")
+                                      type = Configuration::UI_MODE_TYPE_VR_HEADSET;
+        else if (tok == "night")      night = Configuration::UI_MODE_NIGHT_YES;
+        else if (tok == "day" || tok == "notnight")
+                                      night = Configuration::UI_MODE_NIGHT_NO;
+        else LOGW("--uiMode token '%s' invalid (normal|desk|car|television|"
+                 "appliance|watch|vrheadset[,night])", tok.c_str());
+        if (sep == std::string::npos) break;
+        pos = sep + 1;
+    }
+    if (type == Configuration::UI_MODE_TYPE_UNDEFINED
+            && night == Configuration::UI_MODE_NIGHT_UNDEFINED) {
+        return;   // nothing valid to set — keep the default-config selection
+    }
+    // Apply through the AOSP face (see applyOrientationConfig for the
+    // read-modify-write rationale): updateConfiguration pushes metrics sync,
+    // arsc reselect and cache flush.
+    Resources& res = getResources();
+    Configuration cfg = res.getConfiguration();
+    cfg.uiMode = type | night;
+    res.updateConfiguration(&cfg, nullptr);
+    LOGI("uiMode=0x%02x (%s)", cfg.uiMode, forced.c_str());
 }
 // AOSP Context.obtainStyledAttributes(AttributeSet, int[], defStyleAttr,
 // defStyleRes) — delegates to Resources.obtainStyledAttributes (the AOSP

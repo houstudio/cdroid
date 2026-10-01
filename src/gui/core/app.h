@@ -190,6 +190,12 @@ public:
     // no rotation, so it is resolved once at startup): --orientation switch >
     // launcher activity's android:screenOrientation > screen shape.
     void applyOrientationConfig(const std::string& forced = std::string());
+    // UiMode into the arsc request config so values-car/values-tv/values-night
+    // /drawable-tv/... variants select (AOSP: UiModeManager owns this from
+    // device-type system properties + the night time table; CDROID has no
+    // system service layer, so like orientation it is resolved once at
+    // startup): --uiMode switch '<type>[,night]'.
+    void applyUiModeConfig(const std::string& forced = std::string());
     friend class Window;   // consumes mPendingActivityTheme in its Context ctor
 
     // --- Context implementation (the ContextImpl face) ---------------------
