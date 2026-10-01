@@ -464,6 +464,10 @@ class PakBuilder:
                 # fresh file with only the kept entries.
                 for rel, kept in ofile_entries.items():
                     dst = os.path.join(staged_res, rel)
+                    # an overlay may introduce a qualifier dir the base tree
+                    # lacks (e.g. values-land) — create it, or the write below
+                    # dies with a bare '[Errno 2]' naming nothing.
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
                     if os.path.exists(dst):
                         dtree = etree.parse(dst)
                         for el in kept:
@@ -496,86 +500,335 @@ class PakBuilder:
         im.crop((1, 1, W - 1, H - 1)).save(buf, format="PNG")
         return _insert_chunk_before_iend(buf.getvalue(), b"cdNp", cdNp)
 
-    # ----- Apply density/locale filter to reduce arsc size -----
-    def _apply_sdk_filter(self, tmpres):
-        """Remove unwanted qualifier directories based on sdk_filter JSON.
-        Config format: {"densities": ["hdpi","xhdpi"], "locales": ["zh"]}
-        Empty/missing arrays = keep all. Default (no qualifier) always kept.
-        nodpi/anydpi are always kept (density-independent fallbacks)."""
-        import json, shutil as sh
-        if not self.sdk_filter or not os.path.exists(self.sdk_filter):
-            return
-        with open(self.sdk_filter) as f:
-            cfg = json.load(f)
-        densities = cfg.get("densities", [])
-        locales = cfg.get("locales", [])
-        if not densities and not locales:
-            return  # keep everything
-        # Always keep these (density-independent fallbacks).
-        keep_density = set(densities) | {"nodpi", "anydpi"}
-        density_quals = {"ldpi","mdpi","hdpi","tvdpi","xhdpi","xxhdpi","xxxhdpi","nodpi","anydpi"}
-        removed = 0
-        for entry in os.listdir(tmpres):
-            epath = os.path.join(tmpres, entry)
-            if not os.path.isdir(epath): continue
-            parts = entry.split("-", 1)
-            if len(parts) < 2: continue  # no qualifier (default) → keep
-            base, qual = parts[0], parts[1]
-            should_remove = False
-            if densities and base in ("drawable", "mipmap"):
-                if qual in density_quals and qual not in keep_density:
-                    should_remove = True
-            if locales and base == "values":
-                lang = qual.split("-")[0].split("v")[0]
-                if len(lang) <= 3 and lang.isalpha() and lang not in locales:
-                    should_remove = True
-            if should_remove:
-                sh.rmtree(epath)
-                removed += 1
-        # Clean up symbols.xml: remove declarations for resources that no longer
-        # exist (some drawables only had one density variant, now deleted).
-        symbols = os.path.join(tmpres, "values", "symbols.xml")
-        if removed and os.path.exists(symbols):
-            self._clean_symbols(tmpres, symbols)
-        if removed:
-            sys.stderr.write("SDK filter: removed %d dirs (densities=%s locales=%s)\n"
-                             % (removed, densities, locales))
+    # ----- Product res filter: densities/locales/orientations keep-list -----
+    #
+    # One json per product (default scripts/sdk_res_filter.json; per build via
+    # -DCDROID_SDK_RES_FILTER=<json>, per CreatePAK call via its RES_FILTER
+    # arg): {"densities": ["mdpi"], "locales": ["zh-rCN", "en"],
+    #        "orientations": ["land"]}. It applies to EVERY pak of that build
+    # — the framework cdroid.pak AND each app pak:
+    #   densities    -> aapt2 --preferred-density (closest match survives, all
+    #                   other density entries are stripped from the arsc/apk)
+    #   locales      -> staged values-<lang>* dir + hyph-<lang>*.hyb deletion
+    #                   BEFORE compile. aapt2 -x ignores -c for values configs
+    #                   (verified: -c mdpi,nodpi,anydpi still shipped all 15
+    #                   locales), so dir deletion is the lever that actually
+    #                   works — and it cannot dangle the arsc, which is
+    #                   compiled from the same staged tree afterwards.
+    #   orientations -> staged land/port dir deletion (same staged-tree lever;
+    #                   aapt2 has no preferred-orientation flag and -c is
+    #                   unreliable in -x). Fixed-screen products declare the
+    #                   one orientation they ship and drop the other's
+    #                   layout-*/drawable-*/values-land variants entirely.
+    _DENSITY_QUALS = frozenset((
+        "ldpi", "mdpi", "hdpi", "tvdpi", "xhdpi", "xxhdpi", "xxxhdpi"))
+    _ORIENTATION_VALUES = frozenset(("land", "port", "none"))
 
-    def _clean_symbols(self, tmpres, symbols_path):
-        """Remove <symbol> entries from symbols.xml whose resource files were deleted."""
-        import xml.etree.ElementTree as ET
-        tree = ET.parse(symbols_path)
-        root = tree.getroot()
+    @staticmethod
+    def _suggest(typo, candidates):
+        """Closest known token for an error message ('orientation' ->
+        'orientations', 'mdppi' -> 'mdpi') so a typo'd filter json points the
+        user straight at the fix."""
+        import difflib
+        m = difflib.get_close_matches(str(typo).lower(), sorted(candidates), 1, 0.6)
+        return " (did you mean '%s'?)" % m[0] if m else ""
+
+    @staticmethod
+    def _norm_locale(tag):
+        """Normalize a user-written locale tag to the res-dir qualifier form:
+        'zh_CN' / 'zh-CN' / 'zh-rCN' -> 'zh-rcn'; 'en' -> 'en';
+        'b+es+419' passes through (already the dir form). Accepts the AOSP mk
+        underscore habit and the BCP47 dash form — without this both silently
+        match NOTHING and the filter deletes the locales it was told to keep."""
+        t = str(tag).strip().replace("_", "-").lower()
+        parts = t.split("-")
+        lang = parts[0]
+        if lang.startswith("b+"):
+            return t
+        if len(parts) > 1 and parts[1]:
+            region = parts[1]
+            if len(region) == 3 and region.isdigit():
+                return lang + "-" + region          # zh-419 numeric region
+            if len(region) == 3 and region.startswith("r"):
+                return lang + "-" + region          # zh-rCN: already dir form
+            return lang + "-r" + region             # zh-CN / zh-rcn -> zh-rcn
+        return lang
+
+    def _filter_keep(self):
+        """(densities, locales, orientations) keep-lists from the filter json;
+        ([], [], []) keeps everything. EVERY spelling mistake a user can make
+        — a filter path that does not exist, invalid JSON, an unknown key, a
+        bad density token, a malformed locale tag, an invalid orientation —
+        fails the build with an explicit message naming the bad token and
+        suggesting the closest known one: a silently-ignored typo would
+        quietly ship an untrimmed (or wrongly-trimmed) pak."""
+        if not self.sdk_filter:
+            return [], [], []
+        if not os.path.exists(self.sdk_filter):
+            sys.exit("res filter %s does not exist" % self.sdk_filter)
+        import json, re
+        try:
+            with open(self.sdk_filter) as f:
+                cfg = json.load(f)
+        except ValueError as e:
+            sys.exit("res filter %s is not valid JSON: %s" % (self.sdk_filter, e))
+        known = ("densities", "locales", "orientations")
+        unknown = sorted(k for k in cfg if not k.startswith("_") and k not in known)
+        if unknown:
+            hints = ", ".join("'%s'%s" % (k, self._suggest(k, known))
+                              for k in unknown)
+            sys.exit("res filter %s: unknown keys %s (known: %s;"
+                     " '_' prefixed keys are comments)"
+                     % (self.sdk_filter, hints, ", ".join(known)))
+        densities = [str(d).lower() for d in cfg.get("densities", [])]
+        for d in densities:
+            if d not in self._DENSITY_QUALS and not d.isdigit():
+                sys.exit("res filter %s: invalid density '%s'%s"
+                         " (known: %s, or a raw dpi number like '280')"
+                         % (self.sdk_filter, d, self._suggest(d, self._DENSITY_QUALS),
+                            ", ".join(sorted(self._DENSITY_QUALS))))
+        orientations = [str(o).lower() for o in cfg.get("orientations", [])]
+        for o in orientations:
+            if o not in self._ORIENTATION_VALUES or (o == "none" and len(orientations) > 1):
+                sys.exit("res filter %s: invalid orientations %s"
+                         " ('land'/'port', or ['none'] alone to drop both)%s"
+                         % (self.sdk_filter, orientations,
+                            self._suggest(o, self._ORIENTATION_VALUES - {"none"})))
+        locales = cfg.get("locales", [])
+        for l in locales:
+            t = str(l).strip()
+            if not re.match(r"^[a-zA-Z]{2,3}([-_](r?[a-zA-Z]{2}|\d{3}))?$", t) \
+                    and not t.lower().startswith("b+"):
+                sys.exit("res filter %s: malformed locale '%s'"
+                         " (expect a language code like 'zh' or 'en',"
+                         " optionally with a region: 'zh-rCN' / 'zh-CN' /"
+                         " 'zh_CN' all work)" % (self.sdk_filter, l))
+        return (densities, locales, orientations)
+
+    def _preferred_density(self):
+        """The density for aapt2 --preferred-density — single-valued, like
+        PRODUCT_AAPT_PREF_CONFIG. A numeric dpi entry maps to the '<n>dpi'
+        form aapt2 accepts. Fails loud on more than one symbolic entry: the
+        json list shape invites a 'keep both' reading that would silently
+        ship exactly one density."""
+        dens = [str(d).lower() for d in self._filter_keep()[0]]
+        symbolic = [d for d in dens if d in self._DENSITY_QUALS]
+        if len(symbolic) > 1:
+            sys.exit("res filter %s: densities lists %s — aapt2"
+                     " --preferred-density is single-valued (like"
+                     " PRODUCT_AAPT_PREF_CONFIG); keep ONE symbolic entry"
+                     " (a raw dpi number may replace it)"
+                     % (self.sdk_filter, symbolic))
+        for d in dens:
+            if d in self._DENSITY_QUALS:
+                return d
+            if d.isdigit():
+                return d + "dpi"
+        return None
+
+    @staticmethod
+    def _locale_lang(tag):
+        """Language subtag of a locale qualifier: 'zh-rCN'/'zh'/'en-rGB-v21'
+        -> 'zh'/'zh'/'en'."""
+        return tag.split("-")[0].split("+")[0].lower()
+
+    def _drop_unkept_locale_dirs(self, tmpres):
+        """Delete staged values-* dirs and root hyph-*.hyb files for locales
+        not in the keep list. Matching is two-level so every spelling habit
+        lands on the right side of the line:
+          bare-language dirs (values-fr)   survive when ANY entry lists that
+                                           language ('fr', 'fr_FR', 'fr-rFR'
+                                           all cover it — PRODUCT_LOCALES
+                                           habit tags carry no resource dirs)
+          region dirs (values-zh-rCN)      survive on an EXACT tag match
+                                           ('zh-rCN'; -vNN suffixes strip
+                                           first) or a language-only entry
+                                           ('zh' keeps zh-rCN AND zh-rTW)
+        hyph files are language-granular ('.hyb' suffix stripped: 'en' keeps
+        hyph-en-us + hyph-en-gb; 'fr' keeps hyph-fr.hyb); 'und' data always
+        survives (script fallback, e.g. hyph-und-ethi)."""
+        locales = self._filter_keep()[1]
+        if not locales:
+            return
+        # User tags normalized to dir-qualifier form first (zh_CN/zh-CN ->
+        # zh-rcn) — see _norm_locale; matching against raw user text would
+        # silently drop the locales the filter was told to keep.
+        norm = [self._norm_locale(l) for l in locales]
+        keep_exact = set(norm)
+        listed_langs = set(t.split("-")[0] for t in norm)
+        lang_only_tags = set(t for t in norm if "-" not in t)
+        keep_hyph_langs = listed_langs | {"und"}
         removed = 0
-        for sym in list(root):
-            rtype = sym.get("type", "")
-            rname = sym.get("name", "")
-            if not rtype or not rname: continue
-            # Check if ANY file for this resource still exists.
-            found = False
-            for entry in os.listdir(tmpres):
-                if not entry.startswith(rtype): continue
-                candidate = os.path.join(tmpres, entry, rname + ".xml")
-                if os.path.exists(candidate): found = True; break
-                candidate = os.path.join(tmpres, entry, rname + ".png")
-                if os.path.exists(candidate): found = True; break
-                candidate = os.path.join(tmpres, entry, rname + ".9.png")
-                if os.path.exists(candidate): found = True; break
-                candidate = os.path.join(tmpres, entry, rname + ".webp")
-                if os.path.exists(candidate): found = True; break
-            if not found:
-                root.remove(sym)
-                removed += 1
-        tree.write(symbols_path, encoding="utf-8", xml_declaration=True)
+        locale_dirs_seen = 0
+        kept_locale_matched = False
+        for entry in sorted(os.listdir(tmpres)):
+            path = os.path.join(tmpres, entry)
+            if entry.startswith("values-"):
+                if not os.path.isdir(path):
+                    continue   # a qualifier-shaped FILE: never a locale dir
+                qual = entry[len("values-"):].lower()
+                # Only LOCALE-qualified dirs are trimmable. land/port/v21/
+                # w820dp/night/round carry no language and must survive any
+                # locale filter — their first qualifier segment is never a
+                # 2-3 letter language code (app res relies on this hard:
+                # preferencedemo has values-land, remusic values-v11..v21).
+                # 'car' is the one AOSP qualifier value that IS a 2-3 letter
+                # alpha token without being a language (uiMode; verified
+                # against AOSP Locale.cpp's own exclusion); tv/ltr/vr parse
+                # as language codes on this aapt2 but no real language uses
+                # them, so excluding them too is harmless over-protection.
+                lang_seg = qual.split("-")[0]
+                if (lang_seg in ("car", "tv", "ltr", "vr")
+                        or not (lang_seg.isalpha() and 2 <= len(lang_seg) <= 3)):
+                    continue
+                locale_dirs_seen += 1
+                # Strip any -vNN version suffix before matching: an exact
+                # 'zh-rCN' entry keeps values-zh-rCN-v21 overrides too.
+                base_qual = qual.split("-v")[0]
+                if "-" in base_qual:
+                    # region dir: exact tag, or a language-only entry covers it
+                    keep = (base_qual in keep_exact
+                            or self._locale_lang(base_qual) in lang_only_tags)
+                else:
+                    # bare-language dir: ANY entry listing the language covers
+                    # it (fr_FR / ko_KR / en_US habits have no resource dirs)
+                    keep = base_qual in listed_langs
+                if not keep:
+                    shutil.rmtree(path, ignore_errors=True)
+                    removed += 1
+                else:
+                    kept_locale_matched = True
+            elif (entry.startswith("hyph-") and entry.endswith(".hyb")
+                    and os.path.isfile(path)):
+                # strip the '.hyb' exactly like the walk-time guard — with
+                # the suffix left on, 'fr.hyb' never matched 'fr' and the
+                # KEPT language's hyphenation data was deleted from staging.
+                if self._locale_lang(entry[len("hyph-"):-len(".hyb")]) \
+                        not in keep_hyph_langs:
+                    os.remove(path)
+                    removed += 1
         if removed:
-            sys.stderr.write("SDK filter: cleaned %d orphan symbols\n" % removed)
+            sys.stderr.write("res filter: removed %d unkept locale dirs/hyph files"
+                             " (locales=%s)\n" % (removed, locales))
+        # Zero-hit signal: every listed locale is well-formed but matched no
+        # dir in this tree (e.g. a region typo 'zh-rZN'). Not fatal — an app
+        # tree may legitimately lack a kept language — but the framework tree
+        # carries all 15, so on it this almost certainly means a typo.
+        if locale_dirs_seen and not kept_locale_matched:
+            sys.stderr.write("res filter: WARNING: locales %s matched no"
+                             " values-<locale> dir in %s — check the spelling"
+                             " (kept nothing would mean default-config only"
+                             " at runtime)\n" % (list(locales), tmpres))
+
+    def _drop_unkept_orientation_dirs(self, tmpres):
+        """Delete staged res dirs whose qualifiers include an unkept screen
+        orientation (land/port) — fixed-screen products declare the one they
+        ship and drop the other's layout-*/drawable-land-hdpi/values-land/...
+        variants entirely. ["none"] drops BOTH orientations' variants (only
+        default-variant resources survive; a resource that exists ONLY as a
+        land/port variant disappears — the product owns that choice). The
+        orientation token is unambiguous among res qualifiers (nothing else
+        is named land/port), so membership on the qualifier segments is
+        exact. Note values-land: the locale dropper never touches it (it is
+        not a language); THIS dropper does, by explicit product request."""
+        orientations = self._filter_keep()[2]   # already validated in _filter_keep
+        if not orientations:
+            return
+        keep = set(o.lower() for o in orientations)
+        drop = []
+        for entry in sorted(os.listdir(tmpres)):
+            path = os.path.join(tmpres, entry)
+            if not os.path.isdir(path) or "-" not in entry:
+                continue
+            quals = entry.split("-")[1:]
+            if any(q in ("land", "port") and q not in keep for q in quals):
+                drop.append(entry)
+        if not drop:
+            return
+        # Id-stability guard: a FILE resource whose only variant lives in a
+        # dropped dir would vanish from the arsc and renumber every following
+        # internal id in internal_R.h — desyncing a private pak from the ids
+        # compiled into libcdroid (public R.h pins hold; internal ones don't;
+        # verified: orientations=['none'] once shifted 3026 entries). Rescue
+        # those files into the qualifier-less dir: the resource survives at
+        # the default config. values-* dirs are exempt from the rescue (their
+        # entries are XML-internal, not per-file) — the framework tree has no
+        # values-land, and aapt2 drops no-default values entries on its own.
+        def _stem(fname):
+            for ext in (".9.png", ".9.webp", ".xml", ".png", ".webp", ".jpg"):
+                if fname.endswith(ext):
+                    return fname[:-len(ext)]
+            return fname
+        surviving = set()
+        import re as _re
+        surviving_decls = set()
+        for entry in os.listdir(tmpres):
+            dpath = os.path.join(tmpres, entry)
+            if entry in drop or not os.path.isdir(dpath):
+                continue
+            for f in os.listdir(dpath):
+                surviving.add((entry.split("-")[0], _stem(f)))
+                if f.endswith(".xml"):
+                    try:
+                        with open(os.path.join(dpath, f), encoding="utf-8",
+                                  errors="replace") as fh:
+                            surviving_decls.update(
+                                _re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
+                    except OSError:
+                        pass
+        def _own_decls(path):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    return set(_re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
+            except OSError:
+                return set()
+        rescued = 0
+        leftover = 0
+        for entry in drop:
+            dpath = os.path.join(tmpres, entry)
+            base_dir = entry.split("-")[0]
+            for f in sorted(os.listdir(dpath)) if os.path.isdir(dpath) else []:
+                src = os.path.join(dpath, f)
+                if base_dir == "values":
+                    continue   # XML-internal entries; see the guard note above
+                if (base_dir, _stem(f)) in surviving:
+                    if not f.endswith(".xml") or _own_decls(src) <= surviving_decls:
+                        os.remove(src)   # another variant exists: plain drop
+                        continue
+                    # A same-named default variant exists, but THIS copy alone
+                    # declares some @+id — deleting it removes the id resource
+                    # and renumbers internal_R.h. Fall through to the rescue
+                    # path (kept-in-place on a name clash).
+                target = os.path.join(tmpres, base_dir, f)
+                if os.path.exists(target):
+                    # Same-named variant already rescued — moving this one on
+                    # top would overwrite it and could drop @+id declarations
+                    # only this copy carries (file-level rescue can't see
+                    # XML-internal ids). Keep the file in place: its config
+                    # survives, ids stay pinned.
+                    leftover += 1
+                    sys.stderr.write("res filter: kept %s/%s in place (name"
+                                     " clash on rescue — id declarations"
+                                     " preserved)\n" % (entry, f))
+                    continue
+                os.makedirs(os.path.join(tmpres, base_dir), exist_ok=True)
+                shutil.move(src, target)
+                rescued += 1
+                sys.stderr.write("res filter: rescued %s/%s into %s/ (only"
+                                 " variant — kept for id stability)\n"
+                                 % (entry, f, base_dir))
+            if os.path.isdir(dpath) and not os.listdir(dpath):
+                os.rmdir(dpath)
+        sys.stderr.write("res filter: dropped %d orientation dirs"
+                         " (orientations=%s), rescued %d, kept-in-place %d\n"
+                         % (len(drop), orientations, rescued, leftover))
 
     # ----- SDK framework build: compile SDK data/res/ via aapt2 -x (framework mode) -----
     def _compile_sdk_res(self):
         """Build framework.apk from SDK data/res/ via aapt2 -x. Returns {rel_path: bytes}
         with binary AXML layouts + resources.arsc + drawables (all with 'res/' prefix
         stripped to match pak naming convention)."""
-        import subprocess, shutil, json
+        import subprocess, shutil
         tmpdir = self._workdir()   # out tree; kept after the build (inspectable)
         try:
             tmpres = os.path.join(tmpdir, "res")
@@ -605,17 +858,6 @@ class PakBuilder:
                 with open(_pf, "w", encoding="utf-8") as _fh:
                     _fh.write(_txt)
 
-            # Density/locale trimming via aapt2 -c (config mode). Unlike folder
-            # deletion (which left dangling symbol declarations and broke link),
-            # -c lets aapt2 drop unused configs itself. Build the config list
-            # from sdk_filter.json (default config is always kept implicitly).
-            configs = []
-            if self.sdk_filter and os.path.exists(self.sdk_filter):
-                with open(self.sdk_filter) as fh:
-                    cfg = json.load(fh)
-                configs = list(cfg.get("locales", [])) + list(cfg.get("densities", []))
-            configs = sorted(set(configs) | {"nodpi", "anydpi"})  # always keep fallbacks
-
             # Fix 1: strip android:featureFlag lines from dimens.xml.
             dimens = os.path.join(tmpres, "values", "dimens.xml")
             if os.path.exists(dimens):
@@ -644,6 +886,28 @@ class PakBuilder:
             # what aapt2 sees, and they can never reintroduce a scrubbed file
             # (symbols.xml entries are forbidden tags in overlays anyway).
             self._apply_overlays(tmpres)
+            # Product res filter — AFTER the overlay (same order as the app
+            # build in _compile_aapt2): the filter is the product's shipping
+            # contract, so qualifier variants an overlay reintroduces (a
+            # shared overlay carrying layout-land for landscape products)
+            # must be trimmed here too, or the two compile paths would apply
+            # opposite policies for one json+overlay pair. Locals: staged dir
+            # deletion BEFORE compile (see _drop_unkept_locale_dirs — the
+            # authoritative lever: -c's locale matching is EXACT-TAG against
+            # the keep list, so a language-wide entry like "zh" would strip
+            # the staged-kept values-zh-rCN/values-zh-rTW right back out at
+            # link; locales therefore NEVER go into -c). Densities:
+            # --preferred-density below; -c keeps densities only as
+            # belt-and-suspenders for aapt2 builds that honor it in -x mode.
+            densities, locales, orientations = self._filter_keep()
+            if locales:
+                self._drop_unkept_locale_dirs(tmpres)
+            if orientations:
+                self._drop_unkept_orientation_dirs(tmpres)
+            # numeric dpi tokens are for --preferred-density only — aapt2's
+            # -c rejects them as config names ('invalid config '280'').
+            configs = sorted(set(d for d in densities if not d.isdigit())
+                             | {"nodpi", "anydpi"}) if densities else []
             # Synthesize manifest (framework: package=android).
             manifest = ('<?xml version="1.0" encoding="utf-8"?>\n'
                         '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
@@ -666,8 +930,7 @@ class PakBuilder:
             # the closest match for density-only resources, so no dangling symbols —
             # unlike dir-level deletion which breaks link via public-final.xml).
             # -c does NOT trim density for framework -x; --preferred-density does.
-            density_quals = {"ldpi","mdpi","hdpi","tvdpi","xhdpi","xxhdpi","xxxhdpi"}
-            pref_dens = next((c for c in configs if c in density_quals), None)
+            pref_dens = self._preferred_density()
             if pref_dens:
                 link_cmd += ["--preferred-density", pref_dens]
                 sys.stderr.write("SDK res: preferred density %s (strips others)\n" % pref_dens)
@@ -982,6 +1245,14 @@ class PakBuilder:
             # Same overlay semantics as the framework build, applied to the
             # app's own staged res (rarely used; kept uniform).
             self._apply_overlays(tmpres)
+            # Product res filter — the SAME json as the framework build
+            # (CreatePAK passes it as --filter): unkept locales/orientations
+            # drop from the staged res so the app arsc simply lacks those
+            # configs; densities go to link below via --preferred-density.
+            if self._filter_keep()[1]:
+                self._drop_unkept_locale_dirs(tmpres)
+            if self._filter_keep()[2]:
+                self._drop_unkept_orientation_dirs(tmpres)
             # widgetEx attrs: when widgetex.apk (the 0x02 shared lib) is linked via
             # -I below, aapt2 resolves them to the stable 0x02 ids directly — so we
             # must NOT also merge the attr declarations into the app res (that would
@@ -1049,6 +1320,12 @@ class PakBuilder:
             # reach -I packages).
             if self.widgetex_apk and os.path.exists(self.widgetex_apk):
                 link_cmd += ["-I", self.widgetex_apk]
+            # Density leg of the product res filter: aapt2's own closest-match-
+            # and-strip lever (same one the framework -x build uses), so the
+            # app arsc never references a density the product dropped.
+            _pref = self._preferred_density()
+            if _pref:
+                link_cmd += ["--preferred-density", _pref]
             link_cmd += ["--manifest", mpath, "-o", out_apk, compiled]
             subprocess.run(link_cmd, check=True, capture_output=True)
             # Extract binary XML (res/layout/*.xml) + the app's resources.arsc.
@@ -1118,6 +1395,15 @@ class PakBuilder:
 
     # ----- packaging: one walk, XML deflated / binaries stored -----
     def build(self):
+        # Text-XML mode (no aapt2) has no lever for the locale/density legs
+        # (no staged arsc compile, no link flags) — say so instead of shipping
+        # a filter that looks applied but isn't. The walk-time hyph/orientation
+        # guards DO apply (they need no aapt2).
+        if self.sdk_filter and not (self.use_sdk or self.use_aapt2):
+            sys.stderr.write("WARNING: res filter %s in text-XML mode:"
+                             " densities/locales legs are NOT applied"
+                             " (hyph/orientations are, at walk time)\n"
+                             % self.sdk_filter)
         # Skip rebuild if pak exists and is newer than all inputs.
         if os.path.exists(self.pak_path):
             pak_mtime = os.path.getmtime(self.pak_path)
@@ -1144,6 +1430,12 @@ class PakBuilder:
                         for f in files:
                             m = os.path.getmtime(os.path.join(root, f))
                             if m > newest: newest = m
+            # The filter json is a build input too — editing ONLY the product
+            # filter (new densities/locales) must rebuild, else a stale pak
+            # keeps shipping the old config mix.
+            if self.sdk_filter and os.path.exists(self.sdk_filter):
+                m = os.path.getmtime(self.sdk_filter)
+                if m > newest: newest = m
             # Also require R.h present: it is produced during a real rebuild, so
             # a missing/stale R.h must not be skipped (else builds with no R.h).
             if pak_mtime > newest and os.path.exists(self.rh_path):
@@ -1182,6 +1474,19 @@ class PakBuilder:
         binary_xmls, app_arsc, app_apk_files = \
             self._compile_aapt2() if (self.use_aapt2 and not self.use_sdk) else ({}, None, set())
 
+        # App-mode counterpart of _sdk_rel_norm: app BINARIES ship from the
+        # source-tree walk (only XML + arsc are taken from the apk), so the
+        # walk needs the emitted-path set to tell an adjudicated-away variant
+        # (skip it — the arsc points at a different one) from the survivor
+        # (must still ship).
+        _emitted_norm = set(_sdk_rel_norm)
+        for _rel in app_apk_files:
+            _body = _rel[4:] if _rel.startswith("res/") else _rel
+            _emitted_norm.add(_body)
+            _head, _sep, _tail = _body.partition('/')
+            if _sep and '-v' in _head:
+                _emitted_norm.add(_head.split('-v')[0] + '/' + _tail)
+
         # Resource-identity set of everything aapt2 emitted (framework apk +
         # app apk): ("drawable", "ic_add_24dp") for ANY variant path. The walk
         # drops TEXT copies of XML resources aapt2 adjudicated away — minSdk>=21
@@ -1201,6 +1506,24 @@ class PakBuilder:
                     break
             _apk_identity.add((_head.split('-')[0], _stem))
         binary_ok = bool(sdk_data) or (app_arsc is not None)
+        # Locale keep-set for root hyph-*.hyb files, enforced at WALK time in
+        # both modes. SDK-mode staging already deleted the unkept ones
+        # (_drop_unkept_locale_dirs), but the app-mode walk reads the SOURCE
+        # tree where staged deletion can't reach — re-check here with the same
+        # keep rule ('und' data always kept), so one filter trims hyph data
+        # uniformly no matter which walk feeds the pak.
+        _hyph_keep = None
+        if self._filter_keep()[1]:
+            _hyph_keep = set(self._norm_locale(l).split("-")[0]
+                             for l in self._filter_keep()[1]) | {"und"}
+        # Orientation keep-set, same walk-time story: an app-mode walk reads
+        # the SOURCE tree, so staged dir deletion alone would let unkept
+        # land/port variants back in as arsc-unreferenced dead entries.
+        _orient_keep = None
+        _orts = self._filter_keep()[2]
+        if _orts:
+            _orient_keep = set(o.lower() for o in _orts)
+
         # Atomic pak publication: write to a sibling temp file and rename it
         # over the destination. zipfile.ZipFile(path, "w") truncates IN PLACE —
         # a running app holds the pak MAP_SHARED (ZeroCopyZip), and reads
@@ -1257,6 +1580,22 @@ class PakBuilder:
                         # The compiled binary manifest is written separately
                         # (from the aapt2 link output); skip the text source.
                         continue
+                    # Root hyph-<lang>*.hyb follow the locale filter (see the
+                    # _hyph_keep note above — walk-time, both modes).
+                    if (_hyph_keep is not None and rel.startswith("hyph-")
+                            and rel.endswith(".hyb")
+                            and self._locale_lang(rel[len("hyph-"):-len(".hyb")])
+                                not in _hyph_keep):
+                        continue
+                    # land/port variants follow the orientation filter (same
+                    # walk-time note; harmless no-op in SDK mode, where the
+                    # staged tree was already dropped).
+                    if _orient_keep is not None and "/" in rel:
+                        _oh = rel.split("/")[0]
+                        if "-" in _oh and any(
+                                q in ("land", "port") and q not in _orient_keep
+                                for q in _oh.split("-")[1:]):
+                            continue
                     if binary_ok and (rel.startswith("values/") or rel.startswith("values-")):
                         continue
                     if self.use_sdk and rel in _sdk_rel_norm:
@@ -1264,6 +1603,22 @@ class PakBuilder:
                         # targets; the text-cache loadKeyValues consumer that
                         # needed text color/ files is retired).
                         if not rel.startswith("values/"):
+                            continue
+                    # Binary of an adjudicated-away variant: aapt2 emitted a
+                    # DIFFERENT variant of this resource (--preferred-density
+                    # dropped this one, version collapse merged it) and the
+                    # arsc points at that one — shipping this file is dead
+                    # weight (a default mdpi build packed 1.6MB of hdpi PNGs
+                    # this way). Same rule the xml branch below applies to
+                    # text copies; survivors are protected by _emitted_norm.
+                    if _apk_identity and rel not in _emitted_norm:
+                        _bh, _bs, _bt = rel.partition('/')
+                        _bstem = f
+                        for _bext in (".9.png", ".png", ".webp", ".jpg"):
+                            if _bstem.endswith(_bext):
+                                _bstem = _bstem[:-len(_bext)]
+                                break
+                        if _bs and (_bh.split('-')[0], _bstem) in _apk_identity:
                             continue
                     # Unified res mode: subpath entries ship under "res/" (the
                     # apk layout both arscs describe — pakPathCandidates'
@@ -1468,7 +1823,7 @@ if __name__ == "__main__":
         _main_embed_exe(sys.argv[2:])
         sys.exit(0)
     if len(sys.argv) < 5:
-        sys.exit("Usage: pakbuilder.py <namespace> <resdir> <pakpath> <rhpath> [aapt2] [android.jar] [sdk_res] [filter.json] [--widgetex-apk <apk>] [--framework-apk-out <apk>] [--overlay <dir>]...")
+        sys.exit("Usage: pakbuilder.py <namespace> <resdir> <pakpath> <rhpath> [aapt2] [android.jar] [sdk_res] [filter.json] [--widgetex-apk <apk>] [--framework-apk-out <apk>] [--filter <json>] [--overlay <dir>]...")
     # Pull --widgetex-apk / --framework-apk-out <path> out of argv first: they are
     # flags so they never collide with the positional sdk_res/filter slots.
     args = sys.argv[1:]
@@ -1482,6 +1837,16 @@ if __name__ == "__main__":
         i = args.index("--framework-apk-out")
         fwout = args[i + 1] if i + 1 < len(args) else None
         args = args[:i] + args[i + 2:]
+    # --filter <json>: densities/locales keep-list. Same role as the positional
+    # [filter.json] slot, but reachable from app-mode calls whose positional
+    # slots are taken by (aapt2, framework.apk). Named wins if both given.
+    nflt = None
+    if "--filter" in args:
+        i = args.index("--filter")
+        if i + 1 >= len(args):
+            sys.exit("--filter requires a json argument")
+        nflt = args[i + 1]
+        args = args[:i] + args[i + 2:]
     # --overlay <dir> may repeat; applied in order, later dirs win.
     overlays = []
     while "--overlay" in args:
@@ -1491,10 +1856,16 @@ if __name__ == "__main__":
         overlays.append(args[i + 1])
         args = args[:i] + args[i + 2:]
     aapt2 = args[4] if len(args) > 4 else None
+    if aapt2 and aapt2.endswith(".json"):
+        sys.exit("argument 5 (%s) looks like a filter json but sits in the"
+                 " aapt2 slot — a filter passed positionally is silently"
+                 " ignored there. Use: pakbuilder.py <ns> <res> <pak> <rh>"
+                 " <aapt2> ... <sdk_res> <filter.json>, or --filter <json>"
+                 % aapt2)
     ajar  = args[5] if len(args) > 5 else None
     sres  = args[6] if len(args) > 6 else None
     sflt  = args[7] if len(args) > 7 else None
     pb = PakBuilder(*args[0:4], aapt2_path=aapt2, android_jar=ajar, sdk_res=sres,
-                    sdk_filter=sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
+                    sdk_filter=nflt or sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
                     overlay_dirs=overlays)
     pb.build()

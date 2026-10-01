@@ -47,9 +47,27 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # ONLY a shared pak works too. NAMESPACE feeds the R.h namespace and the
     # manifest package (dotted-qualified, e.g. cdroid.<ns>); PACKAGE_ID
     # defaults to 0x03.
+    # RES_FILTER (optional): densities/locales/orientations keep-list json
+    # applied to THIS pak ({"densities":["mdpi"],"locales":["zh-rCN"],
+    # "orientations":["land"]}). Defaults to the global CDROID_SDK_RES_FILTER
+    # so one product json trims the framework cdroid.pak AND every app pak
+    # consistently; pass a different json to widen/narrow a single app (e.g.
+    # one bundling extra translations).
     set(_pak_options SHARED_LIB EMBED_EXE)
-    set(_pak_one_value NAMESPACE PACKAGE_ID)
+    set(_pak_one_value NAMESPACE PACKAGE_ID RES_FILTER)
     cmake_parse_arguments(PAK "${_pak_options}" "${_pak_one_value}" "" ${ARGN})
+    # Fail loud on dangling filter paths. A filter json that silently stops
+    # existing would (a) rebuild this app's pak FULL (no --filter passed),
+    # (b) make the private-framework-pak target vanish at reconfigure while
+    # the previously-deployed <app>/cdroid.pak — which findSharedPak probes
+    # FIRST — stays trimmed, and (c) hit pakbuilder's up-to-date skip. Net:
+    # two paks from different filter states, green build, wrong resources.
+    if(PAK_RES_FILTER AND NOT EXISTS "${PAK_RES_FILTER}")
+        message(FATAL_ERROR "CreatePAK(${project}): RES_FILTER '${PAK_RES_FILTER}' does not exist")
+    endif()
+    if(CDROID_SDK_RES_FILTER AND NOT EXISTS "${CDROID_SDK_RES_FILTER}")
+        message(FATAL_ERROR "CreatePAK(${project}): CDROID_SDK_RES_FILTER '${CDROID_SDK_RES_FILTER}' does not exist")
+    endif()
     if(PAK_SHARED_LIB)
         if(NOT PAK_NAMESPACE)
             set(PAK_NAMESPACE ${project})
@@ -106,6 +124,17 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             # of being re-declared at 0x7f in the app's own arsc.
             set(extra_args "${CDROID_AAPT2}" "${_framework_apk}"
                            "--widgetex-apk" "${CMAKE_BINARY_DIR}/widgetex.apk")
+            # Product res filter reaches app paks too (locales via staged
+            # values-XX deletion, densities via aapt2 --preferred-density —
+            # same json/semantics as the framework build).
+            set(_pak_res_filter "${CDROID_SDK_RES_FILTER}")
+            if(PAK_RES_FILTER)
+                set(_pak_res_filter "${PAK_RES_FILTER}")
+            endif()
+            if(_pak_res_filter AND EXISTS "${_pak_res_filter}")
+                list(APPEND extra_args "--filter" "${_pak_res_filter}")
+                message(STATUS "CreatePAK(${project}): res filter ${_pak_res_filter}")
+            endif()
             message(STATUS "CreatePAK(${project}): app binary AXML mode (own res only)")
         endif()
     endif()
@@ -143,47 +172,65 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     if(TARGET cdroid_assets AND NOT "${project}" STREQUAL "cdroid")
         add_dependencies(${project}_assets cdroid_assets)
     endif()
-    # Per-app framework overlay: apps/<name>/overlay/ shadows the framework res
-    # with the same --overlay semantics (values* entries merge by (type,name),
-    # everything else whole-file). Builds a dedicated cdroid.pak into the app's
-    # binary dir — App::findSharedPak probes the binary's own directory first,
-    # so the overlaid pak applies to THIS app only; other apps/samples keep the
-    # shared out-dir-root cdroid.pak. Details worth keeping straight:
+    # Per-app framework pak: an app declares a PRIVATE res filter
+    # (CreatePAK ... RES_FILTER <json>) and/or an apps/<name>/overlay/ dir;
+    # EITHER builds a dedicated cdroid.pak into the app's binary dir, trimmed
+    # by that filter (app filter wins over the global one) — App::findSharedPak
+    # probes the binary's own directory first, so the private pak applies to
+    # THIS app only; other apps/samples keep the shared out-dir-root cdroid.pak
+    # (which the default empty filter ships FULL). The app's OWN pak is
+    # filtered by the same json (the --filter line in the app branch above),
+    # so one RES_FILTER declaration trims both paks of that app. Details
+    # worth keeping straight:
     #  - namespace "cdroid" reuses the SDK -x pipeline (scrubs + pinned ids);
     #    its work dir <app>/cdroid_pakbuild cannot collide with the shared build.
     #  - rh_path points into that work dir: R.h/internal_R.h regenerate there and
-    #    never race the shared build's source-tree headers (ids are identical —
-    #    overlay only changes values of pinned names).
+    #    never race the shared build's source-tree headers. Id equality is
+    #    STRUCTURAL: public ids are pinned, and the orientation filter rescues
+    #    only-variant files / unique @+id carriers so internal ids never
+    #    renumber (verified byte-identical internal_R.h under all filters).
     #  - NO --framework-apk-out: the shared framework.apk that app paks -I stays
-    #    the base one; ids match, only default values differ.
+    #    the base one; ids match, only configs/values differ.
     #  - No cp to the binary root and no install: must not shadow the shared pak.
     #  - If a global CDROID_OVERLAY is set it applies first, the app overlay wins.
     if(NOT "${project}" STREQUAL "cdroid" AND NOT "${project}" STREQUAL "widgetex"
-       AND EXISTS "${CDROID_SDK_RES}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
-        set(_ov_extra "")
-        if(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
-            set(_ov_extra "${CDROID_SDK_RES_FILTER}")
+       AND EXISTS "${CDROID_SDK_RES}"
+       AND (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/overlay"
+            OR (PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")))
+        set(_fw_filter "")
+        if(PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")
+            set(_fw_filter "${PAK_RES_FILTER}")
+        elseif(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
+            set(_fw_filter "${CDROID_SDK_RES_FILTER}")
         endif()
-        set(_ov_flags "")
+        set(_fw_flags "")
+        if(_fw_filter)
+            list(APPEND _fw_flags "--filter" "${_fw_filter}")
+        endif()
+        set(_fw_overlay "")
         if(CDROID_OVERLAY AND EXISTS "${CDROID_OVERLAY}")
-            list(APPEND _ov_flags "--overlay" "${CDROID_OVERLAY}")
+            list(APPEND _fw_flags "--overlay" "${CDROID_OVERLAY}")
+            set(_fw_overlay "${CDROID_OVERLAY}")
         endif()
-        list(APPEND _ov_flags "--overlay" "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
+            list(APPEND _fw_flags "--overlay" "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
+            set(_fw_overlay "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
+        endif()
         add_custom_target(${project}_framework_assets
             COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py cdroid
                     ${CDROID_SDK_RES} ${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak
                     ${CMAKE_CURRENT_BINARY_DIR}/cdroid_pakbuild/R.h
-                    ${CDROID_AAPT2} ${CDROID_ANDROID_JAR} ${CDROID_SDK_RES} ${_ov_extra}
-                    ${_ov_flags}
+                    ${CDROID_AAPT2} ${CDROID_ANDROID_JAR} ${CDROID_SDK_RES}
+                    ${_fw_flags}
             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-            COMMENT "Framework overlay pak for ${project} (${CMAKE_CURRENT_SOURCE_DIR}/overlay)")
+            COMMENT "Framework pak for ${project} (filter:${_fw_filter} overlay:${_fw_overlay})")
         add_custom_command(TARGET ${project} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     ${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak
                     $<TARGET_FILE_DIR:${project}>/cdroid.pak
-            COMMENT "Deploy overlaid cdroid.pak beside ${project} binary")
+            COMMENT "Deploy private cdroid.pak beside ${project} binary")
         add_dependencies(${project} ${project}_framework_assets)
-        message(STATUS "CreatePAK(${project}): framework overlay from ${CMAKE_CURRENT_SOURCE_DIR}/overlay")
+        message(STATUS "CreatePAK(${project}): private framework pak (filter:${_fw_filter} overlay:${_fw_overlay})")
     endif()
     # EMBED_EXE: bundle the linked app binary into the pak as a `bin/<name>`
     # entry (the APK lib/<abi>/* slot) — one self-contained file for
