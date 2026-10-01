@@ -619,15 +619,23 @@ static UBool isLineBoundary(const UChar* text, int32_t length, int32_t pos, UBoo
     // rule; the old copy of this guard sat below them, unreachable after SP.
     if (propCurr == LBP_CL) return false;
 
+    // LB14 (OP SP* ×): don't break after an open punctuation, even across the
+    // spaces that follow it. The old guard only looked at the immediately
+    // preceding character, so "( foo" still broke after the space and left
+    // the paren orphaned at end of line. Walk back over the space run and
+    // inspect what precedes it. (Unreachable when curr is a space — LB7 above.)
+    {
+        int32_t back = pos;
+        while (back > 0 && getLBProperty(text[back - 1]) == LBP_WS) back--;
+        if (back > 0 && getLBProperty(text[back - 1]) == LBP_OP) return false;
+    }
+
     // Break after hyphens (opportunistic; UAX#14 allows via LB21+default)
     if (propPrev == LBP_HY) return true;
 
     // Break after whitespace (only reachable when curr is not a space — LB7 above)
     if (propPrev == LBP_WS) return true;
-    
-    // LB14 (× OP): don't break after opening punctuation
-    if (propPrev == LBP_OP) return false;
-    
+
     // Break between ideographic characters (allowed by UAX#14 default LB31)
     if (propPrev == LBP_ID && propCurr == LBP_ID) return true;
 
