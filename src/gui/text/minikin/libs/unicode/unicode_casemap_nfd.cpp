@@ -45,159 +45,54 @@ const UnicodeRange* findUnicodeRange(UChar32 c) {
 
 // ========== 大小写转换数据和函数 ==========
 
-// 非ASCII字符大小写映射表（按字符值排序，用于二分查找）
-// 覆盖常用的拉丁扩展字符、希腊字母、西里尔字母等
-const CaseMapping g_caseMappings[] = {
-    // Latin-1 补充 (0x00C0-0x00FF)
-    {0x00C0, 0x00E0, 0x00C0},  // À -> à
-    {0x00C1, 0x00E1, 0x00C1},  // Á -> á
-    {0x00C2, 0x00E2, 0x00C2},  // Â -> â
-    {0x00C3, 0x00E3, 0x00C3},  // Ã -> ã
-    {0x00C4, 0x00E4, 0x00C4},  // Ä -> ä
-    {0x00C5, 0x00E5, 0x00C5},  // Å -> å
-    {0x00C6, 0x00E6, 0x00C6},  // Æ -> æ
-    {0x00C7, 0x00E7, 0x00C7},  // Ç -> ç
-    {0x00C8, 0x00E8, 0x00C8},  // È -> è
-    {0x00C9, 0x00E9, 0x00C9},  // É -> é
-    {0x00CA, 0x00EA, 0x00CA},  // Ê -> ê
-    {0x00CB, 0x00EB, 0x00CB},  // Ë -> ë
-    {0x00CC, 0x00EC, 0x00CC},  // Ì -> ì
-    {0x00CD, 0x00ED, 0x00CD},  // Í -> í
-    {0x00CE, 0x00EE, 0x00CE},  // Î -> î
-    {0x00CF, 0x00EF, 0x00CF},  // Ï -> ï
-    {0x00D0, 0x00F0, 0x00D0},  // Ð -> ð
-    {0x00D1, 0x00F1, 0x00D1},  // Ñ -> ñ
-    {0x00D2, 0x00F2, 0x00D2},  // Ò -> ò
-    {0x00D3, 0x00F3, 0x00D3},  // Ó -> ó
-    {0x00D4, 0x00F4, 0x00D4},  // Ô -> ô
-    {0x00D5, 0x00F5, 0x00D5},  // Õ -> õ
-    {0x00D6, 0x00F6, 0x00D6},  // Ö -> ö
-    {0x00D8, 0x00F8, 0x00D8},  // Ø -> ø
-    {0x00D9, 0x00F9, 0x00D9},  // Ù -> ù
-    {0x00DA, 0x00FA, 0x00DA},  // Ú -> ú
-    {0x00DB, 0x00FB, 0x00DB},  // Û -> û
-    {0x00DC, 0x00FC, 0x00DC},  // Ü -> ü
-    {0x00DD, 0x00FD, 0x00DD},  // Ý -> ý
-    {0x00DE, 0x00FE, 0x00DE},  // Þ -> þ
-    {0x00DF, 0x00DF, 0x1E9E},  // ß -> ß/ẞ
-    
-    // 希腊大写字母 (0x0391-0x03A9) -> 小写 (0x03B1-0x03C9)
-    {0x0391, 0x03B1, 0x0391},  // Α -> α
-    {0x0392, 0x03B2, 0x0392},  // Β -> β
-    {0x0393, 0x03B3, 0x0393},  // Γ -> γ
-    {0x0394, 0x03B4, 0x0394},  // Δ -> δ
-    {0x0395, 0x03B5, 0x0395},  // Ε -> ε
-    {0x0396, 0x03B6, 0x0396},  // Ζ -> ζ
-    {0x0397, 0x03B7, 0x0397},  // Η -> η
-    {0x0398, 0x03B8, 0x0398},  // Θ -> θ
-    {0x0399, 0x03B9, 0x0399},  // Ι -> ι
-    {0x039A, 0x03BA, 0x039A},  // Κ -> κ
-    {0x039B, 0x03BB, 0x039B},  // Λ -> λ
-    {0x039C, 0x03BC, 0x039C},  // Μ -> μ
-    {0x039D, 0x03BD, 0x039D},  // Ν -> ν
-    {0x039E, 0x03BE, 0x039E},  // Ξ -> ξ
-    {0x039F, 0x03BF, 0x039F},  // Ο -> ο
-    {0x03A0, 0x03C0, 0x03A0},  // Π -> π
-    {0x03A1, 0x03C1, 0x03A1},  // Ρ -> ρ
-    {0x03A3, 0x03C3, 0x03A3},  // Σ -> σ
-    {0x03A4, 0x03C4, 0x03A4},  // Τ -> τ
-    {0x03A5, 0x03C5, 0x03A5},  // Υ -> υ
-    {0x03A6, 0x03C6, 0x03A6},  // Φ -> φ
-    {0x03A7, 0x03C7, 0x03A7},  // Χ -> χ
-    {0x03A8, 0x03C8, 0x03A8},  // Ψ -> ψ
-    {0x03A9, 0x03C9, 0x03A9},  // Ω -> ω
-    
-    // 西里尔大写字母 (0x0410-0x042F) -> 小写 (0x0430-0x044F)
-    {0x0410, 0x0430, 0x0410},  // А -> а
-    {0x0411, 0x0431, 0x0411},  // Б -> б
-    {0x0412, 0x0432, 0x0412},  // В -> в
-    {0x0413, 0x0433, 0x0413},  // Г -> г
-    {0x0414, 0x0434, 0x0414},  // Д -> д
-    {0x0415, 0x0435, 0x0415},  // Е -> е
-    {0x0416, 0x0436, 0x0416},  // Ж -> ж
-    {0x0417, 0x0437, 0x0417},  // З -> з
-    {0x0418, 0x0438, 0x0418},  // И -> и
-    {0x0419, 0x0439, 0x0419},  // Й -> й
-    {0x041A, 0x043A, 0x041A},  // К -> к
-    {0x041B, 0x043B, 0x041B},  // Л -> л
-    {0x041C, 0x043C, 0x041C},  // М -> м
-    {0x041D, 0x043D, 0x041D},  // Н -> н
-    {0x041E, 0x043E, 0x041E},  // О -> о
-    {0x041F, 0x043F, 0x041F},  // П -> п
-    {0x0420, 0x0440, 0x0420},  // Р -> р
-    {0x0421, 0x0441, 0x0421},  // С -> с
-    {0x0422, 0x0442, 0x0422},  // Т -> т
-    {0x0423, 0x0443, 0x0423},  // У -> у
-    {0x0424, 0x0444, 0x0424},  // Ф -> ф
-    {0x0425, 0x0445, 0x0425},  // Х -> х
-    {0x0426, 0x0446, 0x0426},  // Ц -> ц
-    {0x0427, 0x0447, 0x0427},  // Ч -> ч
-    {0x0428, 0x0448, 0x0428},  // Ш -> ш
-    {0x0429, 0x0449, 0x0429},  // Щ -> щ
-    {0x042A, 0x044A, 0x042A},  // Ъ -> ъ
-    {0x042B, 0x044B, 0x042B},  // Ы -> ы
-    {0x042C, 0x044C, 0x042C},  // Ь -> ь
-    {0x042D, 0x044D, 0x042D},  // Э -> э
-    {0x042E, 0x044E, 0x042E},  // Ю -> ю
-    {0x042F, 0x044F, 0x042F},  // Я -> я
-};
 
-const int g_caseMappingsCount = sizeof(g_caseMappings) / sizeof(g_caseMappings[0]);
-
-// 完整小写转换函数
-UChar32 toLowerFull(UChar32 c) {
-    // ASCII 快速路径
-    if (c >= 'A' && c <= 'Z') {
-        return c | 0x20;
-    }
-    
-    // 非ASCII字符，二分查找映射表
-    if (c > 0x7F) {
-        int left = 0;
-        int right = g_caseMappingsCount - 1;
-        
-        while (left <= right) {
-            int mid = left + (right - left) / 2;
-            if (g_caseMappings[mid].from == c) {
-                return g_caseMappings[mid].lower;
-            } else if (g_caseMappings[mid].from < c) {
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
+// Binary-search a simple case-mapping table (sorted by key). Returns the input
+// unchanged on miss (ICU semantics: no mapping -> no change).
+static UChar32 caseLookup(const CaseMapEntry* table, int count, UChar32 c) {
+    int left = 0;
+    int right = count - 1;
+    while (left <= right) {
+        int mid = left + (right - left) / 2;
+        if (table[mid].key == c) {
+            return table[mid].value;
+        } else if (table[mid].key < c) {
+            left = mid + 1;
+        } else {
+            right = mid - 1;
         }
     }
-    
-    // 未找到映射，返回原字符
     return c;
 }
 
-// 完整大写转换函数
+// Full lowercase mapping (UnicodeData.txt simple lowercase mappings, all of Unicode).
+UChar32 toLowerFull(UChar32 c) {
+    // ASCII fast path
+    if (c >= 'A' && c <= 'Z') {
+        return c | 0x20;
+    }
+    return caseLookup(g_caseToLower, g_caseToLowerCount, c);
+}
+
+// Full uppercase mapping (keyed by source code point, so lowercase input hits
+// directly — the old hand table was keyed by UPPERCASE code points, so
+// toUpperFull('à') never found 0x00E0 and returned it unchanged: every
+// non-ASCII uppercase conversion was a no-op).
 UChar32 toUpperFull(UChar32 c) {
-    // ASCII 快速路径
+    // ASCII fast path
     if (c >= 'a' && c <= 'z') {
         return c & ~0x20;
     }
-    
-    // 非ASCII字符，二分查找映射表
-    if (c > 0x7F) {
-        int left = 0;
-        int right = g_caseMappingsCount - 1;
-        
-        while (left <= right) {
-            int mid = left + (right - left) / 2;
-            if (g_caseMappings[mid].from == c) {
-                return g_caseMappings[mid].upper;
-            } else if (g_caseMappings[mid].from < c) {
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
+    return caseLookup(g_caseToUpper, g_caseToUpperCount, c);
+}
+
+// Full titlecase mapping (UAX#21 simple title mapping; equals uppercase for
+// Latin except digraphs — 01C6 ǆ titlecases to 01C5 ǅ, not uppercase 01C4 Ǆ).
+UChar32 toTitleFull(UChar32 c) {
+    // ASCII fast path
+    if (c >= 'a' && c <= 'z') {
+        return c & ~0x20;
     }
-    
-    // 未找到映射，返回原字符
-    return c;
+    return caseLookup(g_caseToTitle, g_caseToTitleCount, c);
 }
 
 

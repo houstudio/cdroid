@@ -9,7 +9,7 @@
 // 二进制属性从 0 开始，直接使用属性值作为索引
 #define UPROPERTY_TO_INDEX(prop)  ((prop) < UCHAR_BINARY_LIMIT ? (prop) : -1)
 
-// Unicode 范围属性结构（24 字节，紧凑对齐）
+// Unicode range property struct (compactly aligned)
 struct UnicodeRange {
     UChar32 start;          // 4 字节：范围起始
     UChar32 end;            // 4 字节：范围结束
@@ -19,7 +19,8 @@ struct UnicodeRange {
     uint8_t lb;             // 1 字节：ULineBreak
     uint8_t ccc;            // 1 字节：规范组合类
     uint8_t script;         // 1 字节：UScriptCode
-    uint8_t wbp;            // 1 字节：UAX#29 Word_Break property (matches ubrk.cpp WBProperty enum)
+    uint8_t wbp;            // 1 byte: UAX#29 Word_Break, numbered EXACTLY as ICU U_WB_* (ubrk.cpp WBProperty)
+    uint8_t jt;             // 1 byte: Joining_Type (ICU U_JT_*; extracted/DerivedJoiningType.txt)
     uint64_t binaryProps;   // 8 字节：二进制属性位图（支持 UCHAR_BINARY_START 到 UCHAR_BINARY_LIMIT-1）
     uint64_t binaryProps2;  // 8 字节：扩展属性位图（保留）
     
@@ -66,20 +67,37 @@ inline UChar32 toUpper(UChar32 c) {
     return c;
 }
 
-// 特殊字符大小写映射结构（用于非ASCII字符）
-struct CaseMapping {
-    uint16_t from;   // 原始字符（U+0080 以上）
-    uint16_t lower;  // 小写形式
-    uint16_t upper;  // 大写形式
+// Simple case-mapping entry (tables sorted by ascending key for binary search).
+// key = source code point, value = UnicodeData.txt simple mapping (single code
+// point — exactly the u_toupper/u_tolower/u_totitle ICU semantics). Identity
+// mappings and unmapped code points are absent (miss -> return the input).
+// Generated into unicode_case_data.cpp by generate_unicode_data.py.
+struct CaseMapEntry {
+    uint32_t key;    // source code point (uint32 covers supplementary planes, e.g. Deseret 10428->10400)
+    uint32_t value;  // mapped code point
 };
 
-// 大小写映射数据表声明
-extern const CaseMapping g_caseMappings[];
-extern const int g_caseMappingsCount;
+// Case-mapping table declarations (each sorted by its own key)
+extern const CaseMapEntry g_caseToUpper[];   // key -> simple UPPERCASE mapping
+extern const int g_caseToUpperCount;
+extern const CaseMapEntry g_caseToLower[];   // key -> simple lowercase mapping
+extern const int g_caseToLowerCount;
+extern const CaseMapEntry g_caseToTitle[];   // key -> simple TITLECASE mapping
+extern const int g_caseToTitleCount;
 
-// 完整大小写转换函数
+// Bidi mirroring pairs (BidiMirroring.txt, sorted by `from`; u_charMirror binary-searches)
+struct MirrorPair {
+    uint32_t from;
+    uint32_t to;
+};
+
+extern const MirrorPair g_mirrorPairs[];
+extern const int g_mirrorPairsCount;
+
+// Full case-mapping functions
 UChar32 toLowerFull(UChar32 c);
 UChar32 toUpperFull(UChar32 c);
+UChar32 toTitleFull(UChar32 c);
 
 // ========== Canonical (NFD) Decomposition ==========
 

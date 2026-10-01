@@ -18,8 +18,20 @@ U_CAPI UBool U_EXPORT2 u_isMirrored(UChar32 c) {
 }
 
 U_CAPI UChar32 U_EXPORT2 u_charMirror(UChar32 c) {
-    if (u_isMirrored(c)) {
-        return c;
+    // ICU semantics (ubidi_props.cpp u_charMirror -> ubidi_getMirror): return the
+    // paired glyph from BidiMirroring.txt, or c itself when it has no pair. The
+    // old body returned c in both branches (a no-op).
+    int left = 0;
+    int right = g_mirrorPairsCount - 1;
+    while (left <= right) {
+        int mid = left + (right - left) / 2;
+        if (g_mirrorPairs[mid].from == c) {
+            return g_mirrorPairs[mid].to;
+        } else if (g_mirrorPairs[mid].from < c) {
+            left = mid + 1;
+        } else {
+            right = mid - 1;
+        }
     }
     return c;
 }
@@ -45,9 +57,17 @@ U_CAPI int32_t U_EXPORT2 u_getIntPropertyValue(UChar32 c, UProperty property) {
 
         // UAX#29 Word_Break: authoritative in the data table (the wbp field
         // ubrk.cpp reads) — the old default swallowed it to 0, leaving
-        // worditerator.cc's mid-word-punctuation logic dead.
+        // worditerator.cc's mid-word-punctuation logic dead. The wbp numbering
+        // is now IDENTICAL to ICU's U_WB_* (ubrk.cpp WBProperty), so consumers
+        // compare against U_WB_* constants directly.
         case UCHAR_WORD_BREAK:
             return range->wbp;
+
+        // Joining_Type (ArabicShaping.txt) — minikin Hyphenator's Arabic ZWJ
+        // insertion reads this. The old default returned 0 (U_JT_NON_JOINING)
+        // for every character, making the joining paths unreachable.
+        case UCHAR_JOINING_TYPE:
+            return range->jt;
 
         // Binary properties: pass the myicu enum value itself — the earlier
         // hardcoded 8/151/149/150 were upstream ICU numbering, which indexes
@@ -161,7 +181,9 @@ U_CAPI UBool U_EXPORT2 u_isPunct(UChar32 c) {
 
 U_CAPI UBool U_EXPORT2 u_isSymbol(UChar32 c) {
     const auto* range = findUnicodeRange(c);
-    return range->category >= U_MATH_SYMBOL;  // Sm(24) Sc(25) Sk(26) So(27)
+    // Sm(24) Sc(25) Sk(26) So(27) only — the old open-ended >= also swallowed
+    // Pi(28)/Pf(29), classifying curly quotes as symbols.
+    return range->category >= U_MATH_SYMBOL && range->category <= U_OTHER_SYMBOL;
 }
 
 U_CAPI UBool U_EXPORT2 u_isMark(UChar32 c) {
@@ -192,8 +214,10 @@ U_CAPI UChar32 U_EXPORT2 u_toupper(UChar32 c) {
 }
 
 U_CAPI UChar32 U_EXPORT2 u_totitle(UChar32 c) {
-    // 标题大小写通常等同于大写
-    return toUpperFull(c);
+    // Simple Titlecase mapping (UAX#21) — equals uppercase for Latin but differs
+    // for digraphs: 01C6 ǆ titlecases to 01C5 ǅ (Ǆ is 01C4). The old delegation
+    // to toUpperFull got those wrong.
+    return toTitleFull(c);
 }
 
 // ============================================================================
@@ -234,8 +258,8 @@ U_CAPI double U_EXPORT2 u_getNumericValue(UChar32 c) {
 // 字符名称函数
 // ============================================================================
 
-U_CAPI int32_t U_EXPORT2 u_charName(UChar32 c, int32_t choice, 
-                                      char* result, int32_t resultLength, 
+U_CAPI int32_t U_EXPORT2 u_charName(UChar32 c, UCharNameChoice choice,
+                                      char* result, int32_t resultLength,
                                       UErrorCode* pErrorCode) {
     if (pErrorCode && U_FAILURE(*pErrorCode)) {
         return 0;

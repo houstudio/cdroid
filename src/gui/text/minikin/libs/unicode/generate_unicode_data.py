@@ -3,10 +3,11 @@
 unicode_data.cpp generator (root-cure rewrite).
 
 Reads authoritative UCD files (UnicodeData.txt, Scripts.txt, LineBreak.txt,
-GraphemeBreakProperty.txt, DerivedCoreProperties.txt) and emits a SORTED,
-NON-OVERLAPPING, property-merged g_unicodeRanges table matching myicu's
-UnicodeRange struct. Enum values are parsed from myicu's own headers so the
-mapping cannot drift.
+GraphemeBreakProperty.txt, auxiliary/WordBreakProperty.txt, DerivedCoreProperties.txt,
+PropList.txt, emoji/emoji-data.txt, ArabicShaping.txt, BidiMirroring.txt) and emits a
+SORTED, NON-OVERLAPPING, property-merged g_unicodeRanges table matching myicu's
+UnicodeRange struct, plus the g_mirrorPairs and simple case-mapping tables.
+Enum values are parsed from myicu's own headers so the mapping cannot drift.
 
 Data size is driven by the number of property *runs*, not codepoint count —
 so even full Unicode (incl. astral planes) stays compact: big blocks like CJK
@@ -115,17 +116,30 @@ BIN_ALIASES = {'Alphabetic':'ALPHABETIC','Uppercase':'UPPERCASE','Lowercase':'LO
 
 # UAX#29 WordBreakProperty.txt label -> ubrk WBProperty enum value.
 # Values are PARSED from ubrk.cpp's WBProperty enum (explicit values) to prevent drift —
-# the earlier hardcoded map miscounted (WBP_BREAK/NON_BREAK shift HEBREW to 23, not 21).
+# the enum is numbered IDENTICALLY to ICU's U_WB_* in uchar.h, so the generated
+# wbp field is directly comparable to U_WB_* constants (u_getIntPropertyValue).
 WBP_ENUM = parse_enum(os.path.join(HERE, "ubrk.cpp"), "WBP_")
-WBP_NAME_MAP = {  # UAX#29 label -> ubrk enum NAME (most map 1:1; exceptions noted)
-    'ALetter':'ALPHA', 'Numeric':'NUMERIC', 'Katakana':'KATAKANA', 'Hebrew_Letter':'HEBREW',
-    'Extend':'EXTEND', 'Format':'FORMAT', 'ExtendNumLet':'LINK', 'Double_Quote':'DOUBLE_QUOTE',
-    'Single_Quote':'SINGLE_QUOTE', 'MidNumLet':'MID_NUMLET', 'MidLetter':'MID_LETTER',
-    'MidNum':'MID_NUM', 'E_Base':'E_BASE', 'E_Base_GAZ':'E_BASE', 'E_Modifier':'E_MODIFIER',
+WBP_NAME_MAP = {  # UAX#29 label -> ubrk enum NAME (matches ICU U_WB_* spelling)
+    'ALetter':'ALETTER', 'Numeric':'NUMERIC', 'Katakana':'KATAKANA', 'Hebrew_Letter':'HEBREW_LETTER',
+    'Extend':'EXTEND', 'Format':'FORMAT', 'ExtendNumLet':'EXTENDNUMLET', 'Double_Quote':'DOUBLE_QUOTE',
+    'Single_Quote':'SINGLE_QUOTE', 'MidNumLet':'MIDNUMLET', 'MidLetter':'MIDLETTER',
+    'MidNum':'MIDNUM', 'E_Base':'E_BASE', 'E_Base_GAZ':'E_BASE_GAZ', 'E_Modifier':'E_MODIFIER',
     'ZWJ':'ZWJ', 'Regional_Indicator':'REGIONAL_INDICATOR', 'CR':'CR', 'LF':'LF',
-    'Newline':'NEWLINE', 'WSegSpace':'OTHER',  # ubrk has no WSegSpace; treat as Other
+    'Newline':'NEWLINE', 'WSegSpace':'WSEGSPACE',
+    # Pre-Unicode-15 emoji label (gone from current WordBreakProperty.txt);
+    # mapped for regenerating against older UCD copies without silent 0s.
+    'Glue_After_Zwj':'GLUE_AFTER_ZWJ',
 }
 WBP_MAP = {label: WBP_ENUM.get(name, 0) for label, name in WBP_NAME_MAP.items()}
+
+# Joining_Type (UAX#9 / ArabicShaping.txt 4th column) -> ICU U_JT_* value in uchar.h.
+# Needed by minikin Hyphenator (Arabic ZWJ insertion on line breaks).
+JT_ENUM = parse_enum(os.path.join(INC, "uchar.h"), "U_JT_")
+JT_REV = {k: 'U_JT_' + v for k, v in
+          parse_enum_names(os.path.join(INC, "uchar.h"), "U_JT_").items()}
+# (parse_enum_names yields value->name, so JT_REV maps jt value -> 'U_JT_<NAME>')
+JT_LABEL_MAP = {'U': 'NON_JOINING', 'C': 'JOIN_CAUSING', 'D': 'DUAL_JOINING',
+                'L': 'LEFT_JOINING', 'R': 'RIGHT_JOINING', 'T': 'TRANSPARENT'}
 
 
 def cp_span(field):
@@ -146,16 +160,22 @@ def each_prop_range(path):
 
 
 def main():
-    # props[cp] = [category, ccc, dir, gcb, lb, script, binaryProps]
+    # props[cp] = [category, ccc, dir, gcb, lb, script, binaryProps, wbp, jt]
     props = {}
+    # Simple case mappings (UnicodeData.txt fields 12/13/14): source cp -> mapped cp.
+    # Only single-codepoint (simple) mappings exist in these fields, exactly what
+    # u_toupper/u_tolower/u_totitle need.
+    case_upper, case_lower, case_title = {}, {}, {}
+    # Bidi mirroring pairs (BidiMirroring.txt): [(from, to)] sorted by from.
+    mirror_pairs = []
 
     def setprop(s, e, fn):
         s = max(s, 0); e = min(e, MAX_CP)
         for cp in range(s, e + 1):
-            p = props.get(cp) or [0, 0, 0, 0, 0, USCRIPT_COMMON, 0, 0]  # Cn/0/L/Other/XX/Common/binaryProps/wbp
+            p = props.get(cp) or [0, 0, 0, 0, 0, USCRIPT_COMMON, 0, 0, 0]  # .../wbp/jt(U_JT_NON_JOINING)
             fn(p); props[cp] = p
 
-    # 1) UnicodeData.txt — category, ccc, bidi (handles First/Last ranges)
+    # 1) UnicodeData.txt — category, ccc, bidi (handles First/Last ranges) + simple case mappings
     pending = None
     for line in open(os.path.join(UCD, "UnicodeData.txt"), encoding='utf-8'):
         line = line.strip()
@@ -172,6 +192,10 @@ def main():
                 pending = None
         else:
             setprop(cp, cp, lambda p, c=cat, cc=ccc, dd=d: (p.__setitem__(0, c), p.__setitem__(1, cc), p.__setitem__(2, dd)))
+            up, lo, ti = f[12].strip(), f[13].strip(), f[14].strip()
+            if up and int(up, 16) != cp: case_upper[cp] = int(up, 16)
+            if lo and int(lo, 16) != cp: case_lower[cp] = int(lo, 16)
+            if ti and int(ti, 16) != cp: case_title[cp] = int(ti, 16)
 
     # 2) Scripts.txt
     for s, e, val in each_prop_range(os.path.join(UCD, "Scripts.txt")):
@@ -219,14 +243,27 @@ def main():
 
     # 5d) BidiMirroring.txt — Bidi_Mirrored=Yes pairs (the property lives HERE,
     #     not in PropList.txt despite the 5b comment's claim; the first field of
-    #     each "xxxx; yyyy" pair is a mirrored code point).
+    #     each "xxxx; yyyy" pair is a mirrored code point). Both columns feed
+    #     g_mirrorPairs so u_charMirror can return the paired glyph.
     mir_bit = BIN_BIT['BIDI_MIRRORED']
     with open(os.path.join(UCD, "BidiMirroring.txt"), encoding='utf-8') as f:
         for line in f:
             line = line.split('#')[0].strip()
             if not line or ';' not in line: continue
-            cp = int(line.split(';')[0].strip(), 16)
+            a, b = line.split(';')[:2]
+            cp, mp = int(a.strip(), 16), int(b.strip(), 16)
             setprop(cp, cp, lambda p, bit=mir_bit: p.__setitem__(6, p[6] | (1 << bit)))
+            mirror_pairs.append((cp, mp))
+
+    # 5e) extracted/DerivedJoiningType.txt — the DERIVED Joining_Type property
+    #     (ranges, single-letter labels U/C/D/L/R/T; @missing = Non_Joining).
+    #     Complete per-category Transparent defaults (all Mn/Me/Cf etc.) are
+    #     already folded in, unlike ArabicShaping.txt which lists only
+    #     exceptions. Feeds UCHAR_JOINING_TYPE / minikin Hyphenator's Arabic
+    #     ZWJ insertion.
+    for s, e, val in each_prop_range(os.path.join(UCD, "extracted", "DerivedJoiningType.txt")):
+        jt = JT_ENUM.get(JT_LABEL_MAP.get(val.upper(), 'NON_JOINING'), 0)
+        setprop(s, e, lambda pr, jt=jt: pr.__setitem__(8, jt))
 
     # 6) Merge adjacent codepoints with identical property tuples -> ranges
     cps = sorted(props)
@@ -256,23 +293,53 @@ def main():
         L.append("#define BP_%-26s (1ULL<<UCHAR_%s)" % (nm, nm))
     L += ["", "const UnicodeRange g_unicodeRanges[] = {"]
     for s, e, p in ranges:
-        cat, ccc, d, gcb, lb, sc, bp, wbp = p
+        cat, ccc, d, gcb, lb, sc, bp, wbp, jt = p
         names = ["BP_%s" % IDX_TO_NAME[b]
                  for b in range(64) if (bp >> b) & 1 and b in IDX_TO_NAME]
         bp_expr = "|".join(names) if names else "0"
         hi = (bp >> 64) & ((1 << 64) - 1)
         bp2_expr = ("0x%016XULL" % hi) if hi else "0"
-        L.append("    {0x%04X, 0x%04X, %s, %s, %s, %s, %d, %s, %d, %s, %s},"
+        L.append("    {0x%04X, 0x%04X, %s, %s, %s, %s, %d, %s, %d, %s, %s, %s},"
                  % (s, e, DIR_REV.get(d, str(d)), CAT_REV.get(cat, str(cat)),
                     GCB_REV.get(gcb, str(gcb)), LB_REV.get(lb, str(lb)), ccc,
-                    SCRIPT_REV.get(sc, str(sc)), wbp, bp_expr, bp2_expr))
+                    SCRIPT_REV.get(sc, str(sc)), wbp, JT_REV.get(jt, str(jt)),
+                    bp_expr, bp2_expr))
     L += ["};", "", "const int g_unicodeRangesCount = sizeof(g_unicodeRanges) / sizeof(g_unicodeRanges[0]);", ""]
+
+    # Bidi mirroring pairs — u_charMirror() binary-searches this by `from`.
+    L += ["// Bidi mirroring pairs (BidiMirroring.txt) — sorted by `from`.",
+          "const MirrorPair g_mirrorPairs[] = {"]
+    for a, b in sorted(mirror_pairs):
+        L.append("    {0x%04X, 0x%04X}," % (a, b))
+    L += ["};", "", "const int g_mirrorPairsCount = sizeof(g_mirrorPairs) / sizeof(g_mirrorPairs[0]);", ""]
     open(OUT, 'w', encoding='utf-8').write('\n'.join(L))
+
+    # Simple case-mapping tables (UnicodeData.txt fields 12/13/14) — each sorted
+    # by its key so toLowerFull/toUpperFull/toTitleFull can binary-search.
+    OUT_CASE = os.path.join(HERE, "unicode_case_data.cpp")
+    C = ["// Simple case mapping tables — AUTO-GENERATED by generate_unicode_data.py",
+         "// from UCD UnicodeData.txt fields 12/13/14 (simple/single-codepoint",
+         "// mappings, i.e. exactly u_toupper/u_tolower/u_totitle semantics).",
+         "// Identity mappings and unmapped code points are absent (lookup falls",
+         "// back to the input). Do not edit by hand.", "",
+         '#include "unicode_range_data.h"', ""]
+    for arr, mapping, comment in (
+            ("g_caseToUpper", case_upper, "key: source -> simple UPPERCASE"),
+            ("g_caseToLower", case_lower, "key: source -> simple lowercase"),
+            ("g_caseToTitle", case_title, "key: source -> simple TITLECASE")):
+        C += ["// %s" % comment, "const CaseMapEntry %s[] = {" % arr]
+        for k in sorted(mapping):
+            C.append("    {0x%04X, 0x%04X}," % (k, mapping[k]))
+        C += ["};", "", "const int %sCount = sizeof(%s) / sizeof(%s[0]);"
+              % (arr, arr, arr), ""]
+    open(OUT_CASE, 'w', encoding='utf-8').write('\n'.join(C))
 
     bad = sum(1 for i in range(1, len(ranges)) if ranges[i][0] <= ranges[i-1][1])
     print("MAX_CP=0x%X  ranges=%d  codepoints=%d  out=%s" % (MAX_CP, len(ranges), len(cps), OUT))
     print("first=0x%04X last=0x%04X  sort/overlap violations=%d  src~%.0fKB"
           % (ranges[0][0], ranges[-1][1], bad, os.path.getsize(OUT)/1024))
+    print("case: upper=%d lower=%d title=%d  mirrorPairs=%d  out=%s"
+          % (len(case_upper), len(case_lower), len(case_title), len(mirror_pairs), OUT_CASE))
 
 
 if __name__ == '__main__':

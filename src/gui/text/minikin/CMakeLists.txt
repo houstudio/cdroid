@@ -14,6 +14,7 @@ set(MYICU_SOURCES
        libs/unicode/uscript.cpp
        libs/unicode/uloc.cpp
        libs/unicode/unicode_casemap_nfd.cpp
+       libs/unicode/unicode_case_data.cpp
        libs/unicode/unicode_data_props.cpp
        libs/unicode/unorm2.cpp
    )

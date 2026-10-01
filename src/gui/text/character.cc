@@ -5847,7 +5847,11 @@ int Character::toLowerCase(int codePoint) {
 
 
 char16_t Character::toUpperCase(char16_t ch) {
-    return (char)toUpperCase((int)ch);
+    // Cast through char16_t, not char: the old (char) truncated to 8 bits —
+    // a successful non-ASCII mapping (0x00E0 -> 0x00C0) sign-extended to
+    // 0xFFC0, and anything >= 0x100 lost its high byte. Java returns the
+    // full char value; the sibling toLowerCase/toTitleCase casts are correct.
+    return (char16_t)toUpperCase((int)ch);
 }
 
 int Character::toUpperCase(int codePoint) {
@@ -5871,7 +5875,18 @@ char16_t Character::toTitleCase(char16_t ch) {
 }
 
 int Character::toTitleCase(int codePoint) {
-    return toTitleCaseImpl(codePoint);
+    if (codePoint >= 'a' && codePoint <= 'z') {
+        return codePoint - ('a' - 'A');
+    }
+
+    // All ASCII codepoints except the ones above remain unchanged.
+    if (codePoint < 0x80) {
+        return codePoint;
+    }
+
+    // Android implements this on ICU4C (Character_totitlecaseImpl); the old
+    // toTitleCaseImpl call was an ASCII-only stub, so ǆ never became ǅ.
+    return u_totitle(codePoint);
 }
 
 static native int toTitleCaseImpl(int codePoint);
