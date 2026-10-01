@@ -264,11 +264,22 @@ struct ResolvedAnimStyle {
     int enterRes = 0, exitRes = 0;   // 0 = the style names no animation for that leg
     AnimSpec enter, exit;
 };
-// Key: theme identity << 32 | styleRes — the style query resolves through THIS
-// theme's resources, and in a multi-pak process two AssetManagers can mint the
-// same numeric 0x7f style id with different content; keying by styleRes alone
-// would cross-contaminate them. A dead theme's entries simply never hit again
-// (pointer compare only — no dereference, a few hundred stale bytes at most).
+// Key: AssetManager identity << 32 | styleRes — the style query resolves
+// through this theme's resources, and in a multi-pak process two
+// AssetManagers can mint the same numeric 0x7f style id with different
+// content; keying by styleRes alone would cross-contaminate them. Identity
+// is the pak-level AssetManager (Theme::getAssets — pointer compare only,
+// no engine dereference), NOT the theme engine: every window/dialog wraps
+// a fresh ContextThemeWrapper whose first getTheme() mints a brand-new
+// engine, so an engine-addressed key never repeats — every fill re-cloned
+// its interpolators and stranded one dead-theme entry. The AssetManager
+// key bounds the table to (pak, style) pairs. PREMISE, audited in-tree
+// (the windowAnimationStyle targets, cf. the interpolator id cache in
+// animationutils.h): they reference only literal @anim/@interpolator
+// resources — zero ?attr — so an entry is theme-independent within one
+// pak. If a window animation style ever introduces ?attr, this keying
+// serves cross-theme bleed and must be reverted or folded into the
+// interpolator-ownership rework.
 // The interpolator clones are owned by the cache (AnimSpec's contract above);
 // the map's own static destruction frees the nodes but not the raw-pointer
 // members — reap them here so process exit leaves nothing behind (valgrind
@@ -294,8 +305,9 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // Resolve through the per-(theme,styleId) cache — every popup show passes
     // here with the same dropdown style, and only the FIRST visit pays the style
     // query + the two AnimationUtils::loadAnimation extraction trees. The theme
-    // identity is its engine handle (the themed-cache key convention, resources.h).
-    const uint64_t cacheKey = ((uint64_t)(uintptr_t)mContext->getTheme()._engineHandle() << 32)
+    // identity is its AssetManager (pak-level via Theme::getAssets; an engine
+    // handle is unique per window's ContextThemeWrapper and would never re-hit).
+    const uint64_t cacheKey = ((uint64_t)(uintptr_t)mContext->getTheme().getAssets() << 32)
                             ^ (uint32_t)styleRes;
     ResolvedAnimStyle& rs = sAnimStyleCache[cacheKey];
     if (!rs.resolved) {
