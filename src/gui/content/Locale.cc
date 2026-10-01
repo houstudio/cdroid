@@ -28,6 +28,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <clocale>
+#include <locale>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -125,40 +127,89 @@ Locale::Locale(const std::string& language, const std::string& country, const st
 namespace {
 // AOSP ojluni Locale.initDefault() reads the host's default locale from
 // user.language/user.country properties. CDROID runs on Linux hosts, where
-// the same information lives in the POSIX locale environment — glibc
-// precedence LC_ALL > LC_MESSAGES > LANG, values like "zh_CN.UTF-8" or
-// "en-US". Parses the language[_TERRITORY] part; anything unparseable
-// ("C", "POSIX", empty) falls back to en_US like ojluni.
-Locale initDefaultFromHostEnv() {
-    const char* spec = nullptr;
-    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
-        const char* v = std::getenv(name);
-        if (v && *v && std::strcmp(v, "C") != 0 && std::strcmp(v, "POSIX") != 0) {
-            spec = v;
-            break;
-        }
+// the same information is available from, in priority order:
+//   1. The process's C++ global locale — std::locale::global(...) — whose
+//      name() carries the POSIX spec ("zh_CN.UTF-8").
+//   2. The C library's locale state — what setlocale(LC_ALL, "") /
+//      setlocale(LC_ALL, spec) left in place (queried, never set here).
+//   3. The POSIX locale environment, glibc precedence
+//      LC_ALL > LC_MESSAGES > LANG, values like "zh_CN.UTF-8" or "en-US".
+// A stock process configures neither (both read "C"), so the environment
+// decides — the previous behavior. Anything unparseable ("C", "POSIX",
+// empty) at a given tier falls through to the next; en_US is the final
+// fallback, like ojluni.
+// Parses the language[_TERRITORY] part; returns false when the spec carries
+// no usable locale.
+bool localeFromPosixSpec(std::string s, Locale* out) {
+    // glibc composite form (categories differing):
+    // "LC_CTYPE=en_US.UTF-8;LC_NUMERIC=C;..." — take the LC_CTYPE piece.
+    if (s.find(';') != std::string::npos) {
+        const size_t ct = s.find("LC_CTYPE=");
+        if (ct == std::string::npos) return false;
+        s = s.substr(ct + strlen("LC_CTYPE="));
+        const size_t semi = s.find(';');
+        if (semi != std::string::npos) s.resize(semi);
     }
-    if (spec == nullptr) return Locale("en", "US");
-
-    std::string s(spec);
     // Strip codeset ("zh_CN.UTF-8") and modifier ("zh_CN.UTF-8@pinyin").
     const size_t dot = s.find('.');
     if (dot != std::string::npos) s.resize(dot);
     const size_t at = s.find('@');
     if (at != std::string::npos) s.resize(at);
 
+    // "C"/"POSIX"/empty carry no language; so does a bare codeset like
+    // "C.UTF-8" once stripped.
+    if (s.empty() || s == "C" || s == "POSIX") return false;
+
     // BCP-47 dash form ("en-US") goes through forLanguageTag; the POSIX
     // underscore form ("zh_CN") splits here.
     if (s.find('-') != std::string::npos) {
-        Locale tagged = Locale::forLanguageTag(s);
-        return tagged;
+        *out = Locale::forLanguageTag(s);
+        return true;
     }
     const size_t us = s.find('_');
-    if (us == std::string::npos) return Locale(s);
+    if (us == std::string::npos) {
+        *out = Locale(s);
+        return true;
+    }
     const std::string language = s.substr(0, us);
     const std::string country  = s.substr(us + 1);
-    if (country.empty()) return Locale(language);
-    return Locale(language, country);
+    if (country.empty()) {
+        *out = Locale(language);
+    } else {
+        *out = Locale(language, country);
+    }
+    return true;
+}
+
+Locale initDefaultFromHostEnv() {
+    // 1. C++ global locale (std::locale::global); "*" = unnamed combination.
+    {
+        const std::string name = std::locale().name();
+        Locale fromCxx;
+        if (name != "*" && localeFromPosixSpec(name, &fromCxx)) {
+            return fromCxx;
+        }
+    }
+    // 2. The C library's current locale state (set by the host/app via
+    //    setlocale; a stock process answers "C").
+    {
+        const char* cl = setlocale(LC_ALL, nullptr);
+        Locale fromC;
+        if (cl != nullptr && localeFromPosixSpec(cl, &fromC)) {
+            return fromC;
+        }
+    }
+    // 3. Environment.
+    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* v = std::getenv(name);
+        if (v && *v) {
+            Locale fromEnv;
+            if (localeFromPosixSpec(v, &fromEnv)) {
+                return fromEnv;
+            }
+        }
+    }
+    return Locale("en", "US");
 }
 
 // One shared default behind a mutex (getDefault/setDefault must observe the
