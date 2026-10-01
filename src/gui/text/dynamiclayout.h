@@ -187,7 +187,8 @@ private:
     // (=0 likewise: updateBlocks min()'s against it before any assignment.)
     int mIndexFirstChangedBlock = 0;
 
-    int mTopPadding, mBottomPadding;
+    // Java field-default 0 applies when includePad leaves them unset.
+    int mTopPadding = 0, mBottomPadding = 0;
 
     bool mUseBoundsForWidth;
     bool mShiftDrawingOffsetForStartOverhang;

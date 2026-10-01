@@ -1,5 +1,6 @@
 #include <charconv>
 #include <cstdint>
+#include <stdexcept>
 #include <text/String.h>
 #include <porting/cdlog.h>
 #include <text/layout.h>
@@ -74,7 +75,8 @@ Layout::Layout(CharSequence* text, TextPaint* paint, int width, Alignment align,
         bool includePad,bool fallbackLineSpacing,int ellipsizedWidth,TextUtils::TruncateAt ellipsize,int maxLines,int breakStrategy,
         int hyphenationFrequency,const std::vector<int>&leftIndents,const std::vector<int>&rightIndents,int justificationMode,
         const LineBreakConfig&lineBreakConfig, bool useBoundsForWidth,bool shiftDrawingOffsetForStartOverhang,const Paint::FontMetrics* minimumFontMetrics) {
-    //FATAL_ERROR("Layout: " + width + " < 0");
+    if (width < 0)
+        throw std::invalid_argument("Layout: " + std::to_string(width) + " < 0");
 
     // Ensure paint doesn't have baselineShift set.
     // While normally we don't modify the paint the user passed in,
@@ -117,7 +119,7 @@ Layout::~Layout(){
 
 void Layout::replaceWith(CharSequence* text, TextPaint* paint,int width, Alignment align, float spacingmult, float spacingadd) {
     if (width < 0) {
-        //throw new IllegalArgumentException("Layout: " + width + " < 0");
+        throw std::invalid_argument("Layout: " + std::to_string(width) + " < 0");
     }
 
     mText = text;
@@ -442,6 +444,9 @@ void Layout::drawBackground(Canvas& canvas, Path* highlight,const Paint* highlig
                     spanEnd = mLineBackgroundSpans->getNextTransition(start, textLength);
                     // All LineBackgroundSpans on a line contribute to its background.
                     spansLength = 0;
+                    spans.clear();  // AOSP reuses the array but writes AT spansLength;
+                                    // push_back appends, so stale entries from the
+                                    // previous paragraph would be drawn again.
                     // Duplication of the logic of getParagraphSpans
                     if (start != end || start == 0) {
                         // Equivalent to a getSpans(start, end), but filling the 'spans' local
@@ -472,7 +477,8 @@ void Layout::drawBackground(Canvas& canvas, Path* highlight,const Paint* highlig
     if (highlight != nullptr) {
         if (cursorOffsetVertical != 0) canvas.translate(0, cursorOffsetVertical);
         //canvas.drawPath(highlight, highlightPaint);
-        Paint::Style style=highlightPaint->getStyle();
+        // Port's drawPath translation (see gesture/hwvectordrawable): set the
+        // paint color, append the path, fill. The old dead Style fetch is gone.
         canvas.set_color(highlightPaint->getColor());
         highlight->append_to_context(&canvas);
         canvas.fill();
@@ -561,7 +567,7 @@ int Layout::getLineStartPos(int line, int left, int right) const{
 
 void Layout::increaseWidthTo(int wid) {
     if (wid < mWidth) {
-        //throw new RuntimeException("attempted to reduce Layout width");
+        throw std::runtime_error("attempted to reduce Layout width");
     }
     mWidth = wid;
 }
@@ -603,9 +609,9 @@ RectF Layout::computeDrawingBoundingBox() const{
                 getEllipsisStart(line), getEllipsisStart(line) + getEllipsisCount(line),
                 isFallbackLineSpacingEnabled());
         if (isJustificationRequired(line)) {
-            //tl->justify(mJustificationMode, getJustifyWidth(line));
+            tl->justify(mJustificationMode, getJustifyWidth(line));
         }
-        //tl->metrics(nullptr, rectF, false, nullptr);
+        tl->metrics(nullptr, &rectF, false, nullptr);
 
         float lineLeft = rectF.left;
         float lineRight = rectF.right();
@@ -638,7 +644,10 @@ int Layout::getLineBounds(int line, Rect* bounds) const{
         bounds->left = 0;     // ???
         bounds->top = getLineTop(line);
         bounds->width = mWidth;   // ???
-        bounds->height = getLineTop(line + 1);
+        // AOSP sets the ABSOLUTE bottom = getLineTop(line+1); CDROID's Rect is
+        // {left, top, width, height}, so store the height that implies. The
+        // old absolute store made bottom() = top(line) + top(line+1).
+        bounds->height = getLineTop(line + 1) - getLineTop(line);
     }
     return getLineBaseline(line);
 }
@@ -1209,7 +1218,8 @@ int Layout::getLineVisibleEnd(int line, int start, int end) const{
     return end;
 }
 
-/*int Layout::getLineBottom(int line) const{
+/* Superseded: these accessors live as inline definitions in layout.h:355-385.
+int Layout::getLineBottom(int line) const{
     return getLineTop(line + 1);
 }
 
@@ -1682,7 +1692,9 @@ std::vector<const ParcelableSpan*> Layout::getParagraphSpans(Spanned* text, int 
         return {};//ArrayUtils.emptyArray(type);
     }
 
-    /*if(dynamic_cast<SpannableStringBuilder*>(text)) {
+    /* Seam: AOSP takes SpannableStringBuilder's 4-arg getSpans(..., false)
+     * insertion-order fast path; the port's virtual getSpans is 3-arg.
+    if(dynamic_cast<SpannableStringBuilder*>(text)) {
         return ((SpannableStringBuilder*) text)->getSpans(start, end, type, false);
     } else */{
         return text->getSpans(start, end, type);
@@ -1697,7 +1709,12 @@ void Layout::ellipsize(int start, int end, int line, char16_t* dest, int destoff
     const int ellipsisStart = getEllipsisStart(line);
     const int lineStart = getLineStart(line);
 
-    std::string ellipsisString = TextUtils::getEllipsisString(method);
+    // getEllipsisString returns UTF-8 while the layout is char16_t-based —
+    // convert before taking the length/indexing. The old byte-wise handling
+    // made "…" count as 3 units (so ellipsisCount 1-2 never used the real
+    // glyph) and indexed individual UTF-8 bytes (mojibake) when it did.
+    const std::u16string ellipsisString =
+            TextUtils::utf8_utf16(TextUtils::getEllipsisString(method));
     const int ellipsisStringLen = ellipsisString.length();
     // Use the ellipsis string only if there are that at least as many characters to replace.
     const bool useEllipsisString = ellipsisCount >= ellipsisStringLen;
@@ -1737,7 +1754,9 @@ void Layout::Ellipsizer::getChars(int start, int end, char16_t* dest, int destof
 CharSequence* Layout::Ellipsizer::subSequence(int start, int end) const{
     std::vector<char16_t> s (end - start);
     getChars(start, end, s.data(), 0);
-    return new SpannedString((const char16_t*)s.data());
+    // AOSP: return new String(s); the explicit length avoids the NUL-terminated
+    // (const char16_t*) ctor, which dereferenced nullptr for an empty range.
+    return new String(std::u16string(s.data(), s.size()));
 }
 
 String* Layout::Ellipsizer::toString() const{
@@ -1827,11 +1846,15 @@ void Layout::forEachCharacterBounds(int start, int end, int startLine, int endLi
 
 void Layout::fillCharacterBounds(int start, int end, float* bounds, int boundsStart) {
     if (start < 0 || end < start || end > static_cast<int>(mText->length())) {
-        return;  // IndexOutOfBoundsException-equivalent: range out of text bounds
+        throw std::out_of_range("given range: " + std::to_string(start) + ", " + std::to_string(end)
+                + " is out of the text range: 0, " + std::to_string(mText->length()));
     }
     if (bounds == nullptr) {
-        return;  // IllegalArgumentException-equivalent
+        throw std::invalid_argument("bounds can't be null.");
     }
+    // (AOSP additionally checks bounds.length - boundsStart >= 4 * (end - start)
+    // and throws IndexOutOfBoundsException; the port's raw-pointer signature
+    // carries no length to check.)
     if (start == end) {
         return;
     }
@@ -2010,8 +2033,13 @@ std::pair<int,int> Layout::getRangeForRect(const RectF& area, SegmentFinder& seg
 }
 
 Layout* Layout::Builder::build() {
-    BoringLayout::Metrics* metrics = BoringLayout::isBoring(mText, mPaint, mTextDir,
-            mFallbackLineSpacing, mMinimumFontMetrics, nullptr);
+    // AOSP isBoring(): BoringLayout only supports the ENTIRE text — a builder
+    // over a sub-range must fall through to StaticLayout (and BoringLayout's
+    // ctor has no start/end, so it would lay out the whole text instead).
+    BoringLayout::Metrics* metrics = (mStart == 0 && mEnd == mText->length())
+            ? BoringLayout::isBoring(mText, mPaint, mTextDir,
+                    mFallbackLineSpacing, mMinimumFontMetrics, nullptr)
+            : nullptr;
     const bool boring = metrics != nullptr
             && (metrics->width <= mWidth || mEllipsize != TextUtils::TruncateAt::NONE);
     if (boring) {

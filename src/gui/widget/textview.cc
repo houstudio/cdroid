@@ -2524,11 +2524,6 @@ bool TextView::bringTextIntoView() {
 
         int left = (int) std::floor(layout->getLineLeft(line));
         int right = (int) std::ceil(layout->getLineRight(line));
-        if(mHorizontallyScrolling&&mLayout->getWidth()==VERY_WIDE) {
-            mLayout->increaseWidthTo(right-left);//this case added by zhhou
-            left = (int) std::floor(layout->getLineLeft(line));
-            right= (int) std::ceil(layout->getLineRight(line));
-        }
         if (right - left < hspace) {
             scrollx = (right + left) / 2 - hspace / 2;
         } else {

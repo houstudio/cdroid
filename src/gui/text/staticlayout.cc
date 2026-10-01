@@ -1,10 +1,29 @@
 #include <memory>
+#include <stdexcept>
 #include <text/linebreaker.h>
 #include <text/staticlayout.h>
 #include <text/precomputedtext.h>
 #include <porting/cdlog.h>
 #include <minikin/LineBreaker.h>
 namespace cdroid{
+
+// AOSP StaticLayout.getBaseHyphenationFrequency: Layout exposes a 5-value
+// frequency scale (incl. the *_FAST variants), while the line breaker (and
+// minikin underneath) only understands NONE/NORMAL/FULL. The FAST variants
+// collapse onto their base frequency.
+static int getBaseHyphenationFrequency(int frequency) {
+    switch (frequency) {
+        case Layout::HYPHENATION_FREQUENCY_FULL:
+        case Layout::HYPHENATION_FREQUENCY_FULL_FAST:
+            return LineBreaker::HYPHENATION_FREQUENCY_FULL;
+        case Layout::HYPHENATION_FREQUENCY_NORMAL:
+        case Layout::HYPHENATION_FREQUENCY_NORMAL_FAST:
+            return LineBreaker::HYPHENATION_FREQUENCY_NORMAL;
+        case Layout::HYPHENATION_FREQUENCY_NONE:
+        default:
+            return LineBreaker::HYPHENATION_FREQUENCY_NONE;
+    }
+}
 
 const auto TabStopSpanFilter = make_span_filter<TabStopSpan>();
 const auto LineHeightSpanFilter = make_span_filter<LineHeightSpan>();
@@ -297,6 +316,8 @@ StaticLayout::~StaticLayout(){
 }
 
 void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
+    // Layout data is (re)built here: drop any cached drawing bounds.
+    mDrawingBoundsValid = false;
     CharSequence* source = b.mText;
     const int bufStart = b.mStart;
     const int bufEnd = b.mEnd;
@@ -344,8 +365,37 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
         indents.clear();// = null;
     }
 
-    LineBreaker lineBreaker(b.mBreakStrategy,b.mHyphenationFrequency,b.mJustificationMode,indents);
+    // AOSP StaticLayout.generate: default font metrics seeded from the
+    // builder's minimumFontMetrics (fixLineHeightForLocale). CDROID has no
+    // flag infrastructure — providing the metrics is the intent.
+    int defaultTop = 0, defaultAscent = 0, defaultDescent = 0, defaultBottom = 0;
+    if (b.mMinimumFontMetrics != nullptr) {
+        defaultTop = (int)std::floor(b.mMinimumFontMetrics->top);
+        defaultAscent = (int)std::floor(b.mMinimumFontMetrics->ascent + 0.5f);
+        defaultDescent = (int)std::floor(b.mMinimumFontMetrics->descent + 0.5f);
+        defaultBottom = (int)std::ceil(b.mMinimumFontMetrics->bottom);
+        // The metrics come from public APIs: top must stay above ascent and
+        // bottom below descent.
+        defaultTop = std::min(defaultTop, defaultAscent);
+        defaultBottom = std::max(defaultBottom, defaultDescent);
+    }
 
+    LineBreaker lineBreaker(b.mBreakStrategy,
+            getBaseHyphenationFrequency(b.mHyphenationFrequency),
+            // AOSP LineBreaker.java:506-507 forwards exactly
+            // `justify == JUSTIFICATION_MODE_INTER_WORD` (INTER_CHARACTER
+            // stretching is a draw-time concern, not line-break stretching).
+            // AOSP also calls setUseBoundsForWidth(b.mUseBoundsForWidth)
+            // (StaticLayout.java:824) — NOT forwarded here: the vendored
+            // StaticLayoutNative ctor (Android 14) has no such parameter.
+            b.mJustificationMode == JUSTIFICATION_MODE_INTER_WORD,
+            indents);
+
+    // True only when the paragraphs were built below for plain text. When the
+    // source is a PrecomputedText the MeasuredParagraphs belong to it and stay
+    // borrowed (AOSP has GC; the old unconditional delete freed the
+    // PrecomputedText's own paragraphs — UAF on its next use).
+    bool ownsMeasuredParagraphs = false;
     std::vector<PrecomputedText::ParagraphInfo> paragraphInfo;
     Spanned* spanned = dynamic_cast<Spanned*>(source);
     if (dynamic_cast<PrecomputedText*>(source)) {
@@ -369,6 +419,7 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
     if (paragraphInfo.empty()){// == null) {
         const PrecomputedText::Params param(*paint,b.mLineBreakConfig, textDir, b.mBreakStrategy, b.mHyphenationFrequency);
         paragraphInfo = PrecomputedText::createMeasuredParagraphs(source, param, bufStart, bufEnd, false /* computeLayout */, b.mCalculateBounds);
+        ownsMeasuredParagraphs = true;
     }
     for (int paraIndex = 0; paraIndex < paragraphInfo.size(); paraIndex++) {
         const int paraStart = paraIndex == 0 ? bufStart : paragraphInfo[paraIndex - 1].paragraphEnd;
@@ -491,7 +542,8 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
         // here is the offset of the starting character of the line we are currently
         // measuring
         int here = paraStart;
-        int fmTop = 0, fmBottom = 0, fmAscent = 0, fmDescent = 0;
+        int fmTop = defaultTop, fmBottom = defaultBottom;
+        int fmAscent = defaultAscent, fmDescent = defaultDescent;
         int fmCacheIndex = 0;
         int spanEndCacheIndex = 0;
         int breakIndex = 0;
@@ -525,12 +577,24 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
             while (breakIndex < breakCount && paraStart + breaks[breakIndex] <= spanEnd) {
                 int endPos = paraStart + breaks[breakIndex];
                 bool moreChars = (endPos < bufEnd);
+                // Java Math.round(float) is floor(x + 0.5); std::round rounds
+                // half away from zero, which differs for negative ascents.
                 const int ascent = fallbackLineSpacing
-                        ? std::min(fmAscent, (int)std::round(ascents[breakIndex]))
+                        ? std::min(fmAscent, (int)std::floor(ascents[breakIndex] + 0.5f))
                         : fmAscent;
                 const int descent = fallbackLineSpacing
-                        ? std::max(fmDescent, (int)std::round(descents[breakIndex]))
+                        ? std::max(fmDescent, (int)std::floor(descents[breakIndex] + 0.5f))
                         : fmDescent;
+                // AOSP: the fallback ascent/descent may exceed the top/bottom of
+                // the default font metrics — widen them to avoid clipping.
+                if (fallbackLineSpacing) {
+                    if (ascent < fmTop) {
+                        fmTop = ascent;
+                    }
+                    if (descent > fmBottom) {
+                        fmBottom = descent;
+                    }
+                }
 
                 v = out(source, here, endPos, ascent, descent, fmTop, fmBottom,
                         v, spacingmult, spacingadd, chooseHt, &chooseHtv, fm,
@@ -540,22 +604,27 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
                         paint, moreChars);
                 if (endPos < spanEnd) {
                     // preserve metrics for current span
-                    fmTop = fm.top;
-                    fmBottom = fm.bottom;
-                    fmAscent = fm.ascent;
-                    fmDescent = fm.descent;
+                    fmTop = std::min(defaultTop, fm.top);
+                    fmBottom = std::max(defaultBottom, fm.bottom);
+                    fmAscent = std::min(defaultAscent, fm.ascent);
+                    fmDescent = std::max(defaultDescent, fm.descent);
                 } else {
                     fmTop = fmBottom = fmAscent = fmDescent = 0;
                 }
                 here = endPos;
                 breakIndex++;
                 if (mLineCount >= mMaximumVisibleLineCount && mEllipsized) {
-                    LOGD("TODO free remained measuredPara");
+                    // TODO: the remaining measured paragraphs leak on this early
+                    // return (AOSP relies on GC here).
                     return;
                 }
             }
         }
-        delete measuredPara;
+        // Delete only what generate() built: on the PrecomputedText paths the
+        // MeasuredParagraphs stay owned by the PrecomputedText (borrowed here).
+        if (ownsMeasuredParagraphs) {
+            delete measuredPara;
+        }
         if (paraEnd == bufEnd) {
             break;
         }
@@ -563,7 +632,14 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
     if ((bufEnd == bufStart || source->charAt(bufEnd - 1) == CHAR_NEW_LINE)
             && mLineCount < mMaximumVisibleLineCount) {
         MeasuredParagraph* measuredPara = MeasuredParagraph::buildForBidi(source, bufEnd, bufEnd, textDir, nullptr);
-        paint->getFontMetricsInt(&fm);
+        if (defaultAscent != 0 && defaultDescent != 0) {
+            fm.top = defaultTop;
+            fm.ascent = defaultAscent;
+            fm.descent = defaultDescent;
+            fm.bottom = defaultBottom;
+        } else {
+            paint->getFontMetricsInt(&fm);
+        }
         v = out(source, bufEnd, bufEnd, fm.ascent, fm.descent, fm.top, fm.bottom,
                 v, spacingmult, spacingadd, {}, nullptr, fm, false, 0, needMultiply,
                 measuredPara, bufEnd, includepad, trackpad, addLastLineSpacing, {},
@@ -848,9 +924,11 @@ int StaticLayout::getLineForVertical(int vertical) const{
 
 const Directions* StaticLayout::getLineDirections(int line) const{
     if (line > getLineCount()) {
-        //throw new ArrayIndexOutOfBoundsException();
+        throw std::out_of_range("ArrayIndexOutOfBoundsException");
     }
-    return mLineDirections[line];
+    // .at() mirrors the JVM's checked array read (AOSP's `>` guard lets
+    // line == count fall through to the array access, which throws there).
+    return mLineDirections.at(line);
 }
 
 // To store into single int field, pack the pair of start and end hyphen edit.
@@ -879,9 +957,8 @@ int StaticLayout::getIndentAdjust(int line, Alignment align) const{
         }
         return (left - right) >> 1;
     } else {
-        LOGE("unhandled alignment %d" , align);
+        throw std::logic_error("unhandled alignment " + std::to_string((int)align));
     }
-    return 0;
 }
 
 int StaticLayout::getEllipsisCount(int line) const{
@@ -908,8 +985,12 @@ int StaticLayout::getHeight(bool cap) const{
 }
 
 RectF StaticLayout::computeDrawingBoundingBox() const{
-    // Cache the drawing bounds result because it does not change after created.
-    mDrawingBounds = Layout::computeDrawingBoundingBox();
+    // Cache the drawing bounds result because it does not change after
+    // created (AOSP caches behind mDrawingBounds == null).
+    if (!mDrawingBoundsValid) {
+        mDrawingBounds = Layout::computeDrawingBoundingBox();
+        mDrawingBoundsValid = true;
+    }
     return mDrawingBounds;
 }
 

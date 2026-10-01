@@ -113,6 +113,7 @@ private:
     int mColumns;
 
     mutable RectF mDrawingBounds;
+    mutable bool mDrawingBoundsValid = false;  // AOSP caches behind mDrawingBounds == null
 
     bool mEllipsized;
     bool mOwnsText = false;   // Builder ellipsize path allocates the Ellipsizer wrapper itself

@@ -26,7 +26,12 @@ LineBreaker::Result LineBreaker::computeLineBreaks(MeasuredText* measuredPara,
                 u16Text, *(minikin::MeasuredText*)measuredPara->getNativePtr(),
                 constraints.getFirstWidth(),
                 constraints.getFirstWidthLineCount(),
-                constraints.getWidth(),0,//restWidth,indentsOffset,
+                constraints.getWidth(),
+                // indentsOffset: the indents array is indexed by ABSOLUTE line
+                // number — AOSP passes mLineCount (the lines already emitted by
+                // earlier paragraphs). The old hardcoded 0 mis-indexed indents
+                // for every paragraph after the first.
+                lineNumber,
                 (float*)constraints.getTabStops().data(),
                 constraints.getTabStops().size(),
                 constraints.getDefaultTabStop()

@@ -1,13 +1,13 @@
 #ifndef __BORING_LAYOUT_H__
 #define __BORING_LAYOUT_H__
 #include <text/layout.h>
+#include <text/String.h>
 #include <text/textpaint.h>
 #include <string>
 namespace cdroid{
 class BoringLayout :public Layout {//TextUtils.EllipsizeCallback {
 private:
-    std::string/*String*/ mDirect;
-    Paint mPaint;
+    String* mDirect = nullptr;   // Java reference (AOSP: private String mDirect)
     bool mUseFallbackLineSpacing;
 
     int mBottom, mDesc;// for Direct
