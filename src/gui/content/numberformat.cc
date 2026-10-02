@@ -5,12 +5,10 @@
 #include <cmath>
 #include <content/Locale.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
 #include <content/i18n/locale_info.h>
 #include <content/i18n/number_format.h>
 #include <content/i18n/types.h>
-#endif
 #include <cctype>
 #include <algorithm>
 #include <regex>
@@ -22,7 +20,6 @@ namespace cdroid{
 // when i18n is compiled out or the engine has no data — callers then use
 // the manual algorithm.
 bool NumberFormat::ensureEngine() const {
-#ifdef ENABLE_I18N
     if (fEngine != nullptr) return true;
     Locale loc = fHasLocale ? fLocale : Locale::getDefault();
     i18n::LocaleInfo info = I18nBridge::toLocaleInfo(loc);
@@ -35,9 +32,7 @@ bool NumberFormat::ensureEngine() const {
     }
     fEngine = engine;
     return true;
-#else
     return false;
-#endif
 }
 
 // Zero-pad the integer part to fMinimumIntegerDigits: the engine exposes no
@@ -62,7 +57,6 @@ std::string NumberFormat::padIntegerDigits(const std::string& s) const {
 // (localized separators AND real grouping sizes — hi-IN 2;2;3 etc.), with the
 // fraction bounds pushed through Set{Min,Max}DecimalLength.
 std::string NumberFormat::format(double number) const {
-#ifdef ENABLE_I18N
     if (ensureEngine()) {
         fEngine->SetMinDecimalLength(fMinimumFractionDigits);
         fEngine->SetMaxDecimalLength(fMaximumFractionDigits);
@@ -82,14 +76,11 @@ std::string NumberFormat::format(double number) const {
             return padIntegerDigits(std::move(out));
         }
     }
-#endif
     return formatManual(number);
 }
 
 NumberFormat::~NumberFormat() {
-#ifdef ENABLE_I18N
     delete fEngine;
-#endif
 }
 
 
@@ -256,14 +247,11 @@ void NumberFormat::applyLocaleSeparators(NumberFormat* nf, const Locale& inLocal
 {
     nf->fLocale = inLocale;
     nf->fHasLocale = true;
-#ifdef ENABLE_I18N
     const std::string dec = I18nBridge::decimalSeparator(inLocale);
     const std::string grp = I18nBridge::groupingSeparator(inLocale);
     if (!dec.empty()) nf->fDecimalSeparator = dec;
     if (!grp.empty()) nf->fGroupingSeparator = grp;
-#else
     (void)nf; (void)inLocale;
-#endif
 }
 
 std::unique_ptr<NumberFormat>  NumberFormat::getInstance(const Locale& inLocale) {

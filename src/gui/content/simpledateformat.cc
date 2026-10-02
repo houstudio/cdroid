@@ -26,14 +26,12 @@
 #include <stdexcept>
 #include <vector>
 
-#ifdef ENABLE_I18N
 // Default locale patterns for the style constructors / DateFormat factories
 // come from the i18n engine — kept inside this translation unit.
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/date_time_data.h>
 #include <content/i18n/str_util.h>
-#endif
 
 namespace cdroid{
 
@@ -261,7 +259,6 @@ SimpleDateFormat::SimpleDateFormat(const std::string& pat, const DateFormatSymbo
 static std::string getDateTimeFormat(int timeStyle, int dateStyle, const Locale& locale) {
     std::string datePattern;
     std::string timePattern;
-#ifdef ENABLE_I18N
     i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
     i18n::DataResource resource(&localeInfo);
     if (resource.Init()) {
@@ -317,7 +314,6 @@ static std::string getDateTimeFormat(int timeStyle, int dateStyle, const Locale&
             }
         }
     }
-#endif
     if (datePattern.empty() && dateStyle >= 0) {
         // English (US) fallback when the i18n engine is off or has no data.
         const char* dates[] = {"EEEE, MMMM d, y", "MMMM d, y", "MMM d, y", "M/d/yy"};

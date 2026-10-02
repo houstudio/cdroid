@@ -22,9 +22,7 @@
  */
 #include <content/Locale.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
-#endif
 
 #include <algorithm>
 #include <cctype>
@@ -329,11 +327,8 @@ std::string displayOr(const std::string& name, const std::string& code) {
 } // namespace
 
 std::string Locale::getDisplayLanguage(const Locale&) const {
-#ifdef ENABLE_I18N
     return displayOr(I18nBridge::languageDisplayName(*this), mLanguage);
-#else
     return mLanguage;
-#endif
 }
 
 std::string Locale::getDisplayLanguage() const {
@@ -341,11 +336,8 @@ std::string Locale::getDisplayLanguage() const {
 }
 
 std::string Locale::getDisplayCountry(const Locale&) const {
-#ifdef ENABLE_I18N
     return displayOr(I18nBridge::regionDisplayName(*this), mCountry);
-#else
     return mCountry;
-#endif
 }
 
 std::string Locale::getDisplayCountry() const {

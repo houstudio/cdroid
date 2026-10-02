@@ -28,7 +28,6 @@
 #include <gui_features.h>
 #include <content/i18nbridge.h>
 #include <widget/internal_R.h>
-#ifdef ENABLE_I18N
 #include <content/i18n/date_time_format.h>
 #include <content/i18n/types.h>
 /* i18n's impl header leaks these as object-like macros; DateUtils carries
@@ -39,7 +38,6 @@
 #undef DAY_IN_MILLIS
 #undef WEEK_IN_MILLIS
 #undef YEAR_IN_MILLIS
-#endif
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -175,7 +173,6 @@ std::string DateUtils::formatElapsedTime(std::string* recycle, int64_t elapsedSe
     // Format the broken-down time in a locale-appropriate way: the engine's
     // elapsed patterns (AOSP goes through String.format(Locale.getDefault())).
     std::string out;
-#ifdef ENABLE_I18N
     {
         /*The engine cache is process-wide (Java guards its equivalents with
           synchronized statics); formatElapsedTime is callable from any
@@ -211,7 +208,6 @@ std::string DateUtils::formatElapsedTime(std::string* recycle, int64_t elapsedSe
             return out;
         }
     }
-#endif
     // No-i18n / engine-miss fallback. AOSP uses the localized
     // elapsed_time_short_format_{mm_ss,h_mm_ss} templates (DateUtils.java:372);
     // CDROID resolves them here so even the fallback is locale-shaped. The
@@ -399,11 +395,9 @@ static std::string durationMeasure(int64_t value, int width, const char* unit,
     char buf[48];
     switch (width) {
         case 1: {  // SHORT
-#ifdef ENABLE_I18N
             const std::string formatted =
                     I18nBridge::measureUnitShort(Locale::getDefault(), (int)value, unit);
             if (!formatted.empty()) return formatted;
-#endif
             snprintf(buf, sizeof(buf), "%lld %s", (long long)value, shortUnit);
             break;
         }

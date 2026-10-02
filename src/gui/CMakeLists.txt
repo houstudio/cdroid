@@ -9,9 +9,8 @@ if(CMAKE_HOST_SYSTEM_NAME MATCHES "Linux")
 endif()
 file(GLOB_RECURSE SRCS_WIDGETEX RELATIVE "${PROJECT_SOURCE_DIR}" "widgetEx/*")
 
-if( ENABLE_I18N )
-    aux_source_directory(content/i18n SRCS_I18N)
-endif()
+# i18n is a required dependency (locale-driven text/resources pipeline).
+aux_source_directory(content/i18n SRCS_I18N)
 aux_source_directory(cairomm  SRCS_CAIROMM)
 aux_source_directory(utils SRCS_UTILS)
 aux_source_directory(navigation SRCS_NAVIGATION)

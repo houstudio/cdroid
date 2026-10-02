@@ -22,19 +22,16 @@
 #include <cstring>
 #include <stdexcept>
 
-#ifdef ENABLE_I18N
 // Locale-dependent hour cycle and hour+minute pattern pools come from the
 // i18n engine; these includes stay inside the library.
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/str_util.h>
-#endif
 
 namespace cdroid {
 
 // ---- android.text.format.DateFormat statics ----
 
-#ifdef ENABLE_I18N
 // The locale's default hour cycle, straight from the DEFAULT_HOUR pool
 // ('H' = 24-hour, 'h' = 12-hour).
 static bool localePrefers24Hour(const Locale& locale) {
@@ -55,18 +52,14 @@ static std::string localeHourMinutePattern(const Locale& locale, bool hour12) {
     if (timePatterns == nullptr || std::strlen(timePatterns) == 0) return std::string();
     return i18n::Parse(timePatterns, hour12 ? 0 : 1);
 }
-#endif
 
 bool DateFormat::is24HourFormat(Context* context) {
     // AOSP consults Settings.System.TIME_12_24 first; CDROID has no settings
     // store, so the locale's natural hour cycle is the answer (the context's
     // resources locale once per-Context config lookups grow, default for now).
     (void)context;
-#ifdef ENABLE_I18N
     return localePrefers24Hour(Locale::getDefault());
-#else
     return false; // en default hour cycle is 12-hour
-#endif
 }
 
 bool DateFormat::hasSeconds(const std::string& inFormat) {
@@ -174,7 +167,6 @@ std::string DateFormat::format(const std::string& inFormat, Calendar& inCalendar
 }
 
 std::string DateFormat::getBestDateTimePattern(const Locale& locale, const std::string& skeleton) {
-#ifdef ENABLE_I18N
     // DTPG-lite: map the skeleton's field requests onto the engine pools —
     // GREGORIAN_FULL_MEDIUM_SHORT_PATTERN holds the locale-ordered combined
     // date patterns [full(with weekday), medium, short], and the hour-minute
@@ -249,10 +241,8 @@ std::string DateFormat::getBestDateTimePattern(const Locale& locale, const std::
     // pool has no glue slot, so the common ", " join stands in (a DTPG-gap
     // simplification, fine for the subset).
     return datePart + ", " + timePart;
-#else
     (void)locale;
     return skeleton;
-#endif
 }
 
 } // namespace cdroid

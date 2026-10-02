@@ -14,7 +14,6 @@
 #include <string>
 #include <gui_features.h>
 
-#ifdef ENABLE_I18N
 #include <content/Locale.h>
 #include <content/i18n/locale_info.h>
 
@@ -47,5 +46,4 @@ public:
 };
 
 } // namespace cdroid
-#endif // ENABLE_I18N
 #endif // CDROID_CORE_I18NBRIDGE_H

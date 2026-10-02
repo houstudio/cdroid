@@ -1,6 +1,5 @@
 #include <content/i18nbridge.h>
 
-#ifdef ENABLE_I18N
 #include <content/i18n/number_format.h>
 #include <content/i18n/measure_format.h>
 #include <cctype>
@@ -137,4 +136,3 @@ std::string I18nBridge::measureUnitShort(const Locale& locale, int value, const 
 }
 
 } // namespace cdroid
-#endif // ENABLE_I18N

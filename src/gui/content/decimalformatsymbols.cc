@@ -17,11 +17,9 @@
  *********************************************************************************/
 #include <content/decimalformatsymbols.h>
 #include <gui_features.h>
-#ifdef ENABLE_I18N
 #include <content/i18nbridge.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/str_util.h>
-#endif
 
 namespace cdroid{
 
@@ -39,7 +37,6 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
     mGroupingSeparator = ",";
     mPercent = "%";
     mMinusSign = "-";
-#ifdef ENABLE_I18N
     i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
     i18n::DataResource resource(&localeInfo);
     if (!resource.Init()) return;
@@ -67,7 +64,6 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
     std::string minus;
     resource.GetString(i18n::DataResourceType::MINUS_SIGN, minus);
     if (!minus.empty()) mMinusSign = minus;
-#endif
 }
 
 DecimalFormatSymbols DecimalFormatSymbols::getInstance() {
