@@ -105,22 +105,26 @@ void SimpleMonthView::initMonthView(){
 
 /**
  * Sets up the text and style properties for painting. Faithful port of Android
- * SimpleMonthView.initPaints; the typeface names/sizes come from R.string/
- * R.dimen in Android, but those string resources aren't present here, so the
- * "sans-serif" defaults and the dimens defaults (date_picker_*_text_size) are
- * baked in. setTextAppearance overrides them per-paint.
+ * SimpleMonthView.initPaints: the typeface names come from
+ * R.string.date_picker_{month,day_of_week,day}_typeface (all present in the
+ * framework pool); text sizes stay as the baked dimens defaults
+ * (date_picker_*_text_size) — setTextAppearance overrides them per-paint.
  */
 void SimpleMonthView::initPaints(){
     mMonthPaint.setAntiAlias(true);
     mMonthPaint.setTextSize(14);
-    mMonthPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mMonthPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_month_typeface),
+            Typeface::NORMAL));
     mMonthPaint.setTextAlign(Paint::Align::CENTER);
     mMonthPaint.setStyle(Paint::Style::FILL);
     mMonthPaint.setColor(0xFFFFFFFF);
 
     mDayOfWeekPaint.setAntiAlias(true);
     mDayOfWeekPaint.setTextSize(12);
-    mDayOfWeekPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mDayOfWeekPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_day_of_week_typeface),
+            Typeface::NORMAL));
     mDayOfWeekPaint.setTextAlign(Paint::Align::CENTER);
     mDayOfWeekPaint.setStyle(Paint::Style::FILL);
     mDayOfWeekPaint.setColor(0xFFFFFFFF);
@@ -138,7 +142,9 @@ void SimpleMonthView::initPaints(){
 
     mDayPaint.setAntiAlias(true);
     mDayPaint.setTextSize(12);
-    mDayPaint.setTypeface(Typeface::create("sans-serif", Typeface::NORMAL));
+    mDayPaint.setTypeface(Typeface::create(
+            getContext()->getString(internal::R::string::date_picker_day_typeface),
+            Typeface::NORMAL));
     mDayPaint.setTextAlign(Paint::Align::CENTER);
     mDayPaint.setStyle(Paint::Style::FILL);
 }

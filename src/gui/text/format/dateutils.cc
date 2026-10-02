@@ -21,14 +21,25 @@
 #include <content/dateformatsymbols.h>
 #include <content/simpledateformat.h>
 #include <content/numberformat.h>
+#include <content/resources.h>
+#include <core/app.h>
 #include <core/calendar.h>
 #include <core/context.h>
 #include <core/systemclock.h>
 #include <gui_features.h>
 #include <content/i18nbridge.h>
+#include <widget/internal_R.h>
 #ifdef ENABLE_I18N
 #include <content/i18n/date_time_format.h>
 #include <content/i18n/types.h>
+/* i18n's impl header leaks these as object-like macros; DateUtils carries
+ * the same names as real constants — keep the macros from rewriting them. */
+#undef SECOND_IN_MILLIS
+#undef MINUTE_IN_MILLIS
+#undef HOUR_IN_MILLIS
+#undef DAY_IN_MILLIS
+#undef WEEK_IN_MILLIS
+#undef YEAR_IN_MILLIS
 #endif
 #include <cstdio>
 #include <cstdlib>
@@ -36,24 +47,24 @@
 #include <mutex>
 
 namespace cdroid{
-namespace DateUtils{
+using namespace cdroid::internal;   // framework R namespace (elapsed templates)
 
 // ---- name getters (AOSP :206/:234/:251) ------------------------------------
 /*AOSP's width switch, transcribed: LONG→WIDE, SHORTEST→NARROW, and
   MEDIUM/SHORT/SHORTER plus every undefined value→ABBREVIATED ("in most
-  languages LENGTH_SHORT returns the same as LENGTH_MEDIUM"). The old
-  `abbrev >= LENGTH_SHORT` range test sent LENGTH_MEDIUM (20) and undefined
+  languages DateUtils::LENGTH_SHORT returns the same as DateUtils::LENGTH_MEDIUM"). The old
+  `abbrev >= DateUtils::LENGTH_SHORT` range test sent DateUtils::LENGTH_MEDIUM (20) and undefined
   values to the wide tier. CDROID's DateFormatSymbols is three-tier, so
   WIDE→get*(), ABBREVIATED→getShort*(), NARROW→getTiny*().*/
 enum NameWidth { WIDTH_WIDE, WIDTH_ABBREVIATED, WIDTH_NARROW };
 
 static NameWidth widthFor(int abbrev) {
     switch (abbrev) {
-        case LENGTH_LONG:     return WIDTH_WIDE;
-        case LENGTH_SHORTEST: return WIDTH_NARROW;
-        case LENGTH_MEDIUM:
-        case LENGTH_SHORT:
-        case LENGTH_SHORTER:
+        case DateUtils::LENGTH_LONG:     return WIDTH_WIDE;
+        case DateUtils::LENGTH_SHORTEST: return WIDTH_NARROW;
+        case DateUtils::LENGTH_MEDIUM:
+        case DateUtils::LENGTH_SHORT:
+        case DateUtils::LENGTH_SHORTER:
         default:              return WIDTH_ABBREVIATED;
     }
 }
@@ -77,7 +88,7 @@ static std::shared_ptr<const DateFormatSymbols> defaultSymbols() {
     return cache;
 }
 
-std::string getDayOfWeekString(int dayOfWeek, int abbrev) {
+std::string DateUtils::getDayOfWeekString(int dayOfWeek, int abbrev) {
     const std::shared_ptr<const DateFormatSymbols> dfs = defaultSymbols();
     const std::vector<std::string>* names = nullptr;
     switch (widthFor(abbrev)) {
@@ -91,14 +102,14 @@ std::string getDayOfWeekString(int dayOfWeek, int abbrev) {
     return (*names)[dayOfWeek];
 }
 
-std::string getAMPMString(int ampm) {
+std::string DateUtils::getAMPMString(int ampm) {
     const std::shared_ptr<const DateFormatSymbols> dfs = defaultSymbols();
     const std::vector<std::string>& names = dfs->getAmPmStrings();
     if (ampm < 0 || ampm >= (int)names.size()) return std::string();
     return names[ampm];
 }
 
-std::string getMonthString(int month, int abbrev) {
+std::string DateUtils::getMonthString(int month, int abbrev) {
     const std::shared_ptr<const DateFormatSymbols> dfs = defaultSymbols();
     const std::vector<std::string>* names = nullptr;
     switch (widthFor(abbrev)) {
@@ -110,12 +121,46 @@ std::string getMonthString(int month, int abbrev) {
     return (*names)[month];
 }
 
+/* java.util.Formatter positional subset for the elapsed-time templates:
+ * '%N$[0][width]d' — argument N with optional zero padding. Anything the
+ * templates never use passes through verbatim. */
+static std::string formatJavaPositional(const std::string& tpl,
+        const std::vector<long long>& args) {
+    std::string out;
+    size_t i = 0;
+    while (i < tpl.size()) {
+        if (tpl[i] != '%') { out += tpl[i++]; continue; }
+        size_t p = i + 1;
+        const size_t ds = p;
+        while (p < tpl.size() && isdigit((unsigned char)tpl[p])) p++;
+        if (p == ds || p >= tpl.size() || tpl[p] != '$') { out += tpl[i++]; continue; }
+        const size_t idx = strtoul(tpl.c_str() + ds, nullptr, 10);
+        bool zeroPad = false;
+        p++;
+        if (p < tpl.size() && tpl[p] == '0') { zeroPad = true; p++; }
+        const size_t ws = p;
+        while (p < tpl.size() && isdigit((unsigned char)tpl[p])) p++;
+        const int width = (p > ws) ? atoi(tpl.c_str() + ws) : 0;
+        if (p >= tpl.size() || tpl[p] != 'd'
+                || idx < 1 || idx > args.size()) {
+            out += tpl[i++];
+            continue;
+        }
+        char buf[32];
+        if (zeroPad && width > 0) snprintf(buf, sizeof(buf), "%0*lld", width, args[idx - 1]);
+        else                      snprintf(buf, sizeof(buf), "%lld", args[idx - 1]);
+        out += buf;
+        i = p + 1;
+    }
+    return out;
+}
+
 // ---- elapsed time (AOSP formatElapsedTime, body verbatim) -------------------
-std::string formatElapsedTime(int64_t elapsedSeconds) {
+std::string DateUtils::formatElapsedTime(int64_t elapsedSeconds) {
     return formatElapsedTime(nullptr, elapsedSeconds);
 }
 
-std::string formatElapsedTime(std::string* recycle, int64_t elapsedSeconds) {
+std::string DateUtils::formatElapsedTime(std::string* recycle, int64_t elapsedSeconds) {
     // Break the elapsed seconds into hours, minutes, and seconds.
     int64_t hours = 0, minutes = 0, seconds = 0;
     if (elapsedSeconds >= 3600) {
@@ -168,13 +213,34 @@ std::string formatElapsedTime(std::string* recycle, int64_t elapsedSeconds) {
         }
     }
 #endif
-    // No-i18n / engine-miss fallback: the plain "%d:%02d:%02d" / "%02d:%02d".
+    // No-i18n / engine-miss fallback. AOSP uses the localized
+    // elapsed_time_short_format_{mm_ss,h_mm_ss} templates (DateUtils.java:372);
+    // CDROID resolves them here so even the fallback is locale-shaped. The
+    // templates use java positional format ("%1$02d:%2$02d") — parse it, and
+    // keep the plain snprintf when resources are unreachable.
     char buf[64];
     if (hours > 0) snprintf(buf, sizeof(buf), "%lld:%02lld:%02lld",
                             (long long)hours, (long long)minutes, (long long)seconds);
     else           snprintf(buf, sizeof(buf), "%02lld:%02lld",
                             (long long)minutes, (long long)seconds);
     out = buf;
+    {
+        // Resources.getSystem() equivalent: the framework App context, when
+        // one exists (formatElapsedTime may also be called before boot).
+        Resources* sysres = nullptr;
+        if (App::getInstancePtr() != nullptr) {
+            sysres = &App::getInstancePtr()->getResources();
+        }
+        if (sysres != nullptr) {
+            const int tpl = (hours > 0)
+                    ? internal::R::string::elapsed_time_short_format_h_mm_ss
+                    : internal::R::string::elapsed_time_short_format_mm_ss;
+            const std::string formatted = formatJavaPositional(
+                    sysres->getString(tpl),
+                    {(long long)hours, (long long)minutes, (long long)seconds});
+            if (!formatted.empty()) out = formatted;
+        }
+    }
     if (recycle) { *recycle = out; return *recycle; }
     return out;
 }
@@ -233,33 +299,33 @@ static bool isDisplayMidnightUsingSkeleton(Calendar& c) {
 // single-instant callers pass the same calendar twice (the AOSP same-millis
 // range path).
 static std::string toSkeleton(Calendar& startCalendar, Calendar& endCalendar, int flags) {
-    if ((flags & FORMAT_ABBREV_ALL) != 0) {
-        flags |= FORMAT_ABBREV_MONTH | FORMAT_ABBREV_TIME | FORMAT_ABBREV_WEEKDAY;
+    if ((flags & DateUtils::FORMAT_ABBREV_ALL) != 0) {
+        flags |= DateUtils::FORMAT_ABBREV_MONTH | DateUtils::FORMAT_ABBREV_TIME | DateUtils::FORMAT_ABBREV_WEEKDAY;
     }
 
     std::string monthPart = "MMMM";
-    if ((flags & FORMAT_NUMERIC_DATE) != 0) {
+    if ((flags & DateUtils::FORMAT_NUMERIC_DATE) != 0) {
         monthPart = "M";
-    } else if ((flags & FORMAT_ABBREV_MONTH) != 0) {
+    } else if ((flags & DateUtils::FORMAT_ABBREV_MONTH) != 0) {
         monthPart = "MMM";
     }
 
     std::string weekPart = "EEEE";
-    if ((flags & FORMAT_ABBREV_WEEKDAY) != 0) {
+    if ((flags & DateUtils::FORMAT_ABBREV_WEEKDAY) != 0) {
         weekPart = "EEE";
     }
 
     std::string timePart = "j";  // 12/24-hour per the current locale
-    if ((flags & FORMAT_24HOUR) != 0) {
+    if ((flags & DateUtils::FORMAT_24HOUR) != 0) {
         timePart = "H";
-    } else if ((flags & FORMAT_12HOUR) != 0) {
+    } else if ((flags & DateUtils::FORMAT_12HOUR) != 0) {
         timePart = "h";
     }
 
     // If we've not been asked to abbreviate times, or we're using the 24-hour
     // clock (where it never makes sense to leave out the minutes), include
     // minutes. This gets us times like "4 PM" while avoiding "16" for 16:00.
-    if ((flags & FORMAT_ABBREV_TIME) == 0 || (flags & FORMAT_24HOUR) != 0) {
+    if ((flags & DateUtils::FORMAT_ABBREV_TIME) == 0 || (flags & DateUtils::FORMAT_24HOUR) != 0) {
         timePart += "m";
     } else {
         // Abbreviating a 12-hour time: only show the minutes if they're not
@@ -270,53 +336,53 @@ static std::string toSkeleton(Calendar& startCalendar, Calendar& endCalendar, in
     }
 
     if (fallOnDifferentDates(startCalendar, endCalendar)) {
-        flags |= FORMAT_SHOW_DATE;
+        flags |= DateUtils::FORMAT_SHOW_DATE;
     }
 
-    if (fallInSameMonth(startCalendar, endCalendar) && (flags & FORMAT_NO_MONTH_DAY) != 0) {
-        flags &= ~FORMAT_SHOW_WEEKDAY;
-        flags &= ~FORMAT_SHOW_TIME;
+    if (fallInSameMonth(startCalendar, endCalendar) && (flags & DateUtils::FORMAT_NO_MONTH_DAY) != 0) {
+        flags &= ~DateUtils::FORMAT_SHOW_WEEKDAY;
+        flags &= ~DateUtils::FORMAT_SHOW_TIME;
     }
 
-    if ((flags & (FORMAT_SHOW_DATE | FORMAT_SHOW_TIME | FORMAT_SHOW_WEEKDAY)) == 0) {
-        flags |= FORMAT_SHOW_DATE;
+    if ((flags & (DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_SHOW_WEEKDAY)) == 0) {
+        flags |= DateUtils::FORMAT_SHOW_DATE;
     }
 
     // If we've been asked to show the date, work out whether to show the year.
-    if ((flags & FORMAT_SHOW_DATE) != 0) {
-        if ((flags & FORMAT_SHOW_YEAR) != 0) {
+    if ((flags & DateUtils::FORMAT_SHOW_DATE) != 0) {
+        if ((flags & DateUtils::FORMAT_SHOW_YEAR) != 0) {
             // The caller explicitly wants us to show the year.
-        } else if ((flags & FORMAT_NO_YEAR) != 0) {
+        } else if ((flags & DateUtils::FORMAT_NO_YEAR) != 0) {
             // The caller explicitly doesn't want the year, even if we
             // otherwise would.
         } else if (!fallInSameYear(startCalendar, endCalendar) || !isThisYear(startCalendar)) {
-            flags |= FORMAT_SHOW_YEAR;
+            flags |= DateUtils::FORMAT_SHOW_YEAR;
         }
     }
 
     std::string builder;
-    if ((flags & (FORMAT_SHOW_DATE | FORMAT_NO_MONTH_DAY)) != 0) {
-        if ((flags & FORMAT_SHOW_YEAR) != 0) {
+    if ((flags & (DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_NO_MONTH_DAY)) != 0) {
+        if ((flags & DateUtils::FORMAT_SHOW_YEAR) != 0) {
             builder += "y";
         }
         builder += monthPart;
-        if ((flags & FORMAT_NO_MONTH_DAY) == 0) {
+        if ((flags & DateUtils::FORMAT_NO_MONTH_DAY) == 0) {
             builder += "d";
         }
     }
-    if ((flags & FORMAT_SHOW_WEEKDAY) != 0) {
+    if ((flags & DateUtils::FORMAT_SHOW_WEEKDAY) != 0) {
         builder += weekPart;
     }
-    if ((flags & FORMAT_SHOW_TIME) != 0) {
+    if ((flags & DateUtils::FORMAT_SHOW_TIME) != 0) {
         builder += timePart;
     }
     return builder;
 }
 
-std::string formatDateTime(Context* context, int64_t millis, int flags) {
+std::string DateUtils::formatDateTime(Context* context, int64_t millis, int flags) {
     /*AOSP: formatDateTime(context, millis, flags) == formatDateRange(context,
       millis, millis, flags) — which includes the user-preference 12/24
-      forcing (a bare FORMAT_SHOW_TIME resolves through
+      forcing (a bare DateUtils::FORMAT_SHOW_TIME resolves through
       DateFormat.is24HourFormat, not the locale's 'j' default). The old
       direct toSkeleton path skipped that forcing, so a SHOW_TIME-only call
       always followed the locale's hour cycle.*/
@@ -358,42 +424,42 @@ static std::string durationMeasure(int64_t value, int width, const char* unit,
     return buf;
 }
 
-std::string formatDuration(int64_t millis) {
-    return formatDuration(millis, LENGTH_LONG);
+std::string DateUtils::formatDuration(int64_t millis) {
+    return formatDuration(millis, DateUtils::LENGTH_LONG);
 }
 
-std::string formatDuration(int64_t millis, int abbrev) {
+std::string DateUtils::formatDuration(int64_t millis, int abbrev) {
     int width;  // MeasureFormat FormatWidth: 0=WIDE, 1=SHORT, 2=NARROW
     switch (abbrev) {
-        case LENGTH_LONG:
+        case DateUtils::LENGTH_LONG:
             width = 0;
             break;
-        case LENGTH_SHORT:
-        case LENGTH_SHORTER:
-        case LENGTH_MEDIUM:
+        case DateUtils::LENGTH_SHORT:
+        case DateUtils::LENGTH_SHORTER:
+        case DateUtils::LENGTH_MEDIUM:
             width = 1;
             break;
-        case LENGTH_SHORTEST:
+        case DateUtils::LENGTH_SHORTEST:
             width = 2;
             break;
         default:
             width = 0;
     }
-    if (millis >= HOUR_IN_MILLIS) {
-        const int hours = (int)((millis + 1800000) / HOUR_IN_MILLIS);
+    if (millis >= DateUtils::HOUR_IN_MILLIS) {
+        const int hours = (int)((millis + 1800000) / DateUtils::HOUR_IN_MILLIS);
         return durationMeasure(hours, width, "hour", "hour", "hours", "hr", "h");
-    } else if (millis >= MINUTE_IN_MILLIS) {
-        const int minutes = (int)((millis + 30000) / MINUTE_IN_MILLIS);
+    } else if (millis >= DateUtils::MINUTE_IN_MILLIS) {
+        const int minutes = (int)((millis + 30000) / DateUtils::MINUTE_IN_MILLIS);
         return durationMeasure(minutes, width, "minute", "minute", "minutes", "min", "m");
     } else {
-        const int seconds = (int)((millis + 500) / SECOND_IN_MILLIS);
+        const int seconds = (int)((millis + 500) / DateUtils::SECOND_IN_MILLIS);
         return durationMeasure(seconds, width, "second", "second", "seconds", "sec", "s");
     }
 }
 
 // ---- same-day (AOSP formatSameDayTime, DateUtils.java:499) ------------------
 
-std::string formatSameDayTime(int64_t then, int64_t now, int dateStyle, int timeStyle) {
+std::string DateUtils::formatSameDayTime(int64_t then, int64_t now, int dateStyle, int timeStyle) {
     auto thenCal = calendarAt(then);
     auto nowCal = calendarAt(now);
 
@@ -420,7 +486,7 @@ static bool isSameDate(int64_t oneMillis, int64_t twoMillis) {
     return sameDateFields(*one, *two);
 }
 
-bool isToday(int64_t when) {
+bool DateUtils::isToday(int64_t when) {
     return isSameDate(when, SystemClock::currentTimeMillis());
 }
 
@@ -520,7 +586,7 @@ std::string relativeTimeSpanString(int64_t time, int64_t now, int64_t minResolut
     const int64_t duration = (now - time) < 0 ? -(now - time) : (now - time);
     const bool past = (now >= time);
 
-    const bool shortStyle = (flags & (FORMAT_ABBREV_RELATIVE | FORMAT_ABBREV_ALL)) != 0;
+    const bool shortStyle = (flags & (DateUtils::FORMAT_ABBREV_RELATIVE | DateUtils::FORMAT_ABBREV_ALL)) != 0;
 
     RelDirection direction = past ? RelDirection::LAST : RelDirection::NEXT;
 
@@ -529,19 +595,19 @@ std::string relativeTimeSpanString(int64_t time, int64_t now, int64_t minResolut
     int count = 0;
     RelUnit unit = RelUnit::SECONDS;
 
-    if (duration < MINUTE_IN_MILLIS && minResolution < MINUTE_IN_MILLIS) {
-        count = (int)(duration / SECOND_IN_MILLIS);
+    if (duration < DateUtils::MINUTE_IN_MILLIS && minResolution < DateUtils::MINUTE_IN_MILLIS) {
+        count = (int)(duration / DateUtils::SECOND_IN_MILLIS);
         unit = RelUnit::SECONDS;
-    } else if (duration < HOUR_IN_MILLIS && minResolution < HOUR_IN_MILLIS) {
-        count = (int)(duration / MINUTE_IN_MILLIS);
+    } else if (duration < DateUtils::HOUR_IN_MILLIS && minResolution < DateUtils::HOUR_IN_MILLIS) {
+        count = (int)(duration / DateUtils::MINUTE_IN_MILLIS);
         unit = RelUnit::MINUTES;
-    } else if (duration < DAY_IN_MILLIS && minResolution < DAY_IN_MILLIS) {
+    } else if (duration < DateUtils::DAY_IN_MILLIS && minResolution < DateUtils::DAY_IN_MILLIS) {
         // Even if 'time' actually happened yesterday, we don't format it as
         // "yesterday" in this case. Unless the duration is longer than a day,
-        // or minResolution is specified as DAY_IN_MILLIS by user.
-        count = (int)(duration / HOUR_IN_MILLIS);
+        // or minResolution is specified as DateUtils::DAY_IN_MILLIS by user.
+        count = (int)(duration / DateUtils::HOUR_IN_MILLIS);
         unit = RelUnit::HOURS;
-    } else if (duration < WEEK_IN_MILLIS && minResolution < WEEK_IN_MILLIS) {
+    } else if (duration < DateUtils::WEEK_IN_MILLIS && minResolution < DateUtils::WEEK_IN_MILLIS) {
         count = dayDistance(time, now);
         if (count < 0) count = -count;
         unit = RelUnit::DAYS;
@@ -564,22 +630,22 @@ std::string relativeTimeSpanString(int64_t time, int64_t now, int64_t minResolut
             direction = RelDirection::THIS;
             relative = false;
         }
-    } else if (minResolution == WEEK_IN_MILLIS) {
-        count = (int)(duration / WEEK_IN_MILLIS);
+    } else if (minResolution == DateUtils::WEEK_IN_MILLIS) {
+        count = (int)(duration / DateUtils::WEEK_IN_MILLIS);
         unit = RelUnit::WEEKS;
     } else {
         auto timeCalendar = calendarAt(time);
         // The duration is longer than a week and minResolution is not
-        // WEEK_IN_MILLIS. Return the absolute date instead of relative time.
+        // DateUtils::WEEK_IN_MILLIS. Return the absolute date instead of relative time.
 
         // Bug 19822016: without an explicit year flag, show/hide the year
         // based on time vs now, not the current system time.
-        if ((flags & (FORMAT_NO_YEAR | FORMAT_SHOW_YEAR)) == 0) {
+        if ((flags & (DateUtils::FORMAT_NO_YEAR | DateUtils::FORMAT_SHOW_YEAR)) == 0) {
             auto nowCalendar = calendarAt(now);
             if (timeCalendar->get(Calendar::YEAR) != nowCalendar->get(Calendar::YEAR)) {
-                flags |= FORMAT_SHOW_YEAR;
+                flags |= DateUtils::FORMAT_SHOW_YEAR;
             } else {
-                flags |= FORMAT_NO_YEAR;
+                flags |= DateUtils::FORMAT_NO_YEAR;
             }
         }
         return dateTimeFormatFlags(*timeCalendar, flags);
@@ -596,26 +662,60 @@ std::string relativeTimeSpanString(int64_t time, int64_t now, int64_t minResolut
 
 } // namespace
 
-std::string getRelativeTimeSpanString(int64_t startTime) {
+std::string DateUtils::getRelativeTimeSpanString(int64_t startTime) {
     return getRelativeTimeSpanString(startTime, SystemClock::currentTimeMillis(),
-            MINUTE_IN_MILLIS);
+            DateUtils::MINUTE_IN_MILLIS);
 }
 
-std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution) {
-    const int flags = FORMAT_SHOW_DATE | FORMAT_SHOW_YEAR | FORMAT_ABBREV_MONTH;
+// AOSP getRelativeTimeSpanString(Context, long, boolean) (DateUtils.java:812):
+// same-day instants render as a bare time wrapped with the "at {time}"
+// preposition; dates use "on {date}" (cross-year forces the numeric form).
+// AOSP reads weekDay/year off its sNowTime/sThenTime Time objects; Calendar
+// carries the same fields (calendarAt is the bridge boilerplate above).
+std::string DateUtils::getRelativeTimeSpanString(Context* c, int64_t millis, bool withPreposition) {
+    const int64_t now = SystemClock::currentTimeMillis();
+    const int64_t span = (now > millis) ? (now - millis) : (millis - now);
+    std::unique_ptr<Calendar> nowCal = calendarAt(now);
+    std::unique_ptr<Calendar> thenCal = calendarAt(millis);
+
+    int prepositionId;
+    std::string result;
+    if (span < DateUtils::DAY_IN_MILLIS
+            && nowCal->get(Calendar::DAY_OF_WEEK) == thenCal->get(Calendar::DAY_OF_WEEK)) {
+        // Same day
+        result = formatDateRange(c, millis, millis, DateUtils::FORMAT_SHOW_TIME);
+        prepositionId = internal::R::string::preposition_for_time;
+    } else if (nowCal->get(Calendar::YEAR) != thenCal->get(Calendar::YEAR)) {
+        // Different years
+        result = formatDateRange(c, millis, millis,
+                DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_SHOW_YEAR | DateUtils::FORMAT_NUMERIC_DATE);
+        prepositionId = internal::R::string::preposition_for_date;
+    } else {
+        // Default
+        result = formatDateRange(c, millis, millis, DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_ABBREV_MONTH);
+        prepositionId = internal::R::string::preposition_for_date;
+    }
+    if (withPreposition) {
+        result = c->getResources().getString(prepositionId, {result});
+    }
+    return result;
+}
+
+std::string DateUtils::getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution) {
+    const int flags = DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_SHOW_YEAR | DateUtils::FORMAT_ABBREV_MONTH;
     return getRelativeTimeSpanString(time, now, minResolution, flags);
 }
 
-std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution,
+std::string DateUtils::getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution,
         int flags) {
     return relativeTimeSpanString(time, now, minResolution, flags);
 }
 
-std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResolution,
+std::string DateUtils::getRelativeDateTimeString(Context* c, int64_t time, int64_t minResolution,
         int64_t transitionResolution, int flags) {
     // Same reason as in formatDateRange() to explicitly indicate 12- or 24-hour format.
-    if ((flags & (FORMAT_SHOW_TIME | FORMAT_12HOUR | FORMAT_24HOUR)) == FORMAT_SHOW_TIME) {
-        flags |= DateFormat::is24HourFormat(c) ? FORMAT_24HOUR : FORMAT_12HOUR;
+    if ((flags & (DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_12HOUR | DateUtils::FORMAT_24HOUR)) == DateUtils::FORMAT_SHOW_TIME) {
+        flags |= DateFormat::is24HourFormat(c) ? DateUtils::FORMAT_24HOUR : DateUtils::FORMAT_12HOUR;
     }
 
     const int64_t now = SystemClock::currentTimeMillis();
@@ -628,8 +728,8 @@ std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResol
             ? (int64_t)rawDiff
             : (int64_t)(UINT64_MAX - rawDiff + 1);
     // It doesn't make much sense to have results like: "1 week ago, 10:50 AM".
-    if (transitionResolution > WEEK_IN_MILLIS) {
-        transitionResolution = WEEK_IN_MILLIS;
+    if (transitionResolution > DateUtils::WEEK_IN_MILLIS) {
+        transitionResolution = DateUtils::WEEK_IN_MILLIS;
     }
 
     auto timeCalendar = calendarAt(time);
@@ -642,9 +742,9 @@ std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResol
     std::string dateClause;
     if (duration < transitionResolution) {
         // Bug 5252772: any date difference promotes minResolution to
-        // DAY_IN_MILLIS so the date shows instead of "x hours/minutes ago".
-        if (days > 0 && minResolution < DAY_IN_MILLIS) {
-            minResolution = DAY_IN_MILLIS;
+        // DateUtils::DAY_IN_MILLIS so the date shows instead of "x hours/minutes ago".
+        if (days > 0 && minResolution < DateUtils::DAY_IN_MILLIS) {
+            minResolution = DateUtils::DAY_IN_MILLIS;
         }
         dateClause = relativeTimeSpanString(time, now, minResolution, flags);
     } else {
@@ -652,15 +752,15 @@ std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResol
         // flags are ignored.
         if (timeCalendar->get(Calendar::YEAR) != nowCalendar->get(Calendar::YEAR)) {
             // Different years
-            flags = FORMAT_SHOW_DATE | FORMAT_SHOW_YEAR | FORMAT_NUMERIC_DATE;
+            flags = DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_SHOW_YEAR | DateUtils::FORMAT_NUMERIC_DATE;
         } else {
             // Default
-            flags = FORMAT_SHOW_DATE | FORMAT_NO_YEAR | FORMAT_ABBREV_MONTH;
+            flags = DateUtils::FORMAT_SHOW_DATE | DateUtils::FORMAT_NO_YEAR | DateUtils::FORMAT_ABBREV_MONTH;
         }
         dateClause = dateTimeFormatFlags(*timeCalendar, flags);
     }
 
-    std::string timeClause = dateTimeFormatFlags(*timeCalendar, FORMAT_SHOW_TIME);
+    std::string timeClause = dateTimeFormatFlags(*timeCalendar, DateUtils::FORMAT_SHOW_TIME);
 
     // Combine the two clauses, such as '5 days ago, 10:50 AM'.
     return relCombineDateAndTime(dateClause, timeClause);
@@ -673,8 +773,8 @@ std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResol
 // pattern and stripping the common prefix/suffix — the en-US "{start} – {end}"
 // behavior ("Oct 9 – 10", "Oct 28 – Nov 3, 2007", "3:00 – 4:00 PM").
 // KNOWN DEVIATIONS: java.util.Formatter-append overloads are not ported
-// (string returns); the olsonId/FORMAT_UTC zone selection has no TimeZone
-// class to act on (the default zone is used); FORMAT_NO_NOON/CAP_NOON/
+// (string returns); the olsonId/DateUtils::FORMAT_UTC zone selection has no TimeZone
+// class to act on (the default zone is used); DateUtils::FORMAT_NO_NOON/CAP_NOON/
 // NO_MIDNIGHT/CAP_MIDNIGHT are ignored (android_12 relies on ICU patterns).
 
 // android.icu.text.DateIntervalFormat.format(start, end) stand-in.
@@ -762,7 +862,7 @@ static std::string formatDateRangeCore(int64_t startMs, int64_t endMs, int flags
     //   its start (24:00 the same day) → fudge so the dates aren't shown,
     //   unless the start is itself displayed as 00:00 (disambiguate).
     if (isExactlyMidnight(*endCalendar)) {
-        const bool showTime = (flags & FORMAT_SHOW_TIME) == FORMAT_SHOW_TIME;
+        const bool showTime = (flags & DateUtils::FORMAT_SHOW_TIME) == DateUtils::FORMAT_SHOW_TIME;
         const bool endsDayAfterStart = julianDayOf(*endCalendar) - julianDayOf(*startCalendar) == 1;
         if ((!showTime && startMs != endMs)
                 || (endsDayAfterStart && !isDisplayMidnightUsingSkeleton(*startCalendar))) {
@@ -774,24 +874,24 @@ static std::string formatDateRangeCore(int64_t startMs, int64_t endMs, int flags
     return formatInterval(*startCalendar, *endCalendar, skeleton);
 }
 
-std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
+std::string DateUtils::formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
         int flags) {
     return formatDateRange(context, startMillis, endMillis, flags, std::string());
 }
 
-std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
+std::string DateUtils::formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
         int flags, const std::string& timeZone) {
     // If we're being asked to format a time without being explicitly told
     // whether to use the 12- or 24-hour clock, fall back to the user's
     // preference (AOSP comment; icu4c would fall back to the locale's).
-    if ((flags & (FORMAT_SHOW_TIME | FORMAT_12HOUR | FORMAT_24HOUR)) == FORMAT_SHOW_TIME) {
-        flags |= DateFormat::is24HourFormat(context) ? FORMAT_24HOUR : FORMAT_12HOUR;
+    if ((flags & (DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_12HOUR | DateUtils::FORMAT_24HOUR)) == DateUtils::FORMAT_SHOW_TIME) {
+        flags |= DateFormat::is24HourFormat(context) ? DateUtils::FORMAT_24HOUR : DateUtils::FORMAT_12HOUR;
     }
-    // `timeZone` (olsonId) and FORMAT_UTC: no TimeZone class — the default
+    // `timeZone` (olsonId) and DateUtils::FORMAT_UTC: no TimeZone class — the default
     // zone is used (see the section note above).
     (void)timeZone;
     return formatDateRangeCore(startMillis, endMillis, flags);
 }
 
-} // namespace DateUtils
+ // namespace DateUtils
 }//namespace

@@ -17,6 +17,8 @@
  *********************************************************************************/
 #include <widget/internal_R.h>
 #include <widget/daypickercalendardelegate.h>
+#include <memory>
+#include <view/accessibility/accessibilitynodeinfo.h>
 #include <widget/daypickerview.h>
 #include <widget/yearpickerview.h>
 #include <widget/viewanimator.h>
@@ -74,14 +76,31 @@ DatePickerCalendarDelegate::DatePickerCalendarDelegate(DatePicker* delegator, Co
             setCurrentView(VIEW_MONTH_DAY);
         }
     };
+    // AOSP DatePickerCalendarDelegate.ClickActionDelegate
+    // (DatePickerCalendarDelegate.java:113/119): announces a labeled
+    // ACTION_CLICK so a screen reader says "select year" / "select day" on
+    // the calendar header.
+    struct ClickActionDelegate : public View::AccessibilityDelegate {
+        std::unique_ptr<AccessibilityNodeInfo::AccessibilityAction> mClickAction;
+        explicit ClickActionDelegate(Context* ctx, int resId)
+            : mClickAction(new AccessibilityNodeInfo::AccessibilityAction(
+                    AccessibilityNodeInfo::ACTION_CLICK, ctx->getString(resId))) {}
+        void onInitializeAccessibilityNodeInfo(View& host,
+                AccessibilityNodeInfo& info) override {
+            View::AccessibilityDelegate::onInitializeAccessibilityNodeInfo(host, info);
+            info.addAction(mClickAction.get());
+        }
+    };
     if (mHeaderYear) {
         mHeaderYear->setOnClickListener(headerClickListener);
-        // DEFERRED: setAccessibilityDelegate(ClickActionDelegate(context, R.string.select_year)).
+        mHeaderYear->setAccessibilityDelegate(std::make_shared<ClickActionDelegate>(
+                mContext, internal::R::string::select_year));
         mHeaderYear->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     }
     if (mHeaderMonthDay) {
         mHeaderMonthDay->setOnClickListener(headerClickListener);
-        // DEFERRED: setAccessibilityDelegate(ClickActionDelegate(context, R.string.select_day)).
+        mHeaderMonthDay->setAccessibilityDelegate(std::make_shared<ClickActionDelegate>(
+                mContext, internal::R::string::select_day));
         mHeaderMonthDay->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     }
 

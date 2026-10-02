@@ -717,6 +717,13 @@ WindowManager::LayoutParams* PopupWindow::createPopupLayoutParams(long token){
     //p->privateFlags = PRIVATE_FLAG_WILL_NOT_REPLACE_ON_RELAUNCH
     //        | PRIVATE_FLAG_LAYOUT_CHILD_WINDOW_IN_PARENT_FRAME;
 
+    // AOSP preparePopup (PopupWindow.java:1482): a popup announces a localized
+    // default title to accessibility unless the caller set one.
+    if (mContext != nullptr && p->accessibilityTitle.empty()) {
+        p->accessibilityTitle = mContext->getString(
+                internal::R::string::popup_window_default_title);
+    }
+
     // Used for debugging.
     //p->setTitle("PopupWindow:" + Integer.toHexString(hashCode()));
 

@@ -5667,6 +5667,15 @@ bool TextView::canPaste()const {
             /*&& getClipboardManagerForUser().hasPrimaryClip()*/);
 }
 
+// AOSP TextView.canPasteAsPlainText (TextView.java:15698): canPaste() plus a
+// ClipDescription check on the primary clip (offers "paste as plain text"
+// only for styled/HTML clips). CDROID's clipboard manager is not ported (see
+// canPaste()), so there is never a description to strip — the item stays
+// hidden until the clipboard lands.
+bool TextView::canPasteAsPlainText()const {
+    return false;
+}
+
 bool TextView::canSelectText() const {
     return mText->length() != 0 && (mEditor != nullptr) && mEditor->hasSelectionController();
 }
@@ -6848,6 +6857,18 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
         info.setEditable(true);
         if (isEnabled()) {
             info.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_SET_TEXT);
+        }
+        // AOSP TextView.onInitializeAccessibilityNodeInfoInternal
+        // (TextView.java:14241): an editable, enabled, focused TextView
+        // exposes the IME-enter action (isTextEditable() covers isEnabled).
+        // The label is the localized enter key name — CDROID has no per-field
+        // ime action label yet, so the resource string always provides it.
+        // Owned by the TextView: addAction only borrows.
+        if (isFocused() && isEnabled()) {
+            mImeEnterA11yAction.reset(new AccessibilityNodeInfo::AccessibilityAction(
+                    R::id::accessibilityActionImeEnter,
+                    getContext()->getString(internal::R::string::keyboardview_keycode_enter)));
+            info.addAction(mImeEnterA11yAction.get());
         }
     }
 #if 0

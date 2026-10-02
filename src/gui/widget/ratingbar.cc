@@ -18,6 +18,7 @@
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/ratingbar.h>
+#include <utils/pluralsmessageformatter.h>
 #include <widget/framework_styleable.h>
 
 namespace cdroid{
@@ -192,5 +193,15 @@ void RatingBar::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo&
     if (canUserSetProgress()) {
         info.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_SET_PROGRESS);
     }
+
+    // AOSP RatingBar.onInitializeAccessibilityNodeInfoInternal
+    // (RatingBar.java:377-386): the a11y state description is the localized
+    // "{rating} of {max} stars" phrasing via PluralsMessageFormatter.
+    const float scaledMax = getMax() * getStepSize();
+    std::map<std::string,double> params;
+    params["rating"] = getRating();
+    params["max"] = scaledMax;
+    info.setStateDescription(PluralsMessageFormatter::format(
+            getContext()->getResources(), params, internal::R::string::rating_label));
 }
 }

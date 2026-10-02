@@ -98,6 +98,10 @@ public:
         int privateFlags = 0;
         int windowAnimations = 0; // AOSP LayoutParams.windowAnimations (animation STYLE res id)
         int softInputMode = SOFT_INPUT_ADJUST_UNSPECIFIED; // how the window reacts to the IME
+        /* AOSP LayoutParams.accessibilityTitle (android-36): the title the
+         * window announces to accessibility. PopupWindow seeds it with the
+         * localized popup_window_default_title (PopupWindow.java:1482). */
+        std::string accessibilityTitle;
     };
 public:
     virtual ~WindowManager();

@@ -31,15 +31,18 @@ class Calendar;
 // bridge helpers: the DateUtilsBridge skeleton port line-for-line, the ICU
 // DateIntervalFormat/RelativeDateTimeFormatter formatting approximated
 // through the engine's pattern pools — see the section notes there).
-namespace DateUtils{
+/* android.text.format.DateUtils is a class of static members (DateUtils.java);
+ * kept as a class, not a namespace, for port fidelity. */
+class DateUtils{
+public:
 
 // ---- millis constants (AOSP verbatim) --------------------------------------
-constexpr int64_t SECOND_IN_MILLIS = 1000;
-constexpr int64_t MINUTE_IN_MILLIS = SECOND_IN_MILLIS * 60;
-constexpr int64_t HOUR_IN_MILLIS   = MINUTE_IN_MILLIS * 60;
-constexpr int64_t DAY_IN_MILLIS    = HOUR_IN_MILLIS * 24;
-constexpr int64_t WEEK_IN_MILLIS   = DAY_IN_MILLIS * 7;
-constexpr int64_t YEAR_IN_MILLIS   = WEEK_IN_MILLIS * 52;
+static constexpr int64_t SECOND_IN_MILLIS = 1000;
+static constexpr int64_t MINUTE_IN_MILLIS = SECOND_IN_MILLIS * 60;
+static constexpr int64_t HOUR_IN_MILLIS   = MINUTE_IN_MILLIS * 60;
+static constexpr int64_t DAY_IN_MILLIS    = HOUR_IN_MILLIS * 24;
+static constexpr int64_t WEEK_IN_MILLIS   = DAY_IN_MILLIS * 7;
+static constexpr int64_t YEAR_IN_MILLIS   = WEEK_IN_MILLIS * 52;
 
 // ---- FORMAT_* flags (AOSP verbatim) ----------------------------------------
 enum {
@@ -63,7 +66,23 @@ enum {
     FORMAT_NUMERIC_DATE    = 0x20000,
     FORMAT_ABBREV_RELATIVE = 0x40000,
     FORMAT_ABBREV_ALL      = 0x80000,
+    // Convenience combos (AOSP DateUtils.java:110-113).
+    FORMAT_CAP_NOON_MIDNIGHT = FORMAT_CAP_NOON | FORMAT_CAP_MIDNIGHT,
+    FORMAT_NO_NOON_MIDNIGHT  = FORMAT_NO_NOON | FORMAT_NO_MIDNIGHT,
 };
+
+// ---- pattern-string constants (AOSP DateUtils.java:79-92, public API) -----
+// Historical strftime-style patterns; kept for signature parity — CDROID's
+// own paths resolve patterns via getBestDateTimePattern instead.
+static constexpr const char* ABBREV_MONTH_FORMAT    = "%b";
+static constexpr const char* ABBREV_WEEKDAY_FORMAT  = "%a";
+static constexpr const char* HOUR_MINUTE_24         = "%H:%M";
+static constexpr const char* MONTH_DAY_FORMAT       = "%-d";
+static constexpr const char* MONTH_FORMAT           = "%B";
+static constexpr const char* NUMERIC_MONTH_FORMAT   = "%m";
+static constexpr const char* WEEKDAY_FORMAT         = "%A";
+static constexpr const char* YEAR_FORMAT            = "%Y";
+static constexpr const char* YEAR_FORMAT_TWO_DIGITS = "%g";
 
 // ---- LENGTH_* selector for the name getters (AOSP verbatim) ----------------
 enum {
@@ -75,60 +94,65 @@ enum {
 };
 
 // ---- name getters (AOSP :206/:234/:251, data from DateFormatSymbols) -------
-std::string getDayOfWeekString(int dayOfWeek, int abbrev);
-std::string getAMPMString(int ampm);
-std::string getMonthString(int month, int abbrev);
+static std::string getDayOfWeekString(int dayOfWeek, int abbrev);
+static std::string getAMPMString(int ampm);
+static std::string getMonthString(int month, int abbrev);
 
 // ---- elapsed time (AOSP formatElapsedTime) ---------------------------------
 // Formats like "MM:SS" / "H:MM:SS" suited to the current locale. `recycle`
 // mirrors AOSP's StringBuilder recycle (null → fresh string).
-std::string formatElapsedTime(int64_t elapsedSeconds);
-std::string formatElapsedTime(std::string* recycle, int64_t elapsedSeconds);
+static std::string formatElapsedTime(int64_t elapsedSeconds);
+static std::string formatElapsedTime(std::string* recycle, int64_t elapsedSeconds);
 
 // ---- duration (AOSP formatDuration, @hide) ---------------------------------
 // "4 minutes" / "1 second": only the largest meaningful unit, seconds up to
 // hours. LENGTH_LONG/SHORT/SHORTEST select the ICU MeasureFormat
 // WIDE/SHORT/NARROW widths (en-US unit table — see dateutils.cc note).
-std::string formatDuration(int64_t millis);
-std::string formatDuration(int64_t millis, int abbrev);
+static std::string formatDuration(int64_t millis);
+static std::string formatDuration(int64_t millis, int abbrev);
 
 // ---- same-day (AOSP formatSameDayTime) --------------------------------------
 // Time if `then` is on the same day as `now`, date otherwise. dateStyle/
 // timeStyle are java.text.DateFormat Style constants (DateFormat::FULL..).
-std::string formatSameDayTime(int64_t then, int64_t now, int dateStyle, int timeStyle);
+static std::string formatSameDayTime(int64_t then, int64_t now, int dateStyle, int timeStyle);
 
 // ---- relative time (AOSP getRelativeTimeSpanString / getRelativeDateTimeString)
 // "42 minutes ago" / "In 42 minutes" / "yesterday" / "today" / "tomorrow".
 // The per-locale word tables are the en-US CLDR set (ICU RelativeDateTimeFormatter
 // stand-in — see dateutils.cc); FORMAT_ABBREV_RELATIVE selects the short units.
-std::string getRelativeTimeSpanString(int64_t startTime);
-std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution);
-std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution,
+static std::string getRelativeTimeSpanString(int64_t startTime);
+static std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution);
+static std::string getRelativeTimeSpanString(int64_t time, int64_t now, int64_t minResolution,
         int flags);
+/* AOSP getRelativeTimeSpanString(Context, long, boolean withPreposition)
+ * (DateUtils.java:812): formats the instant and, when asked, wraps it in the
+ * localized "at {time}" / "on {date}" preposition phrasing. */
+static std::string getRelativeTimeSpanString(Context* c, int64_t millis,
+        bool withPreposition);
 // "[relative time/date], [time]": "3 min. ago, 10:15 AM" / "yesterday, 12:20 PM".
-std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResolution,
+static std::string getRelativeDateTimeString(Context* c, int64_t time, int64_t minResolution,
         int64_t transitionResolution, int flags);
 
 // ---- date range (AOSP formatDateRange) --------------------------------------
 // "Oct 9", "3:00 – 4:00 PM", "Oct 28 – Nov 3, 2007" — the ICU interval merge
 // is the prefix/suffix-strip approximation (see dateutils.cc). The
 // java.util.Formatter-append overloads are not ported (string returns).
-std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
+static std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
         int flags);
 // The olsonId is accepted for signature parity; CDROID has no TimeZone class,
 // so the default zone is used regardless.
-std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
+static std::string formatDateRange(Context* context, int64_t startMillis, int64_t endMillis,
         int flags, const std::string& timeZone);
 
 // ---- day check (AOSP isToday) -----------------------------------------------
-bool isToday(int64_t when);
+static bool isToday(int64_t when);
 
 // ---- date-time (AOSP formatDateTime = same-millis range path) --------------
 // flags→skeleton (DateUtilsBridge.toSkeleton) → getBestDateTimePattern →
 // SimpleDateFormat. Only flags valid for a single instant apply (noon/midnight
 // special-casing is range machinery and not reachable here).
-std::string formatDateTime(Context* context, int64_t millis, int flags);
+static std::string formatDateTime(Context* context, int64_t millis, int flags);
 
-} // namespace DateUtils
+}; // class DateUtils
 }//namespace
 #endif/*__DATE_UTILS_H__*/

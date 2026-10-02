@@ -41,6 +41,7 @@ namespace cdroid {
 class Layout;
 class CompletionInfo;
 class PrecomputesText;
+class AccessibilityNodeInfo;
 class Editor;
 class MovementMethod;
 class InputFilter;
@@ -196,6 +197,10 @@ private:
      * slot references, and the heap's destruction frees the rest. Public API
      * is unchanged (getLayout() keeps returning a raw pointer). */
     std::vector<std::unique_ptr<Layout>> mLayoutHeap;
+    /* AOSP builds this per a11y node-init and lets GC reclaim it (GC = porting
+     * debt in C++); AccessibilityNodeInfo::addAction only borrows the pointer,
+     * so the TextView owns it — rebuilt per call to follow the live locale. */
+    std::unique_ptr<AccessibilityNodeInfo::AccessibilityAction> mImeEnterA11yAction;
     void ownLayout(Layout* layout);
     void sweepUnreferencedLayouts();
 
@@ -397,6 +402,7 @@ public:
     bool canCopy()const;
     bool canReplace()const;
     bool canPaste()const;
+    bool canPasteAsPlainText()const;
     bool selectAllText();
     int getSelectionStart()const;
     int getSelectionEnd()const;

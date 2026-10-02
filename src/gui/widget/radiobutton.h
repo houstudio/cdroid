@@ -27,6 +27,7 @@ public:
     void toggle()override;
     std::string getAccessibilityClassName()const override;
     void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info)override;
+    std::string getButtonStateDescription()override;
 };
 }/*endof namespace*/
 #endif

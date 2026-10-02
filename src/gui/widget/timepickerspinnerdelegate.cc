@@ -415,12 +415,35 @@ void TimePickerSpinnerDelegate::updateMinuteControl() {
     // DEFERRED: IME options (IME_ACTION_DONE/NEXT) on the minute input.
 }
 
+// AOSP TimePickerSpinnerDelegate.setContentDescriptions (TimePickerSpinnerDelegate.java:550):
+// localized content descriptions on the NumberPicker increment/decrement
+// arrows. The old DEFERRED rationale ("R.string.* not generated") is stale —
+// every name below carries a real framework id in the pool.
 void TimePickerSpinnerDelegate::setContentDescriptions() {
-    // DEFERRED: accessibility content descriptions (R.string.* not generated).
+    // Minute
+    trySetContentDescription(mMinuteSpinner, cdroid::R::id::increment,
+            internal::R::string::time_picker_increment_minute_button);
+    trySetContentDescription(mMinuteSpinner, cdroid::R::id::decrement,
+            internal::R::string::time_picker_decrement_minute_button);
+    // Hour
+    trySetContentDescription(mHourSpinner, cdroid::R::id::increment,
+            internal::R::string::time_picker_increment_hour_button);
+    trySetContentDescription(mHourSpinner, cdroid::R::id::decrement,
+            internal::R::string::time_picker_decrement_hour_button);
+    // AM/PM
+    if (mAmPmSpinner != nullptr) {
+        trySetContentDescription(mAmPmSpinner, cdroid::R::id::increment,
+                internal::R::string::time_picker_increment_set_pm_button);
+        trySetContentDescription(mAmPmSpinner, cdroid::R::id::decrement,
+                internal::R::string::time_picker_decrement_set_am_button);
+    }
 }
 
-void TimePickerSpinnerDelegate::trySetContentDescription(View*, int, int) {
-    // DEFERRED: accessibility content descriptions.
+void TimePickerSpinnerDelegate::trySetContentDescription(View* root, int viewId, int contDescResId) {
+    View* target = root->findViewById(viewId);
+    if (target != nullptr) {
+        target->setContentDescription(mContext->getString(contDescResId));
+    }
 }
 
 }/*endof namespace*/

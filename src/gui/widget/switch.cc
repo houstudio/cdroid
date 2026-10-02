@@ -685,9 +685,13 @@ void Switch::setThumbPosition(float position){
 
 std::string Switch::getButtonStateDescription(){
     if (isChecked()) {
-        return mTextOn;// == null ? getResources().getString(R.string.capital_on) : mTextOn;
+        // AOSP Switch.getButtonStateDescription: fall back to the localized
+        // capital_on/off when no explicit textOn/textOff is set.
+        return mTextOn.empty()
+                ? getContext()->getString(internal::R::string::capital_on) : mTextOn;
     } else {
-        return mTextOff;// == null ? getResources().getString(R.string.capital_off) : mTextOff;
+        return mTextOff.empty()
+                ? getContext()->getString(internal::R::string::capital_off) : mTextOff;
     }
 }
 

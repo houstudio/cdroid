@@ -120,6 +120,10 @@ public:
      App(int argc=0,const char*argv[]=NULL);
      ~App()override;
      static App&getInstance();
+     /* Non-constructing probe: null before the singleton exists. Library
+      * code reachable pre-boot uses this to skip App-backed fallbacks
+      * instead of accidentally booting the whole framework. */
+     static App* getInstancePtr() { return mInst.load(); }
      // Register application-specific command line options at static-init time
      // (before App is constructed): App's --help then lists them in their own
      // `group` beside the framework's. The application still reads the values

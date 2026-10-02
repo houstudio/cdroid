@@ -50,6 +50,7 @@ constexpr int BLINK = 500;
 constexpr int ORDER_CUT = 4;
 constexpr int ORDER_COPY = 5;
 constexpr int ORDER_PASTE = 6;
+constexpr int ORDER_PASTE_AS_PLAIN_TEXT = 11;
 constexpr int ORDER_SELECT_ALL = 8;
 }  // namespace
 
@@ -237,13 +238,34 @@ void Editor::invalidateTextActionMode() {
     if (mTextActionMode != nullptr) mTextActionMode->invalidate();
 }
 
-// 对齐 AOSP Editor.populateMenuWithItems (Editor.java:4751)。条件 add (不 setVisible)。
+// Mirrors AOSP Editor.populateMenuWithItems (Editor.java:4751): conditional
+// menu.add calls (no setVisible), labels from the framework string pool,
+// alphabetic shortcuts and action-bar placement per item.
 void Editor::populateTextActionModeMenu(Menu& menu, bool /*hasSelection*/) {
-    if (mTextView->canCut()) menu.add(0, R::id::cut,   ORDER_CUT,        "Cut");
-    if (mTextView->canCopy())  menu.add(0, R::id::copy,  ORDER_COPY,       "Copy");
-    if (mTextView->canPaste()) menu.add(0, R::id::paste, ORDER_PASTE,      "Paste");
+    Context* ctx = mTextView->getContext();
+    if (mTextView->canCut())
+        menu.add(0, R::id::cut, ORDER_CUT,
+                 ctx->getString(internal::R::string::cut))
+                ->setAlphabeticShortcut('x')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canCopy())
+        menu.add(0, R::id::copy, ORDER_COPY,
+                 ctx->getString(internal::R::string::copy))
+                ->setAlphabeticShortcut('c')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canPaste())
+        menu.add(0, R::id::paste, ORDER_PASTE,
+                 ctx->getString(internal::R::string::paste))
+                ->setAlphabeticShortcut('v')
+                .setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    if (mTextView->canPasteAsPlainText())
+        menu.add(0, R::id::pasteAsPlainText, ORDER_PASTE_AS_PLAIN_TEXT,
+                 ctx->getString(internal::R::string::paste_as_plain_text))
+                ->setShowAsAction(MenuItem::SHOW_AS_ACTION_IF_ROOM);
     if (mTextView->canSelectAllText())
-        menu.add(0, R::id::select_all, ORDER_SELECT_ALL, "Select all");
+        menu.add(0, R::id::select_all, ORDER_SELECT_ALL,
+                 ctx->getString(internal::R::string::selectAll))
+                ->setShowAsAction(MenuItem::SHOW_AS_ACTION_IF_ROOM);
 }
 
 // 对齐 AOSP Editor.onGetContentRect (Editor.java:4886)。简化: 用 selStart/selEnd 的行

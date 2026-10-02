@@ -2,6 +2,8 @@
 #include <climits>
 #include <widget/timepicker.h>
 #include <widget/timepickerclockdelegate.h>
+#include <memory>
+#include <view/accessibility/accessibilitynodeinfo.h>
 #include <text/format/dateutils.h>
 #include <text/textutils.h>   // getLayoutDirectionFromLocale (setAmPmStart)
 #include <widget/framework_styleable.h>
@@ -97,6 +99,23 @@ TimePickerClockDelegate::TimePickerClockDelegate(TimePicker* delegator, Context*
     mRadialTimePickerHeader = mainView->findViewById(R::id::time_header);
     mRadialTimePickerHeader->setOnTouchListener(NearestTouchDelegate());
 
+    // AOSP TimePickerClockDelegate.ClickActionDelegate
+    // (TimePickerClockDelegate.java:395): announces a labeled ACTION_CLICK
+    // for the view it decorates. Set on the hour/minute headers below so a
+    // screen reader says "select hour" / "select minute" instead of a bare
+    // click.
+    struct ClickActionDelegate : public View::AccessibilityDelegate {
+        std::unique_ptr<AccessibilityNodeInfo::AccessibilityAction> mClickAction;
+        explicit ClickActionDelegate(Context* ctx, int resId)
+            : mClickAction(new AccessibilityNodeInfo::AccessibilityAction(
+                    AccessibilityNodeInfo::ACTION_CLICK, ctx->getString(resId))) {}
+        void onInitializeAccessibilityNodeInfo(View& host,
+                AccessibilityNodeInfo& info) override {
+            View::AccessibilityDelegate::onInitializeAccessibilityNodeInfo(host, info);
+            info.addAction(mClickAction.get());
+        }
+    };
+
     // Set up hour/minute labels.
     mHourView = (NumericTextView*) mainView->findViewById(R::id::hours);
 
@@ -191,14 +210,16 @@ TimePickerClockDelegate::TimePickerClockDelegate(TimePicker* delegator, Context*
     mHourView->setOnClickListener(mClickListener);
     mHourView->setOnFocusChangeListener(mFocusListener);
     mHourView->setOnDigitEnteredListener(mDigitEnteredListener);
-    // DEFERRED: mHourView->setAccessibilityDelegate(new ClickActionDelegate(context, R.string.select_hours));
+    mHourView->setAccessibilityDelegate(
+            std::make_shared<ClickActionDelegate>(mContext, internal::R::string::select_hours));
     mHourView->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     mSeparatorView = (TextView*) mainView->findViewById(R::id::separator);
     mMinuteView = (NumericTextView*) mainView->findViewById(R::id::minutes);
     mMinuteView->setOnClickListener(mClickListener);
     mMinuteView->setOnFocusChangeListener(mFocusListener);
     mMinuteView->setOnDigitEnteredListener(mDigitEnteredListener);
-    // DEFERRED: accessibility delegate.
+    mMinuteView->setAccessibilityDelegate(
+            std::make_shared<ClickActionDelegate>(mContext, internal::R::string::select_minutes));
     mMinuteView->setAccessibilityLiveRegion(View::ACCESSIBILITY_LIVE_REGION_POLITE);
     mMinuteView->setRange(0, 59);
 

@@ -375,6 +375,15 @@ std::string RadioButton::getAccessibilityClassName()const{
     return "RadioButton";
 }
 
+// AOSP RadioButton.getButtonStateDescription (RadioButton.java:108): unlike
+// CompoundButton's checked/not_checked wording, a radio button announces
+// selected/not_selected.
+std::string RadioButton::getButtonStateDescription(){
+    return isChecked()
+            ? getContext()->getString(internal::R::string::selected)
+            : getContext()->getString(internal::R::string::not_selected);
+}
+
 // AOSP RadioButton.onInitializeAccessibilityNodeInfo: inside a RadioGroup the
 // button reports its collection item info (row/column per group orientation,
 // selection flag from the checked state).
