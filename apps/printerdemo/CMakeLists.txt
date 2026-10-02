@@ -28,7 +28,7 @@ set(DEMO_SRCS
 )
 link_directories(${CMAKE_BINARY_DIR}/lib ${CMAKE_BINARY_DIR}/src/net)
 add_executable(printerdemo ${DEMO_SRCS})
-CreatePAK(printerdemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/printerdemo.pak ${PROJECT_SOURCE_DIR}/R.h)
+CreatePAK(printerdemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/printerdemo.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 target_link_libraries(printerdemo PRIVATE cdroid cdnet)
 
 # android.print port trial (src/print module): opt-in link behind the same
