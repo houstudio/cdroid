@@ -34,22 +34,21 @@ class ScanFragment : public cdroid::Fragment{
     // onDestroyView, so a stale callback no-ops without touching `this`.
     std::shared_ptr<bool> mAliveFlag;
     // DPI Spinner adapter — app-owned (the AdapterView keeps a raw pointer).
-    // Retired ONLY at onViewCreated's delete-old, after the previous view
-    // tree (and its popup ListView) is fully gone: at app exit the fragment
-    // dies BEFORE the Spinner's dropdown popup, whose teardown unregisters
-    // through the DropDownAdapter wrap — a delete in onDestroy/dtor makes
-    // that unregister a UAF (spinner.cc:313). Fragment death without a
-    // re-inflate only happens at exit; the adapter left behind is
-    // process-lifetime noise (previously: 232B lost, valgrind).
+    // mDpiSpinner is the DETACH HANDLE for it (HomeFragment's printer bar
+    // pattern): non-null only while this view tree is alive — onDestroyView
+    // nulls it when the tree dies (tab-switch retain included; a stale raw
+    // view pointer in the dtor is a virtual call into a freed Spinner).
+    // In the destructor a live handle means the fragment is dying BEFORE its
+    // tree (app exit on this page): setAdapter(nullptr) unregisters both the
+    // AdapterView and the popup's wrap while the adapter is provably alive
+    // and nulls the view's data pointer, so the delete is contract-clean.
     cdroid::ArrayAdapter<std::string>* mDpiAdapter = nullptr;
-    bool mViewGone = false;   // view tree destroyed => spinner popup gone too
+    cdroid::Spinner* mDpiSpinner = nullptr;
 public:
-    /* Adapter freed only when the view tree is already gone (back-out:
-     * popup died with the tree). At app exit the fragment dies BEFORE the
-     * window teardown and the popup's unregistration would run through a
-     * deleted adapter (UAF at spinner.cc:313) — there we let it leak with
-     * the dying process instead. */
-    ~ScanFragment() override { if(mViewGone) delete mDpiAdapter; }
+    ~ScanFragment() override {
+        if (mDpiSpinner != nullptr) mDpiSpinner->setAdapter(nullptr);
+        delete mDpiAdapter;
+    }
     void onCreate(cdroid::Bundle* savedInstanceState) override{
         cdroid::Fragment::onCreate(savedInstanceState);
         setEnterTransition(new cdroid::Slide(cdroid::Gravity::END));
@@ -61,12 +60,13 @@ public:
     }
     void onViewCreated(cdroid::View* view, cdroid::Bundle*) override{
         cdroid::Fragment::onViewCreated(view, nullptr);
-        mViewGone = false;   // fresh tree: the popup hazard resets with it
+        mDpiSpinner = nullptr;   // re-derived below; a stale handle must not survive the tree swap
         // DPI Spinner: dropdown of scan resolutions; the selection re-renders the
         // summary line ("彩色 · 300 dpi · PDF").
         cdroid::Spinner* dpi = (cdroid::Spinner*)view->findViewById(printerdemo::R::id::spinner_dpi);
         cdroid::TextView* summary = (cdroid::TextView*)view->findViewById(printerdemo::R::id::scan_summary);
         if(dpi && summary){
+            mDpiSpinner = dpi;   // dtor's detach handle — valid until onDestroyView
             delete mDpiAdapter;   // view re-created: the previous adapter's tree is gone
             mDpiAdapter = new cdroid::ArrayAdapter<std::string>(
                     getContext(), printerdemo::R::layout::spinner_item,
@@ -124,7 +124,7 @@ public:
     void onDestroyView() override{
         mScanning = false;   // halt the sweep so any pending callback bails before touching ml
         if(mAliveFlag) *mAliveFlag = false;   // ... and that bail itself must not read the dead fragment
-        mViewGone = true;
+        mDpiSpinner = nullptr;   // tree dying (retain included): retire the dtor's detach handle
         cdroid::Fragment::onDestroyView();
     }
 };

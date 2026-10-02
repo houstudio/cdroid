@@ -331,13 +331,21 @@ public:
     void onDestroyView() override{
         if(mHeroAnim){ mHeroAnim->cancel(); mHeroAnim = nullptr; }
         detach();   // retire the portal feed before the view goes
+        /* The tree — and the Spinner with it — dies here, and the fragment
+         * may OUTLIVE it (tab-switch retain skips onDestroy): retire the
+         * dtor's detach handle now, or ~HomeFragment dereferences a freed
+         * Spinner through a stale raw pointer (SEGSV, virtual call to 0x0). */
+        mPrinterSpinner = nullptr;
         cdroid::Fragment::onDestroyView();
     }
     void onDestroy() override{
-        /* Same retire contract as the destructor (see there); after
-         * onDestroyView the tree — and the Spinner with it — is already
-         * gone, so the bare delete suffices. onViewCreated's delete-old
-         * stays for the re-inflate path. */
+        /* Retire the handle HERE too, not just in onDestroyView: the theme-
+         * recreate destroy path runs performDestroy (this method deletes the
+         * adapter) and then reclaimFragment dtor-deletes the fragment while
+         * the view tree is STILL ALIVE — the dtor's detach must not touch a
+         * spinner whose mAdapter this method just freed (virtual call on the
+         * freed adapter, SEGSV). After onDestroyView the assignment is a
+         * no-op; onViewCreated's delete-old stays for the re-inflate path. */
         delete mPrinterAdapter;
         mPrinterAdapter = nullptr;
         mPrinterSpinner = nullptr;
