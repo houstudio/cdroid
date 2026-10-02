@@ -21,11 +21,25 @@ namespace cdroid {
 
 namespace {
 
-// AOSP keeps the mmap'd pattern files for the process lifetime; the Asset
-// registry below does the same for the pak buffer views.
-std::vector<Asset*>& patternAssets() {
-    static std::vector<Asset*> assets;
-    return assets;
+// AOSP keeps the mmap'd pattern files for the process lifetime and the
+// Zygote-allocated Hyphenator objects are "never released" (HyphenatorMap's
+// own comment: it takes no ownership). The port translates that GC lifetime
+// into static-destructor ownership: this registry is touched on init()'s
+// very first registration attempt — BEFORE the map's singleton is built (it
+// constructs at the first SUCCESSFUL registration) — so at exit it destructs
+// after the map has already dropped its raw pointers, and no layout can run
+// between the two (statics die only after main).
+struct HyphenationRegistry {
+    std::vector<Asset*> assets;
+    std::vector<minikin::Hyphenator*> hyphenators;
+    ~HyphenationRegistry() {
+        for (minikin::Hyphenator* h : hyphenators) delete h;
+        for (Asset* a : assets) delete a;
+    }
+};
+HyphenationRegistry& registry() {
+    static HyphenationRegistry instance;
+    return instance;
 }
 
 std::string buildEntryName(const std::string& locale) {
@@ -71,24 +85,31 @@ const uint8_t* loadPatternData(const std::string& locale) {
         delete asset;
         return nullptr;
     }
-    patternAssets().push_back(asset);
+    registry();   // anchor the exit-time ownership before any registration
+    registry().assets.push_back(asset);
     return reinterpret_cast<const uint8_t*>(header);
 }
 
 void addHyphenatorWithoutPatternFile(const std::string& locale, int minPrefix,
         int minSuffix) {
-    minikin::addHyphenator(locale, minikin::Hyphenator::loadBinary(
-            nullptr, minPrefix, minSuffix, locale));
+    registry();   // construction-order anchor (see HyphenationRegistry)
+    minikin::Hyphenator* h = minikin::Hyphenator::loadBinary(
+            nullptr, minPrefix, minSuffix, locale);
+    registry().hyphenators.push_back(h);
+    minikin::addHyphenator(locale, h);
 }
 
 void addHyphenator(const std::string& locale, int minPrefix, int minSuffix) {
+    registry();   // touched even on the failure path: stays ahead of the map
     const uint8_t* data = loadPatternData(locale);
     if (data == nullptr) {
         LOGE("Unable to find pattern file or unable to map it for %s", locale.c_str());
         return;
     }
-    minikin::addHyphenator(locale, minikin::Hyphenator::loadBinary(
-            data, minPrefix, minSuffix, locale));
+    minikin::Hyphenator* h = minikin::Hyphenator::loadBinary(
+            data, minPrefix, minSuffix, locale);
+    registry().hyphenators.push_back(h);
+    minikin::addHyphenator(locale, h);
 }
 
 void addHyphenatorAlias(const std::string& from, const std::string& to) {
