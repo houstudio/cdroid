@@ -175,6 +175,13 @@ public:
     protected:
         friend RecyclerView;
         RecyclerView::ViewHolder* mViewHolder;
+        /* "Parent-hung shell": while set, the LayoutParams owns the wrapper.
+         * Set when the recycler refuses a holder whose view is still
+         * attached (animation/transient state) and when a row is retired
+         * raw - upstream parks nothing there and lets GC eat the wrapper;
+         * the no-GC port hangs it on the view so both die together.
+         * Cleared whenever the holder regains a recycler home. */
+        bool mOwnsViewHolder = false;
         Rect mDecorInsets;
         bool mInsetsDirty = true;
         bool mPendingInvalidate = false;
@@ -184,6 +191,7 @@ public:
         LayoutParams(const ViewGroup::MarginLayoutParams& source);
         LayoutParams(const ViewGroup::LayoutParams& source);
         LayoutParams(const LayoutParams& source);
+        ~LayoutParams() override;
         bool viewNeedsUpdate()const;
         bool isViewInvalid()const;
         bool isItemRemoved()const;
@@ -247,6 +255,10 @@ private:/*private variables*/
     bool mLastAutoMeasureSkippedDueToExact;
     bool mLowResRotaryEncoderFeature;
     bool mClipToPadding;
+    /* Set at the first line of ~RecyclerView: the LayoutParams re-home
+     * path must stop pushing into mAbandonedHolders from then on (the
+     * sweep loops have run / the members are being destroyed). */
+    bool mInDestruction = false;
 
     OnScrollListener mScrollListener;
     std::vector<OnScrollListener> mScrollListeners;
@@ -276,6 +288,12 @@ private:/*private variables*/
      * recycleViewHolderInternal; ~RecyclerView frees the rest after the
      * item animator is gone. */
     std::vector<ViewHolder*> mAbandonedHolders;
+    /* Parent-hung-shell protocol: LayoutParams::mOwnsViewHolder and
+     * ViewHolder::mViewOwnedByParent are one ownership bit kept on both
+     * sides of the view<->wrapper pair; they must only ever move together
+     * through these helpers (a half-updated pair double-frees or orphans). */
+    void hangWrapperOnView(ViewHolder& holder);
+    void unhangWrapperFromView(ViewHolder& holder);
     /* Holders the pool refused (full): freed next frame via
      * drainOverflowHolders - never synchronously under the recycling call
      * stack, which still touches the holder after putRecycledView returns. */
@@ -1130,6 +1148,7 @@ private:
     friend RecyclerView;
     friend RecyclerView::ItemAnimator;
     friend class RecyclerView::RecycledViewPool;  // pops clear mInRecycler
+    friend class RecyclerView::LayoutParams;  // ~LayoutParams re-homes a hung shell
     int mFlags;
     int mIsRecyclableCount = 0;
     int mWasImportantForAccessibilityBeforeHidden=View::IMPORTANT_FOR_ACCESSIBILITY_AUTO;
@@ -1177,6 +1196,11 @@ protected:
      * Upstream survives double-recycle on GC reference semantics; the port
      * would double-insert and (pool full) delete-then-use. */
     bool mInRecycler = false;
+    /* Mirror of LayoutParams::mOwnsViewHolder: the wrapper is hung on its
+     * view's LayoutParams and will be freed from ~LayoutParams, while the
+     * itemView itself is owned (and destroyed) by whoever holds it attached
+     * - ~ViewHolder must not delete it in that case. */
+    bool mViewOwnedByParent = false;
 public:
     View*itemView;
 public:

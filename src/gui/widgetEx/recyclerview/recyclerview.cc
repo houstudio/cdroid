@@ -105,6 +105,7 @@ RecyclerView::RecyclerView(Context* context,const AttributeSet* pAttrs,int defSt
 }
 
 RecyclerView::~RecyclerView(){
+    mInDestruction = true;  // ~LayoutParams re-homes must not touch us anymore
     // FIRST, drain while every member is still alive: ~View later calls
     // onDetachedFromWindow() with base-class virtual dispatch (the dynamic
     // type is already just View), so RecyclerView's override — the one that
@@ -143,14 +144,22 @@ RecyclerView::~RecyclerView(){
     // only when nothing else owns the view: a holder adopted from the changed
     // scrap while its itemView was still attached elsewhere (cross-fade
     // overlay) leaves that parent the owner, and an unguarded delete would
-    // double-free the view. Only the wrapper leaks in that case (bounded).
+    // double-free the view. There the wrapper hangs on the view instead:
+    // this RV's children (and the view's other holders) are destroyed right
+    // after this dtor body, and ~LayoutParams frees the wrapper with them.
     for (ViewHolder* holder : mAbandonedHolders) {
         if (holder->itemView->getParent() == nullptr) delete holder;
+        else {
+            hangWrapperOnView(*holder);
+        }
     }
     mAbandonedHolders.clear();
-    // Pool-overflow leftovers (drain runnable never fired).
+    // Pool-overflow leftovers (drain runnable never fired): same treatment.
     for (ViewHolder* holder : mOverflowHolders) {
         if (holder->itemView->getParent() == nullptr) delete holder;
+        else {
+            hangWrapperOnView(*holder);
+        }
     }
     mOverflowHolders.clear();
     // Retired rows: freed here, once no transition or a11y reference can
@@ -173,6 +182,28 @@ RecyclerView::~RecyclerView(){
     // (item views may still hold the shared ItemDelegate during teardown).
     delete (GapWorker::LayoutPrefetchRegistryImpl*)mPrefetchRegistry;
     delete (ViewInfoStore::ProcessCallback*)mViewInfoProcessCallback;
+}
+
+void RecyclerView::hangWrapperOnView(ViewHolder& holder) {
+    LayoutParams* lp = (LayoutParams*) holder.itemView->getLayoutParams();
+    if (lp == nullptr) return;
+    // Materialize the view's alive-flag NOW: ~View flips it only when it
+    // already exists (view.cc guards on null), and ~LayoutParams relies on
+    // the flip to tell "view dying" (delete the wrapper) from "params being
+    // replaced" (re-home it). Without this call the flag is created lazily
+    // as TRUE by the dying view itself and every death is misread as a
+    // replacement - re-homing into swept/freed vectors.
+    holder.itemView->getAliveFlag();
+    lp->mViewHolder = &holder;
+    lp->mOwnsViewHolder = true;
+    holder.mViewOwnedByParent = true;
+}
+
+void RecyclerView::unhangWrapperFromView(ViewHolder& holder) {
+    if (!holder.mViewOwnedByParent) return;
+    ViewGroup::LayoutParams* lp = holder.itemView->getLayoutParams();
+    if (lp) ((LayoutParams*)lp)->mOwnsViewHolder = false;
+    holder.mViewOwnedByParent = false;
 }
 
 void RecyclerView::initRecyclerView(){
@@ -3250,6 +3281,9 @@ void RecyclerView::dispatchLayoutStep3() {
                 // would leak there, never a double free. The old skip (clear
                 // flags, drop on the floor, trust the animation-end path)
                 // orphaned the holder whenever that path never came back.
+                // A hung shell must un-hang first: two owners (params +
+                // adoption house) would double-free at teardown.
+                unhangWrapperFromView(*vh);
                 mAbandonedHolders.push_back(vh);
             } else {
                 mRecycler->quickRecycleScrapView(vh->itemView);
@@ -3441,6 +3475,16 @@ void RecyclerView::removeAllViewsInLayout() {
         if (child == nullptr) continue;
         ViewHolder* holder = getChildViewHolderInt(child);
         if (holder != nullptr && holder->shouldIgnore()) continue;
+        // Hang the wrapper on the row before parking it: the retired zone
+        // frees the VIEW with the RecyclerView, and a raw-stripped row's
+        // wrapper has no home at all unless hung (upstream: GC). Skipped
+        // when the endAnimations settle above already gave the shell a
+        // recycler home (cache/pool/adopt/hang).
+        if (holder != nullptr && !holder->mInRecycler
+                && holder->mScrapContainer == nullptr
+                && !holder->mViewOwnedByParent) {
+            hangWrapperOnView(*holder);
+        }
         mRetiredViews.push_back(child);
     }
     if (mLayout != nullptr) {
@@ -4675,6 +4719,10 @@ void RecyclerView::Recycler::bindViewToPosition(View* view, int position) {
     tryBindViewHolderByDeadline(*holder, offsetPosition, position, FOREVER_NS);
 
     ViewGroup::LayoutParams* lp = holder->itemView->getLayoutParams();
+    // Re-homing (bind): drop any parent-hang first - a params replacement
+    // below would destroy the old LayoutParams and with it a still-hung
+    // wrapper, mid-bind.
+    mRV->unhangWrapperFromView(*holder);
     LayoutParams* rvLayoutParams;
     if (lp == nullptr) {
         rvLayoutParams = (LayoutParams*) mRV->generateDefaultLayoutParams();
@@ -4832,6 +4880,10 @@ RecyclerView::ViewHolder* RecyclerView::Recycler::tryGetViewHolderForPositionByD
     }
 
     ViewGroup::LayoutParams* lp = holder->itemView->getLayoutParams();
+    // Re-homing (bind): drop any parent-hang first - a params replacement
+    // below would destroy the old LayoutParams and with it a still-hung
+    // wrapper, mid-bind.
+    mRV->unhangWrapperFromView(*holder);
     LayoutParams* rvLayoutParams;
     if (lp == nullptr) {
         rvLayoutParams = (LayoutParams*) mRV->generateDefaultLayoutParams();
@@ -4963,6 +5015,10 @@ void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
         holder.mInRecycler = false;
         mRV->mAbandonedHolders.erase(abandoned);
     }
+    // Same for a parent-hung shell: ownership moves back from the view's
+    // LayoutParams to whichever home it takes below. The params keeps its
+    // non-owning mViewHolder back-pointer, refreshed on the next bind.
+    mRV->unhangWrapperFromView(holder);
     // No-GC reentrancy guard: the animation-finish callback may recycle a row
     // right before the layout manager's removeAndRecycleAllViews sweeps the
     // same row - a second hop must be a plain no-op.
@@ -5044,11 +5100,17 @@ void RecyclerView::Recycler::recycleViewHolderInternal(ViewHolder& holder) {
         // upstream leaves the holder for the ItemAnimator finish path to
         // re-cycle and lets GC collect it if that never happens. We adopt it
         // instead — erased above on re-visit, freed with the RecyclerView.
-        // Detached only: an attached holder's itemView belongs to the view
-        // tree and dies with it (~ViewHolder would double-free it).
         if (holder.itemView->getParent() == nullptr) {
             mRV->mAbandonedHolders.push_back(&holder);
-        holder.mInRecycler = true;  // adoption is a recycler home too
+            holder.mInRecycler = true;  // adoption is a recycler home too
+        } else {
+            // Still attached: the itemView is owned by whoever holds it
+            // (view tree / change-animation overlay / transition) and dies
+            // with that owner. Upstream lets GC swallow the wrapper in this
+            // case; the port hangs it on the view's LayoutParams so both
+            // die together. Un-hung at the head on re-visit; ~ViewHolder
+            // skips the itemView while hung.
+            mRV->hangWrapperOnView(holder);
         }
         if (transientStatePreventsRecycling) {
             holder.mBindingAdapter = nullptr;
@@ -5089,6 +5151,11 @@ void RecyclerView::Recycler::quickRecycleScrapView(View* view) {
 
 void RecyclerView::Recycler::scrapView(View* view) {
     ViewHolder* holder = getChildViewHolderInt(view);
+    // Scrap is a shell home: drop any parent-hang so the scrap-clear /
+    // leftover-recycle deletes own the wrapper outright (and ~ViewHolder
+    // re-owns the just-detached view). detachViewFromParent already ran in
+    // the caller - the view is parentless from here on.
+    mRV->unhangWrapperFromView(*holder);
     if (holder->hasAnyOfTheFlags(ViewHolder::FLAG_REMOVED | ViewHolder::FLAG_INVALID)
             || !holder->isUpdated() || mRV->canReuseUpdatedViewHolder(*holder)) {
         if (holder->isInvalid() && !holder->isRemoved() && !mRV->mAdapter->hasStableIds()) {
@@ -7133,7 +7200,11 @@ RecyclerView::ViewHolder::ViewHolder(View* itemView) {
 }
 
 RecyclerView::ViewHolder::~ViewHolder(){
-    delete itemView;
+    // A parent-hung wrapper is freed from ~LayoutParams, i.e. from inside
+    // the itemView's own destruction chain - there the view is owned by
+    // whoever kept it attached (view tree / overlay / retired zone) and is
+    // already being destroyed; deleting it again would double-destroy.
+    if (!mViewOwnedByParent) delete itemView;
 }
 
 void RecyclerView::ViewHolder::flagRemovedAndOffsetPosition(int newPosition, int offset, bool applyToPreLayout) {
@@ -7564,6 +7635,45 @@ RecyclerView::LayoutParams::LayoutParams(const ViewGroup::LayoutParams& source)
 
 RecyclerView::LayoutParams::LayoutParams(const LayoutParams& source)
     :ViewGroup::MarginLayoutParams((const ViewGroup::LayoutParams&) source){
+}
+
+RecyclerView::LayoutParams::~LayoutParams(){
+    // Two very different triggers reach here, and only one may delete:
+    //
+    //  - The view itself is dying (~View deletes its params): the wrapper
+    //    dies with it. ~ViewHolder skips the itemView through
+    //    mViewOwnedByParent - that view is mid-destruction - so each side
+    //    of the pair is deleted exactly once. ~View flips its alive-flag
+    //    BEFORE dropping the params, which is what distinguishes this case.
+    //
+    //  - The params are being REPLACED while the view lives on elsewhere
+    //    (re-parenting into a non-RecyclerView parent converts the layout
+    //    params, e.g. a change-animation overlay scene root). Deleting the
+    //    wrapper here would dangle every in-flight raw ViewHolder* (the
+    //    item animator's ChangeInfo lists, VPAs). Re-home it into the
+    //    wrapper's RecyclerView adoption house instead - bounded by the
+    //    RV's lifetime, exactly the pre-hang behavior; with no reachable
+    //    RV it stays leaked (upstream GC parity, bounded).
+    if (mOwnsViewHolder && mViewHolder) {
+        ViewHolder* holder = mViewHolder;
+        mViewHolder = nullptr;
+        mOwnsViewHolder = false;
+        View* view = holder->itemView;
+        std::shared_ptr<bool> alive = view ? view->getAliveFlag().lock() : nullptr;
+        if (view == nullptr || (alive && !*alive)) {
+            delete holder;
+        } else {
+            holder->mViewOwnedByParent = false;  // this params no longer owns it
+            RecyclerView* rv = holder->mOwnerRecyclerView;
+            if (rv != nullptr && !rv->mInDestruction) {
+                holder->mInRecycler = true;  // adoption is a recycler home too
+                rv->mAbandonedHolders.push_back(holder);
+            }
+            // else: RV unreachable or already tearing down - leave the
+            // wrapper leaked (bounded, upstream GC parity) rather than
+            // push into a swept or destroyed vector.
+        }
+    }
 }
 
 bool RecyclerView::LayoutParams::viewNeedsUpdate() const{
