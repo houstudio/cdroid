@@ -22,7 +22,6 @@
 #include <content/simpledateformat.h>
 #include <content/numberformat.h>
 #include <content/resources.h>
-#include <core/app.h>
 #include <core/calendar.h>
 #include <core/context.h>
 #include <core/systemclock.h>
@@ -225,21 +224,16 @@ std::string DateUtils::formatElapsedTime(std::string* recycle, int64_t elapsedSe
                             (long long)minutes, (long long)seconds);
     out = buf;
     {
-        // Resources.getSystem() equivalent: the framework App context, when
-        // one exists (formatElapsedTime may also be called before boot).
-        Resources* sysres = nullptr;
-        if (App::getInstancePtr() != nullptr) {
-            sysres = &App::getInstancePtr()->getResources();
-        }
-        if (sysres != nullptr) {
+        // AOSP resolves the templates through Resources.getSystem()
+        // (DateUtils.java:371) — no instance plumbing needed here.
+        Resources& sysres = Resources::getSystem();
             const int tpl = (hours > 0)
                     ? internal::R::string::elapsed_time_short_format_h_mm_ss
                     : internal::R::string::elapsed_time_short_format_mm_ss;
             const std::string formatted = formatJavaPositional(
-                    sysres->getString(tpl),
+                    sysres.getString(tpl),
                     {(long long)hours, (long long)minutes, (long long)seconds});
             if (!formatted.empty()) out = formatted;
-        }
     }
     if (recycle) { *recycle = out; return *recycle; }
     return out;
