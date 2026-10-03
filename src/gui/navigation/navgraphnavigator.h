@@ -40,8 +40,13 @@ public:
     NavGraph* createDestination() override;
     void navigate(/*@NonNull NavGraph*/NavDestination* destination, /*@Nullable*/Bundle* args,
             /*@Nullable*/ NavOptions* navOptions) override;
+    // androidx NavGraphNavigator.kt:53-129: entries navigate = resolve the start destination
+    // route-first and dispatch a fresh entry through the START's navigator.
+    void navigate(std::vector<NavBackStackEntry*>& entries, NavOptions* navOptions, Extras* extras) override;
 
     bool popBackStack() override;
+private:
+    void navigateToStart(NavGraph* destination, Bundle* args, NavOptions* navOptions);
 };
 }/*endof namespace*/
 #endif /*__NAVGRAPH_NAVIGATOR_H__*/

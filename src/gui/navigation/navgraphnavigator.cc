@@ -18,6 +18,10 @@
 #include <navigation/navgraph.h>
 #include <navigation/navdestination.h>
 #include <navigation/navgraphnavigator.h>
+#include <navigation/navigatorstate.h>
+#include <navigation/navbackstackentry.h>
+#include <navigation/navoptions.h>
+#include <memory>
 
 namespace cdroid{
 
@@ -40,22 +44,66 @@ NavGraph* NavGraphNavigator::createDestination() {
     return new NavGraph(this);
 }
 
+// androidx NavGraphNavigator.kt:53-129 (entries navigate) reduced to its resolution core and
+// shared by both faces: resolve the graph's start destination ROUTE-first, build a FRESH entry
+// for it, and dispatch through the START destination's navigator. The graph entry itself is
+// never pushed on any state — the controller's addEntryToBackStack inserts the parent graph
+// entries when the start entry lands on the back queue.
+void NavGraphNavigator::navigateToStart(NavGraph* destination, Bundle* args, NavOptions* navOptions) {
+    const int startId = destination->getStartDestination();
+    const std::string& startRoute = destination->getStartDestinationRoute();
+    // androidx check(startId != 0 || startRoute != null) — CDROID navigation APIs fail soft
+    // (reject + LOGE) instead of throwing.
+    if (startId == 0 && startRoute.empty()) {
+        LOGE("NavGraphNavigator: no start destination defined for graph '%s'",
+             destination->getRoute().c_str());
+        return;
+    }
+    NavDestination* startDestination = nullptr;
+    if (!startRoute.empty()) {
+        startDestination = destination->findNode(startRoute, false);
+    }
+    if (startDestination == nullptr && startId != 0) {
+        startDestination = destination->findNode(startId, false);
+    }
+    if (startDestination == nullptr) {
+        // androidx requireNotNull("...is not a direct child of this NavGraph") — fail soft here.
+        LOGE("NavGraphNavigator: start destination of graph '%s' is not a direct child",
+             destination->getRoute().c_str());
+        return;
+    }
+    Navigator& navigator = startDestination->getNavigator();
+    // createBackStackEntry deep-copies; addInDefaultArgs' fresh result is freed locally
+    // (the args contract through this path is borrowed, like everywhere else).
+    Bundle* merged = startDestination->addInDefaultArgs(args);
+    std::unique_ptr<Bundle> mergedOwner(merged == args ? nullptr : merged);
+    NavigatorState* state = getState();
+    if (!state) return;
+    NavBackStackEntry* startEntry = state->createBackStackEntry(startDestination, merged);
+    std::vector<NavBackStackEntry*> list = { startEntry };
+    navigator.navigate(list, navOptions, nullptr);
+}
+
+void NavGraphNavigator::navigate(std::vector<NavBackStackEntry*>& entries, NavOptions* navOptions,
+        Extras* /*navigatorExtras*/) {
+    // androidx navigate(entries) (:53-62): per entry, resolve the start destination and hand a
+    // new entry to the start's navigator.
+    for (NavBackStackEntry* entry : entries) {
+        if (!entry) continue;
+        NavGraph* graph = dynamic_cast<NavGraph*>(entry->getDestination());
+        if (!graph) continue;
+        navigateToStart(graph, entry->getArguments(), navOptions);
+    }
+}
+
 void NavGraphNavigator::navigate(/*@NonNull NavGraph*/NavDestination* destination, /*@Nullable*/Bundle* args,
         /*@Nullable*/ NavOptions* navOptions) {
-    const int startId = ((NavGraph*)destination)->getStartDestination();
-    if (startId == 0) {
-        /*throw new IllegalStateException("no start destination defined via"
-                + " app:startDestination for "
-                + (destination.getId() != 0
-                        ? NavDestination.getDisplayName(mContext, destination.getId())
-                        : "the root navigation"));*/
-    }
-    NavDestination* startDestination = ((NavGraph*)destination)->findNode(startId, false);
-    if (startDestination == nullptr) {
-        const std::string dest = NavDestination::getDisplayName(mContext, startId);
-        /*throw std::logic_error("navigation destination %s is not a direct child of this NavGraph",dest.c_str());*/
-    }
-    startDestination->navigate(args, navOptions);
+    // Legacy face (androidx removed it; CDROID keeps it for NavDestination::navigate callers)
+    // — same resolution, so a route-based start destination (setStartDestination("route") never
+    // assigns an id) resolves exactly like the entries form instead of dereferencing null.
+    NavGraph* graph = dynamic_cast<NavGraph*>(destination);
+    if (!graph) return;
+    navigateToStart(graph, args, navOptions);
 }
 
 bool NavGraphNavigator::popBackStack() {

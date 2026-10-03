@@ -192,12 +192,17 @@ void NavDestination::navigate(/*@Nullable*/ Bundle* args, /*@Nullable*/ NavOptio
 }
 
 Bundle* NavDestination::addInDefaultArgs(Bundle* args){
-    // androidx NavDestination.addInDefaultArgs: merge caller args over default args (defaults from
-    // <argument android:defaultValue>). Caller overrides defaults. Returns args as-is if no defaults.
-    if(mDefaultArgs.isEmpty()) return args;
-    Bundle* result = new Bundle();
-    result->putAll(mDefaultArgs);
-    if(args) result->putAll(*args);
+    // androidx NavDestinationImpl.addInDefaultArgs (:189-211): defaults live in the ARGUMENTS
+    // map — each NavArgument carries its own default payload — and are merged only for keys the
+    // caller did not provide. The old mDefaultArgs bundle was never populated anywhere, so
+    // <argument android:defaultValue> never reached navigation args.
+    Bundle* result = args;
+    for(const auto& kv : mArguments){
+        NavArgument* argument = kv.second;
+        if(!argument || !argument->isDefaultValuePresent()) continue;
+        if(result == nullptr) result = new Bundle();
+        if(!result->containsKey(kv.first)) argument->putDefaultValue(kv.first, *result);
+    }
     return result;
 }
 

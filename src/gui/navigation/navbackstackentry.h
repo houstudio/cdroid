@@ -50,6 +50,10 @@ public:
     lifecycle::ViewModelProvider::Factory& getDefaultViewModelProviderFactory() override;
 
     NavDestination* getDestination() const { return mDestination; }
+    // androidx NavBackStackEntry.destination is an internal var rewritten by setGraph's
+    // same-instance refresh (NavControllerImpl.kt:894-919 re-points live entries at the
+    // re-inflated nodes).
+    void setDestination(NavDestination* d){ mDestination = d; }
     const std::string& getId() const { return mId; }
     Bundle* getArguments() const { return mArguments; }
     // Save/restore this entry's SavedStateRegistry state (androidx NavBackStackEntryState.savedState).

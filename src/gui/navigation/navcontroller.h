@@ -106,7 +106,11 @@ private:
     std::vector<OnDestinationChangedListener> mOnDestinationChangedListeners;
 
     void navigate(NavDestination* node, Bundle* args, NavOptions* navOptions);
-    void dispatchOnDestinationChanged(NavDestination* destination, Bundle* args);
+    // androidx NavControllerImpl.launchSingleTopInternal (:1234-1277).
+    bool launchSingleTopInternal(NavDestination* node, Bundle* args);
+    // androidx dispatchOnDestinationChanged() dispatches the CURRENT top entry; the explicit
+    // destination/args form is the older internal face (the body overrides both from the top).
+    void dispatchOnDestinationChanged(NavDestination* destination = nullptr, Bundle* args = nullptr);
     // V2 nested-graph back stack (androidx NavControllerImpl.addEntryToBackStack etc.).
     void addEntryToBackStack(NavDestination* node, Bundle* args, NavBackStackEntry* leafEntry);
     void popEntryFromBackStack(NavBackStackEntry* entry);

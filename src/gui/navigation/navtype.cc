@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <navigation/navtype.h>
+#include <navigation/navuri.h>
 #include <stdexcept>
 
 namespace cdroid{
@@ -47,13 +48,27 @@ std::string FloatNavType::serializeAsValue(const float& v){ return std::to_strin
 
 void BoolNavType::put(Bundle& b, const std::string& k, const bool& v){ b.putBoolean(k, v); }
 bool BoolNavType::get(const Bundle& b, const std::string& k){ return b.getBoolean(k); }
-bool BoolNavType::parseValue(const std::string& v){ return v == "true"; }
+bool BoolNavType::parseValue(const std::string& v){
+    // androidx NavType.kt:686-696: only "true"/"false" parse; anything else throws
+    // IllegalArgumentException. Callers turn that into a no-match (deep-link arguments are
+    // wrapped in try/catch) or a loud inflate failure, instead of silently parsing false.
+    if(v == "true") return true;
+    if(v == "false") return false;
+    throw std::invalid_argument("A boolean NavType only accepts true or false values, but was given '" + v + "'");
+}
 std::string BoolNavType::serializeAsValue(const bool& v){ return v ? "true" : "false"; }
 
 void StringNavType::put(Bundle& b, const std::string& k, const std::string& v){ b.putString(k, v); }
 std::string StringNavType::get(const Bundle& b, const std::string& k){ return b.getString(k); }
-std::string StringNavType::parseValue(const std::string& v){ return v; }
-std::string StringNavType::serializeAsValue(const std::string& v){ return v; }
+std::string StringNavType::parseValue(const std::string& v){
+    // androidx NavType.kt:799-801: parseValue decodes the percent-encoded serialization.
+    return NavUri::decode(v);
+}
+std::string StringNavType::serializeAsValue(const std::string& v){
+    // androidx NavType.kt:802-804: serializeAsValue percent-encodes (NavUriUtils.encode) so
+    // values with spaces/&/?/# produce valid URIs in dataPattern/route serialization.
+    return NavUri::encode(v);
+}
 
 void ReferenceNavType::put(Bundle& b, const std::string& k, const int& v){ b.putInt(k, v); }
 int ReferenceNavType::get(const Bundle& b, const std::string& k){ return b.getInt(k); }

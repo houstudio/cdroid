@@ -131,6 +131,10 @@ NavOptions::Builder& NavOptions::Builder::setPopUpTo(const std::string& destinat
     mPopUpTo = destinationId;
     mPopUpToId = -1; // mutually exclusive with the id form
     mPopUpToInclusive = inclusive;
+    // androidx JvmOverloads assigns popUpToSaveState = saveState (default false) on EVERY
+    // setPopUpTo call — leaving the flag untouched here leaked a saveState=true configured
+    // earlier on the same Builder into later 2-arg calls.
+    mShouldPopUpToSaveState = false;
     return *this;
 }
 
@@ -146,6 +150,8 @@ NavOptions::Builder& NavOptions::Builder::setPopUpTo(int destinationId, bool inc
     mPopUpToId = destinationId;
     mPopUpTo.clear(); // mutually exclusive with the route form
     mPopUpToInclusive = inclusive;
+    // androidx JvmOverloads: every setPopUpTo assigns the saveState flag (default false).
+    mShouldPopUpToSaveState = false;
     return *this;
 }
 

@@ -49,6 +49,9 @@ public:
     virtual void pop(NavBackStackEntry* popUpTo, bool saveState);
     // androidx NavigatorState.createBackStackEntry.
     virtual NavBackStackEntry* createBackStackEntry(NavDestination* destination, Bundle* arguments);
+    // androidx NavigatorState.onLaunchSingleTop: replace the topmost entry whose destination
+    // matches (the controller rebuilt the entry object on a singleTop re-navigation).
+    void onLaunchSingleTop(NavBackStackEntry* entry);
 
     // androidx NavigatorState.backStack (exposed as a getter — StateFlow is replaced by a vector).
     const std::vector<NavBackStackEntry*>& getBackStack() const { return mBackStack; }

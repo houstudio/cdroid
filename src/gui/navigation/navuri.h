@@ -35,6 +35,10 @@ public:
     std::vector<std::string> getQueryParameters(const std::string& key) const;
     const std::string& toString() const { return mUri; }
     static NavUri* parse(const std::string& s){ return new NavUri(s); }
+    // androidx NavUriUtils.encode/decode (percent-coding): unreserved = letters, digits and
+    // "_-!.~'()*" (android.net.Uri.encode's default keep-set); everything else becomes %XX.
+    static std::string encode(const std::string& s);
+    static std::string decode(const std::string& s);
 private:
     std::string mUri;
     std::string mPath;

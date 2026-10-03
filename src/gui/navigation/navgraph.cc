@@ -263,8 +263,12 @@ std::vector<NavDestination*> NavGraph::childHierarchy(){
     NavGraph* g = this;
     chain.push_back(g);
     while(g){
+        // androidx NavGraph.android.kt:284-291: the start of each level resolves route-first,
+        // then by id (an id-set start leaves the route empty).
+        NavDestination* start = nullptr;
         const std::string& route = g->getStartDestinationRoute();
-        NavDestination* start = route.empty() ? nullptr : g->findNode(route);
+        if(!route.empty()) start = g->findNode(route, false);
+        if(start == nullptr && g->getStartDestination() != 0) start = g->findNode(g->getStartDestination(), false);
         if(!start) break;
         chain.push_back(start);
         g = dynamic_cast<NavGraph*>(start);
@@ -300,10 +304,17 @@ bool NavGraph::Iterator::operator!=(const Iterator& other) const {
 // androidx NavGraph.findStartDestination(): walk nested graphs until the
 // start destination is a plain destination.
 NavDestination* NavGraph::findStartDestination(NavGraph* graph) {
+    // androidx NavGraph.android.kt:281: resolve each nested graph's start destination
+    // ROUTE-first (setStartDestination("route") never assigns an id), then by id — the
+    // id-only form returned the graph itself for every route-based start.
     NavDestination* startDestination = graph;
     while (auto* g = dynamic_cast<NavGraph*>(startDestination)) {
-        startDestination = g->findNode(g->getStartDestination());
-        if (startDestination == nullptr) break;  // malformed graph; stop at the graph node
+        NavDestination* next = nullptr;
+        const std::string& route = g->getStartDestinationRoute();
+        if(!route.empty()) next = g->findNode(route, false);
+        if(next == nullptr && g->getStartDestination() != 0) next = g->findNode(g->getStartDestination(), false);
+        if(next == nullptr) break;  // malformed graph; stop at the graph node
+        startDestination = next;
     }
     return startDestination;
 }

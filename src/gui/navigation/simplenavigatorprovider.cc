@@ -38,6 +38,20 @@ Navigator*SimpleNavigatorProvider::addNavigator(const std::string& name,Navigato
     auto it = mNavigators.find(name);
     if(it != mNavigators.end()){
         if(it->second == navigator) return navigator; // re-adding same instance: no-op
+        // androidx NavigatorProvider.android.kt:80-85 check()s that neither the navigator
+        // being replaced nor the new one is attached before the put — an attached navigator
+        // is still referenced by live NavDestinations, so replacing/deleting it would leave
+        // them calling into freed memory. androidx throws IllegalStateException; CDROID
+        // keeps the UI alive and REJECTS the replacement instead (documented deviation
+        // from the crash-style contract).
+        if(it->second->isAttached()){
+            LOGE("Navigator %s is already attached to a NavController and cannot be reused", name.c_str());
+            return nullptr;
+        }
+        if(navigator->isAttached()){
+            LOGE("Navigator %s is already attached to a NavController and cannot be removed or reused", name.c_str());
+            return nullptr;
+        }
         delete it->second; // provider owns every navigator added
         it->second = navigator;
     }else{

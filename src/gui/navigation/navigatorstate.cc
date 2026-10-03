@@ -41,12 +41,25 @@ void NavigatorState::pop(NavBackStackEntry* popUpTo, bool saveState){
 }
 
 NavBackStackEntry* NavigatorState::createBackStackEntry(NavDestination* destination, Bundle* arguments){
-    return new NavBackStackEntry(destination, arguments);
+    // `arguments` is borrowed (androidx hands the caller's reference to the new entry under GC);
+    // the entry owns — and its dtor deletes — its own deep copy.
+    return new NavBackStackEntry(destination, arguments ? new Bundle(*arguments) : nullptr);
 }
 
 void NavigatorState::addInternal(NavBackStackEntry* entry){
     // androidx addInternal = super.push: append to this navigator's own back stack only.
     if(entry) mBackStack.push_back(entry);
+}
+
+void NavigatorState::onLaunchSingleTop(NavBackStackEntry* entry){
+    // androidx NavigatorState.onLaunchSingleTop: singleTop replaced the controller's entry
+    // OBJECT — swap the matching entry here so the navigator's back stack stays in sync.
+    for(auto it = mBackStack.rbegin(); it != mBackStack.rend(); ++it){
+        if((*it)->getDestination() == entry->getDestination()){
+            *it = entry;
+            return;
+        }
+    }
 }
 
 void NavigatorState::popInternal(NavBackStackEntry* popUpTo){

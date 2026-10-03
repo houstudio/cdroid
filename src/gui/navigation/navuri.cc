@@ -75,4 +75,48 @@ std::vector<std::string> NavUri::getQueryParameters(const std::string& key) cons
     return it->second;
 }
 
+// androidx NavUriUtils.encode/decode, mirroring android.net.Uri.encode/decode with the default
+// keep-set: unreserved characters (letters, digits) plus "_-!.~'()*".
+std::string NavUri::encode(const std::string& s){
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(s.size());
+    for(unsigned char c : s){
+        const bool keep = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                          || c == '_' || c == '-' || c == '!' || c == '.' || c == '~'
+                          || c == '\'' || c == '(' || c == ')' || c == '*';
+        if(keep){
+            out += (char)c;
+        }else{
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 0xF];
+        }
+    }
+    return out;
+}
+
+std::string NavUri::decode(const std::string& s){
+    std::string out;
+    out.reserve(s.size());
+    for(size_t i = 0; i < s.size(); ++i){
+        if(s[i] == '%' && i + 2 < s.size()){
+            const auto hexval = [](char h)->int{
+                if(h >= '0' && h <= '9') return h - '0';
+                if(h >= 'a' && h <= 'f') return h - 'a' + 10;
+                if(h >= 'A' && h <= 'F') return h - 'A' + 10;
+                return -1;
+            };
+            const int hi = hexval(s[i + 1]), lo = hexval(s[i + 2]);
+            if(hi >= 0 && lo >= 0){
+                out += (char)((hi << 4) | lo);
+                i += 2;
+                continue;
+            }
+        }
+        out += s[i];
+    }
+    return out;
+}
+
 }//namespace cdroid

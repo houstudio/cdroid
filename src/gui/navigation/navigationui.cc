@@ -170,8 +170,12 @@ void NavigationUI::setupActionBarWithNavController(ActionBar* actionBar,
     // exists for an ActionBar, so unlike the Toolbar variant there is no deterministic
     // clearing: an ActionBar dying before its controller keeps the exposure the null guards
     // already model (androidx holds the activity strongly; a raw pointer cannot).
+    // androidx ActionBarOnDestinationChangedListener(activity, configuration) — the base
+    // class resolves the Up icon through the context, so a null context crashes on the first
+    // non-top-level dispatch. The ActionBar's themed context is the CDROID face of the
+    // activity context here.
     auto listener = std::make_shared<ActionBarOnDestinationChangedListener>(
-            nullptr, actionBar, configuration);
+            actionBar->getThemedContext(), actionBar, configuration);
     navController->addOnDestinationChangedListener(
             [listener](NavController& controller, NavDestination& destination, Bundle* arguments){
                 listener->onDestinationChanged(controller, destination, arguments);

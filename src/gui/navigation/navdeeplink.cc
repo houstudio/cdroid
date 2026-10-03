@@ -26,15 +26,22 @@ NavDeepLink::NavDeepLink(const std::string& uriPattern) : mUriPattern(uriPattern
 }
 
 void NavDeepLink::buildRegex(const std::string& pattern){
-    // Convert {arg} placeholders into capture groups; escape regex metacharacters.
+    // Convert {arg} placeholders into capture groups; escape regex metacharacters. The path
+    // part ends at the first '?' or '#' (androidx NavDeepLink.parsePath :722-737): the regex
+    // is built from the path prefix and closed with "($|(\?(.)*)|(#(.)*))" — end of string, or
+    // a query string, or a fragment, each with anything after it. The old hard '$' anchor
+    // rejected every URI carrying a query or fragment, so those never matched.
     static const std::string kSpecial = "\\^$.|?*+()[]";
+    std::string pathPart = pattern;
+    const size_t tail = pattern.find_first_of("?#");
+    if(tail != std::string::npos) pathPart = pattern.substr(0, tail);
     std::string regexStr = "^";
-    for(size_t i = 0; i < pattern.size();){
-        char c = pattern[i];
+    for(size_t i = 0; i < pathPart.size();){
+        char c = pathPart[i];
         if(c == '{'){
-            size_t end = pattern.find('}', i);
+            size_t end = pathPart.find('}', i);
             if(end != std::string::npos){
-                mArgNames.push_back(pattern.substr(i + 1, end - i - 1));
+                mArgNames.push_back(pathPart.substr(i + 1, end - i - 1));
                 regexStr += "([^/#?]+)";
                 i = end + 1;
                 continue;
@@ -44,8 +51,10 @@ void NavDeepLink::buildRegex(const std::string& pattern){
         regexStr += c;
         i++;
     }
-    regexStr += "$";
-    mRegex = std::regex(regexStr);
+    regexStr += "($|(\\?(.)*)|(#(.)*))";
+    // androidx compiles the path pattern with RegexOption.IGNORE_CASE (:61); CDROID carries a
+    // single pattern object, so the whole matcher is case-insensitive (query/fragment too).
+    mRegex = std::regex(regexStr, std::regex::icase);
 }
 
 bool NavDeepLink::isExactDeepLink() const{
@@ -91,6 +100,17 @@ Bundle* NavDeepLink::getMatchingArguments(const std::string& deepLink,
     }catch(const std::exception&){
         delete result;
         return nullptr;
+    }
+    // androidx NavDeepLink.getMatchingArguments (:190-193): a pattern match that leaves a
+    // REQUIRED argument (non-nullable, no default value) unset produces NO arguments — the
+    // deep link does not match.
+    for(const auto& kv : arguments){
+        const NavArgument* argument = kv.second;
+        if(argument && !argument->isNullable() && !argument->isDefaultValuePresent()
+                && !result->containsKey(kv.first)){
+            delete result;
+            return nullptr;
+        }
     }
     return result;
 }
