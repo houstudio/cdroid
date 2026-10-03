@@ -507,10 +507,10 @@ public:
     DECLARE_UIEVENT(WindowInsets, OnApplyWindowInsetsListener,View&,const WindowInsets&);
     typedef CallbackBase<void,View&,int,int,int,int,int,int,int,int>OnLayoutChangeListener;
     typedef CallbackBase<bool,View&,KeyEvent&>OnUnhandledKeyEventListener;
-    typedef struct{
-        CallbackBase<void,View&>onViewAttachedToWindow;
-        CallbackBase<void,View&>onViewDetachedFromWindow;
-    }OnAttachStateChangeListener;
+    struct OnAttachStateChangeListener:public EventSet{
+        std::function<void(View&)>onViewAttachedToWindow;
+        std::function<void(View&)>onViewDetachedFromWindow;
+    };
     class AccessibilityDelegate;
 private:
     friend ViewGroup;

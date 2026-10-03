@@ -3220,11 +3220,6 @@ void View::addOnAttachStateChangeListener(const OnAttachStateChangeListener& lis
     }
 }
 
-static bool operator == (const View::OnAttachStateChangeListener& left, const View::OnAttachStateChangeListener& right){
-    return (left.onViewAttachedToWindow==right.onViewAttachedToWindow) &&
-           (left.onViewDetachedFromWindow==right.onViewDetachedFromWindow);
-}
-
 void View::removeOnAttachStateChangeListener(const OnAttachStateChangeListener& listener) {
     if ((mListenerInfo == nullptr) || mListenerInfo->mOnAttachStateChangeListeners.empty()) {
         return;
