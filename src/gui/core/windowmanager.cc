@@ -246,6 +246,13 @@ bool WindowManager::removeWindowCore(Window*w){
     // memmove past the vector block corrupts the heap, see the DIALOG suite).
     auto itw = std::find(mWindows.begin(),mWindows.end(),w);
     if(itw == mWindows.end()) return false;
+    /* AOSP WMS drops ALL per-window state when the token leaves (removeWindow
+     * clears every container the WindowState lived in). The soft-input frame
+     * backup holds a raw Window* — erase it with the window, or the next
+     * onSoftInputHidden restores a frame into freed memory (UAF: a non-focusable
+     * popup over an editor can close while the IME stays visible, and the IME
+     * hide then walks the stale entry). */
+    mSoftInputBackup.erase(w);
     if(w == mActiveWindow){
         mActiveWindow = nullptr;
         if (w->mAttachInfo) {   // guard: a detached-but-still-active edge
@@ -423,12 +430,17 @@ void WindowManager::onSoftInputShown(Window* ime){
 void WindowManager::onSoftInputHidden(Window* ime){
     // Restore the backed-up frames; the windows relayout to full size and the
     // exposeRegionBelow damage from hideWindow repaints the uncovered band.
-    for(auto& kv : mSoftInputBackup){
+    // Iterate a SNAPSHOT: layout() synchronously fires OnLayoutChange
+    // listeners, and a listener that closes the window being restored goes
+    // removeWindowCore -> mSoftInputBackup.erase(w) — mutating the map under
+    // the range-for iterator would be UB.
+    std::unordered_map<Window*, Rect> backup;
+    backup.swap(mSoftInputBackup);
+    for(auto& kv : backup){
         Window* w = kv.first;
         const Rect& r = kv.second;
         w->layout(r.left, r.top, r.width, r.height);
     }
-    mSoftInputBackup.clear();
 }
 
 void WindowManager::hideWindow(Window*w){

@@ -376,7 +376,15 @@ void Choreographer::CallbackQueue::addCallbackLocked(int64_t dueTime,void* actio
 int Choreographer::CallbackQueue::removeCallbacksLocked(void* action, void* token) {
     CallbackRecord* predecessor = nullptr;
     int count = 0;
-    for (CallbackRecord* callback = mHead; callback != nullptr ; callback = callback->next) {
+    /* AOSP Choreographer.removeCallbacksLocked saves `next` into a local
+     * BEFORE recycling: recycleCallbackLocked overwrites callback->next with
+     * the pool freelist, so advancing via callback->next afterwards jumps the
+     * traversal INTO the pool chain — with >=2 matching records everything
+     * past the first match was never walked (silent under-removal; every
+     * token-based purge, Window::finishClose's traversal one included,
+     * under-removed). */
+    for (CallbackRecord* callback = mHead; callback != nullptr ; ) {
+        CallbackRecord* const next = callback->next;
 #if 0
         if ( ((((long)token) == FRAME_CALLBACK_TOKEN) && (callback->frameCallback==*(FrameCallback*)action) )
              ||( ((long)token!=FRAME_CALLBACK_TOKEN) && (action == nullptr || callback->action == *(Runnable*)action)
@@ -385,15 +393,16 @@ int Choreographer::CallbackQueue::removeCallbacksLocked(void* action, void* toke
         if(callback->compare(action,token)){
 #endif
             if (predecessor != nullptr) {
-                predecessor->next = callback->next;
+                predecessor->next = next;
             } else {
-                mHead = callback->next;
+                mHead = next;
             }
             count++;
             mChoreographer->recycleCallbackLocked(callback);
         } else {
             predecessor = callback;
         }
+        callback = next;
     }
     LOGV_IF(count,"removed %d Actions",count);
     return count;

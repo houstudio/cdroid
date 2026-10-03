@@ -835,6 +835,14 @@ View::~View(){
     // reachable — valgrind --auto-test: SIGSEGV in setTransitionVisibility /
     // setTransitionAlpha from Visibility/Fade listeners firing after teardown).
     if (mAliveFlag) *mAliveFlag = false;
+    /* CDROID: pending postOnAnimation posts park on the GLOBAL Choreographer
+     * (token=this view) and outlive the tree. Purge them HERE — the DELETE
+     * path — not at detach: AOSP semantics keep those posts alive across
+     * detach/reattach (RecyclerView recycles views that carry in-flight
+     * DefaultItemAnimator batch starters; killing them at detach strands whole
+     * batches and jams isRunning()), and only a DELETED view's posts dangle.
+     * AOSP's GC makes them harmless; this is the no-GC counterpart. */
+    Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION, nullptr, this);
     mViewCount --;
     LOGD_IF(View::VIEW_DEBUG||(mViewCount>1000),"%p:%d mViewCount=%d",this,mID,mViewCount);
 
@@ -9462,7 +9470,13 @@ bool View::onTouchEvent(MotionEvent& event){
 
 void View::postOnAnimation(const Runnable& action){
     if(mAttachInfo){
-        Choreographer::getInstance().postCallback(Choreographer::CALLBACK_ANIMATION,action,nullptr);
+        /* Token = this view: the post parks on the GLOBAL Choreographer queue,
+         * which outlives the tree. AOSP's GC keeps the runnable harmless after
+         * the view dies, but CDROID deletes removed views — View::removeCallbacks
+         * pairs by the same token, and dispatchDetachedFromWindow purges pending
+         * posts by it (a queued ViewPropertyAnimator starter would otherwise run
+         * on freed memory next frame). */
+        Choreographer::getInstance().postCallback(Choreographer::CALLBACK_ANIMATION,action,this);
     }else{
         getRunQueue()->post(action);
     }
@@ -9470,7 +9484,8 @@ void View::postOnAnimation(const Runnable& action){
 
 void View::postOnAnimationDelayed(const Runnable& action, long delayMillis){
     if(mAttachInfo){
-        Choreographer::getInstance().postCallbackDelayed(Choreographer::CALLBACK_ANIMATION,action,nullptr,delayMillis);
+        /* See postOnAnimation: token=this view for removeCallbacks/detach purge. */
+        Choreographer::getInstance().postCallbackDelayed(Choreographer::CALLBACK_ANIMATION,action,this,delayMillis);
     }else{
         getRunQueue()->postDelayed(action,delayMillis);
     }
@@ -9510,7 +9525,9 @@ bool View::removeCallbacks(const Runnable& what){
     if(what!=nullptr){
         if(mAttachInfo){
             mAttachInfo->mHandler->removeCallbacks(what);
-            Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION,&what, nullptr);
+            /* Pair with postOnAnimation's token=this (drawable schedules keep
+             * their own &who token — untouched here). */
+            Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION,&what,this);
         }
         getRunQueue()->removeCallbacks(what);
     }

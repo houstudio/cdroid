@@ -673,9 +673,18 @@ void Window::draw(){
     mAttachInfo->mDrawingTime = SystemClock::uptimeMillis();
 
     mAttachInfo->mTreeObserver->dispatchOnPreDraw();
+    /* App code runs at three dispatch points below (PreDraw listener, any
+     * child's onDraw inside the tree walk, OnDraw listener) and any of them
+     * may close() this window synchronously — AOSP removal is async (binder
+     * die), but CDROID's close() runs removeWindow on this same stack and
+     * dispatchDetachedFromWindow nulls mAttachInfo. Re-check after each
+     * dispatch instead of dereferencing the stale pointer. */
+    if (mAttachInfo == nullptr) return;
     FrameLayout::draw(*canvas);
+    if (mAttachInfo == nullptr) return;
     drawAccessibilityFocusedDrawableIfNeeded(*canvas);
     mAttachInfo->mTreeObserver->dispatchOnDraw();
+    if (mAttachInfo == nullptr) return;
 
     if (mAttachInfo->mViewScrollChanged) {
          mAttachInfo->mViewScrollChanged = false;

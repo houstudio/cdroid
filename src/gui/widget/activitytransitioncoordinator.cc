@@ -286,7 +286,14 @@ void ActivityTransitionCoordinator::finishFlight(bool enter) {
         const size_t n = std::min(mChildAlphas.size(), (size_t)mHost->getChildCount());
         for (size_t i = 0; i < n; i++) mHost->getChildAt((int)i)->setAlpha(1.f);
     } else {
-        for (SharedElementSource& src : mSources) revealView(src.view);
+        /* Return flight: the mSources views live in the CALLER's tree — the
+         * liveness token must hold before ANY touch. revealView()'s
+         * isAttachedToWindow() only covers detached-but-alive; reading it on a
+         * freed view IS the UAF (same token the ghost branch above and the dtor
+         * already guard with). */
+        if (!mCallerLiveness.expired()) {
+            for (SharedElementSource& src : mSources) revealView(src.view);
+        }
     }
     mSceneFlights.clear();
     mHiddenTargets.clear();
