@@ -411,7 +411,12 @@ void NavController::dispatchOnDestinationChanged(NavDestination* destination, Bu
         args = mBackStack.back()->getArguments();
     }
     if (destination == nullptr) return;
-    for(auto& l : mOnDestinationChangedListeners){
+    // androidx iterates its listeners on a CopyOnWriteArrayList — a listener may remove
+    // itself during dispatch (NavigationUI's weak-reference-cleared branches do exactly
+    // that). Iterate a snapshot: self-removal neither invalidates this loop nor destroys
+    // the executing functor (the snapshot's copy keeps the shared functor state alive).
+    std::vector<OnDestinationChangedListener> listeners = mOnDestinationChangedListeners;
+    for(auto& l : listeners){
         l(*this, *destination, args);
     }
 }
