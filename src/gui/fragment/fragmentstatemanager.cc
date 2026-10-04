@@ -363,7 +363,9 @@ void FragmentStateManager::stepDown(){
             // before the view is destroyed — so restoreBackStack can rehydrate it. Normal pops have
             // mBeingSaved=false and skip this (state discarded, as before).
             if(mFragment->mBeingSaved && mFragmentManager && !mFragmentManager->getSavedState(mFragment->mWho)){
-                mFragmentManager->setSavedState(mFragment->mWho, saveState());
+                // Store-or-replace: the returned previous FragmentState for this who is
+                // ours to free (a second save of the same who orphaned it — definite leak).
+                delete mFragmentManager->setSavedState(mFragment->mWho, saveState());
             }
             if(mFragment->mView && mFragment->mContainer){
                 // SEC: enqueue remove + execute. collectEffects picks Animation (custom exit

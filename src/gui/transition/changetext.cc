@@ -142,8 +142,11 @@ Animator* ChangeText::createAnimator(ViewGroup* /*sceneRoot*/,
         if (mChangeBehavior == CHANGE_BEHAVIOR_KEEP) {
             startColor = endColor = 0;
             anim = ValueAnimator::ofFloat({0.0f, 1.0f});
+            // No-GC seam: guard every view touch on the liveness flag (fade.cc pattern).
+            std::weak_ptr<bool> viewAlive = view->getAliveFlag();
             Animator::AnimatorListener listener;
-            listener.onAnimationEnd = [view, endText, endSelectionStart, endSelectionEnd, startText](Animator&, bool) {
+            listener.onAnimationEnd = [view, viewAlive, endText, endSelectionStart, endSelectionEnd, startText](Animator&, bool) {
+                if (!viewAlive.lock()) return;
                 if (startText == view->getText().toUTF8()) {
                     // Only set if it hasn't been changed since anim started
                     view->setText(endText);
@@ -161,12 +164,15 @@ Animator* ChangeText::createAnimator(ViewGroup* /*sceneRoot*/,
             ValueAnimator* inAnim  = nullptr;
             if (mChangeBehavior == CHANGE_BEHAVIOR_OUT_IN || mChangeBehavior == CHANGE_BEHAVIOR_OUT) {
                 outAnim = ValueAnimator::ofInt({(startColor >> 24) & 0xff, 0}); // Color.alpha(startColor)
-                outAnim->addUpdateListener([view, startColor](ValueAnimator& animation) {
+                std::weak_ptr<bool> outViewAlive = view->getAliveFlag();
+                outAnim->addUpdateListener([view, outViewAlive, startColor](ValueAnimator& animation) {
+                    if (!outViewAlive.lock()) return;
                     int currAlpha = nonstd::any_cast<int>(animation.getAnimatedValue());
                     view->setTextColor((currAlpha << 24) | (startColor & 0xffffff));
                 });
                 Animator::AnimatorListener outListener;
-                outListener.onAnimationEnd = [view, endText, endSelectionStart, endSelectionEnd, startText, endColor](Animator&, bool) {
+                outListener.onAnimationEnd = [view, outViewAlive, endText, endSelectionStart, endSelectionEnd, startText, endColor](Animator&, bool) {
+                    if (!outViewAlive.lock()) return;
                     if (startText == view->getText().toUTF8()) {
                         view->setText(endText);
                         if (EditText* et = dynamic_cast<EditText*>(view)) {
@@ -180,7 +186,9 @@ Animator* ChangeText::createAnimator(ViewGroup* /*sceneRoot*/,
             }
             if (mChangeBehavior == CHANGE_BEHAVIOR_OUT_IN || mChangeBehavior == CHANGE_BEHAVIOR_IN) {
                 inAnim = ValueAnimator::ofInt({0, (endColor >> 24) & 0xff}); // Color.alpha(endColor)
-                inAnim->addUpdateListener([view, endColor](ValueAnimator& animation) {
+                std::weak_ptr<bool> inViewAlive = view->getAliveFlag();
+                inAnim->addUpdateListener([view, inViewAlive, endColor](ValueAnimator& animation) {
+                    if (!inViewAlive.lock()) return;
                     int currAlpha = nonstd::any_cast<int>(animation.getAnimatedValue());
                     view->setTextColor((currAlpha << 24) | (endColor & 0xffffff));
                 });

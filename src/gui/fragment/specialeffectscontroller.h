@@ -119,7 +119,7 @@ public:
     std::shared_ptr<bool> getAlive() const { return mAlive; }
     // Park an exit view (already hidden GONE by the caller) to be freed once the sibling clone truly
     // ends. reclaimDeferredExitViews() detaches + deletes every parked view.
-    void deferExitViewDelete(View* v);
+    void deferExitViewDelete(View* v, Fragment* f, const std::weak_ptr<bool>& fragmentAlive);
     void reclaimDeferredExitViews();
 
 private:
@@ -133,8 +133,16 @@ private:
     // dereferences them in CALLBACK_ANIMATION after their own legacy anim ended. Freed by
     // reclaimDeferredExitViews() at clone-end (TransitionEffect listener, alive-guarded). NOT freed
     // at forceCompleteAll/destroy — the view stays GONE in the container and ~ViewGroup reclaims it,
-    // avoiding a free-while-clone-still-runs UAF.
-    std::vector<View*> mLingeryExitViews;
+    // avoiding a free-while-clone-still-runs UAF. Each entry carries its owning fragment (+alive
+    // handle): performDestroyView is deferred on this path, so the fragment's mView slot may still
+    // point at the parked tree — the reclaim clears the slot or a later ~Fragment derefs freed
+    // memory (empirically: app-exit drain ordering, SubBFragment crash).
+    struct DeferredExitView {
+        View* view;
+        Fragment* fragment;
+        std::weak_ptr<bool> fragmentAlive;
+    };
+    std::vector<DeferredExitView> mLingeryExitViews;
 
 protected:
     void processStart(std::vector<Operation*>& ops);

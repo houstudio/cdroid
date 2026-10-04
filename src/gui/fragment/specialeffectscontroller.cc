@@ -110,8 +110,12 @@ void SpecialEffectsController::trimCompletedOperations(){
         mCompletedOperations.end());
 }
 
-void SpecialEffectsController::deferExitViewDelete(View* v){
-    if(v) mLingeryExitViews.push_back(v);
+void SpecialEffectsController::deferExitViewDelete(View* v, Fragment* f,
+                                                    const std::weak_ptr<bool>& fragmentAlive){
+    // The caller captures the flag while the fragment is provably alive: AnimationEffect's
+    // posted end-lambda parks the view AFTER hook() may already have deleted the fragment
+    // (reclaimFragment), so reading f->mAliveFlag here would be a UAF (review 1004).
+    if(v) mLingeryExitViews.push_back({v, f, fragmentAlive});
 }
 
 // Rapidly switching fragment pages can reach the deferred exit-view delete
@@ -196,7 +200,15 @@ void SpecialEffectsController::reclaimDeferredExitViews(){
     // Detach + free every parked exit view. Called from a Transition clone's true end (addListener
     // in TransitionEffect::onCommit, guarded by the controller's alive-handle) — by then no clone
     // ObjectAnimator derefs these views anymore, so freeing is safe.
-    for(View* v : mLingeryExitViews){
+    for(const DeferredExitView& entry : mLingeryExitViews){
+        View* v = entry.view;
+        // Clear the owning fragment's mView slot FIRST: performDestroyView is deferred on this
+        // path, so the slot may still point at the parked tree, and a later ~Fragment's
+        // last-resort reclaim would dereference the freed memory.
+        std::shared_ptr<bool> fragmentAlive = entry.fragmentAlive.lock();
+        if(fragmentAlive && *fragmentAlive && entry.fragment){
+            if(entry.fragment->mView == v) entry.fragment->mView = nullptr;
+        }
         endAnimatorsOver(v);
         endTransitionsOver(v);
         if(v->getParent()) v->getParent()->removeView(v);

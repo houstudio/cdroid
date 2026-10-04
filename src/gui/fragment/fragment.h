@@ -84,7 +84,7 @@ public:
     // Alive-flag: deferred-cleanup posts (TransitionEffect clone-end performDestroyView) capture a
     // weak_ptr to this; ~Fragment resets it, so a late post (e.g. after destroy-sweep reclaimFragment
     // deleted this Fragment) becomes a no-op instead of UAF.
-    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>();
+    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
     std::string mWho;                 // unique id (assigned in ctor)
     std::string mClassName;           // class name (stamped by FragmentFactory.instantiate; androidx uses Fragment.getClass())
     cdroid::Bundle* mArguments = nullptr;
@@ -116,6 +116,9 @@ public:
     // --- saved state (androidx Fragment.mSavedViewState / mSavedFragmentState / mBeingSaved) ---
     // View hierarchy state captured by FragmentStateManager.saveViewState (owned).
     SparseArray<Parcelable*>* mSavedViewState = nullptr;
+    // External liveness flag captured when mView is assigned (performCreateView): lets the
+    // destructor skip a slot left dangling by a view free that could not clear it.
+    std::weak_ptr<bool> mViewFlag;
     // The full per-fragment saved state, set on restore so lifecycle callbacks get it; owned.
     FragmentState* mSavedFragmentState = nullptr;
     // Set while a saveBackStack pop tears this fragment down: FragmentStateManager saves its state

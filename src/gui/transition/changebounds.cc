@@ -265,20 +265,27 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
             parent->suppressLayout(true);
             auto st = std::make_shared<SuppressLayoutState>();
             st->parent = parent;
+            // No-GC seam: the parent container can die before the transition ends —
+            // guard every suppressLayout call on its liveness flag (fade.cc pattern).
+            std::weak_ptr<bool> parentAlive = parent->getAliveFlag();
             Transition::TransitionListener l;
-            l.onTransitionCancel = [st](Transition&) {
+            l.onTransitionCancel = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(false);
                 st->mCanceled = true;
             };
-            l.onTransitionEnd = [st](Transition&) {
+            l.onTransitionEnd = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 if (!st->mCanceled) {
                     st->parent->suppressLayout(false);
                 }
             };
-            l.onTransitionPause = [st](Transition&) {
+            l.onTransitionPause = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(false);
             };
-            l.onTransitionResume = [st](Transition&) {
+            l.onTransitionResume = [st, parentAlive](Transition&) {
+                if (!parentAlive.lock()) return;
                 st->parent->suppressLayout(true);
             };
             addListener(l);
@@ -340,7 +347,14 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
                 {startClipLocal, endClipLocal});
                 Animator::AnimatorListener clipListener;
                 Rect finalClip = endClip;
-                clipListener.onAnimationEnd = [view, finalClip, endClipPresent, endLeft, endTop, endRight, endBottom](Animator&, bool) {
+                // No-GC seam: liveness guard + android's mIsCanceled gate — an interrupted
+                // (canceled) clip animation leaves the intermediate state (android does NOT
+                // snap to the final clip/bounds on cancel; the port had lost that guard).
+                std::weak_ptr<bool> clipViewAlive = view->getAliveFlag();
+                auto clipCanceled = std::make_shared<bool>(false);
+                clipListener.onAnimationCancel = [clipCanceled](Animator&) { *clipCanceled = true; };
+                clipListener.onAnimationEnd = [view, clipViewAlive, clipCanceled, finalClip, endClipPresent, endLeft, endTop, endRight, endBottom](Animator&, bool) {
+                    if (*clipCanceled || !clipViewAlive.lock()) return;
                     if (view) {
                         view->setClipBounds(endClipPresent ? &finalClip : nullptr);
                         view->setLeftTopRightBottom(endLeft, endTop, endRight, endBottom);

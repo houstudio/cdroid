@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/transitionmanager.h>
+#include <fragment/specialeffectscontroller.h> // endAnimatorsOver (displaced-tree release)
 
 #include <algorithm>
 #include <memory>
@@ -77,8 +78,38 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
         return sActiveListeners;
     }
 
+    // Displaced scene trees awaiting reclamation: Scene::enter swapped them out; AOSP's GC
+    // keeps them alive for the pending transition's captured start values and the overlay's
+    // disappear animations, and reclaims them once unreachable. CDROID pins them here and
+    // frees them when the root's transitions drain (or the root dies / never starts).
+    static ArrayMap<ViewGroup*, std::vector<View*>>& displacedSceneViews() {
+        static ArrayMap<ViewGroup*, std::vector<View*>> sDisplaced;
+        return sDisplaced;
+    }
+
+    static void releaseDisplacedSceneViews(ViewGroup* root, bool rootAlive = true) {
+        if (root == nullptr) return;
+        std::vector<View*>* views = displacedSceneViews().get(root);
+        if (views == nullptr) return;
+        std::vector<View*> owned = std::move(*views);
+        displacedSceneViews().remove(root);
+        // Release AFTER the animations/overlay have let go (this runs at drain/detach).
+        for (View* v : owned) {
+            // Take v out of the root's mDisappearingChildren first: the root keeps drawing
+            // exactly those entries (review 1004: dispatchDraw UAF). The dead-root sweep is
+            // the one caller whose root is already freed — nothing draws it anymore.
+            if (rootAlive) root->endViewTransition(v);
+            endAnimatorsOver(v); // fragment-module helper: stop anything still ticking over the tree
+            delete v;
+        }
+    }
+
+    std::weak_ptr<bool> mSceneRootAlive; // external flag: sweep tests the root WITHOUT
+                                          // touching the (possibly freed) root object
+
     MultiListener(Transition* transition, ViewGroup* sceneRoot)
         : mTransition(transition), mSceneRoot(sceneRoot),
+          mSceneRootAlive(sceneRoot ? sceneRoot->getAliveFlag() : std::weak_ptr<bool>()),
           mViewTreeObserver(sceneRoot->getViewTreeObserver()) {
     }
 
@@ -129,6 +160,7 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
             // Never started, and never will (someone else cleared pending):
             // nothing ends this clone (AOSP reclaims it by GC).
             delete mTransition;
+            releaseDisplacedSceneViews(mSceneRoot);
             return true;
         }
         pending.erase(pit);
@@ -158,6 +190,11 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
                 currentTransitions->erase(
                     std::remove(currentTransitions->begin(), currentTransitions->end(), &transition),
                     currentTransitions->end());
+                if (currentTransitions->empty()) {
+                    // Root drained: the displaced scene tree pinned at Scene::enter is
+                    // unreachable now (GC-equivalent moment).
+                    releaseDisplacedSceneViews(sceneRoot);
+                }
             }
         };
         mTransition->addListener(endListener);
@@ -195,6 +232,7 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
         if (!mStarted) {
             delete mTransition;
         }
+        releaseDisplacedSceneViews(mSceneRoot);
     }
 };
 
@@ -296,11 +334,60 @@ void TransitionManager::sceneChangeSetup(ViewGroup* sceneRoot, Transition* trans
 
 bool TransitionManager::hasActiveTransitions(ViewGroup* sceneRoot) {
     if (sceneRoot == nullptr) return false;
-    for (const auto& listener : MultiListener::activeListeners()) {
-        if (listener && listener->mSceneRoot == sceneRoot) return true;
+    // Opportunistic sweep: a root that died WITHOUT a detach dispatch (legacy-animation
+    // disappearing-view removal + ~ViewGroup's delete loop) leaves its MultiListener in the
+    // static active list forever, clone and all (review T#24). Drop the dead ones the same
+    // way onViewDetachedFromWindow would have.
+    auto& active = MultiListener::activeListeners();
+    for (size_t i = active.size(); i > 0; --i) {
+        const std::shared_ptr<MultiListener>& listener = active[i - 1];
+        std::shared_ptr<bool> rootAlive = listener->mSceneRootAlive.lock();
+        if (listener && listener->mSceneRoot && !rootAlive) {
+            // A started clone on a dead root never receives its animator-end end() (the
+            // animators tick against freed views). cancel() ends it without touching the
+            // root: end() scrubs dead views FIRST (transition.cc), so its tail is safe —
+            // and the scrub is why this cannot deref the freed tree.
+            if (listener->mStarted) {
+                listener->mTransition->cancel();
+                // A PAUSED clone (pause() pulled its animation callbacks) never gets the
+                // animator-end end() and so never queues its deferred self-delete — end it
+                // here or it leaks with the dead root (review 1004 minor).
+                if (!listener->mTransition->isEnded()) {
+                    delete listener->mTransition;
+                }
+            } else {
+                delete listener->mTransition;
+            }
+            // Drop the stale pending key too, or the dead root stays "pending" forever
+            // (review 1004 minor).
+            auto& pending = TransitionManager::getPendingTransitions();
+            auto pit = std::find(pending.begin(), pending.end(), listener->mSceneRoot);
+            if (pit != pending.end()) pending.erase(pit);
+            MultiListener::releaseDisplacedSceneViews(listener->mSceneRoot, /*rootAlive=*/false);
+            active.erase(active.begin() + (i - 1));
+        }
     }
-    auto* running = getRunningTransitions().get(sceneRoot);
-    return running != nullptr && !running->empty();
+    // An ANCESTOR-keyed clone captures this whole subtree (captureHierarchy walks down), so a
+    // per-container guard asking about its own root must see ancestor-keyed transitions too
+    // (the exact match missed them — review T#20, the reachability hole behind the GT family).
+    for (ViewGroup* v = sceneRoot; v != nullptr; v = dynamic_cast<ViewGroup*>(v->getParent())) {
+        for (const auto& listener : MultiListener::activeListeners()) {
+            if (listener && listener->mSceneRoot == v) return true;
+        }
+        auto* running = getRunningTransitions().get(v);
+        if (running != nullptr && !running->empty()) return true;
+    }
+    return false;
+}
+
+void TransitionManager::retainDisplacedSceneViews(ViewGroup* root, std::vector<View*> views) {
+    if (root == nullptr || views.empty()) return;
+    std::vector<View*>* existing = MultiListener::displacedSceneViews().get(root);
+    if (existing != nullptr) {
+        for (View* v : views) existing->push_back(v);
+    } else {
+        MultiListener::displacedSceneViews().put(root, std::move(views));
+    }
 }
 
 void TransitionManager::sceneChangeRunTransition(ViewGroup* sceneRoot, Transition* transition) {

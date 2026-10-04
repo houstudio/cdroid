@@ -54,8 +54,8 @@ class TransitionManager {
 
     // Returns the running clone (the throwaway transition that actually animates), or nullptr when
     // the transition was a no-op (sceneRoot not laid out / already pending). Callers that need to
-    // hook the clone's lifecycle must addListener() on this returned clone — clone() no longer
-    // inherits the original's listeners (Transition::copyCloneFields clears them).
+    // hook the clone's lifecycle must addListener() on this returned clone — the clone INHERITS
+    // the original's listeners (Transition::copyCloneFields keeps them, matching AOSP's clone).
     static Transition* beginDelayedTransition(ViewGroup* sceneRoot);
     static Transition* beginDelayedTransition(ViewGroup* sceneRoot, Transition* transition);
 
@@ -70,6 +70,9 @@ class TransitionManager {
     // on this scene root — views captured in their startValues must stay
     // alive until this returns false.
     static bool hasActiveTransitions(ViewGroup* sceneRoot);
+    // Pin a displaced scene tree on this root until its transitions drain (GC-equivalent;
+    // Scene::enter hands the swapped-out tree over when a transition is pending/running).
+    static void retainDisplacedSceneViews(ViewGroup* root, std::vector<View*> views);
     static std::vector<ViewGroup*>& getPendingTransitions();
 
   private:

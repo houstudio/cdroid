@@ -68,6 +68,10 @@ void PatternPathMotion::setPatternPath(const Path& patternPath) {
     double angle = std::atan2(dy, dx);
     mTempMatrix.rotate(-angle);
     Path src = patternPath; // const param → mutable copy (Path::transform is non-const)
+    // android.graphics.Path#transform(matrix, dst) REPLACES dst; CDROID's Path::transform
+    // APPENDS — without the reset, the ctor's straight segment survives every
+    // setPatternPath and the emitted motion path carries stale segments.
+    mPatternPath.reset();
     src.transform(mTempMatrix, mPatternPath);
     mOriginalPatternPath = patternPath;
 }

@@ -56,10 +56,12 @@ class StraightPathMotion: public PathMotion {
 };
 } // anonymous namespace
 
-// android: STRAIGHT_PATH_MOTION = new PathMotion(){...}. Singleton accessor.
-PathMotion* Transition::straightPathMotion() {
-    static StraightPathMotion instance;
-    return &instance;
+// android: STRAIGHT_PATH_MOTION = new PathMotion(){...}. Singleton accessor — shared_ptr
+// form: mPathMotion is an owned field (android relies on GC for the setPathMotion
+// payload; the raw pointer leaked on both replace and ~Transition).
+std::shared_ptr<PathMotion> Transition::straightPathMotionShared() {
+    static std::shared_ptr<PathMotion> instance = std::make_shared<StraightPathMotion>();
+    return instance;
 }
 
 // Out-of-class definitions for ODR-used static constexpr members. In C++14 (unlike
@@ -80,11 +82,11 @@ Transition::AnimationInfo::AnimationInfo(View* v, const std::string& n, Transiti
 
 // ---- construction ----
 Transition::Transition() {
-    mPathMotion = straightPathMotion();
+    mPathMotion = straightPathMotionShared();
 }
 
 Transition::Transition(Context* context, AttributeSet* attrs) {
-    mPathMotion = straightPathMotion();
+    mPathMotion = straightPathMotionShared();
     auto a = context->obtainStyledAttributes(attrs, internal::R::styleable::AndroidTransition);
     const int64_t duration = a->getInt(internal::R::styleable::AndroidTransition_duration, -1);
     if (duration >= 0) {
@@ -636,6 +638,35 @@ void Transition::clearValues(bool start) {
     }
 }
 
+void Transition::scrubDeadViews() {
+    // Every captured view lives in viewValues (addViewValues); the id/itemId/name maps hold
+    // the same pointers. Cull dead entries from viewValues first, then drop the matching raw
+    // pointers from the other three maps so no consumer walks them.
+    auto scrubMaps = [](TransitionValuesMaps& maps) {
+        std::vector<View*> dead;
+        for (int i = maps.viewValues.size() - 1; i >= 0; i--) {
+            const TransitionValuesPtr& values = maps.viewValues.valueAt(i);
+            if (values && !values->isViewAlive()) {
+                dead.push_back(maps.viewValues.keyAt(i));
+                maps.viewValues.removeAt(i);
+            }
+        }
+        for (View* v : dead) {
+            for (int i = maps.idValues.size() - 1; i >= 0; i--) {
+                if (maps.idValues.valueAt(i) == v) maps.idValues.removeAt(i);
+            }
+            for (int i = maps.itemIdValues.size() - 1; i >= 0; i--) {
+                if (maps.itemIdValues.valueAt(i) == v) maps.itemIdValues.removeAt(i);
+            }
+            for (int i = maps.nameValues.size() - 1; i >= 0; i--) {
+                if (maps.nameValues.valueAt(i) == v) maps.nameValues.removeAt(i);
+            }
+        }
+    };
+    scrubMaps(mStartValues);
+    scrubMaps(mEndValues);
+}
+
 void Transition::captureHierarchy(View* view, bool start) {
     if (view == nullptr) {
         return;
@@ -776,6 +807,10 @@ void Transition::resume(View* sceneRoot) {
 }
 
 void Transition::playTransition(ViewGroup* sceneRoot) {
+    // No-GC seam: views captured at beginDelayedTransition time may have been destroyed by
+    // their owners by now (fragment replace, adapter churn) — AOSP's GC pins them. Cull the
+    // dead entries before ANY consumer walks the maps (matching runs first below).
+    scrubDeadViews();
     mStartValuesList = new std::vector<TransitionValuesPtr>();
     mEndValuesList = new std::vector<TransitionValuesPtr>();
     matchStartAndEnd(mStartValues, mEndValues);
@@ -918,6 +953,9 @@ static std::vector<SelfDeleteEntry>& pendingSelfDelete();
 void Transition::end() {
     --mNumInstances;
     if (mNumInstances == 0) {
+        // No-GC seam: views can die while the animators run — cull before the transient-state
+        // reset below dereferences the itemIdValues entries.
+        scrubDeadViews();
         if (!mListeners.empty()) {
             std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
@@ -1056,10 +1094,18 @@ Rect Transition::getEpicenter() const {
     return mEpicenterCallback->onGetEpicenter(*const_cast<Transition*>(this));
 }
 void Transition::setPathMotion(PathMotion* pathMotion) {
-    mPathMotion = (pathMotion == nullptr) ? straightPathMotion() : pathMotion;
+    // Adopts the caller's motion (deletes on replace/teardown); nullptr restores the
+    // shared straight-line singleton.
+    mPathMotion = (pathMotion == nullptr) ? straightPathMotionShared()
+                                          : std::shared_ptr<PathMotion>(pathMotion);
+}
+void Transition::setPathMotion(const std::shared_ptr<PathMotion>& pathMotion) {
+    // Shared ownership (TransitionSet forwarding to children; AOSP forwards the same object
+    // and lets GC share it — the raw-pointer setter would give each child its own owner).
+    mPathMotion = pathMotion ? pathMotion : straightPathMotionShared();
 }
 PathMotion* Transition::getPathMotion() const {
-    return mPathMotion;
+    return mPathMotion.get();
 }
 void Transition::setPropagation(std::shared_ptr<TransitionPropagation> transitionPropagation) {
     mPropagation = transitionPropagation;
@@ -1204,6 +1250,13 @@ const std::vector<std::string>& Transition::getTargetViewNames() const {
 
 // ---- name / toString / clone ----
 std::string Transition::getName() const {
+    // androidx initializes mName = getClass().getName() in the constructor — it is NEVER
+    // empty, and the running-animator overlap check (:392) relies on two different
+    // transition classes never comparing equal. An unset mName here made every anonymous
+    // transition compare equal ("empty == empty") and cancel a sibling class's animators.
+    // No reflection in C++: derive a stable per-dynamic-type identity lazily (typeid through
+    // the vtable resolves the most-derived type even from a base reference).
+    if (mName.empty()) return typeid(*this).name();
     return mName;
 }
 
@@ -1248,12 +1301,11 @@ void Transition::copyCloneFields(Transition* clone) const {
     clone->mEndValues = TransitionValuesMaps();
     clone->mStartValuesList = nullptr;
     clone->mEndValuesList = nullptr;
-    // Clone must NOT inherit the original's listeners. mListeners was copied by the copy-ctor
-    // (new Derived(*this)) — android's super.clone() shallow-copies it too, but that's a side
-    // effect, not intent: a caller of clone() cannot know what listeners the original accumulated,
-    // and inheriting them makes clone.end()/cancel() fire callbacks the caller never asked for.
-    // Clear what the copy-ctor copied.
-    clone->mListeners.clear();
+    // android's clone() CARRIES the original's listeners (super.clone() shallow-copies
+    // them and Transition.clone() never clears) — apps add a listener before go()/
+    // beginDelayedTransition() and expect it on the clone the engine actually runs. Keep
+    // what the copy-ctor copied. (The engine's own per-clone addListener calls compose.)
+    
 }
 
 Transition* Transition::clone() const {

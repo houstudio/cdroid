@@ -16,6 +16,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/scene.h>
+#include <transition/transitionmanager.h>
+#include <algorithm>
 
 #include <core/context.h>
 #include <porting/cdlog.h>
@@ -93,8 +95,32 @@ void Scene::exit() {
 void Scene::enter() {
     // Apply layout change, if any
     if (mLayoutId > 0 || mLayout != nullptr || !mLayoutResource.empty()) {
-        // empty out parent container before adding to it
-        getSceneRoot()->removeAllViews();
+        // empty out parent container before adding to it. The displaced tree is THIS scene's
+        // to retire: AOSP drops it for GC (the pending transition's captured values and the
+        // overlay's disappear animations keep the views alive until they drain). With a
+        // transition pending/running on the root, pin the tree on the transition registry
+        // (freed at drain); with none, nothing references it — free immediately (the old
+        // code freed never: whole-tree leak on every scene switch, review T#22).
+        ViewGroup* sceneRootView = getSceneRoot();
+        std::vector<View*> displaced;
+        for (int i = sceneRootView->getChildCount() - 1; i >= 0; --i) {
+            displaced.push_back(sceneRootView->getChildAt(i));
+        }
+        sceneRootView->removeAllViews();
+        auto& pending = TransitionManager::getPendingTransitions();
+        const bool pinned = TransitionManager::hasActiveTransitions(sceneRootView)
+                || std::find(pending.begin(), pending.end(), sceneRootView) != pending.end();
+        if (pinned) {
+            TransitionManager::retainDisplacedSceneViews(sceneRootView, std::move(displaced));
+        } else {
+            for (View* v : displaced) {
+                // removeAllViews put an animating/transitioning child into the scene root's
+                // mDisappearingChildren — it is drawn from there every frame, so it must leave
+                // the list before the delete (review 1004: dispatchDraw UAF).
+                sceneRootView->endViewTransition(v);
+                delete v;
+            }
+        }
         if (!mLayoutResource.empty()) {
             // CDROID-idiomatic path: the scene XML may carry "cdroid:layout/...";
             // resolve it to an id (the inflater is id-keyed).

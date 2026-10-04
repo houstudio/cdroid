@@ -75,6 +75,10 @@ Fragment::Fragment(int contentLayoutId) : Fragment(){
 }
 
 Fragment::~Fragment(){
+    // Flip the alive flag FIRST: deferred posts holding the weak capture must observe death
+    // before any member goes away (review 1004: make_shared<bool>() left it false from birth,
+    // making every *flag liveness check dead code).
+    *mAliveFlag = false;
     // The 6 Fragment Transitions are owned (androidx holds them in fields; GC reclaims). CDROID has
     // no GC, so ~Fragment must delete them. collectEffects clones them (mEnterTransition->clone())
     // into a TransitionEffect; the clone self-deletes (setDeleteWhenEnded). This original/template
@@ -85,6 +89,11 @@ Fragment::~Fragment(){
     delete mReturnTransition;
     delete mSharedElementEnterTransition;
     delete mSharedElementReturnTransition;
+    // Owned saved-state members (header contract) — never freed before: the restore path's
+    // SparseArray copy (fragmentstatemanager.cc restoreState) and the initial-saved-state
+    // transfer both leaked at fragment death (valgrind: definite, 4+ blocks per restore).
+    delete mSavedViewState;
+    delete mSavedFragmentState;
     delete mLifecycleRegistry;
     delete mSavedStateRegistryController;
     delete mViewModelStore;
@@ -99,8 +108,12 @@ Fragment::~Fragment(){
     // TransitionEffect (removeView) is orphaned — the host window's view-tree teardown cannot
     // see it either. A non-null mView with no parent here IS that orphan tree; one still
     // parented (normal close, effect never detached it) stays owned by the container and must
-    // not be freed here (the tree teardown would double-free it).
-    if (mView != nullptr && mView->getParent() == nullptr) {
+    // not be freed here (the tree teardown would double-free it). The EXTERNAL flag check
+    // drops a slot left pointing at a tree that some exit-effect path freed without clearing
+    // (app-exit drain ordering produced exactly that: SubBFragment SIGSEGV here) — reading
+    // the corpse's own members to test liveness would itself be the invalid access.
+    std::shared_ptr<bool> viewAlive = mViewFlag.lock();
+    if (mView != nullptr && viewAlive && *viewAlive && mView->getParent() == nullptr) {
         // A sibling transition clone's ObjectAnimator (per-view Fade
         // transitionAlpha) can still be ticking for a view in this tree when
         // the fragment is reclaimed mid-transition — freeing first leaves the
@@ -237,6 +250,10 @@ void Fragment::performCreate(cdroid::Bundle* savedInstanceState){
 void Fragment::performCreateView(cdroid::LayoutInflater* inflater, cdroid::ViewGroup* container,
                                  cdroid::Bundle* savedInstanceState){
     mView = onCreateView(inflater, container, savedInstanceState);
+    // External liveness flag for the slot: ~Fragment must never dereference a view that an
+    // exit-effect path freed without clearing the slot — checking the view's OWN members is
+    // already an invalid read on a corpse, so capture the flag while the view is alive.
+    mViewFlag = mView ? mView->getAliveFlag() : std::weak_ptr<bool>();
     // The view-scoped lifecycle owner is created with the view.
     if(!mViewLifecycleOwner) mViewLifecycleOwner = new FragmentViewLifecycleOwner(this);
     mViewLifecycleOwner->handleLifecycleEvent(lifecycle::Lifecycle::Event::ON_CREATE);

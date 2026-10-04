@@ -54,6 +54,14 @@ class TransitionValues {
     // (android marks it @NonNull; the default ctor is the documented exception).
     View* view = nullptr;
 
+    // No-GC seam: AOSP's TransitionValues holds the View strongly (the GC pins it for the
+    // clone's whole lifetime); CDROID stores the raw pointer, so every consumer must confirm
+    // liveness before dereferencing. Materialized at capture (View::getAliveFlag); ~View
+    // flips it before the shared state dies, so both an expired lock and a false value mean
+    // "the view is gone".
+    std::weak_ptr<bool> viewAlive;
+    bool isViewAlive() const { auto sp = viewAlive.lock(); return sp && *sp; }
+
     // The set of values tracked by transitions for this scene.
     // NOTE: android uses ArrayMap<String,Object> (insertion-ordered); CDROID uses
     // std::map (key-sorted). Order is not semantically significant for capture or

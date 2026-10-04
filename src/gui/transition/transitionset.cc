@@ -82,7 +82,7 @@ TransitionSet& TransitionSet::addTransition(Transition* transition) {
             transition->setPropagation(mPropagation); // share the same shared_ptr, not a re-wrap
         }
         if ((mChangeFlags & FLAG_CHANGE_PATH_MOTION) != 0) {
-            transition->setPathMotion(getPathMotion());
+            transition->setPathMotion(getPathMotionShared());
         }
         if ((mChangeFlags & FLAG_CHANGE_EPICENTER) != 0) {
             transition->setEpicenterCallback(getEpicenterCallback());
@@ -130,8 +130,11 @@ TransitionSet& TransitionSet::setInterpolator(const TimeInterpolator* interpolat
 void TransitionSet::setPathMotion(PathMotion* pathMotion) {
     Transition::setPathMotion(pathMotion);
     mChangeFlags |= FLAG_CHANGE_PATH_MOTION;
+    // Children SHARE the adopted object (one owner): forwarding the raw pointer would let
+    // every child adopt it again = N independent owners of one heap object (review 1004).
+    const std::shared_ptr<PathMotion> shared = getPathMotionShared();
     for (Transition* child : mTransitions) {
-        child->setPathMotion(pathMotion);
+        child->setPathMotion(shared);
     }
 }
 

@@ -216,6 +216,10 @@ void AnimationEffect::onCommit(ViewGroup* container){
                 // view lifecycle BEFORE freeing the tree, so a later pop re-add
                 // cannot observe a dangling fragment->mView.
                 Fragment* frag = op->mFragment;
+                // Capture the liveness flag while the fragment is alive: hook() below may
+                // reclaimFragment (delete) it before the parking call reads the flag.
+                std::weak_ptr<bool> fragAlive = frag ? std::weak_ptr<bool>(frag->mAliveFlag)
+                                                     : std::weak_ptr<bool>();
                 if(frag && frag->mView == v){
                     frag->performDestroyView();
                     frag->mView = nullptr;
@@ -238,7 +242,7 @@ void AnimationEffect::onCommit(ViewGroup* container){
                     // delete) stays single-owner.
                     v->setVisibility(cdroid::View::GONE);
                     if(v->getParent()) v->getParent()->removeView(v);
-                    op->mController->deferExitViewDelete(v);
+                    op->mController->deferExitViewDelete(v, op->mFragment, fragAlive);
                 } else {
                     // No Transition clone on this container -> nothing references v post-anim. Safe to
                     // detach + free now (mCurrentAnimation already cleared above so removeView takes

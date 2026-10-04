@@ -178,6 +178,11 @@ class Transition {
     static void addViewValues(TransitionValuesMaps& transitionValuesMaps,
                               View* view, const TransitionValuesPtr& transitionValues);
     void clearValues(bool start);
+    // No-GC seam: drop every dead view from the captured start/end maps. AOSP's GC pins
+    // captured views for the clone's lifetime; CDROID owners delete eagerly, so consumers
+    // (matching, createAnimators, end()'s transient-state reset) must never see a view that
+    // died between capture and preDraw. Called at the head of playTransition() and end().
+    void scrubDeadViews();
     TransitionValues* getTransitionValues(View* view, bool start);
     TransitionValues* getMatchedTransitionValues(View* view, bool viewInStart);
 
@@ -193,6 +198,9 @@ class Transition {
     virtual void runAnimators();
     virtual void forceToEnd(ViewGroup* sceneRoot);
     virtual void cancel();
+    /** Whether end() has run (lifecycle bookkeeping for teardown paths that must
+     *  distinguish "drained" from "still ticking/paused forever"). */
+    bool isEnded() const { return mEnded; }
     /** App-exit tail (after WindowManager is gone): free throwaway clones whose
      *  deferred self-delete post was dropped by the quitting message queue. */
     static void deleteOrphanedClones();
@@ -214,7 +222,11 @@ class Transition {
     EpicenterCallback* getEpicenterCallback() const;
     Rect getEpicenter() const;
     virtual void setPathMotion(PathMotion* pathMotion);
+    /** Shared-ownership variant for TransitionSet forwarding: children must SHARE the set's
+     *  PathMotion, not each adopt the same raw pointer (independent owners = double free). */
+    virtual void setPathMotion(const std::shared_ptr<PathMotion>& pathMotion);
     PathMotion* getPathMotion() const;
+    std::shared_ptr<PathMotion> getPathMotionShared() const { return mPathMotion; }
     virtual void setPropagation(std::shared_ptr<TransitionPropagation> transitionPropagation);
     TransitionPropagation* getPropagation() const;
 
@@ -286,13 +298,13 @@ class Transition {
     std::shared_ptr<TransitionPropagation> mPropagation; // shared: TransitionSet shares one across children
     EpicenterCallback* mEpicenterCallback = nullptr;
     ArrayMap<std::string, std::string> mNameOverrides; // empty == null (value semantics; copy-safe)
-    PathMotion* mPathMotion; // set in ctor to STRAIGHT_PATH_MOTION instance
+    std::shared_ptr<PathMotion> mPathMotion; // owned (ctor: shared STRAIGHT_PATH_MOTION)
 
   private:
     friend class TransitionSet; // addTransition sets child->mParent
 
     // The straight-line default PathMotion (android: STRAIGHT_PATH_MOTION anonymous subclass).
-    static PathMotion* straightPathMotion();
+    static std::shared_ptr<PathMotion> straightPathMotionShared();
 
     void matchInstances(ArrayMap<View*, TransitionValuesPtr>& unmatchedStart,
                         ArrayMap<View*, TransitionValuesPtr>& unmatchedEnd);
