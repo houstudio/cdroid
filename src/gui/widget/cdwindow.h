@@ -144,6 +144,11 @@ private:
      * out-of-order onStart-without-onStop and resume-without-start pairs). */
     bool mStoppedByWm = false;
     void doLayout();
+    /* AOSP ViewRootImpl.checkForLeavingTouchModeAndConsume (ViewRootImpl.java:9178,
+     * called from EarlyPostImeInputStage.processKeyEvent BEFORE any view
+     * dispatch): in touch mode, a navigation key with no modifiers exits
+     * touch mode first; the key is consumed when that placed a new focus. */
+    bool checkForLeavingTouchModeAndConsume(KeyEvent& event);
     // Schedule a traversal (layout + draw + flip + compose) via Choreographer CALLBACK_TRAVERSAL.
     // Moves draw from the doEventHandlers phase (UIEventSource poll) into drainMessageQueue (the
     // Choreographer posts MSG_DO_FRAME as a Handler message), so draw and effect-end posts share the
@@ -368,6 +373,13 @@ public:
     // AOSP DecorView notifies the Window.Callback of attach/detach; the fused
     // Window forwards at its own tree-attach/detach points.
     void dispatchAttachedToWindow(AttachInfo* info, int visibility)override;
+    /* AOSP ViewRootImpl.dispatchFocusEvent: the window-focus state lives on
+     * AttachInfo.mHasWindowFocus and the tree dispatch runs only on CHANGE —
+     * posted and synchronous focus paths overlap in the FIFO, and repeated
+     * true/false must not re-run every view's onWindowFocusChanged (IMM
+     * focus in/out, Editor blink). Also fires the tree-observer listeners as
+     * part of the same delivery. */
+    void dispatchWindowFocusChanged(bool hasFocus)override;
     virtual bool onKeyUp(int keyCode,KeyEvent& evt) override;
     virtual bool onKeyDown(int keyCode,KeyEvent& evt) override;
     virtual void onBackPressed();

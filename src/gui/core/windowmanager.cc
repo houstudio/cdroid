@@ -170,6 +170,19 @@ void WindowManager::resortLayers(){
     }
 }
 
+/* Window-focus authority is the WINDOW ATTRIBUTE flag (AOSP WMS): a window
+ * carrying FLAG_NOT_FOCUSABLE never takes or transfers window focus —
+ * satellites (toasts, non-modal popups) set it via setFlags. The View-side
+ * FOCUSABLE bit is NOT the same source (Window::initWindow sets it
+ * unconditionally; setFlags never syncs it back), and system-layer windows
+ * (the IME) never hold the application focus either. A WM member (not a
+ * free function) for the Window friend access. */
+bool WindowManager::focusableAppWindow(const Window* w) {
+    return w->hasFlag(View::FOCUSABLE)
+        && !(w->getAttributes().flags & LayoutParams::FLAG_NOT_FOCUSABLE)
+        && w->window_type < Window::TYPE_SYSTEM_WINDOW;
+}
+
 void WindowManager::addWindow(Window*win){
     mWindows.push_back(win);
     win->mLayer = (win->window_type<<16)|0x7FFF;
@@ -200,6 +213,13 @@ void WindowManager::addWindow(Window*win){
          * a window removed in the same tick is skipped by the membership
          * check (pointer-value compare only — a removed window is never
          * dereferenced). */
+        /* AOSP WMS focus transfer: only a focusable APPLICATION window
+         * (attribute FLAG_NOT_FOCUSABLE clear, application layer — see
+         * focusableAppWindow) can deactivate the previous active window's
+         * tree. Satellites (toasts, non-focusable popups) and system-layer
+         * windows (the IME) never do (a toast over an editor would else
+         * collapse the keyboard and freeze the caret via IMM focusOut). */
+        if (focusableAppWindow(win)) {
         deactWin->post([this, deactWin, win,
                         winAlive = win->mA11yListenerAlive,
                         deactAlive = deactWin->mA11yListenerAlive](){
@@ -217,8 +237,11 @@ void WindowManager::addWindow(Window*win){
                     && win->getVisibility() == View::VISIBLE
                     && win->getBound().contains(deactWin->getBound());
             pauseAndStop(deactWin, occludes);
+            /* AOSP order: onPause BEFORE the window-focus loss (the
+             * focusability/layer gate is the enclosing if). */
+            if (winLive) deactWin->dispatchWindowFocusChanged(false);
         });
-        mActiveWindow->mAttachInfo->mTreeObserver->dispatchOnWindowFocusChange(false);
+        }
     }
 
     View::AttachInfo*info = new View::AttachInfo(win->getContext());
@@ -230,10 +253,27 @@ void WindowManager::addWindow(Window*win){
         win->onStart();
         win->onResume();
     });
-    win->post([info](){
-        info->mTreeObserver->dispatchOnWindowFocusChange(true);
+    win->post([this, win, winAlive = win->mA11yListenerAlive](){
+        if (!*winAlive) return;   // deleted before the drain — skip
+        /* Stale-gain guard: another window may have become active before the
+         * drain (same-tick add/raise) — only the live active window may claim
+         * window focus. mActiveWindow only ever holds a focusable application
+         * window (see below), so the membership alone carries the gate. The
+         * observer + tree dispatch both live in Window::dispatchWindowFocusChanged
+         * (guarded on mHasWindowFocus, AOSP dispatchFocusEvent). */
+        if (mActiveWindow == win) {
+            win->dispatchWindowFocusChanged(true);
+        }
     });
-    mActiveWindow = win;
+    /* AOSP: only a focusable APPLICATION window becomes THE active window —
+     * satellites (toasts, non-focusable popups) and system-layer windows
+     * (the IME) never displace the focused app; an IME overlay is not an
+     * activity, and parking it here used to redirect every later
+     * deactivation/restart at the satellite while the real foreground app
+     * missed its lifecycle and focus bookkeeping entirely. */
+    if (focusableAppWindow(win)) {
+        mActiveWindow = win;
+    }
     LOGV("win=%p AttachInfo=%p windows.size=%d",win,info,mWindows.size());
 }
 
@@ -255,13 +295,14 @@ bool WindowManager::removeWindowCore(Window*w){
     mSoftInputBackup.erase(w);
     if(w == mActiveWindow){
         mActiveWindow = nullptr;
-        if (w->mAttachInfo) {   // guard: a detached-but-still-active edge
-            w->mAttachInfo->mTreeObserver->dispatchOnWindowFocusChange(false);
-        }
     }
-    if(w->hasFlag(View::FOCUSABLE)){
-        w->dispatchWindowFocusChanged(false);
+    if(focusableAppWindow(w)){
+        /* AOSP order: onPause BEFORE the window-focus loss (the observer
+         * fires from Window::dispatchWindowFocusChanged, guarded). A
+         * non-qualifying window (FLAG_NOT_FOCUSABLE satellite / system
+         * layer) never held window focus — nothing to dispatch. */
         pauseAndStop(w);
+        w->dispatchWindowFocusChanged(false);
     }
     const Rect wrect = w->getBound();
     mWindows.erase(itw);
@@ -271,12 +312,21 @@ bool WindowManager::removeWindowCore(Window*w){
     return true;
 }
 
+/* Key-routing / restart targets must qualify the same way the focus
+ * transfer does: attribute-focusable, application layer, visible. Reading
+ * only the View-side FOCUSABLE bit routed hardware keys into NOT_FOCUSABLE
+ * satellites (a visible toast used to swallow every key until it timed
+ * out). */
 Window*WindowManager::topFocusableWindow(){
     for(auto it=mWindows.rbegin();it!=mWindows.rend();it++){
-        if((*it)->hasFlag(View::FOCUSABLE)&&(*it)->getVisibility()==View::VISIBLE)
+        if(focusableAppWindow(*it)&&(*it)->getVisibility()==View::VISIBLE)
             return *it;
     }
     return nullptr;
+}
+
+Window*WindowManager::topFocusableApplicationWindow(){
+    return topFocusableWindow();   // focusableAppWindow carries the layer+flag gates
 }
 
 void WindowManager::removeWindow(Window*w){
@@ -293,7 +343,7 @@ void WindowManager::removeWindow(Window*w){
         // sweep: mActiveWindow may point at a window the sweep already deleted,
         // and focusing a half-destroyed activity re-enters its dead
         // FragmentManager.
-        Window*const restartWin = topFocusableWindow();
+        Window*const restartWin = topFocusableApplicationWindow();
         if(restartWin){
             if(restartWin!=mActiveWindow){
                      /* POSTED, like the deactivation: addWindow queues the
@@ -485,12 +535,35 @@ void WindowManager::bringToFront(Window*win){
     if(mActiveWindow==win) return;
     win->mLayer = (win->window_type<<16)|0x7FFF;
     resortLayers();
-    win->mStoppedByWm = false;
-    win->post([win](){win->onStart();win->onResume();});
-
-    Window*deactWin= mActiveWindow;
-    mActiveWindow->post([deactWin](){ pauseAndStop(deactWin); });
-    mActiveWindow = win;
+    /* Only a focusable APPLICATION window activates (AOSP: raising a toast
+     * or a non-focusable popup reorders the surface but is not an activity
+     * restart — no lifecycle, no focus transfer, no active-window change). */
+    const bool activates = focusableAppWindow(win);
+    Window*const deactWin = mActiveWindow;
+    if (deactWin && activates) {
+        auto deactAlive = deactWin->mA11yListenerAlive;
+        /* AOSP restart ordering: the DEMOTED window's onPause (+onStop when
+         * covered) runs BEFORE the raised window's onStart/onResume. Post the
+         * deactivation FIRST so the shared FIFO delivers pause-then-resume —
+         * the old order posted the resume first, a shuffle no AOSP app sees. */
+        deactWin->post([deactWin, deactAlive](){
+            if (!*deactAlive) return;   // deleted before the drain — skip
+            pauseAndStop(deactWin);
+            deactWin->dispatchWindowFocusChanged(false);
+        });
+    }
+    if (activates) {
+        win->mStoppedByWm = false;
+        auto winAlive = win->mA11yListenerAlive;
+        win->post([this, win, winAlive](){
+            if (!*winAlive) return;
+            win->onStart();
+            win->onResume();
+            /* Stale-gain guard (same as addWindow's activation post). */
+            if (mActiveWindow == win) win->dispatchWindowFocusChanged(true);
+        });
+        mActiveWindow = win;
+    }
     win->mPendingRgn->do_union({0,0,win->getWidth(),win->getHeight()});
     GraphDevice::getInstance().flip();
 }
@@ -548,14 +621,6 @@ void WindowManager::onMotion(MotionEvent&event) {
        std::vector<Window*> outsideWatchers;   // FLAG_WATCH_OUTSIDE_TOUCH windows above the target
        for (auto itr = mWindows.rbegin(); itr != mWindows.rend(); itr++) {
            auto w = (*itr);
-           /* Enter touch mode on ACTION_DOWN. Per Android, ACTION_UP does NOT
-              exit touch mode — touch mode is only left by non-touch (key/dpad)
-              input or requestFocusFromTouch(), never on finger lift. */
-           if ((action == MotionEvent::ACTION_DOWN)&&!w->mAttachInfo->mInTouchMode) {
-               ViewTreeObserver*obv = w->getViewTreeObserver();
-               w->mAttachInfo->mInTouchMode = true;
-               obv->dispatchOnTouchModeChanged(true);
-           }
            LOGV_IF(action != MotionEvent::ACTION_MOVE, "%s at(%d,%d)", MotionEvent::actionToString(action).c_str(), x, y);
            /* AOSP InputDispatcher.findTouchedWindowAtLocked (InputDispatcher.cpp:1026-1047):
               a NOT_TOUCHABLE window is skipped entirely, and a TOUCH-MODAL window
@@ -579,6 +644,16 @@ void WindowManager::onMotion(MotionEvent&event) {
            if ((w->getVisibility() == View::VISIBLE) && touchable
                         && (touchModal || w->getBound().contains(x, y))) {
                hitTarget = w;
+               /* Enter touch mode on ACTION_DOWN, through the ensureTouchMode
+                  machinery (never a bare mInTouchMode write — AOSP also runs
+                  the focus bookkeeping), and on the RECEIVING window only:
+                  AOSP's ViewRootImpl.ensureTouchMode(true) runs in the window
+                  that gets the event, not in every scanned window (running it
+                  loop-wide cleared focus on unrelated upper windows, and its
+                  focus callbacks could re-enter addWindow mid-iteration).
+                  ACTION_UP never exits touch mode — only non-touch input or
+                  requestFocusFromTouch() does. */
+               if (action == MotionEvent::ACTION_DOWN) w->ensureTouchMode(true);
                event.offsetLocation(-w->getLeft(), -w->getTop());
                w->dispatchPointerEvent(event);
                event.offsetLocation(w->getLeft(), w->getTop());
@@ -632,19 +707,18 @@ void WindowManager::onMotion(MotionEvent&event) {
        event.offsetLocation(-target->getLeft(), -target->getTop());
 
        // If this is a button press, bring window to front / activate it.
-       // The lifecycle pair arrives ONCE, via bringToFront's post — FIFO with
-       // the demoted window's queued pauseAndStop, like every other
-       // bringToFront caller. The old synchronous pair re-delivered
-       // onStart/onResume a second time (post + sync) and ran the resume
-       // BEFORE the old window's queued pause, a state no AOSP app ever sees.
-       // Only the focus change stays synchronous (bringToFront does not
-       // dispatch it, and it must precede the event below).
+       // Focus BEFORE the touch stream (the AOSP invariant): the tapped
+       // window's tree must already see window focus when the first event
+       // arrives — dispatch the gain synchronously here, and let
+       // bringToFront's later post dedupe through the mHasWindowFocus guard.
+       // The lifecycle pair stays posted (FIFO: old window's pause first,
+       // then this window's start/resume).
        if ((action == MotionEvent::ACTION_DOWN) || (action == MotionEvent::ACTION_BUTTON_PRESS)) {
            if (mActiveWindow != target) {
-               bringToFront(target);
-               if (target->hasFlag(View::FOCUSABLE)) {
+               if (focusableAppWindow(target)) {
                    target->dispatchWindowFocusChanged(true);
                }
+               bringToFront(target);
            }
        }
 
@@ -705,11 +779,10 @@ void WindowManager::onKeyEvent(KeyEvent&event) {
     if (win) {
         const int keyCode = event.getKeyCode();
         LOGV("Window:%p Key:%s[%x] action=%d",win,KeyEvent::keyCodeToString(keyCode).c_str(),keyCode,event.getAction());
-        if(win->mAttachInfo->mInTouchMode){
-            ViewTreeObserver*obv = win->getViewTreeObserver();
-            win->mAttachInfo->mInTouchMode = false;
-            obv->dispatchOnTouchModeChanged(false);
-        }
+        /* Touch-mode exit is NOT forced here: processKeyEvent runs the AOSP
+         * gate (Window::checkForLeavingTouchModeAndConsume) for every window,
+         * which exits touch mode only for navigation keys — the old bare
+         * write here exited it for EVERY key on the fallback path only. */
         win->processKeyEvent(event);
     }
 }

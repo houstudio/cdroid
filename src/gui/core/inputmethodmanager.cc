@@ -370,6 +370,19 @@ void InputMethodManager::viewClicked(View*view){
 void InputMethodManager::focusIn(View*view){
     if(imeWindow)imeWindow->mBuddy = view;
     refreshImeAction();
+    /* Cross-window editor switch (AOSP InputMethodManagerService keeps the
+     * IME serving the newly focused editor): the previous window's
+     * focusOut hid the IME window; when a FOCUSED text editor takes over
+     * as the buddy, show it again — without this, tapping another window's
+     * editor left the keyboard stuck hidden (focusOut hides
+     * unconditionally, focusIn used to only swap the buddy).
+     * Same gates as every other show path: --no-ime suppression holds
+     * (mSuppressed, review 1004) and a hidden IME window means no keyboard
+     * was ever inflated. */
+    if(imeWindow && !mSuppressed && imeWindow->getVisibility() != View::GONE
+            && view && view->hasFocus() && view->onCheckIsTextEditor()){
+        imeWindow->setVisibility(View::VISIBLE);
+    }
     LOGD("imeWindow=%d buddy=%p %d",imeWindow,view,view->getId());
 }
 

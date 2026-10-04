@@ -879,6 +879,17 @@ bool Window::dispatchGenericMotionEvent(MotionEvent& event){
     return FrameLayout::dispatchGenericMotionEvent(event);
 }
 
+void Window::dispatchWindowFocusChanged(bool hasFocus){
+    if (mAttachInfo == nullptr) return;
+    if (mAttachInfo->mHasWindowFocus == hasFocus) return;   // AOSP: dispatch on CHANGE only
+    mAttachInfo->mHasWindowFocus = hasFocus;
+    // AOSP ViewRootImpl order: the view tree first (per-view state updates:
+    // pressed cleanup, IMM focusIn/out), THEN the tree observer listeners —
+    // an observer listener reading view state must see the updated state.
+    FrameLayout::dispatchWindowFocusChanged(hasFocus);
+    mAttachInfo->mTreeObserver->dispatchOnWindowFocusChange(hasFocus);
+}
+
 void Window::dispatchAttachedToWindow(AttachInfo* info, int visibility){
     // AOSP DecorView.onAttachedToWindow -> mWindow.getCallback().onAttachedToWindow.
     FrameLayout::dispatchAttachedToWindow(info, visibility);
@@ -1061,6 +1072,16 @@ static int keyboardGroupNavigationDirection(const KeyEvent& event){
 }
 
 int Window::processKeyEvent(KeyEvent&event){
+    /* AOSP EarlyPostImeInputStage.processKeyEvent (ViewRootImpl.java:7863)
+     * runs the leave-touch-mode gate BEFORE the event reaches any view: in
+     * touch mode a DOWN/MULTIPLE navigation key with no modifiers exits
+     * touch mode, and is CONSUMED when that placed a new focus (navigation
+     * makes no sense without a focused view — the key's purpose WAS to set
+     * focus). Without this, DPAD after one touch never navigated: touch mode
+     * was never left on the focused-window path at all. */
+    if (checkForLeavingTouchModeAndConsume(event)) {
+        return FINISH_HANDLED;
+    }
     const int action = event.getAction();
     LOGV_IF(action==KeyEvent::ACTION_DOWN,"%s:0x%x %s %x",event.actionToString(action).c_str(),
             event.getKeyCode(),KeyEvent::keyCodeToString(event.getKeyCode()).c_str(),KeyEvent::KEYCODE_DPAD_DOWN);
@@ -1135,6 +1156,66 @@ View* Window::focusSearch(View* focused, int direction){
     // Window is its own root view (no ViewRootImpl), so the parent chain that
     // starts at View::focusSearch(int) ends at THIS override.
     return FocusFinder::getInstance().findNextFocus((ViewGroup*)this, focused, direction);
+}
+
+/* AOSP ViewRootImpl.isNavigationKey (ViewRootImpl.java:9144) — the key set
+ * whose purpose can be keyboard navigation (and thus exiting touch mode). */
+static bool isNavigationKey(const KeyEvent& keyEvent) {
+    switch (keyEvent.getKeyCode()) {
+    case KeyEvent::KEYCODE_DPAD_LEFT:
+    case KeyEvent::KEYCODE_DPAD_RIGHT:
+    case KeyEvent::KEYCODE_DPAD_UP:
+    case KeyEvent::KEYCODE_DPAD_DOWN:
+    case KeyEvent::KEYCODE_DPAD_CENTER:
+    case KeyEvent::KEYCODE_PAGE_UP:
+    case KeyEvent::KEYCODE_PAGE_DOWN:
+    case KeyEvent::KEYCODE_MOVE_HOME:
+    case KeyEvent::KEYCODE_MOVE_END:
+    case KeyEvent::KEYCODE_TAB:
+    case KeyEvent::KEYCODE_SPACE:
+    case KeyEvent::KEYCODE_ENTER:
+        return true;
+    }
+    return false;
+}
+
+/* AOSP ViewRootImpl.isTypingKey (ViewRootImpl.java:9168) — a key that
+ * produces text. */
+static bool isTypingKey(const KeyEvent& keyEvent) {
+    return keyEvent.getUnicodeChar() > 0;
+}
+
+bool Window::checkForLeavingTouchModeAndConsume(KeyEvent& event) {
+    // Only relevant in touch mode.
+    if (!mAttachInfo || !mAttachInfo->mInTouchMode) {
+        return false;
+    }
+    // Only consider leaving touch mode on DOWN or MULTIPLE actions, never on UP.
+    const int action = event.getAction();
+    if (action != KeyEvent::ACTION_DOWN && action != KeyEvent::ACTION_MULTIPLE) {
+        return false;
+    }
+    // Don't leave touch mode if the IME told us not to.
+    if ((event.getFlags() & KeyEvent::FLAG_KEEP_TOUCH_MODE) != 0) {
+        return false;
+    }
+    // If the key can be used for keyboard navigation then leave touch mode
+    // and select a focused view if needed (in ensureTouchMode). When a new
+    // focused view is selected, we consume the navigation key because
+    // navigation doesn't make much sense unless a view already has focus so
+    // the key's purpose is to set focus.
+    if (event.hasNoModifiers() && isNavigationKey(event)) {
+        return ensureTouchMode(false);
+    }
+
+    // If the key can be used for typing then leave touch mode and select a
+    // focused view if needed (in ensureTouchMode). Always allow the view to
+    // process the typing key.
+    if (isTypingKey(event)) {
+        ensureTouchMode(false);
+        return false;
+    }
+    return false;
 }
 
 bool Window::performFocusNavigation(KeyEvent& event){

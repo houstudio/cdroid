@@ -38,9 +38,17 @@ ToastWindow::ToastWindow(Toast*toast,int x,int y,int w,int h,int duration)
     // draw their own backdrop (transient_notification's plate) — no themed
     // windowBackground (the app/theme background would give the toast a solid
     // opaque rectangle). The toast's motion comes from Animation_Toast below.
-    :Window(&App::getInstance(), x, y, w, h, Window::TYPE_APPLICATION,
+    :Window(&App::getInstance(), x, y, w, h, Window::TYPE_TOAST,
             /*themeWindowAnimations=*/false){
     mToast = toast;
+    // AOSP Toast.TN window params carry TYPE_TOAST + FLAG_NOT_FOCUSABLE: a toast must
+    // never take window focus — a focusable toast over an editor collapses
+    // the IME and freezes the caret the moment it appears (the WM's focus
+    // transfer skips non-focusable windows, AOSP WMS rule). TYPE_TOAST (system
+    // layer) makes the WM rule hold at addWindow time — the base ctor already
+    // registered the window before this body could set any flag (review 1004).
+    setFlags(WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE,
+             WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE);
     // AOSP Toast.TN: params.windowAnimations = R.style.Animation_Toast — the
     // toast_enter/toast_exit fades ship in the framework pak. The geometric
     // ctor deliberately loads no theme dressing, so wire the style explicitly:

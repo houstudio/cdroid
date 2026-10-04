@@ -10768,7 +10768,7 @@ View::AttachInfo::AttachInfo(Context*ctx){
     mDisplay = nullptr;
     mHardwareAccelerated =false;
     mWindowVisibility = VISIBLE;
-    mHasWindowFocus   = true;
+    mHasWindowFocus   = false;   // AOSP AttachInfo default; Window::dispatchWindowFocusChanged maintains it
     mApplicationScale = 1.0f;
     mScalingRequired  = false;
     mIgnoreDirtyState = false;

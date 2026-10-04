@@ -72,13 +72,19 @@ public:
         static constexpr int SOFT_INPUT_STATE_UNCHANGED   = 1;
         static constexpr int SOFT_INPUT_STATE_HIDDEN      = 2;
         static constexpr int SOFT_INPUT_STATE_ALWAYS_HIDDEN = 3;
-        static constexpr int SOFT_INPUT_STATE_VISIBLE     = 5;
-        static constexpr int SOFT_INPUT_STATE_ALWAYS_VISIBLE = 6;
+        /* Values aligned with android-36 WindowManager.LayoutParams
+         * (STATE_VISIBLE=4/ALWAYS_VISIBLE=5; ADJUST_RESIZE=0x10,
+         * ADJUST_PAN=0x20, ADJUST_NOTHING=0x30). The XML
+         * windowSoftInputMode attribute arrives with the AOSP numbering —
+         * the old numbers had RESIZE/NOTHING swapped and STATE_VISIBLE
+         * off-by-one, misrouting every adjust decision. */
+        static constexpr int SOFT_INPUT_STATE_VISIBLE     = 4;
+        static constexpr int SOFT_INPUT_STATE_ALWAYS_VISIBLE = 5;
         static constexpr int SOFT_INPUT_MASK_STATE        = 0x0f;
         static constexpr int SOFT_INPUT_ADJUST_UNSPECIFIED = 0x00;
-        static constexpr int SOFT_INPUT_ADJUST_NOTHING     = 0x10;
+        static constexpr int SOFT_INPUT_ADJUST_NOTHING     = 0x30;
         static constexpr int SOFT_INPUT_ADJUST_PAN         = 0x20;
-        static constexpr int SOFT_INPUT_ADJUST_RESIZE      = 0x30;
+        static constexpr int SOFT_INPUT_ADJUST_RESIZE      = 0x10;
         static constexpr int SOFT_INPUT_MASK_ADJUST        = 0xf0;
         /* AOSP WindowManager.LayoutParams flag bits (values match
          * android.view.WindowManager.LayoutParams, android-36:2798-3089).
@@ -112,6 +118,16 @@ private:
     bool removeWindowCore(Window*w);
     /* Topmost visible focusable window (mWindows is bottom-up). */
     Window* topFocusableWindow();
+    /* Window-focus authority (AOSP WMS): attribute FLAG_NOT_FOCUSABLE clear,
+     * application layer, View-focusable. Free of the View-flag/window-flag
+     * split (Window::setFlags writes attributes only; initWindow sets the
+     * View bit unconditionally). */
+    static bool focusableAppWindow(const Window* w);
+    /* Restart target for removeWindow: focusable+visible AND an application
+     * window — system-layer windows (IME, toast) must never receive the
+     * activity lifecycle (AOSP focuses them, but ActivityStack only
+     * resumes activities). */
+    Window* topFocusableApplicationWindow();
     /* Re-derive the per-window layer bits after an order change: sort by
      * (type<<16)|z, then restamp the index bits. */
     void resortLayers();
