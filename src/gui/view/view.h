@@ -563,7 +563,7 @@ private:
     TouchDelegate*mTouchDelegate;
     ViewPropertyAnimator* mAnimator;
     ViewGroup* mNestedScrollingParent;
-    std::unordered_map<uint64_t,uint64_t>mMeasureCache;
+    LongSparseLongArray mMeasureCache;
     std::string mStartActivityRequestWho;
     std::string mTransitionName; // android.view.View transitionName (shared-element / name matching)
     GhostView* mGhostView = nullptr; // android.view.View#mGhostView — set by GhostView::addGhost

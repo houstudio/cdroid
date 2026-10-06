@@ -9548,6 +9548,7 @@ ViewOverlay*View::getOverlay(){
 //   For Layout support
 
 void View::requestLayout(){
+    mMeasureCache.clear();
     if(mAttachInfo && mAttachInfo->mViewRequestingLayout==nullptr){
         ViewGroup*viewRoot = getRootView();
         if(viewRoot && viewRoot->isInLayout()){
@@ -10675,7 +10676,8 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
     }
 
     // Suppress sign extension for the low bytes
-    const uint64_t key =(uint64_t(widthMeasureSpec)<<32)|heightMeasureSpec;
+    const int64_t key = ((int64_t)widthMeasureSpec << 32)
+                      | ((int64_t)heightMeasureSpec & 0xffffffffLL);
 
     const bool forceLayout = (mPrivateFlags & PFLAG_FORCE_LAYOUT) == PFLAG_FORCE_LAYOUT;
 
@@ -10694,15 +10696,16 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
         mPrivateFlags &= ~PFLAG_MEASURED_DIMENSION_SET;
 
         resolveRtlPropertiesIfNeeded();
-        auto itc = mMeasureCache.find(key);
-        if ( (itc == mMeasureCache.end()) || forceLayout || sIgnoreMeasureCache ) {
+        const int cacheIndex = (forceLayout || sIgnoreMeasureCache)
+                ? -1 : mMeasureCache.indexOfKey(key);
+        if (cacheIndex < 0) {
             // measure ourselves, this should set the measured dimension flag back
             onMeasure(widthMeasureSpec, heightMeasureSpec);
             mPrivateFlags3 &= ~PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
         } else {
-            uint64_t value =itc->second;// mMeasureCache.valueAt(cacheIndex);
+            const int64_t value = mMeasureCache.valueAt(cacheIndex);
             // Casting a long to int drops the high 32 bits, no mask needed
-            setMeasuredDimensionRaw((value>>32),(value&0xFFFFFFFF));
+            setMeasuredDimensionRaw((int)(value >> 32), (int)value);
             mPrivateFlags3 |= PFLAG3_MEASURE_NEEDED_BEFORE_LAYOUT;
         }
 
@@ -10716,9 +10719,8 @@ void View::measure(int widthMeasureSpec, int heightMeasureSpec){
 
     mOldWidthMeasureSpec = widthMeasureSpec;
     mOldHeightMeasureSpec = heightMeasureSpec;
-    const uint64_t szMeasured = (uint64_t(mMeasuredWidth)<<32)| mMeasuredHeight;
-    mMeasureCache[key] = szMeasured;//
-    //mMeasureCache.insert(std::pair<Size,Size>(key,szMeasured)); // suppress sign extension
+    mMeasureCache.put(key, ((int64_t)mMeasuredWidth << 32)
+                          | ((int64_t)mMeasuredHeight & 0xffffffffLL));
 }
 
 View::AttachInfo::InvalidateInfo::InvalidateInfo(){
