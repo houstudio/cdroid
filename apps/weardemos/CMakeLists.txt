@@ -27,6 +27,6 @@ set(DEMO_SRCS
 )
 link_directories(${CMAKE_BINARY_DIR}/lib)
 add_executable(weardemos ${DEMO_SRCS})
-CreatePAK(weardemos ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/weardemos.pak ${PROJECT_SOURCE_DIR}/R.h)
+CreatePAK(weardemos ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/weardemos.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 target_link_libraries(weardemos PRIVATE cdroid)
 install(TARGETS weardemos DESTINATION bin)
