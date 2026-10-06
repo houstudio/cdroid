@@ -517,7 +517,7 @@ public:
     void dispatchInvalidateOnAnimation(View* view)override;
     void dispatchInvalidateRectOnAnimation(View*,const Rect&)override;
     void dispatchInvalidateDelayed(View*, long delayMilliseconds)override;
-    void dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*,long delayMilliseconds)override;
+    void dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*,long delayMilliseconds)override;
     bool dispatchTouchEvent(MotionEvent& event)override;
     bool onTouchEvent(MotionEvent& event)override;
     ActionMode* startActionModeForChild(View* originalView, const ActionMode::Callback& callback, int type)override;

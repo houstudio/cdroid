@@ -19,7 +19,8 @@ MeasuredParagraph* MeasuredParagraph::obtain() { // Use build static functions i
 
 void MeasuredParagraph::recycle() {
     release();
-    sPool.release(this);
+    // AOSP rides the GC when the pool rejects the instance; C++ must free it.
+    if (!sPool.release(this)) delete this;
 }
 
 void  MeasuredParagraph::release() {

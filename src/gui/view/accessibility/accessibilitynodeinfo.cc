@@ -1882,7 +1882,9 @@ float AccessibilityNodeInfo::RangeInfo::getCurrent()const{
 
 void AccessibilityNodeInfo::RangeInfo::recycle() {
     clear();
-    sPool.release(this);
+    // AOSP rides the GC when the pool rejects the instance; C++ must free it
+    // (the recycle() idiom of AccessibilityNodeInfo itself).
+    if (!sPool.release(this)) delete this;
 }
 
 void AccessibilityNodeInfo::RangeInfo::clear() {
@@ -1958,7 +1960,8 @@ int AccessibilityNodeInfo::CollectionInfo::getSelectionMode() const{
 
 void AccessibilityNodeInfo::CollectionInfo::recycle() {
     clear();
-    sPool.release(this);
+    // AOSP rides the GC when the pool rejects the instance; C++ must free it.
+    if (!sPool.release(this)) delete this;
 }
 
 void AccessibilityNodeInfo::CollectionInfo::clear() {
@@ -2036,7 +2039,8 @@ bool AccessibilityNodeInfo::CollectionItemInfo::isSelected() const{
 
 void AccessibilityNodeInfo::CollectionItemInfo::recycle() {
     clear();
-    sPool.release(this);
+    // AOSP rides the GC when the pool rejects the instance; C++ must free it.
+    if (!sPool.release(this)) delete this;
 }
 
 void AccessibilityNodeInfo::CollectionItemInfo::clear() {

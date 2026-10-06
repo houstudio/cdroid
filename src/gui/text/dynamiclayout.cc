@@ -60,7 +60,8 @@ void DynamicLayout::Builder::recycle(Builder* b) {
     b->mBase = nullptr;
     b->mDisplay = nullptr;
     b->mPaint = nullptr;
-    sPool.release(b);
+    // AOSP rides the GC when the pool rejects the builder; C++ must free it.
+    if (!sPool.release(b)) delete b;
 }
 
 DynamicLayout::Builder& DynamicLayout::Builder::setDisplayText(CharSequence* display) {

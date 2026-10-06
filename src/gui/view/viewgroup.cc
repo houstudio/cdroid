@@ -1034,7 +1034,10 @@ void ViewGroup::dispatchInvalidateRectOnAnimation(View*view,const Rect&rect){
 void ViewGroup::dispatchInvalidateDelayed(View* view,long){
 }
 
-void ViewGroup::dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*,long){
+void ViewGroup::dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*info,long){
+    // Base default: no scheduling machinery, but the caller obtained the info
+    // from the pool — hand it back (AOSP's GC made dropping it harmless).
+    if (info != nullptr) info->recycle();
 }
 
 void ViewGroup::cancelInvalidate(View* view){

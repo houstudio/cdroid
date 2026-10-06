@@ -1745,9 +1745,13 @@ void Window::dispatchInvalidateDelayed(View*view, long delayMilliseconds){
     if(0==delayMilliseconds) dispatchInvalidateOnAnimation(view);
 }
 
-void Window::dispatchInvalidateRectDelayed(const AttachInfo::InvalidateInfo*info,long delayMilliseconds){
+void Window::dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*info,long delayMilliseconds){
     LOGW_IF(delayMilliseconds,"Delay is NOT IMPLEMENTED");
     if(0==delayMilliseconds) dispatchInvalidateRectOnAnimation(info->target,info->rect);
+    // AOSP's handler recycles the info after dispatching MSG_INVALIDATE_RECT
+    // (ViewRootImpl.ViewRootHandler); the delayed form is unimplemented here,
+    // so the caller-obtained info must go back to the pool on both paths.
+    info->recycle();
 }
 
 void Window::cancelInvalidate(View* view){
