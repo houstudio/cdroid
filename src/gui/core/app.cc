@@ -69,6 +69,7 @@
 #include <core/cxxopts.h>
 #include <core/inputeventsource.h>
 #include <core/windowmanager.h>
+#include <view/inputeventconsistencyverifier.h>
 #include <app/autotest.h>
 #include <app/artemishelper.h>
 #include <core/inputmethodmanager.h>
@@ -110,7 +111,7 @@ bool App::addAppOptions(const std::string& group,
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
-    bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false;
+    bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false, inputConsistency = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
     std::string autoTest, autoTestRecord, testScript, orientation, uiMode, inputMode, helperBind, shotFormat;
     std::string logo, datapath;
@@ -147,6 +148,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("input-mode","input reader mode: thread (dedicated reader thread, default) | "
          "choreographer (per-frame CALLBACK_INPUT polling, no reader thread)",
          cxxopts::value<std::string>(inputMode)->default_value("thread"))
+        ("input-consistency","enable the InputEventConsistencyVerifier "
+         "instrumentation (AOSP enables it on eng builds only; default off)",
+         cxxopts::value<bool>(inputConsistency)->default_value("false"))
         ("artemis-helper","ARTEMIS accessibility-helper responder (protocol v2) on "
          "127.0.0.1 — /ping /snapshot /action for external agent control; bare "
          "flag = protocol default 18888; a taken port takes the first free slot "
@@ -333,6 +337,11 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     } else if (inputMode != "thread") {
         LOGW("unknown --input-mode=%s, using thread", inputMode.c_str());
     }
+    // --input-consistency: opt in to the InputEventConsistencyVerifier (AOSP
+    // gates it on eng builds — IS_ENG_BUILD — i.e. effectively opt-in; the
+    // old !NDEBUG gate enabled it on every debug run). Set before any view
+    // constructs its detectors/verifiers.
+    InputEventConsistencyVerifier::setInstrumentationEnabled(inputConsistency);
     // --artemis-helper: serve the ARTEMIS helper protocol in-process. The
     // server thread only bridges onto this (already prepared) main looper,
     // so starting here — before the first window exists — is safe: early

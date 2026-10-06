@@ -117,9 +117,12 @@ public:
     virtual ~InputEventConsistencyVerifier();
     /**
      * Determines whether the instrumentation should be enabled.
+     * AOSP answers IS_ENG_BUILD (eng builds only — effectively opt-in); the
+     * port is strictly opt-in via --input-consistency, off by default.
      * @return True if it should be enabled.
      */
     static bool isInstrumentationEnabled();
+    static void setInstrumentationEnabled(bool enabled);
     void reset();
 
     /**
