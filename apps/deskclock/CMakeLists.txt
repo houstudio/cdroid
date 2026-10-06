@@ -145,7 +145,7 @@ add_executable(deskclock ${DESKCLOCK_SRCS})
 # App pak: the DeskClock res subset (layouts/drawables/strings from AOSP
 # packages/apps/DeskClock/res), compiled to binary AXML/arsc and loaded at
 # runtime as deskclock.pak beside the binary.
-CreatePAK(deskclock ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/deskclock.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
+CreatePAK(deskclock ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/deskclock.pak ${PROJECT_SOURCE_DIR}/R.h)
 
 # asyncringtoneplayer's std::thread references pthread_create directly; cdroid
 # links -pthread PRIVATE, so the app must ask for it itself.
