@@ -21,6 +21,9 @@
 #include <content/androidfw/assetmanager2.h>  // AM2 engine (ResolvedBag, SelectedValue)
 #include <content/androidfw/LocaleData.h>     // localeDataComputeScript (arsc locale config)
 #include <content/LocaleList.h>               // LocaleList::getDefault (start-up locale seed)
+#include <content/i18n/locale_info.h>         // LocaleInfo (plural-class lookup)
+#include <content/i18n/plural_format.h>       // PluralFormat::GetPluralRuleIndex
+#include <content/i18n/types.h>               // PluralRuleType, I18nStatus
 #include <content/assetmanager.h>        // AssetManager
 #include <content/asset.h>               // Asset
 #include <content/typedvalue.h>     // TypedValue
@@ -406,12 +409,79 @@ float ResourcesImpl::getFraction(int id, float base, float pbase) const {
     return (unit == Res_value::COMPLEX_UNIT_FRACTION_PARENT) ? f * pbase : f * base;
 }
 
-std::string ResourcesImpl::getQuantityString(int id, int /*quantity*/) const {
-    return getString(id);   // plural selection deferred (needs ICU plural rules)
+namespace {
+
+// aapt2's builtin plural map keys — the API-1-era android attrs emitted
+// verbatim as the map keys of every compiled <plurals> entry (verified
+// against a six-quantity test arsc and deskclock's own pak: one=0x01000006,
+// other=0x01000004).
+constexpr uint32_t kPluralAttrZero  = 0x01000005;
+constexpr uint32_t kPluralAttrOne   = 0x01000006;
+constexpr uint32_t kPluralAttrTwo   = 0x01000007;
+constexpr uint32_t kPluralAttrFew   = 0x01000008;
+constexpr uint32_t kPluralAttrMany  = 0x01000009;
+constexpr uint32_t kPluralAttrOther = 0x01000004;
+
+// PluralRuleType (i18n/types.h) enum order → plural map key. -1 (PluralFormat
+// init failure) and unknown values land on OTHER.
+uint32_t pluralAttrForIndex(int index) {
+    switch (index) {
+    case i18n::PluralRuleType::ZERO: return kPluralAttrZero;
+    case i18n::PluralRuleType::ONE:  return kPluralAttrOne;
+    case i18n::PluralRuleType::TWO:  return kPluralAttrTwo;
+    case i18n::PluralRuleType::FEW:  return kPluralAttrFew;
+    case i18n::PluralRuleType::MANY: return kPluralAttrMany;
+    default:                          return kPluralAttrOther;
+    }
 }
 
-std::u16string ResourcesImpl::getQuantityText(int id, int /*quantity*/) const {
-    return getText(id);
+} // namespace
+
+// AOSP ResourcesImpl.getQuantityText: read the plurals bag and take the
+// entry keyed by the locale's plural class for `quantity`, retrying the
+// OTHER slot before giving up (AOSP throws NotFoundException there — this
+// port returns the empty string, the getText convention). The plural class
+// comes from the i18n CLDR engine (PluralFormat over the i18n.dat rule
+// data — the machinery MeasureFormat already uses); AOSP's analog is
+// NativePluralRules over ICU, and a locale without rule data classifies as
+// OTHER in both.
+std::u16string ResourcesImpl::getQuantityText(int id, int quantity) const {
+    AssetManager2& am2 = getAssets()->getAssetManager2();
+    auto bagResult = am2.GetBag((uint32_t)id);
+    if (!bagResult.has_value()) return std::u16string();
+    const ResolvedBag* bag = *bagResult;
+
+    const Locale& locale = getConfiguration().getLocales().get(0);
+    uint32_t wanted = kPluralAttrOther;
+    if (!locale.getLanguage().empty()) {
+        i18n::LocaleInfo localeInfo(locale.getLanguage().c_str(), locale.getScript().c_str(),
+                                    locale.getCountry().c_str());
+        i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+        i18n::PluralFormat pluralFormat(localeInfo, status);
+        if (status == i18n::I18nStatus::ISUCCESS) {
+            wanted = pluralAttrForIndex(pluralFormat.GetPluralRuleIndex(quantity, status));
+        }
+    }
+
+    const uint32_t attrs[2] = { wanted, kPluralAttrOther };
+    for (uint32_t attr : attrs) {
+        for (size_t i = 0; i < bag->entry_count; i++) {
+            if (bag->entries[i].key != attr) continue;
+            const Res_value& v = bag->entries[i].value;
+            if (v.dataType != Res_value::TYPE_STRING) continue;
+            size_t len = 0;
+            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
+            if (s && len) return std::u16string(s, len);
+        }
+        if (wanted == kPluralAttrOther) break;   // no OTHER→OTHER double pass
+    }
+    return std::u16string();
+}
+
+std::string ResourcesImpl::getQuantityString(int id, int quantity) const {
+    const std::u16string text = getQuantityText(id, quantity);
+    return text.empty() ? std::string() : u16to8(text.c_str(), text.size());
 }
 
 bool ResourcesImpl::pathOf(int id, std::string* out) const {
