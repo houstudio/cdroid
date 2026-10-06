@@ -55,10 +55,23 @@ void Window::setEnterTransition(ActivityTransition* t) {
     delete mEnterTransition;
     mEnterTransition = t;
     if (t && t->getType() != ActivityTransition::Type::NONE) {
-        // The snap is a visual-only offset (snapEnterStart -> setSurfaceTranslation), so
-        // getLeft()/getTop() stay the resting position — no capture dance needed.
-        mPendingEnterAnim = true;
-        snapEnterStart(t);  // pre-snap to the start state before the first frame (no full-show flash)
+        /* AOSP Window.setEnterTransition is a LAZY field setter — the base
+         * body is empty (Window.java:2367; javadoc: "used to move Views into
+         * the initial Scene") and overrideActivityTransition "can be called
+         * at any time" with NO immediate visual effect on a visible activity
+         * (Activity.java:6904-6912). Same principle as applyWindowAnimationStyle
+         * below: a drawn window keeps its pixels; snap+arm only BEFORE the
+         * first draw, where the pending flag is consumed by the first
+         * traversal. On a drawn window the field simply takes effect on the
+         * next entry (recreate/relaunch). */
+        if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) {
+            // The snap is a visual-only offset (snapEnterStart -> setSurfaceTranslation), so
+            // getLeft()/getTop() stay the resting position — no capture dance needed.
+            mPendingEnterAnim = true;
+            snapEnterStart(t);  // pre-snap to the start state before the first frame (no full-show flash)
+        } else {
+            mPendingEnterAnim = false;
+        }
     } else {
         // setEnterTransition(nullptr) / NONE must fully UNDO the previous install
         // (AOSP: "no enter transition" shows the window at rest). Without this,

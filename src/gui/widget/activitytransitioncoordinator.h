@@ -55,10 +55,24 @@ private:
     // Caller-side shared element: borrowed view + the screen bounds and pixels captured at
     // startActivity (AOSP captures the exit scene before the new window covers it).
     struct SharedElementSource {
-        View* view = nullptr;
+        View* view = nullptr;    // lives in the CALLER's tree (borrowed)
+        /* Per-view liveness: the caller WINDOW may outlive this view by a
+         * whole scene roundtrip (CDROID deletes removed views; AOSP's GC
+         * kept them readable — the codebase's own no-GC counterpart is
+         * View::getAliveFlag, flipped at the top of ~View). Every deref of
+         * `view` after the ctor must pass this guard. */
+        std::weak_ptr<bool> alive;
         std::string name;
         int l = 0, t = 0, w = 0, h = 0;
         Cairo::RefPtr<Cairo::ImageSurface> snapshot;
+    };
+    /* Enter-fade bookkeeping keyed by VIEW, not index: children can be
+     * added/removed during the 300ms flight, and an index-keyed restore
+     * writes one child's recorded alpha onto another. */
+    struct ChildAlpha {
+        View* view;
+        std::weak_ptr<bool> alive;
+        float base;
     };
     // One ghost in flight, in the host's (enter) or the caller's (return) overlay.
     struct SceneFlight {
@@ -80,8 +94,8 @@ private:
     std::weak_ptr<bool> mCallerLiveness;  // watches mCaller->mSceneLiveness
     std::vector<SharedElementSource> mSources;
     std::vector<SceneFlight> mSceneFlights;
-    std::vector<View*> mHiddenTargets; // enter: targets hidden until landing (host tree)
-    std::vector<float> mChildAlphas;   // enter: pre-fade alphas of the host's content children
+    std::vector<std::pair<View*, std::weak_ptr<bool>>> mHiddenTargets; // enter: hidden until landing (host tree, view-level liveness)
+    std::vector<ChildAlpha> mChildAlphas;   // enter: pre-fade alphas of the host's content children (by view)
     Animator* mAnimator = nullptr;     // owned flight animator (never deleted in its end callback)
     bool mFlightsInCaller = false;     // current mSceneFlights live in the caller's overlay
     bool mEnterPrepared = false;
