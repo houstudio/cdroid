@@ -666,7 +666,18 @@ bool Window::leaveTouchMode() {
 }
 
 void Window::draw(){
-    if( mVisibleRgn && (mVisibleRgn->get_num_rectangles()==0) ){
+    /* Skip only when fully occluded AND nothing pending AND not dirty:
+     * mVisibleRgn is the LAST compose's snapshot — on uncover, the repair
+     * damage lands in mPendingRgn while mVisibleRgn is still stale-empty,
+     * and an early return here left the surface holding pre-cover pixels
+     * that the next compose happily blitted (screen stuck one uncover
+     * behind). isDirty() covers the covered-period invalidate whose one-shot
+     * traversal this is: skip it and the change never reaches the surface,
+     * and nothing re-schedules on uncover. Drawing under a stale region is
+     * safe: compose intersects against the region it recomputes THIS pass. */
+    if( mVisibleRgn && (mVisibleRgn->get_num_rectangles()==0)
+            && mPendingRgn && mPendingRgn->empty()
+            && !isDirty() ){
         return;
     }
     RefPtr<Canvas>canvas = getCanvas();
@@ -902,20 +913,36 @@ void Window::setAttributes(const WindowManager::LayoutParams& a){
     mWindowAttributes = a;
 }
 
-View& Window::setAlpha(float alpha){
-    if (alpha == getAlpha()) return *this;
+void Window::setAlpha(float alpha){
+    if (alpha == getAlpha()) return;
     // Window alpha is PURELY COMPOSITIONAL: composeSurfaces reads getAlpha()
     // and paints this window's blit with paint_with_alpha. The window's pixels
     // are frame-invariant during a fade, so View::setAlpha's invalidate /
     // full-tree re-render pipeline is wasted work every animation frame — use
     // the no-invalidation path (AOSP setAlphaNoInvalidation) and just damage
     // our own extent + flip: the next compose re-blits with the new alpha.
+    // NB: no GFXSurfaceSetOpacity here — compose owns alpha everywhere; on
+    // backends where that call is real (dfb sets the PRIMARY display layer's
+    // opacity) it double-darkens the whole screen on top of the compose-side
+    // blend, and on the other 17 backends it is a no-op anyway.
     setAlphaNoInvalidation(alpha);
     if (isAttachedToWindow() && mAttachInfo != nullptr && mAttachInfo->mCanvas != nullptr) {
         LOGV("setAlpha(%p,%d)",this,(int)(alpha*255));
-        GFXSurfaceSetOpacity(mAttachInfo->mCanvas->mHandle, (alpha*255));
         const RectangleInt full = {0, 0, getWidth(), getHeight()};
         mPendingRgn->do_union(full);
+        if (alpha < 1.0f) {
+            /* Linear fade: compose blits this surface with paint_with_alpha
+             * ON TOP of the primary, so the stack BELOW must re-composite
+             * every frame — without this the fade compounds onto its own
+             * previous result (exponentially compressed curve). The damage
+             * re-blits because translucent windows no longer occlude lower
+             * windows' visible regions (computeVisibleRegion). Gated on a
+             * non-empty (last-compose) visible region: blitting a window
+             * nothing can see through is pure render burn. */
+            WindowManager::getInstance().exposeRegionBelow(this,
+                    Rect::Make(getLeft() + mSurfaceDx, getTop() + mSurfaceDy, getWidth(), getHeight()),
+                    /*onlyVisible=*/true);
+        }
         // The fade animator drives this from the Choreographer's ANIMATION
         // callback, NOT from a traversal — flip() only arms mPendingCompose,
         // which nothing pumps in sync (non-COMPOSE_ASYNC) builds (the frozen
@@ -927,7 +954,6 @@ View& Window::setAlpha(float alpha){
         // looper drain, always drained, no freeze, no starvation.
         GraphDevice::getInstance().requestCompose();
     }
-    return *this;
 }
 
 void Window::onSizeChanged(int w,int h,int oldw,int oldh){
@@ -1512,7 +1538,11 @@ void Window::finishClose(){
     // Drop any a11y run posted before the close (its mSource/mRunnable capture
     // this window and tree views); the deletes below free both.
     removeSendWindowContentChangedCallback();
-    auto* info = mAttachInfo;
+    // B-route: retireFromCompositor detached the tree long before this point
+    // and handed the AttachInfo over via mDetachedInfo — take whichever
+    // stash is live so the post below frees it either way.
+    auto* info = mAttachInfo ? mAttachInfo : mDetachedInfo;
+    mDetachedInfo = nullptr;
     Window* self = this;
     Handler* h = new Handler();
     h->post([h, self, info](){
@@ -1680,6 +1710,16 @@ void Window::handleSwipeDismissTouch(MotionEvent& event){
 
 void Window::springBackSurface(){
     if (mSurfaceDx == 0 && mSurfaceDy == 0) return;
+    /* Replace any in-flight spring (a new drag interrupting the previous
+     * spring-back): the plain `mSwipeBackAnimator = anim` overwrite leaked
+     * the previous animator — same null-cancel-delete discipline as the
+     * interception site above. */
+    if (mSwipeBackAnimator != nullptr) {
+        ValueAnimator* prev = mSwipeBackAnimator;
+        mSwipeBackAnimator = nullptr;
+        prev->cancel();
+        delete prev;
+    }
     const int from = mSurfaceDx;
     ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{0.f, 1.f});
     anim->setDuration(200);

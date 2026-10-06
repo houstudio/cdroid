@@ -12,7 +12,8 @@ class TimeInterpolator;
 // only moving the Window itself (setPos) or setting its surface opacity (setAlpha) produces a
 // visible transition; a content view's translationX cannot move the surface (composeSurfaces blits
 // by getBound() and bypasses the View transform). Window owns instances set via setEnterTransition.
-//   FADE  -> Window::setAlpha         (GFXSurfaceSetOpacity, whole-surface opacity)
+//   FADE  -> Window::setAlpha         (compose-side paint_with_alpha; virtual so the
+//                                      ObjectAnimator("alpha") property dispatch reaches it)
 //   SLIDE -> Window::setPos           (WindowManager::moveWindow, translates the whole window)
 class ActivityTransition {
 public:

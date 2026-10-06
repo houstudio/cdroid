@@ -31,10 +31,19 @@ namespace cdroid {
 
 /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated). */
 void WindowManager::damageWindow(Window*w,const Rect&grc){
+    /* Surface-space delivery: a window mid-translation (swipe drag, a SLIDE
+     * snap) composites at frame+translation and its visible/pending regions
+     * live in that space — clip/offset by the TRANSLATED extent or the
+     * repair lands (dx,dy) off its target. Pure delivery: the re-composite
+     * propagation to translucent windows ABOVE lives at the compose
+     * consumption point (GraphDevice::propagateToTranslucentAbove), which
+     * sees every producer. */
     Rect rc = grc;
-    rc.intersect(w->getBound());
-    rc.offset(-w->getLeft(),-w->getTop());
-    w->mPendingRgn->do_union((const Cairo::RectangleInt&)rc);
+    Rect eff = w->getBound();
+    eff.offset(w->mSurfaceDx, w->mSurfaceDy);
+    rc.intersect(eff);
+    rc.offset(-eff.left, -eff.top);
+    if (!rc.empty()) w->mPendingRgn->do_union((const Cairo::RectangleInt&)rc);
 }
 
 /* onPause + first-stop: the idempotent AOSP pair; stop=false leaves the
@@ -101,7 +110,11 @@ WindowManager::~WindowManager() {
     Looper::getMainLooper()->drainMessageQueue();
     std::vector<Window*> windows = mWindows;
     for(Window*w:windows){
-        View::AttachInfo*info = w->mAttachInfo;
+        /* mDetachedInfo: a shared-element flight that never landed detached
+         * the tree early and handed the AttachInfo over — the sweep is the
+         * last owner, take whichever stash is live (retired windows are no
+         * longer listed, but this same window may be swept mid-flight). */
+        View::AttachInfo*info = w->mAttachInfo ? w->mAttachInfo : w->mDetachedInfo;
         const bool listed = std::find(mWindows.begin(),mWindows.end(),w) != mWindows.end();
         if (listed) {
             // Full proper teardown: focus bookkeeping (suppressed parts aside),
@@ -406,11 +419,14 @@ void WindowManager::relayoutWindow(Window*w){
     moveWindow(w, frame.left, frame.top, frame.width, frame.height);
 }
 
-void WindowManager::exposeRegionBelow(Window*w,const Rect&grc){
+void WindowManager::exposeRegionBelow(Window*w,const Rect&grc,bool onlyVisible){
     // Repaint a global rect from the windows BELOW w (they are the ones the moving
     // surface uncovers) — the same damage pattern moveWindow/hideWindow use.
+    // onlyVisible: skip windows whose last-compose visible region is empty
+    // (the per-frame fade path — uncover/vacated repair must stay ungated).
     const auto itw = std::find(mWindows.begin(), mWindows.end(), w);
     for(auto it = mWindows.begin(); it < itw; it++){
+        if (onlyVisible && (*it)->mVisibleRgn && (*it)->mVisibleRgn->empty()) continue;
         damageWindow((*it),grc);
     }
 }
@@ -437,16 +453,18 @@ void WindowManager::moveWindow(Window*w,int x,int y,int width,int height){
     w->setFrame(x, y, rcw2.width,rcw2.height);
     const auto itw = std::find(mWindows.begin(),mWindows.end(),w);
     if( w->isAttachedToWindow() && (w->getVisibility()==View::VISIBLE)){
-        for(auto it = mWindows.begin();it<itw;it++){
-           // Vacated band = old frame minus the new one, translated into the
-           // below window's LOCAL space. The old form unioned/subtracted the
-           // GLOBAL rects untranslated, which only matched windows at the
-           // origin (fullscreen apps) — a dialog below a mover was damaged in
-           // the wrong place.
+        for(auto it = mWindows.begin(); it < itw; it++){
+           // Vacated band = old frame minus the new one, delivered through
+           // damageWindow: translated-space delivery (a lower window
+           // mid-SLIDE gets the band in ITS surface space) and the
+           // compose-side translucent propagation both ride it — the old
+           // direct fill used the RESTING origin and skipped propagation.
            Cairo::RefPtr<Cairo::Region>band = Cairo::Region::create((Cairo::RectangleInt&)rcw);
            band->subtract((Cairo::RectangleInt&)rcw2);
-           band->translate(-(*it)->getLeft(),-(*it)->getTop());
-           (*it)->mPendingRgn->do_union(band);
+           for (int b = 0; b < band->get_num_rectangles(); b++) {
+               const Cairo::RectangleInt br = band->get_rectangle(b);
+               damageWindow((*it), Rect::Make(br.x, br.y, br.width, br.height));
+           }
         }
         GraphDevice::getInstance().flip();
     }

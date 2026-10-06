@@ -1596,7 +1596,7 @@ public:
     bool  isPivotSet()const;
     void  resetPivot();
     float getAlpha()const;
-    void  setAlpha(float);
+    virtual void setAlpha(float);
     bool setAlphaNoInvalidation(float);
     float getTransitionAlpha()const;
     void setTransitionAlpha(float);

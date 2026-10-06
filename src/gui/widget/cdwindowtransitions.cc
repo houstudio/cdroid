@@ -112,6 +112,12 @@ void Window::setSharedElementEnter(Window* caller,
 // coordinator call into WindowManager) so the compositor-lifecycle reasoning stays with the
 // window that owns its teardown.
 void Window::retireFromCompositor() {
+    // Stash the AttachInfo FIRST: removeWindow's dispatchDetachedFromWindow
+    // nulls mAttachInfo, and the flight-end finishClose's own stash would
+    // then read nullptr and leak the whole AttachInfo group (see
+    // mDetachedInfo). Keep any live stash on a second retire (mAttachInfo is
+    // null by then — overwriting would drop the live one).
+    if (mAttachInfo) mDetachedInfo = mAttachInfo;
     WindowManager::getInstance().removeWindow(this);
 }
 

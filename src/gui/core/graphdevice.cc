@@ -311,14 +311,23 @@ void GraphDevice::unlock(){
 
 void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows,std::vector<Cairo::RefPtr<Cairo::Region>>&regions){
     /*visibleregion is windowbased*/
-    for (auto w=windows.begin() ;w!= windows.end();w++){
-        const Rect rcw = (*w)->getBound();
-        RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
+    for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
+        /* Effective on-screen extent = the resting frame offset by the
+         * compose-time surface translation: the surface actually blits
+         * there, so a window mid-SLIDE/swipe-drag is visible beyond its
+         * resting frame (and occludes what its surface actually covers).
+         * The region lands in SURFACE-local space via the translated
+         * origin, matching pendingRgn's local coordinates. */
+        Rect rcw = (*w)->getBound();
+        rcw.offset((*w)->mSurfaceDx, (*w)->mSurfaceDy);
+        RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
+            if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             Rect r=(*w1)->getBound();
+            r.offset((*w1)->mSurfaceDx, (*w1)->mSurfaceDy);
             newrgn->subtract((const RectangleInt&)r);
         }
         newrgn->translate(-rcw.left,-rcw.top);
@@ -361,6 +370,28 @@ void GraphDevice::rotateRectInWindow(const Rect&rcw,const Rect&rs,Rect&rd,int&dx
     }
 }
 
+/* Translucent windows above a freshly-composited window must re-composite
+ * over its new pixels (they do not occlude — computeVisibleRegion). Doing
+ * this at the CONSUMPTION point catches every producer at once: content
+ * invalidations (getCanvas fills pending directly), fades, and WM damage —
+ * producer-side propagation kept missing paths. Gated on a non-empty
+ * (last-compose) visible region; strictly upward, so it terminates.
+ * A GraphDevice member (not a free function) for the Window friend access. */
+void GraphDevice::propagateToTranslucentAbove(std::vector<Window*>& wins, size_t i,
+        const Cairo::RefPtr<Cairo::Region>& rgn, const Rect& rcw) {
+    for (size_t j = i + 1; j < wins.size(); j++) {
+        Window* t = wins[j];
+        if (t->getVisibility() != View::VISIBLE) continue;
+        if (t->getAlpha() >= 1.0f) continue;
+        if (t->mVisibleRgn && t->mVisibleRgn->empty()) continue;
+        for (int k = 0; k < rgn->get_num_rectangles(); k++) {
+            const RectangleInt rc = rgn->get_rectangle(k);
+            WindowManager::getInstance().damageWindow(t,
+                    Rect::Make(rcw.left + rc.x, rcw.top + rc.y, rc.width, rc.height));
+        }
+    }
+}
+
 void GraphDevice::composeSurfaces(){
     const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
     std::vector<Rect> wBounds;
@@ -399,6 +430,46 @@ void GraphDevice::composeSurfaces(){
             // windows below show through). NB: ignores display rotation (fades on rotated
             // displays fall back to this un-rotated blit).
             const float walpha = wins[i]->getAlpha();
+            /* No-backdrop part of the fade: where nothing sits below this
+             * window, the primary still holds the PREVIOUS frame's composite
+             * (including this window's own last fade pixels) — OVER onto
+             * that is an EMA, not a linear fade (SurfaceFlinger composites
+             * onto a cleared target every frame). Erase that part first;
+             * rects already covered by lower windows were just re-blitted
+             * fresh by their own SOURCE-operator pass. Known one-frame
+             * artifact: a lower window whose stale visible region was empty
+             * (fully occluded last pass) is skipped by the fade's gated
+             * below-damage yet counted here — frame 1 stays EMA over it and
+             * self-heals on frame 2 when its region recomputes non-empty. */
+            {
+                Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
+                for (int j = 0; j < i; j++) {
+                    if (wins[j]->getVisibility() != View::VISIBLE) continue;
+                    Rect lb = wBounds[j];
+                    lb.offset(wins[j]->mSurfaceDx, wins[j]->mSurfaceDy);
+                    lowerRgn->do_union((Cairo::RectangleInt&)lb);
+                }
+                bool anyClear = false;
+                mPrimaryContext->save();
+                mPrimaryContext->reset_clip();
+                for (int j = 0; j < rgn->get_num_rectangles(); j++) {
+                    RectangleInt rc = rgn->get_rectangle(j);
+                    rc.x += rcw.left; rc.y += rcw.top;   // surface-local -> screen
+                    Cairo::RefPtr<Cairo::Region> part = Cairo::Region::create(rc);
+                    part->subtract(lowerRgn);
+                    for (int k = 0; k < part->get_num_rectangles(); k++) {
+                        const RectangleInt cr = part->get_rectangle(k);
+                        mPrimaryContext->rectangle(cr.x, cr.y, cr.width, cr.height);
+                        anyClear = true;
+                    }
+                }
+                if (anyClear) {
+                    mPrimaryContext->clip();
+                    mPrimaryContext->set_operator(Cairo::Context::Operator::CLEAR);
+                    mPrimaryContext->paint();
+                }
+                mPrimaryContext->restore();
+            }
             mPrimaryContext->save();
             mPrimaryContext->reset_clip();
             for(int j = 0; j < rgn->get_num_rectangles(); j++){
@@ -411,6 +482,7 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->paint_with_alpha(walpha);
             mPrimaryContext->restore();
             commitedRects += rgn->get_num_rectangles();
+            propagateToTranslucentAbove(wins, i, rgn, rcw);
             rgn->subtract(rgn);
             continue;
         }
@@ -437,6 +509,7 @@ void GraphDevice::composeSurfaces(){
         GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd);
 #endif
         commitedRects +=rgn->get_num_rectangles();
+        propagateToTranslucentAbove(wins, i, rgn, rcw);
         if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
             Rect recFPS = mRectBanner;
             recFPS.offset(-rcw.left,-rcw.top);

@@ -89,6 +89,15 @@ private:
     bool mInTransition      = false; // enter-transition re-entrancy flag (runActivityTransition)
     bool mDestroyed         = false; // set in ~Window so the animator end-callback skips finishClose
     bool mClosePending      = false; // close() idempotence: a second close must not post a second delete
+    /* B-route (shared-element) stash: retireFromCompositor removes the window
+     * BEFORE the flight-end finishClose runs, so dispatchDetachedFromWindow
+     * nulls mAttachInfo ahead of finishClose's own stash — without this
+     * handoff the AttachInfo (mHandler/mTreeObserver/mCanvas surface) leaked
+     * on every shared-element roundtrip. Freed by finishClose's post; a
+     * mid-flight app exit leaks it (same accepted quit-path class as the
+     * sweep's dropped posts — deleting in ~Window would run BEFORE the base
+     * tree belts resolve their pinned observer). */
+    AttachInfo* mDetachedInfo = nullptr;
     // AOSP Window.java:316-317.
     bool mCloseOnTouchOutside = false;
     bool mSetCloseOnTouchOutside = false;
@@ -359,7 +368,11 @@ public:
     bool superDispatchTrackballEvent(MotionEvent& event);
     bool superDispatchGenericMotionEvent(MotionEvent& event);
     bool ensureTouchMode(bool inTouchMode)override;
-    View& setAlpha(float a);
+    /* AOSP View.setAlpha is overridable and returns void — virtual dispatch
+     * here is what routes ObjectAnimator("alpha") (the FADE transition) off
+     * the static View::ALPHA property table INTO this compose-only override;
+     * the old non-virtual hiding made the whole Window alpha path dead code. */
+    void setAlpha(float a) override;
     void bringToFront();
     void notifySubtreeAccessibilityStateChanged(View* child, View* source, int changeType)override;
     bool requestSendAccessibilityEvent(View* child, AccessibilityEvent& event)override;

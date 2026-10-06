@@ -131,9 +131,8 @@ private:
     /* Re-derive the per-window layer bits after an order change: sort by
      * (type<<16)|z, then restamp the index bits. */
     void resortLayers();
-    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated).
-     * Static members so Window's friendship covers them. */
-    static void damageWindow(Window*w,const Rect&grc);
+    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated):
+     * see the public declaration near damageRegion. */
     /* onPause + first-stop: the idempotent AOSP pair; stop=false leaves
      * the stop half gated off (addWindow's deferred occlusion verdict). */
     static void pauseAndStop(Window*w,bool stop=true);
@@ -145,8 +144,12 @@ public:
     void removeWindow(Window*w);
     void moveWindow(Window*w,int x,int y);
     void moveWindow(Window*w,int x,int y,int width,int height);
+    /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated
+     * to the window's EFFECTIVE surface extent). Public: GraphDevice's
+     * compose-side translucent propagation delivers through it. */
+    void damageWindow(Window*w,const Rect&grc);
     /* Dirty a global rect on the windows below w — surface-animation vacate damage. */
-    void exposeRegionBelow(Window*w,const Rect&grc);
+    void exposeRegionBelow(Window*w,const Rect&grc,bool onlyVisible=false);
     void damageRegion(const Rect&grc);
     /* AOSP WindowState.applyGravityAndUpdateFrame (the placement half of WMS
      * window layout), driven by the window's WindowManager::LayoutParams:

@@ -81,6 +81,10 @@ private:
     void trackFPS(Canvas&);
     void doCompose();
     void computeVisibleRegion(std::vector<class Window*>&windows,std::vector<Cairo::RefPtr<Cairo::Region>>&regions);
+    /* Compose-time upward re-composite propagation for translucent windows
+     * (see graphdevice.cc) — member for the Window friend access. */
+    void propagateToTranslucentAbove(std::vector<class Window*>&wins, size_t i,
+            const Cairo::RefPtr<Cairo::Region>& rgn, const Rect& rcw);
     void rotateRectInWindow(const Rect&rcw,const Rect&rs,Rect&rd,int&dx,int&dy,int rotation);
     void showLogo(Cairo::Context*,Cairo::RefPtr<Cairo::ImageSurface>);
 public:
