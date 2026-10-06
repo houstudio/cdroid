@@ -136,10 +136,17 @@ bool UiControllerImpl::injectString(const std::string& str) {
             // All KeyEvents returned by getEvents share a time stamp; the
             // system rejects too-old events, so re-stamp before injecting.
             KeyEvent* event = changeTimeRepeat(&keyEvent, SystemClock::uptimeMillis(), 0);
-            eventInjected = injectKeyEvent(*event);
-            // The injection seam copies the event before parking it, so the
-            // caller-owned original must go back to the pool here (same
-            // convention as the pressKey paths in viewactions.cc).
+            try {
+                eventInjected = injectKeyEvent(*event);
+            } catch (...) {
+                // The injection seam copies the event before parking it, so
+                // the caller-owned original must still go back to the pool on
+                // the throw path (AppNotIdleException on a never-idle UI).
+                event->recycle();
+                throw;
+            }
+            // Same convention on the normal path (see the pressKey paths in
+            // viewactions.cc).
             event->recycle();
         }
 
