@@ -39,7 +39,7 @@ protected:
         int getCurrentDrawableIndexBasedOnScale();
     };
 private:
-    bool mMutated;
+    bool mMutated = false;
     std::shared_ptr<AnimationScaleListState> mAnimationScaleListState;
 private:
     AnimationScaleListDrawable(std::shared_ptr<AnimationScaleListState> state);

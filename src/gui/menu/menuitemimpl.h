@@ -41,7 +41,7 @@ private:
     int mOrdering;
     std::string mTitle;
     std::string mTitleCondensed;
-    Intent* mIntent;
+    Intent* mIntent = nullptr;
     int mShortcutNumericChar;
     int mShortcutNumericModifiers = KeyEvent::META_CTRL_ON;
     int mShortcutAlphabeticChar;

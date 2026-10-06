@@ -44,7 +44,7 @@ private:
     int mTransitionToIndex = -1;
     /** Index away from which we are transitioning. */
     int mTransitionFromIndex = -1;
-    bool mMutated;
+    bool mMutated = false;
 private:
     bool selectTransition(int toIndex);
     AnimatedStateListDrawable(std::shared_ptr<AnimatedStateListState> state, Resources* res);
