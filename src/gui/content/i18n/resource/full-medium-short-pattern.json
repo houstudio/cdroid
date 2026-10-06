@@ -1,1082 +1,1597 @@
 {
-  "am":   [
+  "am": [
     "EEEE፣ d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "ar":   [
+  "ar": [
     "EEEE، d MMMM، y",
     "dd‏/MM‏/y",
     "d‏/M‏/y"
   ],
-  "ar-XB":   [
+  "ar-XB": [
     "EEEE، d MMMM y",
     "dd‏/MM‏/y",
     "d‏/M‏/y"
   ],
-  "as":   [
+  "as": [
     "EEEE, d MMMM, y",
     "dd-MM-y",
     "d-M-y"
   ],
-  "as-Latn":   [
+  "as-Latn": [
     "EEEE, d MMMM, y",
     "dd-MM-y",
     "d-M-y"
   ],
-  "az":   [
+  "az": [
     "d MMMM y, EEEE",
     "d MMM y",
     "dd.MM.yy"
   ],
-  "az-Cyrl":   [
+  "az-Cyrl": [
     "d MMMM y, EEEE",
     "d MMM y",
     "dd.MM.yy"
   ],
-  "az-Latn":   [
+  "az-Latn": [
     "d MMMM y, EEEE",
     "d MMM y",
     "dd.MM.yy"
   ],
-  "be":   [
+  "be": [
     "EEEE, d MMMM y 'г'.",
     "d.MM.y",
     "d.MM.yy"
   ],
-  "bg":   [
+  "bg": [
     "EEEE, d MMMM y 'г'.",
     "d.MM.y 'г'.",
     "d.MM.yy 'г'."
   ],
-  "bn":   [
+  "bn": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/yy"
   ],
-  "bn-Latn":   [
+  "bn-Latn": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/yy"
   ],
-  "bo":   [
+  "bo": [
     "སྤྱི་ལོ་y MMMMའི་ཚེས་d EEEE",
     "y ལོའི་MMMཚེས་d",
     "y/M/d"
   ],
-  "bs":   [
+  "bs": [
     "EEEE, d. MMMM y.",
     "d. MMM. y.",
     "d. M. y."
   ],
-  "bs-Cyrl":   [
+  "bs-Cyrl": [
     "EEEE, dd. MMMM y.",
     "dd.MM.y.",
     "d.M.yy."
   ],
-  "bs-Latn":   [
+  "bs-Latn": [
     "EEEE, d. MMMM y.",
     "d. MMM. y.",
     "d. M. y."
   ],
-  "ca":   [
+  "ca": [
     "EEEE, d MMMM 'de' y",
     "d MMM y",
     "d/M/yy"
   ],
-  "cs":   [
+  "cs": [
     "EEEE d. MMMM y",
     "d. M. y",
     "dd.MM.yy"
   ],
-  "da":   [
+  "da": [
     "EEEE 'den' d. MMMM y",
     "d. MMM y",
     "dd.MM.y"
   ],
-  "de":   [
+  "de": [
     "EEEE, d. MMMM y",
     "dd.MM.y",
     "dd.MM.yy"
   ],
-  "el":   [
+  "el": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "en-AG":   [
+  "en-AG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-AI":   [
+  "en-AI": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-AT":   [
+  "en-AT": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-AU":   [
+  "en-AU": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "en-BB":   [
+  "en-BB": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-BE":   [
+  "en-BE": [
     "EEEE, d MMMM y",
     "dd MMM y",
     "dd/MM/yy"
   ],
-  "en-BM":   [
+  "en-BM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-BS":   [
+  "en-BS": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-BW":   [
+  "en-BW": [
     "EEEE, dd MMMM y",
     "dd MMM y",
     "dd/MM/yy"
   ],
-  "en-BZ":   [
+  "en-BZ": [
     "EEEE, dd MMMM y",
     "dd-MMM-y",
     "dd/MM/yy"
   ],
-  "en-CA":   [
+  "en-CA": [
     "EEEE, MMMM d, y",
     "MMM d, y",
     "y-MM-dd"
   ],
-  "en-CC":   [
+  "en-CC": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-CH":   [
+  "en-CH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-CK":   [
+  "en-CK": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-CM":   [
+  "en-CM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-CX":   [
+  "en-CX": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-CY":   [
+  "en-CY": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-DE":   [
+  "en-DE": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-DG":   [
+  "en-DG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-DK":   [
+  "en-DK": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-DM":   [
+  "en-DM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-ER":   [
+  "en-ER": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-FI":   [
+  "en-FI": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-FJ":   [
+  "en-FJ": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-FK":   [
+  "en-FK": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-FM":   [
+  "en-FM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GB":   [
+  "en-GB": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GD":   [
+  "en-GD": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GG":   [
+  "en-GG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GH":   [
+  "en-GH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GI":   [
+  "en-GI": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GM":   [
+  "en-GM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-GY":   [
+  "en-GY": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-HK":   [
+  "en-HK": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/y"
   ],
-  "en-IE":   [
+  "en-IE": [
     "EEEE d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-IL":   [
+  "en-IL": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-IM":   [
+  "en-IM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-IN":   [
+  "en-IN": [
     "EEEE, d MMMM, y",
     "dd-MMM-y",
     "dd/MM/yy"
   ],
-  "en-IO":   [
+  "en-IO": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-JE":   [
+  "en-JE": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-JM":   [
+  "en-JM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-KE":   [
+  "en-KE": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-KI":   [
+  "en-KI": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-KN":   [
+  "en-KN": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-KY":   [
+  "en-KY": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-LC":   [
+  "en-LC": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-LR":   [
+  "en-LR": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-LS":   [
+  "en-LS": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MG":   [
+  "en-MG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MO":   [
+  "en-MO": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MS":   [
+  "en-MS": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MT":   [
+  "en-MT": [
     "EEEE, d MMMM y",
     "dd MMM y",
     "dd/MM/y"
   ],
-  "en-MU":   [
+  "en-MU": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MW":   [
+  "en-MW": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-MY":   [
+  "en-MY": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NA":   [
+  "en-NA": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NF":   [
+  "en-NF": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NG":   [
+  "en-NG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NL":   [
+  "en-NL": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NR":   [
+  "en-NR": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NU":   [
+  "en-NU": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-NZ":   [
+  "en-NZ": [
     "EEEE, d MMMM y",
     "d/MM/y",
     "d/MM/yy"
   ],
-  "en-PG":   [
+  "en-PG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-PH":   [
+  "en-PH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-PK":   [
+  "en-PK": [
     "EEEE, d MMMM y",
     "dd-MMM-y",
     "dd/MM/y"
   ],
-  "en-PN":   [
+  "en-PN": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-PW":   [
+  "en-PW": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-Qaag":   [
+  "en-Qaag": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-RW":   [
+  "en-RW": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SB":   [
+  "en-SB": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SC":   [
+  "en-SC": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SD":   [
+  "en-SD": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SE":   [
+  "en-SE": [
     "EEEE, d MMMM y",
     "d MMM y",
     "y-MM-dd"
   ],
-  "en-SG":   [
+  "en-SG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "en-SH":   [
+  "en-SH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SI":   [
+  "en-SI": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SL":   [
+  "en-SL": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SS":   [
+  "en-SS": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SX":   [
+  "en-SX": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-SZ":   [
+  "en-SZ": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TC":   [
+  "en-TC": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TK":   [
+  "en-TK": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TO":   [
+  "en-TO": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TT":   [
+  "en-TT": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TV":   [
+  "en-TV": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-TZ":   [
+  "en-TZ": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-UG":   [
+  "en-UG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-US":   [
+  "en-US": [
     "EEEE, MMMM d, y",
     "MMM d, y",
     "M/d/yy"
   ],
-  "en-VC":   [
+  "en-VC": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-VG":   [
+  "en-VG": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-VU":   [
+  "en-VU": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-WS":   [
+  "en-WS": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-ZA":   [
+  "en-ZA": [
     "EEEE, dd MMMM y",
     "dd MMM y",
     "y/MM/dd"
   ],
-  "en-ZM":   [
+  "en-ZM": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "en-ZW":   [
+  "en-ZW": [
     "EEEE, dd MMMM y",
     "dd MMM y",
     "d/M/y"
   ],
-  "es":   [
+  "es": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM y",
     "d/M/yy"
   ],
-  "es-BO":   [
+  "es-BO": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM 'de' y",
     "d/M/yy"
   ],
-  "es-CL":   [
+  "es-CL": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd-MM-y",
     "dd-MM-yy"
   ],
-  "es-CO":   [
+  "es-CO": [
     "EEEE, d 'de' MMMM 'de' y",
     "d/MM/y",
     "d/MM/yy"
   ],
-  "es-GT":   [
+  "es-GT": [
     "EEEE, d 'de' MMMM 'de' y",
     "d/MM/y",
     "d/MM/yy"
   ],
-  "es-MX":   [
+  "es-MX": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM y",
     "dd/MM/yy"
   ],
-  "es-PA":   [
+  "es-PA": [
     "EEEE, d 'de' MMMM 'de' y",
     "MM/dd/y",
     "MM/dd/yy"
   ],
-  "es-PE":   [
+  "es-PE": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM y",
     "d/MM/yy"
   ],
-  "es-PR":   [
+  "es-PR": [
     "EEEE, d 'de' MMMM 'de' y",
     "MM/dd/y",
     "MM/dd/yy"
   ],
-  "es-US":   [
+  "es-US": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM y",
     "d/M/y"
   ],
-  "et":   [
+  "et": [
     "EEEE, d. MMMM y",
     "d. MMM y",
     "dd.MM.yy"
   ],
-  "eu":   [
+  "eu": [
     "y('e')'ko' MMMM'ren' d'a', EEEE",
     "y MMM d'a'",
     "yy/M/d"
   ],
-  "fa":   [
+  "fa": [
     "EEEE d MMMM y",
     "d MMM y",
     "y/M/d"
   ],
-  "fa-Latn":   [
+  "fa-Latn": [
     "EEEE d MMMM y",
     "d MMM y",
     "y/M/d"
   ],
-  "fi":   [
+  "fi": [
     "cccc d. MMMM y",
     "d.M.y",
     "d.M.y"
   ],
-  "fr":   [
+  "fr": [
     "EEEE d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "fr-BE":   [
+  "fr-BE": [
     "EEEE d MMMM y",
     "d MMM y",
     "d/MM/yy"
   ],
-  "fr-CA":   [
+  "fr-CA": [
     "EEEE d MMMM y",
     "d MMM y",
     "yy-MM-dd"
   ],
-  "fr-CH":   [
+  "fr-CH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd.MM.yy"
   ],
-  "gl":   [
+  "gl": [
     "EEEE, d 'de' MMMM 'de' y",
     "d MMM y",
     "dd/MM/yy"
   ],
-  "gu":   [
+  "gu": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/yy"
   ],
-  "hi":   [
+  "hi": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "hr":   [
+  "hr": [
     "EEEE, d. MMMM y.",
     "d. MMM y.",
     "dd. MM. y."
   ],
-  "hr-BA":   [
+  "hr-BA": [
     "EEEE, d. MMMM y.",
     "d. MMM y.",
     "d. M. yy."
   ],
-  "hu":   [
+  "hu": [
     "y. MMMM d., EEEE",
     "y. MMM d.",
     "y. MM. dd."
   ],
-  "in":   [
+  "in": [
     "EEEE, dd MMMM y",
     "d MMM y",
     "dd/MM/yy"
   ],
-  "it":   [
+  "it": [
     "EEEE d MMMM y",
     "d MMM y",
     "dd/MM/yy"
   ],
-  "it-CH":   [
+  "it-CH": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd.MM.yy"
   ],
-  "iw":   [
+  "iw": [
     "EEEE, d בMMMM y",
     "d בMMM y",
     "d.M.y"
   ],
-  "ja":   [
+  "ja": [
     "y年M月d日EEEE",
     "y/MM/dd",
     "y/MM/dd"
   ],
-  "jv":   [
+  "jv": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/y"
   ],
-  "jv-Latn":   [
+  "jv-Latn": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/y"
   ],
-  "ka":   [
+  "ka": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "dd.MM.yy"
   ],
-  "kk":   [
+  "kk": [
     "y 'ж'. d MMMM, EEEE",
     "y 'ж'. d MMM",
     "dd.MM.yy"
   ],
-  "km":   [
+  "km": [
     "EEEE ទីd MMMM ឆ្នាំy",
     "d MMM y",
     "d/M/yy"
   ],
-  "kn":   [
+  "kn": [
     "d MMMM y, EEEE",
     "d MMM y",
     "d/M/yy"
   ],
-  "ko":   [
+  "ko": [
     "y년 M월 d일 EEEE",
     "y. M. d.",
     "yy. M. d."
   ],
-  "lo":   [
+  "lo": [
     "EEEE ທີ d MMMM y",
     "d MMM y",
     "d/M/y"
   ],
-  "lt":   [
+  "lt": [
     "y 'm'. MMMM d 'd'., EEEE",
     "y-MM-dd",
     "y-MM-dd"
   ],
-  "lv":   [
+  "lv": [
     "EEEE, y. 'gada' d. MMMM",
     "y. 'gada' d. MMM",
     "dd.MM.yy"
   ],
-  "mai":   [
+  "mai": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/y"
   ],
-  "mai-Deva":   [
+  "mai-Deva": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/y"
   ],
-  "mi":   [
+  "mi": [
     "EEEE, 'te' d 'o' MMMM, y",
     "d 'o' MMM, y",
     "d/M/y"
   ],
-  "mk":   [
+  "mk": [
     "EEEE, d MMMM y",
     "d.M.y",
     "d.M.yy"
   ],
-  "ml":   [
+  "ml": [
     "y, MMMM d, EEEE",
     "y, MMM d",
     "d/M/yy"
   ],
-  "mn":   [
+  "mn": [
     "EEEE, y 'оны' MMMM d 'өдөр'",
     "y MMM d",
     "y-MM-dd"
   ],
-  "mr":   [
+  "mr": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/yy"
   ],
-  "ms":   [
+  "ms": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/MM/yy"
   ],
-  "ms-BN":   [
+  "ms-BN": [
     "dd MMMM y",
     "d MMM y",
     "d/MM/yy"
   ],
-  "my":   [
+  "my": [
     "EEEEနေ့၊ y ခုနှစ် MMMMလ d ရက်",
     "y ခုနှစ် MMMလ d ရက်",
     "yy/MM/dd"
   ],
-  "my-Qaag":   [
+  "my-Qaag": [
     "EEEEေန႔၊ y ခုႏွစ္ MMMMလ d ရက္",
     "y ခုႏွစ္ MMMလ d ရက္",
     "yy/MM/dd"
   ],
-  "nb":   [
+  "nb": [
     "EEEE d. MMMM y",
     "d. MMM y",
     "dd.MM.y"
   ],
-  "ne":   [
+  "ne": [
     "y MMMM d, EEEE",
     "y MMM d",
     "y-MM-dd"
   ],
-  "nl":   [
+  "nl": [
     "EEEE d MMMM y",
     "d MMM y",
     "dd-MM-y"
   ],
-  "nl-BE":   [
+  "nl-BE": [
     "EEEE d MMMM y",
     "d MMM y",
     "d/MM/y"
   ],
-  "or":   [
+  "or": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d-M-yy"
   ],
-  "pa":   [
+  "pa": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "pa-Guru":   [
+  "pa-Guru": [
     "EEEE, d MMMM y",
     "d MMM y",
     "d/M/yy"
   ],
-  "pa-PK":   [
+  "pa-PK": [
     "EEEE, dd MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "pl":   [
+  "pl": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd.MM.y"
   ],
-  "pt":   [
+  "pt": [
     "EEEE, d 'de' MMMM 'de' y",
     "d 'de' MMM 'de' y",
     "dd/MM/y"
   ],
-  "pt-AO":   [
+  "pt-AO": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-CV":   [
+  "pt-CV": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-GW":   [
+  "pt-GW": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-MO":   [
+  "pt-MO": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-MZ":   [
+  "pt-MZ": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-PT":   [
+  "pt-PT": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-ST":   [
+  "pt-ST": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "pt-TL":   [
+  "pt-TL": [
     "EEEE, d 'de' MMMM 'de' y",
     "dd/MM/y",
     "dd/MM/yy"
   ],
-  "ro":   [
+  "ro": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd.MM.y"
   ],
-  "ru":   [
+  "ru": [
     "EEEE, d MMMM y 'г'.",
     "d MMM y 'г'.",
     "dd.MM.y"
   ],
-  "si":   [
+  "si": [
     "y MMMM d, EEEE",
     "y MMM d",
     "y-MM-dd"
   ],
-  "sk":   [
+  "sk": [
     "EEEE, d. MMMM y",
     "d. M. y",
     "d. M. y"
   ],
-  "sl":   [
+  "sl": [
     "EEEE, dd. MMMM y",
     "d. MMM y",
     "d. M. yy"
   ],
-  "sr":   [
+  "sr": [
     "EEEE, dd. MMMM y.",
     "dd.MM.y.",
     "d.M.yy."
   ],
-  "sr-Cyrl":   [
+  "sr-Cyrl": [
     "EEEE, dd. MMMM y.",
     "dd.MM.y.",
     "d.M.yy."
   ],
-  "sr-Latn":   [
+  "sr-Latn": [
     "EEEE, dd. MMMM y.",
     "dd.MM.y.",
     "d.M.yy."
   ],
-  "sv":   [
+  "sv": [
     "EEEE d MMMM y",
     "d MMM y",
     "y-MM-dd"
   ],
-  "sw":   [
+  "sw": [
     "EEEE, d MMMM y",
     "d MMM y",
     "dd/MM/y"
   ],
-  "ta":   [
+  "ta": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "d/M/yy"
   ],
-  "te":   [
+  "te": [
     "EEEE, d MMMM, y",
     "d MMM, y",
     "dd-MM-yy"
   ],
-  "th":   [
+  "th": [
     "EEEEที่ d MMMM G y",
     "d MMM y",
     "d/M/yy"
   ],
-  "tr":   [
+  "tr": [
     "d MMMM y EEEE",
     "d MMM y",
     "d.MM.y"
   ],
-  "ug":   [
+  "ug": [
     "y، d-MMMM، EEEE",
     "y، d-MMM",
     "M/d/y"
   ],
-  "uk":   [
+  "uk": [
     "EEEE, d MMMM y 'р'.",
     "d MMM y 'р'.",
     "dd.MM.yy"
   ],
-  "ur":   [
+  "ur": [
     "EEEE، d MMMM، y",
     "d MMM، y",
     "y/M/d"
   ],
-  "ur-Latn":   [
+  "ur-Latn": [
     "EEEE، d MMMM، y",
     "d MMM، y",
     "y/M/d"
   ],
-  "uz":   [
+  "uz": [
     "EEEE, d-MMMM, y",
     "d-MMM, y",
     "dd/MM/yy"
   ],
-  "uz-AF":   [
+  "uz-AF": [
     "y MMMM d, EEEE",
     "y MMM d",
     "y-MM-dd"
   ],
-  "uz-Cyrl":   [
+  "uz-Cyrl": [
     "EEEE, dd MMMM, y",
     "d MMM, y",
     "dd/MM/yy"
   ],
-  "uz-Latn":   [
+  "uz-Latn": [
     "EEEE, d-MMMM, y",
     "d-MMM, y",
     "dd/MM/yy"
   ],
-  "vi":   [
+  "vi": [
     "EEEE, 'ngày' dd MMMM 'năm' y",
     "dd 'tháng' M 'năm' y",
     "dd/MM/y"
   ],
-  "zh":   [
+  "zh": [
     "y年M月d日EEEE",
     "y年M月d日",
     "y/M/d"
   ],
-  "zh-Hans":   [
+  "zh-Hans": [
     "y年M月d日EEEE",
     "y年M月d日",
     "y/M/d"
   ],
-  "zh-Hans-HK":   [
+  "zh-Hans-HK": [
     "y年M月d日EEEE",
     "y年M月d日",
     "d/M/yy"
   ],
-  "zh-Hans-MO":   [
+  "zh-Hans-MO": [
     "y年M月d日EEEE",
     "y年M月d日",
     "d/M/yy"
   ],
-  "zh-Hans-SG":   [
+  "zh-Hans-SG": [
     "y年M月d日EEEE",
     "y年M月d日",
     "dd/MM/yy"
   ],
-  "zh-Hant":   [
+  "zh-Hant": [
     "y年M月d日 EEEE",
     "y年M月d日",
     "y/M/d"
   ],
-  "zh-Hant-HK":   [
+  "zh-Hant-HK": [
     "y年M月d日 EEEE",
     "y年M月d日",
     "d/M/y"
   ],
-  "zh-Hant-MO":   [
+  "zh-Hant-MO": [
     "y年M月d日 EEEE",
     "y年M月d日",
     "d/M/y"
+  ],
+  "ar-BH": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-DJ": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-ER": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-IL": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-KM": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-KW": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-MA": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-QA": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-SO": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-SS": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-TD": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "ar-YE": [
+    "EEEE، d MMMM y",
+    "dd‏/MM‏/y",
+    "d‏/M‏/y"
+  ],
+  "bn-IN": [
+    "EEEE, d MMMM, y",
+    "d MMM, y",
+    "d/M/yy"
+  ],
+  "bn-Latn-IN": [
+    "EEEE, d MMMM, y",
+    "d MMM, y",
+    "d/M/yy"
+  ],
+  "bo-IN": [
+    "y MMMMའི་ཚེས་d, EEEE",
+    "y ལོའི་MMMཚེས་d",
+    "y-MM-dd"
+  ],
+  "da-GL": [
+    "EEEE 'den' d. MMMM y",
+    "d. MMM y",
+    "dd.MM.y"
+  ],
+  "el-CY": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "en": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-AF": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-AL": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-AM": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-AS": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-BI": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-GU": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-IR": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-IS": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-MH": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-MP": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-MV": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-PR": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-TJ": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-TM": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-UM": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "en-VI": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "es-BR": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-BZ": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-CR": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-CU": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-DO": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-EA": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-EC": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-GQ": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-HN": [
+    "EEEE dd 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-IC": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-NI": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-PH": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-SV": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "es-VE": [
+    "EEEE, d 'de' MMMM 'de' y",
+    "d MMM y",
+    "d/M/yy"
+  ],
+  "fa-Latn-AF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "y/M/d"
+  ],
+  "fr-BF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-BI": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-BJ": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-BL": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-CF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-CG": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-CI": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-DJ": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-DZ": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-GA": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-GN": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-GQ": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-KM": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-LU": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-MF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-MG": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-ML": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-MR": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-MU": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-NC": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-NE": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-PF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-PM": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-RW": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-SC": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-SY": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-TD": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-TG": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-TN": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-VU": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-WF": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "fr-YT": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "ms-SG": [
+    "EEEE, d MMMM y",
+    "d MMM y",
+    "d/MM/yy"
+  ],
+  "ne-IN": [
+    "y MMMM d, EEEE",
+    "y MMM d",
+    "yy/M/d"
+  ],
+  "nl-AW": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd-MM-y"
+  ],
+  "nl-BQ": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd-MM-y"
+  ],
+  "nl-CW": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd-MM-y"
+  ],
+  "nl-SR": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd-MM-y"
+  ],
+  "nl-SX": [
+    "EEEE d MMMM y",
+    "d MMM y",
+    "dd-MM-y"
+  ],
+  "ru-BY": [
+    "EEEE, d MMMM y 'г'.",
+    "d MMM y 'г'.",
+    "dd.MM.y"
+  ],
+  "ru-KG": [
+    "EEEE, d MMMM y 'г'.",
+    "d MMM y 'г'.",
+    "dd.MM.y"
+  ],
+  "ru-KZ": [
+    "EEEE, d MMMM y 'г'.",
+    "d MMM y 'г'.",
+    "dd.MM.y"
+  ],
+  "ru-MD": [
+    "EEEE, d MMMM y 'г'.",
+    "d MMM y 'г'.",
+    "dd.MM.y"
+  ],
+  "sw-CD": [
+    "EEEE, d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "sw-KE": [
+    "EEEE, d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "sw-UG": [
+    "EEEE, d MMMM y",
+    "d MMM y",
+    "dd/MM/y"
+  ],
+  "ta-LK": [
+    "EEEE, d MMMM, y",
+    "d MMM, y",
+    "d/M/yy"
+  ],
+  "ta-MY": [
+    "EEEE, d MMMM, y",
+    "d MMM, y",
+    "d/M/yy"
+  ],
+  "ta-SG": [
+    "EEEE, d MMMM, y",
+    "d MMM, y",
+    "d/M/yy"
+  ],
+  "tl": [
+    "EEEE, MMMM d, y",
+    "MMM d, y",
+    "M/d/yy"
+  ],
+  "tr-CY": [
+    "d MMMM y EEEE",
+    "d MMM y",
+    "d.MM.y"
+  ],
+  "ur-IN": [
+    "EEEE، d MMMM، y",
+    "d MMM، y",
+    "d/M/yy"
+  ],
+  "ur-Latn-IN": [
+    "EEEE، d MMMM، y",
+    "d MMM، y",
+    "d/M/yy"
+  ],
+  "zh-Hans-CN": [
+    "y年M月d日EEEE",
+    "y年M月d日",
+    "y/M/d"
   ]
 }

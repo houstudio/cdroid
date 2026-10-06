@@ -1,394 +1,1398 @@
 {
-  "ar":   [
+  "ar": [
     "mm:ss",
     "mm:ss٫SS"
   ],
-  "ar-BH":   [
+  "ar-BH": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-DZ":   [
+  "ar-DZ": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ar-IL":   [
+  "ar-IL": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-JO":   [
+  "ar-JO": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-KW":   [
+  "ar-KW": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-LY":   [
+  "ar-LY": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ar-MA":   [
+  "ar-MA": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ar-MR":   [
+  "ar-MR": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ar-QA":   [
+  "ar-QA": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-TD":   [
+  "ar-TD": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "ar-TN":   [
+  "ar-TN": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ar-XB":   [
+  "ar-XB": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "az":   [
+  "az": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "az-Cyrl":   [
+  "az-Cyrl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "az-Latn":   [
+  "az-Latn": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "be":   [
+  "be": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "bg":   [
+  "bg": [
     "m:ss",
     "m:ss,SS"
   ],
-  "bs":   [
+  "bs": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "bs-Cyrl":   [
+  "bs-Cyrl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "bs-Latn":   [
+  "bs-Latn": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ca":   [
+  "ca": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "cs":   [
+  "cs": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "da":   [
+  "da": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "de":   [
+  "de": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "de-CH":   [
+  "de-CH": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "de-LI":   [
+  "de-LI": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "el":   [
+  "el": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-AT":   [
+  "en-AT": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-BE":   [
+  "en-BE": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-DE":   [
+  "en-DE": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-DK":   [
+  "en-DK": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "en-FI":   [
+  "en-FI": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "en-NL":   [
+  "en-NL": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-SE":   [
+  "en-SE": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-SI":   [
+  "en-SI": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "en-US":   [
+  "en-US": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "en-ZA":   [
+  "en-ZA": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "es":   [
+  "es": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "es-BR":   [
+  "es-BR": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-BZ":   [
+  "es-BZ": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-CU":   [
+  "es-CU": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-DO":   [
+  "es-DO": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-GT":   [
+  "es-GT": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-HN":   [
+  "es-HN": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-MX":   [
+  "es-MX": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-NI":   [
+  "es-NI": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-PA":   [
+  "es-PA": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-PE":   [
+  "es-PE": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-PR":   [
+  "es-PR": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-SV":   [
+  "es-SV": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "es-US":   [
+  "es-US": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "et":   [
+  "et": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "eu":   [
+  "eu": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "fa":   [
+  "fa": [
     "m:ss",
     "m:ss٫SS"
   ],
-  "fa-Latn":   [
+  "fa-Latn": [
     "m:ss",
     "m:ss٫SS"
   ],
-  "fi":   [
+  "fi": [
     "m.ss",
     "m.ss,SS"
   ],
-  "fr":   [
+  "fr": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "gl":   [
+  "gl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "hr":   [
+  "hr": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "hu":   [
+  "hu": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "in":   [
+  "in": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "it":   [
+  "it": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "it-CH":   [
+  "it-CH": [
     "mm:ss",
     "mm:ss.SS"
   ],
-  "jv":   [
+  "jv": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "jv-Latn":   [
+  "jv-Latn": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ka":   [
+  "ka": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "kk":   [
+  "kk": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "km":   [
+  "km": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "lo":   [
+  "lo": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "lt":   [
+  "lt": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "lv":   [
+  "lv": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "mk":   [
+  "mk": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ms-BN":   [
+  "ms-BN": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "nb":   [
+  "nb": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "nl":   [
+  "nl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "pa-PK":   [
+  "pa-PK": [
     "mm:ss",
     "mm:ss٫SS"
   ],
-  "pl":   [
+  "pl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "pt":   [
+  "pt": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ro":   [
+  "ro": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ru":   [
+  "ru": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "si":   [
+  "si": [
     "mm.ss",
     "mm.ss.SS"
   ],
-  "sk":   [
+  "sk": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sl":   [
+  "sl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sr":   [
+  "sr": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sr-Cyrl":   [
+  "sr-Cyrl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sr-Latn":   [
+  "sr-Latn": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sv":   [
+  "sv": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "sv-FI":   [
+  "sv-FI": [
     "mm.ss",
     "mm.ss,SS"
   ],
-  "sw-CD":   [
+  "sw-CD": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "tr":   [
+  "tr": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "uk":   [
+  "uk": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "ur-IN":   [
+  "ur-IN": [
     "mm:ss",
     "mm:ss٫SS"
   ],
-  "uz":   [
+  "uz": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "uz-AF":   [
+  "uz-AF": [
     "mm:ss",
     "mm:ss٫SS"
   ],
-  "uz-Cyrl":   [
+  "uz-Cyrl": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "uz-Latn":   [
+  "uz-Latn": [
     "mm:ss",
     "mm:ss,SS"
   ],
-  "vi":   [
+  "vi": [
     "mm:ss",
     "mm:ss,SS"
+  ],
+  "am": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-DJ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-ER": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-IQ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-KM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-LB": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ar-PS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-SA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-SO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-SS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-SY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ar-YE": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "as": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "as-Latn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bn-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bn-Latn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bn-Latn-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bo": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "bo-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "da-GL": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "de-AT": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "de-IT": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "el-CY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "en": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AF": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AL": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-AU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BB": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-BZ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CC": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CX": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-CY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-DG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-DM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-ER": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-FJ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-FK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-FM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GB": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GD": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-GY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-HK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IE": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IL": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IR": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-IS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-JE": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-JM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-KE": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-KI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-KN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-KY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-LC": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-LR": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-LS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MP": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MT": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MV": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-MY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NF": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NR": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-NZ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PR": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-PW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-RW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SB": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SC": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SD": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SL": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SX": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-SZ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TC": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TJ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TT": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TV": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-TZ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-UG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-UM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-VC": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-VG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-VI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-VU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-WS": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-ZM": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-ZW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "en-Qaag": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "es-AR": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-BO": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-CL": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-CO": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-CR": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-EA": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-EC": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-GQ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "es-IC": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-PH": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-PY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-UY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "es-VE": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fa-AF": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fa-Latn-AF": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-BE": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-BF": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-BI": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-BJ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-BL": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-CA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-CD": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-CF": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-CG": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-CH": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-CI": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-CM": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-DJ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-DZ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-GA": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-GN": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-GQ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-HT": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-KM": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-LU": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-MA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-MF": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-MG": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-ML": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "fr-MR": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-MU": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-NC": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-NE": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-PF": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-PM": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-RW": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-SC": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-SN": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-SY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-TD": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-TG": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-TN": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-VU": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-WF": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "fr-YT": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "gu": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "hi": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "hr-BA": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "iw": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ja": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "kn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ko": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "mai": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "mai-Deva": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "mi": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ml": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "mn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "mr": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ms": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ms-SG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "my": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "my-Qaag": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ne": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ne-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "nl-AW": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "nl-BE": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "nl-BQ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "nl-CW": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "nl-SR": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "nl-SX": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "or": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pa": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pa-Guru": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-AO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-CV": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-GW": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-MO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-MZ": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-PT": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-ST": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "pt-TL": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ro-MD": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ru-BY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ru-KG": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ru-KZ": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ru-MD": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ru-UA": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "sr-Latn-BA": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "sr-Latn-ME": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "sr-Cyrl-BA": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "sr-Cyrl-ME": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "sw": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "sw-KE": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "sw-UG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ta": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ta-LK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ta-MY": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ta-SG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "te": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "th": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "tl": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "tr-CY": [
+    "mm:ss",
+    "mm:ss,SS"
+  ],
+  "ug": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ur": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ur-Latn": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "ur-Latn-IN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hans": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hans-CN": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hans-HK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hans-MO": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hans-SG": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hant": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hant-HK": [
+    "mm:ss",
+    "mm:ss.SS"
+  ],
+  "zh-Hant-MO": [
+    "mm:ss",
+    "mm:ss.SS"
   ]
 }

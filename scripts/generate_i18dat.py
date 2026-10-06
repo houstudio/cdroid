@@ -198,8 +198,8 @@ if __name__ == '__main__':
     #   generate_i18dat.py [resource-dir] [out.dat]
     current_file_path = os.path.abspath(__file__)
     repo = os.path.join(os.path.dirname(current_file_path), "..")
-    resource_path = os.path.join(repo, "src", "gui", "i18n", "resource")
-    save_path = os.path.join(repo, "src", "gui", "i18n", "i18n.dat")
+    resource_path = os.path.join(repo, "src", "gui", "content", "i18n", "resource")
+    save_path = os.path.join(repo, "src", "gui", "content", "i18n", "i18n.dat")
     if len(sys.argv) >= 3:
         resource_path = os.path.abspath(sys.argv[1])
         save_path = os.path.abspath(sys.argv[2])

@@ -1,5 +1,5 @@
 {
-  "am":   [
+  "am": [
     "ጃንዋሪ",
     "ፌብሩዋሪ",
     "ማርች",
@@ -13,7 +13,7 @@
     "ኖቬምበር",
     "ዲሴምበር"
   ],
-  "ar":   [
+  "ar": [
     "يناير",
     "فبراير",
     "مارس",
@@ -27,7 +27,7 @@
     "نوفمبر",
     "ديسمبر"
   ],
-  "ar-DZ":   [
+  "ar-DZ": [
     "جانفي",
     "فيفري",
     "مارس",
@@ -41,7 +41,7 @@
     "نوفمبر",
     "ديسمبر"
   ],
-  "ar-IQ":   [
+  "ar-IQ": [
     "كانون الثاني",
     "شباط",
     "آذار",
@@ -55,7 +55,7 @@
     "تشرين الثاني",
     "كانون الأول"
   ],
-  "ar-JO":   [
+  "ar-JO": [
     "كانون الثاني",
     "شباط",
     "آذار",
@@ -69,7 +69,7 @@
     "تشرين الثاني",
     "كانون الأول"
   ],
-  "ar-LB":   [
+  "ar-LB": [
     "كانون الثاني",
     "شباط",
     "آذار",
@@ -83,7 +83,7 @@
     "تشرين الثاني",
     "كانون الأول"
   ],
-  "ar-MA":   [
+  "ar-MA": [
     "يناير",
     "فبراير",
     "مارس",
@@ -97,7 +97,7 @@
     "نونبر",
     "دجنبر"
   ],
-  "ar-MR":   [
+  "ar-MR": [
     "يناير",
     "فبراير",
     "مارس",
@@ -111,7 +111,7 @@
     "نوفمبر",
     "دجمبر"
   ],
-  "ar-PS":   [
+  "ar-PS": [
     "كانون الثاني",
     "شباط",
     "آذار",
@@ -125,7 +125,7 @@
     "تشرين الثاني",
     "كانون الأول"
   ],
-  "ar-SY":   [
+  "ar-SY": [
     "كانون الثاني",
     "شباط",
     "آذار",
@@ -139,7 +139,7 @@
     "تشرين الثاني",
     "كانون الأول"
   ],
-  "ar-TN":   [
+  "ar-TN": [
     "جانفي",
     "فيفري",
     "مارس",
@@ -153,7 +153,7 @@
     "نوفمبر",
     "ديسمبر"
   ],
-  "ar-XB":   [
+  "ar-XB": [
     "؜‮January‬؜",
     "؜‮February‬؜",
     "؜‮March‬؜",
@@ -167,7 +167,7 @@
     "؜‮November‬؜",
     "؜‮December‬؜"
   ],
-  "as":   [
+  "as": [
     "জানুৱাৰী",
     "ফেব্ৰুৱাৰী",
     "মাৰ্চ",
@@ -181,7 +181,7 @@
     "নৱেম্বৰ",
     "ডিচেম্বৰ"
   ],
-  "as-Latn":   [
+  "as-Latn": [
     "জানুৱাৰী",
     "ফেব্ৰুৱাৰী",
     "মাৰ্চ",
@@ -195,7 +195,7 @@
     "নৱেম্বৰ",
     "ডিচেম্বৰ"
   ],
-  "az":   [
+  "az": [
     "yanvar",
     "fevral",
     "mart",
@@ -209,7 +209,7 @@
     "noyabr",
     "dekabr"
   ],
-  "az-Cyrl":   [
+  "az-Cyrl": [
     "јанвар",
     "феврал",
     "март",
@@ -223,7 +223,7 @@
     "нојабр",
     "декабр"
   ],
-  "az-Latn":   [
+  "az-Latn": [
     "yanvar",
     "fevral",
     "mart",
@@ -237,7 +237,7 @@
     "noyabr",
     "dekabr"
   ],
-  "be":   [
+  "be": [
     "студзеня",
     "лютага",
     "сакавіка",
@@ -251,7 +251,7 @@
     "лістапада",
     "снежня"
   ],
-  "bg":   [
+  "bg": [
     "януари",
     "февруари",
     "март",
@@ -265,7 +265,7 @@
     "ноември",
     "декември"
   ],
-  "bn":   [
+  "bn": [
     "জানুয়ারি",
     "ফেব্রুয়ারি",
     "মার্চ",
@@ -279,7 +279,7 @@
     "নভেম্বর",
     "ডিসেম্বর"
   ],
-  "bn-Latn":   [
+  "bn-Latn": [
     "জানুয়ারি",
     "ফেব্রুয়ারি",
     "মার্চ",
@@ -293,7 +293,7 @@
     "নভেম্বর",
     "ডিসেম্বর"
   ],
-  "bo":   [
+  "bo": [
     "ཟླ་1",
     "ཟླ་2",
     "ཟླ་3",
@@ -307,7 +307,7 @@
     "ཟླ་11",
     "ཟླ་12"
   ],
-  "bs":   [
+  "bs": [
     "januar",
     "februar",
     "mart",
@@ -321,7 +321,7 @@
     "novembar",
     "decembar"
   ],
-  "bs-Cyrl":   [
+  "bs-Cyrl": [
     "јануар",
     "фебруар",
     "март",
@@ -335,7 +335,7 @@
     "новембар",
     "децембар"
   ],
-  "bs-Latn":   [
+  "bs-Latn": [
     "januar",
     "februar",
     "mart",
@@ -349,7 +349,7 @@
     "novembar",
     "decembar"
   ],
-  "ca":   [
+  "ca": [
     "de gener",
     "de febrer",
     "de març",
@@ -363,7 +363,7 @@
     "de novembre",
     "de desembre"
   ],
-  "cs":   [
+  "cs": [
     "ledna",
     "února",
     "března",
@@ -377,7 +377,7 @@
     "listopadu",
     "prosince"
   ],
-  "da":   [
+  "da": [
     "januar",
     "februar",
     "marts",
@@ -391,7 +391,7 @@
     "november",
     "december"
   ],
-  "de":   [
+  "de": [
     "Januar",
     "Februar",
     "März",
@@ -405,7 +405,7 @@
     "November",
     "Dezember"
   ],
-  "de-AT":   [
+  "de-AT": [
     "Jänner",
     "Februar",
     "März",
@@ -419,7 +419,7 @@
     "November",
     "Dezember"
   ],
-  "de-IT":   [
+  "de-IT": [
     "Jänner",
     "Februar",
     "März",
@@ -433,7 +433,7 @@
     "November",
     "Dezember"
   ],
-  "el":   [
+  "el": [
     "Ιανουαρίου",
     "Φεβρουαρίου",
     "Μαρτίου",
@@ -447,7 +447,7 @@
     "Νοεμβρίου",
     "Δεκεμβρίου"
   ],
-  "en-US":   [
+  "en-US": [
     "January",
     "February",
     "March",
@@ -461,7 +461,7 @@
     "November",
     "December"
   ],
-  "es":   [
+  "es": [
     "enero",
     "febrero",
     "marzo",
@@ -475,7 +475,7 @@
     "noviembre",
     "diciembre"
   ],
-  "es-PE":   [
+  "es-PE": [
     "enero",
     "febrero",
     "marzo",
@@ -489,7 +489,7 @@
     "noviembre",
     "diciembre"
   ],
-  "es-UY":   [
+  "es-UY": [
     "enero",
     "febrero",
     "marzo",
@@ -503,7 +503,7 @@
     "noviembre",
     "diciembre"
   ],
-  "et":   [
+  "et": [
     "jaanuar",
     "veebruar",
     "märts",
@@ -517,7 +517,7 @@
     "november",
     "detsember"
   ],
-  "eu":   [
+  "eu": [
     "urtarrila",
     "otsaila",
     "martxoa",
@@ -531,7 +531,7 @@
     "azaroa",
     "abendua"
   ],
-  "fa":   [
+  "fa": [
     "ژانویهٔ",
     "فوریهٔ",
     "مارس",
@@ -545,7 +545,7 @@
     "نوامبر",
     "دسامبر"
   ],
-  "fa-AF":   [
+  "fa-AF": [
     "جنوری",
     "فبروری",
     "مارچ",
@@ -559,7 +559,7 @@
     "نومبر",
     "دسمبر"
   ],
-  "fa-Latn":   [
+  "fa-Latn": [
     "ژانویهٔ",
     "فوریهٔ",
     "مارس",
@@ -573,7 +573,7 @@
     "نوامبر",
     "دسامبر"
   ],
-  "fi":   [
+  "fi": [
     "tammikuuta",
     "helmikuuta",
     "maaliskuuta",
@@ -587,7 +587,7 @@
     "marraskuuta",
     "joulukuuta"
   ],
-  "fr":   [
+  "fr": [
     "janvier",
     "février",
     "mars",
@@ -601,7 +601,7 @@
     "novembre",
     "décembre"
   ],
-  "gl":   [
+  "gl": [
     "xaneiro",
     "febreiro",
     "marzo",
@@ -615,7 +615,7 @@
     "novembro",
     "decembro"
   ],
-  "gu":   [
+  "gu": [
     "જાન્યુઆરી",
     "ફેબ્રુઆરી",
     "માર્ચ",
@@ -629,7 +629,7 @@
     "નવેમ્બર",
     "ડિસેમ્બર"
   ],
-  "hi":   [
+  "hi": [
     "जनवरी",
     "फ़रवरी",
     "मार्च",
@@ -643,7 +643,7 @@
     "नवंबर",
     "दिसंबर"
   ],
-  "hr":   [
+  "hr": [
     "siječnja",
     "veljače",
     "ožujka",
@@ -657,7 +657,7 @@
     "studenoga",
     "prosinca"
   ],
-  "hu":   [
+  "hu": [
     "január",
     "február",
     "március",
@@ -671,7 +671,7 @@
     "november",
     "december"
   ],
-  "in":   [
+  "in": [
     "Januari",
     "Februari",
     "Maret",
@@ -685,7 +685,7 @@
     "November",
     "Desember"
   ],
-  "it":   [
+  "it": [
     "gennaio",
     "febbraio",
     "marzo",
@@ -699,7 +699,7 @@
     "novembre",
     "dicembre"
   ],
-  "iw":   [
+  "iw": [
     "ינואר",
     "פברואר",
     "מרץ",
@@ -713,7 +713,7 @@
     "נובמבר",
     "דצמבר"
   ],
-  "ja":   [
+  "ja": [
     "1月",
     "2月",
     "3月",
@@ -727,7 +727,7 @@
     "11月",
     "12月"
   ],
-  "jv":   [
+  "jv": [
     "Januari",
     "Februari",
     "Maret",
@@ -741,7 +741,7 @@
     "November",
     "Desember"
   ],
-  "jv-Latn":   [
+  "jv-Latn": [
     "Januari",
     "Februari",
     "Maret",
@@ -755,7 +755,7 @@
     "November",
     "Desember"
   ],
-  "ka":   [
+  "ka": [
     "იანვარი",
     "თებერვალი",
     "მარტი",
@@ -769,7 +769,7 @@
     "ნოემბერი",
     "დეკემბერი"
   ],
-  "kk":   [
+  "kk": [
     "қаңтар",
     "ақпан",
     "наурыз",
@@ -783,7 +783,7 @@
     "қараша",
     "желтоқсан"
   ],
-  "km":   [
+  "km": [
     "ខែមករា",
     "ខែកុម្ភៈ",
     "ខែមីនា",
@@ -797,7 +797,7 @@
     "ខែវិច្ឆិកា",
     "ខែធ្នូ"
   ],
-  "kn":   [
+  "kn": [
     "ಜನವರಿ",
     "ಫೆಬ್ರವರಿ",
     "ಮಾರ್ಚ್",
@@ -811,7 +811,7 @@
     "ನವೆಂಬರ್",
     "ಡಿಸೆಂಬರ್"
   ],
-  "ko":   [
+  "ko": [
     "1월",
     "2월",
     "3월",
@@ -825,7 +825,7 @@
     "11월",
     "12월"
   ],
-  "lo":   [
+  "lo": [
     "ມັງກອນ",
     "ກຸມພາ",
     "ມີນາ",
@@ -839,7 +839,7 @@
     "ພະຈິກ",
     "ທັນວາ"
   ],
-  "lt":   [
+  "lt": [
     "sausio",
     "vasario",
     "kovo",
@@ -853,7 +853,7 @@
     "lapkričio",
     "gruodžio"
   ],
-  "lv":   [
+  "lv": [
     "janvārī",
     "februārī",
     "martā",
@@ -867,7 +867,7 @@
     "novembrī",
     "decembrī"
   ],
-  "mai":   [
+  "mai": [
     "जनवरी",
     "फरवरी",
     "मार्च",
@@ -881,7 +881,7 @@
     "नवंबर",
     "दिसंबर"
   ],
-  "mai-Deva":   [
+  "mai-Deva": [
     "जनवरी",
     "फरवरी",
     "मार्च",
@@ -895,7 +895,7 @@
     "नवंबर",
     "दिसंबर"
   ],
-  "mi":   [
+  "mi": [
     "Kohitātea",
     "Huitanguru",
     "Poutūterangi",
@@ -909,7 +909,7 @@
     "Whiringa-ā-rangi",
     "Hakihea"
   ],
-  "mk":   [
+  "mk": [
     "јануари",
     "февруари",
     "март",
@@ -923,7 +923,7 @@
     "ноември",
     "декември"
   ],
-  "ml":   [
+  "ml": [
     "ജനുവരി",
     "ഫെബ്രുവരി",
     "മാർച്ച്",
@@ -937,7 +937,7 @@
     "നവംബർ",
     "ഡിസംബർ"
   ],
-  "mn":   [
+  "mn": [
     "Нэгдүгээр сарын",
     "Хоёрдугаар сарын",
     "Гуравдугаар сарын",
@@ -951,7 +951,7 @@
     "Арван нэгдүгээр сарын",
     "Арван хоёрдугаар сарын"
   ],
-  "mr":   [
+  "mr": [
     "जानेवारी",
     "फेब्रुवारी",
     "मार्च",
@@ -965,7 +965,7 @@
     "नोव्हेंबर",
     "डिसेंबर"
   ],
-  "ms":   [
+  "ms": [
     "Januari",
     "Februari",
     "Mac",
@@ -979,7 +979,7 @@
     "November",
     "Disember"
   ],
-  "my":   [
+  "my": [
     "ဇန်နဝါရီ",
     "ဖေဖော်ဝါရီ",
     "မတ်",
@@ -993,7 +993,7 @@
     "နိုဝင်ဘာ",
     "ဒီဇင်ဘာ"
   ],
-  "my-Qaag":   [
+  "my-Qaag": [
     "ဇန္နဝါရီ",
     "ေဖေဖာ္ဝါရီ",
     "မတ္",
@@ -1007,7 +1007,7 @@
     "နိုဝင္ဘာ",
     "ဒီဇင္ဘာ"
   ],
-  "nb":   [
+  "nb": [
     "januar",
     "februar",
     "mars",
@@ -1021,7 +1021,7 @@
     "november",
     "desember"
   ],
-  "ne":   [
+  "ne": [
     "जनवरी",
     "फेब्रुअरी",
     "मार्च",
@@ -1035,7 +1035,7 @@
     "नोभेम्बर",
     "डिसेम्बर"
   ],
-  "nl":   [
+  "nl": [
     "januari",
     "februari",
     "maart",
@@ -1049,7 +1049,7 @@
     "november",
     "december"
   ],
-  "or":   [
+  "or": [
     "ଜାନୁଆରୀ",
     "ଫେବୃଆରୀ",
     "ମାର୍ଚ୍ଚ",
@@ -1063,7 +1063,7 @@
     "ନଭେମ୍ବର",
     "ଡିସେମ୍ବର"
   ],
-  "pa":   [
+  "pa": [
     "ਜਨਵਰੀ",
     "ਫ਼ਰਵਰੀ",
     "ਮਾਰਚ",
@@ -1077,7 +1077,7 @@
     "ਨਵੰਬਰ",
     "ਦਸੰਬਰ"
   ],
-  "pa-Guru":   [
+  "pa-Guru": [
     "ਜਨਵਰੀ",
     "ਫ਼ਰਵਰੀ",
     "ਮਾਰਚ",
@@ -1091,7 +1091,7 @@
     "ਨਵੰਬਰ",
     "ਦਸੰਬਰ"
   ],
-  "pa-PK":   [
+  "pa-PK": [
     "جنوری",
     "فروری",
     "مارچ",
@@ -1105,7 +1105,7 @@
     "نومبر",
     "دسمبر"
   ],
-  "pl":   [
+  "pl": [
     "stycznia",
     "lutego",
     "marca",
@@ -1119,7 +1119,7 @@
     "listopada",
     "grudnia"
   ],
-  "pt":   [
+  "pt": [
     "janeiro",
     "fevereiro",
     "março",
@@ -1133,7 +1133,7 @@
     "novembro",
     "dezembro"
   ],
-  "ro":   [
+  "ro": [
     "ianuarie",
     "februarie",
     "martie",
@@ -1147,7 +1147,7 @@
     "noiembrie",
     "decembrie"
   ],
-  "ru":   [
+  "ru": [
     "января",
     "февраля",
     "марта",
@@ -1161,7 +1161,7 @@
     "ноября",
     "декабря"
   ],
-  "si":   [
+  "si": [
     "ජනවාරි",
     "පෙබරවාරි",
     "මාර්තු",
@@ -1175,7 +1175,7 @@
     "නොවැම්බර්",
     "දෙසැම්බර්"
   ],
-  "sk":   [
+  "sk": [
     "januára",
     "februára",
     "marca",
@@ -1189,7 +1189,7 @@
     "novembra",
     "decembra"
   ],
-  "sl":   [
+  "sl": [
     "januar",
     "februar",
     "marec",
@@ -1203,7 +1203,7 @@
     "november",
     "december"
   ],
-  "sr":   [
+  "sr": [
     "јануар",
     "фебруар",
     "март",
@@ -1217,7 +1217,7 @@
     "новембар",
     "децембар"
   ],
-  "sr-Cyrl":   [
+  "sr-Cyrl": [
     "јануар",
     "фебруар",
     "март",
@@ -1231,7 +1231,7 @@
     "новембар",
     "децембар"
   ],
-  "sr-Latn":   [
+  "sr-Latn": [
     "januar",
     "februar",
     "mart",
@@ -1245,7 +1245,7 @@
     "novembar",
     "decembar"
   ],
-  "sv":   [
+  "sv": [
     "januari",
     "februari",
     "mars",
@@ -1259,7 +1259,7 @@
     "november",
     "december"
   ],
-  "sw":   [
+  "sw": [
     "Januari",
     "Februari",
     "Machi",
@@ -1273,7 +1273,7 @@
     "Novemba",
     "Desemba"
   ],
-  "ta":   [
+  "ta": [
     "ஜனவரி",
     "பிப்ரவரி",
     "மார்ச்",
@@ -1287,7 +1287,7 @@
     "நவம்பர்",
     "டிசம்பர்"
   ],
-  "te":   [
+  "te": [
     "జనవరి",
     "ఫిబ్రవరి",
     "మార్చి",
@@ -1301,7 +1301,7 @@
     "నవంబర్",
     "డిసెంబర్"
   ],
-  "th":   [
+  "th": [
     "มกราคม",
     "กุมภาพันธ์",
     "มีนาคม",
@@ -1315,7 +1315,7 @@
     "พฤศจิกายน",
     "ธันวาคม"
   ],
-  "tl":   [
+  "tl": [
     "Enero",
     "Pebrero",
     "Marso",
@@ -1329,7 +1329,7 @@
     "Nobyembre",
     "Disyembre"
   ],
-  "tr":   [
+  "tr": [
     "Ocak",
     "Şubat",
     "Mart",
@@ -1343,7 +1343,7 @@
     "Kasım",
     "Aralık"
   ],
-  "ug":   [
+  "ug": [
     "يانۋار",
     "فېۋرال",
     "مارت",
@@ -1357,7 +1357,7 @@
     "نويابىر",
     "دېكابىر"
   ],
-  "uk":   [
+  "uk": [
     "січня",
     "лютого",
     "березня",
@@ -1371,7 +1371,7 @@
     "листопада",
     "грудня"
   ],
-  "ur":   [
+  "ur": [
     "جنوری",
     "فروری",
     "مارچ",
@@ -1385,7 +1385,7 @@
     "نومبر",
     "دسمبر"
   ],
-  "ur-Latn":   [
+  "ur-Latn": [
     "جنوری",
     "فروری",
     "مارچ",
@@ -1399,7 +1399,7 @@
     "نومبر",
     "دسمبر"
   ],
-  "uz":   [
+  "uz": [
     "yanvar",
     "fevral",
     "mart",
@@ -1413,7 +1413,7 @@
     "noyabr",
     "dekabr"
   ],
-  "uz-AF":   [
+  "uz-AF": [
     "جنوری",
     "فبروری",
     "مارچ",
@@ -1427,7 +1427,7 @@
     "نومبر",
     "دسمبر"
   ],
-  "uz-Cyrl":   [
+  "uz-Cyrl": [
     "январ",
     "феврал",
     "март",
@@ -1441,7 +1441,7 @@
     "ноябр",
     "декабр"
   ],
-  "uz-Latn":   [
+  "uz-Latn": [
     "yanvar",
     "fevral",
     "mart",
@@ -1455,7 +1455,7 @@
     "noyabr",
     "dekabr"
   ],
-  "vi":   [
+  "vi": [
     "tháng 1",
     "tháng 2",
     "tháng 3",
@@ -1469,7 +1469,7 @@
     "tháng 11",
     "tháng 12"
   ],
-  "zh":   [
+  "zh": [
     "一月",
     "二月",
     "三月",
@@ -1483,7 +1483,7 @@
     "十一月",
     "十二月"
   ],
-  "zh-Hans":   [
+  "zh-Hans": [
     "一月",
     "二月",
     "三月",
@@ -1497,7 +1497,7 @@
     "十一月",
     "十二月"
   ],
-  "zh-Hant":   [
+  "zh-Hant": [
     "1月",
     "2月",
     "3月",
@@ -1510,5 +1510,1083 @@
     "10月",
     "11月",
     "12月"
+  ],
+  "ar-BH": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-DJ": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-ER": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-KW": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-QA": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-SO": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-SS": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-TD": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "ar-YE": [
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر"
+  ],
+  "bn-IN": [
+    "জানুয়ারী",
+    "ফেব্রুয়ারী",
+    "মার্চ",
+    "এপ্রিল",
+    "মে",
+    "জুন",
+    "জুলাই",
+    "আগস্ট",
+    "সেপ্টেম্বর",
+    "অক্টোবর",
+    "নভেম্বর",
+    "ডিসেম্বর"
+  ],
+  "bn-Latn-IN": [
+    "জানুয়ারী",
+    "ফেব্রুয়ারী",
+    "মার্চ",
+    "এপ্রিল",
+    "মে",
+    "জুন",
+    "জুলাই",
+    "আগস্ট",
+    "সেপ্টেম্বর",
+    "অক্টোবর",
+    "নভেম্বর",
+    "ডিসেম্বর"
+  ],
+  "da-GL": [
+    "januar",
+    "februar",
+    "marts",
+    "april",
+    "maj",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "el-CY": [
+    "Ιανουαρίου",
+    "Φεβρουαρίου",
+    "Μαρτίου",
+    "Απριλίου",
+    "Μαΐου",
+    "Ιουνίου",
+    "Ιουλίου",
+    "Αυγούστου",
+    "Σεπτεμβρίου",
+    "Οκτωβρίου",
+    "Νοεμβρίου",
+    "Δεκεμβρίου"
+  ],
+  "en": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-AF": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-AL": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-AM": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-AS": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-GU": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-IR": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-IS": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-MH": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-MP": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-MV": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-PH": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-PR": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-TJ": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-TM": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-UM": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-VI": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "en-Qaag": [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December"
+  ],
+  "es-EA": [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre"
+  ],
+  "es-GQ": [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre"
+  ],
+  "es-IC": [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre"
+  ],
+  "fa-Latn-AF": [
+    "ژانویهٔ",
+    "فوریهٔ",
+    "مارس",
+    "آوریل",
+    "مهٔ",
+    "ژوئن",
+    "ژوئیهٔ",
+    "اوت",
+    "سپتامبر",
+    "اکتبر",
+    "نوامبر",
+    "دسامبر"
+  ],
+  "fr-BF": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-BI": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-BJ": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-BL": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-CF": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-CG": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-CI": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-GA": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-GN": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-GQ": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-KM": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-LU": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-MF": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-MG": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-MU": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-NC": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-NE": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-PF": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-PM": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-RW": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-SC": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-TG": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-WF": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "fr-YT": [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre"
+  ],
+  "ms-SG": [
+    "Januari",
+    "Februari",
+    "Mac",
+    "April",
+    "Mei",
+    "Jun",
+    "Julai",
+    "Ogos",
+    "September",
+    "Oktober",
+    "November",
+    "Disember"
+  ],
+  "nl-AW": [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "nl-BQ": [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "nl-CW": [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "nl-SR": [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "nl-SX": [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december"
+  ],
+  "ru-BY": [
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря"
+  ],
+  "ru-KG": [
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря"
+  ],
+  "ru-KZ": [
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря"
+  ],
+  "ru-MD": [
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря"
+  ],
+  "sw-CD": [
+    "Januari",
+    "Februari",
+    "Machi",
+    "Aprili",
+    "Mei",
+    "Juni",
+    "Julai",
+    "Agosti",
+    "Septemba",
+    "Oktoba",
+    "Novemba",
+    "Desemba"
+  ],
+  "sw-KE": [
+    "Januari",
+    "Februari",
+    "Machi",
+    "Aprili",
+    "Mei",
+    "Juni",
+    "Julai",
+    "Agosti",
+    "Septemba",
+    "Oktoba",
+    "Novemba",
+    "Desemba"
+  ],
+  "sw-UG": [
+    "Januari",
+    "Februari",
+    "Machi",
+    "Aprili",
+    "Mei",
+    "Juni",
+    "Julai",
+    "Agosti",
+    "Septemba",
+    "Oktoba",
+    "Novemba",
+    "Desemba"
+  ],
+  "ta-MY": [
+    "ஜனவரி",
+    "பிப்ரவரி",
+    "மார்ச்",
+    "ஏப்ரல்",
+    "மே",
+    "ஜூன்",
+    "ஜூலை",
+    "ஆகஸ்ட்",
+    "செப்டம்பர்",
+    "அக்டோபர்",
+    "நவம்பர்",
+    "டிசம்பர்"
+  ],
+  "ta-SG": [
+    "ஜனவரி",
+    "பிப்ரவரி",
+    "மார்ச்",
+    "ஏப்ரல்",
+    "மே",
+    "ஜூன்",
+    "ஜூலை",
+    "ஆகஸ்ட்",
+    "செப்டம்பர்",
+    "அக்டோபர்",
+    "நவம்பர்",
+    "டிசம்பர்"
+  ],
+  "ur-IN": [
+    "جنوری",
+    "فروری",
+    "مارچ",
+    "اپریل",
+    "مئی",
+    "جون",
+    "جولائی",
+    "اگست",
+    "ستمبر",
+    "اکتوبر",
+    "نومبر",
+    "دسمبر"
+  ],
+  "ur-Latn-IN": [
+    "جنوری",
+    "فروری",
+    "مارچ",
+    "اپریل",
+    "مئی",
+    "جون",
+    "جولائی",
+    "اگست",
+    "ستمبر",
+    "اکتوبر",
+    "نومبر",
+    "دسمبر"
+  ],
+  "zh-Hans-CN": [
+    "一月",
+    "二月",
+    "三月",
+    "四月",
+    "五月",
+    "六月",
+    "七月",
+    "八月",
+    "九月",
+    "十月",
+    "十一月",
+    "十二月"
   ]
 }
