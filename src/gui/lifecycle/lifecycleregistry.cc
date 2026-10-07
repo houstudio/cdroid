@@ -65,10 +65,15 @@ void LifecycleRegistry::enforceMainThreadIfNeeded(const char* method){
 }
 
 void LifecycleRegistry::checkLifecycleStateTransition(State current, State next){
-    // androidx LifecycleRegistry has NO transition validation, and the official state-machine
-    // diagram allows INITIALIZED -> DESTROYED (an owner destroyed before reaching CREATED —
-    // e.g. a root-graph back-stack entry popped before it was ever stepped up). The old throw
-    // rejected that legal fast-destroy path. Only moves OUT of DESTROYED stay invalid.
+    // androidx LifecycleRegistry.kt:448-457 (checkLifecycleStateTransition) — BOTH checks.
+    // The first one was dropped in the nav batch-2 rework on the claim that androidx has no
+    // such validation; the original CommonLifecycleRegistryTest.moveInitializedToDestroyed
+    // asserts exactly this throw ("State must be at least 'CREATED'..."). Callers that
+    // legitimately tear down a never-created owner must not route the registry through
+    // INITIALIZED -> DESTROYED (the fragment teardown paths were fixed to match).
+    if(current == State::INITIALIZED && next == State::DESTROYED){
+        throw std::runtime_error("State must be at least 'CREATED' to be moved to 'DESTROYED'");
+    }
     if(current == State::DESTROYED && current != next){
         throw std::runtime_error("State is DESTROYED and cannot be moved to a new state");
     }
