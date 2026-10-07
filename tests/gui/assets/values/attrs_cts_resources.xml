@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from AOSP CTS cts/tests/tests/content/res/values/attrs.xml (Style1),
+     used by ResourcesTest.testObtainAttributes. -->
+<resources>
+    <declare-styleable name="Style1">
+        <attr name="Type1" format="integer">
+            <enum name="type" value="28" />
+            <enum name="data" value="0xff00ff00" />
+        </attr>
+        <attr name="Type2" format="integer">
+            <enum name="type2" value="100" />
+        </attr>
+    </declare-styleable>
+</resources>
