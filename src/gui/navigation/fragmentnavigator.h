@@ -24,6 +24,9 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <map>
+#include <memory>
+#include <atomic>
 #include <navigation/navigator.h>
 #include <navigation/navdestination.h>
 #include <navigation/navoptions.h>
@@ -31,8 +34,10 @@
 #include <core/bundle.h>
 #include <core/attributeset.h>
 #include <porting/cdlog.h>
+#include <lifecycle/lifecycleeventobserver.h>
 namespace cdroid{
 class FragmentManager;
+class Fragment;
 class FragmentNavigator : public Navigator{
 public:
     // androidx @Navigator.Name("fragment") — the class-keyed getNavigator<T>() face.
@@ -49,6 +54,7 @@ public:
     };
 
     FragmentNavigator(FragmentManager* fm, int containerId);
+    ~FragmentNavigator() override;
     NavDestination* createDestination() override;
     // androidx FragmentNavigator.navigate(entries, navOptions, navigatorExtras): swap a Fragment
     // in for each entry via FragmentTransaction.replace, skipping addToBackStack on the initial
@@ -72,6 +78,16 @@ private:
     std::set<std::string> mSavedIds;
     // androidx FragmentNavigator.kt:428-470 — per-entry navigate core.
     void navigate(NavBackStackEntry* entry, NavOptions* navOptions);
+
+    /* androidx attachObservers (:274-282): navigate()/popBackStack() go through
+     * pushWithTransition/popWithTransition, and the entry's transition completes when its
+     * fragment's lifecycle settles (ON_RESUME = enter done; ON_DESTROY = the dying fragment's
+     * in-progress entry, tag-matched, = exit done). One lifecycle observer per pushed entry,
+     * keyed by entry id (the fragment tag); a lambda adapter carries the logic (the observer
+     * registration face is the androidx virtual interface). */
+    std::map<std::string, lifecycle::LifecycleEventObserver> mTransitionObservers;  // master copies
+    std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
+    void attachTransitionObservers(NavBackStackEntry* entry, Fragment* fragment);
 };
 }//namespace cdroid
 #endif
