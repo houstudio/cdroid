@@ -408,7 +408,7 @@ public:
     void resetResolvedTextAlignment()override;
 
     Animation::AnimationListener getLayoutAnimationListener();
-    void setLayoutTransition(LayoutTransition*);
+    virtual void setLayoutTransition(LayoutTransition*);
     LayoutTransition*getLayoutTransition()const; 
     void clearDisappearingChildren();
     void startViewTransition(View* view);

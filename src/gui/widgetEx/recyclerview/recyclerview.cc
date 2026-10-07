@@ -666,9 +666,9 @@ void RecyclerView::setAdapterInternal(Adapter* adapter, bool compatibleWithPrevi
         // androidx :1401-1405 — the public swap notifications (Layout's own hook above).
         if (!mOnAdapterChangeListeners.empty()) {
             // Snapshot: a listener may add/remove others from the callback.
-            const std::vector<OnAdapterChangeListener> listeners = mOnAdapterChangeListeners;
+            std::vector<OnAdapterChangeListener> listeners = mOnAdapterChangeListeners;
             for (auto& l : listeners) {
-                if (l.onAdapterChanged) l.onAdapterChanged(oldAdapter, mAdapter);
+                if (l) l(oldAdapter, mAdapter);   // CallbackBase: null-safe (non-const) call
             }
         }
     }
