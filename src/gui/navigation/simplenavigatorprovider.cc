@@ -52,11 +52,15 @@ Navigator*SimpleNavigatorProvider::addNavigator(const std::string& name,Navigato
             LOGE("Navigator %s is already attached to a NavController and cannot be removed or reused", name.c_str());
             return nullptr;
         }
-        delete it->second; // provider owns every navigator added
+        // androidx Map.put returns the PREVIOUS navigator and hands its ownership back to the
+        // caller (GC on android); the old code deleted it here and returned the NEW one,
+        // contradicting the base-class javadoc. Callers that ignore the return now own a
+        // dangling-free but unreferenced navigator — no in-tree caller replaces a navigator.
+        Navigator* previous = it->second;
         it->second = navigator;
-    }else{
-        mNavigators[name] = navigator;
+        return previous;
     }
+    mNavigators[name] = navigator;
     return navigator;
 }
 

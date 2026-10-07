@@ -25,6 +25,8 @@
 #include <navigation/navdeeplink.h>
 #include <navigation/navargument.h>
 #include <porting/cdlog.h>
+#include <algorithm>
+#include <stdexcept>
 namespace cdroid{
 
 std::string NavDestination::getDisplayName(Context* context, int id) {
@@ -48,6 +50,10 @@ NavDestination::~NavDestination(){
 }
 
 void NavDestination::addArgument(const std::string& name, NavArgument* argument) {
+    // androidx GCs the replaced NavArgument; CDROID owns its arguments — free the old one
+    // (a duplicate <argument name> used to leak the previous instance).
+    auto it = mArguments.find(name);
+    if(it != mArguments.end() && it->second != argument) delete it->second;
     mArguments[name] = argument;
 }
 
@@ -107,20 +113,56 @@ void NavDestination::addDefaultArguments(Bundle& args) {
 }
 
 void NavDestination::addDeepLink(const std::string& uriPattern) {
-    mDeepLinks.push_back(new NavDeepLink(uriPattern));
+    // androidx addDeepLink(NavDeepLink) (NavDestinationImpl.kt:84-93): reject a deep link whose
+    // pattern omits a REQUIRED argument (non-nullable, no default) at add time.
+    NavDeepLink* link = new NavDeepLink(uriPattern);
+    std::string missing;
+    for(const auto& kv : mArguments){
+        const NavArgument* argument = kv.second;
+        if(!argument || argument->isNullable() || argument->isDefaultValuePresent()) continue;
+        const std::vector<std::string>& names = link->getArgumentNames();
+        if(std::find(names.begin(), names.end(), kv.first) == names.end()){
+            if(!missing.empty()) missing += ", ";
+            missing += kv.first;
+        }
+    }
+    if(!missing.empty()){
+        delete link;
+        throw std::invalid_argument("Deep link " + uriPattern + " can't be used to open destination "
+                + getRoute() + ".\nFollowing required arguments are missing: [" + missing + "]");
+    }
+    mDeepLinks.push_back(link);
 }
 
 std::pair<NavDestination*, Bundle*>* NavDestination::matchDeepLink(/*@NonNull Uri*/const std::string& uri) {
     if (mDeepLinks.empty()){// == nullptr) {
         return nullptr;
     }
+    // androidx keeps the BEST match across all deep links (NavDestinationImpl.kt:113-152,
+    // DeepLinkMatch.compareTo NavDestination.android.kt:59-93): prefer exact links, then more
+    // matching path segments, then more matching arguments. The old loop returned the FIRST
+    // match. Action/mimeType keys do not apply to the plain-uri form.
+    NavDeepLink* best = nullptr;
+    Bundle* bestArgs = nullptr;
     for (NavDeepLink* deepLink : mDeepLinks) {
         Bundle* matchingArguments = deepLink->getMatchingArguments(uri);
-        if (matchingArguments != nullptr) {
-            return new std::pair<NavDestination*, Bundle*>{this, matchingArguments};
+        if (matchingArguments == nullptr) continue;
+        if(best == nullptr
+                || (deepLink->isExactDeepLink() && !best->isExactDeepLink())
+                || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                    && deepLink->getStaticPathSegmentCount() > best->getStaticPathSegmentCount())
+                || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                    && deepLink->getStaticPathSegmentCount() == best->getStaticPathSegmentCount()
+                    && deepLink->getArgumentNames().size() > best->getArgumentNames().size())){
+            delete bestArgs;
+            best = deepLink;
+            bestArgs = matchingArguments;
+        }else{
+            delete matchingArguments;
         }
     }
-    return nullptr;
+    if(best == nullptr) return nullptr;
+    return new std::pair<NavDestination*, Bundle*>{this, bestArgs};
 }
 
 bool NavDestination::matchRoute(const std::string& route) const {
@@ -141,20 +183,31 @@ std::vector<NavDestination*> NavDestination::hierarchy(){
     return chain; // { this, parent, ..., root }
 }
 
-std::vector<int> NavDestination::buildDeepLinkIds() {
+std::vector<int> NavDestination::buildDeepLinkIds(NavDestination* previousDestination) {
+    // androidx NavDestination.android.kt:201-225: build the hierarchy from the root (or from the
+    // previous destination's common ancestor) down to this destination. The sibling short-circuit
+    // stops at the first destination the previous destination's parent can resolve — synthetic
+    // deep links between siblings then produce only the sibling's id, not the whole chain.
     std::vector<NavDestination*> hierarchy;
     NavDestination* current = this;
     do {
         NavGraph* parent = current->getParent();
+        if (previousDestination && previousDestination->getParent()
+                && previousDestination->getParent()->findNode(current->getId()) == current) {
+            hierarchy.insert(hierarchy.begin(), current);
+            break;
+        }
         if (parent == nullptr || parent->getStartDestination() != current->getId()) {
             hierarchy.insert(hierarchy.begin(),current);//addFirst(current);
         }
+        if (parent == previousDestination) {
+            break;
+        }
         current = parent;
     } while (current != nullptr);
-    std::vector<int>deepLinkIds;// = new int[hierarchy.size()];
-    int index = 0;
+    std::vector<int>deepLinkIds;
     for (NavDestination* destination : hierarchy) {
-        deepLinkIds.push_back(destination->getId());//[index++] = destination->getId();
+        deepLinkIds.push_back(destination->getId());
     }
     return deepLinkIds;
 }
@@ -172,9 +225,20 @@ void NavDestination::putAction(int actionId, int destId) {
 }
 
 void NavDestination::putAction(int actionId, NavAction* action) {
-    if (actionId == 0) {
-        throw ("Cannot have an action with actionId 0");
+    // androidx putAction (NavDestination.android.kt:272-282): terminal destinations (e.g.
+    // ActivityNavigator.Destination overrides supportsActions() to false) reject actions with
+    // UnsupportedOperationException; the id-0 require is an IllegalArgumentException.
+    if (!supportsActions()) {
+        throw std::runtime_error("Cannot add action to a destination that does not support actions,"
+                " indicating that it is a terminal destination in your navigation graph and"
+                " will never trigger actions.");
     }
+    if (actionId == 0) {
+        throw std::invalid_argument("Cannot have an action with actionId 0");
+    }
+    // SparseArray::put drops the previous pointer — free it (androidx relies on GC).
+    NavAction* old = mActions.get(actionId);
+    if (old != nullptr && old != action) delete old;
     mActions.put(actionId, action);
 }
 
@@ -182,7 +246,9 @@ void NavDestination::removeAction(int actionId) {
     if (mActions.size() == 0) {
         return;
     }
-    mActions.remove(actionId);//delete(actionId);
+    NavAction* old = mActions.get(actionId);
+    mActions.remove(actionId);
+    delete old; // androidx relies on GC; CDROID owns its actions.
 }
 
 void NavDestination::navigate(/*@Nullable*/ Bundle* args, /*@Nullable*/ NavOptions* navOptions) {

@@ -28,7 +28,6 @@ class NavGraphNavigator;
 class NavGraph :public NavDestination {
 private:
     SparseArray<NavDestination*> mNodes;
-    std::unordered_map<std::string, NavDestination*> mNodesByRoute; // route -> destination
     int mStartDestId = 0;
     std::string mStartDestinationRoute;
 public:
@@ -65,7 +64,9 @@ public:
     static NavDestination* findStartDestination(NavGraph* graph);
     void setStartDestination(int startDestId);
     const std::string& getStartDestinationRoute() const { return mStartDestinationRoute; }
-    void setStartDestination(const std::string& route) { mStartDestinationRoute = route; }
+    // androidx route setter (NavGraphImpl.kt:341-357): the route must differ from the graph's
+    // own route and must not be blank.
+    void setStartDestination(const std::string& route);
     // graph -> graph.startDest -> startDest.startDest -> ... until non-graph (androidx childHierarchy,
     // used by singleTop when the target is itself a NavGraph).
     std::vector<NavDestination*> childHierarchy();

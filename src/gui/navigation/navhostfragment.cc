@@ -39,6 +39,10 @@ void NavHostFragment::onCreate(Bundle* savedInstanceState){
     mNavController = onCreateNavController();
     if(mNavController){
         mNavController->setLifecycleOwner(this);
+        // androidx NavHostFragment.onCreate (NavHostFragment.kt:85): the controller shares the
+        // host fragment's ViewModelStore — the old code never wired it, so the controller-level
+        // store stayed null.
+        mNavController->setViewModelStore(&getViewModelStore());
         // Register the FragmentNavigator bound to this host's child FragmentManager.
         FragmentNavigator* fragNav = new FragmentNavigator(getChildFragmentManager(), getId());
         mNavController->getNavigatorProvider()->addNavigator(fragNav);

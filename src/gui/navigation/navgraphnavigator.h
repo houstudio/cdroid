@@ -23,15 +23,19 @@
 namespace cdroid{
 class NavGraphNavigator :public Navigator{
 private:
-    Context* mContext;
+    // androidx NavGraphNavigator (NavGraphNavigator.kt:34) holds the NavigatorProvider, NOT a
+    // Context: the start destination's navigator is resolved BY NAME through the provider
+    // (:117-120). The old Context* member was never read, and name-ctor destinations
+    // (mNavigator == nullptr) crashed the getNavigator() dereference.
+    NavigatorProvider* mNavigatorProvider;
 
     /**
      * Construct a Navigator capable of routing incoming navigation requests to the proper
      * destination within a {@link NavGraph}.
-     * @param context
+     * @param navigatorProvider the provider this navigator is registered in (androidx signature)
      */
 public:
-    NavGraphNavigator(Context* context);
+    NavGraphNavigator(NavigatorProvider* navigatorProvider);
 
     /**
      * Creates a new {@link NavGraph} associated with this navigator.

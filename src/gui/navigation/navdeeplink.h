@@ -38,6 +38,13 @@ public:
     const std::string& getUriPattern() const { return mUriPattern; }
     bool isExactDeepLink() const;
     bool matches(const std::string& deepLink) const;
+    // androidx argumentsNames: the placeholder names declared by the pattern (used by
+    // NavDestination.addDeepLink's missing-required-arguments validation).
+    const std::vector<std::string>& getArgumentNames() const { return mArgNames; }
+    // Ordering key for best-match comparison (androidx DeepLinkMatch.matchingPathSegments):
+    // the count of STATIC path segments in the pattern. The path part only — query/fragment
+    // placeholders do not count.
+    int getStaticPathSegmentCount() const { return mStaticPathSegments; }
     // Legacy: no type map; placeholders returned as strings.
     Bundle* getMatchingArguments(const std::string& deepLink);
     // Modern: typed extraction via the destination's arguments map.
@@ -48,6 +55,10 @@ private:
     std::string mUriPattern;
     std::regex mRegex;
     std::vector<std::string> mArgNames;
+    // androidx NavDeepLink.isExactDeepLink (:734) is computed on the BUILT PATH REGEX (no
+    // wildcard, no path placeholder) — a query-only-placeholder pattern is exact there.
+    bool mIsExactDeepLink = true;
+    int mStaticPathSegments = 0;
 };
 
 }//namespace cdroid

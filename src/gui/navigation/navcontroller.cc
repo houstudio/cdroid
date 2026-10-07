@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <memory>
+#include <stdexcept>
 #include <navigation/navcontroller.h>
 #include <navigation/navaction.h>
 #include <navigation/navgraph.h>
@@ -32,9 +33,10 @@
 namespace cdroid{
 
 NavController::NavController(Context* context) : mContext(context){
-    // Register the graph navigator by default.
+    // Register the graph navigator by default. The graph navigator resolves the start
+    // destination's navigator through THIS provider (androidx NavGraphNavigator(provider)).
     mNavigatorProvider = new SimpleNavigatorProvider();
-    mNavigatorProvider->addNavigator(new NavGraphNavigator(context));
+    mNavigatorProvider->addNavigator(new NavGraphNavigator(mNavigatorProvider));
 }
 
 NavController::~NavController(){
@@ -176,7 +178,14 @@ NavBackStackEntry* NavController::getCurrentBackStackEntry() const{
 
 void NavController::navigate(const std::string& route, Bundle* args, NavOptions* options){
     NavDestination* node = findDestination(route);
-    if(!node) return;
+    // androidx NavControllerImpl.kt:1560: an unresolvable route fails fast instead of no-op'ing
+    // (a typo'd route used to be a silent no-op here).
+    if(!node){
+        NavDestination* current = getCurrentDestination();
+        throw std::invalid_argument("Navigation destination that matches route " + route
+                + " cannot be found in the current destination "
+                + (current ? current->getRoute() : std::string("(none)")));
+    }
     // androidx: extract route params (e.g. "detail/42" → {id:42}) and merge with caller args.
     // matchRouteArgs returns a FRESH bundle (nullptr for a plain route); navigate(node,...)
     // treats args as borrowed, so free it here.
@@ -200,7 +209,13 @@ void NavController::navigate(int resId, Bundle* args, NavOptions* options){
         LOGD("NavController.navigate action 0x%x -> destId=0x%x", resId, destId);
     }
     NavDestination* node = mGraph->findNode(destId);
-    if(!node) return;
+    // androidx fails fast on an unresolvable id/action target (same contract as the route form).
+    if(!node){
+        char buf[160];
+        snprintf(buf, sizeof(buf), "Navigation destination that matches id 0x%x cannot be found"
+                 " in the graph", destId);
+        throw std::invalid_argument(buf);
+    }
     navigate(node, args, options);
 }
 
@@ -370,7 +385,9 @@ bool NavController::popBackStack(const std::string& route, bool inclusive, bool 
         if(d) popOperations.push_back(&d->getNavigator());
     }
     if(!found) return false;
-    return executePopOperations(popOperations, saveState);
+    // androidx popBackStack (:336-343): only return true if the pop succeeded AND the change to
+    // the new destination was dispatched (an emptied stack dispatches nothing → false).
+    return executePopOperations(popOperations, saveState) && dispatchOnDestinationChanged();
 }
 
 bool NavController::popBackStack(int destinationId, bool inclusive, bool saveState){
@@ -387,7 +404,8 @@ bool NavController::popBackStack(int destinationId, bool inclusive, bool saveSta
         if(d) popOperations.push_back(&d->getNavigator());
     }
     if(!found) return false;
-    return executePopOperations(popOperations, saveState);
+    // androidx popBackStack (:331-343): popped && dispatchOnDestinationChanged().
+    return executePopOperations(popOperations, saveState) && dispatchOnDestinationChanged();
 }
 
 bool NavController::executePopOperations(std::vector<Navigator*>& popOperations, bool saveState){
@@ -424,13 +442,8 @@ bool NavController::executePopOperations(std::vector<Navigator*>& popOperations,
         mBackStackStates[chainId] = std::move(savedChain);
         mBackStackMap[chainDestId] = chainId;
     }
-    if(popped){
-        if(!mBackStack.empty()){
-            NavBackStackEntry* top = mBackStack.back();
-            dispatchOnDestinationChanged(top->getDestination(), top->getArguments());
-        }
-        updateBackStackLifecycle();
-    }
+    // androidx executePopOperations (:478-546) pops only; the popBackStack overloads dispatch
+    // via `popped && dispatchOnDestinationChanged()` (:336-343).
     return popped;
 }
 
@@ -456,7 +469,15 @@ bool NavController::restoreStateInternal(int destinationId, Bundle* /*args*/, Na
     // FragmentNavigator.navigate restoreState gate matches the saved id → restoreBackStack (Level B).
     for(NavBackStackEntryState& st : chain){
         NavDestination* dest = mGraph->findNode(st.destinationId);
-        if(!dest) continue;
+        // androidx instantiateBackStack (NavControllerImpl.kt:1390-1394): a saved chain naming a
+        // destination that is no longer in the graph fails loudly instead of silently dropping
+        // that part of the restored stack.
+        if(!dest){
+            char buf[160];
+            snprintf(buf, sizeof(buf), "Restore State failed: destination 0x%x cannot be found"
+                     " from the current destination", st.destinationId);
+            throw std::runtime_error(buf);
+        }
         // Each rebuilt entry deep-copies the saved arguments: the state `st` stays owned by the
         // local `chain` (its dtor deletes st.arguments at function exit) — androidx relies on GC
         // here, the port must copy at the ownership boundary.
@@ -495,29 +516,38 @@ void NavController::removeOnDestinationChangedListener(const OnDestinationChange
     auto it = std::find(mOnDestinationChangedListeners.begin(), mOnDestinationChangedListeners.end(), listener);
     if(it != mOnDestinationChangedListeners.end()) mOnDestinationChangedListeners.erase(it);
 }
-void NavController::dispatchOnDestinationChanged(NavDestination* destination, Bundle* args){
+bool NavController::dispatchOnDestinationChanged(){
     // androidx dispatchOnDestinationChanged (:676-679): "We never want to leave NavGraphs on
     // the top of the stack" — pop ALL graph entries on top, the root graph included (an empty
-    // back stack dispatches nothing). The old code exempted the root graph, so popping the
-    // start leaf left the bare root as the current destination.
+    // back stack dispatches nothing).
     while(!mBackStack.empty() && dynamic_cast<NavGraph*>(mBackStack.back()->getDestination())){
         popEntryFromBackStack(mBackStack.back());
     }
-    // After popping bare graphs, dispatch the actual top destination (the passed `destination`
-    // may itself be a graph that we just popped — use the final top, like androidx backQueue.last).
-    if(!mBackStack.empty()){
-        destination = mBackStack.back()->getDestination();
-        args = mBackStack.back()->getArguments();
+    NavBackStackEntry* lastBackStackEntry = mBackStack.empty() ? nullptr : mBackStack.back();
+    if(lastBackStackEntry != nullptr){
+        mBackStackEntriesToDispatch.push_back(lastBackStackEntry);
     }
-    if (destination == nullptr) return;
-    // androidx iterates its listeners on a CopyOnWriteArrayList — a listener may remove
-    // itself during dispatch (NavigationUI's weak-reference-cleared branches do exactly
-    // that). Iterate a snapshot: self-removal neither invalidates this loop nor destroys
-    // the executing functor (the snapshot's copy keeps the shared functor state alive).
-    std::vector<OnDestinationChangedListener> listeners = mOnDestinationChangedListeners;
-    for(auto& l : listeners){
-        l(*this, *destination, args);
+    // androidx (:691-698): run the lifecycle update inside the reentrancy guard — a listener
+    // (or lifecycle observer) triggering a nested navigate/pop during dispatch accumulates in
+    // mBackStackEntriesToDispatch; only the OUTERMOST call delivers, after lifecycles settle.
+    mDispatchReentrantCount++;
+    updateBackStackLifecycle();
+    mDispatchReentrantCount--;
+    if(mDispatchReentrantCount == 0){
+        std::vector<NavBackStackEntry*> dispatchList = std::move(mBackStackEntriesToDispatch);
+        mBackStackEntriesToDispatch.clear();
+        for(NavBackStackEntry* entry : dispatchList){
+            // androidx iterates its listeners on a CopyOnWriteArrayList — a listener may remove
+            // itself during dispatch (NavigationUI's weak-reference-cleared branches do exactly
+            // that). Iterate a snapshot: self-removal neither invalidates this loop nor destroys
+            // the executing functor (the snapshot's copy keeps the shared functor state alive).
+            std::vector<OnDestinationChangedListener> listeners = mOnDestinationChangedListeners;
+            for(auto& l : listeners){
+                l(*this, *entry->getDestination(), entry->getArguments());
+            }
+        }
     }
+    return lastBackStackEntry != nullptr;
 }
 
 // --- V2 nested-graph back stack helpers (androidx NavControllerImpl) ---
@@ -621,8 +651,9 @@ void NavController::updateBackStackLifecycle(){
         } else {
             target = S::CREATED;                              // off-path
         }
-        e->setMaxLifecycle(target);
+        // Host first, then the cap — both settle on min(target, target) via updateState.
         e->setCurrentState(target);
+        e->setMaxLifecycle(target);
     }
 }
 

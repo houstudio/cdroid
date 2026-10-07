@@ -83,7 +83,9 @@ void FragmentNavigator::navigate(NavBackStackEntry* entry, NavOptions* navOption
         const int exit = navOptions->getExitAnim();
         const int popEnter = navOptions->getPopEnterAnim();
         const int popExit = navOptions->getPopExitAnim();
-        if(enter != 0 || exit != 0 || popEnter != 0 || popExit != 0){
+        // androidx gates on != -1 (the "none" sentinel), not != 0 — a ported -1 must not be
+        // treated as a real animation resource id.
+        if(enter != -1 || exit != -1 || popEnter != -1 || popExit != -1){
             t->setCustomAnimations(enter, exit, popEnter, popExit);
         }
     }

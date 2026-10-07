@@ -18,6 +18,8 @@
 #include <navigation/navigation.h>
 #include <navigation/navcontroller.h>
 #include <widget/internal_R.h>
+#include <cstdio>
+#include <stdexcept>
 
 namespace cdroid{
 using namespace cdroid::internal;
@@ -41,8 +43,12 @@ Navigation::Navigation() {
 NavController* Navigation::findNavController(Activity*activity,int viewId) {
     View* view = activity->findViewById(viewId);//requireViewById( viewId);
     NavController* navController = findViewNavController(view);
+    // androidx (Navigation.android.kt:40-46): a recoverable IllegalStateException, not a process
+    // abort — ported catch blocks could never intercept the old FATAL.
     if (navController == nullptr) {
-        FATAL("Activity %p does not have a NavController set on %d",activity,viewId);
+        char buf[128];
+        snprintf(buf, sizeof(buf), "Activity %p does not have a NavController set on %d",activity,viewId);
+        throw std::runtime_error(buf);
     }
     return navController;
 }
@@ -62,8 +68,11 @@ NavController* Navigation::findNavController(Activity*activity,int viewId) {
  */
 NavController* Navigation::findNavController(View* view) {
     NavController* navController = findViewNavController(view);
+    // androidx: IllegalStateException (catchable), same as the (Activity, viewId) overload.
     if (navController == nullptr) {
-        FATAL("View %p does not have a NavController set",view);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "View %p does not have a NavController set",view);
+        throw std::runtime_error(buf);
     }
     return navController;
 }

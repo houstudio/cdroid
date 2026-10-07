@@ -61,9 +61,8 @@ bool NavOptions::shouldClearTask() const{
     return (mLaunchMode & LAUNCH_CLEAR_TASK) != 0;
 }
 
-const std::string NavOptions::getPopUpTo() const{
-    return mPopUpTo;
-}
+// getPopUpTo() moved inline into navoptions.h as the Int popUpToId accessor (androidx
+// deprecated getPopUpTo(): Int = popUpToId); the route-string accessor is getPopUpToRoute().
 
 bool NavOptions::isPopUpToInclusive() const{
     return mPopUpToInclusive;

@@ -61,19 +61,28 @@ public:
     void restoreState(const savedstate::SavedState& in);
 
     void handleLifecycleEvent(lifecycle::Lifecycle::Event event);
-    // Drive the LifecycleRegistry straight to `s` (state-based; used by updateBackStackLifecycle).
+    // Drive the host lifecycle to `s` (state-based; used by updateBackStackLifecycle). The
+    // registry state is then clamped by updateState() to min(host, maxLifecycle).
     void setCurrentState(lifecycle::Lifecycle::State s);
     lifecycle::Lifecycle::State getMaxLifecycle() const { return mMaxLifecycle; }
-    void setMaxLifecycle(lifecycle::Lifecycle::State s){ mMaxLifecycle = s; }
+    // androidx NavBackStackEntry.maxLifecycle setter (NavBackStackEntry.kt:133-137): assigns
+    // and immediately recomputes — the effective state is always min(host, max).
+    void setMaxLifecycle(lifecycle::Lifecycle::State s){ mMaxLifecycle = s; updateState(); }
 
 private:
+    // androidx updateState (NavBackStackEntry.kt:158-162): lifecycleRegistry.currentState =
+    // min(hostLifecycleState, maxLifecycle).
+    void updateState();
     NavDestination* mDestination;
     std::string mId;
     Bundle* mArguments;
     lifecycle::LifecycleRegistry* mLifecycleRegistry;
     lifecycle::ViewModelStore* mViewModelStore;
     savedstate::SavedStateRegistryController* mSavedStateRegistryController;
-    lifecycle::Lifecycle::State mMaxLifecycle = lifecycle::Lifecycle::State::RESUMED;
+    // androidx hostLifecycleState/maxLifecycle both default to INITIALIZED (:121, :131); the
+    // old RESUMED default made the max cap a silent no-op until the controller drove both.
+    lifecycle::Lifecycle::State mHostLifecycleState = lifecycle::Lifecycle::State::INITIALIZED;
+    lifecycle::Lifecycle::State mMaxLifecycle = lifecycle::Lifecycle::State::INITIALIZED;
     static std::string generateId();
 };
 

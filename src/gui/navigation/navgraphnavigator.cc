@@ -18,6 +18,7 @@
 #include <navigation/navgraph.h>
 #include <navigation/navdestination.h>
 #include <navigation/navgraphnavigator.h>
+#include <navigation/navigatorprovider.h>
 #include <navigation/navigatorstate.h>
 #include <navigation/navbackstackentry.h>
 #include <navigation/navoptions.h>
@@ -31,8 +32,8 @@ namespace cdroid{
  * destination within a {@link NavGraph}.
  * @param context
  */
-NavGraphNavigator::NavGraphNavigator(Context* context):Navigator() {
-    mContext = context;
+NavGraphNavigator::NavGraphNavigator(NavigatorProvider* navigatorProvider):Navigator() {
+    mNavigatorProvider = navigatorProvider;
     mName = "navigation";
 }
 
@@ -72,7 +73,13 @@ void NavGraphNavigator::navigateToStart(NavGraph* destination, Bundle* args, Nav
              destination->getRoute().c_str());
         return;
     }
-    Navigator& navigator = startDestination->getNavigator();
+    // androidx (:117-120): resolve the start destination's navigator BY NAME through the held
+    // provider. Pointer-ctor destinations keep their direct pointer (avoids a provider lookup
+    // for the common inflated case); name-ctor ones have no pointer to dereference.
+    Navigator* direct = startDestination->directNavigator();
+    Navigator* resolved = direct ? direct
+            : mNavigatorProvider->getNavigator(startDestination->getNavigatorName());
+    Navigator& navigator = *resolved;
     // createBackStackEntry deep-copies; addInDefaultArgs' fresh result is freed locally
     // (the args contract through this path is borrowed, like everywhere else).
     Bundle* merged = startDestination->addInDefaultArgs(args);

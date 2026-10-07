@@ -104,13 +104,19 @@ private:
     lifecycle::LifecycleOwner* mLifecycleOwner = nullptr;
     lifecycle::ViewModelStore* mViewModelStore = nullptr;
     std::vector<OnDestinationChangedListener> mOnDestinationChangedListeners;
+    // androidx dispatchOnDestinationChanged reentrancy (:661-710): nested navigate/pop during a
+    // dispatch (from a listener or a lifecycle observer) accumulate here; only the OUTERMOST call
+    // delivers them, after lifecycles settle, in order.
+    int mDispatchReentrantCount = 0;
+    std::vector<NavBackStackEntry*> mBackStackEntriesToDispatch;
 
     void navigate(NavDestination* node, Bundle* args, NavOptions* navOptions);
     // androidx NavControllerImpl.launchSingleTopInternal (:1234-1277).
     bool launchSingleTopInternal(NavDestination* node, Bundle* args);
-    // androidx dispatchOnDestinationChanged() dispatches the CURRENT top entry; the explicit
-    // destination/args form is the older internal face (the body overrides both from the top).
-    void dispatchOnDestinationChanged(NavDestination* destination = nullptr, Bundle* args = nullptr);
+    // androidx dispatchOnDestinationChanged(): dispatches the CURRENT top entry to every
+    // listener and returns whether anything was dispatched (an empty back stack dispatches
+    // nothing — popBackStack reports "no navigation happened" through that).
+    bool dispatchOnDestinationChanged();
     // V2 nested-graph back stack (androidx NavControllerImpl.addEntryToBackStack etc.).
     void addEntryToBackStack(NavDestination* node, Bundle* args, NavBackStackEntry* leafEntry);
     void popEntryFromBackStack(NavBackStackEntry* entry);

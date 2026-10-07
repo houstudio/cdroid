@@ -35,6 +35,21 @@ void NavDeepLink::buildRegex(const std::string& pattern){
     std::string pathPart = pattern;
     const size_t tail = pattern.find_first_of("?#");
     if(tail != std::string::npos) pathPart = pattern.substr(0, tail);
+    // androidx isExactDeepLink (:734) = the built path regex has no wildcard and no path
+    // placeholder: no '{' and no '*' in the PATH portion (query placeholders don't count).
+    mIsExactDeepLink = pathPart.find('{') == std::string::npos
+                    && pathPart.find('*') == std::string::npos;
+    // Static (non-placeholder) path segments — the DeepLinkMatch ordering key.
+    std::vector<std::string> segs;
+    std::string cur;
+    for(char ch : pathPart){
+        if(ch == '/'){ segs.push_back(cur); cur.clear(); }
+        else cur += ch;
+    }
+    segs.push_back(cur);
+    for(const std::string& seg : segs){
+        if(!seg.empty() && seg.find('{') == std::string::npos) mStaticPathSegments++;
+    }
     std::string regexStr = "^";
     for(size_t i = 0; i < pathPart.size();){
         char c = pathPart[i];
@@ -58,7 +73,7 @@ void NavDeepLink::buildRegex(const std::string& pattern){
 }
 
 bool NavDeepLink::isExactDeepLink() const{
-    return mUriPattern.find('{') == std::string::npos;
+    return mIsExactDeepLink;
 }
 
 bool NavDeepLink::matches(const std::string& deepLink) const{
@@ -91,6 +106,9 @@ Bundle* NavDeepLink::getMatchingArguments(const std::string& deepLink,
                     case NavTypeKind::LONG:   result->putLong(name,   LongType().parseValue(value)); break;
                     case NavTypeKind::FLOAT:  result->putFloat(name,  FloatType().parseValue(value)); break;
                     case NavTypeKind::BOOL:   result->putBoolean(name, BoolType().parseValue(value)); break;
+                    // androidx parseArgument routes EVERY argument through its declared NavType
+                    // (NavDeepLink.kt:373-378) — ReferenceType is an int, not a string.
+                    case NavTypeKind::REFERENCE: result->putInt(name, ReferenceType().parseValue(value)); break;
                     default:                  result->putString(name, value); break;
                 }
             }else{

@@ -73,6 +73,10 @@ public:
     void setRoute(const std::string& route) { mRoute = route; }
     const std::string& getNavigatorName() const { return mNavigatorName; }
     void setNavigatorName(const std::string& name) { mNavigatorName = name; }
+    // Direct pointer for pointer-ctor destinations (null for name-ctor ones). NavGraphNavigator
+    // uses this to fall back to provider-side name resolution, like androidx resolves the start
+    // destination's navigator by name (NavGraphNavigator.kt:117-120).
+    Navigator* directNavigator() const { return mNavigator; }
     bool hasRoute(const std::string& route) const { return !mRoute.empty() && mRoute == route; }
     // Matches a (possibly argument-filled) route against this destination's route pattern, e.g.
     // "home/42" matches the "home/{id}" pattern. Exact match short-circuits; otherwise the {arg}
@@ -86,8 +90,12 @@ public:
     void setDefaultArguments(Bundle& args);
     void addDefaultArguments(Bundle& args);
     void addDeepLink(const std::string& uriPattern);
+    // Read access for the graph-level best-match comparison (androidx exposes deepLinks
+    // internally to NavGraph's comprehensive matcher).
+    const std::vector<NavDeepLink*>& getDeepLinks() const { return mDeepLinks; }
     virtual std::pair<NavDestination*, Bundle*>* matchDeepLink(const std::string& uri);
-    std::vector<int> buildDeepLinkIds();
+    // androidx buildDeepLinkIds(previousDestination = null) (NavDestination.android.kt:201-225).
+    std::vector<int> buildDeepLinkIds(NavDestination* previousDestination = nullptr);
     NavAction* getAction(int id);
     void putAction(int actionId, int destId);
     void putAction(int actionId, NavAction* action);
