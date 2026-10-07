@@ -199,6 +199,7 @@ public:
         cdroid::WifiManager::getInstance().removeNetworkStateListener(
                 mWifiNetworkListener);
         mBtAlive->store(false);
+        mCycleAlive->store(false);
         if (mDeviceList != nullptr) mDeviceList->onStop();
         if (mBtCallbacksRegistered) {
             preferencedemo::LocalBluetoothManager::getInstance()
@@ -247,6 +248,10 @@ public:
      * thread (pairing callbacks) — plain bool was a data race. */
     std::shared_ptr<std::atomic<bool>> mBtAlive =
             std::make_shared<std::atomic<bool>>(false);
+    /* AUTOCYCLE walker liveness: the postDelayed chain captures `this`; a pending
+     * step firing after fragment teardown wrote freed memory (P13). */
+    std::shared_ptr<std::atomic<bool>> mCycleAlive =
+            std::make_shared<std::atomic<bool>>(true);
     /** BluetoothCallback surface: EventSet value member (slots wired in
      *  ensureBluetoothCallbacks), removed by identity in onDestroy and in
      *  the destructor (purge mirror). */
@@ -1146,12 +1151,21 @@ void SettingsFragment::cycleStep(int index) {
     if (isScreen) {
         // Let the pushed sub-screen settle, pop it via the host Window's
         // virtual onBackPressed, then walk on.
-        sCycleHandler.postDelayed([this, index]() {
+        const auto alive = mCycleAlive;
+        sCycleHandler.postDelayed([this, alive, index]() {
+            if (!alive->load()) return;
             getActivity()->onBackPressed();
-            sCycleHandler.postDelayed([this, index]() { cycleStep(index + 1); }, 3000);
+            sCycleHandler.postDelayed([this, alive, index]() {
+                if (!alive->load()) return;
+                cycleStep(index + 1);
+            }, 3000);
         }, 6000);
     } else {
-        sCycleHandler.postDelayed([this, index]() { cycleStep(index + 1); }, 2500);
+        const auto alive = mCycleAlive;
+        sCycleHandler.postDelayed([this, alive, index]() {
+            if (!alive->load()) return;
+            cycleStep(index + 1);
+        }, 2500);
     }
 }
 

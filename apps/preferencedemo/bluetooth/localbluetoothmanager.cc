@@ -123,10 +123,13 @@ void BluetoothEventManager::onDiscoveryStarted() {
 }
 
 void BluetoothEventManager::onDeviceFound(const cdroid::BluetoothDevice& device) {
-    // Copy the address; mint/cache resolution happens on the main side.
+    // Copy the address; the cache probe AND the mint both happen on the MAIN side — the
+    // probe used to run here on the BlueZ monitor thread, racing the main thread's
+    // add/remove of the cache map (P13). Probing just before the mint keeps the same
+    // wasCached meaning.
     const std::string address = device.getAddress();
-    const bool wasCached = mDeviceManager->findDevice(address) != nullptr;
-    post([this, address, wasCached]{
+    post([this, address]{
+        const bool wasCached = mDeviceManager->findDevice(address) != nullptr;
         CachedBluetoothDevice* cached =
                 mDeviceManager->onDeviceAdded(mDeviceManager->getLocalAdapter()
                         ->raw().getRemoteDevice(address));
