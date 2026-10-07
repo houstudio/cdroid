@@ -323,10 +323,16 @@ void AdaptiveIconDrawable::inflateLayers(Resources& r,XmlPullParser& parser,cons
                         "attribute or child tag defining a drawable");
             }
 
-            // We found a child drawable. Take ownership.
+            // We found a child drawable. Take ownership. A null child (unknown
+            // tag, or the inflation recursion bound kicked in on a
+            // self-referencing drawable) leaves the layer empty rather than
+            // crashing — AOSP throws here and ResourcesImpl turns it into a
+            // NotFoundException; the port's contract fails closed silently.
             layer->mDrawable = Drawable::createFromXmlInnerForDensity(r,parser, attrs, mLayerState->mSrcDensityOverride, theme);
-            layer->mDrawable->setCallback(this);
-            state->mChildrenChangingConfigurations |= layer->mDrawable->getChangingConfigurations();
+            if (layer->mDrawable != nullptr) {
+                layer->mDrawable->setCallback(this);
+                state->mChildrenChangingConfigurations |= layer->mDrawable->getChangingConfigurations();
+            }
         }
         addLayer(childIndex, layer);
     }

@@ -240,7 +240,9 @@ bool ResourcesImpl::getValue(int id, TypedValue* outValue, bool resolveRefs) con
     outValue->data = v.data;
     outValue->resourceId = (uint32_t)id;
     outValue->density = (int)v.config.density;
-    outValue->changingConfigurations = v.flags;
+    // AOSP AssetManager converts the native typeSpec bits to the Java CONFIG_*
+    // face here (ActivityInfo.activityInfoConfigNativeToJava).
+    outValue->changingConfigurations = Configuration::nativeConfigToJavaConfig(v.flags);
     outValue->string = nullptr;
     outValue->stringLen = 0;
     if (v.type == Res_value::TYPE_STRING) {
@@ -276,10 +278,23 @@ std::u16string ResourcesImpl::getText(int id, const std::u16string& def) const {
     return s.empty() ? def : s;
 }
 
-// AOSP Resources.getStringArray/getIntArray/getTextArray — a typed array
-// resource (<string-array>/<integer-array>) is stored as a bag; each map entry
-// is one element. Reads raw values; reference entries (@string/...) are left
-// for the caller to follow (rare in arrays).
+// AOSP Resources.getStringArray/getIntArray/getTextArray → AssetManager
+// getStringArrayResource/getIntArrayResource: a typed array resource
+// (<string-array>/<integer-array>) is a bag; each entry is followed through
+// @-references and then rendered per its resolved type (ints/colors/floats
+// become strings for the string faces; non-int entries stay 0 for the int
+// face, keeping the bag length — the Java array is zero-initialized).
+static AssetManager2::SelectedValue resolveBagEntry(AssetManager2& am2,
+        const ResolvedBag* bag, size_t i) {
+    AssetManager2::SelectedValue v(bag, bag->entries[i]);
+    if (v.type == Res_value::TYPE_REFERENCE) {
+        // Follow @string/x inside the array; an unresolvable ref keeps its
+        // raw value (the caller's type switch then skips/zeroes it).
+        (void)am2.ResolveReference(v);
+    }
+    return v;
+}
+
 std::vector<std::string> ResourcesImpl::getStringArray(int id) const {
     std::vector<std::string> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
@@ -287,14 +302,19 @@ std::vector<std::string> ResourcesImpl::getStringArray(int id) const {
     if (!bagResult.has_value()) return out;
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_STRING) {
+        // AOSP getStringArrayResource: only STRING entries carry text (through
+        // references); everything else is a Java null — the empty string here,
+        // keeping the bag length.
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type == Res_value::TYPE_STRING) {
             size_t len = 0;
-            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
             const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
-            if (s && len) out.push_back(u16to8(s, len));
+            if (s && len) { out.push_back(u16to8(s, len)); continue; }
         }
+        out.emplace_back();
     }
     return out;
 }
@@ -306,14 +326,16 @@ std::vector<std::u16string> ResourcesImpl::getTextArray(int id) const {
     if (!bagResult.has_value()) return out;
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_STRING) {
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type == Res_value::TYPE_STRING) {
             size_t len = 0;
-            const ResStringPool* pool = am2.GetStringPoolForCookie(bag->entries[i].cookie);
+            const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
             const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
-            if (s && len) out.emplace_back(s, len);
+            if (s && len) { out.emplace_back(s, len); continue; }
         }
+        out.emplace_back();
     }
     return out;
 }
@@ -325,11 +347,11 @@ std::vector<int> ResourcesImpl::getIntArray(int id) const {
     if (!bagResult.has_value()) return out;
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
+    out.resize(count, 0);   // Java int[] is zero-initialized; non-int entries stay 0
     for (size_t i = 0; i < count; i++) {
-        const Res_value& v = bag->entries[i].value;
-        if (v.dataType == Res_value::TYPE_INT_DEC || v.dataType == Res_value::TYPE_INT_HEX
-            || v.dataType == Res_value::TYPE_INT_BOOLEAN) {
-            out.push_back((int)v.data);
+        const AssetManager2::SelectedValue v = resolveBagEntry(am2, bag, i);
+        if (v.type >= Res_value::TYPE_FIRST_INT && v.type <= Res_value::TYPE_LAST_INT) {
+            out[i] = (int)v.data;
         }
     }
     return out;
@@ -782,8 +804,14 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
         // cs.newDrawable(wrapper) — the target Resources is handed to the clone
         // so density-dependent drawables resolve against it (no-arg would keep
         // the state's source density).
-        if (auto cs = mDrawableCache->get(themedCacheKey(id, themeEngine)))
-            return cs->newDrawable(&mCtx->getResources());
+        if (auto cs = mDrawableCache->get(themedCacheKey(id, themeEngine))) {
+            Drawable* cached = cs->newDrawable(&mCtx->getResources());
+            // AOSP Drawable.getChangingConfigurations() ORs the constant state's
+            // bits in; the port's face reads only the instance field, so seed it
+            // from the state the cache stored them in.
+            cached->setChangingConfigurations(cs->getChangingConfigurations());
+            return cached;
+        }
     }
     TypedValue value;
     if (!getValue(id, &value, true)) return nullptr;
@@ -801,15 +829,35 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
         // caller's theme (android-36 threads it into inflate; a null theme
         // keeps ?attr values pending for a later applyTheme()), other files
         // decode through ImageDecoder (createSource(Resources, id)).
-        if (themeEngine) {
-            Resources::Theme themed(mCtx->getResources(),
-                                    const_cast<void*>(themeEngine));
-            d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, &themed);
-        } else {
-            d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, nullptr);
+        // AOSP ResourcesImpl.loadDrawable wraps the inflate in
+        // `catch (Exception e) → NotFoundException`: any XML failure (unknown
+        // tag, broken child, the recursion bound on self-referencing
+        // drawables) fails the whole load. The port's not-found contract is
+        // a null return, so catch here instead of throwing.
+        try {
+            if (themeEngine) {
+                Resources::Theme themed(mCtx->getResources(),
+                                        const_cast<void*>(themeEngine));
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, &themed);
+            } else {
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, nullptr);
+            }
+        } catch (const std::exception& e) {
+            LOGW("drawable 0x%x inflate failed: %s", id, e.what());
+            d = nullptr;
         }
     }
-    if (d && mDrawableCache) mDrawableCache->put(themedCacheKey(id, themeEngine), d->getConstantState());
+    if (d) {
+        // AOSP cacheDrawable: cs.setChangingConfigurations(value.changingConfigurations)
+        // before caching — the drawable reports its config-varying bits through
+        // the state from then on (testChangingConfiguration).
+        d->setChangingConfigurations(value.changingConfigurations);
+        if (mDrawableCache) {
+            // getConstantState() snapshots the instance bits into the state
+            // (ColorDrawable does this sync itself), so the cache stores them.
+            mDrawableCache->put(themedCacheKey(id, themeEngine), d->getConstantState());
+        }
+    }
     return d;
 }
 

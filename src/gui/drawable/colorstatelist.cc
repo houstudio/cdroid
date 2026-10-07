@@ -106,6 +106,15 @@ void ColorStateList::inflate(const Resources&r,XmlPullParser& parser,const Attri
         std::unique_ptr<TypedArray> a = theme
                 ? theme->obtainStyledAttributes(&attrs, R::styleable::ColorStateListItem)
                 : r.obtainStyledAttributes(&attrs, R::styleable::ColorStateListItem);
+        // AOSP ColorStateListInflater: an <item> without a 'color' attribute is
+        // a malformed color selector — throw (a StateListDrawable's items carry
+        // drawables instead; the caller distinguishes the two selector faces by
+        // exactly this failure). The old fallback silently colored such items
+        // MAGENTA.
+        if (!a->hasValue(R::styleable::ColorStateListItem_color)) {
+            throw std::runtime_error(parser.getPositionDescription()
+                    + ": <item> tag requires a 'color' attribute");
+        }
         const int baseColor = (int)a->getColor(R::styleable::ColorStateListItem_color, Color::MAGENTA);
         const float alphaMod = a->getFloat(R::styleable::ColorStateListItem_alpha, 1.0f);
         const float lStar = a->getFloat(R::styleable::ColorStateListItem_lStar, -1.0f);

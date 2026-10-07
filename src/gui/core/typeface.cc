@@ -475,6 +475,19 @@ Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, c
         LOGW("%s: empty: %s", tag, path.c_str());
         return nullptr;
     }
+    // AOSP Font/TypefaceCompat throw for non-font bytes at creation time; the
+    // port's FT_New_Memory_Face reads LAZILY, so an invalid resource (a .xml
+    // font entry, a truncated .ttf) would construct fine and explode at first
+    // measure. Probe the bytes once up front and fail closed (negative cache).
+    if (ftLibrary == nullptr) FT_Init_FreeType(&ftLibrary);
+    FT_Face probe = nullptr;
+    if (FT_New_Memory_Face(ftLibrary, (const FT_Byte*)fontData->data(),
+                           (FT_Long)fontData->size(), 0, &probe) != 0) {
+        LOGW("%s: not a font: %s", tag, path.c_str());
+        cache.emplace(path, nullptr);
+        return nullptr;
+    }
+    FT_Done_Face(probe);
     auto tf = std::shared_ptr<Typeface>(new Typeface("", 400 /* normal */, false, fontData, 0),
                                         Deleter{});
     cache[path] = tf;

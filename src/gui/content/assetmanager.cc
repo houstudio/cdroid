@@ -257,19 +257,42 @@ void AssetManager::commitApkAssets() const {
 int AssetManager::getIdentifier(const std::string& name, const std::string& type,
                                 const std::string& package) const {
     commitApkAssets();
+    // AOSP accepts the fully-qualified "package:type/name" in `name`; the
+    // embedded segments WIN over the defType/defPackage arguments.
+    std::string namePkg, nameType = type, rest = name;
+    const size_t colon = rest.find(':');
+    if (colon != std::string::npos) {
+        namePkg = rest.substr(0, colon);
+        rest = rest.substr(colon + 1);
+    }
     // Strip a type prefix carried inside the name ("attr/foo" → "foo"): the
     // callers pass type separately (bind, don't copy, the common no-slash case).
-    const size_t slash = name.find('/');
-    const std::string& cleanName = (slash == std::string::npos) ? name : name.substr(slash + 1);
+    const size_t slash = rest.find('/');
+    if (slash != std::string::npos) {
+        const std::string embedded = rest.substr(0, slash);
+        if (!embedded.empty()) nameType = embedded;   // "type/entry" name form
+        rest = rest.substr(slash + 1);
+    }
+    const std::string& cleanName = rest;
     if (cleanName.empty()) return 0;
+    if (!namePkg.empty()) {
+        // The embedded package: try it directly (and its cdroid.-qualified
+        // form), no other fallbacks — an explicit package pins the lookup.
+        auto direct = mAm2->GetResourceId(namePkg + ":" + nameType + "/" + cleanName);
+        if (direct.has_value()) return (int)*direct;
+        direct = mAm2->GetResourceId("cdroid." + namePkg + ":" + nameType + "/" + cleanName);
+        if (direct.has_value()) return (int)*direct;
+        return 0;
+    }
+    const std::string& pkg = namePkg.empty() ? package : namePkg;
 
-    if (!package.empty()) {
-        auto id = mAm2->GetResourceId(package + ":" + type + "/" + cleanName);
+    if (!pkg.empty()) {
+        auto id = mAm2->GetResourceId(pkg + ":" + nameType + "/" + cleanName);
         if (id.has_value()) return (int)*id;
-        id = mAm2->GetResourceId("cdroid." + package + ":" + type + "/" + cleanName);
+        id = mAm2->GetResourceId("cdroid." + pkg + ":" + nameType + "/" + cleanName);
         if (id.has_value()) return (int)*id;
     }
-    auto id = mAm2->GetResourceId("android:" + type + "/" + cleanName);
+    auto id = mAm2->GetResourceId("android:" + nameType + "/" + cleanName);
     if (id.has_value()) return (int)*id;
 
     // Any registered package (the legacy getIdentifier(name, type, "") tail).
@@ -283,7 +306,7 @@ int AssetManager::getIdentifier(const std::string& name, const std::string& type
         });
     }
     for (const auto& p : mPackageNames) {
-        auto anyId = mAm2->GetResourceId(p + ":" + type + "/" + cleanName);
+        auto anyId = mAm2->GetResourceId(p + ":" + nameType + "/" + cleanName);
         if (anyId.has_value()) return (int)*anyId;
     }
     return 0;

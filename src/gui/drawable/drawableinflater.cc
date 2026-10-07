@@ -17,6 +17,8 @@
  *********************************************************************************/
 #include <drawable/drawables.h>
 #include <drawable/animationscalelistdrawable.h>
+#include <drawable/colorstatelist.h>
+#include <drawable/colorstatelistdrawable.h>
 #include <content/typedvalue.h>
 #include <codecs/imagedecoder.h>  // ImageDecoder::decodeDrawable(Resources, id)
 #include <widgetEx/wear/roundeddrawable.h>
@@ -47,6 +49,21 @@ Drawable* DrawableInflater::loadDrawable(Resources& res, int id, const Resources
  */
 Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedValue& value,
         int id, int density, const Resources::Theme* theme) {
+    // AOSP ResourcesImpl.loadDrawable catches the StackOverflowError a
+    // self-referencing drawable (R.drawable.drawable_recursive: its foreground
+    // points back at itself) throws, and rethrows it as NotFoundException.
+    // C++ has no recoverable stack overflow — bound the inflate recursion
+    // instead and fail closed past the limit.
+    static thread_local int inflateDepth = 0;
+    struct Depth {
+        bool tooDeep;
+        Depth() : tooDeep(++inflateDepth > 32) {}
+        ~Depth() { --inflateDepth; }
+    } depth;
+    if (depth.tooDeep) {
+        LOGE("drawable inflate recursion limit hit (self-referencing drawable 0x%08x?)", id);
+        return nullptr;
+    }
     if(value.type != TypedValue::TYPE_STRING) return nullptr;
     // AOSP split: file drawables decode through ImageDecoder
     // (createSource(Resources, id)); xml files inflate below.
@@ -66,6 +83,23 @@ Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedVa
     if (type != XmlPullParser::START_TAG) {
         LOGE("%08x: no start tag found", id);
         return nullptr;
+    }
+    // AOSP inflateFromXmlForDensity: a <selector> may be a color-state-list
+    // drawable (items carry android:color instead of drawables) — try that
+    // face FIRST and fall through to StateListDrawable when it isn't one.
+    // The probe re-opens the parser so the main one stays at its START_TAG.
+    if (parser->getName() == "selector") {
+        try {
+            // createFromXml seeks its own START_TAG — hand it a fresh parser.
+            auto probe = res.getXml(id);
+            if (probe) {
+                auto csl = ColorStateList::createFromXml(res, *probe, theme);
+                if (csl) return new ColorStateListDrawable(csl);
+            }
+        } catch (...) {
+            // Not a color selector (a StateListDrawable's items carry
+            // drawables) — fall through to the generic inflate below.
+        }
     }
     return inflateFromXmlForDensity(res,parser->getName(),*parser,attrs,density,theme);
 }

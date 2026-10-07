@@ -54,7 +54,9 @@ int TypedValue::complexToDimensionPixelSize(const DisplayMetrics& m) const {
     const float mag = complexToFloat(data);
     const int unit = (data >> COMPLEX_UNIT_SHIFT) & COMPLEX_UNIT_MASK;
     const float f = applyDimension(unit, mag, m);
-    const int res = (int)(f + 0.5f);
+    // AOSP symmetric rounding: negative values round away from zero
+    // ((f >= 0) ? (f + 0.5f) : (f - 0.5f)).
+    const int res = (int)((f >= 0) ? (f + 0.5f) : (f - 0.5f));
     if (res != 0) return res;
     if (mag == 0.0f) return 0;
     return mag > 0 ? 1 : -1;

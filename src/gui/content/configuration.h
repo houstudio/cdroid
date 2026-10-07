@@ -666,6 +666,14 @@ public:
     static constexpr int NATIVE_CONFIG_LAYOUTDIR = 0x4000;
     /** @hide Native-specific bit mask for COLOR_MODE config ; DO NOT USE UNLESS YOU ARE SURE.*/
     static constexpr int NATIVE_CONFIG_COLOR_MODE = 0x10000;
+    /** @hide Native-specific bit mask for FONT_SCALE config; DO NOT USE UNLESS YOU ARE SURE. */
+    static constexpr int NATIVE_CONFIG_FONT_SCALE = 0x40000000;
+
+    /** @hide AOSP ActivityInfo.activityInfoConfigNativeToJava: arsc typeSpec
+     * flags (NATIVE_CONFIG_*, ACONFIGURATION values) → the Java-side CONFIG_*
+     * bits. The resource layer must run TypedValue.changingConfigurations
+     * through this before handing it out. */
+    static int nativeConfigToJavaConfig(int nativeConfig);
 
     /**
      * <p>Construct an invalid Configuration. This state is only suitable for constructing a

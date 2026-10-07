@@ -1704,6 +1704,12 @@ class PakBuilder:
                         except Exception as e:
                             sys.stderr.write("9patch embed failed for %s: %s; storing as-is\n" % (p, e))
                             zf.writestr(arc, open(p, "rb").read(), zipfile.ZIP_DEFLATED)
+                    elif rel.split("/")[0].split("-")[0] == "raw":
+                        # res/raw[-qual]* ships verbatim regardless of extension
+                        # (AOSP raw resources are arbitrary files: .txt/.json/...);
+                        # the extension walk below would drop them while the arsc
+                        # still names them — openRawResource returns null at runtime.
+                        zf.writestr(zname, open(p, "rb").read(), zipfile.ZIP_STORED)
                     elif f.endswith(BIN_EXTS):
                         # Already-compressed media (png/jpg/webp/fonts):
                         # DEFLATE wins nothing and costs a full inflate per
