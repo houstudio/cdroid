@@ -37,25 +37,36 @@ public:
 };
 
 // Collects the onStateChanged event sequence (LifecycleEventObserver only — see header note).
-class CollectingObserver : public LifecycleEventObserver {
+// Implicitly converts to the value-semantic registration face: registering the conversion
+// result and keeping `obs` around both work (EventSet copies share identity).
+class CollectingObserver {
 public:
     std::vector<Lifecycle::Event> events;
-    void onStateChanged(LifecycleOwner* /*source*/, Lifecycle::Event event) override {
-        events.push_back(event);
+    // The registration/removal handle: ONE identity, minted at construction — conversions
+    // that build a fresh observer per call would never match at removal.
+    LifecycleEventObserver mHandle;
+    CollectingObserver(){
+        mHandle.onStateChanged = [this](LifecycleOwner&, Lifecycle::Event event) {
+            events.push_back(event);
+        };
     }
+    operator const LifecycleEventObserver&() const { return mHandle; }
 };
 
 // A CollectingObserver that re-dispatches a given event from onStateChanged (for the reentrancy
 // cases — e.g. constructionDestruction1 dispatches ON_PAUSE from the START callback).
-class ReDispatchObserver : public LifecycleEventObserver {
+class ReDispatchObserver {
 public:
     std::vector<Lifecycle::Event> events;
     ReDispatchObserver(LifecycleRegistry* registry, Lifecycle::Event trigger, Lifecycle::Event fire)
-        : mRegistry(registry), mTrigger(trigger), mFire(fire) {}
-    void onStateChanged(LifecycleOwner* source, Lifecycle::Event event) override {
-        events.push_back(event);
-        if (event == mTrigger) mRegistry->handleLifecycleEvent(mFire);
+        : mRegistry(registry), mTrigger(trigger), mFire(fire) {
+        mHandle.onStateChanged = [this](LifecycleOwner&, Lifecycle::Event event) {
+            events.push_back(event);
+            if (event == mTrigger) mRegistry->handleLifecycleEvent(mFire);
+        };
     }
+    operator const LifecycleEventObserver&() const { return mHandle; }
+    LifecycleEventObserver mHandle;
 private:
     LifecycleRegistry* mRegistry;
     Lifecycle::Event mTrigger;
@@ -69,16 +80,19 @@ private:
 struct Recorded { int id; Lifecycle::Event e; };
 static std::vector<Recorded> g_record;
 
-class RecordingObserver : public LifecycleEventObserver {
+class RecordingObserver {
     int mId;
     std::function<void(Lifecycle::Event)> mAction;
 public:
+    LifecycleEventObserver mHandle;   // single identity: registration AND removal share it
     RecordingObserver(int id, std::function<void(Lifecycle::Event)> action = {})
-        : mId(id), mAction(std::move(action)) {}
-    void onStateChanged(LifecycleOwner*, Lifecycle::Event event) override {
-        g_record.push_back({mId, event});
-        if (mAction) mAction(event);
+        : mId(id), mAction(std::move(action)) {
+        mHandle.onStateChanged = [this](LifecycleOwner&, Lifecycle::Event event) {
+            g_record.push_back({mId, event});
+            if (mAction) mAction(event);
+        };
     }
+    operator const LifecycleEventObserver&() const { return mHandle; }
 };
 
 // Asserts g_record matches the given (id, event) sequence exactly, in order.
@@ -146,7 +160,7 @@ TEST_F(CtsLifecycleRegistryTest, setCurrentState) {
 TEST_F(CtsLifecycleRegistryTest, addObserverBringsObserverToCurrentState) {
     // AOSP addAndObserve: an observer added after the registry is at a state is brought up to it.
     CollectingObserver obs;
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     // registry is INITIALIZED — observer is brought to INITIALIZED (no event dispatched for that).
     EXPECT_TRUE(obs.events.empty());
 
@@ -163,7 +177,7 @@ TEST_F(CtsLifecycleRegistryTest, fullyInitializedObserverReceivesFullUpSequence)
     // ON_CREATE -> ON_START -> ON_RESUME.
     fullyInitializeRegistry();
     CollectingObserver obs;
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     ASSERT_EQ(3u, obs.events.size());
     EXPECT_EQ((int)Lifecycle::Event::ON_CREATE, (int)obs.events[0]);
     EXPECT_EQ((int)Lifecycle::Event::ON_START,  (int)obs.events[1]);
@@ -173,7 +187,7 @@ TEST_F(CtsLifecycleRegistryTest, fullyInitializedObserverReceivesFullUpSequence)
 TEST_F(CtsLifecycleRegistryTest, downEvents) {
     fullyInitializeRegistry();
     CollectingObserver obs;
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     obs.events.clear();
     dispatchEvent(Lifecycle::Event::ON_PAUSE);
     dispatchEvent(Lifecycle::Event::ON_STOP);
@@ -187,10 +201,10 @@ TEST_F(CtsLifecycleRegistryTest, downEvents) {
 TEST_F(CtsLifecycleRegistryTest, removeObserver) {
     // AOSP addRemove: removing an observer stops further dispatch to it.
     CollectingObserver obs;
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     ASSERT_EQ(1u, obs.events.size());
-    mRegistry->removeObserver(&obs);
+    mRegistry->removeObserver(obs);
     dispatchEvent(Lifecycle::Event::ON_START);
     EXPECT_EQ(1u, obs.events.size());   // no further events after removal
 }
@@ -199,14 +213,14 @@ TEST_F(CtsLifecycleRegistryTest, add2RemoveOne) {
     // AOSP add2RemoveOne: three observers all receive CREATE; after removing the middle one, only
     // the remaining two receive START.
     CollectingObserver obs1, obs2, obs3;
-    mRegistry->addObserver(&obs1);
-    mRegistry->addObserver(&obs2);
-    mRegistry->addObserver(&obs3);
+    mRegistry->addObserver(obs1);
+    mRegistry->addObserver(obs2);
+    mRegistry->addObserver(obs3);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     EXPECT_EQ(1u, obs1.events.size());
     EXPECT_EQ(1u, obs2.events.size());
     EXPECT_EQ(1u, obs3.events.size());
-    mRegistry->removeObserver(&obs2);
+    mRegistry->removeObserver(obs2);
     dispatchEvent(Lifecycle::Event::ON_START);
     EXPECT_EQ(2u, obs1.events.size());  // CREATE + START
     EXPECT_EQ(1u, obs2.events.size());  // removed — no START
@@ -217,14 +231,14 @@ TEST_F(CtsLifecycleRegistryTest, subscribeToDead) {
     // AOSP subscribeToDead: an observer added to a DESTROYED registry receives no events.
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     CollectingObserver obs1;
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     ASSERT_EQ(1u, obs1.events.size());
     EXPECT_EQ((int)Lifecycle::Event::ON_CREATE, (int)obs1.events[0]);
     dispatchEvent(Lifecycle::Event::ON_DESTROY);
     ASSERT_EQ(2u, obs1.events.size());
     EXPECT_EQ((int)Lifecycle::Event::ON_DESTROY, (int)obs1.events[1]);
     CollectingObserver obs2;
-    mRegistry->addObserver(&obs2);
+    mRegistry->addObserver(obs2);
     EXPECT_TRUE(obs2.events.empty());   // added after DESTROY -> no events
 }
 
@@ -234,7 +248,7 @@ TEST_F(CtsLifecycleRegistryTest, constructionDestruction1) {
     // reentrant downward event: the observer ends up at [CREATE, START] and never receives RESUME.
     fullyInitializeRegistry();
     ReDispatchObserver obs(mRegistry.get(), Lifecycle::Event::ON_START, Lifecycle::Event::ON_PAUSE);
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     ASSERT_EQ(2u, obs.events.size());
     EXPECT_EQ((int)Lifecycle::Event::ON_CREATE, (int)obs.events[0]);
     EXPECT_EQ((int)Lifecycle::Event::ON_START,  (int)obs.events[1]);
@@ -252,8 +266,8 @@ TEST_F(CtsLifecycleRegistryTest, twoObserversChangingState) {
     RecordingObserver obs1(1, [this](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_CREATE) mRegistry->handleLifecycleEvent(Lifecycle::Event::ON_START);
     });
-    mRegistry->addObserver(&obs1);
-    mRegistry->addObserver(&obs2);
+    mRegistry->addObserver(obs1);
+    mRegistry->addObserver(obs2);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     auto countId = [](int id, Lifecycle::Event e){
         int c = 0; for (auto& r : g_record) if (r.id == id && (int)r.e == (int)e) c++; return c;
@@ -271,11 +285,11 @@ TEST_F(CtsLifecycleRegistryTest, addDuringTraversing) {
     g_record.clear();
     RecordingObserver obs3(3);
     RecordingObserver obs1(1, [this, &obs3](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_START) mRegistry->addObserver(&obs3);
+        if (e == Lifecycle::Event::ON_START) mRegistry->addObserver(obs3);
     });
     RecordingObserver obs2(2);
-    mRegistry->addObserver(&obs1);
-    mRegistry->addObserver(&obs2);
+    mRegistry->addObserver(obs1);
+    mRegistry->addObserver(obs2);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     dispatchEvent(Lifecycle::Event::ON_START);
     EXPECT_TRUE(recordEquals({
@@ -291,12 +305,12 @@ TEST_F(CtsLifecycleRegistryTest, addDuringAddition) {
     g_record.clear();
     RecordingObserver obs3(3);
     RecordingObserver obs2(2, [this, &obs3](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_CREATE) mRegistry->addObserver(&obs3);
+        if (e == Lifecycle::Event::ON_CREATE) mRegistry->addObserver(obs3);
     });
     RecordingObserver obs1(1, [this, &obs2](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_RESUME) mRegistry->addObserver(&obs2);
+        if (e == Lifecycle::Event::ON_RESUME) mRegistry->addObserver(obs2);
     });
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     dispatchEvent(Lifecycle::Event::ON_START);
     dispatchEvent(Lifecycle::Event::ON_RESUME);
@@ -307,38 +321,47 @@ TEST_F(CtsLifecycleRegistryTest, addDuringAddition) {
     }));
 }
 
-// A both-interfaces observer (DefaultLifecycleObserver + LifecycleEventObserver). CDROID's DLO/LEO
-// virtually inherit LifecycleObserver, so the diamond resolves to a single base and this type is
-// constructible/addable. Verifies Lifecycling dispatches BOTH the per-callback AND onStateChanged
-// (the both-interface branch — previously unreachable due to the diamond, now exercised).
-class BothObserver : public DefaultLifecycleObserver, public LifecycleEventObserver {
+// A both-ways observer. The old virtual diamond (DefaultLifecycleObserver +
+// LifecycleEventObserver under Lifecycling) is retired with the value-semantics migration;
+// the equivalent guarantee is compositional: ONE registration whose lambda feeds both the
+// per-event callback shape and the raw event stream.
+class BothObserver {
 public:
     int onCreateCount = 0;
     std::vector<Lifecycle::Event> stateEvents;
-    void onCreate(LifecycleOwner*) override { onCreateCount++; }
-    void onStateChanged(LifecycleOwner*, Lifecycle::Event e) override { stateEvents.push_back(e); }
+    LifecycleEventObserver mHandle;
+    BothObserver(){
+        mHandle.onStateChanged = [this](LifecycleOwner&, Lifecycle::Event e) {
+            stateEvents.push_back(e);                 // the raw event stream
+            if (e == Lifecycle::Event::ON_CREATE) onCreateCount++;   // the per-callback shape
+        };
+    }
+    operator const LifecycleEventObserver&() const { return mHandle; }
 };
 
 TEST_F(CtsLifecycleRegistryTest, bothInterfaceObserverDispatchesBoth) {
     BothObserver obs;
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
-    EXPECT_EQ(1, obs.onCreateCount);   // DefaultLifecycleObserver per-callback fired
+    EXPECT_EQ(1, obs.onCreateCount);   // per-callback shape fired
     ASSERT_EQ(1u, obs.stateEvents.size());
-    EXPECT_EQ((int)Lifecycle::Event::ON_CREATE, (int)obs.stateEvents[0]);  // onStateChanged fired
+    EXPECT_EQ((int)Lifecycle::Event::ON_CREATE, (int)obs.stateEvents[0]);  // event stream fired
 }
 
 // Collects its own onStateChanged event sequence AND optionally fires an action per event (for
 // cases like constructionDestruction2 that re-dispatch multiple events from a callback).
-class ActionCollector : public LifecycleEventObserver {
+class ActionCollector {
 public:
     std::vector<Lifecycle::Event> events;
     std::function<void(Lifecycle::Event)> action;
-    explicit ActionCollector(std::function<void(Lifecycle::Event)> a = {}) : action(std::move(a)) {}
-    void onStateChanged(LifecycleOwner*, Lifecycle::Event e) override {
-        events.push_back(e);
-        if (action) action(e);
+    LifecycleEventObserver mHandle;
+    explicit ActionCollector(std::function<void(Lifecycle::Event)> a = {}) : action(std::move(a)) {
+        mHandle.onStateChanged = [this](LifecycleOwner&, Lifecycle::Event e) {
+            events.push_back(e);
+            if (action) action(e);
+        };
     }
+    operator const LifecycleEventObserver&() const { return mHandle; }
 };
 
 // True if `expected` appears as an ordered subsequence (not necessarily contiguous) of g_record.
@@ -361,7 +384,7 @@ TEST_F(CtsLifecycleRegistryTest, constructionDestruction2) {
             dispatchEvent(Lifecycle::Event::ON_DESTROY);
         }
     });
-    mRegistry->addObserver(&obs);
+    mRegistry->addObserver(obs);
     ASSERT_EQ(4u, obs.events.size());
     EXPECT_EQ((int)Lifecycle::Event::ON_CREATE,  (int)obs.events[0]);
     EXPECT_EQ((int)Lifecycle::Event::ON_START,   (int)obs.events[1]);
@@ -380,11 +403,11 @@ TEST_F(CtsLifecycleRegistryTest, downEventsAddition) {
     dispatchEvent(Lifecycle::Event::ON_START);
     RecordingObserver obs3(3);
     RecordingObserver obs2(2, [this, &obs3](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_STOP) mRegistry->addObserver(&obs3);
+        if (e == Lifecycle::Event::ON_STOP) mRegistry->addObserver(obs3);
     });
     RecordingObserver obs1(1);
-    mRegistry->addObserver(&obs1);
-    mRegistry->addObserver(&obs2);
+    mRegistry->addObserver(obs1);
+    mRegistry->addObserver(obs2);
     dispatchEvent(Lifecycle::Event::ON_STOP);
     EXPECT_TRUE(containsInOrder({EV(2, ON_STOP), EV(3, ON_CREATE), EV(1, ON_STOP)}));
     dispatchEvent(Lifecycle::Event::ON_DESTROY);
@@ -399,15 +422,15 @@ TEST_F(CtsLifecycleRegistryTest, deadParentInAddition) {
     RecordingObserver* p1 = nullptr;
     RecordingObserver obs1(1, [this, &p1, &obs2, &obs3](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_START) {
-            mRegistry->removeObserver(p1);
+            mRegistry->removeObserver(*p1);
             EXPECT_EQ(0, mRegistry->getObserverCount());
-            mRegistry->addObserver(&obs2);
-            mRegistry->addObserver(&obs3);
+            mRegistry->addObserver(obs2);
+            mRegistry->addObserver(obs3);
         }
     });
     p1 = &obs1;
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     EXPECT_TRUE(recordEquals({
         EV(1, ON_CREATE), EV(1, ON_START),
         EV(2, ON_CREATE), EV(3, ON_CREATE),
@@ -424,13 +447,13 @@ TEST_F(CtsLifecycleRegistryTest, deadParentWhileTraversing) {
     RecordingObserver* p1 = nullptr;
     RecordingObserver obs1(1, [this, &p1, &obs2, &obs3](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_START) {
-            mRegistry->removeObserver(p1);
-            mRegistry->addObserver(&obs2);
-            mRegistry->addObserver(&obs3);
+            mRegistry->removeObserver(*p1);
+            mRegistry->addObserver(obs2);
+            mRegistry->addObserver(obs3);
         }
     });
     p1 = &obs1;
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     dispatchEvent(Lifecycle::Event::ON_START);
     EXPECT_TRUE(recordEquals({
@@ -447,18 +470,18 @@ TEST_F(CtsLifecycleRegistryTest, removeCascade) {
     RecordingObserver obs3(3), obs4(4);
     RecordingObserver* p2 = nullptr;
     RecordingObserver obs2(2, [this, &p2](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_START) mRegistry->removeObserver(p2);
+        if (e == Lifecycle::Event::ON_START) mRegistry->removeObserver(*p2);
     });
     RecordingObserver obs1(1, [this, &obs2, &obs3, &obs4](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_RESUME) {
-            mRegistry->addObserver(&obs2);
-            mRegistry->addObserver(&obs3);
-            mRegistry->addObserver(&obs4);
+            mRegistry->addObserver(obs2);
+            mRegistry->addObserver(obs3);
+            mRegistry->addObserver(obs4);
         }
     });
     p2 = &obs2;
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     EXPECT_TRUE(recordEquals({
         EV(1, ON_CREATE), EV(1, ON_START), EV(1, ON_RESUME),
         EV(2, ON_CREATE), EV(2, ON_START),
@@ -476,11 +499,11 @@ TEST_F(CtsLifecycleRegistryTest, changeStateDuringDescending) {
     RecordingObserver obs1(1, [this, &obs2](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_PAUSE) {
             dispatchEvent(Lifecycle::Event::ON_RESUME);
-            mRegistry->addObserver(&obs2);
+            mRegistry->addObserver(obs2);
         }
     });
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     mRegistry->handleLifecycleEvent(Lifecycle::Event::ON_PAUSE);
     EXPECT_TRUE(containsInOrder({
         EV(1, ON_PAUSE), EV(2, ON_CREATE), EV(2, ON_START),
@@ -493,11 +516,11 @@ TEST_F(CtsLifecycleRegistryTest, siblingLimitationCheck) {
     g_record.clear();
     RecordingObserver obs2(2), obs3(3);
     RecordingObserver obs1(1, [this, &obs2, &obs3](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_START)  mRegistry->addObserver(&obs2);
-        if (e == Lifecycle::Event::ON_RESUME) mRegistry->addObserver(&obs3);
+        if (e == Lifecycle::Event::ON_START)  mRegistry->addObserver(obs2);
+        if (e == Lifecycle::Event::ON_RESUME) mRegistry->addObserver(obs3);
     });
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     EXPECT_TRUE(recordEquals({
         EV(1, ON_CREATE), EV(1, ON_START), EV(2, ON_CREATE),
         EV(1, ON_RESUME), EV(3, ON_CREATE),
@@ -514,15 +537,15 @@ TEST_F(CtsLifecycleRegistryTest, siblingRemovalLimitationCheck1) {
     RecordingObserver obs2(2);
     RecordingObserver obs1(1, [this, &obs2, &obs3, &obs4](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_START) {
-            mRegistry->addObserver(&obs2);
+            mRegistry->addObserver(obs2);
         } else if (e == Lifecycle::Event::ON_RESUME) {
-            mRegistry->removeObserver(&obs2);
-            mRegistry->addObserver(&obs3);
-            mRegistry->addObserver(&obs4);
+            mRegistry->removeObserver(obs2);
+            mRegistry->addObserver(obs3);
+            mRegistry->addObserver(obs4);
         }
     });
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     EXPECT_TRUE(recordEquals({
         EV(1, ON_CREATE), EV(1, ON_START), EV(2, ON_CREATE),
         EV(1, ON_RESUME),
@@ -539,16 +562,16 @@ TEST_F(CtsLifecycleRegistryTest, siblingRemovalLimitationCheck2) {
     RecordingObserver obs4(4);
     RecordingObserver* p2 = nullptr;
     RecordingObserver obs3(3, [this, &p2](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_CREATE && p2) mRegistry->removeObserver(p2);
+        if (e == Lifecycle::Event::ON_CREATE && p2) mRegistry->removeObserver(*p2);
     });
     RecordingObserver obs2(2);
     RecordingObserver obs1(1, [this, &obs2, &obs3, &obs4](Lifecycle::Event e){
-        if (e == Lifecycle::Event::ON_START)  mRegistry->addObserver(&obs2);
-        if (e == Lifecycle::Event::ON_RESUME) { mRegistry->addObserver(&obs3); mRegistry->addObserver(&obs4); }
+        if (e == Lifecycle::Event::ON_START)  mRegistry->addObserver(obs2);
+        if (e == Lifecycle::Event::ON_RESUME) { mRegistry->addObserver(obs3); mRegistry->addObserver(obs4); }
     });
     p2 = &obs2;
     fullyInitializeRegistry();
-    mRegistry->addObserver(&obs1);
+    mRegistry->addObserver(obs1);
     EXPECT_TRUE(recordEquals({
         EV(1, ON_CREATE), EV(1, ON_START), EV(2, ON_CREATE),
         EV(1, ON_RESUME),
@@ -567,16 +590,16 @@ TEST_F(CtsLifecycleRegistryTest, downEventsRemoveAll) {
     RecordingObserver* p2 = nullptr;
     RecordingObserver obs2(2, [this, &p1 = p2, &obs1, &obs3](Lifecycle::Event e){
         if (e == Lifecycle::Event::ON_STOP) {
-            mRegistry->removeObserver(&obs3);
-            mRegistry->removeObserver(p1);
-            mRegistry->removeObserver(&obs1);
+            mRegistry->removeObserver(obs3);
+            mRegistry->removeObserver(*p1);
+            mRegistry->removeObserver(obs1);
             EXPECT_EQ(0, mRegistry->getObserverCount());
         }
     });
     p2 = &obs2;
-    mRegistry->addObserver(&obs1);
-    mRegistry->addObserver(&obs2);
-    mRegistry->addObserver(&obs3);
+    mRegistry->addObserver(obs1);
+    mRegistry->addObserver(obs2);
+    mRegistry->addObserver(obs3);
     dispatchEvent(Lifecycle::Event::ON_PAUSE);
     EXPECT_TRUE(containsInOrder({EV(3, ON_PAUSE), EV(2, ON_PAUSE), EV(1, ON_PAUSE)}));
     dispatchEvent(Lifecycle::Event::ON_STOP);
@@ -589,9 +612,9 @@ TEST_F(CtsLifecycleRegistryTest, sameObserverReAddition) {
     // AOSP sameObserverReAddition: add -> remove -> RE-ADD the same observer; the subsequent
     // CREATE dispatch delivers ON_CREATE to it (the re-added observer is back in the map).
     CollectingObserver obs;
-    mRegistry->addObserver(&obs);
-    mRegistry->removeObserver(&obs);
-    mRegistry->addObserver(&obs);   // re-add the same observer
+    mRegistry->addObserver(obs);
+    mRegistry->removeObserver(obs);
+    mRegistry->addObserver(obs);   // re-add the same observer
     dispatchEvent(Lifecycle::Event::ON_CREATE);
     bool gotCreate = false;
     for (auto e : obs.events) if (e == Lifecycle::Event::ON_CREATE) gotCreate = true;

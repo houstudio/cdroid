@@ -29,23 +29,13 @@ bool isMainThread(){
 }
 }//anonymous
 
-LifecycleRegistry::ObserverWithState::ObserverWithState(LifecycleObserver* o, State initial)
-    : observer(o), state(initial), lifecycleObserver(nullptr), ownsLifecycleObserver(false){
-    lifecycleObserver = Lifecycling::lifecycleEventObserver(o);
-    // A DefaultLifecycleObserver is wrapped in a fresh adapter we own; a plain
-    // LifecycleEventObserver is returned as-is (not owned).
-    ownsLifecycleObserver = (dynamic_cast<DefaultLifecycleObserver*>(o) != nullptr);
-}
-
-LifecycleRegistry::ObserverWithState::~ObserverWithState(){
-    if(ownsLifecycleObserver) delete lifecycleObserver;
-}
-
-void LifecycleRegistry::ObserverWithState::dispatchEvent(LifecycleOwner* owner, Event event){
+void LifecycleRegistry::dispatchEvent(const std::shared_ptr<ObserverWithState>& ows, LifecycleOwner* owner, Event event){
     State newState = Lifecycle::getTargetState(event);
-    state = std::min(state, newState);
-    if(lifecycleObserver) lifecycleObserver->onStateChanged(owner, event);
-    state = newState;
+    ows->state = std::min(ows->state, newState);
+    if(owner && ows->observer.onStateChanged) ows->observer.onStateChanged(*owner, event);
+    // The entry may have been REMOVED by the callback (detached, heap-stable); the final
+    // state write is then harmless and discarded with the entry (upstream identical).
+    ows->state = newState;
 }
 
 LifecycleRegistry::LifecycleRegistry(LifecycleOwner* provider)
@@ -100,37 +90,54 @@ Lifecycle::State LifecycleRegistry::getCurrentState() const{
 
 int LifecycleRegistry::getObserverCount(){
     enforceMainThreadIfNeeded("getObserverCount");
-    return mObserverMap.size();
+    return (int)mObservers.size();
+}
+
+std::shared_ptr<LifecycleRegistry::ObserverWithState> LifecycleRegistry::findObserver(const LifecycleEventObserver& by){
+    for(auto& ows : mObservers){
+        if(ows->observer == by) return ows;   // EventSet identity: a caller's copy matches
+    }
+    return nullptr;
 }
 
 bool LifecycleRegistry::isSynced() const{
-    if(mObserverMap.size() == 0) return true;
-    State eldest = mObserverMap.first()->value->state;
-    State newest = mObserverMap.last()->value->state;
+    if(mObservers.empty()) return true;
+    const State eldest = mObservers.front()->state;
+    const State newest = mObservers.back()->state;
     return eldest == newest && mInternalState == newest;
 }
 
-Lifecycle::State LifecycleRegistry::calculateTargetState(LifecycleObserver* observer) const{
-    ObserverMap::Entry* sibling = mObserverMap.ceil(observer); // predecessor of observer
-    State siblingState = sibling ? sibling->value->state : State::RESUMED;
+Lifecycle::State LifecycleRegistry::calculateTargetState(const std::shared_ptr<ObserverWithState>& ows) const{
+    // androidx takes the PREDECESSOR's state (SafeIterableMap.ceil returned entry.prev — the
+    // registration-order previous observer); a first observer has none and inherits RESUMED.
+    State siblingState = State::RESUMED;
+    if(ows){
+        for(size_t i = 0; i < mObservers.size(); ++i){
+            if(mObservers[i] == ows){
+                siblingState = (i > 0) ? mObservers[i - 1]->state : State::RESUMED;
+                break;
+            }
+        }
+    }
     State parentState = mParentStates.empty() ? State::RESUMED : mParentStates.back();
     return std::min({mInternalState, siblingState, parentState});
 }
 
-void LifecycleRegistry::addObserver(LifecycleObserver* observer){
+void LifecycleRegistry::addObserver(const LifecycleEventObserver& observer){
     enforceMainThreadIfNeeded("addObserver");
-    State initialState = (mInternalState == State::DESTROYED) ? State::DESTROYED : State::INITIALIZED;
-    auto stateful = std::make_shared<ObserverWithState>(observer, initialState);
-    if(mObserverMap.putIfAbsent(observer, stateful) != nullptr){
-        return; // already registered
+    if(findObserver(observer) != nullptr){
+        return; // already registered (putIfAbsent semantics)
     }
+    State initialState = (mInternalState == State::DESTROYED) ? State::DESTROYED : State::INITIALIZED;
+    auto stateful = std::make_shared<ObserverWithState>(ObserverWithState{observer, initialState});
+    mObservers.push_back(stateful);
     if(!mLifecycleOwner) return; // owner gone (defensive; does not happen in C++)
-    bool isReentrance = (mAddingObserverCounter != 0) || mHandlingEvent;
-    State targetState = calculateTargetState(observer);
+    const bool isReentrance = (mAddingObserverCounter != 0) || mHandlingEvent;
     mAddingObserverCounter++;
-    auto it = mObserverMap.ceil(observer); // re-resolve the stored handle after put
-    // Drive the new observer up to targetState.
-    while(stateful->state < targetState && mObserverMap.contains(observer)){
+    // Drive the new observer up to targetState (upstream drives its own `stateful` handle —
+    // heap-stable, so a self-removal from inside a callback cannot dangle the loop).
+    State targetState = calculateTargetState(stateful);
+    while(stateful->state < targetState && findObserver(observer) != nullptr){
         mParentStates.push_back(stateful->state);
         Event event;
         if(!Lifecycle::upFrom(stateful->state, &event)){
@@ -138,22 +145,26 @@ void LifecycleRegistry::addObserver(LifecycleObserver* observer){
             mParentStates.pop_back();
             break;
         }
-        stateful->dispatchEvent(mLifecycleOwner, event);
+        dispatchEvent(stateful, mLifecycleOwner, event);
         mParentStates.pop_back();
-        targetState = calculateTargetState(observer);
+        targetState = calculateTargetState(stateful);
     }
     if(!isReentrance){
         sync();
     }
     mAddingObserverCounter--;
-    (void)it;
 }
 
-void LifecycleRegistry::removeObserver(LifecycleObserver* observer){
+void LifecycleRegistry::removeObserver(const LifecycleEventObserver& observer){
     enforceMainThreadIfNeeded("removeObserver");
-    // No destruction events dispatched (matches upstream). The shared_ptr held by
-    // the entry keeps the ObserverWithState alive for any in-flight dispatch.
-    mObserverMap.remove(observer);
+    // No destruction events dispatched (matches upstream). Erase by identity; in-flight
+    // dispatches re-check registration before each event.
+    for(auto it = mObservers.begin(); it != mObservers.end(); ++it){
+        if((*it)->observer == observer){
+            mObservers.erase(it);
+            return;
+        }
+    }
 }
 
 void LifecycleRegistry::moveToState(State next){
@@ -170,14 +181,23 @@ void LifecycleRegistry::moveToState(State next){
     sync();
     mHandlingEvent = false;
     if(mInternalState == State::DESTROYED){
-        mObserverMap.clearAll(); // drop all observers (equivalent to observerMap = new())
+        mObservers.clear(); // drop all observers (equivalent to observerMap = new())
     }
 }
 
 void LifecycleRegistry::forwardPass(LifecycleOwner* owner){
-    mObserverMap.forEachWithAdditions([this, owner](ObserverMap::Entry& entry){
-        std::shared_ptr<ObserverWithState> ows = entry.value;
-        while(ows->state < mInternalState && !mNewEventOccurred && mObserverMap.contains(entry.key)){
+    // androidx iterates the observer map in registration order, VISITING ADDITIONS made
+    // during the pass (forEachWithAdditions). Emulated with an identity worklist seeded from
+    // the live entries: entries added by callbacks join the tail (scanned after every step),
+    // removed entries fail the identity lookup — no index-shifting skips (a position cursor
+    // would skip an observer whose predecessor was removed, and the sync loop's forward gate
+    // then never re-arms: an infinite loop, caught by deadParentWhileTraversing).
+    std::vector<LifecycleEventObserver> work;
+    for(auto& ows : mObservers) work.push_back(ows->observer);   // copies share identity
+    for(size_t i = 0; i < work.size(); ++i){
+        auto ows = findObserver(work[i]);
+        if(!ows) continue;
+        while(ows && ows->state < mInternalState && !mNewEventOccurred){
             mParentStates.push_back(ows->state);
             Event event;
             if(!Lifecycle::upFrom(ows->state, &event)){
@@ -185,26 +205,42 @@ void LifecycleRegistry::forwardPass(LifecycleOwner* owner){
                 mParentStates.pop_back();
                 break;
             }
-            ows->dispatchEvent(owner, event);
+            dispatchEvent(ows, owner, event);
             mParentStates.pop_back();
+            ows = findObserver(work[i]);
         }
-    });
+        // Additions made during this entry's dispatch join the worklist tail.
+        for(auto& entry : mObservers){
+            bool queued = false;
+            for(const auto& token : work){
+                if(token == entry->observer){ queued = true; break; }
+            }
+            if(!queued) work.push_back(entry->observer);
+        }
+    }
 }
 
 void LifecycleRegistry::backwardPass(LifecycleOwner* owner){
-    mObserverMap.forEachReversed([this, owner](ObserverMap::Entry& entry){
-        std::shared_ptr<ObserverWithState> ows = entry.value;
-        while(ows->state > mInternalState && !mNewEventOccurred && mObserverMap.contains(entry.key)){
+    // Reverse registration order over an identity snapshot (upstream forEachReversed does not
+    // visit additions; the sync loop handles them on its next iteration).
+    std::vector<LifecycleEventObserver> work;
+    for(auto& ows : mObservers) work.push_back(ows->observer);
+    for(size_t k = work.size(); k > 0; --k){
+        if(mObservers.empty()) break;   // a callback removed everyone
+        auto ows = findObserver(work[k - 1]);
+        if(!ows) continue;
+        while(ows && ows->state > mInternalState && !mNewEventOccurred){
             Event event;
             if(!Lifecycle::downFrom(ows->state, &event)){
                 LOGE("no event down from state %d", (int)ows->state);
                 break;
             }
             mParentStates.push_back(Lifecycle::getTargetState(event));
-            ows->dispatchEvent(owner, event);
+            dispatchEvent(ows, owner, event);
             mParentStates.pop_back();
+            ows = findObserver(work[k - 1]);
         }
-    });
+    }
 }
 
 void LifecycleRegistry::sync(){
@@ -215,12 +251,11 @@ void LifecycleRegistry::sync(){
     while(!isSynced()){
         mNewEventOccurred = false;
         // If registry state is lower than the oldest observer, bring observers down.
-        if(mInternalState < mObserverMap.first()->value->state){
+        if(mInternalState < mObservers.front()->state){
             backwardPass(mLifecycleOwner);
         }
-        ObserverMap::Entry* lastEntry = mObserverMap.last();
         // If registry state is higher than the newest observer, bring observers up.
-        if(!mNewEventOccurred && lastEntry && mInternalState > lastEntry->value->state){
+        if(!mNewEventOccurred && !mObservers.empty() && mInternalState > mObservers.back()->state){
             forwardPass(mLifecycleOwner);
         }
     }

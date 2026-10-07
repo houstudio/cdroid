@@ -17,19 +17,25 @@
  *********************************************************************************/
 #ifndef __LIFECYCLEEVENTOBSERVER_H__
 #define __LIFECYCLEEVENTOBSERVER_H__
-/*********************************************************************************
- * Port of androidx.lifecycle.LifecycleEventObserver.
- *********************************************************************************/
+#include <functional>
 #include <lifecycle/lifecycle.h>
-#include <lifecycle/lifecycleobserver.h>
+#include <core/callbackbase.h>
 namespace cdroid{
 namespace lifecycle{
-
-class LifecycleEventObserver : virtual public LifecycleObserver{
+/* Value-semantic lifecycle observer — the port's EventSet idiom (the same migration as the
+ * DataSetObserver / AdapterDataObserver families): EventSet gives copies a shared, comparable
+ * identity, so a stored copy removes its source while the callback stays a plain
+ * std::function; no observer OBJECT is ever new'd or deleted. The former androidx virtual
+ * interface survives as this function member. DefaultLifecycleObserver is a per-event sugar
+ * that builds one. */
+class LifecycleEventObserver : public EventSet{
 public:
-    virtual void onStateChanged(LifecycleOwner* source, Lifecycle::Event event) = 0;
+    // androidx onStateChanged(source: LifecycleOwner, event): source is @NonNull (the
+    // registry's owner) — the repo's @NonNull -> T& rule makes it a reference.
+    std::function<void(LifecycleOwner& source, Lifecycle::Event event)> onStateChanged;
+    /* "Has a callback" — the registered sentinel. */
+    explicit operator bool() const { return static_cast<bool>(onStateChanged); }
 };
-
 }//namespace lifecycle
 }//namespace cdroid
 #endif

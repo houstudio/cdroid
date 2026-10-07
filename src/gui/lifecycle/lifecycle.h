@@ -29,7 +29,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class LifecycleObserver;
+class LifecycleEventObserver;
 class LifecycleOwner;
 
 class Lifecycle{
@@ -56,10 +56,11 @@ public:
 
     virtual ~Lifecycle() = default;
 
-    /** Brings the observer up to the current state. */
-    virtual void addObserver(LifecycleObserver* observer) = 0;
-    /** Removes the observer without dispatching destruction events. */
-    virtual void removeObserver(LifecycleObserver* observer) = 0;
+    /** Brings the observer up to the current state. Value-semantic face (EventSet identity):
+     *  pass a copy, keep your copy for removal — no observer objects. */
+    virtual void addObserver(const LifecycleEventObserver& observer) = 0;
+    /** Removes the observer (matched by EventSet identity) without dispatching destruction events. */
+    virtual void removeObserver(const LifecycleEventObserver& observer) = 0;
     /** The current state of the Lifecycle. */
     virtual State getCurrentState() const = 0;
 
