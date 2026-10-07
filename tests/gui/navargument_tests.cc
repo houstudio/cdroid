@@ -63,7 +63,12 @@ TEST(NavArgument, Verify) {
 
     EXPECT_TRUE (stringArgument->verify("stringArg", bundle));
     EXPECT_TRUE (intArgument->verify("intArg", bundle));
-    EXPECT_FALSE(stringArgument->verify("missingArg", bundle)); // required, no default
+    // Missing keys never fail androidx verify (NavArgument.kt:85-88's first branch needs
+    // contains(name); the Java getters return null/0 silently and required-ness is enforced
+    // on the navigate path). The three missing-key lines below once expected required→false;
+    // that was an invented expectation the implementation then matched — both sides now
+    // follow the original semantics.
+    EXPECT_TRUE (stringArgument->verify("missingArg", bundle));   // required, no default
     EXPECT_TRUE (nullableArgument->verify("missingArg", bundle)); // nullable -> passes
     EXPECT_TRUE (defaultArgument->verify("missingArg", bundle));  // has default -> passes
 

@@ -89,6 +89,30 @@ void NavDestination::setId(int id) {
     mId = id;
 }
 
+/* Java String.hashCode (h = 31*h + c) — androidx derives destination ids with it. */
+static int javaStringHash(const std::string& s) {
+    int h = 0;
+    for (unsigned char c : s) h = 31 * h + static_cast<int>(c);
+    return h;
+}
+
+/* androidx NavDestinationImpl route setter (:52-71): a destination with a route gets its
+ * id SYNTHESIZED from the route (id = route.hashCode()). That synthesis matters because
+ * NavGraph's node table is id-keyed (SparseArray) and findNode walks those nodes —
+ * without a derived id every route-only destination sits on id 0 and they clobber each
+ * other in the table (the gui_test NavController family regressions, 2026-10-07:
+ * three route-only destinations collapsed to one surviving node).
+ * Deviation, deliberate: an id that was already set explicitly (XML android:id graphs)
+ * is kept — androidx's setter clobbers it, but id-based graphs (navdemo) predate this
+ * and renumbering them would touch saved-state semantics for no gain. An empty route
+ * (the port's "no route") leaves the id alone instead of zeroing it, same reason. */
+void NavDestination::setRoute(const std::string& route) {
+    mRoute = route;
+    if (!route.empty() && mId == 0) {
+        mId = javaStringHash(route);
+    }
+}
+
 void NavDestination::setLabel(const std::string&label) {
     mLabel = label;
 }

@@ -71,7 +71,9 @@ public:
 
     // Modern route API.
     const std::string& getRoute() const { return mRoute; }
-    void setRoute(const std::string& route) { mRoute = route; }
+    /* Out-of-line: a route-only destination gets its id synthesized from the route
+     * (androidx NavDestinationImpl.kt:68 id = route.hashCode()) — see the .cc. */
+    void setRoute(const std::string& route);
     const std::string& getNavigatorName() const { return mNavigatorName; }
     void setNavigatorName(const std::string& name) { mNavigatorName = name; }
     // Direct pointer for pointer-ctor destinations (null for name-ctor ones). NavGraphNavigator

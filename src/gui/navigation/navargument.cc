@@ -78,9 +78,13 @@ void NavArgument::putDefaultValue(const std::string& name, Bundle& bundle) const
 bool NavArgument::verify(const std::string& name, const Bundle& bundle) const{
     // androidx NavArgument.verify (NavArgument.kt:84-95): false for a non-nullable argument
     // stored null (no null representation in a CDROID Bundle — that check is not portable),
-    // false when the declared type cannot read the value back (the getter throws on a missing
-    // or wrongly-typed key), true otherwise. The old body answered a different question
+    // false when the declared type cannot read the value back (the getter throws on a
+    // wrongly-typed key), true otherwise. The old body answered a different question
     // ("is the argument missing") and never consulted the type.
+    // androidx's first branch requires contains(name): a MISSING key never fails verify —
+    // the Java getters return null/0 silently and required-ness is enforced on the navigate
+    // path, not here. The CDROID Bundle getters throw on missing keys, so answer directly.
+    if(!bundle.containsKey(name)) return true;
     try{
         switch(mType){
             case NavTypeKind::INT:
