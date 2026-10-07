@@ -232,10 +232,15 @@ public:
 public:/*public classes*/
     class OnScrollListener:public EventSet{
     public:
-        CallbackBase<void,RecyclerView&,int>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
-        CallbackBase<void,RecyclerView&,int,int>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
+        std::function<void(RecyclerView&,int)>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
+        std::function<void(RecyclerView&,int,int)>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
     };
     typedef CallbackBase<void,ViewHolder&>RecyclerListener;// onViewRecycled(ViewHolder& holder);
+    /* androidx OnAdapterChangeListener (:533-537): value-semantic like the sibling
+     * listener types — fired from setAdapterInternal when the adapter swaps. */
+    struct OnAdapterChangeListener:public EventSet {
+        std::function<void(Adapter*, Adapter*)> onAdapterChanged;
+    };
     struct OnChildAttachStateChangeListener:public EventSet {
         std::function<void(View&)>onChildViewAttachedToWindow;
         std::function<void(View&)>onChildViewDetachedFromWindow;
@@ -289,6 +294,7 @@ private:/*private variables*/
 
     OnScrollListener mScrollListener;
     std::vector<OnScrollListener> mScrollListeners;
+    std::vector<OnAdapterChangeListener> mOnAdapterChangeListeners;
     ItemAnimator::ItemAnimatorListener mItemAnimatorListener;
     ChildDrawingOrderCallback mChildDrawingOrderCallback;
     mutable NestedScrollingChildHelper* mScrollingChildHelper;
@@ -613,6 +619,16 @@ public:
     void setOnScrollListener(const OnScrollListener& listener);
     void addOnScrollListener(const OnScrollListener& listener);
     void removeOnScrollListener(const OnScrollListener& listener);
+    // androidx :1490-1512 — adapter-swap notifications; do NOT swap adapters from the
+    // callback (infinite recursion, the upstream doc warning).
+    void addOnAdapterChangeListener(const OnAdapterChangeListener& listener);
+    void removeOnAdapterChangeListener(const OnAdapterChangeListener& listener);
+    void clearOnAdapterChangeListeners();
+    // androidx :2874-2881 — LayoutTransition is refused outright (item animations are
+    // ItemAnimator's job); only null passes through to the superclass.
+    // NOTE: ViewGroup::setLayoutTransition is NOT virtual — this hides it for
+    // RecyclerView-typed calls (the only route apps use).
+    void setLayoutTransition(LayoutTransition* transition);
     void clearOnScrollListeners();
     void scrollToPosition(int position);
     void jumpToPositionForSmoothScroller(int position);

@@ -663,6 +663,14 @@ void RecyclerView::setAdapterInternal(Adapter* adapter, bool compatibleWithPrevi
     }
     if (mLayout != nullptr) {
         mLayout->onAdapterChanged(oldAdapter, mAdapter);
+        // androidx :1401-1405 — the public swap notifications (Layout's own hook above).
+        if (!mOnAdapterChangeListeners.empty()) {
+            // Snapshot: a listener may add/remove others from the callback.
+            const std::vector<OnAdapterChangeListener> listeners = mOnAdapterChangeListeners;
+            for (auto& l : listeners) {
+                if (l.onAdapterChanged) l.onAdapterChanged(oldAdapter, mAdapter);
+            }
+        }
     }
     mRecycler->onAdapterChanged(oldAdapter, mAdapter, compatibleWithPrevious);
     mState->mStructureChanged = true;
@@ -970,6 +978,36 @@ void RecyclerView::removeOnScrollListener(const OnScrollListener& listener) {
 
 void RecyclerView::clearOnScrollListeners() {
     mScrollListeners.clear();
+}
+
+void RecyclerView::addOnAdapterChangeListener(const OnAdapterChangeListener& listener) {
+    mOnAdapterChangeListeners.push_back(listener);   // EventSet identity: copies dedupe below
+    for (size_t i = 0; i + 1 < mOnAdapterChangeListeners.size(); ++i) {
+        if (mOnAdapterChangeListeners[i] == listener) {
+            mOnAdapterChangeListeners.erase(mOnAdapterChangeListeners.begin() + i);
+            break;   // re-registration moves to tail (upstream ArrayList.add appends)
+        }
+    }
+}
+
+void RecyclerView::removeOnAdapterChangeListener(const OnAdapterChangeListener& listener) {
+    auto it = std::find(mOnAdapterChangeListeners.begin(), mOnAdapterChangeListeners.end(), listener);
+    if (it != mOnAdapterChangeListeners.end()) mOnAdapterChangeListeners.erase(it);
+}
+
+void RecyclerView::clearOnAdapterChangeListeners() {
+    mOnAdapterChangeListeners.clear();
+}
+
+void RecyclerView::setLayoutTransition(LayoutTransition* transition) {
+    // androidx :2874-2881 — refused outright; null passes through.
+    if (transition == nullptr) {
+        ViewGroup::setLayoutTransition(nullptr);
+    } else {
+        throw std::invalid_argument("Providing a LayoutTransition into RecyclerView is "
+                "not supported. Please use setItemAnimator() instead for animating changes "
+                "to the items in this RecyclerView");
+    }
 }
 
 void RecyclerView::scrollToPosition(int position) {
@@ -1281,7 +1319,8 @@ bool RecyclerView::scrollByInternal(int x, int y,int horizontalAxis,int vertical
     if (!awakenScrollBars()) {
         invalidate();
     }
-    return (consumedX != 0) || (consumedY != 0);
+    // androidx :2482 — nested-scroll consumption counts as scrolled.
+    return consumedNestedScroll || (consumedX != 0) || (consumedY != 0);
 }
 
 int RecyclerView::releaseHorizontalGlow(int deltaX, float y) {
@@ -2494,7 +2533,10 @@ bool RecyclerView::onTouchEvent(MotionEvent& e) {
             if (mScrollState == SCROLL_STATE_DRAGGING) {
                 mReusableIntPair[0] = 0;
                 mReusableIntPair[1] = 0;
-               
+                // androidx :4290-4292 — while dragging, pull-to-scroll glows
+                // release pixel-by-pixel BEFORE nested pre-scroll consumes.
+                dx -= releaseHorizontalGlow(dx, e.getY());
+                dy -= releaseVerticalGlow(dy, e.getX());
                 if (dispatchNestedPreScroll(
                             (bCanScrollHorizontally ? dx : 0),
                             (bCanScrollVertically ? dy : 0),
