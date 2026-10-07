@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <core/app.h>
 #include <transition/transition.h>  // App-exit clone sweep (deleteOrphanedClones)
+#include <animation/valueanimator.h>   // --animator-scale (global duration scale)
 #include <core/queuedwork.h>   // exit-path flush of async writes
 #include <content/typedarray.h>   // TypedArray (constructed in obtainStyledAttributes)
 #include <content/typedvalue.h>   // TypedValue (typed currency of this layer)
@@ -111,6 +112,7 @@ bool App::addAppOptions(const std::string& group,
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
+    float animatorScale = 1.0f;
     bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false, inputConsistency = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
     std::string autoTest, autoTestRecord, testScript, orientation, uiMode, inputMode, helperBind, shotFormat;
@@ -124,6 +126,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("fps", "show fps info",cxxopts::value<bool>(showFPS))
         ("a,alpha","UI layer global alpha[0,255]",cxxopts::value<int>(alpha)->default_value("255"))
         ("f,framedelay","animation frame delay",cxxopts::value<int>(frameDelay))
+        ("animator-scale","global animator duration scale (1.0 = normal; 0 disables "
+         "animations — the adb settings global animator_duration_scale semantics)",
+         cxxopts::value<float>(animatorScale)->default_value("1.0"))
         ("density","UI Density",cxxopts::value<int>(density))
         ("orientation","force resource orientation (land|landscape|port|portrait; "
          "default: launcher manifest's screenOrientation > screen shape)",
@@ -328,6 +333,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     View::VIEW_DEBUG = debug;
     if(alpha!=255) setOpacity(alpha);
     if(frameDelay) Choreographer::setFrameDelay(frameDelay);
+    // --animator-scale: ValueAnimator scales every animation's duration by it
+    // (0 disables — ValueAnimator's scaled-duration disable branch).
+    if(animatorScale != 1.0f) ValueAnimator::setDurationScale(animatorScale);
     // --input-mode: fix the InputEventSource reader backend before its lazy
     // init (the first checkEvents) — thread is the stock behavior;
     // choreographer polls InputGetEvents(0ms) per frame on CALLBACK_INPUT
