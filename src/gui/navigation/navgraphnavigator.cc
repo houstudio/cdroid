@@ -34,7 +34,7 @@ namespace cdroid{
  */
 NavGraphNavigator::NavGraphNavigator(NavigatorProvider* navigatorProvider):Navigator() {
     mNavigatorProvider = navigatorProvider;
-    mName = "navigation";
+    mName = kNavigatorName;
 }
 
 /**

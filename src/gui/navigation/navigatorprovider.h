@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATOR_PROVIDER_H__
 #define __NAVIGATOR_PROVIDER_H__
+#include <map>
 #include <navigation/navigator.h>
 namespace cdroid{
 class NavigatorProvider {
@@ -59,6 +60,18 @@ public:
      * @return the previously added Navigator for the given name, if any
      */
     virtual Navigator*addNavigator(const std::string& name,Navigator*navigator)=0;
+
+    // androidx NavigatorProvider.kt:33-34 exposes the registry on the BASE class (@RestrictTo
+    // LIBRARY_GROUP navigators map) — the old CDROID surface had it only on SimpleNavigatorProvider,
+    // forcing NavController to dynamic_cast for the attach-all step (silently skipping the
+    // navigators of any custom provider subclass).
+    virtual const std::map<const std::string, Navigator*>& getNavigators() = 0;
+
+    // androidx getNavigator(Class) (NavigatorProvider.android.kt:46-49) resolves the
+    // @Navigator.Name annotation of the class. The C++ face is a static kNavigatorName on each
+    // Navigator subclass (the annotation analogue).
+    template<typename T>
+    T* getNavigator(){ return static_cast<T*>(getNavigator(T::kNavigatorName)); }
 };
 }/*endof namespace*/
 #endif /*__NAVIGATOR_PROVIDER_H__*/

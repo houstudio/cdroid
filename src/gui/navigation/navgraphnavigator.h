@@ -35,6 +35,8 @@ private:
      * @param navigatorProvider the provider this navigator is registered in (androidx signature)
      */
 public:
+    // androidx @Navigator.Name("navigation") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "navigation";
     NavGraphNavigator(NavigatorProvider* navigatorProvider);
 
     /**

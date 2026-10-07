@@ -108,6 +108,14 @@ View::OnClickListener Navigation::createNavigateOnClickListener(int resId,Bundle
     return clk;
 }
 
+View::OnClickListener Navigation::createNavigateOnClickListener(NavDirections* directions) {
+    // androidx (Navigation.android.kt:92-95): findNavController(view).navigate(directions).
+    View::OnClickListener clk=[directions](View&view) {
+        findNavController(&view)->navigate(directions);
+    };
+    return clk;
+}
+
 /**
  * Associates a NavController with the given View, allowing developers to use
  * {@link #findNavController(View)} and {@link #findNavController(Activity, int)} with that

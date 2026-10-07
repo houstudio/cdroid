@@ -32,7 +32,7 @@ std::string parseApplicationId(Context* context, const std::string& pattern){
 
 ActivityNavigator::ActivityNavigator(Context* context, Window* hostActivity)
   : mContext(context), mHostActivity(hostActivity){
-    mName = "activity";
+    mName = kNavigatorName;
 }
 
 NavDestination* ActivityNavigator::createDestination(){

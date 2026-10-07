@@ -39,6 +39,8 @@ class Context;
 
 class DialogFragmentNavigator : public Navigator{
 public:
+    // androidx @Navigator.Name("dialog") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "dialog";
     class Destination : public NavDestination{
     public:
         explicit Destination(DialogFragmentNavigator* owner) : NavDestination((Navigator*)owner){}

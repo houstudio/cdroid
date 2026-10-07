@@ -36,7 +36,7 @@ public:
 
     Navigator*addNavigator(Navigator*navigator)override;
     Navigator*addNavigator(const std::string& name,Navigator*navigator)override;
-    const std::map<const std::string, Navigator*>& getNavigators();
+    const std::map<const std::string, Navigator*>& getNavigators() override;
 };
 }/*endof namespace*/
 #endif/*__SIMPLE_NAVIGATOR_PROVIDER_H__*/

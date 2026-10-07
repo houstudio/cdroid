@@ -31,6 +31,7 @@ class Navigator;
 class NavGraph;
 class NavOptions;
 class NavDeepLink;
+class NavDeepLinkRequest;
 
 class NavDestination {
 public:
@@ -94,6 +95,11 @@ public:
     // internally to NavGraph's comprehensive matcher).
     const std::vector<NavDeepLink*>& getDeepLinks() const { return mDeepLinks; }
     virtual std::pair<NavDestination*, Bundle*>* matchDeepLink(const std::string& uri);
+    // androidx hasDeepLink(Uri)/hasDeepLink(NavDeepLinkRequest) (NavDestination.android.kt:168-174).
+    // The request form: a request carrying an action or mimeType can never match (CDROID deep
+    // links declare uri patterns only — the action/mimeType link kinds are deferred).
+    bool hasDeepLink(const std::string& uri);
+    bool hasDeepLink(NavDeepLinkRequest* request);
     // androidx buildDeepLinkIds(previousDestination = null) (NavDestination.android.kt:201-225).
     std::vector<int> buildDeepLinkIds(NavDestination* previousDestination = nullptr);
     NavAction* getAction(int id);

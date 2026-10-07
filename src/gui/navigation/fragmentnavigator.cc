@@ -27,7 +27,7 @@ namespace cdroid{
 
 FragmentNavigator::FragmentNavigator(FragmentManager* fm, int containerId)
     : mFragmentManager(fm), mContainerId(containerId){
-    mName = "fragment";
+    mName = kNavigatorName;
 }
 
 NavDestination* FragmentNavigator::createDestination(){

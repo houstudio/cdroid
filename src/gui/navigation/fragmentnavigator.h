@@ -35,6 +35,8 @@ namespace cdroid{
 class FragmentManager;
 class FragmentNavigator : public Navigator{
 public:
+    // androidx @Navigator.Name("fragment") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "fragment";
     class Destination : public NavDestination{
     public:
         explicit Destination(FragmentNavigator* owner) : NavDestination((Navigator*)owner){}

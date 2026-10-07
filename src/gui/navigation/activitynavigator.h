@@ -22,6 +22,8 @@ class Bundle;
 
 class ActivityNavigator : public Navigator{
 public:
+    // androidx @Navigator.Name("activity") — the class-keyed getNavigator<T>() face.
+    static constexpr const char* kNavigatorName = "activity";
     class Destination;
     class Extras;
 

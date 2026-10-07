@@ -26,6 +26,7 @@
 #include <navigation/navigator.h>
 #include <navigation/navoptions.h>
 #include <navigation/navdeeplinkrequest.h>
+#include <navigation/navdirections.h>
 #include <navigation/simplenavigatorprovider.h>
 #include <navigation/navgraphnavigator.h>
 #include <algorithm>
@@ -126,11 +127,11 @@ void NavController::setGraph(NavGraph* graph, Bundle* startDestinationArgs){
     mBackStackStates.clear();
     // onGraphCreated (androidx NavControllerImpl.kt:964-973): attach a NavigatorState to every
     // registered navigator so its navigate()/popBackStack() can drive this controller's back queue
-    // through the push/pop handlers.
-    if(auto* provider = dynamic_cast<SimpleNavigatorProvider*>(mNavigatorProvider)){
-        for(auto& kv : provider->getNavigators()){
-            getOrCreateNavigatorState(kv.second);
-        }
+    // through the push/pop handlers. The registry accessor now lives on the BASE NavigatorProvider
+    // (androidx NavigatorProvider.navigators) — the old dynamic_cast silently skipped the
+    // navigators of any custom provider subclass.
+    for(auto& kv : mNavigatorProvider->getNavigators()){
+        getOrCreateNavigatorState(kv.second);
     }
     // androidx onGraphCreated (:974-979): auto-navigate to the start destination only when the
     // back stack is EMPTY (after the teardown above it is; a caller that pre-populated keeps it).
@@ -349,7 +350,73 @@ bool NavController::launchSingleTopInternal(NavDestination* node, Bundle* args){
 }
 
 void NavController::navigate(NavDeepLinkRequest* /*request*/, NavOptions* /*options*/){
-    // MVP: deep-link navigation deferred.
+    // MVP: deep-link navigation deferred — use handleDeepLink(request) (it matches the graph's
+    // uri links and navigates to the best match).
+}
+
+void NavController::navigate(NavDirections* directions, NavOptions* options){
+    // androidx navigate(NavDirections): the action id + the directions' arguments.
+    if(!directions) return;
+    navigate(directions->getActionId(), directions->getArguments(), options);
+}
+
+bool NavController::clearBackStack(const std::string& route){
+    // androidx clearBackStackInternal (:349-355): restore the saved chain for the route, then pop
+    // it inclusive with saveState=false. No saved chain → false (androidx still attempts).
+    NavDestination* node = findDestination(route);
+    bool restored = false;
+    if(node && mBackStackMap.count(node->getId())){
+        restored = restoreStateInternal(node->getId(), nullptr, nullptr);
+    }
+    if(!restored) return false;
+    return popBackStack(route, true, false);
+}
+
+bool NavController::handleDeepLink(NavDeepLinkRequest* request){
+    // androidx handleDeepLink(NavDeepLinkRequest) (:339): match the graph's deep links and
+    // navigate to the best match, recording the outcome for checkDeepLinkHandled().
+    mDeepLinkHandled = false;
+    if(!request || !mGraph || request->getUri().empty()) return false;
+    std::pair<NavDestination*, Bundle*>* match = mGraph->matchDeepLink(request->getUri());
+    if(match == nullptr) return false;
+    navigate(match->first, match->second, nullptr); // args borrowed (entry deep-copies)
+    delete match->second;
+    delete match;
+    mDeepLinkHandled = true;
+    return true;
+}
+
+bool NavController::checkDeepLinkHandled(){
+    bool handled = mDeepLinkHandled;
+    mDeepLinkHandled = false;
+    return handled;
+}
+
+NavBackStackEntry* NavController::getBackStackEntry(const std::string& route){
+    // androidx getBackStackEntry(route) (NavControllerImpl: walks the queue top-down, matching
+    // entry.destination or any of its parents via hasRoute) — throws when absent.
+    for(int i = (int)mBackStack.size() - 1; i >= 0; --i){
+        NavDestination* d = mBackStack[i]->getDestination();
+        for(NavDestination* h : d ? d->hierarchy() : std::vector<NavDestination*>{}){
+            if(h->hasRoute(route)) return mBackStack[i];
+        }
+    }
+    throw std::invalid_argument("No destination with route " + route + " was found on the back stack.");
+}
+
+NavBackStackEntry* NavController::getBackStackEntry(int destinationId){
+    for(int i = (int)mBackStack.size() - 1; i >= 0; --i){
+        NavDestination* d = mBackStack[i]->getDestination();
+        if(d && d->getId() == destinationId) return mBackStack[i];
+    }
+    char buf[96];
+    snprintf(buf, sizeof(buf), "No destination with id 0x%x was found on the back stack.", destinationId);
+    throw std::invalid_argument(buf);
+}
+
+NavBackStackEntry* NavController::getPreviousBackStackEntry(){
+    // androidx previousBackStackEntry: the entry directly below the current one.
+    return mBackStack.size() >= 2 ? mBackStack[mBackStack.size() - 2] : nullptr;
 }
 
 bool NavController::popBackStack(){

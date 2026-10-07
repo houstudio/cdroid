@@ -21,6 +21,7 @@
 #include <navigation/navdestination.h>
 #include <navigation/navgraph.h>
 #include <navigation/navoptions.h>
+#include <transition/transitionmanager.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <widget/openable.h>
@@ -138,7 +139,16 @@ void ToolbarOnDestinationChangedListener::setTitle(const std::string& title){
 }
 
 void ToolbarOnDestinationChangedListener::setNavigationIcon(Drawable* icon){
-    if (mToolbar) mToolbar->setNavigationIcon(icon);
+    // androidx ToolbarOnDestinationChangedListener (:56-63): going from an Up arrow back to the
+    // top-level state (icon == null while one is showing) crossfades via a delayed transition
+    // instead of snapping; other icon changes apply immediately.
+    if (mToolbar) {
+        const bool useTransition = icon == nullptr && mToolbar->getNavigationIcon() != nullptr;
+        mToolbar->setNavigationIcon(icon);
+        if (useTransition) {
+            TransitionManager::beginDelayedTransition(mToolbar);
+        }
+    }
 }
 
 ActionBarOnDestinationChangedListener::ActionBarOnDestinationChangedListener(

@@ -36,7 +36,7 @@ void DialogFragmentNavigator::Destination::onInflate(cdroid::Context* context, c
 
 DialogFragmentNavigator::DialogFragmentNavigator(Context* context, FragmentManager* fm)
     : mContext(context), mFragmentManager(fm){
-    mName = "dialog";
+    mName = kNavigatorName;
 }
 
 NavDestination* DialogFragmentNavigator::createDestination(){

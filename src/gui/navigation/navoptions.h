@@ -76,6 +76,11 @@ public:
     bool shouldPopUpToSaveState() const { return mShouldPopUpToSaveState; }
     const std::string& getPopUpToRoute() const { return mPopUpTo; }
     int getPopUpToId() const { return mPopUpToId; }
+    // androidx equals/hashCode/toString (NavOptions.android.kt:185-261): value semantics over
+    // all fields (popUpToRouteClass/object have no C++ face — noted omission).
+    bool equals(const NavOptions& other) const;
+    int hashCode() const;
+    std::string toString() const;
 };
 
 class NavOptions::Builder {

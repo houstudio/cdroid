@@ -44,6 +44,7 @@ class NavigatorProvider;
 class NavBackStackEntry;
 class NavOptions;
 class NavDeepLinkRequest;
+class NavDirections;
 
 class NavController{
     friend class NavigatorState; // androidx NavControllerNavigatorState is an inner class with
@@ -85,13 +86,32 @@ public:
     // Legacy int-id navigation (kept for Navigation.createNavigateOnClickListener).
     void navigate(int resId, Bundle* args = nullptr, NavOptions* options = nullptr);
     void navigate(NavDeepLinkRequest* request, NavOptions* options = nullptr);
+    // androidx navigate(NavDirections) (NavController.kt primary API): action id + its arguments.
+    // The directions object is BORROWED for the call (its arguments Bundle too — the entry
+    // deep-copies), like every other args-bearing navigate overload.
+    void navigate(NavDirections* directions, NavOptions* options = nullptr);
 
     bool popBackStack();
     bool popBackStack(const std::string& route, bool inclusive, bool saveState);
     bool popBackStack(int destinationId, bool inclusive, bool saveState);
     bool navigateUp();
+    // androidx clearBackStack(route) (NavController.kt:259): restore a previously saved stack for
+    // the route, then pop it inclusive — true when a saved stack existed and was cleared.
+    bool clearBackStack(const std::string& route);
+    // androidx handleDeepLink(NavDeepLinkRequest) (:339): match the graph's deep links and
+    // navigate to the best match; checkDeepLinkHandled() reports (and clears) the outcome.
+    bool handleDeepLink(NavDeepLinkRequest* request);
+    bool checkDeepLinkHandled();
 
     NavDestination* findDestination(const std::string& route);
+
+    // androidx getBackStackEntry(route/id) (NavController.kt:543): the topmost entry whose
+    // destination matches, searching nested graphs (destination.hierarchy.hasRoute). Throws
+    // std::invalid_argument when no entry matches (androidx IllegalArgumentException).
+    NavBackStackEntry* getBackStackEntry(const std::string& route);
+    NavBackStackEntry* getBackStackEntry(int destinationId);
+    // androidx previousBackStackEntry (:607): the entry just below the current one.
+    NavBackStackEntry* getPreviousBackStackEntry();
 
     void addOnDestinationChangedListener(const OnDestinationChangedListener& listener);
     void removeOnDestinationChangedListener(const OnDestinationChangedListener& listener);
@@ -104,6 +124,8 @@ private:
     lifecycle::LifecycleOwner* mLifecycleOwner = nullptr;
     lifecycle::ViewModelStore* mViewModelStore = nullptr;
     std::vector<OnDestinationChangedListener> mOnDestinationChangedListeners;
+    // androidx mDeepLinkHandled — set by handleDeepLink(), read/cleared by checkDeepLinkHandled().
+    bool mDeepLinkHandled = false;
     // androidx dispatchOnDestinationChanged reentrancy (:661-710): nested navigate/pop during a
     // dispatch (from a listener or a lifecycle observer) accumulate here; only the OUTERMOST call
     // delivers them, after lifecycles settle, in order.

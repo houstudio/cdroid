@@ -23,6 +23,7 @@
 #include <navigation/navgraph.h>
 #include <navigation/navigator.h>
 #include <navigation/navdeeplink.h>
+#include <navigation/navdeeplinkrequest.h>
 #include <navigation/navargument.h>
 #include <porting/cdlog.h>
 #include <algorithm>
@@ -145,7 +146,10 @@ std::pair<NavDestination*, Bundle*>* NavDestination::matchDeepLink(/*@NonNull Ur
     NavDeepLink* best = nullptr;
     Bundle* bestArgs = nullptr;
     for (NavDeepLink* deepLink : mDeepLinks) {
-        Bundle* matchingArguments = deepLink->getMatchingArguments(uri);
+        // androidx NavDestinationImpl.matchDeepLink: getMatchingArguments(uri, arguments) —
+        // the destination's <argument> types drive extraction, so {id} declared as integer
+        // lands as getInt (the untyped form put strings and broke typed consumers).
+        Bundle* matchingArguments = deepLink->getMatchingArguments(uri, mArguments);
         if (matchingArguments == nullptr) continue;
         if(best == nullptr
                 || (deepLink->isExactDeepLink() && !best->isExactDeepLink())
@@ -171,6 +175,21 @@ bool NavDestination::matchRoute(const std::string& route) const {
     if(mRoute.find('{') == std::string::npos) return false; // no placeholder -> cannot match
     NavDeepLink dl(mRoute); // reuse the {arg} -> regex machinery from NavDeepLink
     return dl.matches(route);
+}
+
+bool NavDestination::hasDeepLink(const std::string& uri){
+    std::pair<NavDestination*, Bundle*>* match = matchDeepLink(uri);
+    if(match == nullptr) return false;
+    delete match->second;
+    delete match;
+    return true;
+}
+
+bool NavDestination::hasDeepLink(NavDeepLinkRequest* request){
+    if(request == nullptr) return false;
+    if(!request->getAction().empty() || !request->getMimeType().empty()) return false;
+    if(request->getUri().empty()) return false;
+    return hasDeepLink(request->getUri());
 }
 
 std::vector<NavDestination*> NavDestination::hierarchy(){

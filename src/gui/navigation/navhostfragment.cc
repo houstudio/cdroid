@@ -64,8 +64,33 @@ void NavHostFragment::onCreate(Bundle* savedInstanceState){
     // inside its moveToExpectedState, before the looper runs the posted commit).
     if(mGraphResId != 0 && !mGraphLoaded && mNavController){
         mGraphLoaded = true;
-        mNavController->setGraph(mGraphResId);
+        mNavController->setGraph(mGraphResId, mStartDestinationArgs);
     }
+}
+
+NavHostFragment* NavHostFragment::create(int graphResId, Bundle* startDestinationArgs){
+    // androidx companion create(graphResId, startDestinationArgs) (NavHostFragment.kt:372-394):
+    // the args ride along in the fragment's arguments; CDROID stores the borrowed pointer and
+    // hands it to setGraph alongside the graph ref.
+    NavHostFragment* host = new NavHostFragment(graphResId);
+    host->mStartDestinationArgs = startDestinationArgs;
+    return host;
+}
+
+NavController* NavHostFragment::findNavController(Fragment* fragment){
+    // androidx companion findNavController(fragment) (:336-362): walk the parent chain for a
+    // NavHostFragment; on the way, any fragment's view carrying the controller tag resolves it.
+    for(Fragment* f = fragment; f != nullptr; f = f->getParentFragment()){
+        if(auto* host = dynamic_cast<NavHostFragment*>(f)){
+            return host->getNavController();
+        }
+        if(View* v = f->getView()){
+            if(NavController* controller = Navigation::getViewNavController(v)){
+                return controller;
+            }
+        }
+    }
+    return nullptr;
 }
 
 void NavHostFragment::onResume(){

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_DIRECTIONS_H__
 #define __NAV_DIRECTIONS_H__
+#include <core/bundle.h>
 namespace cdroid{
 class NavDirections {
 public:
@@ -31,6 +32,17 @@ public:
      * Returns arguments to pass to the destination
      */
     virtual Bundle* getArguments()=0;
+};
+
+// androidx ActionOnlyNavDirections.android.kt:28-29 — the directions object carrying just an
+// action id (the safe-args entry point's simplest form; arguments stay null/empty).
+class ActionOnlyNavDirections : public NavDirections {
+public:
+    explicit ActionOnlyNavDirections(int actionId) : mActionId(actionId) {}
+    int getActionId() override { return mActionId; }
+    Bundle* getArguments() override { return nullptr; }
+private:
+    int mActionId;
 };
 }
 #endif/*__NAV_DIRECTIONS_H__*/

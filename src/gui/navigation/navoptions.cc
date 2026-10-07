@@ -17,6 +17,15 @@
  *********************************************************************************/
 #include <navigation/navoptions.h>
 namespace cdroid{
+namespace {
+// Java Boolean.hashCode / String.hashCode conventions (androidx mixes fields with 31).
+int javaBoolHash(bool b){ return b ? 1231 : 1237; }
+int javaStringHash(const std::string& s){
+    int h = 0;
+    for(char c : s) h = 31 * h + c;
+    return h;
+}
+}//anonymous
 
 void NavOptions::addPopAnimationsToIntent(Intent& intent,NavOptions* navOptions) {
     if (navOptions != nullptr) {
@@ -94,6 +103,57 @@ Bundle* NavOptions::toBundle() {
     b->putInt(KEY_POP_ENTER_ANIM, mPopEnterAnim);
     b->putInt(KEY_POP_EXIT_ANIM, mPopExitAnim);
     return b;
+}
+
+bool NavOptions::equals(const NavOptions& other) const{
+    // androidx (:185-216) value-compares every field; the launchMode int carries the three
+    // boolean flags androidx compares individually.
+    return mLaunchMode == other.mLaunchMode
+        && mShouldRestoreState == other.mShouldRestoreState
+        && mPopUpToId == other.mPopUpToId
+        && mPopUpTo == other.mPopUpTo
+        && mPopUpToInclusive == other.mPopUpToInclusive
+        && mShouldPopUpToSaveState == other.mShouldPopUpToSaveState
+        && mEnterAnim == other.mEnterAnim && mExitAnim == other.mExitAnim
+        && mPopEnterAnim == other.mPopEnterAnim && mPopExitAnim == other.mPopExitAnim;
+}
+
+int NavOptions::hashCode() const{
+    int h = javaBoolHash(shouldLaunchSingleTop());
+    h = 31 * h + javaBoolHash(shouldRestoreState());
+    h = 31 * h + mPopUpToId;
+    h = 31 * h + javaStringHash(mPopUpTo);
+    h = 31 * h + javaBoolHash(mPopUpToInclusive);
+    h = 31 * h + javaBoolHash(mShouldPopUpToSaveState);
+    h = 31 * h + mEnterAnim;
+    h = 31 * h + mExitAnim;
+    h = 31 * h + mPopEnterAnim;
+    h = 31 * h + mPopExitAnim;
+    return h;
+}
+
+std::string NavOptions::toString() const{
+    // androidx (:218-261) debug rendering.
+    std::string s = "NavOptions(";
+    if(shouldLaunchSingleTop()) s += "launchSingleTop ";
+    if(shouldRestoreState()) s += "restoreState ";
+    if(!mPopUpTo.empty()){
+        s += "popUpTo(" + mPopUpTo;
+        if(mPopUpToInclusive) s += " inclusive";
+        if(mShouldPopUpToSaveState) s += " saveState";
+        s += ") ";
+    }else if(mPopUpToId != -1){
+        char buf[64];
+        snprintf(buf, sizeof(buf), "popUpTo(0x%x%s%s) ", mPopUpToId,
+                 mPopUpToInclusive ? " inclusive" : "", mShouldPopUpToSaveState ? " saveState" : "");
+        s += buf;
+    }
+    char buf[128];
+    snprintf(buf, sizeof(buf), "anim(enterAnim=0x%x exitAnim=0x%x popEnterAnim=0x%x popExitAnim=0x%x)",
+             mEnterAnim, mExitAnim, mPopEnterAnim, mPopExitAnim);
+    s += buf;
+    s += ")";
+    return s;
 }
 
 NavOptions* NavOptions::fromBundle(const Bundle& b) {
