@@ -21,9 +21,11 @@ namespace R{
             cardRipple = 0x7f020002,
             colorSurfaceVariant = 0x7f020003,
             inkBlackFill = 0x7f020004,
-            navBackground = 0x7f020005,
-            progressTrack = 0x7f020006,
-            showAsAction = 0x7f020007,
+            inkLowWarning = 0x7f020005,
+            navBackground = 0x7f020006,
+            progressTrack = 0x7f020007,
+            scanActive = 0x7f020008,
+            showAsAction = 0x7f020009,
         };
     }/*namespace attr*/
 

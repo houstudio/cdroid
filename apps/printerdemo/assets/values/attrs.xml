@@ -9,6 +9,9 @@
     <attr name="progressTrack" format="reference" />
     <attr name="inkBlackFill" format="reference" />
     <attr name="colorSurfaceVariant" format="color|reference" />
+    <!-- Semantic status colors (code-built views resolve via themedColor): -->
+    <attr name="inkLowWarning" format="color" />
+    <attr name="scanActive" format="color" />
 
     <attr name="showAsAction" format="enum">
         <enum name="always" value="2" />

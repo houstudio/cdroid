@@ -102,7 +102,7 @@ static void bindPrinter(cdroid::View* root, printerdemo::PrinterViewModel& vm){
                 if(tenths) s += "." + std::to_string(tenths);
                 pct->setText(s + "%");
                 pct->setTextSize(11);
-                pct->setTextColor(percent < ink.lowThreshold ? (uint32_t)0xFFEF6C00 : textSecondary);
+                pct->setTextColor(percent < ink.lowThreshold ? themedColor(*ctx, R::attr::inkLowWarning, 0xFFEF6C00) : textSecondary);
                 auto* pctMargin = new cdroid::LinearLayout::LayoutParams(
                         cdroid::ViewGroup::LayoutParams::WRAP_CONTENT,
                         cdroid::ViewGroup::LayoutParams::WRAP_CONTENT);
