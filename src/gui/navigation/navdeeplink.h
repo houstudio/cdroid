@@ -31,6 +31,7 @@
 namespace cdroid{
 
 class NavArgument;
+class NavUri;
 
 class NavDeepLink{
 public:
@@ -50,9 +51,10 @@ public:
     // androidx getMimeTypeMatchRating (:152-157): -1 when this link has no mime or it does not
     // match; otherwise the MimeType rating — type equal +2, subtype equal +1 (0..3).
     int getMimeTypeMatchRating(const std::string& mimeType) const;
-    // androidx argumentsNames: the placeholder names declared by the pattern (used by
-    // NavDestination.addDeepLink's missing-required-arguments validation).
-    const std::vector<std::string>& getArgumentNames() const { return mArgNames; }
+    // androidx argumentsNames (:84): the placeholder names declared by the pattern — path
+    // AND query AND fragment (NavDestination.addDeepLink's missing-required-arguments
+    // validation needs the union).
+    const std::vector<std::string>& getArgumentNames() const { return mAllArgNames; }
     // Ordering key for best-match comparison (androidx DeepLinkMatch.matchingPathSegments):
     // the count of STATIC path segments in the pattern. The path part only — query/fragment
     // placeholders do not count.
@@ -65,6 +67,29 @@ public:
 private:
     void buildRegex(const std::string& pattern);
     void parseMime();
+    /* androidx query/fragment machinery (NavDeepLink.kt:63-84, 174-215, 220-330, 741-790,
+     * 905-914): the path regex only TOLERATES a query/fragment in its tail — the pattern's
+     * query section ("?{arg}" / "?key={arg}") and fragment ("#{arg}") are matched
+     * separately, per query parameter, with their own value regexes. Without this, every
+     * query/fragment placeholder stayed unset and the required-argument check rejected the
+     * whole match (the NavDeepLink gui_test regressions, 2026-10-07). */
+    struct ParamQuery {
+        std::vector<std::string> argNames;   // {placeholders} in this param's value pattern
+        std::string paramRegex;              // regex for the param VALUE ("" = literal empty)
+    };
+    void parseQuery();
+    void parseFragment();
+    bool getMatchingQueryArguments(const NavUri& uri, Bundle* out,
+                                   const std::map<std::string, NavArgument*>& arguments) const;
+    void getMatchingUriFragment(const std::string& fragment, Bundle* out,
+                                const std::map<std::string, NavArgument*>& arguments) const;
+    bool parseInputParams(const std::vector<std::string>& inputParams, const ParamQuery& stored,
+                          Bundle* out, const std::map<std::string, NavArgument*>& arguments) const;
+    /* androidx parseArgument (:373-378): a value routes through its declared NavType's
+     * parseValue (throws on a bad value — callers treat that as a non-match); an undeclared
+     * argument stays a string. */
+    static void parseArgumentInto(Bundle* out, const std::string& name, const std::string& value,
+                                  const NavArgument* argument);
     std::string mUriPattern;
     std::string mAction;
     std::string mMimeType;
@@ -73,6 +98,12 @@ private:
     std::regex mMimeRegex;
     bool mHasMimeRegex = false;
     std::vector<std::string> mArgNames;
+    std::vector<std::string> mAllArgNames;   // path + query + fragment placeholder names
+    bool mIsParameterizedQuery = false;      // pattern has a query section (QUERY_PATTERN)
+    bool mIsSingleQueryParamValueOnly = false; // "?{arg}": the whole query is one value
+    std::map<std::string, ParamQuery> mQueryArgsMap;
+    std::vector<std::string> mFragArgs;
+    std::string mFragRegex;
     // androidx NavDeepLink.isExactDeepLink (:734) is computed on the BUILT PATH REGEX (no
     // wildcard, no path placeholder) — a query-only-placeholder pattern is exact there.
     bool mIsExactDeepLink = true;
