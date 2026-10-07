@@ -168,12 +168,16 @@ TEST(CoreLayoutTest, testGetLineBounds) {
     Rect bounds;
 
     EXPECT_EQ(32, layout.getLineBounds(2, &bounds));
-    // cdroid getLineBounds stores the padding-convention Rect: .width holds
-    // AOSP's right (== mWidth), .height holds AOSP's bottom (getLineTop(line+1)).
+    // cdroid getLineBounds stores the padding-convention Rect {left, top, width, height}:
+    // .width holds AOSP's right (== mWidth); .height holds the LINE HEIGHT
+    // (getLineTop(line+1) - getLineTop(line)) since the 1001 getLineBounds fix, so that
+    // Rect::bottom() = top + height equals AOSP's absolute bottom. The old code stored the
+    // absolute bottom directly into .height, making bottom() = 2× the real bottom.
     EXPECT_EQ(0, bounds.left);
     EXPECT_EQ(f.mWidth, bounds.width);
     EXPECT_EQ(24, bounds.top);
-    EXPECT_EQ(36, bounds.height);
+    EXPECT_EQ(36, bounds.bottom());   // AOSP's r.bottom == getLineTop(3)
+    EXPECT_EQ(12, bounds.height);     // line height: 36 - 24
 }
 
 TEST(CoreLayoutTest, testGetLineForVertical) {
