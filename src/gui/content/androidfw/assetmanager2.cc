@@ -278,14 +278,16 @@ base::expected<std::set<ResTable_config>, IOError> AssetManager2::GetResourceCon
   return configurations;
 }
 
-std::set<std::string> AssetManager2::GetResourceLocales(bool exclude_system,
+std::set<std::string> AssetManager2::GetResourceLocales(LocaleSet set,
                                                         bool merge_equivalent_languages) const {
   std::set<std::string> locales;
 
   for (const PackageGroup& package_group : package_groups_) {
     for (size_t i = 0; i < package_group.packages_.size(); i++) {
       const ConfiguredPackage& package = package_group.packages_[i];
-      if (exclude_system && package.loaded_package_->IsSystem()) {
+      const bool isSystem = package.loaded_package_->IsSystem();
+      if ((set == LocaleSet::kSystemOnly && !isSystem) ||
+          (set == LocaleSet::kNonSystemOnly && isSystem)) {
         continue;
       }
 

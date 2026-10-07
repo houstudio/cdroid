@@ -184,11 +184,18 @@ class AssetManager2 {
 
   // Returns all the locales for which there are resources defined. This includes resource
   // locales in all the ApkAssets set for this AssetManager.
-  // If `exclude_system` is set to true, resource locales from system APKs
-  // ('android' package, other libraries) will be excluded from the list.
+  // `set` selects the package universe: kAll (every registered ApkAssets, the AOSP
+  // system_only=false behavior), kSystemOnly (framework/system packages alone — the AOSP
+  // system_only=true behavior), kNonSystemOnly (the port's app-only subset; AOSP has no
+  // such mode, AssetManager.getNonSystemLocales is built on it).
+  // Enumeration is DIRECT per package — a set difference between kAll and kNonSystemOnly
+  // would silently lose every locale that both a system and a non-system package carry
+  // (the shared widgetex.pak legitimately ships zh-rCN alongside the framework since the
+  // upstream-locale-res drop; ASSETS.locales regression, 2026-10-07).
   // If `merge_equivalent_languages` is set to true, resource locales will be canonicalized
   // and de-duped in the resulting list.
-  std::set<std::string> GetResourceLocales(bool exclude_system = false,
+  enum class LocaleSet { kAll, kSystemOnly, kNonSystemOnly };
+  std::set<std::string> GetResourceLocales(LocaleSet set = LocaleSet::kAll,
                                            bool merge_equivalent_languages = false) const;
 
   // Searches the set of APKs loaded by this AssetManager and opens the first one found located

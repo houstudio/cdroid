@@ -323,29 +323,30 @@ std::vector<std::string> AssetManager::getLocales() const
     return std::vector<std::string>(locs.begin(), locs.end());
 }
 
-// AOSP AssetManager.getNonSystemLocales (AssetManager.java:1543): one delegate
-// to the engine's exclude_system filter — the framework pak registers with
-// PROPERTY_SYSTEM (App::addResource), so LoadedPackage::IsSystem() is the
-// single definition of "system" (the former wrapper-side walk keyed off a
-// hardcoded package id 0x01 instead).
+// AOSP AssetManager.getNonSystemLocales (AssetManager.java:1543): the app-only
+// subset, enumerated directly by the engine (the framework pak registers with
+// PROPERTY_SYSTEM via App::addResource, so LoadedPackage::IsSystem() is the
+// single definition of "system").
 std::vector<std::string> AssetManager::getNonSystemLocales() const
 {
     commitApkAssets();
-    const std::set<std::string> locs = mAm2->GetResourceLocales(true);
+    const std::set<std::string> locs =
+            mAm2->GetResourceLocales(AssetManager2::LocaleSet::kNonSystemOnly);
     return std::vector<std::string>(locs.begin(), locs.end());
 }
 
-// CDROID extension (see header): the system subset of getLocales(). With the
-// engine's IsSystem() as the definition, it is the set difference.
+// CDROID extension (see header): the locales the SYSTEM packages carry,
+// enumerated directly (AssetManager2::LocaleSet::kSystemOnly). The former
+// all-minus-nonSystem set difference lost every locale that both a system and
+// a non-system package ship — the shared widgetex.pak legitimately carries
+// zh-rCN alongside the framework since the upstream-locale-res drop
+// (ASSETS.locales regression, 2026-10-07).
 std::vector<std::string> AssetManager::getSystemLocales() const
 {
     commitApkAssets();
-    const std::set<std::string> all = mAm2->GetResourceLocales();
-    const std::set<std::string> app = mAm2->GetResourceLocales(true);
-    std::vector<std::string> out;
-    std::set_difference(all.begin(), all.end(), app.begin(), app.end(),
-                        std::back_inserter(out));
-    return out;
+    const std::set<std::string> locs =
+            mAm2->GetResourceLocales(AssetManager2::LocaleSet::kSystemOnly);
+    return std::vector<std::string>(locs.begin(), locs.end());
 }
 
 bool AssetManager::isUpToDate() {
