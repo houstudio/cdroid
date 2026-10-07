@@ -19,9 +19,10 @@
 #define __RECYCLER_VIEW_H__
 #include <memory>
 #include <vector>
+#include <functional>
 
 #include <view/viewgroup.h>
-#include <widget/observable.h>
+#include <core/callbackbase.h>
 #include <widget/nestedscrollview.h>
 #include <widget/nestedscrollinghelper.h>
 #include <widgetEx/recyclerview/viewboundscheck.h>
@@ -51,7 +52,6 @@ private:
     static constexpr float SCROLL_FRICTION = 0.015f;
     static constexpr float INFLEXION = 0.35f; // Tension lines cross at (INFLEXION, 1)
     static constexpr float DECELERATION_RATE = 2.3582018154259448f;//(float) (std::log(0.78) / std::log(0.9));
-    class RecyclerViewDataObserver;
     class ViewFlinger;
 protected:
     static bool sDebugAssertionsEnabled;
@@ -87,7 +87,34 @@ public:
     class LayoutManager;
     class RecycledViewPool;
     class EdgeEffectFactory;
-    class AdapterDataObserver;
+    /* Value-semantic adapter-data observer — phase-2 of the DataSetObserver
+     * migration (the same idiom widget/adapter.h uses): EventSet gives copies
+     * a shared, comparable identity, so a stored copy unregisters its source
+     * while the callbacks stay plain std::function; no observer OBJECT is ever
+     * new'd or deleted. Hosts capture a liveness token inside the lambdas: a
+     * dead host no-ops instead of dangling (AOSP's GC-pinned reference, ported).
+     * Defined inline here because RecyclerView keeps it BY VALUE (mObserver),
+     * which needs the complete type at the member declaration.
+     * The payload variant member keeps AOSP's "default method falls back to
+     * the 2-arg hook" semantics — implemented by AdapterDataObservable, which
+     * fires the payload callback when set and the 2-arg one otherwise. */
+    class AdapterDataObserver:public EventSet{
+    public:
+        std::function<void()> onChanged;
+        std::function<void(int positionStart,int itemCount)> onItemRangeChanged;
+        std::function<void(int positionStart,int itemCount,void* payload)> onItemRangeChangedPayload;
+        std::function<void(int positionStart,int itemCount)> onItemRangeInserted;
+        std::function<void(int positionStart,int itemCount)> onItemRangeRemoved;
+        std::function<void(int fromPosition,int toPosition,int itemCount)> onItemRangeMoved;
+        std::function<void()> onStateRestorationPolicyChanged;
+        /* "Has at least one callback" — the registered sentinel for teardown
+         * paths (an observer wired for only some events must not read absent). */
+        explicit operator bool() const{
+            return onChanged || onItemRangeChanged || onItemRangeChangedPayload
+                || onItemRangeInserted || onItemRangeRemoved || onItemRangeMoved
+                || onStateRestorationPolicyChanged;
+        }
+    };
     class ItemDecoration;
     class OnItemTouchListener;
     friend GridLayoutManager;
@@ -275,7 +302,14 @@ private:/*private variables*/
     int mLastAutoMeasureNonExactMeasuredWidth = 0;
     int mLastAutoMeasureNonExactMeasuredHeight = 0;
     
-    RecyclerViewDataObserver* mObserver;
+    /* Value-semantic adapter observer (the former RecyclerViewDataObserver
+     * nested class, collapsed — phase-2 observer migration): wired per live
+     * adapter by registerAdapterObserver() from setAdapterInternal. Copies
+     * handed out are death-guarded by mObserverAlive, lowered first at
+     * ~RecyclerView (the amended teardown rule: no unregister-forward — a
+     * copy left in an app-owned adapter that outlives this view no-ops). */
+    AdapterDataObserver mObserver;
+    std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
     Recycler* mRecycler;
     SavedState* mPendingSavedState;
     AdapterHelper* mAdapterHelper;
@@ -491,6 +525,20 @@ protected:
     void viewRangeUpdate(int positionStart, int itemCount, void* payload);
     bool canReuseUpdatedViewHolder(ViewHolder& viewHolder);
     void processDataSetCompletelyChanged(bool dispatchItemsChanged);
+    /* Adapter-data hooks (the former RecyclerViewDataObserver overrides, now
+     * plain methods reached through the value observer's lambdas — phase-2
+     * observer migration, mirrors AdapterView::onAdapterDataChanged). */
+    void onAdapterDataChanged();
+    void onAdapterItemRangeChanged(int positionStart, int itemCount, void* payload);
+    void onAdapterItemRangeInserted(int positionStart, int itemCount);
+    void onAdapterItemRangeRemoved(int positionStart, int itemCount);
+    void onAdapterItemRangeMoved(int fromPosition, int toPosition, int itemCount);
+    void onAdapterStateRestorationPolicyChanged();
+    void triggerUpdateProcessor();
+    /* Wire the value observer onto a live adapter (reset identity, arm the
+     * death-guarded lambdas, register); the unregister side lives in
+     * setAdapterInternal where the old adapter is provably alive. */
+    void registerAdapterObserver(Adapter* adapter);
     void markKnownViewsInvalid();
 
     ViewHolder* findViewHolderForPosition(int position, bool checkNewPosition)const;
@@ -688,17 +736,6 @@ public:
     void stop();
 };
 
-class RecyclerView::AdapterDataObserver{
-public:
-    virtual void onChanged();
-    virtual void onItemRangeChanged(int positionStart, int itemCount);
-    virtual void onItemRangeChanged(int positionStart, int itemCount,void* payload);
-    virtual void onItemRangeInserted(int positionStart, int itemCount);
-    virtual void onItemRangeRemoved(int positionStart, int itemCount);
-    virtual void onItemRangeMoved(int fromPosition, int toPosition, int itemCount);
-    virtual void onStateRestorationPolicyChanged();
-};
-
 class RecyclerView::Adapter{
 public:
     enum StateRestorationPolicy {
@@ -742,8 +779,13 @@ public:
     virtual void onViewAttachedToWindow(ViewHolder& holder);
     virtual void onViewDetachedFromWindow(ViewHolder& holder);
     bool hasObservers()const;
-    void registerAdapterDataObserver(AdapterDataObserver* observer);
-    void unregisterAdapterDataObserver(AdapterDataObserver* observer);
+    /* Value-semantic registration (phase-2 observer migration, mirrors
+     * widget/adapter.h): the caller keeps its own copy; unregister matches by
+     * EventSet identity. Legacy pointer call sites fail to compile — a pointer
+     * never binds to the const& (the deliberate loud failure for the old
+     * self-registering multiple-inheritance adapters). */
+    void registerAdapterDataObserver(const AdapterDataObserver& observer);
+    void unregisterAdapterDataObserver(const AdapterDataObserver& observer);
     virtual void onAttachedToRecyclerView(RecyclerView& recyclerView);
     virtual void onDetachedFromRecyclerView(RecyclerView& recyclerView);
     virtual void notifyDataSetChanged()final;
@@ -1336,9 +1378,20 @@ public:
     void update(int dx,int dy,int duration,const Interpolator* interpolator);
 };
 
-class RecyclerView::AdapterDataObservable:public Observable<AdapterDataObserver> {
+/* Phase-2 observer migration: the observable owns its observers BY VALUE
+ * (EventSet identity) — the former Observable<T> template had exactly this
+ * one user in the tree and is retired with it. Dispatch snapshots the list
+ * and reverse-marches it (AOSP Observable.notifyCallbacks); the snapshot
+ * also removes the old reverse-.at(i) re-entrancy hazard, where a
+ * lower-index unregister during a callback could shrink the vector under
+ * the cursor and throw. */
+class RecyclerView::AdapterDataObservable{
+private:
+    std::vector<AdapterDataObserver> mObservers;
 public:
     bool hasObservers()const;
+    void registerObserver(const AdapterDataObserver& observer);
+    void unregisterObserver(const AdapterDataObserver& observer);
     void notifyChanged();
     void notifyStateRestorationPolicyChanged();
     void notifyItemRangeChanged(int positionStart, int itemCount);
@@ -1346,21 +1399,6 @@ public:
     void notifyItemRangeInserted(int positionStart, int itemCount);
     void notifyItemRangeRemoved(int positionStart, int itemCount);
     void notifyItemMoved(int fromPosition, int toPosition);
-};
-
-class RecyclerView::RecyclerViewDataObserver:public RecyclerView::AdapterDataObserver{
-private:
-    RecyclerView*mRV;
-protected:
-    void triggerUpdateProcessor();
-public:
-    RecyclerViewDataObserver(RecyclerView*rv);
-    void onChanged()override;
-    void onItemRangeChanged(int positionStart, int itemCount, void* payload)override;
-    void onItemRangeInserted(int positionStart, int itemCount)override;
-    void onItemRangeRemoved(int positionStart, int itemCount)override;
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;
-    void onStateRestorationPolicyChanged()override;
 };
 
 class RecyclerView::SavedState:public AbsSavedState{

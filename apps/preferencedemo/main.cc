@@ -1228,7 +1228,7 @@ protected:
             LOGW("no fragment container to host prefdemo_main");
             return;
         }
-        auto* main = cdroid::LayoutInflater::from(getContext())->inflate(
+        cdroid::LayoutInflater::from(getContext())->inflate(
                 (int)preferencedemo::R::layout::prefdemo_main, host, true);
         // [window-bg-experiment] manual pane backdrop disabled — the Window paints
         // the themed windowBackground now:

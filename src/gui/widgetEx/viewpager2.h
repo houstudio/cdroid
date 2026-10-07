@@ -61,12 +61,17 @@ private:
     class AccessibilityProvider;
     class BasicAccessibilityProvider;
     class PageAwareAccessibilityProvider;
-    class DataSetChangeObserver;
     ViewPager2::OnPageChangeCallback mPageChangeEventDispatcher;
     ViewPager2::OnPageChangeCallback mExternalPageChangeCallbacks;
     std::vector<ViewPager2::OnPageChangeCallback> mPageChangeCallbacks;
     std::vector<ViewPager2::OnPageChangeCallback> mPageChangeCallbacksExternal;
-    RecyclerView::AdapterDataObserver* mCurrentItemDataSetChangeObserver;
+    /* DEFERRED: upstream creates this tracker in the ctor (an anonymous
+     * DataSetChangeObserver marking mCurrentItemDirty on data changes); the
+     * port never wired it and it stays unwired under the phase-2 value
+     * migration — an empty value observer reads as "absent", so the
+     * register/unregister tracker guards below stay dead, exactly as the
+     * nullptr checks did. */
+    RecyclerView::AdapterDataObserver mCurrentItemDataSetChangeObserver;
     // reused in layout(...)
     Runnable mSmoothScrollToPositionRunnable;
     LinearLayoutManager* mLayoutManager;
@@ -202,7 +207,13 @@ private:
     };
     PageActionCommand mActionPageForward;
     PageActionCommand mActionPageBackward;
-    RecyclerView::AdapterDataObserver* mAdapterDataObserver;
+    /* Value-semantic observer (the former anonymous MyDataSetChangeObserver,
+     * collapsed — phase-2 observer migration): every adapter event updates
+     * the page accessibility actions. Wired in onInitialize, registered per
+     * live adapter in onAttachAdapter, unregistered in onDetachAdapter (the
+     * swap path); ~PageAwareAccessibilityProvider only lowers the token. */
+    RecyclerView::AdapterDataObserver mDataSetChangeObserver;
+    std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
     void addCollectionInfo(AccessibilityNodeInfo& info);
     void addScrollActions(AccessibilityNodeInfo& info);
 protected:
@@ -270,20 +281,6 @@ class ViewPager2::PagerSnapHelperImpl:public PagerSnapHelper {
 public:
     PagerSnapHelperImpl();
     View* findSnapView(RecyclerView::LayoutManager& layoutManager);
-};
-
-class ViewPager2::DataSetChangeObserver:public RecyclerView::AdapterDataObserver {
-protected:
-    ViewPager2*mVP;
-public:
-    DataSetChangeObserver(ViewPager2*v);
-    void onChanged()override;
-
-    virtual void onItemRangeChanged(int positionStart, int itemCount)final;
-    virtual void onItemRangeChanged(int positionStart, int itemCount,void* payload)final;
-    void onItemRangeInserted(int positionStart, int itemCount)override;
-    void onItemRangeRemoved(int positionStart, int itemCount)override;
-    void onItemRangeMoved(int fromPosition, int toPosition, int itemCount)override;
 };
 
 }/*endof namespace*/

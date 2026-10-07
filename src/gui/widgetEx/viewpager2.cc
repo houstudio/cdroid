@@ -85,9 +85,8 @@ ViewPager2::~ViewPager2(){
 void ViewPager2::initialize(Context* context,const AttributeSet* attrs) {
     if(sFeatureEnhancedA11yEnabled)
         mAccessibilityProvider = new PageAwareAccessibilityProvider(this);
-    else 
+    else
        mAccessibilityProvider  = new BasicAccessibilityProvider(this);
-    mCurrentItemDataSetChangeObserver = nullptr;
     mRecyclerView = new RecyclerViewImpl(context,attrs,this);
     mRecyclerView->setId(View::generateViewId());
     mRecyclerView->setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
@@ -307,13 +306,16 @@ void ViewPager2::setAdapter(RecyclerView::Adapter* adapter) {
 }
 
 void ViewPager2::registerCurrentItemDataSetTracker(RecyclerView::Adapter*adapter) {
-    if (adapter && mCurrentItemDataSetChangeObserver) {
+    /* Value observer: "has at least one callback" is the registered sentinel
+     * (see the DEFERRED note on the member — this branch stays dead until the
+     * tracker is actually wired, exactly as the old nullptr guard was). */
+    if (adapter && static_cast<bool>(mCurrentItemDataSetChangeObserver)) {
         adapter->registerAdapterDataObserver(mCurrentItemDataSetChangeObserver);
     }
 }
 
 void ViewPager2::unregisterCurrentItemDataSetTracker(RecyclerView::Adapter*adapter) {
-    if (adapter != nullptr&&mCurrentItemDataSetChangeObserver!=nullptr) {
+    if (adapter != nullptr && static_cast<bool>(mCurrentItemDataSetChangeObserver)) {
         adapter->unregisterAdapterDataObserver(mCurrentItemDataSetChangeObserver);
     }
 }
@@ -871,27 +873,31 @@ ViewPager2::PageAwareAccessibilityProvider::PageAwareAccessibilityProvider(ViewP
     :AccessibilityProvider(v),
     mActionPageForward(this, +1),
     mActionPageBackward(this, -1){
-    mAdapterDataObserver = nullptr;
 }
 
 ViewPager2::PageAwareAccessibilityProvider::~PageAwareAccessibilityProvider(){
-    delete mAdapterDataObserver;
+    /* Phase-2 observer teardown (the amended rule): no unregister-forward —
+     * the pager's adapter is caller-owned and may outlive the provider (the
+     * old dtor deleted a heap observer WITHOUT unregistering it, leaving a
+     * dangling entry behind). A copy left in a live adapter fires as a no-op;
+     * onDetachAdapter unregisters on the swap path, where the old adapter is
+     * provably alive. */
+    *mObserverAlive = false;
 }
 void ViewPager2::PageAwareAccessibilityProvider::onInitialize(OnPageChangeCallback pageChangeEventDispatcher,RecyclerView* recyclerView) {
 
-    class MyDataSetChangeObserver:public ViewPager2::DataSetChangeObserver{
-        PageAwareAccessibilityProvider*mPP;
-    public:
-        MyDataSetChangeObserver(ViewPager2*v,PageAwareAccessibilityProvider*p)
-            :DataSetChangeObserver(v),mPP(p){
-        }
-        void onChanged()override{
-            mPP->updatePageAccessibilityActions();
-        }
-    };
-
     recyclerView->setImportantForAccessibility(View::IMPORTANT_FOR_ACCESSIBILITY_NO);
-    mAdapterDataObserver = new MyDataSetChangeObserver(mVP,this);
+    /* The former anonymous MyDataSetChangeObserver (a DataSetChangeObserver
+     * funneling every callback into onChanged) collapsed into the value
+     * observer: every adapter event updates the page accessibility actions. */
+    auto alive = mObserverAlive;
+    auto fire = [alive, this]{ if(!*alive) return; updatePageAccessibilityActions(); };
+    mDataSetChangeObserver.onChanged = fire;
+    mDataSetChangeObserver.onItemRangeChanged = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeChangedPayload = [fire](int,int,void*){ fire(); };
+    mDataSetChangeObserver.onItemRangeInserted = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeRemoved = [fire](int,int){ fire(); };
+    mDataSetChangeObserver.onItemRangeMoved = [fire](int,int,int){ fire(); };
 
     if (mVP->getImportantForAccessibility() == View::IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         mVP->setImportantForAccessibility(View::IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -916,13 +922,13 @@ void ViewPager2::PageAwareAccessibilityProvider::onRestorePendingState() {
 void ViewPager2::PageAwareAccessibilityProvider::onAttachAdapter(RecyclerView::Adapter*newAdapter) {
     updatePageAccessibilityActions();
     if (newAdapter != nullptr) {
-        newAdapter->registerAdapterDataObserver(mAdapterDataObserver);
+        newAdapter->registerAdapterDataObserver(mDataSetChangeObserver);
     }
 }
 
 void ViewPager2::PageAwareAccessibilityProvider::onDetachAdapter(RecyclerView::Adapter*oldAdapter) {
     if (oldAdapter != nullptr) {
-        oldAdapter->unregisterAdapterDataObserver(mAdapterDataObserver);
+        oldAdapter->unregisterAdapterDataObserver(mDataSetChangeObserver);
     }
 }
 
@@ -1066,35 +1072,6 @@ void ViewPager2::PageAwareAccessibilityProvider::addScrollActions(AccessibilityN
     }
     info.setScrollable(true);
 }
-
-ViewPager2::DataSetChangeObserver::DataSetChangeObserver(ViewPager2*v)
-    :mVP(v){
-}
-
-void ViewPager2::DataSetChangeObserver::onChanged(){
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, int itemCount){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeChanged(int positionStart, int itemCount,
-        void* payload){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeInserted(int positionStart, int itemCount) {
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeRemoved(int positionStart, int itemCount){
-    onChanged();
-}
-
-void ViewPager2::DataSetChangeObserver::onItemRangeMoved(int fromPosition, int toPosition, int itemCount){
-    onChanged();
-}
-
 
 }/*endof namespace*/
 

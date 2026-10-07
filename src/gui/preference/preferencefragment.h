@@ -174,7 +174,6 @@ private:
     static constexpr const char* PREFERENCES_TAG = "android:preferences";
 
     class DividerDecoration;
-    class ScrollToPreferenceObserver;
 
     DividerDecoration* mDividerDecoration = nullptr;
     PreferenceManager* mPreferenceManager = nullptr;
@@ -189,6 +188,14 @@ private:
     Runnable mSelectPreferenceRunnable;
     std::unique_ptr<Handler> mHandler;
     Runnable mRequestFocus;
+    /* Value-semantic retry observer (the former ScrollToPreferenceObserver,
+     * collapsed — phase-2 observer migration): registered when a
+     * scrollToPreference target is not findable yet; the first adapter event
+     * consumes it (one-shot, self-unregister). This also retires the old
+     * raw-new observer that was never freed (a leak per missed scroll). The
+     * token death-guards copies left in an adapter. */
+    RecyclerView::AdapterDataObserver mScrollObserver;
+    std::shared_ptr<bool> mScrollObserverAlive = std::make_shared<bool>(true);
 
 public:
     ~PreferenceFragment() override;

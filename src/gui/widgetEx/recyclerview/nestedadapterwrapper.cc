@@ -25,9 +25,53 @@ NestedAdapterWrapper::NestedAdapterWrapper(RecyclerView::Adapter& adapter, Callb
       mViewTypeLookup(viewTypeStorage.createViewTypeWrapper(*this)),
       mStableIdLookup(stableIdLookup),
       mCallback(callback),
-      mCachedItemCount(adapter.getItemCount()),
-      mAdapterObserver(*this) {
-    adapter.registerAdapterDataObserver(&mAdapterObserver);
+      mCachedItemCount(adapter.getItemCount()) {
+    /* Phase-2 observer migration: the former WrapperObserver nested class
+     * collapsed into a value observer wired here. The registration lives
+     * exactly as long as the wrapper — dispose() unregisters while the
+     * wrapped adapter is provably alive (the controller frees wrappers
+     * before adapters). `adapter` inside the lambdas is the reference
+     * member (ctor params are not captured), i.e. the same object. */
+    mAdapterObserver.onChanged = [this]{
+        mCachedItemCount = this->adapter.getItemCount();
+        mCallback.onChanged(*this);
+    };
+    mAdapterObserver.onItemRangeChanged = [this](int positionStart, int itemCount){
+        mCallback.onItemRangeChanged(*this, positionStart, itemCount, nullptr);
+    };
+    mAdapterObserver.onItemRangeChangedPayload =
+            [this](int positionStart, int itemCount, void* payload){
+        mCallback.onItemRangeChanged(*this, positionStart, itemCount, payload);
+    };
+    mAdapterObserver.onItemRangeInserted = [this](int positionStart, int itemCount){
+        mCachedItemCount += itemCount;
+        mCallback.onItemRangeInserted(*this, positionStart, itemCount);
+        if (mCachedItemCount > 0
+                && this->adapter.getStateRestorationPolicy()
+                        == RecyclerView::Adapter::StateRestorationPolicy::PREVENT_WHEN_EMPTY) {
+            mCallback.onStateRestorationPolicyChanged(*this);
+        }
+    };
+    mAdapterObserver.onItemRangeRemoved = [this](int positionStart, int itemCount){
+        mCachedItemCount -= itemCount;
+        mCallback.onItemRangeRemoved(*this, positionStart, itemCount);
+        if (mCachedItemCount < 1
+                && this->adapter.getStateRestorationPolicy()
+                        == RecyclerView::Adapter::StateRestorationPolicy::PREVENT_WHEN_EMPTY) {
+            mCallback.onStateRestorationPolicyChanged(*this);
+        }
+    };
+    mAdapterObserver.onItemRangeMoved =
+            [this](int fromPosition, int toPosition, int itemCount){
+        if (itemCount != 1) {
+            throw std::logic_error("moving more than 1 item is not supported in RecyclerView");
+        }
+        mCallback.onItemRangeMoved(*this, fromPosition, toPosition);
+    };
+    mAdapterObserver.onStateRestorationPolicyChanged = [this]{
+        mCallback.onStateRestorationPolicyChanged(*this);
+    };
+    adapter.registerAdapterDataObserver(mAdapterObserver);
 }
 
 NestedAdapterWrapper::~NestedAdapterWrapper() {
@@ -39,7 +83,7 @@ void NestedAdapterWrapper::dispose() {
         return;
     }
     mDisposed = true;
-    adapter.unregisterAdapterDataObserver(&mAdapterObserver);
+    adapter.unregisterAdapterDataObserver(mAdapterObserver);
     mViewTypeLookup->dispose();
     delete mViewTypeLookup;
     delete mStableIdLookup;
@@ -63,80 +107,6 @@ void NestedAdapterWrapper::onBindViewHolder(
 long NestedAdapterWrapper::getItemId(int localPosition) {
     const long localItemId = adapter.getItemId(localPosition);
     return mStableIdLookup->localToGlobal(localItemId);
-}
-
-//////////////////////////////////// WrapperObserver ////////////////////////////////////
-
-void NestedAdapterWrapper::WrapperObserver::onChanged() {
-    mOwner.mCachedItemCount = mOwner.adapter.getItemCount();
-    mOwner.mCallback.onChanged(mOwner);
-}
-
-void NestedAdapterWrapper::WrapperObserver::onItemRangeChanged(
-        int positionStart, int itemCount) {
-    mOwner.mCallback.onItemRangeChanged(
-            mOwner,
-            positionStart,
-            itemCount,
-            nullptr
-    );
-}
-
-void NestedAdapterWrapper::WrapperObserver::onItemRangeChanged(
-        int positionStart, int itemCount, void* payload) {
-    mOwner.mCallback.onItemRangeChanged(
-            mOwner,
-            positionStart,
-            itemCount,
-            payload
-    );
-}
-
-void NestedAdapterWrapper::WrapperObserver::onItemRangeInserted(
-        int positionStart, int itemCount) {
-    mOwner.mCachedItemCount += itemCount;
-    mOwner.mCallback.onItemRangeInserted(
-            mOwner,
-            positionStart,
-            itemCount);
-    if (mOwner.mCachedItemCount > 0
-            && mOwner.adapter.getStateRestorationPolicy()
-                    == RecyclerView::Adapter::StateRestorationPolicy::PREVENT_WHEN_EMPTY) {
-        mOwner.mCallback.onStateRestorationPolicyChanged(mOwner);
-    }
-}
-
-void NestedAdapterWrapper::WrapperObserver::onItemRangeRemoved(
-        int positionStart, int itemCount) {
-    mOwner.mCachedItemCount -= itemCount;
-    mOwner.mCallback.onItemRangeRemoved(
-            mOwner,
-            positionStart,
-            itemCount
-    );
-    if (mOwner.mCachedItemCount < 1
-            && mOwner.adapter.getStateRestorationPolicy()
-                    == RecyclerView::Adapter::StateRestorationPolicy::PREVENT_WHEN_EMPTY) {
-        mOwner.mCallback.onStateRestorationPolicyChanged(mOwner);
-    }
-}
-
-void NestedAdapterWrapper::WrapperObserver::onItemRangeMoved(
-        int fromPosition, int toPosition, int itemCount) {
-    if (itemCount != 1) {
-        throw std::logic_error("moving more than 1 item is not supported in RecyclerView");
-    }
-    mOwner.mCallback.onItemRangeMoved(
-            mOwner,
-            fromPosition,
-            toPosition
-    );
-}
-
-void NestedAdapterWrapper::WrapperObserver::onStateRestorationPolicyChanged() {
-    mOwner.mCallback.onStateRestorationPolicyChanged(
-            mOwner
-    );
 }
 
 } /*endof namespace*/

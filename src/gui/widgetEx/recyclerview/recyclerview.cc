@@ -169,7 +169,12 @@ RecyclerView::~RecyclerView(){
     }
     mRetiredViews.clear();
     delete mRecycler;
-    delete mObserver;
+    /* Phase-2 observer teardown (the amended rule): no unregister-forward from
+     * the destructor — the current adapter is app-owned and may outlive this
+     * RecyclerView (and the forward would fault when it died first). Copies
+     * left behind are death-guarded: they fire as no-ops. setAdapterInternal
+     * unregisters on swap, while the old adapter is provably alive. */
+    *mObserverAlive = false;
     delete mLeftGlow;
     delete mTopGlow;
     delete mRightGlow;
@@ -229,7 +234,6 @@ void RecyclerView::initRecyclerView(){
     mItemAnimator= nullptr;
     mRecycler = new Recycler(this);
     mPendingSavedState = nullptr;
-    mObserver = new RecyclerViewDataObserver(this);
     mLeftGlow = mTopGlow = nullptr;
     mRightGlow = mBottomGlow = nullptr;
     mVelocityTracker = nullptr;
@@ -642,7 +646,9 @@ void RecyclerView::removeAndRecycleViews() {
 void RecyclerView::setAdapterInternal(Adapter* adapter, bool compatibleWithPrevious,
             bool bRemoveAndRecycleViews) {
     if (mAdapter != nullptr) {
-        mAdapter->unregisterAdapterDataObserver(mObserver);
+        /* Swap path: the old adapter is provably alive here — this is the one
+         * place the observer is unregistered (phase-2 teardown rule). */
+        if (mObserver) mAdapter->unregisterAdapterDataObserver(mObserver);
         mAdapter->onDetachedFromRecyclerView(*this);
     }
     if (!compatibleWithPrevious || bRemoveAndRecycleViews) {
@@ -652,7 +658,7 @@ void RecyclerView::setAdapterInternal(Adapter* adapter, bool compatibleWithPrevi
     Adapter* oldAdapter = mAdapter;
     mAdapter = adapter;
     if (adapter != nullptr) {
-        adapter->registerAdapterDataObserver(mObserver);
+        registerAdapterObserver(adapter);
         adapter->onAttachedToRecyclerView(*this);
     }
     if (mLayout != nullptr) {
@@ -4299,68 +4305,90 @@ void RecyclerView::repositionShadowingViews() {
     }
 }
 
-RecyclerView::RecyclerViewDataObserver::RecyclerViewDataObserver(RecyclerView*rv) {
-    mRV = rv;
-}
+/* Adapter-data hooks — the former RecyclerViewDataObserver overrides, now
+ * plain RecyclerView methods reached through the value observer's lambdas
+ * (phase-2 observer migration). */
 
-void RecyclerView::RecyclerViewDataObserver::onChanged() {
-    mRV->assertNotInLayoutOrScroll(std::string());
-    mRV->mState->mStructureChanged = true;
+void RecyclerView::onAdapterDataChanged() {
+    assertNotInLayoutOrScroll(std::string());
+    mState->mStructureChanged = true;
 
-    mRV->processDataSetCompletelyChanged(true);
-    if (!mRV->mAdapterHelper->hasPendingUpdates()) {
-        mRV->requestLayout();
+    processDataSetCompletelyChanged(true);
+    if (!mAdapterHelper->hasPendingUpdates()) {
+        requestLayout();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onItemRangeChanged(int positionStart, int itemCount, void* payload) {
-    mRV->assertNotInLayoutOrScroll(std::string());
-    if (mRV->mAdapterHelper->onItemRangeChanged(positionStart, itemCount, payload)) {
+void RecyclerView::onAdapterItemRangeChanged(int positionStart, int itemCount, void* payload) {
+    assertNotInLayoutOrScroll(std::string());
+    if (mAdapterHelper->onItemRangeChanged(positionStart, itemCount, payload)) {
         triggerUpdateProcessor();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onItemRangeInserted(int positionStart, int itemCount) {
-    mRV->assertNotInLayoutOrScroll(std::string());
-    if (mRV->mAdapterHelper->onItemRangeInserted(positionStart, itemCount)) {
+void RecyclerView::onAdapterItemRangeInserted(int positionStart, int itemCount) {
+    assertNotInLayoutOrScroll(std::string());
+    if (mAdapterHelper->onItemRangeInserted(positionStart, itemCount)) {
         triggerUpdateProcessor();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onItemRangeRemoved(int positionStart, int itemCount) {
-    mRV->assertNotInLayoutOrScroll(std::string());
-    if (mRV->mAdapterHelper->onItemRangeRemoved(positionStart, itemCount)) {
+void RecyclerView::onAdapterItemRangeRemoved(int positionStart, int itemCount) {
+    assertNotInLayoutOrScroll(std::string());
+    if (mAdapterHelper->onItemRangeRemoved(positionStart, itemCount)) {
         triggerUpdateProcessor();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onItemRangeMoved(int fromPosition, int toPosition, int itemCount) {
-    mRV->assertNotInLayoutOrScroll(std::string());
-    if (mRV->mAdapterHelper->onItemRangeMoved(fromPosition, toPosition, itemCount)) {
+void RecyclerView::onAdapterItemRangeMoved(int fromPosition, int toPosition, int itemCount) {
+    assertNotInLayoutOrScroll(std::string());
+    if (mAdapterHelper->onItemRangeMoved(fromPosition, toPosition, itemCount)) {
         triggerUpdateProcessor();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::triggerUpdateProcessor() {
-    if (POST_UPDATES_ON_ANIMATION && mRV->mHasFixedSize && mRV->mIsAttached) {
-        mRV->postOnAnimation(mRV->mUpdateChildViewsRunnable);
+void RecyclerView::triggerUpdateProcessor() {
+    if (POST_UPDATES_ON_ANIMATION && mHasFixedSize && mIsAttached) {
+        postOnAnimation(mUpdateChildViewsRunnable);
     } else {
-        mRV->mAdapterUpdateDuringMeasure = true;
-        mRV->requestLayout();
+        mAdapterUpdateDuringMeasure = true;
+        requestLayout();
     }
 }
 
-void RecyclerView::RecyclerViewDataObserver::onStateRestorationPolicyChanged() {
-    if (mRV->mPendingSavedState == nullptr) {
+void RecyclerView::onAdapterStateRestorationPolicyChanged() {
+    if (mPendingSavedState == nullptr) {
         return;
     }
     // If there is a pending saved state and the new mode requires us to restore it,
     // we'll request a layout which will call the adapter to see if it can restore state
     // and trigger state restoration
-    RecyclerView::Adapter*adapter = mRV->mAdapter;
+    RecyclerView::Adapter*adapter = mAdapter;
     if (adapter != nullptr && adapter->canRestoreState()) {
-        mRV->requestLayout();
+        requestLayout();
     }
+}
+
+/* Wire the value observer onto a live adapter (phase-2 migration, mirrors
+ * AdapterView::registerAdapterObserver): reset the identity, arm the
+ * death-guarded lambdas, register. Only the payload variant of
+ * onItemRangeChanged is wired — every changed notification funnels through
+ * the payload path (Adapter::notifyItemRangeChanged(2-arg) delegates), which
+ * is exactly what the old subclass overrode. */
+void RecyclerView::registerAdapterObserver(Adapter* adapter) {
+    mObserver = AdapterDataObserver();
+    auto alive = mObserverAlive;
+    mObserver.onChanged = [alive, this]{ if(!*alive) return; onAdapterDataChanged(); };
+    mObserver.onItemRangeChangedPayload = [alive, this](int positionStart, int itemCount, void* payload){
+        if(!*alive) return; onAdapterItemRangeChanged(positionStart, itemCount, payload); };
+    mObserver.onItemRangeInserted = [alive, this](int positionStart, int itemCount){
+        if(!*alive) return; onAdapterItemRangeInserted(positionStart, itemCount); };
+    mObserver.onItemRangeRemoved = [alive, this](int positionStart, int itemCount){
+        if(!*alive) return; onAdapterItemRangeRemoved(positionStart, itemCount); };
+    mObserver.onItemRangeMoved = [alive, this](int fromPosition, int toPosition, int itemCount){
+        if(!*alive) return; onAdapterItemRangeMoved(fromPosition, toPosition, itemCount); };
+    mObserver.onStateRestorationPolicyChanged = [alive, this]{ if(!*alive) return; onAdapterStateRestorationPolicyChanged(); };
+    if (adapter != nullptr) adapter->registerAdapterDataObserver(mObserver);
 }
 
 EdgeEffect* RecyclerView::EdgeEffectFactory::createEdgeEffect(RecyclerView& view,int direction) {
@@ -5565,6 +5593,10 @@ RecyclerView::Adapter::Adapter(){
 }
 
 RecyclerView::Adapter::~Adapter(){
+    /* Registered observers are stored BY VALUE in the observable (phase-2
+     * migration): they are destroyed with it — an adapter dying first no
+     * longer leaves dangling observer pointers behind. Hosts holding their
+     * own copies simply see them stop firing. */
     delete mObservable;
 }
 
@@ -5647,11 +5679,11 @@ bool RecyclerView::Adapter::hasObservers()const{
     return mObservable->hasObservers();
 }
 
-void RecyclerView::Adapter::registerAdapterDataObserver(RecyclerView::AdapterDataObserver* observer) {
+void RecyclerView::Adapter::registerAdapterDataObserver(const RecyclerView::AdapterDataObserver& observer) {
      mObservable->registerObserver(observer);
 }
 
-void RecyclerView::Adapter::unregisterAdapterDataObserver(RecyclerView::AdapterDataObserver* observer) {
+void RecyclerView::Adapter::unregisterAdapterDataObserver(const RecyclerView::AdapterDataObserver& observer) {
     mObservable->unregisterObserver(observer);
 }
 
@@ -7712,37 +7744,6 @@ int RecyclerView::LayoutParams::getAbsoluteAdapterPosition() const{
 int RecyclerView::LayoutParams::getBindingAdapterPosition() const{
     return mViewHolder->getBindingAdapterPosition();
 }
-//////////////////////////////////RecyclerView::AdapterDataObserver///////////////////////////////
-
-void RecyclerView::AdapterDataObserver::onChanged() {
-    // Do nothing
-}
-
-void RecyclerView::AdapterDataObserver::onItemRangeChanged(int positionStart, int itemCount) {
-    // do nothing
-}
-
-void RecyclerView::AdapterDataObserver::onItemRangeChanged(int positionStart, int itemCount,void* payload) {
-    // fallback to onItemRangeChanged(positionStart, itemCount) if app
-    // does not override this method.
-    onItemRangeChanged(positionStart, itemCount);
-}
-
-void RecyclerView::AdapterDataObserver::onItemRangeInserted(int positionStart, int itemCount) {
-    // do nothing
-}
-
-void RecyclerView::AdapterDataObserver::onItemRangeRemoved(int positionStart, int itemCount) {
-    // do nothing
-}
-
-void RecyclerView::AdapterDataObserver::onItemRangeMoved(int fromPosition, int toPosition, int itemCount) {
-    // do nothing
-}
-
-void RecyclerView::AdapterDataObserver::onStateRestorationPolicyChanged() {
-    // do nothing
-}
 //////////////////////////////////////RecyclerView::SmoothScroller/////////////////////////////////////
 
 RecyclerView::SmoothScroller::SmoothScroller() {
@@ -8022,19 +8023,46 @@ bool RecyclerView::AdapterDataObservable::hasObservers() const{
     return !mObservers.empty();
 }
 
+void RecyclerView::AdapterDataObservable::registerObserver(const AdapterDataObserver& observer) {
+    /* AOSP Observable.registerObserver throws on a duplicate; the library
+     * convention is LOGE + reject (a duplicate identity would double-fire
+     * every notify). EventSet identity makes the check exact - a copy matches
+     * the stored original. */
+    for(const auto& obs : mObservers){
+        if(obs == observer){
+            LOGE("registerObserver: observer already registered (rejected)");
+            return;
+        }
+    }
+    mObservers.push_back(observer);
+}
+
+void RecyclerView::AdapterDataObservable::unregisterObserver(const AdapterDataObserver& observer) {
+    for(auto it = mObservers.begin(); it != mObservers.end(); ++it){
+        if(*it == observer){   // EventSet identity: matches the copy we stored
+            mObservers.erase(it);
+            return;
+        }
+    }
+}
+
 void RecyclerView::AdapterDataObservable::notifyChanged() {
     // since onChanged() is implemented by the app, it could do anything, including
     // removing itself from {@link mObservers} - and that could cause problems if
     // an iterator is used on the ArrayList {@link mObservers}.
-    // to avoid such problems, just march thru the list in the reverse order.
-    for (int i = int(mObservers.size() - 1); i >= 0; i--) {
-        mObservers.at(i)->onChanged();
+    // to avoid such problems, march a SNAPSHOT of the list in reverse order
+    // (AOSP Observable.notifyCallbacks; the snapshot copies share the functors,
+    // so invocation is identical, and mid-notify register/unregister is safe).
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if(it->onChanged) it->onChanged();
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyStateRestorationPolicyChanged() {
-    for (int i = mObservers.size() - 1; i >= 0; i--) {
-        mObservers.at(i)->onStateRestorationPolicyChanged();
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if(it->onStateRestorationPolicyChanged) it->onStateRestorationPolicyChanged();
     }
 }
 
@@ -8043,38 +8071,34 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
-    // since onItemRangeChanged() is implemented by the app, it could do anything, including
-    // removing itself from {@link mObservers} - and that could cause problems if
-    // an iterator is used on the ArrayList {@link mObservers}.
-    // to avoid such problems, just march thru the list in the reverse order.
-    for (int i = int(mObservers.size() - 1); i >= 0; i--) {
-        mObservers.at(i)->onItemRangeChanged(positionStart, itemCount, payload);
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        /* AOSP default method: the payload hook falls back to the 2-arg hook
+         * when only the latter is implemented. */
+        if(it->onItemRangeChangedPayload) it->onItemRangeChangedPayload(positionStart, itemCount, payload);
+        else if(it->onItemRangeChanged) it->onItemRangeChanged(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeInserted(int positionStart, int itemCount) {
-    // since onItemRangeInserted() is implemented by the app, it could do anything,
-    // including removing itself from {@link mObservers} - and that could cause problems if
-    // an iterator is used on the ArrayList {@link mObservers}.
-    // to avoid such problems, just march thru the list in the reverse order.
-    for (int i = int(mObservers.size() - 1); i >= 0; i--) {
-        mObservers.at(i)->onItemRangeInserted(positionStart, itemCount);
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if(it->onItemRangeInserted) it->onItemRangeInserted(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeRemoved(int positionStart, int itemCount) {
-    // since onItemRangeRemoved() is implemented by the app, it could do anything, including
-    // removing itself from {@link mObservers} - and that could cause problems if
-    // an iterator is used on the ArrayList {@link mObservers}.
-    // to avoid such problems, just march thru the list in the reverse order.
-    for (int i = int(mObservers.size() - 1); i >= 0; i--) {
-        mObservers.at(i)->onItemRangeRemoved(positionStart, itemCount);
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if(it->onItemRangeRemoved) it->onItemRangeRemoved(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemMoved(int fromPosition, int toPosition) {
-    for (int i = int(mObservers.size() - 1); i >= 0; i--) {
-        mObservers.at(i)->onItemRangeMoved(fromPosition, toPosition, 1);
+    const std::vector<AdapterDataObserver> observers = mObservers;
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        // AOSP hardcodes itemCount = 1 here (moves are single-item).
+        if(it->onItemRangeMoved) it->onItemRangeMoved(fromPosition, toPosition, 1);
     }
 }
 

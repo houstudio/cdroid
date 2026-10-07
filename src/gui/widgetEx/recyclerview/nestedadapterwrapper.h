@@ -61,22 +61,12 @@ private:
     int mCachedItemCount;
     bool mDisposed = false;
 
-    class WrapperObserver : public RecyclerView::AdapterDataObserver {
-    private:
-        NestedAdapterWrapper& mOwner;
-    public:
-        explicit WrapperObserver(NestedAdapterWrapper& owner) : mOwner(owner) {
-        }
-        void onChanged() override;
-        void onItemRangeChanged(int positionStart, int itemCount) override;
-        void onItemRangeChanged(int positionStart, int itemCount, void* payload) override;
-        void onItemRangeInserted(int positionStart, int itemCount) override;
-        void onItemRangeRemoved(int positionStart, int itemCount) override;
-        void onItemRangeMoved(int fromPosition, int toPosition, int itemCount) override;
-        void onStateRestorationPolicyChanged() override;
-    };
-
-    WrapperObserver mAdapterObserver;
+    /* Value-semantic observer on the wrapped adapter (the former
+     * WrapperObserver nested class, collapsed — phase-2 observer migration):
+     * every callback forwards into mCallback, keeping the cached-count and
+     * PREVENT_WHEN_EMPTY bookkeeping. Registered in the ctor, unregistered in
+     * dispose() while the wrapped adapter is provably alive. */
+    RecyclerView::AdapterDataObserver mAdapterObserver;
 public:
     NestedAdapterWrapper(RecyclerView::Adapter& adapter, Callback& callback,
             ViewTypeStorage& viewTypeStorage, StableIdStorage::StableIdLookup* stableIdLookup);

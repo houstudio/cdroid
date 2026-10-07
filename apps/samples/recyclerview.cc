@@ -5,11 +5,14 @@
 #include <widgetEx/recyclerview/itemtouchhelper.h>
 #include <widgetEx/recyclerview/defaultitemanimator.h>
 
-class MyAdapter:public RecyclerView::Adapter,
-                public RecyclerView::AdapterDataObserver{
+class MyAdapter:public RecyclerView::Adapter{
 private:
     std::vector<std::string> items;
     RecyclerView*mRV;
+    /* Phase-2 observer migration: the former self-registration (adapter
+     * multiply-inheriting AdapterDataObserver) collapsed into a value
+     * observer carrying the same LOGV callbacks. */
+    RecyclerView::AdapterDataObserver mDataObserver;
 public:
     class ViewHolder:public RecyclerView::ViewHolder {
     public:
@@ -20,7 +23,13 @@ public:
     };
 
     MyAdapter(){
-        registerAdapterDataObserver(this);
+        mDataObserver.onItemRangeChangedPayload = [](int positionStart, int itemCount, void*){
+            LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
+        };
+        mDataObserver.onItemRangeInserted = [](int positionStart, int itemCount){
+            LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
+        };
+        registerAdapterDataObserver(mDataObserver);
     }
     MyAdapter(const std::vector<std::string>& items):MyAdapter(){
         this->items = items;
@@ -76,12 +85,6 @@ public:
         notifyDataSetChanged();
     }
     long getItemId(int position)override {return position;}
-    void onItemRangeChanged(int positionStart, int itemCount, void* payload)override{
-        LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
-    }
-    void onItemRangeInserted(int positionStart, int itemCount)override{
-        LOGV("positionStart=%d itemCount=%d",positionStart,itemCount);
-    }
 };
 
 class SimpleCallback: public ItemTouchHelper::SimpleCallback{
