@@ -27,6 +27,7 @@
 # picks it up before the shared one); CDROID_OVERLAY does the same for the
 # shared cdroid.pak. See _apply_overlays.
 # ----------------------------------------------------------------------------
+import re
 import os
 import sys
 import io
@@ -1517,6 +1518,31 @@ class PakBuilder:
                     _stem = _stem[:-len(_ext)]
                     break
             _apk_identity.add((_head.split('-')[0], _stem))
+        # binary-xml identity index: aapt2 EMITS version-suffixed variants of
+        # qualifier-less source dirs (vector -> drawable-v21/, minSdk floor ->
+        # -v13/-v4 suffixes) while the walk probes with the SOURCE-tree name —
+        # an exact-key probe misses, the identity check below then drops the
+        # text copy as "dead weight", and the resource ships as NEITHER binary
+        # NOR text (deskclock's vector icons and w320dp layouts went missing
+        # exactly this way). Index binaries by (base-type, stem) so the walk
+        # can ship the binary under its EMITTED name — the name the arsc's
+        # TYPE_STRING actually references.
+        _binary_by_id = {}
+        for _k in binary_xmls:
+            _body = _k[4:] if _k.startswith("res/") else _k   # keys are apk 'res/'-prefixed
+            _kh, _ks, _kt = _body.partition('/')
+            if not _ks:
+                continue
+            _kstem = _kt
+            if _kstem.endswith(".xml"):
+                _kstem = _kstem[:-4]
+            # Identity keeps the qualifiers (layout vs layout-w320dp-h320dp are
+            # DIFFERENT resources sharing a stem) and strips only the TRAILING
+            # version floor aapt2 appended (-v4/-v13/-v21): emitted
+            # layout-w320dp-h320dp-v13 maps back to source layout-w320dp-h320dp.
+            _khead = re.sub(r'-v\d+$', '', _kh)
+            _binary_by_id.setdefault((_khead, _kstem), _k)
+        _binary_shipped = set()
         binary_ok = bool(sdk_data) or (app_arsc is not None)
         # Locale keep-set for root hyph-*.hyb files, enforced at WALK time in
         # both modes. SDK-mode staging already deleted the unkept ones
@@ -1639,17 +1665,32 @@ class PakBuilder:
                     zname = ("res/" + rel) if "/" in rel else rel
                     if f.endswith(".xml"):
                         if zname in binary_xmls:
-                            zf.writestr(zname, binary_xmls[zname], zipfile.ZIP_DEFLATED)
+                            # The staged res/ tree may carry the very variant an
+                            # identity branch already shipped from the source walk.
+                            if zname not in _binary_shipped:
+                                zf.writestr(zname, binary_xmls[zname], zipfile.ZIP_DEFLATED)
+                                _binary_shipped.add(zname)
+                            continue
+                        _rh, _rs, _rt = rel.partition('/')
+                        _stem = f[:-4]
+                        if _stem.endswith(".9"):
+                            _stem = _stem[:-2]
+                        # aapt2 emitted this resource under a VERSION-SUFFIXED
+                        # variant (vector -> drawable-v21/, -v13/-v4 floors):
+                        # ship the binary under its emitted name — what the arsc
+                        # references — once, no matter how many source variants
+                        # walk past (the later ones are dead text anyway).
+                        _bid = (re.sub(r'-v\d+$', '', _rh), _stem) if _rs else None
+                        _emitted = _binary_by_id.get(_bid) if _bid else None
+                        if _emitted is not None and _emitted not in _binary_shipped:
+                            zf.writestr(_emitted, binary_xmls[_emitted], zipfile.ZIP_DEFLATED)
+                            _binary_shipped.add(_emitted)
                             continue
                         # No binary for THIS path — but aapt2 emitted some other
                         # variant of the resource (version collapse, density
                         # adjudication)? The arsc points at that variant, so this
                         # text copy is dead weight; do not ship it.
-                        _rh, _rs, _rt = rel.partition('/')
-                        _stem = f[:-4]
-                        if _stem.endswith(".9"):
-                            _stem = _stem[:-2]
-                        if _rs and (_rh.split('-')[0], _stem) in _apk_identity:
+                        if _rs and _bid in _apk_identity:
                             continue
                         # cdroid's values/*.xml kept as text (SDK provides
                         # layouts/drawables as binary, but NOT values/ files).
