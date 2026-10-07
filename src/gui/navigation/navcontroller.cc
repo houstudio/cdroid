@@ -340,6 +340,8 @@ bool NavController::launchSingleTopInternal(NavDestination* node, Bundle* args){
         }
         mBackStack.push_back(newEntry);
     }
+    // The replaced run's old entries die below — take them out of any transition set first.
+    for(NavBackStackEntry* oldEntry : oldEntries) scrubTransitionsInProgress(oldEntry);
     // androidx :1267-1272: swap the navigator-side entries only after the queue is final.
     for(NavBackStackEntry* newEntry : rebuilt){
         Navigator& navigator = newEntry->getDestination()->getNavigator();
@@ -699,8 +701,15 @@ void NavController::popEntryFromBackStack(NavBackStackEntry* entry){
     if(mBackStack.empty() || mBackStack.back() != entry) return;
     mBackStack.pop_back();
     unlinkChildFromParent(entry);
+    scrubTransitionsInProgress(entry);
     entry->handleLifecycleEvent(lifecycle::Lifecycle::Event::ON_DESTROY);
     delete entry;
+}
+
+void NavController::scrubTransitionsInProgress(NavBackStackEntry* entry){
+    for(auto& kv : mNavigatorStates){
+        kv.second->mTransitionsInProgress.erase(entry);
+    }
 }
 
 void NavController::updateBackStackLifecycle(){
@@ -718,10 +727,23 @@ void NavController::updateBackStackLifecycle(){
         } else {
             target = S::CREATED;                              // off-path
         }
+        // androidx transition-period capping: an entry in ANY navigator state's
+        // transitionsInProgress set cannot pass STARTED until markTransitionComplete —
+        // pushWithTransition/popWithTransition hold both the outgoing and the incoming
+        // entry there while their transitions run.
+        bool transitioning = false;
+        for(const auto& kv : mNavigatorStates){
+            if(kv.second->getTransitionsInProgress().count(e) != 0){ transitioning = true; break; }
+        }
+        if(transitioning && target == S::RESUMED) target = S::STARTED;
         // Host first, then the cap — both settle on min(target, target) via updateState.
         e->setCurrentState(target);
         e->setMaxLifecycle(target);
     }
+}
+
+void NavController::onTransitionSettle(){
+    updateBackStackLifecycle();
 }
 
 }//namespace cdroid

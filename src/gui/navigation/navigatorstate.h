@@ -26,6 +26,7 @@
  * initial navigation: the initial entry is removed from the logical stack through the same
  * handler path as any other, while its fragment lingers until the next navigate()'s replace().
  *********************************************************************************/
+#include <set>
 #include <vector>
 #include <string>
 #include <navigation/navbackstackentry.h>
@@ -53,6 +54,29 @@ public:
     // matches (the controller rebuilt the entry object on a singleTop re-navigation).
     void onLaunchSingleTop(NavBackStackEntry* entry);
 
+    // --- androidx transitions-in-progress machinery (NavigatorState.kt:72-142, 176-222) ---
+    // pushWithTransition: push and mark BOTH the outgoing top entry and the new entry as
+    // transitioning — the controller caps transitioning entries at STARTED (they reach RESUMED
+    // only after markTransitionComplete).
+    virtual void pushWithTransition(NavBackStackEntry* entry);
+    // popWithTransition: pop and mark the popped entry (held at CREATED on androidx until
+    // complete) and the incoming entry (held at STARTED).
+    virtual void popWithTransition(NavBackStackEntry* popUpTo, bool saveState);
+    // markTransitionComplete: settle the entry into its final state (removes it from the
+    // in-progress set; the controller recomputes lifecycles when the last transition ends).
+    virtual void markTransitionComplete(NavBackStackEntry* entry);
+    // prepareForTransition: add an extra entry to the in-progress set (e.g. an incoming entry
+    // revealed by a pop that was not itself popped).
+    virtual void prepareForTransition(NavBackStackEntry* entry);
+    // onLaunchSingleTopWithTransition: singleTop swap marking both the replaced and the fresh
+    // entry as transitioning.
+    virtual void onLaunchSingleTopWithTransition(NavBackStackEntry* entry);
+    // androidx transitionsInProgress (StateFlow replaced by a set getter).
+    const std::set<NavBackStackEntry*>& getTransitionsInProgress() const { return mTransitionsInProgress; }
+    // androidx isNavigating (set by the controller around navigate/pop so navigators can check).
+    bool isNavigating() const { return mNavigating; }
+    void setNavigating(bool navigating){ mNavigating = navigating; }
+
     // androidx NavigatorState.backStack (exposed as a getter — StateFlow is replaced by a vector).
     const std::vector<NavBackStackEntry*>& getBackStack() const { return mBackStack; }
     // androidx NavControllerNavigatorState.navigator.
@@ -69,6 +93,10 @@ protected:
     NavController* mController;
     Navigator* mNavigator;
     std::vector<NavBackStackEntry*> mBackStack;
+    // androidx _transitionsInProgress (Set<NavBackStackEntry>). Entries here are capped by the
+    // controller's updateBackStackLifecycle until markTransitionComplete removes them.
+    std::set<NavBackStackEntry*> mTransitionsInProgress;
+    bool mNavigating = false;
 };
 
 }//namespace cdroid

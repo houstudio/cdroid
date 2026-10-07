@@ -46,6 +46,69 @@ NavBackStackEntry* NavigatorState::createBackStackEntry(NavDestination* destinat
     return new NavBackStackEntry(destination, arguments ? new Bundle(*arguments) : nullptr);
 }
 
+void NavigatorState::pushWithTransition(NavBackStackEntry* entry){
+    // androidx NavigatorState.kt:72-92: an entry already transitioning AND already on the back
+    // stack is a duplicate push — ignore (we are already moving to the proper state).
+    if(mTransitionsInProgress.count(entry) != 0
+            && std::find(mBackStack.begin(), mBackStack.end(), entry) != mBackStack.end()){
+        return;
+    }
+    // The outgoing top entry is transitioning until its outgoing animation finishes.
+    if(!mBackStack.empty()){
+        mTransitionsInProgress.insert(mBackStack.back());
+    }
+    mTransitionsInProgress.insert(entry);
+    push(entry);
+}
+
+void NavigatorState::popWithTransition(NavBackStackEntry* popUpTo, bool saveState){
+    // androidx NavigatorState.kt:107-142: an entry already transitioning AND already OFF the
+    // back stack is a duplicate pop — ignore.
+    if(mTransitionsInProgress.count(popUpTo) != 0
+            && std::find(mBackStack.begin(), mBackStack.end(), popUpTo) == mBackStack.end()){
+        return;
+    }
+    mTransitionsInProgress.insert(popUpTo);
+    // The incoming entry (the one revealed by this pop, below the popped run) stays STARTED
+    // until the transition completes.
+    NavBackStackEntry* incomingEntry = nullptr;
+    const auto popIdx = std::find(mBackStack.begin(), mBackStack.end(), popUpTo);
+    if(popIdx != mBackStack.end()){
+        for(auto it = mBackStack.begin(); it != popIdx; ++it){
+            incomingEntry = *it; // the LAST entry below the popped run is the incoming one
+        }
+    }
+    if(incomingEntry != nullptr){
+        mTransitionsInProgress.insert(incomingEntry);
+    }
+    pop(popUpTo, saveState);
+}
+
+void NavigatorState::markTransitionComplete(NavBackStackEntry* entry){
+    // androidx NavigatorState.kt:196-204: remove from the in-progress set; the controller
+    // recomputes lifecycles when a set was actually shrunk.
+    if(mTransitionsInProgress.erase(entry) != 0 && mController){
+        mController->onTransitionSettle();
+    }
+}
+
+void NavigatorState::prepareForTransition(NavBackStackEntry* entry){
+    // androidx NavigatorState.kt:213-222.
+    mTransitionsInProgress.insert(entry);
+}
+
+void NavigatorState::onLaunchSingleTopWithTransition(NavBackStackEntry* entry){
+    // androidx NavigatorState.kt:176-194: the replaced entry and the fresh one both transition.
+    for(auto it = mBackStack.rbegin(); it != mBackStack.rend(); ++it){
+        if((*it)->getId() == entry->getId()){
+            mTransitionsInProgress.insert(*it);
+            break;
+        }
+    }
+    mTransitionsInProgress.insert(entry);
+    onLaunchSingleTop(entry);
+}
+
 void NavigatorState::addInternal(NavBackStackEntry* entry){
     // androidx addInternal = super.push: append to this navigator's own back stack only.
     if(entry) mBackStack.push_back(entry);

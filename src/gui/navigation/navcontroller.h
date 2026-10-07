@@ -105,6 +105,11 @@ public:
 
     NavDestination* findDestination(const std::string& route);
 
+    // androidx side-effect of NavigatorState.markTransitionComplete (the StateFlow emissions the
+    // controller observes): recompute every entry's lifecycle — entries still in a navigator
+    // state's transitionsInProgress stay capped at STARTED, settled ones reach their target.
+    void onTransitionSettle();
+
     // androidx getBackStackEntry(route/id) (NavController.kt:543): the topmost entry whose
     // destination matches, searching nested graphs (destination.hierarchy.hasRoute). Throws
     // std::invalid_argument when no entry matches (androidx IllegalArgumentException).
@@ -164,6 +169,11 @@ private:
     // (!receivedPop). Returns whether anything was popped. saveState captures each popped entry's
     // NavBackStackEntryState into mBackStackStates (Level A).
     bool executePopOperations(std::vector<Navigator*>& popOperations, bool saveState);
+    // GC-parity guard for the transitions-in-progress sets: an entry deleted by the controller
+    // (pop / singleTop rebuild / teardown) must leave every NavigatorState's set FIRST —
+    // otherwise a later markTransitionComplete or lifecycle pass would touch freed memory
+    // (androidx holds the same references safely under GC).
+    void scrubTransitionsInProgress(NavBackStackEntry* entry);
     // androidx NavControllerImpl.restoreStateInternal: rebuild + re-run a saved back-stack chain
     // (keyed by destination id in mBackStackMap) with its original entry ids, so the navigator-side
     // restore (FragmentNavigator.restoreBackStack via savedIds) fires. Returns false if none saved.
