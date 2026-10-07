@@ -35,9 +35,21 @@ class NavArgument;
 class NavDeepLink{
 public:
     explicit NavDeepLink(const std::string& uriPattern);
+    // androidx primary ctor (NavDeepLink.kt:45-56): uriPattern/action/mimeType, any of which
+    // may be absent (C++ face: empty string = null). At least one must be set (Builder.build()
+    // requires it).
+    NavDeepLink(const std::string& uriPattern, const std::string& action, const std::string& mimeType);
     const std::string& getUriPattern() const { return mUriPattern; }
+    const std::string& getAction() const { return mAction; }
+    const std::string& getMimeType() const { return mMimeType; }
     bool isExactDeepLink() const;
     bool matches(const std::string& deepLink) const;
+    // androidx matches(NavDeepLinkRequest) (:126-130) — a field absent on the LINK matches
+    // anything; a field present on the link but absent on the REQUEST never matches.
+    bool matchesRequest(const std::string& uri, const std::string& action, const std::string& mimeType) const;
+    // androidx getMimeTypeMatchRating (:152-157): -1 when this link has no mime or it does not
+    // match; otherwise the MimeType rating — type equal +2, subtype equal +1 (0..3).
+    int getMimeTypeMatchRating(const std::string& mimeType) const;
     // androidx argumentsNames: the placeholder names declared by the pattern (used by
     // NavDestination.addDeepLink's missing-required-arguments validation).
     const std::vector<std::string>& getArgumentNames() const { return mArgNames; }
@@ -52,8 +64,14 @@ public:
                                  const std::map<std::string, NavArgument*>& arguments) const;
 private:
     void buildRegex(const std::string& pattern);
+    void parseMime();
     std::string mUriPattern;
+    std::string mAction;
+    std::string mMimeType;
     std::regex mRegex;
+    bool mHasUriRegex = false;
+    std::regex mMimeRegex;
+    bool mHasMimeRegex = false;
     std::vector<std::string> mArgNames;
     // androidx NavDeepLink.isExactDeepLink (:734) is computed on the BUILT PATH REGEX (no
     // wildcard, no path placeholder) — a query-only-placeholder pattern is exact there.

@@ -230,6 +230,9 @@ namespace internal { namespace R { namespace id {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t action_list = 0x020600be;
+    constexpr uint32_t nav_host_fragment_container = 0x020600d0;
+    constexpr uint32_t sliding_pane_detail_container = 0x020600d2;
+    constexpr uint32_t sliding_pane_layout = 0x020600d1;
     constexpr uint32_t wearable_support_confirmation_overlay_image = 0x020600b5;
     constexpr uint32_t wearable_support_confirmation_overlay_message = 0x020600b6;
     constexpr uint32_t ws_action_drawer_expand_icon = 0x020600ba;
@@ -278,6 +281,9 @@ namespace internal { namespace R { namespace string {
     constexpr uint32_t confirmation_overlay_a11y_description_fail = 0x02070003;
     constexpr uint32_t confirmation_overlay_a11y_description_phone = 0x02070004;
     constexpr uint32_t confirmation_overlay_a11y_description_success = 0x02070002;
+    constexpr uint32_t dest_title = 0x02070012;
+    constexpr uint32_t nav_app_bar_navigate_up_description = 0x02070010;
+    constexpr uint32_t nav_app_bar_open_drawer_description = 0x02070011;
     constexpr uint32_t ws_action_drawer_content_description = 0x02070001;
     constexpr uint32_t ws_navigation_drawer_content_description = 0x02070000;
 } } } // namespace internal::R::string
@@ -1001,10 +1007,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int NavAction_popEnterAnim = 9;
     constexpr int NavAction_popExitAnim = 10;
 
-    // NavDeepLinkDeclare (2 attrs)
+    // NavDeepLinkDeclare (4 attrs)
     extern const uint32_t NavDeepLinkDeclare[];
     constexpr int NavDeepLinkDeclare_autoVerify = 0;
     constexpr int NavDeepLinkDeclare_uri = 1;
+    constexpr int NavDeepLinkDeclare_action = 2;
+    constexpr int NavDeepLinkDeclare_mimeType = 3;
 
     // ActivityNavigator (5 attrs)
     extern const uint32_t ActivityNavigator[];

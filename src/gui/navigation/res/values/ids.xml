@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- androidx navigation-fragment res/values/ids.xml, verbatim (the NavHostFragment
+     container-id fallback + the sliding-pane family). -->
+<resources>
+    <item type="id" name="nav_host_fragment_container" />
+    <item type="id" name="sliding_pane_layout" />
+    <item type="id" name="sliding_pane_detail_container" />
+</resources>

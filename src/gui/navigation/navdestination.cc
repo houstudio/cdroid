@@ -114,9 +114,12 @@ void NavDestination::addDefaultArguments(Bundle& args) {
 }
 
 void NavDestination::addDeepLink(const std::string& uriPattern) {
+    addDeepLink(new NavDeepLink(uriPattern, std::string(), std::string()));
+}
+
+void NavDestination::addDeepLink(NavDeepLink* link) {
     // androidx addDeepLink(NavDeepLink) (NavDestinationImpl.kt:84-93): reject a deep link whose
     // pattern omits a REQUIRED argument (non-nullable, no default) at add time.
-    NavDeepLink* link = new NavDeepLink(uriPattern);
     std::string missing;
     for(const auto& kv : mArguments){
         const NavArgument* argument = kv.second;
@@ -128,8 +131,10 @@ void NavDestination::addDeepLink(const std::string& uriPattern) {
         }
     }
     if(!missing.empty()){
+        const std::string pattern = link->getUriPattern().empty()
+                ? (link->getAction().empty() ? link->getMimeType() : link->getAction()) : link->getUriPattern();
         delete link;
-        throw std::invalid_argument("Deep link " + uriPattern + " can't be used to open destination "
+        throw std::invalid_argument("Deep link " + pattern + " can't be used to open destination "
                 + getRoute() + ".\nFollowing required arguments are missing: [" + missing + "]");
     }
     mDeepLinks.push_back(link);
@@ -169,6 +174,68 @@ std::pair<NavDestination*, Bundle*>* NavDestination::matchDeepLink(/*@NonNull Ur
     return new std::pair<NavDestination*, Bundle*>{this, bestArgs};
 }
 
+std::pair<NavDestination*, Bundle*>* NavDestination::matchDeepLink(NavDeepLinkRequest* request){
+    // androidx NavDestinationImpl.matchDeepLink(navDeepLinkRequest) (:113-152): filter links by
+    // matches(request), then keep the best by the DeepLinkMatch ordering. A link matches with NO
+    // arguments when its action/mime hit and every required argument is satisfiable from the
+    // link's placeholders (androidx hasRequiredArguments).
+    if(request == nullptr || mDeepLinks.empty()) return nullptr;
+    const std::string& uri = request->getUri();
+    const std::string& action = request->getAction();
+    const std::string& mimeType = request->getMimeType();
+    NavDeepLink* best = nullptr;
+    Bundle* bestArgs = nullptr;
+    int bestAction = 0;
+    int bestMimeLevel = -1;
+    for(NavDeepLink* deepLink : mDeepLinks){
+        if(!deepLink->matchesRequest(uri, action, mimeType)) continue;
+        Bundle* matchingArguments = uri.empty() ? nullptr
+                : deepLink->getMatchingArguments(uri, mArguments);
+        const bool matchingAction = !action.empty() && action == deepLink->getAction();
+        const int mimeTypeMatchLevel = mimeType.empty() ? -1 : deepLink->getMimeTypeMatchRating(mimeType);
+        const bool hasRequiredArguments = [&]{
+            for(const auto& kv : mArguments){
+                const NavArgument* argument = kv.second;
+                if(!argument || argument->isNullable() || argument->isDefaultValuePresent()) continue;
+                const std::vector<std::string>& names = deepLink->getArgumentNames();
+                if(std::find(names.begin(), names.end(), kv.first) == names.end()) return false;
+            }
+            return true;
+        }();
+        if(matchingArguments == nullptr && !((matchingAction || mimeTypeMatchLevel > -1) && hasRequiredArguments)){
+            delete matchingArguments;
+            continue;
+        }
+        const bool better = best == nullptr
+            || (deepLink->isExactDeepLink() && !best->isExactDeepLink())
+            || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                && deepLink->getStaticPathSegmentCount() > best->getStaticPathSegmentCount())
+            || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                && deepLink->getStaticPathSegmentCount() == best->getStaticPathSegmentCount()
+                && ((matchingArguments != nullptr) > (bestArgs != nullptr)))
+            || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                && deepLink->getStaticPathSegmentCount() == best->getStaticPathSegmentCount()
+                && ((matchingArguments != nullptr) == (bestArgs != nullptr))
+                && (matchingAction > bestAction))
+            || (deepLink->isExactDeepLink() == best->isExactDeepLink()
+                && deepLink->getStaticPathSegmentCount() == best->getStaticPathSegmentCount()
+                && ((matchingArguments != nullptr) == (bestArgs != nullptr))
+                && matchingAction == bestAction
+                && mimeTypeMatchLevel > bestMimeLevel);
+        if(better){
+            delete bestArgs;
+            best = deepLink;
+            bestArgs = matchingArguments;
+            bestAction = matchingAction ? 1 : 0;
+            bestMimeLevel = mimeTypeMatchLevel;
+        }else{
+            delete matchingArguments;
+        }
+    }
+    if(best == nullptr) return nullptr;
+    return new std::pair<NavDestination*, Bundle*>{this, bestArgs};
+}
+
 bool NavDestination::matchRoute(const std::string& route) const {
     if(mRoute.empty()) return false;
     if(mRoute == route) return true; // exact match covers no-argument routes
@@ -186,10 +253,12 @@ bool NavDestination::hasDeepLink(const std::string& uri){
 }
 
 bool NavDestination::hasDeepLink(NavDeepLinkRequest* request){
-    if(request == nullptr) return false;
-    if(!request->getAction().empty() || !request->getMimeType().empty()) return false;
-    if(request->getUri().empty()) return false;
-    return hasDeepLink(request->getUri());
+    // androidx hasDeepLink(request) = matchDeepLink(request) != null (NavDestination.android.kt:173).
+    std::pair<NavDestination*, Bundle*>* match = matchDeepLink(request);
+    if(match == nullptr) return false;
+    delete match->second;
+    delete match;
+    return true;
 }
 
 std::vector<NavDestination*> NavDestination::hierarchy(){

@@ -41,6 +41,8 @@ public:
 
     void onInflate(Context* context,const AttributeSet& attrs) override;
     std::pair<NavDestination*, Bundle*>* matchDeepLink(const std::string& uri) override;
+    // androidx matchDeepLinkComprehensive(request) — best match across this graph and every child.
+    std::pair<NavDestination*, Bundle*>* matchDeepLink(NavDeepLinkRequest* request) override;
 
     void addDestination(NavDestination* node);
     void addDestinations(const std::vector<NavDestination*>& nodes);

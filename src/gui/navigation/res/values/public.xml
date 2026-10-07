@@ -26,4 +26,15 @@
          styleable reference alone is not a symbol definition for <public>). -->
     <public type="attr" name="targetPackage"  id="0x0201014e"/>
     <public type="attr" name="uri"            id="0x0201014f"/>
+    <public type="attr" name="mimeType"       id="0x020101af"/>
+    <!-- navigation-ui strings + navigation-fragment ids (verbatim from the androidx
+         libraries' res). The shared-lib package has ONE type number per resource
+         type: id=0x0206 / string=0x0207 (wear's blocks) — navigation takes free
+         entry ranges inside those (ids from 0xd0, strings from 0x10). -->
+    <public type="string" name="nav_app_bar_navigate_up_description"   id="0x02070010"/>
+    <public type="string" name="nav_app_bar_open_drawer_description"   id="0x02070011"/>
+    <public type="string" name="dest_title"                             id="0x02070012"/>
+    <public type="id" name="nav_host_fragment_container"                id="0x020600d0"/>
+    <public type="id" name="sliding_pane_layout"                        id="0x020600d1"/>
+    <public type="id" name="sliding_pane_detail_container"              id="0x020600d2"/>
 </resources>

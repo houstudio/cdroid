@@ -230,6 +230,33 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                     $<TARGET_FILE_DIR:${project}>/cdroid.pak
             COMMENT "Deploy private cdroid.pak beside ${project} binary")
         add_dependencies(${project} ${project}_framework_assets)
+        # Private widgetex pak: the SAME filter must reach the 0x02 shared-lib
+        # table beside the app binary — App::findSharedPak probes the binary's
+        # own directory first for widgetex.pak too. Without this, a trimmed
+        # private cdroid.pak runs against a FULL shared widgetex.pak. Id
+        # equality is structural: the 0x02 entries are pinned in each
+        # component's res/values/public.xml, so the private table matches the
+        # ids compiled into libcdroid under any filter. Overlays are framework
+        # values only — the widgetex copy exists only when a FILTER is set.
+        if(_fw_filter AND TARGET widgetex_assets)
+            add_custom_target(${project}_widgetex_assets
+                COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py widgetex
+                        ${CMAKE_SOURCE_DIR}/src/gui/widgetEx
+                        ${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak
+                        ${CMAKE_CURRENT_BINARY_DIR}/widgetex_pakbuild/widgetex_R.h
+                        ${CDROID_AAPT2} ${CMAKE_BINARY_DIR}/framework.apk
+                        --widgetex-apk ${CMAKE_BINARY_DIR}/widgetex.apk
+                        --filter ${_fw_filter}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                COMMENT "widgetex pak for ${project} (filter:${_fw_filter})")
+            add_custom_command(TARGET ${project} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        ${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak
+                        $<TARGET_FILE_DIR:${project}>/widgetex.pak
+                COMMENT "Deploy private widgetex.pak beside ${project} binary")
+            add_dependencies(${project} ${project}_widgetex_assets)
+            add_dependencies(${project}_widgetex_assets widgetex_assets)
+        endif()
         message(STATUS "CreatePAK(${project}): private framework pak (filter:${_fw_filter} overlay:${_fw_overlay})")
     endif()
     # EMBED_EXE: bundle the linked app binary into the pak as a `bin/<name>`

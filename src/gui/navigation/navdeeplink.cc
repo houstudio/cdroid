@@ -18,11 +18,22 @@
 #include <navigation/navdeeplink.h>
 #include <navigation/navargument.h>
 #include <navigation/navtype.h>
+#include <stdexcept>
 
 namespace cdroid{
 
-NavDeepLink::NavDeepLink(const std::string& uriPattern) : mUriPattern(uriPattern){
-    buildRegex(uriPattern);
+NavDeepLink::NavDeepLink(const std::string& uriPattern) : NavDeepLink(uriPattern, std::string(), std::string()){
+}
+
+NavDeepLink::NavDeepLink(const std::string& uriPattern, const std::string& action, const std::string& mimeType)
+    : mUriPattern(uriPattern), mAction(action), mMimeType(mimeType){
+    if(mUriPattern.empty() && mAction.empty() && mMimeType.empty()){
+        throw std::invalid_argument("Deep link must have an uri, action, or mimeType");
+    }
+    // androidx init { parsePath(); parseMime() } — parsePath only builds a regex when a uri
+    // pattern exists; an action/mimeType-only link matches every uri.
+    if(!mUriPattern.empty()) buildRegex(uriPattern);
+    parseMime();
 }
 
 void NavDeepLink::buildRegex(const std::string& pattern){
@@ -70,6 +81,7 @@ void NavDeepLink::buildRegex(const std::string& pattern){
     // androidx compiles the path pattern with RegexOption.IGNORE_CASE (:61); CDROID carries a
     // single pattern object, so the whole matcher is case-insensitive (query/fragment too).
     mRegex = std::regex(regexStr, std::regex::icase);
+    mHasUriRegex = true;
 }
 
 bool NavDeepLink::isExactDeepLink() const{
@@ -78,10 +90,85 @@ bool NavDeepLink::isExactDeepLink() const{
 
 bool NavDeepLink::matches(const std::string& deepLink) const{
     try{
-        return std::regex_match(deepLink, mRegex);
+        return mHasUriRegex && std::regex_match(deepLink, mRegex);
     }catch(...){
         return false;
     }
+}
+
+bool NavDeepLink::matchesRequest(const std::string& uri, const std::string& action,
+                                 const std::string& mimeType) const{
+    // matchUri (:134-140): a link without a uri pattern matches any request; a request without
+    // a uri never matches a link that has one.
+    if(mHasUriRegex){
+        if(uri.empty()) return false;
+        try{
+            if(!std::regex_match(uri, mRegex)) return false;
+        }catch(...){
+            return false;
+        }
+    }
+    // matchAction (:142-148): exact string equality.
+    if(!mAction.empty()){
+        if(action.empty() || action != mAction) return false;
+    }
+    // matchMimeType (:150-156).
+    if(mHasMimeRegex){
+        if(mimeType.empty()) return false;
+        try{
+            if(!std::regex_match(mimeType, mMimeRegex)) return false;
+        }catch(...){
+            return false;
+        }
+    }
+    return true;
+}
+
+void NavDeepLink::parseMime(){
+    // androidx parseMime (:800-813): validate "type/subtype", then build
+    // ^(type|[\s\S]+)/(subtype|[\s\S]+)$ where a "*" component matches anything.
+    if(mMimeType.empty()) return;
+    static const std::regex kMimeShape("^[\\s\\S]+/[\\s\\S]+$");
+    if(!std::regex_match(mMimeType, kMimeShape)){
+        throw std::invalid_argument("The given mimeType " + mMimeType
+                + " does not match to required \"type/subtype\" format");
+    }
+    const size_t slash = mMimeType.find('/');
+    const std::string type = mMimeType.substr(0, slash);
+    const std::string subType = mMimeType.substr(slash + 1);
+    static const std::string kSpecial = "\\^$.|?*+()[]";
+    auto component = [](const std::string& part)->std::string{
+        if(part == "*") return "[\\s\\S]+"; // wildcard component matches anything
+        std::string out;
+        for(char c : part){
+            if(kSpecial.find(c) != std::string::npos) out += '\\';
+            out += c;
+        }
+        return out;
+    };
+    mMimeRegex = std::regex("^(" + component(type) + "|[\\s\\S]+)/(" + component(subType) + "|[\\s\\S]+)$");
+    mHasMimeRegex = true;
+}
+
+int NavDeepLink::getMimeTypeMatchRating(const std::string& mimeType) const{
+    // androidx (:152-157): -1 without a pattern or on mismatch; otherwise MimeType.compareTo —
+    // type equal +2, subtype equal +1.
+    if(!mHasMimeRegex) return -1;
+    try{
+        if(!std::regex_match(mimeType, mMimeRegex)) return -1;
+    }catch(...){
+        return -1;
+    }
+    int rating = 0;
+    const size_t slash = mMimeType.find('/');
+    const std::string type = mMimeType.substr(0, slash);
+    const std::string subType = mMimeType.substr(slash + 1);
+    const size_t reqSlash = mimeType.find('/');
+    const std::string reqType = mimeType.substr(0, reqSlash);
+    const std::string reqSubType = mimeType.substr(reqSlash + 1);
+    if(type == reqType) rating += 2;
+    if(subType == reqSubType) rating += 1;
+    return rating;
 }
 
 Bundle* NavDeepLink::getMatchingArguments(const std::string& deepLink){

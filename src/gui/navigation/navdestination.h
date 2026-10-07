@@ -91,13 +91,18 @@ public:
     void setDefaultArguments(Bundle& args);
     void addDefaultArguments(Bundle& args);
     void addDeepLink(const std::string& uriPattern);
+    // androidx internal addDeepLink(NavDeepLink) (NavDestinationImpl.kt:84-93): adopts the
+    // link after the missing-required-arguments validation. The public string form delegates.
+    void addDeepLink(NavDeepLink* deepLink);
     // Read access for the graph-level best-match comparison (androidx exposes deepLinks
     // internally to NavGraph's comprehensive matcher).
     const std::vector<NavDeepLink*>& getDeepLinks() const { return mDeepLinks; }
     virtual std::pair<NavDestination*, Bundle*>* matchDeepLink(const std::string& uri);
+    // androidx matchDeepLink(NavDeepLinkRequest) (NavDestinationImpl.kt:113-152): best match
+    // across links by (exact, path segments, args, action, mime rating); the pair's Bundle may
+    // be null for action/mimeType-only matches.
+    virtual std::pair<NavDestination*, Bundle*>* matchDeepLink(NavDeepLinkRequest* request);
     // androidx hasDeepLink(Uri)/hasDeepLink(NavDeepLinkRequest) (NavDestination.android.kt:168-174).
-    // The request form: a request carrying an action or mimeType can never match (CDROID deep
-    // links declare uri patterns only — the action/mimeType link kinds are deferred).
     bool hasDeepLink(const std::string& uri);
     bool hasDeepLink(NavDeepLinkRequest* request);
     // androidx buildDeepLinkIds(previousDestination = null) (NavDestination.android.kt:201-225).

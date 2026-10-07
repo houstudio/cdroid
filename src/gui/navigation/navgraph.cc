@@ -21,6 +21,7 @@
 #include <widgetEx/widgetex_styleable.h>
 #include <navigation/navgraphnavigator.h>
 #include <navigation/navdeeplink.h>
+#include <navigation/navdeeplinkrequest.h>
 #include <navigation/navigatorprovider.h>
 namespace cdroid{
 
@@ -58,6 +59,44 @@ void NavGraph::onInflate(Context* context, const AttributeSet& attrs){
     const std::string startRoute = ta->getString(ns::NavGraph_startDestination);
     if(!startRoute.empty()) setStartDestination(startRoute);
     else setStartDestination(ta->getResourceId(ns::NavGraph_startDestination, 0));
+}
+
+std::pair<NavDestination*, Bundle*>* NavGraph::matchDeepLink(NavDeepLinkRequest* request) {
+    // Same comprehensive best-match as the uri form, over the request matcher (action/mime
+    // aware). Each candidate destination already applied the full DeepLinkMatch ordering
+    // internally; the cross-destination compare re-derives each winner's ordering keys.
+    if(request == nullptr) return nullptr;
+    const std::string& uri = request->getUri();
+    const std::string& action = request->getAction();
+    const std::string& mimeType = request->getMimeType();
+    // Winning-link score: exact > path segments > action hit > mime rating (androidx
+    // DeepLinkMatch.compareTo order, packed lexicographically).
+    auto score = [&](NavDestination* dest)->int{
+        int bestScore = -1;
+        for(NavDeepLink* dl : dest->getDeepLinks()){
+            if(!dl->matchesRequest(uri, action, mimeType)) continue;
+            int s = dl->isExactDeepLink() ? 1 : 0;
+            s = (s << 8) | (dl->getStaticPathSegmentCount() & 0xff);
+            s = (s << 1) | ((!action.empty() && action == dl->getAction()) ? 1 : 0);
+            s = (s << 4) | ((mimeType.empty() ? 0 : dl->getMimeTypeMatchRating(mimeType) + 1) & 0xf);
+            if(s > bestScore) bestScore = s;
+        }
+        return bestScore;
+    };
+    std::pair<NavDestination*, Bundle*>* best = NavDestination::matchDeepLink(request);
+    for(int i = 0; i < mNodes.size(); i++){
+        NavDestination* child = mNodes.valueAt(i);
+        std::pair<NavDestination*, Bundle*>* childResult = child->matchDeepLink(request);
+        if(childResult == nullptr) continue;
+        if(best == nullptr){ best = childResult; continue; }
+        if(score(childResult->first) > score(best->first)){
+            delete best->second; delete best;
+            best = childResult;
+        }else{
+            delete childResult->second; delete childResult;
+        }
+    }
+    return best;
 }
 
 std::pair<NavDestination*, Bundle*>* NavGraph::matchDeepLink(/*@NonNull Uri*/const std::string& uri) {

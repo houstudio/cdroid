@@ -19,6 +19,7 @@
 #include <content/typedarray.h>
 #include <core/xmlpullparser.h>
 #include <navigation/navaction.h>
+#include <navigation/navdeeplink.h>
 #include <navigation/navgraph.h>
 #include <navigation/navinflater.h>
 #include <widgetEx/widgetex_styleable.h>
@@ -187,11 +188,13 @@ void NavInflater::inflateDeepLink(NavDestination& dest, const AttributeSet& attr
     namespace nsd = internal::R::styleable;
     auto ta = mContext->obtainStyledAttributes(&attrs, nsd::NavDeepLinkDeclare);
     std::string uri = ta->getString(nsd::NavDeepLinkDeclare_uri);
-    if (uri.empty()){//
-        throw std::runtime_error("Every <deepLink> must include an app:uri");
+    std::string action = ta->getString(nsd::NavDeepLinkDeclare_action);
+    std::string mimeType = ta->getString(nsd::NavDeepLinkDeclare_mimeType);
+    if (uri.empty() && action.empty() && mimeType.empty()){
+        throw std::runtime_error("Every <deepLink> must include an app:uri, app:action, or app:mimeType");
     }
     //uri = uri.replace(APPLICATION_ID_PLACEHOLDER, mContext.getPackageName());
-    dest.addDeepLink(uri);
+    dest.addDeepLink(new NavDeepLink(uri, action, mimeType));
 }
 
 void NavInflater::inflateAction(NavDestination& dest,const AttributeSet& attrs) {

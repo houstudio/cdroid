@@ -125,7 +125,7 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t NavAction[] = {
         0x010100d0, 0x02010122, 0x02010127, 0x02010123, 0x02010124, 0x02010125, 0x02010126,
         0x02010128, 0x02010129, 0x0201012a, 0x0201012b, 0 };
-    const uint32_t NavDeepLinkDeclare[] = { 0x010104ee, 0x0201014f, 0 };
+    const uint32_t NavDeepLinkDeclare[] = { 0x010104ee, 0x0201014f, 0x02010130, 0x020101af, 0 };
     const uint32_t ActivityNavigator[] = { 0x0201014e, 0x01010003, 0x02010130, 0x02010131, 0x02010132, 0 };
     const uint32_t FragmentNavigator[] = { 0x01010003, 0 };
     const uint32_t NavArgument[] = { 0x01010003, 0x010101ed, 0x0201012e, 0x0201012f, 0 };

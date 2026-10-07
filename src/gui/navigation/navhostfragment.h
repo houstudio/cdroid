@@ -68,6 +68,7 @@ private:
     NavController* mNavController = nullptr;
     int mGraphResId = 0;       // graph resource id captured at construction (androidx @NavigationRes)
     Bundle* mStartDestinationArgs = nullptr; // android KEY_START_DESTINATION_ARGS (borrowed)
+    int mContainerId = 0;      // androidx findContainerId: the id, or nav_host_fragment_container
     bool mGraphLoaded = false; // guard: apply the graph once per attach
 };
 

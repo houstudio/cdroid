@@ -63,7 +63,9 @@ public:
     virtual void onDestinationChanged(NavController& controller, NavDestination& destination, Bundle* arguments);
 protected:
     virtual void setTitle(const std::string& title) = 0;
-    virtual void setNavigationIcon(Drawable* icon) = 0;
+    // androidx (AbstractAppBarOnDestinationChangedListener.kt:47): the icon setter also carries
+    // the @StringRes content description ("navigate up" / "open drawer").
+    virtual void setNavigationIcon(Drawable* icon, int contentDescriptionRes = 0) = 0;
 };
 
 /** androidx ToolbarOnDestinationChangedListener. */
@@ -77,7 +79,7 @@ public:
     void onDestinationChanged(NavController& controller, NavDestination& destination, Bundle* arguments) override;
 protected:
     void setTitle(const std::string& title) override;
-    void setNavigationIcon(Drawable* icon) override;
+    void setNavigationIcon(Drawable* icon, int contentDescriptionRes = 0) override;
 };
 
 /** androidx ActionBarOnDestinationChangedListener. */
@@ -88,7 +90,7 @@ public:
     void onDestinationChanged(NavController& controller, NavDestination& destination, Bundle* arguments) override;
 protected:
     void setTitle(const std::string& title) override;
-    void setNavigationIcon(Drawable* icon) override;
+    void setNavigationIcon(Drawable* icon, int contentDescriptionRes = 0) override;
 };
 
 class NavigationView;

@@ -1044,6 +1044,12 @@ class PakBuilder:
                     if len(head) == 2 and head[0] == "values":
                         # values/<file> -> values/<comp>_<file> (aapt2 merges; no clobber)
                         dst = os.path.join(values, "%s_%s" % (comp, head[1]))
+                    elif len(head) == 2 and head[0].startswith("values-"):
+                        # Locale/qualifier dirs get the SAME component prefix:
+                        # wear/res/values-fr/strings.xml and navigation/res/
+                        # values-fr/strings.xml would otherwise copy onto the
+                        # same tmpres/values-fr/strings.xml (last tree wins).
+                        dst = os.path.join(tmpres, head[0], "%s_%s" % (comp, head[1]))
                     else:
                         dst = os.path.join(tmpres, rel)
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1164,6 +1170,12 @@ class PakBuilder:
             # that component's attrs at their stable 0x02 ids; _merge_widgetex_attrs copies
             # them into tmpres/values/<comp>_public.xml and aapt2 honors <public id=>.
             self._merge_widgetex_attrs(tmpres)
+            # The shared-lib table answers to the SAME res filter as the framework
+            # and app paks (locale dirs staged above are pruned before compile;
+            # self-guarding no-ops without a filter). Without this the shared
+            # widgetex.pak shipped FULL under any product filter.
+            self._drop_unkept_locale_dirs(tmpres)
+            self._drop_unkept_orientation_dirs(tmpres)
             # aapt2 compile.
             compiled = os.path.join(tmpdir, "compiled.zip")
             _r = subprocess.run([self.aapt2_path, "compile", "--dir", tmpres, "-o", compiled],

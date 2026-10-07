@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <widgetEx/widgetex_styleable.h>
 #include <navigation/navhostfragment.h>
 #include <navigation/navigation.h>
 #include <navigation/fragmentnavigator.h>
@@ -43,8 +44,12 @@ void NavHostFragment::onCreate(Bundle* savedInstanceState){
         // host fragment's ViewModelStore — the old code never wired it, so the controller-level
         // store stayed null.
         mNavController->setViewModelStore(&getViewModelStore());
+        // androidx findContainerId (NavHostFragment.kt:245-253): an id-less NavHostFragment
+        // falls back to R.id.nav_host_fragment_container — "We specifically can't use
+        // View.NO_ID ... so we need to make sure we return a valid ID".
+        mContainerId = getId() != 0 ? getId() : (int)internal::R::id::nav_host_fragment_container;
         // Register the FragmentNavigator bound to this host's child FragmentManager.
-        FragmentNavigator* fragNav = new FragmentNavigator(getChildFragmentManager(), getId());
+        FragmentNavigator* fragNav = new FragmentNavigator(getChildFragmentManager(), mContainerId);
         mNavController->getNavigatorProvider()->addNavigator(fragNav);
         // Register the DialogFragmentNavigator for <dialog> destinations (androidx NavHostFragment
         // registers both "fragment" and "dialog" navigators).
@@ -108,7 +113,7 @@ cdroid::View* NavHostFragment::onCreateView(cdroid::LayoutInflater* inflater,
     // child Fragments FragmentNavigator swaps in (identified by this Fragment's id).
     // androidx: FrameLayout(inflater.context)
     cdroid::FrameLayout* view = new cdroid::FrameLayout(inflater->getContext());
-    view->setId(getId());
+    view->setId(mContainerId != 0 ? mContainerId : getId());
     return view;
 }
 

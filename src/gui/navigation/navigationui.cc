@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/internal_R.h>  // cdroid::internal::R (framework res ids)
+#include <widgetEx/widgetex_styleable.h>  // R::string::nav_app_bar_* (0x02 shared-lib res)
 #include <navigation/navigationui.h>
 #include <navigation/appbarconfiguration.h>
 #include <navigation/navdestination.h>
@@ -97,11 +98,19 @@ void AbstractAppBarOnDestinationChangedListener::onDestinationChanged(
         setTitle(label);
     }
     const bool isTopLevel = mConfiguration.isTopLevelDestination(destination.getRoute());
+    // androidx (AbstractAppBarOnDestinationChangedListener.kt:82-87): the description follows
+    // the destination — "open drawer" on a top-level destination with an openable layout
+    // configured, "navigate up" everywhere else (also installed with a null icon so the drawer
+    // toggle chrome reads the right label).
+    const int contentDescription = isTopLevel && mConfiguration.getOpenableLayout() != nullptr
+            ? (int)cdroid::internal::R::string::nav_app_bar_open_drawer_description
+            : (int)cdroid::internal::R::string::nav_app_bar_navigate_up_description;
     if (isTopLevel) {
         // top-level: no Up icon (with an openable, the drawer toggle owns it)
-        setNavigationIcon(nullptr);
+        setNavigationIcon(nullptr, contentDescription);
     } else {
-        setNavigationIcon(mContext->getDrawable(cdroid::internal::R::drawable::ic_ab_back_holo_dark));
+        setNavigationIcon(mContext->getDrawable(cdroid::internal::R::drawable::ic_ab_back_holo_dark),
+                          contentDescription);
     }
 }
 
@@ -138,13 +147,17 @@ void ToolbarOnDestinationChangedListener::setTitle(const std::string& title){
     if (mToolbar) mToolbar->setTitle(title);
 }
 
-void ToolbarOnDestinationChangedListener::setNavigationIcon(Drawable* icon){
+void ToolbarOnDestinationChangedListener::setNavigationIcon(Drawable* icon, int contentDescriptionRes){
     // androidx ToolbarOnDestinationChangedListener (:56-63): going from an Up arrow back to the
     // top-level state (icon == null while one is showing) crossfades via a delayed transition
-    // instead of snapping; other icon changes apply immediately.
+    // instead of snapping; other icon changes apply immediately. The content description rides
+    // along (setNavigationContentDescription).
     if (mToolbar) {
         const bool useTransition = icon == nullptr && mToolbar->getNavigationIcon() != nullptr;
         mToolbar->setNavigationIcon(icon);
+        if (contentDescriptionRes != 0 && mContext) {
+            mToolbar->setNavigationContentDescription(mContext->getString(contentDescriptionRes));
+        }
         if (useTransition) {
             TransitionManager::beginDelayedTransition(mToolbar);
         }
@@ -165,9 +178,15 @@ void ActionBarOnDestinationChangedListener::setTitle(const std::string& title){
     if (mActionBar) mActionBar->setTitle(title);
 }
 
-void ActionBarOnDestinationChangedListener::setNavigationIcon(Drawable* icon){
-    // androidx: setDisplayHomeAsUpEnabled(icon != null) + drawer-toggle delegate.
-    if (mActionBar) mActionBar->setDisplayHomeAsUpEnabled(icon != nullptr);
+void ActionBarOnDestinationChangedListener::setNavigationIcon(Drawable* icon, int contentDescriptionRes){
+    // androidx: setDisplayHomeAsUpEnabled(icon != null) + drawer-toggle delegate; the home
+    // description follows the contentDescriptionRes (ActionBar.setHomeActionContentDescription).
+    if (mActionBar) {
+        mActionBar->setDisplayHomeAsUpEnabled(icon != nullptr);
+        if (contentDescriptionRes != 0 && mContext) {
+            mActionBar->setHomeActionContentDescription(mContext->getString(contentDescriptionRes));
+        }
+    }
 }
 
 void NavigationUI::setupActionBarWithNavController(ActionBar* actionBar,
