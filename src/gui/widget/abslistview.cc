@@ -2498,8 +2498,14 @@ bool AbsListView::onKeyUp(int keyCode, KeyEvent& event) {
                 && mAdapter && (mSelectedPosition < mAdapter->getCount()) ) {
             View* view = getChildAt(mSelectedPosition - mFirstPosition);
             if (view) {
+                // AOSP relies on GC between these two lines: performItemClick's side
+                // effects (a Spinner's click closes its dropdown; the rows die with it)
+                // can free `view` before the unpress. The alive flag is the port's
+                // substitute — materialize it BEFORE the call, check after (~View flips it).
+                auto alive = view->getAliveFlag();
                 performItemClick(*view, mSelectedPosition, mSelectedRowId);
-                view->setPressed(false);
+                auto flag = alive.lock();
+                if (flag && *flag) view->setPressed(false);
             }
             setPressed(false);
             return true;

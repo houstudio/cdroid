@@ -396,6 +396,7 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
     // borrowed (AOSP has GC; the old unconditional delete freed the
     // PrecomputedText's own paragraphs — UAF on its next use).
     bool ownsMeasuredParagraphs = false;
+    std::unique_ptr<PrecomputedText> recomputedGuard;   // NEED_RECOMPUTE's rebuild
     std::vector<PrecomputedText::ParagraphInfo> paragraphInfo;
     Spanned* spanned = dynamic_cast<Spanned*>(source);
     if (dynamic_cast<PrecomputedText*>(source)) {
@@ -405,11 +406,17 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
         switch (checkResult) {
         case PrecomputedText::Params::UNUSABLE:
             break;
-        case PrecomputedText::Params::NEED_RECOMPUTE:
-            precomputed = PrecomputedText::create(precomputed, PrecomputedText::Params(
+        case PrecomputedText::Params::NEED_RECOMPUTE: {
+            // AOSP's recreate result is GC'd after generate; own it for the
+            // duration here (freed on every exit, the ellipsis early-return
+            // included — paragraphInfo borrows its measured pointers).
+            PrecomputedText* recreated = PrecomputedText::create(precomputed, PrecomputedText::Params(
                         *paint,b.mLineBreakConfig,textDir,b.mBreakStrategy,b.mHyphenationFrequency));
+            recomputedGuard.reset(recreated);
+            precomputed = recreated;
             paragraphInfo = precomputed->getParagraphInfo();
             break;
+        }
         case PrecomputedText::Params::USABLE:
             // Some parameters are different from the ones when measured text is created.
             paragraphInfo = precomputed->getParagraphInfo();
@@ -614,8 +621,13 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
                 here = endPos;
                 breakIndex++;
                 if (mLineCount >= mMaximumVisibleLineCount && mEllipsized) {
-                    // TODO: the remaining measured paragraphs leak on this early
-                    // return (AOSP relies on GC here).
+                    // AOSP leans on GC here; free the remaining owned paragraphs —
+                    // this index and everything after never reach the loop-tail delete.
+                    if (ownsMeasuredParagraphs) {
+                        for (size_t i = paraIndex; i < paragraphInfo.size(); i++) {
+                            delete paragraphInfo[i].measured;
+                        }
+                    }
                     return;
                 }
             }
