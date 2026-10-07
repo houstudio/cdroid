@@ -6,7 +6,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <dirent.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #ifdef ENABLE_CAIROSVG
 #include <curl/curl.h>
 #endif
@@ -84,7 +84,7 @@ public :
               std::string ext=path.substr(pt+1);
               // Match by EXTENSION, not substring: the old path.find(filter) pulled in
               // any file whose path merely contained the filter (e.g. the build tree's
-              // image-decoders/bmpdecoder.cc.o), and loadImage on it returns an empty
+              // codecs/bmpdecoder.cc.o), and loadImage on it returns an empty
               // surface that the draw loop below cannot handle.
               if(filter.empty()||ext==filter)images.push_back(path);
            }

@@ -2,7 +2,7 @@
 #include <cdroid.h>
 #include <core/systemclock.h>
 #include <porting/cdgraph.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 using namespace Cairo;
 using namespace cdroid;
 class BENCHMARK:public testing::Test{

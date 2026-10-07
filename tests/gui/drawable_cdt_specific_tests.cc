@@ -21,7 +21,7 @@
 #include <view/viewgroup.h>
 #include <widget/switch.h>
 #include <core/path.h>
-#include <image-decoders/imagedecoder.h>
+#include <codecs/imagedecoder.h>
 #include <guienvironment.h>
 #if defined(_WIN32)||defined(_WIN64)
 extern void sleep(uint32_t);
