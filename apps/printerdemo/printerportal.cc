@@ -733,20 +733,38 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
             std::string paperName = caps->mediaDefault.empty()
                     ? vm.getPaper().name
                     : "纸盒 1 · " + caps->mediaDefault;
-            vm.applyTelemetry(status, inks, paperName, vm.getPaper().remaining,
-                    vm.getPaper().capacity, host + ":" + std::to_string(port));
-            // Lifetime print counter: completed-job impressions (pages).
-            // No IPP surface for scans — that counter stays session-local.
-            int jobs = -1, pages = 0;
-            cdroid::net::ipp::getCompletedJobStats(host, port, path, jobs, pages);
-            if (jobs >= 0) vm.applyJobCounters(jobs, pages);
-            delete caps;
-        }
-        if (done) {
             // One lazily-created main-looper handler shared by every refresh
             // (a fresh `new` Handler per call leaked one per telemetry pull —
             // the printersUiHandler() idiom; C++ magic statics keep the
             // first-touch race safe).
+            static cdroid::Handler* const main =
+                    new cdroid::Handler(cdroid::Looper::getMainLooper());
+            // Lifetime print counter: completed-job impressions (pages).
+            // No IPP surface for scans — that counter stays session-local.
+            // The stats TCP round trip runs CONCURRENTLY with the caps
+            // plumbing above (two full round trips used to serialize — the
+            // V3 review latency note).
+            int jobs = -1, pages = 0;
+            std::thread stats([&] {
+                cdroid::net::ipp::getCompletedJobStats(host, port, path, jobs, pages);
+            });
+            // Telemetry applies ride the MAIN looper (the same one `done`
+            // takes): the worker used to write ViewModel state while the UI
+            // read it on main (the V3 review cross-thread note). All VM
+            // reads move into the post as well — no worker-side VM access
+            // remains.
+            const std::string endpoint = host + ":" + std::to_string(port);
+            main->post([&vm, status, inks, paperName, endpoint, main] {
+                vm.applyTelemetry(status, inks, paperName, vm.getPaper().remaining,
+                        vm.getPaper().capacity, endpoint);
+            });
+            stats.join();
+            if (jobs >= 0) {
+                main->post([&vm, jobs, pages] { vm.applyJobCounters(jobs, pages); });
+            }
+            delete caps;
+        }
+        if (done) {
             static cdroid::Handler* const main =
                     new cdroid::Handler(cdroid::Looper::getMainLooper());
             main->post([done, ok] { done(ok); });

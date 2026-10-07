@@ -115,8 +115,11 @@ public:
     // printer reports no per-job impressions. No IPP surface exists for
     // scans — that counter stays session-local.
     void applyJobCounters(int completedJobs, int impressions) {
-        if (impressions > 0) mTotalPrints = impressions;
-        else if (completedJobs > 0) mTotalPrints = completedJobs;
+        // Monotonic: a later poll without per-job impressions falls back to the
+        // completed-job COUNT, which is far smaller — never let the lifetime
+        // counter rewind (the "thousand-page counter rewinds" V3 review note).
+        if (impressions > 0) mTotalPrints = std::max(mTotalPrints, impressions);
+        else if (completedJobs > 0) mTotalPrints = std::max(mTotalPrints, completedJobs);
     }
 
     // Each page/event drains 1% from the relevant tanks (INK_UNIT tenths = 1.0%).

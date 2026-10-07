@@ -321,8 +321,10 @@ public:
             // The portal posts `done` back on the main thread; the gated build
             // reports false immediately (no printer stack linked in).
             if(printerdemo::PrinterPortal::available()){
-                printerdemo::PrinterPortal::refreshTelemetry(*vm, [this, view](bool){
-                    if(getContext() == nullptr || view == nullptr) return;
+                printerdemo::PrinterPortal::refreshTelemetry(*vm, [this, view, alive = mAlive](bool){
+                    // The captured raw `view` never turns null on its own — the
+                    // alive token (lowered in onDestroyView) is the real guard.
+                    if(!alive->load() || getContext() == nullptr) return;
                     if(auto* live = sharedPrinterVM(this)) bindPrinter(view, *live);
                 });
             }

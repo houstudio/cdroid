@@ -74,8 +74,8 @@ public:
                     if (vm == nullptr) return;
                     // Refresh the telemetry first so the report carries live
                     // device data, then print the rendered status page.
-                    printerdemo::PrinterPortal::refreshTelemetry(*vm, [this](bool) {
-                        if (getContext() == nullptr) return;
+                    printerdemo::PrinterPortal::refreshTelemetry(*vm, [this, alive = mAliveFlag](bool) {
+                        if (!*alive || getContext() == nullptr) return;
                         if (!printerdemo::PrinterPortal::printStatusReport(*getContext(),
                                 *sharedPrinterVM(this))) {
                             cdroid::Toast::makeText(getContext(),
