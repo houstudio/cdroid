@@ -1,6 +1,12 @@
 {
-    "densities": ["hdpi"],
-    "locales": ["zh-rCN", "en"],
+    "densities": [
+        "hdpi"
+    ],
+    "locales": [
+        "zh-rCN",
+        "en",
+        "zh-rTW"
+    ],
     "_comment": [
         "Product res filter for this app (see scripts/sdk_res_filter.json for",
         "the full syntax): hdpi density + Simplified Chinese & English. Trims",

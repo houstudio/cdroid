@@ -7,7 +7,7 @@
         android:showAsAction="never" />
     <item
         android:id="@+id/action_toggle_language"
-        android:title="@string/menu_toggle_language"
+        android:title="@string/menu_switch_zh_tw"
         android:showAsAction="never" />
     <item
         android:id="@+id/action_about"

@@ -65,13 +65,13 @@ bool isPrintableName(const std::string& name) {
 }
 
 /* Row detail tag: which pipeline the file takes. */
-const char* typeLabelOf(const std::string& name) {
+std::string typeLabelOf(const std::string& name) {
     if (isPdfName(name)) return "PDF";
     static const char* kImages[] = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"};
     for (const char* ext : kImages) {
-        if (hasExt(name, ext)) return "图片";
+        if (hasExt(name, ext)) return cdroid::App::getInstance().getString(printerdemo::R::string::filetype_image);
     }
-    return "文本";
+    return cdroid::App::getInstance().getString(printerdemo::R::string::filetype_text);
 }
 
 std::string humanSize(off_t bytes) {
@@ -198,7 +198,7 @@ private:
         for (cdroid::View* row : oldRows) delete row;
 
         if (mDir != "/") {
-            cdroid::View* up = addRow(R::drawable::ic_home, "..", "上一级");
+            cdroid::View* up = addRow(printerdemo::R::drawable::ic_home, "..", getContext()->getString(printerdemo::R::string::dir_up));
             up->setOnClickListener([this](cdroid::View&) {
                 mDir = parentOf(mDir);
                 reload();
@@ -207,7 +207,7 @@ private:
 
         DIR* dir = opendir(mDir.c_str());
         if (dir == nullptr) {
-            addHint("无法打开目录: " + mDir);
+            addHint(getContext()->getString(printerdemo::R::string::dir_open_fail, {mDir}));
             return;
         }
         std::vector<std::string> dirs;
@@ -234,14 +234,14 @@ private:
 
         for (const std::string& name : dirs) {
             const std::string child = mDir == "/" ? "/" + name : mDir + "/" + name;
-            cdroid::View* row = addRow(R::drawable::ic_chevron, name + "/", "");
+            cdroid::View* row = addRow(printerdemo::R::drawable::ic_chevron, name + "/", "");
             row->setOnClickListener([this, child](cdroid::View&) {
                 mDir = child;
                 reload();
             });
         }
         for (const auto& pdf : pdfs) {
-            cdroid::View* row = addRow(R::drawable::ic_doc_green, pdf.first,
+            cdroid::View* row = addRow(printerdemo::R::drawable::ic_doc_green, pdf.first,
                 std::string(humanSize(pdf.second)) + " · " + typeLabelOf(pdf.first));
             const std::string full = mDir == "/" ? "/" + pdf.first : mDir + "/" + pdf.first;
             const off_t size = pdf.second;
@@ -255,7 +255,7 @@ private:
                     nc->navigate(printerdemo::R::id::action_print_to_options);
             });
         }
-        if (dirs.empty() && pdfs.empty()) addHint("当前目录没有可打印的文件（PDF / 图片 / 文本）");
+        if (dirs.empty() && pdfs.empty()) addHint(getContext()->getString(printerdemo::R::string::dir_no_printable));
     }
 
 };

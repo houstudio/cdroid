@@ -58,7 +58,7 @@ public:
                     if(!*flag) return;
                     setPct(0);
                     overlay->setVisibility(cdroid::View::GONE);
-                    cdroid::Toast::makeText(getContext(), msg + " 已完成")->show();
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::maintain_done, {msg}))->show();
                     if(auto* vm = sharedPrinterVM(this)) vm->recordMaintenance(); // bump maintenance counter
                 }, 1700);
             });
@@ -79,19 +79,19 @@ public:
                         if (!printerdemo::PrinterPortal::printStatusReport(*getContext(),
                                 *sharedPrinterVM(this))) {
                             cdroid::Toast::makeText(getContext(),
-                                    "未发现可用打印机（mDNS 无应答）")->show();
+                                    getContext()->getString(printerdemo::R::string::maintain_no_printer))->show();
                         } else {
                             cdroid::Toast::makeText(getContext(),
-                                    "状态报告已提交打印")->show();
+                                    getContext()->getString(printerdemo::R::string::maintain_report_sent))->show();
                         }
                     });
                 });
             }
         }
-        act(printerdemo::R::id::m_clean,    "清洗打印头");
-        act(printerdemo::R::id::m_nozzle,   "喷嘴检查");
-        act(printerdemo::R::id::m_align,    "打印头校准");
-        act(printerdemo::R::id::m_selftest, "设备自检");
+        act(printerdemo::R::id::m_clean,    getContext()->getString(printerdemo::R::string::maintain_clean));
+        act(printerdemo::R::id::m_nozzle,   getContext()->getString(printerdemo::R::string::maintain_nozzle));
+        act(printerdemo::R::id::m_align,    getContext()->getString(printerdemo::R::string::maintain_align));
+        act(printerdemo::R::id::m_selftest, getContext()->getString(printerdemo::R::string::maintain_selftest));
     }
     void onDestroyView() override{
         if(mAliveFlag) *mAliveFlag = false;   // pending progress posts become no-ops

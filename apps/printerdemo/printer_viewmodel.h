@@ -8,6 +8,8 @@
 #define __PRINTER_VIEWMODEL_H__
 #include <lifecycle/viewmodel.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <core/app.h>
+#include "R.h"
 #include <cctype>
 #include <string>
 #include <vector>
@@ -44,7 +46,7 @@ inline int markerColor(const std::string& marker, size_t fallbackIndex) {
 
 // A paper tray: sheets loaded vs. capacity.
 struct PaperTray {
-    std::string name;    // "纸盒 1 · A4"
+    std::string name;    // empty = default tray label, resolved from resources
     int capacity;        // sheets the tray holds
     int remaining;       // sheets currently loaded
     int percent() const { return capacity > 0 ? (remaining * 100 + capacity / 2) / capacity : 0; }
@@ -70,8 +72,8 @@ public:
                   {"C", 600, (int)0xFF0288D1, 20},
                   {"M", 400, (int)0xFFD81B60, 25},
                   {"Y", 720, (int)0xFFF9A825, 20} })
-        , mPaper({"纸盒 1 · A4", 250, 200})
-        , mStatus("就绪")
+        , mPaper({"", 250, 200})
+        , mStatus("")
         , mNetwork("Wi-Fi · CDROID-Net · 192.168.1.50") {}
 
     const std::vector<InkCartridge>& getInks() const { return mInks; }
@@ -82,6 +84,18 @@ public:
     int getTotalMaintenance() const { return mTotalMaintenance; }
     const std::string& getStatus() const { return mStatus; }
     const std::string& getNetwork() const { return mNetwork; }
+    // Display forms: telemetry defaults resolve through resources so every
+    // shipped locale renders (the ViewModel outlives the activity — a
+    // recreate must NOT pin the startup locale's strings); device-supplied
+    // telemetry (applyTelemetry) overrides the defaults verbatim.
+    std::string getStatusText() const {
+        return mStatus.empty()
+                ? cdroid::App::getInstance().getString(R::string::status_ready) : mStatus;
+    }
+    std::string getPaperTrayName() const {
+        return mPaper.name.empty()
+                ? cdroid::App::getInstance().getString(R::string::paper_tray) : mPaper.name;
+    }
 
     // Applies live device telemetry read over IPP (printer-state / marker
     // levels / media / address). Plain parameters so this header stays free

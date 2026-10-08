@@ -109,8 +109,10 @@ public:
         // ActionBar, so it coexists with the hand-driven nav icon above).
         // Options menu: "关于 CDroid" overflow item -> intro dialog. Toolbar::inflateMenu is a
         // declared-but-undefined stub, so populate the Toolbar's own menu via MenuInflater.
-        if(cdroid::Menu* menu = mToolbar->getMenu())
+        if(cdroid::Menu* menu = mToolbar->getMenu()) {
             getMenuInflater()->inflate(printerdemo::R::menu::main, menu);
+            updateLanguageMenuItem();
+        }
         mToolbar->setOnMenuItemClickListener([this, nc](cdroid::MenuItem& item)->bool{
             if(item.getItemId() == printerdemo::R::id::action_toggle_theme){
                 // AOSP dynamic theming: flip the persisted app-level choice,
@@ -125,9 +127,19 @@ public:
                 return true;
             }
             if(item.getItemId() == printerdemo::R::id::action_toggle_language){
-                // Quick toggle between the app's two shipped locales; the
-                // settings page offers the resource-driven picker.
-                applyLocale(sLocaleTag.compare(0, 2, "zh") == 0 ? "en-US" : "zh-CN");
+                // Cycle the shipped locales: zh-CN -> zh-TW -> en-US -> ...
+                // (the settings page offers the resource-driven picker).
+                const char* cycle[] = {"zh-CN", "zh-TW", "en-US"};
+                const std::string next = sLocaleTag == "zh-CN" ? "zh-TW"
+                                       : sLocaleTag == "zh-TW" ? "en-US"
+                                       : "zh-CN";
+                (void)cycle;
+                applyLocale(next);
+                // applyLocale recreates this window when locale is not in its
+                // configChanges mask; if the instance survives (or the menu is
+                // inspected mid-teardown), retitle now so the item always
+                // names the next locale in the fresh language.
+                updateLanguageMenuItem();
                 return true;
             }
             if(item.getItemId() == printerdemo::R::id::action_about){
@@ -136,6 +148,21 @@ public:
             }
             return false;
         });
+    }
+
+    // The language item names the NEXT locale in the cycle, titled in the
+    // CURRENT locale (one static string cannot express a three-state cycle;
+    // AOSP apps use per-target strings resolved at menu build time).
+    void updateLanguageMenuItem(){
+        if(!mToolbar) return;
+        cdroid::Menu* menu = mToolbar->getMenu();
+        if(!menu) return;
+        cdroid::MenuItem* item = menu->findItem(printerdemo::R::id::action_toggle_language);
+        if(!item) return;
+        const int titleRes = sLocaleTag == "zh-CN" ? printerdemo::R::string::menu_switch_zh_tw
+                           : sLocaleTag == "zh-TW" ? printerdemo::R::string::menu_switch_en
+                           : printerdemo::R::string::menu_switch_zh_cn;
+        item->setTitle(cdroid::App::getInstance().getString(titleRes));
     }
 
     void onBackPressed() override {

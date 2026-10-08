@@ -202,7 +202,7 @@ private:
     }
 
     void doScan() {
-        if (mDetail) mDetail->setText("扫描中…");
+        if (mDetail) mDetail->setText(getContext()->getString(printerdemo::R::string::scan_scanning));
         WifiManager::getInstance().startScan();
         wifiUiHandler().postDelayed([this, alive = mAlive]{ if (alive->load()) refreshList(); }, 2500);
         refreshStatus();
@@ -211,7 +211,7 @@ private:
     void refreshStatus() {
         WifiManager& wifi = WifiManager::getInstance();
         if (!wifi.isWifiEnabled()) {
-            if (mState) mState->setText("Wi-Fi 已关闭");
+            if (mState) mState->setText(getContext()->getString(printerdemo::R::string::wifi_off));
             if (mDetail) mDetail->setText("");
             return;
         }
@@ -222,7 +222,8 @@ private:
          * every SCANNING/ASSOCIATING event. */
         const bool connected = !ssid.empty() && ssid != WifiManager::UNKNOWN_SSID;
         if (mState) {
-            mState->setText(connected ? "已连接: " + ssid : "Wi-Fi 未连接");
+            mState->setText(connected ? getContext()->getString(printerdemo::R::string::wifi_connected_to, {ssid})
+                                      : getContext()->getString(printerdemo::R::string::wifi_not_connected));
         }
         if (!mDetail) return;
         if (!connected) {
@@ -234,8 +235,8 @@ private:
         }
         std::string detail;
         if (info.getRssi() != cdroid::WifiInfo::INVALID_RSSI)
-            detail += "信号 " + std::to_string(info.getRssi()) + " dBm   ";
-        detail += "状态 " + cdroid::SupplicantState::toString(info.getSupplicantState());
+            detail += getContext()->getString(printerdemo::R::string::wifi_signal) + std::to_string(info.getRssi()) + " dBm   ";
+        detail += getContext()->getString(printerdemo::R::string::wifi_state) + cdroid::SupplicantState::toString(info.getSupplicantState());
         if (const uint32_t ip = (uint32_t)info.getIpAddress())
             detail += "   IP " + cdroid::DhcpInfo::intToStr((int) ip);
         if (!info.getBSSID().empty())
@@ -268,7 +269,7 @@ private:
         const std::vector<ScanResult> results = WifiManager::getInstance().getScanResults();
         if (results.empty()) {
             auto* empty = new cdroid::TextView(ctx);
-            empty->setText("(无扫描结果 — 点“扫描”)");
+            empty->setText(getContext()->getString(printerdemo::R::string::wifi_no_results));
             empty->setTextSize(13);
             empty->setPadding(28, 20, 28, 20);
             mList->addView(empty);
@@ -305,8 +306,8 @@ private:
         WifiManager::ActionListener listener;
         /* connect() answers synchronously today; guard anyway — the async
          * connect flow is a declared TODO and would outlive the fragment. */
-        listener.onSuccess = [this, alive = mAlive] { if (alive->load()) toast("已连接"); };
-        listener.onFailure = [this, alive = mAlive](int) { if (alive->load()) toast("连接失败"); };
+        listener.onSuccess = [this, alive = mAlive] { if (alive->load()) toast(getContext()->getString(printerdemo::R::string::wifi_connected)); };
+        listener.onFailure = [this, alive = mAlive](int) { if (alive->load()) toast(getContext()->getString(printerdemo::R::string::wifi_connect_failed)); };
         return listener;
     }
 
@@ -315,12 +316,12 @@ private:
         config.SSID = quoted(ssid);
         if (!secured) {
             WifiManager::getInstance().connect(config, connectListener());
-            toast("连接 " + ssid + " …");
+            toast(getContext()->getString(printerdemo::R::string::wifi_connecting, {ssid}));
             return;
         }
         cdroid::Context* ctx = getContext();
         auto* input = new cdroid::EditText(ctx);
-        input->setHint("密码");
+        input->setHint(ctx->getString(printerdemo::R::string::wifi_password));
         /* The port's Dialog contract is caller-owns (AOSP leans on GC):
          * Builder::show() returns the dialog, and dropping it leaked one
          * AlertController per secured-row tap (vg pd30: all 4 definite-lost
@@ -330,9 +331,9 @@ private:
         if (mConnectDialog != nullptr) mConnectDialog->dismiss();
         delete mConnectDialog;
         mConnectDialog = cdroid::AlertDialog::Builder(ctx)
-            .setTitle("连接 " + ssid)
+            .setTitle(ctx->getString(printerdemo::R::string::wifi_connecting, {ssid}))
             .setView(input)
-            .setPositiveButton("连接", [this, alive = mAlive, input, ssid](cdroid::DialogInterface&, int){
+            .setPositiveButton(ctx->getString(printerdemo::R::string::common_connect), [this, alive = mAlive, input, ssid](cdroid::DialogInterface&, int){
                 /* The dialog outlives the fragment: a purge/destroy while it
                  * is up must retire the connect, not run on freed memory. */
                 if (!alive->load()) return;
@@ -341,9 +342,9 @@ private:
                 cfg.SSID = quoted(ssid);
                 cfg.preSharedKey = quoted(psk);
                 WifiManager::getInstance().connect(cfg, connectListener());
-                toast("连接 " + ssid + " …");
+                toast(getContext()->getString(printerdemo::R::string::wifi_connecting, {ssid}));
             })
-            .setNegativeButton("取消", [](cdroid::DialogInterface&, int){})
+            .setNegativeButton(ctx->getString(printerdemo::R::string::common_cancel), [](cdroid::DialogInterface&, int){})
             .show();
     }
 

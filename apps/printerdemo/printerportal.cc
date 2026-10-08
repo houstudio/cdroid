@@ -4,6 +4,7 @@
  * the same dispatcher seam the wifi page uses.
  *********************************************************************************/
 #include "printerportal.h"
+#include "R.h"
 
 #ifdef CDROID_PRINT_ENABLED
 
@@ -191,24 +192,23 @@ cdroid::LinearLayout* StatusReportAdapter::buildReport(int pageWidth) {
         return tv;
     };
     (void)pageWidth;
-    add("CDROID printerdemo · 设备状态报告", 26, 0xFF102030);
+    add(mContext.getString(printerdemo::R::string::portal_report_title), 26, 0xFF102030);
     add("", 10, 0xFF000000);
-    add("状态: " + mVm.getStatus(), 18, 0xFF303030);
-    std::string inks = "墨量: ";
+    add(mContext.getString(printerdemo::R::string::portal_status) + mVm.getStatusText(), 18, 0xFF303030);
+    std::string inks = mContext.getString(printerdemo::R::string::portal_ink);
     for (const auto& ink : mVm.getInks()) {
         inks += ink.label + " " + std::to_string(ink.percent()) + "%   ";
     }
     add(inks, 18, 0xFF303030);
     const auto& paper = mVm.getPaper();
-    add("纸张: " + paper.name + " 剩余 " + std::to_string(paper.remaining) + "/"
-            + std::to_string(paper.capacity), 18, 0xFF303030);
-    add("总打印: " + std::to_string(mVm.getTotalPrints())
-            + " · 复印: " + std::to_string(mVm.getTotalCopies())
-            + " · 扫描: " + std::to_string(mVm.getTotalScans()), 18, 0xFF303030);
-    add("网络: " + mVm.getNetwork(), 18, 0xFF303030);
+    add(mContext.getString(printerdemo::R::string::portal_paper, {std::to_string(paper.remaining)})
+            + "/" + std::to_string(paper.capacity), 18, 0xFF303030);
+    add(mContext.getString(printerdemo::R::string::portal_total, {std::to_string(mVm.getTotalPrints()),
+            std::to_string(mVm.getTotalCopies()), std::to_string(mVm.getTotalScans())}),
+            18, 0xFF303030);
+    add(mContext.getString(printerdemo::R::string::portal_network) + mVm.getNetwork(), 18, 0xFF303030);
     add("", 10, 0xFF000000);
-    add("— 通过 CDROID android.print 移植栈打印 (mDNS→IPP Print-Job, PDF 直印) —",
-        13, 0xFF808080);
+    add("— CDROID android.print · mDNS→IPP Print-Job · PDF —", 13, 0xFF808080);
     return root;
 }
 
@@ -500,7 +500,7 @@ void PrinterPortal::init() {
                     // printer answers (upstream fills it from the caps
                     // probe); show the host instead of a blank row.
                     if (target.name.empty()) target.name = target.description;
-                    if (target.name.empty()) target.name = "未命名打印机";
+                    if (target.name.empty()) target.name = cdroid::App::getInstance().getString(printerdemo::R::string::portal_unnamed);
                     sPrinterIds.push_back(new cdroid::print::PrinterId(info.getId()));
                     sPrinters.push_back(target);
                 }
@@ -722,17 +722,19 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
         const bool ok = caps != nullptr;
         if (caps != nullptr) {
             // caps -> plain values (viewmodel stays print-stack-free)
-            static const char* kStates[] = {"", "就绪 (idle)", "处理中 (processing)", "停止 (stopped)"};
+            const std::string kStates[] = {"", cdroid::App::getInstance().getString(printerdemo::R::string::state_idle),
+                    cdroid::App::getInstance().getString(printerdemo::R::string::state_processing),
+                    cdroid::App::getInstance().getString(printerdemo::R::string::state_stopped)};
             std::string status = caps->printerState >= 3 && caps->printerState <= 5
-                    ? kStates[caps->printerState - 2] : vm.getStatus();
+                    ? kStates[caps->printerState - 2] : vm.getStatusText();
             std::vector<std::pair<std::string, int>> inks;
             for (size_t i = 0; i < caps->markerNames.size()
                     && i < caps->markerLevels.size(); ++i) {
                 inks.emplace_back(caps->markerNames[i], caps->markerLevels[i]);
             }
             std::string paperName = caps->mediaDefault.empty()
-                    ? vm.getPaper().name
-                    : "纸盒 1 · " + caps->mediaDefault;
+                    ? vm.getPaperTrayName()
+                    : cdroid::App::getInstance().getString(printerdemo::R::string::portal_tray, {caps->mediaDefault});
             // One lazily-created main-looper handler shared by every refresh
             // (a fresh `new` Handler per call leaked one per telemetry pull —
             // the printersUiHandler() idiom; C++ magic statics keep the

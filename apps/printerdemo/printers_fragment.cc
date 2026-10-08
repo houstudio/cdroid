@@ -65,12 +65,12 @@ public:
         namespace R = printerdemo::R;
         cdroid::Fragment::onViewCreated(view, nullptr);
         mAlive->store(true);
-        mStatus = (cdroid::TextView*)view->findViewById(R::id::printers_status);
-        mList = (cdroid::LinearLayout*)view->findViewById(R::id::printers_list);
-        if (cdroid::Button* rescan = (cdroid::Button*)view->findViewById(R::id::btn_rescan)) {
+        mStatus = (cdroid::TextView*)view->findViewById(printerdemo::R::id::printers_status);
+        mList = (cdroid::LinearLayout*)view->findViewById(printerdemo::R::id::printers_list);
+        if (cdroid::Button* rescan = (cdroid::Button*)view->findViewById(printerdemo::R::id::btn_rescan)) {
             rescan->setOnClickListener([this](cdroid::View&) { doRescan(); });
         }
-        if (cdroid::View* add = view->findViewById(R::id::printer_add_row)) {
+        if (cdroid::View* add = view->findViewById(printerdemo::R::id::printer_add_row)) {
             add->setOnClickListener([this](cdroid::View&) { showAddDialog(); });
         }
         // Live list: the portal fires on the main thread; the handler hop
@@ -110,7 +110,7 @@ private:
     }
 
     void doRescan() {
-        if (mStatus) mStatus->setText("正在搜索打印机…");
+        if (mStatus) mStatus->setText(getContext()->getString(printerdemo::R::string::printers_searching));
         printerdemo::PrinterPortal::rescan();
     }
 
@@ -129,10 +129,10 @@ private:
         if (mStatus != nullptr) {
             mStatus->setText(printers.empty()
                     ? (printerdemo::PrinterPortal::isSearchSettled()
-                            ? std::string("未发现打印机 · 可手动添加或重新搜索")
-                            : std::string("正在搜索打印机…"))
-                    : "已发现 " + std::to_string(printers.size())
-                      + " 台 · 点选设为默认");
+                            ? std::string(getContext()->getString(printerdemo::R::string::printers_none_found))
+                            : std::string(getContext()->getString(printerdemo::R::string::printers_searching)))
+                    : getContext()->getString(printerdemo::R::string::printers_found,
+                            {std::to_string(printers.size())}));
         }
         cdroid::Context* ctx = getContext();
         const std::string defaultId = printerdemo::PrinterPortal::getDefaultPrinter();
@@ -147,7 +147,7 @@ private:
             row->setClickable(true);
             row->setOnClickListener([this, target](cdroid::View&) {
                 if (printerdemo::PrinterPortal::setDefaultPrinter(target.localId)) {
-                    toast("已设为默认打印机: " + target.name);
+                    toast(getContext()->getString(printerdemo::R::string::printers_set_default, {target.name}));
                     refreshList();
                 }
             });
@@ -157,7 +157,7 @@ private:
         }
         if (printers.empty()) {
             auto* empty = new cdroid::TextView(ctx);
-            empty->setText("（暂无发现的打印机 — 可手动添加或重新搜索）");
+            empty->setText(ctx->getString(printerdemo::R::string::printers_empty_hint));
             empty->setTextSize(13);
             empty->setPadding(20, 12, 20, 12);
             mList->addView(empty, new cdroid::LinearLayout::LayoutParams(
@@ -177,9 +177,9 @@ private:
         if (mAddDialog != nullptr) mAddDialog->dismiss();
         delete mAddDialog;
         mAddDialog = cdroid::AlertDialog::Builder(ctx)
-            .setTitle("添加打印机")
+            .setTitle(ctx->getString(printerdemo::R::string::printers_add_title))
             .setView(input)
-            .setPositiveButton("添加", [this, alive = mAlive, input](cdroid::DialogInterface&, int){
+            .setPositiveButton(ctx->getString(printerdemo::R::string::printers_add_btn), [this, ctx, alive = mAlive, input](cdroid::DialogInterface&, int){
                 if (!alive->load()) return;
                 std::string uri = trimmed(input->getText());
                 // Bare host? Complete the usual PDF-direct IPP endpoint so
@@ -187,12 +187,12 @@ private:
                 if (!uri.empty() && uri.find("://") == std::string::npos)
                     uri = "ipp://" + uri + ":631/ipp/print";
                 if (printerdemo::PrinterPortal::addManualPrinter(uri)) {
-                    toast("已添加 " + uri + "（等待打印机应答）");
+                    toast(ctx->getString(printerdemo::R::string::printers_added, {uri}));
                 } else {
-                    toast("地址无效，应以 ipp:// 开头");
+                    toast(ctx->getString(printerdemo::R::string::printers_addr_invalid));
                 }
             })
-            .setNegativeButton("取消", [](cdroid::DialogInterface&, int){})
+            .setNegativeButton(ctx->getString(printerdemo::R::string::common_cancel), [](cdroid::DialogInterface&, int){})
             .show();
     }
 

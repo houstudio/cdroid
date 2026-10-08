@@ -42,7 +42,7 @@ static void bindPrinter(cdroid::View* root, printerdemo::PrinterViewModel& vm){
      * with the printer's actual tank set — a mono laser shows one bar, a
      * photo printer six. Columns are built in code against the live theme
      * (themedColor) and owned here: collect+delete on every rebuild. */
-    if(cdroid::LinearLayout* inkRow = (cdroid::LinearLayout*)root->findViewById(R::id::ink_row)){
+    if(cdroid::LinearLayout* inkRow = (cdroid::LinearLayout*)root->findViewById(printerdemo::R::id::ink_row)){
         std::vector<cdroid::View*> oldColumns;
         for(int i = 0; i < inkRow->getChildCount(); i++)
             oldColumns.push_back(inkRow->getChildAt(i));
@@ -123,24 +123,24 @@ static void bindPrinter(cdroid::View* root, printerdemo::PrinterViewModel& vm){
     // Paper tray.
     const auto& paper = vm.getPaper();
     int ppct = paper.percent();
-    setWeight(root->findViewById(R::id::paper_fill), (float)ppct);
-    setWeight(root->findViewById(R::id::paper_space), (float)(100 - ppct));
-    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(R::id::paper_pct)) t->setText(std::to_string(ppct) + "%");
-    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(R::id::paper_sheets)) t->setText("约剩 " + std::to_string(paper.remaining) + " 张 · 250 张纸盒");
-    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(R::id::paper_name)) t->setText(paper.name);
+    setWeight(root->findViewById(printerdemo::R::id::paper_fill), (float)ppct);
+    setWeight(root->findViewById(printerdemo::R::id::paper_space), (float)(100 - ppct));
+    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(printerdemo::R::id::paper_pct)) t->setText(std::to_string(ppct) + "%");
+    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(printerdemo::R::id::paper_sheets)) t->setText(root->getContext()->getString(printerdemo::R::string::paper_summary, {std::to_string(paper.remaining)}));
+    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(printerdemo::R::id::paper_name)) t->setText(vm.getPaperTrayName());
 
     // Status + network.
-    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(R::id::status_text)) t->setText(vm.getStatus());
-    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(R::id::network_text)) t->setText(vm.getNetwork());
+    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(printerdemo::R::id::status_text)) t->setText(vm.getStatusText());
+    if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(printerdemo::R::id::network_text)) t->setText(vm.getNetwork());
 
     // Job counters.
     auto setNum = [root](int id, int n){
         if(cdroid::TextView* t = (cdroid::TextView*)root->findViewById(id)) t->setText(std::to_string(n));
     };
-    setNum(R::id::stat_prints, vm.getTotalPrints());
-    setNum(R::id::stat_scans,  vm.getTotalScans());
-    setNum(R::id::stat_copies, vm.getTotalCopies());
-    setNum(R::id::stat_maint,  vm.getTotalMaintenance());
+    setNum(printerdemo::R::id::stat_prints, vm.getTotalPrints());
+    setNum(printerdemo::R::id::stat_scans,  vm.getTotalScans());
+    setNum(printerdemo::R::id::stat_copies, vm.getTotalCopies());
+    setNum(printerdemo::R::id::stat_maint,  vm.getTotalMaintenance());
 }
 
 // ---------------------------------------------------------------------------
@@ -239,7 +239,7 @@ public:
                         // Selecting the refresh option kicks a discovery pass
                         // and restores the closed row onto the default printer.
                         printerdemo::PrinterPortal::rescan();
-                        cdroid::Toast::makeText(getContext(), "正在重新搜索打印机…",
+                        cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::home_searching),
                                 cdroid::Toast::LENGTH_SHORT)->show();
                         mSyncingSpinner = true;
                         if(mPrinterSpinner != nullptr)
@@ -260,7 +260,7 @@ public:
                     if(!wasDefault && printerdemo::PrinterPortal::setDefaultPrinter(
                             printers[position].localId)){
                         cdroid::Toast::makeText(getContext(),
-                                "默认打印机: " + printers[position].name,
+                                getContext()->getString(printerdemo::R::string::home_default, {printers[position].name}),
                                 cdroid::Toast::LENGTH_SHORT)->show();
                     }
                 };
@@ -373,8 +373,9 @@ private:
         }
         if(printers.empty()) mPrinterAdapter->add(
                 printerdemo::PrinterPortal::isSearchSettled()
-                        ? "未发现打印机" : "正在搜索打印机…");
-        mPrinterAdapter->add("刷新打印机");
+                        ? getContext()->getString(printerdemo::R::string::home_none)
+                        : getContext()->getString(printerdemo::R::string::printers_searching));
+        mPrinterAdapter->add(getContext()->getString(printerdemo::R::string::home_refresh));
     }
 
     /* Adapter row of the current default printer (0 when none latched or the

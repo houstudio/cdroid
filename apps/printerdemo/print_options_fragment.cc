@@ -35,10 +35,10 @@ std::string humanSize(long long bytes) {
     return buf;
 }
 
-const char* kindLabel(printerdemo::PrinterPortal::DocKind kind) {
+std::string kindLabel(printerdemo::PrinterPortal::DocKind kind) {
     switch (kind) {
-        case printerdemo::PrinterPortal::DOC_IMAGE: return "图片";
-        case printerdemo::PrinterPortal::DOC_TEXT:  return "文本";
+        case printerdemo::PrinterPortal::DOC_IMAGE: return cdroid::App::getInstance().getString(printerdemo::R::string::filetype_image);
+        case printerdemo::PrinterPortal::DOC_TEXT:  return cdroid::App::getInstance().getString(printerdemo::R::string::filetype_text);
         case printerdemo::PrinterPortal::DOC_PDF:   return "PDF";
     }
     return "?";
@@ -77,10 +77,10 @@ public:
         const printerdemo::PendingPrintFile& file = vm->pendingPrint;
 
         // ---- preview card -------------------------------------------------
-        if (cdroid::TextView* name = (cdroid::TextView*)view->findViewById(R::id::preview_name))
+        if (cdroid::TextView* name = (cdroid::TextView*)view->findViewById(printerdemo::R::id::preview_name))
             name->setText(file.name + " · " + kindLabel(
                     printerdemo::PrinterPortal::classify(file.path)));
-        if (cdroid::TextView* size = (cdroid::TextView*)view->findViewById(R::id::preview_size))
+        if (cdroid::TextView* size = (cdroid::TextView*)view->findViewById(printerdemo::R::id::preview_size))
             size->setText(humanSize(file.size));
         switch (printerdemo::PrinterPortal::classify(file.path)) {
             case printerdemo::PrinterPortal::DOC_IMAGE:
@@ -90,16 +90,16 @@ public:
                 showTextPreview(view, file.path);
                 break;
             case printerdemo::PrinterPortal::DOC_PDF:
-                if (cdroid::View* note = view->findViewById(R::id::preview_pdf_note))
+                if (cdroid::View* note = view->findViewById(printerdemo::R::id::preview_pdf_note))
                     note->setVisibility(cdroid::View::VISIBLE);
                 break;
         }
 
         // ---- printer picker -----------------------------------------------
         mAlive->store(true);
-        mPrinterList = (cdroid::LinearLayout*)view->findViewById(R::id::printer_list);
-        mPrinterName = (cdroid::TextView*)view->findViewById(R::id::printer_name);
-        if (cdroid::View* row = view->findViewById(R::id::printer_row)) {
+        mPrinterList = (cdroid::LinearLayout*)view->findViewById(printerdemo::R::id::printer_list);
+        mPrinterName = (cdroid::TextView*)view->findViewById(printerdemo::R::id::printer_name);
+        if (cdroid::View* row = view->findViewById(printerdemo::R::id::printer_row)) {
             row->setOnClickListener([this](cdroid::View&) { togglePrinterList(); });
         }
         rebuildPrinterRows();
@@ -115,12 +115,12 @@ public:
                 });
 
         // ---- copies stepper -----------------------------------------------
-        if (cdroid::Button* minus = (cdroid::Button*)view->findViewById(R::id::copies_minus)) {
+        if (cdroid::Button* minus = (cdroid::Button*)view->findViewById(printerdemo::R::id::copies_minus)) {
             minus->setOnClickListener([this, view](cdroid::View&) {
                 if (mCopies > 1) { --mCopies; updateCopies(view); }
             });
         }
-        if (cdroid::Button* plus = (cdroid::Button*)view->findViewById(R::id::copies_plus)) {
+        if (cdroid::Button* plus = (cdroid::Button*)view->findViewById(printerdemo::R::id::copies_plus)) {
             plus->setOnClickListener([this, view](cdroid::View&) {
                 if (mCopies < 99) { ++mCopies; updateCopies(view); }
             });
@@ -131,12 +131,12 @@ public:
         // on action keeps it simple). ---------------------------------------
 
         // ---- actions --------------------------------------------------------
-        if (cdroid::Button* cancel = (cdroid::Button*)view->findViewById(R::id::btn_cancel)) {
+        if (cdroid::Button* cancel = (cdroid::Button*)view->findViewById(printerdemo::R::id::btn_cancel)) {
             cancel->setOnClickListener([this](cdroid::View&) {
                 if (cdroid::NavController* nc = navControllerOf(this)) nc->popBackStack();
             });
         }
-        if (cdroid::Button* print = (cdroid::Button*)view->findViewById(R::id::btn_print)) {
+        if (cdroid::Button* print = (cdroid::Button*)view->findViewById(printerdemo::R::id::btn_print)) {
             print->setOnClickListener([this, view](cdroid::View&) {
                 if (getContext() == nullptr || view == nullptr) return;
                 auto* live = sharedPrinterVM(this);
@@ -157,10 +157,10 @@ public:
                 }
                 if (printerdemo::PrinterPortal::printFile(*getContext(),
                         live->pendingPrint.path, mParams)) {
-                    cdroid::Toast::makeText(getContext(), "已提交打印")->show();
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::opt_submitted))->show();
                 } else {
                     cdroid::Toast::makeText(getContext(),
-                            "未发现可用打印机（mDNS 无应答）")->show();
+                            getContext()->getString(printerdemo::R::string::maintain_no_printer))->show();
                 }
             });
         }
@@ -193,7 +193,7 @@ private:
         const auto printers = printerdemo::PrinterPortal::getPrinters();
         const std::string defaultName = printerdemo::PrinterPortal::getDefaultPrinterName();
         if (!defaultName.empty()) mPrinterName->setText(defaultName);
-        else mPrinterName->setText(printers.empty() ? std::string("默认打印机（未发现）")
+        else mPrinterName->setText(printers.empty() ? std::string(getContext()->getString(printerdemo::R::string::opt_default_missing))
                                                     : printers.front().name);
     }
 
@@ -273,7 +273,7 @@ private:
         }
         if (printers.empty() && mPrinterListOpen) {
             cdroid::TextView* empty = new cdroid::TextView(getContext());
-            empty->setText("（暂无发现的打印机）");
+            empty->setText(getContext()->getString(printerdemo::R::string::opt_no_printer));
             empty->setTextSize(13);
             empty->setPadding(20, 12, 20, 12);
             mPrinterList->addView(empty, new cdroid::LinearLayout::LayoutParams(

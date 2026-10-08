@@ -81,8 +81,8 @@ public:
             dpi->setSelection(kScanDpiDefault);
 
             cdroid::AdapterView::OnItemSelectedListener dpiListener;
-            dpiListener.onItemSelected = [summary](cdroid::AdapterView&, cdroid::View&, int position, long){
-                summary->setText(std::string("彩色 · ") + kScanDpiChoices[position] + " · PDF");
+            dpiListener.onItemSelected = [this, summary](cdroid::AdapterView&, cdroid::View&, int position, long){
+                summary->setText(getContext()->getString(printerdemo::R::string::scan_color, {kScanDpiChoices[position]}) + " · PDF");
             };
             dpi->setOnItemSelectedListener(dpiListener);
         }
@@ -108,17 +108,17 @@ public:
             btn->setOnClickListener([this, ml, btn, status](cdroid::View&){
                 if(!mScanning){
                     mScanning = true;
-                    btn->setText("停止扫描");
-                    status->setText("扫描中…");
+                    btn->setText(getContext()->getString(printerdemo::R::string::scan_stop));
+                    status->setText(getContext()->getString(printerdemo::R::string::scan_scanning));
                     status->setTextColor(themedColor(*getContext(), ::printerdemo::R::attr::scanActive, 0xFF188038));
                     mSweep();
                 } else {
                     mScanning = false;
                     ml->setProgressInstant(0.f);
-                    btn->setText("开始扫描");
-                    status->setText("就绪 · Ready");
+                    btn->setText(getContext()->getString(printerdemo::R::string::scan_start_btn));
+                    status->setText(getContext()->getString(printerdemo::R::string::scan_ready));
                     status->setTextColor(themedColor(*getContext(), cdroid::R::attr::textColorSecondary, 0xFF8A929C));
-                    cdroid::Toast::makeText(getContext(), "扫描完成 · 已保存为 PDF")->show();
+                    cdroid::Toast::makeText(getContext(), getContext()->getString(printerdemo::R::string::scan_done))->show();
                     if(auto* vm = sharedPrinterVM(this)) vm->recordScan(); // bump scan counter
                 }
             });
