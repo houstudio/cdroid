@@ -33,6 +33,23 @@ set(SOURCES_GUI
 
 add_subdirectory(text)
 add_library(cdroid SHARED ${SOURCES_GUI})
+# Atomic library publish: the linker writes the .so into a private staging dir
+# nobody loads from; POST_BUILD copies it beside the canonical name and flips
+# the canonical name with an atomic rename. Live test legs keep their mapped
+# inode, new processes see the old or the new library — never a half-write
+# (the "ld truncation" family: SIGBUS under running legs, empty DT_NEEDED /
+# corrupt .debug_info in freshly linked binaries). Same pattern pakbuilder
+# uses for the .pak publish. Executables are left as-is for now: they are
+# small, so the in-place link window is milliseconds.
+set_target_properties(cdroid PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cdroid-link)
+add_custom_command(TARGET cdroid POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:cdroid>
+            ${CMAKE_CURRENT_BINARY_DIR}/libcdroid.so.tmp
+    COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_BINARY_DIR}/libcdroid.so.tmp
+            ${CMAKE_CURRENT_BINARY_DIR}/libcdroid.so
+    COMMENT "cdroid: atomic publish libcdroid.so"
+)
 # cdroid compilation must wait for internal_R.h (generated from R.h + styleables)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
