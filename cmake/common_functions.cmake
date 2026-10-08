@@ -54,8 +54,13 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # consistently; pass a different json to widen/narrow a single app (e.g.
     # one bundling extra translations).
     set(_pak_options SHARED_LIB EMBED_EXE)
-    set(_pak_one_value NAMESPACE PACKAGE_ID RES_FILTER)
+    set(_pak_one_value NAMESPACE PACKAGE_ID RES_FILTER SHARED_RES_MODE RES_BIN_EXTS)
     cmake_parse_arguments(PAK "${_pak_options}" "${_pak_one_value}" "" ${ARGN})
+    # Extra args (e.g. kaidu_ms7's PIXMAN_INCLUDE_DIRS) were silently ignored
+    # by design; now they are still ignored but SAY so.
+    if(PAK_UNPARSED_ARGUMENTS)
+        message(WARNING "CreatePAK(${project}): ignoring extra arguments: ${PAK_UNPARSED_ARGUMENTS}")
+    endif()
     # Fail loud on dangling filter paths. A filter json that silently stops
     # existing would (a) rebuild this app's pak FULL (no --filter passed),
     # (b) make the private-framework-pak target vanish at reconfigure while
@@ -90,6 +95,10 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         if(TARGET cdroid_assets AND NOT "${project}" STREQUAL "cdroid")
             add_dependencies(${project}_assets cdroid_assets)
         endif()
+        # The early return below used to skip the tail install() entirely, so
+        # plugin paks were never installed. Keep the tail install (it serves
+        # every non-SHARED_LIB pak) and ADD one here for plugin paks too.
+        install(FILES ${PakPath} DESTINATION data)
         return()
     endif()
     set(extra_args "")
@@ -124,6 +133,19 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             # of being re-declared at 0x7f in the app's own arsc.
             set(extra_args "${CDROID_AAPT2}" "${_framework_apk}"
                            "--widgetex-apk" "${CMAKE_BINARY_DIR}/widgetex.apk")
+            # Optional per-app knobs forwarded to pakbuilder:
+            #   SHARED_RES_MODE link|merge — how shared resource libs reach the
+            #     app pak (default link: -I the 0x02 lib + res-auto rewrite).
+            #   RES_BIN_EXTS ".a;.b" — extra verbatim (STORED) extensions for
+            #     user-defined resources (same role as the filter json's
+            #     "bin_exts" key).
+            if(PAK_SHARED_RES_MODE)
+                list(APPEND extra_args "--shared-res-mode" "${PAK_SHARED_RES_MODE}")
+            endif()
+            if(PAK_RES_BIN_EXTS)
+                string(REPLACE ";" "," _res_bin_exts_csv "${PAK_RES_BIN_EXTS}")
+                list(APPEND extra_args "--bin-exts" "${_res_bin_exts_csv}")
+            endif()
             # Product res filter reaches app paks too (locales via staged
             # values-XX deletion, densities via aapt2 --preferred-density —
             # same json/semantics as the framework build).

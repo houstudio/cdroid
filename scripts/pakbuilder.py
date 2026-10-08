@@ -10,9 +10,10 @@
 # correct fallback without it (a .9.png stored without a cdNp chunk is treated
 # as a plain bitmap at runtime). Missing either fails loud.
 #
-# CLI mirrors CreatePAK's 4 args:
-#   pakbuilder.py <namespace> <resdir> <pakpath> <rhpath>
-# Extra cmake args (e.g. kaidu_ms7's PIXMAN_INCLUDE_DIRS) are ignored.
+# CLI mirrors CreatePAK's args (aapt2 + framework jar REQUIRED; the 4-arg
+# text-XML mode is retired — no arsc => no ids at runtime):
+#   pakbuilder.py <ns> <res> <pak> <rh> <aapt2> <android.jar|framework.apk>
+#                 [sdk_res] [filter.json] ...   (extra cmake args ignored)
 #
 # aapt2 intermediates (res copy, compiled.zip, out.apk/framework.apk) go to a
 # deterministic work dir next to the pak — <pak_dir>/<namespace>_pakbuild/ in
@@ -31,259 +32,240 @@ import re
 import os
 import sys
 import io
+import json
 import shutil
 import struct
 import zlib
 import zipfile
+import difflib
+import subprocess
+import xml.etree.ElementTree as ET
 
 try:
     from lxml import etree
-    from PIL import Image
+    from ninepatch import compile_9patch   # sibling module (needs Pillow)
 except ImportError as e:
     sys.stderr.write("pakbuilder requires lxml and Pillow: %s\n" % e)
     sys.exit(1)
 
 # ----------------------------------------------------------------------------
-# 9-patch aapt-style compile (Android aapt2-equivalent, build-time).
-#
-# A source .9.png carries stretch/padding as the 1px guide border. We scan that
-# border for three things — npTc (stretch/padding, big-endian Res_png_9patch),
-# npLb (optical/layout-bounds from the red ticks), npOl (outline rect/radius/alpha
-# via findMaxOpacity) — bundle all three into ONE custom "cdNp" chunk, STRIP the
-# 1px guide border, and splice cdNp into the borderless PNG before IEND. The asset
-# is stored as <name>.png (the ".9" is dropped) — aapt-style. The divs/padding/
-# optical/outline are content-relative on the bordered source, which after the
-# strip equals image-relative on the borderless image, so the same values apply.
-# createAsDrawable detects a 9-patch by the cdNp chunk (not the filename).
-# cdNp DATA = [u8 version=1][u16 npTcLen BE + bytes][u16 npLbLen BE + bytes]
-#             [u16 npOlLen BE + bytes]. Sub-blob byte orders match the C++ side:
-# npTc = Res_png_9patch big-endian; npLb/npOl = native little-endian (memcpy).
-# The chunk TYPE is "cdNp" (not "cd9p"): PNG chunk-type names must be 4 ASCII
-# letters, and byte 2's reserved bit must be 0 (uppercase) — a digit like '9' is
-# rejected by libpng with "bad header (invalid type)". c/d=ancillary+private,
-# N=reserved-bit-0, p=safe-to-copy.
-# ----------------------------------------------------------------------------
-
-def _np_guide(px, x, y):
-    """A 9-patch guide pixel is opaque black (0xFF000000)."""
-    p = px[x, y]
-    return p[3] == 255 and p[0] == 0 and p[1] == 0 and p[2] == 0
-
-def _np_runs(count, is_guide):
-    """Return [(start, end), ...] inclusive-start/exclusive-end guide runs over [0,count)."""
-    spans, s = [], None
-    for i in range(count):
-        if is_guide(i):
-            if s is None:
-                s = i
-        elif s is not None:
-            spans.append((s, i)); s = None
-    if s is not None:
-        spans.append((s, count))
-    return spans
-
-def _scan_9patch(im):
-    """Scan the 1px guide border. Returns content-relative x_divs, y_divs (start/end
-    pairs) and padding (left/right/top/bottom). Content = the inner image excluding
-    the 1px border, so coords are in [0, W-2]/[0, H-2)."""
-    W, H = im.size
-    px = im.load()
-    cw, ch = W - 2, H - 2
-    h_stretch = _np_runs(cw, lambda i: _np_guide(px, i + 1, 0))        # top edge
-    v_stretch = _np_runs(ch, lambda i: _np_guide(px, 0, i + 1))        # left edge
-    x_divs = [v for s in h_stretch for v in (s[0], s[1])]
-    y_divs = [v for s in v_stretch for v in (s[0], s[1])]
-    # Padding: bottom edge = horizontal, right edge = vertical. Fall back to the
-    # first/last stretch spans when no padding guide is drawn (matches PopulateBounds).
-    h_pad = _np_runs(cw, lambda i: _np_guide(px, i + 1, H - 1))        # bottom edge
-    if h_pad:
-        s, e = h_pad[0]; pad_l, pad_r = s, cw - e
-    elif h_stretch:
-        pad_l, pad_r = h_stretch[0][0], cw - h_stretch[-1][1]
-    else:
-        pad_l = pad_r = 0
-    v_pad = _np_runs(ch, lambda i: _np_guide(px, W - 1, i + 1))        # right edge
-    if v_pad:
-        s, e = v_pad[0]; pad_t, pad_b = s, ch - e
-    elif v_stretch:
-        pad_t, pad_b = v_stretch[0][0], ch - v_stretch[-1][1]
-    else:
-        pad_t = pad_b = 0
-    return x_divs, y_divs, pad_l, pad_r, pad_t, pad_b
-
-def _serialize_nptc(x_divs, y_divs, pad_l, pad_r, pad_t, pad_b):
-    """Serialize an npTc chunk DATA block (Res_png_9patch in big-endian file order),
-    matching the C++ Res_png_9patch struct layout EXACTLY:
-      [0..3]   wasDeserialized/numXDivs/numYDivs/numColors
-      [4..7]   xDivsOffset
-      [8..11]  yDivsOffset
-      [12..27] paddingLeft/Right/Top/Bottom (4 x int32)
-      [28..31] colorsOffset
-      [32..]   xDivs[], yDivs[]  (colors omitted: numColors=0 — CDROID's renderer
-               doesn't consume region_colors, so all-NO_COLOR is fine).
-    NOTE: colorsOffset comes AFTER padding (not before) — getting this order wrong
-    makes the C++ read paddingLeft as colorsOffset (e.g. 48 for a 22px image)."""
-    nx, ny, nc = len(x_divs), len(y_divs), 0
-    x_off = 32
-    y_off = x_off + nx * 4
-    c_off = y_off + ny * 4
-    out = struct.pack(">BBBB", 0, nx, ny, nc)                # [0..3] wasDeserialized + counts
-    out += struct.pack(">II", x_off, y_off)                  # [4..11] xDivsOffset, yDivsOffset
-    out += struct.pack(">iiii", pad_l, pad_r, pad_t, pad_b)  # [12..27] padding
-    out += struct.pack(">I", c_off)                          # [28..31] colorsOffset
-    for d in x_divs:
-        out += struct.pack(">i", d)
-    for d in y_divs:
-        out += struct.pack(">i", d)
-    return out
-
-def _insert_chunk_before_iend(png_bytes, chunk_type, chunk_data):
-    """Splice a PNG chunk (length+type+data+CRC) in just before the IEND chunk."""
-    crc = zlib.crc32(chunk_type + chunk_data) & 0xffffffff
-    chunk = struct.pack(">I", len(chunk_data)) + chunk_type + chunk_data + struct.pack(">I", crc)
-    idx = png_bytes.rfind(b"IEND")
-    if idx < 4:                       # IEND not found / malformed — leave untouched
-        return png_bytes
-    return png_bytes[:idx - 4] + chunk + png_bytes[idx - 4:]
-
-# ----------------------------------------------------------------------------
-# npLb (optical / layout-bounds) and npOl (outline) — computed on the BORDERED
-# source (before the border is stripped), replicating NinePatchRenderer's pixel
-# logic so the chunk values match today's runtime. Byte order is native LE
-# (matches NinePatch::SerializeLayoutBounds / SerializeRoundedRectOutline, which
-# memcpy without swapping; CDROID targets are little-endian).
-#
-# AUDIT of the referenced C++ (ninepatchrenderer.cc) before porting:
-#  - findMaxOpacity (line 236): correct (march, track inset of new opacity max,
-#    stop at 0xff). Ported verbatim.
-#  - radius via diagonal findMaxOpacity: correct (this is what yields 3/6 today).
-#  - outline alpha (line 339-340): BUG in C++ — maxAlphaOverCol is called with
-#    endY=innerStartY (should be innerEndY), so the column scan is empty and the
-#    column term is always 0; alpha degenerates to row-only. FIXED here: scan the
-#    column over [innerStartY, innerEndY) and take max(row, col).
-# ----------------------------------------------------------------------------
-
-_TICK_NONE, _TICK_TICK, _TICK_LB = 0, 1, 2
-_K_WHITE = 0xffffffff
-_K_TICK  = 0xff000000       # opaque black  (stretch/padding guide)
-_K_LB    = 0xff0000ff       # opaque red    (layout-bounds / optical guide)
-
-def _tick_type(p, transparent):
-    """Classify a guide pixel like ninepatchrenderer.cc tickType. p = (R,G,B,A)."""
-    r, g, b, a = p
-    color = r | (g << 8) | (b << 16) | (a << 24)
-    if transparent:
-        if a == 0:            return _TICK_NONE
-        if color == _K_LB:    return _TICK_LB
-        if color == _K_TICK:  return _TICK_TICK
-        return _TICK_TICK
-    if color == _K_WHITE:    return _TICK_NONE
-    if color == _K_TICK:     return _TICK_TICK
-    if color == _K_LB:       return _TICK_LB
-    return _TICK_TICK
-
-def _scan_layout_bounds(im):
-    """Optical/layout-bounds insets from the bottom-row (L/R) and right-col (T/B) red
-    guide ticks. Returns (left, top, right, bottom), content-relative. Usually all-zero."""
-    W, H = im.size
-    px = im.load()
-    transparent = px[0, 0][3] == 0
-    left = right = top = bottom = 0
-    # horizontal: bottom row (y = H-1), cols 1..W-2
-    if _tick_type(px[1, H - 1], transparent) == _TICK_LB:
-        i = 1
-        while i < W - 1:
-            left += 1; i += 1
-            if _tick_type(px[i, H - 1], transparent) != _TICK_LB: break
-    if _tick_type(px[W - 2, H - 1], transparent) == _TICK_LB:
-        i = W - 2
-        while i > 1:
-            right += 1; i -= 1
-            if _tick_type(px[i, H - 1], transparent) != _TICK_LB: break
-    # vertical: right col (x = W-1), rows 1..H-2
-    if _tick_type(px[W - 1, 1], transparent) == _TICK_LB:
-        i = 1
-        while i < H - 1:
-            top += 1; i += 1
-            if _tick_type(px[W - 1, i], transparent) != _TICK_LB: break
-    if _tick_type(px[W - 1, H - 2], transparent) == _TICK_LB:
-        i = H - 2
-        while i > 1:
-            bottom += 1; i -= 1
-            if _tick_type(px[W - 1, i], transparent) != _TICK_LB: break
-    return left, top, right, bottom
-
-def _find_max_opacity(px, startX, startY, endX, endY, dX, dY):
-    """Port of findMaxOpacity: march (startX,startY)->(endX,endY) by (dX,dY); return the
-    inset (step count) at which opacity last rose to a new max; stop at fully opaque."""
-    max_op = 0; out = 0; inset = 0
-    x, y = startX, startY
-    while x != endX and y != endY:
-        op = px[x, y][3]
-        if op > max_op:
-            max_op = op; out = inset
-        if op == 0xff:
-            return out
-        x += dX; y += dY; inset += 1
-    return out
-
-def _compute_outline(im):
-    """Replicate NinePatchRenderer's outline computation on the BORDERED source.
-    Returns (left, top, right, bottom, radius, alpha) — edge insets + corner radius
-    + content max alpha (alpha column-scan FIXED vs the C++ bug)."""
-    W, H = im.size
-    px = im.load()
-    midX, midY = W // 2, H // 2
-    endX, endY = W - 2, H - 2
-    left = right = top = bottom = 0
-    if W > 4:
-        left  = _find_max_opacity(px, 1,    midY, midX, -1, 1, 0)
-        right = _find_max_opacity(px, endX, midY, midX, -1, -1, 0)
-    if H > 4:
-        top    = _find_max_opacity(px, midX, 1,    -1, midY, 0, 1)
-        bottom = _find_max_opacity(px, midX, endY, -1, midY, 0, -1)
-    innerSX = 1 + left
-    innerSY = 1 + top
-    innerEX = endX - right
-    innerEY = endY - bottom
-    innerMX = (innerEX + innerSX) // 2
-    innerMY = (innerEY + innerSY) // 2
-    # alpha: max over the center row AND center column of the outline area.
-    alpha = 0
-    for x in range(innerSX, innerEX):
-        op = px[x, innerMY][3]
-        if op > alpha: alpha = op
-    for y in range(innerSY, innerEY):           # FIXED: C++ passed innerStartY twice (dead col)
-        op = px[innerMX, y][3]
-        if op > alpha: alpha = op
-    diagonal = _find_max_opacity(px, innerSX, innerSY, innerMX, innerMY, 1, 1)
-    radius = int(3.4142 * diagonal)
-    return left, top, right, bottom, radius, alpha
-
-def _serialize_nplb(left, top, right, bottom):
-    return struct.pack("<iiii", left, top, right, bottom)
-
-def _serialize_outline(left, top, right, bottom, radius, alpha):
-    return struct.pack("<iiiifI", left, top, right, bottom, radius, alpha)
-
-def _serialize_cdNp(nptc, nplb, npol):
-    """Bundle npTc + npLb + npOl into one "cdNp" chunk DATA blob:
-    [u8 version=1] then, for each sub-blob, [u16 BE length][bytes]. Matches the
-    C++ NinePatch::Create cdNp parser exactly."""
-    out = bytes([1])  # version
-    for blob in (nptc, nplb, npol):
-        if len(blob) > 0xffff:
-            raise ValueError(f"cdNp sub-blob too large ({len(blob)} bytes)")
-        out += struct.pack(">H", len(blob)) + blob
-    return out
-
-
 # Binary asset extensions stored verbatim (PNGs are already compressed -> ZIP_STORED).
 # Audio feeds the ringtone stack (raw/*.ogg open through Resources::openRawResource);
 # without the extension the file is dropped from the pak while the arsc still
 # names it — openRawResource returns null at runtime.
 BIN_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".apng", ".webp", ".ttf", ".otf", ".ttc", ".dat", ".hyb",
             ".ogg", ".oga", ".mp3", ".wav", ".flac", ".m4a", ".opus")
+
+# ----------------------------------------------------------------------------
+# Shared constants & small helpers (single home for things that used to be
+# re-derived at every call site).
+# ----------------------------------------------------------------------------
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_DIR = os.path.dirname(SCRIPTS_DIR)
+_GEN_RH = os.path.join(SCRIPTS_DIR, "aapt2_gen_rh.py")
+
+# uses-sdk floor for every manifest aapt2 links (synthesized or injected).
+# Without it aapt2 assumes minSdk=1 and synthesizes -v1/-v17 copies of layouts
+# using newer attrs; the runtime best-match then selects a variant that never
+# made it into the pak -> every layout inflates empty (a black window).
+_USES_SDK = '<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>'
+
+def _synth_manifest_text(package, trailing_nl=False, versioned=False):
+    """Byte-exact synthesized <manifest>: aapt2 bakes the source manifest's
+    whitespace into the compiled entry, so the per-site layout variants
+    (versioned=widgetex, trailing_nl=plugin) must not be unified."""
+    if versioned:
+        return ('<?xml version="1.0" encoding="utf-8"?>\n'
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                '    package="%s" android:versionCode="1" android:versionName="1.0">\n'
+                '    %s\n'
+                '</manifest>\n' % (package, _USES_SDK))
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
+            ' package="%s">%s</manifest>%s'
+            % (package, _USES_SDK, "\n" if trailing_nl else ""))
+
+class Aapt2Error(SystemExit):
+    """aapt2 failure: stage + no-fallback reason + aapt2's own diagnostics
+    (+hint). Subclasses SystemExit: exit-code contract unchanged."""
+    def __init__(self, stage, rationale, proc):
+        err = (proc.stderr or b"").decode("utf-8", "replace").strip()
+        out = (proc.stdout or b"").decode("utf-8", "replace").strip()
+        hints = "\n".join("HINT: " + h for rx, h in _AAPT2_HINTS
+                          if rx.search(err or out or ""))
+        SystemExit.__init__(self,
+                            "pakbuilder: aapt2 %s failed (rc=%d) — %s\n%s\n%s%s"
+                            % (stage, proc.returncode, rationale, err, out,
+                               ("\n" + hints) if hints else ""))
+
+def _run_aapt2(aapt2, args, stage, rationale):
+    """Run aapt2; fail loud with diagnostics (rationale = no-fallback reason)."""
+    proc = subprocess.run([aapt2] + list(args), capture_output=True)
+    if proc.returncode != 0:
+        raise Aapt2Error(stage, rationale, proc)
+    return proc
+
+def _gen_rh(apk, aapt2, namespace, out, extra_args=(), what="R.h"):
+    """One aapt2_gen_rh.py run; logs rc like the former inline blocks."""
+    cmd = [sys.executable, _GEN_RH, apk, "--aapt2", aapt2,
+           "--namespace", namespace, "-o", out] + list(extra_args)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    sys.stderr.write("aapt2_gen_rh %s: rc=%d %s\n"
+                     % (what, r.returncode, (r.stderr or r.stdout)[:200]))
+    return r
+
+def _atomic_replace(tmp, final):
+    """rename(2) publish. NOT optional: running apps hold paks MAP_SHARED;
+    ZipFile(path,'w') truncates in place -> SIGBUS/garbage for readers inside
+    the rewrite window. rename swaps the inode atomically."""
+    os.replace(tmp, final)
+
+def _atomic_copy(src, final):
+    """Atomic copy (tmp + rename) — same MAP_SHARED rationale."""
+    tmp = final + ".tmp"
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, final)
+
+# ----------------------------------------------------------------------------
+# Diagnostics: skip manifest + aapt2 hints. A packer that silently swallows
+# user files is the worst failure mode here (real casualties: .ps1 helpers,
+# extension-less files, legacy strings/ trees) — every drop/skip/rename/warn
+# becomes a SkipLog event rendered once at the end of the build.
+# ----------------------------------------------------------------------------
+class SkipLog(object):
+    """Deduped (category, action, rel, detail) events + aggregate counters;
+    rendered sorted at build end. Counters absorb framework-scale skips so
+    the manifest stays about USER files."""
+
+    def __init__(self):
+        self.events = []            # (category, action, rel, detail)
+        self._seen = set()
+        self.counters = []          # (category, count, detail)
+
+    def record(self, category, action, rel, detail):
+        key = (category, action, rel)
+        if key in self._seen:
+            return
+        self._seen.add(key)
+        self.events.append((category, action, rel, detail))
+
+    def count(self, category, number, detail):
+        entry = (category, number, detail)
+        if entry not in self.counters:
+            self.counters.append(entry)
+
+    def render(self, header, stream=None):
+        stream = stream or sys.stderr
+        if not self.events and not self.counters:
+            return
+        stream.write("==== pakbuilder skip manifest: %d event(s), %d aggregate(s)"
+                     " ====\n  %s\n" % (len(self.events), len(self.counters), header))
+        for category, action, rel, detail in sorted(self.events):
+            stream.write("  [%s] %-5s %-42s %s\n" % (category, action, rel, detail))
+        for category, number, detail in sorted(self.counters):
+            stream.write("  [%s] %d x %s\n" % (category, number, detail))
+
+# aapt2 failure signatures -> hint appended to Aapt2Error (each bit this
+# codebase at least once).
+_AAPT2_HINTS = (
+    (re.compile(r"attribute (\S+) \(aka \S+:auto:\S+\) not found"),
+     "the attribute is bound to .../apk/res-auto with a name this repo never"
+     " declares. Check the xmlns URI spelling (res-auto, WITH hyphen) and that"
+     " the app does not re-declare widgetEx attr names in its own attrs.xml"
+     " (app-package-wins silently skips the res-auto rewrite)."),
+    (re.compile(r"attribute (\S+) not found"),
+     "undeclared attribute: declare it in the app's values/attrs.xml, or use"
+     " the cdroid.widgetex namespace (NOT res-auto) for widgetEx attrs."),
+    (re.compile(r"invalid file path '.*[/](strings|src|apps)/"),
+     "aapt2 only compiles files under recognized res/ type dirs; this legacy"
+     " dir is skipped and its runtime consumer is retired — move the files to"
+     " values*/ (strings) or res/raw/ (verbatim payload)."),
+    (re.compile(r"invalid config '(\d+)'"),
+     "numeric dpi belongs in the filter json as a bare number (->"
+     " --preferred-density); aapt2 -c rejects it as a config name."),
+    (re.compile(r"can't assign ID|package already has ID"),
+     "package-id collision: an app pak was built in SDK -x mode or two shared"
+     " libs claim the same id (framework 0x01 / widgetex 0x02 / plugins 0x03+)."),
+    (re.compile(r"resource (\S+) not found"),
+     "dangling @ref: the referenced resource is filtered out or missing from"
+     " this tree."),
+)
+
+# Build inputs stashed in the walked res tree (in-tree android.jar): dropped
+# silently — a bin_exts suggestion here would pack a multi-MB jar into the pak.
+_BUILD_INPUT_EXEMPT = frozenset(("android.jar",))
+
+def _is_nonascii(name):
+    return any(ord(c) > 0x7f for c in name)
+
+def _legacy_strings_convention(rel, path):
+    """Pre-AOSP multi-language conventions whose runtime consumer was removed
+    (7dce6148c), three variants: strings/ dir, values/strings-* with root
+    <resources lang=...> (yale) or android=... (yilang). Returns the warning
+    text or None; one 400-byte sniff per name-matched candidate."""
+    parts = rel.split("/")
+    candidate = ((parts[0] == "strings" and rel.endswith(".xml"))
+                 or (parts[0].split("-")[0] == "values"
+                     and parts[-1].startswith("strings-")
+                     and rel.endswith(".xml")))
+    if not candidate:
+        return None
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(400).decode("utf-8", "replace")
+    except OSError:
+        return None
+    if "<resources" in head and ("lang=" in head or 'android="' in head):
+        return ("legacy multi-language strings convention (<resources lang=...>"
+                " / android=...) — aapt2 does not compile it and the runtime"
+                " text consumer is retired (7dce6148c); migrate to"
+                " res/values-<locale>/strings.xml")
+    return None
+
+_AAPT2_VERSION_CACHE = {}
+
+def _aapt2_version(aapt2):
+    """One `aapt2 version` probe per process (for the manifest header)."""
+    if aapt2 not in _AAPT2_VERSION_CACHE:
+        try:
+            r = subprocess.run([aapt2, "version"], capture_output=True)
+            _AAPT2_VERSION_CACHE[aapt2] = \
+                r.stdout.decode("utf-8", "replace").strip().splitlines()[-1] \
+                if r.returncode == 0 and r.stdout else None
+        except OSError:
+            _AAPT2_VERSION_CACHE[aapt2] = None
+    return _AAPT2_VERSION_CACHE[aapt2]
+
+# Stem stripping: _RES_EXTS (6) vs _BIN_RES_EXTS (4) are load-bearing
+# DIFFERENT — merging them changes the walk's dead-weight skip (.xml/.9.webp).
+_RES_EXTS = (".9.png", ".9.webp", ".xml", ".png", ".webp", ".jpg")
+_BIN_RES_EXTS = (".9.png", ".png", ".webp", ".jpg")
+
+def _res_stem(fname, exts):
+    """fname minus its first matching extension from `exts`."""
+    for ext in exts:
+        if fname.endswith(ext):
+            return fname[:-len(ext)]
+    return fname
+
+def _widgetex_res_trees():
+    """(label, res_tree) of widgetEx components + legacy widgetEx/res +
+    navigation/res (attrs share the 0x02 lib). Single collector: the merge
+    and the res-auto rewrite must walk the SAME tree set."""
+    trees = []
+    wroot = os.path.join(REPO_DIR, "src", "gui", "widgetEx")
+    if os.path.isdir(wroot):
+        for name in sorted(os.listdir(wroot)):
+            comp_res = os.path.join(wroot, name, "res")
+            if name != "res" and os.path.isdir(comp_res):
+                trees.append((name, comp_res))
+        legacy = os.path.join(wroot, "res")
+        if os.path.isdir(legacy):
+            trees.append(("widgetex", legacy))
+    navres = os.path.join(REPO_DIR, "src", "gui", "navigation", "res")
+    if os.path.isdir(navres):
+        trees.append(("navigation", navres))
+    return trees
 
 
 class PakBuilder:
@@ -294,7 +276,8 @@ class PakBuilder:
 
     def __init__(self, namespace, res_dir, pak_path, rh_path,
                  aapt2_path=None, android_jar=None, sdk_res=None, sdk_filter=None,
-                 widgetex_apk=None, framework_apk_out=None, overlay_dirs=None):
+                 widgetex_apk=None, framework_apk_out=None, overlay_dirs=None,
+                 extra_bin_exts=None, shared_res_mode="link"):
         self.namespace = namespace
         self.res_dir = res_dir
         self.pak_path = pak_path
@@ -302,6 +285,14 @@ class PakBuilder:
         self.aapt2_path = aapt2_path
         self.android_jar = android_jar
         self.use_aapt2 = bool(aapt2_path and android_jar)
+        if not self.use_aapt2:
+            # Text-XML mode RETIRED: CreatePAK always injects aapt2 in-tree,
+            # and the runtime text consumers are gone (7dce6148c).
+            raise SystemExit(
+                "pakbuilder: aapt2 + framework jar are required (text-XML mode"
+                " is retired — a pak without an arsc resolves no ids at"
+                " runtime).\nUsage: pakbuilder.py <ns> <res> <pak> <rh>"
+                " <aapt2> <android.jar|framework.apk> ...")
         self.use_sdk = bool(sdk_res and aapt2_path)
         self.sdk_res = sdk_res if self.use_sdk else None
         self.sdk_filter = sdk_filter  # path to JSON with densities/locales whitelist
@@ -318,6 +309,24 @@ class PakBuilder:
         # applied in order onto the staged res copy — a later dir wins. See
         # _apply_overlays for the merge rules.
         self.overlay_dirs = list(overlay_dirs) if overlay_dirs else []
+        # Late-bound during build(); declared here so readers never need getattr.
+        self._sdk_staged_res = None    # set by _compile_sdk_res: walk target in SDK mode
+        self._app_manifest_bin = None  # set by _compile_aapt2: compiled manifest entry
+        self._filter_cache = None      # parsed (densities, locales, orientations) triple
+        self._bin_exts_cache = None    # BIN_EXTS + json bin_exts + --bin-exts
+        self.skip = SkipLog()          # drop/skip/rename/warn events (rendered in build)
+        self._json_bin_exts = ()       # "bin_exts" from the filter json (parsed once)
+        for e in (extra_bin_exts or []):
+            if not e.startswith("."):
+                raise SystemExit("pakbuilder: --bin-exts entries must look like"
+                                 " '.riv', got %r" % e)
+        self._extra_bin_exts = tuple(extra_bin_exts or [])
+        # R2: how shared resource libraries (widgetEx 0x02 today) reach the
+        # app pak — see the mode comment in _compile_aapt2.
+        if shared_res_mode not in ("link", "merge"):
+            raise SystemExit("pakbuilder: --shared-res-mode must be 'link' or"
+                             " 'merge', got %r" % shared_res_mode)
+        self.shared_res_mode = shared_res_mode
 
     def _workdir(self):
         """Deterministic aapt2 work dir next to the pak (in the out tree):
@@ -332,14 +341,6 @@ class PakBuilder:
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d, exist_ok=True)
         return d
-
-    # ----- XML processing (in-memory strip; no temp dir) -----
-    def _strip_xml(self, src):
-        parser = etree.XMLParser(remove_comments=True)
-        tree = etree.parse(src, parser)
-        s = etree.tostring(tree, encoding="UTF-8", xml_declaration=True, pretty_print=False)
-        non_blank = [ln for ln in s.decode("utf-8").splitlines() if ln.strip()]
-        return "\n".join(non_blank).encode("utf-8")
 
     # ----- Build-time res overlay (AOSP static device-overlay semantics) -----
     #
@@ -483,24 +484,6 @@ class PakBuilder:
             sys.stderr.write("overlay %s: %d file(s) shadowed, %d values overridden, %d added\n"
                              % (odir, len(plain_files), overridden, added))
 
-    # ----- 9-patch aapt compile: returns borderless+cdNp bytes, or None to store as-is -----
-    def _compile_9patch(self, path):
-        im = Image.open(path); im.load()
-        if im.mode != "RGBA":
-            im = im.convert("RGBA")
-        W, H = im.size
-        if W < 3 or H < 3:
-            return None
-        xd, yd, pl, pr, pt, pb = _scan_9patch(im)
-        cdNp = _serialize_cdNp(
-            _serialize_nptc(xd, yd, pl, pr, pt, pb),
-            _serialize_nplb(*_scan_layout_bounds(im)),
-            _serialize_outline(*_compute_outline(im)))
-        # strip the 1px guide border -> inner (W-2)x(H-2), re-encode, splice cdNp
-        buf = io.BytesIO()
-        im.crop((1, 1, W - 1, H - 1)).save(buf, format="PNG")
-        return _insert_chunk_before_iend(buf.getvalue(), b"cdNp", cdNp)
-
     # ----- Product res filter: densities/locales/orientations keep-list -----
     #
     # One json per product (default scripts/sdk_res_filter.json; per build via
@@ -530,7 +513,6 @@ class PakBuilder:
         """Closest known token for an error message ('orientation' ->
         'orientations', 'mdppi' -> 'mdpi') so a typo'd filter json points the
         user straight at the fix."""
-        import difflib
         m = difflib.get_close_matches(str(typo).lower(), sorted(candidates), 1, 0.6)
         return " (did you mean '%s'?)" % m[0] if m else ""
 
@@ -555,6 +537,17 @@ class PakBuilder:
             return lang + "-r" + region             # zh-CN / zh-rcn -> zh-rcn
         return lang
 
+    def _bin_exts(self):
+        """Verbatim STORED extension tuple: builtin BIN_EXTS + the filter
+        json's bin_exts + --bin-exts (additive union, deduped, cached)."""
+        if self._bin_exts_cache is None:
+            seen, out = set(), []
+            for e in (BIN_EXTS + self._json_bin_exts + self._extra_bin_exts):
+                if e not in seen:
+                    seen.add(e); out.append(e)
+            self._bin_exts_cache = tuple(out)
+        return self._bin_exts_cache
+
     def _filter_keep(self):
         """(densities, locales, orientations) keep-lists from the filter json;
         ([], [], []) keeps everything. EVERY spelling mistake a user can make
@@ -562,18 +555,21 @@ class PakBuilder:
         bad density token, a malformed locale tag, an invalid orientation —
         fails the build with an explicit message naming the bad token and
         suggesting the closest known one: a silently-ignored typo would
-        quietly ship an untrimmed (or wrongly-trimmed) pak."""
+        quietly ship an untrimmed (or wrongly-trimmed) pak.
+        Parsed once and cached: one filtered build used to re-read and
+        re-validate the json ~11 times (each dropper re-asking)."""
+        if self._filter_cache is not None:
+            return self._filter_cache
         if not self.sdk_filter:
             return [], [], []
         if not os.path.exists(self.sdk_filter):
             sys.exit("res filter %s does not exist" % self.sdk_filter)
-        import json, re
         try:
             with open(self.sdk_filter) as f:
                 cfg = json.load(f)
         except ValueError as e:
             sys.exit("res filter %s is not valid JSON: %s" % (self.sdk_filter, e))
-        known = ("densities", "locales", "orientations")
+        known = ("densities", "locales", "orientations", "bin_exts")
         unknown = sorted(k for k in cfg if not k.startswith("_") and k not in known)
         if unknown:
             hints = ", ".join("'%s'%s" % (k, self._suggest(k, known))
@@ -581,6 +577,14 @@ class PakBuilder:
             sys.exit("res filter %s: unknown keys %s (known: %s;"
                      " '_' prefixed keys are comments)"
                      % (self.sdk_filter, hints, ", ".join(known)))
+        # bin_exts: extra verbatim (STORED) extensions for THIS product —
+        # files aapt2 never references but the app opens by name. Additive
+        # with BIN_EXTS and --bin-exts; matching stays case-sensitive.
+        for e in cfg.get("bin_exts", []):
+            if not isinstance(e, str) or not e.startswith("."):
+                sys.exit("res filter %s: bin_exts entries must look like"
+                         " '.riv', got %r" % (self.sdk_filter, e))
+        self._json_bin_exts = tuple(cfg.get("bin_exts", []))
         densities = [str(d).lower() for d in cfg.get("densities", [])]
         for d in densities:
             if d not in self._DENSITY_QUALS and not d.isdigit():
@@ -604,7 +608,8 @@ class PakBuilder:
                          " (expect a language code like 'zh' or 'en',"
                          " optionally with a region: 'zh-rCN' / 'zh-CN' /"
                          " 'zh_CN' all work)" % (self.sdk_filter, l))
-        return (densities, locales, orientations)
+        self._filter_cache = (densities, locales, orientations)
+        return self._filter_cache
 
     def _preferred_density(self):
         """The density for aapt2 --preferred-density — single-valued, like
@@ -709,17 +714,18 @@ class PakBuilder:
                     os.remove(path)
                     removed += 1
         if removed:
-            sys.stderr.write("res filter: removed %d unkept locale dirs/hyph files"
-                             " (locales=%s)\n" % (removed, locales))
+            self.skip.count("filter", removed,
+                            "unkept locale dir(s)/hyb file(s) removed (locales=%s)"
+                            % locales)
         # Zero-hit signal: every listed locale is well-formed but matched no
         # dir in this tree (e.g. a region typo 'zh-rZN'). Not fatal — an app
         # tree may legitimately lack a kept language — but the framework tree
         # carries all 15, so on it this almost certainly means a typo.
         if locale_dirs_seen and not kept_locale_matched:
-            sys.stderr.write("res filter: WARNING: locales %s matched no"
-                             " values-<locale> dir in %s — check the spelling"
-                             " (kept nothing would mean default-config only"
-                             " at runtime)\n" % (list(locales), tmpres))
+            self.skip.record("filter", "WARN", "locales",
+                             "keep-list %s matched no values-<locale> dir in this"
+                             " tree — check the spelling (kept nothing would mean"
+                             " default-config only at runtime)" % list(locales))
 
     def _drop_unkept_orientation_dirs(self, tmpres):
         """Delete staged res dirs whose qualifiers include an unkept screen
@@ -756,12 +762,8 @@ class PakBuilder:
         # entries are XML-internal, not per-file) — the framework tree has no
         # values-land, and aapt2 drops no-default values entries on its own.
         def _stem(fname):
-            for ext in (".9.png", ".9.webp", ".xml", ".png", ".webp", ".jpg"):
-                if fname.endswith(ext):
-                    return fname[:-len(ext)]
-            return fname
+            return _res_stem(fname, _RES_EXTS)
         surviving = set()
-        import re as _re
         surviving_decls = set()
         for entry in os.listdir(tmpres):
             dpath = os.path.join(tmpres, entry)
@@ -774,13 +776,13 @@ class PakBuilder:
                         with open(os.path.join(dpath, f), encoding="utf-8",
                                   errors="replace") as fh:
                             surviving_decls.update(
-                                _re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
+                                re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
                     except OSError:
                         pass
         def _own_decls(path):
             try:
                 with open(path, encoding="utf-8", errors="replace") as fh:
-                    return set(_re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
+                    return set(re.findall(r'@\+id/([A-Za-z0-9_]+)', fh.read()))
             except OSError:
                 return set()
         rescued = 0
@@ -808,28 +810,28 @@ class PakBuilder:
                     # XML-internal ids). Keep the file in place: its config
                     # survives, ids stay pinned.
                     leftover += 1
-                    sys.stderr.write("res filter: kept %s/%s in place (name"
-                                     " clash on rescue — id declarations"
-                                     " preserved)\n" % (entry, f))
+                    self.skip.record("filter", "KEEP", "%s/%s" % (entry, f),
+                                     "name clash on rescue — id declarations"
+                                     " preserved in place")
                     continue
                 os.makedirs(os.path.join(tmpres, base_dir), exist_ok=True)
                 shutil.move(src, target)
                 rescued += 1
-                sys.stderr.write("res filter: rescued %s/%s into %s/ (only"
-                                 " variant — kept for id stability)\n"
-                                 % (entry, f, base_dir))
+                self.skip.record("filter", "RESCUE", "%s/%s" % (entry, f),
+                                 "only variant — moved to %s/ for id stability"
+                                 % base_dir)
             if os.path.isdir(dpath) and not os.listdir(dpath):
                 os.rmdir(dpath)
-        sys.stderr.write("res filter: dropped %d orientation dirs"
-                         " (orientations=%s), rescued %d, kept-in-place %d\n"
-                         % (len(drop), orientations, rescued, leftover))
+        self.skip.count("filter", len(drop),
+                        "orientation dir(s) dropped (orientations=%s),"
+                        " %d rescued, %d kept-in-place"
+                        % (orientations, rescued, leftover))
 
     # ----- SDK framework build: compile SDK data/res/ via aapt2 -x (framework mode) -----
     def _compile_sdk_res(self):
         """Build framework.apk from SDK data/res/ via aapt2 -x. Returns {rel_path: bytes}
         with binary AXML layouts + resources.arsc + drawables (all with 'res/' prefix
         stripped to match pak naming convention)."""
-        import subprocess, shutil
         tmpdir = self._workdir()   # out tree; kept after the build (inspectable)
         try:
             tmpres = os.path.join(tmpdir, "res")
@@ -849,13 +851,12 @@ class PakBuilder:
             # aapt2 understands — Ubuntu's aapt2 2.19 rejects them as an unknown
             # resource type. They carry no ID pinning (the <public> entries do), so
             # dropping them is safe for the framework -x link.
-            import re as _re
             _pf = os.path.join(tmpres, "values", "public-final.xml")
             if os.path.exists(_pf):
                 with open(_pf, encoding="utf-8") as _fh:
                     _txt = _fh.read()
-                _txt = _re.sub(r'<staging-public-group-final\b.*?</staging-public-group-final>\s*',
-                               '', _txt, flags=_re.S)
+                _txt = re.sub(r'<staging-public-group-final\b.*?</staging-public-group-final>\s*',
+                              '', _txt, flags=re.S)
                 with open(_pf, "w", encoding="utf-8") as _fh:
                     _fh.write(_txt)
 
@@ -910,18 +911,16 @@ class PakBuilder:
             configs = sorted(set(d for d in densities if not d.isdigit())
                              | {"nodpi", "anydpi"}) if densities else []
             # Synthesize manifest (framework: package=android).
-            manifest = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                        '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
-                        ' package="android">'
-                        '<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>'
-                        '</manifest>')
+            manifest = _synth_manifest_text("android")
             mpath = os.path.join(tmpdir, "AndroidManifest.xml")
             with open(mpath, "w") as f: f.write(manifest)
             compiled = os.path.join(tmpdir, "compiled.zip")
             out_apk = os.path.join(tmpdir, "framework.apk")
             sys.stderr.write("SDK res: compiling %s via aapt2 -x...\n" % self.sdk_res)
-            subprocess.run([self.aapt2_path, "compile", "--dir", tmpres, "-o", compiled],
-                           check=True, capture_output=True)
+            _run_aapt2(self.aapt2_path, ["compile", "--dir", tmpres, "-o", compiled],
+                       "compile",
+                       "refusing to fall back (a partial framework pak breaks"
+                       " the runtime attr tables).")
             link_cmd = [self.aapt2_path, "link", "-x", "--manifest", mpath,
                         "-o", out_apk]
             if configs:
@@ -936,10 +935,9 @@ class PakBuilder:
                 link_cmd += ["--preferred-density", pref_dens]
                 sys.stderr.write("SDK res: preferred density %s (strips others)\n" % pref_dens)
             link_cmd += [compiled]
-            _r = subprocess.run(link_cmd, capture_output=True)
-            if _r.returncode != 0:
-                sys.stderr.write("SDK res link FAILED stderr:\n%s\n" % _r.stderr.decode()[:3000])
-                raise subprocess.CalledProcessError(_r.returncode, link_cmd)
+            _run_aapt2(self.aapt2_path, link_cmd[1:], "link -x",
+                       "refusing to fall back (a partial framework pak breaks"
+                       " the runtime attr tables).")
             # Extract everything, KEEPING the apk's 'res/' layout (AOSP apk form):
             # the arsc's TYPE_STRING paths are res/-prefixed, so pak entries now
             # match them byte-for-byte (openPakPath's first candidate hits; the
@@ -952,46 +950,30 @@ class PakBuilder:
                     result[name] = zf.read(name)
             sys.stderr.write("SDK res: %d entries (binary AXML + arsc + drawables)\n" % len(result))
             # Persist the framework apk for app -I linking (see __init__).
-            if getattr(self, 'framework_apk_out', None):
+            if self.framework_apk_out:
                 shutil.copy(out_apk, self.framework_apk_out)
                 sys.stderr.write("framework.apk saved to %s (app -I framework)\n"
                                  % self.framework_apk_out)
             # idgen retirement: R.h from aapt2 dump of framework.apk (real arsc IDs,
             # not idgen sequential ints). aapt2 dump needs the apk (has manifest),
             # NOT cdroid.pak (no manifest → "could not identify format").
-            if getattr(self, 'rh_path', None) and self.rh_path:
-                _gen = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'aapt2_gen_rh.py')
-                _rh_dir = os.path.dirname(os.path.abspath(self.rh_path))
+            if self.rh_path:
                 # Framework: generate TWO R headers (AOSP android.R / internal.R split):
                 #   R.h           = public only (cdroid::R)         — app-facing
                 #   internal_R.h  = ALL resources (cdroid::internal::R) — framework-internal
-                _r1 = subprocess.run([sys.executable, _gen, out_apk,
-                                '--aapt2', self.aapt2_path,
-                                '--namespace', self.namespace,
-                                '-o', self.rh_path,
-                                '--only-public', 'true'],
-                               capture_output=True, text=True)
-                _internal_rh = os.path.join(_rh_dir, 'internal_R.h')
-                _r2 = subprocess.run([sys.executable, _gen, out_apk,
-                                '--aapt2', self.aapt2_path,
-                                '--namespace', self.namespace + '::internal',
-                                '-o', _internal_rh],
-                               capture_output=True, text=True)
-                sys.stderr.write("aapt2_gen_rh R.h: rc=%d %s\n"
-                                 % (_r1.returncode, (_r1.stderr or _r1.stdout)[:200]))
-                sys.stderr.write("aapt2_gen_rh internal_R.h: rc=%d %s\n"
-                                 % (_r2.returncode, (_r2.stderr or _r2.stdout)[:200]))
+                # internal_R.h's path is DERIVED (dirname of rh_path) — a
+                # aapt2_gen_rh interface contract, not a free choice.
+                _gen_rh(out_apk, self.aapt2_path, self.namespace, self.rh_path,
+                        extra_args=["--only-public", "true"], what="R.h")
+                _internal_rh = os.path.join(
+                    os.path.dirname(os.path.abspath(self.rh_path)), 'internal_R.h')
+                _gen_rh(out_apk, self.aapt2_path,
+                        self.namespace + '::internal', _internal_rh,
+                        what="internal_R.h")
             return result
-        except subprocess.CalledProcessError as e:
-            # aapt2's own diagnostics are in e.stderr/e.stdout — surface them
-            # instead of the bare "non-zero exit" so link/compile errors (e.g.
-            # "attribute xxx not found") are visible.
-            err = (e.stderr or b"").decode("utf-8", "replace").strip()
-            out = (e.stdout or b"").decode("utf-8", "replace").strip()
-            raise SystemExit("pakbuilder: SDK-res aapt2 failed (rc=%d) — refusing to "
-                             "fall back (a partial framework pak breaks the runtime "
-                             "attr tables).\n%s\n%s" % (e.returncode, err, out))
         except Exception as e:
+            if isinstance(e, SystemExit):
+                raise          # Aapt2Error / explicit exits carry their own message
             raise SystemExit("pakbuilder: SDK-res compile failed — no fallback. %s" % e)
         # No cleanup: the work dir stays in the out tree for inspection.
 
@@ -1014,28 +996,9 @@ class PakBuilder:
         own values/attrs.xml/dimens.xml/...). Non-values files keep their relative
         path. A residual shared src/gui/widgetEx/res/ tree (legacy) is merged with
         the 'widgetex' component label if present."""
-        sdir = os.path.dirname(os.path.abspath(__file__))
-        repo = os.path.dirname(sdir)
         values = os.path.join(tmpres, "values")
         os.makedirs(values, exist_ok=True)
-        wroot = os.path.join(repo, "src", "gui", "widgetEx")
-        # Collect component res trees: widgetEx/<comp>/res/ (+ legacy widgetEx/res/).
-        res_trees = []  # (component_label, tree_path)
-        if os.path.isdir(wroot):
-            for name in sorted(os.listdir(wroot)):
-                comp_res = os.path.join(wroot, name, "res")
-                if name != "res" and os.path.isdir(comp_res):
-                    res_trees.append((name, comp_res))
-            legacy = os.path.join(wroot, "res")
-            if os.path.isdir(legacy):
-                res_trees.append(("widgetex", legacy))
-        # Navigation (androidx.navigation port) lives outside widgetEx/ but its
-        # attrs ship in the same 0x02 shared lib so app nav graphs can reference
-        # them via the cdroid.widgetex namespace.
-        navres = os.path.join(repo, "src", "gui", "navigation", "res")
-        if os.path.isdir(navres):
-            res_trees.append(("navigation", navres))
-        for comp, tree in res_trees:
+        for comp, tree in _widgetex_res_trees():
             for root, dirs, files in os.walk(tree):
                 dirs.sort(); files.sort()
                 for f in files:
@@ -1069,23 +1032,8 @@ class PakBuilder:
         """All attr names declared by the widgetEx components (values*/attrs*.xml
         under src/gui/widgetEx/<comp>/res/, legacy widgetEx/res/, and
         src/gui/navigation/res/ — the same trees _merge_widgetex_attrs walks)."""
-        import xml.etree.ElementTree as ET
-        sdir = os.path.dirname(os.path.abspath(__file__))
-        wroot = os.path.join(os.path.dirname(sdir), "src", "gui", "widgetEx")
         names = set()
-        res_trees = []
-        if os.path.isdir(wroot):
-            for name in sorted(os.listdir(wroot)):
-                comp_res = os.path.join(wroot, name, "res")
-                if name != "res" and os.path.isdir(comp_res):
-                    res_trees.append(comp_res)
-            legacy = os.path.join(wroot, "res")
-            if os.path.isdir(legacy):
-                res_trees.append(legacy)
-        navres = os.path.join(os.path.dirname(sdir), "src", "gui", "navigation", "res")
-        if os.path.isdir(navres):
-            res_trees.append(navres)
-        for tree_path in res_trees:
+        for _label, tree_path in _widgetex_res_trees():
             for root, dirs, files in os.walk(tree_path):
                 dirs.sort(); files.sort()
                 if not os.path.basename(root).startswith("values"):
@@ -1106,7 +1054,6 @@ class PakBuilder:
         resolves them via -I widgetex.apk (0x02 ids). Source files are never
         touched — only the build's temp copy. Names the app declares in its own
         values/attrs.xml stay on res-auto (app package wins, Android order)."""
-        import xml.etree.ElementTree as ET
         ET.register_namespace("android", self._ANDROID_URI)
         ET.register_namespace("app", self._RES_AUTO_URI)
         ET.register_namespace("widgetex", self._WIDGETEX_URI)
@@ -1161,81 +1108,74 @@ class PakBuilder:
         aapt2 link --package-id 0x02 --allow-reserved-package-id.
         Output: widgetex.pak (arsc + compiled res/) + widgetex.apk (kept for
         app -I linking)."""
-        import subprocess, shutil
         tmpdir = self._workdir()   # out tree; kept after the build (inspectable)
-        try:
-            tmpres = os.path.join(tmpdir, "res")
-            os.makedirs(tmpres, exist_ok=True)
-            # Collect widgetEx res trees. Each component's res/values/public.xml
-            # (src/gui/widgetEx/<comp>/res/values/public.xml — androidx structure) pins
-            # that component's attrs at their stable 0x02 ids; _merge_widgetex_attrs copies
-            # them into tmpres/values/<comp>_public.xml and aapt2 honors <public id=>.
-            self._merge_widgetex_attrs(tmpres)
-            # The shared-lib table answers to the SAME res filter as the framework
-            # and app paks (locale dirs staged above are pruned before compile;
-            # self-guarding no-ops without a filter). Without this the shared
-            # widgetex.pak shipped FULL under any product filter.
-            self._drop_unkept_locale_dirs(tmpres)
-            self._drop_unkept_orientation_dirs(tmpres)
-            # aapt2 compile.
-            compiled = os.path.join(tmpdir, "compiled.zip")
-            _r = subprocess.run([self.aapt2_path, "compile", "--dir", tmpres, "-o", compiled],
-                                capture_output=True)
-            if _r.returncode != 0:
-                sys.stderr.write("widgetex compile FAILED:\n%s\n" % _r.stderr.decode()[:2000])
-                return False
-            # Manifest.
-            mpath = os.path.join(tmpdir, "AndroidManifest.xml")
-            with open(mpath, "w") as fh:
-                fh.write('<?xml version="1.0" encoding="utf-8"?>\n'
-                         '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n'
-                         '    package="cdroid.widgetex" android:versionCode="1" android:versionName="1.0">\n'
-                         '    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>\n'
-                         '</manifest>\n')
-            # aapt2 link with fixed package-id 0x02.
-            out_apk = os.path.join(tmpdir, "widgetex.apk")
-            link_cmd = [self.aapt2_path, "link",
-                        "--package-id", "0x02", "--allow-reserved-package-id",
-                        "-I", self.android_jar,
-                        "--manifest", mpath, "-o", out_apk, compiled]
-            _r = subprocess.run(link_cmd, capture_output=True)
-            if _r.returncode != 0:
-                sys.stderr.write("widgetex link FAILED:\n%s\n" % _r.stderr.decode()[:2000])
-                return False
-            # Extract resources.arsc → widgetex.pak. Compiled res/ files (drawables,
-            # color selectors, ...) ride along too: the shared pak is the ONLY place
-            # widgetEx file-backed resources live for apps without their own copy of
-            # the merged tree, so an arsc-only pak would leave those entries
-            # unopenable at runtime (getDrawable → null).
-            arsc = None
-            res_files = []
-            with zipfile.ZipFile(out_apk) as zf:
-                arsc = zf.read("resources.arsc") if "resources.arsc" in zf.namelist() else None
-                for name in zf.namelist():
-                    if name.startswith("res/"):
-                        res_files.append((name, zf.read(name)))
-            # Atomic publish — same MAP_SHARED rationale as the app pak above.
-            _pak_tmp = self.pak_path + ".tmp"
-            with zipfile.ZipFile(_pak_tmp, "w") as zf:
-                if arsc:
-                    # AOSP aapt2 policy: resources.arsc is STORED — the AM2
-                    # runtime (AssetsProvider zero-copy reader) mmaps it as a
-                    # base+offset view. Forward-safe: libzip reads STORED fine,
-                    # the old runtime path is unaffected.
-                    zf.writestr("resources.arsc", arsc, zipfile.ZIP_STORED)
-                for name, data in res_files:
-                    zf.writestr(name, data, zipfile.ZIP_DEFLATED)
-            os.replace(_pak_tmp, self.pak_path)
-            # Keep the intermediate widgetex.apk for app -I linking (atomic:
-            # running processes hold it mapped exactly like the pak).
-            bin_dir = os.path.dirname(self.pak_path)
-            shutil.copyfile(out_apk, os.path.join(bin_dir, "widgetex.apk.tmp"))
-            os.replace(os.path.join(bin_dir, "widgetex.apk.tmp"),
-                       os.path.join(bin_dir, "widgetex.apk"))
-            sys.stderr.write("widgetex.pak: built (%d bytes arsc)\n" % (len(arsc) if arsc else 0))
-            return arsc is not None
-        finally:
-            pass  # no cleanup: the work dir stays in the out tree for inspection
+        tmpres = os.path.join(tmpdir, "res")
+        os.makedirs(tmpres, exist_ok=True)
+        # Collect widgetEx res trees. Each component's res/values/public.xml
+        # (src/gui/widgetEx/<comp>/res/values/public.xml — androidx structure) pins
+        # that component's attrs at their stable 0x02 ids; _merge_widgetex_attrs copies
+        # them into tmpres/values/<comp>_public.xml and aapt2 honors <public id=>.
+        self._merge_widgetex_attrs(tmpres)
+        # The shared-lib table answers to the SAME res filter as the framework
+        # and app paks (locale dirs staged above are pruned before compile;
+        # self-guarding no-ops without a filter). Without this the shared
+        # widgetex.pak shipped FULL under any product filter.
+        self._drop_unkept_locale_dirs(tmpres)
+        self._drop_unkept_orientation_dirs(tmpres)
+        # aapt2 compile. Fail LOUD on error: build() used to discard this
+        # False and exit 0, leaving a broken/missing widgetex.pak behind a
+        # green build (every app then links against the stale shared apk).
+        compiled = os.path.join(tmpdir, "compiled.zip")
+        _run_aapt2(self.aapt2_path, ["compile", "--dir", tmpres, "-o", compiled],
+                   "widgetex compile",
+                   "refusing to fall back (a broken widgetex.pak breaks every"
+                   " app pak that -I links it).")
+        # Manifest.
+        mpath = os.path.join(tmpdir, "AndroidManifest.xml")
+        with open(mpath, "w") as fh:
+            fh.write(_synth_manifest_text("cdroid.widgetex", versioned=True))
+        # aapt2 link with fixed package-id 0x02.
+        out_apk = os.path.join(tmpdir, "widgetex.apk")
+        _run_aapt2(self.aapt2_path,
+                   ["link", "--package-id", "0x02", "--allow-reserved-package-id",
+                    "-I", self.android_jar,
+                    "--manifest", mpath, "-o", out_apk, compiled],
+                   "widgetex link",
+                   "refusing to fall back (a broken widgetex.pak breaks every"
+                   " app pak that -I links it).")
+        # Extract resources.arsc → widgetex.pak. Compiled res/ files (drawables,
+        # color selectors, ...) ride along too: the shared pak is the ONLY place
+        # widgetEx file-backed resources live for apps without their own copy of
+        # the merged tree, so an arsc-only pak would leave those entries
+        # unopenable at runtime (getDrawable → null).
+        arsc = None
+        res_files = []
+        with zipfile.ZipFile(out_apk) as zf:
+            arsc = zf.read("resources.arsc") if "resources.arsc" in zf.namelist() else None
+            for name in zf.namelist():
+                if name.startswith("res/"):
+                    res_files.append((name, zf.read(name)))
+        if arsc is None:
+            # fail loud (was: silent return False -> green build, empty pak)
+            raise SystemExit("pakbuilder: widgetex link produced no resources.arsc")
+        # Atomic publish — see _atomic_replace for the MAP_SHARED rationale.
+        _pak_tmp = self.pak_path + ".tmp"
+        with zipfile.ZipFile(_pak_tmp, "w") as zf:
+            if arsc:
+                # AOSP aapt2 policy: resources.arsc is STORED — the AM2
+                # runtime (AssetsProvider zero-copy reader) mmaps it as a
+                # base+offset view. Forward-safe: libzip reads STORED fine,
+                # the old runtime path is unaffected.
+                zf.writestr("resources.arsc", arsc, zipfile.ZIP_STORED)
+            for name, data in res_files:
+                zf.writestr(name, data, zipfile.ZIP_DEFLATED)
+        _atomic_replace(_pak_tmp, self.pak_path)
+        # Keep the intermediate widgetex.apk for app -I linking (atomic:
+        # running processes hold it mapped exactly like the pak).
+        _atomic_copy(out_apk,
+                     os.path.join(os.path.dirname(self.pak_path), "widgetex.apk"))
+        sys.stderr.write("widgetex.pak: built (%d bytes arsc)\n" % len(arsc))
+        # No cleanup: the work dir stays in the out tree for inspection.
 
 
     def _compile_aapt2(self):
@@ -1244,7 +1184,6 @@ class PakBuilder:
         binary AXML bytes, and arsc is the app's resources.arsc bytes (or None
         if aapt2 did not produce one). The arsc lets app @string/@color refs
         resolve alongside the framework arsc (multi-package ResTable)."""
-        import subprocess, shutil
         tmpdir = self._workdir()   # out tree; kept after the build (inspectable)
         try:
             # Copy res/ to temp.
@@ -1266,22 +1205,30 @@ class PakBuilder:
                 self._drop_unkept_locale_dirs(tmpres)
             if self._filter_keep()[2]:
                 self._drop_unkept_orientation_dirs(tmpres)
-            # widgetEx attrs: when widgetex.apk (the 0x02 shared lib) is linked via
-            # -I below, aapt2 resolves them to the stable 0x02 ids directly — so we
-            # must NOT also merge the attr declarations into the app res (that would
-            # re-declare them at 0x7f and aapt2 would pick the app's copy). Only fall
-            # back to merging when the shared lib isn't available.
-            if not self.use_sdk and not (self.widgetex_apk and os.path.exists(self.widgetex_apk)):
+            # widgetEx/shared-lib resource wiring — an EXPLICIT mode (this used
+            # to be an implicit fallback on widgetex.apk's existence, which
+            # silently degraded to merge semantics when the apk hadn't been
+            # built: attrs landed at 0x7f and every 0x02-strict runtime lookup
+            # — NavInflater et al — broke):
+            #   link (default): -I the shared lib; widgetEx attrs resolve to
+            #     the stable 0x02 ids; res-auto attrs are rewritten onto the
+            #     cdroid.widgetex namespace (aapt2 resolves res-auto to the app
+            #     package only, never to -I libs). Fails loud when the apk is
+            #     missing instead of silently degrading.
+            #   merge: copy the component res trees into the app's own res —
+            #     attrs get 0x7f ids in the app arsc (single-pak distribution
+            #     that carries the whole library; NOT for apps whose runtime
+            #     resolves widgetEx attrs via the 0x02 table).
+            if not self.use_sdk and self.shared_res_mode == "merge":
                 self._merge_widgetex_attrs(tmpres)
             else:
-                # Android Studio's layout editor always writes
-                # xmlns:app="http://schemas.android.com/apk/res-auto"; aapt2
-                # resolves res-auto to the app package only (it never searches
-                # -I shared libs), so widgetEx attrs under it fail to link.
-                # Rewrite the staged copies (sources untouched): attrs under a
-                # res-auto binding whose name is a widgetEx attr move to the
-                # cdroid.widgetex namespace, which -I widgetex.apk resolves to
-                # the stable 0x02 ids the runtime styleable expects.
+                if not self.use_sdk and not (self.widgetex_apk
+                                             and os.path.exists(self.widgetex_apk)):
+                    raise SystemExit(
+                        "pakbuilder: SHARED_RES_MODE=link but %s does not exist"
+                        " — build the widgetex pak first (make widgetex_assets)"
+                        " or pass --shared-res-mode merge deliberately"
+                        % self.widgetex_apk)
                 self._rewrite_res_auto_widgetex_attrs(tmpres)
             # Manifest: use the app's own assets/AndroidManifest.xml when present
             # (the runtime parses it for the application theme/label, per-activity
@@ -1306,32 +1253,28 @@ class PakBuilder:
                 if "<uses-sdk" not in mtext:
                     mopen = mtext.find(">", mtext.find("<manifest"))
                     if mopen != -1:
-                        mtext = (mtext[:mopen + 1]
-                                 + '\n    <uses-sdk android:minSdkVersion="28"'
-                                   ' android:targetSdkVersion="36"/>'
+                        mtext = (mtext[:mopen + 1] + '\n    ' + _USES_SDK
                                  + mtext[mopen + 1:])
                         with open(mpath, "w", encoding="utf-8") as fh:
                             fh.write(mtext)
-                        print("pakbuilder: %s lacks <uses-sdk> — injected min 26 /"
+                        print("pakbuilder: %s lacks <uses-sdk> — injected min 28 /"
                               " target 36 (v1/v17 synthesis guard)" % app_manifest)
             else:
-                manifest = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
-                            ' package="%s">'
-                            '<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>'
-                            '</manifest>' % pkg)
+                manifest = _synth_manifest_text(pkg)
                 with open(mpath, "w") as fh:
                     fh.write(manifest)
             compiled = os.path.join(tmpdir, "compiled.zip")
             out_apk = os.path.join(tmpdir, "out.apk")
-            subprocess.run([self.aapt2_path, "compile", "--dir", tmpres, "-o", compiled],
-                           check=True, capture_output=True)
+            _run_aapt2(self.aapt2_path, ["compile", "--dir", tmpres, "-o", compiled],
+                       "compile",
+                       "refusing to emit a text-XML pak (no arsc => no ids at runtime).")
             link_cmd = [self.aapt2_path, "link", "-I", self.android_jar]
             # -I the widgetex 0x02 shared lib so widgetEx attrs resolve to the ids
             # the runtime styleable expects. Layouts reference them via the
             # xmlns:app=".../apk/res/cdroid.widgetex" namespace (res-auto does NOT
             # reach -I packages).
-            if self.widgetex_apk and os.path.exists(self.widgetex_apk):
+            if (self.shared_res_mode == "link" and self.widgetex_apk
+                    and os.path.exists(self.widgetex_apk)):
                 link_cmd += ["-I", self.widgetex_apk]
             # Density leg of the product res filter: aapt2's own closest-match-
             # and-strip lever (same one the framework -x build uses), so the
@@ -1340,7 +1283,8 @@ class PakBuilder:
             if _pref:
                 link_cmd += ["--preferred-density", _pref]
             link_cmd += ["--manifest", mpath, "-o", out_apk, compiled]
-            subprocess.run(link_cmd, check=True, capture_output=True)
+            _run_aapt2(self.aapt2_path, link_cmd[1:], "link",
+                       "refusing to emit a text-XML pak (no arsc => no ids at runtime).")
             # Extract binary XML (res/layout/*.xml) + the app's resources.arsc.
             result = {}
             arsc = None
@@ -1363,23 +1307,16 @@ class PakBuilder:
             # _compile_sdk_res. Skip when use_sdk: cdroid's framework R.h is
             # already written by _compile_sdk_res from the full framework apk,
             # and writing here would clobber it with cdroid's slim-subset arsc.
-            if (arsc is not None and not self.use_sdk
-                    and getattr(self, 'rh_path', None) and self.rh_path):
-                _gen = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'aapt2_gen_rh.py')
-                _scripts = os.path.dirname(os.path.abspath(_gen))
+            if (arsc is not None and not self.use_sdk and self.rh_path):
                 # When the app declares its own attrs (values/attrs.xml), also emit
                 # R::styleable from them: app attrs resolve from the app arsc dump,
                 # android:-prefixed attrs from the framework id maps.
-                _cmd = [sys.executable, _gen, out_apk,
-                        '--aapt2', self.aapt2_path,
-                        '--namespace', self.namespace, '-o', self.rh_path]
                 _app_attrs = os.path.join(self.res_dir, 'values', 'attrs.xml')
-                if os.path.exists(_app_attrs):
-                    _cmd += ['--attrs', _app_attrs,
-                             '--fw-ids', os.path.join(_scripts, 'framework_attrids.txt')]
-                _r = subprocess.run(_cmd, capture_output=True, text=True)
-                sys.stderr.write("aapt2_gen_rh (app): rc=%d %s\n"
-                                 % (_r.returncode, (_r.stderr or _r.stdout)[:200]))
+                _extra = (['--attrs', _app_attrs,
+                           '--fw-ids', os.path.join(SCRIPTS_DIR, 'framework_attrids.txt')]
+                          if os.path.exists(_app_attrs) else [])
+                _gen_rh(out_apk, self.aapt2_path, self.namespace, self.rh_path,
+                        extra_args=_extra, what="(app)")
             self._app_manifest_bin = manifest_bin
             # All res/ files of the linked apk (not just the XMLs): the walk's
             # resource-identity dedup needs to see PNG/other variants too —
@@ -1389,34 +1326,18 @@ class PakBuilder:
                              zipfile.ZipFile(out_apk).namelist()
                              if name.startswith("res/")}
             return result, arsc, apk_res_files
-        except subprocess.CalledProcessError as e:
-            # Surface aapt2's own stderr/stdout (attribute-not-found, etc.) so
-            # the actual link/compile error is visible, not just "non-zero exit".
+        except Exception as e:
+            if isinstance(e, SystemExit):
+                raise          # Aapt2Error / explicit exits carry their own message
             # NO text-XML fallback: a pak without an arsc resolves no ids at
             # runtime (every inflate of a compiled layout dies far from the
-            # cause). Fail the build here instead — the resource error itself
-            # is the actionable message.
-            err = (e.stderr or b"").decode("utf-8", "replace").strip()
-            out = (e.stdout or b"").decode("utf-8", "replace").strip()
-            raise SystemExit("pakbuilder: aapt2 failed (rc=%d) — refusing to emit a "
-                             "text-XML pak (no arsc => no ids at runtime).\n%s\n%s"
-                             % (e.returncode, err, out))
-        except Exception as e:
+            # cause). Fail the build here instead.
             raise SystemExit("pakbuilder: aapt2 compile failed — refusing to emit a "
                              "text-XML pak (no arsc => no ids at runtime). %s" % e)
         # No cleanup: the work dir stays in the out tree for inspection.
 
     # ----- packaging: one walk, XML deflated / binaries stored -----
     def build(self):
-        # Text-XML mode (no aapt2) has no lever for the locale/density legs
-        # (no staged arsc compile, no link flags) — say so instead of shipping
-        # a filter that looks applied but isn't. The walk-time hyph/orientation
-        # guards DO apply (they need no aapt2).
-        if self.sdk_filter and not (self.use_sdk or self.use_aapt2):
-            sys.stderr.write("WARNING: res filter %s in text-XML mode:"
-                             " densities/locales legs are NOT applied"
-                             " (hyph/orientations are, at walk time)\n"
-                             % self.sdk_filter)
         # Skip rebuild if pak exists and is newer than all inputs.
         if os.path.exists(self.pak_path):
             pak_mtime = os.path.getmtime(self.pak_path)
@@ -1512,11 +1433,7 @@ class PakBuilder:
             _head, _sep, _tail = _body.partition('/')
             if not _sep:
                 continue
-            _stem = _tail
-            for _ext in (".9.png", ".9.webp", ".xml", ".png", ".webp", ".jpg"):
-                if _stem.endswith(_ext):
-                    _stem = _stem[:-len(_ext)]
-                    break
+            _stem = _res_stem(_tail, _RES_EXTS)
             _apk_identity.add((_head.split('-')[0], _stem))
         # binary-xml identity index: aapt2 EMITS version-suffixed variants of
         # qualifier-less source dirs (vector -> drawable-v21/, minSdk floor ->
@@ -1543,7 +1460,6 @@ class PakBuilder:
             _khead = re.sub(r'-v\d+$', '', _kh)
             _binary_by_id.setdefault((_khead, _kstem), _k)
         _binary_shipped = set()
-        binary_ok = bool(sdk_data) or (app_arsc is not None)
         # Locale keep-set for root hyph-*.hyb files, enforced at WALK time in
         # both modes. SDK-mode staging already deleted the unkept ones
         # (_drop_unkept_locale_dirs), but the app-mode walk reads the SOURCE
@@ -1562,15 +1478,9 @@ class PakBuilder:
         if _orts:
             _orient_keep = set(o.lower() for o in _orts)
 
-        # Atomic pak publication: write to a sibling temp file and rename it
-        # over the destination. zipfile.ZipFile(path, "w") truncates IN PLACE —
-        # a running app holds the pak MAP_SHARED (ZeroCopyZip), and reads
-        # landing inside the rewrite window die (SIGBUS past the truncation
-        # point, e.g. zlib on a half-written layout; garbage bytes inside it,
-        # e.g. a corrupted ResTable_type in the STORED arsc walking off as a
-        # bogus FLAG_SPARSE chunk). rename(2) swaps the inode atomically:
-        # running processes keep the old mapping, the next launch opens the
-        # new file.
+        # Atomic pak publication: write to a sibling temp file and publish via
+        # _atomic_replace (see its docstring for the MAP_SHARED/SIGBUS
+        # rationale — in-place truncation is NOT an option).
         _pak_tmp = self.pak_path + ".tmp"
         with zipfile.ZipFile(_pak_tmp, "w") as zf:
             # SDK framework: store binary AXML + arsc + drawables. Skip values/
@@ -1593,27 +1503,35 @@ class PakBuilder:
             # STORED per AOSP aapt2 (see the framework arsc note above).
             if app_arsc:
                 zf.writestr("resources.arsc", app_arsc, zipfile.ZIP_STORED)
-            _manifest_bin = getattr(self, '_app_manifest_bin', None)
-            if _manifest_bin:
-                zf.writestr("AndroidManifest.xml", _manifest_bin, zipfile.ZIP_DEFLATED)
+            if self._app_manifest_bin:
+                zf.writestr("AndroidManifest.xml", self._app_manifest_bin, zipfile.ZIP_DEFLATED)
             # Walk the res tree for files NOT already provided by SDK. In SDK
             # mode walk the STAGED copy (= sdk_res + scrubs + overlay) so text
             # entries (color/*.xml) reflect the overlay; without one the output
             # is identical (staging is a copytree of the same tree, and the
             # scrubs only touch values/, which is skipped below).
             walk_dir = self.res_dir
-            if self.use_sdk and getattr(self, "_sdk_staged_res", None):
+            if self.use_sdk and self._sdk_staged_res:
                 walk_dir = self._sdk_staged_res
+            _n_values = _n_hyph = _n_orient = _n_sdkskip = _n_deadwt = 0
+            _bin_exts_all = self._bin_exts()
             for root, dirs, files in os.walk(walk_dir):
                 dirs.sort(); files.sort()
                 for f in files:
                     p = os.path.join(root, f)
                     rel = os.path.relpath(p, walk_dir).replace(os.sep, "/")
-                    # binary apps/framework: values/ (dimen/string/style/attrs/...)
-                    # resolve from arsc (string/color/dimen getters + style bag +
-                    # locale setParameters). Skip the text copies — also avoids text
-                    # parse bugs (e.g. values-ko XmlPullParser multi-byte error).
-                    # color/ ColorStateLists stay text (parsed by loadKeyValues).
+                    if rel in _BUILD_INPUT_EXEMPT:
+                        # Build inputs stashed in the res tree (the in-tree
+                        # android.jar lives at src/gui/res root); the runtime
+                        # never packs or opens them — silence, not an event.
+                        continue
+                    if _is_nonascii(f):
+                        self.skip.record("walk", "WARN", rel,
+                                         "non-ASCII resource name — current aapt2"
+                                         " accepts it, newer aapt2 versions reject")
+                    _legacy = _legacy_strings_convention(rel, p)
+                    if _legacy:
+                        self.skip.record("staging", "WARN", rel, _legacy)
                     if rel == "AndroidManifest.xml":
                         # The compiled binary manifest is written separately
                         # (from the aapt2 link output); skip the text source.
@@ -1624,6 +1542,7 @@ class PakBuilder:
                             and rel.endswith(".hyb")
                             and self._locale_lang(rel[len("hyph-"):-len(".hyb")])
                                 not in _hyph_keep):
+                        _n_hyph += 1
                         continue
                     # land/port variants follow the orientation filter (same
                     # walk-time note; harmless no-op in SDK mode, where the
@@ -1633,14 +1552,21 @@ class PakBuilder:
                         if "-" in _oh and any(
                                 q in ("land", "port") and q not in _orient_keep
                                 for q in _oh.split("-")[1:]):
+                            _n_orient += 1
                             continue
-                    if binary_ok and (rel.startswith("values/") or rel.startswith("values-")):
+                    # values/ (dimen/string/style/attrs/...) resolve from the
+                    # arsc — skip the text copies (also avoids text parse bugs,
+                    # e.g. values-ko XmlPullParser multi-byte errors). Text-XML
+                    # mode is retired; every build has an arsc.
+                    if rel.startswith("values/") or rel.startswith("values-"):
+                        _n_values += 1
                         continue
                     if self.use_sdk and rel in _sdk_rel_norm:
                         # SDK binary replaces layout/drawable/color (inflation
                         # targets; the text-cache loadKeyValues consumer that
                         # needed text color/ files is retired).
                         if not rel.startswith("values/"):
+                            _n_sdkskip += 1
                             continue
                     # Binary of an adjudicated-away variant: aapt2 emitted a
                     # DIFFERENT variant of this resource (--preferred-density
@@ -1651,12 +1577,9 @@ class PakBuilder:
                     # text copies; survivors are protected by _emitted_norm.
                     if _apk_identity and rel not in _emitted_norm:
                         _bh, _bs, _bt = rel.partition('/')
-                        _bstem = f
-                        for _bext in (".9.png", ".png", ".webp", ".jpg"):
-                            if _bstem.endswith(_bext):
-                                _bstem = _bstem[:-len(_bext)]
-                                break
+                        _bstem = _res_stem(f, _BIN_RES_EXTS)   # 4-tuple on purpose (see constants)
                         if _bs and (_bh.split('-')[0], _bstem) in _apk_identity:
+                            _n_deadwt += 1
                             continue
                     # Unified res mode: subpath entries ship under "res/" (the
                     # apk layout both arscs describe — pakPathCandidates'
@@ -1692,13 +1615,16 @@ class PakBuilder:
                         # text copy is dead weight; do not ship it.
                         if _rs and _bid in _apk_identity:
                             continue
-                        # cdroid's values/*.xml kept as text (SDK provides
-                        # layouts/drawables as binary, but NOT values/ files).
-                        zf.writestr(zname, self._strip_xml(p), zipfile.ZIP_DEFLATED)
+                        # aapt2 didn't compile this xml (unrecognized dir) and
+                        # no binary covers it — text shipping is retired (the
+                        # runtime text consumers are gone). Drop with an event.
+                        self.skip.record("walk", "DROP", rel,
+                                         "not compiled by aapt2 and text-XML"
+                                         " shipping is retired")
                     elif f.endswith(".9.png"):               # MUST precede the .png branch
                         arc = zname[:-6] + ".png"            # foo.9.png -> foo.png
                         try:
-                            data = self._compile_9patch(p)
+                            data = compile_9patch(p)
                             zf.writestr(arc, data if data else open(p, "rb").read(),
                                         zipfile.ZIP_DEFLATED)
                         except Exception as e:
@@ -1710,15 +1636,35 @@ class PakBuilder:
                         # the extension walk below would drop them while the arsc
                         # still names them — openRawResource returns null at runtime.
                         zf.writestr(zname, open(p, "rb").read(), zipfile.ZIP_STORED)
-                    elif f.endswith(BIN_EXTS):
+                    elif f.endswith(_bin_exts_all):
                         # Already-compressed media (png/jpg/webp/fonts):
                         # DEFLATE wins nothing and costs a full inflate per
                         # open. STORED (the AOSP pre-30 resource profile for
                         # these) lets the zero-copy reader hand decoders a
                         # view straight into the mapped pak.
                         zf.writestr(zname, open(p, "rb").read(), zipfile.ZIP_STORED)
-                    # other extensions skipped
-        os.replace(_pak_tmp, self.pak_path)   # atomic publish (see comment above)
+                    else:
+                        # unknown extension: NOT shipped (used to be a silent
+                        # skip) — manifest event with the remedy.
+                        _ext = f[f.rfind("."):] if "." in f else "(no extension)"
+                        self.skip.record("walk", "DROP", rel,
+                                         "unknown extension %s (not in BIN_EXTS;"
+                                         " res/raw[-qual]*/ ships any extension"
+                                         " — move it there, or use bin_exts)" % _ext)
+            for _cat, _n, _what in (
+                    ("values", _n_values, "values*/ text copies skipped (arsc is the truth)"),
+                    ("filter", _n_hyph, "unkept hyph-*.hyb dropped at walk time"),
+                    ("filter", _n_orient, "unkept land/port variants dropped at walk time"),
+                    ("sdk-dup", _n_sdkskip, "source files superseded by the SDK binary"),
+                    ("dead-weight", _n_deadwt, "adjudicated-away variants dropped (arsc points at a different one)")):
+                if _n:
+                    self.skip.count(_cat, _n, _what)
+        _atomic_replace(_pak_tmp, self.pak_path)
+        _ver = _aapt2_version(self.aapt2_path)
+        self.skip.render("namespace=%s  aapt2=%s  filter=%s"
+                         % (self.namespace,
+                            _ver if _ver else "unknown",
+                            self.sdk_filter or "(none)"))
 
 
 def build_shared_lib_pak(res_dir, pak_path, rh_path, namespace,
@@ -1732,7 +1678,6 @@ def build_shared_lib_pak(res_dir, pak_path, rh_path, namespace,
     only). Used by plugin libraries (e.g. app keyboards) via the
     `pakbuilder.py --shared-lib` CLI so no per-app copy of this recipe exists.
     Returns True on success."""
-    import subprocess, shutil
     tmpdir = os.path.join(os.path.dirname(os.path.abspath(pak_path)),
                           os.path.splitext(os.path.basename(pak_path))[0] + "_pakbuild")
     if os.path.exists(tmpdir):
@@ -1746,56 +1691,46 @@ def build_shared_lib_pak(res_dir, pak_path, rh_path, namespace,
         os.remove(_idxml)
 
     compiled = os.path.join(tmpdir, "compiled.zip")
-    _r = subprocess.run([aapt2_path, "compile", "--dir", tmpres, "-o", compiled],
-                        capture_output=True)
-    if _r.returncode != 0:
-        sys.stderr.write("shared-lib compile FAILED (%s):\n%s\n"
-                         % (namespace, _r.stderr.decode()[:2000]))
-        return False
+    _run_aapt2(aapt2_path, ["compile", "--dir", tmpres, "-o", compiled],
+               "shared-lib compile (%s)" % namespace,
+               "refusing to fall back (a broken plugin pak breaks its host app).")
 
     # Synthesized manifest: package name must be dotted (aapt2 rule) and
     # minSdk keeps aapt2 from version-splitting into drawable-v1/ layout-v17/…
     package = namespace if "." in namespace else "cdroid." + namespace
     mpath = os.path.join(tmpdir, "AndroidManifest.xml")
     with open(mpath, "w") as fh:
-        fh.write('<?xml version="1.0" encoding="utf-8"?>\n'
-                 '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
-                 ' package="%s">'
-                 '<uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>'
-                 '</manifest>\n' % package)
+        fh.write(_synth_manifest_text(package, trailing_nl=True))
 
     out_apk = os.path.join(tmpdir, "out.apk")
-    _r = subprocess.run([aapt2_path, "link",
-                         "--package-id", package_id, "--allow-reserved-package-id",
-                         "-I", framework_apk, "--manifest", mpath,
-                         "-o", out_apk, compiled], capture_output=True)
-    if _r.returncode != 0:
-        sys.stderr.write("shared-lib link FAILED (%s):\n%s\n"
-                         % (namespace, _r.stderr.decode()[:2000]))
-        return False
+    _run_aapt2(aapt2_path, ["link",
+                            "--package-id", package_id, "--allow-reserved-package-id",
+                            "-I", framework_apk, "--manifest", mpath,
+                            "-o", out_apk, compiled],
+               "shared-lib link (%s)" % namespace,
+               "refusing to fall back (a broken plugin pak breaks its host app).")
 
     with zipfile.ZipFile(out_apk) as zf:
         names = zf.namelist()
         if "resources.arsc" not in names:
-            sys.stderr.write("shared-lib link produced no resources.arsc (%s)\n" % namespace)
-            return False
-        _pak_tmp = pak_path + ".tmp"   # atomic publish (same MAP_SHARED rationale)
+            raise SystemExit("pakbuilder: shared-lib link produced no"
+                             " resources.arsc (%s)" % namespace)
+        _pak_tmp = pak_path + ".tmp"   # atomic publish (_atomic_replace rationale)
         with zipfile.ZipFile(_pak_tmp, "w") as out:
             for name in names:
                 if name == "resources.arsc" or not name.startswith("res/"):
                     continue
                 out.writestr(name[4:], zf.read(name), zipfile.ZIP_DEFLATED)
-            out.writestr("resources.arsc", zf.read("resources.arsc"), zipfile.ZIP_DEFLATED)
-    os.replace(_pak_tmp, pak_path)
+            # resources.arsc STORED like every other pak (AOSP policy: the AM2
+            # runtime mmaps it zero-copy) — was DEFLATED here, the one
+            # tolerated inconsistency, unified by explicit decision.
+            out.writestr("resources.arsc", zf.read("resources.arsc"), zipfile.ZIP_STORED)
+    _atomic_replace(_pak_tmp, pak_path)
     sys.stderr.write("%s: built shared-lib pak at package id %s\n" % (namespace, package_id))
 
     if rh_path:
-        gen = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aapt2_gen_rh.py")
-        _r = subprocess.run([sys.executable, gen, out_apk,
-                             "--aapt2", aapt2_path, "--namespace", namespace,
-                             "-o", rh_path], capture_output=True, text=True)
-        sys.stderr.write("aapt2_gen_rh (%s): rc=%d %s\n"
-                         % (namespace, _r.returncode, (_r.stderr or _r.stdout)[:200]))
+        _r = _gen_rh(out_apk, aapt2_path, namespace, rh_path,
+                     what="(%s)" % namespace)
         if _r.returncode != 0:
             return False
     return True
@@ -1825,6 +1760,10 @@ def embed_exe(pak_path, exe_path):
             sys.stderr.write("embed-exe: %s up to date (has %s), skipping\n" % (pak_path, entry))
             return
     tmp = pak_path + ".tmp"
+    # Deliberate quirk: ZipFile(tmp,"w") defaults to STORED and the writestr
+    # calls don't override it, so the rewrite FLATTENS all entries to STORED
+    # (only bin/ is DEFLATED) — that IS the byte shape of deployed EMBED_EXE
+    # paks; don't "fix" it without a separately-verified decision.
     with zipfile.ZipFile(pak_path) as zin, \
          zipfile.ZipFile(tmp, "w") as zout:
         for name in zin.namelist():
@@ -1835,7 +1774,7 @@ def embed_exe(pak_path, exe_path):
                 continue          # replaced by the fresh ELF below
             zout.writestr(name, zin.read(name))
         zout.writestr(entry, open(exe_path, "rb").read(), zipfile.ZIP_DEFLATED)
-    os.replace(tmp, pak_path)
+    _atomic_replace(tmp, pak_path)
     sys.stderr.write("embed-exe: %s embedded as %s (%d bytes) -> %s\n"
                      % (os.path.basename(exe_path), entry,
                         os.path.getsize(exe_path), pak_path))
@@ -1863,6 +1802,12 @@ def _main_shared_lib(argv):
             opts["aapt2"] = argv[i + 1]; i += 2
         elif a in ("-I", "--framework-apk"):
             opts["I"] = argv[i + 1]; i += 2
+        elif a == "--bin-exts":
+            # Recognized so it can't fall into a positional slot, but a no-op
+            # here: shared-lib paks ship every res file of the linked apk.
+            sys.stderr.write("pakbuilder: note: --bin-exts has no effect on"
+                             " --shared-lib paks (all apk res files ship)\n")
+            i += 2
         else:
             positional.append(a); i += 1
     if len(positional) < 2 or not opts["namespace"] or not opts["aapt2"] or not opts["I"]:
@@ -1882,7 +1827,8 @@ if __name__ == "__main__":
         _main_embed_exe(sys.argv[2:])
         sys.exit(0)
     if len(sys.argv) < 5:
-        sys.exit("Usage: pakbuilder.py <namespace> <resdir> <pakpath> <rhpath> [aapt2] [android.jar] [sdk_res] [filter.json] [--widgetex-apk <apk>] [--framework-apk-out <apk>] [--filter <json>] [--overlay <dir>]...")
+        sys.exit("Usage: pakbuilder.py <namespace> <resdir> <pakpath> <rhpath> <aapt2> <android.jar|framework.apk> [sdk_res] [filter.json] [--widgetex-apk <apk>] [--framework-apk-out <apk>] [--filter <json>] [--overlay <dir>]...\n"
+                 "       (text-XML mode — 4 args only — is retired: aapt2 is required)")
     # Pull --widgetex-apk / --framework-apk-out <path> out of argv first: they are
     # flags so they never collide with the positional sdk_res/filter slots.
     args = sys.argv[1:]
@@ -1914,6 +1860,25 @@ if __name__ == "__main__":
             sys.exit("--overlay requires a directory argument")
         overlays.append(args[i + 1])
         args = args[:i] + args[i + 2:]
+    # --bin-exts <.ext>[,...] may repeat: extra verbatim (STORED) extensions
+    # for user-defined resources; additive with BIN_EXTS and the filter
+    # json's "bin_exts" key.
+    bin_exts = []
+    while "--bin-exts" in args:
+        i = args.index("--bin-exts")
+        if i + 1 >= len(args):
+            sys.exit("--bin-exts requires an extension argument (e.g. --bin-exts .riv)")
+        bin_exts.extend(e.strip() for e in args[i + 1].split(",") if e.strip())
+        args = args[:i] + args[i + 2:]
+    # --shared-res-mode link|merge: how shared resource libs reach the app
+    # pak (default link; merge = bundle the library trees into the app arsc).
+    srm = "link"
+    if "--shared-res-mode" in args:
+        i = args.index("--shared-res-mode")
+        if i + 1 >= len(args):
+            sys.exit("--shared-res-mode requires 'link' or 'merge'")
+        srm = args[i + 1]
+        args = args[:i] + args[i + 2:]
     aapt2 = args[4] if len(args) > 4 else None
     if aapt2 and aapt2.endswith(".json"):
         sys.exit("argument 5 (%s) looks like a filter json but sits in the"
@@ -1926,5 +1891,6 @@ if __name__ == "__main__":
     sflt  = args[7] if len(args) > 7 else None
     pb = PakBuilder(*args[0:4], aapt2_path=aapt2, android_jar=ajar, sdk_res=sres,
                     sdk_filter=nflt or sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
-                    overlay_dirs=overlays)
+                    overlay_dirs=overlays, extra_bin_exts=bin_exts,
+                    shared_res_mode=srm)
     pb.build()

@@ -83,3 +83,35 @@ There are no per-build generated `.txt` intermediates anymore
 (`custom_attrids.txt` was removed in the per-component public.xml migration).
 The remaining `.txt` files are checked-in, manually regenerated (rarely) build
 inputs, so they live in `scripts/` and stay version-controlled.
+## pakbuilder CLI contract (scripts/RESOURCES.md addition, applied at landing)
+
+The one compiler behind CreatePAK — six invocation shapes (all unchanged by the
+reorg; byte-compat verified by the sandbox pakdiff protocol):
+
+| # | shape | notes |
+|---|---|---|
+| 1 | `pakbuilder.py cdroid <sdk_res> <pak> <rh> <aapt2> <android.jar> <sdk_res> [filter.json] --framework-apk-out <fw.apk> [--overlay <dir>]...` | shared cdroid.pak (aapt2 -x); slot-8 filter sits AFTER the flag pairs |
+| 2 | `pakbuilder.py <ns> <res> <pak> <rh> <aapt2> <framework.apk> --widgetex-apk <wx.apk> [--filter <json>]` | app pak; slot 5 is framework.apk here, android.jar in shape 1 |
+| 3 | `pakbuilder.py cdroid <sdk_res> <app>/cdroid.pak <workdir>/R.h <aapt2> <android.jar> <sdk_res> --filter <json> [--overlay...]` | per-app private framework pak |
+| 4 | `pakbuilder.py widgetex <widgetEx> <app>/widgetex.pak <rh> <aapt2> <framework.apk> --widgetex-apk <wx.apk> --filter <json>` | private widgetex pak |
+| 5 | `pakbuilder.py --shared-lib <res> <pak> [<rh>] --namespace X --package-id 0x03 --aapt2 P -I <framework.apk>` | plugin paks (0x03+) |
+| 6 | `pakbuilder.py --embed-exe <pak> <exe>` | adb-installable bundle (bin/<name>) |
+
+New knobs (additive; all six shapes above stay byte-identical by default):
+- `--bin-exts .a,.b` (repeatable) / filter json `"bin_exts": [".riv"]` /
+  CreatePAK `RES_BIN_EXTS ".a;.b"` — extra verbatim (STORED) extensions for
+  user-defined resources. Union with builtin BIN_EXTS.
+- `--shared-res-mode link|merge` / CreatePAK `SHARED_RES_MODE` — how shared
+  resource libraries reach the app pak. Default `link` (-I the 0x02 lib +
+  res-auto rewrite; FAILS LOUD if widgetex.apk is missing instead of silently
+  degrading). `merge` bundles the library res trees into the app arsc (0x7f).
+- Skip manifest: every dropped/skipped/renamed/warned file is reported with a
+  reason and remedy at the end of each build (unknown extensions, non-ASCII
+  names, legacy strings/ conventions, filter drops/rescues, dead weight).
+- Text-XML mode is retired: aapt2 + framework jar are required (fail loud).
+
+Deployed-byte deltas of this reorg (all verified intentional):
+- deskclock private cdroid.pak: -2 dead text entries (vpn_*.xml the filtered
+  arsc never referenced).
+- plugin (shared-lib) paks: resources.arsc now STORED like every other pak.
+- widgetex build failures now fail the build (was: silent exit 0).
