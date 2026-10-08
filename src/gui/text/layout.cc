@@ -7,6 +7,7 @@
 #include <text/boringlayout.h>
 #include <text/staticlayout.h>
 #include <text/spannablestring.h>
+#include <text/spannablestringbuilder.h>
 #include <text/measuredparagraph.h>
 #include <text/method/textkeylistener.h>
 namespace cdroid{
@@ -1692,13 +1693,15 @@ std::vector<const ParcelableSpan*> Layout::getParagraphSpans(Spanned* text, int 
         return {};//ArrayUtils.emptyArray(type);
     }
 
-    /* Seam: AOSP takes SpannableStringBuilder's 4-arg getSpans(..., false)
-     * insertion-order fast path; the port's virtual getSpans is 3-arg.
-    if(dynamic_cast<SpannableStringBuilder*>(text)) {
-        return ((SpannableStringBuilder*) text)->getSpans(start, end, type, false);
-    } else */{
-        return text->getSpans(start, end, type);
+    /* AOSP Layout.getParagraphSpans: SpannableStringBuilder text goes through
+     * the @hide 4-arg getSpans(..., false) — no heap sort, spans come back in
+     * span-start order (stable, insertion order among equal starts) with the
+     * priority hoist. Layout.java:3464. (dynamic_cast: Spanned is a virtual
+     * base, a C-style downcast would not compile.) */
+    if (auto* ssb = dynamic_cast<SpannableStringBuilder*>(text)) {
+        return ssb->getSpans(start, end, type, false);
     }
+    return text->getSpans(start, end, type);
 }
 
 void Layout::ellipsize(int start, int end, int line, char16_t* dest, int destoff, TextUtils::TruncateAt method) {

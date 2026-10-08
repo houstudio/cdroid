@@ -98,7 +98,11 @@ TEST(CoreSpannableStringBuilderTest, testGetSpans_sortsByPriorityEvenWhenSortPar
     builder.setSpan(third, 2, (int)text.length(), 1 << Spanned::SPAN_PRIORITY_SHIFT);
     builder.setSpan(fourth, 0, (int)text.length(), 2 << Spanned::SPAN_PRIORITY_SHIFT);
 
-    auto spans = builder.getSpans(0, (int)text.length(), make_span_filter<ParcelableSpan>());
+    // Original: builder.getSpans(0, text.length(), Object.class, false) — the
+    // @hide 4-arg overload; false = no insertion-order heap sort, spans come
+    // back priority-first with equal-priority ties in span-start order.
+    auto spans = builder.getSpans(0, (int)text.length(),
+                                  make_span_filter<ParcelableSpan>(), false);
 
     ASSERT_EQ(4u, spans.size());
     // priority spans are first

@@ -3,6 +3,7 @@
 #include <text/inputfilter.h>
 #include <text/textwatcher.h>
 #include <porting/cdlog.h>
+#include <algorithm>
 #include <unordered_set>
 namespace cdroid{
 // Mutable SpannableStringBuilder: builder-style mutable spannable (similar to Android's SpannableStringBuilder)
@@ -16,6 +17,69 @@ SpannableStringBuilder::SpannableStringBuilder(const CharSequence*text)
 
 SpannableStringBuilder::SpannableStringBuilder(const CharSequence*source, int start, int end)
     :SpannableStringInternal(source,start,end,false){
+}
+
+std::vector<const ParcelableSpan*> SpannableStringBuilder::getSpans(
+        int queryStart, int queryEnd, const SpanFilter& kind,
+        bool sortByInsertionOrder) const {
+    /* AOSP SpannableStringBuilder.getSpans(queryStart, queryEnd, kind,
+       sortByInsertionOrder) (@hide). sort=true is exactly the public 3-arg
+       result (heap sort by priority DESC, insertion ASC — the inherited
+       stable hoist over insertion-ordered storage gives the same total
+       order), so delegate. sort=false skips the heap sort and returns the
+       interval-tree walk order: AOSP keeps its span ARRAY sorted by start
+       (restoreInvariants invariant 1 — a stable insertion sort, so equal
+       starts keep insertion order) and the in-order tree walk visits it
+       ascending while hoisting each priority span ahead of the first
+       strictly-lower priority collected so far. The flat vector reproduces
+       that observationally: collect the matches (vector order = insertion
+       order), stable-sort by start, then run the same hoist as the 3-arg
+       path. */
+    if (sortByInsertionOrder) {
+        return SpannableStringInternal::getSpans(queryStart, queryEnd, kind);
+    }
+
+    struct Match {
+        const ParcelableSpan* span;
+        int start;
+        int priority;
+    };
+    std::vector<Match> matches;
+    for (const auto& r : mSpans) {
+        if (r.start > queryEnd || r.end < queryStart) {
+            continue;
+        }
+        if (r.start != r.end && queryStart != queryEnd) {
+            if (r.start == queryEnd || r.end == queryStart) {
+                continue;
+            }
+        }
+        if (!kind.test(r.span)) {
+            continue;
+        }
+        matches.push_back({r.span, r.start, (int)(r.flags & Spanned::SPAN_PRIORITY)});
+    }
+
+    // Stable by start; vector order is insertion order, so equal starts keep
+    // insertion order (AOSP's stable insertion sort invariant).
+    std::stable_sort(matches.begin(), matches.end(),
+                     [](const Match& a, const Match& b) { return a.start < b.start; });
+
+    std::vector<const ParcelableSpan*> result;
+    result.reserve(matches.size());
+    for (const auto& m : matches) {
+        // Priority spans jump ahead of the first strictly-lower priority;
+        // zero-priority (and equal-priority) spans append — stable hoist.
+        auto it = result.begin();
+        for (; it != result.end(); ++it) {
+            const int existingPriority = getSpanFlags(*it) & Spanned::SPAN_PRIORITY;
+            if (m.priority > existingPriority) {
+                break;
+            }
+        }
+        result.insert(it, m.span);
+    }
+    return result;
 }
 
 void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int end, int flags) {

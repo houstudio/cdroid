@@ -25,6 +25,20 @@ public:
     void shiftSpans(int index, int delta);
     void adjustSpansForReplace(int start, int end, int delta);
 
+    // Keep the inherited 3-arg getSpans visible next to the 4-arg overload.
+    using SpannableStringInternal::getSpans;
+    /* AOSP @hide SpannableStringBuilder.getSpans(start, end, kind, boolean
+       sortByInsertionOrder). true  -> same output as the public 3-arg path
+       (priority DESC, insertion ASC). false -> AOSP skips its heap sort and
+       returns the interval-tree walk order: its span array is kept sorted by
+       span start (restoreInvariants invariant 1, stable for equal starts),
+       walked ascending with the same priority hoist — i.e. priority DESC,
+       stable over (start ASC, insertion ASC). Layout::getParagraphSpans is
+       the framework consumer of the false flavor. */
+    std::vector<const ParcelableSpan*> getSpans(int queryStart, int queryEnd,
+                                                const SpanFilter& kind,
+                                                bool sortByInsertionOrder) const;
+
     Editable& append(const CharSequence& text);
     SpannableStringBuilder& append(const std::u16string&text,int flags);
     SpannableStringBuilder& append(const std::u16string&text, const ParcelableSpan* what, int flags);
