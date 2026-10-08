@@ -30,7 +30,6 @@ include_directories(
    ${CMAKE_BINARY_DIR}/include/porting
    ${CMAKE_BINARY_DIR}/include/pinyin
    ${CDROID_DEPINCLUDES}
-   ${LIBUNIBREAK_INCLUDE_DIRS}
 )
 
 # The Espresso framework as a library: apps that embed in-process espresso

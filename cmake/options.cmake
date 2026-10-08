@@ -12,7 +12,6 @@ find_package(Freetype REQUIRED)
 find_package(HarfBuzz)
 find_package(EXPAT REQUIRED)
 find_package(Cairo REQUIRED)
-find_package(UniBreak REQUIRED)
 find_package(RTAUDIO)
 find_package(Pthread)
 find_package(GIF)
@@ -83,7 +82,6 @@ list(APPEND CDROID_PRIVATE_DEPLIBS
     ${PNG_LIBRARIES}
     ${ZIP_LIBRARIES}
     ${EXPAT_LIBRARIES}
-    ${UNIBREAK_LIBRARIES}
     ${Iconv_LIBRARIES}
 )
 

@@ -85,7 +85,6 @@ target_include_directories(
     ${CMAKE_BINARY_DIR}/include/porting
     ${CMAKE_BINARY_DIR}/include/pinyin
     ${CDROID_DEPINCLUDES}
-    ${LIBUNIBREAK_INCLUDE_DIRS}
 )
 
 CreatePAK(cdroid ${PROJECT_SOURCE_DIR}/res  ${PROJECT_BINARY_DIR}/cdroid.pak ${PROJECT_SOURCE_DIR}/widget/R.h)
