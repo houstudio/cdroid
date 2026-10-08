@@ -1571,10 +1571,150 @@ TEST_F(ViewCtsTest, onAnimationHooks) {
     v.startAnimation(anim);
     pumpUntilIdle(500);
     EXPECT_GE(g_animStarts, 1);
-    v.clearAnimation();   // drop the animation (and its listener) before the
-                          // window teardown walks disappearing children
-    pumpUntilIdle(200);
+    // B1 regression (workaround removed): the animation is still attached (a
+    // long duration keeps it running), so removeView PARKS v in the host's
+    // mDisappearingChildren. v dies parked at scope end; the host teardown
+    // then walks its disappearing list — pre-fix that walked a dead stack
+    // object (SIGSEGV in clearDisappearingChildren), post-fix ~View unparks.
+    anim->setDuration(60000);
     host->removeView(&v);
+    pumpUntilIdle(200);
+}
+
+// Probe: runs app code from INSIDE the teardown drain (onDetachedFromWindow
+// is app-overridable) — deletes a sibling mid-drain.
+class DetachHookView : public View {
+public:
+    View* deleteOnDetach = nullptr;
+    explicit DetachHookView(Context* ctx) : View(ctx) {}
+protected:
+    void onDetachedFromWindow() override {
+        if (deleteOnDetach) {
+            View* victim = deleteOnDetach;
+            deleteOnDetach = nullptr;
+            delete victim;   // mid-drain death: unparks itself from the lot
+        }
+    }
+};
+
+// B1 regression, both death orders of the disappearing-children parking lot:
+// a removed-while-animating view is parked (drawn every frame until the exit
+// animation ends, walked at teardown). AOSP's GC keeps the parked view alive;
+// the port's ~View unparks through the mDisappearingHost back-link, and a
+// dying host cuts every parked view's back-link first.
+TEST_F(ViewCtsTest, disappearingChildrenLifetime) {
+    // Order 1: view dies parked, host torn down afterwards.
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    {
+        auto* parked = new View(mCtx);
+        host->addView(parked);
+        pumpUntilIdle(200);
+        auto* a = new AlphaAnimation(1.0f, 0.0f);
+        a->setDuration(60000);
+        parked->startAnimation(a);
+        host->removeView(parked);   // parks (animation attached)
+        pumpUntilIdle(200);         // drawn from the lot; still parked
+        delete parked;              // dies parked: pre-fix left a stale entry
+    }
+    pumpUntilIdle(300);
+    // Order 2 (dispatch path): teardown drains the lot while the parked view
+    // is alive (detach + clearAnimation), then the survivor dies free.
+    auto* survivor = new View(mCtx);
+    host->addView(survivor);
+    pumpUntilIdle(200);
+    auto* a2 = new AlphaAnimation(1.0f, 0.0f);
+    a2->setDuration(60000);
+    survivor->startAnimation(a2);
+    host->removeView(survivor);     // parked in host
+    pumpUntilIdle(200);
+    WindowManager::getInstance().removeWindow(host);  // detach drains the lot
+    delete host;                    // registered window must not outlive its memory
+    pumpUntilIdle(100);
+    delete survivor;                // late death: back-link already cut
+}
+
+// Order 2b (pure dtor path): a detached ViewGroup dying with a NON-EMPTY lot
+// — no dispatch may fire, but the parked view's back-link must be cut.
+TEST_F(ViewCtsTest, disappearingChildrenHostDtorPath) {
+    ViewGroup* inner = new ViewGroup(mCtx);
+    auto* survivor = new View(mCtx);
+    inner->addView(survivor);
+    auto* a = new AlphaAnimation(1.0f, 0.0f);
+    a->setDuration(60000);
+    survivor->startAnimation(a);
+    inner->removeView(survivor);    // parked in the (detached) inner group
+    delete inner;                   // dtor sweep cuts back-link, no dispatch
+    delete survivor;                // late death unparks into nothing
+    SUCCEED();
+}
+
+// Topology variants: same-host double park, cross-host re-park, a parked
+// subtree (a parked ViewGroup whose own child is parked inside it).
+TEST_F(ViewCtsTest, disappearingChildrenTopology) {
+    Window* hostA = new Window(&App::getInstance(), 0, 0, -1, -1);
+    Window* hostB = new Window(&App::getInstance(), 0, 0, -1, -1);
+    auto* v = new View(mCtx);
+    auto parkIn = [&](Window* w) {
+        w->addView(v);
+        auto* a = new AlphaAnimation(1.0f, 0.0f);
+        a->setDuration(60000);
+        v->startAnimation(a);
+        w->removeView(v);           // parks in w
+        pumpUntilIdle(100);
+    };
+    parkIn(hostA);                  // parked in A
+    parkIn(hostA);                  // same-host re-park: deduped, one entry
+    parkIn(hostB);                  // cross-host re-park: A's entry unparked
+    delete v;                       // dies parked in B only
+
+    // Parked subtree: a child parked inside a ViewGroup that is itself parked.
+    auto* parkedVG = new ViewGroup(mCtx);
+    auto* kid = new View(mCtx);
+    parkedVG->addView(kid);
+    auto* ka = new AlphaAnimation(1.0f, 0.0f);
+    ka->setDuration(60000);
+    kid->startAnimation(ka);
+    parkedVG->removeView(kid);      // kid parked in parkedVG's own lot
+    hostA->addView(parkedVG);
+    auto* pa = new AlphaAnimation(1.0f, 0.0f);
+    pa->setDuration(60000);
+    parkedVG->startAnimation(pa);
+    hostA->removeView(parkedVG);    // parkedVG parked in hostA
+    pumpUntilIdle(200);
+    delete parkedVG;                // dtor sweep cuts kid's back-link too
+    delete kid;                     // late death, clean
+
+    WindowManager::getInstance().removeWindow(hostA);
+    WindowManager::getInstance().removeWindow(hostB);
+    delete hostA;
+    delete hostB;
+    SUCCEED();
+}
+
+// Drain reentrancy: app code running from inside clearDisappearingChildren's
+// drain (an onDetachedFromWindow override) deletes another parked view — the
+// lot shrinks MID-drain. The old fixed-count .at(i) walk threw out_of_range;
+// the drain loop must tolerate it.
+TEST_F(ViewCtsTest, disappearingChildrenDrainReentrancy) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    auto* probe = new DetachHookView(mCtx);
+    auto* victim = new View(mCtx);
+    View* parkedPair[] = {probe, victim};
+    for (View* v : parkedPair) {
+        host->addView(v);
+        auto* a = new AlphaAnimation(1.0f, 0.0f);
+        a->setDuration(60000);
+        v->startAnimation(a);
+    }
+    pumpUntilIdle(200);
+    host->removeView(probe);        // parked first
+    host->removeView(victim);       // parked second
+    probe->deleteOnDetach = victim; // probe's detach deletes victim mid-drain
+    pumpUntilIdle(100);
+    WindowManager::getInstance().removeWindow(host);  // drain: probe detach -> delete victim -> unpark
+    delete host;
+    pumpUntilIdle(100);
+    SUCCEED();
 }
 
 // CTS testOnSizeChanged: re-layout with a new size fires the hook.
@@ -1666,3 +1806,20 @@ TEST_F(ViewCtsTest, windowFocusChangedHook) {
 // CTS testUnhandledKeys: the unhandled-key listener seam — the port's
 // listener face is exercised through the window pipeline elsewhere
 // (keynav); recorded as covered-by-proxy, no direct call here.
+
+// Non-CTS guard (WAVE2 viewgroup review): ~ViewGroup must sever every transient
+// view's mParent before dropping them — transient views are caller-owned and survive
+// the host, so a live mParent would dangle into the freed group and UAF at the
+// survivor's own ~View (view.cc mParent deref). Zero in-tree addTransientView callers,
+// so no runtime leg can cover this; the assertion is the guard.
+TEST_F(ViewCtsTest, transientViewsSurviveHostDtorWithNullParent) {
+    FrameLayout* host = new FrameLayout(mCtx);
+    View* transientView = new View(mCtx);
+    host->addTransientView(transientView, 0);
+    ASSERT_NE(transientView->getParent(), nullptr);
+
+    delete host; // frees the transient list but must not own the views
+
+    EXPECT_EQ(transientView->getParent(), nullptr); // no dangling host pointer
+    delete transientView;
+}

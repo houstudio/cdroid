@@ -13,6 +13,10 @@
 #include <widget/activityoptions.h>
 #include <widget/textview.h>
 #include <widget/framelayout.h>
+#include <animation/alphaanimation.h>
+#include <transition/fade.h>
+#include <transition/scene.h>
+#include <transition/transitionmanager.h>
 #include <algorithm>
 
 using namespace cdroid;
@@ -143,4 +147,110 @@ TEST(SCENE, NoPairFallsBackToWindowEnter){
 
     GUIEnvironment::content()->removeView(hero);
     delete hero;
+}
+
+/*********************************************************************************
+ * Scene::enter reclaims the displaced tree (the old children) at two sites: the
+ * unpinned branch deletes it inline (scene.cc), the pinned branch parks it on the
+ * transition registry and frees it when the root's transitions drain
+ * (transitionmanager.cc releaseDisplacedSceneViews). Both must give every displaced
+ * child a full dispatchDetachedFromWindow BEFORE the delete — attach listeners,
+ * onDetachedFromWindowInternal (posted-callback cancel), IMM notice. endViewTransition
+ * cannot carry it there: its AOSP-parity null-gate on mTransitioningViews no-ops in the
+ * scene path (startViewTransition is only ever called from a running LayoutTransition
+ * DISAPPEARING listener), so the unpaired deletes dispatch directly (fragment.cc
+ * pattern). Pins the WAVE2 delta-review regression: the nullable gate briefly turned
+ * both deletes dispatch-less and only ~View's bare onDetachedFromWindow ran.
+ *********************************************************************************/
+namespace {
+// A scene root whose child carries a ticking animation: enter()'s removeAllViews parks
+// such a child in mDisappearingChildren (deferred detach), so the detach dispatch must
+// come from the reclamation site, not from the removal itself.
+class DisplacedDetachHarness {
+public:
+    FrameLayout* root;
+    TextView* child;
+    int detached = 0;
+
+    explicit DisplacedDetachHarness(App& app, const char* text) {
+        root = new FrameLayout(&app);
+        GUIEnvironment::content()->addView(root, new ViewGroup::LayoutParams(400, 300));
+        child = new TextView(&app);
+        child->setText(text);
+        root->addView(child, new ViewGroup::LayoutParams(200, 64));
+        pumpFor(100);
+        // EXPECT (not ASSERT): a ctor can't early-return; the detached-count EXPECT
+        // below gives the failure its diagnostic if attach never happened.
+        EXPECT_TRUE(child->isAttachedToWindow());
+
+        View::OnAttachStateChangeListener listener;
+        listener.onViewDetachedFromWindow = [this](View&) { detached++; };
+        child->addOnAttachStateChangeListener(listener);
+
+        AlphaAnimation* anim = new AlphaAnimation(1.f, 0.f);
+        anim->setDuration(5000);
+        child->startAnimation(anim);
+    }
+
+    ~DisplacedDetachHarness() {
+        // enter() moved the new scene content under root; root owns it from here.
+        GUIEnvironment::content()->removeView(root);
+        delete root;
+    }
+};
+} // namespace
+
+TEST(SCENE, DisplacedChildGetsDetachDispatchOnBareEnter){
+    App& app = App::getInstance();
+    DisplacedDetachHarness h(app, "DOOMED");
+
+    // No pending/running transition on the root: enter() takes the unpinned branch and
+    // deletes the displaced tree itself — the dispatch must reach attach listeners.
+    FrameLayout* nextContent = new FrameLayout(&app);
+    Scene* next = new Scene(h.root, nextContent);
+    next->enter();
+
+    EXPECT_EQ(h.detached, 1);
+    EXPECT_EQ(h.root->getChildCount(), 1); // only the new scene content remains
+
+    delete next;
+}
+
+TEST(SCENE, PinnedDisplacedChildGetsDetachDispatchAtDrain){
+    App& app = App::getInstance();
+    DisplacedDetachHarness h(app, "PINNED");
+
+    // go(scene, fade) registers the root as pending BEFORE enter() (changeScene), so the
+    // displaced tree is pinned and freed only when the fade drains. The drain's delete
+    // must dispatch detach first.
+    FrameLayout* nextContent = new FrameLayout(&app);
+    Scene* next = new Scene(h.root, nextContent);
+    Fade fade;
+    TransitionManager::go(next, &fade);
+    pumpFor(800); // preDraw starts the 300ms fade; running-list empty releases the tree
+
+    EXPECT_EQ(h.detached, 1);
+
+    delete next;
+}
+
+TEST(SCENE, NeverStartedTransitionReleasesDisplacedWithDispatch){
+    App& app = App::getInstance();
+    DisplacedDetachHarness h(app, "NEVERSTART");
+
+    // The other release site: the pending transition is cleared before the clone ever
+    // starts, so MultiListener::onPreDraw takes its never-started branch and releases
+    // the displaced tree directly (transitionmanager.cc). The release's delete must
+    // dispatch detach first, exactly like the drain path.
+    FrameLayout* nextContent = new FrameLayout(&app);
+    Scene* next = new Scene(h.root, nextContent);
+    Fade fade;
+    TransitionManager::go(next, &fade); // pending registered; displaced tree pinned
+    auto& pending = TransitionManager::getPendingTransitions();
+    pending.erase(std::remove(pending.begin(), pending.end(), h.root), pending.end());
+    pumpFor(300); // preDraw finds no pending entry -> never-started release
+
+    EXPECT_EQ(h.detached, 1);
+
+    delete next;
 }
