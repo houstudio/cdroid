@@ -78,11 +78,7 @@ protected:
     static constexpr float FLING_DESTRETCH_FACTOR = 4.f;
     float getTopFadingEdgeStrength()override;
     float getBottomFadingEdgeStrength()override;
-    void setEdgeEffectColor(int color);
-    void setBottomEdgeEffectColor(int color);
-    void setTopEdgeEffectColor(int color);
-    int  getTopEdgeEffectColor()const;
-    int getBottomEdgeEffectColor()const;
+
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     void onOverScrolled(int scrollX, int scrollY, bool clampedX, bool clampedY)override;
     void onSizeChanged(int w, int h, int oldw, int oldh)override;
@@ -147,6 +143,12 @@ public:
     // AOSP public smooth-scroll API.
     void smoothScrollBy(int dx, int dy);
     void smoothScrollTo(int x, int y);
+    // AOSP public edge-effect color API (API 29).
+    void setEdgeEffectColor(int color);
+    void setBottomEdgeEffectColor(int color);
+    void setTopEdgeEffectColor(int color);
+    int  getTopEdgeEffectColor()const;
+    int getBottomEdgeEffectColor()const;
 };
 class ScrollView::SavedState:public BaseSavedState{
 public:
