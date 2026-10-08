@@ -48,6 +48,19 @@ public:
     bool requestChildRectangleOnScreenPublic(View* child, Rect& r, bool immediate) {
         return requestChildRectangleOnScreen(child, r, immediate);
     }
+    void requestChildFocusPublic(View* child, View* focused) {
+        requestChildFocus(child, focused);
+    }
+    float getTopFadingEdgeStrengthPublic() const {
+        return const_cast<MockScrollView*>(this)->getTopFadingEdgeStrength();
+    }
+    float getBottomFadingEdgeStrengthPublic() const {
+        return const_cast<MockScrollView*>(this)->getBottomFadingEdgeStrength();
+    }
+    void setEdgeEffectColorPublic(int c) { setEdgeEffectColor(c); }
+    void setTopEdgeEffectColorPublic(int c) { setTopEdgeEffectColor(c); }
+    void setBottomEdgeEffectColorPublic(int c) { setBottomEdgeEffectColor(c); }
+    void scrollToDescendantPublic(View* child) { scrollToDescendant(child); }
 };
 }  // namespace
 
@@ -444,3 +457,125 @@ TEST_F(ScrollViewCtsTest, fling) {
     sv.fling(3000);
     EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollY() > 100; }));
 }
+
+// ---------------------------------------------------------------------------
+// Batch 3.
+// ---------------------------------------------------------------------------
+// CTS testFillViewportWithScrollViewPaddingAlreadyFills: a child TALLER than
+// the viewport is not shrunk; it starts below the top padding.
+TEST_F(ScrollViewCtsTest, fillViewportWithScrollViewPaddingAlreadyFills) {
+    MockScrollView sv(mCtx);
+    sv.setFillViewport(true);
+    sv.setPadding(3, 10, 5, 7);
+    View* child = new FixedView(mCtx, 100, 175);
+    child->setLayoutParams(new ViewGroup::LayoutParams(
+            ViewGroup::LayoutParams::MATCH_PARENT, 175));
+    sv.addView(child);
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(92, child->getMeasuredWidth());
+    EXPECT_EQ(175, child->getMeasuredHeight());
+    sv.layout(0, 0, 100, 150);
+    EXPECT_EQ(10, child->getTop());
+}
+
+// CTS testRequestChildFocus: focusing a child scrolls to it (disabled
+// smooth scrolling = synchronous scrollBy).
+TEST_F(ScrollViewCtsTest, requestChildFocus) {
+    MockScrollView sv(mCtx);
+    sv.setSmoothScrollingEnabled(false);
+    // a tall child with focusable rows
+    LinearLayout* rows = new LinearLayout(mCtx);
+    rows->setOrientation(LinearLayout::VERTICAL);
+    for (int i = 0; i < 12; i++) {
+        TextView* row = new TextView(mCtx);
+        row->setText("row " + std::to_string(i));
+        row->setFocusable(true);
+        rows->addView(row, new LinearLayout::LayoutParams(100, 50));
+    }
+    sv.addView(rows);
+    measureAndLayout(&sv, 100, 150);
+    View* firstChild = rows->getChildAt(0);
+    View* lastChild = rows->getChildAt(11);
+    firstChild->requestFocus();
+    const int scrollY = sv.getScrollY();
+    sv.requestChildFocusPublic(lastChild, lastChild);
+    EXPECT_GT(sv.getScrollY(), scrollY);
+    const int scrolled = sv.getScrollY();
+    sv.requestChildFocusPublic(firstChild, firstChild);
+    EXPECT_LT(sv.getScrollY(), scrolled);
+}
+
+// CTS testRequestLayout.
+TEST_F(ScrollViewCtsTest, requestLayout) {
+    MockScrollView sv(mCtx);
+    sv.requestLayout();
+    EXPECT_TRUE(sv.isLayoutRequested());
+}
+
+// CTS testGetVerticalFadingEdgeStrengths: the strengths stay in [0, 1],
+// with or without children.
+TEST_F(ScrollViewCtsTest, getVerticalFadingEdgeStrengths) {
+    MockScrollView withChild(mCtx);
+    withChild.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&withChild, 100, 150);
+    EXPECT_LE(withChild.getTopFadingEdgeStrengthPublic(), 1.0f);
+    EXPECT_GE(withChild.getTopFadingEdgeStrengthPublic(), 0.0f);
+    EXPECT_LE(withChild.getBottomFadingEdgeStrengthPublic(), 1.0f);
+    EXPECT_GE(withChild.getBottomFadingEdgeStrengthPublic(), 0.0f);
+
+    MockScrollView empty(mCtx);
+    EXPECT_EQ((size_t)0, empty.getChildCount());
+    EXPECT_LE(empty.getTopFadingEdgeStrengthPublic(), 1.0f);
+    EXPECT_GE(empty.getTopFadingEdgeStrengthPublic(), 0.0f);
+    EXPECT_LE(empty.getBottomFadingEdgeStrengthPublic(), 1.0f);
+    EXPECT_GE(empty.getBottomFadingEdgeStrengthPublic(), 0.0f);
+}
+
+// CTS testScrollDescendant: scrollToDescendant lands the child in view,
+// X stays 0.
+TEST_F(ScrollViewCtsTest, scrollDescendant) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    LinearLayout* rows = new LinearLayout(mCtx);
+    rows->setOrientation(LinearLayout::VERTICAL);
+    for (int i = 0; i < 12; i++) {
+        TextView* row = new TextView(mCtx);
+        row->setText("row " + std::to_string(i));
+        rows->addView(row, new LinearLayout::LayoutParams(100, 50));
+    }
+    sv.addView(rows);
+    measureAndLayout(&sv, 100, 150, host);
+    View* lastChild = rows->getChildAt(11);
+    sv.scrollToDescendantPublic(lastChild);
+    pumpUntilIdle(1000);
+    EXPECT_EQ(0, sv.getScrollX());
+    // the last row's top (11*50) is now within the viewport
+    EXPECT_GE(sv.getScrollY(), 550 - 150);
+    EXPECT_LE(sv.getScrollY(), 550);
+}
+
+// CTS testEdgeEffectColors: the four accessors round-trip; the default
+// matches a fresh EdgeEffect's color.
+TEST_F(ScrollViewCtsTest, edgeEffectColors) {
+    MockScrollView sv(mCtx);
+    const int defaultColor = EdgeEffect(mCtx).getColor();
+    EXPECT_EQ(sv.getTopEdgeEffectColor(), defaultColor);
+    EXPECT_EQ(sv.getBottomEdgeEffectColor(), defaultColor);
+    sv.setEdgeEffectColorPublic(0xFF0000FF);
+    EXPECT_EQ(sv.getTopEdgeEffectColor(), 0xFF0000FF);
+    EXPECT_EQ(sv.getBottomEdgeEffectColor(), 0xFF0000FF);
+    sv.setTopEdgeEffectColorPublic(0xFFFF0000);
+    EXPECT_EQ(sv.getTopEdgeEffectColor(), 0xFFFF0000);
+    EXPECT_EQ(sv.getBottomEdgeEffectColor(), 0xFF0000FF);
+    sv.setBottomEdgeEffectColorPublic(0xFF00FF00);
+    EXPECT_EQ(sv.getTopEdgeEffectColor(), 0xFFFF0000);
+    EXPECT_EQ(sv.getBottomEdgeEffectColor(), 0xFF00FF00);
+}
+
+// Not ported (batch-3 remainder): the seven stretch/drag cases
+// (testStretchAtTop/Bottom[AndCatch], testFlingWhileStretchedTop/Bottom,
+// testRequestDisallowInterceptTouchEventNotCalled) — they drive the API-31
+// over-scroll rubber-banding through drag-and-hold touch synthesis and
+// inject a custom EdgeEffect into mEdgeGlowTop; that harness layer is not
+// ported.
