@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:background="#FFFFFFFF">
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="24sp"
+        android:text="@string/home_body" />
+    <!-- Shared-element source: flies into SecondWindow's header (same transitionName). -->
+    <TextView
+        android:id="@+id/tv_hero"
+        android:layout_width="220dp"
+        android:layout_height="64dp"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
+        android:background="#FFEF6C00"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:transitionName="hero"
+        android:text="SHARED HERO" />
+    <Button
+        android:id="@+id/btn_go_activity_shared"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Go Activity (shared element)" />
+    <Button
+        android:id="@+id/btn_go_detail"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="@string/go_detail" />
+    <Button
+        android:id="@+id/btn_restore_detail"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Restore saved Detail" />
+    <Button
+        android:id="@+id/btn_go_detail_b"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Go Detail (right starts B)" />
+    <Button
+        android:id="@+id/btn_show_dialog"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Show Dialog" />
+    <Button
+        android:id="@+id/btn_go_activity"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Go Activity (new Window)" />
+</LinearLayout>

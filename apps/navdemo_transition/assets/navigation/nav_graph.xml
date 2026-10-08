@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="home">
+    <fragment
+        android:id="@+id/home"
+        android:name="HomeFragment"
+        android:label="@string/home_label"
+        app:route="home">
+        <action
+            android:id="@+id/action_home_to_detail"
+            app:destination="@id/detail" />
+        <!-- legacy enterAnim/exitAnim/popEnterAnim/popExitAnim removed: Home/Detail use
+             setEnterTransition/setExitTransition (android.transition Fade). collectEffects prefers
+             a Fragment Transition over legacy anim, so the Fade clone drives home<->detail. -->
+    </fragment>
+    <fragment
+        android:id="@+id/detail"
+        android:name="DetailFragment"
+        android:label="@string/detail_label"
+        app:route="detail">
+        <!-- Navigating back to home pops up to home (inclusive) -> clears the back stack,
+             leaving a single home entry. Exercises XML <action> + popUpTo. -->
+        <action
+            android:id="@+id/action_detail_to_home"
+            app:destination="@id/home"
+            app:popUpTo="@id/home"
+            app:popUpToInclusive="true" />
+    </fragment>
+    <!-- V2 nested-graph demo: a child <navigation> inside the root graph. Navigating to leaf_a
+         should push [rootGraph, subGraph, leaf_a] onto the back stack. -->
+    <navigation android:id="@+id/sub" app:route="sub" app:startDestination="leaf_a">
+        <fragment android:id="@+id/leaf_a" android:name="SubAFragment" android:label="Leaf A" app:route="leaf_a" />
+        <fragment android:id="@+id/leaf_b" android:name="SubBFragment" android:label="Leaf B" app:route="leaf_b" />
+    </navigation>
+    <!-- DialogFragmentNavigator demo: <dialog> destination shown via DialogFragment.show(). -->
+    <dialog
+        android:id="@+id/about_dialog"
+        android:name="AboutDialogFragment"
+        android:label="About"
+        app:route="about_dialog" />
+    <!-- ActivityNavigator demo: <activity> destination. navigate(second_activity) builds an Intent
+         (ComponentName className="SecondWindow") and calls Context.startActivity, which resolves the
+         name via ActivityFactory (REGISTER_ACTIVITY) and opens a new Window. -->
+    <activity
+        android:id="@+id/second_activity"
+        android:name="SecondWindow"
+        android:label="Second (Activity)" />
+</navigation>

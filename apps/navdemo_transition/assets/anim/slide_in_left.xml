@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- popEnter: home slides back in from the left edge (full-width). Pure translate, duration 800. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate android:fromXDelta="-100%p" android:toXDelta="0"
+               android:fromYDelta="0" android:toYDelta="0"
+               android:duration="800"/>
+</set>

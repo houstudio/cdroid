@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center" android:orientation="vertical" android:background="#FF3A1B1B">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="30sp" android:textStyle="bold" android:textColor="#FFEF9A9A" android:text="Detail" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:textSize="20sp" android:textColor="#FFFFFFFF"
+        android:text="SecondWindow — Detail" />
+</LinearLayout>

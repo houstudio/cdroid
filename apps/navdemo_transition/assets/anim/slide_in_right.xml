@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Entering fragment slides in from the right edge (full-width). Self-contained: literal
+     duration (no @android:integer ref that may be missing from the pak), pure translate. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate android:fromXDelta="100%p" android:toXDelta="0"
+               android:fromYDelta="0" android:toYDelta="0"
+               android:duration="800"/>
+</set>

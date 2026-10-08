@@ -10,6 +10,7 @@ apps/*
 !apps/widgetsDemo
 !apps/createPrj.py
 !apps/samples
+!apps/navdemo*
 *.bak
 *.pak
 *.swp
