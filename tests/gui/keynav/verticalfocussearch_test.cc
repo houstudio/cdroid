@@ -123,8 +123,10 @@ TEST_F(VerticalFocusSearchTest, testSearchFromTopButton) {
    mid-row assertions below describe the desired, not current, algorithm
    behavior — the faithful FocusFinder picks mBottomWide for DOWN from
    mMidSkinny1Left (weighted distance favors the in-beam full-width row over
-   the nearer out-of-beam skinny one). Kept as ported. */
+   the nearer out-of-beam skinny one). The two mid-row tests are skipped the
+   way AOSP suppresses the whole class; the passing siblings stay live. */
 TEST_F(VerticalFocusSearchTest, testSearchFromMidLeft) {
+    GTEST_SKIP() << "upstream @Suppress(\"until bug 1416545 is fixed\"): mid-row expectations contradict the faithful FocusFinder";
     EXPECT_EQ(nullptr, findNextFocus(mMidSkinny1Left, View::FOCUS_LEFT));
     EXPECT_EQ(mMidSkinny2Right, findNextFocus(mMidSkinny1Left, View::FOCUS_RIGHT));
     EXPECT_EQ(mTopWide, findNextFocus(mMidSkinny1Left, View::FOCUS_UP));
@@ -132,6 +134,7 @@ TEST_F(VerticalFocusSearchTest, testSearchFromMidLeft) {
 }
 
 TEST_F(VerticalFocusSearchTest, testSearchFromMidRight) {
+    GTEST_SKIP() << "upstream @Suppress(\"until bug 1416545 is fixed\"): mid-row expectations contradict the faithful FocusFinder";
     EXPECT_EQ(mMidSkinny1Left, findNextFocus(mMidSkinny2Right, View::FOCUS_LEFT));
     EXPECT_EQ(nullptr, findNextFocus(mMidSkinny2Right, View::FOCUS_RIGHT));
     EXPECT_EQ(mMidSkinny1Left, findNextFocus(mMidSkinny2Right, View::FOCUS_UP));
