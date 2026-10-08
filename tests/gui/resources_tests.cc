@@ -20,6 +20,7 @@
 #include <memory>
 #include <core/app.h>
 #include <core/xmlpullparser.h>
+#include <core/bundle.h>
 #include <content/resources.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
@@ -513,6 +514,98 @@ TEST_F(RESOURCES_CTS, complexColorDrawableAttributeInflation) {
     ASSERT_NE(view, nullptr);
     EXPECT_NE(nullptr, dynamic_cast<ColorStateListDrawable*>(view->getBackground()));
     delete view;
+}
+
+// ---------------------------------------------------------------------------
+// Second wave: cases enabled by the API-surface backfill (getAnimation /
+// parseBundleExtra(s) / getValueForDensity / getAttributeSetSourceResId /
+// ID_NULL).
+// ---------------------------------------------------------------------------
+
+// CTS testIdNull.
+TEST_F(RESOURCES_CTS, idNull) {
+    EXPECT_EQ(0, Resources::ID_NULL);
+}
+
+// CTS testGetAnimation: an anim resource parses as binary AXML; the attribute
+// battery reads back (AOSP asserts "@17432582" — the decimal form of the
+// framework decelerate_interpolator id; aapt2 renders the name form here).
+TEST_F(RESOURCES_CTS, getAnimation) {
+    auto empty = mResources.getAnimation(-1);
+    ASSERT_TRUE(empty);
+    EXPECT_EQ(XmlPullParser::END_DOCUMENT, empty->next());
+
+    auto ani = mResources.getAnimation(gui_test::R::anim::anim_rotate);
+    ASSERT_TRUE(ani);
+    ASSERT_EQ(XmlPullParser::START_TAG, beginDocument(*ani));
+    EXPECT_EQ("rotate", ani->getName());
+    EXPECT_EQ((size_t)7, ani->getAttributeCount());
+    EXPECT_EQ("interpolator", ani->getAttributeName(0));
+    EXPECT_EQ('@', ani->getAttributeValue(0)[0]);
+}
+
+// CTS testParseBundleExtras / testParseBundleExtra.
+TEST_F(RESOURCES_CTS, parseBundleExtras) {
+    Bundle b;
+    auto parser = mResources.getXml(gui_test::R::xml::extra);
+    ASSERT_EQ(XmlPullParser::START_TAG, beginDocument(*parser));   // <tag>
+    EXPECT_EQ((size_t)0, b.size());
+    mResources.parseBundleExtras(*parser, b);
+    EXPECT_EQ((size_t)1, b.size());
+    EXPECT_EQ("android", b.getString("google"));
+}
+
+TEST_F(RESOURCES_CTS, parseBundleExtra) {
+    Bundle b;
+    auto parser = mResources.getXml(gui_test::R::xml::extra);
+    ASSERT_EQ(XmlPullParser::START_TAG, beginDocument(*parser));   // <tag> attrs
+    const AttributeSet& set = *parser;
+    EXPECT_EQ((size_t)0, b.size());
+    mResources.parseBundleExtra("test", set, b);
+    EXPECT_EQ((size_t)1, b.size());
+    EXPECT_EQ("Lee", b.getString("Bruce"));
+}
+
+// CTS testGetValueForDensity (+ the zero-density equivalence case).
+TEST_F(RESOURCES_CTS, getValueForDensity) {
+    TypedValue tv;
+    const int id = gui_test::R::string::density_string;
+    ASSERT_TRUE(mResources.getValueForDensity(id, 120, &tv, false));   // DENSITY_LOW
+    EXPECT_EQ("ldpi", tvString(tv));
+    ASSERT_TRUE(mResources.getValueForDensity(id, 160, &tv, false));   // DENSITY_MEDIUM
+    EXPECT_EQ("mdpi", tvString(tv));
+    ASSERT_TRUE(mResources.getValueForDensity(id, 240, &tv, false));   // DENSITY_HIGH
+    EXPECT_EQ("hdpi", tvString(tv));
+}
+
+TEST_F(RESOURCES_CTS, getValueForDensityWithZeroDensityIsSameAsGetValue) {
+    TypedValue defaultTv, densityTv;
+    ASSERT_TRUE(mResources.getValue(gui_test::R::string::density_string, &defaultTv, false));
+    ASSERT_TRUE(mResources.getValueForDensity(gui_test::R::string::density_string,
+                                              0, &densityTv, false));
+    EXPECT_EQ(defaultTv.type, densityTv.type);
+    EXPECT_EQ(defaultTv.data, densityTv.data);
+    EXPECT_EQ(tvString(defaultTv), tvString(densityTv));
+}
+
+// CTS testGetAttributeSetSourceResId.
+TEST_F(RESOURCES_CTS, getAttributeSetSourceResId) {
+    EXPECT_EQ(Resources::ID_NULL, Resources::getAttributeSetSourceResId(nullptr));
+
+    auto testColor = mResources.getXml(gui_test::R::xml::test_color);
+    beginDocument(*testColor);
+    EXPECT_EQ(gui_test::R::xml::test_color,
+              Resources::getAttributeSetSourceResId(&*testColor));
+
+    auto layout = mResources.getLayout(gui_test::R::layout::abslistview_layout);
+    beginDocument(*layout);
+    EXPECT_EQ(gui_test::R::layout::abslistview_layout,
+              Resources::getAttributeSetSourceResId(&*layout));
+
+    auto anim = mResources.getAnimation(gui_test::R::anim::anim_rotate);
+    beginDocument(*anim);
+    EXPECT_EQ(gui_test::R::anim::anim_rotate,
+              Resources::getAttributeSetSourceResId(&*anim));
 }
 
 // ---------------------------------------------------------------------------
