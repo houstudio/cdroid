@@ -486,9 +486,15 @@ TEST_F(GridViewCtsTest, accessColumnWidth) {
 }
 
 // CTS testFullyDetachUnusedViewOnScroll.
-// DISABLED: the port's recycle path keeps the recycled child attached
-// (AOSP android-12 fully detaches recycled views; onDetachedFromWindow never
-// fires here) — recycle-detach semantics gap, audit pending.
+// DISABLED (audit findings 10-08): the recycle chain itself runs
+// (trackMotionScroll -> addScrapView -> detachViewsFromParent -> fill reuse),
+// but two deviations keep the CTS outcome red:
+//  1) ViewGroup::removeFromArray nulls mParent — AOSP's temporary detach
+//     KEEPS mParent (fully-detach only clears it in removeDetachedView), so
+//     isTemporarilyDetached/parent state pairs diverge;
+//  2) the CTS SingleViewAdapter (one view for all 1000 items) leans on
+//     AOSP fill semantics we don't replicate for re-added active views.
+// Both need a viewgroup-level removeFromArray semantics pass — follow-up.
 TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScroll) {
     AttachCountingView* theView = nullptr;
     GridView* grid = mStage.launch(0);   // placeholder stage; rebuild below
@@ -513,7 +519,7 @@ TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScroll) {
 }
 
 // CTS testFullyDetachUnusedViewOnReLayout.
-// DISABLED: same recycle-detach semantics gap as above.
+// DISABLED: same audit findings as above.
 TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnReLayout) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
@@ -537,7 +543,7 @@ TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnReLayout) {
 
 // CTS testFullyDetachUnusedViewOnScrollForFocus: DPAD_DOWN until the view
 // scrolls off (fully detached), then DPAD_UP until it returns.
-// DISABLED: same recycle-detach semantics gap as above.
+// DISABLED: same audit findings as above.
 TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScrollForFocus) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
