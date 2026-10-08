@@ -343,9 +343,20 @@ void SpannableString::setSpan(const ParcelableSpan* what, int start, int end, in
 }
 
 void SpannableString::removeSpan(const ParcelableSpan* what) {
+    // AOSP: removeSpan(what) == removeSpan(what, 0) — always notify.
+    removeSpan(what, 0);
+}
+
+void SpannableString::removeSpan(const ParcelableSpan* what, int flags) {
     for (auto it = mSpans.begin(); it != mSpans.end(); ++it) {
         if (it->span == what) {
-            this->sendSpanRemoved(what, it->start, it->end);
+            /*AOSP gates ONLY the notification: a removal carrying
+              SPAN_INTERMEDIATE detaches the span silently while the record
+              disposal itself always happens
+              (SpannableStringInternal.java:270-285).*/
+            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+                this->sendSpanRemoved(what, it->start, it->end);
+            }
             disposeSpan(*it);
             mSpans.erase(it);
             ++mMutationEpoch;

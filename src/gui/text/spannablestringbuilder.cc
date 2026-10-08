@@ -111,13 +111,23 @@ void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int 
 }
 
 void SpannableStringBuilder::removeSpan(const ParcelableSpan* what) {
+    // AOSP: removeSpan(what) == removeSpan(what, 0) — always notify.
+    removeSpan(what, 0);
+}
+
+void SpannableStringBuilder::removeSpan(const ParcelableSpan* what, int flags) {
     // Fire sendSpanRemoved for each matching record (Android fires it per span),
     // then drop it. disposeSpan frees owned spans and no-ops borrowed ones
     // (NoCopySpan, e.g. Selection markers). Loop covers legacy duplicate records.
+    // AOSP removeSpan(i, flags) gates ONLY the notification: a removal carrying
+    // SPAN_INTERMEDIATE detaches silently while the disposal always happens
+    // (SSB.java:478-503).
     bool removed = false;
     for (auto it = mSpans.begin(); it != mSpans.end();) {
         if (it->span == what) {
-            sendSpanRemoved(what, it->start, it->end);
+            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+                sendSpanRemoved(what, it->start, it->end);
+            }
             disposeSpan(*it);
             it = mSpans.erase(it);
             removed = true;

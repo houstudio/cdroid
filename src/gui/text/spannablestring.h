@@ -50,6 +50,11 @@ public:
     virtual ~Spannable() = default;
     virtual void setSpan(const ParcelableSpan* what, int start, int end, int flags) = 0;
     virtual void removeSpan(const ParcelableSpan* what) = 0;
+    /* AOSP Spannable.removeSpan(Object what, int flags) (@hide): the default
+       just delegates to the 1-arg overload. Implementations override it to
+       honor SPAN_INTERMEDIATE — the span is removed but the onSpanRemoved
+       notification is suppressed (framework-internal batch removals). */
+    virtual void removeSpan(const ParcelableSpan* what, int flags) { removeSpan(what); }
 };
 
 class SpannableStringInternal : virtual public Spanned {
@@ -155,6 +160,10 @@ public:
 
     void setSpan(const ParcelableSpan* what, int start, int end, int flags) override;
     void removeSpan(const ParcelableSpan* what) override;
+    /* AOSP SpannableStringInternal.removeSpan(what, flags) (@hide): same
+       removal as the 1-arg overload, but SPAN_INTERMEDIATE gates
+       sendSpanRemoved (SpannableStringInternal.java:270). */
+    void removeSpan(const ParcelableSpan* what, int flags) override;
 };
 
 }/*endof namespace*/

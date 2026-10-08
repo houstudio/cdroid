@@ -22,6 +22,10 @@ public:
 
     void setSpan(const ParcelableSpan* what, int start, int end, int flags) override;
     void removeSpan(const ParcelableSpan* what) override;
+    /* AOSP @hide SpannableStringBuilder.removeSpan(what, flags): same removal
+       path; SPAN_INTERMEDIATE suppresses the sendSpanRemoved notification
+       (SSB.java:799 -> private removeSpan(i, flags)). */
+    void removeSpan(const ParcelableSpan* what, int flags) override;
     void shiftSpans(int index, int delta);
     void adjustSpansForReplace(int start, int end, int delta);
 
