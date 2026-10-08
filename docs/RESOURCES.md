@@ -83,7 +83,7 @@ There are no per-build generated `.txt` intermediates anymore
 (`custom_attrids.txt` was removed in the per-component public.xml migration).
 The remaining `.txt` files are checked-in, manually regenerated (rarely) build
 inputs, so they live in `scripts/` and stay version-controlled.
-## pakbuilder CLI contract (scripts/RESOURCES.md addition, applied at landing)
+## pakbuilder CLI contract
 
 The one compiler behind CreatePAK — six invocation shapes (all unchanged by the
 reorg; byte-compat verified by the sandbox pakdiff protocol):
