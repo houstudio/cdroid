@@ -17,6 +17,8 @@ set(CONTENT_SOURCES
     content/resources.cc
     content/resourcesimpl.cc
     content/typedarray.cc
+    # android.content.res.FontResourcesParser (<font-family> xml font resources)
+    content/fontresourcesparser.cc
     content/typedvalue.cc
     content/xmlblock.cc
     content/numberformat.cc   # java.text.NumberFormat face over the i18n engine

@@ -33,6 +33,7 @@ class AssetManager;        // core — opaque (pointer member + params)
 class Asset;               // core — opaque (pointer return)
 class ResTable_config;     // androidfw — opaque (held via unique_ptr)
 class TypedValue;          // androidfw — opaque (pointer params)
+class Resources;           // content — opaque (loadFont wrapper param)
 class Drawable;            // GUI — opaque (pointer return)
 class ColorStateList;      // GUI — opaque (pointer return)
 class Typeface;
@@ -147,6 +148,12 @@ public:
     virtual std::shared_ptr<ColorStateList> getColorStateList(int id, const void* themeEngine = nullptr) const;
     virtual std::shared_ptr<ComplexColor> loadComplexColor(int id, const void* themeEngine = nullptr) const;
     virtual Typeface*       getFont(int id) const;
+    // AOSP ResourcesImpl.loadFont(Resources, TypedValue, id): the font
+    // factory behind Resources::getFont — an .xml value is a <font-family>
+    // document (FontResourcesParser -> Typeface.createFromResources), any
+    // other string a raw font file. The wrapper Resources resolves the
+    // family's @font references through the right package's table.
+    virtual Typeface*       loadFont(const Resources* wrapper, const TypedValue& value, int id) const;
     virtual Movie*          getMovie(int id) const;
 
     // Inflation bridge: AOSP passes the Resources wrapper into loadDrawable so

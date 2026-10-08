@@ -15,11 +15,11 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AbsListView_textFilterEnabled = 4;
     constexpr int AbsListView_transcriptMode = 5;
     constexpr int AbsListView_cacheColorHint = 6;
-    constexpr int AbsListView_fastScrollEnabled = 7;
-    constexpr int AbsListView_fastScrollStyle = 8;
+    constexpr int AbsListView_choiceMode = 7;
+    constexpr int AbsListView_fastScrollEnabled = 8;
     constexpr int AbsListView_smoothScrollbar = 9;
-    constexpr int AbsListView_choiceMode = 10;
-    constexpr int AbsListView_fastScrollAlwaysVisible = 11;
+    constexpr int AbsListView_fastScrollAlwaysVisible = 10;
+    constexpr int AbsListView_fastScrollStyle = 11;
 
     // AbsoluteLayoutLayout (2 attrs)
     extern const uint32_t AbsoluteLayoutLayout[];
@@ -32,155 +32,155 @@ namespace internal { namespace R { namespace styleable {
 
     // AndroidManifestActivity (68 attrs)
     extern const uint32_t AndroidManifestActivity[];
-    constexpr int AndroidManifestActivity_name = 0;
-    constexpr int AndroidManifestActivity_theme = 1;
-    constexpr int AndroidManifestActivity_label = 2;
-    constexpr int AndroidManifestActivity_description = 3;
-    constexpr int AndroidManifestActivity_icon = 4;
-    constexpr int AndroidManifestActivity_roundIcon = 5;
-    constexpr int AndroidManifestActivity_banner = 6;
-    constexpr int AndroidManifestActivity_logo = 7;
-    constexpr int AndroidManifestActivity_launchMode = 8;
-    constexpr int AndroidManifestActivity_screenOrientation = 9;
-    constexpr int AndroidManifestActivity_configChanges = 10;
-    constexpr int AndroidManifestActivity_recreateOnConfigChanges = 11;
-    constexpr int AndroidManifestActivity_permission = 12;
-    constexpr int AndroidManifestActivity_multiprocess = 13;
-    constexpr int AndroidManifestActivity_process = 14;
-    constexpr int AndroidManifestActivity_taskAffinity = 15;
-    constexpr int AndroidManifestActivity_allowTaskReparenting = 16;
-    constexpr int AndroidManifestActivity_finishOnTaskLaunch = 17;
-    constexpr int AndroidManifestActivity_finishOnCloseSystemDialogs = 18;
-    constexpr int AndroidManifestActivity_clearTaskOnLaunch = 19;
-    constexpr int AndroidManifestActivity_noHistory = 20;
-    constexpr int AndroidManifestActivity_alwaysRetainTaskState = 21;
-    constexpr int AndroidManifestActivity_stateNotNeeded = 22;
-    constexpr int AndroidManifestActivity_excludeFromRecents = 23;
-    constexpr int AndroidManifestActivity_showOnLockScreen = 24;
-    constexpr int AndroidManifestActivity_enabled = 25;
-    constexpr int AndroidManifestActivity_exported = 26;
-    constexpr int AndroidManifestActivity_windowSoftInputMode = 27;
-    constexpr int AndroidManifestActivity_immersive = 28;
-    constexpr int AndroidManifestActivity_hardwareAccelerated = 29;
-    constexpr int AndroidManifestActivity_uiOptions = 30;
-    constexpr int AndroidManifestActivity_parentActivityName = 31;
-    constexpr int AndroidManifestActivity_singleUser = 32;
-    constexpr int AndroidManifestActivity_systemUserOnly = 33;
-    constexpr int AndroidManifestActivity_persistableMode = 34;
-    constexpr int AndroidManifestActivity_allowEmbedded = 35;
-    constexpr int AndroidManifestActivity_documentLaunchMode = 36;
-    constexpr int AndroidManifestActivity_maxRecents = 37;
-    constexpr int AndroidManifestActivity_autoRemoveFromRecents = 38;
-    constexpr int AndroidManifestActivity_relinquishTaskIdentity = 39;
-    constexpr int AndroidManifestActivity_resumeWhilePausing = 40;
-    constexpr int AndroidManifestActivity_resizeableActivity = 41;
-    constexpr int AndroidManifestActivity_supportsPictureInPicture = 42;
-    constexpr int AndroidManifestActivity_maxAspectRatio = 43;
-    constexpr int AndroidManifestActivity_minAspectRatio = 44;
-    constexpr int AndroidManifestActivity_lockTaskMode = 45;
-    constexpr int AndroidManifestActivity_showForAllUsers = 46;
-    constexpr int AndroidManifestActivity_showWhenLocked = 47;
-    constexpr int AndroidManifestActivity_inheritShowWhenLocked = 48;
-    constexpr int AndroidManifestActivity_turnScreenOn = 49;
-    constexpr int AndroidManifestActivity_directBootAware = 50;
-    constexpr int AndroidManifestActivity_alwaysFocusable = 51;
-    constexpr int AndroidManifestActivity_enableVrMode = 52;
-    constexpr int AndroidManifestActivity_rotationAnimation = 53;
-    constexpr int AndroidManifestActivity_visibleToInstantApps = 54;
-    constexpr int AndroidManifestActivity_splitName = 55;
-    constexpr int AndroidManifestActivity_colorMode = 56;
-    constexpr int AndroidManifestActivity_forceQueryable = 57;
-    constexpr int AndroidManifestActivity_preferMinimalPostProcessing = 58;
-    constexpr int AndroidManifestActivity_attributionTags = 59;
-    constexpr int AndroidManifestActivity_playHomeTransitionSound = 60;
-    constexpr int AndroidManifestActivity_canDisplayOnRemoteDevices = 61;
-    constexpr int AndroidManifestActivity_allowUntrustedActivityEmbedding = 62;
-    constexpr int AndroidManifestActivity_knownActivityEmbeddingCerts = 63;
-    constexpr int AndroidManifestActivity_requiredDisplayCategory = 64;
-    constexpr int AndroidManifestActivity_enableOnBackInvokedCallback = 65;
-    constexpr int AndroidManifestActivity_requireContentUriPermissionFromCaller = 66;
-    constexpr int AndroidManifestActivity_intentMatchingFlags = 67;
+    constexpr int AndroidManifestActivity_theme = 0;
+    constexpr int AndroidManifestActivity_label = 1;
+    constexpr int AndroidManifestActivity_icon = 2;
+    constexpr int AndroidManifestActivity_name = 3;
+    constexpr int AndroidManifestActivity_permission = 4;
+    constexpr int AndroidManifestActivity_enabled = 5;
+    constexpr int AndroidManifestActivity_exported = 6;
+    constexpr int AndroidManifestActivity_process = 7;
+    constexpr int AndroidManifestActivity_taskAffinity = 8;
+    constexpr int AndroidManifestActivity_multiprocess = 9;
+    constexpr int AndroidManifestActivity_finishOnTaskLaunch = 10;
+    constexpr int AndroidManifestActivity_clearTaskOnLaunch = 11;
+    constexpr int AndroidManifestActivity_stateNotNeeded = 12;
+    constexpr int AndroidManifestActivity_excludeFromRecents = 13;
+    constexpr int AndroidManifestActivity_launchMode = 14;
+    constexpr int AndroidManifestActivity_screenOrientation = 15;
+    constexpr int AndroidManifestActivity_configChanges = 16;
+    constexpr int AndroidManifestActivity_description = 17;
+    constexpr int AndroidManifestActivity_alwaysRetainTaskState = 18;
+    constexpr int AndroidManifestActivity_allowTaskReparenting = 19;
+    constexpr int AndroidManifestActivity_windowSoftInputMode = 20;
+    constexpr int AndroidManifestActivity_noHistory = 21;
+    constexpr int AndroidManifestActivity_finishOnCloseSystemDialogs = 22;
+    constexpr int AndroidManifestActivity_logo = 23;
+    constexpr int AndroidManifestActivity_immersive = 24;
+    constexpr int AndroidManifestActivity_hardwareAccelerated = 25;
+    constexpr int AndroidManifestActivity_uiOptions = 26;
+    constexpr int AndroidManifestActivity_parentActivityName = 27;
+    constexpr int AndroidManifestActivity_singleUser = 28;
+    constexpr int AndroidManifestActivity_showOnLockScreen = 29;
+    constexpr int AndroidManifestActivity_banner = 30;
+    constexpr int AndroidManifestActivity_allowEmbedded = 31;
+    constexpr int AndroidManifestActivity_persistableMode = 32;
+    constexpr int AndroidManifestActivity_documentLaunchMode = 33;
+    constexpr int AndroidManifestActivity_maxRecents = 34;
+    constexpr int AndroidManifestActivity_autoRemoveFromRecents = 35;
+    constexpr int AndroidManifestActivity_relinquishTaskIdentity = 36;
+    constexpr int AndroidManifestActivity_resumeWhilePausing = 37;
+    constexpr int AndroidManifestActivity_lockTaskMode = 38;
+    constexpr int AndroidManifestActivity_showForAllUsers = 39;
+    constexpr int AndroidManifestActivity_resizeableActivity = 40;
+    constexpr int AndroidManifestActivity_supportsPictureInPicture = 41;
+    constexpr int AndroidManifestActivity_directBootAware = 42;
+    constexpr int AndroidManifestActivity_enableVrMode = 43;
+    constexpr int AndroidManifestActivity_roundIcon = 44;
+    constexpr int AndroidManifestActivity_visibleToInstantApps = 45;
+    constexpr int AndroidManifestActivity_rotationAnimation = 46;
+    constexpr int AndroidManifestActivity_recreateOnConfigChanges = 47;
+    constexpr int AndroidManifestActivity_splitName = 48;
+    constexpr int AndroidManifestActivity_colorMode = 49;
+    constexpr int AndroidManifestActivity_maxAspectRatio = 50;
+    constexpr int AndroidManifestActivity_showWhenLocked = 51;
+    constexpr int AndroidManifestActivity_turnScreenOn = 52;
+    constexpr int AndroidManifestActivity_minAspectRatio = 53;
+    constexpr int AndroidManifestActivity_inheritShowWhenLocked = 54;
+    constexpr int AndroidManifestActivity_forceQueryable = 55;
+    constexpr int AndroidManifestActivity_preferMinimalPostProcessing = 56;
+    constexpr int AndroidManifestActivity_attributionTags = 57;
+    constexpr int AndroidManifestActivity_playHomeTransitionSound = 58;
+    constexpr int AndroidManifestActivity_canDisplayOnRemoteDevices = 59;
+    constexpr int AndroidManifestActivity_allowUntrustedActivityEmbedding = 60;
+    constexpr int AndroidManifestActivity_knownActivityEmbeddingCerts = 61;
+    constexpr int AndroidManifestActivity_enableOnBackInvokedCallback = 62;
+    constexpr int AndroidManifestActivity_requiredDisplayCategory = 63;
+    constexpr int AndroidManifestActivity_systemUserOnly = 64;
+    constexpr int AndroidManifestActivity_requireContentUriPermissionFromCaller = 65;
+    constexpr int AndroidManifestActivity_intentMatchingFlags = 66;
+    constexpr int AndroidManifestActivity_alwaysFocusable = 67;
 
     // AndroidManifestApplication (80 attrs)
     extern const uint32_t AndroidManifestApplication[];
-    constexpr int AndroidManifestApplication_name = 0;
-    constexpr int AndroidManifestApplication_theme = 1;
-    constexpr int AndroidManifestApplication_label = 2;
-    constexpr int AndroidManifestApplication_icon = 3;
-    constexpr int AndroidManifestApplication_roundIcon = 4;
-    constexpr int AndroidManifestApplication_banner = 5;
-    constexpr int AndroidManifestApplication_logo = 6;
-    constexpr int AndroidManifestApplication_description = 7;
-    constexpr int AndroidManifestApplication_permission = 8;
-    constexpr int AndroidManifestApplication_process = 9;
-    constexpr int AndroidManifestApplication_taskAffinity = 10;
-    constexpr int AndroidManifestApplication_allowTaskReparenting = 11;
-    constexpr int AndroidManifestApplication_hasCode = 12;
-    constexpr int AndroidManifestApplication_allowCrossUidActivitySwitchFromBelow = 13;
-    constexpr int AndroidManifestApplication_persistent = 14;
-    constexpr int AndroidManifestApplication_persistentWhenFeatureAvailable = 15;
-    constexpr int AndroidManifestApplication_requiredForAllUsers = 16;
-    constexpr int AndroidManifestApplication_enabled = 17;
-    constexpr int AndroidManifestApplication_debuggable = 18;
-    constexpr int AndroidManifestApplication_vmSafeMode = 19;
-    constexpr int AndroidManifestApplication_hardwareAccelerated = 20;
-    constexpr int AndroidManifestApplication_manageSpaceActivity = 21;
-    constexpr int AndroidManifestApplication_allowClearUserData = 22;
-    constexpr int AndroidManifestApplication_testOnly = 23;
-    constexpr int AndroidManifestApplication_backupAgent = 24;
-    constexpr int AndroidManifestApplication_allowBackup = 25;
-    constexpr int AndroidManifestApplication_fullBackupOnly = 26;
-    constexpr int AndroidManifestApplication_fullBackupContent = 27;
-    constexpr int AndroidManifestApplication_killAfterRestore = 28;
-    constexpr int AndroidManifestApplication_restoreNeedsApplication = 29;
-    constexpr int AndroidManifestApplication_restoreAnyVersion = 30;
-    constexpr int AndroidManifestApplication_backupInForeground = 31;
-    constexpr int AndroidManifestApplication_largeHeap = 32;
-    constexpr int AndroidManifestApplication_cantSaveState = 33;
-    constexpr int AndroidManifestApplication_uiOptions = 34;
-    constexpr int AndroidManifestApplication_supportsRtl = 35;
-    constexpr int AndroidManifestApplication_restrictedAccountType = 36;
-    constexpr int AndroidManifestApplication_requiredAccountType = 37;
-    constexpr int AndroidManifestApplication_isGame = 38;
-    constexpr int AndroidManifestApplication_usesCleartextTraffic = 39;
-    constexpr int AndroidManifestApplication_multiArch = 40;
-    constexpr int AndroidManifestApplication_useEmbeddedDex = 41;
-    constexpr int AndroidManifestApplication_extractNativeLibs = 42;
-    constexpr int AndroidManifestApplication_defaultToDeviceProtectedStorage = 43;
-    constexpr int AndroidManifestApplication_directBootAware = 44;
-    constexpr int AndroidManifestApplication_resizeableActivity = 45;
-    constexpr int AndroidManifestApplication_maxAspectRatio = 46;
-    constexpr int AndroidManifestApplication_minAspectRatio = 47;
-    constexpr int AndroidManifestApplication_networkSecurityConfig = 48;
-    constexpr int AndroidManifestApplication_localeConfig = 49;
-    constexpr int AndroidManifestApplication_appCategory = 50;
-    constexpr int AndroidManifestApplication_classLoader = 51;
-    constexpr int AndroidManifestApplication_appComponentFactory = 52;
-    constexpr int AndroidManifestApplication_usesNonSdkApi = 53;
-    constexpr int AndroidManifestApplication_hasFragileUserData = 54;
-    constexpr int AndroidManifestApplication_zygotePreloadName = 55;
-    constexpr int AndroidManifestApplication_allowClearUserDataOnFailedRestore = 56;
-    constexpr int AndroidManifestApplication_allowAudioPlaybackCapture = 57;
-    constexpr int AndroidManifestApplication_requestLegacyExternalStorage = 58;
-    constexpr int AndroidManifestApplication_preserveLegacyExternalStorage = 59;
-    constexpr int AndroidManifestApplication_requestRawExternalStorageAccess = 60;
-    constexpr int AndroidManifestApplication_forceQueryable = 61;
-    constexpr int AndroidManifestApplication_crossProfile = 62;
-    constexpr int AndroidManifestApplication_allowNativeHeapPointerTagging = 63;
-    constexpr int AndroidManifestApplication_gwpAsanMode = 64;
-    constexpr int AndroidManifestApplication_memtagMode = 65;
-    constexpr int AndroidManifestApplication_pageSizeCompat = 66;
-    constexpr int AndroidManifestApplication_nativeHeapZeroInitialized = 67;
-    constexpr int AndroidManifestApplication_allowAutoRevokePermissionsExemption = 68;
-    constexpr int AndroidManifestApplication_autoRevokePermissions = 69;
-    constexpr int AndroidManifestApplication_rollbackDataPolicy = 70;
-    constexpr int AndroidManifestApplication_dataExtractionRules = 71;
-    constexpr int AndroidManifestApplication_requestForegroundServiceExemption = 72;
-    constexpr int AndroidManifestApplication_attributionsAreUserVisible = 73;
-    constexpr int AndroidManifestApplication_resetEnabledSettingsOnAppDataCleared = 74;
-    constexpr int AndroidManifestApplication_knownActivityEmbeddingCerts = 75;
-    constexpr int AndroidManifestApplication_enableOnBackInvokedCallback = 76;
-    constexpr int AndroidManifestApplication_intentMatchingFlags = 77;
+    constexpr int AndroidManifestApplication_theme = 0;
+    constexpr int AndroidManifestApplication_label = 1;
+    constexpr int AndroidManifestApplication_icon = 2;
+    constexpr int AndroidManifestApplication_name = 3;
+    constexpr int AndroidManifestApplication_manageSpaceActivity = 4;
+    constexpr int AndroidManifestApplication_allowClearUserData = 5;
+    constexpr int AndroidManifestApplication_permission = 6;
+    constexpr int AndroidManifestApplication_hasCode = 7;
+    constexpr int AndroidManifestApplication_persistent = 8;
+    constexpr int AndroidManifestApplication_enabled = 9;
+    constexpr int AndroidManifestApplication_debuggable = 10;
+    constexpr int AndroidManifestApplication_process = 11;
+    constexpr int AndroidManifestApplication_taskAffinity = 12;
+    constexpr int AndroidManifestApplication_description = 13;
+    constexpr int AndroidManifestApplication_allowTaskReparenting = 14;
+    constexpr int AndroidManifestApplication_testOnly = 15;
+    constexpr int AndroidManifestApplication_backupAgent = 16;
+    constexpr int AndroidManifestApplication_allowBackup = 17;
+    constexpr int AndroidManifestApplication_killAfterRestore = 18;
+    constexpr int AndroidManifestApplication_restoreNeedsApplication = 19;
+    constexpr int AndroidManifestApplication_vmSafeMode = 20;
+    constexpr int AndroidManifestApplication_restoreAnyVersion = 21;
+    constexpr int AndroidManifestApplication_logo = 22;
+    constexpr int AndroidManifestApplication_hardwareAccelerated = 23;
+    constexpr int AndroidManifestApplication_largeHeap = 24;
+    constexpr int AndroidManifestApplication_uiOptions = 25;
+    constexpr int AndroidManifestApplication_supportsRtl = 26;
+    constexpr int AndroidManifestApplication_requiredForAllUsers = 27;
+    constexpr int AndroidManifestApplication_restrictedAccountType = 28;
+    constexpr int AndroidManifestApplication_requiredAccountType = 29;
+    constexpr int AndroidManifestApplication_banner = 30;
+    constexpr int AndroidManifestApplication_isGame = 31;
+    constexpr int AndroidManifestApplication_fullBackupOnly = 32;
+    constexpr int AndroidManifestApplication_multiArch = 33;
+    constexpr int AndroidManifestApplication_extractNativeLibs = 34;
+    constexpr int AndroidManifestApplication_fullBackupContent = 35;
+    constexpr int AndroidManifestApplication_usesCleartextTraffic = 36;
+    constexpr int AndroidManifestApplication_resizeableActivity = 37;
+    constexpr int AndroidManifestApplication_defaultToDeviceProtectedStorage = 38;
+    constexpr int AndroidManifestApplication_directBootAware = 39;
+    constexpr int AndroidManifestApplication_backupInForeground = 40;
+    constexpr int AndroidManifestApplication_networkSecurityConfig = 41;
+    constexpr int AndroidManifestApplication_roundIcon = 42;
+    constexpr int AndroidManifestApplication_appCategory = 43;
+    constexpr int AndroidManifestApplication_maxAspectRatio = 44;
+    constexpr int AndroidManifestApplication_persistentWhenFeatureAvailable = 45;
+    constexpr int AndroidManifestApplication_classLoader = 46;
+    constexpr int AndroidManifestApplication_cantSaveState = 47;
+    constexpr int AndroidManifestApplication_appComponentFactory = 48;
+    constexpr int AndroidManifestApplication_usesNonSdkApi = 49;
+    constexpr int AndroidManifestApplication_hasFragileUserData = 50;
+    constexpr int AndroidManifestApplication_minAspectRatio = 51;
+    constexpr int AndroidManifestApplication_zygotePreloadName = 52;
+    constexpr int AndroidManifestApplication_useEmbeddedDex = 53;
+    constexpr int AndroidManifestApplication_allowClearUserDataOnFailedRestore = 54;
+    constexpr int AndroidManifestApplication_allowAudioPlaybackCapture = 55;
+    constexpr int AndroidManifestApplication_requestLegacyExternalStorage = 56;
+    constexpr int AndroidManifestApplication_forceQueryable = 57;
+    constexpr int AndroidManifestApplication_crossProfile = 58;
+    constexpr int AndroidManifestApplication_allowNativeHeapPointerTagging = 59;
+    constexpr int AndroidManifestApplication_autoRevokePermissions = 60;
+    constexpr int AndroidManifestApplication_preserveLegacyExternalStorage = 61;
+    constexpr int AndroidManifestApplication_gwpAsanMode = 62;
+    constexpr int AndroidManifestApplication_rollbackDataPolicy = 63;
+    constexpr int AndroidManifestApplication_memtagMode = 64;
+    constexpr int AndroidManifestApplication_nativeHeapZeroInitialized = 65;
+    constexpr int AndroidManifestApplication_dataExtractionRules = 66;
+    constexpr int AndroidManifestApplication_requestRawExternalStorageAccess = 67;
+    constexpr int AndroidManifestApplication_requestForegroundServiceExemption = 68;
+    constexpr int AndroidManifestApplication_attributionsAreUserVisible = 69;
+    constexpr int AndroidManifestApplication_resetEnabledSettingsOnAppDataCleared = 70;
+    constexpr int AndroidManifestApplication_localeConfig = 71;
+    constexpr int AndroidManifestApplication_knownActivityEmbeddingCerts = 72;
+    constexpr int AndroidManifestApplication_enableOnBackInvokedCallback = 73;
+    constexpr int AndroidManifestApplication_allowCrossUidActivitySwitchFromBelow = 74;
+    constexpr int AndroidManifestApplication_intentMatchingFlags = 75;
+    constexpr int AndroidManifestApplication_pageSizeCompat = 76;
+    constexpr int AndroidManifestApplication_allowAutoRevokePermissionsExemption = 77;
     constexpr int AndroidManifestApplication_alternateLauncherIcons = 78;
     constexpr int AndroidManifestApplication_alternateLauncherLabels = 79;
 
@@ -194,24 +194,24 @@ namespace internal { namespace R { namespace styleable {
 
     // CardView (13 attrs)
     extern const uint32_t CardView[];
-    constexpr int CardView_cardBackgroundColor = 0;
-    constexpr int CardView_cardCornerRadius = 1;
-    constexpr int CardView_cardElevation = 2;
-    constexpr int CardView_cardMaxElevation = 3;
-    constexpr int CardView_cardUseCompatPadding = 4;
-    constexpr int CardView_cardPreventCornerOverlap = 5;
-    constexpr int CardView_contentPadding = 6;
-    constexpr int CardView_contentPaddingLeft = 7;
-    constexpr int CardView_contentPaddingTop = 8;
-    constexpr int CardView_contentPaddingRight = 9;
-    constexpr int CardView_contentPaddingBottom = 10;
-    constexpr int CardView_minWidth = 11;
-    constexpr int CardView_minHeight = 12;
+    constexpr int CardView_minWidth = 0;
+    constexpr int CardView_minHeight = 1;
+    constexpr int CardView_cardBackgroundColor = 2;
+    constexpr int CardView_cardCornerRadius = 3;
+    constexpr int CardView_cardElevation = 4;
+    constexpr int CardView_cardMaxElevation = 5;
+    constexpr int CardView_cardUseCompatPadding = 6;
+    constexpr int CardView_cardPreventCornerOverlap = 7;
+    constexpr int CardView_contentPadding = 8;
+    constexpr int CardView_contentPaddingLeft = 9;
+    constexpr int CardView_contentPaddingTop = 10;
+    constexpr int CardView_contentPaddingRight = 11;
+    constexpr int CardView_contentPaddingBottom = 12;
 
     // ViewTag (2 attrs)
     extern const uint32_t ViewTag[];
-    constexpr int ViewTag_id = 0;
-    constexpr int ViewTag_value = 1;
+    constexpr int ViewTag_value = 0;
+    constexpr int ViewTag_id = 1;
 
     // Include (2 attrs)
     extern const uint32_t Include[];
@@ -222,8 +222,8 @@ namespace internal { namespace R { namespace styleable {
     extern const uint32_t AdapterViewAnimator[];
     constexpr int AdapterViewAnimator_inAnimation = 0;
     constexpr int AdapterViewAnimator_outAnimation = 1;
-    constexpr int AdapterViewAnimator_loopViews = 2;
-    constexpr int AdapterViewAnimator_animateFirstView = 3;
+    constexpr int AdapterViewAnimator_animateFirstView = 2;
+    constexpr int AdapterViewAnimator_loopViews = 3;
 
     // AdapterViewFlipper (2 attrs)
     extern const uint32_t AdapterViewFlipper[];
@@ -235,8 +235,8 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AnalogClock_dial = 0;
     constexpr int AnalogClock_hand_hour = 1;
     constexpr int AnalogClock_hand_minute = 2;
-    constexpr int AnalogClock_hand_second = 3;
-    constexpr int AnalogClock_timeZone = 4;
+    constexpr int AnalogClock_timeZone = 3;
+    constexpr int AnalogClock_hand_second = 4;
     constexpr int AnalogClock_dialTint = 5;
     constexpr int AnalogClock_dialTintMode = 6;
     constexpr int AnalogClock_hand_hourTint = 7;
@@ -260,16 +260,16 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AlertDialog_centerMedium = 9;
     constexpr int AlertDialog_layout = 10;
     constexpr int AlertDialog_buttonPanelSideLayout = 11;
-    constexpr int AlertDialog_listLayout = 12;
-    constexpr int AlertDialog_multiChoiceItemLayout = 13;
-    constexpr int AlertDialog_singleChoiceItemLayout = 14;
-    constexpr int AlertDialog_listItemLayout = 15;
-    constexpr int AlertDialog_progressLayout = 16;
-    constexpr int AlertDialog_horizontalProgressLayout = 17;
-    constexpr int AlertDialog_showTitle = 18;
-    constexpr int AlertDialog_needsDefaultBackgrounds = 19;
-    constexpr int AlertDialog_controllerType = 20;
-    constexpr int AlertDialog_selectionScrollOffset = 21;
+    constexpr int AlertDialog_controllerType = 12;
+    constexpr int AlertDialog_horizontalProgressLayout = 13;
+    constexpr int AlertDialog_listItemLayout = 14;
+    constexpr int AlertDialog_listLayout = 15;
+    constexpr int AlertDialog_multiChoiceItemLayout = 16;
+    constexpr int AlertDialog_needsDefaultBackgrounds = 17;
+    constexpr int AlertDialog_progressLayout = 18;
+    constexpr int AlertDialog_selectionScrollOffset = 19;
+    constexpr int AlertDialog_showTitle = 20;
+    constexpr int AlertDialog_singleChoiceItemLayout = 21;
 
     // CheckedTextView (5 attrs)
     extern const uint32_t CheckedTextView[];
@@ -291,6 +291,22 @@ namespace internal { namespace R { namespace styleable {
     constexpr int CompoundButton_buttonTint = 2;
     constexpr int CompoundButton_buttonTintMode = 3;
 
+    // FontFamily (5 attrs)
+    extern const uint32_t FontFamily[];
+    constexpr int FontFamily_fontProviderAuthority = 0;
+    constexpr int FontFamily_fontProviderQuery = 1;
+    constexpr int FontFamily_fontProviderPackage = 2;
+    constexpr int FontFamily_fontProviderCerts = 3;
+    constexpr int FontFamily_fontProviderSystemFontFamily = 4;
+
+    // FontFamilyFont (5 attrs)
+    extern const uint32_t FontFamilyFont[];
+    constexpr int FontFamilyFont_font = 0;
+    constexpr int FontFamilyFont_fontWeight = 1;
+    constexpr int FontFamilyFont_fontStyle = 2;
+    constexpr int FontFamilyFont_ttcIndex = 3;
+    constexpr int FontFamilyFont_fontVariationSettings = 4;
+
     // FrameLayout (1 attrs)
     extern const uint32_t FrameLayout[];
     constexpr int FrameLayout_measureAllChildren = 0;
@@ -299,30 +315,30 @@ namespace internal { namespace R { namespace styleable {
     extern const uint32_t GridLayout[];
     constexpr int GridLayout_orientation = 0;
     constexpr int GridLayout_rowCount = 1;
-    constexpr int GridLayout_columnCount = 2;
-    constexpr int GridLayout_useDefaultMargins = 3;
-    constexpr int GridLayout_alignmentMode = 4;
-    constexpr int GridLayout_rowOrderPreserved = 5;
-    constexpr int GridLayout_columnOrderPreserved = 6;
+    constexpr int GridLayout_rowOrderPreserved = 2;
+    constexpr int GridLayout_columnCount = 3;
+    constexpr int GridLayout_columnOrderPreserved = 4;
+    constexpr int GridLayout_useDefaultMargins = 5;
+    constexpr int GridLayout_alignmentMode = 6;
 
     // GridLayoutLayout (7 attrs)
     extern const uint32_t GridLayoutLayout[];
-    constexpr int GridLayoutLayout_layout_row = 0;
-    constexpr int GridLayoutLayout_layout_rowSpan = 1;
-    constexpr int GridLayoutLayout_layout_rowWeight = 2;
-    constexpr int GridLayoutLayout_layout_column = 3;
+    constexpr int GridLayoutLayout_layout_gravity = 0;
+    constexpr int GridLayoutLayout_layout_column = 1;
+    constexpr int GridLayoutLayout_layout_row = 2;
+    constexpr int GridLayoutLayout_layout_rowSpan = 3;
     constexpr int GridLayoutLayout_layout_columnSpan = 4;
-    constexpr int GridLayoutLayout_layout_columnWeight = 5;
-    constexpr int GridLayoutLayout_layout_gravity = 6;
+    constexpr int GridLayoutLayout_layout_rowWeight = 5;
+    constexpr int GridLayoutLayout_layout_columnWeight = 6;
 
     // GridView (6 attrs)
     extern const uint32_t GridView[];
-    constexpr int GridView_horizontalSpacing = 0;
-    constexpr int GridView_verticalSpacing = 1;
-    constexpr int GridView_stretchMode = 2;
-    constexpr int GridView_columnWidth = 3;
-    constexpr int GridView_numColumns = 4;
-    constexpr int GridView_gravity = 5;
+    constexpr int GridView_gravity = 0;
+    constexpr int GridView_horizontalSpacing = 1;
+    constexpr int GridView_verticalSpacing = 2;
+    constexpr int GridView_stretchMode = 3;
+    constexpr int GridView_columnWidth = 4;
+    constexpr int GridView_numColumns = 5;
 
     // ImageView (11 attrs)
     extern const uint32_t ImageView[];
@@ -335,23 +351,23 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ImageView_baselineAlignBottom = 6;
     constexpr int ImageView_cropToPadding = 7;
     constexpr int ImageView_baseline = 8;
-    constexpr int ImageView_drawableAlpha = 9;
-    constexpr int ImageView_tintMode = 10;
+    constexpr int ImageView_tintMode = 9;
+    constexpr int ImageView_drawableAlpha = 10;
 
     // KeyboardView (12 attrs)
     extern const uint32_t KeyboardView[];
-    constexpr int KeyboardView_keyboardViewStyle = 0;
-    constexpr int KeyboardView_keyBackground = 1;
-    constexpr int KeyboardView_keyTextSize = 2;
-    constexpr int KeyboardView_labelTextSize = 3;
-    constexpr int KeyboardView_keyTextColor = 4;
-    constexpr int KeyboardView_keyPreviewLayout = 5;
-    constexpr int KeyboardView_keyPreviewOffset = 6;
-    constexpr int KeyboardView_keyPreviewHeight = 7;
-    constexpr int KeyboardView_verticalCorrection = 8;
-    constexpr int KeyboardView_popupLayout = 9;
-    constexpr int KeyboardView_shadowColor = 10;
-    constexpr int KeyboardView_shadowRadius = 11;
+    constexpr int KeyboardView_shadowColor = 0;
+    constexpr int KeyboardView_shadowRadius = 1;
+    constexpr int KeyboardView_keyBackground = 2;
+    constexpr int KeyboardView_keyTextSize = 3;
+    constexpr int KeyboardView_labelTextSize = 4;
+    constexpr int KeyboardView_keyTextColor = 5;
+    constexpr int KeyboardView_keyPreviewLayout = 6;
+    constexpr int KeyboardView_keyPreviewOffset = 7;
+    constexpr int KeyboardView_keyPreviewHeight = 8;
+    constexpr int KeyboardView_verticalCorrection = 9;
+    constexpr int KeyboardView_popupLayout = 10;
+    constexpr int KeyboardView_keyboardViewStyle = 11;
 
     // Layout (2 attrs)
     extern const uint32_t Layout[];
@@ -360,22 +376,22 @@ namespace internal { namespace R { namespace styleable {
 
     // LinearLayout (9 attrs)
     extern const uint32_t LinearLayout[];
-    constexpr int LinearLayout_orientation = 0;
-    constexpr int LinearLayout_gravity = 1;
+    constexpr int LinearLayout_gravity = 0;
+    constexpr int LinearLayout_orientation = 1;
     constexpr int LinearLayout_baselineAligned = 2;
     constexpr int LinearLayout_baselineAlignedChildIndex = 3;
     constexpr int LinearLayout_weightSum = 4;
-    constexpr int LinearLayout_measureWithLargestChild = 5;
-    constexpr int LinearLayout_divider = 6;
+    constexpr int LinearLayout_divider = 5;
+    constexpr int LinearLayout_measureWithLargestChild = 6;
     constexpr int LinearLayout_showDividers = 7;
     constexpr int LinearLayout_dividerPadding = 8;
 
     // LinearLayoutLayout (4 attrs)
     extern const uint32_t LinearLayoutLayout[];
-    constexpr int LinearLayoutLayout_layout_width = 0;
-    constexpr int LinearLayoutLayout_layout_height = 1;
-    constexpr int LinearLayoutLayout_layout_weight = 2;
-    constexpr int LinearLayoutLayout_layout_gravity = 3;
+    constexpr int LinearLayoutLayout_layout_gravity = 0;
+    constexpr int LinearLayoutLayout_layout_width = 1;
+    constexpr int LinearLayoutLayout_layout_height = 2;
+    constexpr int LinearLayoutLayout_layout_weight = 3;
 
     // ListView (7 attrs)
     extern const uint32_t ListView[];
@@ -403,68 +419,68 @@ namespace internal { namespace R { namespace styleable {
 
     // NumberPicker (18 attrs)
     extern const uint32_t NumberPicker[];
-    constexpr int NumberPicker_solidColor = 0;
-    constexpr int NumberPicker_selectionDivider = 1;
-    constexpr int NumberPicker_selectionDividerHeight = 2;
-    constexpr int NumberPicker_selectionDividersDistance = 3;
-    constexpr int NumberPicker_internalMinHeight = 4;
-    constexpr int NumberPicker_internalMaxHeight = 5;
-    constexpr int NumberPicker_internalMinWidth = 6;
-    constexpr int NumberPicker_internalMaxWidth = 7;
-    constexpr int NumberPicker_internalLayout = 8;
-    constexpr int NumberPicker_virtualButtonPressedDrawable = 9;
+    constexpr int NumberPicker_value = 0;
+    constexpr int NumberPicker_textSize = 1;
+    constexpr int NumberPicker_textColor = 2;
+    constexpr int NumberPicker_itemBackground = 3;
+    constexpr int NumberPicker_max = 4;
+    constexpr int NumberPicker_solidColor = 5;
+    constexpr int NumberPicker_fontFamily = 6;
+    constexpr int NumberPicker_min = 7;
+    constexpr int NumberPicker_selectionDividerHeight = 8;
+    constexpr int NumberPicker_internalLayout = 9;
     constexpr int NumberPicker_hideWheelUntilFocused = 10;
-    constexpr int NumberPicker_min = 11;
-    constexpr int NumberPicker_max = 12;
-    constexpr int NumberPicker_value = 13;
-    constexpr int NumberPicker_textColor = 14;
-    constexpr int NumberPicker_textSize = 15;
-    constexpr int NumberPicker_fontFamily = 16;
-    constexpr int NumberPicker_itemBackground = 17;
+    constexpr int NumberPicker_internalMaxHeight = 11;
+    constexpr int NumberPicker_internalMaxWidth = 12;
+    constexpr int NumberPicker_internalMinHeight = 13;
+    constexpr int NumberPicker_internalMinWidth = 14;
+    constexpr int NumberPicker_selectionDivider = 15;
+    constexpr int NumberPicker_selectionDividersDistance = 16;
+    constexpr int NumberPicker_virtualButtonPressedDrawable = 17;
 
     // PopupWindow (6 attrs)
     extern const uint32_t PopupWindow[];
     constexpr int PopupWindow_popupBackground = 0;
-    constexpr int PopupWindow_popupElevation = 1;
-    constexpr int PopupWindow_popupAnimationStyle = 2;
-    constexpr int PopupWindow_overlapAnchor = 3;
+    constexpr int PopupWindow_popupAnimationStyle = 1;
+    constexpr int PopupWindow_overlapAnchor = 2;
+    constexpr int PopupWindow_popupElevation = 3;
     constexpr int PopupWindow_popupEnterTransition = 4;
     constexpr int PopupWindow_popupExitTransition = 5;
 
     // ProgressBar (27 attrs)
     extern const uint32_t ProgressBar[];
-    constexpr int ProgressBar_min = 0;
-    constexpr int ProgressBar_max = 1;
-    constexpr int ProgressBar_progress = 2;
-    constexpr int ProgressBar_secondaryProgress = 3;
-    constexpr int ProgressBar_indeterminate = 4;
-    constexpr int ProgressBar_indeterminateOnly = 5;
-    constexpr int ProgressBar_indeterminateDrawable = 6;
-    constexpr int ProgressBar_progressDrawable = 7;
-    constexpr int ProgressBar_indeterminateDuration = 8;
-    constexpr int ProgressBar_indeterminateBehavior = 9;
-    constexpr int ProgressBar_minWidth = 10;
-    constexpr int ProgressBar_maxWidth = 11;
+    constexpr int ProgressBar_maxWidth = 0;
+    constexpr int ProgressBar_maxHeight = 1;
+    constexpr int ProgressBar_max = 2;
+    constexpr int ProgressBar_progress = 3;
+    constexpr int ProgressBar_secondaryProgress = 4;
+    constexpr int ProgressBar_indeterminate = 5;
+    constexpr int ProgressBar_indeterminateOnly = 6;
+    constexpr int ProgressBar_indeterminateDrawable = 7;
+    constexpr int ProgressBar_progressDrawable = 8;
+    constexpr int ProgressBar_indeterminateDuration = 9;
+    constexpr int ProgressBar_indeterminateBehavior = 10;
+    constexpr int ProgressBar_minWidth = 11;
     constexpr int ProgressBar_minHeight = 12;
-    constexpr int ProgressBar_maxHeight = 13;
-    constexpr int ProgressBar_interpolator = 14;
-    constexpr int ProgressBar_animationResolution = 15;
-    constexpr int ProgressBar_mirrorForRtl = 16;
-    constexpr int ProgressBar_progressTint = 17;
-    constexpr int ProgressBar_progressTintMode = 18;
-    constexpr int ProgressBar_progressBackgroundTint = 19;
-    constexpr int ProgressBar_progressBackgroundTintMode = 20;
-    constexpr int ProgressBar_secondaryProgressTint = 21;
-    constexpr int ProgressBar_secondaryProgressTintMode = 22;
-    constexpr int ProgressBar_indeterminateTint = 23;
-    constexpr int ProgressBar_indeterminateTintMode = 24;
-    constexpr int ProgressBar_backgroundTint = 25;
-    constexpr int ProgressBar_backgroundTintMode = 26;
+    constexpr int ProgressBar_interpolator = 13;
+    constexpr int ProgressBar_animationResolution = 14;
+    constexpr int ProgressBar_mirrorForRtl = 15;
+    constexpr int ProgressBar_progressTint = 16;
+    constexpr int ProgressBar_progressTintMode = 17;
+    constexpr int ProgressBar_progressBackgroundTint = 18;
+    constexpr int ProgressBar_progressBackgroundTintMode = 19;
+    constexpr int ProgressBar_secondaryProgressTint = 20;
+    constexpr int ProgressBar_secondaryProgressTintMode = 21;
+    constexpr int ProgressBar_indeterminateTint = 22;
+    constexpr int ProgressBar_indeterminateTintMode = 23;
+    constexpr int ProgressBar_backgroundTint = 24;
+    constexpr int ProgressBar_backgroundTintMode = 25;
+    constexpr int ProgressBar_min = 26;
 
     // RadioGroup (2 attrs)
     extern const uint32_t RadioGroup[];
-    constexpr int RadioGroup_checkedButton = 0;
-    constexpr int RadioGroup_orientation = 1;
+    constexpr int RadioGroup_orientation = 0;
+    constexpr int RadioGroup_checkedButton = 1;
 
     // RatingBar (4 attrs)
     extern const uint32_t RatingBar[];
@@ -513,49 +529,49 @@ namespace internal { namespace R { namespace styleable {
     constexpr int SeekBar_thumb = 0;
     constexpr int SeekBar_thumbOffset = 1;
     constexpr int SeekBar_splitTrack = 2;
-    constexpr int SeekBar_useDisabledAlpha = 3;
-    constexpr int SeekBar_thumbTint = 4;
-    constexpr int SeekBar_thumbTintMode = 5;
-    constexpr int SeekBar_tickMark = 6;
-    constexpr int SeekBar_tickMarkTint = 7;
-    constexpr int SeekBar_tickMarkTintMode = 8;
+    constexpr int SeekBar_thumbTint = 3;
+    constexpr int SeekBar_thumbTintMode = 4;
+    constexpr int SeekBar_tickMark = 5;
+    constexpr int SeekBar_tickMarkTint = 6;
+    constexpr int SeekBar_tickMarkTintMode = 7;
+    constexpr int SeekBar_useDisabledAlpha = 8;
 
     // Spinner (10 attrs)
     extern const uint32_t Spinner[];
-    constexpr int Spinner_prompt = 0;
-    constexpr int Spinner_spinnerMode = 1;
-    constexpr int Spinner_dropDownSelector = 2;
-    constexpr int Spinner_popupTheme = 3;
-    constexpr int Spinner_popupBackground = 4;
-    constexpr int Spinner_popupElevation = 5;
-    constexpr int Spinner_dropDownWidth = 6;
-    constexpr int Spinner_popupPromptView = 7;
-    constexpr int Spinner_gravity = 8;
-    constexpr int Spinner_disableChildrenWhenDisabled = 9;
+    constexpr int Spinner_gravity = 0;
+    constexpr int Spinner_dropDownSelector = 1;
+    constexpr int Spinner_popupBackground = 2;
+    constexpr int Spinner_prompt = 3;
+    constexpr int Spinner_dropDownWidth = 4;
+    constexpr int Spinner_spinnerMode = 5;
+    constexpr int Spinner_popupElevation = 6;
+    constexpr int Spinner_popupTheme = 7;
+    constexpr int Spinner_disableChildrenWhenDisabled = 8;
+    constexpr int Spinner_popupPromptView = 9;
 
     // Switch (14 attrs)
     extern const uint32_t Switch[];
-    constexpr int Switch_thumb = 0;
-    constexpr int Switch_thumbTint = 1;
-    constexpr int Switch_thumbTintMode = 2;
-    constexpr int Switch_track = 3;
-    constexpr int Switch_trackTint = 4;
-    constexpr int Switch_trackTintMode = 5;
-    constexpr int Switch_textOn = 6;
-    constexpr int Switch_textOff = 7;
-    constexpr int Switch_thumbTextPadding = 8;
-    constexpr int Switch_switchTextAppearance = 9;
-    constexpr int Switch_switchMinWidth = 10;
-    constexpr int Switch_switchPadding = 11;
-    constexpr int Switch_splitTrack = 12;
-    constexpr int Switch_showText = 13;
+    constexpr int Switch_textOn = 0;
+    constexpr int Switch_textOff = 1;
+    constexpr int Switch_thumb = 2;
+    constexpr int Switch_switchTextAppearance = 3;
+    constexpr int Switch_track = 4;
+    constexpr int Switch_switchMinWidth = 5;
+    constexpr int Switch_switchPadding = 6;
+    constexpr int Switch_thumbTextPadding = 7;
+    constexpr int Switch_splitTrack = 8;
+    constexpr int Switch_thumbTint = 9;
+    constexpr int Switch_thumbTintMode = 10;
+    constexpr int Switch_showText = 11;
+    constexpr int Switch_trackTint = 12;
+    constexpr int Switch_trackTintMode = 13;
 
     // TabWidget (5 attrs)
     extern const uint32_t TabWidget[];
     constexpr int TabWidget_divider = 0;
-    constexpr int TabWidget_tabStripEnabled = 1;
-    constexpr int TabWidget_tabStripLeft = 2;
-    constexpr int TabWidget_tabStripRight = 3;
+    constexpr int TabWidget_tabStripLeft = 1;
+    constexpr int TabWidget_tabStripRight = 2;
+    constexpr int TabWidget_tabStripEnabled = 3;
     constexpr int TabWidget_tabLayout = 4;
 
     // TableRowLayout (2 attrs)
@@ -565,30 +581,30 @@ namespace internal { namespace R { namespace styleable {
 
     // TextAppearance (24 attrs)
     extern const uint32_t TextAppearance[];
-    constexpr int TextAppearance_textColor = 0;
-    constexpr int TextAppearance_textSize = 1;
+    constexpr int TextAppearance_textSize = 0;
+    constexpr int TextAppearance_typeface = 1;
     constexpr int TextAppearance_textStyle = 2;
-    constexpr int TextAppearance_textFontWeight = 3;
-    constexpr int TextAppearance_typeface = 4;
-    constexpr int TextAppearance_fontFamily = 5;
-    constexpr int TextAppearance_textLocale = 6;
-    constexpr int TextAppearance_textColorHighlight = 7;
-    constexpr int TextAppearance_searchResultHighlightColor = 8;
-    constexpr int TextAppearance_focusedSearchResultHighlightColor = 9;
-    constexpr int TextAppearance_textColorHint = 10;
-    constexpr int TextAppearance_textColorLink = 11;
-    constexpr int TextAppearance_textAllCaps = 12;
-    constexpr int TextAppearance_shadowColor = 13;
-    constexpr int TextAppearance_shadowDx = 14;
-    constexpr int TextAppearance_shadowDy = 15;
-    constexpr int TextAppearance_shadowRadius = 16;
-    constexpr int TextAppearance_elegantTextHeight = 17;
-    constexpr int TextAppearance_fallbackLineSpacing = 18;
-    constexpr int TextAppearance_letterSpacing = 19;
-    constexpr int TextAppearance_fontFeatureSettings = 20;
-    constexpr int TextAppearance_fontVariationSettings = 21;
-    constexpr int TextAppearance_lineBreakStyle = 22;
-    constexpr int TextAppearance_lineBreakWordStyle = 23;
+    constexpr int TextAppearance_textColor = 3;
+    constexpr int TextAppearance_textColorHighlight = 4;
+    constexpr int TextAppearance_textColorHint = 5;
+    constexpr int TextAppearance_textColorLink = 6;
+    constexpr int TextAppearance_shadowColor = 7;
+    constexpr int TextAppearance_shadowDx = 8;
+    constexpr int TextAppearance_shadowDy = 9;
+    constexpr int TextAppearance_shadowRadius = 10;
+    constexpr int TextAppearance_textAllCaps = 11;
+    constexpr int TextAppearance_fontFamily = 12;
+    constexpr int TextAppearance_elegantTextHeight = 13;
+    constexpr int TextAppearance_letterSpacing = 14;
+    constexpr int TextAppearance_fontFeatureSettings = 15;
+    constexpr int TextAppearance_fontVariationSettings = 16;
+    constexpr int TextAppearance_fallbackLineSpacing = 17;
+    constexpr int TextAppearance_textFontWeight = 18;
+    constexpr int TextAppearance_textLocale = 19;
+    constexpr int TextAppearance_lineBreakStyle = 20;
+    constexpr int TextAppearance_lineBreakWordStyle = 21;
+    constexpr int TextAppearance_searchResultHighlightColor = 22;
+    constexpr int TextAppearance_focusedSearchResultHighlightColor = 23;
 
     // TextClock (3 attrs)
     extern const uint32_t TextClock[];
@@ -598,313 +614,313 @@ namespace internal { namespace R { namespace styleable {
 
     // TextView (106 attrs)
     extern const uint32_t TextView[];
-    constexpr int TextView_bufferType = 0;
-    constexpr int TextView_text = 1;
-    constexpr int TextView_hint = 2;
-    constexpr int TextView_textColor = 3;
-    constexpr int TextView_textColorHighlight = 4;
-    constexpr int TextView_searchResultHighlightColor = 5;
-    constexpr int TextView_focusedSearchResultHighlightColor = 6;
+    constexpr int TextView_enabled = 0;
+    constexpr int TextView_textAppearance = 1;
+    constexpr int TextView_textSize = 2;
+    constexpr int TextView_typeface = 3;
+    constexpr int TextView_textStyle = 4;
+    constexpr int TextView_textColor = 5;
+    constexpr int TextView_textColorHighlight = 6;
     constexpr int TextView_textColorHint = 7;
-    constexpr int TextView_textAppearance = 8;
-    constexpr int TextView_textSize = 9;
-    constexpr int TextView_textScaleX = 10;
-    constexpr int TextView_typeface = 11;
-    constexpr int TextView_textStyle = 12;
-    constexpr int TextView_textFontWeight = 13;
-    constexpr int TextView_fontFamily = 14;
-    constexpr int TextView_textLocale = 15;
-    constexpr int TextView_textColorLink = 16;
-    constexpr int TextView_cursorVisible = 17;
-    constexpr int TextView_maxLines = 18;
-    constexpr int TextView_maxHeight = 19;
-    constexpr int TextView_lines = 20;
-    constexpr int TextView_height = 21;
-    constexpr int TextView_minLines = 22;
-    constexpr int TextView_minHeight = 23;
-    constexpr int TextView_maxEms = 24;
-    constexpr int TextView_maxWidth = 25;
-    constexpr int TextView_ems = 26;
-    constexpr int TextView_width = 27;
-    constexpr int TextView_minEms = 28;
-    constexpr int TextView_minWidth = 29;
-    constexpr int TextView_gravity = 30;
-    constexpr int TextView_scrollHorizontally = 31;
-    constexpr int TextView_password = 32;
-    constexpr int TextView_singleLine = 33;
-    constexpr int TextView_enabled = 34;
-    constexpr int TextView_selectAllOnFocus = 35;
-    constexpr int TextView_includeFontPadding = 36;
-    constexpr int TextView_maxLength = 37;
-    constexpr int TextView_shadowColor = 38;
-    constexpr int TextView_shadowDx = 39;
-    constexpr int TextView_shadowDy = 40;
-    constexpr int TextView_shadowRadius = 41;
-    constexpr int TextView_autoLink = 42;
-    constexpr int TextView_linksClickable = 43;
-    constexpr int TextView_numeric = 44;
-    constexpr int TextView_digits = 45;
-    constexpr int TextView_phoneNumber = 46;
-    constexpr int TextView_inputMethod = 47;
-    constexpr int TextView_capitalize = 48;
-    constexpr int TextView_autoText = 49;
-    constexpr int TextView_editable = 50;
-    constexpr int TextView_freezesText = 51;
-    constexpr int TextView_ellipsize = 52;
-    constexpr int TextView_drawableTop = 53;
-    constexpr int TextView_drawableBottom = 54;
-    constexpr int TextView_drawableLeft = 55;
-    constexpr int TextView_drawableRight = 56;
-    constexpr int TextView_drawableStart = 57;
-    constexpr int TextView_drawableEnd = 58;
-    constexpr int TextView_drawablePadding = 59;
-    constexpr int TextView_drawableTint = 60;
-    constexpr int TextView_drawableTintMode = 61;
-    constexpr int TextView_lineSpacingExtra = 62;
-    constexpr int TextView_lineSpacingMultiplier = 63;
-    constexpr int TextView_lineHeight = 64;
-    constexpr int TextView_firstBaselineToTopHeight = 65;
-    constexpr int TextView_lastBaselineToBottomHeight = 66;
-    constexpr int TextView_marqueeRepeatLimit = 67;
-    constexpr int TextView_inputType = 68;
-    constexpr int TextView_allowUndo = 69;
-    constexpr int TextView_imeOptions = 70;
-    constexpr int TextView_privateImeOptions = 71;
-    constexpr int TextView_imeActionLabel = 72;
-    constexpr int TextView_imeActionId = 73;
-    constexpr int TextView_editorExtras = 74;
-    constexpr int TextView_textSelectHandleLeft = 75;
-    constexpr int TextView_textSelectHandleRight = 76;
-    constexpr int TextView_textSelectHandle = 77;
-    constexpr int TextView_textEditPasteWindowLayout = 78;
-    constexpr int TextView_textEditNoPasteWindowLayout = 79;
-    constexpr int TextView_textEditSidePasteWindowLayout = 80;
-    constexpr int TextView_textEditSideNoPasteWindowLayout = 81;
-    constexpr int TextView_textEditSuggestionItemLayout = 82;
-    constexpr int TextView_textEditSuggestionContainerLayout = 83;
-    constexpr int TextView_textEditSuggestionHighlightStyle = 84;
-    constexpr int TextView_textCursorDrawable = 85;
-    constexpr int TextView_textIsSelectable = 86;
-    constexpr int TextView_textAllCaps = 87;
-    constexpr int TextView_elegantTextHeight = 88;
-    constexpr int TextView_fallbackLineSpacing = 89;
-    constexpr int TextView_letterSpacing = 90;
-    constexpr int TextView_fontFeatureSettings = 91;
-    constexpr int TextView_fontVariationSettings = 92;
-    constexpr int TextView_breakStrategy = 93;
-    constexpr int TextView_hyphenationFrequency = 94;
-    constexpr int TextView_lineBreakStyle = 95;
-    constexpr int TextView_lineBreakWordStyle = 96;
-    constexpr int TextView_autoSizeTextType = 97;
-    constexpr int TextView_autoSizeStepGranularity = 98;
-    constexpr int TextView_autoSizePresetSizes = 99;
-    constexpr int TextView_autoSizeMinTextSize = 100;
-    constexpr int TextView_autoSizeMaxTextSize = 101;
-    constexpr int TextView_justificationMode = 102;
-    constexpr int TextView_useBoundsForWidth = 103;
-    constexpr int TextView_shiftDrawingOffsetForStartOverhang = 104;
-    constexpr int TextView_useLocalePreferredLineHeightForMinimum = 105;
+    constexpr int TextView_textColorLink = 8;
+    constexpr int TextView_ellipsize = 9;
+    constexpr int TextView_gravity = 10;
+    constexpr int TextView_autoLink = 11;
+    constexpr int TextView_linksClickable = 12;
+    constexpr int TextView_maxWidth = 13;
+    constexpr int TextView_maxHeight = 14;
+    constexpr int TextView_minWidth = 15;
+    constexpr int TextView_minHeight = 16;
+    constexpr int TextView_bufferType = 17;
+    constexpr int TextView_text = 18;
+    constexpr int TextView_hint = 19;
+    constexpr int TextView_textScaleX = 20;
+    constexpr int TextView_cursorVisible = 21;
+    constexpr int TextView_maxLines = 22;
+    constexpr int TextView_lines = 23;
+    constexpr int TextView_height = 24;
+    constexpr int TextView_minLines = 25;
+    constexpr int TextView_maxEms = 26;
+    constexpr int TextView_ems = 27;
+    constexpr int TextView_width = 28;
+    constexpr int TextView_minEms = 29;
+    constexpr int TextView_scrollHorizontally = 30;
+    constexpr int TextView_password = 31;
+    constexpr int TextView_singleLine = 32;
+    constexpr int TextView_selectAllOnFocus = 33;
+    constexpr int TextView_includeFontPadding = 34;
+    constexpr int TextView_maxLength = 35;
+    constexpr int TextView_shadowColor = 36;
+    constexpr int TextView_shadowDx = 37;
+    constexpr int TextView_shadowDy = 38;
+    constexpr int TextView_shadowRadius = 39;
+    constexpr int TextView_numeric = 40;
+    constexpr int TextView_digits = 41;
+    constexpr int TextView_phoneNumber = 42;
+    constexpr int TextView_inputMethod = 43;
+    constexpr int TextView_capitalize = 44;
+    constexpr int TextView_autoText = 45;
+    constexpr int TextView_editable = 46;
+    constexpr int TextView_freezesText = 47;
+    constexpr int TextView_drawableTop = 48;
+    constexpr int TextView_drawableBottom = 49;
+    constexpr int TextView_drawableLeft = 50;
+    constexpr int TextView_drawableRight = 51;
+    constexpr int TextView_drawablePadding = 52;
+    constexpr int TextView_lineSpacingExtra = 53;
+    constexpr int TextView_lineSpacingMultiplier = 54;
+    constexpr int TextView_marqueeRepeatLimit = 55;
+    constexpr int TextView_inputType = 56;
+    constexpr int TextView_privateImeOptions = 57;
+    constexpr int TextView_editorExtras = 58;
+    constexpr int TextView_imeOptions = 59;
+    constexpr int TextView_imeActionLabel = 60;
+    constexpr int TextView_imeActionId = 61;
+    constexpr int TextView_textSelectHandleLeft = 62;
+    constexpr int TextView_textSelectHandleRight = 63;
+    constexpr int TextView_textSelectHandle = 64;
+    constexpr int TextView_textEditPasteWindowLayout = 65;
+    constexpr int TextView_textEditNoPasteWindowLayout = 66;
+    constexpr int TextView_textIsSelectable = 67;
+    constexpr int TextView_textEditSidePasteWindowLayout = 68;
+    constexpr int TextView_textEditSideNoPasteWindowLayout = 69;
+    constexpr int TextView_textCursorDrawable = 70;
+    constexpr int TextView_textEditSuggestionItemLayout = 71;
+    constexpr int TextView_textAllCaps = 72;
+    constexpr int TextView_drawableStart = 73;
+    constexpr int TextView_drawableEnd = 74;
+    constexpr int TextView_fontFamily = 75;
+    constexpr int TextView_elegantTextHeight = 76;
+    constexpr int TextView_letterSpacing = 77;
+    constexpr int TextView_fontFeatureSettings = 78;
+    constexpr int TextView_drawableTint = 79;
+    constexpr int TextView_drawableTintMode = 80;
+    constexpr int TextView_breakStrategy = 81;
+    constexpr int TextView_hyphenationFrequency = 82;
+    constexpr int TextView_allowUndo = 83;
+    constexpr int TextView_autoSizeTextType = 84;
+    constexpr int TextView_autoSizeStepGranularity = 85;
+    constexpr int TextView_autoSizePresetSizes = 86;
+    constexpr int TextView_autoSizeMinTextSize = 87;
+    constexpr int TextView_autoSizeMaxTextSize = 88;
+    constexpr int TextView_justificationMode = 89;
+    constexpr int TextView_fontVariationSettings = 90;
+    constexpr int TextView_fallbackLineSpacing = 91;
+    constexpr int TextView_firstBaselineToTopHeight = 92;
+    constexpr int TextView_lastBaselineToBottomHeight = 93;
+    constexpr int TextView_lineHeight = 94;
+    constexpr int TextView_textFontWeight = 95;
+    constexpr int TextView_textLocale = 96;
+    constexpr int TextView_lineBreakStyle = 97;
+    constexpr int TextView_lineBreakWordStyle = 98;
+    constexpr int TextView_searchResultHighlightColor = 99;
+    constexpr int TextView_focusedSearchResultHighlightColor = 100;
+    constexpr int TextView_useBoundsForWidth = 101;
+    constexpr int TextView_useLocalePreferredLineHeightForMinimum = 102;
+    constexpr int TextView_shiftDrawingOffsetForStartOverhang = 103;
+    constexpr int TextView_textEditSuggestionContainerLayout = 104;
+    constexpr int TextView_textEditSuggestionHighlightStyle = 105;
 
     // ToggleButton (3 attrs)
     extern const uint32_t ToggleButton[];
-    constexpr int ToggleButton_textOn = 0;
-    constexpr int ToggleButton_textOff = 1;
-    constexpr int ToggleButton_disabledAlpha = 2;
+    constexpr int ToggleButton_disabledAlpha = 0;
+    constexpr int ToggleButton_textOn = 1;
+    constexpr int ToggleButton_textOff = 2;
 
     // Toolbar (28 attrs)
     extern const uint32_t Toolbar[];
-    constexpr int Toolbar_titleTextAppearance = 0;
-    constexpr int Toolbar_subtitleTextAppearance = 1;
-    constexpr int Toolbar_title = 2;
+    constexpr int Toolbar_gravity = 0;
+    constexpr int Toolbar_title = 1;
+    constexpr int Toolbar_logo = 2;
     constexpr int Toolbar_subtitle = 3;
-    constexpr int Toolbar_gravity = 4;
-    constexpr int Toolbar_titleMargin = 5;
-    constexpr int Toolbar_titleMarginStart = 6;
-    constexpr int Toolbar_titleMarginEnd = 7;
-    constexpr int Toolbar_titleMarginTop = 8;
-    constexpr int Toolbar_titleMarginBottom = 9;
-    constexpr int Toolbar_contentInsetStart = 10;
-    constexpr int Toolbar_contentInsetEnd = 11;
-    constexpr int Toolbar_contentInsetLeft = 12;
-    constexpr int Toolbar_contentInsetRight = 13;
-    constexpr int Toolbar_contentInsetStartWithNavigation = 14;
-    constexpr int Toolbar_contentInsetEndWithActions = 15;
-    constexpr int Toolbar_maxButtonHeight = 16;
-    constexpr int Toolbar_navigationButtonStyle = 17;
-    constexpr int Toolbar_buttonGravity = 18;
-    constexpr int Toolbar_collapseIcon = 19;
-    constexpr int Toolbar_collapseContentDescription = 20;
-    constexpr int Toolbar_popupTheme = 21;
-    constexpr int Toolbar_navigationIcon = 22;
-    constexpr int Toolbar_navigationContentDescription = 23;
-    constexpr int Toolbar_logo = 24;
-    constexpr int Toolbar_logoDescription = 25;
-    constexpr int Toolbar_titleTextColor = 26;
-    constexpr int Toolbar_subtitleTextColor = 27;
+    constexpr int Toolbar_titleTextAppearance = 4;
+    constexpr int Toolbar_subtitleTextAppearance = 5;
+    constexpr int Toolbar_contentInsetStart = 6;
+    constexpr int Toolbar_contentInsetEnd = 7;
+    constexpr int Toolbar_contentInsetLeft = 8;
+    constexpr int Toolbar_contentInsetRight = 9;
+    constexpr int Toolbar_popupTheme = 10;
+    constexpr int Toolbar_navigationIcon = 11;
+    constexpr int Toolbar_navigationContentDescription = 12;
+    constexpr int Toolbar_collapseContentDescription = 13;
+    constexpr int Toolbar_titleTextColor = 14;
+    constexpr int Toolbar_subtitleTextColor = 15;
+    constexpr int Toolbar_logoDescription = 16;
+    constexpr int Toolbar_titleMargin = 17;
+    constexpr int Toolbar_titleMarginStart = 18;
+    constexpr int Toolbar_titleMarginEnd = 19;
+    constexpr int Toolbar_titleMarginTop = 20;
+    constexpr int Toolbar_titleMarginBottom = 21;
+    constexpr int Toolbar_maxButtonHeight = 22;
+    constexpr int Toolbar_buttonGravity = 23;
+    constexpr int Toolbar_collapseIcon = 24;
+    constexpr int Toolbar_contentInsetStartWithNavigation = 25;
+    constexpr int Toolbar_contentInsetEndWithActions = 26;
+    constexpr int Toolbar_navigationButtonStyle = 27;
 
     // View (123 attrs)
     extern const uint32_t View[];
-    constexpr int View_id = 0;
-    constexpr int View_tag = 1;
-    constexpr int View_scrollX = 2;
-    constexpr int View_scrollY = 3;
-    constexpr int View_background = 4;
-    constexpr int View_padding = 5;
-    constexpr int View_paddingHorizontal = 6;
-    constexpr int View_paddingVertical = 7;
-    constexpr int View_paddingLeft = 8;
-    constexpr int View_paddingTop = 9;
-    constexpr int View_paddingRight = 10;
-    constexpr int View_paddingBottom = 11;
-    constexpr int View_paddingStart = 12;
-    constexpr int View_paddingEnd = 13;
-    constexpr int View_focusable = 14;
-    constexpr int View___removed3 = 15;
-    constexpr int View___removed4 = 16;
-    constexpr int View___removed5 = 17;
-    constexpr int View_autofillHints = 18;
-    constexpr int View_importantForAutofill = 19;
-    constexpr int View_importantForContentCapture = 20;
-    constexpr int View_isCredential = 21;
-    constexpr int View_scrollCaptureHint = 22;
-    constexpr int View_focusableInTouchMode = 23;
-    constexpr int View_visibility = 24;
-    constexpr int View_fitsSystemWindows = 25;
-    constexpr int View_scrollbars = 26;
-    constexpr int View_scrollbarStyle = 27;
-    constexpr int View_isScrollContainer = 28;
-    constexpr int View_fadeScrollbars = 29;
-    constexpr int View_scrollbarFadeDuration = 30;
-    constexpr int View_scrollbarDefaultDelayBeforeFade = 31;
-    constexpr int View_scrollbarSize = 32;
-    constexpr int View_scrollbarThumbHorizontal = 33;
-    constexpr int View_scrollbarThumbVertical = 34;
-    constexpr int View_scrollbarTrackHorizontal = 35;
-    constexpr int View_scrollbarTrackVertical = 36;
-    constexpr int View_scrollbarAlwaysDrawHorizontalTrack = 37;
-    constexpr int View_scrollbarAlwaysDrawVerticalTrack = 38;
-    constexpr int View_fadingEdge = 39;
-    constexpr int View_requiresFadingEdge = 40;
-    constexpr int View_fadingEdgeLength = 41;
-    constexpr int View_nextFocusLeft = 42;
-    constexpr int View_nextFocusRight = 43;
-    constexpr int View_nextFocusUp = 44;
-    constexpr int View_nextFocusDown = 45;
-    constexpr int View_nextFocusForward = 46;
-    constexpr int View_clickable = 47;
-    constexpr int View_longClickable = 48;
-    constexpr int View_contextClickable = 49;
-    constexpr int View_saveEnabled = 50;
-    constexpr int View_filterTouchesWhenObscured = 51;
-    constexpr int View_drawingCacheQuality = 52;
-    constexpr int View_keepScreenOn = 53;
-    constexpr int View_duplicateParentState = 54;
-    constexpr int View_minHeight = 55;
-    constexpr int View_minWidth = 56;
-    constexpr int View_soundEffectsEnabled = 57;
-    constexpr int View_hapticFeedbackEnabled = 58;
-    constexpr int View_contentDescription = 59;
-    constexpr int View_supplementalDescription = 60;
-    constexpr int View_accessibilityTraversalBefore = 61;
-    constexpr int View_accessibilityTraversalAfter = 62;
-    constexpr int View_onClick = 63;
-    constexpr int View_overScrollMode = 64;
-    constexpr int View_alpha = 65;
-    constexpr int View_elevation = 66;
-    constexpr int View_translationX = 67;
-    constexpr int View_translationY = 68;
-    constexpr int View_translationZ = 69;
-    constexpr int View_transformPivotX = 70;
-    constexpr int View_transformPivotY = 71;
-    constexpr int View_rotation = 72;
-    constexpr int View_rotationX = 73;
-    constexpr int View_rotationY = 74;
-    constexpr int View_scaleX = 75;
-    constexpr int View_scaleY = 76;
-    constexpr int View_verticalScrollbarPosition = 77;
-    constexpr int View_layerType = 78;
-    constexpr int View_layoutDirection = 79;
-    constexpr int View_textDirection = 80;
-    constexpr int View_textAlignment = 81;
-    constexpr int View_importantForAccessibility = 82;
-    constexpr int View_accessibilityDataSensitive = 83;
-    constexpr int View_accessibilityLiveRegion = 84;
-    constexpr int View_labelFor = 85;
-    constexpr int View_theme = 86;
-    constexpr int View_transitionName = 87;
-    constexpr int View_nestedScrollingEnabled = 88;
-    constexpr int View_stateListAnimator = 89;
-    constexpr int View_backgroundTint = 90;
-    constexpr int View_backgroundTintMode = 91;
-    constexpr int View_outlineProvider = 92;
-    constexpr int View_foreground = 93;
-    constexpr int View_foregroundGravity = 94;
-    constexpr int View_foregroundInsidePadding = 95;
-    constexpr int View_foregroundTint = 96;
-    constexpr int View_foregroundTintMode = 97;
-    constexpr int View_scrollIndicators = 98;
-    constexpr int View_pointerIcon = 99;
-    constexpr int View_forceHasOverlappingRendering = 100;
-    constexpr int View_tooltipText = 101;
-    constexpr int View_keyboardNavigationCluster = 102;
-    constexpr int View___removed0 = 103;
-    constexpr int View_nextClusterForward = 104;
-    constexpr int View___removed1 = 105;
-    constexpr int View_focusedByDefault = 106;
-    constexpr int View_defaultFocusHighlightEnabled = 107;
-    constexpr int View_screenReaderFocusable = 108;
-    constexpr int View_accessibilityPaneTitle = 109;
-    constexpr int View_accessibilityHeading = 110;
-    constexpr int View_allowClickWhenDisabled = 111;
-    constexpr int View_outlineSpotShadowColor = 112;
-    constexpr int View_outlineAmbientShadowColor = 113;
-    constexpr int View_forceDarkAllowed = 114;
-    constexpr int View_clipToOutline = 115;
-    constexpr int View_preferKeepClear = 116;
-    constexpr int View_autoHandwritingEnabled = 117;
-    constexpr int View_handwritingBoundsOffsetLeft = 118;
-    constexpr int View_handwritingBoundsOffsetTop = 119;
-    constexpr int View_handwritingBoundsOffsetRight = 120;
-    constexpr int View_handwritingBoundsOffsetBottom = 121;
-    constexpr int View_contentSensitivity = 122;
+    constexpr int View_theme = 0;
+    constexpr int View_scrollbarSize = 1;
+    constexpr int View_scrollbarThumbHorizontal = 2;
+    constexpr int View_scrollbarThumbVertical = 3;
+    constexpr int View_scrollbarTrackHorizontal = 4;
+    constexpr int View_scrollbarTrackVertical = 5;
+    constexpr int View_scrollbarAlwaysDrawHorizontalTrack = 6;
+    constexpr int View_scrollbarAlwaysDrawVerticalTrack = 7;
+    constexpr int View_scrollbarStyle = 8;
+    constexpr int View_id = 9;
+    constexpr int View_tag = 10;
+    constexpr int View_scrollX = 11;
+    constexpr int View_scrollY = 12;
+    constexpr int View_background = 13;
+    constexpr int View_padding = 14;
+    constexpr int View_paddingLeft = 15;
+    constexpr int View_paddingTop = 16;
+    constexpr int View_paddingRight = 17;
+    constexpr int View_paddingBottom = 18;
+    constexpr int View_focusable = 19;
+    constexpr int View_focusableInTouchMode = 20;
+    constexpr int View_visibility = 21;
+    constexpr int View_fitsSystemWindows = 22;
+    constexpr int View_scrollbars = 23;
+    constexpr int View_fadingEdge = 24;
+    constexpr int View_fadingEdgeLength = 25;
+    constexpr int View_nextFocusLeft = 26;
+    constexpr int View_nextFocusRight = 27;
+    constexpr int View_nextFocusUp = 28;
+    constexpr int View_nextFocusDown = 29;
+    constexpr int View_clickable = 30;
+    constexpr int View_longClickable = 31;
+    constexpr int View_saveEnabled = 32;
+    constexpr int View_drawingCacheQuality = 33;
+    constexpr int View_duplicateParentState = 34;
+    constexpr int View_foreground = 35;
+    constexpr int View_minWidth = 36;
+    constexpr int View_minHeight = 37;
+    constexpr int View_foregroundGravity = 38;
+    constexpr int View_soundEffectsEnabled = 39;
+    constexpr int View_keepScreenOn = 40;
+    constexpr int View_isScrollContainer = 41;
+    constexpr int View_hapticFeedbackEnabled = 42;
+    constexpr int View_onClick = 43;
+    constexpr int View_contentDescription = 44;
+    constexpr int View_scrollbarFadeDuration = 45;
+    constexpr int View_scrollbarDefaultDelayBeforeFade = 46;
+    constexpr int View_fadeScrollbars = 47;
+    constexpr int View_overScrollMode = 48;
+    constexpr int View_filterTouchesWhenObscured = 49;
+    constexpr int View_alpha = 50;
+    constexpr int View_transformPivotX = 51;
+    constexpr int View_transformPivotY = 52;
+    constexpr int View_translationX = 53;
+    constexpr int View_translationY = 54;
+    constexpr int View_scaleX = 55;
+    constexpr int View_scaleY = 56;
+    constexpr int View_rotation = 57;
+    constexpr int View_rotationX = 58;
+    constexpr int View_rotationY = 59;
+    constexpr int View_verticalScrollbarPosition = 60;
+    constexpr int View_nextFocusForward = 61;
+    constexpr int View_layerType = 62;
+    constexpr int View_requiresFadingEdge = 63;
+    constexpr int View_importantForAccessibility = 64;
+    constexpr int View_textDirection = 65;
+    constexpr int View_textAlignment = 66;
+    constexpr int View_layoutDirection = 67;
+    constexpr int View_paddingStart = 68;
+    constexpr int View_paddingEnd = 69;
+    constexpr int View_labelFor = 70;
+    constexpr int View_accessibilityLiveRegion = 71;
+    constexpr int View_translationZ = 72;
+    constexpr int View_transitionName = 73;
+    constexpr int View_nestedScrollingEnabled = 74;
+    constexpr int View_elevation = 75;
+    constexpr int View_stateListAnimator = 76;
+    constexpr int View_backgroundTint = 77;
+    constexpr int View_backgroundTintMode = 78;
+    constexpr int View_foregroundTint = 79;
+    constexpr int View_foregroundTintMode = 80;
+    constexpr int View_outlineProvider = 81;
+    constexpr int View_accessibilityTraversalBefore = 82;
+    constexpr int View_accessibilityTraversalAfter = 83;
+    constexpr int View_scrollIndicators = 84;
+    constexpr int View_contextClickable = 85;
+    constexpr int View_pointerIcon = 86;
+    constexpr int View_forceHasOverlappingRendering = 87;
+    constexpr int View_tooltipText = 88;
+    constexpr int View_paddingHorizontal = 89;
+    constexpr int View_paddingVertical = 90;
+    constexpr int View_keyboardNavigationCluster = 91;
+    constexpr int View_nextClusterForward = 92;
+    constexpr int View_focusedByDefault = 93;
+    constexpr int View_autofillHints = 94;
+    constexpr int View_importantForAutofill = 95;
+    constexpr int View_defaultFocusHighlightEnabled = 96;
+    constexpr int View_screenReaderFocusable = 97;
+    constexpr int View_accessibilityPaneTitle = 98;
+    constexpr int View_accessibilityHeading = 99;
+    constexpr int View_outlineSpotShadowColor = 100;
+    constexpr int View_outlineAmbientShadowColor = 101;
+    constexpr int View_forceDarkAllowed = 102;
+    constexpr int View_importantForContentCapture = 103;
+    constexpr int View_allowClickWhenDisabled = 104;
+    constexpr int View_clipToOutline = 105;
+    constexpr int View_preferKeepClear = 106;
+    constexpr int View_autoHandwritingEnabled = 107;
+    constexpr int View_handwritingBoundsOffsetLeft = 108;
+    constexpr int View_handwritingBoundsOffsetTop = 109;
+    constexpr int View_handwritingBoundsOffsetRight = 110;
+    constexpr int View_handwritingBoundsOffsetBottom = 111;
+    constexpr int View_accessibilityDataSensitive = 112;
+    constexpr int View_isCredential = 113;
+    constexpr int View_contentSensitivity = 114;
+    constexpr int View_supplementalDescription = 115;
+    constexpr int View___removed0 = 116;
+    constexpr int View___removed1 = 117;
+    constexpr int View___removed3 = 118;
+    constexpr int View___removed4 = 119;
+    constexpr int View___removed5 = 120;
+    constexpr int View_foregroundInsidePadding = 121;
+    constexpr int View_scrollCaptureHint = 122;
 
     // ViewGroup (13 attrs)
     extern const uint32_t ViewGroup[];
-    constexpr int ViewGroup_animateLayoutChanges = 0;
-    constexpr int ViewGroup_clipChildren = 1;
-    constexpr int ViewGroup_clipToPadding = 2;
-    constexpr int ViewGroup_layoutAnimation = 3;
-    constexpr int ViewGroup_animationCache = 4;
-    constexpr int ViewGroup_persistentDrawingCache = 5;
-    constexpr int ViewGroup_alwaysDrawnWithCache = 6;
-    constexpr int ViewGroup_addStatesFromChildren = 7;
-    constexpr int ViewGroup_descendantFocusability = 8;
-    constexpr int ViewGroup_touchscreenBlocksFocus = 9;
-    constexpr int ViewGroup_splitMotionEvents = 10;
-    constexpr int ViewGroup_layoutMode = 11;
-    constexpr int ViewGroup_transitionGroup = 12;
+    constexpr int ViewGroup_clipChildren = 0;
+    constexpr int ViewGroup_clipToPadding = 1;
+    constexpr int ViewGroup_layoutAnimation = 2;
+    constexpr int ViewGroup_animationCache = 3;
+    constexpr int ViewGroup_persistentDrawingCache = 4;
+    constexpr int ViewGroup_alwaysDrawnWithCache = 5;
+    constexpr int ViewGroup_addStatesFromChildren = 6;
+    constexpr int ViewGroup_descendantFocusability = 7;
+    constexpr int ViewGroup_splitMotionEvents = 8;
+    constexpr int ViewGroup_animateLayoutChanges = 9;
+    constexpr int ViewGroup_layoutMode = 10;
+    constexpr int ViewGroup_transitionGroup = 11;
+    constexpr int ViewGroup_touchscreenBlocksFocus = 12;
 
     // ListPopupWindow (2 attrs)
     extern const uint32_t ListPopupWindow[];
-    constexpr int ListPopupWindow_dropDownVerticalOffset = 0;
-    constexpr int ListPopupWindow_dropDownHorizontalOffset = 1;
+    constexpr int ListPopupWindow_dropDownHorizontalOffset = 0;
+    constexpr int ListPopupWindow_dropDownVerticalOffset = 1;
 
     // FastScroll (14 attrs)
     extern const uint32_t FastScroll[];
-    constexpr int FastScroll_thumbDrawable = 0;
-    constexpr int FastScroll_thumbMinWidth = 1;
-    constexpr int FastScroll_thumbMinHeight = 2;
-    constexpr int FastScroll_trackDrawable = 3;
-    constexpr int FastScroll_backgroundRight = 4;
-    constexpr int FastScroll_backgroundLeft = 5;
-    constexpr int FastScroll_position = 6;
-    constexpr int FastScroll_textAppearance = 7;
-    constexpr int FastScroll_textColor = 8;
-    constexpr int FastScroll_textSize = 9;
-    constexpr int FastScroll_minWidth = 10;
-    constexpr int FastScroll_minHeight = 11;
-    constexpr int FastScroll_padding = 12;
-    constexpr int FastScroll_thumbPosition = 13;
+    constexpr int FastScroll_textAppearance = 0;
+    constexpr int FastScroll_textSize = 1;
+    constexpr int FastScroll_textColor = 2;
+    constexpr int FastScroll_padding = 3;
+    constexpr int FastScroll_minWidth = 4;
+    constexpr int FastScroll_minHeight = 5;
+    constexpr int FastScroll_thumbPosition = 6;
+    constexpr int FastScroll_backgroundLeft = 7;
+    constexpr int FastScroll_backgroundRight = 8;
+    constexpr int FastScroll_position = 9;
+    constexpr int FastScroll_thumbDrawable = 10;
+    constexpr int FastScroll_thumbMinHeight = 11;
+    constexpr int FastScroll_thumbMinWidth = 12;
+    constexpr int FastScroll_trackDrawable = 13;
 
     // AdaptiveIconDrawableLayer (1 attrs)
     extern const uint32_t AdaptiveIconDrawableLayer[];
@@ -913,39 +929,39 @@ namespace internal { namespace R { namespace styleable {
     // AnimatedImageDrawable (4 attrs)
     extern const uint32_t AnimatedImageDrawable[];
     constexpr int AnimatedImageDrawable_src = 0;
-    constexpr int AnimatedImageDrawable_autoMirrored = 1;
-    constexpr int AnimatedImageDrawable_repeatCount = 2;
-    constexpr int AnimatedImageDrawable_autoStart = 3;
+    constexpr int AnimatedImageDrawable_repeatCount = 1;
+    constexpr int AnimatedImageDrawable_autoStart = 2;
+    constexpr int AnimatedImageDrawable_autoMirrored = 3;
 
     // AnimatedRotateDrawable (6 attrs)
     extern const uint32_t AnimatedRotateDrawable[];
     constexpr int AnimatedRotateDrawable_visible = 0;
-    constexpr int AnimatedRotateDrawable_frameDuration = 1;
-    constexpr int AnimatedRotateDrawable_framesCount = 2;
-    constexpr int AnimatedRotateDrawable_pivotX = 3;
-    constexpr int AnimatedRotateDrawable_pivotY = 4;
-    constexpr int AnimatedRotateDrawable_drawable = 5;
+    constexpr int AnimatedRotateDrawable_drawable = 1;
+    constexpr int AnimatedRotateDrawable_pivotX = 2;
+    constexpr int AnimatedRotateDrawable_pivotY = 3;
+    constexpr int AnimatedRotateDrawable_frameDuration = 4;
+    constexpr int AnimatedRotateDrawable_framesCount = 5;
 
     // AnimatedStateListDrawable (7 attrs)
     extern const uint32_t AnimatedStateListDrawable[];
-    constexpr int AnimatedStateListDrawable_visible = 0;
-    constexpr int AnimatedStateListDrawable_variablePadding = 1;
-    constexpr int AnimatedStateListDrawable_constantSize = 2;
-    constexpr int AnimatedStateListDrawable_dither = 3;
+    constexpr int AnimatedStateListDrawable_dither = 0;
+    constexpr int AnimatedStateListDrawable_visible = 1;
+    constexpr int AnimatedStateListDrawable_variablePadding = 2;
+    constexpr int AnimatedStateListDrawable_constantSize = 3;
     constexpr int AnimatedStateListDrawable_enterFadeDuration = 4;
     constexpr int AnimatedStateListDrawable_exitFadeDuration = 5;
     constexpr int AnimatedStateListDrawable_autoMirrored = 6;
 
     // AnimatedStateListDrawableItem (2 attrs)
     extern const uint32_t AnimatedStateListDrawableItem[];
-    constexpr int AnimatedStateListDrawableItem_drawable = 0;
-    constexpr int AnimatedStateListDrawableItem_id = 1;
+    constexpr int AnimatedStateListDrawableItem_id = 0;
+    constexpr int AnimatedStateListDrawableItem_drawable = 1;
 
     // AnimatedStateListDrawableTransition (4 attrs)
     extern const uint32_t AnimatedStateListDrawableTransition[];
-    constexpr int AnimatedStateListDrawableTransition_fromId = 0;
+    constexpr int AnimatedStateListDrawableTransition_drawable = 0;
     constexpr int AnimatedStateListDrawableTransition_toId = 1;
-    constexpr int AnimatedStateListDrawableTransition_drawable = 2;
+    constexpr int AnimatedStateListDrawableTransition_fromId = 2;
     constexpr int AnimatedStateListDrawableTransition_reversible = 3;
 
     // AnimatedVectorDrawable (1 attrs)
@@ -978,25 +994,25 @@ namespace internal { namespace R { namespace styleable {
 
     // BitmapDrawable (13 attrs)
     extern const uint32_t BitmapDrawable[];
-    constexpr int BitmapDrawable_src = 0;
-    constexpr int BitmapDrawable_antialias = 1;
-    constexpr int BitmapDrawable_filter = 2;
-    constexpr int BitmapDrawable_dither = 3;
-    constexpr int BitmapDrawable_gravity = 4;
-    constexpr int BitmapDrawable_tileMode = 5;
-    constexpr int BitmapDrawable_tileModeX = 6;
-    constexpr int BitmapDrawable_tileModeY = 7;
+    constexpr int BitmapDrawable_gravity = 0;
+    constexpr int BitmapDrawable_src = 1;
+    constexpr int BitmapDrawable_antialias = 2;
+    constexpr int BitmapDrawable_filter = 3;
+    constexpr int BitmapDrawable_dither = 4;
+    constexpr int BitmapDrawable_tint = 5;
+    constexpr int BitmapDrawable_tileMode = 6;
+    constexpr int BitmapDrawable_alpha = 7;
     constexpr int BitmapDrawable_mipMap = 8;
     constexpr int BitmapDrawable_autoMirrored = 9;
-    constexpr int BitmapDrawable_tint = 10;
-    constexpr int BitmapDrawable_tintMode = 11;
-    constexpr int BitmapDrawable_alpha = 12;
+    constexpr int BitmapDrawable_tintMode = 10;
+    constexpr int BitmapDrawable_tileModeX = 11;
+    constexpr int BitmapDrawable_tileModeY = 12;
 
     // ClipDrawable (3 attrs)
     extern const uint32_t ClipDrawable[];
-    constexpr int ClipDrawable_clipOrientation = 0;
-    constexpr int ClipDrawable_gravity = 1;
-    constexpr int ClipDrawable_drawable = 2;
+    constexpr int ClipDrawable_gravity = 0;
+    constexpr int ClipDrawable_drawable = 1;
+    constexpr int ClipDrawable_clipOrientation = 2;
 
     // ColorDrawable (1 attrs)
     extern const uint32_t ColorDrawable[];
@@ -1027,15 +1043,15 @@ namespace internal { namespace R { namespace styleable {
 
     // GradientDrawable (15 attrs)
     extern const uint32_t GradientDrawable[];
-    constexpr int GradientDrawable_visible = 0;
-    constexpr int GradientDrawable_dither = 1;
-    constexpr int GradientDrawable_shape = 2;
-    constexpr int GradientDrawable_innerRadiusRatio = 3;
-    constexpr int GradientDrawable_thicknessRatio = 4;
-    constexpr int GradientDrawable_innerRadius = 5;
-    constexpr int GradientDrawable_thickness = 6;
-    constexpr int GradientDrawable_useLevel = 7;
-    constexpr int GradientDrawable_tint = 8;
+    constexpr int GradientDrawable_dither = 0;
+    constexpr int GradientDrawable_tint = 1;
+    constexpr int GradientDrawable_visible = 2;
+    constexpr int GradientDrawable_shape = 3;
+    constexpr int GradientDrawable_innerRadiusRatio = 4;
+    constexpr int GradientDrawable_thicknessRatio = 5;
+    constexpr int GradientDrawable_useLevel = 6;
+    constexpr int GradientDrawable_innerRadius = 7;
+    constexpr int GradientDrawable_thickness = 8;
     constexpr int GradientDrawable_tintMode = 9;
     constexpr int GradientDrawable_opticalInsetLeft = 10;
     constexpr int GradientDrawable_opticalInsetTop = 11;
@@ -1046,14 +1062,14 @@ namespace internal { namespace R { namespace styleable {
     // GradientDrawableGradient (9 attrs)
     extern const uint32_t GradientDrawableGradient[];
     constexpr int GradientDrawableGradient_startColor = 0;
-    constexpr int GradientDrawableGradient_centerColor = 1;
-    constexpr int GradientDrawableGradient_endColor = 2;
-    constexpr int GradientDrawableGradient_useLevel = 3;
-    constexpr int GradientDrawableGradient_angle = 4;
-    constexpr int GradientDrawableGradient_type = 5;
-    constexpr int GradientDrawableGradient_centerX = 6;
-    constexpr int GradientDrawableGradient_centerY = 7;
-    constexpr int GradientDrawableGradient_gradientRadius = 8;
+    constexpr int GradientDrawableGradient_endColor = 1;
+    constexpr int GradientDrawableGradient_useLevel = 2;
+    constexpr int GradientDrawableGradient_angle = 3;
+    constexpr int GradientDrawableGradient_type = 4;
+    constexpr int GradientDrawableGradient_centerX = 5;
+    constexpr int GradientDrawableGradient_centerY = 6;
+    constexpr int GradientDrawableGradient_gradientRadius = 7;
+    constexpr int GradientDrawableGradient_centerColor = 8;
 
     // GradientDrawablePadding (4 attrs)
     extern const uint32_t GradientDrawablePadding[];
@@ -1064,8 +1080,8 @@ namespace internal { namespace R { namespace styleable {
 
     // GradientDrawableSize (2 attrs)
     extern const uint32_t GradientDrawableSize[];
-    constexpr int GradientDrawableSize_width = 0;
-    constexpr int GradientDrawableSize_height = 1;
+    constexpr int GradientDrawableSize_height = 0;
+    constexpr int GradientDrawableSize_width = 1;
 
     // GradientDrawableSolid (1 attrs)
     extern const uint32_t GradientDrawableSolid[];
@@ -1082,61 +1098,61 @@ namespace internal { namespace R { namespace styleable {
     extern const uint32_t InsetDrawable[];
     constexpr int InsetDrawable_visible = 0;
     constexpr int InsetDrawable_drawable = 1;
-    constexpr int InsetDrawable_inset = 2;
-    constexpr int InsetDrawable_insetLeft = 3;
-    constexpr int InsetDrawable_insetRight = 4;
-    constexpr int InsetDrawable_insetTop = 5;
-    constexpr int InsetDrawable_insetBottom = 6;
+    constexpr int InsetDrawable_insetLeft = 2;
+    constexpr int InsetDrawable_insetRight = 3;
+    constexpr int InsetDrawable_insetTop = 4;
+    constexpr int InsetDrawable_insetBottom = 5;
+    constexpr int InsetDrawable_inset = 6;
 
     // LayerDrawable (9 attrs)
     extern const uint32_t LayerDrawable[];
-    constexpr int LayerDrawable_opacity = 0;
-    constexpr int LayerDrawable_autoMirrored = 1;
-    constexpr int LayerDrawable_paddingMode = 2;
-    constexpr int LayerDrawable_paddingTop = 3;
-    constexpr int LayerDrawable_paddingBottom = 4;
-    constexpr int LayerDrawable_paddingLeft = 5;
-    constexpr int LayerDrawable_paddingRight = 6;
-    constexpr int LayerDrawable_paddingStart = 7;
-    constexpr int LayerDrawable_paddingEnd = 8;
+    constexpr int LayerDrawable_paddingLeft = 0;
+    constexpr int LayerDrawable_paddingTop = 1;
+    constexpr int LayerDrawable_paddingRight = 2;
+    constexpr int LayerDrawable_paddingBottom = 3;
+    constexpr int LayerDrawable_opacity = 4;
+    constexpr int LayerDrawable_paddingStart = 5;
+    constexpr int LayerDrawable_paddingEnd = 6;
+    constexpr int LayerDrawable_autoMirrored = 7;
+    constexpr int LayerDrawable_paddingMode = 8;
 
     // LayerDrawableItem (11 attrs)
     extern const uint32_t LayerDrawableItem[];
-    constexpr int LayerDrawableItem_left = 0;
-    constexpr int LayerDrawableItem_top = 1;
-    constexpr int LayerDrawableItem_right = 2;
-    constexpr int LayerDrawableItem_bottom = 3;
-    constexpr int LayerDrawableItem_start = 4;
-    constexpr int LayerDrawableItem_end = 5;
-    constexpr int LayerDrawableItem_width = 6;
-    constexpr int LayerDrawableItem_height = 7;
-    constexpr int LayerDrawableItem_gravity = 8;
-    constexpr int LayerDrawableItem_drawable = 9;
-    constexpr int LayerDrawableItem_id = 10;
+    constexpr int LayerDrawableItem_gravity = 0;
+    constexpr int LayerDrawableItem_id = 1;
+    constexpr int LayerDrawableItem_height = 2;
+    constexpr int LayerDrawableItem_width = 3;
+    constexpr int LayerDrawableItem_drawable = 4;
+    constexpr int LayerDrawableItem_left = 5;
+    constexpr int LayerDrawableItem_top = 6;
+    constexpr int LayerDrawableItem_right = 7;
+    constexpr int LayerDrawableItem_bottom = 8;
+    constexpr int LayerDrawableItem_start = 9;
+    constexpr int LayerDrawableItem_end = 10;
 
     // LevelListDrawableItem (3 attrs)
     extern const uint32_t LevelListDrawableItem[];
-    constexpr int LevelListDrawableItem_minLevel = 0;
-    constexpr int LevelListDrawableItem_maxLevel = 1;
-    constexpr int LevelListDrawableItem_drawable = 2;
+    constexpr int LevelListDrawableItem_drawable = 0;
+    constexpr int LevelListDrawableItem_minLevel = 1;
+    constexpr int LevelListDrawableItem_maxLevel = 2;
 
     // MaterialProgressDrawable (6 attrs)
     extern const uint32_t MaterialProgressDrawable[];
-    constexpr int MaterialProgressDrawable_visible = 0;
-    constexpr int MaterialProgressDrawable_thickness = 1;
-    constexpr int MaterialProgressDrawable_innerRadius = 2;
-    constexpr int MaterialProgressDrawable_width = 3;
-    constexpr int MaterialProgressDrawable_height = 4;
-    constexpr int MaterialProgressDrawable_color = 5;
+    constexpr int MaterialProgressDrawable_height = 0;
+    constexpr int MaterialProgressDrawable_width = 1;
+    constexpr int MaterialProgressDrawable_visible = 2;
+    constexpr int MaterialProgressDrawable_color = 3;
+    constexpr int MaterialProgressDrawable_innerRadius = 4;
+    constexpr int MaterialProgressDrawable_thickness = 5;
 
     // NinePatchDrawable (6 attrs)
     extern const uint32_t NinePatchDrawable[];
     constexpr int NinePatchDrawable_src = 0;
     constexpr int NinePatchDrawable_dither = 1;
-    constexpr int NinePatchDrawable_autoMirrored = 2;
-    constexpr int NinePatchDrawable_tint = 3;
-    constexpr int NinePatchDrawable_tintMode = 4;
-    constexpr int NinePatchDrawable_alpha = 5;
+    constexpr int NinePatchDrawable_tint = 2;
+    constexpr int NinePatchDrawable_alpha = 3;
+    constexpr int NinePatchDrawable_autoMirrored = 4;
+    constexpr int NinePatchDrawable_tintMode = 5;
 
     // RippleDrawable (3 attrs)
     extern const uint32_t RippleDrawable[];
@@ -1147,28 +1163,28 @@ namespace internal { namespace R { namespace styleable {
     // RotateDrawable (6 attrs)
     extern const uint32_t RotateDrawable[];
     constexpr int RotateDrawable_visible = 0;
-    constexpr int RotateDrawable_fromDegrees = 1;
-    constexpr int RotateDrawable_toDegrees = 2;
-    constexpr int RotateDrawable_pivotX = 3;
-    constexpr int RotateDrawable_pivotY = 4;
-    constexpr int RotateDrawable_drawable = 5;
+    constexpr int RotateDrawable_drawable = 1;
+    constexpr int RotateDrawable_fromDegrees = 2;
+    constexpr int RotateDrawable_toDegrees = 3;
+    constexpr int RotateDrawable_pivotX = 4;
+    constexpr int RotateDrawable_pivotY = 5;
 
     // ScaleDrawable (6 attrs)
     extern const uint32_t ScaleDrawable[];
-    constexpr int ScaleDrawable_scaleWidth = 0;
-    constexpr int ScaleDrawable_scaleHeight = 1;
-    constexpr int ScaleDrawable_scaleGravity = 2;
-    constexpr int ScaleDrawable_level = 3;
-    constexpr int ScaleDrawable_drawable = 4;
-    constexpr int ScaleDrawable_useIntrinsicSizeAsMinimum = 5;
+    constexpr int ScaleDrawable_drawable = 0;
+    constexpr int ScaleDrawable_scaleWidth = 1;
+    constexpr int ScaleDrawable_scaleHeight = 2;
+    constexpr int ScaleDrawable_scaleGravity = 3;
+    constexpr int ScaleDrawable_useIntrinsicSizeAsMinimum = 4;
+    constexpr int ScaleDrawable_level = 5;
 
     // ShapeDrawable (6 attrs)
     extern const uint32_t ShapeDrawable[];
-    constexpr int ShapeDrawable_color = 0;
-    constexpr int ShapeDrawable_width = 1;
+    constexpr int ShapeDrawable_dither = 0;
+    constexpr int ShapeDrawable_tint = 1;
     constexpr int ShapeDrawable_height = 2;
-    constexpr int ShapeDrawable_dither = 3;
-    constexpr int ShapeDrawable_tint = 4;
+    constexpr int ShapeDrawable_width = 3;
+    constexpr int ShapeDrawable_color = 4;
     constexpr int ShapeDrawable_tintMode = 5;
 
     // ShapeDrawablePadding (4 attrs)
@@ -1180,10 +1196,10 @@ namespace internal { namespace R { namespace styleable {
 
     // StateListDrawable (7 attrs)
     extern const uint32_t StateListDrawable[];
-    constexpr int StateListDrawable_visible = 0;
-    constexpr int StateListDrawable_variablePadding = 1;
-    constexpr int StateListDrawable_constantSize = 2;
-    constexpr int StateListDrawable_dither = 3;
+    constexpr int StateListDrawable_dither = 0;
+    constexpr int StateListDrawable_visible = 1;
+    constexpr int StateListDrawable_variablePadding = 2;
+    constexpr int StateListDrawable_constantSize = 3;
     constexpr int StateListDrawable_enterFadeDuration = 4;
     constexpr int StateListDrawable_exitFadeDuration = 5;
     constexpr int StateListDrawable_autoMirrored = 6;
@@ -1194,15 +1210,15 @@ namespace internal { namespace R { namespace styleable {
 
     // VectorDrawable (13 attrs)
     extern const uint32_t VectorDrawable[];
-    constexpr int VectorDrawable_tint = 0;
-    constexpr int VectorDrawable_tintMode = 1;
-    constexpr int VectorDrawable_autoMirrored = 2;
+    constexpr int VectorDrawable_name = 0;
+    constexpr int VectorDrawable_tint = 1;
+    constexpr int VectorDrawable_height = 2;
     constexpr int VectorDrawable_width = 3;
-    constexpr int VectorDrawable_height = 4;
-    constexpr int VectorDrawable_viewportWidth = 5;
-    constexpr int VectorDrawable_viewportHeight = 6;
-    constexpr int VectorDrawable_name = 7;
-    constexpr int VectorDrawable_alpha = 8;
+    constexpr int VectorDrawable_alpha = 4;
+    constexpr int VectorDrawable_autoMirrored = 5;
+    constexpr int VectorDrawable_tintMode = 6;
+    constexpr int VectorDrawable_viewportWidth = 7;
+    constexpr int VectorDrawable_viewportHeight = 8;
     constexpr int VectorDrawable_opticalInsetLeft = 9;
     constexpr int VectorDrawable_opticalInsetTop = 10;
     constexpr int VectorDrawable_opticalInsetRight = 11;
@@ -1216,138 +1232,138 @@ namespace internal { namespace R { namespace styleable {
     // VectorDrawableGroup (8 attrs)
     extern const uint32_t VectorDrawableGroup[];
     constexpr int VectorDrawableGroup_name = 0;
-    constexpr int VectorDrawableGroup_rotation = 1;
-    constexpr int VectorDrawableGroup_pivotX = 2;
-    constexpr int VectorDrawableGroup_pivotY = 3;
-    constexpr int VectorDrawableGroup_translateX = 4;
-    constexpr int VectorDrawableGroup_translateY = 5;
-    constexpr int VectorDrawableGroup_scaleX = 6;
-    constexpr int VectorDrawableGroup_scaleY = 7;
+    constexpr int VectorDrawableGroup_pivotX = 1;
+    constexpr int VectorDrawableGroup_pivotY = 2;
+    constexpr int VectorDrawableGroup_scaleX = 3;
+    constexpr int VectorDrawableGroup_scaleY = 4;
+    constexpr int VectorDrawableGroup_rotation = 5;
+    constexpr int VectorDrawableGroup_translateX = 6;
+    constexpr int VectorDrawableGroup_translateY = 7;
 
     // VectorDrawablePath (14 attrs)
     extern const uint32_t VectorDrawablePath[];
     constexpr int VectorDrawablePath_name = 0;
-    constexpr int VectorDrawablePath_strokeWidth = 1;
-    constexpr int VectorDrawablePath_strokeColor = 2;
-    constexpr int VectorDrawablePath_strokeAlpha = 3;
-    constexpr int VectorDrawablePath_fillColor = 4;
-    constexpr int VectorDrawablePath_fillAlpha = 5;
-    constexpr int VectorDrawablePath_pathData = 6;
-    constexpr int VectorDrawablePath_trimPathStart = 7;
-    constexpr int VectorDrawablePath_trimPathEnd = 8;
-    constexpr int VectorDrawablePath_trimPathOffset = 9;
-    constexpr int VectorDrawablePath_strokeLineCap = 10;
-    constexpr int VectorDrawablePath_strokeLineJoin = 11;
-    constexpr int VectorDrawablePath_strokeMiterLimit = 12;
+    constexpr int VectorDrawablePath_fillColor = 1;
+    constexpr int VectorDrawablePath_pathData = 2;
+    constexpr int VectorDrawablePath_strokeColor = 3;
+    constexpr int VectorDrawablePath_strokeWidth = 4;
+    constexpr int VectorDrawablePath_trimPathStart = 5;
+    constexpr int VectorDrawablePath_trimPathEnd = 6;
+    constexpr int VectorDrawablePath_trimPathOffset = 7;
+    constexpr int VectorDrawablePath_strokeLineCap = 8;
+    constexpr int VectorDrawablePath_strokeLineJoin = 9;
+    constexpr int VectorDrawablePath_strokeMiterLimit = 10;
+    constexpr int VectorDrawablePath_strokeAlpha = 11;
+    constexpr int VectorDrawablePath_fillAlpha = 12;
     constexpr int VectorDrawablePath_fillType = 13;
 
     // DatePicker (22 attrs)
     extern const uint32_t DatePicker[];
-    constexpr int DatePicker_firstDayOfWeek = 0;
-    constexpr int DatePicker_minDate = 1;
-    constexpr int DatePicker_maxDate = 2;
-    constexpr int DatePicker_spinnersShown = 3;
-    constexpr int DatePicker_calendarViewShown = 4;
-    constexpr int DatePicker_internalLayout = 5;
-    constexpr int DatePicker_legacyLayout = 6;
-    constexpr int DatePicker_headerTextColor = 7;
-    constexpr int DatePicker_headerBackground = 8;
-    constexpr int DatePicker_yearListItemTextAppearance = 9;
-    constexpr int DatePicker_yearListItemActivatedTextAppearance = 10;
-    constexpr int DatePicker_calendarTextColor = 11;
-    constexpr int DatePicker_datePickerMode = 12;
-    constexpr int DatePicker_startYear = 13;
-    constexpr int DatePicker_endYear = 14;
-    constexpr int DatePicker_headerMonthTextAppearance = 15;
-    constexpr int DatePicker_headerDayOfMonthTextAppearance = 16;
-    constexpr int DatePicker_headerYearTextAppearance = 17;
-    constexpr int DatePicker_dayOfWeekBackground = 18;
-    constexpr int DatePicker_dayOfWeekTextAppearance = 19;
-    constexpr int DatePicker_yearListSelectorColor = 20;
-    constexpr int DatePicker_dialogMode = 21;
+    constexpr int DatePicker_headerBackground = 0;
+    constexpr int DatePicker_startYear = 1;
+    constexpr int DatePicker_endYear = 2;
+    constexpr int DatePicker_firstDayOfWeek = 3;
+    constexpr int DatePicker_minDate = 4;
+    constexpr int DatePicker_maxDate = 5;
+    constexpr int DatePicker_spinnersShown = 6;
+    constexpr int DatePicker_calendarViewShown = 7;
+    constexpr int DatePicker_dayOfWeekBackground = 8;
+    constexpr int DatePicker_dayOfWeekTextAppearance = 9;
+    constexpr int DatePicker_headerMonthTextAppearance = 10;
+    constexpr int DatePicker_headerDayOfMonthTextAppearance = 11;
+    constexpr int DatePicker_headerYearTextAppearance = 12;
+    constexpr int DatePicker_yearListItemTextAppearance = 13;
+    constexpr int DatePicker_yearListSelectorColor = 14;
+    constexpr int DatePicker_calendarTextColor = 15;
+    constexpr int DatePicker_datePickerMode = 16;
+    constexpr int DatePicker_internalLayout = 17;
+    constexpr int DatePicker_dialogMode = 18;
+    constexpr int DatePicker_headerTextColor = 19;
+    constexpr int DatePicker_legacyLayout = 20;
+    constexpr int DatePicker_yearListItemActivatedTextAppearance = 21;
 
     // CalendarView (17 attrs)
     extern const uint32_t CalendarView[];
     constexpr int CalendarView_firstDayOfWeek = 0;
-    constexpr int CalendarView_minDate = 1;
-    constexpr int CalendarView_maxDate = 2;
-    constexpr int CalendarView_monthTextAppearance = 3;
-    constexpr int CalendarView_weekDayTextAppearance = 4;
-    constexpr int CalendarView_dateTextAppearance = 5;
-    constexpr int CalendarView_daySelectorColor = 6;
-    constexpr int CalendarView_dayHighlightColor = 7;
-    constexpr int CalendarView_calendarViewMode = 8;
-    constexpr int CalendarView_showWeekNumber = 9;
-    constexpr int CalendarView_shownWeekCount = 10;
-    constexpr int CalendarView_selectedWeekBackgroundColor = 11;
-    constexpr int CalendarView_focusedMonthDateColor = 12;
-    constexpr int CalendarView_unfocusedMonthDateColor = 13;
-    constexpr int CalendarView_weekNumberColor = 14;
-    constexpr int CalendarView_weekSeparatorLineColor = 15;
-    constexpr int CalendarView_selectedDateVerticalBar = 16;
+    constexpr int CalendarView_showWeekNumber = 1;
+    constexpr int CalendarView_minDate = 2;
+    constexpr int CalendarView_maxDate = 3;
+    constexpr int CalendarView_shownWeekCount = 4;
+    constexpr int CalendarView_selectedWeekBackgroundColor = 5;
+    constexpr int CalendarView_focusedMonthDateColor = 6;
+    constexpr int CalendarView_unfocusedMonthDateColor = 7;
+    constexpr int CalendarView_weekNumberColor = 8;
+    constexpr int CalendarView_weekSeparatorLineColor = 9;
+    constexpr int CalendarView_selectedDateVerticalBar = 10;
+    constexpr int CalendarView_weekDayTextAppearance = 11;
+    constexpr int CalendarView_dateTextAppearance = 12;
+    constexpr int CalendarView_calendarViewMode = 13;
+    constexpr int CalendarView_dayHighlightColor = 14;
+    constexpr int CalendarView_daySelectorColor = 15;
+    constexpr int CalendarView_monthTextAppearance = 16;
 
     // TimePicker (14 attrs)
     extern const uint32_t TimePicker[];
-    constexpr int TimePicker_legacyLayout = 0;
-    constexpr int TimePicker_internalLayout = 1;
-    constexpr int TimePicker_headerTextColor = 2;
-    constexpr int TimePicker_headerBackground = 3;
-    constexpr int TimePicker_numbersTextColor = 4;
-    constexpr int TimePicker_numbersInnerTextColor = 5;
-    constexpr int TimePicker_numbersBackgroundColor = 6;
-    constexpr int TimePicker_numbersSelectorColor = 7;
+    constexpr int TimePicker_headerBackground = 0;
+    constexpr int TimePicker_headerTimeTextAppearance = 1;
+    constexpr int TimePicker_headerAmPmTextAppearance = 2;
+    constexpr int TimePicker_numbersTextColor = 3;
+    constexpr int TimePicker_numbersBackgroundColor = 4;
+    constexpr int TimePicker_numbersSelectorColor = 5;
+    constexpr int TimePicker_amPmTextColor = 6;
+    constexpr int TimePicker_amPmBackgroundColor = 7;
     constexpr int TimePicker_timePickerMode = 8;
-    constexpr int TimePicker_headerAmPmTextAppearance = 9;
-    constexpr int TimePicker_headerTimeTextAppearance = 10;
-    constexpr int TimePicker_amPmTextColor = 11;
-    constexpr int TimePicker_amPmBackgroundColor = 12;
-    constexpr int TimePicker_dialogMode = 13;
+    constexpr int TimePicker_numbersInnerTextColor = 9;
+    constexpr int TimePicker_internalLayout = 10;
+    constexpr int TimePicker_dialogMode = 11;
+    constexpr int TimePicker_headerTextColor = 12;
+    constexpr int TimePicker_legacyLayout = 13;
 
     // IconMenuView (5 attrs)
     extern const uint32_t IconMenuView[];
     constexpr int IconMenuView_rowHeight = 0;
     constexpr int IconMenuView_maxRows = 1;
     constexpr int IconMenuView_maxItemsPerRow = 2;
-    constexpr int IconMenuView_maxItems = 3;
-    constexpr int IconMenuView_moreIcon = 4;
+    constexpr int IconMenuView_moreIcon = 3;
+    constexpr int IconMenuView_maxItems = 4;
 
     // MenuView (9 attrs)
     extern const uint32_t MenuView[];
-    constexpr int MenuView_itemTextAppearance = 0;
-    constexpr int MenuView_horizontalDivider = 1;
-    constexpr int MenuView_verticalDivider = 2;
-    constexpr int MenuView_headerBackground = 3;
-    constexpr int MenuView_itemBackground = 4;
-    constexpr int MenuView_windowAnimationStyle = 5;
+    constexpr int MenuView_windowAnimationStyle = 0;
+    constexpr int MenuView_itemTextAppearance = 1;
+    constexpr int MenuView_horizontalDivider = 2;
+    constexpr int MenuView_verticalDivider = 3;
+    constexpr int MenuView_headerBackground = 4;
+    constexpr int MenuView_itemBackground = 5;
     constexpr int MenuView_itemIconDisabledAlpha = 6;
-    constexpr int MenuView_preserveIconSpacing = 7;
-    constexpr int MenuView_subMenuArrow = 8;
+    constexpr int MenuView_subMenuArrow = 7;
+    constexpr int MenuView_preserveIconSpacing = 8;
 
     // MenuItem (23 attrs)
     extern const uint32_t MenuItem[];
-    constexpr int MenuItem_id = 0;
-    constexpr int MenuItem_menuCategory = 1;
-    constexpr int MenuItem_orderInCategory = 2;
-    constexpr int MenuItem_title = 3;
-    constexpr int MenuItem_titleCondensed = 4;
-    constexpr int MenuItem_icon = 5;
-    constexpr int MenuItem_iconTint = 6;
-    constexpr int MenuItem_iconTintMode = 7;
-    constexpr int MenuItem_alphabeticShortcut = 8;
-    constexpr int MenuItem_alphabeticModifiers = 9;
+    constexpr int MenuItem_icon = 0;
+    constexpr int MenuItem_enabled = 1;
+    constexpr int MenuItem_id = 2;
+    constexpr int MenuItem_checked = 3;
+    constexpr int MenuItem_visible = 4;
+    constexpr int MenuItem_menuCategory = 5;
+    constexpr int MenuItem_orderInCategory = 6;
+    constexpr int MenuItem_title = 7;
+    constexpr int MenuItem_titleCondensed = 8;
+    constexpr int MenuItem_alphabeticShortcut = 9;
     constexpr int MenuItem_numericShortcut = 10;
-    constexpr int MenuItem_numericModifiers = 11;
-    constexpr int MenuItem_checkable = 12;
-    constexpr int MenuItem_checked = 13;
-    constexpr int MenuItem_visible = 14;
-    constexpr int MenuItem_enabled = 15;
-    constexpr int MenuItem_onClick = 16;
-    constexpr int MenuItem_showAsAction = 17;
-    constexpr int MenuItem_actionLayout = 18;
-    constexpr int MenuItem_actionViewClass = 19;
-    constexpr int MenuItem_actionProviderClass = 20;
-    constexpr int MenuItem_contentDescription = 21;
-    constexpr int MenuItem_tooltipText = 22;
+    constexpr int MenuItem_checkable = 11;
+    constexpr int MenuItem_onClick = 12;
+    constexpr int MenuItem_contentDescription = 13;
+    constexpr int MenuItem_showAsAction = 14;
+    constexpr int MenuItem_actionLayout = 15;
+    constexpr int MenuItem_actionViewClass = 16;
+    constexpr int MenuItem_actionProviderClass = 17;
+    constexpr int MenuItem_tooltipText = 18;
+    constexpr int MenuItem_alphabeticModifiers = 19;
+    constexpr int MenuItem_numericModifiers = 20;
+    constexpr int MenuItem_iconTint = 21;
+    constexpr int MenuItem_iconTintMode = 22;
 
     // CandidateView (4 attrs)
     extern const uint32_t CandidateView[];
@@ -1358,16 +1374,16 @@ namespace internal { namespace R { namespace styleable {
 
     // PlotView (5 attrs)
     extern const uint32_t PlotView[];
-    constexpr int PlotView_showGrid = 0;
-    constexpr int PlotView_gridColor = 1;
+    constexpr int PlotView_gridColor = 0;
+    constexpr int PlotView_showGrid = 1;
     constexpr int PlotView_tickLabelSize = 2;
-    constexpr int PlotView_tickMarks = 3;
-    constexpr int PlotView_tickLabels = 4;
+    constexpr int PlotView_tickLabels = 3;
+    constexpr int PlotView_tickMarks = 4;
 
     // NumberPickerCdroid (7 attrs)
     extern const uint32_t NumberPickerCdroid[];
-    constexpr int NumberPickerCdroid_selectedfontFamily = 0;
-    constexpr int NumberPickerCdroid_selectedTextColor = 1;
+    constexpr int NumberPickerCdroid_selectedTextColor = 0;
+    constexpr int NumberPickerCdroid_selectedfontFamily = 1;
     constexpr int NumberPickerCdroid_textColor2 = 2;
     constexpr int NumberPickerCdroid_updateInputTextInFling = 3;
     constexpr int NumberPickerCdroid_wheelItemCount = 4;
@@ -1405,24 +1421,24 @@ namespace internal { namespace R { namespace styleable {
 
     // PropertyValuesHolder (4 attrs)
     extern const uint32_t PropertyValuesHolder[];
-    constexpr int PropertyValuesHolder_valueType = 0;
-    constexpr int PropertyValuesHolder_propertyName = 1;
-    constexpr int PropertyValuesHolder_valueFrom = 2;
-    constexpr int PropertyValuesHolder_valueTo = 3;
+    constexpr int PropertyValuesHolder_valueFrom = 0;
+    constexpr int PropertyValuesHolder_valueTo = 1;
+    constexpr int PropertyValuesHolder_valueType = 2;
+    constexpr int PropertyValuesHolder_propertyName = 3;
 
     // Keyframe (4 attrs)
     extern const uint32_t Keyframe[];
-    constexpr int Keyframe_valueType = 0;
-    constexpr int Keyframe_value = 1;
-    constexpr int Keyframe_fraction = 2;
-    constexpr int Keyframe_interpolator = 3;
+    constexpr int Keyframe_value = 0;
+    constexpr int Keyframe_interpolator = 1;
+    constexpr int Keyframe_valueType = 2;
+    constexpr int Keyframe_fraction = 3;
 
     // PropertyAnimator (4 attrs)
     extern const uint32_t PropertyAnimator[];
     constexpr int PropertyAnimator_propertyName = 0;
-    constexpr int PropertyAnimator_propertyXName = 1;
-    constexpr int PropertyAnimator_propertyYName = 2;
-    constexpr int PropertyAnimator_pathData = 3;
+    constexpr int PropertyAnimator_pathData = 1;
+    constexpr int PropertyAnimator_propertyXName = 2;
+    constexpr int PropertyAnimator_propertyYName = 3;
 
     // AnimatorSet (1 attrs)
     extern const uint32_t AnimatorSet[];
@@ -1430,28 +1446,28 @@ namespace internal { namespace R { namespace styleable {
 
     // Animation (15 attrs)
     extern const uint32_t Animation[];
-    constexpr int Animation_interpolator = 0;
-    constexpr int Animation_fillEnabled = 1;
-    constexpr int Animation_fillBefore = 2;
-    constexpr int Animation_fillAfter = 3;
-    constexpr int Animation_duration = 4;
+    constexpr int Animation_background = 0;
+    constexpr int Animation_interpolator = 1;
+    constexpr int Animation_duration = 2;
+    constexpr int Animation_fillBefore = 3;
+    constexpr int Animation_fillAfter = 4;
     constexpr int Animation_startOffset = 5;
     constexpr int Animation_repeatCount = 6;
     constexpr int Animation_repeatMode = 7;
     constexpr int Animation_zAdjustment = 8;
-    constexpr int Animation_background = 9;
+    constexpr int Animation_fillEnabled = 9;
     constexpr int Animation_detachWallpaper = 10;
-    constexpr int Animation_showWallpaper = 11;
-    constexpr int Animation_hasRoundedCorners = 12;
-    constexpr int Animation_showBackdrop = 13;
-    constexpr int Animation_backdropColor = 14;
+    constexpr int Animation_showBackdrop = 11;
+    constexpr int Animation_backdropColor = 12;
+    constexpr int Animation_hasRoundedCorners = 13;
+    constexpr int Animation_showWallpaper = 14;
 
     // AnimationSet (6 attrs)
     extern const uint32_t AnimationSet[];
-    constexpr int AnimationSet_shareInterpolator = 0;
-    constexpr int AnimationSet_fillBefore = 1;
-    constexpr int AnimationSet_fillAfter = 2;
-    constexpr int AnimationSet_duration = 3;
+    constexpr int AnimationSet_duration = 0;
+    constexpr int AnimationSet_shareInterpolator = 1;
+    constexpr int AnimationSet_fillBefore = 2;
+    constexpr int AnimationSet_fillAfter = 3;
     constexpr int AnimationSet_startOffset = 4;
     constexpr int AnimationSet_repeatMode = 5;
 
@@ -1469,12 +1485,12 @@ namespace internal { namespace R { namespace styleable {
 
     // ScaleAnimation (6 attrs)
     extern const uint32_t ScaleAnimation[];
-    constexpr int ScaleAnimation_fromXScale = 0;
-    constexpr int ScaleAnimation_toXScale = 1;
-    constexpr int ScaleAnimation_fromYScale = 2;
-    constexpr int ScaleAnimation_toYScale = 3;
-    constexpr int ScaleAnimation_pivotX = 4;
-    constexpr int ScaleAnimation_pivotY = 5;
+    constexpr int ScaleAnimation_pivotX = 0;
+    constexpr int ScaleAnimation_pivotY = 1;
+    constexpr int ScaleAnimation_fromXScale = 2;
+    constexpr int ScaleAnimation_toXScale = 3;
+    constexpr int ScaleAnimation_fromYScale = 4;
+    constexpr int ScaleAnimation_toYScale = 5;
 
     // TranslateAnimation (4 attrs)
     extern const uint32_t TranslateAnimation[];
@@ -1485,14 +1501,14 @@ namespace internal { namespace R { namespace styleable {
 
     // ClipRectAnimation (8 attrs)
     extern const uint32_t ClipRectAnimation[];
-    constexpr int ClipRectAnimation_fromLeft = 0;
-    constexpr int ClipRectAnimation_fromTop = 1;
+    constexpr int ClipRectAnimation_fromBottom = 0;
+    constexpr int ClipRectAnimation_fromLeft = 1;
     constexpr int ClipRectAnimation_fromRight = 2;
-    constexpr int ClipRectAnimation_fromBottom = 3;
-    constexpr int ClipRectAnimation_toLeft = 4;
-    constexpr int ClipRectAnimation_toTop = 5;
+    constexpr int ClipRectAnimation_fromTop = 3;
+    constexpr int ClipRectAnimation_toBottom = 4;
+    constexpr int ClipRectAnimation_toLeft = 5;
     constexpr int ClipRectAnimation_toRight = 6;
-    constexpr int ClipRectAnimation_toBottom = 7;
+    constexpr int ClipRectAnimation_toTop = 7;
 
     // ExtendAnimation (8 attrs)
     extern const uint32_t ExtendAnimation[];
@@ -1540,8 +1556,8 @@ namespace internal { namespace R { namespace styleable {
 
     // DrawableContainerState (2 attrs)
     extern const uint32_t DrawableContainerState[];
-    constexpr int DrawableContainerState_constantSize = 0;
-    constexpr int DrawableContainerState_variablePadding = 1;
+    constexpr int DrawableContainerState_variablePadding = 0;
+    constexpr int DrawableContainerState_constantSize = 1;
 
     // GradientDrawablePattern (1 attrs)
     extern const uint32_t GradientDrawablePattern[];
@@ -1550,22 +1566,22 @@ namespace internal { namespace R { namespace styleable {
     // GradientColor (12 attrs)
     extern const uint32_t GradientColor[];
     constexpr int GradientColor_startColor = 0;
-    constexpr int GradientColor_centerColor = 1;
-    constexpr int GradientColor_endColor = 2;
-    constexpr int GradientColor_type = 3;
-    constexpr int GradientColor_gradientRadius = 4;
-    constexpr int GradientColor_centerX = 5;
-    constexpr int GradientColor_centerY = 6;
-    constexpr int GradientColor_startX = 7;
-    constexpr int GradientColor_startY = 8;
-    constexpr int GradientColor_endX = 9;
-    constexpr int GradientColor_endY = 10;
-    constexpr int GradientColor_tileMode = 11;
+    constexpr int GradientColor_endColor = 1;
+    constexpr int GradientColor_type = 2;
+    constexpr int GradientColor_centerX = 3;
+    constexpr int GradientColor_centerY = 4;
+    constexpr int GradientColor_gradientRadius = 5;
+    constexpr int GradientColor_tileMode = 6;
+    constexpr int GradientColor_centerColor = 7;
+    constexpr int GradientColor_startX = 8;
+    constexpr int GradientColor_startY = 9;
+    constexpr int GradientColor_endX = 10;
+    constexpr int GradientColor_endY = 11;
 
     // GradientColorItem (2 attrs)
     extern const uint32_t GradientColorItem[];
-    constexpr int GradientColorItem_offset = 0;
-    constexpr int GradientColorItem_color = 1;
+    constexpr int GradientColorItem_color = 0;
+    constexpr int GradientColorItem_offset = 1;
 
     // Badge (28 attrs)
     extern const uint32_t Badge[];
@@ -1606,10 +1622,10 @@ namespace internal { namespace R { namespace styleable {
 
     // LayoutAnimation (4 attrs)
     extern const uint32_t LayoutAnimation[];
-    constexpr int LayoutAnimation_delay = 0;
-    constexpr int LayoutAnimation_animation = 1;
-    constexpr int LayoutAnimation_animationOrder = 2;
-    constexpr int LayoutAnimation_interpolator = 3;
+    constexpr int LayoutAnimation_interpolator = 0;
+    constexpr int LayoutAnimation_delay = 1;
+    constexpr int LayoutAnimation_animation = 2;
+    constexpr int LayoutAnimation_animationOrder = 3;
 
     // GridLayoutAnimation (4 attrs)
     extern const uint32_t GridLayoutAnimation[];
@@ -1653,40 +1669,40 @@ namespace internal { namespace R { namespace styleable {
 
     // MenuGroup (6 attrs)
     extern const uint32_t MenuGroup[];
-    constexpr int MenuGroup_id = 0;
-    constexpr int MenuGroup_menuCategory = 1;
-    constexpr int MenuGroup_orderInCategory = 2;
-    constexpr int MenuGroup_checkableBehavior = 3;
-    constexpr int MenuGroup_visible = 4;
-    constexpr int MenuGroup_enabled = 5;
+    constexpr int MenuGroup_enabled = 0;
+    constexpr int MenuGroup_id = 1;
+    constexpr int MenuGroup_visible = 2;
+    constexpr int MenuGroup_menuCategory = 3;
+    constexpr int MenuGroup_orderInCategory = 4;
+    constexpr int MenuGroup_checkableBehavior = 5;
 
     // GestureOverlayView (12 attrs)
     extern const uint32_t GestureOverlayView[];
-    constexpr int GestureOverlayView_gestureStrokeWidth = 0;
-    constexpr int GestureOverlayView_gestureColor = 1;
-    constexpr int GestureOverlayView_uncertainGestureColor = 2;
-    constexpr int GestureOverlayView_fadeOffset = 3;
-    constexpr int GestureOverlayView_fadeDuration = 4;
-    constexpr int GestureOverlayView_gestureStrokeType = 5;
-    constexpr int GestureOverlayView_gestureStrokeLengthThreshold = 6;
-    constexpr int GestureOverlayView_gestureStrokeSquarenessThreshold = 7;
-    constexpr int GestureOverlayView_gestureStrokeAngleThreshold = 8;
-    constexpr int GestureOverlayView_eventsInterceptionEnabled = 9;
-    constexpr int GestureOverlayView_fadeEnabled = 10;
-    constexpr int GestureOverlayView_orientation = 11;
+    constexpr int GestureOverlayView_orientation = 0;
+    constexpr int GestureOverlayView_gestureStrokeWidth = 1;
+    constexpr int GestureOverlayView_gestureColor = 2;
+    constexpr int GestureOverlayView_uncertainGestureColor = 3;
+    constexpr int GestureOverlayView_fadeOffset = 4;
+    constexpr int GestureOverlayView_fadeDuration = 5;
+    constexpr int GestureOverlayView_gestureStrokeType = 6;
+    constexpr int GestureOverlayView_gestureStrokeLengthThreshold = 7;
+    constexpr int GestureOverlayView_gestureStrokeSquarenessThreshold = 8;
+    constexpr int GestureOverlayView_gestureStrokeAngleThreshold = 9;
+    constexpr int GestureOverlayView_eventsInterceptionEnabled = 10;
+    constexpr int GestureOverlayView_fadeEnabled = 11;
 
     // AndroidTransition (4 attrs)
     extern const uint32_t AndroidTransition[];
-    constexpr int AndroidTransition_duration = 0;
-    constexpr int AndroidTransition_startDelay = 1;
-    constexpr int AndroidTransition_interpolator = 2;
+    constexpr int AndroidTransition_interpolator = 0;
+    constexpr int AndroidTransition_duration = 1;
+    constexpr int AndroidTransition_startDelay = 2;
     constexpr int AndroidTransition_matchOrder = 3;
 
     // TransitionTarget (6 attrs)
     extern const uint32_t TransitionTarget[];
-    constexpr int TransitionTarget_targetId = 0;
-    constexpr int TransitionTarget_excludeId = 1;
-    constexpr int TransitionTarget_targetClass = 2;
+    constexpr int TransitionTarget_targetClass = 0;
+    constexpr int TransitionTarget_targetId = 1;
+    constexpr int TransitionTarget_excludeId = 2;
     constexpr int TransitionTarget_excludeClass = 3;
     constexpr int TransitionTarget_targetName = 4;
     constexpr int TransitionTarget_excludeName = 5;
@@ -1719,9 +1735,9 @@ namespace internal { namespace R { namespace styleable {
 
     // TransitionManager (3 attrs)
     extern const uint32_t TransitionManager[];
-    constexpr int TransitionManager_transition = 0;
-    constexpr int TransitionManager_fromScene = 1;
-    constexpr int TransitionManager_toScene = 2;
+    constexpr int TransitionManager_fromScene = 0;
+    constexpr int TransitionManager_toScene = 1;
+    constexpr int TransitionManager_transition = 2;
 
     // WindowAnimation (30 attrs)
     extern const uint32_t WindowAnimation[];
@@ -1733,52 +1749,52 @@ namespace internal { namespace R { namespace styleable {
     constexpr int WindowAnimation_activityOpenExitAnimation = 5;
     constexpr int WindowAnimation_activityCloseEnterAnimation = 6;
     constexpr int WindowAnimation_activityCloseExitAnimation = 7;
-    constexpr int WindowAnimation_dreamActivityCloseExitAnimation = 8;
-    constexpr int WindowAnimation_dreamActivityOpenEnterAnimation = 9;
-    constexpr int WindowAnimation_dreamActivityOpenExitAnimation = 10;
-    constexpr int WindowAnimation_taskOpenEnterAnimation = 11;
-    constexpr int WindowAnimation_taskOpenExitAnimation = 12;
-    constexpr int WindowAnimation_launchTaskBehindTargetAnimation = 13;
-    constexpr int WindowAnimation_launchTaskBehindSourceAnimation = 14;
-    constexpr int WindowAnimation_taskCloseEnterAnimation = 15;
-    constexpr int WindowAnimation_taskCloseExitAnimation = 16;
-    constexpr int WindowAnimation_taskToFrontEnterAnimation = 17;
-    constexpr int WindowAnimation_taskToFrontExitAnimation = 18;
-    constexpr int WindowAnimation_taskToBackEnterAnimation = 19;
-    constexpr int WindowAnimation_taskToBackExitAnimation = 20;
-    constexpr int WindowAnimation_wallpaperOpenEnterAnimation = 21;
-    constexpr int WindowAnimation_wallpaperOpenExitAnimation = 22;
-    constexpr int WindowAnimation_wallpaperCloseEnterAnimation = 23;
-    constexpr int WindowAnimation_wallpaperCloseExitAnimation = 24;
-    constexpr int WindowAnimation_wallpaperIntraOpenEnterAnimation = 25;
-    constexpr int WindowAnimation_wallpaperIntraOpenExitAnimation = 26;
-    constexpr int WindowAnimation_wallpaperIntraCloseEnterAnimation = 27;
-    constexpr int WindowAnimation_wallpaperIntraCloseExitAnimation = 28;
-    constexpr int WindowAnimation_activityOpenRemoteViewsEnterAnimation = 29;
+    constexpr int WindowAnimation_taskOpenEnterAnimation = 8;
+    constexpr int WindowAnimation_taskOpenExitAnimation = 9;
+    constexpr int WindowAnimation_taskCloseEnterAnimation = 10;
+    constexpr int WindowAnimation_taskCloseExitAnimation = 11;
+    constexpr int WindowAnimation_taskToFrontEnterAnimation = 12;
+    constexpr int WindowAnimation_taskToFrontExitAnimation = 13;
+    constexpr int WindowAnimation_taskToBackEnterAnimation = 14;
+    constexpr int WindowAnimation_taskToBackExitAnimation = 15;
+    constexpr int WindowAnimation_wallpaperOpenEnterAnimation = 16;
+    constexpr int WindowAnimation_wallpaperOpenExitAnimation = 17;
+    constexpr int WindowAnimation_wallpaperCloseEnterAnimation = 18;
+    constexpr int WindowAnimation_wallpaperCloseExitAnimation = 19;
+    constexpr int WindowAnimation_wallpaperIntraOpenEnterAnimation = 20;
+    constexpr int WindowAnimation_wallpaperIntraOpenExitAnimation = 21;
+    constexpr int WindowAnimation_wallpaperIntraCloseEnterAnimation = 22;
+    constexpr int WindowAnimation_wallpaperIntraCloseExitAnimation = 23;
+    constexpr int WindowAnimation_launchTaskBehindTargetAnimation = 24;
+    constexpr int WindowAnimation_launchTaskBehindSourceAnimation = 25;
+    constexpr int WindowAnimation_activityOpenRemoteViewsEnterAnimation = 26;
+    constexpr int WindowAnimation_dreamActivityCloseExitAnimation = 27;
+    constexpr int WindowAnimation_dreamActivityOpenEnterAnimation = 28;
+    constexpr int WindowAnimation_dreamActivityOpenExitAnimation = 29;
 
     // Preference (21 attrs)
     extern const uint32_t Preference[];
     constexpr int Preference_icon = 0;
-    constexpr int Preference_key = 1;
-    constexpr int Preference_title = 2;
-    constexpr int Preference_summary = 3;
-    constexpr int Preference_order = 4;
-    constexpr int Preference_fragment = 5;
-    constexpr int Preference_layout = 6;
-    constexpr int Preference_widgetLayout = 7;
-    constexpr int Preference_enabled = 8;
-    constexpr int Preference_selectable = 9;
+    constexpr int Preference_persistent = 1;
+    constexpr int Preference_enabled = 2;
+    constexpr int Preference_layout = 3;
+    constexpr int Preference_title = 4;
+    constexpr int Preference_selectable = 5;
+    constexpr int Preference_key = 6;
+    constexpr int Preference_summary = 7;
+    constexpr int Preference_order = 8;
+    constexpr int Preference_widgetLayout = 9;
     constexpr int Preference_dependency = 10;
-    constexpr int Preference_persistent = 11;
-    constexpr int Preference_defaultValue = 12;
-    constexpr int Preference_shouldDisableView = 13;
+    constexpr int Preference_defaultValue = 11;
+    constexpr int Preference_shouldDisableView = 12;
+    constexpr int Preference_fragment = 13;
     constexpr int Preference_recycleEnabled = 14;
     constexpr int Preference_singleLineTitle = 15;
     constexpr int Preference_iconSpaceReserved = 16;
-    constexpr int Preference_isPreferenceVisible = 17;
-    constexpr int Preference_allowDividerAbove = 18;
-    constexpr int Preference_allowDividerBelow = 19;
-    constexpr int Preference_enableCopying = 20;
+    constexpr int Preference_allowDividerAbove = 17;
+    constexpr int Preference_allowDividerBelow = 18;
+    constexpr int Preference_enableCopying = 19;
+    constexpr int Preference_isPreferenceVisible = 20;
 
     // PreferenceGroup (2 attrs)
     extern const uint32_t PreferenceGroup[];
@@ -1787,18 +1803,18 @@ namespace internal { namespace R { namespace styleable {
 
     // PreferenceScreen (2 attrs)
     extern const uint32_t PreferenceScreen[];
-    constexpr int PreferenceScreen_screenLayout = 0;
-    constexpr int PreferenceScreen_divider = 1;
+    constexpr int PreferenceScreen_divider = 0;
+    constexpr int PreferenceScreen_screenLayout = 1;
 
     // PreferenceHeader (7 attrs)
     extern const uint32_t PreferenceHeader[];
-    constexpr int PreferenceHeader_id = 0;
-    constexpr int PreferenceHeader_title = 1;
-    constexpr int PreferenceHeader_summary = 2;
-    constexpr int PreferenceHeader_breadCrumbTitle = 3;
-    constexpr int PreferenceHeader_breadCrumbShortTitle = 4;
-    constexpr int PreferenceHeader_icon = 5;
-    constexpr int PreferenceHeader_fragment = 6;
+    constexpr int PreferenceHeader_icon = 0;
+    constexpr int PreferenceHeader_id = 1;
+    constexpr int PreferenceHeader_title = 2;
+    constexpr int PreferenceHeader_summary = 3;
+    constexpr int PreferenceHeader_fragment = 4;
+    constexpr int PreferenceHeader_breadCrumbTitle = 5;
+    constexpr int PreferenceHeader_breadCrumbShortTitle = 6;
 
     // CheckBoxPreference (3 attrs)
     extern const uint32_t CheckBoxPreference[];
@@ -1834,17 +1850,17 @@ namespace internal { namespace R { namespace styleable {
     extern const uint32_t SwitchPreference[];
     constexpr int SwitchPreference_summaryOn = 0;
     constexpr int SwitchPreference_summaryOff = 1;
-    constexpr int SwitchPreference_switchTextOn = 2;
-    constexpr int SwitchPreference_switchTextOff = 3;
-    constexpr int SwitchPreference_disableDependentsState = 4;
+    constexpr int SwitchPreference_disableDependentsState = 2;
+    constexpr int SwitchPreference_switchTextOn = 3;
+    constexpr int SwitchPreference_switchTextOff = 4;
 
     // SeekBarPreference (7 attrs)
     extern const uint32_t SeekBarPreference[];
     constexpr int SeekBarPreference_layout = 0;
-    constexpr int SeekBarPreference_min = 1;
-    constexpr int SeekBarPreference_max = 2;
-    constexpr int SeekBarPreference_seekBarIncrement = 3;
-    constexpr int SeekBarPreference_adjustable = 4;
+    constexpr int SeekBarPreference_max = 1;
+    constexpr int SeekBarPreference_min = 2;
+    constexpr int SeekBarPreference_adjustable = 3;
+    constexpr int SeekBarPreference_seekBarIncrement = 4;
     constexpr int SeekBarPreference_showSeekBarValue = 5;
     constexpr int SeekBarPreference_updatesContinuously = 6;
 

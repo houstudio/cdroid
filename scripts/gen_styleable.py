@@ -341,6 +341,12 @@ def main():
             # Strip the namespace for the emitted identifier (android:defaultValue
             # -> defaultValue); the id was already resolved namespace-aware.
             resolved.append((an.split(':', 1)[1] if ':' in an else an, idv))
+        # AAPT parity: styleable attr arrays are emitted SORTED BY ID (R.java
+        # order). androidfw's RetrieveAttributes/ApplyStyle walk the requested
+        # attrs and the XML attrs with two ascending-id cursors — a
+        # declaration-order array makes every attr after the first
+        # out-of-order id silently miss.
+        resolved.sort(key=lambda t: t[1])
         styleables.append((out_name, resolved))
 
     # Persist newly-assigned custom ids (rewritten below, after .cc emit)

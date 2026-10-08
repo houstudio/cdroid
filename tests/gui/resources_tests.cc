@@ -11,8 +11,10 @@
 //  - Resources.getAnimation / parseBundleExtra(s) / getValueForDensity /
 //    getAttributeSetSourceResId / ID_NULL are absent (see the module port
 //    backlog); their CTS cases are not ported.
-//  - getFont supports raw font files only (no <font-family> XML inflation);
-//    the font-XML CTS cases are not ported.
+//  - getFont: raw font files AND <font-family> XML inflation are both ported
+//    (FontResourcesParser + Typeface.createFromResources); brokenfont.ttf /
+//    broken_xmlfont.xml (truncated-but-header-valid) stay un-asserted —
+//    FreeType's lazy-table parse accepts them.
 //  - getDrawableForDensity ignores its density argument (known gap, fix
 //    deferred): the density-variant CTS cases are DISABLED, the
 //    zero-density-equivalence case still holds.
@@ -29,6 +31,8 @@
 #include <content/LocaleList.h>
 #include <content/assetmanager.h>
 #include <text/textutils.h>
+#include <text/paint.h>             // getLargerTypeface (measureText)
+#include <core/typeface.h>          // Typeface (font resource tests)
 #include <drawable/colordrawable.h>
 #include <drawable/colorstatelist.h>
 #include <drawable/colorstatelistdrawable.h>
@@ -483,8 +487,7 @@ TEST_F(RESOURCES_CTS, rawResource) {
 }
 
 // CTS testGetFont_invalidResourceId / _fontFile / _invalidFontFiles /
-// _brokenFontFiles / _fontFileIsCached (merged; the <font-family> XML face is
-// not ported — raw font files only).
+// _brokenFontFiles / _fontFileIsCached (merged).
 TEST_F(RESOURCES_CTS, getFont) {
     EXPECT_EQ(nullptr, mResources.getFont(-1));
 
@@ -503,6 +506,91 @@ TEST_F(RESOURCES_CTS, getFont) {
     EXPECT_EQ(nullptr, mResources.getFont(
             gui_test::R::font::invalid_xmlfont_contains_invalid_font_file));
     EXPECT_EQ(nullptr, mResources.getFont(gui_test::R::font::invalid_xmlfont_nosource));
+}
+
+// CTS testGetFont_xmlFile: a <font-family> xml resource loads through the
+// FontResourcesParser route (not the raw file loader).
+TEST_F(RESOURCES_CTS, getFontXmlFile) {
+    Typeface* font = mResources.getFont(gui_test::R::font::samplexmlfont);
+    ASSERT_NE(font, nullptr);
+    EXPECT_NE(Typeface::DEFAULT, font);
+}
+
+// CTS testGetFont_xmlFileIsCached.
+TEST_F(RESOURCES_CTS, getFontXmlFileIsCached) {
+    Typeface* font = mResources.getFont(gui_test::R::font::samplexmlfont);
+    Typeface* font2 = mResources.getFont(gui_test::R::font::samplexmlfont);
+    EXPECT_EQ(font, font2);
+}
+
+// CTS testGetFont_invalidXmlFile: a family-less / empty xml font document is
+// null (AOSP: NotFoundException swallowed by the fail-closed contract).
+TEST_F(RESOURCES_CTS, getFontInvalidXmlFile) {
+    EXPECT_EQ(nullptr, mResources.getFont(gui_test::R::font::invalid_xmlfamily));
+    EXPECT_EQ(nullptr, mResources.getFont(gui_test::R::font::invalid_xmlempty));
+}
+
+// CTS testGetFont_resolveByFontTable: styles come from the font's own OS/2
+// tables — both for raw file resources and for <font-family> entries that do
+// not declare android:fontWeight/fontStyle.
+TEST_F(RESOURCES_CTS, getFontResolveByFontTable) {
+    EXPECT_EQ(Typeface::NORMAL,
+            mResources.getFont(gui_test::R::font::sample_regular_font)->getStyle());
+    EXPECT_EQ(Typeface::BOLD,
+            mResources.getFont(gui_test::R::font::sample_bold_font)->getStyle());
+    EXPECT_EQ(Typeface::ITALIC,
+            mResources.getFont(gui_test::R::font::sample_italic_font)->getStyle());
+    EXPECT_EQ(Typeface::BOLD_ITALIC,
+            mResources.getFont(gui_test::R::font::sample_bolditalic_font)->getStyle());
+
+    EXPECT_EQ(Typeface::NORMAL,
+            mResources.getFont(gui_test::R::font::sample_regular_family)->getStyle());
+    EXPECT_EQ(Typeface::BOLD,
+            mResources.getFont(gui_test::R::font::sample_bold_family)->getStyle());
+    EXPECT_EQ(Typeface::ITALIC,
+            mResources.getFont(gui_test::R::font::sample_italic_family)->getStyle());
+    EXPECT_EQ(Typeface::BOLD_ITALIC,
+            mResources.getFont(gui_test::R::font::sample_bolditalic_family)->getStyle());
+}
+
+// CTS testGetFont_xmlFileWithTtc (helper first): building typefaces by ttc
+// index works — sample_font_collection.ttc face 0 draws "a" 3em (others 1em),
+// face 1 draws "b" 3em; Typeface.create(family, ITALIC) must re-resolve to
+// the family's italic entry (ttc index 1).
+static Typeface* getLargerTypeface(const std::string& text, Typeface* tf1, Typeface* tf2) {
+    cdroid::Paint p1;
+    p1.setTypeface(tf1);
+    const float width1 = p1.measureText(text);
+    cdroid::Paint p2;
+    p2.setTypeface(tf2);
+    const float width2 = p2.measureText(text);
+    if (width1 > width2) return tf1;
+    if (width1 < width2) return tf2;
+    ADD_FAILURE() << "The widths of the text should not be the same";
+    return nullptr;
+}
+
+TEST_F(RESOURCES_CTS, getFontXmlFileWithTtc) {
+    Typeface* normalFont = mResources.getFont(gui_test::R::font::sample_ttc_family);
+    ASSERT_NE(normalFont, nullptr);
+    Typeface* italicFont = Typeface::create(normalFont, Typeface::ITALIC);
+    ASSERT_NE(italicFont, nullptr);
+
+    EXPECT_EQ(normalFont, getLargerTypeface("a", normalFont, italicFont));
+    EXPECT_EQ(italicFont, getLargerTypeface("b", normalFont, italicFont));
+}
+
+// CTS testGetFont_xmlFileWithVariationSettings: two families over the same
+// variable font with different 'wdth' values must be distinct instances with
+// different metrics for the '-' glyph (the only wdth-animated glyph).
+TEST_F(RESOURCES_CTS, getFontXmlFileWithVariationSettings) {
+    Typeface* typeface1 = mResources.getFont(gui_test::R::font::sample_variation_settings_family1);
+    ASSERT_NE(typeface1, nullptr);
+    Typeface* typeface2 = mResources.getFont(gui_test::R::font::sample_variation_settings_family2);
+    ASSERT_NE(typeface2, nullptr);
+
+    EXPECT_NE(typeface1, typeface2);
+    EXPECT_EQ(typeface2, getLargerTypeface("-", typeface1, typeface2));
 }
 
 // CTS testComplexColorDrawableAttributeInflation: a @color selector as

@@ -61,6 +61,7 @@ SET(CORE_SOURCES
     core/tokenizer.cc
     core/xmlpullparser.cc
     core/typeface.cc
+    core/fontvariationaxis.cc # android.graphics.fonts.FontVariationAxis
     core/fontlistparser.cc
     #core/uieventsource.cc
     core/virtualkeymap.cc

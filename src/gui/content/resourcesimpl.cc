@@ -37,6 +37,7 @@
 #include <core/context.h>             // inflation bridge (mCtx)
 #include <core/xmlpullparser.h>       // ColorStateList::createFromXml inline inflate
 #include <content/xmlblock.h>          // XmlBlock::Parser (binary-strict getXml sniff)
+#include <content/fontresourcesparser.h> // <font-family> xml font documents (loadFont)
 #include <animation/animator.h>             // AnimatorCache: ConstantState<Animator*>
 #include <animation/statelistanimator.h>    // StateListAnimatorCache
 
@@ -962,17 +963,36 @@ std::shared_ptr<cdroid::ComplexColor> ResourcesImpl::loadComplexColor(int id, co
 }
 
 cdroid::Typeface* ResourcesImpl::getFont(int id) const {
-    // AOSP Resources.getFont: the value of a raw-ttf R.font entry is the
-    // pak-relative file path (TYPE_STRING); Typeface.createFromResources loads
-    // it via openNonAsset with a per-path instance cache.
+    // AOSP Resources.getFont body: resolve the value, then loadFont.
     TypedValue value;
-    if (!getValue(id, &value, true) || value.type != Res_value::TYPE_STRING) return nullptr;
+    getValue(id, &value, true);
+    return loadFont(nullptr, value, id);
+}
+
+// AOSP ResourcesImpl.loadFont(Resources, TypedValue, id). Font resources are
+// arsc string values; an .xml value is a <font-family> document
+// (FontResourcesParser -> Typeface.createFromResources), anything else a raw
+// font file. Not-found/broken input fails closed as nullptr — the port's
+// stand-in for AOSP's NotFoundException/RuntimeException (both are
+// RuntimeException on the CTS side).
+cdroid::Typeface* ResourcesImpl::loadFont(const Resources* wrapper, const TypedValue& value, int id) const {
+    if (value.type != Res_value::TYPE_STRING) return nullptr;
     std::string path = u16to8(value.string, value.stringLen);
-    // Font resource values are pak-relative FILE paths ("font/x.ttf");
+    // AOSP: a value not rooted in the resource tree is not a font resource —
     // plain family names ("sans-serif") that reached here through a string
-    // attr are not font resources — return null like AOSP instead of routing
-    // them into the asset loader.
+    // attr return null instead of routing into the asset loader.
     if (path.find('/') == std::string::npos) return nullptr;
+    if (path.size() >= 3 && path.compare(path.size() - 3, 3, "xml") == 0) {
+        try {
+            auto parser = loadXmlResourceParser(id);
+            auto entry = cdroid::FontResourcesParser::parse(parser.get(), wrapper);
+            if (!entry) return nullptr;
+            return cdroid::Typeface::createFromResources(entry.get(), path);
+        } catch (const std::exception& e) {  // AOSP XmlPullParserException / IOException
+            LOGW("Failed to parse xml font resource %s: %s", path.c_str(), e.what());
+            return nullptr;
+        }
+    }
     return cdroid::Typeface::createFromResourcePath(path);
 }
 

@@ -41,6 +41,7 @@
 #include <core/context.h>
 #include <ft2build.h>
 #include <freetype/freetype.h>
+#include <freetype/ftmm.h>          // FT_Get_MM_Var / Set_Var_Design_Coordinates
 #include <hb.h>
 #include <hb-ft.h>
 #include <minikin/GraphemeBreak.h>
@@ -440,11 +441,278 @@ Typeface* Typeface::createFromAsset(const std::string path) {
     return finishAssetTypeface(path, asset, "createFromAsset");
 }
 
-// AOSP Typeface.createFromResources: R.font resource route. Same cache and
-// loading, but the path comes from the arsc and is opened via openNonAsset
-// (zip root path, no assets/ prefix). aapt2 records apk-style "res/<type>/<f>"
-// paths while cdroid paks store entries with the "res/" prefix stripped (the
-// pak naming convention) — normalize, like openPakPath does for -v4 suffixes.
+// AOSP Font.Builder(mgr, filename, false, cookie): open a pak-root font file.
+// aapt2 records apk-style "res/<type>/<f>" paths while cdroid paks store
+// entries with the "res/" prefix stripped — normalize, like openPakPath does.
+static std::shared_ptr<FontData> openFontFileData(const std::string& rawPath) {
+    std::string entry = (rawPath.rfind("res/", 0) == 0) ? rawPath.substr(4) : rawPath;
+    Asset* asset = App::getInstance().getAssets().openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
+    if (asset == nullptr) return nullptr;
+    return FontData::fromAsset(std::unique_ptr<Asset>(asset));
+}
+
+// AOSP Font.Builder.build(): the port's validity gate for the LAZY FT memory
+// faces — an invalid resource would construct fine and explode at first
+// measure, so probe once (the AOSP Font ctor parses eagerly).
+static bool probeFontBytes(const std::shared_ptr<FontData>& data) {
+    if (ftLibrary == nullptr) FT_Init_FreeType(&ftLibrary);
+    FT_Face probe = nullptr;
+    if (FT_New_Memory_Face(ftLibrary, (const FT_Byte*)data->data(),
+                           (FT_Long)data->size(), 0, &probe) != 0) {
+        return false;
+    }
+    FT_Done_Face(probe);
+    return true;
+}
+
+// android.graphics.fonts.FontFileUtil.analyzeStyle (byte-walk, big-endian):
+// the packed weight | italic<<16 a font's own tables report — weight from
+// OS/2 usWeightClass, italic from fsSelection bit 0; a 'wght'/'ital' axis
+// overrides; no OS/2 table means regular (400, upright). ANALYZE_ERROR for
+// non-sfnt magic or an out-of-range ttc index.
+static constexpr uint32_t FONT_ANALYZE_ERROR = 0xFFFFFFFFu;
+static uint32_t analyzeFontStyle(const void* data, size_t size, int ttcIndex,
+                                 const std::vector<FontVariationAxis>* varSettings) {
+    int weight = -1;
+    int italic = -1;
+    if (varSettings != nullptr) {
+        for (const auto& axis : *varSettings) {
+            if (axis.getTag() == "wght") {
+                weight = (int)axis.getStyleValue();
+            } else if (axis.getTag() == "ital") {
+                italic = (axis.getStyleValue() == 1.0f) ? 1 : 0;
+            }
+        }
+    }
+    if (weight != -1 && italic != -1) {
+        // Both weight/italic style are specified by variation settings.
+        // No need to look into OS/2 table.
+        return (uint32_t)weight | (italic == 1 ? 0x10000u : 0u);
+    }
+    const auto* p = (const uint8_t*)data;
+    const auto be16 = [&](size_t off) -> int {
+        return (off + 1 < size) ? ((int)p[off] << 8) | p[off + 1] : -1;
+    };
+    const auto be32 = [&](size_t off) -> uint32_t {
+        return (off + 3 < size) ? ((uint32_t)p[off] << 24) | ((uint32_t)p[off + 1] << 16)
+                | ((uint32_t)p[off + 2] << 8) | p[off + 3] : 0xFFFFFFFFu;
+    };
+    size_t fontFileOffset = 0;
+    if (be32(0) == 0x74746366u) {  // 'ttcf'
+        const uint32_t count = be32(8 /* number of fonts in the TTC */);
+        if (ttcIndex < 0 || (uint32_t)ttcIndex >= count) return FONT_ANALYZE_ERROR;
+        fontFileOffset = be32(12 /* offsets array */ + 4 * ttcIndex);
+        if (fontFileOffset == 0xFFFFFFFFu) return FONT_ANALYZE_ERROR;
+    }
+    const uint32_t sfntVersion = be32(fontFileOffset);
+    if (sfntVersion != 0x00010000u && sfntVersion != 0x4F54544Fu /* OTTO */) {
+        return FONT_ANALYZE_ERROR;
+    }
+    const int numTables = be16(fontFileOffset + 4);
+    if (numTables < 0) return FONT_ANALYZE_ERROR;
+    size_t os2TableOffset = (size_t)-1;
+    for (int i = 0; i < numTables; ++i) {
+        const size_t tableOffset = fontFileOffset + 12 /* offset table */
+                + (size_t)i * 16 /* table record */;
+        if (tableOffset + 12 >= size) return FONT_ANALYZE_ERROR;
+        if (be32(tableOffset) == 0x4F532F32u /* 'OS/2' */) {
+            const uint32_t off = be32(tableOffset + 8);
+            if (off == 0xFFFFFFFFu || off >= size) return FONT_ANALYZE_ERROR;
+            os2TableOffset = off;
+            break;
+        }
+    }
+    if (os2TableOffset == (size_t)-1) {
+        // Couldn't find OS/2 table. use regular style
+        return 400u | 0u;
+    }
+    const int weightFromOS2 = be16(os2TableOffset + 4 /* usWeightClass */);
+    const int italicFromOS2 = be16(os2TableOffset + 62 /* fsSelection */) & 1;
+    if (weightFromOS2 < 0 || italicFromOS2 < 0) return FONT_ANALYZE_ERROR;
+    return (uint32_t)(weight == -1 ? weightFromOS2 : weight)
+            | ((italic == -1 ? italicFromOS2 == 1 : italic == 1) ? 0x10000u : 0u);
+}
+
+// AOSP Font.Builder.setFontVariationSettings: bake the axes into the FT face
+// before any cairo/minikin font derives from it (rendering and measuring
+// share the face, so the coordinates stick for both). Axes the font does not
+// declare are ignored (AOSP: "If a specified axis name is not defined in the
+// font, the settings will be ignored").
+static void applyVariationAxes(FT_Face face, const std::vector<FontVariationAxis>& axes) {
+    if (axes.empty() || face == nullptr) return;
+    FT_MM_Var* mm = nullptr;
+    if (FT_Get_MM_Var(face, &mm) != 0 || mm == nullptr) return;
+    std::vector<FT_Fixed> coords(mm->num_axis);
+    // Seed from the face's current design coordinates so unlisted axes keep
+    // their defaults (FT requires the full coordinate vector).
+    if (FT_Get_Var_Design_Coordinates(face, mm->num_axis, coords.data()) != 0) {
+        std::fill(coords.begin(), coords.end(), 0);
+    }
+    for (const auto& axis : axes) {
+        const int tag = axis.getOpenTypeTagValue();
+        for (FT_UInt i = 0; i < mm->num_axis; i++) {
+            if ((int)mm->axis[i].tag == tag) {
+                coords[i] = (FT_Fixed)(axis.getStyleValue() * 65536.0f);
+                break;
+            }
+        }
+    }
+    FT_Set_Var_Design_Coordinates(face, mm->num_axis, coords.data());
+    FT_Done_MM_Var(ftLibrary, mm);
+}
+
+// AOSP FontFamilyFilesResourceEntry + the built per-<font> state one
+// Typeface.createFromResources family shares: every entry's bytes, resolved
+// style and axes. Typeface::create(family, style) re-selects among entries
+// (the AOSP custom-fallback model) and the variants land in styleVariants,
+// owned here (no cycle: variants carry only the raw back-pointer, valid for
+// the process lifetime of the cached base instance).
+struct ResourceFamilyState {
+    struct Entry {
+        std::shared_ptr<FontData> fontData;
+        std::string path;                              // cache/diagnostic key
+        int ttcIndex;
+        int weight;      // resolved: XML override or the font's own tables
+        bool italic;     // resolved: XML override or the font's own tables
+        std::vector<FontVariationAxis> axes;
+    };
+    std::vector<Entry> entries;
+    Typeface* styleVariants[4] = {nullptr, nullptr, nullptr, nullptr};
+    std::vector<std::shared_ptr<Typeface>> owned;
+};
+
+// AOSP Typeface.createFromResources(FamilyResourceEntry, AssetManager, path).
+Typeface* Typeface::createFromResources(FontResourcesParser::FamilyResourceEntry* entry,
+                                        const std::string& path) {
+    if (auto* provider = dynamic_cast<FontResourcesParser::ProviderResourceEntry*>(entry)) {
+        const std::string& name = provider->getSystemFontFamilyName();
+        if (!name.empty() && hasFontFamily(name)) {
+            return create(name, Typeface::NORMAL);
+        }
+        // Downloadable font: no FontsContract in the port — AOSP serves the
+        // DEFAULT while the (async) sync request would be pending.
+        return Typeface::DEFAULT;
+    }
+    auto* filesEntry = dynamic_cast<FontResourcesParser::FontFamilyFilesResourceEntry*>(entry);
+    if (filesEntry == nullptr) return nullptr;
+
+    auto& cache = assetTypefaceCache();
+    auto it = cache.find(path);  // AOSP findFromCache
+    if (it != cache.end()) return it->second.get();
+
+    const auto fail = [&](const char* why, const std::string& what) {
+        LOGW("createFromResources: %s: %s (family %s)", why, what.c_str(), path.c_str());
+        cache.emplace(path, nullptr);
+        return nullptr;
+    };
+
+    auto state = std::make_shared<ResourceFamilyState>();
+    for (const auto& fontFile : filesEntry->getEntries()) {
+        // AOSP Font.Builder(mgr, filename, false, cookie) throws IOException
+        // for a missing file and IllegalArgumentException for bad font data;
+        // both fail the whole family (createFromResources -> null).
+        auto fontData = openFontFileData(fontFile.getFileName());
+        if (!fontData) return fail("font file not found", fontFile.getFileName());
+        if (!probeFontBytes(fontData)) return fail("not a font", fontFile.getFileName());
+
+        std::vector<FontVariationAxis> axes;
+        if (!fontFile.getVariationSettings().empty()) {
+            try {
+                axes = FontVariationAxis::fromFontVariationSettings(
+                        fontFile.getVariationSettings());
+            } catch (const std::invalid_argument& e) {
+                return fail(e.what(), fontFile.getVariationSettings());
+            }
+        }
+        const uint32_t packed = analyzeFontStyle(fontData->data(), fontData->size(),
+                                                 fontFile.getTtcIndex(), &axes);
+        if (packed == FONT_ANALYZE_ERROR) return fail("unreadable sfnt tables", fontFile.getFileName());
+        int weight = (int)(packed & 0xFFFFu);
+        bool italic = (packed & 0x10000u) != 0;
+        // XML declarations override the tables (AOSP readFont defaults are
+        // RESOLVE_BY_FONT_TABLE).
+        if (fontFile.getWeight() != Typeface::RESOLVE_BY_FONT_TABLE) {
+            weight = fontFile.getWeight();
+        }
+        if (fontFile.getItalic() != FontResourcesParser::FontFileResourceEntry::RESOLVE_BY_FONT_TABLE) {
+            italic = fontFile.getItalic() == FontResourcesParser::FontFileResourceEntry::ITALIC;
+        }
+        state->entries.push_back(ResourceFamilyState::Entry{std::move(fontData),
+                fontFile.getFileName(), fontFile.getTtcIndex(), weight, italic, std::move(axes)});
+    }
+
+    // AOSP: the family's style is the best match for FontStyle(400, UPRIGHT)
+    // among the entries (CustomFallbackBuilder(family).setStyle(best)).
+    const FontStyle normal(FontStyle::FONT_WEIGHT_NORMAL, FontStyle::FONT_SLANT_UPRIGHT);
+    size_t best = 0;
+    int bestScore = FontStyle(state->entries[0].weight,
+            state->entries[0].italic ? FontStyle::FONT_SLANT_ITALIC : FontStyle::FONT_SLANT_UPRIGHT)
+            .getMatchScore(normal);
+    for (size_t i = 1; i < state->entries.size(); ++i) {
+        const FontStyle candidate(state->entries[i].weight,
+                state->entries[i].italic ? FontStyle::FONT_SLANT_ITALIC : FontStyle::FONT_SLANT_UPRIGHT);
+        const int score = candidate.getMatchScore(normal);
+        if (score < bestScore) {
+            best = i;
+            bestScore = score;
+        }
+    }
+
+    auto tf = std::shared_ptr<Typeface>(new Typeface(std::move(state), (int)best), Deleter{});
+    cache[path] = tf;
+    return tf.get();
+}
+
+// Resource-family instance: renders entry[entryIndex]; the delegating memory
+// ctor builds the face (with the entry's ttc index + baked axes).
+Typeface::Typeface(std::shared_ptr<ResourceFamilyState> owner, int entryIndex)
+        : Typeface("", owner->entries[entryIndex].weight, owner->entries[entryIndex].italic,
+                   owner->entries[entryIndex].fontData, owner->entries[entryIndex].ttcIndex,
+                   owner->entries[entryIndex].axes) {
+    mResourceFamilyOwner = std::move(owner);
+    mResourceFamily = mResourceFamilyOwner.get();
+}
+
+// AOSP native_create on a custom family Typeface: resolve the requested style
+// against the family's own entries (FontStyle match score), then fake
+// nothing — the requested style flags ride on the best-matching entry.
+Typeface* Typeface::selectResourceStyle(int style) {
+    if (mResourceFamily == nullptr) return this;
+    const FontStyle target((style & BOLD) ? FontStyle::FONT_WEIGHT_BOLD : FontStyle::FONT_WEIGHT_NORMAL,
+            (style & ITALIC) ? FontStyle::FONT_SLANT_ITALIC : FontStyle::FONT_SLANT_UPRIGHT);
+    if (mWeight == target.getWeight() && isItalic() == (target.getSlant() == FontStyle::FONT_SLANT_ITALIC)) {
+        return this;
+    }
+    Typeface*& slot = mResourceFamily->styleVariants[style & 3];
+    if (slot != nullptr) return slot;
+
+    int best = 0;
+    int bestScore = INT_MAX;
+    for (size_t i = 0; i < mResourceFamily->entries.size(); ++i) {
+        const auto& e = mResourceFamily->entries[i];
+        const FontStyle candidate(e.weight,
+                e.italic ? FontStyle::FONT_SLANT_ITALIC : FontStyle::FONT_SLANT_UPRIGHT);
+        const int score = candidate.getMatchScore(target);
+        if (score < bestScore) {
+            best = (int)i;
+            bestScore = score;
+        }
+    }
+    const auto& e = mResourceFamily->entries[best];
+    auto variant = std::shared_ptr<Typeface>(
+            new Typeface("", target.getWeight(),
+                    target.getSlant() == FontStyle::FONT_SLANT_ITALIC,
+                    e.fontData, e.ttcIndex, e.axes),
+            Deleter{});
+    variant->mResourceFamily = mResourceFamily;
+    mResourceFamily->owned.push_back(variant);
+    slot = variant.get();
+    return slot;
+}
+
+// AOSP Typeface.createFromResources: R.font resource route (raw font file).
+// Same cache and loading, but the path comes from the arsc and is opened via
+// openNonAsset (zip root path, no assets/ prefix).
 Typeface* Typeface::createFromResourcePath(const std::string path) {
     std::string entry = (path.rfind("res/", 0) == 0) ? path.substr(4) : path;
 
@@ -479,17 +747,24 @@ Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, c
     // port's FT_New_Memory_Face reads LAZILY, so an invalid resource (a .xml
     // font entry, a truncated .ttf) would construct fine and explode at first
     // measure. Probe the bytes once up front and fail closed (negative cache).
-    if (ftLibrary == nullptr) FT_Init_FreeType(&ftLibrary);
-    FT_Face probe = nullptr;
-    if (FT_New_Memory_Face(ftLibrary, (const FT_Byte*)fontData->data(),
-                           (FT_Long)fontData->size(), 0, &probe) != 0) {
+    if (!probeFontBytes(fontData)) {
         LOGW("%s: not a font: %s", tag, path.c_str());
         cache.emplace(path, nullptr);
         return nullptr;
     }
-    FT_Done_Face(probe);
-    auto tf = std::shared_ptr<Typeface>(new Typeface("", 400 /* normal */, false, fontData, 0),
-                                        Deleter{});
+    // AOSP Typeface.Builder(...).build(): a raw resource with no style
+    // overrides reports the weight/slant its own OS/2 tables carry
+    // (FontFileUtil.analyzeStyle) — a bold raw font resource is BOLD
+    // (CTS ResourcesTest.testGetFont_resolveByFontTable).
+    const uint32_t packed = analyzeFontStyle(fontData->data(), fontData->size(), 0, nullptr);
+    if (packed == FONT_ANALYZE_ERROR) {
+        LOGW("%s: unreadable sfnt tables: %s", tag, path.c_str());
+        cache.emplace(path, nullptr);
+        return nullptr;
+    }
+    auto tf = std::shared_ptr<Typeface>(
+            new Typeface("", (int)(packed & 0xFFFFu), (packed & 0x10000u) != 0, fontData, 0),
+            Deleter{});
     cache[path] = tf;
     return tf.get();
 }
@@ -500,7 +775,8 @@ Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, c
 // face's (process) lifetime. The MinikinFont serves the same blob, so
 // GetFontData() obeys the standard contract without needing a file path.
 Typeface::Typeface(const std::string& family, int weight, bool italic,
-                   std::shared_ptr<FontData> fontData, int faceIndex) {
+                   std::shared_ptr<FontData> fontData, int faceIndex,
+                   const std::vector<FontVariationAxis>& axes) {
     mWeight = weight;
     mStyle = (weight >= 600 ? BOLD : 0) | (italic ? ITALIC : 0);
     mFaceIndex = faceIndex;
@@ -514,6 +790,7 @@ Typeface::Typeface(const std::string& family, int weight, bool italic,
         mFamily = family;
         return;
     }
+    applyVariationAxes(ftFace, axes);
     initFace(ftFace, family);
     FT_Done_Face(ftFace);
     // Eagerly build the blob-backed MinikinFont so getMinikinFont() returns it
@@ -636,6 +913,12 @@ Typeface* Typeface::create(Typeface*family, int style) {
         family = getDefault();
     }
 
+    // AOSP: a custom (resource/asset) family Typeface resolves the style
+    // against its own font entries, not the system registry.
+    if (family->mResourceFamily != nullptr) {
+        return family->selectResourceStyle(style);
+    }
+
     // Return early if we're asked for the same face/style
     if (family && (family->mStyle == style)) {
         return family;
@@ -654,6 +937,12 @@ Typeface* Typeface::create(Typeface*family, int style) {
     LOGV("typeface=%p family=%p name=%s style=[%x/%x] fontfile=%s",typeface,family,
        typeface->mFamily.c_str(),style,typeface->mStyle,typeface->mFileName.c_str());
     return typeface;
+}
+
+bool Typeface::hasFontFamily(const std::string& familyName) {
+    // AOSP hasFontFamily: sSystemFontMap.containsKey(familyName).
+    if (sSystemFontMap.empty()) loadPreinstalledSystemFontMap();
+    return sSystemFontMap.find(familyName) != sSystemFontMap.end();
 }
 
 Typeface* Typeface::getSystemDefaultTypeface(const std::string& familyName) {

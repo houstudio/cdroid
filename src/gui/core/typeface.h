@@ -24,6 +24,8 @@ namespace cdroid{ class Asset; }  // content/asset.h (finishAssetTypeface param,
 #include <memory>
 #include <cairomm/scaledfont.h>
 #include <cairomm/surface.h>
+#include <core/fontvariationaxis.h>
+#include <content/fontresourcesparser.h>  // createFromResources entry types (fwd-only header)
 namespace minikin{
     class FontFamily;
     class FontCollection;
@@ -76,6 +78,11 @@ private:
     // window). FT memory faces read lazily, so the blob must outlive them —
     // it is held here and pinned process-lifetime inside FontData.
     std::shared_ptr<FontData> mFontData;
+    // <font-family> resource state (typeface.cc). The base instance (built by
+    // createFromResources) owns it; its style variants and itself reach it
+    // through the raw pointer — lifetime is the process typeface cache.
+    std::shared_ptr<struct ResourceFamilyState> mResourceFamilyOwner;
+    struct ResourceFamilyState* mResourceFamily = nullptr;
     static cdroid::Context*mContext;
     static std::string mSystemLang;
     static Typeface* sDefaultTypeface;
@@ -96,8 +103,21 @@ private:
     Typeface(const std::string& family, int weight, bool italic, const std::string& fileName, int faceIndex);
     // Memory-backed Typeface (e.g. PAK @font): font bytes live in the FontData
     // mapping held by this instance (AOSP Font.createBuffer mmap model).
+    // `axes` are baked into the FT face at creation (AOSP Font.Builder
+    // variations: resource fonts carry theirs per <font> entry).
     Typeface(const std::string& family, int weight, bool italic,
-             std::shared_ptr<FontData> fontData, int faceIndex);
+             std::shared_ptr<FontData> fontData, int faceIndex,
+             const std::vector<FontVariationAxis>& axes = {});
+    // Resource-family instance (Typeface::createFromResources): renders
+    // entry[entryIndex] of the parsed <font-family>. Only the cached base
+    // instance owns the shared state; style variants created by
+    // selectResourceStyle() carry the raw pointer (state lifetime = base
+    // instance = process cache).
+    Typeface(std::shared_ptr<struct ResourceFamilyState> owner, int entryIndex);
+    // AOSP native_create on a custom family Typeface: re-resolve the style
+    // against the family's own entries (FontStyle match score), cached per
+    // style in the family state.
+    Typeface* selectResourceStyle(int style);
     static int loadFromFontsXml(const std::string& fontDir, const std::string& xmlPath);
     ~Typeface()=default;
     static std::shared_ptr<minikin::FontFamily>buildFamily(const std::string&family,const std::vector<std::shared_ptr<Typeface>>&faces);
@@ -132,6 +152,14 @@ public:
     // path; loaded via AssetManager.openNonAsset (zip root path, no assets/
     // prefix) and cached per path like createFromAsset.
     static Typeface* createFromResourcePath(const std::string path);
+    // AOSP Typeface.createFromResources(FamilyResourceEntry, AssetManager,
+    // path): the <font-family> xml route — builds one Typeface per document
+    // holding every <font> entry, cached under the xml path (findFromCache
+    // parity). A provider entry resolves to its systemFontFamilyName or
+    // DEFAULT (no FontsContract in the port). Returns null for families with
+    // unusable font files (AOSP IllegalArgumentException -> null).
+    static Typeface* createFromResources(FontResourcesParser::FamilyResourceEntry* entry,
+                                         const std::string& path);
     static void loadPreinstalledSystemFontMap();
     void initFace(FT_Face ftFace, const std::string& family);
 private:
@@ -163,8 +191,17 @@ public:
         mWeight = FONT_WEIGHT_NORMAL;
         mSlant = FONT_SLANT_UPRIGHT;
     }
+    // AOSP FontStyle(int weight, int slant)
+    FontStyle(int weight, int slant) : mWeight(weight), mSlant(slant) {}
     int getWeight()const{
         return mWeight;
+    }
+    // AOSP FontStyle.getMatchScore: weight distance in hundreds plus a slant
+    // penalty of 2 (lower is better; the first minimum wins ties).
+    int getMatchScore(const FontStyle& o) const {
+        const int dw = getWeight() > o.getWeight() ? getWeight() - o.getWeight()
+                                                   : o.getWeight() - getWeight();
+        return dw / 100 + (getSlant() == o.getSlant() ? 0 : 2);
     }
     int getSlant()const {
         return mSlant;

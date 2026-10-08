@@ -1,6 +1,7 @@
 #include <core/fontlistparser.h>
 #include <core/xmlpullparser.h>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 
 namespace cdroid {
@@ -39,11 +40,14 @@ static void skipElement(XmlPullParser& p) {
 }
 
 static void readAxis(XmlPullParser& p, std::vector<FontVariationAxis>& axes) {
-    FontVariationAxis axis;
-    axis.tag = attr(p, "tag");
-    axis.styleValue = parseFloat(p, "stylevalue", 0.f);
+    // android-36 FontListParser builds android.graphics.FontVariationAxis(tag,
+    // styleValue) — the shared public class (ctor validates the 4-char tag).
+    try {
+        axes.emplace_back(attr(p, "tag"), parseFloat(p, "stylevalue", 0.f));
+    } catch (const std::invalid_argument& e) {
+        (void)e;  // malformed <axis>: drop it, like an unread table entry
+    }
     skipElement(p);  // <axis .../> is empty
-    axes.push_back(axis);
 }
 
 static FontConfig::Font readFont(XmlPullParser& p, const std::string& fontDir) {

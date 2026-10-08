@@ -277,7 +277,11 @@ int Resources::getAttributeSetSourceResId(const AttributeSet* set) {
 
 
 Typeface* Resources::getFont(int id) const {
-    return mImpl->getFont(id);
+    // AOSP Resources.getFont: resolve the value, then ResourcesImpl.loadFont
+    // (the xml-vs-raw dispatch lives there, like the drawable factories).
+    TypedValue value;
+    getValue(id, &value, true);
+    return mImpl->loadFont(this, value, id);
 }
 
 // AOSP ResourcesImpl.loadComplexColor — owned by the aggregated ResourcesImpl
