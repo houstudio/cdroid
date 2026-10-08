@@ -441,7 +441,7 @@ void AdapterView::updateEmptyStatus(bool empty) {
 
 void AdapterView::doSectionNotify(){
     mPendingSelectionNotifier = nullptr;
-    ViewGroup*root=getRootView();
+    ViewGroup* root = getRootView();
     if(mDataChanged && root && root->isLayoutRequested()){
         if(getAdapter()) {
             auto alive = mSelectionNotifierAlive;

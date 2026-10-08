@@ -136,7 +136,9 @@ void RenderNode::setPivotX(float px){
 }
 
 float RenderNode::getPivotX()const{
-    return mPivotX;
+    // AOSP RenderNode: until the pivot is set explicitly it derives from
+    // the bounds (width/2, height/2).
+    return (mPivotX != FLT_MIN) ? mPivotX : (mRight - mLeft) / 2.0f;
 }
 
 void RenderNode::setPivotY(float py){
@@ -144,7 +146,7 @@ void RenderNode::setPivotY(float py){
 }
 
 float RenderNode::getPivotY()const{
-    return mPivotY;
+    return (mPivotY != FLT_MIN) ? mPivotY : (mBottom - mTop) / 2.0f;
 }
 
 bool RenderNode::isPivotExplicitlySet()const{

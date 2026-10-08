@@ -729,6 +729,7 @@ protected:
     bool mRightPaddingDefined;
     bool mCachingFailed;
     bool mLastIsOpaque;
+    bool mWillNotCacheDrawing = false;
     bool mSendingHoverAccessibilityEvents;
     // Refcounted: owning setters (the shared_ptr overload) release on the last
     // view/ref; the raw-pointer setter stays AOSP's borrowed contract (the view
@@ -1050,6 +1051,11 @@ public:
     void applyDrawableToTransparentRegion(Drawable* dr,const Cairo::RefPtr<Cairo::Region>& region);
     virtual bool gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region);
     void setSoundEffectsEnabled(bool soundEffectsEnabled);
+    void setWillNotCacheDrawing(bool willNotCache);
+    bool willNotCacheDrawing() const { return mWillNotCacheDrawing; }
+    // AOSP getOverlappingRendering (hasOverlappingRendering kept for the
+    // port's earlier spelling).
+    virtual bool getOverlappingRendering() const;
     bool isSoundEffectsEnabled()const;
     void playSoundEffect(int soundConstant);
     void setHapticFeedbackEnabled(bool hapticFeedbackEnabled);

@@ -1591,7 +1591,7 @@ void ViewGroup::setAccessibilityFocus(View* view, AccessibilityNodeInfo* node){
 }
 
 View* ViewGroup::findChildWithAccessibilityFocus() {
-    ViewGroup* viewRoot = getRootView();//ViewRootImpl();
+    ViewGroup* viewRoot = getRootView();
     if (viewRoot == nullptr) {
         return nullptr;
     }

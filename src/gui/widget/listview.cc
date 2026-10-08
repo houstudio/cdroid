@@ -1846,7 +1846,7 @@ bool ListView::handleHorizontalFocusWithinListItem(int direction) {
             // list.  this is to acheive the overall goal of having
             // horizontal d-pad navigation remain in the current item.
             View* globalNextFocus = FocusFinder::getInstance().findNextFocus(
-                       (ViewGroup*) getRootView(), currentFocus, direction);
+                       getRootView(), currentFocus, direction);
             if (globalNextFocus != nullptr) {
                 return isViewAncestorOf(globalNextFocus, this);
             }

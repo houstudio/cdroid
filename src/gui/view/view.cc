@@ -2639,7 +2639,7 @@ void View::setHorizontalScrollBarEnabled(bool horizontalScrollBarEnabled){
 }
 
 bool View::isScrollContainer()const{
-    return (mPrivateFlags & PFLAG_SCROLL_CONTAINER_ADDED) != 0;
+    return (mPrivateFlags & PFLAG_SCROLL_CONTAINER) != 0;
 }
 
 void View::setScrollContainer(bool isScrollContainer){
@@ -4117,7 +4117,7 @@ PointerIcon* View::getPointerIcon() {
 }
 
 bool View::hasPointerCapture()const{
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl == nullptr) {
         return false;
     }
@@ -4125,14 +4125,14 @@ bool View::hasPointerCapture()const{
 }
 
 void View::requestPointerCapture(){
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
         viewRootImpl->requestPointerCapture(true);
     }
 }
 
 void View::releasePointerCapture(){
-    ViewGroup* viewRootImpl = getRootView();//getViewRootImpl();
+    ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
         viewRootImpl->requestPointerCapture(false);
     }
@@ -5032,6 +5032,14 @@ int View::getTextDirection()const{
 
 bool View::isAttachedToWindow()const{
     return mAttachInfo!=nullptr; 
+}
+
+void View::setWillNotCacheDrawing(bool willNotCache) {
+    mWillNotCacheDrawing = willNotCache;
+}
+
+bool View::getOverlappingRendering() const {
+    return hasOverlappingRendering();
 }
 
 void View::setWillNotDraw(bool willNotDraw) {
@@ -7093,14 +7101,24 @@ ViewTreeObserver*View::getViewTreeObserver(){
     return mFloatingTreeObserver;
 }
 
-ViewGroup*View::getRootView()const{
-    if( mAttachInfo && mAttachInfo->mRootView)
-        return dynamic_cast<ViewGroup*>(mAttachInfo->mRootView);
-    View* parent = (View*)this;
-    while (parent->mParent != nullptr) {
-        parent =parent->mParent;
+// AOSP View.sanitizeFloatPropertyValue (sThrowOnInvalidFloatProperties is
+// true for P+ targets): reject NaN and infinities on transform properties.
+static float sanitizeFloatProperty(float value, const char* propertyName) {
+    if (std::isnan(value) || std::isinf(value)) {
+        throw std::invalid_argument(std::string("Cannot set '") + propertyName
+                + "' to a NaN or infinite value");
     }
-    return dynamic_cast<ViewGroup*>(parent);
+    return value;
+}
+
+ViewGroup* View::getRootView()const{
+    if (mAttachInfo && mAttachInfo->mRootView)
+        return dynamic_cast<ViewGroup*>(mAttachInfo->mRootView);
+    View* root = (View*)this;
+    while (root->mParent != nullptr) {
+        root = root->mParent;
+    }
+    return dynamic_cast<ViewGroup*>(root);
 }
 
 bool View::toGlobalMotionEvent(MotionEvent& ev){
@@ -7702,7 +7720,7 @@ bool View::requestFocusNoSearch(int direction,Rect*previouslyFocusedRect) {
 
 bool View::requestFocusFromTouch(){
    if(isInTouchMode()){
-       ViewGroup* viewRoot = (ViewGroup*)getRootView();
+       ViewGroup* viewRoot = getRootView();
        if(viewRoot)viewRoot->ensureTouchMode(false);
    }
    return requestFocus(View::FOCUS_DOWN);
@@ -7984,6 +8002,8 @@ bool View::isKeyboardNavigationCluster()const{
 }
 
 bool View::isInTouchMode()const{
+    // AOSP: detached views read config_defaultInTouchMode; the port's
+    // resource default is a non-touch device (false).
     return mAttachInfo && mAttachInfo->mInTouchMode;
 }
 
@@ -10092,7 +10112,7 @@ bool View::dispatchDragEvent(DragEvent&event){
         (event.mAction == DragEvent::ACTION_DROP) ) {
         // About to deliver an event with coordinates to this view. Notify that now this view
         // has drag focus. This will send exit/enter events as needed.
-        getRootView()->setDragFocus(this, event);
+        ((ViewGroup*)getRootView())->setDragFocus(this, event);
     }
     return callDragEventHandler(event);
 }
@@ -10324,6 +10344,7 @@ void View::setY(float y){
 }
 
 void View::setScaleX(float scaleX){
+    scaleX = sanitizeFloatProperty(scaleX, "ScaleX");
     if(scaleX != getScaleX()){
         scaleX = sanitizeFloatPropertyValue(scaleX, "scaleX");
         invalidateViewProperty(true,false);
@@ -10338,6 +10359,7 @@ float View::getScaleX()const{
 }
 
 void View::setScaleY(float scaleY){
+    scaleY = sanitizeFloatProperty(scaleY, "ScaleY");
     if(scaleY!=getScaleY()){
         scaleY = sanitizeFloatPropertyValue(scaleY, "scaleY");
         invalidateViewProperty(true,false);
@@ -10352,6 +10374,7 @@ float View::getScaleY()const{
 }
 
 void View::setTranslationX(float x){
+    x = sanitizeFloatProperty(x, "TranslationX");
     if(x != getTranslationX()){
         invalidateViewProperty(true,false);
         mRenderNode->setTranslationX(x);
@@ -10367,6 +10390,7 @@ float View::getTranslationX()const{
 }
 
 void View::setTranslationY(float y){
+    y = sanitizeFloatProperty(y, "TranslationY");
     if(y!=getTranslationY()){
         invalidateViewProperty(true,false);
         mRenderNode->setTranslationY(y); 
