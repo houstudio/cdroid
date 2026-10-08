@@ -534,6 +534,29 @@ Drawable* TypedArray::getDrawable(size_t idx) const {
     return nullptr;
 }
 
+// AOSP TypedArray.getDrawableForDensity(index, density): like getDrawable,
+// but a non-zero density routes the nested load through
+// Resources.getDrawableForDensity (AdaptiveIconDrawable threads its
+// mSrcDensityOverride through here).
+Drawable* TypedArray::getDrawableForDensity(size_t idx, int density) const {
+    if (!mResources) return nullptr;
+    if (density == 0) return getDrawable(idx);
+    TypedValue v;
+    if (!get(idx, &v)) return nullptr;
+    // Inline color → ColorDrawable directly (no resource id).
+    if (v.type >= TypedValue::TYPE_FIRST_COLOR_INT && v.type <= TypedValue::TYPE_LAST_COLOR_INT)
+        return new ColorDrawable(v.data);
+    int id = 0;
+    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
+        id = (int)v.data;
+    } else if (v.type == TypedValue::TYPE_STRING) {
+        id = (int)mVals[idx].resourceId;   // column keeps the source ref id
+        if (id == 0) id = pathToResourceId(mResources, getString(idx));
+    }
+    if (id != 0) return mResources->getDrawableForDensity(id, density, mTheme.get());
+    return nullptr;
+}
+
 std::shared_ptr<ColorStateList> TypedArray::getColorStateList(size_t idx) const {
     if (!mResources) return nullptr;
     TypedValue v;

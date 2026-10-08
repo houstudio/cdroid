@@ -347,7 +347,10 @@ void AdaptiveIconDrawable::updateLayerFromTypedArray(ChildDrawable* layer,const 
     // Extract the theme attributes, if any.
     layer->mThemeAttrs = a.extractThemeAttrs();
 
-    Drawable* dr = a.getDrawable(R::styleable::AdaptiveIconDrawableLayer_drawable);//a.getDrawableForDensity(R::styleable::AdaptiveIconDrawableLayer_drawable, state->mSrcDensityOverride);
+    // AOSP: a.getDrawableForDensity(R.styleable.AdaptiveIconDrawableLayer_drawable,
+    // state.mSrcDensityOverride) — the layer reference loads at the density
+    // override the whole adaptive icon was asked for.
+    Drawable* dr = a.getDrawableForDensity(R::styleable::AdaptiveIconDrawableLayer_drawable, state->mSrcDensityOverride);
     if (dr != nullptr) {
         if (layer->mDrawable != nullptr) {
             // It's possible that a drawable was already set, in which case

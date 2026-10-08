@@ -130,6 +130,10 @@ public:
     // ColorStateList is a shared/cached resource, so the returned shared_ptr
     // shares ownership with the loader cache.
     Drawable* getDrawable(size_t idx) const;
+    // AOSP TypedArray.getDrawableForDensity(index, density): a non-zero
+    // density routes the nested load through
+    // Resources.getDrawableForDensity(id, density, theme).
+    Drawable* getDrawableForDensity(size_t idx, int density) const;
     std::shared_ptr<ColorStateList> getColorStateList(size_t idx) const;
 private:
     // Internal access speaks TypedValue everywhere; Res_value (androidfw) is

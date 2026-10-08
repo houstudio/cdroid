@@ -633,6 +633,17 @@ static uint64_t themedCacheKey(int id, const void* themeEngine) {
     return (theme << 32) | (uint32_t)id;
 }
 
+// AOSP DrawableCache: the drawable cache key carries the density alongside
+// the theme generation (themedCacheKey packs theme+id only — the CSL/animator
+// caches share it and have no density axis). Layout: theme:48 | density:16 |
+// id:32; a uint32 generation never overruns 48 bits.
+static uint64_t drawableCacheKey(int id, int density, const void* themeEngine) {
+    const uint64_t theme = themeEngine
+            ? static_cast<const cdroid::Theme*>(themeEngine)->cacheGeneration()
+            : 0;
+    return (theme << 48) | ((uint64_t)(density & 0xFFFF) << 32) | (uint32_t)id;
+}
+
 // AOSP ThemedResourceCache.pruneLocked(): drop entries whose generation no
 // longer belongs to any live theme (dead dialogs/popup themes, superseded
 // mutations). Lazy on two gates, like AOSP's shouldPrune() size threshold:
@@ -834,14 +845,15 @@ cdroid::Drawable* ResourcesImpl::getDrawable(int id, int density, const void* th
 //   3. TYPE_FIRST/LAST_COLOR_INT → ColorDrawable(data)  (AOSP isColorDrawable)
 //   4. TYPE_STRING (file/xml) → inflate via Context     (loadDrawableForCookie)
 //   5. cache the ConstantState, return the drawable
-cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, const void* themeEngine) const {
+cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int density, const void* themeEngine) const {
     if (id == 0 || mCtx == nullptr) return nullptr;
     if (mDrawableCache) {
         // AOSP cache hit (ResourcesImpl.java:787 / DrawableCache.getInstance):
         // cs.newDrawable(wrapper) — the target Resources is handed to the clone
         // so density-dependent drawables resolve against it (no-arg would keep
-        // the state's source density).
-        if (auto cs = mDrawableCache->get(themedCacheKey(id, themeEngine))) {
+        // the state's source density). The key carries the density (AOSP
+        // DrawableCache), so the ldpi/mdpi/hdpi variants cache independently.
+        if (auto cs = mDrawableCache->get(drawableCacheKey(id, density, themeEngine))) {
             Drawable* cached = cs->newDrawable(&mCtx->getResources());
             // AOSP Drawable.getChangingConfigurations() ORs the constant state's
             // bits in; the port's face reads only the instance field, so seed it
@@ -851,7 +863,12 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
         }
     }
     TypedValue value;
-    if (!getValue(id, &value, true)) return nullptr;
+    // AOSP getDrawableForDensity: a non-zero density overrides the config the
+    // value is selected against (ResourcesImpl.getValueForDensity).
+    const bool have = (density != 0)
+            ? getValueForDensity(id, density, &value, true)
+            : getValue(id, &value, true);
+    if (!have) return nullptr;
     Drawable* d = nullptr;
     if (value.type >= TypedValue::TYPE_FIRST_COLOR_INT &&
         value.type <= TypedValue::TYPE_LAST_COLOR_INT) {
@@ -875,9 +892,9 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
             if (themeEngine) {
                 Resources::Theme themed(mCtx->getResources(),
                                         const_cast<void*>(themeEngine));
-                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, &themed);
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, density, &themed);
             } else {
-                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, 0, nullptr);
+                d = DrawableInflater::loadDrawableForDensity(mCtx->getResources(), value, id, density, nullptr);
             }
         } catch (const std::exception& e) {
             LOGW("drawable 0x%x inflate failed: %s", id, e.what());
@@ -892,7 +909,7 @@ cdroid::Drawable* ResourcesImpl::getDrawableForDensity(int id, int /*density*/, 
         if (mDrawableCache) {
             // getConstantState() snapshots the instance bits into the state
             // (ColorDrawable does this sync itself), so the cache stores them.
-            mDrawableCache->put(themedCacheKey(id, themeEngine), d->getConstantState());
+            mDrawableCache->put(drawableCacheKey(id, density, themeEngine), d->getConstantState());
         }
     }
     return d;

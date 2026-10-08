@@ -15,6 +15,8 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <content/assetmanager.h>   // openNonAsset (by-path xml open)
+#include <sstream>
 #include <drawable/drawables.h>
 #include <drawable/animationscalelistdrawable.h>
 #include <drawable/colorstatelist.h>
@@ -47,6 +49,26 @@ Drawable* DrawableInflater::loadDrawable(Resources& res, int id, const Resources
  * xml by id, walk to the root tag, inflate themed. Color ints and bitmap
  * files are routed by the caller (ResourcesImpl::getDrawableForDensity).
  */
+// AOSP loadDrawableForCookie opens the file the TypedValue NAMES (its cookie
+// and path) — never a by-id re-selection, which would follow the LIVE config
+// instead of the density override that produced this value (a
+// getDrawableForDensity(id, DENSITY_LOW) load must read the -ldpi variant the
+// value points at, not whatever the current configuration matches).
+static std::unique_ptr<XmlPullParser> openXmlAtPath(Resources& res, const std::string& path) {
+    // arsc paths are "res/..."-prefixed; openNonAsset wants the stripped form.
+    std::string entry = (path.rfind("res/", 0) == 0) ? path.substr(4) : path;
+    Asset* asset = res.getAssets()->openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
+    std::unique_ptr<std::istream> strm;
+    if (asset) {
+        const off64_t sz = asset->getLength();
+        std::string buf((size_t)(sz > 0 ? sz : 0), '\0');
+        if (sz > 0) asset->read(&buf[0], (size_t)sz);
+        delete asset;
+        strm = std::make_unique<std::istringstream>(buf);
+    }
+    return XmlPullParser::detectAndCreate(res.getContext(), std::move(strm), entry);
+}
+
 Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedValue& value,
         int id, int density, const Resources::Theme* theme) {
     // AOSP ResourcesImpl.loadDrawable catches the StackOverflowError a
@@ -72,7 +94,7 @@ Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedVa
     if(path.find(".xml") == std::string::npos)
         return ImageDecoder::decodeDrawable(res, id);
     int type;
-    auto parser = res.getXml(id);
+    auto parser = openXmlAtPath(res, path);
     const AttributeSet& attrs = *parser;
     if(!*parser)return nullptr;
     while( ((type=parser->next())!=XmlPullParser::START_TAG) && (type!=XmlPullParser::END_DOCUMENT)){
@@ -91,7 +113,7 @@ Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedVa
     if (parser->getName() == "selector") {
         try {
             // createFromXml seeks its own START_TAG — hand it a fresh parser.
-            auto probe = res.getXml(id);
+            auto probe = openXmlAtPath(res, path);
             if (probe) {
                 auto csl = ColorStateList::createFromXml(res, *probe, theme);
                 if (csl) return new ColorStateListDrawable(csl);
