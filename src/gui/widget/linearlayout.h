@@ -39,6 +39,7 @@ public:
         LayoutParams(Context* c,const AttributeSet&attrs);
         LayoutParams(int width, int height);
         LayoutParams(int width, int height, float weight);
+        LayoutParams(int width, int height, int gravity);
         LayoutParams(const LayoutParams& p);
         LayoutParams(const MarginLayoutParams&source);
         LayoutParams(const ViewGroup::LayoutParams&source);
@@ -128,6 +129,10 @@ public:
     int getBaseline()override;
     bool isBaselineAligned()const;
     void setBaselineAligned(bool baselineAligned);
+    // AOSP set/getBaselineAlignedChildIndex (the member and getBaseline's
+    // bounds logic predate the accessors).
+    void setBaselineAlignedChildIndex(int i) { mBaselineAlignedChildIndex = i; }
+    int getBaselineAlignedChildIndex() const { return mBaselineAlignedChildIndex; }
     bool isMeasureWithLargestChildEnabled()const;
     void setMeasureWithLargestChildEnabled(bool enabled);
     std::string getAccessibilityClassName()const override;

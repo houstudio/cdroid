@@ -148,7 +148,7 @@ private:
         title->setTextColor(mColorPrimary);
         title->setSingleLine(true);
         cdroid::LinearLayout::LayoutParams* titleLp =
-                new cdroid::LinearLayout::LayoutParams(0, cdroid::ViewGroup::LayoutParams::WRAP_CONTENT, 1);
+                new cdroid::LinearLayout::LayoutParams(0, cdroid::ViewGroup::LayoutParams::WRAP_CONTENT, 1.0f);
         titleLp->leftMargin = 12;
         titleLp->rightMargin = 8;
         row->addView(title, titleLp);

@@ -50,6 +50,14 @@ LinearLayout::LayoutParams::LayoutParams(int width, int height, float weight)
     gravity = -1;
 }
 
+// AOSP LayoutParams(int width, int height, int gravity): the int flavor
+// selects by gravity. Call sites meaning WEIGHT with an int literal must
+// write the explicit float (1.0f) — Java resolves the same way.
+LinearLayout::LayoutParams::LayoutParams(int width, int height, int gravity)
+        : LinearLayout::LayoutParams(width, height) {
+    this->gravity = gravity;
+}
+
 LinearLayout::LayoutParams::LayoutParams(const ViewGroup::LayoutParams& p)
     :ViewGroup::MarginLayoutParams(p){
     this->weight = .0f;
@@ -159,7 +167,8 @@ int LinearLayout::getBaseline(){
         }
         // the user picked an index that points to something that doesn't
         // know how to calculate its baseline.
-        LOGD("mBaselineAlignedChildIndex of LinearLayout points to a View that doesn't know how to get its baseline.");
+        throw std::runtime_error("mBaselineAlignedChildIndex of LinearLayout"
+                " points to a View that doesn't know how to get its baseline.");
     }
 
     // TODO: This should try to take into account the virtual offsets

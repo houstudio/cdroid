@@ -20,12 +20,12 @@ public:
         addView(id,lp);
 
         name=new TextView(&App::getInstance()); name->setText("" );
-        lp=new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::WRAP_CONTENT,5);
+        lp=new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::WRAP_CONTENT,5.0f;
         addView(name,lp);
 
         chk=new CheckBox(&App::getInstance()); chk->setText("" );
         chk->setClickable(true);
-        lp= new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::WRAP_CONTENT,1);
+        lp= new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::WRAP_CONTENT,1.0f;
         addView(chk,lp);
 #if defined(FUNCTION_AS_CHECKABLE)&&FUNCTION_AS_CHECKABLE
         setChecked=[this](bool checked){ chk->setChecked(checked); };

@@ -21,10 +21,10 @@ int main(int argc,const char*argv[]){
     root->setOrientation(LinearLayout::HORIZONTAL);
     root->setBackgroundColor(0xFF221133);
     left->setOrientation(LinearLayout::VERTICAL);
-    root->addView(left,new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::MATCH_PARENT,1));
+    root->addView(left,new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::MATCH_PARENT,1.0f);
     left->setId(1000);
     left->setBackgroundColor(0xFF202020);
-    root->addView(right,new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::MATCH_PARENT,4));
+    root->addView(right,new LinearLayout::LayoutParams(LayoutParams::WRAP_CONTENT,LayoutParams::MATCH_PARENT,4.0f);
     right->setId(2000);
     root->setWeightSum(5);
     right->setBackgroundColor(0xFF112233);
