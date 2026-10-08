@@ -64,9 +64,8 @@ bool TextKeyListener::shouldCap(Capitalize cap, CharSequence& cs, int off) {
     if (cap == Capitalize::CHARACTERS) {
         return true;
     }
-    // NOTE: CDROID's TextUtils::getCapsMode is currently a stub (#if 0 body), so
-    // WORDS/SENTENCES cap detection is not yet effective — but this path is only
-    // reached when mAutoCap != NONE, which the full-keyboard listener never sets.
+    // WORDS/SENTENCES detection lives in TextUtils::getCapsMode (AOSP logic,
+    // previously a #if 0 stub — enabled with the KeyListener capitalize tests).
     return TextUtils::getCapsMode(&cs, off,
             cap == Capitalize::WORDS ? TextUtils::CAP_MODE_WORDS
                                      : TextUtils::CAP_MODE_SENTENCES) != 0;

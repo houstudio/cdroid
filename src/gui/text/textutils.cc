@@ -980,7 +980,8 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
     int i;
     char16_t c;
     int mode = 0;
-#if 0
+    // (Previously disabled behind #if 0 — a cs.charAt typo kept it from
+    // compiling; now live, mirroring the deprecated AOSP getCapsMode logic.)
     if ((reqModes&CAP_MODE_CHARACTERS) != 0) {
         mode |= CAP_MODE_CHARACTERS;
     }
@@ -991,7 +992,7 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
     // Back over allowed opening punctuation.
 
     for (i = off; i > 0; i--) {
-        c = cs.charAt(i - 1);
+        c = cs->charAt(i - 1);
 
         if (c != '"' && c != '\'' &&
             Character::getType(c) != Character::START_PUNCTUATION) {
@@ -1057,7 +1058,6 @@ int TextUtils::getCapsMode(const CharSequence* cs, int off, int reqModes) {
             return mode | CAP_MODE_SENTENCES;
         }
     }
-#endif
     return mode;
 }
 

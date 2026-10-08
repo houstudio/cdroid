@@ -151,10 +151,10 @@ CharSequence* DigitsKeyListener::filter(CharSequence* source, int start, int end
                 return new SpannableStringBuilder();   // only one char, and it was stripped
             }
             if (stripped == nullptr) {
-                stripped = new SpannableStringBuilder();
-                for (int k = start; k < end; k++) {
-                    stripped->append((char16_t)source->charAt(k));
-                }
+                // Span-carrying slice copy (AOSP builds from source so spans
+                // survive the strip; source may already be the NumberKeyListener
+                // result, whose spans are relative to its own [0, len)).
+                stripped = new SpannableStringBuilder(source, start, end);
             }
             stripped->Delete(i - start, i + 1 - start);
         }

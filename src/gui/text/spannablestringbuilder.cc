@@ -13,7 +13,11 @@ SpannableStringBuilder::SpannableStringBuilder(const std::u16string& text)
 SpannableStringBuilder::SpannableStringBuilder(const CharSequence*text)
     :SpannableStringInternal(text,0,text?(int)text->length():0,false){
 }
-    
+
+SpannableStringBuilder::SpannableStringBuilder(const CharSequence*source, int start, int end)
+    :SpannableStringInternal(source,start,end,false){
+}
+
 void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int end, int flags) {
     if (!what) return;
     const int len = (int)mText.length();

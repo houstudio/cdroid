@@ -90,14 +90,17 @@ CharSequence* NumberKeyListener::filter(CharSequence* source, int start, int end
         return new SpannableStringBuilder();
     }
 
-    auto* filtered = new SpannableStringBuilder();
-    for (int k = start; k < end; k++) {
-        filtered->append((char16_t)source->charAt(k));
-    }
+    // Build from the source slice so spans are carried over (AOSP constructs
+    // SpannableStringBuilder(source, start, end), copying text + spans), then
+    // delete rejected chars in place — span bounds follow the deletions.
+    auto* filtered = new SpannableStringBuilder(source, start, end);
     i -= start;
     end -= start;
 
     // Only count down to i because the chars before that were all OK.
+    // (AOSP reads source.charAt(j) with the copy-relative j — a latent wrong-
+    // char read for start > 0; we keep the copy-relative filtered->charAt(j),
+    // which is always the char under test and never out of range.)
     for (int j = end - 1; j >= i; j--) {
         if (!ok(accept, (char16_t)filtered->charAt(j))) {
             filtered->Delete(j, j + 1);

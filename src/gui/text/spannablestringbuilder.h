@@ -16,7 +16,9 @@ class SpannableStringBuilder : public SpannableString, virtual public Spannable,
 public:
     SpannableStringBuilder() = default;
     explicit SpannableStringBuilder(const std::u16string& text);
-    SpannableStringBuilder(const CharSequence*);    
+    SpannableStringBuilder(const CharSequence*);
+    // Copy of the [start, end) slice, including its spans (AOSP SSB ctor).
+    SpannableStringBuilder(const CharSequence* source, int start, int end);
 
     void setSpan(const ParcelableSpan* what, int start, int end, int flags) override;
     void removeSpan(const ParcelableSpan* what) override;
