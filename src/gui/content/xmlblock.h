@@ -81,6 +81,12 @@ public:
     // void* seam. Null when the tree did not parse clean.
     const ResXMLTree* getResXMLTree()const;
 
+    // AOSP XmlBlock.Parser.getSourceResId(): the resource id this parser's
+    // bytes came from (0 for by-path/non-resource parsers). The id-based
+    // loader sets it; Resources.getAttributeSetSourceResId reads it.
+    uint32_t getSourceResId()const { return mSourceResId; }
+    void setSourceResId(uint32_t id) { mSourceResId = id; }
+
     // AOSP android.util.AttributeSet interface (index/id-based). The
     // using-declarations keep the name-keyed overloads visible (the (int)
     // overrides would otherwise hide them — C++ name hiding), mirroring
@@ -131,6 +137,7 @@ private:
     int mEventDepth;
     int mDepth;
     int mEventType;
+    uint32_t mSourceResId = 0;
     std::string mName;
     std::string mText;
     int mLineNumber;

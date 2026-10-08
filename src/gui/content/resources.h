@@ -41,6 +41,7 @@ class Typeface;
 class ComplexColor;
 class Movie;
 class AttributeSet;
+class Bundle;        // core — parseBundleExtra(s) output
 class TypedArray;
 template <class T> class ConstantState;   // animation/animator.h — opaque here
 class Animator;            // animation — opaque (pointer return)
@@ -78,6 +79,9 @@ public:
 
     bool getValue(int id, TypedValue* outValue, bool resolveRefs) const;
     bool getValue(const std::string& name, TypedValue* outValue, bool resolveRefs) const;
+    // AOSP Resources.getValueForDensity: getValue with the matching config's
+    // density overridden.
+    bool getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const;
 
     std::string    getString(int id) const;
     std::string    getString(int id, const std::vector<std::string>& formatArgs) const;
@@ -116,6 +120,24 @@ public:
     // under a layout-flavored name (types the resource as a layout; no extra
     // behavior).
     std::unique_ptr<XmlResourceParser> getLayout(int id) const;
+    // AOSP Resources.getAnimation(@AnimRes int): the same loadXmlPullParser
+    // under an anim-flavored name.
+    std::unique_ptr<XmlResourceParser> getAnimation(int id) const;
+
+    // AOSP Resources.parseBundleExtras / parseBundleExtra: <extra
+    // android:name=... android:value=...> tags → Bundle entries (the Intent
+    // XML extras idiom). parseBundleExtra throws std::runtime_error for a
+    // missing name/value (AOSP: XmlPullParserException).
+    void parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) const;
+    void parseBundleExtra(const std::string& tagName, const AttributeSet& attrs,
+                          Bundle& outBundle) const;
+
+    // AOSP Resources.getAttributeSetSourceResId(@Nullable AttributeSet): the
+    // resource id a binary XmlBlock parser's bytes came from (0 otherwise).
+    static int getAttributeSetSourceResId(const AttributeSet* set);
+
+    // AOSP Resources.ID_NULL.
+    static constexpr int ID_NULL = 0;
 
     // --- GUI-object factories (Resources' own; bridge to string-based inflation) ---
     // AOSP face: @Nullable Theme — null theme = unthemed load (shared cache

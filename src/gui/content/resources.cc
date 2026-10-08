@@ -7,8 +7,11 @@
 #include <core/context.h>
 #include <core/app.h>                  // App::getInstance() (getSystem)
 #include <core/attributeset.h>
+#include <core/bundle.h>               // Bundle (parseBundleExtra)
 #include <content/typedarray.h>
 #include <core/xmlpullparser.h>
+#include <text/textutils.h>            // utf16_utf8 (parseBundleExtra)
+#include <widget/internal_R.h>         // internal::R::attr::name/value
 #include <content/xmlblock.h>            // XmlBlock::Parser (the binary downcast below)
 #include <content/androidfw/assetmanager2.h>   // AM2 engine + cdroid::Theme
 #include <content/androidfw/attributeresolution.h>  // ApplyStyle/ResolveAttrs/RetrieveAttributes
@@ -100,6 +103,10 @@ bool Resources::getValue(const std::string& n, TypedValue* o, bool r) const {
     return mImpl->getValue(n, o, r);
 }
 
+bool Resources::getValueForDensity(int id, int density, TypedValue* o, bool r) const {
+    return mImpl->getValueForDensity(id, density, o, r);
+}
+
 std::string Resources::getString(int id) const {
     return mImpl->getString(id);
 }
@@ -186,6 +193,83 @@ std::unique_ptr<XmlResourceParser> Resources::getXml(int id) const {
 std::unique_ptr<XmlResourceParser> Resources::getLayout(int id) const {
     // AOSP getLayout = loadXmlPullParser under a layout-flavored name.
     return mImpl->loadXmlResourceParser(id);
+}
+
+std::unique_ptr<XmlResourceParser> Resources::getAnimation(int id) const {
+    // AOSP getAnimation = loadXmlPullParser under an anim-flavored name.
+    return mImpl->loadXmlResourceParser(id);
+}
+
+// AOSP XmlUtils.skipCurrentTag (the parseBundleExtras walk).
+static void skipCurrentTag(XmlPullParser& p) {
+    const int outerDepth = p.getDepth();
+    int type;
+    while ((type = p.next()) != XmlPullParser::END_DOCUMENT
+           && (type != XmlPullParser::END_TAG || p.getDepth() > outerDepth)) {}
+}
+
+void Resources::parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) const {
+    const int outerDepth = parser.getDepth();
+    int type;
+    while ((type = parser.next()) != XmlPullParser::END_DOCUMENT
+           && (type != XmlPullParser::END_TAG || parser.getDepth() > outerDepth)) {
+        if (type == XmlPullParser::END_TAG || type == XmlPullParser::TEXT) {
+            continue;
+        }
+        if (parser.getName() == "extra") {
+            const AttributeSet& attrs = parser;
+            parseBundleExtra(parser.getName(), attrs, outBundle);
+            skipCurrentTag(parser);
+        } else {
+            skipCurrentTag(parser);
+        }
+    }
+}
+
+void Resources::parseBundleExtra(const std::string& tagName, const AttributeSet& attrs,
+        Bundle& outBundle) const {
+    // AOSP: R.styleable.Extra == {android:name, android:value}.
+    const uint32_t extraAttrs[] = {
+        (uint32_t)internal::R::attr::name,
+        (uint32_t)internal::R::attr::value, 0};
+    auto sa = obtainAttributes(&attrs, extraAttrs);
+    if (!sa) {
+        throw std::runtime_error("<" + tagName + "> requires an android:name attribute at "
+                + attrs.getPositionDescription());
+    }
+    const std::string name = sa->getString(0);
+    if (name.empty()) {
+        throw std::runtime_error("<" + tagName + "> requires an android:name attribute at "
+                + attrs.getPositionDescription());
+    }
+    TypedValue v;
+    if (sa->peekValue(1, &v)) {
+        if (v.type == TypedValue::TYPE_STRING) {
+            outBundle.putString(name, TextUtils::utf16_utf8(
+                    reinterpret_cast<const uint16_t*>(v.string), v.stringLen));
+        } else if (v.type == TypedValue::TYPE_INT_BOOLEAN) {
+            outBundle.putBoolean(name, v.data != 0);
+        } else if (v.type >= TypedValue::TYPE_FIRST_INT && v.type <= TypedValue::TYPE_LAST_INT) {
+            outBundle.putInt(name, (int)v.data);
+        } else if (v.type == TypedValue::TYPE_FLOAT) {
+            outBundle.putFloat(name, v.getFloat());
+        } else {
+            throw std::runtime_error("<" + tagName
+                    + "> only supports string, integer, float, color, and boolean at "
+                    + attrs.getPositionDescription());
+        }
+    } else {
+        throw std::runtime_error("<" + tagName
+                + "> requires an android:value or android:resource attribute at "
+                + attrs.getPositionDescription());
+    }
+}
+
+int Resources::getAttributeSetSourceResId(const AttributeSet* set) {
+    // AOSP: 0 unless the set is a binary XmlBlock parser.
+    if (set == nullptr) return 0;
+    const auto* parser = dynamic_cast<const XmlBlock::Parser*>(set);
+    return parser ? (int)parser->getSourceResId() : 0;
 }
 
 

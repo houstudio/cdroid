@@ -93,6 +93,10 @@ public:
     // --- value resolution ---
     bool getValue(int id, TypedValue* outValue, bool resolveRefs) const;
     bool getValue(const std::string& name, TypedValue* outValue, bool resolveRefs) const;
+    // AOSP Resources.getValueForDensity: same as getValue but the config to
+    // match against is overridden with `density` (AssetManager2 GetResource's
+    // density_override).
+    bool getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const;
 
     // --- typed getters (return defaults / 0 / "" on wrong type or not found) ---
     std::string getString(int id) const;        // UTF-8

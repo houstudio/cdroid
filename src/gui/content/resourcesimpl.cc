@@ -261,6 +261,39 @@ bool ResourcesImpl::getValue(const std::string& name, TypedValue* outValue, bool
     return getValue(id, outValue, resolveRefs);
 }
 
+bool ResourcesImpl::getValueForDensity(int id, int density, TypedValue* outValue, bool resolveRefs) const {
+    // Mirrors getValue, with AM2's density_override selecting the config to
+    // match against (AOSP Resources.getValueForDensity).
+    if (mAssets == nullptr || id <= 0 || outValue == nullptr) return false;
+    AssetManager2& am2 = mAssets->getAssetManager2();
+
+    auto result = am2.GetResource((uint32_t)id, false, (uint16_t)density);
+    if (!result.has_value()) return false;
+    AssetManager2::SelectedValue v = *result;
+
+    if (resolveRefs) {
+        if (!am2.ResolveReference(v).has_value()) return false;
+    }
+
+    outValue->type = v.type;
+    outValue->data = v.data;
+    outValue->resourceId = (uint32_t)id;
+    outValue->density = (int)v.config.density;
+    // AOSP AssetManager converts the native typeSpec bits to the Java CONFIG_*
+    // face here (ActivityInfo.activityInfoConfigNativeToJava).
+    outValue->changingConfigurations = Configuration::nativeConfigToJavaConfig(v.flags);
+    outValue->string = nullptr;
+    outValue->stringLen = 0;
+    if (v.type == Res_value::TYPE_STRING) {
+        size_t len = 0;
+        const ResStringPool* pool = am2.GetStringPoolForCookie(v.cookie);
+        const char16_t* s = pool ? pool->stringAt(v.data, &len) : nullptr;
+        outValue->string = s;
+        outValue->stringLen = len;
+    }
+    return true;
+}
+
 std::string ResourcesImpl::getString(int id) const {
     TypedValue tv;
     if (!getValue(id, &tv, true) || tv.type != Res_value::TYPE_STRING) return std::string();
@@ -567,6 +600,10 @@ std::unique_ptr<XmlPullParser> ResourcesImpl::loadXmlResourceParser(int resid) c
         strm = std::make_unique<std::istringstream>(buf);
     }
     auto parser = XmlPullParser::detectAndCreate(mCtx, std::move(strm), std::to_string(resid));
+    // AOSP XmlBlock.Parser carries its source resource id for
+    // Resources.getAttributeSetSourceResId.
+    if (auto* blockParser = dynamic_cast<XmlBlock::Parser*>(parser.get()))
+        blockParser->setSourceResId((uint32_t)resid);
     if (dynamic_cast<const XmlBlock::Parser*>(parser.get()) == nullptr) {
         // Paks are binary-only since the res/ unification (text-mode paks are
         // retired): text bytes here mean a broken or stale pak. Keep the

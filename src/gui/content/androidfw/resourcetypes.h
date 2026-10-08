@@ -1036,6 +1036,10 @@ struct StyledAttr {
     // AOSP mData[index+STYLE_RESOURCE_ID]: the resource id the value came from
     // (kept even after reference flattening; 0 == value is not from a resource).
     uint32_t  resourceId = 0;
+    // AOSP mData[index+STYLE_CHANGING_CONFIGURATIONS]: NATIVE typeSpec bits of
+    // the value's source entry (converted to the Java CONFIG_* face at the
+    // TypedArray boundary, like ActivityInfo.activityInfoConfigNativeToJava).
+    uint32_t  changingConfigurations = 0;
     bool      set;
 };
 } // namespace cdroid

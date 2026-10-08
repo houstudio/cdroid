@@ -26,6 +26,7 @@
 #include <content/assetmanager.h>           // the wrapper (getIdentifier seam)
 #include <content/androidfw/attributeresolution.h>  // STYLE_* wire slots
 #include <content/typedvalue.h>      // TypedValue (getResolved reference resolution)
+#include <content/configuration.h>   // Configuration::nativeConfigToJavaConfig
 #include <content/resources.h>            // Resources (mResources: getDrawable/loadComplexColor/getString)
 #include <drawable/colordrawable.h>    // ColorDrawable
 #include <drawable/colorstatelist.h>   // ColorStateList
@@ -107,6 +108,7 @@ void styledAttrsFromBlocks(const uint32_t* values, size_t count, StyledAttr* out
         attr.value.dataType = (uint8_t)slot[STYLE_TYPE];
         attr.value.data = slot[STYLE_DATA];
         attr.resourceId = slot[STYLE_RESOURCE_ID];
+        attr.changingConfigurations = slot[STYLE_CHANGING_CONFIGURATIONS];
         const uint8_t type = attr.value.dataType;
         attr.set = (type != Res_value::TYPE_NULL) || (slot[STYLE_DATA] == Res_value::DATA_NULL_EMPTY);
         // The wire slot carries the JAVA cookie (raw cookie + 1; 0xFFFFFFFF
@@ -136,6 +138,28 @@ bool TypedArray::hasValue(size_t idx) const {
 bool TypedArray::get(size_t idx, TypedValue* out) const {
     if (!hasValue(idx)) return false;
     fillTypedValue(mVals[idx].value, out);
+    // AOSP getValueAt: TYPE_STRING values carry the decoded string (from the
+    // pool the entry's cookie names — the AXML's own for element-sourced,
+    // the ApkAssets pool for style/theme-sourced).
+    out->string = nullptr;
+    out->stringLen = 0;
+    if (out->type == Res_value::TYPE_STRING) {
+        size_t len = 0;
+        const char16_t* s = nullptr;
+        if (mVals[idx].stringBlock == -2 && mXml) {
+            s = mXml->getStrings().stringAt(mVals[idx].value.data, &len);
+        } else if (mVals[idx].stringBlock >= 0 && mAm) {
+            const ResStringPool* pool = mAm->GetStringPoolForCookie(
+                    (ApkAssetsCookie)mVals[idx].stringBlock);
+            s = pool ? pool->stringAt(mVals[idx].value.data, &len) : nullptr;
+        }
+        out->string = s;
+        out->stringLen = len;
+    }
+    // AOSP getValueAt: the per-value changing configurations convert from the
+    // native typeSpec bits to the Java CONFIG_* face on the way out.
+    out->changingConfigurations =
+            Configuration::nativeConfigToJavaConfig(mVals[idx].changingConfigurations);
     return true;
 }
 
@@ -143,13 +167,19 @@ bool TypedArray::getValue(size_t idx, TypedValue* out) const {
     return get(idx, out);
 }
 
-// AOSP TypedArray.getChangingConfigurations(): drains the mask (reads and
-// resets) of configuration parameters for which values in this array may
-// change, requiring a re-resolution. CDROID's styled-attr pipeline does not
-// yet model per-value changing-config bits (nothing ORs into the mask), so
-// this stays 0 — see the header note.
+// AOSP TypedArray.getChangingConfigurations(): the mask of configuration
+// parameters for which values in this array may change, requiring
+// re-resolution. The port computes it like AOSP's calculateChangingConfigurations:
+// OR over the SET entries, each converted from the native typeSpec bits.
 int TypedArray::getChangingConfigurations() const {
-    return 0;
+    int changingConfig = 0;
+    const size_t N = length();
+    for (size_t i = 0; i < N; i++) {
+        if (!mVals[i].set || mVals[i].value.dataType == Res_value::TYPE_NULL) continue;
+        changingConfig |= Configuration::nativeConfigToJavaConfig(
+                mVals[i].changingConfigurations);
+    }
+    return changingConfig;
 }
 
 bool TypedArray::getResolved(size_t idx, TypedValue* out) const {
