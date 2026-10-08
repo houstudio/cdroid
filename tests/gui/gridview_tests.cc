@@ -38,16 +38,33 @@ public:
 
 // CTS DummyAdapter: every position renders the SAME view (grid recycling
 // visible through one instance's attach/detach bookkeeping).
-class SingleViewAdapter : public Adapter {
+// CTS DummyAdapter (cts/tests/widget/.../DummyAdapter.java): special views are
+// returned as requested, one per leading position; every other position goes
+// through normal convertView recycling. The special view has its OWN view type,
+// so once its position scrolls away no fill ever requests it again — that is
+// what makes it land in the scrap heap unused (and thus fully detached).
+class DummyAdapter : public Adapter {
     int mCount;
-    View* mTheView;
+    std::vector<View*> mSpecialViews;
 public:
-    SingleViewAdapter(int count, View* theView) : mCount(count), mTheView(theView) {}
+    DummyAdapter(int count, std::vector<View*> specialViews)
+        : mCount(count), mSpecialViews(std::move(specialViews)) {}
     int getCount() const override { return mCount; }
     void* getItem(int position) const override { return nullptr; }
-    long getItemId(int position) const override { return position; }
-    View* getView(int position, View* convertView, ViewGroup*) override {
-        return mTheView;
+    long getItemId(int position) const override { return 0; }
+    int getViewTypeCount() const override { return (int)mSpecialViews.size() + 1; }
+    int getItemViewType(int position) const override {
+        return position < (int)mSpecialViews.size() ? position : (int)mSpecialViews.size();
+    }
+    View* getView(int position, View* convertView, ViewGroup* parent) override {
+        if (position < (int)mSpecialViews.size()) {
+            return mSpecialViews[position];
+        }
+        if (convertView == nullptr) {
+            convertView = new View(parent->getContext());
+            convertView->setMinimumHeight(200);
+        }
+        return convertView;
     }
 };
 
@@ -486,19 +503,16 @@ TEST_F(GridViewCtsTest, accessColumnWidth) {
 }
 
 // CTS testFullyDetachUnusedViewOnScroll.
-// DISABLED (audit findings 10-08): the recycle chain itself runs
-// (trackMotionScroll -> addScrapView -> detachViewsFromParent -> fill reuse),
-// but two deviations keep the CTS outcome red:
-//  1) ViewGroup::removeFromArray nulls mParent — AOSP's temporary detach
-//     KEEPS mParent (fully-detach only clears it in removeDetachedView), so
-//     isTemporarilyDetached/parent state pairs diverge;
-//  2) the CTS SingleViewAdapter (one view for all 1000 items) leans on
-//     AOSP fill semantics we don't replicate for re-added active views.
-// Both need a viewgroup-level removeFromArray semantics pass — follow-up.
-TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScroll) {
+// Root cause of the old DISABLED (10-08 audit): our port had mistranslated
+// DummyAdapter as "same view for every position" (36 attach dispatches on the
+// first fill). The original returns the special view only at its own position;
+// AOSP's temporary detach ALSO nulls mParent (ViewGroup.removeFromArray), the
+// differentiator is PFLAG3_TEMPORARY_DETACH via dispatchStart/FinishTemporary-
+// Detach — which cdroid's RecycleBin wires exactly like AOSP.
+TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnScroll) {
     AttachCountingView* theView = nullptr;
     GridView* grid = mStage.launch(0);   // placeholder stage; rebuild below
-    grid->setAdapter(new SingleViewAdapter(1000, theView = new AttachCountingView(&App::getInstance())));
+    grid->setAdapter(new DummyAdapter(1000, {theView = new AttachCountingView(&App::getInstance())}));
     mStage.relayout(grid);
     EXPECT_EQ(1, theView->mOnAttachCount);
     EXPECT_EQ(0, theView->mOnDetachCount);
@@ -519,11 +533,10 @@ TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScroll) {
 }
 
 // CTS testFullyDetachUnusedViewOnReLayout.
-// DISABLED: same audit findings as above.
-TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnReLayout) {
+TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnReLayout) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
-    grid->setAdapter(new SingleViewAdapter(1000, theView));
+    grid->setAdapter(new DummyAdapter(1000, {theView}));
     mStage.relayout(grid);
     EXPECT_EQ(1, theView->mOnAttachCount);
     EXPECT_EQ(0, theView->mOnDetachCount);
@@ -543,11 +556,11 @@ TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnReLayout) {
 
 // CTS testFullyDetachUnusedViewOnScrollForFocus: DPAD_DOWN until the view
 // scrolls off (fully detached), then DPAD_UP until it returns.
-// DISABLED: same audit findings as above.
-TEST_F(GridViewCtsTest, DISABLED_fullyDetachUnusedViewOnScrollForFocus) {
+TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnScrollForFocus) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
-    grid->setAdapter(new SingleViewAdapter(1000, theView));
+    grid->setAdapter(new DummyAdapter(1000, {theView}));
+    mStage.relayout(grid);   // AOSP runOnMainAndDrawSync: setAdapter implies a layout+draw pass
     grid->requestFocus();
     mStage.pumpFor([&] { return grid->isFocused(); });
     EXPECT_EQ(1, theView->mOnAttachCount);
