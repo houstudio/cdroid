@@ -612,11 +612,10 @@ TEST_F(RESOURCES_CTS, getAttributeSetSourceResId) {
 // Disabled: ported but blocked on a known framework gap.
 // ---------------------------------------------------------------------------
 
-// CTS testGetDrawableForDensity: ResourcesImpl ignores the density argument
-// (the drawable cache is keyed by (id, theme) only) — the ldpi/mdpi/hdpi
-// variants collapse. Re-enable when GetResource's density_override is wired
-// through ResourcesImpl.
-TEST_F(RESOURCES_CTS, DISABLED_getDrawableForDensity) {
+// CTS testGetDrawableForDensity: the density override selects the variant
+// both for the value lookup and the file the inflate reads (AOSP
+// loadDrawableForCookie opens by path, never by-id re-selection).
+TEST_F(RESOURCES_CTS, getDrawableForDensity) {
     std::unique_ptr<Drawable> ldpi(mResources.getDrawableForDensity(
             gui_test::R::drawable::density_test, 120));   // DENSITY_LOW
     EXPECT_EQ(300, ldpi->getIntrinsicWidth());
@@ -630,7 +629,7 @@ TEST_F(RESOURCES_CTS, DISABLED_getDrawableForDensity) {
 
 // CTS testGetDrawableForDensityWithAdaptiveIconDrawable: same density gap, on
 // the <adaptive-icon> foreground.
-TEST_F(RESOURCES_CTS, DISABLED_getDrawableForDensityWithAdaptiveIconDrawable) {
+TEST_F(RESOURCES_CTS, getDrawableForDensityWithAdaptiveIconDrawable) {
     auto extract = [this](int density) -> std::unique_ptr<Drawable> {
         std::unique_ptr<Drawable> d(mResources.getDrawableForDensity(
                 gui_test::R::drawable::adaptive_icon, density));
