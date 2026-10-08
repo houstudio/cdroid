@@ -347,11 +347,6 @@ protected:
     void positionSelector(int position, View* sel);
     void hideSelector();
     void setVisibleRangeHint(int start,int end);
-    void setEdgeEffectColor(int color);
-    void setBottomEdgeEffectColor( int color);
-    void setTopEdgeEffectColor(int color);
-    int  getTopEdgeEffectColor()const;
-    int  getBottomEdgeEffectColor()const;
     int  reconcileSelectedPosition();
     void requestLayoutIfNecessary();
     void requestLayout()override;
@@ -477,6 +472,12 @@ public:
     virtual void setCacheColorHint(int color);
     int getListPaddingTop()const;
     int getListPaddingBottom()const;
+    // AOSP public edge-effect color API (API 29, AbsListView).
+    void setEdgeEffectColor(int color);
+    void setBottomEdgeEffectColor(int color);
+    void setTopEdgeEffectColor(int color);
+    int  getTopEdgeEffectColor()const;
+    int  getBottomEdgeEffectColor()const;
     int getListPaddingLeft()const;
     int getListPaddingRight()const;
     void setTranscriptMode(int);

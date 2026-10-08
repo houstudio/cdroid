@@ -917,6 +917,16 @@ View* View::findViewById(int id){
     return findViewTraversal(id);
 }
 
+// AOSP requireViewById: findViewById that throws when the id resolves to
+// nothing (IllegalArgumentException upstream).
+View* View::requireViewById(int id) {
+    View* view = findViewById(id);
+    if (view == nullptr) {
+        throw std::invalid_argument("ID does not reference a View inside this View");
+    }
+    return view;
+}
+
 View* View::findViewTraversal(int id){
     if( id == mID )return (View*)this;
     return nullptr;
@@ -6392,6 +6402,10 @@ void View::setLongClickable(bool longClickable){
 }
 
 bool View::isContextClickable()const{
+    return (mViewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
+}
+
+bool View::getContextClickable() const {
     return (mViewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE;
 }
 

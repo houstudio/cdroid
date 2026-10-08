@@ -909,9 +909,6 @@ public:
 protected:
     static int combineMeasuredStates(int curState, int newState);
     static std::vector<int>& mergeDrawableStates(std::vector<int>&baseState,const std::vector<int>&additionalState);
-    static int resolveSize(int size, int measureSpec);
-    static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState);
-    static int getDefaultSize(int size, int measureSpec);
     void damageInParent();
     void transformRect(Rect&rect);
     virtual bool hasDefaultFocus()const;
@@ -1431,6 +1428,9 @@ public:
     void setLongClickable(bool longClickable);
     bool isContextClickable()const;
     void setContextClickable(bool contextClickable);
+    bool getContextClickable() const;
+    // AOSP requireViewById (API 26): findViewById that throws when missing.
+    View* requireViewById(int id);
     void setAllowClickWhenDisabled(bool clickableWhenDisabled);
     bool isAllowedClickWhenDisabled()const;
 
@@ -1657,6 +1657,10 @@ public:
     virtual bool resolveTextDirection();
     virtual void requestLayout();
     void forceLayout();
+    // AOSP public static size resolution helpers.
+    static int resolveSize(int size, int measureSpec);
+    static int resolveSizeAndState(int size, int measureSpec, int childMeasuredState);
+    static int getDefaultSize(int size, int measureSpec);
     virtual void resolveLayoutParams();
     virtual void layout(int l, int t, int w, int h);
 public:
