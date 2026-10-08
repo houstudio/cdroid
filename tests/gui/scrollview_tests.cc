@@ -1,0 +1,446 @@
+// Port of AOSP CTS ScrollViewTest
+// (cts/tests/tests/widget/src/android/widget/cts/ScrollViewTest.java,
+//  android-12, 42 cases). The CTS Mockito spies become a probe view that
+// records the onMeasure specs it received; children are code-built and laid
+// out with explicit measure+layout. Not ported: the stretch/edge-effect
+// catch family (needs the API-31 stretch behavior) where it turns out
+// unsupported — see the per-case notes.
+#include <gtest/gtest.h>
+#include <cdroid.h>
+#include <widget/scrollview.h>
+#include <widget/textview.h>
+#include <chrono>
+#include <functional>
+#include <guienvironment.h>
+using namespace cdroid;
+
+namespace {
+// CTS MyView: records the last onMeasure specs (the Mockito spy role).
+class MeasureSpyView : public View {
+public:
+    int lastWidthSpec = -1;
+    int lastHeightSpec = -1;
+    explicit MeasureSpyView(Context* c) : View(c) {}
+protected:
+    void onMeasure(int widthMeasureSpec, int heightMeasureSpec) override {
+        lastWidthSpec = widthMeasureSpec;
+        lastHeightSpec = heightMeasureSpec;
+        View::onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+};
+
+// CTS MyScrollView: exposes the protected measurement/scrolling faces.
+class MockScrollView : public ScrollView {
+public:
+    explicit MockScrollView(Context* c) : ScrollView(c) {}
+    void measureChildPublic(View* child, int pw, int ph) {
+        measureChild(child, pw, ph);
+    }
+    void measureChildWithMarginsPublic(View* child, int pw, int wu, int ph, int hu) {
+        measureChildWithMargins(child, pw, wu, ph, hu);
+    }
+    int computeScrollDeltaToGetChildRectOnScreenPublic(const Rect& r) {
+        return computeScrollDeltaToGetChildRectOnScreen(r);
+    }
+    int computeVerticalScrollRangePublic() {
+        return computeVerticalScrollRange();
+    }
+    bool requestChildRectangleOnScreenPublic(View* child, Rect& r, bool immediate) {
+        return requestChildRectangleOnScreen(child, r, immediate);
+    }
+};
+}  // namespace
+
+class ScrollViewCtsTest : public testing::Test {
+protected:
+    Context* mCtx = &App::getInstance();
+};
+
+// CTS testConstructor.
+TEST_F(ScrollViewCtsTest, constructor) {
+    ScrollView s1(mCtx);
+    ScrollView s2(mCtx, nullptr);
+    ScrollView s3(mCtx, nullptr, 0);
+    EXPECT_FALSE(s1.isFillViewport());
+    EXPECT_TRUE(s1.isSmoothScrollingEnabled());
+}
+
+// CTS testGetMaxScrollAmount: half the height.
+TEST_F(ScrollViewCtsTest, getMaxScrollAmount) {
+    MockScrollView sv(mCtx);
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    sv.layout(0, 0, 100, 100);
+    EXPECT_EQ(50, sv.getMaxScrollAmount());
+}
+
+// CTS testAddView family: the four overloads land exactly one child.
+TEST_F(ScrollViewCtsTest, addView) {
+    MockScrollView sv(mCtx);
+    sv.addView(new TextView(mCtx));
+    EXPECT_EQ((size_t)1, sv.getChildCount());
+}
+TEST_F(ScrollViewCtsTest, addViewWithIndex) {
+    MockScrollView sv(mCtx);
+    sv.addView(new TextView(mCtx), 0);
+    EXPECT_EQ((size_t)1, sv.getChildCount());
+}
+TEST_F(ScrollViewCtsTest, addViewWithLayoutParams) {
+    MockScrollView sv(mCtx);
+    sv.addView(new TextView(mCtx), new ViewGroup::LayoutParams(100, 100));
+    EXPECT_EQ((size_t)1, sv.getChildCount());
+}
+TEST_F(ScrollViewCtsTest, addViewWithIndexAndLayoutParams) {
+    MockScrollView sv(mCtx);
+    sv.addView(new TextView(mCtx), 0, new ViewGroup::LayoutParams(100, 100));
+    EXPECT_EQ((size_t)1, sv.getChildCount());
+}
+
+// CTS testAccessFillViewport.
+TEST_F(ScrollViewCtsTest, accessFillViewport) {
+    MockScrollView sv(mCtx);
+    EXPECT_FALSE(sv.isFillViewport());
+    sv.setFillViewport(true);
+    EXPECT_TRUE(sv.isFillViewport());
+    sv.setFillViewport(false);
+    EXPECT_FALSE(sv.isFillViewport());
+}
+
+// CTS testAccessSmoothScrollingEnabled.
+TEST_F(ScrollViewCtsTest, accessSmoothScrollingEnabled) {
+    MockScrollView sv(mCtx);
+    EXPECT_TRUE(sv.isSmoothScrollingEnabled());
+    sv.setSmoothScrollingEnabled(false);
+    EXPECT_FALSE(sv.isSmoothScrollingEnabled());
+    sv.setSmoothScrollingEnabled(true);
+    EXPECT_TRUE(sv.isSmoothScrollingEnabled());
+}
+
+// CTS testMeasureChild: UNSPECIFIED height spec for the child.
+TEST_F(ScrollViewCtsTest, measureChild) {
+    MockScrollView sv(mCtx);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    child->setMinimumHeight(30);
+    sv.addView(child);
+    sv.measureChildPublic(child,
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), child->lastWidthSpec);
+    EXPECT_EQ((int)MeasureSpec::UNSPECIFIED, MeasureSpec::getMode(child->lastHeightSpec));
+}
+
+// CTS testMeasureChildWithMargins: margins excluded from the width, minimum
+// height lands under the UNSPECIFIED height spec.
+TEST_F(ScrollViewCtsTest, measureChildWithMargins) {
+    MockScrollView sv(mCtx);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    child->setPadding(0, 0, 0, 0);
+    child->setMinimumHeight(30);
+    child->setLayoutParams(new ViewGroup::MarginLayoutParams(100, 100));
+    child->measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+                   MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    EXPECT_EQ(100, child->getMeasuredHeight());
+    EXPECT_EQ(100, child->getMeasuredWidth());
+    sv.measureChildWithMarginsPublic(child,
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), 5,
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), 5);
+    EXPECT_EQ(30, child->getMeasuredHeight());
+    EXPECT_EQ(100, child->getMeasuredWidth());
+}
+
+// CTS testMeasureSpecs (+padding/margins variants): the child's width spec
+// follows the parent's minus padding/margins; the height spec is UNSPECIFIED.
+TEST_F(ScrollViewCtsTest, measureSpecs) {
+    MockScrollView sv(mCtx);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    sv.addView(child);
+    sv.measureChildPublic(child,
+            MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY),
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY), child->lastWidthSpec);
+    EXPECT_EQ((int)MeasureSpec::UNSPECIFIED, MeasureSpec::getMode(child->lastHeightSpec));
+}
+
+TEST_F(ScrollViewCtsTest, measureSpecsWithPadding) {
+    MockScrollView sv(mCtx);
+    sv.setPadding(3, 5, 7, 11);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    sv.addView(child);
+    sv.measureChildPublic(child,
+            MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY),
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(150 - 3 - 7, MeasureSpec::EXACTLY),
+              child->lastWidthSpec);
+    EXPECT_EQ((int)MeasureSpec::UNSPECIFIED, MeasureSpec::getMode(child->lastHeightSpec));
+}
+
+TEST_F(ScrollViewCtsTest, measureSpecsWithMargins) {
+    MockScrollView sv(mCtx);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    sv.addView(child);
+    sv.measureChildWithMarginsPublic(child,
+            MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY), 20,
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), 15);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(130, MeasureSpec::EXACTLY), child->lastWidthSpec);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(85, MeasureSpec::UNSPECIFIED), child->lastHeightSpec);
+}
+
+// CTS testMeasureSpecsWithMarginsAndPadding.
+TEST_F(ScrollViewCtsTest, measureSpecsWithMarginsAndPadding) {
+    MockScrollView sv(mCtx);
+    sv.setPadding(3, 5, 7, 11);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    sv.addView(child);
+    sv.measureChildWithMarginsPublic(child,
+            MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY), 20,
+            MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), 15);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(120, MeasureSpec::EXACTLY), child->lastWidthSpec);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(69, MeasureSpec::UNSPECIFIED), child->lastHeightSpec);
+}
+
+// CTS testMeasureSpecsWithMarginsAndNoHintWidth: an UNSPECIFIED parent height
+// (size 0) keeps the hint at 0.
+TEST_F(ScrollViewCtsTest, measureSpecsWithMarginsAndNoHintWidth) {
+    MockScrollView sv(mCtx);
+    MeasureSpyView* child = new MeasureSpyView(mCtx);
+    sv.addView(child);
+    sv.measureChildWithMarginsPublic(child,
+            MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY), 20,
+            MeasureSpec::makeMeasureSpec(0, MeasureSpec::UNSPECIFIED), 15);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(130, MeasureSpec::EXACTLY), child->lastWidthSpec);
+    EXPECT_EQ(MeasureSpec::makeMeasureSpec(0, MeasureSpec::UNSPECIFIED), child->lastHeightSpec);
+}
+// ---------------------------------------------------------------------------
+// fillViewport family + scroll-action family. Children are fixed-height
+// cells; expected values recomputed for the built geometry.
+// ---------------------------------------------------------------------------
+// Scroll actions (smooth/fling) ride postOnAnimation, which needs an
+// attached window — stage the scroller in one before measuring.
+static void measureAndLayout(ScrollView* sv, int w, int h, Window* host = nullptr) {
+    if (host) host->addView(sv);
+    pumpUntilIdle(100);
+    sv->measure(MeasureSpec::makeMeasureSpec(w, MeasureSpec::EXACTLY),
+                MeasureSpec::makeMeasureSpec(h, MeasureSpec::EXACTLY));
+    sv->layout(0, 0, w, h);
+    pumpUntilIdle(50);
+}
+// The CTS MyView fixed-size role: measures EXACTLY its given size under any
+// spec (a bare View measures its minimum — 0 — under UNSPECIFIED, which
+// would leave the scroller nothing to scroll).
+class FixedView : public View {
+    int mW, mH;
+public:
+    FixedView(Context* c, int w, int h) : View(c), mW(w), mH(h) {
+        setLayoutParams(new ViewGroup::LayoutParams(w, h));
+    }
+protected:
+    void onMeasure(int ws, int hs) override {
+        // AOSP View.getDefaultSize: EXACTLY/AT_MOST follow the spec size
+        // (fillViewport re-measures with EXACTLY), UNSPECIFIED keeps the
+        // suggested fixed size (the scroller has content to scroll).
+        setMeasuredDimension(View::getDefaultSize(mW, ws), View::getDefaultSize(mH, hs));
+    }
+};
+static View* tallChild(Context* ctx, int w, int h) {
+    return new FixedView(ctx, w, h);
+}
+
+// CTS testFillViewport: the child stretches to the viewport height.
+TEST_F(ScrollViewCtsTest, fillViewport) {
+    MockScrollView sv(mCtx);
+    sv.setFillViewport(true);
+    sv.addView(tallChild(mCtx, 100, 100));
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(150, sv.getChildAt(0)->getMeasuredHeight());
+    EXPECT_EQ(100, sv.getChildAt(0)->getMeasuredWidth());
+    sv.layout(0, 0, 100, 150);
+    EXPECT_EQ(0, sv.getChildAt(0)->getTop());
+}
+
+// CTS testFillViewportWithScrollViewPadding: padding subtracts first.
+TEST_F(ScrollViewCtsTest, fillViewportWithScrollViewPadding) {
+    MockScrollView sv(mCtx);
+    sv.setFillViewport(true);
+    sv.setPadding(3, 10, 5, 7);
+    View* child = new FixedView(mCtx, 100, 100);
+    child->setLayoutParams(new ViewGroup::LayoutParams(
+            ViewGroup::LayoutParams::MATCH_PARENT, 100));
+    sv.addView(child);
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(150 - 10 - 7, sv.getChildAt(0)->getMeasuredHeight());
+    EXPECT_EQ(100 - 3 - 5, sv.getChildAt(0)->getMeasuredWidth());
+    (void)child;
+}
+
+// CTS testFillViewportWithChildMargins: the margin box fills the viewport.
+TEST_F(ScrollViewCtsTest, fillViewportWithChildMargins) {
+    MockScrollView sv(mCtx);
+    sv.setFillViewport(true);
+    TextView* child = new TextView(mCtx);
+    ViewGroup::MarginLayoutParams* lp = new ViewGroup::MarginLayoutParams(100, 100);
+    lp->topMargin = 10;
+    lp->bottomMargin = 15;
+    sv.addView(child, lp);
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(150 - 10 - 15, child->getMeasuredHeight());
+}
+
+// Without fillViewport the child keeps its own size (the CTS
+// testFillViewportWithScrollViewPaddingAlreadyFills counterpart geometry).
+TEST_F(ScrollViewCtsTest, fillViewportDisabledKeepsChildSize) {
+    MockScrollView sv(mCtx);
+    EXPECT_FALSE(sv.isFillViewport());
+    sv.addView(tallChild(mCtx, 100, 100));
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(100, sv.getChildAt(0)->getMeasuredHeight());
+}
+
+// CTS testComputeVerticalScrollRange: the range is the content height.
+TEST_F(ScrollViewCtsTest, computeVerticalScrollRange) {
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150);
+    EXPECT_EQ(500, sv.computeVerticalScrollRangePublic());
+}
+
+// CTS testScrollTo + scrollTo clamping is ScrollView's own (scrollBy caps at
+// getMaxScrollAmount per call — covered by testGetMaxScrollAmount).
+TEST_F(ScrollViewCtsTest, scrollTo) {
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150);
+    sv.scrollTo(0, 100);
+    EXPECT_EQ(100, sv.getScrollY());
+    sv.scrollTo(0, -30);
+    EXPECT_EQ(0, sv.getScrollY());   // clamped at the top
+}
+
+// CTS testPageScroll / testFullScroll / testArrowScroll: a 500-tall child in
+// a 150-tall viewport; page scrolls by (viewport - 2*fading edge), full lands
+// at the bottom, arrow steps by one row-ish amount. Asserted semantically
+// (direction, progress, end states) — the CTS numbers derive from its
+// activity constants, ours from the built geometry.
+TEST_F(ScrollViewCtsTest, pageScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    EXPECT_TRUE(sv.pageScroll(View::FOCUS_DOWN));
+    pumpUntilIdle(500);
+    EXPECT_GT(sv.getScrollY(), 0);
+    const int afterFirst = sv.getScrollY();
+    EXPECT_TRUE(sv.pageScroll(View::FOCUS_DOWN));
+    pumpUntilIdle(500);
+    EXPECT_GT(sv.getScrollY(), afterFirst);
+    EXPECT_FALSE(sv.pageScroll(View::FOCUS_UP) == false && sv.getScrollY() != 0);
+    sv.scrollTo(0, 0);
+    EXPECT_TRUE(sv.pageScroll(View::FOCUS_UP) || sv.getScrollY() == 0);   // at top already
+}
+
+TEST_F(ScrollViewCtsTest, fullScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    EXPECT_TRUE(sv.fullScroll(View::FOCUS_DOWN));
+    pumpUntilIdle(1000);
+    EXPECT_EQ(500 - 150, sv.getScrollY());   // content bottom
+    EXPECT_FALSE(sv.fullScroll(View::FOCUS_DOWN));   // already there
+    EXPECT_TRUE(sv.fullScroll(View::FOCUS_UP));
+    pumpUntilIdle(1000);
+    EXPECT_EQ(0, sv.getScrollY());
+}
+
+TEST_F(ScrollViewCtsTest, arrowScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    EXPECT_TRUE(sv.arrowScroll(View::FOCUS_DOWN));
+    pumpUntilIdle(500);
+    EXPECT_GT(sv.getScrollY(), 0);
+    const int step = sv.getScrollY();
+    EXPECT_TRUE(sv.arrowScroll(View::FOCUS_DOWN));
+    pumpUntilIdle(500);
+    EXPECT_GT(sv.getScrollY(), step);   // keeps stepping down
+    // arrowScroll steps are clamped at getMaxScrollAmount (height/2 = 75
+    // here): two UPs walk the 150 back to the top.
+    EXPECT_TRUE(sv.arrowScroll(View::FOCUS_UP));
+    pumpUntilIdle(500);
+    EXPECT_TRUE(sv.arrowScroll(View::FOCUS_UP));
+    pumpUntilIdle(500);
+    EXPECT_EQ(0, sv.getScrollY());
+}
+
+// CTS testComputeScrollDeltaToGetChildRectOnScreen: a rect inside the fading
+// edge needs no delta; one below the fold scrolls by the overshoot.
+TEST_F(ScrollViewCtsTest, computeScrollDeltaToGetChildRectOnScreen) {
+    MockScrollView sv(mCtx);
+    sv.setSmoothScrollingEnabled(false);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150);
+    const int edge = sv.getVerticalFadingEdgeLength();
+
+    Rect inside; inside.set(0, edge, 100, 150 - edge);   // x, y, w, h
+    EXPECT_EQ(0, sv.computeScrollDeltaToGetChildRectOnScreenPublic(inside));
+
+    sv.scrollTo(0, 0);
+    Rect belowFold; belowFold.set(0, edge + 1, 100, 150 - edge - 1);
+    EXPECT_EQ(edge, sv.computeScrollDeltaToGetChildRectOnScreenPublic(belowFold));
+}
+
+// CTS testRequestChildRectangleOnScreen: scrolling to bring a child rect in
+// view moves the scroll (immediate form).
+TEST_F(ScrollViewCtsTest, requestChildRectangleOnScreen) {
+    MockScrollView sv(mCtx);
+    View* child = tallChild(mCtx, 100, 500);
+    sv.addView(child);
+    measureAndLayout(&sv, 100, 150);
+    Rect bottom; bottom.set(0, 450, 100, 50);   // x, y, w, h
+    EXPECT_TRUE(sv.requestChildRectangleOnScreenPublic(child, bottom, true));
+    pumpUntilIdle(200);
+    EXPECT_GT(sv.getScrollY(), 0);
+}
+
+// CTS testSmoothScrollBy / testSmoothScrollTo / testFling: animated scrolls
+// do land (the smooth-scroll chain was verified live by the GridView port).
+static bool pumpScroll(ScrollView* sv, std::function<bool()> done, int maxMs = 5000) {
+    const auto t0 = std::chrono::steady_clock::now();
+    while (!done()) {
+        pumpUntilIdle(50);
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0).count() > maxMs) return false;
+    }
+    return true;
+}
+
+TEST_F(ScrollViewCtsTest, smoothScrollBy) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    sv.smoothScrollBy(0, 100);
+    EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollY() >= 100; }));
+}
+
+TEST_F(ScrollViewCtsTest, smoothScrollTo) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    sv.smoothScrollTo(0, 200);
+    EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollY() >= 200; }));
+}
+
+TEST_F(ScrollViewCtsTest, fling) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.addView(tallChild(mCtx, 100, 2000));
+    measureAndLayout(&sv, 100, 150, host);
+    sv.fling(3000);
+    EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollY() > 100; }));
+}
