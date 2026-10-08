@@ -2112,7 +2112,7 @@ void View::dispatchAttachedToWindow(AttachInfo*info,int visibility){
         // could mutate the list by calling the various add/remove methods. This prevents
         // the array from being modified while we iterate it.
         for (OnAttachStateChangeListener listener : listeners) {
-            listener.onViewAttachedToWindow(*this);
+            if (listener.onViewAttachedToWindow) listener.onViewAttachedToWindow(*this);
         }
     }
 
