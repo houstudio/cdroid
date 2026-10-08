@@ -114,10 +114,14 @@ void Scene::enter() {
             TransitionManager::retainDisplacedSceneViews(sceneRootView, std::move(displaced));
         } else {
             for (View* v : displaced) {
-                // removeAllViews put an animating/transitioning child into the scene root's
-                // mDisappearingChildren — it is drawn from there every frame, so it must leave
-                // the list before the delete (review 1004: dispatchDraw UAF).
-                sceneRootView->endViewTransition(v);
+                // removeAllViews may have parked an animating child in the scene
+                // root's disappearing lot — the lot entry itself dies with the
+                // delete (B1: ~View unparks through mDisappearingHost), but the
+                // detach dispatch does not: fire it before freeing, like the
+                // fragment special-effects reclamation does. (endViewTransition
+                // used to serve here, but its AOSP semantics no-op without a
+                // paired startViewTransition this path never does.)
+                if (v->isAttachedToWindow()) v->dispatchDetachedFromWindow();
                 delete v;
             }
         }

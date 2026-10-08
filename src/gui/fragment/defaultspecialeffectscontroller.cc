@@ -159,9 +159,10 @@ void scheduleViewReclaim(ViewGroup* cont, View* view, Fragment* fragment,
             fragment->mView = nullptr;
         }
         // Detach from the parent BEFORE delete: ~View only does mParent->removeViewInternal
-        // (mChildren), and an addDisappearingView'd view has mParent==null while still
-        // listed in mDisappearingChildren — so ~View wouldn't pull it out, leaving the
-        // parent drawing a freed view. Remove explicitly so neither list retains it.
+        // (mChildren) for a still-parented view. Since B1 a parked view is also unparked
+        // by ~View through the mDisappearingHost back-link (no stale lot entry, no
+        // drawing-a-freed-view), but the explicit removeView below is still required for
+        // the detach dispatch side effects (listener/cancel paths), so keep it.
         if(view->getParent()) view->getParent()->removeView(view);
         // A view parked in mDisappearingChildren has mParent==null (the removeView above
         // was skipped) but was never dispatch-detached — its mAttachInfo still points at

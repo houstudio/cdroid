@@ -95,10 +95,13 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
         displacedSceneViews().remove(root);
         // Release AFTER the animations/overlay have let go (this runs at drain/detach).
         for (View* v : owned) {
-            // Take v out of the root's mDisappearingChildren first: the root keeps drawing
-            // exactly those entries (review 1004: dispatchDraw UAF). The dead-root sweep is
-            // the one caller whose root is already freed — nothing draws it anymore.
-            if (rootAlive) root->endViewTransition(v);
+            // The parked-lot entry dies with the delete (B1: ~View unparks through
+            // mDisappearingHost); dispatch the detach before freeing like the scene
+            // switch does. (endViewTransition used to serve here but its AOSP
+            // semantics no-op without a paired startViewTransition.) The dead-root
+            // sweep keeps the gate: v->mAttachInfo points into the dead root's
+            // window and must not be walked.
+            if (rootAlive && v->isAttachedToWindow()) v->dispatchDetachedFromWindow();
             endAnimatorsOver(v); // fragment-module helper: stop anything still ticking over the tree
             delete v;
         }

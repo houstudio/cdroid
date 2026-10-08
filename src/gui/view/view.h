@@ -555,6 +555,13 @@ private:
 
     ViewOverlay* mOverlay;
     std::shared_ptr<bool> mAliveFlag;   // see getAliveFlag(); flipped in ~View
+    // The ViewGroup whose mDisappearingChildren currently parks this view
+    // (the removed-but-animating-out parking lot). AOSP leans on GC here; the
+    // port unparks in ~View so a host NEVER walks or draws a destroyed view
+    // (dispatchDraw renders this list every frame; dispatchDetachedFromWindow
+    // walks it at teardown) — same no-GC-counterpart philosophy as the
+    // Choreographer purge below it.
+    ViewGroup* mDisappearingHost = nullptr;
     HandlerActionQueue*mRunQueue;
     PointerIcon* mPointerIcon;
     InputEventConsistencyVerifier* mInputEventConsistencyVerifier;

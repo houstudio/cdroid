@@ -141,16 +141,13 @@ void AbsSpinner::resetList() {
     // clearAnimation first: a running animation (e.g. the checkmark ASLD)
     // makes removeViewInternal route the child to the disappearing list
     // instead of dispatching detach — the tree-observer preDraw listener
-    // then fired on the deleted view (SIGSEGV in TextView::assumeLayout);
-    // endViewTransition is the belt that drops any such dangling entry.
+    // then fired on the deleted view (SIGSEGV in TextView::assumeLayout).
+    // (endViewTransition used to run here as an extra belt; it was a no-op
+    // both ways — this spinner never pairs startViewTransition, and a stale
+    // lot entry now unparks itself at the delete via B1's ~View back-link.)
     while (getChildCount() > 0) {
         View* v = getChildAt(0);
         v->clearAnimation();
-        // BEFORE removeViewAt: the remove path checks isViewTransitioning()
-        // and would route the child to the disappearing list, skipping the
-        // detach dispatch — the tree-observer listeners then outlived the
-        // deleted view (preDraw SIGSEGV).
-        endViewTransition(v);
         removeViewAt(0);
         delete v;
     }

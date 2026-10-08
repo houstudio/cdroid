@@ -102,10 +102,12 @@ private:
     View* mDefaultFocus;
     View* mFocusedInCluster;
     class LayoutTransition*mTransition;
-    std::vector<View*>mTransitioningViews;
-    std::vector<View*>mVisibilityChangingChildren;
-    std::vector<View*>mTransientViews;
-    std::vector<int>mTransientIndices;
+    void sweepDisappearingChildren();
+    // AOSP nullable ArrayLists — lazily allocated, null gates are AOSP semantics.
+    std::vector<View*>* mTransitioningViews = nullptr;
+    std::vector<View*>* mVisibilityChangingChildren = nullptr;
+    std::vector<View*>* mTransientViews = nullptr;
+    std::vector<int>* mTransientIndices = nullptr;
     int mChildCountWithTransientState;
     int mChildUnhandledKeyListeners;
     bool mSuppressLayout;
@@ -179,8 +181,10 @@ protected:
     int mGroupFlags;
     int mPersistentDrawingCache;
     std::vector<View*> mChildren;
-    std::vector<View*> mDisappearingChildren;
-    std::set<View*> mChildrenInterestedInDrag;
+    // Removed-but-animating-out lot; entries are back-linked from View::mDisappearingHost.
+    std::vector<View*>* mDisappearingChildren = nullptr;
+    // AOSP nullable HashSet — lazily allocated at drag start, freed in ~ViewGroup.
+    std::set<View*>* mChildrenInterestedInDrag = nullptr;
     View* mAccessibilityFocusedHost;
     AccessibilityNodeInfo* mAccessibilityFocusedVirtualView;
     Cairo::RefPtr<Cairo::Region>mInvalidRgn;
@@ -411,6 +415,13 @@ public:
     virtual void setLayoutTransition(LayoutTransition*);
     LayoutTransition*getLayoutTransition()const; 
     void clearDisappearingChildren();
+public:
+    // B1 no-GC counterpart (GC in AOSP keeps parked views reachable): erase a
+    // destroyed view from mDisappearingChildren. Called from ~View through the
+    // mDisappearingHost back-link so this list never holds a dead pointer —
+    // dispatchDraw renders it every frame and dispatchDetachedFromWindow walks
+    // it at teardown.
+    void unparkDisappearingView(View* view);
     void startViewTransition(View* view);
     void endViewTransition(View* view);
   

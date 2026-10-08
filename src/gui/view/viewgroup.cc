@@ -197,7 +197,7 @@ void ViewGroup::initGroup(){
               requestLayout();
               mLayoutCalledWhileSuppressed=false;
          }
-         if(transitionType==LayoutTransition::DISAPPEARING && mTransitioningViews.size())
+         if(transitionType==LayoutTransition::DISAPPEARING && mTransitioningViews)
               endViewTransition(view);
     };
 }
@@ -234,17 +234,68 @@ void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
 ViewGroup::~ViewGroup() {
     // Cancel layout transitions before destroying children: in-flight
     // disappearing/changing animations would otherwise outlive their targets.
+    // Unregister this group's routing FIRST so the cancellation cascade
+    // (animator ends -> endTransition -> endViewTransition) cannot re-enter
+    // the dying group — the dtor must not fire callbacks into itself.
+    if (mTransition) mTransition->removeTransitionListener(mLayoutTransitionListener);
     delete mTransition;
     mTransition = nullptr;
+    sweepDisappearingChildren();
     while(mChildren.size()){
         View*v = mChildren[0];
         removeViewAt(0);
         delete v;
     }
+    // The removal loop above fires app-visible callbacks
+    // (dispatchViewRemoved / onDetachedFromWindow) that may re-park an
+    // animating view into THIS dying lot after the first sweep — cut those
+    // late back-links too (the parked views escape the loop's delete because
+    // removeFromArray already pulled them out of mChildren).
+    sweepDisappearingChildren();
     mChildren.clear();
     delete mChildTransformation;
     delete mInvalidationTransformation;
     delete mLayoutAnimationController;
+    // AOSP-nullable lazily-allocated lists: free the containers (their View
+    // entries were all children, deleted above — except parked ones, which
+    // are caller-owned and already swept).
+    delete mTransitioningViews;
+    mTransitioningViews = nullptr;
+    delete mVisibilityChangingChildren;
+    mVisibilityChangingChildren = nullptr;
+    delete mDisappearingChildren;
+    mDisappearingChildren = nullptr;
+    delete mChildrenInterestedInDrag;
+    mChildrenInterestedInDrag = nullptr;
+    // Transient views are NOT in mChildren (addTransientView parks them in
+    // their own lists with mParent == this) — the children loop above never
+    // freed or unlinked them. Cut their back-link like the disappearing sweep
+    // does: a surviving transient view whose ~View runs mParent->
+    // removeViewInternal would virtual-call this freed group.
+    if (mTransientViews != nullptr) {
+        for (View* v : *mTransientViews) {
+            if (v->mParent == this) v->mParent = nullptr;
+        }
+    }
+    delete mTransientViews;
+    mTransientViews = nullptr;
+    delete mTransientIndices;
+    mTransientIndices = nullptr;
+}
+
+// B1 no-GC counterpart: parked disappearing views are NOT owned by this group
+// (they left mChildren when parked) — never delete them and never dispatch
+// here. Cut every inbound link that would dangle once this group is freed:
+// the parking back-link AND a surviving mParent (a LayoutTransition park
+// keeps mParent == this; a later ~View would virtual-call the freed host via
+// mParent->removeViewInternal before B1's unpark ever runs).
+void ViewGroup::sweepDisappearingChildren() {
+    if (mDisappearingChildren == nullptr) return;
+    for (View* v : *mDisappearingChildren) {
+        if (v->mDisappearingHost == this) v->mDisappearingHost = nullptr;
+        if (v->mParent == this) v->mParent = nullptr;
+    }
+    mDisappearingChildren->clear();
 }
 
 bool ViewGroup::ensureTouchMode(bool){
@@ -648,8 +699,17 @@ void ViewGroup::dispatchAttachedToWindow(AttachInfo* info, int visibility){
      for (View*child:mChildren){
          child->dispatchAttachedToWindow(info, combineVisibility(visibility, child->getVisibility()));
      }
-     for (View*view:mTransientViews){
-         view->dispatchAttachedToWindow(info, combineVisibility(visibility, view->getVisibility()));
+     if (mTransientViews != nullptr) {
+         // Index walk with re-validation (not a range-for): the virtual
+         // dispatch below is app code and a re-entrant addTransientView
+         // push_back can REALLOCATE this vector mid-loop.
+         for (size_t i = 0; i < mTransientViews->size(); ) {
+             View* view = (*mTransientViews)[i];
+             view->dispatchAttachedToWindow(info, combineVisibility(visibility, view->getVisibility()));
+             if (i < mTransientViews->size() && (*mTransientViews)[i] == view) {
+                 ++i;
+             }
+         }
      }
 }
 
@@ -893,19 +953,23 @@ void ViewGroup::addTransientView(View*view,int index){
     }
 
     LOGE_IF(view->mParent != nullptr,"The specified view already has a parent ",view->mParent);
-    const int oldSize = mTransientIndices.size();
+    if (mTransientIndices == nullptr) {
+        mTransientIndices = new std::vector<int>();
+        mTransientViews = new std::vector<View*>();
+    }
+    const int oldSize = mTransientIndices->size();
     if (oldSize > 0) {
         int insertionIndex;
         for (insertionIndex = 0; insertionIndex < oldSize; ++insertionIndex) {
-            if (index < mTransientIndices.at(insertionIndex)) {
+            if (index < mTransientIndices->at(insertionIndex)) {
                 break;
             }
         }
-        mTransientIndices.insert(mTransientIndices.begin()+insertionIndex, index);
-        mTransientViews.insert(mTransientViews.begin()+insertionIndex, view);
+        mTransientIndices->insert(mTransientIndices->begin()+insertionIndex, index);
+        mTransientViews->insert(mTransientViews->begin()+insertionIndex, view);
     } else {
-        mTransientIndices.push_back(index);
-        mTransientViews.push_back(view);
+        mTransientIndices->push_back(index);
+        mTransientViews->push_back(view);
     }
     view->mParent = this;
     if(mAttachInfo!=nullptr){
@@ -915,13 +979,18 @@ void ViewGroup::addTransientView(View*view,int index){
 }
 
 void ViewGroup::removeTransientView(View*view){
-    const int size = mTransientViews.size();
+    if (mTransientViews == nullptr) {
+        return;
+    }
+    const int size = mTransientViews->size();
     for (int i = 0; i < size; ++i) {
-        if (view == mTransientViews.at(i)) {
-            mTransientViews.erase(mTransientViews.begin()+i);
-            mTransientIndices.erase(mTransientIndices.begin()+i);
+        if (view == mTransientViews->at(i)) {
+            mTransientViews->erase(mTransientViews->begin()+i);
+            mTransientIndices->erase(mTransientIndices->begin()+i);
             view->mParent = nullptr;
-            view->dispatchDetachedFromWindow();
+            if (view->mAttachInfo != nullptr) {   // AOSP 4956 gate
+                view->dispatchDetachedFromWindow();
+            }
             invalidate(true);
             return;
         }
@@ -929,68 +998,120 @@ void ViewGroup::removeTransientView(View*view){
 }
 
 int ViewGroup::getTransientViewCount() const{
-    return mTransientIndices.size();
+    return mTransientIndices ? mTransientIndices->size() : 0;
 }
 
 int ViewGroup::getTransientViewIndex(int position) const{
-    if ((position < 0) || (position >= mTransientIndices.size())) {
+    if (mTransientIndices == nullptr || (position < 0) || (position >= mTransientIndices->size())) {
         return -1;
     }
-    return mTransientIndices.at(position);
+    return mTransientIndices->at(position);
 }
 
 View* ViewGroup::getTransientView(int position) const{
-    if ((position < 0) || (position >= mTransientViews.size())) {
+    if (mTransientViews == nullptr || (position < 0) || (position >= mTransientViews->size())) {
         return nullptr;
     }
-    return mTransientViews.at(position);
+    return mTransientViews->at(position);
 }
 
 void ViewGroup::addDisappearingView(View* v) {
-    mDisappearingChildren.push_back(v);
+    // AOSP allocates the lot lazily here (nullable ArrayList).
+    if (mDisappearingChildren == nullptr) {
+        mDisappearingChildren = new std::vector<View*>();
+    }
+    // B1 no-GC counterpart: park with the back-link. Invariant: (host set)
+    // <=> (listed in that host's lot) — every unpark site below clears both.
+    // Re-park while parked elsewhere (removed from a second host mid
+    // exit-animation) unparks the previous host first; a same-host re-park
+    // (removed again before the first exit animation drew its last frame) is
+    // already parked — one view, one slot, so the death-time unpark can never
+    // leave a stale duplicate behind.
+    if (v->mDisappearingHost == this) {
+        return;
+    }
+    if (v->mDisappearingHost != nullptr) {
+        v->mDisappearingHost->unparkDisappearingView(v);
+    }
+    v->mDisappearingHost = this;
+    mDisappearingChildren->push_back(v);
+}
+
+void ViewGroup::unparkDisappearingView(View* view) {
+    if (mDisappearingChildren == nullptr) return;
+    auto it = std::find(mDisappearingChildren->begin(), mDisappearingChildren->end(), view);
+    if (it != mDisappearingChildren->end()) {
+        mDisappearingChildren->erase(it);
+    }
+    if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
 }
 
 void ViewGroup::clearDisappearingChildren() {
-    const int count = mDisappearingChildren.size();
-    for (int i = 0; i < count; i++) {
-        View* view = mDisappearingChildren.at(i);
+    // AOSP gates the whole body on the (nullable) lot — including the
+    // trailing invalidate(), which a never-parked group must not pay.
+    if (mDisappearingChildren == nullptr) return;
+    // AOSP walks a captured count forward and clears at the end; the port
+    // drains item by item (oldest first, matching AOSP's order) —
+    // onDetachedFromWindow below is app code and may add or remove lot
+    // entries mid-loop, which the fixed-count .at(i) walk would turn into an
+    // out_of_range throw; entries parked mid-drain land at the back and are
+    // processed last.
+    while (!mDisappearingChildren->empty()) {
+        View* view = mDisappearingChildren->front();
+        mDisappearingChildren->erase(mDisappearingChildren->begin());  // take the slot first
+        view->mDisappearingHost = nullptr;
+        // A parked view already left mChildren; a LayoutTransition park keeps
+        // mParent == this (removeFromArray skips it for transitioning views).
+        // The view is detached and unparked now — leaving mParent set on a
+        // view this group no longer draws would dangle once this group dies
+        // (endViewTransition nulls it for the same reason, AOSP parity).
+        if (view->mParent == this) view->mParent = nullptr;
         if (view->mAttachInfo!=nullptr){
             view->dispatchDetachedFromWindow();
         }
         view->clearAnimation();
     }
-    mDisappearingChildren.clear();
     invalidate();
 }
 
 void ViewGroup::startViewTransition(View* view){
     if (view->mParent == this){
-        mTransitioningViews.push_back(view);
+        if (mTransitioningViews == nullptr) mTransitioningViews = new std::vector<View*>();
+        mTransitioningViews->push_back(view);
     }
 }
 
 void ViewGroup::endViewTransition(View* view){
-    auto it = std::find(mTransitioningViews.begin(),mTransitioningViews.end(),view);
-    if(it != mTransitioningViews.end()){
-        mTransitioningViews.erase(it);
+    // AOSP gates the whole body on mTransitioningViews != null.
+    if (mTransitioningViews == nullptr) return;
+    auto it = std::find(mTransitioningViews->begin(),mTransitioningViews->end(),view);
+    if(it != mTransitioningViews->end()){
+        mTransitioningViews->erase(it);
     }
 
-    it = std::find(mDisappearingChildren.begin(),mDisappearingChildren.end(),view);
-    if (it != mDisappearingChildren.end()) {
-        mDisappearingChildren.erase(it);
+    if (mDisappearingChildren != nullptr) {
+        it = std::find(mDisappearingChildren->begin(),mDisappearingChildren->end(),view);
+        if (it != mDisappearingChildren->end()) {
+            mDisappearingChildren->erase(it);
+            if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
 
-        it = std::find(mVisibilityChangingChildren.begin(),mVisibilityChangingChildren.end(),view);
-        if (it != mVisibilityChangingChildren.end()) {
-            mVisibilityChangingChildren.erase(it);
-        } else {
-            if (view->mAttachInfo!=nullptr){
-                view->dispatchDetachedFromWindow();
+            const bool inVisibilityChanging = mVisibilityChangingChildren != nullptr
+                    && std::find(mVisibilityChangingChildren->begin(),
+                                 mVisibilityChangingChildren->end(), view)
+                               != mVisibilityChangingChildren->end();
+            if (inVisibilityChanging) {
+                mVisibilityChangingChildren->erase(std::find(mVisibilityChangingChildren->begin(),
+                        mVisibilityChangingChildren->end(), view));
+            } else {
+                if (view->mAttachInfo!=nullptr){
+                    view->dispatchDetachedFromWindow();
+                }
+                if (view->mParent){
+                    view->mParent = nullptr;
+                }
             }
-            if (view->mParent){
-                view->mParent = nullptr;
-            }
+            invalidate();
         }
-        invalidate();
     }
 }
 
@@ -1001,14 +1122,17 @@ void ViewGroup::finishAnimatingView(View* view, Animation* animation) {
     // already freed by the detach above, so cache the result before the detach runs.
     const bool clearForFillAfter = (animation && !animation->getFillAfter());
 
-    auto it = std::find(mDisappearingChildren.begin(),mDisappearingChildren.end(),view);
-    if (it != mDisappearingChildren.end()) {
-        mDisappearingChildren.erase(it);
+    if (mDisappearingChildren != nullptr) {
+    auto it = std::find(mDisappearingChildren->begin(),mDisappearingChildren->end(),view);
+    if (it != mDisappearingChildren->end()) {
+        mDisappearingChildren->erase(it);
+        if (view->mDisappearingHost == this) view->mDisappearingHost = nullptr;
         if (view->mAttachInfo!=nullptr){
             view->dispatchDetachedFromWindow();
         }
         view->clearAnimation();
         mGroupFlags |= FLAG_INVALIDATE_REQUIRED;
+    }
     }
 
     if (clearForFillAfter) {
@@ -1044,7 +1168,8 @@ void ViewGroup::cancelInvalidate(View* view){
 }
 
 bool ViewGroup::isViewTransitioning(View* view)const{
-    return  std::find(mTransitioningViews.begin(),mTransitioningViews.end(),view)!= mTransitioningViews.end();
+    return  mTransitioningViews && std::find(mTransitioningViews->begin(),
+            mTransitioningViews->end(), view) != mTransitioningViews->end();
 }
 
 void ViewGroup::onChildVisibilityChanged(View* child, int oldVisibility, int newVisibility){
@@ -1057,14 +1182,16 @@ void ViewGroup::onChildVisibilityChanged(View* child, int oldVisibility, int new
             if ( isViewTransitioning(child) ){
                 // Only track this on disappearing views - appearing views are already visible
                 // and don't need special handling during drawChild()
-                mVisibilityChangingChildren.push_back(child);
+                if (mVisibilityChangingChildren == nullptr)
+                    mVisibilityChangingChildren = new std::vector<View*>();
+                mVisibilityChangingChildren->push_back(child);
                 addDisappearingView(child);
             }
         }
     }
     // in all cases, for drags
     if ((newVisibility == VISIBLE) && (mCurrentDragStartEvent!=nullptr)) {
-        if (!mChildrenInterestedInDrag.count(child)) {
+        if (!(mChildrenInterestedInDrag && mChildrenInterestedInDrag->count(child))) {
             notifyChildOfDragStart(child);
         }
     }
@@ -1118,10 +1245,10 @@ bool ViewGroup::dispatchDragEvent(DragEvent& event) {
 
         // Set up our tracking of drag-started notifications
         mCurrentDragStartEvent = DragEvent::obtain(event);
-        /*if (mChildrenInterestedInDrag == nullptr) {
-            mChildrenInterestedInDrag = new HashSet<View>();
-        } else */{
-            mChildrenInterestedInDrag.clear();
+        if (mChildrenInterestedInDrag == nullptr) {
+            mChildrenInterestedInDrag = new std::set<View*>();
+        } else {
+            mChildrenInterestedInDrag->clear();
         }
 
         // Now dispatch down to our children, caching the responses
@@ -1151,15 +1278,22 @@ bool ViewGroup::dispatchDragEvent(DragEvent& event) {
     } break;
 
     case DragEvent::ACTION_DRAG_ENDED: {
-        // Release the bookkeeping now that the drag lifecycle has ended
-        if (mChildrenInterestedInDrag.size()) {
-            for (View* child : mChildrenInterestedInDrag) {
+        // Release the bookkeeping now that the drag lifecycle has ended.
+        // Snapshot + live-membership check: dispatchDragEvent is app code
+        // (a child removing itself in onDragEvent erases from the live set
+        // via removeViewInternal — the contract is those views are simply
+        // skipped, and a range-for over the mutating set is iterator UB).
+        if (mChildrenInterestedInDrag != nullptr) {
+            std::vector<View*> interested(mChildrenInterestedInDrag->begin(),
+                                          mChildrenInterestedInDrag->end());
+            for (View* child : interested) {
+                if (mChildrenInterestedInDrag->count(child) == 0) continue;  // removed mid-loop
                 // If a child was interested in the ongoing drag, it's told that it's over
                 if (child->dispatchDragEvent(event)) {
                     retval = true;
                 }
             }
-            mChildrenInterestedInDrag.clear();
+            mChildrenInterestedInDrag->clear();
         }
         if (mCurrentDragStartEvent != nullptr) {
             mCurrentDragStartEvent->recycle();
@@ -1283,7 +1417,8 @@ bool ViewGroup::notifyChildOfDragStart(View* child) {
     mCurrentDragStartEvent->mY = ty;
     mCurrentDragStartEvent->mEventHandlerWasCalled = false;
     if (canAccept) {
-        mChildrenInterestedInDrag.insert(child);
+        if (mChildrenInterestedInDrag == nullptr) mChildrenInterestedInDrag = new std::set<View*>();
+        mChildrenInterestedInDrag->insert(child);
         if (!child->canAcceptDrag()) {
             child->mPrivateFlags2 |= View::PFLAG2_DRAG_CAN_ACCEPT;
             child->refreshDrawableState();
@@ -1898,11 +2033,11 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
 
     if (child->getVisibility() !=GONE) notifySubtreeAccessibilityStateChangedIfNeeded();
 
-    const int transientCount = mTransientIndices.size();
+    const int transientCount = mTransientIndices ? mTransientIndices->size() : 0;
     for (int i = 0; i < transientCount; ++i) {
-        int oldIndex = mTransientIndices.at(i);
+        int oldIndex = mTransientIndices->at(i);
         if (index <= oldIndex) {
-            mTransientIndices[i]= oldIndex + 1;
+            (*mTransientIndices)[i]= oldIndex + 1;
         }
     }
 
@@ -2074,8 +2209,7 @@ void ViewGroup::removeAllViewsInLayout() {
         cancelTouchTarget(view);
         cancelHoverTarget(view);
 
-        if (view->getAnimation() ||(std::find(mTransitioningViews.begin(),
-		        mTransitioningViews.end(),view)!=mTransitioningViews.end())) {
+        if (view->getAnimation() || isViewTransitioning(view)) {
             addDisappearingView(view);
         } else if (detach) {
             view->dispatchDetachedFromWindow();
@@ -2152,17 +2286,17 @@ void ViewGroup::removeViewInternal(int index, View* view){
 
     if (view->getVisibility() != View::GONE)notifySubtreeAccessibilityStateChangedIfNeeded();
 
-    const int transientCount =  mTransientIndices.size();
+    const int transientCount = mTransientIndices ? mTransientIndices->size() : 0;
     for (int i = 0; i < transientCount; ++i) {
-        const int oldIndex = mTransientIndices.at(i);
+        const int oldIndex = mTransientIndices->at(i);
         if (index < oldIndex) {
-            mTransientIndices[i]=oldIndex-1;//mTransientIndices.set(i, oldIndex - 1);
+            (*mTransientIndices)[i]=oldIndex-1;
         }
     }
-    if (mCurrentDragStartEvent != nullptr){
-        auto it = mChildrenInterestedInDrag.find(view);
-        if(it != mChildrenInterestedInDrag.end()){
-            mChildrenInterestedInDrag.erase(it);
+    if (mCurrentDragStartEvent != nullptr && mChildrenInterestedInDrag != nullptr){
+        auto it = mChildrenInterestedInDrag->find(view);
+        if(it != mChildrenInterestedInDrag->end()){
+            mChildrenInterestedInDrag->erase(it);
         }
     }
 }
@@ -2196,8 +2330,7 @@ void ViewGroup::removeViewsInternal(int start, int count){
         cancelTouchTarget(view);
         cancelHoverTarget(view);
 
-        if (view->getAnimation() ||(std::find(mTransitioningViews.begin(),
-                mTransitioningViews.end(),view)!=mTransitioningViews.end())) {
+        if (view->getAnimation() || isViewTransitioning(view)) {
             addDisappearingView(view);
         } else if (detach) {
             view->dispatchDetachedFromWindow();
@@ -2450,21 +2583,27 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
     const int64_t drawingTime = getDrawingTime();
 
     //if (usingRenderNodeProperties) canvas.insertReorderBarrier();
-    const int transientCount = mTransientIndices.size();
-    int transientIndex = transientCount != 0 ? 0 : -1;
+    // Live-size re-checks (not a captured count): drawChild below is app
+    // code (a listener may removeTransientView a not-yet-drawn sibling) and
+    // a captured count would .at() past the shrunk vector's end.
+    const auto transientRemaining = [this]() -> int {
+        return mTransientIndices ? (int)mTransientIndices->size() : 0;
+    };
+    int transientIndex = transientRemaining() != 0 ? 0 : -1;
     // Only use the preordered list if not HW accelerated, since the HW pipeline will do the
     // draw reordering internally
     std::vector<View*> preorderedList=buildOrderedChildList();
     const bool customOrder = preorderedList.empty() && isChildrenDrawingOrderEnabled();
     for (int i = 0; i < childrenCount; i++) {
-        while (transientIndex >= 0 && mTransientIndices.at(transientIndex) == i) {
-            View* transientChild = mTransientViews.at(transientIndex);
+        while (transientIndex >= 0 && transientIndex < transientRemaining()
+                && mTransientIndices->at(transientIndex) == i) {
+            View* transientChild = mTransientViews->at(transientIndex);
             if ((transientChild->mViewFlags & VISIBILITY_MASK) == VISIBLE ||
                     transientChild->getAnimation() != nullptr) {
                 more |= drawChild(canvas, transientChild, drawingTime);
             }
             transientIndex++;
-            if (transientIndex >= transientCount) {
+            if (transientIndex >= transientRemaining()) {
                 transientIndex = -1;
             }
         }
@@ -2477,26 +2616,32 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
     }
     while (transientIndex >= 0) {
         // there may be additional transient views after the normal views
-        View* transientChild = mTransientViews.at(transientIndex);
+        if (transientIndex >= transientRemaining()) break;
+        View* transientChild = mTransientViews->at(transientIndex);
         if ((transientChild->mViewFlags & VISIBILITY_MASK) == VISIBLE ||
                 transientChild->getAnimation() != nullptr) {
             more |= drawChild(canvas, transientChild, drawingTime);
         }
         transientIndex++;
-        if (transientIndex >= transientCount) {
+        if (transientIndex >= transientRemaining()) {
             break;
         }
     }
     preorderedList.clear();
 
     // Draw any disappearing views that have animations
-    if (mDisappearingChildren.size())  {
-        std::vector<View*>&disappearingChildren = mDisappearingChildren;
-        int disappearingCount = disappearingChildren.size() - 1;
-        // Go backwards -- we may delete as animations finish
-        for (int i = disappearingCount; i >= 0; i--) {
+    if (mDisappearingChildren != nullptr && !mDisappearingChildren->empty())  {
+        std::vector<View*>&disappearingChildren = *mDisappearingChildren;
+        // Go backwards -- we may delete as animations finish. Re-clamp after
+        // every child: one drawChild can shed several entries (its own
+        // finishAnimatingView plus a listener un-parking a sibling), and a
+        // stale index would walk off the end (.at -> out_of_range).
+        const int startIndex = (int)disappearingChildren.size() - 1;
+        int i = startIndex;
+        while (i >= 0) {
             View* child = disappearingChildren.at(i);
             more |= drawChild(canvas, child, drawingTime);
+            i = std::min(i - 1, std::min((int)disappearingChildren.size() - 1, startIndex));
         }
     }
     //if (usingRenderNodeProperties) canvas.insertInorderBarrier();
@@ -4262,7 +4407,7 @@ void ViewGroup::dispatchDetachedFromWindow(){
     mLayoutCalledWhileSuppressed = false;
 
     // Tear down our drag tracking
-    mChildrenInterestedInDrag.clear();
+    if (mChildrenInterestedInDrag != nullptr) mChildrenInterestedInDrag->clear();
     mIsInterestedInDrag = false;
     if (mCurrentDragStartEvent != nullptr) {
         mCurrentDragStartEvent->recycle();
@@ -4273,9 +4418,21 @@ void ViewGroup::dispatchDetachedFromWindow(){
         child->dispatchDetachedFromWindow();
     }
     clearDisappearingChildren();
-    //final int transientCount = mTransientViews == null ? 0 : mTransientIndices.size();
-    for (View*view:mTransientViews){//int i = 0; i < transientCount; ++i) {
-        view->dispatchDetachedFromWindow();
+    if (mTransientViews != nullptr) {
+        // Index walk with re-validation: the virtual dispatch below is app
+        // code and may re-enter removeTransientView (its own or a sibling's
+        // entry), which erases from THIS vector — a range-for's captured
+        // iterators would dangle. An entry removed by an earlier sibling's
+        // callback shifts into this index and is still visited; a removed
+        // earlier-visited entry may shift the current one out of reach (the
+        // same rare skip AOSP's captured-count walk has — accepted).
+        for (size_t i = 0; i < mTransientViews->size(); ) {
+            View* view = (*mTransientViews)[i];
+            view->dispatchDetachedFromWindow();
+            if (i < mTransientViews->size() && (*mTransientViews)[i] == view) {
+                ++i;
+            }
+        }
     }
     // A scene root dying with pending/running transition clones (a pager torn
     // down mid page-flip, a window recreate landing while an exit transition

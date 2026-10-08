@@ -843,6 +843,13 @@ View::~View(){
      * batches and jams isRunning()), and only a DELETED view's posts dangle.
      * AOSP's GC makes them harmless; this is the no-GC counterpart. */
     Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION, nullptr, this);
+    // B1 no-GC counterpart: unpark from the disappearing-children lot BEFORE
+    // the object dies (the host clears its back-pointer first in its own dtor,
+    // so a dead host leaves nullptr here and this call never fires late).
+    if (mDisappearingHost != nullptr) {
+        mDisappearingHost->unparkDisappearingView(this);
+        mDisappearingHost = nullptr;
+    }
     mViewCount --;
     LOGD_IF(View::VIEW_DEBUG||(mViewCount>1000),"%p:%d mViewCount=%d",this,mID,mViewCount);
 
@@ -851,6 +858,14 @@ View::~View(){
     mMeasureCache.clear();
     if(mParent)
         mParent->removeViewInternal(this);
+    // B1: a dying-but-still-attached child with a live animation gets PARKED
+    // by its own removal above (removeViewInternal -> addDisappearingView) —
+    // AFTER the early unpark. Unpark again so the parent's list never keeps
+    // this (freed in a moment) pointer.
+    if (mDisappearingHost != nullptr) {
+        mDisappearingHost->unparkDisappearingView(this);
+        mDisappearingHost = nullptr;
+    }
     if(isAttachedToWindow())onDetachedFromWindow();
     if(mBackground)mBackground->setCallback(nullptr);
 
