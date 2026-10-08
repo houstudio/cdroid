@@ -64,7 +64,6 @@ private:
     bool isOffScreen(const View* descendant);
     bool isWithinDeltaOfScreen(const View* descendant, int delta, int height);
     void doScrollY(int delta);
-    void smoothScrollBy(int dx, int dy);
     int consumeFlingInStretch(int unconsumed);
     bool scrollToChildRect(const Rect& rect, bool immediate);
     bool shouldDisplayEdgeEffects()const;
@@ -132,7 +131,6 @@ public:
     bool pageScroll(int direction);
     bool fullScroll(int direction);
     bool arrowScroll(int direction);
-    void smoothScrollTo(int x, int y);
     void computeScroll()override;
     void requestChildFocus(View* child, View* focused)override;
     void requestLayout()override;
@@ -146,6 +144,9 @@ public:
             int dxUnconsumed, int dyUnconsumed)override;
     bool onNestedFling(View* target, float velocityX, float velocityY, bool consumed)override;
     void fling(int velocityY);
+    // AOSP public smooth-scroll API.
+    void smoothScrollBy(int dx, int dy);
+    void smoothScrollTo(int x, int y);
 };
 class ScrollView::SavedState:public BaseSavedState{
 public:
