@@ -4088,7 +4088,10 @@ void AbsListView::PositionScroller::doScroll() {
         const int lastViewHeight = lastView->getHeight();
         const int lastViewTop = lastView->getTop();
         const int lastViewPixelsShowing = listHeight - lastViewTop;
-        const int extraScroll = (lastPos < childCount - 1) ?
+        // AOSP android-36: the comparison is against mItemCount (the TOTAL
+        // item count), not childCount — a full last screen still scrolls on
+        // while more items remain below.
+        const int extraScroll = (lastPos < mLV->mItemCount - 1) ?
                     std::max(mLV->mListPadding.height, mExtraScroll) : mLV->mListPadding.height;
 
         const int scrollBy = lastViewHeight - lastViewPixelsShowing + extraScroll;
