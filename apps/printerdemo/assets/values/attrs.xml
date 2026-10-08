@@ -12,17 +12,4 @@
     <!-- Semantic status colors (code-built views resolve via themedColor): -->
     <attr name="inkLowWarning" format="color" />
     <attr name="scanActive" format="color" />
-
-    <attr name="showAsAction" format="enum">
-        <enum name="always" value="2" />
-        <enum name="never" value="0" />
-        <enum name="ifRoom" value="1" />
-        <enum name="withText" value="4" />
-        <enum name="collapseActionView" value="8" />
-    </attr>
-    <attr name="buttonGravity" format="enum">
-        <enum name="top" value="48" />
-        <enum name="bottom" value="80" />
-        <enum name="center_vertical" value="16" />
-    </attr>
 </resources>
