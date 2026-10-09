@@ -9,7 +9,7 @@
 
 #include <bluetoothadapter.h>
 #include <bluetoothgatt.h>
-#include <bluezclient.h>
+#include <bluetoothclient.h>
 
 namespace cdroid {
 

@@ -1,14 +1,20 @@
 /**
  * BluetoothAdapter — port of android.bluetooth.BluetoothAdapter
- * (android-36), module phase: process singleton over the BlueZ D-Bus
- * transport (BluezClient). See the header for the state-mapping notes.
+ * (android-36), module phase: process singleton over the BluetoothClient
+ * transport (BlueZ on Linux, framework android.bluetooth over JNI on
+ * Android). See the header for the state-mapping notes.
  */
 #include <algorithm>
 #include <cstdio>
 
 #include <bluetoothadapter.h>
 #include <bluetoothpan.h>
-#include <bluezclient.h>
+#include <bluetoothclient.h>
+#ifdef __ANDROID__
+#include <jniclient.h>      /* framework android.bluetooth over JNI */
+#else
+#include <bluezclient.h>    /* BlueZ over sd-bus (libsystemd) */
+#endif
 #include <bluetoothsocket.h>
 #include <bluetoothgatt.h>
 #include <bluetoothle.h>
@@ -34,12 +40,13 @@ BluetoothAdapter::~BluetoothAdapter() {
     delete &mClient;
 }
 
-BluezClient* BluetoothAdapter::makeClient(BluetoothAdapter* adapter) {
-    /* BluezClient event slot (EventSet + lambdas — value semantics, no
+BluetoothClient* BluetoothAdapter::makeClient(BluetoothAdapter* adapter) {
+    /* Transport event slot (EventSet + lambdas — value semantics, no
      * listener object to own). Runs in the ctor's member-init list: only
      * the adapter POINTER is captured here, never dereferenced before
-     * the constructor body runs. */
-    BluezClient::Events events;
+     * the constructor body runs. The slot shape is shared by both
+     * backends, so the wiring below is transport-agnostic. */
+    BluetoothClient::Events events;
     events.onAdapterBoolChanged =
             [adapter](const std::string& name, bool value) {
                 adapter->onAdapterBoolChanged(name, value);
@@ -82,7 +89,13 @@ BluezClient* BluetoothAdapter::makeClient(BluetoothAdapter* adapter) {
                 adapter->onDisplayPasskey(address, passkey);
             };
     events.onPairingCancelled = [adapter] { adapter->onPairingCancelled(); };
+    /* The single platform seam: Linux binds BlueZ over sd-bus, Android
+     * binds the framework's own android.bluetooth stack over JNI. */
+#ifdef __ANDROID__
+    return new JniBluetoothClient(events);
+#else
     return new BluezClient(events);
+#endif
 }
 
 /* --- radio power ----------------------------------------------------- */
@@ -517,7 +530,7 @@ void BluetoothAdapter::notifyPairingCancelled(const BluetoothDevice& device) {
 bool BluetoothAdapter::resolveDeviceName(const std::string& address,
                                          std::string& out) const {
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d)) return false;
+    if (!mClient.findDevice(address, d)) return false;
     out = d.alias.empty() ? d.name : d.alias;
     return !out.empty();
 }
@@ -525,7 +538,7 @@ bool BluetoothAdapter::resolveDeviceName(const std::string& address,
 bool BluetoothAdapter::resolveDeviceAlias(const std::string& address,
                                           std::string& out) const {
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d)) return false;
+    if (!mClient.findDevice(address, d)) return false;
     out = d.alias;
     return true;
 }
@@ -537,7 +550,7 @@ bool BluetoothAdapter::setDeviceAlias(const std::string& address,
 
 int BluetoothAdapter::resolveBondState(const std::string& address) const {
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d))
+    if (!mClient.findDevice(address, d))
         return BluetoothDevice::BOND_NONE;
     return d.paired ? BluetoothDevice::BOND_BONDED
                     : BluetoothDevice::BOND_NONE;
@@ -545,7 +558,7 @@ int BluetoothAdapter::resolveBondState(const std::string& address) const {
 
 int BluetoothAdapter::resolveDeviceClass(const std::string& address) const {
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d)) return 0;
+    if (!mClient.findDevice(address, d)) return 0;
     return (int)d.cod;
 }
 
@@ -553,7 +566,7 @@ std::vector<BluetoothUuid> BluetoothAdapter::resolveDeviceUuids(
         const std::string& address) const {
     std::vector<BluetoothUuid> out;
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d)) return out;
+    if (!mClient.findDevice(address, d)) return out;
     for (const std::string& u : d.uuids) {
         const BluetoothUuid uuid = BluetoothUuid::fromString(u);
         if (uuid != BluetoothUuid()) out.push_back(uuid);   /* skip junk */
@@ -563,7 +576,7 @@ std::vector<BluetoothUuid> BluetoothAdapter::resolveDeviceUuids(
 
 int BluetoothAdapter::resolveDeviceType(const std::string& address) const {
     BluezDevice d;
-    if (!const_cast<BluezClient&>(mClient).findDevice(address, d))
+    if (!mClient.findDevice(address, d))
         return BluetoothDevice::DEVICE_TYPE_UNKNOWN;
     /* BlueZ marks LE-only devices with the AddressType property; a CoD
      * means BR/EDR. Both = DUAL, neither = UNKNOWN (not seen yet). */
@@ -583,7 +596,7 @@ bool BluetoothAdapter::unbondDevice(const std::string& address) {
     return mClient.removeDevice(address);
 }
 
-/* --- BluezClient::Events (monitor thread) ------------------------------------ */
+/* --- transport Events (monitor/dispatch thread) --------------------------- */
 
 void BluetoothAdapter::onAdapterBoolChanged(const std::string& name, bool value) {
     /* Values arrive WITH the event (monitor thread, bus lock held): no

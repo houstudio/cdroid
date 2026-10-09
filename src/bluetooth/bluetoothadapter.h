@@ -15,7 +15,7 @@
 #include <bluetoothdevice.h>
 #include <bluetoothsocket.h>
 #include <bluetoothuuid.h>
-#include <bluezclient.h>
+#include <bluetoothclient.h>
 
 namespace cdroid {
 
@@ -184,7 +184,7 @@ public:
     void cancelPairingUserInput();
 
     /* --- internal (BluetoothDevice resolve path; do not use) ------------- */
-    BluezClient& client() { return mClient; }
+    BluetoothClient& client() { return mClient; }
     /* GATT session fan-out (characteristic Value changes). */
     void registerGattSession(const std::shared_ptr<BluetoothGatt>& session);
     void unregisterGattSession(BluetoothGatt* session);
@@ -206,8 +206,10 @@ private:
 
     /* Builds the transport with its Events slot filled from these
      * handlers (lambdas capturing the adapter — called from the ctor's
-     * member-init list, before anything touches the object). */
-    static BluezClient* makeClient(BluetoothAdapter* adapter);
+     * member-init list, before anything touches the object). Linux binds
+     * BluezClient (BlueZ/sd-bus), Android binds the JNI backend — both
+     * implement BluetoothClient. */
+    static BluetoothClient* makeClient(BluetoothAdapter* adapter);
 
     /* BluezClient event slot — monitor thread. */
     void onAdapterBoolChanged(const std::string& name, bool value);
@@ -247,7 +249,7 @@ private:
                               uint32_t passkey, int pairedDuration);
     void notifyPairingCancelled(const BluetoothDevice& device);
 
-    BluezClient& mClient;
+    BluetoothClient& mClient;
 
     std::mutex mStateMutex;
     int mAdapterState = STATE_OFF;

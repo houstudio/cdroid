@@ -7,14 +7,12 @@
 #include <functional>
 #include <map>
 #include <mutex>
-#include <utility>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
-#include <core/callbackbase.h>   /* EventSet listener base (header-only) */
-
-#include <bluetoothdevice.h>
+#include <bluetoothclient.h>     /* the transport interface this implements */
 
 /* sd-bus types are needed by the vtable callback declarations below. Unlike
  * sd_bus/sd_bus_message/sd_bus_slot (typedefs of TAGGED structs, which could
@@ -22,52 +20,18 @@
  * an ANONYMOUS struct in sd-bus.h — it has no tag, so no forward declaration
  * is possible: gcc >= 13 rejects "struct sd_bus_error;" outright once the
  * typedef is visible ("using typedef-name after 'struct'"). Include the real
- * header instead. */
+ * header instead. This header is therefore Linux-only by construction; the
+ * public API surface lives in bluetoothclient.h and never sees sd-bus. */
 #include <systemd/sd-bus.h>
 
 namespace cdroid {
 
 /**
- * Snapshot of the BlueZ org.bluez.Device1 properties CDROID tracks per
- * remote device. Property names are the D-Bus ones (BlueZ doc), values
- * already converted to the android.bluetooth shapes (short RSSI, CoD
- * int, address upper-cased like the Java side expects).
- */
-/* org.bluez.GattService1 / GattCharacteristic1 snapshot records. */
-struct BluezGattService {
-    std::string objectPath;
-    std::string devicePath;
-    std::string uuid;
-};
-struct BluezGattCharacteristic {
-    std::string objectPath;
-    std::string servicePath;
-    std::string uuid;
-    std::vector<std::string> flags;   /* "read","write","notify",... */
-    std::vector<uint8_t> value;
-    bool notifying = false;
-};
-
-struct BluezDevice {
-    std::string objectPath;   /* "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF" */
-    std::string address;      /* "AA:BB:CC:DD:EE:FF" */
-    std::string name;         /* remote name (may be empty until resolved) */
-    std::string alias;        /* user-writable alias (defaults to name) */
-    std::string addressType;  /* "public"/"random" — present on LE devices */
-    bool paired = false;
-    bool connected = false;
-    bool trusted = false;
-    int16_t rssi = 0;         /* 0 = unknown; valid values negative */
-    uint32_t cod = 0;         /* Class of Device ("Class" property) */
-    std::vector<std::string> uuids;
-};
-
-/**
- * Blocking request/reply + signal transport to a running bluetoothd over
- * the system D-Bus (sd-bus from libsystemd). AOSP counterpart: the
- * framework talks to com.android.bluetooth over binder (IBluetooth.*);
- * in CDROID's single-process world this class is that transport, with
- * BlueZ playing the role of the Bluetooth stack process.
+ * BluetoothClient over BlueZ: blocking request/reply + signal transport to
+ * a running bluetoothd on the system D-Bus (sd-bus from libsystemd). AOSP
+ * counterpart: the framework talks to com.android.bluetooth over binder
+ * (IBluetooth.*); in CDROID's single-process world this class is that
+ * transport, with BlueZ playing the role of the Bluetooth stack process.
  *
  * Structure mirrors SupplicantClient (src/net/wifi):
  *  - synchronous request methods on the caller thread (serialized by
@@ -82,51 +46,11 @@ struct BluezDevice {
  * The object cache (devices per adapter) is built from
  * ObjectManager.GetManagedObjects at connect and maintained from the
  * signals, so BluetoothAdapter's synchronous getters never touch D-Bus.
+ * Property names on Events are the BlueZ D-Bus vocabulary ("Powered",
+ * "Paired", ...) — the shared one the adapter layer switches on.
  */
-class BluezClient {
+class BluezClient : public BluetoothClient {
 public:
-    /* Multi-callback surface: EventSet + std::function slots (see
-     * SupplicantClient::EventCallback in src/net/wifi for the shape) —
-     * fill the members with lambdas and hand a copy to the constructor;
-     * unset slots are no-ops. Identity (==) lives in EventSet. The set
-     * is ctor-once and never swapped, so mEvents needs no locking. */
-    class Events : public EventSet {
-    public:
-        /* Adapter-level property flips with their VALUES. Handlers run on
-         * the monitor thread inside the bus lock — they must never issue
-         * a synchronous bus call back into this client (self-deadlock);
-         * that is why the values ride along instead of being re-read. */
-        std::function<void(const std::string& name, bool value)> onAdapterBoolChanged;
-        std::function<void(const std::string& name,
-                           const std::string& value)> onAdapterStringChanged;
-        /* A Device1 object appeared (discovery result or paired device
-         * coming back into the cache). */
-        std::function<void(const BluezDevice& device)> onDeviceAdded;
-        /* A Device1 property changed (Name/Alias/Paired/RSSI/Connected...). */
-        std::function<void(const BluezDevice& device,
-                           const std::string& name)> onDevicePropertyChanged;
-        /* A Device1 object disappeared (unpaired/removed). */
-        std::function<void(const std::string& objectPath)> onDeviceRemoved;
-        /* A GATT characteristic's Value/Notifying property changed. */
-        std::function<void(const BluezGattCharacteristic& ch)> onGattCharacteristicChanged;
-        /* D-Bus/bluez service lost and re-established (daemon restart). */
-        std::function<void()> onBluezDisconnected;
-        std::function<void()> onBluezReconnected;
-        /* Pairing agent requests (org.bluez.Agent1). The pending daemon
-         * request is held until replyPairing*() answers it. */
-        std::function<void(const std::string& address)> onPairingPinRequested;
-        std::function<void(const std::string& address)> onPairingPasskeyRequested;
-        std::function<void(const std::string& address,
-                           uint32_t passkey)> onPairingConfirmationRequested;
-        /* BlueZ consent-only methods (RequestAuthorization /
-         * AuthorizeService): no passkey exists — AOSP surfaces these
-         * as PAIRING_VARIANT_CONSENT. */
-        std::function<void(const std::string& address)> onPairingConsentRequested;
-        std::function<void(const std::string& address,
-                           uint32_t passkey)> onDisplayPasskey;
-        std::function<void()> onPairingCancelled;
-    };
-
     explicit BluezClient(const Events& events);
     ~BluezClient();
 
@@ -135,12 +59,12 @@ public:
 
     /* Connect to the system bus and locate org.bluez. Never blocks longer
      * than one round trip; safe to call repeatedly. */
-    bool connect();
-    bool isConnected() const { return mConnected.load(); }
+    bool connect() override;
+    bool isConnected() const override { return mConnected.load(); }
     /* true when org.bluez owns objects on the bus (bluetoothd running);
      * both read through the cache lock (mAdapterPath is written there). */
-    bool hasAdapter() const { return !adapterPathLocked().empty(); }
-    std::string adapterPath() const { return adapterPathLocked(); }
+    bool hasAdapter() const override { return !adapterPathLocked().empty(); }
+    std::string adapterPath() const override { return adapterPathLocked(); }
 
     /* --- synchronous requests (caller thread) --------------------------- */
 
@@ -148,39 +72,39 @@ public:
      * maintain Powered/Discovering/Alias) never touch the bus; the
      * request methods below do. Returns false on type mismatch,
      * unknown property, or transport failure. */
-    bool getAdapterBool(const std::string& name, bool& value) const;
-    bool getAdapterString(const std::string& name, std::string& value) const;
-    bool setAdapterBool(const std::string& name, bool value);
-    bool setAdapterString(const std::string& name, const std::string& value);
+    bool getAdapterBool(const std::string& name, bool& value) const override;
+    bool getAdapterString(const std::string& name, std::string& value) const override;
+    bool setAdapterBool(const std::string& name, bool value) override;
+    bool setAdapterString(const std::string& name, const std::string& value) override;
 
-    bool startDiscovery();
-    bool cancelDiscovery();
+    bool startDiscovery() override;
+    bool cancelDiscovery() override;
 
     /* --- PAN (BNEP) -------------------------------------------------------- */
 
     /* Adapter NetworkServer1.Register(role, bridge): accept "nap" / "panu"
      * connections; bluetoothd enslaves each peer's bnepX to the bridge. The
      * bridge must already exist (the tethering layer creates it). */
-    bool networkServerRegister(const std::string& role, const std::string& bridge);
-    bool networkServerUnregister(const std::string& role);
+    bool networkServerRegister(const std::string& role, const std::string& bridge) override;
+    bool networkServerUnregister(const std::string& role) override;
     /* BlueZ exposes no registered-state query; the client tracks the NAP
      * server for the process (AOSP's PanService holds the same flag). */
-    bool isNapServerRegistered() const;
+    bool isNapServerRegistered() const override;
     /* Device Network1.Connect(role) -> interface name (e.g. "bnep0"). */
     bool networkConnect(const std::string& address, const std::string& role,
-                        std::string& ifaceOut);
-    bool networkDisconnect(const std::string& address);
+                        std::string& ifaceOut) override;
+    bool networkDisconnect(const std::string& address) override;
     /* Device1.Pair — object path resolved from the device cache. */
-    bool pairDevice(const std::string& address);
+    bool pairDevice(const std::string& address) override;
     /* Adapter1.RemoveDevice (forget). */
-    bool removeDevice(const std::string& address);
-    bool setDeviceAlias(const std::string& address, const std::string& alias);
+    bool removeDevice(const std::string& address) override;
+    bool setDeviceAlias(const std::string& address, const std::string& alias) override;
     /* Properties.Set(Device1.Trusted). AOSP's stack trusts every bonded
      * device at bond completion (the btif storage path); BlueZ needs the
      * explicit flag or the pairing agent denies the remote-initiated
      * reconnects HID devices make. Fired automatically on Paired
      * false->true transitions (handlePropertiesChanged). */
-    bool setDeviceTrusted(const std::string& address, bool trusted);
+    bool setDeviceTrusted(const std::string& address, bool trusted) override;
 
     /* --- BLE -------------------------------------------------------------- */
 
@@ -188,52 +112,52 @@ public:
      * transport "le"/"auto", service-uuid filter list (may be empty),
      * rssi threshold (INT16_MIN = unset). */
     bool startLeDiscovery(const std::vector<std::string>& uuidFilter,
-                          int16_t rssiThreshold);
+                          int16_t rssiThreshold) override;
     /* Device1.Connect / Disconnect (the GATT bearer). */
-    bool connectDevice(const std::string& address);
-    bool disconnectDevice(const std::string& address);
+    bool connectDevice(const std::string& address) override;
+    bool disconnectDevice(const std::string& address) override;
     /* Device1.ConnectProfile / DisconnectProfile(uuid): connect exactly
      * one profile (128-bit UUID string) — plain Connect() grabs every
      * auto-connect profile at once. */
     bool connectDeviceProfile(const std::string& address,
-                              const std::string& uuid);
+                              const std::string& uuid) override;
     bool disconnectDeviceProfile(const std::string& address,
-                                 const std::string& uuid);
+                                 const std::string& uuid) override;
 
     /* --- GATT cache (from GetManagedObjects, refreshed by signals) ------- */
-    std::vector<BluezGattService> getGattServices(const std::string& deviceAddress) const;
-    std::vector<BluezGattCharacteristic> getGattCharacteristics(
-            const std::string& servicePath) const;
+    std::vector<GattService> getGattServices(const std::string& deviceAddress) const override;
+    std::vector<GattCharacteristic> getGattCharacteristics(
+            const std::string& servicePath) const override;
     /* ReadValue/WriteValue on the characteristic object path; write
      * without response uses the type flag. Returns the byte vector
      * (read) / success (write). */
     bool gattRead(const std::string& characteristicPath,
-                  std::vector<uint8_t>& out);
+                  std::vector<uint8_t>& out) override;
     bool gattWrite(const std::string& characteristicPath,
-                   const std::vector<uint8_t>& value, bool withoutResponse);
-    bool gattSetNotify(const std::string& characteristicPath, bool enable);
+                   const std::vector<uint8_t>& value, bool withoutResponse) override;
+    bool gattSetNotify(const std::string& characteristicPath, bool enable) override;
 
     /* --- pairing agent ----------------------------------------------------- */
     /* Register an org.bluez.Agent1 on the shared connection and make it
      * the default. Capability: "DisplayYesNo" (interactive UI) or
      * "NoInputNoOutput" (just-works). Requests surface through Events
      * and stay pending until the reply calls below. */
-    bool registerAgent(const std::string& capability);
+    bool registerAgent(const std::string& capability) override;
     /* Answer the pending request (from BluetoothDevice.setPin /
      * setPairingConfirmation / cancelPairingUserInput). */
-    bool replyPairingPin(const std::string& pin);
-    bool replyPairingPasskey(uint32_t passkey);
-    bool replyPairingConfirmation(bool confirm);
-    void cancelPairingReply();
+    bool replyPairingPin(const std::string& pin) override;
+    bool replyPairingPasskey(uint32_t passkey) override;
+    bool replyPairingConfirmation(bool confirm) override;
+    void cancelPairingReply() override;
 
     /* --- device cache (maintained by the monitor; copy under lock) ------ */
-    std::vector<BluezDevice> getDevices() const;
-    bool findDevice(const std::string& address, BluezDevice& out) const;
+    std::vector<Device> getDevices() const override;
+    bool findDevice(const std::string& address, Device& out) const override;
 
     /* Re-enumerate ObjectManager state into the caches (also public
      * for BluetoothGatt::discoverServices, which refreshes after the
      * connect so late-arriving GATT objects are visible). */
-    bool refreshManagedObjects();
+    bool refreshManagedObjects() override;
 
 private:
     /* Deferred Events dispatch: every callback is queued while the bus
@@ -302,9 +226,9 @@ private:
     std::string mAdapterPath;          /* "/org/bluez/hci0" */
 
     mutable std::mutex mCacheMutex;
-    std::map<std::string, BluezDevice> mDevices;   /* objectPath -> device */
-    std::map<std::string, BluezGattService> mGattServices;
-    std::map<std::string, BluezGattCharacteristic> mGattCharacteristics;
+    std::map<std::string, Device> mDevices;   /* objectPath -> device */
+    std::map<std::string, GattService> mGattServices;
+    std::map<std::string, GattCharacteristic> mGattCharacteristics;
 
     /* Request kinds aligned to the AOSP PAIRING_VARIANT_* they
      * surface as (PIN/PASSKEY/PASSKEY_CONFIRMATION/CONSENT); replies
