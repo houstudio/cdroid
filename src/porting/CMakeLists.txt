@@ -27,11 +27,19 @@ if(HAVE_PTHREAD_SETNAME_NP)
 endif()
 message("CDROID_CHIPSET=${CDROID_CHIPSET}")
 
-add_subdirectory(${CDROID_CHIPSET})
+# androidx64 (emulator flavor) shares the single android backend — the ABI
+# comes from the toolchain/triplet, not from a per-arch porting tree.
+if(CDROID_CHIPSET STREQUAL "androidx64")
+    set(CDROID_PORTING_DIR android)
+else()
+    set(CDROID_PORTING_DIR ${CDROID_CHIPSET})
+endif()
 
-file(GLOB KEYCMAPS   ${PROJECT_SOURCE_DIR}/${CDROID_CHIPSET}/*.kcm)
-if( NOT(${CDROID_CHIPSET} MATCHES "x64") )
-    file(GLOB KEYMAP ${PROJECT_SOURCE_DIR}/${CDROID_CHIPSET}/*.kl)
+add_subdirectory(${CDROID_PORTING_DIR})
+
+file(GLOB KEYCMAPS   ${PROJECT_SOURCE_DIR}/${CDROID_PORTING_DIR}/*.kcm)
+if( NOT(${CDROID_PORTING_DIR} MATCHES "x64") )
+    file(GLOB KEYMAP ${PROJECT_SOURCE_DIR}/${CDROID_PORTING_DIR}/*.kl)
 endif()
 
 file(GLOB HAL_HEADERS  ${PROJECT_SOURCE_DIR}/include/*.h)

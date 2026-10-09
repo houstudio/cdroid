@@ -4,7 +4,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string>
-#if defined(__GNUC__) && (__GNUC__ <= 4 || (__GNUC__ == 4 && __GNUC_MINOR__ <= 9))
+/* Legacy GCC <= 4.9 cross toolchains only. clang also defines __GNUC__
+   (as 4.2) — without the __clang__ exclusion NDK/libc++ builds would pull
+   these shims in alongside the real std::to_string/stoi and every call
+   turns ambiguous. */
+#if defined(__GNUC__) && !defined(__clang__) && (__GNUC__ <= 4 || (__GNUC__ == 4 && __GNUC_MINOR__ <= 9))
 namespace std{
 inline double round(double __x)
   { return ::round(__x); }

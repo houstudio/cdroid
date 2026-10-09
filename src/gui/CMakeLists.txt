@@ -3,7 +3,10 @@ project(cdroid C CXX)
 include(cdroid.cmake)
 set(CMAKE_LINK_WHAT_YOU_USE TRUE)
 option( GUI_STATIC "UI is static link" ON)
-if(CMAKE_HOST_SYSTEM_NAME MATCHES "Linux")
+# NDK clang raises diagnostics GCC never had (static_assert extensions in the
+# vendored minikin, -Wredeclared-class-member, ...); keep -Werror for native
+# Linux compilers only, not for the Android cross built from this host.
+if(CMAKE_HOST_SYSTEM_NAME MATCHES "Linux" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Werror")
    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Werror")
 endif()
@@ -52,17 +55,20 @@ add_custom_command(TARGET cdroid POST_BUILD
 )
 # cdroid compilation must wait for internal_R.h (generated from R.h + styleables)
 
+# Forced includes for every TU: the joined `--include=FILE` spelling is one
+# shell word — the two-token `--include FILE` form loses its escaping in the
+# generated flags (bare .h names reach the compiler as input files).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_definitions(--include gui_features.h)
-    add_definitions(--include cdtypes.h)
-    add_definitions(--include cdlog.h)
-    add_definitions(--include stdpatch.h)
+    add_definitions(--include=gui_features.h)
+    add_definitions(--include=cdtypes.h)
+    add_definitions(--include=cdlog.h)
+    add_definitions(--include=stdpatch.h)
 else ()#(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(cdroid PRIVATE
-        --include gui_features.h
-        --include cdtypes.h
-        --include cdlog.h
-        --include stdpatch.h
+        --include=gui_features.h
+        --include=cdtypes.h
+        --include=cdlog.h
+        --include=stdpatch.h
         )
 endif()
 

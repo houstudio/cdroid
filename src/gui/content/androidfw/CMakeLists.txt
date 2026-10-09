@@ -52,7 +52,14 @@ target_include_directories(androidfw
            ${CMAKE_BINARY_DIR}/include
            PRIVATE ${ZIP_INCLUDE_DIRS})
 target_link_libraries(androidfw PUBLIC tvhal ${ZIP_LIBRARIES} ZLIB::ZLIB)
-target_compile_options(androidfw PRIVATE -Wall -Wextra -Werror)
+# Keep -Wall -Wextra on the Android cross too; -Werror stays native-only —
+# NDK clang raises diagnostics GCC never had (deprecated-copy,
+# unused-private-field) against AOSP-faithful sources.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+  target_compile_options(androidfw PRIVATE -Wall -Wextra)
+else()
+  target_compile_options(androidfw PRIVATE -Wall -Wextra -Werror)
+endif()
 # Asset public API uses off64_t/lseek64 (AOSP-faithful); expose LFS to consumers too.
 target_compile_definitions(androidfw PUBLIC _LARGEFILE64_SOURCE)
 

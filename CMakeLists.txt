@@ -91,8 +91,11 @@ set(CDROID_PORTING_DIRS "${CMAKE_BINARY_DIR}/include"     CACHE PATH "cdroid por
 # consumed by apps/tests; the gui integration hooks land separately.
 add_subdirectory(src/net)
 # android.bluetooth stack — standalone cdblue lib over BlueZ (sd-bus),
-# same module-phase shape as cdnet.
+# same module-phase shape as cdnet. BlueZ + libsystemd(sd-bus) only exist
+# on Linux targets; skip on Android (its own bluetooth stack takes over).
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
 add_subdirectory(src/bluetooth)
+endif()
 add_subdirectory(src/porting)
 # androidfw must be defined before src/gui so cdroid can link it.
 add_subdirectory(src/gui/content/androidfw)

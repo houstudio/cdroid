@@ -639,7 +639,10 @@ const Character::UnicodeBlock Character::UnicodeBlock::COMMON_INDIC_NUMBER_FORMS
 
 const Character::UnicodeBlock Character::UnicodeBlock::PHAGS_PA(
     "PHAGS_PA",
-    {"PHAGS-PA"}
+    /* explicit std::string: with a bare const char[] the (string, bool)
+       overload wins overload resolution (pointer->bool is a standard
+       conversion) and the brace-init then hard-errors on narrowing */
+    {std::string("PHAGS-PA")}
 );
 
 const Character::UnicodeBlock Character::UnicodeBlock::SAURASHTRA("SAURASHTRA");

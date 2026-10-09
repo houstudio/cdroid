@@ -26,6 +26,7 @@
 #include <chrono>
 #include <mutex>
 #include <pthread.h>
+#include <sched.h> /* cpu_set_t / sched_setaffinity (bionic affinity path) */
 #if HAVE_SYS_PRCTL_H
 #include <sys/prctl.h>
 #elif HAVE_LINUX_PRCTL_H
@@ -201,7 +202,14 @@ void setThreadAffinity(std::thread& t, int coreId) {
     CPU_ZERO(&cpuset);
     CPU_SET(coreId, &cpuset);
 
+#ifdef __ANDROID__
+    /* bionic has no pthread_setaffinity_np (glibc extension); the bionic way
+       is the kernel tid -> sched_setaffinity, same target thread. */
+    const int rc = sched_setaffinity(pthread_gettid_np(t.native_handle()),
+            sizeof(cpu_set_t), &cpuset);
+#else
     const int rc = pthread_setaffinity_np(t.native_handle(), sizeof(cpu_set_t), &cpuset);
+#endif
     if (rc != 0) {
         LOGW("Failed to set thread affinity");
     }

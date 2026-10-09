@@ -845,7 +845,8 @@ void BadgeDrawable::onBadgeContentUpdated() {
 
 void BadgeDrawable::updateMaxBadgeNumber() {
     if(getMaxCharacterCount() != BADGE_CONTENT_NOT_TRUNCATED){
-        mMaxBadgeNumber = (int) std::pow(10.0d, (double) getMaxCharacterCount() - 1) - 1;
+        /* 10.0d is the Java double-literal spelling — invalid C++ suffix */
+        mMaxBadgeNumber = (int) std::pow(10.0, (double) getMaxCharacterCount() - 1) - 1;
     }else{
         mMaxBadgeNumber = getMaxNumber();
     }

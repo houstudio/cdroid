@@ -44,6 +44,9 @@ TOOLCHAINS["RK3506"]=${VCPKGROOT}/scripts/toolchains/rk3506-toolchain.cmake
 TOOLCHAINS["SSD2351"]=${VCPKGROOT}/scripts/toolchains/ssd2351-toolchain.cmake
 TOOLCHAINS["RK1126"]=${VCPKGROOT}/scripts/toolchains/rk1126-toolchain.cmake
 TOOLCHAINS["ANDROID"]=${VCPKGROOT}/scripts/buildsystems/vcpkg.cmake
+# x86_64 flavor of the Android product (emulator-friendly); options come from
+# androidx64.txt (x86_64 ABI + x64-android triplet), arm64 stays in android.txt.
+TOOLCHAINS["ANDROIDX64"]=${VCPKGROOT}/scripts/buildsystems/vcpkg.cmake
 declare -A DEPLIBS #key/value dict,key is platform,value is deplibs dir in vcpkg,key must be uppercase
 
 DEPLIBS["X64"]=${VCPKGROOT}/installed/x64-linux-dynamic
@@ -59,6 +62,7 @@ DEPLIBS["SSD2351"]=${VCPKGROOT}/installed/ssd2351-linux-dynamic
 DEPLIBS["RK1126"]=${VCPKGROOT}/installed/rk1126-linux-dynamic
 DEPLIBS["WIN32"]=${VCPKGROOT}/installed/x64-windows:${VCPKGROOT}/installed/x64-windows-release
 DEPLIBS["ANDROID"]=${VCPKGROOT}/installed/arm64-android
+DEPLIBS["ANDROIDX64"]=${VCPKGROOT}/installed/x64-android
 
 OSNAME=""
 if [ "$(uname)" = "Linux" ]; then
