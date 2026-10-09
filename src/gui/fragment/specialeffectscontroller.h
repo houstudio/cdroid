@@ -164,6 +164,9 @@ public:
     FragmentStateManagerOperation(State finalState, LifecycleImpact impact, Fragment* fragment,
                                  SpecialEffectsController* controller, FragmentStateManager* fsm);
     void complete() override;
+    // The originating FSM — carries the resolved shared-element mapping for
+    // the entering fragment (consumed by the SEC default effect).
+    FragmentStateManager* getFSM() const { return mFSM; }
 private:
     FragmentStateManager* mFSM;
 };

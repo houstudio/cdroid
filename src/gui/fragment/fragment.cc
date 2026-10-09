@@ -400,6 +400,20 @@ bool Fragment::performContextItemSelected(MenuItem& item){
     return false;
 }
 
+void Fragment::setSharedElementEnterTransition(Transition* t){
+    if(mSharedElementEnterTransition != t){
+        delete mSharedElementEnterTransition;
+        mSharedElementEnterTransition = t;
+    }
+}
+
+void Fragment::setSharedElementReturnTransition(Transition* t){
+    if(mSharedElementReturnTransition != t){
+        delete mSharedElementReturnTransition;
+        mSharedElementReturnTransition = t;
+    }
+}
+
 void Fragment::performOptionsMenuClosed(Menu& menu){
     if(!mHidden){
         if(mHasMenu && mMenuVisible){

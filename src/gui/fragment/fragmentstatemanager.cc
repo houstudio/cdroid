@@ -302,16 +302,16 @@ void FragmentStateManager::stepUp(){
                         cdroid::LayoutParams::MATCH_PARENT, cdroid::LayoutParams::MATCH_PARENT));
                 }
                 // Resolve shared-element targets for the entering fragment (by transitionName).
-                SharedElementMapping shared;
                 if(!mFragmentManager->mPendingSharedNames.empty()){
                     for(const std::string& name : mFragmentManager->mPendingSharedNames){
                         cdroid::View* target = FragmentManager::findViewByTransitionName(mFragment->mView, name);
-                        if(target) shared[name] = target;
+                        if(target) mSharedElements[name] = target;
                     }
                     mFragmentManager->mPendingSharedNames.clear();
                 }
                 // SEC: enqueue add + execute. The controller's collectEffects picks Animation
-                // (custom anim) or Transition (default/shared); commit applies the addView via
+                // (custom anim) or Transition (default/shared — the shared mapping rides on
+                // this FSM via getSharedElements()); commit applies the addView via
                 // Operation.applyState (delayed → no flash).
                 SpecialEffectsController* sec = getSpecialEffectsController();
                 if(sec){
@@ -320,7 +320,7 @@ void FragmentStateManager::stepUp(){
                 } else {
                     // Fallback (no container tag): direct addView + default transition.
                     TransitionManager::beginDelayedTransition(mFragment->mContainer,
-                        FragmentTransitionImpl::makeEnterTransition(shared));
+                        FragmentTransitionImpl::makeEnterTransition(mSharedElements));
                     mFragment->mContainer->addView(mFragment->mView);
                 }
             }

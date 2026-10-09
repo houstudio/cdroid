@@ -19,6 +19,7 @@
 #include <fragment/defaultspecialeffectscontroller.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentanim.h>
+#include <fragment/fragmentstatemanager.h>   // getSharedElements (SEC default effect)
 #include <fragment/fragmenttransitionimpl.h>
 #include <animation/animation.h>
 #include <transition/transition.h>
@@ -74,11 +75,27 @@ void DefaultSpecialEffectsController::collectEffects(std::vector<Operation*>& op
             if(anim){
                 op->addEffect(new AnimationEffect(op, anim));
             } else {
-                // Priority 3: default Fade / shared element Transition.
-                Transition* t = (op->mFinalState == Operation::State::REMOVED)
-                    ? FragmentTransitionImpl::makeExitTransition()
-                    : FragmentTransitionImpl::makeEnterTransition({});
-                op->addEffect(new TransitionEffect(op, t));
+                // Priority 3: default Fade / shared element Transition. The shared mapping
+                // resolved by the entering fragment's FragmentStateManager (from the
+                // transaction's addSharedElement names, matched by transitionName) rides on
+                // the FSM; a non-empty mapping upgrades the default Fade to the shared-element
+                // merge (ChangeBounds on the shared targets + Fade). A fragment-provided
+                // setSharedElementEnterTransition wins outright (androidx Fragment.java:2662).
+                const std::map<std::string, View*>* shared = nullptr;
+                if (auto* fsmOp = dynamic_cast<FragmentStateManagerOperation*>(op)) {
+                    if (FragmentStateManager* fsm = fsmOp->getFSM()) {
+                        if (!fsm->getSharedElements().empty()) shared = &fsm->getSharedElements();
+                    }
+                }
+                if (op->mFinalState == Operation::State::REMOVED) {
+                    op->addEffect(new TransitionEffect(op,
+                        FragmentTransitionImpl::makeExitTransition()));
+                } else if (shared && f->getSharedElementEnterTransition()) {
+                    op->addEffect(new TransitionEffect(op, f->getSharedElementEnterTransition()->clone()));
+                } else {
+                    op->addEffect(new TransitionEffect(op,
+                        FragmentTransitionImpl::makeEnterTransition(shared ? *shared : SharedElementMapping{})));
+                }
                 mHasTransitionEffect = true;
             }
         }

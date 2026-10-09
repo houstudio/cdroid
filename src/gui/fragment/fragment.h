@@ -142,10 +142,17 @@ public:
     void setExitTransition(Transition* t);
     void setReenterTransition(Transition* t);
     void setReturnTransition(Transition* t);
+    // androidx Fragment.java:2662 — the shared-element pair. The SEC's default
+    // effect prefers these over the built-in ChangeBounds+Fade merge when the
+    // transaction declared shared elements (FragmentTransaction::addSharedElement).
+    void setSharedElementEnterTransition(Transition* t);
+    void setSharedElementReturnTransition(Transition* t);
     Transition* getEnterTransition() const { return mEnterTransition; }
     Transition* getExitTransition() const { return mExitTransition; }
     Transition* getReenterTransition() const { return mReenterTransition; }
     Transition* getReturnTransition() const { return mReturnTransition; }
+    Transition* getSharedElementEnterTransition() const { return mSharedElementEnterTransition; }
+    Transition* getSharedElementReturnTransition() const { return mSharedElementReturnTransition; }
 
     // links (set by FragmentManager)
     FragmentManager* mFragmentManager = nullptr;

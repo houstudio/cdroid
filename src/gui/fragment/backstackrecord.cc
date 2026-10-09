@@ -117,6 +117,14 @@ void BackStackRecord::executeOps(){
 
 void BackStackRecord::executePopOps(){
     if(!mManager) return;
+    // androidx resolves shared-element names on pop too: the fragment being
+    // re-created by the reverse op re-matches its transitionNames so the
+    // return flight animates the shared views back.
+    if(!mSharedElements.empty()){
+        std::vector<std::string> names;
+        for(const SharedElement& se : mSharedElements) names.push_back(se.name);
+        mManager->setPendingSharedElementNames(names);
+    }
     // androidx BackStackRecord: when this record is being saved (mBeingSaved), propagate the flag
     // to each fragment so FragmentStateManager.saveState (gated on Fragment.mBeingSaved) captures
     // their state into FragmentManager.mSavedState instead of discarding it during the teardown.

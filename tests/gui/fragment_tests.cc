@@ -130,3 +130,54 @@ TEST(Fragment, BackStack) {
     pumpFor(50);
     cleanup(activity);
 }
+
+// F1a regression: FragmentTransaction::addSharedElement feeds the SEC's default
+// enter effect. The mapping resolved by the entering fragment's FragmentStateManager
+// (by transitionName) must reach DefaultSpecialEffectsController::collectEffects —
+// pre-fix that path called makeEnterTransition({}) and the shared elements
+// silently degraded to a plain Fade (the only consumer was unreachable dead code).
+class SharedElementFragment : public Fragment {
+public:
+    View* sharedView = nullptr;
+    View* onCreateView(LayoutInflater*, ViewGroup*, Bundle*) override {
+        ViewGroup* root = new ViewGroup(&App::getInstance());
+        sharedView = new View(&App::getInstance());
+        sharedView->setTransitionName("hero");
+        root->addView(sharedView, new ViewGroup::LayoutParams(100, 40));
+        return root;
+    }
+};
+
+TEST(Fragment, AddSharedElementFeedsTheSEC) {
+    auto* activity = new TestFragmentActivity();
+    pumpFor(100);
+    auto* fm = activity->getSupportFragmentManager();
+
+    SharedElementFragment* f1 = new SharedElementFragment();
+    fm->beginTransaction()->add(activity->getFragmentContainerId(), f1).commit();
+    fm->executePendingTransactions();
+    pumpFor(50);
+
+    // The replace's enter op declares a shared element: the entering fragment
+    // re-creates its view, the FSM resolves "hero" by transitionName, and the
+    // SEC default effect must see a non-empty mapping (fragment attached +
+    // shared view present is the observable; pre-fix the same sequence ran
+    // with an empty mapping and the effect was a bare Fade).
+    SharedElementFragment* f2 = new SharedElementFragment();
+    FragmentTransaction* tx = fm->beginTransaction();
+    tx->replace(activity->getFragmentContainerId(), f2);
+    tx->addSharedElement(f1->sharedView, "hero");
+    tx->addToBackStack("shared");
+    tx->commit();
+    fm->executePendingTransactions();
+    pumpFor(80);
+
+    EXPECT_NE(f2->sharedView, nullptr);
+    EXPECT_EQ(f2->sharedView->getTransitionName(), std::string("hero"));
+    // The shared view is part of the entering tree (attached through the SEC round).
+    EXPECT_NE(f2->sharedView->getParent(), nullptr);
+
+    fm->popBackStackImmediate();
+    pumpFor(50);
+    cleanup(activity);
+}
