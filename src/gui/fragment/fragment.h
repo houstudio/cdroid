@@ -43,6 +43,7 @@
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <menu/menuinflater.h>
+#include <fragment/sharedelementcallback.h>
 
 namespace cdroid{
 struct FragmentState;
@@ -138,6 +139,9 @@ public:
     Transition* mReturnTransition = nullptr;       // pop exit
     Transition* mSharedElementEnterTransition = nullptr;
     Transition* mSharedElementReturnTransition = nullptr;
+    // Shared-element callbacks (value semantics, app fills the slots).
+    SharedElementCallback mEnterSharedElementCallback;
+    SharedElementCallback mExitSharedElementCallback;
     void setEnterTransition(Transition* t);
     void setExitTransition(Transition* t);
     void setReenterTransition(Transition* t);
@@ -147,6 +151,17 @@ public:
     // transaction declared shared elements (FragmentTransaction::addSharedElement).
     void setSharedElementEnterTransition(Transition* t);
     void setSharedElementReturnTransition(Transition* t);
+    // androidx Fragment.java:2488-2502 — shared-element callback slots (value
+    // semantics: fill the std::function members directly, e.g.
+    //   cb.onMapSharedElements = [](auto& names, auto& map){ ... };
+    //   f->setEnterSharedElementCallback(cb);
+    // A default-constructed SharedElementCallback clears the slots).
+    void setEnterSharedElementCallback(const SharedElementCallback& callback);
+    void setExitSharedElementCallback(const SharedElementCallback& callback);
+    const SharedElementCallback& getEnterSharedElementCallback() const { return mEnterSharedElementCallback; }
+    SharedElementCallback& getEnterSharedElementCallback() { return mEnterSharedElementCallback; }
+    const SharedElementCallback& getExitSharedElementCallback() const { return mExitSharedElementCallback; }
+    SharedElementCallback& getExitSharedElementCallback() { return mExitSharedElementCallback; }
     Transition* getEnterTransition() const { return mEnterTransition; }
     Transition* getExitTransition() const { return mExitTransition; }
     Transition* getReenterTransition() const { return mReenterTransition; }

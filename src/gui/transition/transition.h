@@ -221,6 +221,11 @@ class Transition {
     virtual void setEpicenterCallback(EpicenterCallback* epicenterCallback);
     EpicenterCallback* getEpicenterCallback() const;
     Rect getEpicenter() const;
+    // AOSP Transition.setEpicenter(Rect) (API 22): a fixed epicenter rect held
+    // by an internal callback — the shared-element transition sets it from the
+    // first exiting shared view's bounds (androidx Compat21 :77-90). The rect
+    // is COPIED; a null rect clears back to callback-driven.
+    void setEpicenter(const Rect& epicenter);
     virtual void setPathMotion(PathMotion* pathMotion);
     /** Shared-ownership variant for TransitionSet forwarding: children must SHARE the set's
      *  PathMotion, not each adopt the same raw pointer (independent owners = double free). */

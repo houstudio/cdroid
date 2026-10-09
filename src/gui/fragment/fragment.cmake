@@ -4,6 +4,7 @@ SET(FRAGMENT_SOURCES
     fragment/fragmentfactory.cc
     fragment/fragmentmanagerviewmodel.cc
     fragment/fragment.cc
+    fragment/oneshotpredrawlistener.cc
     fragment/fragmentmanager.cc
     fragment/fragmentstatemanager.cc
     fragment/specialeffectscontroller.cc

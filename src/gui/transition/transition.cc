@@ -106,7 +106,26 @@ Transition::Transition(Context* context, AttributeSet* attrs) {
     }
 }
 
+namespace {
+// AOSP Transition.setEpicenter(Rect): the fixed-rect flavor of the epicenter
+// callback (the shared-element transition derives it from the first exiting
+// shared view's on-screen bounds, androidx Compat21 :77-90).
+class FixedRectEpicenterCallback : public Transition::EpicenterCallback {
+public:
+    explicit FixedRectEpicenterCallback(const Rect& r) : mRect(r) {}
+    Rect onGetEpicenter(Transition&) override { return mRect; }
+private:
+    Rect mRect;
+};
+} // namespace
+
 Transition::~Transition() {
+    // Free only OUR fixed-rect holder (setEpicenter); a callback set via
+    // setEpicenterCallback is caller-owned per the existing convention.
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;
+        mEpicenterCallback = nullptr;
+    }
     delete mStartValuesList;
     delete mEndValuesList;
     // Own the animators created in createAnimators (java GC reclaims them; CDROID must not).
@@ -1079,7 +1098,19 @@ void Transition::setDeleteWhenEnded(bool b) {
 }
 
 // ---- epicenter / path motion / propagation ----
+void Transition::setEpicenter(const Rect& epicenter) {
+    // Only free OUR fixed-rect holder — a callback set via setEpicenterCallback
+    // is caller-owned (the existing raw-pointer convention).
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;
+    }
+    mEpicenterCallback = new FixedRectEpicenterCallback(epicenter);
+}
+
 void Transition::setEpicenterCallback(EpicenterCallback* epicenterCallback) {
+    if (dynamic_cast<FixedRectEpicenterCallback*>(mEpicenterCallback) != nullptr) {
+        delete mEpicenterCallback;   // replacing our own holder; borrowed ones pass through
+    }
     mEpicenterCallback = epicenterCallback;
 }
 Transition::EpicenterCallback* Transition::getEpicenterCallback() const {
@@ -1305,7 +1336,12 @@ void Transition::copyCloneFields(Transition* clone) const {
     // them and Transition.clone() never clears) — apps add a listener before go()/
     // beginDelayedTransition() and expect it on the clone the engine actually runs. Keep
     // what the copy-ctor copied. (The engine's own per-clone addListener calls compose.)
-    
+
+    // The epicenter callback does NOT ride the copy: a shallow-carried pointer would
+    // double-free at the two dtors when it is our owned FixedRectEpicenterCallback, and
+    // AOSP's carry semantics lean on GC. The running clone derives its own epicenter
+    // (the shared-element machinery sets it explicitly on what it runs).
+    clone->mEpicenterCallback = nullptr;
 }
 
 Transition* Transition::clone() const {

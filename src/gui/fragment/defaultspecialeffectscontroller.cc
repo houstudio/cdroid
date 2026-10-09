@@ -20,6 +20,7 @@
 #include <fragment/fragment.h>
 #include <fragment/fragmentanim.h>
 #include <fragment/fragmentstatemanager.h>   // getSharedElements (SEC default effect)
+#include <fragment/sharedelementcallback.h>
 #include <fragment/fragmenttransitionimpl.h>
 #include <animation/animation.h>
 #include <transition/transition.h>
@@ -90,11 +91,24 @@ void DefaultSpecialEffectsController::collectEffects(std::vector<Operation*>& op
                 if (op->mFinalState == Operation::State::REMOVED) {
                     op->addEffect(new TransitionEffect(op,
                         FragmentTransitionImpl::makeExitTransition()));
-                } else if (shared && f->getSharedElementEnterTransition()) {
-                    op->addEffect(new TransitionEffect(op, f->getSharedElementEnterTransition()->clone()));
+                } else if (shared) {
+                    // androidx DSEC :483-489: forward takes the enter pair, pop the
+                    // return pair (falling back to enter when unset — androidx
+                    // sharedElementReturnTransition defaults to sharedElementEnterTransition).
+                    Transition* custom = isPop
+                            ? (f->getSharedElementReturnTransition()
+                               ? f->getSharedElementReturnTransition()
+                               : f->getSharedElementEnterTransition())
+                            : f->getSharedElementEnterTransition();
+                    if (custom) {
+                        op->addEffect(new TransitionEffect(op, custom->clone()));
+                    } else {
+                        op->addEffect(new TransitionEffect(op,
+                            FragmentTransitionImpl::makeEnterTransition(*shared)));
+                    }
                 } else {
                     op->addEffect(new TransitionEffect(op,
-                        FragmentTransitionImpl::makeEnterTransition(shared ? *shared : SharedElementMapping{})));
+                        FragmentTransitionImpl::makeEnterTransition(SharedElementMapping{})));
                 }
                 mHasTransitionEffect = true;
             }

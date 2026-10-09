@@ -414,6 +414,14 @@ void Fragment::setSharedElementReturnTransition(Transition* t){
     }
 }
 
+void Fragment::setEnterSharedElementCallback(const SharedElementCallback& callback){
+    mEnterSharedElementCallback = callback;
+}
+
+void Fragment::setExitSharedElementCallback(const SharedElementCallback& callback){
+    mExitSharedElementCallback = callback;
+}
+
 void Fragment::performOptionsMenuClosed(Menu& menu){
     if(!mHidden){
         if(mHasMenu && mMenuVisible){
