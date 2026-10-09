@@ -117,7 +117,8 @@ void ArchiveOrg::fetchTracks(const std::string& identifier,
                 keyed.push_back({atoi(f->get("track", "0").asString().c_str()), f});
             std::stable_sort(keyed.begin(), keyed.end(),
                     [](const auto& a, const auto& b) { return a.first < b.first; });
-            for (auto& [_, f] : keyed) {
+            for (auto& kf : keyed) {
+                const Json::Value* f = kf.second; /* pair decomposition is C++17 */
                 ArchiveTrack t;
                 t.title = f->get("title", "").asString();
                 if (t.title.empty()) {

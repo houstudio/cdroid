@@ -105,45 +105,22 @@ set(DESKCLOCK_SRCS
 )
 
 # Real audio backend for the ringtone stack (AsyncRingtonePlayer -> FFmpeg
-# decode + RtAudio output), detected exactly like remusic's: the vcpkg triplet
-# the CURRENT toolchain uses, falling back to probing every installed triplet.
+# decode + RtAudio output), resolved through the toolchain's standard search
+# paths: pkg-config for the ffmpeg libs, RtAudio's CMake config. This file
+# stays blind to where the prefix lives (build.sh decides per product/arch).
 # Absent everywhere -> the player degrades to its logging stub.
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
-# Android: OFF for now — no rtaudio/ffmpeg in the android triplets, and the
-# linux-triplet probe would happily link x86_64 archives into an arm build.
-if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    set(DESKCLOCK_FFMPEG OFF)
-else()
-set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
-if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
-    set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(DESKCLOCK_FFMPEG QUIET libavcodec libavformat libavutil libswresample)
 endif()
-if(NOT _VCPKG_ROOT AND EXISTS "/home/houzh/vcpkg/installed")
-    set(_VCPKG_ROOT "/home/houzh/vcpkg")
-endif()
-set(_CAND_TRIPLETS "")
-if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
-    list(APPEND _CAND_TRIPLETS "$ENV{VCPKG_TARGET_TRIPLET}")
-endif()
-if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed")
-    file(GLOB _INSTALLED_TRIPLETS RELATIVE "${_VCPKG_ROOT}/installed" "${_VCPKG_ROOT}/installed/*-linux*")
-    list(APPEND _CAND_TRIPLETS ${_INSTALLED_TRIPLETS})
-endif()
-foreach(_t ${_CAND_TRIPLETS})
-    if(NOT DESKCLOCK_FFMPEG AND _VCPKG_ROOT
-            AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/libavcodec/avcodec.h"
-            AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/rtaudio")
-        set(_VCPKG_TRIPLET "${_VCPKG_ROOT}/installed/${_t}")
-        set(DESKCLOCK_FFMPEG ON)
-        set(DESKCLOCK_TRIPLET_USED "${_t}")
-    endif()
-endforeach()
-if(DESKCLOCK_FFMPEG)
-    message(STATUS "deskclock: ringtone audio backend ON (triplet ${DESKCLOCK_TRIPLET_USED})")
+find_package(RtAudio CONFIG QUIET)
+if(DESKCLOCK_FFMPEG_FOUND AND RtAudio_FOUND)
+    set(DESKCLOCK_FFMPEG ON)
+    message(STATUS "deskclock: ringtone audio backend ON")
     add_definitions(-DDESKCLOCK_ENABLE_FFMPEG)
-    include_directories("${_VCPKG_TRIPLET}/include")
-    link_directories("${_VCPKG_TRIPLET}/lib")
-endif()
+    include_directories(${DESKCLOCK_FFMPEG_INCLUDE_DIRS})
+    link_directories(${DESKCLOCK_FFMPEG_LIBRARY_DIRS})
 endif()
 
 # NativeActivity payload .so on Android, plain executable elsewhere
@@ -162,6 +139,6 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     target_link_libraries(deskclock PRIVATE pthread)
 endif()
 if(DESKCLOCK_FFMPEG)
-    target_link_libraries(deskclock PRIVATE avformat avcodec avutil swresample rtaudio)
+    target_link_libraries(deskclock PRIVATE ${DESKCLOCK_FFMPEG_LIBRARIES} RtAudio::rtaudio)
 endif()
 install(TARGETS deskclock DESTINATION bin)
