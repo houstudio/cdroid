@@ -14,6 +14,7 @@
 #include <sys/ipc.h>
 #include <pthread.h>
 #include <string.h>
+#include <strings.h>
 #include <linux/input.h>
 #if HAVE_SYS_PRCTL_H
 #include <sys/prctl.h>
@@ -118,6 +119,30 @@ static void InjectREL(unsigned long time,int type,int axis,int value) {
     i.device = INJECTDEV_MOUSE;
     InputInjectEvents(&i,1,1);
 }
+
+/* X11_POINTER_MODE selects how the X pointer is forwarded down the input
+   pipe: "touch" (default) keeps the synthetic multi-touch device used since
+   forever; "mouse" feeds INJECTDEV_MOUSE instead — BTN_LEFT/MIDDLE/RIGHT
+   + absolute position + REL_WHEEL — so the framework classifies a real
+   MouseDevice (INPUT_DEVICE_CLASS_CURSOR) and apps get mouse semantics
+   (hover moves, secondary buttons, wheel scrolling).*/
+static int pointerModeIsMouse() {
+    static int mode = -1;
+    if (mode < 0) {
+        const char* s = getenv("X11_POINTER_MODE");
+        mode = (s && (strcasecmp(s, "mouse") == 0 || atoi(s) != 0)) ? 1 : 0;
+        LOGI("X11_POINTER_MODE=%s", mode ? "mouse" : "touch");
+    }
+    return mode;
+}
+/*Absolute pointer update on the inject-mouse device. Window-local coords
+  are the virtual-screen coords (same reasoning as SENDMOUSE above).*/
+#define SENDPOINTER(x,y) { \
+    InjectREL(0,EV_ABS,ABS_X,(x));  \
+    InjectREL(0,EV_ABS,ABS_Y,(y));  }
+#define SENDBUTTON(code,down) InjectREL(0,EV_KEY,(code),(down))
+#define SYNCHRONIZE()          InjectREL(0,EV_SYN,SYN_REPORT,0)
+#define SENDWHEEL(delta)    { InjectREL(0,EV_REL,REL_WHEEL,(delta)); SYNCHRONIZE(); }
 static void onExit() {
     LOGD("X11 Graph shutdown(x11Display=%p x11EventDisplay=%p)!",x11Display,x11EventDisplay);
     if(x11Display) {
@@ -642,7 +667,24 @@ static void* X11EventProc(void*p) {
             break;
         case ButtonPress:
         case ButtonRelease:
-            if(1==event.xbutton.button) {
+            if(pointerModeIsMouse()) {
+                /*X button numbering: 1 left, 2 middle, 3 right, 4/5 wheel.
+                  A wheel notch reports press AND release — tick once, on press,
+                  or every notch would scroll twice. Position rides the left-button
+                  batch so a click lands where the pointer visually is.*/
+                const int down = (event.type==ButtonPress);
+                switch(event.xbutton.button) {
+                case 1:
+                    SENDPOINTER(event.xbutton.x - screenMargin.x, event.xbutton.y - screenMargin.y);
+                    SENDBUTTON(BTN_LEFT,down);
+                    SYNCHRONIZE();
+                    break;
+                case 2: SENDBUTTON(BTN_MIDDLE,down); SYNCHRONIZE(); break;
+                case 3: SENDBUTTON(BTN_RIGHT,down);  SYNCHRONIZE(); break;
+                case 4: if(down) SENDWHEEL(1);  break;
+                case 5: if(down) SENDWHEEL(-1); break;
+                }
+            } else if(1==event.xbutton.button) {
                 InjectABS(event.xbutton.time,EV_KEY,BTN_TOUCH,(event.type==ButtonPress)?1:0);
                 // Window-local coords ARE the virtual-screen coords here: CDROID models
                 // its single top-level window as the full (SCREEN_SIZE) display, whatever
@@ -651,7 +693,12 @@ static void* X11EventProc(void*p) {
             }
             break;
         case MotionNotify:
-            if(event.xmotion.state&Button1MotionMask) {
+            if(pointerModeIsMouse()) {
+                /*Hover included — a MouseDevice reports plain movement, not
+                  just button-held drags (that Button1 gate is the touch model).*/
+                SENDPOINTER(event.xmotion.x - screenMargin.x, event.xmotion.y - screenMargin.y);
+                SYNCHRONIZE();
+            } else if(event.xmotion.state&Button1MotionMask) {
                 SENDMOUSE(event.xmotion.time,event.xmotion.x - screenMargin.x, event.xmotion.y - screenMargin.y);
             }
             break;
