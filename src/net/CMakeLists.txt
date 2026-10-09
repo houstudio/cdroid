@@ -47,15 +47,17 @@ add_definitions(
     -DCONFIG_WPS=y
     -DCONFIG_WPS_NFC=y
     -DCONFIG_TLS_DEFAULT_CIPHERS="DEFAULT:!EXP:!LOW:3DES")
-if(ANDROID)
-    add_definitions(
-        -DAID_SYSTEM=1000  #/* system server */
-        -DAID_WIFI=1010  #/* wifi subsystem */
-        -DANDROID_SOCKET_NAMESPACE_RESERVED=1
-        )
+# Vendor wpa_ctrl library (unmodified wpa_supplicant sources). Android
+# swaps in the failing stub (wifi/wpa_ctrl_stub.c): the real sources need
+# libcutils + AOSP-private headers, and there is no wpa_supplicant on the
+# app side anyway — the framework's WifiManager is the stack there. T0
+# keeps cdnet linkable so app payloads degrade gracefully; the JNI
+# backend is the cdblue-pattern follow-up.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_library(wpa_ctrl wifi/wpa_ctrl_stub.c)
+else()
+    add_library(wpa_ctrl wifi/wpa_ctrl.c wifi/utils/os_unix.c wifi/utils/wpabuf.c)
 endif()
-# Vendor wpa_ctrl library (unmodified wpa_supplicant sources).
-add_library(wpa_ctrl wifi/wpa_ctrl.c wifi/utils/os_unix.c wifi/utils/wpabuf.c)
 include_directories(wpa_ctrl PUBLIC
    "wifi/utils"   "wifi"
    ${CDROID_INCLUDE_DIRS}
