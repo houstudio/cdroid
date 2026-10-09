@@ -109,11 +109,9 @@ set(DESKCLOCK_SRCS
 # the CURRENT toolchain uses, falling back to probing every installed triplet.
 # Absent everywhere -> the player degrades to its logging stub.
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
-# Android: OFF for now — no rtaudio/ffmpeg in the android triplets, and the
-# linux-triplet probe would happily link x86_64 archives into an arm build.
-if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    set(DESKCLOCK_FFMPEG OFF)
-else()
+# Android: rtaudio/ffmpeg live in the android triplets (RtAudio 6 uses its
+# AAudio backend there) — probe ONLY the triplet matching this toolchain's
+# ABI, or the other arch's archives would happily link into this build.
 set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
 if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
     set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
@@ -125,7 +123,14 @@ set(_CAND_TRIPLETS "")
 if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
     list(APPEND _CAND_TRIPLETS "$ENV{VCPKG_TARGET_TRIPLET}")
 endif()
-if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed")
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    if(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
+        list(APPEND _CAND_TRIPLETS x64-android)
+    elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+        list(APPEND _CAND_TRIPLETS arm64-android)
+    endif()
+endif()
+if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     file(GLOB _INSTALLED_TRIPLETS RELATIVE "${_VCPKG_ROOT}/installed" "${_VCPKG_ROOT}/installed/*-linux*")
     list(APPEND _CAND_TRIPLETS ${_INSTALLED_TRIPLETS})
 endif()
@@ -143,7 +148,6 @@ if(DESKCLOCK_FFMPEG)
     add_definitions(-DDESKCLOCK_ENABLE_FFMPEG)
     include_directories("${_VCPKG_TRIPLET}/include")
     link_directories("${_VCPKG_TRIPLET}/lib")
-endif()
 endif()
 
 # NativeActivity payload .so on Android, plain executable elsewhere
