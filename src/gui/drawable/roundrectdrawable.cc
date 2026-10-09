@@ -50,9 +50,15 @@ float RoundRectDrawable::getPadding() const{
 }
 
 void RoundRectDrawable::draw(Canvas& canvas) {
+    // The Drawable tint contract: the tint filter must visibly apply (the
+    // sibling ShapeDrawable/GradientDrawable pattern — group, paint, ungroup).
+    // This was silently missing: the filter was built on every setter but
+    // never used at draw time.
+    ColorFilter* tintFilter = beginTintGroup(canvas, mBoundsI, mTintFilter.get());
     canvas.set_color(mStateColor);
     GradientDrawable::drawRoundedRect(canvas,mBoundsF,mRadius,mRadius,mRadius,mRadius);
     canvas.fill();
+    if (tintFilter) endTintGroup(canvas, mBoundsI, tintFilter);
 }
 
 void RoundRectDrawable::updateBounds(const Rect& bounds) {
@@ -121,13 +127,13 @@ const RefPtr<ColorStateList> RoundRectDrawable::getColor() const{
 
 void RoundRectDrawable::setTintList(const cdroid::RefPtr<ColorStateList>& tint) {
     mTint = tint;
-    mTintFilter = createTintFilter(mTint, mTintMode);
+    mTintFilter = updateTintFilter(mTintFilter, mTint, mTintMode);
     invalidateSelf();
 }
 
 void RoundRectDrawable::setTintMode(int tintMode) {
     mTintMode = tintMode;
-    mTintFilter = createTintFilter(mTint, mTintMode);
+    mTintFilter = updateTintFilter(mTintFilter, mTint, mTintMode);
     invalidateSelf();
 }
 
@@ -137,23 +143,13 @@ bool RoundRectDrawable::onStateChange(const std::vector<int>& stateSet) {
     if (colorChanged) {
         mStateColor = newColor;
     }
-    if (mTint != nullptr && mTintMode <0) {
-        mTintFilter = createTintFilter(mTint, mTintMode);
-        return true;
-    }
+    // The state-fed tint color may have changed with the state set.
+    mTintFilter = updateTintFilter(mTintFilter, mTint, mTintMode);
     return colorChanged;
 }
 
 bool RoundRectDrawable::isStateful() const {
     return (mTint != nullptr && mTint->isStateful())
             || (mBackground != nullptr && mBackground->isStateful()) || Drawable::isStateful();
-}
-
-cdroid::RefPtr<PorterDuffColorFilter> RoundRectDrawable::createTintFilter(const RefPtr<ColorStateList>& tint, int tintMode) {
-    if (tint == nullptr || tintMode <0) {
-        return nullptr;
-    }
-    const int color = tint->getColorForState(getState(), Color::TRANSPARENT);
-    return std::make_shared<PorterDuffColorFilter>(color, tintMode);
 }
 }

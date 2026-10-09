@@ -38,7 +38,6 @@ private:
 private:
     void setBackground(const RefPtr<ColorStateList>& color);
     void updateBounds(const Rect& bounds);
-    cdroid::RefPtr<PorterDuffColorFilter> createTintFilter(const RefPtr<ColorStateList>& tint, int tintMode);
 protected:
     void onBoundsChange(const Rect& bounds) override;
     bool onStateChange(const std::vector<int>& stateSet) override;

@@ -126,6 +126,11 @@ void Fade::FadeAnimatorListener::onAnimationStart(Animator& /*animation*/) {
     }
     if (mView->hasOverlappingRendering() && mView->getLayerType() == View::LAYER_TYPE_NONE) {
         mLayerTypeChanged = true;
+        // AOSP-faithful HARDWARE (Fade.java:186): View::draw equates HW with SW
+        // when there is no render node (always, in this port) — the layer is
+        // cached to an ImageSurface and blitted per frame while only alpha
+        // changes, so the HW spelling already gets the software-cache benefit.
+        // Do NOT "fix" this to LAYER_TYPE_SOFTWARE: same behavior, less faithful.
         mView->setLayerType(View::LAYER_TYPE_HARDWARE); // CDROID setLayerType(int) — no Paint arg
     }
 }
