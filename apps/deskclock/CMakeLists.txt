@@ -146,16 +146,8 @@ if(DESKCLOCK_FFMPEG)
 endif()
 endif()
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    # Payload .so for the NativeActivity host: main() renamed at preprocess
-    # time, C entry re-exported by apps/android_payload_entry.cc.
-    add_library(deskclock SHARED ${DESKCLOCK_SRCS} ../android_payload_entry.cc)
-    target_compile_definitions(deskclock PRIVATE main=cdroid_app_main)
-    # vcpkg android toolchain compiles hidden by default; keep dlsym reachable
-    target_compile_options(deskclock PRIVATE -fvisibility=default)
-else()
-    add_executable(deskclock ${DESKCLOCK_SRCS})
-endif()
+# NativeActivity payload .so on Android, plain executable elsewhere
+add_cdroid_executable(deskclock ${DESKCLOCK_SRCS})
 
 # App pak: the DeskClock res subset (layouts/drawables/strings from AOSP
 # packages/apps/DeskClock/res), compiled to binary AXML/arsc and loaded at

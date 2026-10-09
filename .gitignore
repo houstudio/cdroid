@@ -12,8 +12,6 @@ apps/*
 !apps/createPrj.py
 !apps/samples
 !apps/navdemo*
-# android payload entry shim (compiled into every android app/sample target)
-!apps/android_payload_entry.cc
 *.bak
 *.pak
 *.swp
