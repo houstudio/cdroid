@@ -84,6 +84,10 @@ public:
     std::string toPattern() const;
     std::string toLocalizedPattern() const;
 
+    /* The constructor locale: drives 'z' zone display names (AOSP keeps
+       `locale` for exactly this). */
+    Locale mLocale;
+
     /* AOSP getDateFormatSymbols returns a defensive clone of the symbol
        tables; this value type returns a copy. */
     DateFormatSymbols getDateFormatSymbols() const;

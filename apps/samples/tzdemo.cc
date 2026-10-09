@@ -23,6 +23,7 @@
  */
 #include <core/timezone.h>
 #include <core/calendar.h>
+#include <content/simpledateformat.h>
 #include <content/Locale.h>
 #include <cstdio>
 #include <cstdlib>
@@ -78,6 +79,27 @@ int main(int argc, char** argv) {
                     (long long)rt, (long long)msOf(2020, 7, 15, 16, 30, 0),
                     nyCal->get(cdroid::Calendar::HOUR_OF_DAY),
                     nyCal->get(cdroid::Calendar::MINUTE));
+    }
+
+    /* ---- 'z' formatting + parse round trip (W3) ------------------------ */
+    {
+        using cdroid::SimpleDateFormat;
+        SimpleDateFormat z1("z", Locale::US);
+        SimpleDateFormat z4("zzzz", Locale::US);
+        z1.setTimeZone(*ny0()); z4.setTimeZone(*ny0());
+        std::printf("z  NY Jul (want EDT):   %s\n", z1.format(msOf(2020, 7, 15, 16)).c_str());
+        std::printf("zzzz NY Jul:            %s\n", z4.format(msOf(2020, 7, 15, 16)).c_str());
+        std::printf("z  NY Jan (want EST):   %s\n", z1.format(msOf(2020, 1, 15, 17)).c_str());
+        std::printf("zzzz NY Jan:            %s\n", z4.format(msOf(2020, 1, 15, 17)).c_str());
+        SimpleDateFormat z4zh("zzzz", Locale::CHINESE);
+        z4zh.setTimeZone(*cdroid::TimeZone::getTimeZone("Asia/Shanghai"));
+        std::printf("zzzz SH zh (want 中国标准时间): %s\n",
+                    z4zh.format(msOf(2026, 1, 1)).c_str());
+
+        SimpleDateFormat pf("yyyy-MM-dd HH:mm:ss zzzz", Locale::US);
+        const int64_t got = pf.parse("2020-07-15 12:30:00 Eastern Daylight Time");
+        std::printf("parse zzzz EDT: %lld (want %lld)\n",
+                    (long long)got, (long long)msOf(2020, 7, 15, 16, 30, 0));
     }
 
     TimeZone* def = TimeZone::getDefault();

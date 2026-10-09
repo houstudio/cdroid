@@ -79,6 +79,12 @@ public:
     /* ---- registry ------------------------------------------------------ */
     /** Never null: unknown ids resolve to the GMT fixed zone (AOSP). */
     static TimeZone* getTimeZone(const std::string& id);
+    /** Longest display-name match for `text` at `start`, for 'z' parsing
+     *  (AOSP walks TimeZoneNames; this is the data-light equivalent over
+     *  the quad table).  Returns null when nothing matches; `consumed`
+     *  receives the matched length otherwise. */
+    static TimeZone* matchZoneName(const std::string& text, size_t start,
+                                   const Locale& locale, size_t* consumed);
     /** Custom fixed zone with id "GMT+08:00" style (AOSP behavior). */
     static TimeZone* getTimeZone(int gmtOffsetMillis);
     static TimeZone* getDefault();

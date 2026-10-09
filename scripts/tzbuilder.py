@@ -363,6 +363,7 @@ def build(out_dir, locales, zoneinfo):
     pool, pool_index = [], {}
     types, type_index = [], {}
     quads, quad_index = [], {}
+    quad_ref = []                     # per quad: reference zone id ('' none)
     rules, rule_index = [], {}
     zone_records = []
 
@@ -392,6 +393,19 @@ def build(out_dir, locales, zoneinfo):
         if qkey not in quad_index:
             quad_index[qkey] = len(quads)
             quads.append(qkey)
+            # AOSP parses zone names against the metazone's REFERENCE zone
+            # (TimeZoneNames.getReferenceZoneID mz "001"): name-sharing
+            # zones like America/Cancun (Eastern names, no DST) must not
+            # win reverse lookups over America/New_York.
+            ref = ''
+            if icu is not None:
+                mz = tn_cache[locales[0]][0].getMetaZoneID(zid, NAME_SAMPLE_DATE)
+                if mz:
+                    try:
+                        ref = tn_cache[locales[0]][0].getReferenceZoneID(mz, '001') or ''
+                    except Exception:
+                        ref = ''
+            quad_ref.append(ref)
 
         ridx = NO_IDX
         if rule is not None:
@@ -408,6 +422,11 @@ def build(out_dir, locales, zoneinfo):
                              pool_index[entries], z.raw_offset,
                              dst_save, len(entries)))
 
+    # per-quad reference zone (AOSP getReferenceZoneID "001"): stored as a
+    # string index, NO_STR when the id is not one of our zones
+    zone_id_set = set(ids)
+    quad_ref_idx = [dat.str_idx(r) if r in zone_id_set else NO_STR
+                    for r in quad_ref]
     quad_flat = [dat.str_idx(s) for q in quads for forms in q for s in forms]
     locale_idx = [dat.str_idx(l) for l in locales]
     type_recs = [(off, dat.str_idx(a)) for off, a in types]
@@ -417,7 +436,7 @@ def build(out_dir, locales, zoneinfo):
         e = '<' if byte_order == 'little' else '>'
         out = bytearray(struct.pack(
             e + '4sI16sIIIIIIII', b'CDTZ', BOM,
-            version.encode('ascii')[:16].ljust(16, b'\0'), 4,
+            version.encode('ascii')[:16].ljust(16, b'\0'), 5,
             len(zone_records), len(quads), len(locales), len(pool),
             len(type_recs), len(strtab), len(rules)))
         out += strtab
@@ -436,6 +455,9 @@ def build(out_dir, locales, zoneinfo):
             out += struct.pack(e + 'iH', t, ti)
         for off, a in type_recs:
             out += struct.pack(e + 'iI', off, a)
+        # flags >= 5: per-quad reference zone (AOSP getReferenceZoneID
+        # "001"), as a string index; NO_STR when absent/unknown.
+        out += struct.pack(e + '%dI' % len(quad_ref_idx), *quad_ref_idx)
         with open(path, 'wb') as f:
             f.write(out)
         return len(out)

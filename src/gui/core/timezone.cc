@@ -145,6 +145,8 @@ public:
     std::vector<TzRuleRec> rules;
     std::vector<TzTypeRec> types;
     std::vector<uint32_t> quadTable;  /* quadCount*localeCount*6 str idx  */
+    std::vector<uint32_t> quadRefStr; /* flags>=5: reference-zone str idx */
+    std::vector<size_t> quadRefZone;  /* resolved reference zone index    */
     std::vector<std::string> locales;
     size_t strtabOff = 0;
     const char* strtab = nullptr;
@@ -254,12 +256,30 @@ void parseBlob(Registry& r, const uint8_t* p, size_t n) {
         TzTypeRec t{ i32(off), u32(off + 4) };
         r.types.push_back(t);
     }
+    /* flags >= 5: per-quad reference zone (AOSP getReferenceZoneID "001")
+     * as string indices, after the type section; resolved below once the
+     * id table exists */
+    const uint32_t flagsV = u32(24);
+    if (flagsV >= 5 && off + static_cast<size_t>(quadCount) * 4 <= n) {
+        r.quadRefStr.resize(quadCount);
+        for (uint32_t i = 0; i < quadCount; ++i, off += 4)
+            r.quadRefStr[i] = u32(off);
+    }
     /* stitch zone transition pointers now that sections are known-good */
     for (auto& z : r.zones)
         z.trans = reinterpret_cast<const TzPoolEntry*>(p + poolOff +
                                                        static_cast<size_t>(z.poolIdx) * 6);
     for (size_t i = 0; i < r.ids.size(); ++i)
         if (!r.ids[i].empty()) r.byId[r.ids[i]] = i;
+    /* resolve the per-quad reference zones (index or byId miss -> none) */
+    r.quadRefZone.assign(r.quadRefStr.size(), static_cast<size_t>(-1));
+    for (size_t q = 0; q < r.quadRefStr.size(); ++q) {
+        const char* rid = r.str(r.quadRefStr[q]);
+        if (rid && *rid) {
+            auto it = r.byId.find(rid);
+            if (it != r.byId.end()) r.quadRefZone[q] = it->second;
+        }
+    }
 
     r.data = p; r.size = n; r.loaded = true;
     LOGD("tzdata: %s loaded (%u zones, %u locales, %u rules)",
@@ -294,6 +314,44 @@ Registry* registry() {
         auto* r = new Registry();
         loadInto(*r);
         return r;
+    }();
+    return g;
+}
+
+/* Lazily-built (name, zoneIdx) list for 'z' parsing, longest name first.
+ * One entry per display-name form per locale per distinct quad. */
+std::vector<std::pair<std::string, size_t>>& nameIndex() {
+    static std::vector<std::pair<std::string, size_t>> g = [] {
+        std::vector<std::pair<std::string, size_t>> out;
+        Registry* r = registry();
+        if (!r->loaded) return out;
+        std::unordered_map<std::string, size_t> seen;   /* name -> zone */
+        for (size_t zi = 0; zi < r->zones.size(); ++zi) {
+            const uint32_t q = r->zones[zi].quadIdx;
+            if (q == 0xFFFFFFFFu) continue;
+            /* name-sharing zones defer to the quad's reference zone, so
+             * e.g. "Eastern Daylight Time" lands on America/New_York, not
+             * the DST-less America/Cancun that sorts earlier (AOSP:
+             * TimeZoneNames.getReferenceZoneID). */
+            size_t owner = zi;
+            if (q < r->quadRefZone.size() &&
+                r->quadRefZone[q] != static_cast<size_t>(-1))
+                owner = r->quadRefZone[q];
+            for (size_t li = 0; li < r->locales.size(); ++li) {
+                for (int form = 0; form < 6; ++form) {
+                    const char* name = r->quadName(
+                            q, li, static_cast<Registry::QuadForm>(form));
+                    if (!name || !*name) continue;
+                    if (seen.emplace(name, owner).second)
+                        out.emplace_back(name, owner);
+                }
+            }
+        }
+        std::sort(out.begin(), out.end(),
+                  [](const auto& a, const auto& b) {
+                      return a.first.size() > b.first.size();
+                  });
+        return out;
     }();
     return g;
 }
@@ -552,6 +610,21 @@ TimeZone* TimeZone::getTimeZone(int gmtOffsetMillis) {
         cit = cc.emplace(key, std::make_unique<FixedZone>(
                 createGmtOffsetString(true, true, gmtOffsetMillis), key)).first;
     return cit->second.get();
+}
+
+TimeZone* TimeZone::matchZoneName(const std::string& text, size_t start,
+                                  const Locale& locale, size_t* consumed) {
+    auto& idx = nameIndex();
+    for (const auto& e : idx) {
+        const std::string& name = e.first;
+        if (name.size() <= text.size() - start &&
+            text.compare(start, name.size(), name) == 0) {
+            if (consumed) *consumed = name.size();
+            Registry* reg = registry();
+            return getTimeZone(reg->ids[e.second]);
+        }
+    }
+    return nullptr;
 }
 
 TimeZone* TimeZone::getDefault() {
