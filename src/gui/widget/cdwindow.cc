@@ -578,8 +578,8 @@ void Window::setAccessibilityFocus(View* view, AccessibilityNodeInfo* node){
 }
 
 bool Window::ensureTouchMode(bool inTouchMode) {
-    LOGD("ensureTouchMode( %d), current touch mode is ",inTouchMode, mAttachInfo->mInTouchMode);
     if (mAttachInfo->mInTouchMode == inTouchMode) return false;
+    LOGD("ensureTouchMode( %d), current touch mode is %d",inTouchMode, mAttachInfo->mInTouchMode);
     // tell the window manager
     /*try {
         IWindowManager windowManager = WindowManagerGlobal.getWindowManagerService();
