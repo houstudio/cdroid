@@ -1,5 +1,10 @@
-/* Port of android.net.wifi.WifiManager (android-36), wpa_ctrl backed. */
+/* Port of android.net.wifi.WifiManager (android-36), wpa_ctrl backed on
+ * Linux, framework WifiManager through the JNI translator on Android. */
 #include <wifi/wifimanager.h>
+
+#ifdef __ANDROID__
+#include <wifi/wifijni.h>   /* the transport seam's Android half */
+#endif
 
 #include <ifaddrs.h>
 #include <netinet/in.h>
@@ -76,6 +81,13 @@ WifiManager::WifiManager() {
     hostapdEvents.onHostapdDisconnected = [this]() { onHostapdDisconnected(); };
     hostapdEvents.onHostapdReconnected = [this]() { onHostapdReconnected(); };
     mHostapd.setEventCallback(hostapdEvents);
+#ifdef __ANDROID__
+    /* No rtnetlink/nl80211 from the app sandbox: a "successful" monitor
+     * socket would churn JNI refreshes on every interface flap with no
+     * data behind them, and the radio dump re-pays a socket failure on
+     * every getScanResults — the framework broadcasts are the only live
+     * event source there. */
+#else
     /* Address events drive the COMPLETED -> (has IP) CONNECTED promotion
      * the way AOSP's IpClient callback does. */
     mAddressMonitor = NetworkEventMonitor::create();
@@ -86,9 +98,13 @@ WifiManager::WifiManager() {
     /* radio data plane (nl80211 dump): scan source of record, like the
      * AOSP wifi HAL; on-demand, no thread. */
     mRadioData = WifiRadioData::create();
+#endif
 }
 
 WifiManager::~WifiManager() {
+#ifdef __ANDROID__
+    WifiJniBackend::shutdown();   /* drop the receivers before anything dies */
+#endif
     /* The process owns the Soft AP it started (module phase: WifiManager IS
      * the WifiService) — teardown order: AP daemons (hostapd + dnsmasq +
      * address), then the STA side. Without this hostapd outlives the
@@ -123,6 +139,16 @@ WifiManager::~WifiManager() {
 }
 
 bool WifiManager::initialize(const std::string& ctrlPath) {
+#ifdef __ANDROID__
+    /* No wpa_supplicant is reachable from an app (SELinux + libcutils
+     * sockets are system-only): the framework's WifiManager IS the
+     * stack, reached through the JNI translator. State/scan/network
+     * events arrive as broadcasts and drive the same private handlers
+     * the supplicant monitor does. */
+    return WifiJniBackend::bind(this);
+#else
+    (void)ctrlPath;
+#endif
     if (mClient.isConnected()) {
         /* Re-bind path (fragment recreation): the cached state is only as
          * fresh as the last event — re-seed once so the caller's first
@@ -141,7 +167,7 @@ bool WifiManager::initialize(const std::string& ctrlPath) {
         const std::string base = (slash == std::string::npos)
                 ? ctrlPath : ctrlPath.substr(slash + 1);
         std::string iface = base;
-        const std::string listed = mClient.request("INTERFACES");
+        const std::string listed = transportRequest("INTERFACES");
         std::vector<std::string> names;
         size_t pos = 0;
         while (pos < listed.size()) {
@@ -207,7 +233,7 @@ void WifiManager::refreshWifiStateFromSupplicant() {
     /* The ctrl iface has no radio state: map the supplicant's view —
      * through the shared STATUS parser (a raw substring probe would fire
      * on an SSID that happens to contain the state text). */
-    const std::string status = mClient.request("STATUS");
+    const std::string status = transportRequest("STATUS");
     if (status.empty()) return;
     WifiInfo probe;
     WpaResponseParser::applyStatus(probe, status);
@@ -224,6 +250,13 @@ bool WifiManager::setWifiEnabled(bool enabled) {
      * supplicant lifecycle (platform-specific); the module phase only owns
      * the supplicant client side: "enabled" means reaching the daemon,
      * "disabled" detaches from the current network. */
+#ifdef __ANDROID__
+    /* The framework owns the radio: T+ apps ride the Settings panel
+     * consent (the settled state arrives through WIFI_STATE_CHANGED,
+     * exactly the AOSP broadcast flow this class models). */
+    if (WifiJniBackend::bound())
+        return WifiJniBackend::setWifiEnabled(enabled);
+#endif
     if (enabled) {
         {
             std::lock_guard<std::mutex> lock(mStateMutex);
@@ -276,7 +309,7 @@ std::vector<ScanResult> WifiManager::getScanResults() {
     if (mRadioData)
         results = mRadioData->getScanResults(interfaceName());
     if (results.empty())
-        results = WpaResponseParser::parseScanResults(mClient.request("SCAN_RESULTS"));
+        results = WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS"));
     std::lock_guard<std::mutex> lock(mStateMutex);
     mScanResultsCache = std::move(results);
     return mScanResultsCache;
@@ -302,7 +335,7 @@ std::vector<WifiConfiguration> WifiManager::getConfiguredNetworks() {
         if (!mConfigsDirty) return mConfiguredNetworksCache;
     }
     std::vector<WifiConfiguration> configs;
-    const auto entries = WpaResponseParser::parseListNetworks(mClient.request("LIST_NETWORKS"));
+    const auto entries = WpaResponseParser::parseListNetworks(transportRequest("LIST_NETWORKS"));
     for (const auto& entry : entries) {
         WifiConfiguration config;
         config.networkId = entry.networkId;
@@ -315,7 +348,7 @@ std::vector<WifiConfiguration> WifiManager::getConfiguredNetworks() {
         for (const char* variable : kNetworkVariables) {
             const std::string cmd = "GET_NETWORK " + std::to_string(entry.networkId)
                     + " " + variable;
-            const std::string value = mClient.request(cmd);
+            const std::string value = transportRequest(cmd);
             if (value.empty() || value.compare(0, 4, "FAIL") == 0) continue;
             /* ssid keeps its stored raw (quoted/hex) form; applyNetworkVariable
              * unquotes per variable. */
@@ -345,7 +378,7 @@ int WifiManager::addOrUpdateNetwork(const WifiConfiguration& config) {
         }
     }
     if (adding) {
-        const std::string reply = mClient.request("ADD_NETWORK");
+        const std::string reply = transportRequest("ADD_NETWORK");
         if (reply.empty() || reply.compare(0, 4, "FAIL") == 0) return -1;
         networkId = atoi(reply.c_str());
     }
@@ -353,7 +386,7 @@ int WifiManager::addOrUpdateNetwork(const WifiConfiguration& config) {
         const std::string cmd = "SET_NETWORK " + std::to_string(networkId)
                 + " " + var.first + " " + var.second;
         if (!requestOk(cmd)) {
-            if (adding) mClient.request("REMOVE_NETWORK " + std::to_string(networkId));
+            if (adding) transportRequest("REMOVE_NETWORK " + std::to_string(networkId));
             return -1;
         }
     }
@@ -478,7 +511,7 @@ bool WifiManager::reassociate() {
 bool WifiManager::pingSupplicant() {
     /* wpa_supplicant answers PING with "PONG" — AOSP WifiNative matches the
      * exact string, not the generic OK convention. */
-    const std::string reply = mClient.request("PING");
+    const std::string reply = transportRequest("PING");
     return reply.compare(0, 4, "PONG") == 0;
 }
 
@@ -659,11 +692,7 @@ void WifiManager::onSupplicantReconnected() {
 
 void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
     if (eventIs(event, WPA_EVENT_SCAN_RESULTS)) {
-        {
-            std::lock_guard<std::mutex> lock(mStateMutex);
-            mScanResultsCache.clear();   /* new scan generation */
-        }
-        notifyScanResultsListeners();
+        onScanResultsReady();   /* shared with the Android broadcast path */
     } else if (eventIs(event, WPA_EVENT_STATE_CHANGE)) {
         WifiInfo info;
         {
@@ -725,8 +754,39 @@ void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
 /* --- internal ------------------------------------------------------------------- */
 
 bool WifiManager::requestOk(const std::string& cmd) {
-    const std::string reply = mClient.request(cmd);
+    const std::string reply = transportRequest(cmd);
     return reply.compare(0, 2, "OK") == 0;
+}
+
+std::string WifiManager::transportRequest(const std::string& cmd) {
+#ifdef __ANDROID__
+    return WifiJniBackend::request(cmd);
+#else
+    return mClient.request(cmd);
+#endif
+}
+
+/* shared event entries — supplicant monitor thread (Linux) and WifiBridge
+ * callbacks (Android) drive the same bodies */
+void WifiManager::onScanResultsReady() {
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache.clear();   /* new scan generation */
+    }
+    notifyScanResultsListeners();
+}
+
+void WifiManager::onRssiPolled(int rssi) {
+    /* dedupe like the Linux poll loop (the framework also only broadcasts
+     * on change, but the default extra is 0 dBm) and keep the cached
+     * WifiInfo fresh — getConnectionInfo() reads between network-state
+     * events would otherwise serve a stale RSSI */
+    if (mLastRssi.exchange(rssi) == rssi) return;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mConnectionInfo.setRssi(rssi);
+    }
+    notifyRssiListeners(rssi);
 }
 
 void WifiManager::setWifiStateAndNotify(int newState) {
@@ -806,10 +866,10 @@ void WifiManager::notifyRssiListeners(int rssi) {
 
 void WifiManager::updateConnectionInfoFromStatus() {
     WifiInfo info;
-    const std::string status = mClient.request("STATUS");
+    const std::string status = transportRequest("STATUS");
     if (status.empty()) return;
     WpaResponseParser::applyStatus(info, status);
-    WpaResponseParser::applySignalPoll(info, mClient.request("SIGNAL_POLL"));
+    WpaResponseParser::applySignalPoll(info, transportRequest("SIGNAL_POLL"));
     /* AOSP takes the address from IpClient/LinkProperties, never from the
      * supplicant; the supplicant STATUS only knows about its own (unused)
      * DHCP. Read the interface when STATUS did not provide one. */
@@ -844,7 +904,7 @@ void WifiManager::rssiPollLoop() {
         for (int waited = 0; waited < POLL_RSSI_INTERVAL_MS && mRssiPolling.load(); waited += 100)
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         if (!mRssiPolling.load()) break;
-        const std::string poll = mClient.request("SIGNAL_POLL");
+        const std::string poll = transportRequest("SIGNAL_POLL");
         if (poll.empty()) continue;
         WifiInfo probe;
         WpaResponseParser::applySignalPoll(probe, poll);

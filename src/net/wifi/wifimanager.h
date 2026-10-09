@@ -46,6 +46,11 @@ class DhcpServer;
  */
 class WifiManager : private NetworkEventMonitor::Events {
 public:
+#ifdef __ANDROID__
+    /* the JNI backend drives the same private event/state paths the
+     * supplicant monitors do (the TextView/Editor precedent) */
+    friend class WifiJniBackend;
+#endif
     /* Broadcast intents, kept as constants for the future broadcast system. */
     static constexpr const char* WIFI_STATE_CHANGED_ACTION =
             "android.net.wifi.WIFI_STATE_CHANGED";
@@ -329,6 +334,13 @@ private:
     void refreshAndDispatchNetworkState();
 
     bool requestOk(const std::string& cmd);
+    /* The ONE transport seam: wpa_ctrl request on Linux, the JNI
+     * translator (WifiJniBackend) on Android — callers stay verbatim. */
+    std::string transportRequest(const std::string& cmd);
+    /* scan-generation + RSSI event entries (supplicant monitor thread on
+     * Linux, WifiBridge callbacks on Android — same bodies) */
+    void onScanResultsReady();
+    void onRssiPolled(int rssi);
     std::string interfaceName() const;
     int addOrUpdateNetwork(const WifiConfiguration& config);
     void setWifiStateAndNotify(int newState);

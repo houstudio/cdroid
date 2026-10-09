@@ -12,11 +12,22 @@
                      android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
                      android:maxSdkVersion="30"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
-                     android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
                      android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <!-- Wifi (cdnet / WifiBridge): the three normal ones gate every read
+         (S+ throws SecurityException without ACCESS_WIFI_STATE — the whole
+         read side reads UNKNOWN); scan results are location-gated below S
+         and NEARBY_WIFI_DEVICES-gated on S+ (neverForLocation), asked at
+         runtime by WifiBridge.ensurePermissions. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+                         android:usesPermissionFlags="neverForLocation"/>
 
     <application android:label="CDROID" android:hasCode="true">
         <activity android:name="android.app.NativeActivity"

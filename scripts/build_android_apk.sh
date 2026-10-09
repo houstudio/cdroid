@@ -20,7 +20,8 @@ SDK=${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}
 BUILDTOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 PLATFORM_JAR=$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
 HERE=$(cd "$(dirname "$0")" && pwd)
-MANIFEST=$HERE/android_apk/AndroidManifest.xml
+APK_ASSETS="$HERE/../src/porting/android/apk"   # the host shell home: manifest, fonts, bridge dex sources
+MANIFEST=$APK_ASSETS/AndroidManifest.xml
 KEYSTORE=$HOME/.android/debug.keystore
 
 STAGE=$(mktemp -d)
@@ -45,7 +46,7 @@ else
 fi
 echo "lib$PAYLOAD.so" > "$STAGE/assets/payload.txt"
 # font map for the device's own system fonts (zero font bytes in the APK)
-cp "$HERE/android_apk/fonts.xml" "$STAGE/assets/fonts.xml"
+cp "$APK_ASSETS/fonts.xml" "$STAGE/assets/fonts.xml"
 
 # per-flavor manifest: package name + launcher label identify the CDROID app
 sed -e "s|package=\"org.cdroid.host\"|package=\"$PACKAGE\"|" \
@@ -57,15 +58,15 @@ sed -e "s|package=\"org.cdroid.host\"|package=\"$PACKAGE\"|" \
     --min-sdk-version 27 --target-sdk-version 34 \
     --version-code 1 --version-name 1.0
 
-# classes.dex: the Bluetooth bridge for native payloads. The framework's
-# BT API is callback-driven Java — BtBridge holds the receivers/GATT
-# callbacks and calls back into JniBluetoothClient (RegisterNatives). The
-# manifest ships hasCode="true" for it.
+# classes.dex: the framework bridges for native payloads (callback-driven
+# Java APIs the native transports need: BtBridge=cdblue's bluetooth,
+# WifiBridge=cdnet's wifi). Both register their natives via RegisterNatives.
 JAVAC=${JAVAC:-$(command -v javac)}
-[ -n "$JAVAC" ] || { echo "javac not found — a JDK is required for BtBridge.java" >&2; exit 1; }
-BT_JAVA="$HERE/android_apk/java/org/cdroid/bt/BtBridge.java"
+[ -n "$JAVAC" ] || { echo "javac not found — a JDK is required for the bridge classes" >&2; exit 1; }
+BRIDGE_JAVA=$(find "$APK_ASSETS/java" -name '*.java')
+[ -n "$BRIDGE_JAVA" ] || { echo "no bridge sources under $APK_ASSETS/java" >&2; exit 1; }
 mkdir -p "$STAGE/classes"
-"$JAVAC" --release 8 -cp "$PLATFORM_JAR" -d "$STAGE/classes" "$BT_JAVA"
+"$JAVAC" --release 8 -cp "$PLATFORM_JAR" -d "$STAGE/classes" $BRIDGE_JAVA
 # inner classes (receivers/callbacks) ride along
 find "$STAGE/classes" -name '*.class' > "$STAGE/classlist.txt"
 "$BUILDTOOLS/d8" --release --min-api 27 --lib "$PLATFORM_JAR" \
