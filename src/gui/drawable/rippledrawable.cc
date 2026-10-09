@@ -377,8 +377,8 @@ void RippleDrawable::tryRippleEnter(){
     }
 
     if (mRipple == nullptr) {
-        const float x = mHasPending ? mPendingX:mHotspotBounds.centerX();
-        const float y = mHasPending ? mPendingY:mHotspotBounds.centerY();
+        const float x = mHasPending ? mPendingX : mHotspotBounds.left + mHotspotBounds.width / 2.f;
+        const float y = mHasPending ? mPendingY : mHotspotBounds.top + mHotspotBounds.height / 2.f;
         mHasPending = false;
         mRipple = new RippleForeground(this, mHotspotBounds, x, y, mForceSoftware);
     }
@@ -514,6 +514,56 @@ void RippleDrawable::drawContent(Canvas& canvas) {
     }
 }
 
+void RippleDrawable::updateMaskShaderIfNeeded() {
+    /*AOSP RippleDrawable.updateMaskShaderIfNeeded (android-11 solid-path
+      lineage; android-36 keeps the method feeding the patterned shader):
+      lazily rasterize the mask — or the non-opaque content — into an
+      ALPHA_8 buffer anchored at the bounds origin, rebuilt whenever
+      invalidateSelf(true) cleared mHasValidMask. The cairo stand-in for
+      the BitmapShader is this A8 ImageSurface applied as a group mask at
+      composite time (drawBackgroundAndRipples).*/
+    if (mHasValidMask) {
+        return;
+    }
+
+    const int maskType = getMaskType();
+    if (maskType == MASK_UNKNOWN) {
+        return;
+    }
+
+    mHasValidMask = true;
+
+    const Rect bounds = getBounds();
+    if (maskType == MASK_NONE || bounds.empty()) {
+        mMaskBuffer.reset();
+        return;
+    }
+
+    // Ensure we have a correctly-sized buffer. A fresh A8 surface starts
+    // zeroed (transparent), like Bitmap.createBitmap(ALPHA_8); a reused
+    // one is erased to transparent below.
+    if (!mMaskBuffer || mMaskBuffer->get_width() != bounds.width
+            || mMaskBuffer->get_height() != bounds.height) {
+        mMaskBuffer = Cairo::ImageSurface::create(Cairo::Surface::Format::A8,
+                bounds.width, bounds.height);
+    } else {
+        Cairo::RefPtr<Cairo::Context> erase = Cairo::Context::create(mMaskBuffer);
+        erase->set_operator(Cairo::Context::Operator::CLEAR);
+        erase->paint();
+    }
+
+    // Draw the appropriate mask anchored to (0,0). Drawing colored
+    // drawables onto A8 accumulates their alpha coverage — the exact
+    // ALPHA_8 semantics AOSP relies on.
+    Canvas maskCanvas(mMaskBuffer);
+    maskCanvas.translate(-bounds.left, -bounds.top);
+    if (maskType == MASK_EXPLICIT) {
+        drawMask(maskCanvas);
+    } else if (maskType == MASK_CONTENT) {
+        drawContent(maskCanvas);
+    }
+}
+
 void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
     // android-35 RippleDrawable.java:956-958 (drawPatternedBackground head):
     // the enter/exit paths only ARM mRunBackgroundAnimation; the draw pass
@@ -531,31 +581,61 @@ void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
         return;
     }
 
-    const float x = (float)mHotspotBounds.centerX();
-    const float y = (float)mHotspotBounds.centerY();
+    // AOSP runs updateRipplePaint() (which calls this) before every draw;
+    // a mask present means the circles below only show through its shape.
+    updateMaskShaderIfNeeded();
+    const bool masked = (mMaskBuffer != nullptr);
+    if (masked) {
+        canvas.push_group();
+    }
+
+    /*AOSP uses exactCenterX/Y (left + width/2f) — integer centerX can sit
+      half a pixel off the visual center on odd-sized bounds.*/
+    const float x = mHotspotBounds.left + mHotspotBounds.width / 2.f;
+    const float y = mHotspotBounds.top + mHotspotBounds.height / 2.f;
     canvas.translate(x, y);
     int color = Color::MAGENTA;
     if(mState->mColor)
         color = mState->mColor->getColorForState(getState(),0xFF000000);// AOSP falls back to Color.BLACK
     canvas.set_color(color);
 
+    /*AOSP's paint alpha = colorAlpha * opacity, set inside each component's
+      draw. The canvas is the paint here, so pre-bake the product into the
+      color before each draw — background and the ACTIVE ripple too (both
+      used to paint at full color alpha, so the enter fade and the
+      focus/hover halo never showed).*/
+    const int origAlpha = (color >> 24) & 0xFF;
+    const auto modulate = [&](float opacity) {
+        const int alpha = int(origAlpha * opacity + 0.5f);
+        canvas.set_color((color & 0x00FFFFFF) | (alpha << 24));
+    };
+
     if (mBackground  && mBackground->isVisible()) {
+        modulate(mBackground->getOpacity());
         mBackground->draw(canvas, 1.f);
     }
     for (auto ripple:mExitingRipples) {
-        // AOSP RippleForeground.drawSoftware: alpha = original paint alpha
-        // (the ripple color's own alpha) * ripple opacity. The old code
-        // stripped the color's alpha and scaled by 0x80, so fading-out
-        // ripples never exceeded ~50% opacity.
-        const int origAlpha = (color >> 24) & 0xFF;
-        const int alpha = int(origAlpha * ripple->getOpacity() + 0.5f);
-        canvas.set_color((color & 0x00FFFFFF) | (alpha << 24));
+        modulate(ripple->getOpacity());
         ripple->draw(canvas,1.f);
     }
 
-    if (active) active->draw(canvas,1.f);
+    if (active) {
+        modulate(active->getOpacity());
+        active->draw(canvas,1.f);
+    }
 
     canvas.translate(-x, -y);
+
+    if (masked) {
+        /*The AOSP paint's BitmapShader(CLAMP) + SRC_IN color filter, as a
+          group composite: paint the ripple group through the mask's alpha,
+          the mask surface anchored at the bounds origin. (Previously the
+          only shape confinement was draw()'s rectangle clip — a masked
+          oval halo showed as a square/overflowing box.)*/
+        canvas.pop_group_to_source();
+        const Rect b = getBounds();
+        canvas.mask(mMaskBuffer, (double)b.left, (double)b.top);
+    }
 }
 
 void RippleDrawable::drawMask(Canvas& canvas) {
@@ -695,10 +775,15 @@ void RippleDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet
 // InsetDrawable::verifyRequiredAttributes) logs instead, keeping a bad
 // resource from taking the process down at inflate time.
 void RippleDrawable::verifyRequiredAttributes(const TypedArray& a) {
+    /*AOSP throws XmlPullParserException here — aborting the inflate of a
+      <ripple> with no color; CDROID's sanctioned channel is the same
+      throw (DrawableInflater catches, frees the half-inflated drawable,
+      rethrows — see drawableinflater.cc). The old LOGE-and-continue left
+      a colorless ripple quietly falling back to MAGENTA at draw time.*/
     if (mState->mColor == nullptr
             && (mState->mTouchThemeAttrs.empty()
                 || !a.hasValue(R::styleable::RippleDrawable_color))) {
-        LOGE("<ripple> tag requires a valid color attribute");
+        throw std::logic_error("<ripple> tag requires a valid color attribute");
     }
 }
 

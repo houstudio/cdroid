@@ -63,9 +63,14 @@ void RippleForeground::onTargetRadiusChanged(float targetRadius){
 }
 
 void RippleForeground::drawSoftware(Canvas& c,float origAlpha) {
-    const int alpha = (int) (origAlpha * mOpacity + 0.5f);
+    /*AOSP drawSoftware: alpha = paintAlpha * mOpacity, applied to the
+      paint before drawing. The canvas is the paint here — the caller
+      pre-bakes alpha = colorAlpha * getOpacity() into the color, so this
+      only gates visibility on the animated opacity (the old computed
+      alpha was never applied AND, as (int)(1.f * mOpacity + 0.5), hid
+      the whole second half of every fade).*/
     const float radius = getCurrentRadius();
-    if (alpha > 0 && radius > 0) {
+    if (mOpacity > 0.f && radius > 0) {
         const float x = getCurrentX();
         const float y = getCurrentY();
         c.arc(x,y, radius,0,M_PI*2.);
@@ -220,11 +225,16 @@ void RippleForeground::exit(){
 }
 
 float RippleForeground::getCurrentX() {
-    return MathUtils::lerp(mClampedStartingX - mBounds.centerX(), mTargetX, mTweenX);
+    /*AOSP uses bounds.exactCenterX() (float, left + width/2f) — the
+      integer centerX rounds and can offset the lerp origin half a pixel
+      on odd-sized bounds.*/
+    const float cX = mBounds.left + mBounds.width / 2.f;
+    return MathUtils::lerp(mClampedStartingX - cX, mTargetX, mTweenX);
 }
 
 float RippleForeground::getCurrentY() {
-    return MathUtils::lerp(mClampedStartingY - mBounds.centerY(), mTargetY, mTweenY);
+    const float cY = mBounds.top + mBounds.height / 2.f;
+    return MathUtils::lerp(mClampedStartingY - cY, mTargetY, mTweenY);
 }
 
 float RippleForeground::getCurrentRadius() {
@@ -258,8 +268,8 @@ void RippleForeground::draw(Canvas&canvas,float alpha){
 }
 
 void RippleForeground::clampStartingPosition(){
-    const float cX = (float)mBounds.centerX();
-    const float cY = (float)mBounds.centerY();
+    const float cX = mBounds.left + mBounds.width / 2.f;
+    const float cY = mBounds.top + mBounds.height / 2.f;
     const float dX = mStartingX - cX;
     const float dY = mStartingY - cY;
     const float r = mTargetRadius - mStartRadius;

@@ -66,6 +66,13 @@ private:
     // uninitialised — 3c9a21a12's unconditional draw-pass consumption of
     // mRunBackgroundAnimation exposed exactly that (vg: uninit at :524).
     bool mHasValidMask = false;
+    /*AOSP mMaskBuffer: the ALPHA_8 bitmap the mask (or the non-opaque
+      content) is rasterized into by updateMaskShaderIfNeeded(); the solid
+      path's paint carries it as a BitmapShader so ripple/background
+      circles only show through the mask's alpha. Cairo equivalent of the
+      ALPHA_8+BitmapShader composite: an A8 ImageSurface used as the mask
+      of a drawing group (drawBackgroundAndRipples).*/
+    Cairo::RefPtr<Cairo::ImageSurface> mMaskBuffer;
     bool mRippleActive = false;
     bool mHasPending = false;
     bool mOverrideBounds = false;
@@ -93,6 +100,7 @@ private:
     void onHotspotBoundsChanged();
     void updateLocalState();
     int  getMaskType();
+    void updateMaskShaderIfNeeded();
     void drawContent(Canvas& canvas);
     void drawBackgroundAndRipples(Canvas& canvas);
     void drawMask(Canvas& canvas);

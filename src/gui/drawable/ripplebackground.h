@@ -26,7 +26,12 @@ private:
     static float getTargetRadius(const Rect& bounds);
 protected:
     class RippleDrawable* mOwner;
-    Rect mBounds;
+    /*AOSP RippleComponent.mBounds is a live reference to the owner's
+      mHotspotBounds ("may be modified by the owner") — a by-value copy
+      went stale the moment the owner's hotspot bounds changed, so
+      RADIUS_AUTO never recomputed. Bind the reference to the passed
+      member (components die with their owner, never reassigned).*/
+    const Rect& mBounds;
     /** How big this ripple should be when fully entered. */
     float mTargetRadius;
     /** Screen density used to adjust pixel-based constants. */
@@ -59,6 +64,7 @@ public:
     RippleBackground(RippleDrawable* owner,const Rect& bounds, bool isBounded);
     ~RippleBackground()override;
     bool isVisible()const;
+    float getOpacity()const{return mOpacity;}
     void draw(Canvas& c,float alpha);
     void setState(bool focused, bool hovered, bool pressed);
     void jumpToFinal();
