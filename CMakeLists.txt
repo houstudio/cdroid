@@ -66,7 +66,6 @@ include(cmake/depchecks.cmake)
 include(cmake/common_functions.cmake)
 include(cmake/options.cmake)
 include(cmake/check_cdroiddeps.cmake)
-include(cmake/android_payload.cmake)
 
 add_compile_options(-Wno-deprecated-declarations)
 add_compile_options(-Wno-unused-parameter)
