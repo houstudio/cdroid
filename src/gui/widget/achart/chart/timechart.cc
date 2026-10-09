@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <core/timezone.h>
 #include <widget/achart/chart/timechart.h>
 namespace cdroid{
 /**
@@ -158,8 +159,15 @@ std::string TimeChart::getChartType() const{
 TimeChart::DateFormat::DateFormat(const std::string& fmt_pattern) : mPattern(fmt_pattern) {}
 
 std::string TimeChart::DateFormat::format(std::int64_t timestamp_ms) const {
+    // Wall-clock fields through the TimeZone engine's default zone (kept on
+    // strftime for the locale month names; gmtime on the shifted instant
+    // replaces the raw localtime call).
     std::time_t time_sec = timestamp_ms / 1000;
-    std::tm* timeinfo = std::localtime(&time_sec);
+    const int64_t localSec = time_sec
+        + cdroid::TimeZone::getDefault()->getOffset(time_sec * 1000) / 1000;
+    std::tm tmBuf{};
+    gmtime_r(&localSec, &tmBuf);
+    std::tm* timeinfo = &tmBuf;
     std::ostringstream oss;
     std::string result;
     size_t pos = 0;

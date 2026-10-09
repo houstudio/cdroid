@@ -112,37 +112,25 @@ void TextClock::doTick() {
         return; // Test disabled the clock ticks
     }
     onTimeChanged();
-#if 0
-    Instant now = mTime.toInstant();
-    ZoneId zone = mTime.getTimeZone().toZoneId();
-
-    ZonedDateTime nextTick;
+    // AOSP aligns the next tick to the wall-clock second/minute boundary in
+    // the clock's zone (ZonedDateTime.plusSeconds/plusMinutes); DST jumps
+    // inside a boundary self-correct on the following tick.
+    const int64_t now = mTime.getTimeInMillis();
+    const TimeZone& zone = mTime.getTimeZone();
+    const int64_t offset = zone.getOffset(now);
+    int64_t nextTickMillis;
     if (mHasSeconds) {
-        nextTick = now.atZone(zone).plusSeconds(1).withNano(0);
+        nextTickMillis = (now / 1000 + 1) * 1000;
     } else {
-        nextTick = now.atZone(zone).plusMinutes(1).withSecond(0).withNano(0);
+        const int64_t nextWallMinute = ((now + offset) / 60000 + 1) * 60000;
+        nextTickMillis = nextWallMinute - offset;
     }
-
-    int64_t millisUntilNextTick = Duration.between(now, nextTick.toInstant()).toMillis();
+    int64_t millisUntilNextTick = nextTickMillis - now;
     if (millisUntilNextTick <= 0) {
         // This should never happen, but if it does, then tick again in a second.
         millisUntilNextTick = 1000;
     }
     postDelayed(mTicker, millisUntilNextTick);
-#else
-    const int64_t now = mTime.getTimeInMillis();
-    int64_t nextSecondMillis;
-    if(mHasSeconds){
-        nextSecondMillis = (now / 1000 + 1) * 1000;
-    }else{
-        nextSecondMillis = (now / 60000 +1) * 60000;
-    }
-    long millisUntilNextTick = long(nextSecondMillis - now);
-    if(millisUntilNextTick <= 0){
-        millisUntilNextTick = 1000;
-    }
-    postDelayed(mTicker,millisUntilNextTick);
-#endif
 }
 
 void TextClock::createTime(const std::string& timeZone) {

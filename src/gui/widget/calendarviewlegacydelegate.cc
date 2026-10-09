@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/timezone.h>
 #include <widget/internal_R.h>
 #include <widget/calendarviewlegacydelegate.h>
 #include <content/numberformat.h>
@@ -669,8 +670,10 @@ int CalendarViewLegacyDelegate::getWeeksSinceMinDate(Calendar& date) {
     if (date.before(mMinDate)) {
         FATAL("fromDate:  + mMinDate.getTime()  does not precede toDate: + date.getTime()");
     }
-    int64_t endTimeMillis = date.getTimeInMillis() ;//+ date.getTimeZone().getOffset(date.getTimeInMillis());
-    int64_t startTimeMillis = mMinDate.getTimeInMillis() ;//+ mMinDate.getTimeZone().getOffset(mMinDate.getTimeInMillis());
+    // AOSP math runs on local millis (UTC + zone offset); the offset calls
+    // were commented out until Calendar carried a real TimeZone.
+    int64_t endTimeMillis = date.getTimeInMillis() + date.getTimeZone().getOffset(date.getTimeInMillis());
+    int64_t startTimeMillis = mMinDate.getTimeInMillis() + mMinDate.getTimeZone().getOffset(mMinDate.getTimeInMillis());
     int64_t dayOffsetMillis = (mMinDate.get(Calendar::DAY_OF_WEEK) - mFirstDayOfWeek) * MILLIS_IN_DAY;
     return (int) ((endTimeMillis - startTimeMillis + dayOffsetMillis) / MILLIS_IN_WEEK);
 }
