@@ -53,7 +53,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # so one product json trims the framework cdroid.pak AND every app pak
     # consistently; pass a different json to widen/narrow a single app (e.g.
     # one bundling extra translations).
-    set(_pak_options SHARED_LIB EMBED_EXE)
+    set(_pak_options SHARED_LIB EMBED_EXE EMIT_SHARED_APK)
     set(_pak_one_value NAMESPACE PACKAGE_ID RES_FILTER SHARED_RES_MODE RES_BIN_EXTS)
     cmake_parse_arguments(PAK "${_pak_options}" "${_pak_one_value}" "" ${ARGN})
     # Extra args (e.g. kaidu_ms7's PIXMAN_INCLUDE_DIRS) were silently ignored
@@ -159,6 +159,12 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             endif()
             message(STATUS "CreatePAK(${project}): app binary AXML mode (own res only)")
         endif()
+    endif()
+    # EMIT_SHARED_APK: this pak IS the shared widgetex build — pakbuilder keeps
+    # the aapt2 intermediate apk beside the pak (deployed to the out root for
+    # app -I linking). Never set on per-app private copies.
+    if(PAK_EMIT_SHARED_APK)
+        list(APPEND extra_args "--emit-shared-apk")
     endif()
     # Apps that bundle their own fonts/ directory (beside assets/, with or
     # without a legacy fonts.conf) get an Android-format fonts.xml generated

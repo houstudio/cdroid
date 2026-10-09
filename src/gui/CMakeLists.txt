@@ -96,8 +96,9 @@ target_include_directories(
 CreatePAK(cdroid ${PROJECT_SOURCE_DIR}/res  ${PROJECT_BINARY_DIR}/cdroid.pak ${PROJECT_SOURCE_DIR}/widget/R.h)
 
 # widgetEx shared resource pak (package-id 0x02; attrs + compiled res files; built once, loaded by all apps).
+# EMIT_SHARED_APK: keep widgetex.apk beside the pak for app -I linking.
 add_custom_target(widgetex)
-CreatePAK(widgetex ${PROJECT_SOURCE_DIR}/widgetEx  ${PROJECT_BINARY_DIR}/widgetex.pak ${PROJECT_BINARY_DIR}/widgetex_R.h)
+CreatePAK(widgetex ${PROJECT_SOURCE_DIR}/widgetEx  ${PROJECT_BINARY_DIR}/widgetex.pak ${PROJECT_BINARY_DIR}/widgetex_R.h EMIT_SHARED_APK)
 add_dependencies(cdroid widgetex_assets)
 # Deploy widgetex.apk (intermediate) to binary root so app aapt2 link can use -I.
 add_custom_command(TARGET widgetex_assets POST_BUILD

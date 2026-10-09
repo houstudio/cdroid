@@ -265,7 +265,8 @@ class PakBuilder:
     def __init__(self, namespace, res_dir, pak_path, rh_path,
                  aapt2_path=None, android_jar=None, sdk_res=None, sdk_filter=None,
                  widgetex_apk=None, framework_apk_out=None, overlay_dirs=None,
-                 extra_bin_exts=None, shared_res_mode="link"):
+                 extra_bin_exts=None, shared_res_mode="link",
+                 emit_shared_apk=False):
         self.namespace = namespace
         self.res_dir = res_dir
         self.pak_path = pak_path
@@ -283,6 +284,7 @@ class PakBuilder:
         self.use_sdk = bool(sdk_res and aapt2_path)
         self.sdk_res = sdk_res if self.use_sdk else None
         self.sdk_filter = sdk_filter  # path to JSON with densities/locales whitelist
+        self.emit_shared_apk = emit_shared_apk  # keep apk beside the pak (shared build only)
         # widgetex.apk (fixed-id 0x02 shared lib). When present, app aapt2 link -I's
         # it so widgetEx attrs resolve to 0x02 (matching the runtime styleable)
         # instead of being re-declared at 0x7f in the app's own arsc.
@@ -1115,13 +1117,14 @@ class PakBuilder:
             for name, data in res_files:
                 zf.writestr(name, data, zipfile.ZIP_DEFLATED)
         _atomic_replace(_pak_tmp, self.pak_path)
-        # Keep the intermediate widgetex.apk for app -I linking — but ONLY for
-        # the unfiltered shared build at the out root (app paks -I that one).
-        # A filtered PRIVATE per-app widgetex pak has no consumer for its apk,
-        # and dropping it beside the pak litters the app's output dir.
-        # (Atomic copy: running processes hold the root apk mapped exactly
-        # like the pak. The shared widgetex build never carries a filter.)
-        if not self.sdk_filter:
+        # Keep the intermediate widgetex.apk beside the pak ONLY when the
+        # caller marks this as THE shared build (--emit-shared-apk): app paks
+        # -I that root apk (src/gui POST_BUILD deploys it). Filter presence
+        # is NOT the criterion — the shared build carries the SDK filter too,
+        # while filtered PRIVATE per-app widgetex paks have no apk consumer
+        # and must not litter the app's output dir. (Atomic copy: running
+        # processes hold the root apk mapped exactly like the pak.)
+        if self.emit_shared_apk:
             _atomic_copy(out_apk,
                          os.path.join(os.path.dirname(self.pak_path), "widgetex.apk"))
         sys.stderr.write("widgetex.pak: built (%d bytes arsc)\n" % len(arsc))
@@ -1744,6 +1747,12 @@ if __name__ == "__main__":
         i = args.index("--widgetex-apk")
         wxapk = args[i + 1] if i + 1 < len(args) else None
         args = args[:i] + args[i + 2:]
+    # --emit-shared-apk (flag, no value): this build IS the shared widgetex
+    # pak — keep the aapt2 intermediate apk beside the pak for app -I
+    # linking. Absent on filtered private per-app copies.
+    emit_shared_apk = "--emit-shared-apk" in args
+    if emit_shared_apk:
+        args = [a for a in args if a != "--emit-shared-apk"]
     fwout = None
     if "--framework-apk-out" in args:
         i = args.index("--framework-apk-out")
@@ -1799,5 +1808,5 @@ if __name__ == "__main__":
     pb = PakBuilder(*args[0:4], aapt2_path=aapt2, android_jar=ajar, sdk_res=sres,
                     sdk_filter=nflt or sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
                     overlay_dirs=overlays, extra_bin_exts=bin_exts,
-                    shared_res_mode=srm)
+                    shared_res_mode=srm, emit_shared_apk=emit_shared_apk)
     pb.build()
