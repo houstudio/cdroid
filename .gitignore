@@ -2,6 +2,7 @@ out*
 /build/
 apps/*
 !apps/deskclock
+!apps/music
 !apps/printerdemo
 !apps/printtest
 !apps/preferencedemo
