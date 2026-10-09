@@ -389,6 +389,8 @@ bool JniBluetoothClient::connect() {
     return true;
 }
 
+bool JniBluetoothClient::isConnected() const { return mConnected.load(); }
+
 void JniBluetoothClient::monitorLoop() {
     bool attached = false;
     JNIEnv* env = jniEnv(attached);   /* attach: this thread does JNI + Events */
