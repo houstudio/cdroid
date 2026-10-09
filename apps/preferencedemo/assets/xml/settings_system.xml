@@ -39,12 +39,12 @@
             android:title="Use 24-hour format"
             android:defaultValue="false" />
 
+        <!-- entries/entryValues are supplied at runtime from the framework
+             zone engine (TimeZone::getAvailableIDs) — see main.cc -->
         <ListPreference
             android:key="timezone"
             android:title="Select time zone"
-            android:entries="@array/prefdemo_timezone_entries"
-            android:entryValues="@array/prefdemo_timezone_values"
-            android:defaultValue="gmt8" />
+            android:defaultValue="Asia/Shanghai" />
 
     </PreferenceCategory>
 

@@ -36,10 +36,8 @@ namespace R{
             prefdemo_ringtone_values = 0x7f020011,
             prefdemo_screen_timeout_entries = 0x7f020012,
             prefdemo_screen_timeout_values = 0x7f020013,
-            prefdemo_timezone_entries = 0x7f020014,
-            prefdemo_timezone_values = 0x7f020015,
-            prefdemo_wifi_sleep_entries = 0x7f020016,
-            prefdemo_wifi_sleep_values = 0x7f020017,
+            prefdemo_wifi_sleep_entries = 0x7f020014,
+            prefdemo_wifi_sleep_values = 0x7f020015,
         };
     }/*namespace array*/
 
