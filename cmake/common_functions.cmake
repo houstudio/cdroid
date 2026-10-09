@@ -373,6 +373,44 @@ function(GetGitVersion TARGET)
     endif()
 endfunction()
 
+# cdroid_vcpkg_candidates(<root_var> <triplets_var>)
+#
+# Resolve the vcpkg installation root and the candidate triplets for the
+# CURRENT toolchain, so per-app optional backends (the ffmpeg/rtaudio-style
+# detection) probe the right directories without every app re-writing the
+# logic:
+#   - $ENV{VCPKG_TARGET_TRIPLET} first (explicit override)
+#   - Android: ONLY the triplet matching this ABI (x86_64 -> x64-android,
+#     arm64-v8a -> arm64-android) — the other arch's archives would happily
+#     link into a cross build
+#   - other platforms: every installed *-linux* triplet
+# Both output variables are set to "" when nothing is found.
+function(cdroid_vcpkg_candidates root_var triplets_var)
+    set(_root "$ENV{VCPKG_ROOT}")
+    if(NOT _root AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
+        set(_root "$ENV{VCPKG_INSTALLATION_ROOT}")
+    endif()
+    if(NOT _root AND EXISTS "/home/houzh/vcpkg/installed")
+        set(_root "/home/houzh/vcpkg")
+    endif()
+    set(_cands "")
+    if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
+        list(APPEND _cands "$ENV{VCPKG_TARGET_TRIPLET}")
+    endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+        if(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
+            list(APPEND _cands x64-android)
+        elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+            list(APPEND _cands arm64-android)
+        endif()
+    elseif(_root AND EXISTS "${_root}/installed")
+        file(GLOB _installed RELATIVE "${_root}/installed" "${_root}/installed/*-linux*")
+        list(APPEND _cands ${_installed})
+    endif()
+    set(${root_var} "${_root}" PARENT_SCOPE)
+    set(${triplets_var} "${_cands}" PARENT_SCOPE)
+endfunction()
+
 # add_cdroid_executable(<target> <sources...>)
 #
 # Platform-agnostic CDROID app target; call sites stay a single line:

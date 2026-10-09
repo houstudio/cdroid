@@ -15,25 +15,11 @@ include_directories(
     ${CMAKE_BINARY_DIR}/include/porting
 )
 
-# Real audio backend: FFmpeg decode + RtAudio output from the vcpkg triplet
-# the CURRENT toolchain uses (VCPKG_TARGET_TRIPLET), falling back to probing
-# every installed triplet. Absent everywhere -> wall-clock driver (silent).
+# Real audio backend: FFmpeg decode + RtAudio output. Triplet resolution
+# comes from the shared helper (cdroid_vcpkg_candidates); absent everywhere
+# -> wall-clock driver (silent).
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
-set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
-if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
-    set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
-endif()
-if(NOT _VCPKG_ROOT AND EXISTS "/home/houzh/vcpkg/installed")
-    set(_VCPKG_ROOT "/home/houzh/vcpkg")
-endif()
-set(_CAND_TRIPLETS "")
-if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
-    list(APPEND _CAND_TRIPLETS "$ENV{VCPKG_TARGET_TRIPLET}")
-endif()
-if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed")
-    file(GLOB _INSTALLED_TRIPLETS RELATIVE "${_VCPKG_ROOT}/installed" "${_VCPKG_ROOT}/installed/*-linux*")
-    list(APPEND _CAND_TRIPLETS ${_INSTALLED_TRIPLETS})
-endif()
+cdroid_vcpkg_candidates(_VCPKG_ROOT _CAND_TRIPLETS)
 foreach(_t ${_CAND_TRIPLETS})
     if(NOT REMUSIC_FFMPEG AND _VCPKG_ROOT
             AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/libavcodec/avcodec.h"

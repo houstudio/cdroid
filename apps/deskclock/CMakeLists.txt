@@ -105,35 +105,11 @@ set(DESKCLOCK_SRCS
 )
 
 # Real audio backend for the ringtone stack (AsyncRingtonePlayer -> FFmpeg
-# decode + RtAudio output), detected exactly like remusic's: the vcpkg triplet
-# the CURRENT toolchain uses, falling back to probing every installed triplet.
-# Absent everywhere -> the player degrades to its logging stub.
+# decode + RtAudio output). Triplet resolution comes from the shared helper
+# (cdroid_vcpkg_candidates in cmake/common_functions.cmake); absent
+# everywhere -> the player degrades to its logging stub.
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
-# Android: rtaudio/ffmpeg live in the android triplets (RtAudio 6 uses its
-# AAudio backend there) — probe ONLY the triplet matching this toolchain's
-# ABI, or the other arch's archives would happily link into this build.
-set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
-if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
-    set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
-endif()
-if(NOT _VCPKG_ROOT AND EXISTS "/home/houzh/vcpkg/installed")
-    set(_VCPKG_ROOT "/home/houzh/vcpkg")
-endif()
-set(_CAND_TRIPLETS "")
-if(DEFINED ENV{VCPKG_TARGET_TRIPLET})
-    list(APPEND _CAND_TRIPLETS "$ENV{VCPKG_TARGET_TRIPLET}")
-endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    if(CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
-        list(APPEND _CAND_TRIPLETS x64-android)
-    elseif(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
-        list(APPEND _CAND_TRIPLETS arm64-android)
-    endif()
-endif()
-if(_VCPKG_ROOT AND EXISTS "${_VCPKG_ROOT}/installed" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
-    file(GLOB _INSTALLED_TRIPLETS RELATIVE "${_VCPKG_ROOT}/installed" "${_VCPKG_ROOT}/installed/*-linux*")
-    list(APPEND _CAND_TRIPLETS ${_INSTALLED_TRIPLETS})
-endif()
+cdroid_vcpkg_candidates(_VCPKG_ROOT _CAND_TRIPLETS)
 foreach(_t ${_CAND_TRIPLETS})
     if(NOT DESKCLOCK_FFMPEG AND _VCPKG_ROOT
             AND EXISTS "${_VCPKG_ROOT}/installed/${_t}/include/libavcodec/avcodec.h"
