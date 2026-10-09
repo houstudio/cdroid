@@ -31,6 +31,18 @@ set(CDROID_OVERLAY "" CACHE PATH "optional global res overlay dir applied to the
 file(COPY "${CMAKE_SOURCE_DIR}/src/gui/content/i18n/i18n.dat"
      DESTINATION "${CMAKE_SOURCE_DIR}/src/gui/res/raw")
 
+# tz data for core/timezone.cc: both byte orders are checked in (one-shot
+# product of scripts/tzbuilder.py); pick the target's byte order and carry
+# it as an internal cdroid.pak resource (raw/tzdata.dat), same pattern as
+# i18n.dat above.
+if(DEFINED CMAKE_CXX_BYTE_ORDER AND CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+    set(CDROID_TZDATA_SRC "${CMAKE_SOURCE_DIR}/src/gui/core/tzdata.be.dat")
+else()
+    set(CDROID_TZDATA_SRC "${CMAKE_SOURCE_DIR}/src/gui/core/tzdata.dat")
+endif()
+configure_file("${CDROID_TZDATA_SRC}"
+               "${CMAKE_SOURCE_DIR}/src/gui/res/raw/tzdata.dat" COPYONLY)
+
 # Enable ctest at the top level so registered tests (the tests/ gtest suites)
 # are discoverable via `ctest` from the build root.
 enable_testing()

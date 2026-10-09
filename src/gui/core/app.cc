@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <sys/stat.h>
 #include <core/app.h>
+#include <core/timezone.h>     // tzdata blob bootstrap (raw/tzdata.dat)
 #include <transition/transition.h>  // App-exit clone sweep (deleteOrphanedClones)
 #include <animation/valueanimator.h>   // --animator-scale (global duration scale)
 #include <core/queuedwork.h>   // exit-path flush of async writes
@@ -479,6 +480,18 @@ void App::onInit(){
         }
     } else {
         LOGW("cdroid:raw/i18n.dat not found in pak — i18n falls back to ./i18n.dat");
+    }
+    // tzdata blob for core/timezone.cc (java.util.TimeZone port): same
+    // pak-resident pattern as i18n.dat — read raw/tzdata.dat once and hand
+    // the buffer to the TimeZone registry (falls back to ./tzdata.dat).
+    if (Asset* asset = openAsset("cdroid:raw/tzdata.dat")) {
+        // SetDataBuffer takes its own copy, so the Asset can die here.
+        TimeZone::SetDataBuffer((const char*)asset->getBuffer(false),
+                                asset->getLength());
+        LOGD("tzdata.dat from pak: %zu bytes", (size_t)asset->getLength());
+        delete asset;
+    } else {
+        LOGW("cdroid:raw/tzdata.dat not found in pak — TimeZone falls back to ./tzdata.dat");
     }
     // widgetEx shared resource pak (package-id 0x02 — ConstraintLayout/TabLayout/
     // RecyclerView/etc. custom attrs). Built once, shared by all apps.

@@ -7,6 +7,7 @@ SET(CORE_SOURCES
     #core/bundle.cc
     core/transform.cc
     core/calendar.cc
+    core/timezone.cc      # java.util.TimeZone port (CDTZ tzdata blob; see scripts/tzbuilder.py)
     core/gregoriancalendar.cc
     core/chinesecalendar.cc
     core/ethiopiccalendar.cc
