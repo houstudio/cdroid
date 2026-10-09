@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <content/dateformat.h>
+#include <core/timezone.h>
 #include <cctype>
 #include <content/simpledateformat.h>
 #include <content/Locale.h>
@@ -270,11 +271,13 @@ void DateFormat::setCalendar(std::unique_ptr<Calendar> newCalendar) {
 
 void DateFormat::setLenient(bool lenient) { calendar->setLenient(lenient); }
 bool DateFormat::isLenient() const { return calendar->isLenient(); }
-void DateFormat::setTimeZone(int offsetSeconds) { calendar->setTimeZone(offsetSeconds); }
-int DateFormat::getTimeZone() const { return calendar->getTimeZone(); }
+void DateFormat::setTimeZone(const TimeZone& zone) { calendar->setTimeZone(zone); }
+const TimeZone& DateFormat::getTimeZone() const { return calendar->getTimeZone(); }
 
 bool DateFormat::operator==(const DateFormat& that) const {
-    return getTimeZone() == that.getTimeZone() && isLenient() == that.isLenient();
+    /* AOSP compares zones via TimeZone.equals (id-based). */
+    return getTimeZone().getID() == that.getTimeZone().getID()
+           && isLenient() == that.isLenient();
 }
 
 // AOSP private get(timeStyle, dateStyle, flags, loc): flags bit0 = time

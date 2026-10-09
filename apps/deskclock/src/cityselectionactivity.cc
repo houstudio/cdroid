@@ -6,6 +6,7 @@
 #include <cctype>
 
 #include <core/calendar.h>
+#include <core/timezone.h>
 #include <core/activityfactory.h>
 #include <view/layoutinflater.h>
 #include <widget/checkbox.h>
@@ -257,7 +258,7 @@ private:
     }
 
     std::string getTimeString(const TimeZone& timeZone) {
-        mCalendar->setTimeZone(timeZone.getRawOffset() / 1000);
+        mCalendar->setTimeZone(*cdroid::TimeZone::getTimeZone(timeZone.getID()));
         const int hour = mCalendar->get(Calendar::HOUR_OF_DAY);
         const int minute = mCalendar->get(Calendar::MINUTE);
         char buf[32];

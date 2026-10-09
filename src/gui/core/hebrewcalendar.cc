@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 
+#include <core/timezone.h>
 #include <hebrewcalendar.h>
 #include <algorithm>
 
@@ -176,12 +177,12 @@ void HebrewCalendar::computeTime() {
     int second = isSet(SECOND) ? internalGet(SECOND) : 0;
     int millisPart = isSet(MILLISECOND) ? internalGet(MILLISECOND) : 0;
 
-    mTime = millis + hourOfDay * ONE_HOUR + minute * ONE_MINUTE + second * ONE_SECOND + millisPart - static_cast<int64_t>(getTimeZone()) * ONE_SECOND;
+    mTime = millis + hourOfDay * ONE_HOUR + minute * ONE_MINUTE + second * ONE_SECOND + millisPart - getTimeZone().getRawOffset();
     isTimeSet = true;
 }
 
 void HebrewCalendar::computeFields() {
-    int64_t zoneMillis = static_cast<int64_t>(getTimeZone()) * ONE_SECOND;
+    int64_t zoneMillis = getTimeZone().getRawOffset();
     int64_t localMillis = getTime() + zoneMillis;
     int64_t days = floorDiv(localMillis, ONE_DAY);
     int64_t millisInDay = localMillis - days * ONE_DAY;

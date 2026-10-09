@@ -22,6 +22,7 @@
  *        ./tzdemo --libc     -- sweep every available id against libc
  */
 #include <core/timezone.h>
+#include <core/calendar.h>
 #include <content/Locale.h>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +33,8 @@
 
 using cdroid::TimeZone;
 using cdroid::Locale;
+
+static cdroid::TimeZone* ny0() { return TimeZone::getTimeZone("America/New_York"); }
 
 static int64_t msOf(int y, int mo, int d, int h = 0, int mi = 0, int s = 0) {
     std::tm t{};
@@ -48,6 +51,35 @@ static void probe(TimeZone* z, int64_t ms, const char* tag) {
 }
 
 int main(int argc, char** argv) {
+    /* ---- Calendar integration (W2: zone-aware field math) ------------ */
+    {
+        auto cal = cdroid::Calendar::getInstance();
+        std::printf("Calendar default: zone=%s\n", cal->getTimeZone().getID().c_str());
+
+        auto nyCal = cdroid::Calendar::getInstance(*ny0());
+        nyCal->setTimeInMillis(msOf(2020, 7, 15, 16, 0, 0));  // 12:00 EDT
+        std::printf("NY 2020-07-15T16Z: wall %02d:%02d dstOff=%dms (want 12:00 3600000)\n",
+                    nyCal->get(cdroid::Calendar::HOUR_OF_DAY),
+                    nyCal->get(cdroid::Calendar::MINUTE),
+                    nyCal->get(cdroid::Calendar::DST_OFFSET));
+
+        nyCal->setTimeInMillis(msOf(2020, 1, 15, 17, 0, 0));  // 12:00 EST
+        std::printf("NY 2020-01-15T17Z: wall %02d:%02d dstOff=%dms (want 12:00 0)\n",
+                    nyCal->get(cdroid::Calendar::HOUR_OF_DAY),
+                    nyCal->get(cdroid::Calendar::MINUTE),
+                    nyCal->get(cdroid::Calendar::DST_OFFSET));
+
+        /* fields -> time round trip across a DST boundary */
+        nyCal->clear();
+        nyCal->set(2020, 6, 15, 12, 30, 0);                   // wall 12:30 EDT
+        const int64_t rt = nyCal->getTimeInMillis();
+        nyCal->setTimeInMillis(rt);
+        std::printf("NY round trip: %lld == %lld wall %02d:%02d\n",
+                    (long long)rt, (long long)msOf(2020, 7, 15, 16, 30, 0),
+                    nyCal->get(cdroid::Calendar::HOUR_OF_DAY),
+                    nyCal->get(cdroid::Calendar::MINUTE));
+    }
+
     TimeZone* def = TimeZone::getDefault();
     std::printf("default zone: %s  (raw %+.2fh)\n",
                 def->getID().c_str(), def->getRawOffset() / 3600000.0);

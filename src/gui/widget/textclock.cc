@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <widget/internal_R.h>
 #include <core/context.h>
+#include <core/timezone.h>
 #include <widget/textclock.h>
 #include <widget/framework_styleable.h>
 #include <core/systemclock.h>
@@ -62,31 +63,9 @@ private final BroadcastReceiver mIntentReceiver = new BroadcastReceiver() {
 DECLARE_WIDGET2(TextClock, "android.widget.TextClock");
 
 namespace {
-// TimeZone.getDefault() analog: the host's local UTC offset (TZ env), in
-// seconds — what a wall clock should display when no zone is set.
-int localZoneOffsetSeconds() {
-    const time_t now = ::time(nullptr);
-    return (int)localtime(&now)->tm_gmtoff;
-}
-
-// Parse a TimeZone custom ID ("GMT+08:00", "GMT-8") into offset seconds;
-// returns INT_MIN when the string is not a custom ID. Olson IDs
-// ("America/Los_Angeles") cannot be resolved without tzdata — callers fall
-// back to the local zone (documented gap).
-int parseCustomZoneSeconds(const std::string& id) {
-    if (id.compare(0, 3, "GMT") != 0 && id.compare(0, 3, "gmt") != 0) return INT_MIN;
-    const size_t sign = 3;
-    if (sign >= id.size() || (id[sign] != '+' && id[sign] != '-')) return INT_MIN;
-    int hours = 0, minutes = 0;
-    int consumed = 0;
-    if (sscanf(id.c_str() + sign + 1, "%d%n", &hours, &consumed) != 1) return INT_MIN;
-    size_t rest = sign + 1 + consumed;
-    if (rest < id.size() && id[rest] == ':') {
-        if (sscanf(id.c_str() + rest + 1, "%d", &minutes) != 1) return INT_MIN;
-    }
-    const int total = hours * 3600 + minutes * 60;
-    return id[sign] == '-' ? -total : total;
-}
+// (The custom-GMT-id parser and the localtime tm_gmtoff probe are gone:
+// cdroid::TimeZone now resolves both custom ids and Olson ids from the
+// tzdata registry.)
 } // namespace
 
 TextClock::TextClock(Context*ctx)
@@ -167,19 +146,13 @@ void TextClock::doTick() {
 }
 
 void TextClock::createTime(const std::string& timeZone) {
-    // AOSP: TimeZone.getDefault() when unset, else TimeZone.getTimeZone(id).
-    // CDROID has no TimeZone engine: custom "GMT±hh[:mm]" IDs parse to a raw
-    // offset; anything else (unset or an Olson ID) uses the host's local zone.
+    // AOSP: TimeZone.getDefault() when unset, else TimeZone.getTimeZone(id)
+    // (unknown ids silently resolve to GMT, matching libcore).
     if (!timeZone.empty()) {
-        const int custom = parseCustomZoneSeconds(timeZone);
-        if (custom != INT_MIN) {
-            mTime.setTimeZone(custom);
-            return;
-        }
-        LOGW("TextClock: time zone '%s' is not a custom GMT id; using the local zone",
-             timeZone.c_str());
+        mTime.setTimeZone(*TimeZone::getTimeZone(timeZone));
+        return;
     }
-    mTime.setTimeZone(localZoneOffsetSeconds());
+    mTime.setTimeZone(*TimeZone::getDefault());
 }
 
 std::string TextClock::getFormat12Hour() const{

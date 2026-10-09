@@ -1,3 +1,4 @@
+#include <core/timezone.h>
 #include <analogclock.h>
 
 #include <R.h>
@@ -70,7 +71,7 @@ void AnalogClock::onAttachedToWindow() {
     // Refresh the calendar instance since the time zone may have changed while detached.
     mTime = Calendar::getInstance();
     mTimeZone = TimeZone::getDefault();
-    mTime->setTimeZone(mTimeZone.getRawOffset() / 1000);
+    mTime->setTimeZone(*cdroid::TimeZone::getTimeZone(mTimeZone.getID()));
     onTimeChanged();
 
     // Tick every second.
@@ -102,7 +103,7 @@ void AnalogClock::onTimeChanged() {
 
 void AnalogClock::setTimeZone(const std::string& id) {
     mTimeZone = TimeZone::getTimeZone(id);
-    mTime->setTimeZone(mTimeZone.getRawOffset() / 1000);
+    mTime->setTimeZone(*cdroid::TimeZone::getTimeZone(mTimeZone.getID()));
     onTimeChanged();
 }
 

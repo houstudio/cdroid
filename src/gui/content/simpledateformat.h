@@ -93,8 +93,8 @@ public:
     Calendar& getCalendar() const override;
     void setLenient(bool lenient) override;
     bool isLenient() const override;
-    void setTimeZone(int offsetSeconds) override;
-    int getTimeZone() const override;
+    void setTimeZone(const TimeZone& zone) override;
+    const TimeZone& getTimeZone() const override;
     bool operator==(const DateFormat& that) const override;
 
     void set2DigitYearStart(int64_t startDateMillis);

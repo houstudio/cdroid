@@ -794,9 +794,11 @@ void SimpleDateFormat::zeroPaddingNumber(long value, int minDigits, int maxDigit
 
 int64_t SimpleDateFormat::parse(const std::string& text, ParsePosition& pos) {
     // Keep this formatter's zone (set via setTimeZone) untouched by parsing.
-    const int tz = getTimeZone();
+    // The saved pointer stays valid across parseInternal's setTimeZone calls
+    // -- every TimeZone* is registry-owned and process-lifetime.
+    TimeZone* const tz = const_cast<TimeZone*>(&getTimeZone());
     const int64_t result = parseInternal(text, pos);
-    setTimeZone(tz);
+    setTimeZone(*tz);
     return result;
 }
 
@@ -1432,8 +1434,8 @@ Calendar& SimpleDateFormat::getCalendar() const { return *calendar; }
 
 void SimpleDateFormat::setLenient(bool lenient) { calendar->setLenient(lenient); }
 bool SimpleDateFormat::isLenient() const { return calendar->isLenient(); }
-void SimpleDateFormat::setTimeZone(int offsetSeconds) { calendar->setTimeZone(offsetSeconds); }
-int SimpleDateFormat::getTimeZone() const { return calendar->getTimeZone(); }
+void SimpleDateFormat::setTimeZone(const TimeZone& zone) { calendar->setTimeZone(zone); }
+const TimeZone& SimpleDateFormat::getTimeZone() const { return calendar->getTimeZone(); }
 
 bool SimpleDateFormat::operator==(const DateFormat& that) const {
     const auto* o = dynamic_cast<const SimpleDateFormat*>(&that);

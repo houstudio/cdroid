@@ -5,6 +5,7 @@
 
 #include <content/Locale.h>
 #include <core/calendar.h>
+#include <core/timezone.h>
 #include <core/intent.h>
 #include <core/systemclock.h>
 #include <widget/button.h>
@@ -160,7 +161,7 @@ public:
             // Compute if the city week day matches the weekday of the current timezone.
             std::unique_ptr<Calendar> localCal = Calendar::getInstance();
             std::unique_ptr<Calendar> cityCal = Calendar::getInstance();
-            cityCal->setTimeZone(city.timeZone.getRawOffset() / 1000);
+            cityCal->setTimeZone(*cdroid::TimeZone::getTimeZone(city.timeZone.getID()));
             const bool displayDayOfWeek =
                     localCal->get(Calendar::DAY_OF_WEEK) != cityCal->get(Calendar::DAY_OF_WEEK);
 

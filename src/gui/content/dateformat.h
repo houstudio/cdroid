@@ -104,8 +104,8 @@ public:
     virtual void setCalendar(std::unique_ptr<Calendar> newCalendar);
     virtual void setLenient(bool lenient);
     virtual bool isLenient() const;
-    virtual void setTimeZone(int offsetSeconds);
-    virtual int getTimeZone() const;
+    virtual void setTimeZone(const TimeZone& zone);
+    virtual const TimeZone& getTimeZone() const;
 
     /* AOSP equals compares calendar + numberFormat; CDROID has no injected
        NumberFormat, so implementations compare the pattern too. */
