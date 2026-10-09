@@ -1565,6 +1565,11 @@ TEST_F(ViewCtsTest, onAnimationHooks) {
     pumpUntilIdle(200);
     g_animStarts = 0;
     auto* anim = new AlphaAnimation(0.0f, 1.0f);
+    // Duration must be set BEFORE startAnimation: after a pump the default-length
+    // animation has already ended and the View has freed it (CDROID views own
+    // mCurrentAnimation; touching it after end is a UAF the panel-mode timing
+    // used to hide). 60s keeps it running so removeView parks v.
+    anim->setDuration(60000);
     Animation::AnimationListener listener;
     listener.onAnimationStart = [](Animation&) { g_animStarts++; };
     anim->setAnimationListener(listener);
@@ -1576,7 +1581,6 @@ TEST_F(ViewCtsTest, onAnimationHooks) {
     // mDisappearingChildren. v dies parked at scope end; the host teardown
     // then walks its disappearing list — pre-fix that walked a dead stack
     // object (SIGSEGV in clearDisappearingChildren), post-fix ~View unparks.
-    anim->setDuration(60000);
     host->removeView(&v);
     pumpUntilIdle(200);
 }

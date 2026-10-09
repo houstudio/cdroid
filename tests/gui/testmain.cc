@@ -2,11 +2,17 @@
 #include <vector>
 #include <unordered_map>
 #include <cstdio>
+#include <cstdlib>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <gtest/gtest.h>
 #include <guienvironment.h>
 #include <porting/cdlog.h>
 #include <core/windowmanager.h>
 #include <core/callbackbase.h>     // Runnable
+#include <transition/transitionmanager.h>
+#include <transition/transition.h>
 #include <widget/cdwindow.h>
 #include <widget/textview.h>
 #include <widget/linearlayout.h>
@@ -148,6 +154,37 @@ int indexOfSuite(const std::string&sn){
     return -1;
 }
 
+/* ---- per-case hang watchdog -----------------------------------------------
+   A case that deadlocks (looper spin, registry re-entry, ...) would otherwise
+   block RUN_ALL_TESTS forever and cost the whole batch's results + any vg
+   artifacts measured at a timeout kill. One watchdog thread for the whole run:
+   each OnTestStart arms a deadline, OnTestEnd disarms; on expiry we name the
+   case (its [ RUN ] line is already on stdout) and abort() so runners fail
+   loudly with an immediate diagnosis. Budget: GUI_TEST_TIMEOUT_MS env
+   (default 60s — the slowest suite averages <1s/case; 0 disables). */
+std::atomic<int64_t> gHangDeadlineUptimeMs{0};  // 0 = disarmed (between cases)
+std::atomic<int64_t> gTestBudgetMs{60000};
+std::atomic<bool>    gWatchdogStop{false};
+std::thread          gWatchdogThread;
+
+void watchdogLoop(){
+    while(!gWatchdogStop.load(std::memory_order_relaxed)){
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        const int64_t deadline = gHangDeadlineUptimeMs.load(std::memory_order_relaxed);
+        if(deadline == 0) continue;
+        if((int64_t)cdroid::SystemClock::uptimeMillis() > deadline){
+            const testing::TestInfo* info = testing::UnitTest::GetInstance()->current_test_info();
+            fprintf(stderr, "\n*** gui_test WATCHDOG: per-case budget %lld ms exceeded%s%s ***\n",
+                    (long long)gTestBudgetMs.load(),
+                    info ? " — hung case: " : "",
+                    info ? info->test_suite_name() : "");
+            if(info) fprintf(stderr, "***   %s.%s ***\n", info->test_suite_name(), info->name());
+            fflush(stderr);
+            abort();
+        }
+    }
+}
+
 void buildDrawer(){
     if(gBuilt) return; gBuilt=true;
     LinearLayout*panel=GUIEnvironment::panel();
@@ -239,8 +276,17 @@ public:
     void OnTestProgramStart(const testing::UnitTest&unit)override{
         ensureReady(&unit);
     }
+    void OnTestProgramEnd(const testing::UnitTest&)override{
+        gWatchdogStop.store(true, std::memory_order_relaxed);
+        if(gWatchdogThread.joinable()) gWatchdogThread.join();
+    }
     void OnTestStart(const testing::TestInfo&)override{
         ensureReady(testing::UnitTest::GetInstance());
+        if(gTestBudgetMs.load() > 0){
+            gHangDeadlineUptimeMs.store(
+                (int64_t)cdroid::SystemClock::uptimeMillis() + gTestBudgetMs.load(),
+                std::memory_order_relaxed);
+        }
         const testing::TestInfo&info = *testing::UnitTest::GetInstance()->current_test_info();
         const std::string suite=info.test_suite_name();
         const std::string name =info.name();
@@ -258,9 +304,27 @@ public:
            per case across 1500+ cases. */
     }
     void OnTestEnd(const testing::TestInfo&info)override{
+        gHangDeadlineUptimeMs.store(0, std::memory_order_relaxed); // disarm first
         const std::string suite=info.test_suite_name();
         const bool failed=info.result()->Failed();
         const int  st=failed?ST_FAIL:ST_PASS;
+
+        if(failed){
+            /* Failure isolation: a case may die mid-flight (exception, hung
+               transition) leaving the global transition registries armed over
+               half-dead trees — the next case inherits that state (one bad
+               dispatch once hung the case right after). Cancel every running
+               transition (its end listener scrubs dead views and releases the
+               displaced registry — the drain-time GC moment), drop pending
+               roots, then drain the looper. All via the public statics. */
+            auto& running = TransitionManager::getRunningTransitions();
+            for(size_t i = 0; i < running.size(); i++){
+                std::vector<Transition*> snapshot = running.valueAt(i); // cancel mutates the map
+                for(Transition* t : snapshot) t->cancel();
+            }
+            TransitionManager::getPendingTransitions().clear();
+            pumpUntilIdle(300);
+        }
         auto sit=g.suites.find(suite);
         if(sit!=g.suites.end()){
             for(auto it=sit->second.cases.rbegin(); it!=sit->second.cases.rend(); ++it){
@@ -312,16 +376,19 @@ std::string visualFilter(){
      (default)  pure-logic regression — visual suites excluded
      -visual    only the on-screen suites
      -all       everything (pre-split behavior)
+     -ci        lean runner: skip the on-screen results pane (no per-case UI
+                rebind; for batch/shard/vg runs where nobody is watching)
    An explicit --gtest_filter on the command line always wins. */
 int main(int argc,char*argv[])
 {
-    bool visual=false, all=false;
+    bool visual=false, all=false, ci=false;
     /* Strip our own mode flags first so neither LogParseModules, gtest, nor
        App ever sees them (unknown flags are not tolerated everywhere). */
     int kept=0;
     for(int i=0;i<argc;i++){
         if(!strcmp(argv[i],"-visual")){ visual=true; continue; }
         if(!strcmp(argv[i],"-all"))   { all=true;    continue; }
+        if(!strcmp(argv[i],"-ci"))    { ci=true;     continue; }
         argv[kept++]=argv[i];
     }
     argc=kept;
@@ -330,13 +397,55 @@ int main(int argc,char*argv[])
     for(int i=0;i<argc;i++)
         if(!strncmp(argv[i],"--gtest_filter",14)){ explicitFilter=true; break; }
 
+    if(const char* budget=getenv("GUI_TEST_TIMEOUT_MS")){
+        gTestBudgetMs.store(atoll(budget));
+    }
+
     LogParseModules(argc,(const char**)argv);
     testing::InitGoogleTest(&argc,argv);
     if(!explicitFilter){
         if(visual)      testing::GTEST_FLAG(filter)=visualFilter();
         else if(!all)   testing::GTEST_FLAG(filter)="-"+visualFilter();
     }
-    ::testing::AddGlobalTestEnvironment(new GUIEnvironment(argc,(const char**)argv));
+
+    /* Loud mode banner: a "full" run must never silently skip suites. Print
+       the effective selection and — in the default pure mode — exactly which
+       visual suites (and how many cases) are excluded, plus the switches. */
+    {
+        const testing::UnitTest* unit = testing::UnitTest::GetInstance();
+        const int total   = unit->total_test_count();
+        const char* mode  = visual ? "visual-only" : (all ? "all" : "pure (default)");
+        /* No "running N of M" here: gtest applies the filter lazily (at
+           RunAllTests), so the to-run count is not available yet. */
+        printf("*** gui_test mode: %s%s — %d cases registered ***\n",
+               mode, explicitFilter ? ", explicit --gtest_filter" : "", total);
+        if(!visual && !all && !explicitFilter){
+            /* Suite-name index (gtest's GetTestSuite is by int index, not name). */
+            std::unordered_map<std::string, int> suiteCases;
+            for(int i = 0; i < unit->total_test_suite_count(); i++){
+                if(const testing::TestSuite* ts = unit->GetTestSuite(i))
+                    suiteCases[ts->name()] = ts->total_test_count();
+            }
+            int excluded = 0;
+            std::string names;
+            for(const char* s:VISUAL_SUITES){
+                if(!names.empty()) names += ", ";
+                names += s;
+                auto it = suiteCases.find(s);
+                if(it != suiteCases.end()){
+                    excluded += it->second;
+                }else{
+                    printf("*** WARNING: VISUAL_SUITES lists unknown suite '%s' (typo?) ***\n", s);
+                }
+            }
+            printf("*** %d visual suites / %d cases excluded: %s\n", (int)(sizeof(VISUAL_SUITES)/sizeof(VISUAL_SUITES[0])), excluded, names.c_str());
+            printf("*** use -all (everything) or -visual (excluded set only) ***\n");
+        }
+        fflush(stdout);
+    }
+
+    gWatchdogThread = std::thread(watchdogLoop);
+    ::testing::AddGlobalTestEnvironment(new GUIEnvironment(argc,(const char**)argv, !ci));
     ::testing::UnitTest::GetInstance()->listeners().Append(new GuiTestListener);
     return RUN_ALL_TESTS();
 }

@@ -19,12 +19,19 @@ class GUIEnvironment: public testing::Environment{
 private:
     int argc;
     const char**argv;
+    bool mBuildResultsUI;
     static GUIEnvironment*mInst;
     static cdroid::Window*       mStage;  // the one shared Window (full screen)
     static cdroid::LinearLayout* mPanel;  // left results pane; interior built in testmain
     static cdroid::ViewGroup*    mContent;// right test-screen pane
 public:
-    GUIEnvironment(int c,const char*v[]):argc(c),argv(v){
+    /* buildResultsUI=false (-ci): skip the left results pane — its per-case
+       rebind (adapter notify + relayout + draw) is pure overhead for batch /
+       shard / vg runs where nobody watches the screen, and the pane itself is
+       a known interference source (scrollbar-fade posts used to pin
+       pumpUntilIdle). panel() returns nullptr; every consumer guards on that. */
+    GUIEnvironment(int c,const char*v[],bool buildResultsUI=true)
+        :argc(c),argv(v),mBuildResultsUI(buildResultsUI){
         mInst=this;
     }
     void SetUp()override{
@@ -83,15 +90,20 @@ public:
         cdroid::LinearLayout* root = new cdroid::LinearLayout(&cdroid::App::getInstance());
         root->setOrientation(cdroid::LinearLayout::HORIZONTAL);
 
-        mPanel = new cdroid::LinearLayout(&cdroid::App::getInstance());
-        mPanel->setOrientation(cdroid::LinearLayout::VERTICAL);
-        const int panelWidth = 320; // tweakable
-        root->addView(mPanel, 0,
-            new cdroid::LinearLayout::LayoutParams(panelWidth, -1));
+        if(mBuildResultsUI){
+            mPanel = new cdroid::LinearLayout(&cdroid::App::getInstance());
+            mPanel->setOrientation(cdroid::LinearLayout::VERTICAL);
+            const int panelWidth = 320; // tweakable
+            root->addView(mPanel, 0,
+                new cdroid::LinearLayout::LayoutParams(panelWidth, -1));
+        } /* else: mPanel stays nullptr — -ci mode, no results pane */
 
         mContent = new cdroid::FrameLayout(&cdroid::App::getInstance());
         mContent->setBackgroundColor(0xFF23282E); // the "canvas": distinct from the dark panel
-        root->addView(mContent, 1,
+        /* Index 0 when there is no panel (-ci): addView(v, 1) into a childless
+           parent is an out-of-range insert (silent heap corruption, delayed
+           crash) — the index must stay within [0, childCount]. */
+        root->addView(mContent, mBuildResultsUI ? 1 : 0,
             new cdroid::LinearLayout::LayoutParams(0, -1, 1.0f));
 
         mStage->addView(root);
