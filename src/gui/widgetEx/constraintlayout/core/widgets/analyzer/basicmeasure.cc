@@ -82,27 +82,18 @@ void BasicMeasure::measureChildren(ConstraintWidgetContainer* layout) {
                 && heightBehavior == ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
                 && child->mMatchConstraintDefaultHeight != ConstraintWidget::MATCH_CONSTRAINT_WRAP;
 
-        if (!skip && layout->optimizeFor(Optimizer::OPTIMIZATION_DIRECT)
-                && !child->isVirtualLayout()) {
-            if (widthBehavior == ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
-                    && child->mMatchConstraintDefaultWidth == ConstraintWidget::MATCH_CONSTRAINT_SPREAD
-                    && heightBehavior != ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
-                    && !child->isInHorizontalChain()) {
-                skip = true;
-            }
-            if (heightBehavior == ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
-                    && child->mMatchConstraintDefaultHeight == ConstraintWidget::MATCH_CONSTRAINT_SPREAD
-                    && widthBehavior != ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
-                    && !child->isInHorizontalChain()) {
-                skip = true;
-            }
-            if ((widthBehavior == ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT
-                    || heightBehavior == ConstraintWidget::DimensionBehaviour::MATCH_CONSTRAINT)
-                    && child->mDimensionRatio > 0) {
-                skip = true;
-            }
-        }
-
+        // Upstream BasicMeasure.java:112-117 additionally skips one-axis
+        // MC-SPREAD children here under OPTIMIZATION_DIRECT — but upstream
+        // PAIRS that skip with the Direct solving-pass measure
+        // (ConstraintWidgetContainer.java:706-740, setPass/measure at
+        // :76-187 here), which re-measures isMeasureRequested() children
+        // with dangling→WRAP conversion. Without the Direct pass ported,
+        // the skip starves a dangling MC child of its content measurement
+        // (a 0dp child anchored on one side only collapses to 0 in a WRAP
+        // container instead of its wrap dimension). Keep measuring until
+        // Direct.solvingPass is ported; both-connected spread children are
+        // unaffected (applyConstraints zeroes their dimension at
+        // constraintwidget.cc:999-1002).
         if (skip) {
             continue;
         }

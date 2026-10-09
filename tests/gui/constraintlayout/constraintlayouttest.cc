@@ -544,9 +544,20 @@ TEST(CLConstraintLayout, WrapContainerWithMatchConstraintMax) {
 
     cl->measure(atMost(600), atMost(600));
 
-    // The match-constraint loop resolves the child to its cap (200) even under a WRAP (AT_MOST)
-    // parent — the core convergence behavior. (The container's own WRAP width is the separate
-    // WRAP+0dp shrink edge case; here we only assert it stays within the AT_MOST bound.)
+    // DELIBERATE DIVERGENCE from upstream, pinned here as a sentinel (user
+    // ruling 2026-10-09). Upstream core (verified by running the androidx
+    // constraintlayout-core solver on the JVM with this exact shape):
+    //   spread, no min/max -> 0 ; spread+min=100 -> 100 ; spread+max=200 -> 0
+    // i.e. the child COLLAPSES — a WRAP root self-joins end-begin=0 at
+    // STRENGTH_HIGH (ConstraintWidget.java:3075) while a 0dp spread child
+    // has no floor (USE_WRAP_DIMENSION_FOR_SPREAD=false, min=0), so every
+    // constraint is satisfiable at zero. Upstream escapes the degenerate
+    // result only through machinery CDROID defers (the analyzer's graph wrap
+    // resolution, the FLAG_RECOMPUTE_BOUNDS block that is dead code upstream,
+    // and the View-layer measurer's matchMin/Max re-clamp) — without them,
+    // aligning to 0 deadlocks wrap containers at 0 (analysis recorded at
+    // constraintwidgetcontainer.cc:314-328). CDROID resolves the spread
+    // child to its cap instead; revisit with the Stage-3 analyzer port.
     EXPECT_EQ(tv->getMeasuredWidth(), 200);
     EXPECT_LE(cl->getMeasuredWidth(), 600);
 }
@@ -1190,6 +1201,100 @@ TEST(CLConstraintLayout, ConstraintSetCloneAndModify) {
     cl->layout(0, 0, 600, 400);
     EXPECT_EQ(a->getLeft(), 0); // now pinned left
     EXPECT_EQ(a->getWidth(), 100);
+}
+
+// A dangling MATCH_CONSTRAINT child (left anchored, right free) in a WRAP container keeps
+// its content measurement — upstream fixes a dangling spread child at
+// max(matchMin, wrap-dimension) (ConstraintWidget.java:3033-3046). The OPTIMIZATION_DIRECT
+// first-pass skip starved it to 0 (upstream pairs that skip with the Direct solving-pass,
+// which is not ported — see the comment in basicmeasure.cc).
+TEST(CLConstraintLayout, DanglingMatchConstraintKeepsContentSize) {
+    ConstraintLayout* cl = new ConstraintLayout(&App::getInstance());
+    TextView* a = new TextView(&App::getInstance()); a->setText("A"); a->setId(1);
+    auto* lpA = new ConstraintLayout::LayoutParams(100, 50);
+    lpA->leftToLeft = ConstraintLayout::PARENT_ID;
+    lpA->topToTop = ConstraintLayout::PARENT_ID;
+    cl->addView(a, lpA);
+    TextView* b = new TextView(&App::getInstance()); b->setText("BBBBBBBBBB"); b->setId(2);
+    auto* lpB = new ConstraintLayout::LayoutParams(0, 50);   // MATCH_CONSTRAINT width
+    lpB->leftToRight = 1;                                    // right side dangling
+    lpB->topToTop = ConstraintLayout::PARENT_ID;
+    cl->addView(b, lpB);
+
+    cl->measure(atMost(600), atMost(600));
+
+    EXPECT_GT(b->getMeasuredWidth(), 0) << "dangling 0dp child must keep its wrap dimension";
+    EXPECT_EQ(cl->getMeasuredWidth(), 100 + b->getMeasuredWidth());
+}
+
+// The transform tail reaches the view: translationZ and opt-in elevation were parsed and
+// settable since the XML port but silently dropped by applyTo (androidx applyToInternal
+// ConstraintSet.java:2747-2750).
+TEST(CLConstraintLayout, ConstraintSetTransformTailAppliesTranslationZAndElevation) {
+    ConstraintLayout* cl = new ConstraintLayout(&App::getInstance());
+    TextView* v = new TextView(&App::getInstance()); v->setText("V"); v->setId(1);
+    auto* lp = new ConstraintLayout::LayoutParams(100, 50);
+    lp->leftToLeft = ConstraintLayout::PARENT_ID;
+    lp->topToTop = ConstraintLayout::PARENT_ID;
+    cl->addView(v, lp);
+    cl->measure(exactly(600), exactly(400));
+    cl->layout(0, 0, 600, 400);
+
+    ConstraintSet cs;
+    cs.clone(cl);
+    cs.setTranslationZ(1, 24.f);
+    cs.setElevation(1, 12.f);
+    cs.applyTo(cl);
+    EXPECT_FLOAT_EQ(v->getTranslationZ(), 24.f);
+    EXPECT_FLOAT_EQ(v->getElevation(), 12.f);
+}
+
+// clone captures translationZ (androidx :2540): setting it on the view, cloning, resetting
+// and re-applying restores it.
+TEST(CLConstraintLayout, ConstraintSetCloneRoundTripsTranslationZ) {
+    ConstraintLayout* cl = new ConstraintLayout(&App::getInstance());
+    TextView* v = new TextView(&App::getInstance()); v->setText("V"); v->setId(1);
+    auto* lp = new ConstraintLayout::LayoutParams(100, 50);
+    lp->leftToLeft = ConstraintLayout::PARENT_ID;
+    lp->topToTop = ConstraintLayout::PARENT_ID;
+    cl->addView(v, lp);
+    cl->measure(exactly(600), exactly(400));
+    cl->layout(0, 0, 600, 400);
+
+    v->setTranslationZ(18.f);
+    ConstraintSet cs;
+    cs.clone(cl);
+    v->setTranslationZ(0.f);
+    cs.applyTo(cl);
+    EXPECT_FLOAT_EQ(v->getTranslationZ(), 18.f);
+}
+
+// transformPivotTarget anchors the pivot at the target's center relative to the view
+// (androidx :2726-2739): target at (200,100)-(300,150), view at (0,0) → pivot (250,125).
+TEST(CLConstraintLayout, ConstraintSetPivotTargetAppliesRelativePivot) {
+    ConstraintLayout* cl = new ConstraintLayout(&App::getInstance());
+    TextView* target = new TextView(&App::getInstance()); target->setText("T"); target->setId(2);
+    auto* lpT = new ConstraintLayout::LayoutParams(100, 50);
+    lpT->leftToLeft = ConstraintLayout::PARENT_ID;
+    lpT->topToTop = ConstraintLayout::PARENT_ID;
+    lpT->leftMargin = 200;
+    lpT->topMargin = 100;
+    cl->addView(target, lpT);
+    TextView* v = new TextView(&App::getInstance()); v->setText("V"); v->setId(1);
+    auto* lp = new ConstraintLayout::LayoutParams(100, 50);
+    lp->leftToLeft = ConstraintLayout::PARENT_ID;
+    lp->topToTop = ConstraintLayout::PARENT_ID;
+    cl->addView(v, lp);
+    cl->measure(exactly(600), exactly(400));
+    cl->layout(0, 0, 600, 400);
+    ASSERT_EQ(target->getLeft(), 200);
+
+    ConstraintSet cs;
+    cs.clone(cl);
+    cs.setTransformPivot(1, 2);
+    cs.applyTo(cl);
+    EXPECT_FLOAT_EQ(v->getPivotX(), 250.f);
+    EXPECT_FLOAT_EQ(v->getPivotY(), 125.f);
 }
 
 // ConstraintSet.load(Context, XmlPullParser) parses a <ConstraintSet> XML resource into the

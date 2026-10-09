@@ -109,6 +109,7 @@ void MotionLayout::applyWidgetFrame(View* v, MotionWidget& mw) {
     apply(mw.getScaleY(),       1.0f, &View::setScaleY);
     apply(mw.getTranslationX(), 0.0f, &View::setTranslationX);
     apply(mw.getTranslationY(), 0.0f, &View::setTranslationY);
+    apply(mw.getTranslationZ(), 0.0f, &View::setTranslationZ);
 }
 
 void MotionLayout::captureState(ConstraintSet* cs, std::unordered_map<int, MotionWidget>& out) {

@@ -25,6 +25,7 @@
 #include <widget/internal_R.h>
 #include <climits>
 #include <cctype>
+#include <cmath>
 
 #include <core/xmlpullparser.h>
 #include <porting/cdlog.h>
@@ -278,6 +279,18 @@ void ConstraintSet::clone(ConstraintLayout* constraintLayout) {
         c.transform.scaleY = view->getScaleY();
         c.transform.translationX = view->getTranslationX();
         c.transform.translationY = view->getTranslationY();
+        c.transform.translationZ = view->getTranslationZ();
+        // androidx clone (:2523-2528): assume unset when 0.0 — only capture a
+        // pivot that was actually moved.
+        const float pivotX = view->getPivotX();
+        const float pivotY = view->getPivotY();
+        if (pivotX != 0.0f || pivotY != 0.0f) {
+            c.transform.transformPivotX = pivotX;
+            c.transform.transformPivotY = pivotY;
+        }
+        if (c.transform.applyElevation) {
+            c.transform.elevation = view->getElevation();
+        }
     }
 }
 
@@ -328,6 +341,29 @@ void ConstraintSet::applyTo(ConstraintLayout* constraintLayout) {
         apply(c.transform.scaleY,       1.0f, &View::setScaleY);
         apply(c.transform.translationX, 0.0f, &View::setTranslationX);
         apply(c.transform.translationY, 0.0f, &View::setTranslationY);
+        apply(c.transform.translationZ, 0.0f, &View::setTranslationZ);
+        // androidx applyToInternal (ConstraintSet.java:2726-2752): a
+        // pivotTarget anchors the pivot at the target's center (relative to
+        // this view); otherwise NaN-gated explicit pivots. Elevation only
+        // when opted in, and never an identity reset on unattached views.
+        if (c.transform.transformPivotTarget != -1 /* UNSET */) {
+            View* parent = (View*)view->getParent();
+            View* center = parent ? parent->findViewById(c.transform.transformPivotTarget) : nullptr;
+            if (center != nullptr
+                    && view->getRight() - view->getLeft() > 0
+                    && view->getBottom() - view->getTop() > 0) {
+                const float cx = (center->getLeft() + center->getRight()) / 2.0f;
+                const float cy = (center->getTop() + center->getBottom()) / 2.0f;
+                view->setPivotX(cx - view->getLeft());
+                view->setPivotY(cy - view->getTop());
+            }
+        } else {
+            if (!std::isnan(c.transform.transformPivotX)) view->setPivotX(c.transform.transformPivotX);
+            if (!std::isnan(c.transform.transformPivotY)) view->setPivotY(c.transform.transformPivotY);
+        }
+        if (c.transform.applyElevation && (attached || c.transform.elevation != 0.0f)) {
+            view->setElevation(c.transform.elevation);
+        }
         // Dispatch parsed <CustomAttribute>s to externally-registered handlers (extension point;
         // the framework binds nothing — no hardcoded attributes, no View modification).
         for (const auto& ca : c.mCustomAttributes) {
