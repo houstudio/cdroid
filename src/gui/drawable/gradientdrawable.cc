@@ -17,8 +17,10 @@
  *********************************************************************************/
 #include <widget/internal_R.h>
 #include <drawable/gradientdrawable.h>
+#include <drawable/bitmapdrawable.h>
 #include <codecs/imagedecoder.h>
 #include <cairomm/mesh_pattern.h>
+#include <cairomm/pattern.h>
 #include <cfloat>
 #include <color.h>
 #include <cdlog.h>
@@ -323,7 +325,10 @@ void GradientDrawable::updateLocalState(Resources* res) {
         mFillPaint = SolidPattern::create_rgba(0,0,0,0);
         ensureValidRect();
     } else if(state->mImagePattern){
-        //mFillPaint = SurfacePattern::create(state->mImagePattern);
+        /*CDROID "pattern" fill: built in ensureValidRect() (the gradient
+          build site), where mRect is final and the pattern matrix can map
+          the image onto the shape — same deferral the gradient branch uses
+          (mGradientIsDirty below drives the rebuild).*/
     } else {
         // No solid color: AOSP leaves the fill paint null — a <shape> with
         // only a <stroke> renders as an unfilled outline, not a black rect.
@@ -881,7 +886,25 @@ bool GradientDrawable::ensureValidRect() {
         mRect.set(bounds.left + inset, bounds.top + inset, bounds.width - 2*inset, bounds.height - 2*inset);
 
         const std::vector<int>&gradientColors = st.mGradientColors;
-        if (gradientColors.size()) {
+        if (st.mImagePattern) {
+            /*CDROID "pattern" fill (documented extension): the image is the
+              fill material painted inside the shape geometry — the cairo
+              analog of AOSP's code-level BitmapShader-on-shape idiom
+              (SurfacePattern = BitmapShader; EXTEND_NONE = single-image
+              fill; EXTEND_REPEAT would mirror TILE_MODE_REPEAT). The matrix
+              maps image pixels onto the stroke-inset rect, the shader
+              localMatrix's role. Product use (kaidu_ms7 pressure ring): a
+              ring shape with useLevel reveals a prefix arc of the image.*/
+            const int iw = st.mImagePattern->get_width();
+            const int ih = st.mImagePattern->get_height();
+            if (iw > 0 && ih > 0) {
+                const RectF& r = mRect;
+                Cairo::RefPtr<Cairo::SurfacePattern> pat
+                    = Cairo::SurfacePattern::create(st.mImagePattern);
+                pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, r.left, r.top));
+                mFillPaint = pat;
+            }
+        } else if (gradientColors.size()) {
             // Default missing/mismatched stop positions to even spacing. The ctor / setColors only
             // seed mPositions for 2-3 colors; for any other count mPositions is empty and indexing it
             // per color below would read out of bounds. Android distributes stops evenly by default.
@@ -993,7 +1016,20 @@ bool GradientDrawable::ensureValidRect() {
                 stops.push_back({1.f,cl.red(),cl.green(),cl.blue(),(cl.alpha()*mAlpha)/255.f});
                 mFillPaint = SweepGradient::create(x0, y0,RADIUS,M_PI*2.0,stops);
             } else if(st.mGradient == BITMAP_PATTERN){
-                //mFillPaint = SurfacePattern::create(st.mImagePattern);
+                /*Explicit BITMAP_PATTERN gradient type (API users only — the
+                  XML "pattern" attr path enters via mImagePattern above).
+                  Same BitmapShader-analog construction, rect-mapped.*/
+                if (st.mImagePattern) {
+                    const int iw = st.mImagePattern->get_width();
+                    const int ih = st.mImagePattern->get_height();
+                    if (iw > 0 && ih > 0) {
+                        const RectF& r = mRect;
+                        Cairo::RefPtr<Cairo::SurfacePattern> pat
+                            = Cairo::SurfacePattern::create(st.mImagePattern);
+                        pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, r.left, r.top));
+                        mFillPaint = pat;
+                    }
+                }
             }
 
             // If we don't have a solid color, the alpha channel must be
@@ -1300,9 +1336,22 @@ void GradientDrawable::inflateChildElements(Resources& r,XmlPullParser&parser,co
             auto ta = obtainAttributes(r, theme, atts, R::styleable::GradientDrawableGradient);
             if (ta) updateGradientDrawableGradient(*ta);
             // CDROID-private "pattern" attr (image pattern for gradient fill).
+            // The attr arrives as TYPE_REFERENCE; TypedArray::getString would
+            // resolve it to the aapt2 file path ("res/drawable-mdpi-v4/...")
+            // whose -v4 qualifier doesn't match the pak entry — resolve by
+            // resource id instead (density-correct too); a literal string
+            // path stays as the fallback.
             { auto ta2 = obtainAttributes(r, theme, atts, R::styleable::GradientDrawablePattern);
-              auto pattern = ta2->getString(R::styleable::GradientDrawablePattern_pattern);
-              if (!pattern.empty()) setImagePattern(r.getContext(), pattern);
+              const uint32_t patternId = ta2->getResourceId(R::styleable::GradientDrawablePattern_pattern, 0);
+              if (patternId != 0) {
+                  Drawable* d = r.getDrawable(patternId);
+                  BitmapDrawable* bd = dynamic_cast<BitmapDrawable*>(d);
+                  if (bd) setImagePattern(bd->getBitmap());
+                  delete d;
+              } else {
+                  auto pattern = ta2->getString(R::styleable::GradientDrawablePattern_pattern);
+                  if (!pattern.empty()) setImagePattern(r.getContext(), pattern);
+              }
             }
         } else if (name.compare("solid")==0) {
             auto ta = obtainAttributes(r, theme, atts, R::styleable::GradientDrawableSolid);
