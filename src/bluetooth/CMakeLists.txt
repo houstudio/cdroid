@@ -1,15 +1,47 @@
 cmake_minimum_required(VERSION 3.8)
 project(cdblue CXX)
 
-# cdblue — android.bluetooth port on BlueZ, laid out by the android package
-# tree (the cdnet template):
+# cdblue — android.bluetooth port, laid out by the android package tree
+# (the cdnet template):
 #   bluetoothadapter.cc   android.bluetooth.BluetoothAdapter
 #   bluetoothdevice.cc    android.bluetooth.BluetoothDevice
 #   bluetoothclass.h      android.bluetooth.BluetoothClass (CoD constants)
-#   bluezclient.cc        sd-bus transport to bluetoothd (org.bluez)
+#   bluezclient.cc        sd-bus transport to bluetoothd (org.bluez)   [Linux]
+#   jniclient.cc          framework android.bluetooth over JNI        [Android]
 # Self-contained: does not link cdroid, so it can be consumed (and later
 # graduated into src/gui/bluetooth) without touching other modules.
 #
+# The transport is the platform seam (bluetoothclient.h): the public .cc
+# list is shared verbatim, only the client + benches split per platform.
+# On Android BlueZ/libsystemd do not exist — the framework's own stack is
+# the radio and BtBridge.java (dex in the host APK) is its callback face.
+
+set(CDBLUE_PUBLIC_SOURCES
+    bluetoothadapter.cc
+    bluetoothdevice.cc
+    bluetoothsocket.cc
+    bluetoothgatt.cc
+    bluetoothle.cc
+    bluetoothprofile.cc
+    bluetoothpan.cc
+    internal/sdppdu.cc
+    internal/sdpclient.cc)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_library(cdblue ${CDBLUE_PUBLIC_SOURCES} jniclient.cc)
+    target_include_directories(cdblue PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CDROID_INCLUDE_DIRS}
+        ${CDROID_DEPINCLUDES}
+        ${CMAKE_BINARY_DIR}/include
+        ${CMAKE_BINARY_DIR}/include/gui
+        ${CMAKE_BINARY_DIR}/include/porting)
+    # cdlog.h maps LOGx to __android_log_print on Android
+    target_link_libraries(cdblue PUBLIC log)
+    return()
+endif()
+
+# ---- Linux: BlueZ over sd-bus (libsystemd) --------------------------------
 # Dependency: libsystemd (sd-bus) from the vcpkg installed tree — the same
 # classic-mode resolution every other dependency uses (CMAKE_PREFIX_PATH).
 
@@ -31,15 +63,7 @@ find_library(SDBUS_LIBRARY
                    /usr/lib /lib /usr/lib64 /lib64)
 
 add_library(cdblue
-    internal/sdppdu.cc
-    internal/sdpclient.cc
-    bluetoothadapter.cc
-    bluetoothdevice.cc
-    bluetoothsocket.cc
-    bluetoothgatt.cc
-    bluetoothle.cc
-    bluetoothprofile.cc
-    bluetoothpan.cc
+    ${CDBLUE_PUBLIC_SOURCES}
     bluezclient.cc)
 target_include_directories(cdblue PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

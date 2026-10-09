@@ -5,7 +5,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.cdroid.host">
 
-    <application android:label="CDROID" android:hasCode="false">
+    <!-- Bluetooth: legacy pair below S, runtime pair on S+. The payload's
+         cdblue transport (BtBridge + JniBluetoothClient) asks for the S+
+         ones through the activity at runtime. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+                     android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+                     android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <application android:label="CDROID" android:hasCode="true">
         <activity android:name="android.app.NativeActivity"
                   android:label="CDROID"
                   android:exported="true"

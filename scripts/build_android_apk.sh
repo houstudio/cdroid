@@ -54,7 +54,22 @@ sed -e "s|package=\"org.cdroid.host\"|package=\"$PACKAGE\"|" \
     --manifest "$STAGE/AndroidManifest.xml" -A "$STAGE/assets" \
     --min-sdk-version 27 --target-sdk-version 34 \
     --version-code 1 --version-name 1.0
-(cd "$STAGE" && zip -q base.apk lib/$ABI/*.so)
+
+# classes.dex: the Bluetooth bridge for native payloads. The framework's
+# BT API is callback-driven Java — BtBridge holds the receivers/GATT
+# callbacks and calls back into JniBluetoothClient (RegisterNatives). The
+# manifest ships hasCode="true" for it.
+JAVAC=${JAVAC:-$(command -v javac)}
+[ -n "$JAVAC" ] || { echo "javac not found — a JDK is required for BtBridge.java" >&2; exit 1; }
+BT_JAVA="$HERE/android_apk/java/org/cdroid/bt/BtBridge.java"
+mkdir -p "$STAGE/classes"
+"$JAVAC" --release 8 -cp "$PLATFORM_JAR" -d "$STAGE/classes" "$BT_JAVA"
+# inner classes (receivers/callbacks) ride along
+find "$STAGE/classes" -name '*.class' > "$STAGE/classlist.txt"
+"$BUILDTOOLS/d8" --release --min-api 27 --lib "$PLATFORM_JAR" \
+    --output "$STAGE" @"$STAGE/classlist.txt"
+
+(cd "$STAGE" && zip -q base.apk classes.dex lib/$ABI/*.so)
 
 "$BUILDTOOLS/zipalign" -f 4 "$STAGE/base.apk" "$STAGE/aligned.apk"
 if [ ! -f "$KEYSTORE" ]; then
