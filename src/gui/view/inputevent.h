@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <queue>
+#include <mutex>
 typedef int64_t nsecs_t;
 namespace cdroid{
 /*
@@ -159,18 +160,24 @@ public:
     void recycle(InputEvent* event);
     static PooledInputEventFactory& getInstance();
 private:
-    /*Lock-free like AOSP: the native PooledInputEventFactory (Input.cpp)
-      carries no synchronization — it is thread-confined there, a
-      per-InputConsumer member consumed on the owning Looper thread only.
-      CDROID's access points span threads (input-reader thread, main
-      looper, agent injectors), so confinement comes from getInstance()'s
-      thread_local instance: every thread owns a private pool and no lock
-      ever touches the input hot path. An event obtained on one thread may
-      be recycled into another's pool — the pool is only an allocation
-      cache; ownership follows the event, not the pool.*/
+    /*AOSP model: the Java-level recycler (MotionEvent.java gRecyclerTop
+      under gRecyclerLock, MAX_RECYCLED=10) — one process-wide pool, lock
+      guarded, because obtain/recycle legitimately span threads there
+      (instrumentation injects from test threads). The native
+      PooledInputEventFactory (Input.cpp) stays lock-free only because
+      InputTransport confines it to a single consumer Looper thread — a
+      confinement CDROID does not have: the input-reader thread obtains,
+      the main looper recycles, and the uiautomation/autotest/artemishelper
+      injectors run on their own threads. The former thread_local pools
+      were race-free but never balanced across that flow — producer-thread
+      pools drained to empty (fresh new per event) while the main-thread
+      pool filled once and every recycle past the cap logged "outOf" and
+      deleted. One shared pool restores the reuse cycle; the lock holds
+      for a queue pop/push only, uncontended on the input hot path.*/
     const size_t mMaxPoolSize;
     std::queue<KeyEvent*> mKeyEventPool;
     std::queue<MotionEvent*> mMotionEventPool;
+    mutable std::mutex mPoolLock;
 };
 
 class IdGenerator {
