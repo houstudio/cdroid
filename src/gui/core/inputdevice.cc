@@ -1352,6 +1352,15 @@ int32_t MouseDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                 mEvent->recycle();
             }
             //LOGD_IF(mPendingAction!=MotionEvent::ACTION_MOVE,"mX=%d,mY=%d Action=%d",mX,mY,mPendingAction);
+            if(mPendingAction==MotionEvent::ACTION_SCROLL) {
+                /*Wheel deltas are per-report (AOSP): zero the scroll axes and
+                  the accumulators once reported — a stale non-zero VSCROLL
+                  would re-brand every later SYN, hover moves included, as an
+                  endless ACTION_SCROLL stream.*/
+                mPointerCoord.setAxisValue(MotionEvent::AXIS_VSCROLL,0);
+                mPointerCoord.setAxisValue(MotionEvent::AXIS_HSCROLL,0);
+                mZ = mDZ = 0;
+            }
             mPendingAction = MotionEvent::ACTION_MOVE;
         }
         break;
