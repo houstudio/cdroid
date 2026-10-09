@@ -102,6 +102,8 @@ int main(int argc, char** argv) {
                     (long long)got, (long long)msOf(2020, 7, 15, 16, 30, 0));
     }
 
+    if (TimeZone::countAvailableIDs() == 0)
+        std::printf("WARNING: no tzdata loaded (no pak, no ./tzdata.dat sidecar)\n");
     TimeZone* def = TimeZone::getDefault();
     std::printf("default zone: %s  (raw %+.2fh)\n",
                 def->getID().c_str(), def->getRawOffset() / 3600000.0);

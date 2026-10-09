@@ -4,6 +4,7 @@
  * C++ port of android.app.AlarmManager -- see alarmmanager.h for the
  * in-process architecture notes.
  *********************************************************************************/
+#include <core/timezone.h>
 #include <app/alarmmanager.h>
 #include <app/pendingintent.h>
 #include <core/handler.h>
@@ -453,6 +454,12 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     if (timeZone.empty()) {
         return;  // TextUtils.isEmpty branch (AlarmManager.java:1267)
     }
+    // AlarmManagerService validates the id through TimeZone.getTimeZone
+    // before applying anything; unknown ids are a no-op.
+    if (!TimeZone::setDefault(timeZone)) {
+        return;
+    }
+    // Keep libc consumers (residual localtime callers) on the same zone.
 #if defined(_WIN32) || defined(_WIN64)
     _putenv_s("TZ", timeZone.c_str());
     _tzset();
@@ -460,6 +467,9 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     setenv("TZ", timeZone.c_str(), 1);
     tzset();
 #endif
+    // CDROID has no system service to own persist.sys.timezone, so the AOSP
+    // ACTION_TIMEZONE_CHANGED broadcast is deferred until a broadcast
+    // channel exists (documented gap).
 }
 
 // ============================================================================

@@ -30,7 +30,7 @@ Output format ("CDTZ", 56-byte header, byte order marked by the BOM):
   zones: zoneCount x 32 B, ids sorted:
            u32 idStr, quadIdx, ruleIdx (NO_IDX = none), poolIdx,
            s32 rawOffsetSec, s32 dstSavingsSec, u32 transCount, reserved
-  rules: ruleCount x 24 B, yearly (SimpleTimeZone-style) rule for
+  rules: ruleCount x 22 B, yearly (SimpleTimeZone-style) rule for
            instants past the zone's dumped transitions, translated from
            the TZif POSIX footer:
            s32 dstOffsetSec, stdOffsetSec (absolute UTC offsets),
@@ -373,8 +373,9 @@ def build(out_dir, locales, zoneinfo):
         except (ValueError, struct.error):
             continue
         entries = []
-        for t, off, _isdst, abbr in z.entries:
-            key = (off, abbr)
+        for t, off, isdst, abbr in z.entries:
+            key = (off, isdst, abbr)   # isdst rides along for exact
+                                       # inDaylightTime at runtime
             if key not in type_index:
                 type_index[key] = len(types)
                 types.append(key)
@@ -429,14 +430,14 @@ def build(out_dir, locales, zoneinfo):
                     for r in quad_ref]
     quad_flat = [dat.str_idx(s) for q in quads for forms in q for s in forms]
     locale_idx = [dat.str_idx(l) for l in locales]
-    type_recs = [(off, dat.str_idx(a)) for off, a in types]
+    type_recs = [(off, isdst, dat.str_idx(a)) for off, isdst, a in types]
     strtab = bytes(dat.blob)
 
     def emit(byte_order, path):
         e = '<' if byte_order == 'little' else '>'
         out = bytearray(struct.pack(
             e + '4sI16sIIIIIIII', b'CDTZ', BOM,
-            version.encode('ascii')[:16].ljust(16, b'\0'), 5,
+            version.encode("ascii")[:16].ljust(16, b"\0"), 6,
             len(zone_records), len(quads), len(locales), len(pool),
             len(type_recs), len(strtab), len(rules)))
         out += strtab
@@ -453,8 +454,9 @@ def build(out_dir, locales, zoneinfo):
                                std_f[3], std_f[0], std_f[1], std_f[2])
         for t, ti in pool:
             out += struct.pack(e + 'iH', t, ti)
-        for off, a in type_recs:
-            out += struct.pack(e + 'iI', off, a)
+        for off, isdst, a in type_recs:
+            # 12 B: offset, abbreviation, DST flag (+ padding)
+            out += struct.pack(e + 'iI4B', off, a, 1 if isdst else 0, 0, 0, 0)
         # flags >= 5: per-quad reference zone (AOSP getReferenceZoneID
         # "001"), as a string index; NO_STR when absent/unknown.
         out += struct.pack(e + '%dI' % len(quad_ref_idx), *quad_ref_idx)

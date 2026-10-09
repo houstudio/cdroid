@@ -28,6 +28,12 @@ include_directories(
 )
 link_directories(${CMAKE_BINARY_DIR}/lib)
 add_executable(gui_test ${SRCS_GUI_TESTS})
+# TimeZone engine sidecar: tests read ./tzdata.dat next to the binary
+# (registry fallback path), so calendar/datetime suites exercise real zones.
+add_custom_command(TARGET gui_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_SOURCE_DIR}/src/gui/res/raw/tzdata.dat
+            $<TARGET_FILE_DIR:gui_test>/tzdata.dat)
 # Pack the test assets (navigation graphs, etc.) into gui_test.pak. App auto-loads
 # <exe-name>.pak (src/gui/core/app.cc), so @navigation/* and idgen IDs become reachable.
 CreatePAK(gui_test ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/gui_test.pak ${PROJECT_SOURCE_DIR}/R.h)

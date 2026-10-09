@@ -62,7 +62,7 @@ struct TzRuleRec {
     uint8_t  stdMonth, stdWeek, stdDow;
 };
 struct TzPoolEntry { int32_t tSec; uint16_t typeIdx; };
-struct TzTypeRec   { int32_t offSec; uint32_t abbrStr; };
+struct TzTypeRec   { int32_t offSec; uint32_t abbrStr; uint8_t isdst; };
 #pragma pack(pop)
 
 /* ---- days-from-civil (Howard Hinnant's algorithm; epoch 1970-01-01) -- */
@@ -145,6 +145,7 @@ public:
     std::vector<TzRuleRec> rules;
     std::vector<TzTypeRec> types;
     std::vector<uint32_t> quadTable;  /* quadCount*localeCount*6 str idx  */
+    uint32_t strtabSize = 0;          /* bound for str() lookups          */
     std::vector<uint32_t> quadRefStr; /* flags>=5: reference-zone str idx */
     std::vector<size_t> quadRefZone;  /* resolved reference zone index    */
     std::vector<std::string> locales;
@@ -152,12 +153,13 @@ public:
     const char* strtab = nullptr;
 
     const char* str(uint32_t idx) const {
-        if (idx == 0xFFFFFFFFu || !strtab) return nullptr;
+        if (idx == 0xFFFFFFFFu || !strtab || idx >= strtabSize) return nullptr;
         return strtab + idx;          /* NUL-terminated by construction   */
     }
 
     int32_t typeOffset(uint16_t typeIdx) const { return types[typeIdx].offSec; }
     const char* typeAbbr(uint16_t typeIdx) const { return str(types[typeIdx].abbrStr); }
+    bool typeIsDst(uint16_t typeIdx) const { return types[typeIdx].isdst != 0; }
 
     /* quad form indices, see tzbuilder.py */
     enum QuadForm { Q_LONG_GENERIC = 0, Q_LONG_STANDARD, Q_LONG_DAYLIGHT,
@@ -189,8 +191,22 @@ void parseBlob(Registry& r, const uint8_t* p, size_t n) {
     }
     const uint32_t bom = rd32(4);
     const bool be = (bom == 0x01020304u);
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && \
+    (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+    const bool hostBE = true;
+#else
+    const bool hostBE = false;
+#endif
     if (!be && bom != TZ_BOM_NATIVE) {
         LOGW("tzdata: bad BOM 0x%08x", bom);
+        return;
+    }
+    /* The pool/type sections are consumed through packed structs, which
+     * only reads correctly when the file's byte order matches the host
+     * (the u16/u32 readers handle swapping; the struct pointers do not). */
+    if (be != hostBE) {
+        LOGW("tzdata: blob byte order %s does not match host -- refusing",
+             be ? "big" : "little");
         return;
     }
     auto u32 = [p, be](size_t off) {
@@ -208,11 +224,28 @@ void parseBlob(Registry& r, const uint8_t* p, size_t n) {
     const uint32_t localeCount= u32(36), poolCount  = u32(40);
     const uint32_t typeCount  = u32(44), strtabSize = u32(48);
     const uint32_t ruleCount  = u32(52);
+    /* Reject truncated/corrupt blobs up front: every section must fit in
+     * the buffer (56 + strtab + locales + quads*locale*6 + zones*32 +
+     * rules*22 + pool*6 + types*8 [+ quadRef*4 when flags >= 5]). */
+    const uint64_t need =
+        56ull + strtabSize
+        + 4ull * localeCount
+        + 4ull * quadCount * localeCount * 6
+        + 32ull * zoneCount
+        + 22ull * ruleCount
+        + 6ull * poolCount
+        + (u32(24) >= 6 ? 12ull : 8ull) * typeCount;
+    if (need > n) {
+        LOGW("tzdata: sections (%llu B) exceed buffer (%zu B) -- corrupt blob",
+             (unsigned long long)need, n);
+        return;
+    }
     memcpy(r.version, p + 8, 16);
     r.version[16] = 0;
 
     size_t off = 56;
     r.strtabOff = off;  r.strtab = reinterpret_cast<const char*>(p + off);
+    r.strtabSize = strtabSize;
     off += strtabSize;
     /* locales */
     for (uint32_t i = 0; i < localeCount; ++i, off += 4)
@@ -250,25 +283,46 @@ void parseBlob(Registry& r, const uint8_t* p, size_t n) {
     struct RawEntry { int32_t t; uint16_t type; };
     const size_t poolOff = off;
     off += static_cast<size_t>(poolCount) * 6;
-    /* types */
+    /* types (flags >= 6: 12 B each, carrying the TZif isdst flag) */
+    const uint32_t flagsV = u32(24);
     r.types.reserve(typeCount);
-    for (uint32_t i = 0; i < typeCount; ++i, off += 8) {
-        TzTypeRec t{ i32(off), u32(off + 4) };
+    const size_t typeStride = (flagsV >= 6) ? 12 : 8;
+    for (uint32_t i = 0; i < typeCount; ++i, off += typeStride) {
+        TzTypeRec t{ i32(off), u32(off + 4),
+                     static_cast<uint8_t>(typeStride == 12 ? p[off + 8] : 0) };
         r.types.push_back(t);
     }
     /* flags >= 5: per-quad reference zone (AOSP getReferenceZoneID "001")
      * as string indices, after the type section; resolved below once the
      * id table exists */
-    const uint32_t flagsV = u32(24);
     if (flagsV >= 5 && off + static_cast<size_t>(quadCount) * 4 <= n) {
         r.quadRefStr.resize(quadCount);
         for (uint32_t i = 0; i < quadCount; ++i, off += 4)
             r.quadRefStr[i] = u32(off);
     }
-    /* stitch zone transition pointers now that sections are known-good */
-    for (auto& z : r.zones)
-        z.trans = reinterpret_cast<const TzPoolEntry*>(p + poolOff +
-                                                       static_cast<size_t>(z.poolIdx) * 6);
+    /* stitch zone transition pointers now that sections are known-good;
+     * every cross-section index is bounds-checked (corrupt blob guard) */
+    for (uint32_t i = 0; i < poolCount; ++i) {
+        const uint16_t ti = u16(poolOff + static_cast<size_t>(i) * 6 + 4);
+        if (ti >= typeCount) {
+            LOGW("tzdata: pool type index out of range -- corrupt blob");
+            return;
+        }
+    }
+    for (auto& z : r.zones) {
+        const bool ruleOk = (z.ruleIdx == 0xFFFFFFFFu) || (z.ruleIdx < ruleCount);
+        const bool poolOk = (z.transCount == 0) ||
+                (z.poolIdx < poolCount &&
+                 static_cast<uint64_t>(z.poolIdx) + z.transCount <= poolCount);
+        const bool quadOk = (z.quadIdx == 0xFFFFFFFFu) || (z.quadIdx < quadCount);
+        if (!ruleOk || !poolOk || !quadOk) {
+            LOGW("tzdata: zone record out of range -- corrupt blob");
+            r.zones.clear(); r.ids.clear(); r.byId.clear();
+            return;
+        }
+        z.trans = reinterpret_cast<const TzPoolEntry*>(
+                p + poolOff + static_cast<size_t>(z.poolIdx) * 6);
+    }
     for (size_t i = 0; i < r.ids.size(); ++i)
         if (!r.ids[i].empty()) r.byId[r.ids[i]] = i;
     /* resolve the per-quad reference zones (index or byId miss -> none) */
@@ -392,7 +446,23 @@ public:
         return dst;
     }
     std::string getShortName(int64_t millis) const override {
-        const TzPoolEntry* e = entryAt(floorDiv(millis, 1000));
+        const int64_t sec = floorDiv(millis, 1000);
+        /* past the dumped horizon the rule decides DST-ness; abbreviations
+         * come from the zone's own dumped states of the matching kind */
+        if (mRule && mRec->transCount) {
+            const TzPoolEntry* last = mRec->trans + mRec->transCount - 1;
+            if (sec >= last->tSec) {
+                bool dst = false;
+                ruleOffsetSecAt(sec, &dst);
+                for (int64_t k = static_cast<int64_t>(mRec->transCount) - 1; k >= 0; --k) {
+                    const uint16_t ti = mRec->trans[k].typeIdx;
+                    if (mReg->typeIsDst(ti) == dst) {
+                        if (const char* a = mReg->typeAbbr(ti)) return a;
+                    }
+                }
+            }
+        }
+        const TzPoolEntry* e = entryAt(sec);
         const char* a = e ? mReg->typeAbbr(e->typeIdx) : nullptr;
         return a ? std::string(a) : std::string();
     }
@@ -408,9 +478,8 @@ public:
                 return ruleOffsetSecAt(sec, isDst);
         }
         const TzPoolEntry* e = entryAt(sec);
-        const int32_t off = mReg->typeOffset(e->typeIdx);
-        if (isDst) *isDst = (off != mRec->rawSec);
-        return off;
+        if (isDst) *isDst = mReg->typeIsDst(e->typeIdx);
+        return mReg->typeOffset(e->typeIdx);
     }
 
     uint32_t quadIdx() const { return mRec->quadIdx; }
@@ -483,14 +552,24 @@ std::unordered_map<int, std::unique_ptr<FixedZone>>& customCache() {
 
 TimeZone* gDefault = nullptr;
 
-/* "GMT+08:00" / "GMT-05:30" -> seconds east, or INT32_MIN when unparseable */
+/* Custom GMT ids: "GMT+8", "GMT-8", "GMT+08:00", "GMT+0530" (libcore
+ * accepts the colon-less 4-digit form too) -> seconds east, INT32_MIN on
+ * anything else. */
 int32_t parseGmtId(const std::string& id) {
     if (id.compare(0, 3, "GMT") != 0) return INT32_MIN;
     const std::string rest = id.substr(3);
-    if (rest.size() < 3 || (rest[0] != '+' && rest[0] != '-')) return INT32_MIN;
-    int hh = 0, mm = 0;
-    if (sscanf(rest.c_str(), "%*c%2d:%2d", &hh, &mm) < 1) return INT32_MIN;
-    const int32_t sec = hh * 3600 + mm * 60;
+    if (rest.size() < 2 || (rest[0] != '+' && rest[0] != '-')) return INT32_MIN;
+    const std::string digits = rest.substr(1);
+    int h = 0, m = 0;
+    if (digits.find(':') != std::string::npos) {
+        if (sscanf(rest.c_str(), "%*c%d:%d", &h, &m) < 1) return INT32_MIN;
+    } else {
+        if (digits.empty() || digits.size() == 3 || digits.size() > 4)
+            return INT32_MIN;              /* 1, 2 or 4 digits only */
+        h = atoi(digits.substr(0, 2).c_str());
+        if (digits.size() == 4) m = atoi(digits.substr(2).c_str());
+    }
+    const int32_t sec = h * 3600 + m * 60;
     return rest[0] == '+' ? sec : -sec;
 }
 
@@ -511,13 +590,16 @@ void TimeZone::setRawOffset(int offsetMillis) { (void)offsetMillis; }
 
 int TimeZone::getOffset(int era, int year, int month, int day,
                         int dayOfWeek, int millis) const {
-    /* AOSP's field-form getOffset: turn the wall fields into an epoch
-     * guess, then converge raw->actual offset in two passes. */
+    /* AOSP field-form getOffset. wallMs is the wall clock placed on the
+     * UTC axis; the candidate instant is wall - offset (libcore ZoneInfo
+     * probes civilMillis - rawOffset), NOT wall + offset -- probing with
+     * the wrong sign stalls on the stale offset through the DST-morning
+     * window of every western zone. */
     (void)era; (void)dayOfWeek;
-    const int64_t utcMs = daysFromCivil(year, month + 1, day) * 86400000LL + millis;
+    const int64_t wallMs = daysFromCivil(year, month + 1, day) * 86400000LL + millis;
     int guess = getRawOffset();
     for (int i = 0; i < 2; ++i) {
-        const int off = getOffset(utcMs + guess);
+        const int off = getOffset(wallMs - guess);
         if (off == guess) break;
         guess = off;
     }
@@ -548,7 +630,7 @@ std::string TimeZone::getDisplayName(bool daylight, int style,
         }
     }
     /* libcore fallback: the custom GMT offset ID spelling */
-    const int off = daylight ? getRawOffset() + getDSTSavings() : getOffset(0);
+    const int off = daylight ? getRawOffset() + getDSTSavings() : getRawOffset();
     return createGmtOffsetString(true, style == LONG, off);
 }
 
@@ -686,9 +768,24 @@ int TimeZone::countAvailableIDs() {
 
 void TimeZone::SetDataBuffer(const char* data, size_t size) {
     /* own copy: the registry borrows OUR storage, so the caller may free
-     * its buffer (e.g. the Asset) the moment this returns. Ignored once
-     * the registry has parsed a blob. */
-    if (data && size) gPending.assign(data, data + size);
+     * its buffer (e.g. the Asset) the moment this returns.  A late arrival
+     * (registry already parsed -- a test or a pre-App TimeZone touch)
+     * re-parses: the zone caches are dropped with it, so borrowed pointers
+     * handed out before this call become invalid.  App feeds the buffer
+     * during bootstrap, before any use, so this only bites out-of-order
+     * callers in dev. */
+    if (!data || !size) return;
+    gPending.assign(data, data + size);
+    Registry* r = registry();
+    if (r->loaded) {
+        LOGW("tzdata: SetDataBuffer after first use -- re-parsing "
+             "(previously borrowed TimeZone* are now invalid)");
+        zoneCache().clear();
+        customCache().clear();
+        gDefault = nullptr;
+        *r = Registry();
+        loadInto(*r);
+    }
 }
 
 bool TimeZone::inDaylightTime(int64_t millis) const {
