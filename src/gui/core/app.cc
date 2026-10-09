@@ -180,7 +180,14 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     options.allow_unrecognised_options();
 #if defined(__linux__)||defined(__unix__)
     //mName = std::string(argc?argv[0]:__progname);
+#ifdef __ANDROID__
+    /* Android payload: AT_EXECFN is the zygote's app_process64, useless as an
+       app identity — the NativeActivity host passes the payload name (e.g.
+       "deskclock") as argv[0], which names the app pak and prefs section. */
+    mName = std::string(argc ? argv[0] : "cdroid");
+#else
     mName = (const char*)getauxval(AT_EXECFN);
+#endif
 #elif (defined(_WIN32)||defined(_WIN64))
     char progName[260];
     GetModuleFileNameA(nullptr,progName,sizeof(progName));

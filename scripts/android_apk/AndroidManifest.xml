@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CDROID payload host. One libtvhal serves every flavor; the payload .so
+     rides in lib/<abi>/ and assets/payload.txt names it (nativeapp.cc reads
+     it at startup; a CDROID_PAYLOAD env var would win over the asset). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.cdroid.host">
+
+    <application android:label="CDROID" android:hasCode="false">
+        <activity android:name="android.app.NativeActivity"
+                  android:label="CDROID"
+                  android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data android:name="android.app.lib_name" android:value="tvhal"/>
+        </activity>
+    </application>
+</manifest>

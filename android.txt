@@ -5,7 +5,7 @@ CMAKE_SYSTEM_VERSION=27
 VCPKG_TARGET_TRIPLET=arm64-android
 CMAKE_ANDROID_ARCH_ABI=arm64-v8a
 Python_EXECUTABLE=/usr/bin/python3.10
-# Product apps are not AXML-migrated yet — meaningless on Android; samples
-# still build through BUILD_EXAMPLES.
-BUILD_APPS=OFF
+# Product apps: only the ANDROID_APPS whitelist in apps/CMakeLists.txt builds
+# on Android (deskclock as payload .so); samples build through BUILD_EXAMPLES.
+BUILD_APPS=ON
 #customize key value

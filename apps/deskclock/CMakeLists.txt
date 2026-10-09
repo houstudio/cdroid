@@ -109,6 +109,11 @@ set(DESKCLOCK_SRCS
 # the CURRENT toolchain uses, falling back to probing every installed triplet.
 # Absent everywhere -> the player degrades to its logging stub.
 # Board bring-up: vcpkg install ffmpeg "rtaudio[alsa]" --triplet <board>.
+# Android: OFF for now — no rtaudio/ffmpeg in the android triplets, and the
+# linux-triplet probe would happily link x86_64 archives into an arm build.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(DESKCLOCK_FFMPEG OFF)
+else()
 set(_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
 if(NOT _VCPKG_ROOT AND DEFINED ENV{VCPKG_INSTALLATION_ROOT})
     set(_VCPKG_ROOT "$ENV{VCPKG_INSTALLATION_ROOT}")
@@ -139,8 +144,18 @@ if(DESKCLOCK_FFMPEG)
     include_directories("${_VCPKG_TRIPLET}/include")
     link_directories("${_VCPKG_TRIPLET}/lib")
 endif()
+endif()
 
-add_executable(deskclock ${DESKCLOCK_SRCS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    # Payload .so for the NativeActivity host: main() renamed at preprocess
+    # time, C entry re-exported by apps/android_payload_entry.cc.
+    add_library(deskclock SHARED ${DESKCLOCK_SRCS} ../android_payload_entry.cc)
+    target_compile_definitions(deskclock PRIVATE main=cdroid_app_main)
+    # vcpkg android toolchain compiles hidden by default; keep dlsym reachable
+    target_compile_options(deskclock PRIVATE -fvisibility=default)
+else()
+    add_executable(deskclock ${DESKCLOCK_SRCS})
+endif()
 
 # App pak: the DeskClock res subset (layouts/drawables/strings from AOSP
 # packages/apps/DeskClock/res), compiled to binary AXML/arsc and loaded at
@@ -148,8 +163,12 @@ add_executable(deskclock ${DESKCLOCK_SRCS})
 CreatePAK(deskclock ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/deskclock.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 
 # asyncringtoneplayer's std::thread references pthread_create directly; cdroid
-# links -pthread PRIVATE, so the app must ask for it itself.
-target_link_libraries(deskclock PRIVATE cdroid pthread)
+# links -pthread PRIVATE, so the app must ask for it itself (glibc only —
+# bionic keeps pthread_create in libc and NDK r27 has no -lpthread stub).
+target_link_libraries(deskclock PRIVATE cdroid)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_link_libraries(deskclock PRIVATE pthread)
+endif()
 if(DESKCLOCK_FFMPEG)
     target_link_libraries(deskclock PRIVATE avformat avcodec avutil swresample rtaudio)
 endif()

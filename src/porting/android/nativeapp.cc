@@ -1,30 +1,56 @@
+/* NativeActivity host for CDROID payload apps.
+ *
+ * The APK ships libcdroid.so + libtvhal.so (this host) + one payload .so
+ * (e.g. libdeskclock.so) built from a CDROID app whose main() was renamed to
+ * cdroid_app_main at preprocess time and re-exported as the C symbol
+ * cdroid_payload_main by apps/android_payload_entry.cc.
+ *
+ * Threading contract:
+ *  - android_main / EGL / AChoreographer vsync run on the glue's Android main
+ *    thread — the ONLY thread with a current EGL context. graph_egl's
+ *    GFXPresent() uploads the composition buffer there each vsync.
+ *  - the payload (CDROID App::exec loop, Cairo composition) runs on its own
+ *    thread started at APP_CMD_INIT_WINDOW; it only memcpys into the buffer
+ *    and widens the dirty rect (see GFXBlit in graph_egl.c).
+ *  - input never touches /dev/input (untrusted apps are denied by DAC group
+ *    + SELinux): AInputQueue events are re-synthesized as evdev sequences and
+ *    pushed through InputInjectEvents, the same seam the X11 backend uses. */
 #include <errno.h>
 #include <memory>
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES3/gl3ext.h>
 #include <cdlog.h>
-#include <malloc.h>
 #include <jni.h>
-#include <android/sensor.h>
-#include <android/asset_manager.h>
+#include <time.h>
+#include <unistd.h>
+#include <string.h>
+#include <dlfcn.h>
+#include <pthread.h>
+#include <linux/input.h>
+#include <cdinput.h>
 #include <android/choreographer.h>
-#include <android/asset_manager_jni.h>
+#include <android/asset_manager.h>
+#include <sys/stat.h>
+#include <cstdio>
+#include <string>
 #include "android_native_app_glue.h"
-//REF:https://github.com/dd-Dog/NativeActivity-Test/blob/master/src/main/cpp/main.c
-struct saved_state {/* Our saved state data.*/
-    float angle; /* RGB 中的绿色值 */
-    int32_t x;   /* X 坐标 */
-    int32_t y;   /* Y 坐标 */
-};
 
-/*Shared state for our app.*/
+/* Payload .so to load: overridable at package time via CDROID_PAYLOAD, else
+ * the flagship app. Must live in the APK's lib/<abi>/ next to libtvhal. */
+#define CDROID_PAYLOAD_DEFAULT "libdeskclock.so"
+
+extern "C" {
+    /* graph_egl.c: uploads the dirty composition buffer; vsync thread only */
+    int32_t GFXPresent();
+    /* opaque GL texture of the primary (hw) surface, for drawTexture() */
+    extern GLuint primarySurfaceTexture;
+}
+
 struct engine {
     struct android_app *app;
     AChoreographer *choreographer;
-    ASensorManager *sensorManager;
-    const ASensor *accelerometerSensor;
-    ASensorEventQueue *sensorEventQueue;
 
     EGLDisplay display;
     EGLSurface surface;
@@ -32,41 +58,283 @@ struct engine {
     int32_t width;
     int32_t height;
     EGLint shaderProgram;
-    struct saved_state state;
+
+    pthread_t payloadThread;
+    bool payloadStarted;
+    void *payloadHandle;
+    /* optional, exported by apps/android_payload_entry.cc */
+    void (*payloadQuit)();
 };
-extern "C" int primarySurfaceTexture;/*defined in graph_egl*/
+
+/* written by the payload thread itself: stopPayload only pokes payloadQuit
+ * while the CDROID App is still alive (quit on a destructed App would UAF) */
+static volatile bool sPayloadAlive = false;
+
+/* -------- resources: APK assets -> filesDir --------------------------------
+ * CDROID's pak discovery is file-based (CDROID_PAK_PATH for the shared paks,
+ * --data for the app's own pak + prefs), so on first launch the host copies
+ * every *.pak asset into the activity's filesDir and points the payload
+ * there. Extraction runs every launch: filesDir survives reinstall-over,
+ * and a stale pak must never outlive its APK. */
+static std::string gFilesDir;
+
+/* android_main runs on the glue's own pthread; state->activity->env is the
+ * Java thread's JNIEnv and MUST NOT be used from here — attach first. */
+static JNIEnv *attachJniEnv(struct android_app *state, bool &attached) {
+    JNIEnv *env = nullptr;
+    attached = false;
+    if (state->activity->vm->GetEnv((void **)&env, JNI_VERSION_1_6) == JNI_OK)
+        return env;
+    state->activity->vm->AttachCurrentThread(&env, nullptr);
+    attached = true;
+    return env;
+}
+
+static std::string getFilesDir(struct android_app *state) {
+    bool attached = false;
+    JNIEnv *env = attachJniEnv(state, attached);
+    jobject activity = state->activity->clazz;
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID getFilesDirMethod = env->GetMethodID(activityClass, "getFilesDir",
+                                                   "()Ljava/io/File;");
+    jobject file = env->CallObjectMethod(activity, getFilesDirMethod);
+    jclass fileClass = env->GetObjectClass(file);
+    jmethodID getPathMethod = env->GetMethodID(fileClass, "getAbsolutePath",
+                                               "()Ljava/lang/String;");
+    jstring jpath = (jstring)env->CallObjectMethod(file, getPathMethod);
+    const char *chars = env->GetStringUTFChars(jpath, nullptr);
+    std::string path(chars);
+    env->ReleaseStringUTFChars(jpath, chars);
+    env->DeleteLocalRef(jpath);
+    env->DeleteLocalRef(fileClass);
+    env->DeleteLocalRef(file);
+    env->DeleteLocalRef(activityClass);
+    if (attached) state->activity->vm->DetachCurrentThread();
+    return path;
+}
+
+static void extractPayloadAssets(struct android_app *state) {
+    AAssetManager *am = state->activity->assetManager;
+    AAssetDir *dir = AAssetManager_openDir(am, "");
+    if (dir == nullptr) return;
+    const char *name;
+    while ((name = AAssetDir_getNextFileName(dir)) != nullptr) {
+        AAsset *asset = AAssetManager_open(am, name, AASSET_MODE_BUFFER);
+        if (asset == nullptr) continue;
+        const std::string out = gFilesDir + "/" + name;
+        FILE *f = fopen(out.c_str(), "wb");
+        if (f != nullptr) {
+            char buf[65536];
+            ssize_t n;
+            while ((n = AAsset_read(asset, buf, sizeof(buf))) > 0)
+                fwrite(buf, 1, n, f);
+            fclose(f);
+            LOGI("assets: %s -> %s (%zd bytes)", name, out.c_str(), AAsset_getLength(asset));
+        }
+        AAsset_close(asset);
+    }
+    AAssetDir_close(dir);
+    setenv("CDROID_PAK_PATH", gFilesDir.c_str(), 1);
+    /* fonts.xml maps CDROID onto the device's own system fonts */
+    const std::string fontsXml = gFilesDir + "/fonts.xml";
+    if (access(fontsXml.c_str(), F_OK) == 0)
+        setenv("CDROID_FONTS_XML", fontsXml.c_str(), 1);
+}
+
+/* Flavor selector: assets/payload.txt carries the payload .so name so one
+ * libtvhal hosts any app. An existing CDROID_PAYLOAD env still wins. */
+static void pickPayloadFromAssets(struct android_app *state) {
+    AAssetManager *am = state->activity->assetManager;
+    AAsset *asset = AAssetManager_open(am, "payload.txt", AASSET_MODE_BUFFER);
+    if (asset == nullptr) return;
+    char buf[128] = {0};
+    const ssize_t n = AAsset_read(asset, buf, sizeof(buf) - 1);
+    AAsset_close(asset);
+    if (n <= 0) return;
+    char *nl = strpbrk(buf, "\r\n");
+    if (nl != nullptr) *nl = '\0';
+    if (buf[0] != '\0') {
+        setenv("CDROID_PAYLOAD", buf, 0 /* don't clobber an explicit env */);
+        LOGI("payload from assets: %s", buf);
+    }
+}
+
 static GLuint createShaderProgram();
 static void getScreenSize(struct android_app *state);
 static void drawTexture(GLuint shaderProgram, GLuint textureId);
-/*Initialize an EGL context for the current display.*/
+
+/* -------- payload lifecycle -------------------------------------------- */
+
+static void *payloadMain(void *arg) {
+    struct engine *engine = (struct engine *)arg;
+    const char *name = getenv("CDROID_PAYLOAD");
+    if (name == nullptr || name[0] == '\0') name = CDROID_PAYLOAD_DEFAULT;
+
+    engine->payloadHandle = dlopen(name, RTLD_NOW);
+    if (engine->payloadHandle == nullptr) {
+        LOGE("payload %s: dlopen failed: %s", name, dlerror());
+        ANativeActivity_finish(engine->app->activity);
+        return nullptr;
+    }
+    typedef int (*entry_t)(int, const char **);
+    entry_t entry = (entry_t)dlsym(engine->payloadHandle, "cdroid_payload_main");
+    if (entry == nullptr) {
+        LOGE("payload %s: no cdroid_payload_main: %s", name, dlerror());
+        dlclose(engine->payloadHandle);
+        engine->payloadHandle = nullptr;
+        ANativeActivity_finish(engine->app->activity);
+        return nullptr;
+    }
+    engine->payloadQuit = (void (*)())dlsym(engine->payloadHandle, "cdroid_payload_quit");
+
+    /* argv[0] is the app identity: App derives the pak name from
+     * basename(argv[0]) + ".pak" and the data dir from its dirname (desktop
+     * semantics — AT_EXECFN is app_process on Android). Passing the full
+     * extracted-assets path covers both; argv[1] pins --data explicitly. */
+    std::string appname = name;
+    if (appname.rfind("lib", 0) == 0) appname = appname.substr(3);
+    const size_t dotso = appname.rfind(".so");
+    if (dotso != std::string::npos) appname = appname.substr(0, dotso);
+    const std::string argv0 = gFilesDir + "/" + appname;
+    const std::string dataArg = "--data=" + gFilesDir + "/";
+    const char *argv[] = { argv0.c_str(), dataArg.c_str(), nullptr };
+    LOGI("payload %s: entering cdroid_payload_main as '%s' (%s)",
+         name, argv0.c_str(), dataArg.c_str());
+    sPayloadAlive = true;
+    const int rc = entry(2, argv);
+    sPayloadAlive = false;
+    LOGI("payload %s: returned %d", name, rc);
+    ANativeActivity_finish(engine->app->activity);
+    return nullptr;
+}
+
+static void startPayload(struct engine *engine) {
+    if (engine->payloadStarted) return;
+    engine->payloadStarted = true;
+    if (pthread_create(&engine->payloadThread, nullptr, payloadMain, engine) != 0) {
+        LOGE("pthread_create(payload) failed: %s", strerror(errno));
+    }
+}
+
+static void stopPayload(struct engine *engine) {
+    if (!engine->payloadStarted) return;
+    if (engine->payloadQuit && sPayloadAlive)
+        engine->payloadQuit(); /* App::exit() -> exec() returns -> entry returns */
+    pthread_join(engine->payloadThread, nullptr);
+    /* no dlclose: the .so's static teardown after a full CDROID session is
+     * not worth the risk while the process is on its way out anyway */
+    engine->payloadHandle = nullptr;
+    engine->payloadStarted = false;
+    engine->payloadQuit = nullptr;
+}
+
+/* -------- input injection (AInputQueue -> evdev) ------------------------ */
+
+static void inject(int device, int type, int code, int value) {
+    INPUTEVENT i = {};
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    i.tv_sec = ts.tv_sec;
+    i.tv_usec = ts.tv_nsec / 1000;
+    i.type = type;
+    i.code = code;
+    i.value = value;
+    i.device = device;
+    InputInjectEvents(&i, 1, 1);
+}
+
+/* AKEYCODE_* are Android keycodes; CDROID's KeyDevice expects the LINUX scan
+ * code side of the keylayout map. Reverse of the relevant Generic.kl lines. */
+static int akeyToScanCode(int32_t akey) {
+    switch (akey) {
+    case 4:  return KEY_BACK;        /* AKEYCODE_BACK */
+    case 82: return KEY_MENU;        /* AKEYCODE_MENU */
+    case 3:  return KEY_HOME;        /* AKEYCODE_HOME */
+    case 66: return KEY_ENTER;       /* AKEYCODE_ENTER */
+    case 67: return KEY_BACKSPACE;   /* AKEYCODE_DEL (forward-delete is 112) */
+    case 19: return KEY_UP;          /* AKEYCODE_DPAD_UP */
+    case 20: return KEY_DOWN;        /* AKEYCODE_DPAD_DOWN */
+    case 21: return KEY_LEFT;        /* AKEYCODE_DPAD_LEFT */
+    case 22: return KEY_RIGHT;       /* AKEYCODE_DPAD_RIGHT */
+    case 23: return KEY_OK;          /* AKEYCODE_DPAD_CENTER (Generic.kl 352) */
+    case 24: return KEY_VOLUMEUP;    /* AKEYCODE_VOLUME_UP */
+    case 25: return KEY_VOLUMEDOWN;  /* AKEYCODE_VOLUME_DOWN */
+    default: return 0;               /* unmapped: drop */
+    }
+}
+
+static int32_t engine_handle_input(struct android_app *app, AInputEvent *event) {
+    if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION) {
+        const int32_t action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        const int x = (int)AMotionEvent_getX(event, 0);
+        const int y = (int)AMotionEvent_getY(event, 0);
+        switch (action) {
+        case AMOTION_EVENT_ACTION_DOWN:
+            inject(INJECTDEV_TOUCH, EV_KEY, BTN_TOUCH, 1);
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_X, x);
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_Y, y);
+            inject(INJECTDEV_TOUCH, EV_SYN, SYN_REPORT, 0);
+            return 1;
+        case AMOTION_EVENT_ACTION_MOVE:
+        case AMOTION_EVENT_ACTION_HOVER_MOVE:
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_X, x);
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_Y, y);
+            inject(INJECTDEV_TOUCH, EV_SYN, SYN_REPORT, 0);
+            return 1;
+        case AMOTION_EVENT_ACTION_UP:
+        case AMOTION_EVENT_ACTION_CANCEL:
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_X, x);
+            inject(INJECTDEV_TOUCH, EV_ABS, ABS_Y, y);
+            inject(INJECTDEV_TOUCH, EV_KEY, BTN_TOUCH, 0);
+            inject(INJECTDEV_TOUCH, EV_SYN, SYN_REPORT, 0);
+            return 1;
+        }
+        return 0;
+    }
+    if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+        const int scan = akeyToScanCode(AKeyEvent_getKeyCode(event));
+        if (scan == 0) return 0;
+        const int32_t action = AKeyEvent_getAction(event);
+        if (action == AKEY_EVENT_ACTION_DOWN || action == AKEY_EVENT_ACTION_UP) {
+            inject(INJECTDEV_KEY, EV_KEY, scan, action == AKEY_EVENT_ACTION_DOWN ? 1 : 0);
+            inject(INJECTDEV_KEY, EV_SYN, SYN_REPORT, 0);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* -------- EGL / frame ---------------------------------------------------- */
+
 static int engine_init_display(struct engine *engine) {
     LOGI("engine_init_display");
-    /* initialize OpenGL ES and EGL*/
     const EGLint attribs[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                              EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
                               EGL_BLUE_SIZE, 8,
                               EGL_GREEN_SIZE, 8,
                               EGL_RED_SIZE, 8,
                               EGL_NONE};
 
-    EGLint w , h;
-    EGLint major , minor;
-    EGLint format, numConfigs;
-    EGLConfig config;
-    EGLSurface surface;
-    EGLContext context;
+    EGLint w, h, format, numConfigs = 0;
+    EGLConfig config = nullptr;
 
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-
-    eglInitialize(display, &major, &minor);
-    eglChooseConfig(display, attribs, &config, 1, &numConfigs);
+    if (eglInitialize(display, nullptr, nullptr) != EGL_TRUE)
+        LOGE("eglInitialize failed: 0x%x", eglGetError());
+    if (eglChooseConfig(display, attribs, &config, 1, &numConfigs) != EGL_TRUE || numConfigs < 1)
+        LOGE("eglChooseConfig failed: 0x%x num=%d", eglGetError(), numConfigs);
     eglGetConfigAttrib(display, config, EGL_NATIVE_VISUAL_ID, &format);
 
     ANativeWindow_setBuffersGeometry(engine->app->window, 0, 0, format);
-    surface = eglCreateWindowSurface(display, config, engine->app->window, NULL);
-    context = eglCreateContext(display, config, NULL, NULL);  /* 属性列表可以是空，使用默认值 */
+    EGLSurface surface = eglCreateWindowSurface(display, config, engine->app->window, nullptr);
+    /* EGL_CONTEXT_CLIENT_VERSION is mandatory: the default is an ES1 context,
+     * whose dispatch table has no glCreateShader — the call jumps to NULL */
+    const EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    EGLContext context = eglCreateContext(display, config, nullptr, ctxAttribs);
+    LOGI("EGL config=%p num=%d surface=%p context=%p", config, numConfigs, surface, context);
 
     if (EGL_FALSE == eglMakeCurrent(display, surface, surface, context)) {
-        LOGW("Unable to eglMakeCurrent");
+        LOGW("Unable to eglMakeCurrent: 0x%x", eglGetError());
         return -1;
     }
 
@@ -77,48 +345,17 @@ static int engine_init_display(struct engine *engine) {
     engine->context = context;
     engine->surface = surface;
     engine->width = w;
-    engine->height= h;
+    engine->height = h;
     engine->shaderProgram = createShaderProgram();
-
-    glHint(GL_PROGRAM_BINARY_RETRIEVABLE_HINT,GL_FASTEST); /* 指定颜色和纹理坐标的插值质量 使用速度最快的模式 */
-    glEnable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
-
     return 0;
 }
 
-/*Just the current frame in the display.*/
-static void engine_draw_frame(struct engine *engine) {
-    LOGI("engine_draw_frame");
-    if (engine->display == NULL) {/* No display.*/
-        return;
-    }
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    /*glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, primarySurfaceTexture);
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(-1.0f, -1.0f, 0.0f);
-    glTexCoord2f(1.0f, 0.0f); glVertex2f(1.0f, -1.0f, 0.0f);
-    glTexCoord2f(1.0f, 1.0f); glVertex2f(1.0f, 1.0f, 0.0f);
-    glTexCoord2f(0.0f, 1.0f); glVertex2f(-1.0f, 1.0f, 0.0f);
-    glEnd();*/
-    glDisable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
-    eglSwapBuffers(engine->display,engine->surface);
-}
-
-/*Tear down the EGL context currently associated with the display.*/
 static void engine_term_display(struct engine *engine) {
-    LOGI("engine_term_display");
     if (engine->display != EGL_NO_DISPLAY) {
         eglMakeCurrent(engine->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (engine->context != EGL_NO_CONTEXT) {
-            eglDestroyContext(engine->display, engine->context);
-        }
-        if (engine->surface != EGL_NO_SURFACE) {
-            eglDestroySurface(engine->display, engine->surface);
-        }
+        if (engine->context != EGL_NO_CONTEXT) eglDestroyContext(engine->display, engine->context);
+        if (engine->surface != EGL_NO_SURFACE) eglDestroySurface(engine->display, engine->surface);
         eglTerminate(engine->display);
     }
     engine->display = EGL_NO_DISPLAY;
@@ -126,124 +363,83 @@ static void engine_term_display(struct engine *engine) {
     engine->surface = EGL_NO_SURFACE;
 }
 
-static int32_t engine_handle_input(struct android_app *app, AInputEvent *event) {
-    struct engine *engine = (struct engine *) app->userData;
-    if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION) {
-        AMotionEvent_getX(event, 0);
-        AMotionEvent_getY(event, 0);
-        return 1;
+/* vsync: pull the composition buffer up to the GL texture and present it.
+ * Frames without a dirty region are skipped entirely (no draw, no swap). */
+static void onVsyncCallback(long /*frameTimeNanos*/, void *data) {
+    struct android_app *app = (struct android_app *)data;
+    struct engine *eng = (struct engine *)app->userData;
+    if (eng->display != EGL_NO_DISPLAY && GFXPresent()) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        if (eng->shaderProgram != 0 && primarySurfaceTexture != 0)
+            drawTexture(eng->shaderProgram, primarySurfaceTexture);
+        eglSwapBuffers(eng->display, eng->surface);
     }
-    return 0;
-}
-
-/*Process the next main command.*/
-static void engine_handle_cmd(struct android_app *app, int32_t cmd) {
-    struct engine *engine = (struct engine *) app->userData;
-    switch (cmd) {
-        case APP_CMD_SAVE_STATE:
-            LOGI("engine_handle_cmd,cmd=APP_CMD_SAVE_STATE");
-            /* The system has asked us to save our current state.Do so.*/
-            engine->app->savedState = malloc(sizeof(struct saved_state));
-            *((struct saved_state *) engine->app->savedState) = engine->state;
-            engine->app->savedStateSize = sizeof(struct saved_state);
-
-            break;
-
-        case APP_CMD_INIT_WINDOW:
-            LOGI("engine_handle_cmd,cmd=APP_CMD_INIT_WINDOW");
-            /* The window is being shown, get it ready.*/
-            if (engine->app->window != NULL) {
-                engine_init_display(engine);
-                engine_draw_frame(engine);
-            }
-
-            break;
-
-        case APP_CMD_TERM_WINDOW:
-            LOGI("engine_handle_cmd,cmd=APP_CMD_TERM_WINDOW");
-            /* The window is being hidden or closed, clean it up.*/
-            engine_term_display(engine);
-            break;
-
-        case APP_CMD_GAINED_FOCUS:
-            LOGI("engine_handle_cmd,cmd=APP_CMD_GAINED_FOCUS");
-            /* When our app gains focus, we start monitoring the accelerometer. */
-            if (engine->accelerometerSensor != NULL) {
-                ASensorEventQueue_enableSensor(engine->sensorEventQueue, engine->accelerometerSensor);
-                /* We'd like to get 60 events per second (in us).*/
-                ASensorEventQueue_setEventRate(engine->sensorEventQueue, engine->accelerometerSensor, (1000L / 60) * 1000);
-            }
-            break;
-
-        case APP_CMD_LOST_FOCUS:
-            LOGI("engine_handle_cmd,cmd=APP_CMD_LOST_FOCUS");
-            if (engine->accelerometerSensor != NULL) {
-                ASensorEventQueue_disableSensor(engine->sensorEventQueue, engine->accelerometerSensor);
-            }
-            engine_draw_frame(engine);
-            break;
-    }
-}
-
-static void onVsyncCallback(long frameTimeNanos, void* data) {
-    struct android_app *app =(struct android_app*)data;
-    struct engine*eng=(struct engine*)app->userData;
-    glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    if(eng->shaderProgram!=0)
-        drawTexture(eng->shaderProgram,primarySurfaceTexture);
-    eglSwapBuffers(eng->display, eng->surface);
     AChoreographer_postFrameCallback(eng->choreographer, onVsyncCallback, app);
 }
 
+static void engine_handle_cmd(struct android_app *app, int32_t cmd) {
+    struct engine *engine = (struct engine *)app->userData;
+    switch (cmd) {
+        case APP_CMD_INIT_WINDOW:
+            LOGI("APP_CMD_INIT_WINDOW");
+            if (engine->app->window != nullptr) {
+                engine_init_display(engine);
+                startPayload(engine);
+            }
+            break;
+        case APP_CMD_TERM_WINDOW:
+            LOGI("APP_CMD_TERM_WINDOW");
+            /* EGL context stays: the CDROID thread keeps marking dirty rects
+             * and GFXPresent must not run without a context. Nothing swaps
+             * while the window is gone (display check in onVsyncCallback). */
+            break;
+        case APP_CMD_DESTROY:
+            LOGI("APP_CMD_DESTROY");
+            stopPayload(engine);
+            break;
+    }
+}
+
 void android_main(struct android_app *state) {
-    LOGI("android_main,start Activity...");
+    LOGI("android_main: CDROID payload host starting");
     struct engine engine;
     memset(&engine, 0, sizeof(engine));
-    getScreenSize(state);
-    app_dummy();//
+    engine.display = EGL_NO_DISPLAY;
+    engine.context = EGL_NO_CONTEXT;
+    engine.surface = EGL_NO_SURFACE;
+
+    getScreenSize(state); /* SCREEN_SIZE env feeds GFXGetDisplaySize */
+    gFilesDir = getFilesDir(state);
+    extractPayloadAssets(state);
+    pickPayloadFromAssets(state);
+    app_dummy();
     state->userData = &engine;
     state->onAppCmd = engine_handle_cmd;
     state->onInputEvent = engine_handle_input;
-
     engine.app = state;
-    primarySurfaceTexture=12;
-    engine.sensorManager = ASensorManager_getInstance();/* Prepare to monitor accelerometer.*/
-    engine.accelerometerSensor = ASensorManager_getDefaultSensor(engine.sensorManager,ASENSOR_TYPE_ACCELEROMETER);
-    engine.sensorEventQueue = ASensorManager_createEventQueue(engine.sensorManager, state->looper, LOOPER_ID_USER, NULL, NULL);
+
     engine.choreographer = AChoreographer_getInstance();
     AChoreographer_postFrameCallback(engine.choreographer, onVsyncCallback, state);
 
-    if (state->savedState != NULL) {/*We are starting with a previous saved state;restore from it.*/
-        engine.state = *(struct saved_state *) state->savedState;
-    }
-
-    while (1) {/* loop waiting for stuff to do.*/
-        int ident,events;
+    while (1) {
+        int events;
         struct android_poll_source *source;
-
-        while ((ident = ALooper_pollOnce( 0, NULL, &events, (void **) &source)) >= 0) {
-            if (source != NULL) {/* Process this event.*/
-                source->process(state, source);
-            }
-
-            if ((ident == LOOPER_ID_USER) && (engine.accelerometerSensor != NULL) ) {/* If a sensor has data, process it now.*/
-                ASensorEvent event;
-                while (ASensorEventQueue_getEvents(engine.sensorEventQueue, &event, 1) > 0) {
-                    LOGI("accelerometer: x=%f y=%f z=%f", event.acceleration.x, event.acceleration.y, event.acceleration.z);
-                }
-            }
-
-            if (state->destroyRequested != 0) {/*Check if we are exiting.*/
-                engine_term_display(&engine);
-                return;
-            }
+        /* block: choreographer/input wake us; the old 0-timeout spin pegged a core */
+        const int ident = ALooper_pollOnce(-1, nullptr, &events, (void **)&source);
+        if (ident >= 0 && source != nullptr) source->process(state, source);
+        if (state->destroyRequested != 0) {
+            LOGI("destroyRequested: shutting down");
+            stopPayload(&engine);
+            engine_term_display(&engine);
+            return;
         }
     }
 }
 
-static GLuint createShaderProgram(){//const char* vertexShaderSource, const char* fragmentShaderSource) {
-    const char* vertexShaderSource =
+/* -------- GL helpers ----------------------------------------------------- */
+
+static GLuint createShaderProgram() {
+    const char *vertexShaderSource =
         "#version 300 es\n"
         "in vec4 a_position;\n"
         "in vec2 a_texCoord;\n"
@@ -252,45 +448,42 @@ static GLuint createShaderProgram(){//const char* vertexShaderSource, const char
         "    gl_Position = a_position;\n"
         "    v_texCoord = a_texCoord;\n"
         "}\n";
-
-    const char* fragmentShaderSource =
+    /* cairo ARGB32 little-endian lands as B,G,R,A bytes; GFXPresent uploads
+     * them verbatim as GL_RGBA, so swizzle here */
+    const char *fragmentShaderSource =
         "#version 300 es\n"
         "precision mediump float;\n"
         "in vec2 v_texCoord;\n"
         "uniform sampler2D u_texture;\n"
         "out vec4 fragColor;\n"
         "void main() {\n"
-        "    fragColor = texture(u_texture, v_texCoord);\n"
+        "    fragColor = texture(u_texture, v_texCoord).bgra;\n"
         "}\n";
     GLuint vertexShader = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vertexShader, 1, &vertexShaderSource, nullptr);
     glCompileShader(vertexShader);
-
     GLuint fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
     glShaderSource(fragmentShader, 1, &fragmentShaderSource, nullptr);
     glCompileShader(fragmentShader);
-
     GLuint shaderProgram = glCreateProgram();
     glAttachShader(shaderProgram, vertexShader);
     glAttachShader(shaderProgram, fragmentShader);
     glLinkProgram(shaderProgram);
-
     glDeleteShader(vertexShader);
     glDeleteShader(fragmentShader);
-
     return shaderProgram;
 }
-
 
 static void drawTexture(GLuint shaderProgram, GLuint textureId) {
     const GLfloat vertices[] = {
         -1.0f, -1.0f,   1.0f, -1.0f,
-         1.0f,  1.0f,   -1.0f,  1.0f
+         1.0f,  1.0f,  -1.0f,  1.0f
     };
-
+    /* v flipped: cairo's row 0 is the screen top, GL's v=0 is the bottom —
+     * without this the UI renders upside down and taps land mirrored */
     const GLfloat texCoords[] = {
-        0.0f, 0.0f,  1.0f, 0.0f,
-        1.0f, 1.0f,  0.0f, 1.0f
+        0.0f, 1.0f,  1.0f, 1.0f,
+        1.0f, 0.0f,  0.0f, 0.0f
     };
     glUseProgram(shaderProgram);
 
@@ -300,7 +493,6 @@ static void drawTexture(GLuint shaderProgram, GLuint textureId) {
 
     glEnableVertexAttribArray(positionHandle);
     glVertexAttribPointer(positionHandle, 2, GL_FLOAT, GL_FALSE, 0, vertices);
-
     glEnableVertexAttribArray(texCoordHandle);
     glVertexAttribPointer(texCoordHandle, 2, GL_FLOAT, GL_FALSE, 0, texCoords);
 
@@ -314,79 +506,36 @@ static void drawTexture(GLuint shaderProgram, GLuint textureId) {
     glDisableVertexAttribArray(texCoordHandle);
 }
 
-static void getScreenSize(struct android_app *state){
-    JavaVM *vm = state->activity->vm;
-    JNIEnv *env = state->activity->env;
+static void getScreenSize(struct android_app *state) {
+    bool attached = false;
+    JNIEnv *env = attachJniEnv(state, attached);
 
     jobject activity = state->activity->clazz;
-    jclass displayMetricsClass = env->FindClass("android/util/DisplayMetrics");
-    if (displayMetricsClass == NULL) {
-        LOGI("Failed to find DisplayMetrics class");
-        return;
-    }
-
-    jobject displayMetrics = env->AllocObject(displayMetricsClass);
-    if (displayMetrics == NULL) {
-        LOGI("Failed to allocate DisplayMetrics object");
-        env->DeleteLocalRef(displayMetricsClass);
-        return;
-    }
-
     jclass activityClass = env->GetObjectClass(activity);
-    jmethodID getResourcesMethod = env->GetMethodID(activityClass, "getResources", "()Landroid/content/res/Resources;");
-    if (getResourcesMethod == NULL) {
-        LOGI("Failed to find getResources method");
-        env->DeleteLocalRef(displayMetricsClass);
-        env->DeleteLocalRef(displayMetrics);
-        env->DeleteLocalRef(activityClass);
-        return;
-    }
-
+    jmethodID getResourcesMethod = env->GetMethodID(activityClass, "getResources",
+                                                    "()Landroid/content/res/Resources;");
     jobject resources = env->CallObjectMethod(activity, getResourcesMethod);
-    if (resources == NULL) {
-        LOGI("Failed to get Resources object");
-        env->DeleteLocalRef( displayMetricsClass);
-        env->DeleteLocalRef( displayMetrics);
-        env->DeleteLocalRef( activityClass);
-        return;
-    }
-
     jclass resourcesClass = env->GetObjectClass(resources);
-    jmethodID getDisplayMetricsMethod = env->GetMethodID(resourcesClass, "getDisplayMetrics", "()V");
-    if (getDisplayMetricsMethod == NULL) {
-        LOGI("Failed to find getDisplayMetrics method");
-        env->DeleteLocalRef(displayMetricsClass);
-        env->DeleteLocalRef(displayMetrics);
-        env->DeleteLocalRef(activityClass);
-        env->DeleteLocalRef(resources);
-        env->DeleteLocalRef(resourcesClass);
-        return;
-    }
-
-    env->CallVoidMethod(resources, getDisplayMetricsMethod, displayMetrics);
+    /* returns the metrics object — the old "()V" spelling threw NoSuchMethodError */
+    jmethodID getDisplayMetricsMethod = env->GetMethodID(resourcesClass, "getDisplayMetrics",
+                                                         "()Landroid/util/DisplayMetrics;");
+    jobject displayMetrics = env->CallObjectMethod(resources, getDisplayMetricsMethod);
+    jclass displayMetricsClass = env->GetObjectClass(displayMetrics);
 
     jfieldID widthPixelsField = env->GetFieldID(displayMetricsClass, "widthPixels", "I");
     jfieldID heightPixelsField = env->GetFieldID(displayMetricsClass, "heightPixels", "I");
-    if (widthPixelsField == NULL || heightPixelsField == NULL) {
-        LOGI("Failed to find widthPixels or heightPixels field");
-        env->DeleteLocalRef(displayMetricsClass);
-        env->DeleteLocalRef(displayMetrics);
-        env->DeleteLocalRef(activityClass);
-        env->DeleteLocalRef(resources);
-        env->DeleteLocalRef(resourcesClass);
-        return;
-    }
 
     const int widthPixelSize = env->GetIntField(displayMetrics, widthPixelsField);
-    const int heightPixelSize= env->GetIntField(displayMetrics, heightPixelsField);
+    const int heightPixelSize = env->GetIntField(displayMetrics, heightPixelsField);
     char sizevalue[128];
-    sprintf(sizevalue,"%dx%d",widthPixelSize,heightPixelSize);
-    setenv("SCREEN_SIZE",sizevalue,1);
-    LOGI("Screen Size=%dx%d", widthPixelSize,heightPixelSize);
+    sprintf(sizevalue, "%dx%d", widthPixelSize, heightPixelSize);
+    setenv("SCREEN_SIZE", sizevalue, 1);
+    LOGI("Screen Size=%dx%d", widthPixelSize, heightPixelSize);
 
     env->DeleteLocalRef(displayMetricsClass);
     env->DeleteLocalRef(displayMetrics);
     env->DeleteLocalRef(activityClass);
     env->DeleteLocalRef(resources);
     env->DeleteLocalRef(resourcesClass);
+    if (attached) state->activity->vm->DetachCurrentThread();
 }
