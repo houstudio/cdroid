@@ -177,6 +177,9 @@ private:
     void updateWrapSelectorWheel();
     void ensureScrollWheelAdjusted();
 protected:
+    // AOSP NumberPicker.java:1612 — super + removeAllCallbacks(): the delayed
+    // wheel commands must not outlive the picker's detach.
+    void onDetachedFromWindow()override;
     void onLayout(bool changed, int left, int top, int right, int bottom)override;
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     int computeHorizontalScrollOffset()override;

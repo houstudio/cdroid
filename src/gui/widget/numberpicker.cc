@@ -289,6 +289,15 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
     }
 }
 
+void NumberPicker::onDetachedFromWindow() {
+    // AOSP NumberPicker.java:1612: purge the delayed wheel commands when the
+    // picker detaches — the command objects are ViewRunnables posted on the
+    // window handler; without this they (and their captured picker state)
+    // keep firing past the detach edge.
+    LinearLayout::onDetachedFromWindow();
+    removeAllCallbacks();
+}
+
 NumberPicker::~NumberPicker(){
     delete mPressedStateHelper;
     delete mDividerDrawable;

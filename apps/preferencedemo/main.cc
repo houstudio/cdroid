@@ -735,6 +735,10 @@ void SettingsFragment::showWifiPicker() {
         .setView(list)
         .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
         .create();
+    // Owner-managed dialog: EVERY exit frees it (row pick, 取消 button, BACK
+    // auto-dismiss) — the row listener below used to delete manually, which
+    // leaked on the cancel/BACK edges.
+    showAutoDelete(dialog);
     for (const cdroid::ScanResult& r : kept) {
         const bool secured = r.capabilities.find("WPA") != std::string::npos
                           || r.capabilities.find("WEP") != std::string::npos
@@ -746,11 +750,7 @@ void SettingsFragment::showWifiPicker() {
         row->setPadding(48, 28, 48, 28);
         row->setClickable(true);
         row->setOnClickListener([this, r, secured, dialog](cdroid::View&) {
-            dialog->dismiss();
-            // CDROID port tax (AOSP leans on GC here): the picker has no
-            // other owner once the row is clicked — free it with the
-            // in-tree bluetoothdevicepreference dismiss+delete pattern.
-            delete dialog;
+            dialog->dismiss();  // the showAutoDelete listener frees it
             cdroid::WifiConfiguration cfg;
             cfg.SSID = "\"" + r.SSID + "\"";
             if (!secured) {

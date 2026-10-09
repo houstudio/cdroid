@@ -622,13 +622,24 @@ void GraphDevice::composeGhosts() {
     // from the windows below — the last painted frame still sits on the
     // primary — then compose with the ghosts on top. The exit animator drives
     // this from the Choreographer, independent of any window traversal.
+    // The damage accounting stays IN the tick (every tick must widen the
+    // swept region — deferring it would under-report motion trails), but the
+    // compose itself goes through requestCompose()'s idempotent skip: the
+    // animator runs on the Choreographer's animation callback inside the
+    // looper's drain, and a synchronous full-screen compose per tick (tens
+    // of ms, > the 33ms frame budget) keeps the drain re-arming due-now
+    // frame messages without ever re-entering epoll — starving every
+    // Looper::addFd (alarm timerfds, helper fds) for the whole exit
+    // animation. Same discipline as setAlpha/setSurfaceTranslation
+    // (851947fe3); the posted compose paints ghosts the same way
+    // (composeSurfaces loops mGhosts).
     for (GhostLayer* g : mGhosts) {
         Rect cur = g->bounds;
         cur.offset(g->dx, g->dy);
         WindowManager::getInstance().damageRegion(unionRect(g->lastRect, cur));
         g->lastRect = cur;
     }
-    composeSurfaces();
+    requestCompose();
 }
 
 }//end namespace

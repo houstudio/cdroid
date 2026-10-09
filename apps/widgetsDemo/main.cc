@@ -143,7 +143,18 @@ public:
                         .setMessage("stress dialog")
                         .setPositiveButton("OK", noop)
                         .setNegativeButton("Cancel", noop)
-                        .show();
+                        .create();
+                    // Owner-managed dialog: free it on the dismiss edge and
+                    // drop the static pointer with it (the next cycle
+                    // dereferences it, so a dangling static would read freed
+                    // memory).
+                    sDialog->setOnDismissListener([](Dialog& d) {
+                        AlertDialog* dying = static_cast<AlertDialog*>(&d);
+                        if (sDialog == dying) sDialog = nullptr;
+                        Handler* h = new Handler();
+                        h->post([h, dying]() { delete dying; delete h; });
+                    });
+                    sDialog->show();
                 }
                 self->postDelayed([step](){ (*step)(); }, 400);
             };

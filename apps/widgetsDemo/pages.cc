@@ -665,12 +665,19 @@ void setupMisc(View* page) {
     Button* dialogBtn = (Button*)page->findViewById(widgetsDemo::R::id::btn_dialog);
     if (dialogBtn) dialogBtn->setOnClickListener([](View&) {
         auto f = [](DialogInterface&, int) {};
-        AlertDialog::Builder(&App::getInstance())
+        // CDROID port tax: Dialog is owner-managed (dismiss does not free);
+        // auto-free on the dismiss edge (preferencedemo showAutoDelete shape).
+        AlertDialog* dialog = AlertDialog::Builder(&App::getInstance())
             .setTitle("cdroid")
             .setMessage("This is a modal AlertDialog built from AlertDialog::Builder.")
             .setPositiveButton("OK", f)
             .setNegativeButton("Cancel", f)
-            .show();
+            .create();
+        dialog->setOnDismissListener([dialog](Dialog&) {
+            Handler* h = new Handler();
+            h->post([h, dialog]() { delete dialog; delete h; });
+        });
+        dialog->show();
     });
 }
 

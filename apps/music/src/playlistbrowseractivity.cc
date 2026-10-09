@@ -10,6 +10,7 @@
 #include <R.h>
 #include <app/alertdialog.h>
 #include <app/dialoginterface.h>
+#include <core/handler.h>           // auto-delete dismiss pattern (no GC)
 #include <core/activityfactory.h>
 #include <core/app.h>
 #include <core/context.h>
@@ -159,6 +160,13 @@ private:
                 ctx->getString(internal::R::string::cancel), nullptr);
         AlertDialog* dialog = builder->create();
         delete builder;  // the shell only: create() moved P into the dialog (GC in AOSP)
+        // CDROID port tax: Dialog is owner-managed (dismiss does not free);
+        // the buttons auto-dismiss, so free the whole chain on the dismiss
+        // edge like preferencedemo's showAutoDelete pattern.
+        dialog->setOnDismissListener([dialog](Dialog&) {
+            Handler* h = new Handler();
+            h->post([h, dialog]() { delete dialog; delete h; });
+        });
         dialog->show();
     }
 };

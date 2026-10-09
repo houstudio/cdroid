@@ -905,7 +905,9 @@ void ViewGroup::removeFromArray(int start, int count){
         //Do not  delete mChildren[i];
         mChildren[i] = nullptr;
     }
-    mChildren.erase(mChildren.begin()+start,mChildren.begin()+start+count);
+    // Erase with the CLAMPED end: an over-wide count would run the iterator
+    // range past vector end (UB) while the nulling loop above stayed clamped.
+    mChildren.erase(mChildren.begin()+start, mChildren.begin()+end);
 }
 
 void ViewGroup::detachAllViewsFromParent(){
