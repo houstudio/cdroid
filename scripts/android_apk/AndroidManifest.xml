@@ -8,7 +8,9 @@
     <application android:label="CDROID" android:hasCode="false">
         <activity android:name="android.app.NativeActivity"
                   android:label="CDROID"
-                  android:exported="true">
+                  android:exported="true"
+                  android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

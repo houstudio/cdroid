@@ -70,6 +70,24 @@ struct engine {
  * while the CDROID App is still alive (quit on a destructed App would UAF) */
 static volatile bool sPayloadAlive = false;
 
+/* -------- process-wide JNI anchors for payloads -----------------------------
+ * Payload libraries (cdblue's JNI Bluetooth backend, future WifiManager /
+ * clipboard bridges) need the JavaVM and an app Context, and pure NDK code
+ * has no way to obtain either on its own (no JNI_OnLoad for dlopen'd
+ * payloads, no getJavaVM API). The host stashes both at android_main and
+ * exports default-visibility getters; payloads declare them __attribute__
+ * ((weak)) so the same .so also loads against hosts/mocks without them. */
+static JavaVM *gJavaVm = nullptr;
+static jobject gActivity = nullptr;   /* framework-held ref to the NativeActivity */
+
+extern "C" __attribute__((visibility("default"))) JavaVM *cdroid_android_java_vm() {
+    return gJavaVm;
+}
+
+extern "C" __attribute__((visibility("default"))) jobject cdroid_android_context() {
+    return gActivity;
+}
+
 /* -------- resources: APK assets -> filesDir --------------------------------
  * CDROID's pak discovery is file-based (CDROID_PAK_PATH for the shared paks,
  * --data for the app's own pak + prefs), so on first launch the host copies
@@ -160,7 +178,7 @@ static void pickPayloadFromAssets(struct android_app *state) {
 }
 
 static GLuint createShaderProgram();
-static void getScreenSize(struct android_app *state);
+static void readDeviceConfig(struct android_app *state);
 static void drawTexture(GLuint shaderProgram, GLuint textureId);
 
 /* -------- payload lifecycle -------------------------------------------- */
@@ -402,13 +420,15 @@ static void engine_handle_cmd(struct android_app *app, int32_t cmd) {
 
 void android_main(struct android_app *state) {
     LOGI("android_main: CDROID payload host starting");
+    gJavaVm = state->activity->vm;
+    gActivity = state->activity->clazz;
     struct engine engine;
     memset(&engine, 0, sizeof(engine));
     engine.display = EGL_NO_DISPLAY;
     engine.context = EGL_NO_CONTEXT;
     engine.surface = EGL_NO_SURFACE;
 
-    getScreenSize(state); /* SCREEN_SIZE env feeds GFXGetDisplaySize */
+    readDeviceConfig(state); /* SCREEN_SIZE / LCD_DENSITY / LANG env seams */
     gFilesDir = getFilesDir(state);
     extractPayloadAssets(state);
     pickPayloadFromAssets(state);
@@ -506,7 +526,11 @@ static void drawTexture(GLuint shaderProgram, GLuint textureId) {
     glDisableVertexAttribArray(texCoordHandle);
 }
 
-static void getScreenSize(struct android_app *state) {
+/* Screen size, density and locale feed CDROID's env seams: SCREEN_SIZE
+ * (GFXGetDisplaySize), LCD_DENSITY (DisplayMetrics — the 160 default makes
+ * the UI tiny on modern screens) and LANG (Locale::getDefault parses
+ * LC_ALL/LC_MESSAGES/LANG, both "zh_CN" and "en-US" spellings). */
+static void readDeviceConfig(struct android_app *state) {
     bool attached = false;
     JNIEnv *env = attachJniEnv(state, attached);
 
@@ -524,13 +548,46 @@ static void getScreenSize(struct android_app *state) {
 
     jfieldID widthPixelsField = env->GetFieldID(displayMetricsClass, "widthPixels", "I");
     jfieldID heightPixelsField = env->GetFieldID(displayMetricsClass, "heightPixels", "I");
+    jfieldID densityDpiField = env->GetFieldID(displayMetricsClass, "densityDpi", "I");
 
     const int widthPixelSize = env->GetIntField(displayMetrics, widthPixelsField);
     const int heightPixelSize = env->GetIntField(displayMetrics, heightPixelsField);
+    const int densityDpi = env->GetIntField(displayMetrics, densityDpiField);
     char sizevalue[128];
     sprintf(sizevalue, "%dx%d", widthPixelSize, heightPixelSize);
     setenv("SCREEN_SIZE", sizevalue, 1);
-    LOGI("Screen Size=%dx%d", widthPixelSize, heightPixelSize);
+    sprintf(sizevalue, "%d", densityDpi);
+    setenv("LCD_DENSITY", sizevalue, 1);
+    LOGI("Screen=%dx%d density=%ddpi", widthPixelSize, heightPixelSize, densityDpi);
+
+    /* device locale -> CDROID resource/config locale (values-XX selection).
+     * Locale.getDefault() is STATIC — the instance-call spelling leaves a
+     * pending NoSuchMethodError that aborts on the next JNI call. */
+    jclass localeClass = env->FindClass("java/util/Locale");
+    jmethodID getDefaultMethod = env->GetStaticMethodID(localeClass, "getDefault",
+                                                        "()Ljava/util/Locale;");
+    jobject locale = getDefaultMethod ? env->CallStaticObjectMethod(localeClass, getDefaultMethod) : nullptr;
+    jstring jtag = nullptr;
+    if (locale != nullptr) {
+        jmethodID toStringMethod = env->GetMethodID(localeClass, "toString", "()Ljava/lang/String;");
+        if (toStringMethod != nullptr)
+            jtag = (jstring)env->CallObjectMethod(locale, toStringMethod);
+    }
+    if (jtag != nullptr) {
+        const char *tag = env->GetStringUTFChars(jtag, nullptr);
+        if (tag != nullptr && tag[0] != '\0') {
+            setenv("LANG", tag, 0 /* don't clobber an explicit env */);
+            LOGI("device locale=%s", tag);
+        }
+        env->ReleaseStringUTFChars(jtag, tag);
+        env->DeleteLocalRef(jtag);
+    }
+    if (env->ExceptionCheck()) { /* locale is a nicety — never abort the host */
+        env->ExceptionClear();
+        LOGW("device locale read failed; CDROID keeps its default");
+    }
+    env->DeleteLocalRef(locale);
+    env->DeleteLocalRef(localeClass);
 
     env->DeleteLocalRef(displayMetricsClass);
     env->DeleteLocalRef(displayMetrics);
