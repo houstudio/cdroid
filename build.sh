@@ -177,6 +177,13 @@ export PKG_CONFIG_PATH=$DEPLIBS_DIR/lib/pkgconfig
 export PKG_CONFIG_LIBDIR=$DEPLIBS_DIR/lib/pkgconfig
 echo PKG_CONFIG_PATH=${PKG_CONFIG_PATH}
 
+# NDK location for the android products: android{,x64}.txt consume it via
+# envsubst ($ANDROID_NDK). Sessions started before the sdkmanager-managed
+# install may carry a stale/empty value, so default to the SDK's copy —
+# the same layout build_android_apk.sh falls back to for ANDROID_SDK_ROOT.
+# (No ${VAR:-default} inside the .txt: GNU envsubst does not expand it.)
+export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$HOME/Android/Sdk/ndk/27.2.12479018}
+
 # Create cmake -D options
 CMAKE_SWITCHES=""
 echo "OPTIONS_FILE=$OPTIONS_FILE"

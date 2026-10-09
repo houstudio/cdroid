@@ -84,6 +84,8 @@ public final class BtBridge {
     /** Read/write completion; status is BluetoothGatt.GATT_*. */
     private static native void onGattCharacteristicRead(String address, int instanceId, int status, byte[] value);
     private static native void onGattCharacteristicWrite(String address, int instanceId, int status);
+    /** CCCD (0x2902) write completion — the notify-enable handshake. */
+    private static native void onGattDescriptorWrite(String address, int status);
 
     /* ---- lifecycle --------------------------------------------------------- */
 
@@ -116,11 +118,28 @@ public final class BtBridge {
         return true;
     }
 
+    /** Drop receivers and GATT bearers (native teardown calls this). */
+    public static void shutdown() {
+        if (sContext != null && sReceiversRegistered) {
+            try { sContext.unregisterReceiver(mAdapterReceiver); } catch (Exception ignored) {}
+            try { sContext.unregisterReceiver(mDeviceReceiver); } catch (Exception ignored) {}
+            sReceiversRegistered = false;
+        }
+        stopLeScan();
+        for (BluetoothGatt g : sGatts.values()) {
+            try { g.disconnect(); g.close(); } catch (Exception ignored) {}
+        }
+        sGatts.clear();
+    }
+
     private static void register(IntentFilter filter, BroadcastReceiver receiver) {
-        // targeting 34+ requires the export flag; system broadcasts are still
-        // delivered to NOT_EXPORTED receivers, which is what we want
+        // 33+ requires an export flag. Every action we take is a PROTECTED
+        // system broadcast (only the system can send them), and on several
+        // 13/14 builds RECEIVER_NOT_EXPORTED silently blocks system
+        // broadcasts (b/309437861 family) — RECEIVER_EXPORTED is the safe
+        // choice for protected broadcasts.
         if (Build.VERSION.SDK_INT >= 33) {
-            sContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            sContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
         } else {
             sContext.registerReceiver(receiver, filter);
         }
@@ -130,8 +149,40 @@ public final class BtBridge {
 
     public static boolean hasAdapter()            { return sAdapter != null; }
     public static int adapterState()              { return sAdapter != null ? sAdapter.getState() : BluetoothAdapter.STATE_OFF; }
-    public static boolean adapterEnable()         { return sAdapter != null && sAdapter.enable(); }
-    public static boolean adapterDisable()        { return sAdapter != null && sAdapter.disable(); }
+
+    /** Radio power. enable()/disable() are privileged-only for apps since T
+     *  (they return false for third parties); the app-sanctioned path is
+     *  the consent intent, fired from the host activity. "true" means the
+     *  request was submitted — the settled state arrives through
+     *  ACTION_STATE_CHANGED either way. */
+    public static boolean adapterEnable() {
+        if (sAdapter == null) return false;
+        if (Build.VERSION.SDK_INT >= 33) return requestRadio(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE);
+        return sAdapter.enable();
+    }
+
+    public static boolean adapterDisable() {
+        if (sAdapter == null) return false;
+        /* the disable consent action has no public constant (only
+         * ACTION_REQUEST_ENABLE is public) — the string is the stable
+         * framework value */
+        if (Build.VERSION.SDK_INT >= 33)
+            return requestRadio("android.bluetooth.adapter.action.REQUEST_DISABLE");
+        return sAdapter.disable();
+    }
+
+    private static boolean requestRadio(String action) {
+        final android.app.Activity a = sActivity;
+        if (a == null) return false;
+        final Intent i = new Intent(action);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try { a.startActivity(i); } catch (Exception ignored) {}
+            }
+        });
+        return true;
+    }
     public static String getAddress()             { return sAdapter != null ? sAdapter.getAddress() : null; }
     public static String getName()                { return sAdapter != null ? sAdapter.getName() : null; }
     public static boolean setName(String name)    { return sAdapter != null && sAdapter.setName(name); }
@@ -155,9 +206,13 @@ public final class BtBridge {
 
     private static String pack(BluetoothDevice d) {
         StringBuilder u = new StringBuilder();
-        for (android.os.ParcelUuid id : d.getUuids()) {
-            if (u.length() > 0) u.append(',');
-            u.append(id.getUuid().toString());
+        /* getUuids() is null until the SDP cache warms / radio settles */
+        android.os.ParcelUuid[] uuids = d.getUuids();
+        if (uuids != null) {
+            for (android.os.ParcelUuid id : uuids) {
+                if (u.length() > 0) u.append(',');
+                u.append(id.getUuid().toString());
+            }
         }
         int cod = d.getBluetoothClass() != null ? d.getBluetoothClass().getDeviceClass() : 0;
         String name = orEmpty(d.getName());
@@ -201,32 +256,33 @@ public final class BtBridge {
                 new Class<?>[] {boolean.class}, confirm);
     }
 
-    /** Hidden API (cancelPairingUserInput). */
+    /** Hidden API (BluetoothDevice.cancelPairingUserInput). */
     public static boolean cancelPairingInput(String address) {
-        return invokeHidden(address, "cancelPairingThread", new Class<?>[0]);
+        return invokeHidden(address, "cancelPairingUserInput", new Class<?>[0]);
     }
 
     /* ---- LE scan ------------------------------------------------------------- */
 
-    /** uuidFilter may be empty (no filter); rssi threshold is dBm, INT_MIN = unset. */
-    public static boolean startLeScan(List<String> uuidFilter, int rssiThreshold) {
+    /** uuidCsv: comma-joined service-uuid filter ("" = no filter); the
+     *  rssi threshold is applied on the native side (the BlueZ backend's
+     *  post-filter) — only service-uuid filters ride the scanner, where
+     *  the controller can do them cheaply. */
+    public static boolean startLeScan(String uuidCsv, int rssiThreshold) {
         if (sAdapter == null) return false;
         android.bluetooth.le.BluetoothLeScanner scanner = sAdapter.getBluetoothLeScanner();
         if (scanner == null) return false;
-        ScanSettings.Builder sb = new ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY);
+        ScanSettings settings = new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
         List<ScanFilter> filters = new ArrayList<>();
-        for (String s : uuidFilter) {
-            filters.add(new ScanFilter.Builder().setServiceUuid(
-                    android.os.ParcelUuid.fromString(s)).build());
-        }
-        if (rssiThreshold != Integer.MIN_VALUE) {
-            // RSSI threshold filtering is applied on the native side (matches
-            // the BlueZ backend's post-filter); only service-uuid filters ride
-            // the scanner, where the controller can do them cheaply.
+        if (uuidCsv != null && !uuidCsv.isEmpty()) {
+            for (String s : uuidCsv.split(",")) {
+                if (s.isEmpty()) continue;
+                filters.add(new ScanFilter.Builder().setServiceUuid(
+                        android.os.ParcelUuid.fromString(s)).build());
+            }
         }
         try {
-            scanner.startScan(filters, sb.build(), mScanCallback);
+            scanner.startScan(filters, settings, mScanCallback);
             sScanning = true;
             return true;
         } catch (SecurityException e) {
@@ -246,11 +302,16 @@ public final class BtBridge {
 
     /* ---- GATT ---------------------------------------------------------------- */
 
-    /** connectGatt with autoConnect=false — mirrors BlueZ Device1.Connect. */
+    /** connectGatt with autoConnect=false — mirrors BlueZ Device1.Connect.
+     *  A still-present handle short-circuits, but reports CONNECTED to
+     *  native (no framework callback would ever fire for it). */
     public static synchronized boolean gattConnect(String address) {
         BluetoothDevice d = remote(address);
         if (d == null) return false;
-        if (sGatts.containsKey(address)) return true;
+        if (sGatts.containsKey(address)) {
+            onGattConnected(address, 0 /* GATT_SUCCESS */);
+            return true;
+        }
         try {
             BluetoothGatt g = d.connectGatt(sContext, false, mGattCallback);
             if (g != null) { sGatts.put(address, g); return true; }
@@ -324,27 +385,32 @@ public final class BtBridge {
         return g.writeCharacteristic(c);
     }
 
-    public static synchronized boolean gattSetNotify(String address, int instanceId, boolean enable) {
+    /** Returns 0 = failed, 1 = CCCD write submitted (native waits for
+     *  onGattDescriptorWrite), 2 = enabled with no CCCD present (some
+     *  characteristics have none — nothing to wait for). */
+    public static synchronized int gattSetNotify(String address, int instanceId, boolean enable) {
         BluetoothGattCharacteristic c = characteristic(address, instanceId);
         BluetoothGatt g = sGatts.get(address);
-        if (g == null || c == null) return false;
+        if (g == null || c == null) return 0;
         boolean ok;
-        try { ok = g.setCharacteristicNotification(c, enable); } catch (SecurityException e) { return false; }
-        if (!ok) return false;
+        try { ok = g.setCharacteristicNotification(c, enable); } catch (SecurityException e) { return 0; }
+        if (!ok) return 0;
         /* CCCD (0x2902) write — without it most peripherals never push.
          * Indicate-capable characteristics take the indication value. */
         BluetoothGattDescriptor d = c.getDescriptor(
                 UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
-        if (d != null) {
-            int props = c.getProperties();
-            d.setValue(enable
-                    ? ((props & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
-                        ? BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
-                        : BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-                    : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE);
-            try { g.writeDescriptor(d); } catch (SecurityException e) { return false; }
+        if (d == null) return 2;
+        int props = c.getProperties();
+        d.setValue(enable
+                ? ((props & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                    ? BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    : BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE);
+        try {
+            return g.writeDescriptor(d) ? 1 : 0;
+        } catch (SecurityException e) {
+            return 0;
         }
-        return true;
     }
 
     private static BluetoothGattCharacteristic characteristic(String address, int instanceId) {
@@ -381,9 +447,11 @@ public final class BtBridge {
         });
     }
 
-    /** BLUETOOTH_CONNECT/SCAN granted (S+), or legacy assumed granted. */
+    /** BLUETOOTH_CONNECT/SCAN granted on S+; fine location on older
+     *  releases (discovery results are location-gated below S). */
     public static boolean hasRuntimePermissions() {
-        if (Build.VERSION.SDK_INT < 31) return true;
+        if (Build.VERSION.SDK_INT < 31)
+            return granted(android.Manifest.permission.ACCESS_FINE_LOCATION);
         return granted(android.Manifest.permission.BLUETOOTH_CONNECT)
             && granted(android.Manifest.permission.BLUETOOTH_SCAN);
     }
@@ -410,15 +478,19 @@ public final class BtBridge {
     private static final BroadcastReceiver mDeviceReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            BluetoothDevice d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-            if (d == null) return;
+            /* device-less actions FIRST: DISCOVERY_STARTED/FINISHED and
+             * LOCAL_NAME_CHANGED carry no EXTRA_DEVICE — an early null
+             * guard would swallow them */
             if (BluetoothAdapter.ACTION_DISCOVERY_STARTED.equals(action)) {
                 onDiscoveryStarted();
             } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
                 onDiscoveryFinished();
             } else if (BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED.equals(action)) {
                 onLocalNameChanged(intent.getStringExtra(BluetoothAdapter.EXTRA_LOCAL_NAME));
-            } else if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+            }
+            BluetoothDevice d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+            if (d == null) return;
+            if (BluetoothDevice.ACTION_FOUND.equals(action)) {
                 int rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, (short) 0);
                 onDeviceFound(pack(d), rssi);
             } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
@@ -477,6 +549,9 @@ public final class BtBridge {
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             onGattCharacteristicChanged(g.getDevice().getAddress(), c.getInstanceId(), c.getValue());
         }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor descriptor, int status) {
+            onGattDescriptorWrite(g.getDevice().getAddress(), status);
+        }
     };
 
     /* ---- helpers -------------------------------------------------------------------- */
@@ -488,7 +563,9 @@ public final class BtBridge {
     private static String orEmpty(String s) { return s != null ? s : ""; }
 
     /** invoke a hidden BluetoothDevice method by name+params, failing soft
-     *  (greylisted APIs warn but run; blacklisted/absent ones return false) */
+     *  (greylisted APIs warn but run; blacklisted/absent ones return false).
+     *  Boolean results map true/false; Integer results map >=0 to true
+     *  (setAlias returns an int status code since Q). */
     private static boolean invokeHidden(String address, String name,
                                         Class<?>[] params, Object... args) {
         BluetoothDevice d = remote(address);
@@ -497,7 +574,9 @@ public final class BtBridge {
             Method m = d.getClass().getMethod(name, params);
             m.setAccessible(true);
             Object r = m.invoke(d, args);
-            return !(r instanceof Boolean) || (Boolean) r;
+            if (r instanceof Boolean) return (Boolean) r;
+            if (r instanceof Integer) return (Integer) r >= 0;
+            return true;
         } catch (Exception e) {
             return false;
         }

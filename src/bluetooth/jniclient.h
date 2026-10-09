@@ -138,7 +138,10 @@ private:
      * "0" = no args. */
     bool callBool0(const char* method, const char* sig);
     bool callBoolS(const char* method, const char* sig, const std::string& arg);
+    void callVoid0(const char* method, const char* sig);
     void callVoidS(const char* method, const char* sig, const std::string& arg);
+    int callIntS(const char* method, const char* sig, const std::string& arg,
+                 jint arg2);
     std::string callString0(const char* method, const char* sig);
     std::string callStringS(const char* method, const char* sig,
                             const std::string& arg);
@@ -165,7 +168,7 @@ private:
     void queueAdapterBool(std::string name, bool value);
     void queueAdapterString(std::string name, std::string value);
 
-    /* ---- GATT sync waits (connect / services / read) --------------------- */
+    /* ---- GATT sync waits (connect / services / read / notify) ------------- */
     struct GattWait {
         std::mutex mutex;
         std::condition_variable cv;
@@ -174,11 +177,18 @@ private:
         int lastStatus = -1;
         std::vector<uint8_t> readValue;
         bool readDone = false;
+        int expectedInstanceId = -1; /* matches read completions to their reader */
+        bool descriptorDone = false; /* CCCD write (notify handshake) settled */
+        int descriptorStatus = -1;
     };
     /* mGattWaits has its own mutex: gattWaitFor() is called from paths that
      * already hold mCacheMutex (refreshManagedObjects) — one lock order
-     * (cache -> waits) everywhere, no recursion. */
+     * (cache -> waits) everywhere, no recursion. The reset in gattWaitFor
+     * runs BEFORE the matching Java submit and under wait->mutex; after it,
+     * mGattOpMutex serializes every submit+wait pair, so no second op can
+     * wipe a pending edge (the BluezClient mBusMutex analog). */
     std::mutex mWaitsMutex;
+    std::mutex mGattOpMutex;   /* serializes GATT submit+wait operations */
     std::map<std::string, std::shared_ptr<GattWait>> mGattWaits; /* address */
     std::shared_ptr<GattWait> gattWaitFor(const std::string& address);
     bool waitFor(std::unique_lock<std::mutex>& lk, std::condition_variable& cv,
@@ -213,6 +223,8 @@ private:
                                          jint instanceId, jint status, jbyteArray value);
     static void onGattCharacteristicWrite(JNIEnv* env, jobject, jstring address,
                                           jint instanceId, jint status);
+    static void onGattDescriptorWrite(JNIEnv* env, jobject, jstring address,
+                                      jint status);
     /* instance behind the static callbacks (process singleton transport) */
     static JniBluetoothClient* sInstance;
 
@@ -254,6 +266,7 @@ private:
     jmethodID mCancelPairingInput = nullptr;
     jmethodID mEnsurePerms = nullptr;
     jmethodID mHasPerms = nullptr;
+    jmethodID mShutdown = nullptr;
 
     mutable std::mutex mCacheMutex;
     std::map<std::string, Device> mDevices;          /* address -> device */
@@ -273,8 +286,11 @@ private:
 
     bool mPowered = false;
     bool mDiscovering = false;
+    bool mLeScanning = false;      /* stopLeScan rides cancelDiscovery() */
     std::string mAlias;
     std::string mAdapterAddress;
+
+    std::mutex mConnectMutex;      /* serializes ensureBridge()/connect() */
 
     /* monitor thread: retries connect while down, drains the event queue */
     std::mutex mEventMutex;
