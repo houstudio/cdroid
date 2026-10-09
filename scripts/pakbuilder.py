@@ -1115,10 +1115,15 @@ class PakBuilder:
             for name, data in res_files:
                 zf.writestr(name, data, zipfile.ZIP_DEFLATED)
         _atomic_replace(_pak_tmp, self.pak_path)
-        # Keep the intermediate widgetex.apk for app -I linking (atomic:
-        # running processes hold it mapped exactly like the pak).
-        _atomic_copy(out_apk,
-                     os.path.join(os.path.dirname(self.pak_path), "widgetex.apk"))
+        # Keep the intermediate widgetex.apk for app -I linking — but ONLY for
+        # the unfiltered shared build at the out root (app paks -I that one).
+        # A filtered PRIVATE per-app widgetex pak has no consumer for its apk,
+        # and dropping it beside the pak litters the app's output dir.
+        # (Atomic copy: running processes hold the root apk mapped exactly
+        # like the pak. The shared widgetex build never carries a filter.)
+        if not self.sdk_filter:
+            _atomic_copy(out_apk,
+                         os.path.join(os.path.dirname(self.pak_path), "widgetex.apk"))
         sys.stderr.write("widgetex.pak: built (%d bytes arsc)\n" % len(arsc))
         # No cleanup: the work dir stays in the out tree for inspection.
 

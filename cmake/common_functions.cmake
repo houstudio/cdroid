@@ -433,5 +433,14 @@ extern "C" void cdroid_payload_quit() {
     target_compile_options(${target} PRIVATE -fvisibility=default)
     # keyword signature: payload targets also link PRIVATE at their call sites
     target_link_libraries(${target} PRIVATE cdroid)
+    # The app's APK as a build artifact: <target>_apk packages host+payload
+    # into apps/<name>/<name>.apk (apksigner-friendly: script mkdirs parents)
+    add_custom_target(${target}_apk
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build_android_apk.sh
+                ${CMAKE_BINARY_DIR} ${target} ${CMAKE_ANDROID_ARCH_ABI}
+                ${CMAKE_CURRENT_BINARY_DIR}/${target}.apk
+        DEPENDS ${target} tvhal
+        COMMENT "Package ${target}.apk (NativeActivity host + payload)"
+        VERBATIM)
 endfunction()
 

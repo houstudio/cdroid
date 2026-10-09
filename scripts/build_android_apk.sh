@@ -14,6 +14,8 @@ set -euo pipefail
 OUTDIR=$(realpath "$1"); PAYLOAD=$2; ABI=$3; APKOUT=$(realpath -m "$4")
 PACKAGE=${5:-org.cdroid.host.$PAYLOAD}
 LABEL=${6:-$PAYLOAD}
+# apksigner will not create parent directories
+mkdir -p "$(dirname "$APKOUT")"
 SDK=${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}
 BUILDTOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 PLATFORM_JAR=$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)

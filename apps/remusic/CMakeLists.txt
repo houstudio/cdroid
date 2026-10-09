@@ -79,10 +79,7 @@ if(REMUSIC_FFMPEG)
     if(REMUSIC_WALLCLOCK_ONLY)
         add_definitions(-DREMUSIC_WALLCLOCK_ONLY)
     endif()
-    include_directories(${_VCPKG_TRIPLET}/include)
-    # debug/ first (matches the Debug flavor of the framework libs); release
-    # lib/ backs the ports that ship no debug build naming (-lcurl etc.).
-    link_directories(${_VCPKG_TRIPLET}/debug/lib ${_VCPKG_TRIPLET}/lib)
+    # include/link dirs come from the pkg_check_modules results above
 endif()
 
 add_executable(remusic ${REMUSIC_SRCS})
