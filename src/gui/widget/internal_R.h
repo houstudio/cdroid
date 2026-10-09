@@ -9840,6 +9840,7 @@ namespace R{
     namespace raw{
         enum : int {
             i18n = 0x01140000,
+            tzdata = 0x01140001,
         };
     }/*namespace raw*/
 
