@@ -31,6 +31,10 @@ private:
     /** Models the interesting display state of the fab button. */
     enum class FabState { SHOWING, HIDE_ARMED, HIDING };
 
+    /** Shared teardown of the owned animation sets and the tab adapter —
+     *  called from onDestroy and from the destructor backstop. */
+    void retireOwnedState();
+
     /** Coordinates handling of context menu items. */
     actionbarmenu::OptionsMenuManager mOptionsMenuManager;
 
@@ -100,6 +104,10 @@ public:
     void onStop() override;
     void onDestroy() override;
     void onBackPressed() override;
+    // The script/auto-test exit path deletes the window without dispatching
+    // onDestroy (~WindowManager deletes windows directly), so the owned
+    // state onDestroy retires needs a destructor backstop.
+    ~DeskClock() override;
 
     bool onCreateOptionsMenu(Menu& menu) override;
     bool onPrepareOptionsMenu(Menu& menu) override;

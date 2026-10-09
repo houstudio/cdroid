@@ -359,17 +359,24 @@ void DeskClock::onBackPressed() {
     if (getSupportFragmentManager()->popBackStackImmediate()) return;
 }
 
-void DeskClock::onDestroy() {
-    UiDataModel::getUiDataModel().removeTabListener(mTabChangeWatcher);
-    /* AOSP holds the four fab/button AnimatorSets and the tab adapter as
-     * GC-managed fields; the port owns them. Since onCreate gives the
-     * combined sets dedicated child copies, every child animator lives in
-     * exactly one set's node map — deleting the four sets frees the whole
-     * animation graph exactly once. Plain delete (NO cancel first): cancel
-     * fires the end listeners — mAutoStartShowListener would restart
-     * mShowAnimation mid-teardown — while ~AnimatorSet unregisters from the
-     * AnimationHandler mid-run without dispatching (TimerFragment's
-     * mPageFlipAnimator precedent). */
+/** Shared teardown of the owned animation sets and the tab adapter.
+ *  AOSP holds the four fab/button AnimatorSets and the tab adapter as
+ *  GC-managed fields; the port owns them. Since onCreate gives the
+ *  combined sets dedicated child copies, every child animator lives in
+ *  exactly one set's node map — deleting the four sets frees the whole
+ *  animation graph exactly once. Plain delete (NO cancel first): cancel
+ *  fires the end listeners — mAutoStartShowListener would restart
+ *  mShowAnimation mid-teardown — while ~AnimatorSet unregisters from the
+ *  AnimationHandler mid-run without dispatching (TimerFragment's
+ *  mPageFlipAnimator precedent).
+ *  The adapter teardown mirrors remusic's onDestroy (e2afde84e): detach and
+ *  delete BEFORE the FragmentActivity base destroys the fragments —
+ *  setAdapter(nullptr) runs a fragment transaction (finishUpdate →
+ *  executePendingTransactions → detachFragment), which reads freed fragment
+ *  state otherwise (observed SIGSEGV at step 33 of the 2h vg round). Both
+ *  callers satisfy that ordering (onDestroy before super, the dtor body
+ *  before the base dtor). */
+void DeskClock::retireOwnedState() {
     auto retireAnimation = [](AnimatorSet*& animation) {
         delete animation;
         animation = nullptr;
@@ -378,15 +385,21 @@ void DeskClock::onDestroy() {
     retireAnimation(mShowAnimation);
     retireAnimation(mUpdateFabOnlyAnimation);
     retireAnimation(mUpdateButtonsOnlyAnimation);
-    /* Adapter teardown mirrors remusic's onDestroy (e2afde84e): detach and
-     * delete BEFORE super — setAdapter(nullptr) runs a fragment transaction
-     * (finishUpdate → executePendingTransactions → detachFragment), which
-     * reads freed fragment state if FragmentActivity::onDestroy has already
-     * destroyed the fragments (observed SIGSEGV at step 33 of the 2h vg
-     * round when this ran after super). */
     if (mFragmentTabPager != nullptr) mFragmentTabPager->setAdapter(nullptr);
     delete mFragmentTabPagerAdapter;
     mFragmentTabPagerAdapter = nullptr;
+}
+
+DeskClock::~DeskClock() {
+    // onDestroy backstop for exit paths that never dispatch it (the script
+    // and auto-test exits delete the window straight from ~WindowManager).
+    UiDataModel::getUiDataModel().removeTabListener(mTabChangeWatcher);
+    retireOwnedState();
+}
+
+void DeskClock::onDestroy() {
+    UiDataModel::getUiDataModel().removeTabListener(mTabChangeWatcher);
+    retireOwnedState();
     FragmentActivity::onDestroy();
 }
 
