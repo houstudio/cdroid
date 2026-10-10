@@ -126,6 +126,19 @@ static void InjectREL(unsigned long time,int type,int axis,int value) {
    + absolute position + REL_WHEEL — so the framework classifies a real
    MouseDevice (INPUT_DEVICE_CLASS_CURSOR) and apps get mouse semantics
    (hover moves, secondary buttons, wheel scrolling).*/
+/*Touch-sensor emulation bounds (window-local). Out-of-window during a
+  button-held drag = finger slid off the physical sensor: lift (BTN_TOUCH=0,
+  no position report — a controller goes silent off-sensor), and re-entry
+  while still held = a fresh contact (BTN_TOUCH=1). This mirrors what real
+  panels do, so apps behave identically on X11 and on hardware whose
+  controller drops the contact at the sensor edge.*/
+static int sensorWidth = 0, sensorHeight = 0;
+static int outOfSensor = 0; /* contact lifted by slide-out; button may still be held */
+
+static int pointerIsOutsideSensor(int x, int y) {
+    return sensorWidth <= 0 || x < 0 || y < 0 || x >= sensorWidth || y >= sensorHeight;
+}
+
 static int pointerModeIsMouse() {
     static int mode = -1;
     if (mode < 0) {
@@ -262,6 +275,12 @@ int32_t GFXInit() {
         Display* evd = x11EventDisplay;
         x11Window=XCreateSimpleWindow(evd, rootWindow, 0, 0,width,height,
                     1, BlackPixel(x11Display, screen), WhitePixel(x11Display, screen));
+        /*The window IS the touch sensor for the injected bridge (touch mode):
+         * slide-out detection needs its bounds. WM resizes are not tracked —
+         * the app sizes its own window (GFXGetDisplaySize) and recreates it
+         * on config changes, which re-runs this init.*/
+        sensorWidth = width;
+        sensorHeight = height;
         /*Cross-connection ordering: the two sockets' request streams have NO
           server-side ordering, so every request below that references the
           window's XID from the DRAWING connection (CreatePixmap/CreateGC)
@@ -376,8 +395,25 @@ void GFXDestroyCursor(GFXHANDLE cursorHandle){
 int32_t GFXGetDisplaySize(int dispid,uint32_t*width,uint32_t*height) {
     const char*env = getenv("SCREEN_SIZE");
     if(env==NULL) {
-        *width = 1280;//dispCfg.width;
-        *height= 720;//dispCfg.height;
+        /*min(real display, 1280x720): a forwarded multi-monitor span must not
+          open a window covering the whole desktop (disrupts normal work),
+          while a small Xvfb must not be clipped to the conventional size.
+          The pointer-domain/app-screen mismatch on oversized desktops (rest
+          positions reading as screen edges) is neutralized at the consumer:
+          InputEventSource::needCancel skips injected pseudo-touch devices,
+          so no phantom ACTION_CANCEL lands after UP. SCREEN_SIZE overrides
+          both. */
+        *width = 1280;
+        *height= 720;
+        if(x11Display != NULL) {
+            const int screen = DefaultScreen(x11Display);
+            const int dw = XDisplayWidth(x11Display, screen);
+            const int dh = XDisplayHeight(x11Display, screen);
+            if(dw > 0 && dh > 0) {
+                if((uint32_t)dw < *width)  *width  = (uint32_t)dw;
+                if((uint32_t)dh < *height) *height = (uint32_t)dh;
+            }
+        }
     } else {
         *width =atoi(env)- screenMargin.x - screenMargin.w;
         env = strpbrk(env,"x*,");
@@ -685,11 +721,27 @@ static void* X11EventProc(void*p) {
                 case 5: if(down) SENDWHEEL(-1); break;
                 }
             } else if(1==event.xbutton.button) {
-                InjectABS(event.xbutton.time,EV_KEY,BTN_TOUCH,(event.type==ButtonPress)?1:0);
                 // Window-local coords ARE the virtual-screen coords here: CDROID models
                 // its single top-level window as the full (SCREEN_SIZE) display, whatever
                 // position the WM gives the X window on the host screen.
-                SENDMOUSE(event.xbutton.time,event.xbutton.x - screenMargin.x, event.xbutton.y - screenMargin.y);
+                const int px = event.xbutton.x - screenMargin.x;
+                const int py = event.xbutton.y - screenMargin.y;
+                if(event.type==ButtonPress) {
+                    /*a press landing outside the sensor is no contact at all*/
+                    if(pointerIsOutsideSensor(px,py)) { outOfSensor = 1; break; }
+                    outOfSensor = 0;
+                    InjectABS(event.xbutton.time,EV_KEY,BTN_TOUCH,1);
+                    SENDMOUSE(event.xbutton.time,px,py);
+                } else { /* ButtonRelease */
+                    if(outOfSensor) {
+                        /*already lifted by slide-out: the controller went silent;
+                         * the button coming up changes nothing on the sensor*/
+                        outOfSensor = 0;
+                        break;
+                    }
+                    InjectABS(event.xbutton.time,EV_KEY,BTN_TOUCH,0);
+                    SENDMOUSE(event.xbutton.time,px,py);
+                }
             }
             break;
         case MotionNotify:
@@ -699,7 +751,24 @@ static void* X11EventProc(void*p) {
                 SENDPOINTER(event.xmotion.x - screenMargin.x, event.xmotion.y - screenMargin.y);
                 SYNCHRONIZE();
             } else if(event.xmotion.state&Button1MotionMask) {
-                SENDMOUSE(event.xmotion.time,event.xmotion.x - screenMargin.x, event.xmotion.y - screenMargin.y);
+                const int px = event.xmotion.x - screenMargin.x;
+                const int py = event.xmotion.y - screenMargin.y;
+                if(pointerIsOutsideSensor(px,py)) {
+                    /*finger left the sensor: report the lift ONCE, then silence
+                     *(exactly what edge-dropping controllers do on hardware)*/
+                    if(!outOfSensor) {
+                        outOfSensor = 1;
+                        InjectABS(event.xmotion.time,EV_KEY,BTN_TOUCH,0);
+                        InjectABS(event.xmotion.time,EV_SYN,SYN_REPORT,0);
+                    }
+                } else {
+                    if(outOfSensor) {
+                        /*re-entry while still held: a FRESH contact, not a drag*/
+                        outOfSensor = 0;
+                        InjectABS(event.xmotion.time,EV_KEY,BTN_TOUCH,1);
+                    }
+                    SENDMOUSE(event.xmotion.time,px,py);
+                }
             }
             break;
         case DestroyNotify:
