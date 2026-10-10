@@ -526,10 +526,13 @@ static void drawTexture(GLuint shaderProgram, GLuint textureId) {
     glDisableVertexAttribArray(texCoordHandle);
 }
 
-/* Screen size, density and locale feed CDROID's env seams: SCREEN_SIZE
- * (GFXGetDisplaySize), LCD_DENSITY (DisplayMetrics — the 160 default makes
- * the UI tiny on modern screens) and LANG (Locale::getDefault parses
- * LC_ALL/LC_MESSAGES/LANG, both "zh_CN" and "en-US" spellings). */
+/* Screen size, density, locale and timezone feed CDROID's env seams:
+ * SCREEN_SIZE (GFXGetDisplaySize), LCD_DENSITY (DisplayMetrics — the 160
+ * default makes the UI tiny on modern screens), LANG (Locale::getDefault
+ * parses LC_ALL/LC_MESSAGES/LANG, both "zh_CN" and "en-US" spellings) and
+ * TZ (cdroid::TimeZone::getDefault resolves TZ, then /etc/localtime, then
+ * GMT — Android has no /etc/localtime, so without this seam every zone
+ * query falls back to GMT). */
 static void readDeviceConfig(struct android_app *state) {
     bool attached = false;
     JNIEnv *env = attachJniEnv(state, attached);
@@ -588,6 +591,35 @@ static void readDeviceConfig(struct android_app *state) {
     }
     env->DeleteLocalRef(locale);
     env->DeleteLocalRef(localeClass);
+
+    /* device timezone -> CDROID zone default. TimeZone.getDefault() is
+     * STATIC, same as Locale.getDefault() above. */
+    jclass tzClass = env->FindClass("java/util/TimeZone");
+    jmethodID getDefTZMethod = tzClass ? env->GetStaticMethodID(tzClass, "getDefault",
+                                                                "()Ljava/util/TimeZone;") : nullptr;
+    jobject tzobj = getDefTZMethod ? env->CallStaticObjectMethod(tzClass, getDefTZMethod) : nullptr;
+    jstring jtzid = nullptr;
+    if (tzobj != nullptr) {
+        jmethodID getIDMethod = env->GetMethodID(tzClass, "getID", "()Ljava/lang/String;");
+        if (getIDMethod != nullptr)
+            jtzid = (jstring)env->CallObjectMethod(tzobj, getIDMethod);
+    }
+    if (jtzid != nullptr) {
+        const char *tzid = env->GetStringUTFChars(jtzid, nullptr);
+        if (tzid != nullptr && tzid[0] != '\0') {
+            setenv("TZ", tzid, 0 /* don't clobber an explicit env */);
+            tzset();
+            LOGI("device timezone=%s", tzid);
+        }
+        env->ReleaseStringUTFChars(jtzid, tzid);
+        env->DeleteLocalRef(jtzid);
+    }
+    if (env->ExceptionCheck()) { /* timezone is a nicety — never abort the host */
+        env->ExceptionClear();
+        LOGW("device timezone read failed; CDROID falls back to GMT");
+    }
+    env->DeleteLocalRef(tzobj);
+    env->DeleteLocalRef(tzClass);
 
     env->DeleteLocalRef(displayMetricsClass);
     env->DeleteLocalRef(displayMetrics);
