@@ -2,31 +2,31 @@
 <!-- Port of AOSP 12 Settings res/xml/storage_summary.xml fragments. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="storage_screen"
-    android:title="Storage">
+    android:title="@string/storage_settings">
 
     <Preference
         android:key="internal_usage"
-        android:title="Internal storage"
-        android:summary="18.2 GB used of 64 GB"
+        android:title="@string/internal_memory"
+        android:summary="@string/prefdemo_18_2_gb_used_of_64_gb"
         android:selectable="false" />
 
-    <PreferenceCategory android:title="Categories">
+    <PreferenceCategory android:title="@string/notification_channels">
 
-        <Preference android:key="storage_photos" android:title="Photos &amp; videos" android:summary="4.6 GB" />
-        <Preference android:key="storage_music" android:title="Music &amp; audio" android:summary="512 MB" />
-        <Preference android:key="storage_games" android:title="Games" android:summary="3.1 GB" />
-        <Preference android:key="storage_apps" android:title="Apps" android:summary="9.9 GB" />
-        <Preference android:key="storage_other" android:title="Other" android:summary="96 MB" />
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="storage_free" android:title="Free up space" />
+        <Preference android:key="storage_photos" android:title="@string/storage_photos_videos" android:summary="@string/prefdemo_4_6_gb" />
+        <Preference android:key="storage_music" android:title="@string/storage_music_audio" android:summary="@string/prefdemo_512_mb" />
+        <Preference android:key="storage_games" android:title="@string/storage_games" android:summary="@string/prefdemo_3_1_gb" />
+        <Preference android:key="storage_apps" android:title="@string/running_processes_header_apps_prefix" android:summary="@string/prefdemo_9_9_gb" />
+        <Preference android:key="storage_other" android:title="@string/notification_channels_other" android:summary="@string/prefdemo_96_mb" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="storage_free" android:title="@string/storage_menu_free" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Advanced">
+    <PreferenceCategory android:title="@string/bluetooth_menu_advanced">
 
         <SwitchPreference
             android:key="storage_smart_storage"
-            android:title="Smart Storage"
-            android:summary="Remove backed-up photos &amp; videos when storage is low"
+            android:title="@string/prefdemo_smart_storage"
+            android:summary="@string/prefdemo_remove_backed_up_photos_amp_videos_when_"
             android:defaultValue="true" />
 
     </PreferenceCategory>

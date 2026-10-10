@@ -8,85 +8,85 @@
     <Preference
         android:key="screen_network"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Network &amp; internet"
-        android:summary="Mobile, Wi&#8209;Fi, hotspot" />
+        android:title="@string/network_dashboard_title"
+        android:summary="@string/prefdemo_mobile_wi_8209_fi_hotspot" />
 
     <Preference
         android:key="screen_connected"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Connected devices"
-        android:summary="Bluetooth, pairing" />
+        android:title="@string/connected_devices_dashboard_title"
+        android:summary="@string/connected_devices_dashboard_default_summary" />
 
     <Preference
         android:key="screen_apps"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Apps"
-        android:summary="Assistant, recent apps, default apps" />
+        android:title="@string/running_processes_header_apps_prefix"
+        android:summary="@string/prefdemo_assistant_recent_apps_default_apps" />
 
     <Preference
         android:key="screen_notifications"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Notifications"
-        android:summary="Notification history, conversations" />
+        android:title="@string/volume_notification_description"
+        android:summary="@string/notification_dashboard_summary" />
 
     <Preference
         android:key="screen_battery"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Battery"
-        android:summary="Battery share" />
+        android:title="@string/power_usage_summary_title"
+        android:summary="@string/prefdemo_battery_share" />
 
     <Preference
         android:key="screen_storage"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Storage"
-        android:summary="Photos and videos, music" />
+        android:title="@string/storage_settings"
+        android:summary="@string/prefdemo_photos_and_videos_music" />
 
     <Preference
         android:key="screen_sound"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Sound &amp; vibration"
-        android:summary="Volume, ringtone, do not disturb" />
+        android:title="@string/prefdemo_sound_amp_vibration"
+        android:summary="@string/prefdemo_volume_ringtone_do_not_disturb" />
 
     <Preference
         android:key="screen_display"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Display"
-        android:summary="Dark theme, adaptive brightness, screen timeout" />
+        android:title="@string/display_settings_title"
+        android:summary="@string/prefdemo_dark_theme_adaptive_brightness_screen_ti" />
 
     <Preference
         android:key="screen_accessibility"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Accessibility"
-        android:summary="Display, interaction, audio" />
+        android:title="@string/accessibility_settings"
+        android:summary="@string/accessibility_settings_summary" />
 
     <Preference
         android:key="screen_security"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Security &amp; privacy"
-        android:summary="Screen lock, permissions" />
+        android:title="@string/prefdemo_security_amp_privacy"
+        android:summary="@string/prefdemo_screen_lock_permissions" />
 
     <Preference
         android:key="screen_location"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Location"
-        android:summary="Location requests" />
+        android:title="@string/location_settings_title"
+        android:summary="@string/prefdemo_location_requests" />
 
     <Preference
         android:key="screen_privacy"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Privacy"
-        android:summary="Permission manager, usage &amp; diagnostics" />
+        android:title="@string/security_passwords_title"
+        android:summary="@string/prefdemo_permission_manager_usage_amp_diagnostics" />
 
     <Preference
         android:key="screen_system"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="System"
-        android:summary="Languages &amp; gestures, date &amp; time, reset" />
+        android:title="@string/header_category_system"
+        android:summary="@string/prefdemo_languages_amp_gestures_date_amp_time_res" />
 
     <Preference
         android:key="screen_about"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="About phone"
-        android:summary="Device name, status, legal" />
+        android:title="@string/about_settings"
+        android:summary="@string/prefdemo_device_name_status_legal" />
 
 </PreferenceScreen>

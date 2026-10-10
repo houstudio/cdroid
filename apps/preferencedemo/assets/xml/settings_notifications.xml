@@ -2,47 +2,47 @@
 <!-- Port of AOSP 12 Settings res/xml/notifications.xml fragments. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="notifications_screen"
-    android:title="Notifications">
+    android:title="@string/volume_notification_description">
 
     <Preference
         android:key="notification_history"
         android:widgetLayout="@layout/prefdemo_chevron"
-        android:title="Notification history"
-        android:summary="Recent notifications" />
+        android:title="@string/notification_history_title"
+        android:summary="@string/prefdemo_recent_notifications" />
 
-    <PreferenceCategory android:title="Lock screen">
+    <PreferenceCategory android:title="@string/lockscreen_settings_title">
 
         <ListPreference
             android:key="lock_screen_notifications"
-            android:title="Notifications on lock screen"
+            android:title="@string/lock_screen_notifs_title"
             android:entries="@array/prefdemo_lockscreen_entries"
             android:entryValues="@array/prefdemo_lockscreen_values"
             android:defaultValue="all" />
 
         <SwitchPreference
             android:key="notifications_badging"
-            android:title="Notification dots"
-            android:summary="Allow notification dots"
+            android:title="@string/prefdemo_notification_dots"
+            android:summary="@string/prefdemo_allow_notification_dots"
             android:defaultValue="true" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Conversations">
+    <PreferenceCategory android:title="@string/bubble_app_setting_selected_conversation_title">
 
         <SwitchPreference
             android:key="notifications_bubbles"
-            android:title="Bubbles"
-            android:summary="Show conversations as bubbles"
+            android:title="@string/notification_bubbles_title"
+            android:summary="@string/prefdemo_show_conversations_as_bubbles"
             android:defaultValue="false" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Channels (multi-select demo)">
+    <PreferenceCategory android:title="@string/prefdemo_channels_multi_select_demo">
 
         <MultiSelectListPreference
             android:key="notify_channels"
-            android:title="Interruptive channels"
-            android:summary="Which channels may interrupt"
+            android:title="@string/prefdemo_interruptive_channels"
+            android:summary="@string/prefdemo_which_channels_may_interrupt"
             android:entries="@array/prefdemo_channel_entries"
             android:entryValues="@array/prefdemo_channel_values" />
 

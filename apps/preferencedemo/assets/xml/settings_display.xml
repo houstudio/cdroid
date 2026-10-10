@@ -2,59 +2,59 @@
 <!-- Port of AOSP 12 Settings res/xml/display_settings.xml. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="display_settings_screen"
-    android:title="Display">
+    android:title="@string/display_settings_title">
 
-    <PreferenceCategory android:title="Brightness">
+    <PreferenceCategory android:title="@string/brightness_title">
 
         <SeekBarPreference
             android:key="brightness"
-            android:title="Brightness level"
+            android:title="@string/brightness"
             android:max="100"
             android:defaultValue="40" />
 
         <SwitchPreference
             android:key="auto_brightness_entry"
-            android:title="Adaptive brightness"
-            android:summary="Optimize brightness level for available light"
+            android:title="@string/auto_brightness_title"
+            android:summary="@string/prefdemo_optimize_brightness_level_for_available_"
             android:defaultValue="true" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Lock display">
+    <PreferenceCategory android:title="@string/category_name_lock_display">
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="lockscreen_from_display_settings" android:title="Lock screen" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="lockscreen_from_display_settings" android:title="@string/lockscreen_settings_title" />
 
         <ListPreference
             android:key="screen_timeout"
-            android:title="Screen timeout"
+            android:title="@string/screen_timeout"
             android:entries="@array/prefdemo_screen_timeout_entries"
             android:entryValues="@array/prefdemo_screen_timeout_values"
             android:defaultValue="60000" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Appearance">
+    <PreferenceCategory android:title="@string/category_name_appearance">
 
         <SwitchPreference
             android:key="dark_ui_mode"
-            android:title="Dark theme"
+            android:title="@string/dark_ui_mode"
             android:summaryOn="On"
             android:summaryOff="Off"
             android:defaultValue="false" />
 
         <SwitchPreference
             android:key="auto_rotate"
-            android:title="Auto-rotate screen"
+            android:title="@string/accelerometer_title"
             android:defaultValue="true" />
 
         <ListPreference
             android:key="font_size"
-            android:title="Font size"
+            android:title="@string/title_font_size"
             android:entries="@array/prefdemo_font_size_entries"
             android:entryValues="@array/prefdemo_font_size_values"
             android:defaultValue="1.0" />
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="wallpaper" android:title="Wallpaper &amp; style" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="wallpaper" android:title="@string/style_and_wallpaper_settings_title" />
 
     </PreferenceCategory>
 

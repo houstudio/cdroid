@@ -11,6 +11,7 @@
  * Run with DISPLAY pointing at an X server (export DISPLAY="localhost:13.0").
  *********************************************************************************/
 #include "settingsfragment.h"
+#include <core/activityfactory.h>
 #include <cstdlib>
 #include <porting/cdlog.h>
 
@@ -141,6 +142,15 @@ protected:
     }
 };
 
+/* Registered in the ActivityFactory so Window::recreate() can relaunch the
+   settings window (a locale switch recreates every non-configChanges window;
+   an unregistered activity name left recreate a no-op — "cannot relaunch" —
+   and the UI kept its old-language strings forever). The macro lives in
+   namespace cdroid; unqualified lookup finds the global class. */
+namespace cdroid {
+REGISTER_ACTIVITY(SettingsActivity);
+}
+
 void SettingsFragment::requestGoBack() {
     auto* host = dynamic_cast<SettingsActivity*>(getActivity());
     if (host != nullptr) host->goBack();
@@ -202,6 +212,7 @@ int main(int argc, const char* argv[]) {
             : (int)internal::R::style::Theme_Material_Light;
     app.setTheme(themeId);
     auto* w = new SettingsActivity();
+    w->setActivityName("SettingsActivity"); /* recreate() relaunches via this name */
     // Optional argv[1]: start directly at a nested screen (smoke-testing) —
     // but skip framework options (--auto-test etc.): App owns those. Their
     // VALUES too: "-f 3000" leaves a bare "3000" in argv, which the old

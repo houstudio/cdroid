@@ -197,21 +197,37 @@ public:
         // AOSP Settings, so the flip is visible end to end; the zone
         // engine's display names follow the process locale too.
         if (auto* langp = dynamic_cast<cdroid::ListPreference*>(findPreference("system_language"))) {
-            // NOTE: selection is currently blocked by the AlertDialog list
-            // measure/layout desync (short dialogs render rows outside their
-            // window frame; hit-test and pixels disagree — the timezone
-            // picker's tall dialog works on the same build). Tracked as its
-            // own case; re-enable the checked-entry alignment below when it
-            // lands (AOSP Settings shows the active locale selected).
+            auto applyLocale = [](const std::string& tag) {
+                // AOSP Settings semantics: the pick drives the process locale
+                // through a Configuration change (LocaleList::setDefault,
+                // values-XX reselection, per-window dispatch/recreate — the
+                // visible "whole screen flips" path).
+                cdroid::Configuration config =
+                    cdroid::App::getInstance().getResources().getConfiguration();
+                config.setLocale(cdroid::Locale::forLanguageTag(tag));
+                cdroid::App::getInstance().handleConfigurationChanged(config);
+            };
+            // Boot-time: apply a persisted pick so the choice sticks across
+            // launches (the demo has no system locale store; the pref is the
+            // app-locale owner, AOSP per-app locale in spirit).
             const std::string active = cdroid::Locale::getDefault().toLanguageTag();
-            langp->setSummary(active);
+            const std::string picked = langp->getValue();
+            if (!picked.empty() && picked != active) {
+                applyLocale(picked);
+            } else if (picked.empty()) {
+                // Align the CHECKED entry with the process locale until the
+                // user persists a pick (xml default = empty sentinel).
+                for (const std::string& v : langp->getEntryValues())
+                    if (v == active) { langp->setValue(active); break; }
+            }
+            langp->setSummary(cdroid::Locale::getDefault().toLanguageTag());
             langp->setOnPreferenceChangeListener(
-                [langp](Preference&, const nonstd::any& newValue) {
+                [langp, applyLocale](Preference&, const nonstd::any& newValue) {
                     const std::string tag = nonstd::any_cast<std::string>(newValue);
-                    cdroid::Configuration config =
-                        cdroid::App::getInstance().getResources().getConfiguration();
-                    config.setLocale(cdroid::Locale::forLanguageTag(tag));
-                    cdroid::App::getInstance().handleConfigurationChanged(config);
+                    // Dispatch UNCONDITIONALLY: picking a language must flip
+                    // the UI right away, even when the pref already held the
+                    // value (a same-value setValue alone fires no event).
+                    applyLocale(tag);
                     langp->setSummary(tag);
                     return true; /* remember the pick */
                 });

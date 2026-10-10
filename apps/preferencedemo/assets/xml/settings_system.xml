@@ -2,67 +2,67 @@
 <!-- Port of AOSP 12 Settings res/xml/system_dashboard.xml. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="system_dashboard_screen"
-    android:title="System">
+    android:title="@string/header_category_system">
 
-    <PreferenceCategory android:title="Languages &amp; input">
+    <PreferenceCategory android:title="@string/prefdemo_languages_amp_input">
 
         <ListPreference
             android:key="system_language"
-            android:title="Language"
+            android:title="@string/spellchecker_language"
             android:entries="@array/prefdemo_language_entries"
             android:entryValues="@array/prefdemo_language_values"
-            android:defaultValue="en" />
+            android:defaultValue="" />
 
-        <Preference android:key="virtual_keyboard" android:title="On-screen keyboard" />
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="physical_keyboard" android:title="Physical keyboard" />
-
-    </PreferenceCategory>
-
-    <PreferenceCategory android:title="Gestures">
-
-        <SwitchPreference android:key="gesture_double_tap_power" android:title="Double press power for camera" android:defaultValue="true" />
-        <SwitchPreference android:key="gesture_swipe_fingerprint" android:title="Swipe fingerprint for notifications" android:defaultValue="false" />
+        <Preference android:key="virtual_keyboard" android:title="@string/virtual_keyboard_category" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="physical_keyboard" android:title="@string/physical_keyboard_title" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Date &amp; time">
+    <PreferenceCategory android:title="@string/gesture_preference_title">
+
+        <SwitchPreference android:key="gesture_double_tap_power" android:title="@string/prefdemo_double_press_power_for_camera" android:defaultValue="true" />
+        <SwitchPreference android:key="gesture_swipe_fingerprint" android:title="@string/fingerprint_swipe_for_notifications_title" android:defaultValue="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/date_and_time">
 
         <SwitchPreference
             android:key="time_auto"
-            android:title="Set time automatically"
+            android:title="@string/date_time_auto"
             android:defaultValue="true" />
 
-        <Preference android:key="time_manual" android:title="Set time" android:dependency="time_auto" android:summary="12:00" />
+        <Preference android:key="time_manual" android:title="@string/prefdemo_set_time" android:dependency="time_auto" android:summary="@string/prefdemo_12_00" />
 
         <SwitchPreference
             android:key="time_24h"
-            android:title="Use 24-hour format"
+            android:title="@string/date_time_24hour"
             android:defaultValue="false" />
 
         <!-- entries/entryValues are supplied at runtime from the framework
              zone engine (TimeZone::getAvailableIDs) — see main.cc -->
         <ListPreference
             android:key="timezone"
-            android:title="Select time zone"
+            android:title="@string/date_time_set_timezone"
             android:defaultValue="Asia/Shanghai" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Backup">
+    <PreferenceCategory android:title="@string/privacy_settings_title">
 
         <SwitchPreference
             android:key="backup_auto"
-            android:title="Back up to cloud"
-            android:summary="Save app data, Wi-Fi passwords and settings"
+            android:title="@string/prefdemo_back_up_to_cloud"
+            android:summary="@string/prefdemo_save_app_data_wi_fi_passwords_and_settin"
             android:defaultValue="true" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="Reset options">
+    <PreferenceCategory android:title="@string/reset_dashboard_title">
 
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="reset_network" android:title="Reset Wi-Fi, mobile &amp; Bluetooth" />
-        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="reset_apps" android:title="Reset app preferences" />
-        <Preference android:key="factory_reset" android:title="Erase all data (factory reset)" android:summary="Reset all settings on this device" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="reset_network" android:title="@string/reset_network_title" />
+        <Preference android:widgetLayout="@layout/prefdemo_chevron" android:key="reset_apps" android:title="@string/reset_app_preferences" />
+        <Preference android:key="factory_reset" android:title="@string/main_clear_title" android:summary="@string/prefdemo_reset_all_settings_on_this_device" />
 
     </PreferenceCategory>
 
