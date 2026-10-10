@@ -97,6 +97,13 @@ public:
     bool executePendingTransactions();
     bool popBackStackImmediate();
     bool popBackStackImmediate(const std::string& name, int flags);
+    // androidx FragmentManager.popBackStackImmediate(int id, int flags) (FragmentManager.java:769-774
+    // -> popBackStackState -> findBackStackIndex :2701-2709 `id >= 0 && id == bss.mIndex`): pop
+    // every record above the topmost record whose back-stack entry id matches, plus that record
+    // itself when POP_BACK_STACK_INCLUSIVE. Unnamed records (addToBackStack(null)) are reachable
+    // ONLY by id — the name overload can never match them. androidx throws IllegalArgumentException
+    // on id < 0; CDROID stays tolerant (returns false), matching the name overload's contract.
+    bool popBackStackImmediate(int id, int flags);
     // androidx FragmentManager.saveBackStack/restoreBackStack/clearBackStack (in-memory, no Parcel):
     // save = pop the records named `name`, capturing each fragment's state into mSavedState, and
     // store a BackStackState in mBackStackStates[name]; restore = re-instantiate the fragments and
@@ -117,6 +124,11 @@ public:
     // drains pending first, then runs this record's ops + state sweep without enqueueing.
     void execSingleAction(BackStackRecord* action, bool allowStateLoss);
     void addBackStackState(BackStackRecord* state){ mBackStack.push_back(state); }
+    // androidx FragmentManager.allocBackStackIndex (FragmentManager.java:1939-1941): monotonic,
+    // never-reused back-stack entry ids. Assigned when a back-stacked record commits so
+    // popBackStackImmediate(id) resolves to exactly the record commit() returned. Plain int,
+    // not androidx's AtomicInteger: CDROID's FragmentManager is main-thread-only.
+    int allocBackStackIndex(){ return mBackStackIndex++; }
 
     // --- lookups ---
     Fragment* findFragmentById(int id);
@@ -223,6 +235,7 @@ private:
     std::unordered_map<std::string, FragmentState*> mSavedState; // who -> saved state (androidx FragmentStore.mSavedState)
     std::unordered_map<std::string, BackStackState> mBackStackStates; // name -> saved back stack (androidx FragmentManager.mBackStackStates)
     std::vector<BackStackRecord*> mBackStack;
+    int mBackStackIndex = 0; // next back-stack entry id (androidx allocBackStackIndex counter)
     std::vector<std::string> mPendingSharedNames;
     bool mDestroyed = false;
     bool mStateSaved = false;

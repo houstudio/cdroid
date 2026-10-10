@@ -7,11 +7,18 @@
  * reclaimed at the end of the exec path; without that sweep every cycle strands
  * one instance until the dispatchDestroy destroy-sweep. Throwaway verification
  * sample for the ListPreferenceDialogFragment leak report.
+ *
+ * Phase 2 (2026-10-10 deskclock label-dialog leak): the back-stack variant —
+ * show through an UNNAMED back-stack entry (addToBackStack(null) + show(tx, tag),
+ * the AOSP-DeskClock LabelDialogFragment pattern) then dismiss. dismissInternal
+ * must pop that record BY ID so the record is deleted and the fragment reclaimed;
+ * a stranded unnamed record vetoes reclamation and strands one instance per cycle.
  *********************************************************************************/
 #include <cdroid.h>
 #include <fragment/dialogfragment.h>
 #include <fragment/fragmentactivity.h>
 #include <fragment/fragmentmanager.h>
+#include <fragment/fragmenttransaction.h>
 #include <app/alertdialog.h>
 #include <porting/cdlog.h>
 #include <cstdlib>
@@ -41,6 +48,7 @@ public:
 class StressWindow : public FragmentActivity{
     int mCycles;
     int mDone = 0;
+    int mDone2 = 0;
     bool mStarted = false;
 public:
     explicit StressWindow(int cycles) : FragmentActivity(0, 0, -1, -1), mCycles(cycles){}
@@ -72,6 +80,34 @@ public:
             postDelayed([this]{ showOne(); }, 40);
         }else{
             LOGD("RESULT: live_after_final_dismiss=%d (0 = reclaimed per cycle)", gLive);
+            postDelayed([this]{ showOneBackStack(); }, 40);
+        }
+    }
+
+    void showOneBackStack(){
+        // The deskclock LabelDialogFragment pattern: the ADD lands on an UNNAMED back-stack
+        // entry, so dismissInternal must take the pop-by-id path (mBackStackId from
+        // commit()/allocBackStackIndex). The popped record is deleted and the fragment
+        // reclaimed; a stranded record vetoes reclamation (one leak per cycle).
+        auto* f = new StressDialogFragment();
+        cdroid::FragmentManager* fm = getSupportFragmentManager();
+        cdroid::FragmentTransaction* tx = fm->beginTransaction();
+        if(cdroid::Fragment* existing = fm->findFragmentByTag(DIALOG_TAG)) tx->remove(existing);
+        tx->addToBackStack(nullptr);
+        f->show(tx, DIALOG_TAG);   // mBackStackId = commit()'s back-stack entry id
+        postDelayed([this, f]{
+            f->dismiss();   // exercises the dismiss-by-id pop from inside a dialog callback
+            postDelayed([this]{ settleOneBackStack(); }, 40);
+        }, 40);
+    }
+
+    void settleOneBackStack(){
+        LOGD("backstack cycle %d/%d: live fragments = %d", mDone2 + 1, mCycles, gLive);
+        if(++mDone2 < mCycles){
+            postDelayed([this]{ showOneBackStack(); }, 40);
+        }else{
+            LOGD("RESULT-BACKSTACK: live_after_final_dismiss=%d (0 = popped record reclaimed)",
+                 gLive);
             close();   // full window teardown: exercises FM dispatchDestroy + destroy-sweep
             // Standalone Handler, NOT View::post: close() purges the window's post queue and
             // would drop the exit (same idiom as DialogFragment::onDestroyView's dialog delete).

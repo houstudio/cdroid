@@ -689,6 +689,31 @@ bool FragmentManager::popBackStackImmediate(const std::string& name, int flags){
     return true;
 }
 
+bool FragmentManager::popBackStackImmediate(int id, int flags){
+    // androidx FragmentManager.popBackStackImmediate(int id, int flags) (FragmentManager.java:769-774)
+    // -> popBackStackState(null, id, flags): scan the stack top-down for the record whose entry id
+    // matches (findBackStackIndex :2701-2709 `id >= 0 && id == bss.mIndex`), then pop it (INCLUSIVE)
+    // or just what sits above it. DialogFragment.dismissInternal pops by id — its record is usually
+    // UNNAMED (addToBackStack(null), the AOSP-DeskClock pattern), which the name overload can never
+    // match. Body mirrors the name overload above 1:1; only the match predicate differs.
+    execPendingActions(false);
+    if(id < 0 || mBackStack.empty()) return false;
+    int index = -1;
+    for(int i = (int)mBackStack.size() - 1; i >= 0; --i){
+        if(mBackStack[i]->getIndex() == id){ index = i; break; }
+    }
+    if(index < 0) return false;  // id not on this FragmentManager's back stack
+    int stop = (flags & POP_BACK_STACK_INCLUSIVE) ? index - 1 : index;
+    while((int)mBackStack.size() > stop + 1){
+        BackStackRecord* record = mBackStack.back();
+        mBackStack.pop_back();
+        record->executePopOps();
+        delete record;
+    }
+    reclaimContainerlessOrphans(); // a popped ADD removes container-less fragments with no hook
+    return true;
+}
+
 bool FragmentManager::saveBackStack(const std::string& name){
     // androidx FragmentManager.saveBackStackState: find the records named `name`, capture each one's
     // ops + fragment whos, mark them mBeingSaved, then pop them (top-down). Popping runs executePopOps
@@ -771,6 +796,14 @@ bool FragmentManager::clearBackStack(const std::string& name){
 // transfers to this FragmentManager.
 void FragmentManager::enqueueAction(BackStackRecord* action, bool /*allowStateLoss*/){
     if(!action) return;
+    // androidx BackStackRecord.commitInternal (BackStackRecord.java:324-330): a back-stacked
+    // record receives its monotonic entry id BEFORE enqueueing, so commit() returns it and a later
+    // popBackStackImmediate(id) resolves to exactly this record. CDROID originally omitted this —
+    // commit() always returned -1 (mBackStackId never >= 0) and unnamed records (addToBackStack
+    // (null), e.g. deskclock's LabelDialogFragment) were unpoppable, vetoing fragment reclamation.
+    if(action->isAddedToBackStack() && action->getIndex() < 0){
+        action->setIndex(allocBackStackIndex());
+    }
     mPendingActions.push_back(action);
     scheduleCommit();
 }
@@ -820,6 +853,11 @@ bool FragmentManager::execPendingActions(bool allowStateLoss){
 // commitNow path): drain pending first, then run this record's ops + state convergence.
 void FragmentManager::execSingleAction(BackStackRecord* action, bool allowStateLoss){
     if(!action) return;
+    // Same id assignment as enqueueAction (androidx commitInternal runs for commitNow too, so
+    // a back-stacked commitNow record is still id-addressable on the stack).
+    if(action->isAddedToBackStack() && action->getIndex() < 0){
+        action->setIndex(allocBackStackIndex());
+    }
     execPendingActions(allowStateLoss);
     mExecutingActions = true;
     mTmpRecords.clear();
