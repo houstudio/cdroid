@@ -19,6 +19,8 @@
 #include <preference/switchpreference.h>
 #include <preference/edittextpreference.h>
 #include <core/timezone.h>
+#include <content/Locale.h>
+#include <content/configuration.h>
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -183,6 +185,35 @@ public:
                 [tzp, describeZone](Preference&, const nonstd::any& newValue) {
                     tzp->setSummary(describeZone(nonstd::any_cast<std::string>(newValue)));
                     return true; /* remember the viewed zone only */
+                });
+        }
+
+        // system_language: a REAL switch, not a demo stub. AOSP Settings
+        // semantics: pick -> Locale.forLanguageTag -> a Configuration with
+        // the new locale -> App::handleConfigurationChanged
+        // (LocaleList::setDefault, values-XX reselection, per-window
+        // dispatch/recreate). The framework res carries the full AOSP
+        // locale set and the app's bluetooth strings are migrated from
+        // AOSP Settings, so the flip is visible end to end; the zone
+        // engine's display names follow the process locale too.
+        if (auto* langp = dynamic_cast<cdroid::ListPreference*>(findPreference("system_language"))) {
+            // NOTE: selection is currently blocked by the AlertDialog list
+            // measure/layout desync (short dialogs render rows outside their
+            // window frame; hit-test and pixels disagree — the timezone
+            // picker's tall dialog works on the same build). Tracked as its
+            // own case; re-enable the checked-entry alignment below when it
+            // lands (AOSP Settings shows the active locale selected).
+            const std::string active = cdroid::Locale::getDefault().toLanguageTag();
+            langp->setSummary(active);
+            langp->setOnPreferenceChangeListener(
+                [langp](Preference&, const nonstd::any& newValue) {
+                    const std::string tag = nonstd::any_cast<std::string>(newValue);
+                    cdroid::Configuration config =
+                        cdroid::App::getInstance().getResources().getConfiguration();
+                    config.setLocale(cdroid::Locale::forLanguageTag(tag));
+                    cdroid::App::getInstance().handleConfigurationChanged(config);
+                    langp->setSummary(tag);
+                    return true; /* remember the pick */
                 });
         }
 
