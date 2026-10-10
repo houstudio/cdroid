@@ -37,6 +37,9 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
     mGroupingSeparator = ",";
     mPercent = "%";
     mMinusSign = "-";
+    mDigits.clear();
+    mDigits.reserve(10);
+    for (int i = 0; i < 10; i++) mDigits.push_back(std::string(1, char('0' + i)));
     i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
     i18n::DataResource resource(&localeInfo);
     if (!resource.Init()) return;
@@ -59,6 +62,10 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
         std::string splitDigit[10];
         i18n::Split(unprocessedNumberDigit, splitDigit, 10, ';');
         if (!splitDigit[0].empty()) mZeroDigit = splitDigit[0];
+        // Keep the whole set for getDigitStrings() (AOSP getDigitStrings()).
+        for (int i = 0; i < 10 && i < (int)mDigits.size(); i++) {
+            if (!splitDigit[i].empty()) mDigits[i] = splitDigit[i];
+        }
     }
 
     std::string minus;
@@ -76,6 +83,8 @@ DecimalFormatSymbols DecimalFormatSymbols::getInstance(const Locale& locale) {
 
 std::string DecimalFormatSymbols::getZeroDigitString() const { return mZeroDigit; }
 std::string DecimalFormatSymbols::getDigitString() const { return mZeroDigit; }
+const std::vector<std::string>& DecimalFormatSymbols::getDigitStrings() const { return mDigits; }
+std::string DecimalFormatSymbols::getPlusSignString() const { return "+"; }
 std::string DecimalFormatSymbols::getDecimalSeparatorString() const { return mDecimalSeparator; }
 std::string DecimalFormatSymbols::getGroupingSeparatorString() const { return mGroupingSeparator; }
 std::string DecimalFormatSymbols::getPercentString() const { return mPercent; }

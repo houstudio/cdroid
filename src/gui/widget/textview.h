@@ -128,7 +128,7 @@ private:
     bool mAllowTransformationLengthChange;
     bool mLinksClickable;
     bool mCursorVisible;
-    bool mListenerChanged;
+    bool mListenerChanged = false;   // AOSP TextView.java:874 (explicit setKeyListener latches)
     bool mIsPrimePointerFromHandleView=false;
     bool mPreventDefaultMovement = false;
     bool mImeIsConsumingInput = false;
@@ -141,6 +141,16 @@ private:
     // AOSP TextView.java:863: an explicit setTextLocale(s) (or the textLocale
     // attr) stops onConfigurationChanged from re-applying the process default.
     bool mLocalesChanged = false;
+    // AOSP TextView.java:889-891 (FLAG_FIX_LINE_HEIGHT_FOR_LOCALE): the
+    // minimum-line-height family. Owned copies (Java aliases the caller's
+    // FontMetrics object).
+    bool mUseLocalePreferredLineHeightForMinimum = false;
+    std::unique_ptr<Paint::FontMetrics> mMinimumFontMetrics;
+    std::unique_ptr<Paint::FontMetrics> mLocalePreferredFontMetrics;
+    // AOSP TextView.java:986: @Nullable volatile cache of the spell checker's
+    // locale (null until the text-services update runs; the flag is the null).
+    Locale mSpellCheckerLocaleCache;
+    bool mHasSpellCheckerLocale = false;
     int mAutoLinkMask;
     int mGesturePreviewHighlightStart=-1;
     int mGesturePreviewHighlightEnd=-1;
@@ -261,6 +271,27 @@ private:
 
     void setInputTypeFromEditor();
     void setKeyListenerOnly(KeyListener* input);
+    // AOSP TextView.changeListenerLocaleTo (TextView.java:4577): re-resolve
+    // the field's KeyListener for a new locale unless the app set one
+    // explicitly (mListenerChanged).
+    void changeListenerLocaleTo(const Locale* locale);
+    // AOSP TextView.getCustomLocaleForKeyListenerOrNull (TextView.java:7933):
+    // @null = keep the locale-independent listener; otherwise the first IME
+    // hint locale. Returned by value — the empty Locale is the null (the
+    // LocaleList convention for Java null).
+    Locale getCustomLocaleForKeyListenerOrNull();
+    // AOSP TextView.getTextServicesLocale(boolean)/updateTextServicesLocale*
+    // (TextView.java:13690-13889): the text-services locale chain. The async
+    // update collapses to a no-op — the TextServicesManager dependency is not
+    // ported, so the cache stays null and getTextServicesLocale(false) falls
+    // back to Locale.getDefault() exactly as AOSP does without a TSM.
+    Locale getTextServicesLocale(bool allowNullLocale);
+    void updateTextServicesLocaleAsync();
+    void updateTextServicesLocaleLocked();
+    // AOSP TextView.getResolvedMinimumFontMetrics (TextView.java:10916): the
+    // explicit minimum, else the locale-preferred metrics when the flag is
+    // set, else null.
+    const Paint::FontMetrics* getResolvedMinimumFontMetrics();
     // Android TextView.setFilters(Editable, InputFilter[]) — installs the filters on the
     // Editable, prepending the key listener when it is itself an InputFilter. mEditor
     // mUndoInputFilter is not ported yet → DEFERRED.
@@ -484,6 +515,20 @@ public:
     // clears the hint — Java null maps to LocaleList::getEmptyLocaleList()).
     void setImeHintLocales(const LocaleList& hintLocales);
     LocaleList getImeHintLocales() const;
+    // AOSP TextView minimum-font-metrics family (TextView.java:5057/5069,
+    // FLAG_FIX_LINE_HEIGHT_FOR_LOCALE). The setter takes a borrowed snapshot
+    // and keeps an owned copy (Java aliases the caller's object).
+    void setMinimumFontMetrics(const Paint::FontMetrics* minimumFontMetrics);
+    const Paint::FontMetrics* getMinimumFontMetrics() const;
+    // AOSP TextView.java:5090/5110: use the locale-preferred line height as
+    // the minimum line height (ignored when a custom minimum was set).
+    bool isLocalePreferredLineHeightForMinimumUsed() const;
+    void setLocalePreferredLineHeightForMinimumUsed(bool flag);
+    // AOSP TextView.java:13819/13858: the locale text services (word iterator
+    // / spell checker) should use — the spell checker settings, the IME's
+    // locale, or the system default. @hide in AOSP.
+    Locale getTextServicesLocale();
+    Locale getSpellCheckerLocale();
     bool isAnyPasswordInputType()const;   // Android TextView (TextView.java:7862)
     void setFilters(const std::vector<InputFilter*>& filters);
     std::vector<InputFilter*> getFilters();

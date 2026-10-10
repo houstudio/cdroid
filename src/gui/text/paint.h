@@ -175,6 +175,12 @@ public:
     const LocaleList& getTextLocales()const;         // AOSP Paint.java:1790
     void setTextLocale(const Locale& locale);        // AOSP Paint.java:1802
     void setTextLocales(const LocaleList& locales);  // AOSP Paint.java:1840
+    // AOSP Paint.getFontMetricsForLocale (Paint.java:2453, FLAG_FIX_LINE_
+    // HEIGHT_FOR_LOCALE). Native seam: the vendored minikin (A14) has no
+    // locale-reserved variant of the metrics walk, so this fills from the
+    // same path as getFontMetricsInt (the paint's own typeface) — the
+    // reserved-vs-fallback distinction is deferred with that upgrade.
+    void getFontMetricsForLocale(FontMetrics& metrics)const;
     float getWordSpacing()const{return mWordSpace;}
     void setWordSpacing(float v);   // defined in paint.cc (propagates to minikin)
     void setElegantTextHeight(bool v){ mElegantTextHeight=v; }   // see mElegantTextHeight note

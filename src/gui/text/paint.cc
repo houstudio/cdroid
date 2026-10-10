@@ -252,6 +252,18 @@ Paint::FontMetricsInt Paint::getFontMetricsInt()const{
     getFontMetricsInt(&fm);
     return fm;
 }
+
+// AOSP Paint.getFontMetricsForLocale (Paint.java:2453); see paint.h for the
+// native seam note — same measurement as the int metrics, widened to floats.
+void Paint::getFontMetricsForLocale(FontMetrics& metrics) const {
+    FontMetricsInt fmi;
+    getFontMetricsInt(&fmi);
+    metrics.top = fmi.top;
+    metrics.ascent = fmi.ascent;
+    metrics.descent = fmi.descent;
+    metrics.bottom = fmi.bottom;
+    metrics.leading = fmi.leading;
+}
 // Fills the vertical metrics AOSP derives from the font file itself
 // (Skia's FreeType backend): top/bottom from the glyph bounding box scaled
 // by textSize/unitsPerEm, leading from the hhea line gap (face height minus

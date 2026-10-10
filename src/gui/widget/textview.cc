@@ -386,6 +386,10 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_cursorVisible:
             cursorVisible = ta->getBoolean(i, true);
             break;
+        case R::styleable::TextView_useLocalePreferredLineHeightForMinimum:
+            // AOSP TextView ctor (TextView.java:1650).
+            mUseLocalePreferredLineHeightForMinimum = ta->getBoolean(i, false);
+            break;
         case R::styleable::TextView_enabled:
             enabledAttr = ta->getBoolean(i, isEnabled());
             break;
@@ -3528,7 +3532,8 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
             .setJustificationMode(mJustificationMode)
             .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
             .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-            .setUseBoundsForWidth(mUseBoundsForWidth);
+            .setUseBoundsForWidth(mUseBoundsForWidth)
+            .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
             if (shouldEllipsize) {
                 builder->setEllipsize(mEllipsize)
                 .setEllipsizedWidth(ellipsisWidth);
@@ -3585,6 +3590,7 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setJustificationMode(mJustificationMode)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
         .setUseBoundsForWidth(mUseBoundsForWidth)
+        .setMinimumFontMetrics(getResolvedMinimumFontMetrics())
         .setEllipsize((getKeyListener()==nullptr)?effectiveEllipsize:TextUtils::TruncateAt::NONE)
         .setEllipsizedWidth(ellipsisWidth);
         result = builder->build();
@@ -3634,7 +3640,8 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setJustificationMode(mJustificationMode)
         .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-        .setUseBoundsForWidth(mUseBoundsForWidth);
+        .setUseBoundsForWidth(mUseBoundsForWidth)
+        .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
         if (shouldEllipsize) {
             builder->setEllipsize(effectiveEllipsize)
             .setEllipsizedWidth(ellipsisWidth);
@@ -5454,16 +5461,17 @@ void TextView::setInputType(int inputType) {
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_SIGNED) != 0,
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_DECIMAL) != 0);
     } else if (cls == EditorInfo::TYPE_CLASS_DATETIME) {
-        //final Locale locale = getCustomLocaleForKeyListenerOrNull();
+        const Locale customLocale = getCustomLocaleForKeyListenerOrNull();
+        const Locale* locale = (customLocale == Locale()) ? nullptr : &customLocale;
         switch (inputType & EditorInfo::TYPE_MASK_VARIATION) {
         case EditorInfo::TYPE_DATETIME_VARIATION_DATE:
-            input = DateKeyListener::getInstance(/*locale*/);
+            input = DateKeyListener::getInstance(locale);
             break;
         case EditorInfo::TYPE_DATETIME_VARIATION_TIME:
-            input = TimeKeyListener::getInstance(/*locale*/);
+            input = TimeKeyListener::getInstance(locale);
             break;
         default:
-            input = DateTimeKeyListener::getInstance(/*locale*/);
+            input = DateTimeKeyListener::getInstance(locale);
             break;
         }
         if (1/*mUseInternationalizedInput*/) {
@@ -5478,6 +5486,10 @@ void TextView::setInputType(int inputType) {
         input = TextKeyListener::getInstance();
     }
     setKeyListener(input);
+    // AOSP setInputType(type, direct) (TextView.java:8005): the swap came
+    // from the input type, not from an explicit setKeyListener — the listener
+    // is still locale-swappable.
+    mListenerChanged = false;
     mEditor->mInputType = inputType;   // setRawInputType
 
     const bool isPassword = isPasswordInputType(inputType);
@@ -5594,18 +5606,151 @@ void TextView::setImeOptions(int imeOptions) {
 }
 
 // Android TextView.setImeHintLocales / getImeHintLocales (TextView.java:8460/8477).
-// AOSP additionally swaps the KeyListener's locale when mUseInternationalizedInput
-// (changeListenerLocaleTo) — the KeyListener locale machinery is not ported.
 void TextView::setImeHintLocales(const LocaleList& hintLocales) {
     createEditorIfNeeded();
     mEditor->createInputContentTypeIfNeeded();
     mEditor->mInputContentType->imeHintLocales = hintLocales;
+    // AOSP (TextView.java:8465): also swap the KeyListener's locale when
+    // input is internationalized (always on here — CDROID has a single,
+    // current API level).
+    if (hintLocales.isEmpty()) {
+        changeListenerLocaleTo(nullptr);
+    } else {
+        const Locale first = mEditor->mInputContentType->imeHintLocales.get(0);
+        changeListenerLocaleTo(&first);
+    }
 }
 
 LocaleList TextView::getImeHintLocales() const {
     if (mEditor == nullptr) return LocaleList::getEmptyLocaleList();
     if (mEditor->mInputContentType == nullptr) return LocaleList::getEmptyLocaleList();
     return mEditor->mInputContentType->imeHintLocales;
+}
+
+// AOSP TextView.changeListenerLocaleTo (TextView.java:4577).
+void TextView::changeListenerLocaleTo(const Locale* locale) {
+    if (mListenerChanged) {
+        // If a listener has been explicitly set, don't change it. We may break something.
+        return;
+    }
+    // The following null check is not absolutely necessary since all calling points of
+    // changeListenerLocaleTo() guarantee a non-null mEditor at the moment. But this is left
+    // here in case others would want to call this method in the future.
+    if (mEditor != nullptr) {
+        KeyListener* listener = mEditor->mKeyListener;
+        if (dynamic_cast<DigitsKeyListener*>(listener) != nullptr) {
+            listener = DigitsKeyListener::getInstance(locale, dynamic_cast<DigitsKeyListener*>(listener));
+        } else if (dynamic_cast<DateKeyListener*>(listener) != nullptr) {
+            listener = DateKeyListener::getInstance(locale);
+        } else if (dynamic_cast<TimeKeyListener*>(listener) != nullptr) {
+            listener = TimeKeyListener::getInstance(locale);
+        } else if (dynamic_cast<DateTimeKeyListener*>(listener) != nullptr) {
+            listener = DateTimeKeyListener::getInstance(locale);
+        } else {
+            return;
+        }
+        const bool wasPasswordType = isPasswordInputType(mEditor->mInputType);
+        setKeyListenerOnly(listener);
+        setInputTypeFromEditor();
+        if (wasPasswordType) {
+            const int newInputClass = mEditor->mInputType & EditorInfo::TYPE_MASK_CLASS;
+            if (newInputClass == EditorInfo::TYPE_CLASS_TEXT) {
+                mEditor->mInputType |= EditorInfo::TYPE_TEXT_VARIATION_PASSWORD;
+            } else if (newInputClass == EditorInfo::TYPE_CLASS_NUMBER) {
+                mEditor->mInputType |= EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD;
+            }
+        }
+    }
+}
+
+// AOSP TextView.getCustomLocaleForKeyListenerOrNull (TextView.java:7933).
+Locale TextView::getCustomLocaleForKeyListenerOrNull() {
+    // AOSP gates on mUseInternationalizedInput (targetSdk >= O); CDROID has a
+    // single current API level, so the gate is always on (as setInputType does).
+    const LocaleList locales = getImeHintLocales();
+    if (locales.isEmpty()) {
+        // If the application does not explicitly specify IME hint locale, also stick to the
+        // previous behavior. (Java null → the empty Locale.)
+        return Locale();
+    }
+    return mEditor->mInputContentType->imeHintLocales.get(0);
+}
+
+// AOSP TextView.getTextServicesLocale(boolean) (TextView.java:13690).
+Locale TextView::getTextServicesLocale(bool allowNullLocale) {
+    // Start fetching the text services locale asynchronously.
+    updateTextServicesLocaleAsync();
+    // If !allowNullLocale and there is no cached text services locale, just return the default
+    // locale.
+    if (!mHasSpellCheckerLocale && !allowNullLocale) {
+        return Locale::getDefault();
+    }
+    return mSpellCheckerLocaleCache;
+}
+
+// AOSP TextView.getTextServicesLocale() (TextView.java:13819).
+Locale TextView::getTextServicesLocale() {
+    return getTextServicesLocale(false /* allowNullLocale */);
+}
+
+// AOSP TextView.getSpellCheckerLocale() (TextView.java:13858).
+Locale TextView::getSpellCheckerLocale() {
+    return getTextServicesLocale(true /* allowNullLocale */);
+}
+
+// AOSP updateTextServicesLocaleAsync (TextView.java:13875) posts to
+// AsyncTask's serial executor; the work is a no-op without a
+// TextServicesManager (below), so it runs inline.
+void TextView::updateTextServicesLocaleAsync() {
+    updateTextServicesLocaleLocked();
+}
+
+// AOSP updateTextServicesLocaleLocked (TextView.java:13883) caches the spell
+// checker subtype's locale from TextServicesManager. CDROID has no
+// text-services subsystem, so the cache stays null — the value AOSP caches
+// with no spell checker subtype configured.
+void TextView::updateTextServicesLocaleLocked() {
+}
+
+// AOSP TextView.set/getMinimumFontMetrics (TextView.java:5057/5069,
+// FLAG_FIX_LINE_HEIGHT_FOR_LOCALE). Java stores the caller's reference; the
+// C++ port keeps an owned copy.
+void TextView::setMinimumFontMetrics(const Paint::FontMetrics* minimumFontMetrics) {
+    if (minimumFontMetrics != nullptr) {
+        mMinimumFontMetrics.reset(new Paint::FontMetrics(*minimumFontMetrics));
+    } else {
+        mMinimumFontMetrics.reset();
+    }
+}
+
+const Paint::FontMetrics* TextView::getMinimumFontMetrics() const {
+    return mMinimumFontMetrics.get();
+}
+
+// AOSP TextView.isLocalePreferredLineHeightForMinimumUsed (TextView.java:5090).
+bool TextView::isLocalePreferredLineHeightForMinimumUsed() const {
+    return mUseLocalePreferredLineHeightForMinimum;
+}
+
+// AOSP TextView.setLocalePreferredLineHeightForMinimumUsed (TextView.java:5110).
+void TextView::setLocalePreferredLineHeightForMinimumUsed(bool flag) {
+    mUseLocalePreferredLineHeightForMinimum = flag;
+}
+
+// AOSP TextView.getResolvedMinimumFontMetrics (TextView.java:10916).
+const Paint::FontMetrics* TextView::getResolvedMinimumFontMetrics() {
+    if (mMinimumFontMetrics != nullptr) {
+        return mMinimumFontMetrics.get();
+    }
+    if (!mUseLocalePreferredLineHeightForMinimum) {
+        return nullptr;
+    }
+
+    if (mLocalePreferredFontMetrics == nullptr) {
+        mLocalePreferredFontMetrics.reset(new Paint::FontMetrics());
+    }
+    mTextPaint.getFontMetricsForLocale(*mLocalePreferredFontMetrics);
+    return mLocalePreferredFontMetrics.get();
 }
 
 // Android TextView.isAnyPasswordInputType (TextView.java:7862).
