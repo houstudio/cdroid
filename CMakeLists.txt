@@ -111,7 +111,14 @@ if(ENABLE_PRINT)
     add_subdirectory(src/print)
 endif()
 # pm/am device-side CLI tools (adb-install chain) — after src/gui: they link cdroid.
+# Linux-process form only: on real Android every one of these (pm/am/dumpsys/
+# settings/svc/wm/getprop/screencap/input) impersonates an existing
+# /system/bin tool — shipping them there shadows the real ones (the ARTEMIS
+# argv gate exists precisely to fake an adb environment that Android
+# already has for real). Payload APKs embed none of them.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
 add_subdirectory(src/cmds)
+endif()
 
 add_subdirectory(apps)
 
