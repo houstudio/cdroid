@@ -163,12 +163,17 @@ std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet& 
 std::shared_ptr<SharedPreferences> Context::getSharedPreferences(
         const std::string& name, int mode) {
     const std::string file = getSharedPreferencesPath(name);
-    static std::map<std::string, std::weak_ptr<SharedPreferences>> cache;
-    auto& slot = cache[file];
-    std::shared_ptr<SharedPreferences> sp = slot.lock();
+    // STRONG references, like AOSP's static sSharedPrefsCache: the instances
+    // live for the process. A weak cache here let a window recreate's
+    // teardown drop the last reference; the relaunched context then built a
+    // fresh instance straight from disk, which raced the Editor's async
+    // apply() flush (recreated preference screens read the value the write
+    // had just replaced). Holding the instance keeps the in-memory map —
+    // already updated synchronously by commitToMemory — authoritative.
+    static std::map<std::string, std::shared_ptr<SharedPreferences>> cache;
+    std::shared_ptr<SharedPreferences>& sp = cache[file];
     if (!sp) {
         sp = std::make_shared<SharedPreferencesImpl>(file, mode);
-        slot = sp;
     }
     return sp;
 }

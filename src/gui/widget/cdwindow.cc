@@ -325,7 +325,12 @@ void Window::recreate(){
     }
     const std::string name = mActivityName;
     close();   // posts removeWindow + onDestroy + delete (async, transition-aware)
-    Intent intent("");
+    // AOSP ActivityThread.relaunchActivity redelivers the activity's ORIGINAL
+    // intent (plus saved state): the relaunched instance resumes where the
+    // user was, not at the bare launcher entry. A fresh empty intent here
+    // dropped the launch extras (e.g. a start-screen argument) and dumped
+    // every locale-switch recreate onto the root screen.
+    Intent intent = getIntent();
     intent.setComponent(ComponentName("", name));
     // Dispatch through the window's own context (AOSP View/Window route
     // startActivity via getContext(); App's override resolves the activity).
