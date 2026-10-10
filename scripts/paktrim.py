@@ -333,12 +333,36 @@ def rewrite_arsc(arsc, rules, dry):
             hdr = struct.unpack_from('<HHIBBHII', arsc, ioff)
             cfg = Config(arsc, ioff + 20)
             keepit = cfg.keep(rules)
-            chunks.append(('type', ioff, csz, hdr, cfg, keepit))
+            chunks.append(['type', ioff, csz, hdr, cfg, keepit])
             key = 'locale:' + (cfg.locale_tag() or 'default')
             dropped[key] = dropped.get(key, 0) + (0 if keepit else 1)
         else:
-            chunks.append(('other', ioff, csz, None, None, True))
+            chunks.append(['other', ioff, csz, None, None, True])
         ioff += csz
+
+    # Last-variant protection (aapt2 --preferred-density's safety): a resource
+    # whose ONLY configs all fail the density rule must not lose its last
+    # entry — rescue one chunk containing each otherwise-doomed entry.
+    if rules['densities']:
+        entry_chunks = {}   # (typeid, entryIdx) -> [chunk indexes]
+        for ci, c in enumerate(chunks):
+            if c[0] != 'type':
+                continue
+            hdr, cfg = c[3], c[4]
+            _, _, _, _, _, _, ecnt, _ = hdr
+            offs_pos = c[1] + 20 + cfg.size
+            offs = struct.unpack_from('<%dI' % ecnt, arsc, offs_pos)
+            for i, o in enumerate(offs):
+                if o != 0xFFFFFFFF:
+                    entry_chunks.setdefault((hdr[3], i), []).append(ci)
+        rescued = 0
+        for ents in entry_chunks.values():
+            if not any(chunks[ci][5] for ci in ents):
+                chunks[ents[-1]][5] = True    # keep one variant (last wins)
+                rescued += 1
+        if rescued:
+            print("density trim: rescued the last variant of %d resource(s)"
+                  " (their only config was an unkept density)" % rescued)
 
     # used global-pool strings across KEPT chunks (+ type/key pool refs are
     # package-local, untouched)
