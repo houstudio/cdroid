@@ -50,12 +50,6 @@
         <attr name="scrollDuration" format="integer" />
     </declare-styleable>
 
-    <!-- StateSet CDROID-specific state flags (separate from framework StateSet) -->
-    <declare-styleable name="StateSetCdroid">
-        <attr name="state_drag_acceptable" format="boolean" />
-        <attr name="state_drag_hoved" format="boolean" />
-    </declare-styleable>
-
     <!-- DrawableContainer base attrs (framework attrs reused). -->
     <declare-styleable name="DrawableContainerState">
         <attr name="constantSize" />

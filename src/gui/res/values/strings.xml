@@ -6883,7 +6883,6 @@ ul.</string>
     <!-- androidx.preference port strings (preference/res/values/strings.xml) -->
     <string name="expand_button_title">Advanced</string>
     <string name="summary_collapsed_preference_list">"%1$s", "%2$s"</string>
-    <string name="preference_copied">"%1$s" copied to clipboard.</string>
     <string name="not_set">Not set</string>
 
 </resources>
