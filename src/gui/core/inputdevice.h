@@ -435,6 +435,7 @@ protected:
     int32_t mMinY,mMaxY;
     int32_t mPressureMin;
     int32_t mPressureMax;
+    int32_t mPthresMin;      // pthres release threshold (tslib semantics), device pressure units
     int32_t mActionButton;
     int32_t mButtonState;
     int32_t mVirtualScanCode;
