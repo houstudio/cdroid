@@ -146,16 +146,19 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                 string(REPLACE ";" "," _res_bin_exts_csv "${PAK_RES_BIN_EXTS}")
                 list(APPEND extra_args "--bin-exts" "${_res_bin_exts_csv}")
             endif()
-            # Product res filter reaches app paks too (locales via staged
-            # values-XX deletion, densities via aapt2 --preferred-density —
-            # same json/semantics as the framework build).
-            set(_pak_res_filter "${CDROID_SDK_RES_FILTER}")
+            # Product res filter reaches app paks too — but ONLY for apps that
+            # declare one. No private filter means the app's OWN pak ships
+            # FULL: the tree is the statement of what it carries (a global
+            # filter trimming an app's own translations is how preferencedemo
+            # lost ja/ko/zh-rTW). The private framework cdroid.pak below is
+            # where the app's language set drives a trim (--auto-locales).
             if(PAK_RES_FILTER)
-                set(_pak_res_filter "${PAK_RES_FILTER}")
-            endif()
-            if(_pak_res_filter AND EXISTS "${_pak_res_filter}")
-                list(APPEND extra_args "--filter" "${_pak_res_filter}")
-                message(STATUS "CreatePAK(${project}): res filter ${_pak_res_filter}")
+                if(EXISTS "${PAK_RES_FILTER}")
+                    list(APPEND extra_args "--filter" "${PAK_RES_FILTER}")
+                    message(STATUS "CreatePAK(${project}): res filter ${PAK_RES_FILTER}")
+                endif()
+            else()
+                message(STATUS "CreatePAK(${project}): no private res filter — app pak ships full")
             endif()
             message(STATUS "CreatePAK(${project}): app binary AXML mode (own res only)")
         endif()
@@ -221,17 +224,42 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     #    the base one; ids match, only configs/values differ.
     #  - No cp to the binary root and no install: must not shadow the shared pak.
     #  - If a global CDROID_OVERLAY is set it applies first, the app overlay wins.
+    # An app that ships values-<locale> dirs but declares NO private filter
+    # still names its languages — that set trims the private framework pak
+    # (--auto-locales). Configure-time glob: a locale dir added later without
+    # a reconfigure just means no private pak (the shared FULL pak serves —
+    # benign, only fatter).
+    set(_app_has_locales FALSE)
+    file(GLOB _app_values_dirs LIST_DIRECTORIES TRUE RELATIVE "${ResourceDIR}"
+            "${ResourceDIR}/values-*")
+    foreach(_d ${_app_values_dirs})
+        if(_d MATCHES "^values-[a-zA-Z]{2,3}(-r?[a-zA-Z0-9]{2,3})?(-v[0-9]+)?$"
+           AND NOT _d MATCHES "^values-(car|tv|ltr|vr)(-|$)")
+            set(_app_has_locales TRUE)
+        endif()
+    endforeach()
     if(NOT "${project}" STREQUAL "cdroid" AND NOT "${project}" STREQUAL "widgetex"
        AND EXISTS "${CDROID_SDK_RES}"
        AND (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/overlay"
-            OR (PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")))
+            OR (PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")
+            OR _app_has_locales))
         set(_fw_filter "")
+        set(_fw_auto FALSE)
         if(PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")
             set(_fw_filter "${PAK_RES_FILTER}")
         elseif(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
+            # Product filter for densities/orientations; the locales axis is
+            # overridden by the app's own dirs (--auto-locales).
             set(_fw_filter "${CDROID_SDK_RES_FILTER}")
+            set(_fw_auto TRUE)
+        elseif(_app_has_locales)
+            # No product json at all: a locales-only trim from the app's set.
+            set(_fw_auto TRUE)
         endif()
         set(_fw_flags "")
+        if(_fw_auto)
+            list(APPEND _fw_flags "--auto-locales")
+        endif()
         if(_fw_filter)
             list(APPEND _fw_flags "--filter" "${_fw_filter}")
         endif()

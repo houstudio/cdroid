@@ -266,7 +266,15 @@ class PakBuilder:
                  aapt2_path=None, android_jar=None, sdk_res=None, sdk_filter=None,
                  widgetex_apk=None, framework_apk_out=None, overlay_dirs=None,
                  extra_bin_exts=None, shared_res_mode="link",
-                 emit_shared_apk=False):
+                 emit_shared_apk=False, auto_locales=False):
+        # --auto-locales: the locales keep-list is DERIVED from this pak's own
+        # values-<locale> dirs (the tree is the statement of which languages it
+        # ships) instead of the filter json's "locales". Densities/orientations
+        # still follow the json when one is passed. Used for apps with no
+        # private res_filter.json so the app's own pak never loses translations
+        # it ships, and the private framework cdroid.pak trims to exactly the
+        # app's language set.
+        self.auto_locales = auto_locales
         self.namespace = namespace
         self.res_dir = res_dir
         self.pak_path = pak_path
@@ -530,6 +538,14 @@ class PakBuilder:
         if self._filter_cache is not None:
             return self._filter_cache
         if not self.sdk_filter:
+            if self.auto_locales:
+                derived = self._own_locale_dirs()
+                if derived:
+                    sys.stderr.write("auto-locales: keeping the %d locale(s)"
+                                     " this tree ships: %s\n"
+                                     % (len(derived), ", ".join(derived)))
+                self._filter_cache = ([], derived, [])
+                return self._filter_cache
             return [], [], []
         if not os.path.exists(self.sdk_filter):
             sys.exit("res filter %s does not exist" % self.sdk_filter)
@@ -578,7 +594,39 @@ class PakBuilder:
                          " optionally with a region: 'zh-rCN' / 'zh-CN' /"
                          " 'zh_CN' all work)" % (self.sdk_filter, l))
         self._filter_cache = (densities, locales, orientations)
+        if self.auto_locales:
+            derived = self._own_locale_dirs()
+            if derived:
+                sys.stderr.write(
+                    "auto-locales: keeping the %d locale(s) this tree ships:"
+                    " %s%s\n"
+                    % (len(derived), ", ".join(derived),
+                       " (json locales overridden)" if locales else ""))
+            self._filter_cache = (densities, derived, orientations)
         return self._filter_cache
+
+    def _own_locale_dirs(self):
+        """values-<locale> qualifiers this pak's OWN res tree ships (dir names,
+        -vNN stripped, non-language qualifiers excluded — same recognizer as
+        _drop_unkept_locale_dirs). Sorted; [] when the tree is mono-locale."""
+        quals = set()
+        res = self.res_dir if os.path.isdir(os.path.join(self.res_dir, "values")) \
+              else os.path.join(self.res_dir, "res")
+        if not os.path.isdir(res):
+            return []
+        for entry in os.listdir(res):
+            if not entry.startswith("values-"):
+                continue
+            path = os.path.join(res, entry)
+            if not os.path.isdir(path):
+                continue
+            qual = entry[len("values-"):].lower()
+            lang_seg = qual.split("-")[0]
+            if (lang_seg in ("car", "tv", "ltr", "vr")
+                    or not (lang_seg.isalpha() and 2 <= len(lang_seg) <= 3)):
+                continue
+            quals.add(qual.split("-v")[0])
+        return sorted(quals)
 
     def _preferred_density(self):
         """The density for aapt2 --preferred-density — single-valued, like
@@ -607,7 +655,7 @@ class PakBuilder:
         -> 'zh'/'zh'/'en'."""
         return tag.split("-")[0].split("+")[0].lower()
 
-    def _drop_unkept_locale_dirs(self, tmpres):
+    def _drop_unkept_locale_dirs(self, tmpres, app=False):
         """Delete staged values-* dirs and root hyph-*.hyb files for locales
         not in the keep list. Matching is two-level so every spelling habit
         lands on the right side of the line:
@@ -636,6 +684,7 @@ class PakBuilder:
         removed = 0
         locale_dirs_seen = 0
         kept_locale_matched = False
+        dropped_translated = []
         for entry in sorted(os.listdir(tmpres)):
             path = os.path.join(tmpres, entry)
             if entry.startswith("values-"):
@@ -662,6 +711,13 @@ class PakBuilder:
                     # it (fr_FR / ko_KR / en_US habits have no resource dirs)
                     keep = base_qual in listed_langs
                 if not keep:
+                    # An APP tree shipping translations the filter cuts is
+                    # almost always an oversight (preferencedemo shipped six
+                    # languages while its filter kept two: ja fell back to
+                    # English, zh-TW to Simplified). Framework trimming is a
+                    # product decision — warn on the app path only.
+                    if app and os.path.isfile(os.path.join(path, "strings.xml")):
+                        dropped_translated.append(base_qual)
                     shutil.rmtree(path, ignore_errors=True)
                     removed += 1
                 else:
@@ -679,6 +735,18 @@ class PakBuilder:
             self.skip.count("filter", removed,
                             "unkept locale dir(s)/hyb file(s) removed (locales=%s)"
                             % locales)
+        if dropped_translated:
+            uniq = sorted(set(dropped_translated))
+            shown = ", ".join(uniq[:6])
+            if len(uniq) > 6:
+                shown += ", … +%d more" % (len(uniq) - 6)
+            self.skip.record("filter", "WARN", "locales",
+                             "app res_filter drops %d locale dir(s) that carry"
+                             " strings.xml: %s — these languages fall back at"
+                             " runtime (default or a sibling locale); extend"
+                             " res_filter.json's locales if the app should"
+                             " render them"
+                             % (len(uniq), shown))
         # Zero-hit signal: every listed locale is well-formed but matched no
         # dir in this tree (e.g. a region typo 'zh-rZN'). Not fatal — an app
         # tree may legitimately lack a kept language — but the framework tree
@@ -1155,7 +1223,7 @@ class PakBuilder:
             # drop from the staged res so the app arsc simply lacks those
             # configs; densities go to link below via --preferred-density.
             if self._filter_keep()[1]:
-                self._drop_unkept_locale_dirs(tmpres)
+                self._drop_unkept_locale_dirs(tmpres, app=True)
             if self._filter_keep()[2]:
                 self._drop_unkept_orientation_dirs(tmpres)
             # Shared-lib resource wiring — EXPLICIT mode (was an implicit
@@ -1795,6 +1863,12 @@ if __name__ == "__main__":
             sys.exit("--shared-res-mode requires 'link' or 'merge'")
         srm = args[i + 1]
         args = args[:i] + args[i + 2:]
+    # --auto-locales: derive the locales keep-list from the pak's own
+    # values-<locale> dirs (see PakBuilder.__init__). Composable with
+    # --filter, whose densities/orientations axes still apply.
+    auto_locales = "--auto-locales" in args
+    if auto_locales:
+        args = [a for a in args if a != "--auto-locales"]
     aapt2 = args[4] if len(args) > 4 else None
     if aapt2 and aapt2.endswith(".json"):
         sys.exit("argument 5 (%s) looks like a filter json but sits in the"
@@ -1808,5 +1882,6 @@ if __name__ == "__main__":
     pb = PakBuilder(*args[0:4], aapt2_path=aapt2, android_jar=ajar, sdk_res=sres,
                     sdk_filter=nflt or sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
                     overlay_dirs=overlays, extra_bin_exts=bin_exts,
-                    shared_res_mode=srm, emit_shared_apk=emit_shared_apk)
+                    shared_res_mode=srm, emit_shared_apk=emit_shared_apk,
+                    auto_locales=auto_locales)
     pb.build()
