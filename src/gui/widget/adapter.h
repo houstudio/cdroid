@@ -19,8 +19,10 @@
 #define __ADAPTER_H__
 #include <view/viewgroup.h>
 #include <widget/textview.h>
+#include <widget/filterable.h>   // Filterable: ArrayAdapter's second face
 #include <core/callbackbase.h>   // EventSet: the copy-stable identity base
 #include <functional>
+#include <mutex>
 
 namespace cdroid{
 /* Value-semantic data observer (the port's EventSet idiom replaces the
@@ -83,14 +85,51 @@ private:
 typedef Adapter ListAdapter,SpinnerAdapter,BaseAdapter;
 
 // AOSP ArrayAdapter item -> CharSequence: strings verbatim, arithmetic via
-// std::to_string (AOSP calls toString()).
-template <typename U> struct AdapterItemText { static std::string get(const U& v){ return std::to_string(v); } };
+// std::to_string (AOSP calls toString() — every Java object has it). Custom
+// types have no reflection hook here: they degrade to the EMPTY string and
+// must specialize AdapterItemText<T> if they want text binding, filtering
+// or completion. The tag dispatch keeps the primary compilable for any T —
+// a hard error would break every ArrayAdapter<CustomType> instantiation
+// through the (vtable-required) ArrayFilter::convertResultToString body.
+template <typename U> struct AdapterItemText {
+private:
+    template <typename V> static auto get_impl(const V& v, int) -> decltype(std::to_string(v)) { return std::to_string(v); }
+    template <typename V> static std::string get_impl(const V&, long) { return std::string(); }
+public:
+    static std::string get(const U& v){ return get_impl(v, int{}); }
+};
 template <> struct AdapterItemText<std::string> { static const std::string& get(const std::string& v){ return v; } };
 
+// AOSP String.toLowerCase() is locale-aware Unicode; this port folds ASCII
+// only (seam: accented Latin is not case-folded, TODO full case-fold).
+inline std::string AdapterItemLower(const std::string& s){
+    std::string r(s);
+    for (auto& c : r) c = (char)tolower((unsigned char)c);
+    return r;
+}
+
+/* AOSP android.widget.ArrayAdapter (android-36 reference). The Filterable
+ * face powers AbsListView text filtering and AutoCompleteTextView.
+ * OWNERSHIP CONTRACT: like every adapter, instances are borrowed by their
+ * views — the adapter must outlive the view tree (and any in-flight filter
+ * round) attached to it; the dtor quiesces the filter worker before the
+ * derived state dies, but the DATA here must still be alive when views go. */
 template<class T>
-class ArrayAdapter:public Adapter{
+class ArrayAdapter:public Adapter, public Filterable{
 private:
     std::vector<T> mObjects;
+    // AOSP mOriginalValues/mLock/mFilter (filter state). AOSP gates on
+    // `mOriginalValues == null` ("no filtering happened yet"); a vector has
+    // no null state, so mOriginalValuesInitialized carries that meaning.
+    std::vector<T> mOriginalValues;
+    bool mOriginalValuesInitialized = false;
+    // AOSP `final Object mLock`. Guards mObjects/mOriginalValues between the
+    // main-thread mutators below and ArrayFilter (performFiltering runs on
+    // the Filter worker thread). Lock ONLY around the list mutation/copy and
+    // notify AFTER releasing: observer callbacks may re-enter (std::mutex is
+    // not reentrant; Java's synchronized is — AOSP parity in shape only).
+    mutable std::mutex mLock;
+    Filter* mFilter = nullptr;  // lazily created by getFilter(); owned
 protected:
     Context* mContext;
     int  mFieldId;
@@ -111,13 +150,107 @@ private:
         if (mFieldId == 0) {
             text = dynamic_cast<TextView*>(view);
         } else {
-            text = (TextView*)view->findViewById(mFieldId);
+            text = dynamic_cast<TextView*>(view->findViewById(mFieldId));
         }
         if (text != nullptr) {
             text->setText(AdapterItemText<T>::get(getItemAt(position)));
         }
         return view;
     }
+
+    /* AOSP ArrayAdapter.ArrayFilter (line-by-line): a prefix constraint
+     * keeps items whose whole text — or any space-separated word of it —
+     * starts with the case-folded prefix; a null/empty constraint restores
+     * the original values (Filter's empty-string == null contract). Runs on
+     * the Filter worker thread; results land on the main thread.
+     * FilterResults::values[0] carries a heap std::vector<T>* consumed (and
+     * freed) by publishResults — the AOSP `Object values` List payload. */
+    class ArrayFilter:public Filter{
+    private:
+        ArrayAdapter<T>* mOuter; // the Java inner class's outer reference
+    public:
+        explicit ArrayFilter(ArrayAdapter<T>* outer):mOuter(outer){}
+    protected:
+        FilterResults performFiltering(const std::string& prefix) override {
+            FilterResults results;
+
+            if (!mOuter->mOriginalValuesInitialized) {
+                std::lock_guard<std::mutex> lock(mOuter->mLock);
+                mOuter->mOriginalValues = mOuter->mObjects;
+                mOuter->mOriginalValuesInitialized = true;
+            }
+
+            if (prefix.empty()) {
+                // AOSP null constraint: restore the original data.
+                std::vector<T>* list;
+                {
+                    std::lock_guard<std::mutex> lock(mOuter->mLock);
+                    list = new std::vector<T>(mOuter->mOriginalValues);
+                }
+                results.values.push_back(list);
+                results.count = (int)list->size();
+            } else {
+                const std::string prefixString = AdapterItemLower(prefix);
+
+                std::vector<T>* values;
+                {
+                    std::lock_guard<std::mutex> lock(mOuter->mLock);
+                    values = new std::vector<T>(mOuter->mOriginalValues);
+                }
+
+                std::vector<T>* newValues = new std::vector<T>();
+                const size_t count = values->size();
+                for (size_t i = 0; i < count; i++) {
+                    const T& value = (*values)[i];
+                    const std::string valueText = AdapterItemLower(AdapterItemText<T>::get(value));
+
+                    // First match against the whole, non-splitted value
+                    if (valueText.compare(0, prefixString.size(), prefixString) == 0) {
+                        newValues->push_back(value);
+                    } else {
+                        // AOSP String.split(" "): then match each word
+                        size_t start = 0;
+                        while (start < valueText.size()) {
+                            const size_t sp = valueText.find(' ', start);
+                            const size_t end = (sp == std::string::npos) ? valueText.size() : sp;
+                            const std::string word = valueText.substr(start, end - start);
+                            if (!word.empty() &&
+                                word.compare(0, prefixString.size(), prefixString) == 0) {
+                                newValues->push_back(value);
+                                break;
+                            }
+                            if (sp == std::string::npos) break;
+                            start = sp + 1;
+                        }
+                    }
+                }
+                delete values;
+                results.values.push_back(newValues);
+                results.count = (int)newValues->size();
+            }
+
+            return results;
+        }
+        void publishResults(const std::string&, FilterResults& results) override {
+            // AOSP does NOT lock here: after the first round the worker only
+            // ever reads mOriginalValues, and this runs on the main thread
+            // against main-thread UI consumers.
+            std::vector<T>* newValues = static_cast<std::vector<T>*>(results.values[0]);
+            mOuter->mObjects = std::move(*newValues);
+            delete newValues;
+            results.values.clear();
+            if (results.count > 0) {
+                mOuter->notifyDataSetChanged();
+            } else {
+                mOuter->notifyDataSetInvalidated();
+            }
+        }
+    public:
+        std::string convertResultToString(void* resultValue) const override {
+            // AOSP: resultValue.toString() — AdapterItemText bridges typed items.
+            return AdapterItemText<T>::get(*static_cast<const T*>(resultValue));
+        }
+    };
 public:
     ArrayAdapter():Adapter(){
         mContext = nullptr;
@@ -129,16 +262,30 @@ public:
         mDropDownResource = resource;
         mFieldId = textViewResourceId;
     }
+    ~ArrayAdapter() override {
+        // AOSP relies on GC. C++: quiesce any in-flight filter round BEFORE
+        // this object's data members die (Filter::quiesce joins the worker,
+        // which may be inside performFiltering reading mOuter->mObjects),
+        // then free the owned filter.
+        if (mFilter != nullptr) mFilter->quiesce();
+        delete mFilter;
+    }
+    Filter* getFilter() override {
+        // AOSP: lazy-create on first use (runs on the main thread — Filter
+        // publishes results through a main-looper handler).
+        if (mFilter == nullptr) mFilter = new ArrayFilter(this);
+        return mFilter;
+    }
+    void notifyDataSetChanged() override {
+        // AOSP ArrayAdapter: super + re-arm mNotifyOnChange.
+        Adapter::notifyDataSetChanged();
+        mNotifyOnChange = true;
+    }
     void setDropDownViewResource(int resource){
         mDropDownResource = resource;
     }
-    void addAll(const std::vector<T>&items){
-        mObjects=items;
-        if (mNotifyOnChange) notifyDataSetChanged();
-    }
     void*getItem(int position)const override{
-        if(std::is_class<T>::value)return (void*)&mObjects[position];
-        else return  (void*)&mObjects[position];
+        return const_cast<void*>(static_cast<const void*>(&mObjects[position]));
     }
     T& getItemAt(int position){
         return mObjects[position];
@@ -146,28 +293,78 @@ public:
     int getCount()const override {
         return (int)mObjects.size();
     }
-    void add(const T& obj){
-        mObjects.push_back(obj);
-        if(mNotifyOnChange)notifyDataSetChanged();
-    }
-    void insert(T& obj, int index){
-        mObjects.insert(mObjects.begin()+index,obj);
-        if(mNotifyOnChange)notifyDataSetChanged();
-    }
-    void remove(T& obj){
-        auto it = std::find(mObjects.begin(),mObjects.end(),obj);
-        if(it!=mObjects.end()){
-            mObjects.erase(it);
-            if(mNotifyOnChange)notifyDataSetChanged();
+    void addAll(const std::vector<T>&items){
+        // AOSP addAll(Collection): APPENDS. (The old port replaced the list;
+        // every in-tree call site populates a fresh empty adapter, where the
+        // two are behaviorally identical — audited 2026-10.)
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            if (mOriginalValuesInitialized) {
+                mOriginalValues.insert(mOriginalValues.end(), items.begin(), items.end());
+            } else {
+                mObjects.insert(mObjects.end(), items.begin(), items.end());
+            }
         }
+        if (mNotifyOnChange) notifyDataSetChanged();
+    }
+    void add(const T& obj){
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            if (mOriginalValuesInitialized) {
+                mOriginalValues.push_back(obj);
+            } else {
+                mObjects.push_back(obj);
+            }
+        }
+        if (mNotifyOnChange) notifyDataSetChanged();
+    }
+    void insert(const T& obj, int index){
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            if (mOriginalValuesInitialized) {
+                mOriginalValues.insert(mOriginalValues.begin()+index, obj);
+            } else {
+                mObjects.insert(mObjects.begin()+index, obj);
+            }
+        }
+        if (mNotifyOnChange) notifyDataSetChanged();
+    }
+    void remove(const T& obj){
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            if (mOriginalValuesInitialized) {
+                auto it = std::find(mOriginalValues.begin(), mOriginalValues.end(), obj);
+                if (it != mOriginalValues.end()) mOriginalValues.erase(it);
+            } else {
+                auto it = std::find(mObjects.begin(), mObjects.end(), obj);
+                if (it != mObjects.end()) mObjects.erase(it);
+            }
+        }
+        // AOSP notifies even when the object was not found (no gate here).
+        if (mNotifyOnChange) notifyDataSetChanged();
     }
     void removeAt(int idx){
-        mObjects.erase(mObjects.begin()+idx);
-        if(mNotifyOnChange)notifyDataSetChanged();
+        // CDROID-only helper (no AOSP counterpart). Under an active filter it
+        // indexes the FILTERED list; translating the index into
+        // mOriginalValues is not well-defined — TODO(DEFERRED).
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            mObjects.erase(mObjects.begin()+idx);
+        }
+        if (mNotifyOnChange) notifyDataSetChanged();
     }
     void clear(){
-        mObjects.clear();
-        if(mNotifyOnChange)notifyDataSetChanged();
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            // AOSP quirk, kept verbatim: under an active filter clear() wipes
+            // only mOriginalValues — the filtered mObjects stay visible.
+            if (mOriginalValuesInitialized) {
+                mOriginalValues.clear();
+            } else {
+                mObjects.clear();
+            }
+        }
+        if (mNotifyOnChange) notifyDataSetChanged();
     }
     View*getView(int position, View* convertView, ViewGroup* parent)override{
         return createViewFromResource(position, convertView, parent, mResource);

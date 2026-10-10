@@ -1008,10 +1008,14 @@ void AbsListView::setFilterText(const std::string& filterText) {
         // be ready to bring up a window yet
         mTextFilter->setText(filterText);
         //mTextFilter->setSelection(filterText.length());
-        if (dynamic_cast<Filterable*>(mAdapter)) {
+        /* The old `((Filterable*) mAdapter)` was a C-style CROSS-cast — no
+         * static inheritance relation, so it degrades to reinterpret_cast
+         * with no this-adjustment to the second base (UB the moment
+         * ArrayAdapter implements Filterable). Reuse the checked pointer. */
+        if (Filterable* filterable = dynamic_cast<Filterable*>(mAdapter)) {
             // if mPopup is non-null, then onTextChanged will do the filtering
             if (mPopup == nullptr) {
-                Filter* f = ((Filterable*) mAdapter)->getFilter();
+                Filter* f = filterable->getFilter();
                 f->filter(filterText);
             }
             // Set filtered to true so we will display the filter window when our main
@@ -1077,8 +1081,11 @@ void AbsListView::onTextChanged(const std::string& s, int start, int before, int
             dismissPopup();
             mFiltered = false;
         }
-        if (dynamic_cast<Filterable*>(mAdapter)) {
-            Filter* f = ((Filterable*)mAdapter)->getFilter();
+        if (Filterable* filterable = dynamic_cast<Filterable*>(mAdapter)) {
+            Filter* f = filterable->getFilter(); // cross-cast fix, see setFilterText
+            // TODO(text-filter): when this dormant path is wired up, hold a
+            // liveness token in the listener (bare `this` dangles if the
+            // view dies mid-round; AOSP is GC-pinned) — see AutoCompleteTextView.
             // Filter should not be null when we reach this part
             if (f != nullptr) {
                 f->filter(s, [this](int count){onFilterComplete(count);});
