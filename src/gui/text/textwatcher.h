@@ -16,11 +16,21 @@ public:
     TextWatcher(){
         mID = std::make_shared<void*>(this);
     }
-    TextWatcher(const TextWatcher&other){
+    /* Copy MUST carry the callbacks: TextView::addTextChangedListener stores
+     * a copy in mListeners, and a copy that drops them registers a silent
+     * no-op watcher (found via AutoCompleteTextView — every TextWatcher
+     * consumer was affected). */
+    TextWatcher(const TextWatcher&other)
+        : beforeTextChanged(other.beforeTextChanged)
+        , onTextChanged(other.onTextChanged)
+        , afterTextChanged(other.afterTextChanged) {
         mID = other.mID;
     }
     TextWatcher& operator=(const TextWatcher&other){
         mID = other.mID;
+        beforeTextChanged = other.beforeTextChanged;
+        onTextChanged = other.onTextChanged;
+        afterTextChanged = other.afterTextChanged;
         return *this;
     }
     bool operator == (const TextWatcher&other)const{

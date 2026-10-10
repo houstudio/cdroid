@@ -45,6 +45,14 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
         mDropDownVerticalOffset   = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownVerticalOffset, 0);
     }
     mPopup = new PopupWindow(mContext,atts,defStyleAttr,defStyleRes);
+    /* Non-modal dropdowns are satellite windows: CDROID's PopupWindow
+     * defaults focusable=true (init), but a focusable application-layer
+     * popup STEALS window focus on addWindow — the host editor then gets
+     * onWindowFocusChanged(false) and (AOSP-faithful) widgets dismiss
+     * their drop-down on focus loss, killing it at birth. AOSP keeps the
+     * editor's token focus via the sub-panel windowing; the port's
+     * equivalent is unfocusable-until-modal (setModal drives it, next). */
+    mPopup->setFocusable(false);
     // The inner dismiss wrapper (ALWAYS installed - with or without an app
     // listener): run this object's post-dismiss member cleanup, then hand
     // control to the app listener (if any). By the time the app listener runs,
@@ -172,6 +180,7 @@ int ListPopupWindow::getPromptPosition()const{
 
 void ListPopupWindow::setModal(bool modal) {
      mModal = modal;
+     mPopup->setFocusable(modal);   // AOSP ListPopupWindow.setModal parity (android-36:298-301)
      mPopup->setFocusable(modal);
 }
 

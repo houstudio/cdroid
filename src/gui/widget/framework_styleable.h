@@ -271,6 +271,18 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AlertDialog_showTitle = 20;
     constexpr int AlertDialog_singleChoiceItemLayout = 21;
 
+    // AutoCompleteTextView (9 attrs)
+    extern const uint32_t AutoCompleteTextView[];
+    constexpr int AutoCompleteTextView_completionHint = 0;
+    constexpr int AutoCompleteTextView_completionHintView = 1;
+    constexpr int AutoCompleteTextView_completionThreshold = 2;
+    constexpr int AutoCompleteTextView_dropDownSelector = 3;
+    constexpr int AutoCompleteTextView_inputType = 4;
+    constexpr int AutoCompleteTextView_dropDownWidth = 5;
+    constexpr int AutoCompleteTextView_dropDownAnchor = 6;
+    constexpr int AutoCompleteTextView_dropDownHeight = 7;
+    constexpr int AutoCompleteTextView_popupTheme = 8;
+
     // CheckedTextView (5 attrs)
     extern const uint32_t CheckedTextView[];
     constexpr int CheckedTextView_checked = 0;
@@ -1401,11 +1413,6 @@ namespace internal { namespace R { namespace styleable {
     // ScrollViewCdroid (1 attrs)
     extern const uint32_t ScrollViewCdroid[];
     constexpr int ScrollViewCdroid_scrollDuration = 0;
-
-    // StateSetCdroid (2 attrs)
-    extern const uint32_t StateSetCdroid[];
-    constexpr int StateSetCdroid_state_drag_acceptable = 0;
-    constexpr int StateSetCdroid_state_drag_hoved = 1;
 
     // Animator (9 attrs)
     extern const uint32_t Animator[];

@@ -69,7 +69,6 @@ list(APPEND WIDGET_SOURCES
 )
 
 list(APPEND WIDGET_SOURCES
-    #widget/autocompletetextview.cc
     widget/nestedscrollview.cc
     widget/differentialmotionflingcontroller.cc
     widget/scrollview.cc
@@ -120,6 +119,7 @@ if(ENABLE_SPINNER)
         widget/spinner.cc #spinner need AlertDialog
         widget/forwardinglistener.cc
         widget/listpopupwindow.cc
+        widget/autocompletetextview.cc #needs ListPopupWindow (guard keeps ENABLE_SPINNER=OFF coherent)
         widget/dropdownlistview.cc
     )
 endif(ENABLE_SPINNER)

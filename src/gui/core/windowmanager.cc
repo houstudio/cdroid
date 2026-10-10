@@ -244,6 +244,16 @@ void WindowManager::addWindow(Window*win){
             // reused by a new window cannot feed the verdict: token +
             // membership, pointer-value compare only.
             if (!*deactAlive) return;
+            /* Drain-time focusability recheck: CDROID windows register with
+             * the WM at CONSTRUCTION (Window ctor), while popup flags land
+             * later in the show pipeline (invokePopup's setFlags) — the gate
+             * above may have read stale ctor defaults for a satellite popup.
+             * AOSP evaluates focusability once, against the params handed to
+             * addView; re-verifying here is the port's timing equivalent (a
+             * window that armed FLAG_NOT_FOCUSABLE by now no longer
+             * deactivates the host). Regular windows' flags are constant, so
+             * this changes nothing for them. */
+            if (!focusableAppWindow(win)) return;
             const bool winLive = *winAlive
                     && std::find(mWindows.begin(), mWindows.end(), win) != mWindows.end();
             const bool occludes = winLive

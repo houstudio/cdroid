@@ -18,6 +18,7 @@ AdapterViewAnimator
 AdapterViewFlipper
 AnalogClock
 AlertDialog
+AutoCompleteTextView
 CheckedTextView
 Chronometer
 CompoundButton
@@ -118,7 +119,6 @@ NumberPickerCdroid
 ChronometerCdroid
 SimpleMonthViewCdroid
 ScrollViewCdroid
-StateSetCdroid
 
 # --- animator (framework attrs.xml) ---
 Animator

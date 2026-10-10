@@ -48,6 +48,9 @@ namespace internal { namespace R { namespace styleable {
         0x010100cd, 0x010100ce, 0x010100cf, 0x010100f2, 0x010d0025, 0x010d0038, 0x010d006d,
         0x010d008b, 0x010d008c, 0x010d00a3, 0x010d00a5, 0x010d00df, 0x010d00fa, 0x010d00fe,
         0x010d0100, 0 };
+    const uint32_t AutoCompleteTextView[] = {
+        0x01010172, 0x01010173, 0x01010174, 0x01010175, 0x01010220, 0x01010262, 0x01010263,
+        0x01010283, 0x010104a9, 0 };
     const uint32_t CheckedTextView[] = { 0x01010106, 0x01010108, 0x010104a7, 0x010104a8, 0x010d0027, 0 };
     const uint32_t Chronometer[] = { 0x01010105, 0x0101051b, 0 };
     const uint32_t CompoundButton[] = { 0x01010106, 0x01010107, 0x0101046f, 0x01010470, 0 };
@@ -243,7 +246,6 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t ChronometerCdroid[] = { 0x01011004, 0 };
     const uint32_t SimpleMonthViewCdroid[] = { 0x01011005, 0 };
     const uint32_t ScrollViewCdroid[] = { 0x01011008, 0 };
-    const uint32_t StateSetCdroid[] = { 0x0101100c, 0x0101100d, 0 };
     const uint32_t Animator[] = {
         0x01010141, 0x01010198, 0x010101be, 0x010101bf, 0x010101c0, 0x010102de, 0x010102df,
         0x010102e0, 0x010d00e6, 0 };
