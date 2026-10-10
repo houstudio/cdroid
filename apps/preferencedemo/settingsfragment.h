@@ -207,20 +207,30 @@ public:
                 config.setLocale(cdroid::Locale::forLanguageTag(tag));
                 cdroid::App::getInstance().handleConfigurationChanged(config);
             };
-            // Boot-time: apply a persisted pick so the choice sticks across
-            // launches (the demo has no system locale store; the pref is the
-            // app-locale owner, AOSP per-app locale in spirit).
+            // Boot-time apply lives in main.cc now — BEFORE the first window
+            // (resources only; a late apply here inflated the first screen in
+            // the wrong locale and flipped the UI mid-boot). This block only
+            // keeps the picker's CHECKED state honest: align the checked
+            // entry with the process locale until the user persists a pick
+            // (xml default = empty sentinel; main.cc already applied any
+            // persisted pick, so a non-empty picked == active here).
             const std::string active = cdroid::Locale::getDefault().toLanguageTag();
             const std::string picked = langp->getValue();
-            if (!picked.empty() && picked != active) {
-                applyLocale(picked);
-            } else if (picked.empty()) {
-                // Align the CHECKED entry with the process locale until the
-                // user persists a pick (xml default = empty sentinel).
+            if (picked.empty()) {
                 for (const std::string& v : langp->getEntryValues())
                     if (v == active) { langp->setValue(active); break; }
             }
-            langp->setSummary(cdroid::Locale::getDefault().toLanguageTag());
+            // Summary = the picked language's display name (AOSP Settings),
+            // not the raw tag — the entry names are native by design, so the
+            // summary reads correctly in any current locale.
+            {
+                const std::string value = langp->getValue();
+                const std::vector<std::string> entries = langp->getEntries();
+                const std::vector<std::string> values  = langp->getEntryValues();
+                for (size_t i = 0; i < values.size() && i < entries.size(); i++) {
+                    if (values[i] == value) { langp->setSummary(entries[i]); break; }
+                }
+            }
             langp->setOnPreferenceChangeListener(
                 [langp, applyLocale](Preference&, const nonstd::any& newValue) {
                     const std::string tag = nonstd::any_cast<std::string>(newValue);
@@ -228,7 +238,13 @@ public:
                     // the UI right away, even when the pref already held the
                     // value (a same-value setValue alone fires no event).
                     applyLocale(tag);
-                    langp->setSummary(tag);
+                    // Summary shows the language's display name (AOSP
+                    // Settings), not the raw tag.
+                    const std::vector<std::string> entries = langp->getEntries();
+                    const std::vector<std::string> values  = langp->getEntryValues();
+                    for (size_t i = 0; i < values.size() && i < entries.size(); i++) {
+                        if (values[i] == tag) { langp->setSummary(entries[i]); break; }
+                    }
                     return true; /* remember the pick */
                 });
         }

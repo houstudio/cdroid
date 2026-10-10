@@ -12,6 +12,9 @@
  *********************************************************************************/
 #include "settingsfragment.h"
 #include <core/activityfactory.h>
+#include <app/uiautomation.h>
+#include <preference/preferencemanager.h>
+#include <functional>
 #include <cstdlib>
 #include <porting/cdlog.h>
 
@@ -46,6 +49,14 @@ public:
 
     /** Portrait: push the second-level screen; Back pops it (onBackPressed). */
     void openScreen(const std::string& key, const std::string& /*title*/) {
+        // Track the on-screen root in the activity's own intent: recreate()
+        // (e.g. a locale switch) redelivers this intent, so the relaunched
+        // instance resumes on the screen the user was watching instead of
+        // the root (AOSP would carry this in savedInstanceState; the intent
+        // is the equivalent seam here).
+        Intent self = getIntent();
+        self.putExtra(PreferenceFragment::ARG_PREFERENCE_ROOT, key);
+        setIntent(self);
         auto* fragment = newFragmentForKey(key);
         auto* tx = getSupportFragmentManager()->beginTransaction();
         // Default motion is the fragment Transitions set in onCreatePreferences
@@ -101,7 +112,19 @@ protected:
         // every second-level page without touch input), e.g.
         //   ./preferencedemo screen_network
         std::string initialRoot;
+        // recreate() redelivers this activity's intent — including the
+        // on-screen root openScreen() stashed there — so the relaunched
+        // instance resumes mid-app instead of at the root screen.
+        if (getIntent().hasExtra(PreferenceFragment::ARG_PREFERENCE_ROOT))
+            initialRoot = getIntent().getStringExtra(PreferenceFragment::ARG_PREFERENCE_ROOT);
         if (mLaunchArg != nullptr) initialRoot = mLaunchArg;
+        if (!initialRoot.empty()) {
+            // Same stamp openScreen() makes, for argv/direct launches: the
+            // intent must carry the start screen BEFORE the first recreate.
+            Intent self = getIntent();
+            self.putExtra(PreferenceFragment::ARG_PREFERENCE_ROOT, initialRoot);
+            setIntent(self);
+        }
         if (mLandscape) {
             // Two-pane: master carries the top-level list, detail starts at
             // the given (or first) top-level entry's screen.
@@ -111,11 +134,17 @@ protected:
                     newFragmentForKey(initialRoot.empty() ? "screen_network" : initialRoot));
             tx->commit();
         } else {
-            auto* fragment = new SettingsFragment();
-            if (!initialRoot.empty()) fragment = newFragmentForKey(initialRoot);
-            getSupportFragmentManager()->beginTransaction()
-                ->replace((int)preferencedemo::R::id::prefdemo_single, fragment)
-                .commit();
+            // Launch/recreate with a start screen: base the stack on the ROOT
+            // screen, then push the target — Back then returns to the root
+            // exactly like interactive navigation (a single-fragment stack
+            // stranded Back: after a locale-switch recreate there was nothing
+            // under the resumed screen to pop to).
+            auto* tx = getSupportFragmentManager()->beginTransaction();
+            tx->replace((int)preferencedemo::R::id::prefdemo_single, new SettingsFragment());
+            tx->commit();
+            if (!initialRoot.empty()) {
+                openScreen(initialRoot, "");
+            }
         }
     }
 
@@ -201,6 +230,18 @@ int main(int argc, const char* argv[]) {
              orientation == cdroid::Configuration::ORIENTATION_LANDSCAPE
                      ? "landscape" : "portrait");
     }
+    // Persisted language: apply BEFORE the first window exists — resources
+    // only, no recreate churn (printerdemo's contract). Applying it later
+    // from the fragment inflated the first screen in the wrong locale and
+    // flipped mid-boot; back-stack pages kept stale strings even longer.
+    if (auto sp = cdroid::PreferenceManager::getDefaultSharedPreferences(app)) {
+        const std::string tag = sp->getString("system_language", "");
+        if (!tag.empty()) {
+            cdroid::Configuration cfg = app.getResources().getConfiguration();
+            cfg.setLocale(cdroid::Locale::forLanguageTag(tag));
+            app.handleConfigurationChanged(cfg);   // no windows yet — resources only
+        }
+    }
     // App-level theme: every LayoutInflater::from(ctx) in the preference
     // chain resolves ?android:attr/textAppearance against the App context,
     // so the Material Light palette reaches the row TextViews (a Window-only
@@ -213,6 +254,34 @@ int main(int argc, const char* argv[]) {
     app.setTheme(themeId);
     auto* w = new SettingsActivity();
     w->setActivityName("SettingsActivity"); /* recreate() relaunches via this name */
+    // Debug instrument (a11y geometry oracle): PREFDEMO_A11Y_DUMP=<seconds>
+    // dumps the active window's accessibility tree with boundsInScreen once,
+    // after the delay — set up the UI state to inspect (e.g. open the
+    // language dialog) and let it fire. Node bounds are what hit-testing
+    // sees; comparing them against the pixels shows whether the two agree.
+    if (const char* secs = getenv("PREFDEMO_A11Y_DUMP")) {
+        const int delayMs = atoi(secs) * 1000;
+        w->postDelayed([w]() {
+            cdroid::UiAutomation& ua = cdroid::UiAutomation::getInstance();
+            ua.connect();
+            std::function<void(cdroid::AccessibilityNodeInfo*, int)> walk =
+                [&](cdroid::AccessibilityNodeInfo* n, int depth) {
+                    if (n == nullptr) return;
+                    const cdroid::Rect r = n->getBoundsInScreen();
+                    LOGI("a11y %*s%-30s text='%s' id='%s' bounds=[%d,%d %dx%d]",
+                         depth * 2, "", n->getClassName().c_str(),
+                         n->getText().substr(0, 24).c_str(),
+                         n->getViewIdResourceName().c_str(),
+                         r.left, r.top, r.width, r.height);
+                    for (int i = 0; i < n->getChildCount(); i++) {
+                        cdroid::AccessibilityNodeInfo* c = n->getChild(i);
+                        walk(c, depth + 1);
+                        if (c != nullptr) c->recycle();
+                    }
+                };
+            walk(ua.getRootInActiveWindow(), 0);
+        }, delayMs);
+    }
     // Optional argv[1]: start directly at a nested screen (smoke-testing) —
     // but skip framework options (--auto-test etc.): App owns those. Their
     // VALUES too: "-f 3000" leaves a bare "3000" in argv, which the old
