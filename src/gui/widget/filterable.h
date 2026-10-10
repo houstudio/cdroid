@@ -19,8 +19,12 @@
 #define __FILTERABLE_H__
 #include <functional>
 #include <string>
+#include <vector>
+#include <mutex>
 #include <core/handler.h>
 namespace cdroid{
+
+class HandlerThread; // defined in core/handlerthread.h (kept out of this header)
 
 class Filter{
 public:
@@ -32,24 +36,65 @@ private:
     class RequestHandler;
     class ResultsHandler;
     class RequestArguments;
-    Handler* mThreadHandler;
-    Handler* mResultHandler;
+    /* The worker pair below is owned by this Filter. AOSP keeps the
+     * HandlerThread alive via GC; here a retired pair is reaped on the next
+     * filter() or in ~Filter — always join (delete mFilterThread) BEFORE
+     * deleting any retired handler: join guarantees ~Looper's
+     * onLooperDestroyed has nulled the handler's queue (see filterable.cc). */
+    RequestHandler* mThreadHandler;
+    ResultsHandler* mResultHandler;
+    HandlerThread* mFilterThread;    // lazily started worker (AOSP THREAD_NAME "Filter")
+    RequestHandler* mRetiredHandler; // retired by FINISH_TOKEN; freed only after mFilterThread is joined
+    /* Payload ownership (C++-only; AOSP leans on GC): Message.obj is an
+     * unowned void*, so MessageQueue drops superseded/flushed messages
+     * without freeing payloads — the in-flight round is tracked here and
+     * freed on every non-delivery path (supersede in filter(), teardown in
+     * ~Filter/quiesce()). mQueuedArgs: the one request still queued but not
+     * yet dispatched (the worker clears it, under mLock, when it takes
+     * ownership). mResultArgs: rounds whose result message sits on the main
+     * looper, not yet handled by ResultsHandler. */
+    RequestArguments* mQueuedArgs;
+    std::vector<RequestArguments*> mResultArgs;
+    // AOSP `synchronized (mLock)` — Java intrinsic locks are REENTRANT, so the
+    // faithful translation is a recursive mutex (in-repo precedent:
+    // MessageQueue). A plain std::mutex would deadlock a Delayer that
+    // re-enters filter() on the same thread, which AOSP permits.
+    std::recursive_mutex mLock;
     Delayer mDelayer;
 protected:
     class FilterResults{
     public:
         std::vector<void*>values;
-        int count;
-    }; 
+        int count = 0; // AOSP `new FilterResults()` zero-count parity (exception path)
+    };
 protected:
+    /** Invoked in a worker thread. Contract (AOSP Filter.performFiltering):
+     *  a null constraint means "restore the original data" — the C++ seam maps
+     *  Java null to the EMPTY std::string, so subclasses must restore their
+     *  unfiltered contents when constraint.empty(). */
     virtual FilterResults performFiltering(const std::string& constraint) = 0;
     virtual void publishResults(const std::string& constraint, FilterResults& results) = 0;
 public:
     Filter();
     virtual ~Filter();
+    /** C++-only GC substitute (no AOSP counterpart): stop the worker (the
+     *  join covers an in-flight performFiltering) and swap in a fresh result
+     *  mailbox so no pending round remains. Owners MUST call this before
+     *  destroying Filter-subclass state — C++ runs the derived destructor
+     *  (and its members) BEFORE ~Filter's join, so an un-waited worker would
+     *  otherwise execute performFiltering/publishResults against destroyed
+     *  state (AOSP is GC-pinned and needs no such rule). Main thread only. */
+    void quiesce();
     void setDelayer(const Delayer& delayer);
+    /** Filtering pattern; constraint.empty() == Java null (restore original data). */
     void filter(const std::string& constraint);
     void filter(const std::string& constraint,const FilterListener& listener);
+    /** AOSP: `resultValue == null ? "" : resultValue.toString()`. A void*
+     *  carries no reflection hook, so typed subclasses override this
+     *  (ArrayAdapter's ArrayFilter bridges through AdapterItemText<T>);
+     *  span-styled results are flattened to plain text by this std::string
+     *  port (seam). */
+    virtual std::string convertResultToString(void* resultValue) const;
 };
 
 class Filter::RequestHandler:public Handler{
