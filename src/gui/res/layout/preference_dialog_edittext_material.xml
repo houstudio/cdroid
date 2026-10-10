@@ -39,6 +39,11 @@
             android:textColor="?attr/textColorSecondary"
             style="?attr/textAppearanceSmall" />
 
+        <!-- CDROID seam: android-36 removed this EditText (AOSP's
+             EditTextPreferenceDialogFragment inflates it programmatically);
+             our port of that fragment still resolves it from the layout
+             (edittextpreferencedialogfragment.cc onBindDialogView ->
+             findViewById(R::id::edit)), so the element stays. -->
         <EditText
             android:id="@+android:id/edit"
             style="?android:attr/editTextStyle"
