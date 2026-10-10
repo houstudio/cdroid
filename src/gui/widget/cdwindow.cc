@@ -57,6 +57,7 @@ Window::Window(Context*ctx,const AttributeSet*atts)
     loadThemeWindowAnimations();
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
+    loadThemeFloating();
     loadThemeSwipeToDismiss();
 }
 
@@ -90,6 +91,20 @@ void Window::loadThemeCloseOnTouchOutside() {
     auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
     if (!ta) return;
     setCloseOnTouchOutsideIfNotSet(ta->getBoolean(0, false));
+}
+
+void Window::loadThemeFloating() {
+    // AOSP PhoneWindow.generateLayout (PhoneWindow.java:2705-2710): themed
+    // windowIsFloating=true marks a floating window (dialogs). The WMS never
+    // treats a floating window as OCCLUDING the windows behind it — the
+    // fullscreen-decor dialog must not stop its host (ActivityStack stops an
+    // activity only when truly covered), or DialogFragment.onStop -> hide()
+    // blinds the just-shown dialog.
+    if (mContext == nullptr) return;
+    static const uint32_t attrs[] = {R::attr::windowIsFloating, 0};
+    auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+    if (!ta) return;
+    mIsFloating = ta->getBoolean(0, false);
 }
 
 Window::Window(int x,int y,int width,int height,int type)
@@ -154,6 +169,7 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     if (themeWindowAnimations) {
         loadThemeWindowAnimations();
         loadThemeWindowBackground();
+        loadThemeFloating();
         loadThemeSwipeToDismiss();
     }
 }
@@ -277,6 +293,7 @@ void Window::setTheme(int resid){
     loadThemeWindowAnimations();
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
+    loadThemeFloating();
     loadThemeSwipeToDismiss();
 }
 
@@ -838,10 +855,20 @@ bool Window::shouldCloseOnTouch(Context* context, MotionEvent& event){
 
 bool Window::isOutOfBounds(Context* context, const MotionEvent& event){
     // AOSP Window.isOutOfBounds (Window.java:1663-1669): outside = beyond the
-    // decor frame with windowTouchSlop slack.
+    // decor frame with windowTouchSlop slack. CDROID deviation: dialog decors
+    // are FULLSCREEN while AOSP assumes the window wraps its content (floating
+    // windows) — a tap on the scrim is inside the decor and never registers as
+    // outside, killing canceled-on-touch-outside. Measure against the content
+    // child (the panel) when one exists; plain windows keep their own bounds.
     const int slop = ViewConfiguration::get(context).getScaledWindowTouchSlop();
-    return event.getX() < -slop || event.getY() < -slop
-        || event.getX() > getWidth() + slop || event.getY() > getHeight() + slop;
+    int left = 0, top = 0, right = getWidth(), bottom = getHeight();
+    if (getChildCount() > 0) {
+        View* content = getChildAt(0);
+        left = content->getLeft();   top = content->getTop();
+        right = content->getRight(); bottom = content->getBottom();
+    }
+    return event.getX() < left - slop || event.getY() < top - slop
+        || event.getX() > right + slop || event.getY() > bottom + slop;
 }
 
 void Window::setCallback(WindowCallback* callback){

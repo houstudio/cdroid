@@ -248,6 +248,15 @@ void WindowManager::addWindow(Window*win){
                     && std::find(mWindows.begin(), mWindows.end(), win) != mWindows.end();
             const bool occludes = winLive
                     && win->getVisibility() == View::VISIBLE
+                    /* AOSP WMS: a FLOATING window (themed windowIsFloating —
+                     * dialogs) never occludes the host behind it, however
+                     * fullscreen its decor is. CDROID dialog decors span the
+                     * display, so the pure-geometry test below stopped the
+                     * host on every dialog-show — DialogFragment.onStop ->
+                     * Dialog::hide() blinded the just-shown dialog and left
+                     * its fragment registered (the preference-dialog
+                     * "opens once, then never again" syndrome). */
+                    && !win->isFloating()
                     && win->getBound().contains(deactWin->getBound());
             pauseAndStop(deactWin, occludes);
             /* AOSP order: onPause BEFORE the window-focus loss (the

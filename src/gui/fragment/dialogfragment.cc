@@ -188,6 +188,11 @@ void DialogFragment::onStart(){
 void DialogFragment::onStop(){
     Fragment::onStop();
     if(mDialog != nullptr){
+        // androidx verbatim (:455): hide on stop. This is CORRECT only while
+        // the WMS keeps a floating dialog from stopping its HOST — see
+        // WindowManager::addWindow's occlusion verdict (windowIsFloating
+        // exemption). If that gate breaks, this hide blinds the dialog
+        // while its fragment stays registered ("opens once, never again").
         mDialog->hide();
     }
 }

@@ -101,6 +101,7 @@ private:
     // AOSP Window.java:316-317.
     bool mCloseOnTouchOutside = false;
     bool mSetCloseOnTouchOutside = false;
+    bool mIsFloating = false;   /* themed windowIsFloating: dialogs never occlude */
     // AOSP Window.mCallback (Window.java:529-531): the owner installed via
     // setCallback() — AOSP's Activity/Dialog implement Window.Callback and
     // graft themselves onto their window this way. NOT owned. Window itself
@@ -236,6 +237,7 @@ private:
     void loadThemeWindowBackground();
     // AOSP PhoneWindow.generateLayout's windowCloseOnTouchOutside read.
     void loadThemeCloseOnTouchOutside();
+    void loadThemeFloating();
     // AOSP DecorView.setBackgroundFallback (its BackgroundFallback member folded into the
     // fused Window). Owns the drawable — Java's GC becomes a delete.
     void setBackgroundFallback(Drawable* fallbackDrawable);
@@ -344,6 +346,7 @@ public:
     void setCloseOnTouchOutside(bool close);
     void setCloseOnTouchOutsideIfNotSet(bool close);
     bool shouldCloseOnTouchOutside() const;
+    bool isFloating() const { return mIsFloating; } /* themed windowIsFloating */
     bool shouldCloseOnTouch(Context* context, MotionEvent& event);
     bool isOutOfBounds(Context* context, const MotionEvent& event);
     // AOSP Window.setCallback / getCallback (Window.java:781-789): installs the
