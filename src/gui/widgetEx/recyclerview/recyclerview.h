@@ -353,7 +353,7 @@ private:/*private variables*/
         View* view;
         int64_t parkedAtMs;   // SystemClock::elapsedRealtime() at park time
     };
-    static constexpr int64_t RETIREMENT_GRACE_MS = 10'000;
+    static constexpr int64_t RETIREMENT_GRACE_MS = 10000;
     std::vector<RetiredRow> mRetiredViews;
     /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
      * during one layout pass (upstream leans on GC and aliases one info between
