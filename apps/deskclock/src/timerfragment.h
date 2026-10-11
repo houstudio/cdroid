@@ -45,9 +45,12 @@ private:
     bool mCreatingTimer = false;
 
     // animateToView's OnPreDraw callback. Upstream captures per-call params in an
-    // anonymous listener removed on first fire; cdroid removes by identity unreliably,
-    // so the listener stays installed as a one-shot guarded by mPreDrawArmed and the
-    // per-call params live in the members below.
+    // anonymous listener removed on first fire. The member is assigned once in
+    // the ctor (captures only `this`), so identity-based removal is reliable:
+    // the listener self-removes when it fires, and animateToView erases any
+    // stale copy before re-arming — no permanent copies in the window
+    // observer. The per-call params live in the members below, gated by
+    // mPreDrawArmed.
     ViewTreeObserver::OnPreDrawListener mPreDrawListener;
     bool mPreDrawArmed = false;
     View* mAnimToView = nullptr;

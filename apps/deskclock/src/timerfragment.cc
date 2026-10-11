@@ -132,6 +132,13 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         mPageFlipAnimator = animatorSet;
         animatorSet->start();
 
+        // One-shot done: detach from the observer (upstream parity — the
+        // anonymous listener removes itself on first fire). The member is
+        // assigned once, so identity-based removal is reliable; without this
+        // every animateToView flip left a permanent copy in the window-shared
+        // observer (census case 8: OnPreDrawListener ratchet).
+        toView->getViewTreeObserver()->removeOnPreDrawListener(mPreDrawListener);
+
         return true;
     };
 
@@ -669,6 +676,9 @@ void TimerFragment::animateToView(View* toView, const data::Timer* timerToRemove
     if (timerToRemove != nullptr) mAnimTimerToRemove = *timerToRemove;
     mAnimAnimateDown = animateDown;
     mPreDrawArmed = true;
+    // Idempotent re-arm: erase any copy a previous flip left behind (armed
+    // but never drawn) before adding this one — add does not dedup.
+    toView->getViewTreeObserver()->removeOnPreDrawListener(mPreDrawListener);
     toView->getViewTreeObserver()->addOnPreDrawListener(mPreDrawListener);
 }
 
