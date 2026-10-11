@@ -1351,16 +1351,15 @@ bool WifiManager::startSoftAp(const WifiConfiguration* wifiConfig) {
 
 void WifiManager::addWifiApStateListener(const WifiApStateListener& listener) {
     /* Sticky dispatch like addWifiStateListener (AOSP sticky broadcast):
-     * atomic enlist-and-peek under mStateMutex so no transition lands in
-     * the gap, replay through the dispatcher (sticky onReceive is main). */
-    int sticky;
+     * atomic enlist under mStateMutex so no transition lands in the gap;
+     * the replay re-reads the current state at drain time (a post-time
+     * snapshot could deliver stale state after a fresher notify). */
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
         {
             std::lock_guard<std::mutex> listenersLock(mListenersMutex);
             mWifiApListeners.push_back(listener);
         }
-        sticky = mWifiApState;
     }
     runOnEventThread([this, listener] {
         /* Registration re-checked, state re-read at drain time (post→drain
@@ -1435,22 +1434,16 @@ void WifiManager::notifyWifiApStateListeners(int state) {
 
 void WifiManager::registerSoftApCallback(const SoftApCallback& callback) {
     /* Sticky: current state, info and capability arrive at registration
-     * (the binder path replays them from SoftApManager). Atomic
-     * enlist-and-peek under mStateMutex (State->Listeners nesting, like
-     * addWifiStateListener); replay dispatched, registration re-checked and
-     * state re-read at drain time. */
-    int state;
-    int failureCode = 0;
-    SoftApInfo info;
+     * (the binder path replays them from SoftApManager). Atomic enlist
+     * under mStateMutex (State->Listeners nesting, like
+     * addWifiStateListener); the replay re-checks registration and re-reads
+     * state/info at drain time (fresher than any post-time snapshot). */
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
         {
             std::lock_guard<std::mutex> listenersLock(mListenersMutex);
             mSoftApCallbacks.push_back(callback);
         }
-        state = mWifiApState;
-        if (state == WIFI_AP_STATE_FAILED) failureCode = mWifiApFailureReason;
-        info = mSoftApInfo;
     }
     runOnEventThread([this, callback] {
         SoftApCallback replay;
