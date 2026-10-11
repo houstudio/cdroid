@@ -11,8 +11,19 @@
  * Run with DISPLAY pointing at an X server (export DISPLAY="localhost:13.0").
  *********************************************************************************/
 #include "settingsfragment.h"
+#include <R.h>
 #include <core/activityfactory.h>
 #include <app/uiautomation.h>
+#include <fragment/fragmentactivity.h>
+#include <fragment/fragmentmanager.h>
+#include <fragment/fragmenttransaction.h>
+#include <widget/internal_R.h>
+#include <widget/toast.h>
+#include <content/configuration.h>
+#include <content/Locale.h>
+#include <core/timezone.h>
+#include <core/handler.h>
+#include <core/app.h>
 #include <preference/preferencemanager.h>
 #include <functional>
 #include <cstdlib>

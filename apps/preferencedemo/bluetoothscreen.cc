@@ -1,5 +1,12 @@
 /*! Bluetooth screens (AOSP Settings bluetooth; classes in bluetooth/). */
 #include "settingsfragment.h"
+#include <preference/switchpreference.h>
+#include <widget/toast.h>
+#include <app/alertdialog.h>
+#include <bluetoothadapter.h>
+#include <bluetoothdevice.h>
+#include <core/app.h>
+#include <core/handler.h>
 
 
 // --- Bluetooth screens (AOSP Settings bluetooth; classes in bluetooth/) ------

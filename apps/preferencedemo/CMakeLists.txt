@@ -32,7 +32,7 @@ else()
         bluetooth/devicelistpreferencefragment.cc
         bluetoothscreen.cc)
 endif()
-add_cdroid_executable(preferencedemo main.cc networkscreen.cc ${PREFDEMO_BT_SRCS})
+add_cdroid_executable(preferencedemo main.cc settingsfragment.cc networkscreen.cc ${PREFDEMO_BT_SRCS})
 
 # App pak: the settings preference XMLs + value arrays, compiled to binary
 # AXML/arsc (aapt2, -I framework.apk + widgetex.apk) and loaded at runtime

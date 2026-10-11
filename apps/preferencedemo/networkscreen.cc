@@ -1,5 +1,23 @@
 /*! Network & internet screen (cdnet): wifi status/picker/details, ethernet. */
 #include "settingsfragment.h"
+#include <connectivitymanager.h>
+#include <preference/switchpreference.h>
+#include <preference/edittextpreference.h>
+#include <preference/listpreference.h>
+#include <ethernet/ethernetmanager.h>
+#include <dhcpinfo.h>
+#include <ipconfiguration.h>
+#include <wifi/scanresult.h>
+#include <wifi/wifiinfo.h>
+#include <wifi/wificonfiguration.h>
+#include <bluetoothadapter.h>
+#include <bluetoothpan.h>
+#include <app/alertdialog.h>
+#include <widget/toast.h>
+#include <widget/textview.h>
+#include <content/typedvalue.h>
+#include <porting/cdlog.h>
+#include <core/app.h>
 
 // --- Network & internet screen (cdnet) --------------------------------------
 
