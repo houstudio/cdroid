@@ -68,9 +68,12 @@ AnalogClock::AnalogClock(Context* context, const AttributeSet* attrs)
 void AnalogClock::onAttachedToWindow() {
     FrameLayout::onAttachedToWindow();
 
-    // Refresh the calendar instance since the time zone may have changed while detached.
+    // AOSP AnalogClock.kt:110 — mTime = Calendar.getInstance(mTimeZone ?:
+    // TimeZone.getDefault()): the zone set by setTimeZone (a world-clock
+    // city) SURVIVES the attach; only a never-set zone falls back to the
+    // process default. (The old port reset mTimeZone to the default here,
+    // so every city's analog hands snapped back to the local zone.)
     mTime = Calendar::getInstance();
-    mTimeZone = TimeZone::getDefault();
     mTime->setTimeZone(*cdroid::TimeZone::getTimeZone(mTimeZone.getID()));
     onTimeChanged();
 

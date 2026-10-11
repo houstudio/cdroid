@@ -9,7 +9,11 @@
 #include <core/timezone.h>
 #include <core/activityfactory.h>
 #include <view/layoutinflater.h>
+#include <widget/adapter.h>
+#include <widget/autocompletetextview.h>
 #include <widget/checkbox.h>
+#include <widget/filterable.h>
+#include <widget/internal_R.h>
 #include <widget/listview.h>
 #include <widget/textview.h>
 
@@ -21,8 +25,92 @@
 using namespace ::deskclock;
 
 namespace cdroid {
+
+/** ArrayAdapter text binding for City (the dropdown line = the city name).
+ * Fully qualified: an explicit specialization outside its namespace needs
+ * the nested-name-specifier. */
+template <> struct AdapterItemText<deskclock::data::City> {
+    static std::string get(const deskclock::data::City& c) { return c.name; }
+};
+
 namespace deskclock {
 namespace worldclock {
+
+//
+// CitySuggestionAdapter — the ACTV dropdown behind the city search field.
+// Filter semantics stay upstream City.matches (case-folded,
+// special-characters-stripped containment over name/phonetic forms), NOT the
+// stock ArrayFilter prefix rule — the same results the menu SearchView path
+// produced, just delivered as you type into the field.
+//
+class CitySuggestionAdapter : public ArrayAdapter<data::City> {
+private:
+    class CityFilter : public Filter {
+    private:
+        CitySuggestionAdapter* mOuter;
+    protected:
+        FilterResults performFiltering(const std::string& constraint) override {
+            FilterResults results;
+            if (constraint.empty()) {
+                results.count = 0;
+                results.values.clear();
+                return results;
+            }
+            std::string folded = constraint;
+            std::transform(folded.begin(), folded.end(), folded.begin(),
+                    [](unsigned char c) { return (char) std::toupper(c); });
+            const std::string query = data::City::removeSpecialCharacters(folded);
+            auto* kept = new std::vector<data::City>();
+            for (const data::City& city : mOuter->mUnselectedCities) {
+                if (city.matches(query)) kept->push_back(city);
+            }
+            results.count = (int) kept->size();
+            results.values.push_back((void*) kept);
+            return results;
+        }
+        void publishResults(const std::string&, FilterResults& results) override {
+            if (!results.values.empty()) {
+                auto* kept = (std::vector<data::City>*) results.values[0];
+                mOuter->replaceAll(*kept);
+                delete kept;
+            }
+            mOuter->notifyDataSetChanged();
+        }
+    public:
+        explicit CityFilter(CitySuggestionAdapter* outer) : mOuter(outer) {}
+    };
+
+    std::vector<data::City> mUnselectedCities;
+    Filter* mFilter;
+
+    /* ArrayAdapter's list is private; the AOSP way to refill is clear() +
+     * addAll() with notifications suppressed around the pair, one notify
+     * after — exactly what a Loader swap does upstream. */
+    void replaceAll(const std::vector<data::City>& cities) {
+        setNotifyOnChange(false);
+        clear();
+        addAll(cities);
+        setNotifyOnChange(true);
+        notifyDataSetChanged();
+    }
+
+public:
+    CitySuggestionAdapter(Context* context, int resource, int textViewResourceId)
+        : ArrayAdapter<data::City>(context, resource, textViewResourceId),
+          mFilter(new CityFilter(this)) {}
+    ~CitySuggestionAdapter() override { delete mFilter; }
+
+    void setUnselectedCities(const std::vector<data::City>& cities) {
+        mUnselectedCities = cities;
+    }
+    Filter* getFilter() override { return mFilter; }
+
+    /** The city behind a dropdown position (borrowed; valid until the next
+     * filter round rewrites the list). */
+    const data::City* cityAt(int position) {
+        return position >= 0 && position < getCount() ? &getItemAt(position) : nullptr;
+    }
+};
 
 //
 // CityAdapter — presents data as [optional Selected-Cities header] + indexed cities.
@@ -31,7 +119,6 @@ namespace worldclock {
 class CitySelectionActivity::CityAdapter : public BaseAdapter {
 private:
     Context* mContext;
-    actionbarmenu::SearchMenuItemController* mSearchMenuItemController;
     LayoutInflater* mInflater;
 
     /** 12-hour pattern (approximation of DateFormat.getBestDateTimePattern(locale, "hma")). */
@@ -76,9 +163,8 @@ private:
     std::vector<CityItemHolder*> mItemHolders;
 
 public:
-    CityAdapter(Context* context, actionbarmenu::SearchMenuItemController* searchMenuItemController)
-        : mContext(context), mSearchMenuItemController(searchMenuItemController),
-          mInflater(LayoutInflater::from(context)) {
+    explicit CityAdapter(Context* context)
+        : mContext(context), mInflater(LayoutInflater::from(context)) {
         mCalendar = Calendar::getInstance();
         mCalendar->setTimeInMillis(SystemClock::currentTimeMillis());
     }
@@ -194,13 +280,16 @@ public:
         mUserSelectedCities = selected;
         mOriginalUserSelectionCount = (int) selected.size();
 
-        // Recompute filtered cities.
-        filter(mSearchMenuItemController->getQueryText());
+        // Recompute filtered cities (last active query).
+        filter(mQueryText);
     }
+
+    /** The active search text (empty = full browsable list). */
+    std::string mQueryText;
 
     /** Filter the cities using the given queryText. */
     void filter(const std::string& queryText) {
-        mSearchMenuItemController->setQueryText(queryText);
+        mQueryText = queryText;
         std::string query = data::City::removeSpecialCharacters(toUpperCase(queryText));
 
         // Compute the filtered list of cities.
@@ -220,7 +309,16 @@ public:
     }
 
     bool isFiltering() const {
-        return !trim(mSearchMenuItemController->getQueryText()).empty();
+        return !trim(mQueryText).empty();
+    }
+
+    /** Toggle a city's selected state (the ACTV pick action). */
+    void toggleSelection(const data::City& city) {
+        if (!isSelected(city)) {
+            mUserSelectedCities.push_back(city);
+        } else {
+            removeSelection(city);
+        }
     }
 
     const std::vector<data::City>& getSelectedCities() const {
@@ -371,8 +469,7 @@ CitySelectionActivity::CitySelectionActivity() : Window(0, 0, -1, -1) {
 
 CitySelectionActivity::~CitySelectionActivity() {
     delete mCitiesAdapter;
-    // mSearchMenuItemController is owned by mOptionsMenuManager (it was added
-    // via addMenuItemController); the manager frees it with the other controllers.
+    delete mCitySuggestions;
     delete mDropShadowController;
 }
 
@@ -385,20 +482,43 @@ void CitySelectionActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
-    mSearchMenuItemController = new actionbarmenu::SearchMenuItemController(getContext(),
-            [this](const std::string& query) {
-                mCitiesAdapter->filter(query);
-                updateFastScrolling();
-                return true;
-            });
-    mCitiesAdapter = new CityAdapter(getContext(), mSearchMenuItemController);
+    // DELIBERATE DEVIATION (upstream: menu SearchView filtering the list):
+    // an AutoCompleteTextView above the list. Candidates appear under the
+    // typing point with the same City.matches semantics; picking one toggles
+    // its selection; an empty query keeps the full browsable list (upstream
+    // behavior intact). The SearchMenuItemController stays for the other
+    // screens; this screen no longer hosts a search menu item.
+    mCitiesAdapter = new CityAdapter(getContext());
     mOptionsMenuManager.addMenuItemController(
             {new actionbarmenu::NavUpMenuItemController(this),
-             mSearchMenuItemController,
              new SortOrderMenuItemController(this),
              new actionbarmenu::SettingsMenuItemController(this)});
     mCitiesList = (ListView*) findViewById(R::id::cities_list);
     mCitiesList->setAdapter(mCitiesAdapter);
+
+    mCitySearch = (AutoCompleteTextView*) findViewById(R::id::city_search);
+    mCitySuggestions = new CitySuggestionAdapter(getContext(),
+            cdroid::internal::R::layout::simple_dropdown_item_1line, 0);
+    mCitySuggestions->setUnselectedCities(
+            data::DataModel::getDataModel().getUnselectedCities());
+    mCitySearch->setAdapter(mCitySuggestions);
+    mCitySearch->setOnItemClickListener([this](AdapterView& parent, View& view,
+                int position, long id) {
+        const data::City* city = mCitySuggestions->cityAt(position);
+        if (city == nullptr) return;
+        mCitiesAdapter->toggleSelection(*city);
+        mCitySearch->setText("");
+        updateFastScrolling();
+    });
+    // Text changes still drive the full-list filtering (upstream path), so
+    // the browsable list narrows as you type even with the popup closed.
+    TextWatcher textDrivesList;
+    textDrivesList.onTextChanged =
+            [this](CharSequence& s, int, int, int) {
+                mCitiesAdapter->filter(std::string(s));
+                updateFastScrolling();
+            };
+    mCitySearch->addTextChangedListener(textDrivesList);
 
     updateFastScrolling();
 }
@@ -408,6 +528,10 @@ void CitySelectionActivity::onResume() {
 
     // Recompute the contents of the adapter before displaying on screen.
     mCitiesAdapter->refresh();
+    if (mCitySuggestions != nullptr) {
+        mCitySuggestions->setUnselectedCities(
+                data::DataModel::getDataModel().getUnselectedCities());
+    }
 
     mDropShadowController = new DropShadowController(*findViewById(R::id::drop_shadow),
             uidata::UiDataModel::getUiDataModel(), *mCitiesList);
@@ -455,7 +579,8 @@ void CitySelectionActivity::updateFastScrolling() {
 
 void CitySelectionActivity::onSortOrderChanged() {
     // Upstream also clears section headers here; the adapter's filter recomputes them.
-    mCitiesAdapter->filter(mSearchMenuItemController->getQueryText());
+    mCitiesAdapter->filter(mCitySearch != nullptr ? std::string(mCitySearch->getText())
+                                                   : std::string());
 }
 
 } // namespace worldclock

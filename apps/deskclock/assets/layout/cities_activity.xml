@@ -15,21 +15,47 @@
   limitations under the License.
   -->
 
-<FrameLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <include layout="@layout/drop_shadow" />
-
-    <ListView
-        android:id="@+id/cities_list"
+    <!-- DELIBERATE DEVIATION from AOSP DeskClock (CitySelectionActivity uses a
+         menu SearchView + always-filtered list): the search entry is an
+         AutoCompleteTextView above the list. One focus domain, candidates
+         appear under the typing point, remote-control friendly (up/down picks
+         a candidate, enter toggles it); an empty query keeps the full
+         browsable list exactly as upstream. -->
+    <AutoCompleteTextView
+        android:id="@+id/city_search"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:divider="@null"
-        android:scrollbarStyle="insideInset"
-        android:theme="@style/ThemeOverlay.Control.Accent" />
+        android:layout_height="wrap_content"
+        android:minHeight="48dip"
+        android:hint="@string/city_search_hint"
+        android:singleLine="true"
+        android:imeOptions="actionSearch"
+        android:inputType="textCapWords|textNoSuggestions"
+        android:completionThreshold="1"
+        android:dropDownVerticalOffset="4dip" />
 
-</FrameLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dip"
+        android:layout_weight="1">
+
+        <include layout="@layout/drop_shadow" />
+
+        <ListView
+            android:id="@+id/cities_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:scrollbarStyle="insideInset"
+            android:theme="@style/ThemeOverlay.Control.Accent" />
+
+    </FrameLayout>
+
+</LinearLayout>
