@@ -22,13 +22,21 @@ void Discovery::start(Listener* listener) {
         mListeners.push_back(listener);
     }
 
-    // If printers are already present, signal them to the listener
+    // If printers are already present, signal them to the listener.
+    // Deliver from a SNAPSHOT: a synchronous listener (LocalPrintJob's
+    // onPrinterFound) can call stop() on its match, whose mPrinters.clear()
+    // would otherwise run under this range-for (UB -- review P1-4).
     if (!mPrinters.empty()) {
         if (std::find(mListeners.begin(), mListeners.end(), listener) == mListeners.end()) {
             return;
         }
+        std::vector<DiscoveredPrinter> present;
+        present.reserve(mPrinters.size());
         for (const auto& entry : mPrinters) {
-            listener->onPrinterFound(entry.second);
+            present.push_back(entry.second);
+        }
+        for (const DiscoveredPrinter& printer : present) {
+            listener->onPrinterFound(printer);
         }
     }
 
