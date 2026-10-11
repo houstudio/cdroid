@@ -8,10 +8,8 @@
 
 #include <string>
 
-namespace cdroid {
-class ViewGroup;
-class Window;
-}
+#include <view/viewgroup.h>
+#include <widget/cdwindow.h>
 
 namespace remusic {
 
