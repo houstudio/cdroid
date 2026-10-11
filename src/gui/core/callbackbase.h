@@ -102,6 +102,10 @@ public:
     EventSet(const EventSet&other){
         mID = other.mID;
     }
+    // Polymorphic identity: gives every listener aggregate a vtable so heap
+    // censuses can count and attribute them by class (EventSet heirs were the
+    // invisible hosts of census case 8). Layout change — rebuild all apps.
+    virtual ~EventSet() = default;
     EventSet& operator=(const EventSet&other){
         mID = other.mID;
         return *this;
