@@ -18,14 +18,33 @@
 #ifndef __TEXT_CLOCK_H__
 #define __TEXT_CLOCK_H__
 #include <core/calendar.h>
+#include <core/broadcastreceiver.h>
 #include <widget/textview.h>
 namespace cdroid{
 class TextClock:public TextView {
 public:
     static constexpr const char* const DEFAULT_FORMAT_12_HOUR = "h:mm a";
     static constexpr const char* const DEFAULT_FORMAT_24_HOUR = "H:mm";
+
+    /* AOSP TextClock.ClockEventDelegate (TextClock.java:684-732, public
+     * static — AnalogClock shares it): the clock's registration seam for
+     * time(-zone) changes over Context.registerReceiver (the in-process
+     * broadcast channel). The AOSP pair register/unregisterFormatChangeObserver
+     * is not carried: CDROID has no settings store (12/24-hour derives from
+     * the locale), so there is nothing to observe. */
+    class ClockEventDelegate {
+    private:
+        Context* mContext;
+    public:
+        explicit ClockEventDelegate(Context* context);
+        // virtual: AOSP's class is subclassed by tests (RecordingClockEventDelegate)
+        virtual void registerTimeChangeReceiver(BroadcastReceiver* receiver, Handler* handler);
+        virtual void unregisterTimeChangeReceiver(BroadcastReceiver* receiver);
+        virtual ~ClockEventDelegate() = default;
+    };
+
+    ~TextClock() override;
 private:
-    class ClockEventDelegate;
     std::string mFormat12;
     std::string mFormat24;
     std::string mDescFormat12;
@@ -43,8 +62,14 @@ private:
 
     Calendar mTime;
     ClockEventDelegate* mClockEventDelegate;
-    //ContentObserver mFormatChangeObserver;
-    //BroadcastReceiver mIntentReceiver;
+    // AOSP mIntentReceiver (TextClock.java:169-180): the anonymous
+    // BroadcastReceiver, as a nested class with the ported onReceive.
+    class IntentReceiver : public BroadcastReceiver {
+    public:
+        void onReceive(Context* context, Intent& intent) override;
+        TextClock* mOwner = nullptr;   // the enclosing clock (set at attach)
+    };
+    IntentReceiver mIntentReceiver;
     Runnable mTicker;
 private:
     void init();
@@ -111,22 +136,5 @@ public:
     void disableClockTick();
 };
 
-/*class TextClock::FormatChangeObserver:public ContentObserver {
-public:
-    FormatChangeObserver(Handler handler);
-    void onChange(bool selfChange) override;
-    void onChange(bool selfChange, Uri uri) override;
-};
-
-class TextClock::ClockEventDelegate {
-private:
-    Context* mContext;
-public:
-    ClockEventDelegate(Context* context);
-    void registerTimeChangeReceiver(BroadcastReceiver receiver, Handler handler);
-    void unregisterTimeChangeReceiver(BroadcastReceiver receiver);
-    void registerFormatChangeObserver(ContentObserver observer, int userHandle);
-    void unregisterFormatChangeObserver(ContentObserver observer);
-};*/
 }/*endof namespace*/
 #endif/*__TEXT_CLOCK_H__*/

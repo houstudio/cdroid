@@ -42,6 +42,9 @@ class Drawable;
 class ColorStateList;
 class Typeface;
 class Intent;
+class IntentFilter;
+class BroadcastReceiver;
+class Handler;
 class ActivityOptions;
 class TypedArray;
 class Resources;       // cdroid::Resources (resources.h) — the GUI subclass
@@ -98,6 +101,18 @@ public:
     // Asset (file-backed for on-disk paths). Caller owns the returned Asset;
     // AssetInputStream (core/iostreams.h) is the owning istream wrapper.
     virtual Asset* openAsset(const std::string&resname) = 0;
+
+    /* android.content.Context broadcast face (Context.java:3392/3704/2451 —
+     * the in-process channel): registerReceiver keys the receiver with its
+     * IntentFilter; a scheduler Handler pins the delivery thread (AOSP
+     * semantics), null delivers inline on the broadcaster's thread.
+     * sendBroadcast reaches this process's registered receivers — the AOSP
+     * system-wide delivery collapses in-process. The broadcastPermission /
+     * flags overloads are not carried. */
+    virtual void registerReceiver(BroadcastReceiver* receiver, const IntentFilter& filter,
+                                  Handler* scheduler = nullptr);
+    virtual void unregisterReceiver(BroadcastReceiver* receiver);
+    virtual void sendBroadcast(const Intent& intent);
 
     virtual Cairo::RefPtr<Cairo::ImageSurface> loadImage(const std::string&resname,int width,int height) = 0;
     // Int face (binary paks): opens the resource by id via openRawResource —

@@ -4,6 +4,13 @@
 // subclasses (Assets) supply getResources()/getAssets()/getDrawable(int)/
 // getColorStateList(int). Header stays declaration-only.
 
+#include <algorithm>
+#include <mutex>
+#include <memory>
+#include <core/handler.h>
+#include <core/intentfilter.h>
+#include <core/intent.h>
+#include <core/broadcastreceiver.h>
 #include "context.h"
 #include <view/layoutinflater.h>   // LayoutInflater (per-Context storage seam)
 #include "content/resourcesimpl.h"   // cdroid::ResourcesImpl (+ Theme)
@@ -283,6 +290,101 @@ Context::~Context() = default;
 LayoutInflater* Context::getLayoutInflater() {
     if (!mLayoutInflater) mLayoutInflater.reset(new LayoutInflater(this));
     return mLayoutInflater.get();
+}
+
+} // namespace cdroid
+
+namespace cdroid {
+// ---- broadcast face (Context.java:4447/4503/4765) -------------------------
+/* The process receiver registry (AOSP's LoadedApk.mReceivers + the
+ * ActivityManager delivery collapsed in-process). Default-implemented here
+ * so every Context shape (wrappers included) shares one process-wide
+ * channel; AOSP keeps these abstract with ContextImpl implementing. Never
+ * destroyed: entries are borrowed receivers owned by their registrants, and
+ * a statically destroyed container would orphan them at exit reporting. */
+namespace {
+/* AOSP's LoadedApk.ReceiverDispatcher analog: the registry holds one
+ * shared block per registration and deliveries carry the block, so a
+ * dispatch that is already queued (or in flight) when the receiver
+ * unregisters is dropped instead of calling into freed memory — AOSP
+ * keeps in-flight Args dispatches alive the same way. mAlive is set false
+ * by unregisterReceiver under broadcastMutex; freeing a receiver without
+ * unregistering remains the registrant's bug, as in AOSP. */
+struct ReceiverBlock {
+    BroadcastReceiver* receiver;
+    IntentFilter filter;
+    Handler* scheduler;
+    bool mAlive = true;
+};
+std::mutex& broadcastMutex() { static std::mutex m; return m; }
+std::vector<std::shared_ptr<ReceiverBlock>>& broadcastReceivers() {
+    static auto* v = new std::vector<std::shared_ptr<ReceiverBlock>>();
+    return *v;
+}
+} // namespace
+
+void Context::registerReceiver(BroadcastReceiver* receiver, const IntentFilter& filter,
+                               Handler* scheduler) {
+    if (receiver == nullptr) return;
+    std::lock_guard<std::mutex> lock(broadcastMutex());
+    for (std::shared_ptr<ReceiverBlock>& e : broadcastReceivers()) {
+        if (e->receiver == receiver) {
+            // AOSP allows one receiver several distinct filters; CDROID's
+            // channel replaces the single registration (documented
+            // simplification).
+            e->filter = filter;
+            e->scheduler = scheduler;
+            e->mAlive = true;
+            return;
+        }
+    }
+    broadcastReceivers().push_back(
+            std::make_shared<ReceiverBlock>(ReceiverBlock{ receiver, filter, scheduler }));
+}
+
+void Context::unregisterReceiver(BroadcastReceiver* receiver) {
+    std::lock_guard<std::mutex> lock(broadcastMutex());
+    auto& v = broadcastReceivers();
+    v.erase(std::remove_if(v.begin(), v.end(),
+                [receiver](const std::shared_ptr<ReceiverBlock>& e) {
+                    if (e->receiver == receiver) e->mAlive = false;   // drop queued dispatches
+                    return e->receiver == receiver;
+                }),
+            v.end());
+    // unregisterReceiver on an unknown receiver throws in AOSP; silently
+    // ignoring matches the rest of the port's tolerance.
+}
+
+void Context::sendBroadcast(const Intent& intent) {
+    // Snapshot the matching blocks under the lock (a receiver may
+    // (un)register from its own onReceive), then deliver: posted to the
+    // registration's scheduler Handler when there is one, else inline on
+    // the broadcaster's thread. Each delivery re-checks mAlive under the
+    // mutex so an unregister between snapshot and dispatch drops it.
+    std::vector<std::shared_ptr<ReceiverBlock>> entries;
+    {
+        std::lock_guard<std::mutex> lock(broadcastMutex());
+        for (const std::shared_ptr<ReceiverBlock>& e : broadcastReceivers()) {
+            if (e->filter.matchAction(intent.getAction())) entries.push_back(e);
+        }
+    }
+    for (std::shared_ptr<ReceiverBlock>& e : entries) {
+        if (e->scheduler != nullptr) {
+            Intent copy = intent;
+            e->scheduler->post([e, copy]() mutable {
+                std::unique_lock<std::mutex> lock(broadcastMutex());
+                if (!e->mAlive) return;
+                lock.unlock();
+                e->receiver->onReceive(nullptr, copy);
+            });
+        } else {
+            Intent copy = intent;
+            std::unique_lock<std::mutex> lock(broadcastMutex());
+            if (!e->mAlive) continue;
+            lock.unlock();
+            e->receiver->onReceive(nullptr, copy);
+        }
+    }
 }
 
 } // namespace cdroid

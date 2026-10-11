@@ -67,7 +67,13 @@ public:
     static constexpr int URI_ALLOW_UNSAFE = 1<<2;
     ///////////////////////////////////////////////////////////////////////
     static constexpr const char*const ACTION_MAIN = "android.intent.action.MAIN";
+    // Time domain (Intent.java:2607/2624): "time set" and the zone change.
+    // Delivered in-process through core/TimeChangeHub (no Context broadcast
+    // stack); AlarmManager::setTimeZone is the producing seam.
+    static constexpr const char*const ACTION_TIME_CHANGED = "android.intent.action.TIME_SET";
+    static constexpr const char*const ACTION_TIMEZONE_CHANGED = "android.intent.action.TIMEZONE_CHANGED";
     static constexpr const char*const ACTION_VIEW = "android.intent.action.VIEW";
+    static constexpr const char*const EXTRA_TIMEZONE = "time-zone";   // Intent.java:6842
     static constexpr const char*const EXTRA_FROM_STORAGE = "android.intent.extra.FROM_STORAGE";
     static constexpr const char*const ACTION_DEFAULT = ACTION_VIEW;
     static constexpr const char*const ACTION_QUICK_VIEW = "android.intent.action.QUICK_VIEW";

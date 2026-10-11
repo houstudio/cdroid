@@ -18,6 +18,8 @@
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <core/timezone.h>
+#include <core/intent.h>
+#include <core/intentfilter.h>
 #include <widget/textclock.h>
 #include <widget/framework_styleable.h>
 #include <core/systemclock.h>
@@ -29,36 +31,6 @@
 
 namespace cdroid{
 using namespace cdroid::internal;
-#if 0
-private class FormatChangeObserver extends ContentObserver {
-    public FormatChangeObserver(Handler handler) {
-        super(handler);
-    }
-    public void onChange(bool selfChange) override{
-        chooseFormat();
-        onTimeChanged();
-    }
-    public void onChange(bool selfChange, Uri uri) override{
-        chooseFormat();
-        onTimeChanged();
-    }
-};
-
-private final BroadcastReceiver mIntentReceiver = new BroadcastReceiver() {
-    public void onReceive(Context context, Intent intent) override{
-        if (mStopTicking) {
-            return; // Test disabled the clock ticks
-        }
-        if (mTimeZone == null && Intent.ACTION_TIMEZONE_CHANGED.equals(intent.getAction())) {
-            final String timeZone = intent.getStringExtra(Intent.EXTRA_TIMEZONE);
-            createTime(timeZone);
-        } else if (!mShouldRunTicker && Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) {
-            return;
-        }
-        onTimeChanged();
-    }
-};
-#endif
 
 DECLARE_WIDGET2(TextClock, "android.widget.TextClock");
 
@@ -92,7 +64,9 @@ void TextClock::init() {
     mHasSeconds = false;
     mRegistered = false;
     mStopTicking= false;
-    mShouldRunTicker = true;
+    // AOSP TextClock.java:144: false until onVisibilityAggregated starts
+    // the ticker for an attached-visible clock.
+    mShouldRunTicker = false;
     mShowCurrentUserTime = false;
     if (mFormat12.empty()) {
         mFormat12 = getBestDateTimePattern("hm");
@@ -100,7 +74,7 @@ void TextClock::init() {
     if (mFormat24.empty()) {
         mFormat24 = getBestDateTimePattern("Hm");
     }
-    mClockEventDelegate = nullptr;//new ClockEventDelegate(getContext());
+    mClockEventDelegate = new ClockEventDelegate(getContext());
     mTicker = [this](){doTick();};
     createTime(mTimeZone);
     chooseFormat();
@@ -184,7 +158,10 @@ void TextClock::setShowCurrentUserTime(bool showCurrentUserTime) {
 }
 
 void TextClock::setClockEventDelegate(ClockEventDelegate* delegate) {
-    LOGI_IF(!mRegistered, "Clock events already registered");
+    LOGI_IF(mRegistered, "replacing an already-registered clock event delegate");   // AOSP checkState(!mRegistered)
+    // Owning setter: the clock deletes its delegate, so a replaced one is
+    // freed here (the caller transfers ownership of the new delegate).
+    delete mClockEventDelegate;
     mClockEventDelegate = delegate;
 }
 
@@ -284,18 +261,70 @@ void TextClock::disableClockTick() {
 }
 
 void TextClock::registerObserver() {
-    /*if (mRegistered) {
-        if (mFormatChangeObserver == null) {
-            mFormatChangeObserver = new FormatChangeObserver(getHandler());
-        }
-        mClockEventDelegate->registerFormatChangeObserver(mFormatChangeObserver, userHandle);
-    }*/
+    // AOSP onAttachedToWindow (TextClock.java:592): the time-change
+    // receiver registered on the view's handler (the UI thread). The
+    // TIME_12_24 format observer half is not carried (no settings store).
+    if (mRegistered && mClockEventDelegate != nullptr) {
+        mIntentReceiver.mOwner = this;
+        mClockEventDelegate->registerTimeChangeReceiver(&mIntentReceiver, getHandler());
+    }
 }
 
 void TextClock::unregisterObserver() {
-    /*if (mFormatChangeObserver != null) {
-        mClockEventDelegate->unregisterFormatChangeObserver(mFormatChangeObserver);
-    }*/
+    if (mClockEventDelegate != nullptr) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+    }
+}
+
+// AOSP mIntentReceiver.onReceive (TextClock.java:176-190), ported from the
+// old #if 0 reference block (a nested class stands in for the anonymous one).
+void TextClock::IntentReceiver::onReceive(Context* /*context*/, Intent& intent) {
+    TextClock* clock = mOwner;   // set at attach-registration time
+    if (clock->mStopTicking) {
+        return; // Test disabled the clock ticks
+    }
+    const std::string action = intent.getAction();
+    if (clock->mTimeZone.empty() && action == Intent::ACTION_TIMEZONE_CHANGED) {
+        // A null-zone clock tracks the system default; the producer has
+        // already moved TimeZone::setDefault (platform parity).
+        clock->createTime(intent.getStringExtra(Intent::EXTRA_TIMEZONE));
+    } else if (!clock->mShouldRunTicker && action == Intent::ACTION_TIME_CHANGED) {
+        return;
+    }
+    clock->onTimeChanged();
+}
+
+TextClock::~TextClock() {
+    // onDetachedFromWindow normally unregisters; this covers clocks that
+    // never detached cleanly (the belt to its suspenders). Even without a
+    // delegate the receiver must leave the process registry.
+    if (mRegistered) {
+        if (mClockEventDelegate != nullptr) {
+            mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+        } else {
+            getContext()->unregisterReceiver(&mIntentReceiver);
+        }
+    }
+    delete mClockEventDelegate;
+}
+
+// ClockEventDelegate (AOSP TextClock.java:684-732): registerReceiver with
+// the two time actions on the registering clock's handler.
+TextClock::ClockEventDelegate::ClockEventDelegate(Context* context)
+    : mContext(context) {
+}
+
+void TextClock::ClockEventDelegate::registerTimeChangeReceiver(
+        BroadcastReceiver* receiver, Handler* handler) {
+    IntentFilter filter;
+    filter.addAction(Intent::ACTION_TIME_CHANGED);
+    filter.addAction(Intent::ACTION_TIMEZONE_CHANGED);
+    mContext->registerReceiver(receiver, filter, handler);
+}
+
+void TextClock::ClockEventDelegate::unregisterTimeChangeReceiver(
+        BroadcastReceiver* receiver) {
+    mContext->unregisterReceiver(receiver);
 }
 
 void TextClock::onTimeChanged() {

@@ -6,6 +6,8 @@
  *********************************************************************************/
 #include <core/timezone.h>
 #include <app/alarmmanager.h>
+#include <core/intent.h>
+#include <core/app.h>
 #include <app/pendingintent.h>
 #include <core/handler.h>
 #include <core/looper.h>
@@ -467,9 +469,15 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     setenv("TZ", timeZone.c_str(), 1);
     tzset();
 #endif
-    // CDROID has no system service to own persist.sys.timezone, so the AOSP
-    // ACTION_TIMEZONE_CHANGED broadcast is deferred until a broadcast
-    // channel exists (documented gap).
+    // The AOSP ACTION_TIMEZONE_CHANGED broadcast (AlarmManagerService ->
+    // system_server -> apps): AlarmManager stands in for the service and
+    // broadcasts through the process context, so every attached clock
+    // re-derives from the new default. CDROID has no system service to own
+    // persist.sys.timezone itself.
+    Intent intent;
+    intent.setAction(Intent::ACTION_TIMEZONE_CHANGED);
+    intent.putExtra(Intent::EXTRA_TIMEZONE, timeZone);
+    App::getInstance().sendBroadcast(intent);
 }
 
 // ============================================================================

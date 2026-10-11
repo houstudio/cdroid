@@ -18,6 +18,8 @@
 #ifndef __ANALOG_CLOCK_H__
 #define __ANALOG_CLOCK_H__
 #include <widget/imageview.h>
+#include <widget/textclock.h>
+#include <core/broadcastreceiver.h>
 namespace cdroid{
 typedef Drawable* Icon;
 class AnalogClock:public View{
@@ -42,12 +44,23 @@ private:
     float mHour;
     bool mChanged;    
     Runnable mTick;
+    // AOSP AnalogClock.java:790-800 receiver + delegate state over
+    // Context.registerReceiver (see TextClock::ClockEventDelegate).
+    class IntentReceiver : public BroadcastReceiver {
+    public:
+        void onReceive(Context* context, Intent& intent) override;
+        AnalogClock* mOwner = nullptr;
+    };
+    bool mReceiverAttached = false;
+    TextClock::ClockEventDelegate* mClockEventDelegate = nullptr;
+    IntentReceiver mIntentReceiver;
 private:
     void initAnalog();
     void onVisible();
     void onInvisible();
     Drawable* apply(TintInfo*,Drawable*);
     void onTickProc();
+    void createClock();
     void onTimeChanged();
     void onTimeChanged(/*LocalTime localTime,*/int64_t nowMillis);
 protected:

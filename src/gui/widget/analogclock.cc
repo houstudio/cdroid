@@ -18,6 +18,7 @@
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/analogclock.h>
+#include <core/intent.h>
 #include <widget/framework_styleable.h>
 #include <systemclock.h>
 #include <core/calendar.h>
@@ -50,7 +51,26 @@ setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
 
 }
 
+// AOSP mIntentReceiver.onReceive (AnalogClock.java:790-800): zone change
+// rebuilds the clock, then a tick redraws. CDROID's tick chain self-reposts,
+// so the redraw is a direct onTimeChanged() (calling mTick() here would
+// stack a second self-perpetuating chain).
+void AnalogClock::IntentReceiver::onReceive(Context* /*context*/, Intent& intent) {
+    if (intent.getAction() == Intent::ACTION_TIMEZONE_CHANGED) {
+        mOwner->createClock();
+    }
+    // AOSP mTick.run() ends with onTimeChanged + invalidate (the immediate
+    // redraw); our tick chain self-reposts, so only the redraw half runs.
+    mOwner->onTimeChanged();
+    mOwner->invalidate();
+}
+
 AnalogClock::~AnalogClock(){
+    if (mReceiverAttached) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
+        mReceiverAttached = false;
+    }
+    delete mClockEventDelegate;
     delete mDial;
     delete mHourHand;
     delete mMinuteHand;
@@ -73,6 +93,7 @@ void AnalogClock::initAnalog(){
     mMinuteHandTintInfo = new TintInfo;
     mSecondHandTintInfo = new TintInfo;
     mTick = [this](){onTickProc();};
+    mClockEventDelegate = new TextClock::ClockEventDelegate(getContext());
 }
 
 Drawable* AnalogClock::apply(TintInfo*ti,Drawable*drawable){
@@ -221,16 +242,23 @@ void AnalogClock::onVisibilityAggregated(bool isVisible) {
 }
 
 void AnalogClock::onAttachedToWindow(){
+    // AOSP onAttachedToWindow (AnalogClock.java:591-601): register the
+    // time-change receiver, then (re)build the clock.
+    if (!mReceiverAttached && mClockEventDelegate != nullptr) {
+        mIntentReceiver.mOwner = this;
+        mClockEventDelegate->registerTimeChangeReceiver(&mIntentReceiver, getHandler());
+        mReceiverAttached = true;
+    }
     onTickProc();
     onTimeChanged();
 }
 
 
 void AnalogClock::onDetachedFromWindow() {
-    /*if (mReceiverAttached) {
-        getContext().unregisterReceiver(mIntentReceiver);
+    if (mReceiverAttached) {
+        mClockEventDelegate->unregisterTimeChangeReceiver(&mIntentReceiver);
         mReceiverAttached = false;
-    }*/
+    }
     View::onDetachedFromWindow();
     removeCallbacks(mTick);
     if(mHourHand)unscheduleDrawable(*mHourHand);
@@ -370,6 +398,14 @@ void AnalogClock::onTickProc(){
     invalidate(true);
     postDelayed(mTick,500);
 };
+
+/* AOSP createClock (AnalogClock.java: rebuilds the calendar under the
+ * clock's zone). CDROID reads the clock face straight from libc localtime
+ * each render, so after the producer moved TZ/default there is nothing
+ * persistent to rebuild — the redraw below picks the new zone up. */
+void AnalogClock::createClock() {
+    onTimeChanged();
+}
 
 void AnalogClock::onTimeChanged() {
     Calendar mCalendar;//;setToNow();
