@@ -110,13 +110,40 @@ void SavedDiscovery::load() {
         if (uri.empty()) {
             continue;
         }
+        // Full-record line "uri\tname\tpath" (new) or a bare legacy uri.
+        std::string lineUri = uri;
+        std::string lineName;
+        std::string linePath;
+        const size_t tab1 = uri.find('\t');
+        if (tab1 != std::string::npos) {
+            lineUri = uri.substr(0, tab1);
+            const size_t tab2 = uri.find('\t', tab1 + 1);
+            if (tab2 != std::string::npos) {
+                lineName = uri.substr(tab1 + 1, tab2 - tab1 - 1);
+                linePath = uri.substr(tab2 + 1);
+            }
+        }
+        DiscoveredPrinter entry = DiscoveredPrinter::fromManualEntry(lineUri);
+        if (tab1 != std::string::npos
+                && (!lineName.empty() || !linePath.empty())) {
+            // Rebuild with the recorded name and path; the identity form
+            // comes from the uri field (urn:uuid: -> uuid identity with the
+            // path attached; scheme:// -> path identity).
+            std::vector<std::string> paths;
+            if (!linePath.empty()) paths.push_back(linePath);
+            entry = DiscoveredPrinter(entry.getUuid(),
+                    lineName.empty() ? entry.getName() : lineName, paths,
+                    entry.getLocation());
+        }
         // Dedup by resolved identity, keeping the first (most recent) form.
-        if (findSavedLocked(DiscoveredPrinter::resolvedIdentity(uri)) != nullptr) {
+        const std::string identity = DiscoveredPrinter::resolvedIdentity(
+                entry.getPath().empty() ? entry.getUri() : entry.getPath());
+        if (findSavedLocked(identity) != nullptr) {
             duplicated = true;
             continue;
         }
         // The file is written most-recently-added first; keep that order.
-        mSavedPrinters.push_back(DiscoveredPrinter::fromManualEntry(uri));
+        mSavedPrinters.push_back(entry);
     }
     std::fclose(file);
     if (duplicated) {
@@ -132,7 +159,13 @@ void SavedDiscovery::save() {
         return;
     }
     for (const DiscoveredPrinter& printer : mSavedPrinters) {
-        std::fprintf(file, "%s\n", printer.getPath().c_str());
+        /* Persist the canonical identity (uuid form when known), not the
+         * connect path: the load side is form-preserving now, and a
+         * path-only line would strip the uuid on every restart (the V3
+         * write-side half of the split-identity bug — forward-fix, new
+         * saves self-heal; already-written path lines keep working and get
+         * absorbed online by Discovery::printerFound). */
+        std::fprintf(file, "%s\n", printer.getUri().c_str());
     }
     std::fclose(file);
 }

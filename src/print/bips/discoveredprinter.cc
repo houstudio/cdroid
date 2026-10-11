@@ -5,6 +5,7 @@
 #include <functional>
 
 #include <bips/builtinprintservice.h>
+#include <strings.h>
 #include <porting/cdlog.h>
 
 namespace cdroid {
@@ -30,12 +31,26 @@ DiscoveredPrinter::DiscoveredPrinter(const std::string& uuid, const std::string&
 }
 
 DiscoveredPrinter DiscoveredPrinter::fromManualEntry(const std::string& uri) {
+    /* Form-preserving identity. The V3 bug: this factory always built a
+     * uuid-less, path-only printer, so a saved canonical "urn:uuid:" line
+     * lost its identity on replay and split the discovery cache into two
+     * entries for one physical printer (the early-submit death-wait).
+     * There are exactly two identity forms, and neither is invented here:
+     *  - "urn:uuid:..." -> uuid identity, no path yet (mdns/caps
+     *    absorption fills the path when the printer shows up);
+     *  - anything parseable as scheme://host[:port]/path -> path identity;
+     *  - anything else (ipps misspelling, garbage) -> LOGW and keep the
+     *    raw line as the path form (no third identity form). */
+    if (uri.size() >= 9 && strncasecmp(uri.c_str(), "urn:uuid:", 9) == 0) {
+        // RFC 2141: the scheme prefix is case-insensitive.
+        return DiscoveredPrinter(uri, std::string(), std::string(), std::string());
+    }
     std::string scheme;
     std::string host;
     int port = -1;
     std::string path;
     if (!parseUri(uri, &scheme, &host, &port, &path)) {
-        LOGW("DiscoveredPrinter: malformed manual uri %s", uri.c_str());
+        LOGW("DiscoveredPrinter: malformed manual uri '%s' (kept as path form)", uri.c_str());
     }
     return DiscoveredPrinter(std::string(), host, uri, std::string());
 }
@@ -53,7 +68,10 @@ const std::string& DiscoveredPrinter::getLocation() const {
 }
 
 const std::string& DiscoveredPrinter::getPath() const {
-    return mPaths[0];
+    // Zero-path entries are legal (a uuid-keyed printer whose every path
+    // went away until one returns); the empty spelling is the safe answer.
+    static const std::string kEmpty;
+    return mPaths.empty() ? kEmpty : mPaths[0];
 }
 
 const std::vector<std::string>& DiscoveredPrinter::getPaths() const {
@@ -207,6 +225,13 @@ std::string DiscoveredPrinter::resolvedIdentity(const std::string& uri) {
     }
     std::string identity = host;
     identity += ":";
+    /* A missing port (-1) and the explicit IPP default (631) are the same
+     * printer -- but ONLY for the ipp(s) schemes (a blanket default would
+     * mis-merge a non-631 service that legitimately spells no port). */
+    if (port < 0 && (scheme == "ipp" || scheme == "ipps"
+                     || scheme == "IPP" || scheme == "IPPS")) {
+        port = 631;
+    }
     identity += std::to_string(port);
     identity += path;
     return identity;

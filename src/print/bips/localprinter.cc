@@ -158,6 +158,13 @@ std::unique_ptr<cdroid::print::PrinterInfo> LocalPrinter::createPrinterInfo(bool
     if (printer == nullptr) {
         return nullptr;
     }
+    /* A uuid-only placeholder (a saved canonical line replayed before mDNS
+     * reported the printer) carries no name and no connect path; it is not
+     * a usable printer yet. Builder(id, "") would throw below -- wait for
+     * the mDNS/caps completion to re-handle this printer instead. */
+    if (printer->getName().empty() && printer->getPath().empty()) {
+        return nullptr;
+    }
 
     const bool idle = mFound && mHasCapabilities;
     cdroid::print::PrinterInfo::Builder builder(mPrinterId, printer->getName(),

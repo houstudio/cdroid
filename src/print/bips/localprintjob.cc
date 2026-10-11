@@ -66,6 +66,31 @@ void LocalPrintJob::start(const std::function<void(LocalPrintJob*)>& callback) {
     });
 
     mPrintService->getDiscovery()->start(this);
+
+    /* Active alias sweep (review F1): discovery notifications carry the
+     * entry's canonical view (uuid form once merged); a job latched to a
+     * PRE-merge path form would wait for a view nobody sends. Sweep every
+     * cached entry and every path alias right now and feed ourselves any
+     * view matching the job's PrinterId -- the cache lookup the pure
+     * notification flow cannot provide. */
+    if (mPrintJob.getInfo().getPrinterId() != nullptr) {
+        const cdroid::print::PrinterId jobId = *mPrintJob.getInfo().getPrinterId();
+        for (const DiscoveredPrinter& entry : mPrintService->getDiscovery()->getPrinters()) {
+            if (entry.getId(mPrintService) == jobId) {
+                onPrinterFound(entry);
+                return;
+            }
+            for (const std::string& path : entry.getPaths()) {
+                if (path.empty()) continue;
+                if (DiscoveredPrinter(std::string(), entry.getName(), path,
+                            entry.getLocation()).getId(mPrintService) == jobId) {
+                    onPrinterFound(DiscoveredPrinter(std::string(), entry.getName(),
+                                path, entry.getLocation()));
+                    return;
+                }
+            }
+        }
+    }
 }
 
 void LocalPrintJob::restart() {
