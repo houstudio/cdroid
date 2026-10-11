@@ -149,17 +149,33 @@ void ScaleDrawable::applyTheme(const Resources::Theme& t){
     }
 }
 
+/* android-36 ScaleDrawable.getPercent (ScaleDrawable.java:175-190),
+ * verbatim: a TYPE_FRACTION value goes through getFraction (the legacy
+ * compile form), anything else is coerced to a string and a trailing "%"
+ * parses as a percent. Both forms are accepted upstream -- the attrs.xml
+ * format ("string") only narrows what aapt2 type-checks at compile time. */
+static float getPercent(const TypedArray& a, size_t index, float defaultValue) {
+    const int type = a.getType(index);
+    if (type == TypedValue::TYPE_FRACTION || type == TypedValue::TYPE_NULL) {
+        return a.getFraction(index, 1, 1, defaultValue);
+    }
+    const std::string s = a.getString(index);
+    if (!s.empty() && s.back() == '%') {
+        try {
+            return std::stof(s.substr(0, s.size() - 1)) / 100.0f;
+        } catch (const std::exception&) {
+            return defaultValue;   // Float.parseFloat would throw upstream; we keep the default
+        }
+    }
+    return defaultValue;
+}
+
 void ScaleDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet&atts,const Resources::Theme* theme){
     auto ta = obtainAttributes(r, theme, atts, R::styleable::ScaleDrawable);
     if (ta) {
         mState->mThemeAttrs = ta->extractThemeAttrs();
-        // AOSP updateStateFromTypedArray: getFraction(scaleWidth, 1, 1, ...) —
-        // a fraction is 0..1 (100% = 1.0). The old base=100 hack assumed the
-        // text-XML string parser's percent units and produced 100.0, which
-        // made onBoundsChange's AOSP formula compute a negative width (no
-        // child bounds were ever set, so the progress layer never drew).
-        mState->mScaleWidth = ta->getFraction(R::styleable::ScaleDrawable_scaleWidth, 1, 1, mState->mScaleWidth);
-        mState->mScaleHeight = ta->getFraction(R::styleable::ScaleDrawable_scaleHeight, 1, 1, mState->mScaleHeight);
+        mState->mScaleWidth = getPercent(*ta, R::styleable::ScaleDrawable_scaleWidth, mState->mScaleWidth);
+        mState->mScaleHeight = getPercent(*ta, R::styleable::ScaleDrawable_scaleHeight, mState->mScaleHeight);
         updateStateFromTypedArray(*ta);
     }
     DrawableWrapper::inflate(r,parser,atts, theme);
