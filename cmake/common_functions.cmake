@@ -443,6 +443,8 @@ function(add_cdroid_executable target)
  * stable C symbol the host dlsym()s, so the ABI does not depend on name
  * mangling. */
 #include <core/app.h>
+#include <core/timezone.h>
+#include <core/intent.h>
 
 extern "C" __attribute__((visibility("default")))
 int cdroid_payload_main(int argc, const char** argv);
@@ -460,6 +462,22 @@ extern "C" int cdroid_payload_main(int argc, const char** argv) {
 
 extern "C" void cdroid_payload_quit() {
     cdroid::App::getInstance().exit();
+}
+
+/* Host-side runtime zone change (APP_CMD_CONFIG_CHANGED after
+ * persist.sys.timezone moves): refresh CDROID's default zone and broadcast
+ * ACTION_TIMEZONE_CHANGED so attached clocks re-derive. Optional from the
+ * host's view — dlsym'ed, absent in payloads built before it existed. */
+extern "C" __attribute__((visibility("default")))
+void cdroid_notify_timezone_changed(const char* tzid);
+
+extern "C" void cdroid_notify_timezone_changed(const char* tzid) {
+    if (tzid == nullptr || tzid[0] == '\0') return;
+    cdroid::TimeZone::setDefault(tzid);
+    cdroid::Intent intent;
+    intent.setAction(cdroid::Intent::ACTION_TIMEZONE_CHANGED);
+    intent.putExtra(cdroid::Intent::EXTRA_TIMEZONE, tzid);
+    cdroid::App::getInstance().sendBroadcast(intent);
 }
 ]])
     add_library(${target} SHARED ${ARGN} "${_shim}")

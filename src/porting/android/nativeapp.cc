@@ -64,6 +64,9 @@ struct engine {
     void *payloadHandle;
     /* optional, exported by apps/android_payload_entry.cc */
     void (*payloadQuit)();
+    /* optional runtime zone-change hook (cdroid_notify_timezone_changed);
+     * the glue refreshes TZ and pokes this so the payload re-derives. */
+    void (*notifyTimeZone)(const char*) = nullptr;
 };
 
 /* written by the payload thread itself: stopPayload only pokes payloadQuit
@@ -178,6 +181,36 @@ static void pickPayloadFromAssets(struct android_app *state) {
 }
 
 static GLuint createShaderProgram();
+/* java.util.TimeZone.getDefault().getID() as a UTF-8 string; empty on any
+ * failure (the callers treat that as "keep what we have"). Shared by the
+ * boot seam (readDeviceConfig) and the runtime zone-change handler. */
+static std::string readDeviceTimeZoneId(JNIEnv *env) {
+    std::string result;
+    jclass tzClass = env->FindClass("java/util/TimeZone");
+    jmethodID getDefTZMethod = tzClass ? env->GetStaticMethodID(tzClass, "getDefault",
+                                                                "()Ljava/util/TimeZone;") : nullptr;
+    jobject tzobj = getDefTZMethod ? env->CallStaticObjectMethod(tzClass, getDefTZMethod) : nullptr;
+    jstring jtzid = nullptr;
+    if (tzobj != nullptr) {
+        jmethodID getIDMethod = env->GetMethodID(tzClass, "getID", "()Ljava/lang/String;");
+        if (getIDMethod != nullptr)
+            jtzid = (jstring)env->CallObjectMethod(tzobj, getIDMethod);
+    }
+    if (jtzid != nullptr) {
+        const char *tzid = env->GetStringUTFChars(jtzid, nullptr);
+        if (tzid != nullptr && tzid[0] != '\0') result = tzid;
+        env->ReleaseStringUTFChars(jtzid, tzid);
+        env->DeleteLocalRef(jtzid);
+    }
+    if (env->ExceptionCheck()) { /* timezone is a nicety — never abort the host */
+        env->ExceptionClear();
+        LOGW("device timezone read failed; CDROID falls back to GMT");
+    }
+    if (tzobj != nullptr) env->DeleteLocalRef(tzobj);
+    if (tzClass != nullptr) env->DeleteLocalRef(tzClass);
+    return result;
+}
+
 static void readDeviceConfig(struct android_app *state);
 static void drawTexture(GLuint shaderProgram, GLuint textureId);
 
@@ -204,6 +237,8 @@ static void *payloadMain(void *arg) {
         return nullptr;
     }
     engine->payloadQuit = (void (*)())dlsym(engine->payloadHandle, "cdroid_payload_quit");
+    engine->notifyTimeZone = (void (*)(const char*))dlsym(
+            engine->payloadHandle, "cdroid_notify_timezone_changed");
 
     /* argv[0] is the app identity: App derives the pak name from
      * basename(argv[0]) + ".pak" and the data dir from its dirname (desktop
@@ -395,6 +430,27 @@ static void onVsyncCallback(long /*frameTimeNanos*/, void *data) {
     AChoreographer_postFrameCallback(eng->choreographer, onVsyncCallback, app);
 }
 
+/* Lifecycle seam: re-read java.util.TimeZone.getDefault() and, when it
+ * moved, push it into the environment and the payload (see the
+ * APP_CMD_START/RESUME/CONFIG_CHANGED comment). AttachCurrentThread on an
+ * already-attached thread returns the same env — never detach here. */
+static void refreshDeviceTimeZone(struct engine *engine) {
+    JNIEnv *env = nullptr;
+    JavaVM *vm = engine->app->activity->vm;
+    if (vm == nullptr || vm->AttachCurrentThread(&env, nullptr) != JNI_OK || env == nullptr) {
+        return;
+    }
+    const std::string tzid = readDeviceTimeZoneId(env);
+    const char *cur = getenv("TZ");
+    if (!tzid.empty() && (cur == nullptr || tzid != cur)) {
+        setenv("TZ", tzid.c_str(), 1 /* the device zone is the truth now */);
+        tzset();
+        LOGI("device timezone changed=%s", tzid.c_str());
+        if (engine->notifyTimeZone != nullptr)
+            engine->notifyTimeZone(tzid.c_str());
+    }
+}
+
 static void engine_handle_cmd(struct android_app *app, int32_t cmd) {
     struct engine *engine = (struct engine *)app->userData;
     switch (cmd) {
@@ -415,14 +471,108 @@ static void engine_handle_cmd(struct android_app *app, int32_t cmd) {
             LOGI("APP_CMD_DESTROY");
             stopPayload(engine);
             break;
+        case APP_CMD_START:
+        case APP_CMD_RESUME:
+        case APP_CMD_CONFIG_CHANGED:
+            /* Timezone moves carry no ActivityInfo CONFIG_ bit (aapt2 rejects
+             * "timezone" in android:configChanges) — the only system signal
+             * is ACTION_TIMEZONE_CHANGED, which a native activity cannot
+             * receive. This is the compensating seam: re-read the device
+             * zone on lifecycle/config events (START/RESUME covers "changed
+             * in Settings, back to the clock" — the dominant flow), and when
+             * it moved: refresh TZ (overwrite: the device zone is the truth
+             * now) and poke the payload so it moves its default zone and
+             * broadcasts ACTION_TIMEZONE_CHANGED to the attached clocks. */
+            refreshDeviceTimeZone(engine);
+            break;
     }
+}
+
+/* HostBridge.nativeTimeZoneChanged: the ACTION_TIMEZONE_CHANGED delivery
+ * (main thread). Same seam body as refreshDeviceTimeZone: move TZ to the
+ * device truth and let the payload re-derive + broadcast to its clocks. */
+static struct engine *sEngine = nullptr;
+
+static void hostNativeTimeZoneChanged(JNIEnv * /*env*/, jclass /*clazz*/, jstring jzone) {
+    if (sEngine == nullptr) return;
+    JNIEnv *env = nullptr;
+    if (sEngine->app->activity->vm == nullptr) return;
+    /* the receiver thread is attached (it is the Java thread calling us) */
+    env = sEngine->app->activity->vm->GetEnv((void **)&env, JNI_VERSION_1_6) == JNI_OK ? env : nullptr;
+    if (env == nullptr || jzone == nullptr) return;
+    const char *zone = env->GetStringUTFChars(jzone, nullptr);
+    if (zone == nullptr || zone[0] == '\0') {
+        if (zone != nullptr) env->ReleaseStringUTFChars(jzone, zone);
+        return;
+    }
+    setenv("TZ", zone, 1 /* the device zone is the truth now */);
+    tzset();
+    LOGI("device timezone changed=%s", zone);
+    if (sEngine->notifyTimeZone != nullptr)
+        sEngine->notifyTimeZone(zone);
+    env->ReleaseStringUTFChars(jzone, zone);
 }
 
 void android_main(struct android_app *state) {
     LOGI("android_main: CDROID payload host starting");
     gJavaVm = state->activity->vm;
     gActivity = state->activity->clazz;
+
+    /* HostBridge (apk/java/org/cdroid/host/HostBridge.java): the ACTION_
+     * TIMEZONE_CHANGED receiver. Loaded through the app class loader
+     * (attach-thread FindClass walks the system loader and cannot see the
+     * app dex — the BtBridge lesson); its nativeTimeZoneChanged is bound
+     * with RegisterNatives below (the payload dlopen never enters a
+     * classloader's lib list, so name-based binding would not resolve). */
+    {
+        JNIEnv *env = nullptr;
+        if (state->activity->vm != nullptr
+                && state->activity->vm->AttachCurrentThread(&env, nullptr) == JNI_OK
+                && env != nullptr) {
+            jclass activityClass = env->GetObjectClass(gActivity);
+            jmethodID getClassLoader = activityClass
+                    ? env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;")
+                    : nullptr;
+            jobject classLoader = getClassLoader
+                    ? env->CallObjectMethod(gActivity, getClassLoader) : nullptr;
+            jclass loaderClass = classLoader
+                    ? env->GetObjectClass(classLoader) : nullptr;
+            jmethodID loadClass = loaderClass
+                    ? env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;")
+                    : nullptr;
+            jstring bridgeName = loadClass
+                    ? env->NewStringUTF("org.cdroid.host.HostBridge") : nullptr;
+            jclass bridgeClass = bridgeName
+                    ? (jclass)env->CallObjectMethod(classLoader, loadClass, bridgeName) : nullptr;
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                LOGW("HostBridge load failed — live timezone changes stay "
+                     "boot-only for this run");
+            }
+            if (bridgeClass != nullptr) {
+                JNINativeMethod methods[] = {
+                    { "nativeTimeZoneChanged", "(Ljava/lang/String;)V",
+                      (void *)&hostNativeTimeZoneChanged },
+                };
+                if (env->RegisterNatives(bridgeClass, methods, 1) == JNI_OK) {
+                    jmethodID startMethod = env->GetStaticMethodID(
+                            bridgeClass, "start", "(Landroid/content/Context;)V");
+                    if (startMethod != nullptr) {
+                        env->CallStaticVoidMethod(bridgeClass, startMethod, gActivity);
+                        LOGI("HostBridge started (ACTION_TIMEZONE_CHANGED receiver)");
+                    }
+                } else {
+                    LOGW("HostBridge RegisterNatives failed");
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                }
+            }
+            /* references are locals; the bridge keeps its own globals — no
+             * DetachCurrentThread: android_main's thread stays for the
+             * process lifetime. */
+        }
+    }
     struct engine engine;
+    sEngine = &engine;   // HostBridge timezone callback target
     memset(&engine, 0, sizeof(engine));
     engine.display = EGL_NO_DISPLAY;
     engine.context = EGL_NO_CONTEXT;
@@ -610,34 +760,17 @@ static void readDeviceConfig(struct android_app *state) {
     env->DeleteLocalRef(locale);
     env->DeleteLocalRef(localeClass);
 
-    /* device timezone -> CDROID zone default. TimeZone.getDefault() is
-     * STATIC, same as Locale.getDefault() above. */
-    jclass tzClass = env->FindClass("java/util/TimeZone");
-    jmethodID getDefTZMethod = tzClass ? env->GetStaticMethodID(tzClass, "getDefault",
-                                                                "()Ljava/util/TimeZone;") : nullptr;
-    jobject tzobj = getDefTZMethod ? env->CallStaticObjectMethod(tzClass, getDefTZMethod) : nullptr;
-    jstring jtzid = nullptr;
-    if (tzobj != nullptr) {
-        jmethodID getIDMethod = env->GetMethodID(tzClass, "getID", "()Ljava/lang/String;");
-        if (getIDMethod != nullptr)
-            jtzid = (jstring)env->CallObjectMethod(tzobj, getIDMethod);
-    }
-    if (jtzid != nullptr) {
-        const char *tzid = env->GetStringUTFChars(jtzid, nullptr);
-        if (tzid != nullptr && tzid[0] != '\0') {
-            setenv("TZ", tzid, 0 /* don't clobber an explicit env */);
+    /* device timezone -> CDROID zone default (boot policy: don't clobber
+     * an explicit env). TimeZone.getDefault() is STATIC, same as
+     * Locale.getDefault() above. */
+    {
+        const std::string tzid = readDeviceTimeZoneId(env);
+        if (!tzid.empty()) {
+            setenv("TZ", tzid.c_str(), 0 /* don't clobber an explicit env */);
             tzset();
-            LOGI("device timezone=%s", tzid);
+            LOGI("device timezone=%s", tzid.c_str());
         }
-        env->ReleaseStringUTFChars(jtzid, tzid);
-        env->DeleteLocalRef(jtzid);
     }
-    if (env->ExceptionCheck()) { /* timezone is a nicety — never abort the host */
-        env->ExceptionClear();
-        LOGW("device timezone read failed; CDROID falls back to GMT");
-    }
-    env->DeleteLocalRef(tzobj);
-    env->DeleteLocalRef(tzClass);
 
     env->DeleteLocalRef(displayMetricsClass);
     env->DeleteLocalRef(displayMetrics);
