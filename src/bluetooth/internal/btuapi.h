@@ -13,8 +13,12 @@
 #include <string.h>
 #include <sys/socket.h>
 
+/* Guard against the system socket headers' own definitions (some libc
+ * trees ship AF_BLUETOOTH already). */
+#ifndef AF_BLUETOOTH
 #define AF_BLUETOOTH    31
 #define PF_BLUETOOTH    AF_BLUETOOTH
+#endif
 #define BTPROTO_RFCOMM  3
 
 /* sol Bluetooth socket levels/options (kernel include/net/bluetooth) */
