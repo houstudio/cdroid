@@ -37,7 +37,9 @@ private:
     /**
      * The number of milliseconds in a day.e
      */
-    static constexpr long MILLIS_IN_DAY = 86400000L;
+    // Java long is 64-bit; an int64_t base keeps date-offset products from
+    // narrowing on 32-bit targets (same debt family as NANOS_PER_MS).
+    static constexpr int64_t MILLIS_IN_DAY = 86400000L;
 
     /**
      * The number of day in a week.
@@ -47,7 +49,7 @@ private:
     /**
      * The number of milliseconds in a week.
      */
-    static constexpr long MILLIS_IN_WEEK = DAYS_PER_WEEK * MILLIS_IN_DAY;
+    static constexpr int64_t MILLIS_IN_WEEK = DAYS_PER_WEEK * MILLIS_IN_DAY;
 
     /**
      * Affects when the month selection will change while scrolling upe

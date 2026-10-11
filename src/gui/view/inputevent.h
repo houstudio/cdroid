@@ -84,7 +84,9 @@ enum {
 
 class InputEvent{
 protected:
-    static constexpr long NS_PER_MS = 1000000;
+    // Same debt family as SystemClock::NANOS_PER_MS: Java long is 64-bit,
+    // so the port's constant must not ride the C++ long word size.
+    static constexpr int64_t NS_PER_MS = 1000000;
     int32_t mDeviceId;
     int32_t mDisplayId;
     int32_t mSource;
