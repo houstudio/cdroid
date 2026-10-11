@@ -22,6 +22,7 @@
 #include <view/focusfinder.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
 #include <view/hapticscrollfeedbackprovider.h>
+#include <animation/animationutils.h>
 #include <porting/cdlog.h>
 namespace cdroid {
 using namespace cdroid::internal;
@@ -976,7 +977,7 @@ void ScrollView::doScrollY(int delta) {
 }
 
 void ScrollView::smoothScrollBy(int dx, int dy) {
-    const int64_t duration = SystemClock::uptimeMillis() - mLastScroll;
+    const int64_t duration = AnimationUtils::currentAnimationTimeMillis() - mLastScroll;
     if (getChildCount() == 0) return;
     if (duration > ANIMATED_SCROLL_GAP) {
         const int height = getHeight() - mPaddingBottom - mPaddingTop;
@@ -997,7 +998,7 @@ void ScrollView::smoothScrollBy(int dx, int dy) {
          }
         scrollBy(dx, dy);
     }
-    mLastScroll = SystemClock::uptimeMillis();
+    mLastScroll = AnimationUtils::currentAnimationTimeMillis();
 }
 
 void ScrollView::smoothScrollTo(int x, int y) {

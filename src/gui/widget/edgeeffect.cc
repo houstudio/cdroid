@@ -17,7 +17,6 @@
  *********************************************************************************/
 #include <widget/edgeeffect.h>
 #include <widget/internal_R.h>
-#include <core/systemclock.h>
 #include <content/typedarray.h>
 #include <utils/mathutils.h>
 #include <cdtypes.h>
@@ -103,7 +102,7 @@ void EdgeEffect::onPull(float deltaDistance, float displacement){
         finish();
         return;
     }
-    const int64_t now = SystemClock::uptimeMillis();
+    const int64_t now = AnimationUtils::currentAnimationTimeMillis();
     mTargetDisplacement = displacement;
     if (mState == STATE_PULL_DECAY && now - mStartTime < mDuration && edgeEffectBehavior == TYPE_GLOW) {
         return;
@@ -187,7 +186,7 @@ void EdgeEffect::onRelease(){
     mGlowScaleYFinish = 0.f;
     mVelocity = 0.f;
 
-    mStartTime = SystemClock::uptimeMillis();
+    mStartTime = AnimationUtils::currentAnimationTimeMillis();
     mDuration = RECEDE_TIME;
 }
 
@@ -202,7 +201,7 @@ void EdgeEffect::onAbsorb(int velocity){
         mVelocity= 0;
         velocity = std::min(std::max(MIN_VELOCITY, std::abs(velocity)), MAX_VELOCITY);
 
-        mStartTime = SystemClock::uptimeMillis();
+        mStartTime = AnimationUtils::currentAnimationTimeMillis();
         mDuration = 0.15f + (velocity * 0.02f);
 
         // The glow depends more on the velocity, and therefore starts out
@@ -269,7 +268,7 @@ int EdgeEffect::getMaxHeight()const{
 }
 
 void EdgeEffect::update() {
-    const auto time = SystemClock::uptimeMillis();
+    const int64_t time = AnimationUtils::currentAnimationTimeMillis();
     const float t = std::min((time - mStartTime) / mDuration, 1.f);
 
     const float interp = mInterpolator->getInterpolation(t);
@@ -285,7 +284,7 @@ void EdgeEffect::update() {
         switch (mState) {
         case STATE_ABSORB:
             mState = STATE_RECEDE;
-            mStartTime = SystemClock::uptimeMillis();
+            mStartTime = AnimationUtils::currentAnimationTimeMillis();
             mDuration = RECEDE_TIME;
 
             mGlowAlphaStart = mGlowAlpha;
@@ -297,7 +296,7 @@ void EdgeEffect::update() {
             break;
         case STATE_PULL:
             mState = STATE_PULL_DECAY;
-            mStartTime = SystemClock::uptimeMillis();
+            mStartTime = AnimationUtils::currentAnimationTimeMillis();
             mDuration = PULL_DECAY_TIME;
 
             mGlowAlphaStart = mGlowAlpha;

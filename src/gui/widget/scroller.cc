@@ -16,7 +16,6 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/scroller.h>
-#include <core/systemclock.h>
 #include <utils/mathutils.h>
 #include <view/viewconfiguration.h>
 #include <animation/animationutils.h>

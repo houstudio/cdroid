@@ -20,7 +20,7 @@
 #include <widget/horizontalscrollview.h>
 #include <widget/framework_styleable.h>
 #include <focusfinder.h>
-#include <systemclock.h>
+#include <animation/animationutils.h>
 #include <cdlog.h>
 
 namespace cdroid{
@@ -908,7 +908,7 @@ void HorizontalScrollView::smoothScrollBy(int dx, int dy) {
         // Nothing to do.
         return;
     }
-    const auto duration = SystemClock::uptimeMillis() - mLastScroll;
+    const auto duration = AnimationUtils::currentAnimationTimeMillis() - mLastScroll;
     if (duration > ANIMATED_SCROLL_GAP) {
         const int width = getWidth() - mPaddingRight - mPaddingLeft;
         const int right = getChildAt(0)->getWidth();
@@ -922,7 +922,7 @@ void HorizontalScrollView::smoothScrollBy(int dx, int dy) {
         if (!mScroller->isFinished()) mScroller->abortAnimation();
         scrollBy(dx, dy);
     }
-    mLastScroll = SystemClock::uptimeMillis();
+    mLastScroll = AnimationUtils::currentAnimationTimeMillis();
 }
 
 void HorizontalScrollView::smoothScrollTo(int x, int y){
