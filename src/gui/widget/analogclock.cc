@@ -22,6 +22,7 @@
 #include <widget/framework_styleable.h>
 #include <systemclock.h>
 #include <core/calendar.h>
+#include <core/timezone.h>
 #include <cdlog.h>
 #include<iomanip>
 #include <ctime>
@@ -44,11 +45,26 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::AnalogClock, defStyleAttr);
     
 
-setDial (ta->getDrawable(R::styleable::AnalogClock_dial));
-setHourHand( ta->getDrawable(R::styleable::AnalogClock_hand_hour));
-setMinuteHand( ta->getDrawable(R::styleable::AnalogClock_hand_minute));
-setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
+    setDial (ta->getDrawable(R::styleable::AnalogClock_dial));
+    setHourHand( ta->getDrawable(R::styleable::AnalogClock_hand_hour));
+    setMinuteHand( ta->getDrawable(R::styleable::AnalogClock_hand_minute));
+    setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
+    // AOSP :214-215: android:timeZone pins the clock before the first clock().
+    mTimeZone = ta->getString(R::styleable::AnalogClock_timeZone);
+    createClock();
 
+}
+
+void AnalogClock::setTimeZone(const std::string& timeZone) {
+    // AOSP :569-573 — mTimeZone = toZoneId(id); createClock(); onTimeChanged().
+    mTimeZone = timeZone;
+    createClock();
+    onTimeChanged();
+}
+
+std::string AnalogClock::getTimeZone() const {
+    // AOSP :547 — null zone reports as null; the empty string is our null.
+    return mTimeZone;
 }
 
 // AOSP mIntentReceiver.onReceive (AnalogClock.java:790-800): zone change
@@ -388,27 +404,30 @@ void AnalogClock::onDraw(Canvas&canvas){
 }
 
 void AnalogClock::onTickProc(){
-    std::time_t t = std::time(NULL);
-    struct std::tm when= *std::localtime(&t);
-    std::get_time(&when,"%R");
-    mHour    = (float)when.tm_hour;
-    mMinutes = (float)when.tm_min;
-    mSeconds = (float)when.tm_sec;
-    mChanged = true;
+    /* AOSP mTick (:805-865) reads LocalTime.now(mClock) — the clock's zone,
+     * not the process zone. The old body read libc localtime, which painted
+     * the wrong time for any clock pinned to a non-system zone; the shared
+     * zone-aware onTimeChanged is the single time source now. */
+    onTimeChanged();
     invalidate(true);
     postDelayed(mTick,500);
 };
 
-/* AOSP createClock (AnalogClock.java: rebuilds the calendar under the
- * clock's zone). CDROID reads the clock face straight from libc localtime
- * each render, so after the producer moved TZ/default there is nothing
- * persistent to rebuild — the redraw below picks the new zone up. */
+/* AOSP createClock (AnalogClock.java:543-551): mClock = system(zone ?: default).
+ * The face is read through Calendar in onTimeChanged, so the zone resolves
+ * per read — createClock collapses to the re-read below (and re-resolving a
+ * pinned zone after a TIMEZONE_CHANGED broadcast is a no-op, as upstream). */
 void AnalogClock::createClock() {
     onTimeChanged();
 }
 
 void AnalogClock::onTimeChanged() {
     Calendar mCalendar;//;setToNow();
+    // The single time source: the pinned zone when set, the system default
+    // otherwise (AOSP reads LocalTime.now(mClock) off createClock's zone).
+    if (!mTimeZone.empty()) {
+        mCalendar.setTimeZone(*TimeZone::getTimeZone(mTimeZone));
+    }
 
     const int hour = mCalendar.get(Calendar::HOUR);//hour;
     const int minute = mCalendar.get(Calendar::MINUTE);//minute;

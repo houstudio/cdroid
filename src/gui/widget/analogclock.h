@@ -42,7 +42,11 @@ private:
     float mSeconds;
     float mMinutes;
     float mHour;
-    bool mChanged;    
+    bool mChanged;
+    /* AOSP mTimeZone (AnalogClock.java:77, ZoneId; null = follow the system).
+     * C++: empty string is the null spelling; a non-empty zone pins the
+     * clock and system TIMEZONE_CHANGED broadcasts only re-resolve it. */
+    std::string mTimeZone;
     Runnable mTick;
     // AOSP AnalogClock.java:790-800 receiver + delegate state over
     // Context.registerReceiver (see TextClock::ClockEventDelegate).
@@ -87,6 +91,12 @@ public:
     const cdroid::RefPtr<ColorStateList> getMinuteHandTintList()const;
 
     void setSecondHand(Icon icon);
+    /** AOSP setTimeZone(String) (AnalogClock.java:569): pins this clock to
+     *  the zone; an empty id follows the system zone. */
+    void setTimeZone(const std::string& timeZone);
+    /** AOSP getTimeZone() (AnalogClock.java:547): the pinned zone id, or
+     *  empty when following the system zone. */
+    std::string getTimeZone() const;
     void setSecondHandTintList(const cdroid::RefPtr<ColorStateList>&);
     const cdroid::RefPtr<ColorStateList> getSecondHandTintList()const;
 
