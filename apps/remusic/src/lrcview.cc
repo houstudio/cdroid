@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include <core/systemclock.h>
+#include <view/viewgroup.h>
 #include <porting/cdlog.h>
 
 using namespace cdroid;

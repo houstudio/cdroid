@@ -1,6 +1,7 @@
 #include "mainfragment.h"
 
 #include <R.h>
+#include <core/app.h>
 #include <core/intent.h>
 #include <widget/imageview.h>
 #include <widget/textview.h>

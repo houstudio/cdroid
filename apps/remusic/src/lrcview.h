@@ -6,10 +6,10 @@
 #ifndef __REMUSIC_LRCVIEW_H__
 #define __REMUSIC_LRCVIEW_H__
 
+#include <functional>
 #include <string>
 #include <vector>
 
-#include <cdroid.h>
 #include <widget/textview.h>
 
 namespace remusic {

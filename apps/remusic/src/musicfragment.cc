@@ -1,6 +1,7 @@
 #include "musicfragment.h"
 
 #include <R.h>
+#include <core/app.h>
 #include <core/intent.h>
 #include <widget/framelayout.h>
 #include <widget/imageview.h>
