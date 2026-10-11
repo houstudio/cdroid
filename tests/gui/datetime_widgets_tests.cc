@@ -5,6 +5,11 @@
 #include <widget/calendarview.h>
 #include <view/layoutinflater.h>
 #include <content/dateformatsymbols.h>
+#include <content/LocaleList.h>
+#include <text/inputtype.h>
+#include <text/method/keylistener.h>
+#include <text/method/digitskeylistener.h>
+#include <widget/edittext.h>
 #include <core/app.h>
 #include "R.h"
 
@@ -78,4 +83,27 @@ TEST_F(DATETIME_WIDGETS, inflate_datetime_page){
     } catch (const std::exception& e) {
         ADD_FAILURE() << "inflate threw: " << e.what();
     }
+}
+
+TEST_F(DATETIME_WIDGETS, number_branch_resolves_locale_digits){
+    // setInputType's NUMBER branch must honor the IME hint locale (AOSP
+    // TextView.java:7964-7982): with an ar hint set first, the resolved
+    // DigitsKeyListener accepts the Arabic-Indic digits and — because they
+    // go beyond the compat set — overrides the editor type to plain text.
+    cdroid::Context* ctx = &cdroid::App::getInstance();
+    cdroid::EditText et(ctx);
+    et.setImeHintLocales(cdroid::LocaleList::forLanguageTags("ar"));
+    et.setInputType(cdroid::InputType::TYPE_CLASS_NUMBER
+                    | cdroid::InputType::TYPE_NUMBER_FLAG_SIGNED
+                    | cdroid::InputType::TYPE_NUMBER_FLAG_DECIMAL);
+    cdroid::KeyListener* listener = et.getKeyListener();
+    ASSERT_NE(nullptr, listener);
+    auto* digits = dynamic_cast<cdroid::DigitsKeyListener*>(listener);
+    ASSERT_NE(nullptr, digits);
+    const std::u16string accepted = digits->getAcceptedChars();
+    EXPECT_NE(std::u16string::npos, accepted.find(u'٠'))   // U+0660 ar zero
+        << "accepted set is still the ASCII compat digits";
+    EXPECT_EQ(cdroid::InputType::TYPE_CLASS_TEXT,
+              et.getInputType() & cdroid::InputType::TYPE_MASK_CLASS)
+        << "advanced input should have overridden the number class";
 }

@@ -3490,7 +3490,8 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
         if (shouldEllipsize) hintWidth = wantWidth;
 
         if (hintBoring == &UNKNOWN_BORING) {
-            hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mHintBoring);
+            hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                            getResolvedMinimumFontMetrics(), mHintBoring);
             if (hintBoring != nullptr) {
                 mHintBoring = hintBoring;
             }
@@ -3596,7 +3597,8 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         result = builder->build();
     } else {
         if (boring == &UNKNOWN_BORING) {
-            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mBoring);
+            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                          getResolvedMinimumFontMetrics(), mBoring);
             if (boring != nullptr) {
                 mBoring = boring;
             }
@@ -3717,7 +3719,8 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             des = desired(mLayout,mUseBoundsForWidth);
         }
         if (des < 0) {
-            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mBoring);
+            boring = BoringLayout::isBoring(mTransformed, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                          getResolvedMinimumFontMetrics(), mBoring);
             if (boring != nullptr) {
                 mBoring = boring;
             }
@@ -3751,7 +3754,8 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             }
 
             if (hintDes < 0) {
-                hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mHintBoring);
+                hintBoring = BoringLayout::isBoring(mHint, &mTextPaint, mTextDir, mUseFallbackLineSpacing,
+                            getResolvedMinimumFontMetrics(), mHintBoring);
                 if (hintBoring != nullptr) {
                     mHintBoring = hintBoring;
                 }
@@ -5457,9 +5461,25 @@ void TextView::setInputType(int inputType) {
         }
         input = TextKeyListener::getInstance(autoText, cap);
     } else if (cls == EditorInfo::TYPE_CLASS_NUMBER) {
+        const Locale customLocale = getCustomLocaleForKeyListenerOrNull();
+        const Locale* locale = (customLocale == Locale()) ? nullptr : &customLocale;
         input = DigitsKeyListener::getInstance(
+                    locale,
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_SIGNED) != 0,
                     (inputType & EditorInfo::TYPE_NUMBER_FLAG_DECIMAL) != 0);
+        if (locale != nullptr) {
+            // AOSP TextView.java:7967-7981: override type, if necessary for i18n.
+            int newType = input->getInputType();
+            const int newClass = newType & EditorInfo::TYPE_MASK_CLASS;
+            if (newClass != EditorInfo::TYPE_CLASS_NUMBER) {
+                // The class is different from the original class. So we need to override
+                // 'inputType'. But we want to keep the password flag if it's there.
+                if ((inputType & EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD) != 0) {
+                    newType |= EditorInfo::TYPE_TEXT_VARIATION_PASSWORD;
+                }
+                inputType = newType;
+            }
+        }
     } else if (cls == EditorInfo::TYPE_CLASS_DATETIME) {
         const Locale customLocale = getCustomLocaleForKeyListenerOrNull();
         const Locale* locale = (customLocale == Locale()) ? nullptr : &customLocale;
@@ -5490,7 +5510,10 @@ void TextView::setInputType(int inputType) {
     // from the input type, not from an explicit setKeyListener — the listener
     // is still locale-swappable.
     mListenerChanged = false;
-    mEditor->mInputType = inputType;   // setRawInputType
+    // AOSP setRawInputType seam: writes only mInputType — when the real
+    // setRawInputType(int) is ported it must also ONLY write this field (no
+    // listener rebuild, no mListenerChanged latch reset).
+    mEditor->mInputType = inputType;
 
     const bool isPassword = isPasswordInputType(inputType);
     const bool isVisiblePassword = isVisiblePasswordInputType(inputType);
@@ -5738,7 +5761,7 @@ void TextView::setLocalePreferredLineHeightForMinimumUsed(bool flag) {
 }
 
 // AOSP TextView.getResolvedMinimumFontMetrics (TextView.java:10916).
-const Paint::FontMetrics* TextView::getResolvedMinimumFontMetrics() {
+Paint::FontMetrics* TextView::getResolvedMinimumFontMetrics() {
     if (mMinimumFontMetrics != nullptr) {
         return mMinimumFontMetrics.get();
     }

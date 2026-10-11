@@ -66,6 +66,9 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
         for (int i = 0; i < 10 && i < (int)mDigits.size(); i++) {
             if (!splitDigit[i].empty()) mDigits[i] = splitDigit[i];
         }
+        // getZeroDigitString()/getDigitString() stay consistent with the set
+        // even when the data carries only some of the ten digits.
+        mZeroDigit = mDigits[0];
     }
 
     std::string minus;

@@ -45,6 +45,11 @@ DigitsKeyListener::DigitsKeyListener()
     : DigitsKeyListener(false, false) {
 }
 
+// AOSP DigitsKeyListener(Locale) (DigitsKeyListener.java:117).
+DigitsKeyListener::DigitsKeyListener(const Locale* locale)
+    : DigitsKeyListener(locale, false, false) {
+}
+
 DigitsKeyListener::DigitsKeyListener(bool sign, bool decimal)
     : DigitsKeyListener(nullptr, sign, decimal) {
 }

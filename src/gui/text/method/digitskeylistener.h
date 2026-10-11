@@ -19,7 +19,8 @@ public:
     DigitsKeyListener();
     DigitsKeyListener(bool sign, bool decimal);
     explicit DigitsKeyListener(const std::u16string& accepted);
-    // AOSP public ctor (DigitsKeyListener.java:158); @Nullable locale.
+    // AOSP public ctors (DigitsKeyListener.java:117/158); @Nullable locale.
+    explicit DigitsKeyListener(const Locale* locale);
     DigitsKeyListener(const Locale* locale, bool sign, bool decimal);
 
     static DigitsKeyListener* getInstance();

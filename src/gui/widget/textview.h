@@ -290,8 +290,9 @@ private:
     void updateTextServicesLocaleLocked();
     // AOSP TextView.getResolvedMinimumFontMetrics (TextView.java:10916): the
     // explicit minimum, else the locale-preferred metrics when the flag is
-    // set, else null.
-    const Paint::FontMetrics* getResolvedMinimumFontMetrics();
+    // set, else null. (Owned by the TextView; AOSP hands the mutable object
+    // straight to BoringLayout.isBoring, so the return is non-const.)
+    Paint::FontMetrics* getResolvedMinimumFontMetrics();
     // Android TextView.setFilters(Editable, InputFilter[]) — installs the filters on the
     // Editable, prepending the key listener when it is itself an InputFilter. mEditor
     // mUndoInputFilter is not ported yet → DEFERRED.

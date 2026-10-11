@@ -294,10 +294,13 @@ int main(int argc,const char*argv[]){
         layout->addView(et);
 
         et = new EditText(&app);
-        et->setHint("digits listener, ar hint locale");
+        et->setHint("digits listener, ar hint locale (٠-٩)");
+        // hint locale BEFORE inputType: exercises setInputType's NUMBER branch
+        // resolving the locale-aware DigitsKeyListener directly (the
+        // hint-after-type order rides changeListenerLocaleTo instead).
+        et->setImeHintLocales(LocaleList::forLanguageTags("ar"));
         et->setInputType(InputType::TYPE_CLASS_NUMBER | InputType::TYPE_NUMBER_FLAG_SIGNED
                          | InputType::TYPE_NUMBER_FLAG_DECIMAL);
-        et->setImeHintLocales(LocaleList::forLanguageTags("ar"));
         layout->addView(et);
     }
 

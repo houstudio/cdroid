@@ -51,7 +51,13 @@ EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     // Without this mEditor->mInputType stays TYPE_NULL, onCheckIsTextEditor()
     // is false and the soft keyboard never shows on focus.
     if (getInputType() == EditorInfo::TYPE_NULL) {
-        setKeyListener(TextKeyListener::getInstance());
+        // AOSP seeds the default editable listener without latching
+        // mListenerChanged (the TextView ctor direct-assigns it; this post-
+        // ctor compensation exists because getDefaultEditable's virtual
+        // dispatch is not live during the base ctor). setInputType installs
+        // the same TextKeyListener through the input-type path, which — like
+        // AOSP's ctor seeding — leaves the listener locale-swappable.
+        setInputType(EditorInfo::TYPE_CLASS_TEXT);
     }
     initEditText();
     // Android-aligned: an EditText's buffer is Editable from construction via
