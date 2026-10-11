@@ -49,6 +49,16 @@ private:
     std::atomic<bool> mPlaying{false};
     std::atomic<float> mVolume{1.0f};
     std::mutex mStreamMutex;        // guards openStream/closeStream vs callback teardown
+    // Device probe cache (leak case 8, sound family): each
+    // getDefaultOutputDevice()/getDeviceInfo() call makes RtApiAlsa re-probe
+    // every ALSA device, and libasound retains a config-parse residue per
+    // pass (~10KB/340 blocks on a no-audio host; the tour's ring bursts
+    // cost 110-380KB/h). Probe once, reuse the id for the backend's life.
+    unsigned int mDeviceId = 0;
+    bool mDeviceIdValid = false;
+    // No-output latch: with no ALSA device every play burns the same probe
+    // passes for a guaranteed failure; short-circuit for a minute instead.
+    int64_t mNoOutputUntilMs = 0;
 };
 
 } // namespace deskclock

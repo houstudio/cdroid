@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include <porting/cdlog.h>
+#include <core/systemclock.h>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -134,9 +135,22 @@ bool RingtoneBackend::play() {
     if (mPcm.empty()) return false;
     std::lock_guard<std::mutex> lock(mStreamMutex);
     if (!mAudio) mAudio = std::make_shared<RtAudio>();
+    // No-output latch (leak case 8): a failed open already proved there is
+    // no device; skip the re-probe storm for a minute.
+    if (mNoOutputUntilMs != 0 && SystemClock::elapsedRealtime() < mNoOutputUntilMs) {
+        LOGE("ringtone: no output device (latched)");
+        return false;
+    }
+    mNoOutputUntilMs = 0;
     if (!mAudio->isStreamOpen()) {
         RtAudio::StreamParameters params;
-        params.deviceId = mAudio->getDefaultOutputDevice();
+        // Probe once per backend (see the header note); every re-probe leaks
+        // an ALSA config-parse residue behind libasound.
+        if (!mDeviceIdValid) {
+            mDeviceId = mAudio->getDefaultOutputDevice();
+            mDeviceIdValid = true;
+        }
+        params.deviceId = mDeviceId;
         params.nChannels = OUT_CHANNELS;
         params.firstChannel = 0;
         unsigned int bufferFrames = 512;
@@ -150,6 +164,10 @@ bool RingtoneBackend::play() {
         return true;
     }
     LOGE("ringtone: RtAudio open failed (no output device?)");
+    // The cached device id just failed to open: drop it so the post-latch
+    // retry re-probes (a USB/audio-device hotplug changes the right answer).
+    mDeviceIdValid = false;
+    mNoOutputUntilMs = SystemClock::elapsedRealtime() + 60'000;
     return false;
 }
 
