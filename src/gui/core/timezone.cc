@@ -17,6 +17,8 @@
  *********************************************************************************/
 #include <core/timezone.h>
 #include <content/Locale.h>
+#include <content/asset.h>
+#include <core/context.h>
 #include <porting/cdlog.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -177,9 +179,10 @@ public:
 };
 
 /* sidecar / buffer loading ---------------------------------------------- */
-/* SetDataBuffer copies into this owned storage, so the caller's buffer
+/* setDataBuffer copies into this owned storage, so the caller's buffer
  * lifetime never matters (unlike i18n's borrowed-pointer SetData). */
 std::vector<char> gPending;
+
 
 void parseBlob(Registry& r, const uint8_t* p, size_t n) {
     auto rd32 = [&p](size_t off) {
@@ -766,26 +769,50 @@ int TimeZone::countAvailableIDs() {
     return static_cast<int>(registry()->zones.size());
 }
 
-void TimeZone::SetDataBuffer(const char* data, size_t size) {
+int TimeZone::gFedResId = 0;
+bool TimeZone::gFed = false;
+
+void TimeZone::setDataBuffer(const char* data, size_t size) {
     /* own copy: the registry borrows OUR storage, so the caller may free
-     * its buffer (e.g. the Asset) the moment this returns.  A late arrival
-     * (registry already parsed -- a test or a pre-App TimeZone touch)
-     * re-parses: the zone caches are dropped with it, so borrowed pointers
-     * handed out before this call become invalid.  App feeds the buffer
-     * during bootstrap, before any use, so this only bites out-of-order
-     * callers in dev. */
+     * its buffer (e.g. the Asset) the moment this returns.  The engine
+     * decides by itself whether the feed means anything:
+     *  - first feed: install + parse;
+     *  - same blob again (Android-host activity recreate re-running App
+     *    bootstrap in-process): no-op;
+     *  - a DIFFERENT blob while zones are live: NOT re-parsed.  Re-parsing
+     *    would drop the zone caches and the registry under every
+     *    outstanding TimeZone*; AOSP instead applies tzdata updates after
+     *    process restart, so the current zones stay for this process. */
     if (!data || !size) return;
-    gPending.assign(data, data + size);
-    Registry* r = registry();
-    if (r->loaded) {
-        LOGW("tzdata: SetDataBuffer after first use -- re-parsing "
-             "(previously borrowed TimeZone* are now invalid)");
-        zoneCache().clear();
-        customCache().clear();
-        gDefault = nullptr;
-        *r = Registry();
-        loadInto(*r);
+    if (gFed) {
+        LOGW("tzdata: data after first use — keeping the current zone "
+             "registry and all outstanding TimeZone* (AOSP applies tzdata "
+             "updates after restart)");
+        return;
     }
+    gPending.assign(data, data + size);
+    gFed = true;
+    Registry* r = registry();
+    /* A pre-App TimeZone touch may have created the (empty) registry
+     * singleton before any data existed; now that data is pending, parse. */
+    if (!r->loaded) loadInto(*r);
+}
+
+void TimeZone::setDataResource(Context* context, int resId) {
+    if (context == nullptr) return;
+    if (resId != 0 && gFedResId == resId) return;   // same resource: no-op
+    Asset* asset = context->openRawResource(resId);
+    if (asset == nullptr) {
+        LOGW("tzdata raw resource 0x%08x not found — falling back to the "
+             "./tzdata.dat sidecar", resId);
+        return;
+    }
+    LOGD("tzdata raw resource 0x%08x: %lld bytes", resId,
+         (long long)asset->getLength());
+    setDataBuffer(static_cast<const char*>(asset->getBuffer(false)),
+                  static_cast<size_t>(asset->getLength()));
+    delete asset;   // caller-owned; setDataBuffer took its own copy
+    gFedResId = resId;
 }
 
 bool TimeZone::inDaylightTime(int64_t millis) const {

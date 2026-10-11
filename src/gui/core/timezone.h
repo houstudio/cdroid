@@ -32,7 +32,7 @@ class Locale;
  * generated once by scripts/tzbuilder.py from /usr/share/zoneinfo (rules,
  * transitions, POSIX-derived future rules, TZif abbreviations) plus PyICU
  * (localized display names).  The blob rides the pak as res/raw/tzdata.dat
- * and is loaded by App at bootstrap (SetDataBuffer) with a ./tzdata.dat
+ * and is loaded by App at bootstrap (setDataResource) with a ./tzdata.dat
  * sidecar fallback; without data only custom GMT zones resolve.
  *
  * Ownership: getTimeZone()/getDefault() return pointers into the process-
@@ -100,13 +100,28 @@ public:
                                              bool includeMinuteSeparator,
                                              int offsetMillis);
 
-    /** App bootstrap hook: hand the pak-resident tzdata blob to the
-     *  registry (buffer must outlive every TimeZone call). */
-    static void SetDataBuffer(const char* data, size_t size);
+    /** App bootstrap hook: load tzdata from the raw resource (e.g.
+     *  internal::R::raw::tzdata) through the Context and install it
+     *  (resource layer — delegates to setDataBuffer). */
+    static void setDataResource(class Context* context, int resId);
+
+    /** Data layer: install the tzdata blob. The engine decides for itself:
+     *  the first feed parses; any later feed keeps the current registry —
+     *  re-parsing would drop it under every outstanding TimeZone*, and AOSP
+     *  applies tzdata updates after restart anyway. No call-order
+     *  assumptions, no dangling borrowers. */
+    static void setDataBuffer(const char* data, size_t size);
 
 protected:
     explicit TimeZone(const std::string& id);
     std::string mID;
+
+private:
+    /* Feed-state for the resource/data layers' self-determination (see
+     * setDataResource/setDataBuffer): the raw resource id already fed, and
+     * whether the data layer ever installed a blob. */
+    static int gFedResId;
+    static bool gFed;
 };
 
 }/*endof namespace*/

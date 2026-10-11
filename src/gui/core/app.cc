@@ -488,18 +488,13 @@ void App::onInit(){
     } else {
         LOGW("cdroid:raw/i18n.dat not found in pak — i18n falls back to ./i18n.dat");
     }
-    // tzdata blob for core/timezone.cc (java.util.TimeZone port): same
-    // pak-resident pattern as i18n.dat — read raw/tzdata.dat once and hand
-    // the buffer to the TimeZone registry (falls back to ./tzdata.dat).
-    if (Asset* asset = openAsset("cdroid:raw/tzdata.dat")) {
-        // SetDataBuffer takes its own copy, so the Asset can die here.
-        TimeZone::SetDataBuffer((const char*)asset->getBuffer(false),
-                                asset->getLength());
-        LOGD("tzdata.dat from pak: %zu bytes", (size_t)asset->getLength());
-        delete asset;
-    } else {
-        LOGW("cdroid:raw/tzdata.dat not found in pak — TimeZone falls back to ./tzdata.dat");
-    }
+    // tzdata blob for core/timezone.cc (java.util.TimeZone port), fed by
+    // resource id through the TimeZone engine itself (setDataResource ->
+    // setDataBuffer): same-blob re-feeds (an Android-host activity recreate
+    // re-running this bootstrap in-process) are engine-side no-ops, and a
+    // missing pak entry falls back to the ./tzdata.dat sidecar inside the
+    // engine. Replaces the old direct-Asset feed.
+    TimeZone::setDataResource(this, internal::R::raw::tzdata);
     // widgetEx shared resource pak (package-id 0x02 — ConstraintLayout/TabLayout/
     // RecyclerView/etc. custom attrs). Built once, shared by all apps.
     const std::string wpak = findSharedPak("widgetex.pak");

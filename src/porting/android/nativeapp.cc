@@ -430,6 +430,24 @@ void android_main(struct android_app *state) {
 
     readDeviceConfig(state); /* SCREEN_SIZE / LCD_DENSITY / LANG env seams */
     gFilesDir = getFilesDir(state);
+    // Host data dir (AOSP ContextImpl.getDataDir() == filesDir's parent).
+    // The payload's LOGICAL package name (e.g. cdroid.deskclock) is not a
+    // writable directory inside the host APK's sandbox — CDROID's
+    // Context::getDataDir() prefers this seam when set (TZ-seam defensive
+    // style; only the glue ever sets it, so x64 behavior is unchanged).
+    if (!gFilesDir.empty()) {
+        std::string dataDir = gFilesDir;
+        static const std::string filesSuffix = "/files";
+        if (dataDir.size() > filesSuffix.size()
+                && dataDir.compare(dataDir.size() - filesSuffix.size(),
+                                   filesSuffix.size(), filesSuffix) == 0) {
+            dataDir.erase(dataDir.size() - filesSuffix.size());
+        } else {
+            const size_t slash = dataDir.rfind('/');
+            if (slash != std::string::npos && slash > 0) dataDir.erase(slash);
+        }
+        if (!dataDir.empty()) setenv("CDROID_DATA_DIR", dataDir.c_str(), 1);
+    }
     extractPayloadAssets(state);
     pickPayloadFromAssets(state);
     app_dummy();

@@ -212,6 +212,16 @@ static void ensureDir(const std::string& path) {
 
 // Context.getDataDir(): /data/data/<pkg> (AOSP :1437; the user_ce dir).
 std::string Context::getDataDir() const {
+    // Android-host seam: the glue (nativeapp.cc) exports the host APK's real
+    // data dir — the payload's logical package name is not writable inside
+    // the host sandbox, so /data/data/<logical-pkg> cannot be created there.
+    // Only the Android glue sets this env; every other platform keeps the
+    // appDataRoot() shape below.
+    const char* hostDataDir = getenv("CDROID_DATA_DIR");
+    if (hostDataDir != nullptr && *hostDataDir != '\0') {
+        ensureDir(hostDataDir);
+        return hostDataDir;
+    }
     const std::string dir = appDataRoot() + "/data/" + getPackageName();
     ensureDir(dir);
     return dir;
