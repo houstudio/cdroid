@@ -191,11 +191,10 @@ TEST_F(DATETIME_WIDGETS, textclock_registers_time_receiver_on_attach){
     w->addView(clock);
     EXPECT_EQ(1, registered) << "attach must register the time receiver";
     EXPECT_EQ(0, unregistered) << "still attached";
-    // In-body teardown: remove + pump the deferred view-tree delete + free
-    // the window ourselves — GuiTestListener only removeWindow()s strays
-    // without deleting (its long-standing pattern leaks them; we don't).
-    cdroid::WindowManager::getInstance().removeWindow(w);
-    pumpFor(5);
-    delete w;
+    // In-body teardown: close() does removeWindow + onDestroy + posted
+    // delete (transition-aware finishClose) — the harness listener now uses
+    // the same call, and so does this test.
+    w->close();
+    pumpFor(40);
     EXPECT_EQ(1, unregistered) << "teardown must unregister the receiver";
 }

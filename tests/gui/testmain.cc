@@ -340,12 +340,16 @@ public:
         // reset the test screen for the next case (the results pane is a sibling → untouched)
         ViewGroup*content=GUIEnvironment::content();
         if(content) content->removeAllViews();
-        // drop stray windows (dialogs / edge windows) the case may have created
+        // drop stray windows (dialogs / edge windows) the case may have
+        // created — Window::close() is the whole story: removeWindow +
+        // onDestroy + posted delete, transition-aware (finishClose). The old
+        // bare removeWindow never freed them: every case leaked its window
+        // object plus the WindowManager addWindow token record (case-8 family).
         std::vector<Window*>wins;
         WindowManager&wm=WindowManager::getInstance();
         Window*stage=GUIEnvironment::stage();
         if(wm.getWindows(wins)>0){
-            for(auto* w: wins) if(w!=stage) wm.removeWindow(w);
+            for(auto* w: wins) if(w!=stage) w->close();
         }
         pumpFor(5);
     }
