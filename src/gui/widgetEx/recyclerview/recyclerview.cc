@@ -164,8 +164,8 @@ RecyclerView::~RecyclerView(){
     mOverflowHolders.clear();
     // Retired rows: freed here, once no transition or a11y reference can
     // exist anymore.
-    for (View* view : mRetiredViews) {
-        delete view;
+    for (RetiredRow& row : mRetiredViews) {
+        delete row.view;
     }
     mRetiredViews.clear();
     delete mRecycler;
@@ -3512,11 +3512,33 @@ void RecyclerView::removeAllViewsInLayout() {
     if (mItemAnimator != nullptr) {
         mItemAnimator->endAnimations();
     }
+    // Reclaim batches whose keep-alive window has closed. Upstream GC
+    // collects a stripped row once its last reference drops — a transition's
+    // fade-out animator (NOT the ItemAnimator settled above) can still write
+    // a just-parked row's properties for one transition duration, so an
+    // immediate delete would race it. A time gate approximates the GC for
+    // every sane transition: rows parked more than RETIREMENT_GRACE_MS ago
+    // cannot still be animating, while parking until the dtor (the old
+    // behavior) kept every doAddLap-style clear's row subtree for the
+    // RecyclerView's whole life (census case 8: 14-16 LapItemHolder/h,
+    // 159 by 11h on the deskclock tour).
+    const int64_t now = SystemClock::elapsedRealtime();
+    std::vector<RetiredRow> stillAlive;
+    stillAlive.reserve(mRetiredViews.size());
+    for (RetiredRow& row : mRetiredViews) {
+        if (now - row.parkedAtMs >= RETIREMENT_GRACE_MS) {
+            delete row.view;
+        } else {
+            stillAlive.push_back(row);
+        }
+    }
+    mRetiredViews.swap(stillAlive);
     // Strip every child and RETIRE it instead of recycling: transitions the
     // app arms around this call (DeskClock's doAddLap), their per-frame
     // property writes and the a11y tree reference these rows for longer than
     // any grace period - upstream drops them for GC and never reuses them
-    // either. Freed with the RecyclerView (see the dtor).
+    // either. Grace-bounded: the next invocation (or the dtor) reclaims
+    // whatever outlived RETIREMENT_GRACE_MS.
     const int childCount = mChildHelper != nullptr ? mChildHelper->getChildCount() : 0;
     for (int i = childCount - 1; i >= 0; i--) {
         View* child = mChildHelper->getChildAt(i);
@@ -3533,7 +3555,7 @@ void RecyclerView::removeAllViewsInLayout() {
                 && !holder->mViewOwnedByParent) {
             hangWrapperOnView(*holder);
         }
-        mRetiredViews.push_back(child);
+        mRetiredViews.push_back({child, now});
     }
     if (mLayout != nullptr) {
         mLayout->removeAllViews();  // detach only, no recycling

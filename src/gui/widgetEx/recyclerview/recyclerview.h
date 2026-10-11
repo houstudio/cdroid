@@ -345,8 +345,16 @@ private:/*private variables*/
      * doAddLap); the transition's captured values, its per-frame property
      * writes and the a11y tree keep referencing the rows for longer than any
      * grace period. Upstream drops them for GC (never reused either); the
-     * no-GC equivalent is a keep-alive zone freed with the RecyclerView. */
-    std::vector<View*> mRetiredViews;
+     * no-GC equivalent is a TIME-BOUNDED keep-alive zone: rows parked more
+     * than RETIREMENT_GRACE_MS ago are reclaimed at the next
+     * removeAllViewsInLayout / by the dtor, so a long-lived RecyclerView
+     * cannot accumulate one subtree per clear. */
+    struct RetiredRow {
+        View* view;
+        int64_t parkedAtMs;   // SystemClock::elapsedRealtime() at park time
+    };
+    static constexpr int64_t RETIREMENT_GRACE_MS = 10'000;
+    std::vector<RetiredRow> mRetiredViews;
     /* Owns every ItemHolderInfo produced by record{Pre,Post}LayoutInformation
      * during one layout pass (upstream leans on GC and aliases one info between
      * the change animation and process()'s DISAPPEARED branch). ViewInfoStore
