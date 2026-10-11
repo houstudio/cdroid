@@ -8,8 +8,6 @@
 #define __PRINTER_VIEWMODEL_H__
 #include <lifecycle/viewmodel.h>
 #include <lifecycle/viewmodelprovider.h>
-#include <core/app.h>
-#include "R.h"
 #include <cctype>
 #include <string>
 #include <vector>
@@ -88,14 +86,9 @@ public:
     // shipped locale renders (the ViewModel outlives the activity — a
     // recreate must NOT pin the startup locale's strings); device-supplied
     // telemetry (applyTelemetry) overrides the defaults verbatim.
-    std::string getStatusText() const {
-        return mStatus.empty()
-                ? cdroid::App::getInstance().getString(R::string::status_ready) : mStatus;
-    }
-    std::string getPaperTrayName() const {
-        return mPaper.name.empty()
-                ? cdroid::App::getInstance().getString(R::string::paper_tray) : mPaper.name;
-    }
+    // Bodies live in printer_common.cc (keeps R.h out of this header).
+    std::string getStatusText() const;
+    std::string getPaperTrayName() const;
 
     // Applies live device telemetry read over IPP (printer-state / marker
     // levels / media / address). Plain parameters so this header stays free

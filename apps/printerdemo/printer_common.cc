@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <fragment/fragmentactivity.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <R.h>
 #include "printer_viewmodel.h"
 
 // First-boot locale: derived from LANG/LC_ALL when they name one of the
@@ -66,3 +67,16 @@ void applyLocale(const std::string& tag){
             cdroid::Locale::forLanguageTag(tag)}));
     cdroid::App::getInstance().handleConfigurationChanged(c);
 }
+
+namespace printerdemo {
+// Moved from printer_viewmodel.h so the header carries no R.h (resource
+// ids stay in .cc per the include-hygiene rule).
+std::string PrinterViewModel::getStatusText() const {
+    return mStatus.empty()
+            ? cdroid::App::getInstance().getString(R::string::status_ready) : mStatus;
+}
+std::string PrinterViewModel::getPaperTrayName() const {
+    return mPaper.name.empty()
+            ? cdroid::App::getInstance().getString(R::string::paper_tray) : mPaper.name;
+}
+} // namespace printerdemo
