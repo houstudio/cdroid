@@ -26,8 +26,64 @@ using namespace cdroid::internal;
 
 std::map<int,std::shared_ptr<Interpolator>>AnimationUtils::mInterpolators;
 
+namespace {
+// AOSP AnimationUtils.java:60-72: the ThreadLocal AnimationState. C++
+// thread_local is the faithful equivalent — the lock is per-thread and not
+// reference counted.
+struct AnimationState {
+    bool animationClockLocked = false;
+    int64_t currentVsyncTimeMillis = 0;
+    int64_t lastReportedTimeMillis = 0;
+    int64_t expectedPresentationTimeNanos = 0;
+};
+thread_local AnimationState sAnimationState;
+// AOSP Flags.expectedPresentationTimeReadOnly() (DeviceConfig, read once in
+// the static initializer): the device-config plumbing is not ported, so the
+// flag is a compile-time false.
+constexpr bool sExpectedPresentationTimeFlagValue = false;
+} // namespace
+
 int64_t AnimationUtils::currentAnimationTimeMillis(){
-    return SystemClock::uptimeMillis();
+    // AOSP AnimationUtils.java:170-179: while locked, time is frozen but must
+    // never rewind (max with the last value reported on this thread).
+    if (sAnimationState.animationClockLocked) {
+        return std::max(sAnimationState.currentVsyncTimeMillis,
+                sAnimationState.lastReportedTimeMillis);
+    }
+    sAnimationState.lastReportedTimeMillis = SystemClock::uptimeMillis();
+    return sAnimationState.lastReportedTimeMillis;
+}
+
+void AnimationUtils::lockAnimationClock(int64_t vsyncMillis) {
+    // AOSP AnimationUtils.java:130 (the b/307888459 compat overload).
+    sAnimationState.animationClockLocked = true;
+    sAnimationState.currentVsyncTimeMillis = vsyncMillis;
+}
+
+void AnimationUtils::lockAnimationClock(int64_t vsyncMillis,
+        int64_t expectedPresentationTimeNanos) {
+    // AOSP AnimationUtils.java:102. The flag is false, so the expected-time
+    // slot is (faithfully) stored but never read back.
+    sAnimationState.animationClockLocked = true;
+    sAnimationState.currentVsyncTimeMillis = vsyncMillis;
+    if (!sExpectedPresentationTimeFlagValue) {
+        sAnimationState.expectedPresentationTimeNanos = expectedPresentationTimeNanos;
+    }
+}
+
+void AnimationUtils::unlockAnimationClock() {
+    sAnimationState.animationClockLocked = false;
+}
+
+int64_t AnimationUtils::getExpectedPresentationTimeNanos() {
+    if (!sExpectedPresentationTimeFlagValue) {
+        return SystemClock::uptimeMillis() * SystemClock::NANOS_PER_MS;
+    }
+    return sAnimationState.expectedPresentationTimeNanos;
+}
+
+int64_t AnimationUtils::getExpectedPresentationTimeMillis() {
+    return getExpectedPresentationTimeNanos() / SystemClock::NANOS_PER_MS;
 }
 
 

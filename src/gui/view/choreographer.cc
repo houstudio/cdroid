@@ -16,8 +16,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <view/choreographer.h>
-#include <systemclock.h>
-#include <cdlog.h>
+#include <animation/animationutils.h>
+#include <core/systemclock.h>
+#include <porting/cdlog.h>
 
 namespace cdroid{
 #define FRAME_CALLBACK_TOKEN 1
@@ -221,6 +222,19 @@ bool Choreographer::onFrameMessage(Message& msg){
 void Choreographer::doFrame(nsecs_t frameTimeNanos,int frame){
     mFrameScheduled = false;
     mLastFrameTimeNanos = frameTimeNanos;
+    // AOSP Choreographer.java:934-949 (35) / :1097-1112 (36): the callback
+    // phases run under the locked animation clock pinned to this frame's
+    // time, finally-unlocked (the RAII guard stands in for `finally`).
+    // AOSP passes the FrameTimeline's expectedPresentationTimeNanos as the
+    // second arg; CDROID has no FrameTimeline yet, so the one-arg lock is
+    // the faithful shape (b/307888459 overload).
+    // Nesting: like AOSP (not reference counted), an unlock frees the clock
+    // for the whole thread — doFrame must not re-enter synchronously; frames
+    // are handler-scheduled (onFrameMessage), so it does not.
+    AnimationUtils::lockAnimationClock(frameTimeNanos / SystemClock::NANOS_PER_MS);
+    struct ClockUnlockGuard {
+        ~ClockUnlockGuard() { AnimationUtils::unlockAnimationClock(); }
+    } clockUnlockGuard;
     //LOGV("mLastFrameTimeNanos=%lld",mLastFrameTimeNanos);
     doCallbacks(Choreographer::CALLBACK_INPUT, frameTimeNanos);
 
@@ -230,7 +244,7 @@ void Choreographer::doFrame(nsecs_t frameTimeNanos,int frame){
     //mFrameInfo.markPerformTraversalsStart();
     doCallbacks(Choreographer::CALLBACK_TRAVERSAL, frameTimeNanos);
 
-    doCallbacks(Choreographer::CALLBACK_COMMIT, frameTimeNanos);    
+    doCallbacks(Choreographer::CALLBACK_COMMIT, frameTimeNanos);
 }
 
 void Choreographer::doCallbacks(int callbackType, long frameTimeNanos){

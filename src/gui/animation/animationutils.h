@@ -47,6 +47,26 @@ private:
     static std::shared_ptr<Interpolator> createInterpolatorFromXml(Resources* res,const Resources::Theme* theme,XmlPullParser& parser);
 public:
     static int64_t currentAnimationTimeMillis();
+    // AOSP @hide lockAnimationClock(long)/unlockAnimationClock()
+    // (AnimationUtils.java:130/:153): pins currentAnimationTimeMillis() to the
+    // frame's vsync time for the calling thread. Choreographer wraps its four
+    // callback phases in this lock so everything observing animation time
+    // during one frame agrees on it; tests use it for a deterministic
+    // headless clock. Per-thread, NOT reference counted — any unlock frees
+    // it for the thread; must pair or animations/scrolls/flings freeze.
+    static void lockAnimationClock(int64_t vsyncMillis);
+    // AOSP @FlaggedApi lockAnimationClock(long, long) (AnimationUtils.java:102):
+    // the expected-presentation-time half rides the FrameTimeline, which
+    // CDROID has not ported; with the flag unported (false) the stored value
+    // is never read. Kept for parity with the two-arg call site shape.
+    static void lockAnimationClock(int64_t vsyncMillis, int64_t expectedPresentationTimeNanos);
+    static void unlockAnimationClock();
+    // AOSP @FlaggedApi getExpectedPresentationTimeNanos/Millis
+    // (AnimationUtils.java:185+). CDROID's flag plumbing (DeviceConfig) is
+    // absent, so the flag resolves false and these fall back to the uptime
+    // clock — exactly an unflagged AOSP build's behavior.
+    static int64_t getExpectedPresentationTimeNanos();
+    static int64_t getExpectedPresentationTimeMillis();
     static Animation* loadAnimation(Context* context,int id);
     static LayoutAnimationController* loadLayoutAnimation(Context* context,int id);
     static Animation* makeInAnimation(Context* c, bool fromLeft);
