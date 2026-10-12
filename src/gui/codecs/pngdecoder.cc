@@ -41,11 +41,10 @@ struct PRIVATE {
     png_infop info_ptr;
     int transparency;
     std::istream*istream;
-    std::vector<uint8_t> ninePatchChunk;  // "cdNp" container (npTc+npLb+npOl) for 9-patch
-    // Standard aapt2 chunks captured separately when the png carries them as siblings
-    // (aapt2-compiled framework assets) instead of one cdNp bundle — see
-    // png_read_user_chunk and getNinePatchChunk.
-    std::vector<uint8_t> nptc, nplb, npol;
+    // aapt2's Android-native 9-patch chunks, captured as sibling chunks appear
+    // (npTc = stretch/padding, npLb = optical insets, npOl = rounded-rect
+    // outline). npTc present ⇒ border-stripped 9-patch.
+    ImageDecoder::NinePatchData nine;
 };
 
 static void istream_png_reader(png_structp png_ptr, png_bytep png_data, png_size_t data_size) {
@@ -75,29 +74,21 @@ static void PNGAPI pngComplete(png_structp png, png_infop){
 // libpng user-chunk callback: capture the 9-patch chunk DATA (bytes after the 8-byte
 // PNG chunk header) into PRIVATE. Registered via png_set_read_user_chunk_fn (user ptr =
 // mPrivate); fires during png_read_info for unknown chunks. Returning 1 marks the chunk
-// handled. Accept both chunk forms:
-//  - "cdNp": CDROID bundle (npTc + npLb + npOl) used by pakbuilder-bundled assets.
-//  - "npTc"/"npLb"/"npOl": Android's standard aapt2 chunks, stored as separate sibling
-//    chunks in aapt2-compiled framework / SDK drawables.
-// NinePatch::Create dispatches on the data (data[0]==1 → cdNp bundle; else raw npTc), so
-// storing either form lets the runtime parse SDK 9-patches without a cdNp bundle. The
-// bare npTc form alone loses the sibling npLb (optical insets) and npOl (outline) —
-// getNinePatchChunk re-bundles the three so the cdNp parser sees them.
+// handled. Only Android's standard aapt2 chunks are recognized — the CDROID-only
+// "cdNp" envelope is retired (a "cdNp"-carrying legacy pak simply reads as a plain
+// PNG: no rebuild path exists for it by design).
 static int PNGAPI png_read_user_chunk(png_structp png_ptr, png_unknown_chunkp chunk) {
     if (chunk == nullptr || chunk->size == 0 || chunk->name == nullptr) return 0;
-    const bool isCdNp = memcmp(chunk->name, "cdNp", 4) == 0;
     const bool isNpTc = memcmp(chunk->name, "npTc", 4) == 0;
     const bool isNpLb = memcmp(chunk->name, "npLb", 4) == 0;
     const bool isNpOl = memcmp(chunk->name, "npOl", 4) == 0;
-    if (!isCdNp && !isNpTc && !isNpLb && !isNpOl) return 0;
+    if (!isNpTc && !isNpLb && !isNpOl) return 0;
     PRIVATE* priv = static_cast<PRIVATE*>(png_get_user_chunk_ptr(png_ptr));
     if (priv == nullptr) return 0;
-    std::vector<uint8_t>* sink = isCdNp ? &priv->ninePatchChunk
-                              : isNpTc ? &priv->nptc
-                              : isNpLb ? &priv->nplb
-                              :          &priv->npol;
-    // cdNp (the full bundle) wins over a bare npTc if both are present.
-    if (isCdNp || sink->empty())
+    std::vector<uint8_t>* sink = isNpTc ? &priv->nine.npTc
+                              : isNpLb ? &priv->nine.npLb
+                              :          &priv->nine.npOl;
+    if (sink->empty())
         sink->assign(chunk->data, chunk->data + chunk->size);
     return 1;
 }
@@ -120,23 +111,12 @@ PNGDecoder::PNGDecoder(std::istream&stream):ImageDecoder(stream) {
     png_set_read_user_chunk_fn(mPrivate->png_ptr, mPrivate, png_read_user_chunk);
 }
 
-const std::vector<uint8_t>* PNGDecoder::getNinePatchChunk() const {
-    if (!mPrivate->ninePatchChunk.empty())
-        return &mPrivate->ninePatchChunk;
-    if (mPrivate->nptc.empty())
-        return nullptr;
-    // aapt2 siblings, no cdNp bundle: synthesize one in the cdNp v1 layout
-    // ([u8 ver=1][u16 BE len + bytes] x3: npTc, npLb, npOl) that NinePatch::Create
-    // already parses. Missing npLb/npOl become zero-length sections, exactly like a
-    // pakbuilder asset compiled without them.
-    std::vector<uint8_t>& bundle = mPrivate->ninePatchChunk;
-    bundle.push_back(1);
-    for (const std::vector<uint8_t>* part : {&mPrivate->nptc, &mPrivate->nplb, &mPrivate->npol}) {
-        bundle.push_back((uint8_t)(part->size() >> 8));
-        bundle.push_back((uint8_t)(part->size() & 0xFF));
-        bundle.insert(bundle.end(), part->begin(), part->end());
-    }
-    return &bundle;
+const ImageDecoder::NinePatchData* PNGDecoder::getNinePatchData() const {
+    // The cdNp bundle (a CDROID-only envelope that re-packed the three
+    // Android-native chunks) is retired: paks ship aapt2 output verbatim and
+    // the chunks flow as captured. npTc present (with or without the npLb/
+    // npOl siblings) marks the image a border-stripped 9-patch.
+    return mPrivate->nine.empty() ? nullptr : &mPrivate->nine;
 }
 
 PNGDecoder::~PNGDecoder() {

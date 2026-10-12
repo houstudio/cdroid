@@ -56,17 +56,23 @@ public:
     int getFrameCount()const;
     virtual bool decodeSize()=0;
     virtual Cairo::RefPtr<Cairo::ImageSurface> decode(float scale=1.f,void*targetProfile=nullptr)=0;
-    // npTc chunk DATA captured during PNG decode (PNGDecoder only); nullptr when the
-    // image carries no npTc chunk. Consumed to build a 9-patch NinePatch from the
-    // chunk instead of scanning the guide border.
-    virtual const std::vector<uint8_t>* getNinePatchChunk() const { return nullptr; }
+    // aapt2 9-patch chunks captured during PNG decode (PNGDecoder only); the
+    // npTc stretch/padding blob is the 9-patch marker — npLb (optical insets)
+    // and npOl (rounded-rect outline) ride along as Android-native siblings.
+    // nullptr when the image carries no npTc chunk; consumed to build a
+    // NinePatch from the chunk instead of scanning the guide border.
+    struct NinePatchData {
+        std::vector<uint8_t> npTc, npLb, npOl;
+        bool empty() const { return npTc.empty(); }
+    };
+    virtual const NinePatchData* getNinePatchData() const { return nullptr; }
 
     static int  registerFactory(const std::string&mime,uint32_t magicSize,Verifier,Factory factory);
     static int  computeTransparency(Cairo::RefPtr<Cairo::ImageSurface>bmp);
     static int  getTransparency(Cairo::RefPtr<Cairo::ImageSurface>bmp);
     static void setTransparency(Cairo::RefPtr<Cairo::ImageSurface>bmp,int);
     static Cairo::RefPtr<Cairo::ImageSurface>loadImage(std::istream&,int width=-1,int height=-1,
-                                                        std::vector<uint8_t>* ninePatchChunk=nullptr);
+                                                        NinePatchData* ninePatch=nullptr);
     static Cairo::RefPtr<Cairo::ImageSurface>loadImage(Context*ctx,const std::string&,int width=-1,int height=-1);
     static Drawable*decodeDrawable(Context*ctx,const std::string&resourceId);
     static Drawable*decodeDrawableStream(Context*ctx,std::unique_ptr<std::istream>,const std::string&path);
@@ -108,7 +114,7 @@ public:
     ~PNGDecoder()override;
     bool decodeSize()override;
     Cairo::RefPtr<Cairo::ImageSurface> decode(float scale=1.f,void*targetProfile=nullptr)override;
-    const std::vector<uint8_t>* getNinePatchChunk() const override;
+    const NinePatchData* getNinePatchData() const override;
     static bool isPNG(const uint8_t*,uint32_t);
 };
 

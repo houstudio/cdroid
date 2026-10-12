@@ -46,7 +46,9 @@ private:
         NinePatchState();
         NinePatchState(const NinePatchState&state);
         void setBitmap(Cairo::RefPtr<Cairo::ImageSurface>bitmap,const Rect*padding=nullptr,
-                       const std::vector<uint8_t>*ninePatchChunk=nullptr);
+                       const std::vector<uint8_t>*npTc=nullptr,
+                       const std::vector<uint8_t>*npLb=nullptr,
+                       const std::vector<uint8_t>*npOl=nullptr);
         NinePatchDrawable*newDrawable()override;
         Drawable*newDrawable(Resources* res)override;
         void draw(Canvas&canvas,const Rect&rect,int alpha);
@@ -71,7 +73,8 @@ protected:
     bool onStateChange(const std::vector<int>& stateSet)override;
 public:
     NinePatchDrawable();
-    NinePatchDrawable(Cairo::RefPtr<Cairo::ImageSurface>bmp,const std::vector<uint8_t>*ninePatchChunk=nullptr);
+    NinePatchDrawable(Cairo::RefPtr<Cairo::ImageSurface>bmp,const std::vector<uint8_t>*npTc=nullptr,
+                      const std::vector<uint8_t>*npLb=nullptr,const std::vector<uint8_t>*npOl=nullptr);
     ~NinePatchDrawable();
     void setTargetDensity(int density);
     // Decode-seam density fixup (AOSP folds this into BitmapFactory.decodeResourceStream):

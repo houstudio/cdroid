@@ -230,7 +230,7 @@ std::unique_ptr<ImageDecoder>ImageDecoder::getDecoder(std::istream&istm){
 }
 
 Cairo::RefPtr<Cairo::ImageSurface> ImageDecoder::loadImage(std::istream&istm,int width,int height,
-                                                          std::vector<uint8_t>* ninePatchChunk){
+                                                          ImageDecoder::NinePatchData* ninePatch){
     float scale = 1.f;
     // getDetector reads the magic then seeks back to 0, so the source stream
     // must seek reliably. Slurp into a seekable istringstream first — same fix
@@ -247,11 +247,12 @@ Cairo::RefPtr<Cairo::ImageSurface> ImageDecoder::loadImage(std::istream&istm,int
     else if(height > 0)
         scale = std::max(scale,float(height)/decoder->getHeight());
     Cairo::RefPtr<Cairo::ImageSurface> image = decoder->decode(scale,mLCMSProfile.get());
-    // Read the 9-patch chunk AFTER decode — the user-chunk callback (npTc/cdNp)
-    // fires during png_read_info inside decode, so it isn't available before.
-    if(ninePatchChunk){
-        const std::vector<uint8_t>* c = decoder->getNinePatchChunk();
-        if(c) *ninePatchChunk = *c;
+    // Read the 9-patch chunks AFTER decode — the user-chunk callback (npTc/
+    // npLb/npOl) fires during png_read_info inside decode, so it isn't
+    // available before.
+    if(ninePatch){
+        const NinePatchData* d = decoder->getNinePatchData();
+        if(d) *ninePatch = *d;
     }
     return image;
 }
@@ -294,12 +295,14 @@ Drawable* ImageDecoder::decodeDrawableStream(Context* ctx,
 
     if(image && decoder && (decoder->getFrameCount()==1)){
         Drawable*d = nullptr;
-        // A 9-patch is detected by the cdNp chunk (aapt-stripped assets are renamed to
-        // .png, so the filename no longer carries .9). Keep the .9.png fallback for any
-        // bordered source loaded directly without an embedded chunk.
-        const std::vector<uint8_t>* npChunk = decoder ? decoder->getNinePatchChunk() : nullptr;
-        if(npChunk != nullptr || TextUtils::endWith(path,".9.png"))
-            d = new NinePatchDrawable(image, npChunk);
+        // A 9-patch is detected by the npTc chunk (aapt2-stripped assets are
+        // renamed to .png, so the filename no longer carries .9). Keep the
+        // .9.png fallback for any bordered source loaded directly without an
+        // embedded chunk.
+        const ImageDecoder::NinePatchData* nine = decoder ? decoder->getNinePatchData() : nullptr;
+        if(nine != nullptr || TextUtils::endWith(path,".9.png"))
+            d = new NinePatchDrawable(image, nine ? &nine->npTc : nullptr,
+                    nine ? &nine->npLb : nullptr, nine ? &nine->npOl : nullptr);
         else if( (image->get_width() >0) && (image->get_height() > 0) ){
             d = new BitmapDrawable(image);
         }

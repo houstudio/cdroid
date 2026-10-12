@@ -37,7 +37,7 @@ private:
     std::vector<std::pair< int, int >>mResizeDistancesY;
     std::vector<std::pair< int, int >>mResizeDistancesX;
     Cairo::RefPtr<Cairo::ImageSurface> mCachedImage;
-    // True when the source image is border-stripped (cdNp/aapt-style): the renderer
+    // True when the source image is border-stripped (aapt2-style): the renderer
     // then draws on a borderless basis — source origin offset B=0 (vs 1 for a
     // bordered image) and no 2px border subtracted from content extent.
     bool mBorderless = false;
@@ -54,7 +54,9 @@ private:
     Insets getOpticalInsets(Cairo::RefPtr<Cairo::ImageSurface>bitmap)const;
 public:
     NinePatchRenderer(Cairo::RefPtr<Cairo::ImageSurface> image,
-                      const std::vector<uint8_t>*ninePatchChunk=nullptr);
+                      const std::vector<uint8_t>*npTc=nullptr,
+                      const std::vector<uint8_t>*npLb=nullptr,
+                      const std::vector<uint8_t>*npOl=nullptr);
     NinePatchRenderer(cdroid::Context*ctx,const std::string&resid);
     ~NinePatchRenderer();
     void draw(Canvas& painter, int x, int y,float alpha=1.f);

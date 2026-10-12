@@ -53,8 +53,9 @@ NinePatchDrawable::NinePatchDrawable(std::shared_ptr<NinePatchState>state, Resou
     computeBitmapSize();
 }
 
-NinePatchDrawable::NinePatchDrawable(RefPtr<ImageSurface>bmp,const std::vector<uint8_t>*ninePatchChunk):NinePatchDrawable(){
-    mNinePatchState->setBitmap(bmp,nullptr,ninePatchChunk);
+NinePatchDrawable::NinePatchDrawable(RefPtr<ImageSurface>bmp,const std::vector<uint8_t>*npTc,
+        const std::vector<uint8_t>*npLb,const std::vector<uint8_t>*npOl):NinePatchDrawable(){
+    mNinePatchState->setBitmap(bmp,nullptr,npTc,npLb,npOl);
     computeBitmapSize();
 }
 
@@ -369,13 +370,15 @@ void NinePatchDrawable::updateStateFromTypedArray(const TypedArray& a){
             if (sz > 0) {
                 std::string buf((size_t)sz, '\0');
                 asset->read(&buf[0], (size_t)sz);
-                std::vector<uint8_t> ninePatchChunk;
+                ImageDecoder::NinePatchData nine;
                 auto stream = std::make_unique<std::istringstream>(std::move(buf));
-                auto bitmap = ImageDecoder::loadImage(*stream, -1, -1, &ninePatchChunk);
+                auto bitmap = ImageDecoder::loadImage(*stream, -1, -1, &nine);
                 if (bitmap) {
-                    const std::vector<uint8_t>* chunkPtr = ninePatchChunk.empty() ? nullptr : &ninePatchChunk;
                     try {
-                        state->mNinePatch = std::make_shared<NinePatchRenderer>(bitmap, chunkPtr);
+                        state->mNinePatch = std::make_shared<NinePatchRenderer>(bitmap,
+                                nine.empty() ? nullptr : &nine.npTc,
+                                nine.npLb.empty() ? nullptr : &nine.npLb,
+                                nine.npOl.empty() ? nullptr : &nine.npOl);
                     } catch (...) {
                         LOGW("<nine-patch> renderer threw");
                     }
@@ -430,9 +433,10 @@ NinePatchDrawable::NinePatchState::NinePatchState(){
 }
 
 void NinePatchDrawable::NinePatchState::setBitmap(RefPtr<ImageSurface>bitmap,const Rect*padding,
-        const std::vector<uint8_t>*ninePatchChunk){
+        const std::vector<uint8_t>*npTc,const std::vector<uint8_t>*npLb,
+        const std::vector<uint8_t>*npOl){
     if(bitmap){
-        mNinePatch = RefPtr<NinePatchRenderer>(new NinePatchRenderer(bitmap,ninePatchChunk));
+        mNinePatch = RefPtr<NinePatchRenderer>(new NinePatchRenderer(bitmap,npTc,npLb,npOl));
         mPadding   = mNinePatch->getPadding();
         mOpticalInsets = mNinePatch->getOpticalInsets();
     }

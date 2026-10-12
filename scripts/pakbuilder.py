@@ -25,9 +25,8 @@ import xml.etree.ElementTree as ET
 
 try:
     from lxml import etree
-    from ninepatch import compile_9patch   # sibling module (needs Pillow)
 except ImportError as e:
-    sys.stderr.write("pakbuilder requires lxml and Pillow: %s\n" % e)
+    sys.stderr.write("pakbuilder requires lxml: %s\n" % e)
     sys.exit(1)
 
 # ----------------------------------------------------------------------------
@@ -93,6 +92,42 @@ def _run_aapt2(aapt2, args, stage, rationale):
     if proc.returncode != 0:
         raise Aapt2Error(stage, rationale, proc)
     return proc
+
+
+# --- 9-patch: aapt2 output ships VERBATIM -------------------------------------
+# The whole 9-patch post-processing family is retired: normalize/splice/
+# lift helpers and the Pillow compile fallback. aapt2's compiled .9.png
+# (border stripped, npTc/npLb/npOl sibling chunks) is the single producer;
+# the bin walk embeds the apk's bytes unchanged under the aapt-style
+# <name>.png arc name. Retired-with-prejudice notes:
+#  * _nptc_normalize_be swapped the three offset words (xDivs/yDivs/colors)
+#    of the npTc blob to big-endian — cosmetic only: the runtime's
+#    deserialize() never reads the file's offset words (fill9patchOffsets
+#    recomputes them). This tree's aapt2 emits those words host-LE while
+#    the rest of the struct is big-endian (audited over the 2220-source
+#    tree; divs/padding 100% identical) — harmless under the current
+#    reader, but if deserialize is ever reworked to AOSP's dtohl-trusting
+#    form the swap must move to the read side.
+#  * _png_splice_cdnP packed the three chunks into the CDROID-only "cdNp"
+#    envelope; the runtime now consumes the native sibling chunks directly
+#    (PNGDecoder captures npTc/npLb/npOl; NinePatch::Create takes the trio).
+#  * ninepatch.py (the Pillow port) is out of the pipeline entirely; the
+#    audit script keeps its own vendored copy for A/B evidence.
+def _nine_entries_from_apk(apk_files):
+    """{res/<q>[-v4]/name.9.png: bytes} -> {<q>/name.9.png: verbatim bytes}.
+    Entries missing from the link output are simply absent — surfaced as a
+    build error by the caller (verbatim is the only producer now)."""
+    entries = {}
+    for name, data in apk_files.items():
+        if not (name.startswith("res/") and name.endswith(".9.png")):
+            continue
+        rel = name[4:]
+        head, sep, tail = rel.partition("/")
+        if sep and "-v" in head:
+            rel = head.split("-v")[0] + "/" + tail
+        entries[rel] = data
+    return entries
+
 
 def _gen_rh(apk, aapt2, namespace, out, extra_args=(), what="R.h"):
     """One aapt2_gen_rh.py run; logs rc like the former inline blocks."""
@@ -1362,7 +1397,11 @@ class PakBuilder:
             apk_res_files = {name for name in
                              zipfile.ZipFile(out_apk).namelist()
                              if name.startswith("res/")}
-            return result, arsc, apk_res_files
+            # Compiled 9-patch payloads for the walk's shim (bytes, not names).
+            _nine_bytes = {name: data for name, data in
+                           ((n, zipfile.ZipFile(out_apk).read(n)) for n in apk_res_files
+                            if n.endswith(".9.png"))}
+            return result, arsc, apk_res_files, _nine_bytes
         except Exception as e:
             if isinstance(e, SystemExit):
                 raise          # Aapt2Error / explicit exits carry their own message
@@ -1436,8 +1475,19 @@ class PakBuilder:
         # App mode: compile the app own res/ via aapt2. Skip when use_sdk:
         # cdroid.pak res IS the framework res (already built -x; app link on it
         # collides 0x01 vs 0x7f — "package already has ID").
-        binary_xmls, app_arsc, app_apk_files = \
-            self._compile_aapt2() if (self.use_aapt2 and not self.use_sdk) else ({}, None, set())
+        binary_xmls, app_arsc, app_apk_files, _app_nine = \
+            self._compile_aapt2() if (self.use_aapt2 and not self.use_sdk) else ({}, None, set(), {})
+
+        # aapt2 9-patch shim: lift the link output's compiled .9 entries
+        # (npTc offset-normalized, re-bundled as cdNp). The walk prefers
+        # these over the Pillow producer; missing entries fall back.
+        _nine_entries = {}
+        if self.use_aapt2:
+            _nine_entries.update(_nine_entries_from_apk(sdk_data))
+            _nine_entries.update(_nine_entries_from_apk(_app_nine))
+        if _nine_entries:
+            sys.stderr.write("9patch: %d aapt2-compiled entries (verbatim)\n"
+                             % len(_nine_entries))
 
         # App-mode counterpart of _sdk_rel_norm: app BINARIES ship from the
         # source-tree walk (only XML + arsc are taken from the apk), so the
@@ -1635,13 +1685,13 @@ class PakBuilder:
                                          " shipping is retired")
                     elif f.endswith(".9.png"):               # MUST precede the .png branch
                         arc = zname[:-6] + ".png"            # foo.9.png -> foo.png
-                        try:
-                            data = compile_9patch(p)
-                            zf.writestr(arc, data if data else open(p, "rb").read(),
-                                        zipfile.ZIP_DEFLATED)
-                        except Exception as e:
-                            sys.stderr.write("9patch embed failed for %s: %s; storing as-is\n" % (p, e))
-                            zf.writestr(arc, open(p, "rb").read(), zipfile.ZIP_DEFLATED)
+                        entry = _nine_entries.get(rel)
+                        if entry is None:
+                            sys.exit("9patch: %s has no aapt2-compiled entry in"
+                                     " the link output (the Pillow producer is"
+                                     " retired; every .9 source must compile)"
+                                     % rel)
+                        zf.writestr(arc, entry, zipfile.ZIP_DEFLATED)
                     elif rel.split("/")[0].split("-")[0] == "raw":
                         # res/raw[-qual]* ships verbatim regardless of extension
                         # (AOSP raw resources are arbitrary files: .txt/.json/...);
