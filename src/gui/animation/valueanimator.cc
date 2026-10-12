@@ -84,10 +84,20 @@ ValueAnimator::ValueAnimator(const ValueAnimator&o){
     mRepeatCount= o.mRepeatCount;
     mStartDelay = o.mStartDelay;
     mDurationScale = o.mDurationScale;
-    // AOSP Animator.clone() copies the listener lists; the Animator base
-    // subobject is default-constructed here, so copy them explicitly.
-    mListeners = o.mListeners;
-    mPauseListeners = o.mPauseListeners;
+    // Born-clean clone (GC-equivalent semantics): AOSP Animator.clone()
+    // shallow-copies the listener lists and lets the GC reclaim whatever
+    // web those copied listeners form once the clones die. C++ has no
+    // collector: the copied EventSets (per-listener CB boxes + lambdas
+    // capturing animators) weave exactly the self-referential web the GC
+    // would have collected, and it ratchets — the 13h census animator
+    // clone family (+575 obj/h, the InUse staircase). AOSP itself strips
+    // a set's internal listeners when cloning children
+    // (AnimatorSet.java:1545); every in-tree clone consumer (AVD
+    // prepareLocalAnimator, AnimatorConstantState::newInstance callers)
+    // re-attaches the wiring it needs, so clones are born without
+    // inherited listeners. mListeners/mPauseListeners intentionally NOT
+    // copied here; mUpdateListeners is never copied either (ctor above
+    // never did, and clone() below no longer re-attaches it).
     auto& oldValues = o.mValues;
     if (oldValues.size()) {
         const int numValues = (int)oldValues.size();
@@ -800,10 +810,10 @@ ValueAnimator*ValueAnimator::clone()const {
     ValueAnimator*anim= new ValueAnimator(*this);
 
     // The copy ctor already resets the runtime state (AOSP resets it here
-    // only because Object.clone() copies every field verbatim).
-    if (!mUpdateListeners.empty()) {
-        anim->mUpdateListeners = mUpdateListeners;
-    }
+    // only because Object.clone() copies every field verbatim). Update
+    // listeners stay un-copied too, same born-clean rule as the ctor
+    // above: AOSP clone() would carry them and let the GC reclaim the
+    // web they weave; clone owners re-attach the wiring they need.
     return anim;
 }
 
