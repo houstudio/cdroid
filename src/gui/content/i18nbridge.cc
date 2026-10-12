@@ -257,7 +257,8 @@ std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const c
     // with the REQUESTING locale's plural rules — English words in wrong
     // slots ("1 hours"). Return "" so callers take their own fallback.
     static const char* const kMined[] = {"en", "en-US", "zh", "zh-Hans", "zh-Hans-CN",
-                                         "fr", "fr-FR", "ru", "ru-RU"};
+                                         "zh-Hant", "fr", "fr-FR", "ru", "ru-RU",
+                                         "ja", "ko"};
     const std::string tag = locale.toLanguageTag();
     bool covered = false;
     for (const char* m : kMined) {
@@ -282,17 +283,23 @@ std::string I18nBridge::measureJoin(const Locale& locale, size_t index, size_t c
 {
     // AOSP hands all measures to MeasureFormat.formatMeasures, which joins
     // through the locale's CLDR unit-list pattern. ICU-measured joins for
-    // the mined set (host ICU 70.1, formatMeasures of 1h 2m 3s):
-    //   en "1 hour, 2 minutes, 3 seconds"   (", " everywhere)
-    //   ru "1 час 2 минуты 3 секунды"       (" ")
-    //   zh "1小时2分钟3秒钟"                 ("")
-    //   fr "1 heure, 2 minutes et 3 secondes" (", " + " et " before the last)
+    // the mined set (host ICU 70.1, ListFormatter UNITS/WIDE of 1h 2m 3s):
+    //   en    "1 hour, 2 minutes, 3 seconds"    (", " everywhere)
+    //   fr    "1 heure, 2 minutes et 3 secondes" (", " + " et " before the last)
+    //   ru    "1 час 2 минуты 3 секунды"        (" ")
+    //   zh    "1小时2分钟3秒钟" (Hans: "")  /  zh-Hant "1 小時 2 分鐘 3 秒鐘" (" ")
+    //   ja    "1 時間 2 分 3 秒"                 (" ")
+    //   ko    "1시간 2분 3초"                    (" ")
     // Not covered → the caller falls back with the words (Chronometer's
-    // H:MM:SS). Data home pending a list-pattern pool.
+    // H:MM:SS). zh is script-split by region (TW/HK/MO are the Hant family).
     const std::string lang = locale.getLanguage();
     if (lang == "fr") return (index + 1 == count) ? std::string() : (index + 2 == count ? " et " : ", ");
-    if (lang == "zh") return std::string();
-    if (lang == "ru") return " ";
+    if (lang == "zh") {
+        const std::string& region = locale.getCountry();
+        if (region == "TW" || region == "HK" || region == "MO") return " ";
+        return std::string();
+    }
+    if (lang == "ja" || lang == "ko" || lang == "ru") return " ";
     if (lang == "en") return ", ";
     return std::string();
 }

@@ -118,15 +118,32 @@ TEST_F(NUMBERFORMAT, measure_wide_words){
     EXPECT_EQ(zh.measureUnitWide(1, "hour"), "1小时");
 }
 
-// Coverage gate: outside the mined WIDE set the facade returns "" (the
-// engine would serve default-locale words under the requester's plural
-// rules), and the CLDR list joins follow AOSP formatMeasures.
+// Coverage gate: outside the mined set the facade returns "" (the engine
+// would serve default-locale words under the requester's plural rules),
+// and the CLDR list joins follow AOSP formatMeasures.
 TEST_F(NUMBERFORMAT, measure_gate_and_joins){
-    const LocaleData& ja = LocaleData::get(Locale("ja", "JP"));
-    EXPECT_EQ(ja.measureUnitWide(1, "hour"), "");
+    const LocaleData& de = LocaleData::get(Locale("de", "DE"));
+    EXPECT_EQ(de.measureUnitWide(1, "hour"), "");
     const LocaleData& fr = LocaleData::get(Locale("fr", "FR"));
     EXPECT_EQ(fr.measureJoin(0, 3), ", ");
     EXPECT_EQ(fr.measureJoin(1, 3), " et ");
     const LocaleData& zh = LocaleData::get(Locale("zh", "CN"));
     EXPECT_EQ(zh.measureJoin(0, 2), "");
+}
+
+// The product language set's measure rows (zh-Hant via its regional aliases,
+// ja, ko): words, per-locale number-word joins, and the unit-list joins.
+TEST_F(NUMBERFORMAT, measure_product_language_set){
+    const LocaleData& tw = LocaleData::get(Locale("zh", "TW"));
+    EXPECT_EQ(tw.measureUnitWide(1, "hour"), "1 小時");
+    EXPECT_EQ(tw.measureUnitWide(2, "minute"), "2 分鐘");
+    EXPECT_EQ(tw.measureJoin(0, 3), " ");
+    const LocaleData& ja = LocaleData::get(Locale("ja", "JP"));
+    EXPECT_EQ(ja.measureUnitWide(1, "hour"), "1 時間");
+    EXPECT_EQ(ja.measureJoin(0, 3), " ");
+    const LocaleData& ko = LocaleData::get(Locale("ko", "KR"));
+    EXPECT_EQ(ko.measureUnitWide(1, "hour"), "1시간");
+    EXPECT_EQ(ko.measureJoin(0, 3), " ");
+    // Hans stays join-less.
+    EXPECT_EQ(LocaleData::get(Locale("zh", "CN")).measureJoin(0, 3), "");
 }
