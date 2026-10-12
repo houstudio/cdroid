@@ -536,7 +536,14 @@ std::string relFormatAbsoluteDay(RelDirection direction) {
             return localeData.yesterday.empty() ? "yesterday" : localeData.yesterday;
         case RelDirection::NEXT:
             return localeData.tomorrow.empty() ? "tomorrow" : localeData.tomorrow;
-        default:                   return std::string();  // LAST_2 / NEXT_2: none in en
+        case RelDirection::LAST_2:
+            // CLDR gives most languages a dedicated word (zh 前天, de
+            // vorgestern); English has none — empty falls through to the
+            // numeric "2 days ago" form (AOSP behavior).
+            return localeData.beforeYesterday;
+        case RelDirection::NEXT_2:
+            return localeData.afterTomorrow;
+        default:                   return std::string();
     }
 }
 
