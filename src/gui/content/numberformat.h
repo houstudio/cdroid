@@ -124,6 +124,10 @@ private:
     std::string fPositivePrefix;
     std::string fPositiveSuffix;
     std::string fNegativePrefix;
+    /* Scientific-notation subpattern ("0.##E0"): mantissa normalization +
+       exponent digit width. */
+    bool fUseScientific = false;
+    int fExponentDigits = 1;
     std::string fNegativeSuffix;
     std::string fPattern;
     

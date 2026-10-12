@@ -396,15 +396,19 @@ double DecimalFormat::applyRounding(double value, int scale) const {
 
 std::string DecimalFormat::format(double number) const{
     std::string formatted;
-    const int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ? 
+    const int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ?
         fMinimumFractionDigits : fMaximumFractionDigits;
-    number = applyRounding(number, precision);
+    // Scientific patterns round the MANTISSA (formatNumber normalizes first);
+    // pre-rounding the raw value here would zero out small magnitudes.
+    if (!fUseScientific) {
+        number = applyRounding(number, precision);
+    }
     if (number < 0) {
         formatted = fNegativePrefix + formatNumber(-number) + fNegativeSuffix;
     } else {
         formatted = fPositivePrefix + formatNumber(number) + fPositiveSuffix;
     }
-    
+
     return formatted;
 }
 
@@ -424,7 +428,27 @@ std::pair<double, size_t> DecimalFormat::parse(const std::string& text, size_t p
     // 使用父类解析数字
     auto v/*[value, consumed]*/ = NumberFormat::parse(text, pos);
     pos += v.second/*consumed*/;
-    
+
+    // 科学计数的指数 ("1.23E4"): 尾数与后缀之间
+    if (fUseScientific && pos < text.length() && (text[pos] == 'E' || text[pos] == 'e')) {
+        size_t p = pos + 1;
+        bool negExp = false;
+        if (p < text.length() && (text[p] == '+' || text[p] == '-')) {
+            negExp = (text[p] == '-');
+            ++p;
+        }
+        int exp = 0, n = 0;
+        while (p < text.length() && text[p] >= '0' && text[p] <= '9') {
+            exp = exp * 10 + (text[p] - '0');
+            ++p;
+            ++n;
+        }
+        if (n > 0) {
+            v.first *= std::pow(10.0, negExp ? -exp : exp);
+            pos = p;
+        }
+    }
+
     // 检查后缀
     std::string suffixToCheck = (v.first/*value*/ < 0) ? fNegativeSuffix : fPositiveSuffix;
     if (pos + suffixToCheck.length() <= text.length() &&
@@ -436,23 +460,35 @@ std::pair<double, size_t> DecimalFormat::parse(const std::string& text, size_t p
 }
     
 std::string DecimalFormat::formatNumber(double number) const {
-    double scaledNumber = number * fMultiplier / 100.0;
-    
+    // java.text: the multiplier only (the old unconditional "/100" was the
+    // same disease formatManual carried before its realignment — nothing
+    // compensated it on the parse side either).
+    double scaledNumber = number * fMultiplier;
+
+    // Scientific patterns ("0.##E0"): normalize into a mantissa whose
+    // integer-digit count matches the pre-E pattern, and carry the exponent.
+    int sciExponent = 0;
+    if (fUseScientific && scaledNumber != 0.0) {
+        const int minInt = fMinimumIntegerDigits > 0 ? fMinimumIntegerDigits : 1;
+        sciExponent = (int) std::floor(std::log10(std::fabs(scaledNumber))) - (minInt - 1);
+        scaledNumber /= std::pow(10.0, (double) sciExponent);
+    }
+
     std::ostringstream oss;
     oss.imbue(std::locale::classic());
-    
-    int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ? 
+
+    int precision = (fMaximumFractionDigits == fMinimumFractionDigits) ?
                     fMinimumFractionDigits : fMaximumFractionDigits;
     oss << std::fixed << std::setprecision(precision) << scaledNumber;
-    
+
     std::string result = oss.str();
-    
+
     // 处理小数部分
     size_t dotPos = result.find('.');
     if (dotPos != std::string::npos) {
         std::string integerPart = result.substr(0, dotPos);
         std::string fractionPart = result.substr(dotPos + 1);
-        
+
         // 调整小数位数
         while (static_cast<int>(fractionPart.length()) < fMinimumFractionDigits) {
             fractionPart += '0';
@@ -460,7 +496,7 @@ std::string DecimalFormat::formatNumber(double number) const {
         if (static_cast<int>(fractionPart.length()) > fMaximumFractionDigits) {
             fractionPart = fractionPart.substr(0, fMaximumFractionDigits);
         }
-        
+
         result = integerPart + fDecimalSeparator + fractionPart;
     } else if (fMinimumFractionDigits > 0) {
         result += fDecimalSeparator;
@@ -468,12 +504,19 @@ std::string DecimalFormat::formatNumber(double number) const {
             result += '0';
         }
     }
-    
+
     // 应用千分位分隔符
     if (fGroupingUsed) {
         result = applyGrouping(result);
     }
-    
+
+    if (fUseScientific) {
+        result += 'E';
+        std::string expDigits = std::to_string(std::abs(sciExponent));
+        while ((int) expDigits.length() < fExponentDigits) expDigits.insert(expDigits.begin(), '0');
+        if (sciExponent < 0) result += '-';
+        result += expDigits;
+    }
     return result;
 }
     
@@ -491,23 +534,32 @@ void DecimalFormat::parsePattern(const std::string& pattern) {
 }
 
 void DecimalFormat::analyzeSubpattern(const std::string& subpattern, bool isPositive) {
-    // 简化的子模式分析
-    int integerDigits = 0, fractionDigits = 0;
+    // java.text digit semantics: '0' = required, '#' = optional —
+    // minIntegerDigits counts the integer '0's, minFractionDigits the
+    // fraction '0's, maxFractionDigits every fraction digit. 'E' opens the
+    // scientific subpattern (its '0's only set the exponent width).
+    int intZeros = 0, fracZeros = 0, fracTotal = 0;
     bool inFraction = false;
     bool hasGrouping = false;
-    
+    bool scientific = false;
+    int exponentDigits = 0;
+
     for (char c : subpattern) {
-        if (c == '#') {
+        if (c == 'E') {
+            scientific = true;
+            inFraction = false;
+            continue;
+        }
+        if (scientific) {
+            if (c == '0') exponentDigits++;
+            continue;
+        }
+        if (c == '#' || c == '0') {
             if (!inFraction) {
-                integerDigits++;
+                if (c == '0') intZeros++;
             } else {
-                fractionDigits++;
-            }
-        } else if (c == '0') {
-            if (!inFraction) {
-                integerDigits++;
-            } else {
-                fractionDigits++;
+                fracTotal++;
+                if (c == '0') fracZeros++;
             }
         } else if (c == '.') {
             inFraction = true;
@@ -515,11 +567,14 @@ void DecimalFormat::analyzeSubpattern(const std::string& subpattern, bool isPosi
             hasGrouping = true;
         }
     }
-    
+
     if (isPositive) {
-        fMinimumIntegerDigits = integerDigits;
-        fMinimumFractionDigits = fractionDigits;
+        fMinimumIntegerDigits = intZeros;
+        fMinimumFractionDigits = fracZeros;
+        fMaximumFractionDigits = fracTotal;
         fGroupingUsed = hasGrouping;
+        fUseScientific = scientific;
+        fExponentDigits = exponentDigits > 0 ? exponentDigits : 1;
     }
 }
 

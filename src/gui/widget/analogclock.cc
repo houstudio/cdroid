@@ -23,6 +23,7 @@
 #include <systemclock.h>
 #include <core/calendar.h>
 #include <core/timezone.h>
+#include <text/format/dateutils.h>
 #include <cdlog.h>
 #include <algorithm>
 #include <cmath>
@@ -450,6 +451,9 @@ void AnalogClock::onTimeChanged() {
         mCalendar.setTimeZone(*TimeZone::getTimeZone(mTimeZone));
     }
 
+    const float previousHour = mHour;
+    const float previousMinutes = mMinutes;
+
     const int hour = mCalendar.get(Calendar::HOUR);//hour;
     const int minute = mCalendar.get(Calendar::MINUTE);//minute;
     const int second = mCalendar.get(Calendar::SECOND);//second;
@@ -466,8 +470,19 @@ void AnalogClock::onTimeChanged() {
     mHour = hour + mMinutes / 60.0f;
     mChanged = true;
 
-    // AOSP also refreshes the content description here when the announced
-    // hour/minute changed (updateContentDescription — DateUtils.formatDateRange
-    // over the clock's zone; deferred until that formatter carries zones).
+    // AOSP :458-461 — refresh the announced time only when the hour/minute
+    // it names changed.
+    if ((int) previousHour != (int) mHour || (int) previousMinutes != (int) mMinutes) {
+        updateContentDescription(mCalendar.getTimeInMillis());
+    }
+}
+
+void AnalogClock::updateContentDescription(int64_t timeMillis) {
+    // AOSP :867-879 — the announced clock time, formatted through the
+    // clock's own zone (formatDateRange's olsonId overload; empty = system).
+    const int flags = DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_24HOUR;
+    const std::string description = DateUtils::formatDateRange(
+            getContext(), timeMillis, timeMillis, flags, mTimeZone);
+    setContentDescription(description);
 }
 }

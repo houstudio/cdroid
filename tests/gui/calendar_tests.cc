@@ -631,3 +631,13 @@ TEST_F(CALENDAR, pattern_Y_is_week_year){
     SimpleDateFormat yearFmt("yyyy", Locale("de", "DE"));
     ASSERT_EQ(yearFmt.format(de.getTimeInMillis()), "2027");
 }
+
+// TimeZone API fills: observesDaylightTime (future-rule view) and the
+// getDisplayName(Locale) overload (LONG, standard time).
+TEST_F(TIMEZONE_DST, observes_and_display_name_overload){
+    TimeZone* sh = TimeZone::getTimeZone("Asia/Shanghai");
+    EXPECT_FALSE(sh->observesDaylightTime());   // no DST since 1991
+    TimeZone* ny = TimeZone::getTimeZone("America/New_York");
+    EXPECT_TRUE(ny->observesDaylightTime());
+    EXPECT_EQ(ny->getDisplayName(Locale("en", "US")), "Eastern Standard Time");
+}

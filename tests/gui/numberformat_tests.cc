@@ -39,3 +39,27 @@ TEST_F(NUMBERFORMAT, number_instance_has_no_affixes){
     // Only the percent face carries literal affixes.
     EXPECT_EQ(NumberFormat::getNumberInstance(Locale("en", "US"))->format(0.5), "0.5");
 }
+
+// ---- DecimalFormat scientific subpatterns ("0.##E0") ----
+
+TEST_F(NUMBERFORMAT, decimalformat_scientific_format){
+    DecimalFormat two("0.##E0");
+    EXPECT_EQ(two.format(12345.0), "1.23E4");
+    EXPECT_EQ(two.format(0.000123), "1.23E-4");
+    DecimalFormat three("0.###E0");
+    EXPECT_EQ(three.format(12350.0), "1.235E4");
+}
+
+TEST_F(NUMBERFORMAT, decimalformat_scientific_parse){
+    DecimalFormat fmt("0.##E0");
+    const auto parsed = fmt.parse("1.23E4");
+    EXPECT_DOUBLE_EQ(parsed.first, 12300.0);
+    EXPECT_EQ(parsed.second, 6u);   // "1.23" digits + "E4"
+}
+
+// The old unconditional "/100" in DecimalFormat::formatNumber (nothing
+// compensated it on the parse side) — plain patterns now format unscaled.
+TEST_F(NUMBERFORMAT, decimalformat_plain_no_stray_scaling){
+    DecimalFormat fmt("0.00");
+    EXPECT_EQ(fmt.format(1.5), "1.50");
+}

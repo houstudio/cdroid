@@ -72,6 +72,11 @@ public:
     std::string getDisplayName(bool daylight, int style, const Locale& locale) const;
     std::string getDisplayName(bool daylight, int style) const;
     std::string getDisplayName() const;               /* LONG, default zone */
+    std::string getDisplayName(const Locale& locale) const   /* AOSP: LONG, standard time */
+            { return getDisplayName(false, LONG, locale); }
+    /* Java 7: the zone observes DST now or in the near future — the base
+       contract rides useDaylightTime (java.util.TimeZone's default). */
+    virtual bool observesDaylightTime() { return useDaylightTime(); }
     /** Short zone code of the CURRENT state ("CST", "EST") from the TZif
      *  abbreviation pool; empty for custom zones. */
     virtual std::string getShortName(int64_t millis) const;
