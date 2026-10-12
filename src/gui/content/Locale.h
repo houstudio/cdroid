@@ -36,6 +36,7 @@
 #ifndef CDROID_CORE_LOCALE_H
 #define CDROID_CORE_LOCALE_H
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -121,11 +122,19 @@ public:
     /* AOSP BCP-47 extensions: the singletons forLanguageTag() captured and
        their subtag runs ("en-US-u-ca-buddhist" -> getExtension('u') ==
        "ca-buddhist"). Empty string for an absent singleton; getExtensionKeys
-       lists the singletons in registration order. Subset: no per-key unicode
-       locale type parsing (getExtension('u') carries the whole run — the
-       I18nBridge round-trip already forwards it to the engine). */
+       lists the singletons in registration order. */
     std::string getExtension(char singleton) const;
     std::string getExtensionKeys() const;
+
+    /* AOSP unicode-locale extension, parsed per key (Locale.java:2335+):
+       "th-TH-u-ca-buddhist-nu-thai" -> getUnicodeLocaleType("ca") ==
+       "buddhist". Keys are the 2-char keywords ("ca"/"nu"/"hc"/...), values
+       3-8 chars (multi-subtag values keep their '-' join, "islamic-civil");
+       attributes are the bare subtags ahead of the first key. Empty when
+       absent; keys come out sorted (AOSP emits keywords by key). */
+    std::string getUnicodeLocaleType(const std::string& key) const;
+    std::vector<std::string> getUnicodeLocaleKeys() const;
+    std::vector<std::string> getUnicodeLocaleAttributes() const;
 
     bool operator==(const Locale& other) const;
     bool operator!=(const Locale& other) const { return !(*this == other); }
@@ -140,6 +149,10 @@ private:
     std::string mVariant;
     /* BCP-47 extension singletons with their subtag runs, in tag order. */
     std::vector<std::pair<char, std::string>> mExtensions;
+    /* The 'u' run's parsed view (the canonical run stays in mExtensions):
+       keywords sorted by key + attributes in source order. */
+    std::map<std::string, std::string> mUnicodeKeywords;
+    std::vector<std::string> mUnicodeAttributes;
 };
 
 } // namespace cdroid

@@ -784,3 +784,40 @@ TEST_F(TIMEZONE_DST, simpletimezone_start_rule_after){
     ASSERT_EQ(z.getOffset(utcMillisOf(1990, 11, 18, 7, 59, 59)), -6 * 3600000);
     ASSERT_EQ(z.getOffset(utcMillisOf(1990, 11, 18, 8, 0, 0)), -5 * 3600000);
 }
+
+// ---- -u- per-key parsing (RFC 6067 / AOSP getUnicodeLocaleType family) ----
+
+TEST_F(CALENDAR, locale_unicode_extension_per_key){
+    const Locale th = Locale::forLanguageTag("th-TH-u-ca-buddhist-nu-thai");
+    ASSERT_EQ(th.getUnicodeLocaleType("ca"), "buddhist");
+    ASSERT_EQ(th.getUnicodeLocaleType("nu"), "thai");
+    ASSERT_EQ(th.getUnicodeLocaleType("hc"), "");          // absent key
+    ASSERT_EQ(th.getExtension('u'), "ca-buddhist-nu-thai"); // canonical run
+    const auto keys = th.getUnicodeLocaleKeys();
+    ASSERT_EQ(keys.size(), 2u);
+    ASSERT_EQ(keys[0], "ca");   // sorted by key, AOSP emission order
+    ASSERT_EQ(keys[1], "nu");
+}
+
+TEST_F(CALENDAR, locale_unicode_extension_attributes_and_multisubtag){
+    // Bare subtags ahead of the first key are attributes; a key may carry a
+    // multi-subtag type ("islamic-civil").
+    const Locale l = Locale::forLanguageTag("ar-u-islam-ca-islamic-civil");
+    ASSERT_EQ(l.getUnicodeLocaleType("ca"), "islamic-civil");
+    const auto attrs = l.getUnicodeLocaleAttributes();
+    ASSERT_EQ(attrs.size(), 1u);
+    ASSERT_EQ(attrs[0], "islam");
+    ASSERT_EQ(l.toLanguageTag(), "ar-u-islam-ca-islamic-civil");   // round-trip
+}
+
+TEST_F(CALENDAR, locale_unicode_extension_case_and_no_u){
+    // Extension content lower-cases on both edges; a locale without -u-
+    // reports empty across the whole family.
+    const Locale c = Locale::forLanguageTag("th-TH-u-CA-Buddhist");
+    ASSERT_EQ(c.getUnicodeLocaleType("ca"), "buddhist");
+    ASSERT_EQ(c.getExtension('u'), "ca-buddhist");
+    const Locale plain = Locale::forLanguageTag("en-US");
+    ASSERT_EQ(plain.getUnicodeLocaleType("ca"), "");
+    ASSERT_TRUE(plain.getUnicodeLocaleKeys().empty());
+    ASSERT_TRUE(plain.getUnicodeLocaleAttributes().empty());
+}

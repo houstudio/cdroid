@@ -273,6 +273,45 @@ Locale Locale::forLanguageTag(const std::string& tag) {
                 runSubtags.push_back(toLower(subtags[i]));
             }
             std::string run;
+            if (singleton == 'u') {
+                // RFC 6067 grammar, the AOSP LanguageTag.parseUnicodeExtension
+                // walk: subtags ahead of the first 2-char key are ATTRIBUTES;
+                // each 2-char key takes the following 3-8 char subtags as its
+                // type (multi-subtag types keep the '-' join). The canonical
+                // run (attributes in source order, then keywords by key) goes
+                // into mExtensions; the parsed view rides the two members.
+                bool haveKey = false;
+                std::string currentKey;
+                for (const std::string& s : runSubtags) {
+                    if (s.size() == 2) {
+                        currentKey = s;
+                        out.mUnicodeKeywords[s];   // last key wins on repeats
+                        haveKey = true;
+                    } else if (haveKey) {
+                        std::string& v = out.mUnicodeKeywords[currentKey];
+                        v = v.empty() ? s : v + "-" + s;
+                    } else {
+                        out.mUnicodeAttributes.push_back(s);
+                    }
+                }
+                for (const auto& e : out.mUnicodeAttributes) {
+                    if (!run.empty()) run += '-';
+                    run += e;
+                }
+                for (const auto& e : out.mUnicodeKeywords) {
+                    if (!run.empty()) run += '-';
+                    run += e.first;
+                    if (!e.second.empty()) { run += '-'; run += e.second; }
+                }
+                if (!run.empty()) {
+                    bool replaced = false;
+                    for (auto& e : out.mExtensions) {
+                        if (e.first == 'u') { e.second = run; replaced = true; break; }
+                    }
+                    if (!replaced) out.mExtensions.emplace_back('u', run);
+                }
+                continue;
+            }
             if (singleton == 'x') {
                 // Split at the (case-insensitive) "lvariant" subtag.
                 size_t lv = 0;
@@ -873,6 +912,21 @@ std::string Locale::getExtensionKeys() const {
     std::string keys;
     for (const auto& e : mExtensions) keys += e.first;
     return keys;
+}
+
+std::string Locale::getUnicodeLocaleType(const std::string& key) const {
+    const auto it = mUnicodeKeywords.find(key);
+    return it != mUnicodeKeywords.end() ? it->second : std::string();
+}
+
+std::vector<std::string> Locale::getUnicodeLocaleKeys() const {
+    std::vector<std::string> keys;
+    for (const auto& e : mUnicodeKeywords) keys.push_back(e.first);
+    return keys;   // std::map iteration = sorted by key, the AOSP emission order
+}
+
+std::vector<std::string> Locale::getUnicodeLocaleAttributes() const {
+    return mUnicodeAttributes;
 }
 
 } // namespace cdroid
