@@ -344,6 +344,10 @@ void DeskClock::onPause() {
 void DeskClock::onStop() {
     // (No isChangingConfigurations on cdroid; recreate() re-enters through onStart.)
     DataModel::getDataModel().setApplicationInForeground(false);
+    // AOSP DeskClock.java onStop pairs the onStart registration; without it
+    // every start/stop cycle push_backs another listener COPY into the
+    // DataModel vector (13h census: 158 -> 235, +19/h, never fires).
+    DataModel::getDataModel().removeSilentSettingsListener(mSilentSettingChangeWatcher);
 
     FragmentActivity::onStop();
 }
