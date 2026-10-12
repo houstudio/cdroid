@@ -147,10 +147,11 @@ public:
        SimpleDateFormat that ADOPTS the calendar's time zone. Non-const:
        reading the millis lazily completes the Calendar's fields. */
     static std::string format(const std::string& inFormat, Calendar& inCalendar);
-    /* AOSP getBestDateTimePattern(Locale, skeleton) — ICU DTPG. The i18n
-       engine has no DTPG; the two skeletons TextClock uses map onto the
-       locale's hour+minute pattern pools ("hm" = 12-hour, "Hm" = 24-hour).
-       Other skeletons come back unchanged (documented DTPG gap). */
+    /* AOSP getBestDateTimePattern(Locale, skeleton) — ICU DTPG approximated
+       over the i18n engine pools (DTPG-lite): the full/medium/short and
+       available-formats date slots plus the hour+minute pools, with year/day
+       stripping and name-width matching. Unknown skeleton shapes degrade to
+       the closest slot (documented DTPG gap). */
     static std::string getBestDateTimePattern(const Locale& locale, const std::string& skeleton);
 
     DateFormat(const DateFormat&) = delete;

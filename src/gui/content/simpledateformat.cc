@@ -573,11 +573,10 @@ void SimpleDateFormat::subFormat(int patternCharIndex, int count, std::string& b
     int field = PATTERN_INDEX_TO_CALENDAR_FIELD[patternCharIndex];
     int value;
     if (field == CalendarBuilder::WEEK_YEAR) {
-        // The Calendar libc has no getWeekYear(): take AOSP's
-        // isWeekDateSupported()==false branch — use calendar year 'y'.
-        patternCharIndex = PATTERN_YEAR;
-        field = PATTERN_INDEX_TO_CALENDAR_FIELD[patternCharIndex];
-        value = calendar->get(field);
+        // AOSP subFormat 'Y': the Gregorian branch reads getWeekYear() (the
+        // single-impl calendar keeps week-date support, unlike AOSP's
+        // isWeekDateSupported()==false fallback to YEAR).
+        value = calendar->getWeekYear();
     } else if (field == CalendarBuilder::ISO_DAY_OF_WEEK) {
         value = CalendarBuilder::toISODayOfWeek(calendar->get(Calendar::DAY_OF_WEEK));
     } else {

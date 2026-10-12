@@ -19,6 +19,8 @@
 #include <gregoriancalendar.h>
 #include <calendarutils.h>
 #include <core/timezone.h>
+#include <content/Locale.h>
+#include <content/localedata.h>   // week data via the libcore LocaleData port
 #include <stdarg.h>
 #include <climits>
 #include <algorithm>
@@ -132,8 +134,11 @@ Calendar::Calendar(){
     areFieldsSet = false;
     areAllFieldsSet = false;
     clear();
-    firstDayOfWeek = SUNDAY;
-    minimalDaysInFirstWeek = 1;
+    // AOSP: instances pick up the default locale's week data at creation
+    // (createCalendar -> libcore LocaleData, cached per locale there).
+    const LocaleData& localeData = LocaleData::get(Locale::getDefault());
+    firstDayOfWeek = localeData.firstDayOfWeek;
+    minimalDaysInFirstWeek = localeData.minimalDaysInFirstWeek;
     setTime(static_cast<int64_t>(time(nullptr)) * ONE_SECOND);
 }
 
@@ -144,10 +149,14 @@ std::unique_ptr<Calendar> Calendar::getInstance() {
 }
 
 std::unique_ptr<Calendar> Calendar::getInstance(const Locale& locale) {
-    // Single Gregorian implementation (see calendar.h) — the locale is only a
-    // selector upstream; nothing differs here.
-    (void)locale;
-    return getInstance();
+    // AOSP createCalendar(locale): the week definition comes from the locale
+    // (the th/ja calendar-type picks stay un-ported — single Gregorian impl).
+    auto cal = std::make_unique<GregorianCalendar>();
+    cal->setTimeZone(*TimeZone::getDefault());
+    const LocaleData& localeData = LocaleData::get(locale);
+    cal->firstDayOfWeek = localeData.firstDayOfWeek;
+    cal->minimalDaysInFirstWeek = localeData.minimalDaysInFirstWeek;
+    return cal;
 }
 
 std::unique_ptr<Calendar> Calendar::getInstance(const TimeZone& zone) {
@@ -1329,6 +1338,21 @@ void Calendar::setMinimalDaysInFirstWeek(int value){
     minimalDaysInFirstWeek = value;
     areFieldsSet = false;
     //invalidateWeekFields();
+}
+
+int Calendar::getWeekYear(){
+    // AOSP GregorianCalendar.getWeekYear(): week fields must be current, then
+    // the week year computed alongside WEEK_OF_YEAR (mWeekYear is kept
+    // out-of-band, see calendar.h).
+    complete();
+    return mWeekYear;
+}
+
+int Calendar::getWeeksInWeekYear(){
+    // AOSP GregorianCalendar.getWeeksInWeekYear(): the week count of the
+    // week-year (not the calendar year near year boundaries).
+    complete();
+    return getWeekCount(mWeekYear, firstDayOfWeek, minimalDaysInFirstWeek);
 }
 
 int64_t Calendar::getTimeInMillis(){

@@ -198,9 +198,10 @@ public:
     static int getDaysInYear(int year);
     static std::unique_ptr<Calendar> getInstance();
     // AOSP picks the calendar type by locale (BuddhistCalendar for th,
-    // JapaneseImperialCalendar for the ja-JP-JP variant). CDROID's calendar
-    // libc has a single Gregorian implementation, so this forwards; the
-    // locale still travels with callers that format per-locale.
+    // JapaneseImperialCalendar for the ja-JP-JP variant); CDROID's calendar
+    // libc has a single Gregorian implementation, so the locale instead feeds
+    // the week definition (firstDayOfWeek/minimalDaysInFirstWeek) through the
+    // libcore LocaleData port.
     static std::unique_ptr<Calendar> getInstance(const Locale& locale);
     static std::unique_ptr<Calendar> getInstance(const TimeZone& zone);
     static std::unique_ptr<Calendar> getInstance(int64_t instantMillis);
@@ -219,6 +220,10 @@ public:
     void setFirstDayOfWeek(int);
     int getMinimalDaysInFirstWeek() const;
     void setMinimalDaysInFirstWeek(int value);
+    /* AOSP week-date accessors (GregorianCalendar overrides; the single
+       Gregorian impl computes week fields in computeWeekFields). */
+    int getWeekYear();
+    int getWeeksInWeekYear();
     int get(int);
     int get(int) const;
     int64_t getTimeInMillis();

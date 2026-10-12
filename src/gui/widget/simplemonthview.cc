@@ -21,6 +21,7 @@
 #include <content/numberformat.h>
 #include <content/Locale.h>
 #include <widget/framework_styleable.h>
+#include <content/dateformat.h>
 #include <content/dateformatsymbols.h>
 #include <content/simpledateformat.h>
 #include <cmath>
@@ -150,12 +151,11 @@ void SimpleMonthView::initPaints(){
 }
 
 void SimpleMonthView::updateMonthYearLabel(){
-    // AOSP builds the label from the "MMMMy" skeleton via
-    // DateFormat.getBestDateTimePattern; CDROID has no DTPG, so use the
-    // equivalent standalone-month pattern (LLLL keeps the header form
-    // correct for locales whose standalone months differ from format months).
+    // AOSP :192-199 — the month/year header comes from the "MMMMy" skeleton
+    // (DTPG-lite strips the day out of the locale's "MMMM d, y" slot).
     const Locale locale = Locale::getDefault();
-    SimpleDateFormat formatter("LLLL yyyy", locale);
+    const std::string pattern = DateFormat::getBestDateTimePattern(locale, "MMMMy");
+    SimpleDateFormat formatter(pattern, locale);
     mMonthYearLabel = formatter.format(mCalendar.getTimeInMillis());
 }
 

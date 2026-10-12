@@ -24,7 +24,9 @@
 #include <core/calendar.h>
 #include <core/timezone.h>
 #include <cdlog.h>
-#include<iomanip>
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <ctime>
 #include <iomanip>
 
@@ -32,6 +34,20 @@ namespace cdroid{
 using namespace cdroid::internal;
 
 DECLARE_WIDGET2(AnalogClock, "android.widget.AnalogClock");
+
+// AOSP toZoneId (:886-897): ZoneId.of(id) — an id that doesn't resolve gives
+// null and the clock follows the system zone. "GMT"/"GMT+8" custom ids
+// resolve like ZoneId.of does; the empty string is our null (follow system).
+static bool isValidZoneId(const std::string& id) {
+    if (id.empty() || id == "GMT") {
+        return true;
+    }
+    if (id.size() > 4 && (id.compare(0, 4, "GMT+") == 0 || id.compare(0, 4, "GMT-") == 0)) {
+        return true;
+    }
+    const std::vector<std::string> ids = TimeZone::getAvailableIDs();
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
 
 AnalogClock::AnalogClock(Context*ctx)
     :AnalogClock(ctx,nullptr){}
@@ -49,15 +65,20 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     setHourHand( ta->getDrawable(R::styleable::AnalogClock_hand_hour));
     setMinuteHand( ta->getDrawable(R::styleable::AnalogClock_hand_minute));
     setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
-    // AOSP :214-215: android:timeZone pins the clock before the first clock().
+    // AOSP :214-215: android:timeZone pins the clock before the first clock()
+    // (an unparseable id resolves null — follow the system zone instead).
     mTimeZone = ta->getString(R::styleable::AnalogClock_timeZone);
+    if (!isValidZoneId(mTimeZone)) {
+        mTimeZone.clear();
+    }
     createClock();
 
 }
 
 void AnalogClock::setTimeZone(const std::string& timeZone) {
     // AOSP :569-573 — mTimeZone = toZoneId(id); createClock(); onTimeChanged().
-    mTimeZone = timeZone;
+    // toZoneId yields null on a bad id (follow system), the empty string here.
+    mTimeZone = isValidZoneId(timeZone) ? timeZone : std::string();
     createClock();
     onTimeChanged();
 }
@@ -432,33 +453,21 @@ void AnalogClock::onTimeChanged() {
     const int hour = mCalendar.get(Calendar::HOUR);//hour;
     const int minute = mCalendar.get(Calendar::MINUTE);//minute;
     const int second = mCalendar.get(Calendar::SECOND);//second;
+    const int millis = mCalendar.get(Calendar::MILLISECOND);
 
-    mMinutes = minute + second / 60.0f;
+    // AOSP :447-455 — round the fraction of the second so the seconds hand
+    // always occupies the same n positions between two numbers (n = ticks
+    // per second), advancing a consistent distance despite irregular
+    // handler callbacks.
+    const float rawSeconds = second + millis / 1000.0f;
+    mSeconds = mSecondsHandFps <= 0 ? rawSeconds
+            : std::round(rawSeconds * mSecondsHandFps) / (float) mSecondsHandFps;
+    mMinutes = minute + mSeconds / 60.0f;
     mHour = hour + mMinutes / 60.0f;
     mChanged = true;
 
-    onTimeChanged(mCalendar.getTime());//toEpochMilli());
-}
-
-void AnalogClock::onTimeChanged(/*LocalTime localTime,*/int64_t nowMillis){
-    float previousHour = mHour;
-    float previousMinutes = mMinutes;
-#if 0
-    float rawSeconds = localTime.getSecond() + localTime.getNano() / 1_000_000_000f;
-    // We round the fraction of the second so that the seconds hand always occupies the same
-    // n positions between two given numbers, where n is the number of ticks per second. This
-    // ensures the second hand advances by a consistent distance despite our handler callbacks
-    // occurring at inconsistent frequencies.
-    mSeconds = mSecondsHandFps <= 0 ? rawSeconds
-                    : std::round(rawSeconds * mSecondsHandFps) / (float) mSecondsHandFps;
-    mMinutes = /*localTime.getMinute() +*/ mSeconds / 60.0f;
-    mHour = localTime.getHour() + mMinutes / 60.0f;
-    mChanged = true;
-
-    // Update the content description only if the announced hours and minutes have changed.
-    if ((int) previousHour != (int) mHour || (int) previousMinutes != (int) mMinutes) {
-        updateContentDescription(nowMillis);
-    }
-#endif
+    // AOSP also refreshes the content description here when the announced
+    // hour/minute changed (updateContentDescription — DateUtils.formatDateRange
+    // over the clock's zone; deferred until that formatter carries zones).
 }
 }

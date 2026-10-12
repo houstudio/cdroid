@@ -9,6 +9,7 @@ set(CONTENT_SOURCES
     # android.content.res: the resource stack (moved from core/)
     content/Locale.cc
     content/LocaleList.cc
+    content/localedata.cc  # libcore.icu.LocaleData port (week definition)
     content/i18nbridge.cc
     content/asset.cc
     content/assetdir.cc

@@ -218,9 +218,9 @@ void TextClock::chooseFormat() {
 const std::string TextClock::getBestDateTimePattern(const std::string& skeleton) {
     // AOSP: DateTimePatternGenerator.getInstance(
     //       getContext().getResources().getConfiguration().getLocales().get(0))
-    //       .getBestPattern(skeleton). CDROID has no DTPG; the content
-    //       DateFormat serves the "hm"/"Hm" skeletons from the i18n engine's
-    //       per-locale hour+minute pattern pools.
+    //       .getBestPattern(skeleton). CDROID approximates the DTPG over the
+    //       i18n engine pools (DateFormat::getBestDateTimePattern); the
+    //       locale is getDefault() until Resources carries a per-Context one.
     return DateFormat::getBestDateTimePattern(Locale::getDefault(), skeleton);
 }
 

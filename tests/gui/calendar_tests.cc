@@ -2,6 +2,8 @@
 #include <cdroid.h>
 #include <core/calendar.h>
 #include <core/timezone.h>
+#include <content/Locale.h>
+#include <content/simpledateformat.h>
 #include <core/buddhistcalendar.h>
 #include <core/taiwancalendar.h>
 #include <core/copticcalendar.h>
@@ -576,4 +578,56 @@ TEST_F(TIMEZONE_DST, in_daylight_time_exact){
     TimeZone* sh = TimeZone::getTimeZone("Asia/Shanghai");
     ASSERT_TRUE(sh->inDaylightTime(utcMillisOf(1988, 7, 1)));
     ASSERT_FALSE(sh->inDaylightTime(utcMillisOf(2026, 1, 1)));
+}
+
+// ---- locale week data (AOSP CalendarData via the i18n engine) ----
+
+// week_data.json: en "1;1", de "2;4" (Mon/4), zh "1;1".
+TEST_F(CALENDAR, week_data_by_locale){
+    auto en = Calendar::getInstance(Locale("en", "US"));
+    ASSERT_EQ(en->getFirstDayOfWeek(), Calendar::SUNDAY);
+    ASSERT_EQ(en->getMinimalDaysInFirstWeek(), 1);
+    auto de = Calendar::getInstance(Locale("de", "DE"));
+    ASSERT_EQ(de->getFirstDayOfWeek(), Calendar::MONDAY);
+    ASSERT_EQ(de->getMinimalDaysInFirstWeek(), 4);
+    auto zh = Calendar::getInstance(Locale("zh", "CN"));
+    ASSERT_EQ(zh->getFirstDayOfWeek(), Calendar::SUNDAY);
+    ASSERT_EQ(zh->getMinimalDaysInFirstWeek(), 1);
+}
+
+// 2027-01-01 is a Friday: ISO weeks (de, Mon/4) place it in week 53 of 2026
+// (AOSP GregorianCalendar.getWeekYear), US weeks (Sun/1) in week 1 of 2027.
+TEST_F(CALENDAR, week_year_iso_vs_us){
+    auto de = Calendar::getInstance(Locale("de", "DE"));
+    de->set(2027, Calendar::JANUARY, 1, 12, 0, 0);
+    ASSERT_EQ(de->get(Calendar::WEEK_OF_YEAR), 53);
+    ASSERT_EQ(de->getWeekYear(), 2026);
+
+    auto us = Calendar::getInstance(Locale("en", "US"));
+    us->set(2027, Calendar::JANUARY, 1, 12, 0, 0);
+    ASSERT_EQ(us->get(Calendar::WEEK_OF_YEAR), 1);
+    ASSERT_EQ(us->getWeekYear(), 2027);
+}
+
+// Mid-year the week year equals the calendar year; a week year spans 52-54
+// week rows (54 with US Sun/1 rules, e.g. 2028 starting Saturday + leap).
+TEST_F(CALENDAR, weeks_in_week_year_range){
+    auto us = Calendar::getInstance(Locale("en", "US"));
+    for (int year = 2020; year <= 2030; year++) {
+        us->set(year, Calendar::JULY, 1);
+        const int weeks = us->getWeeksInWeekYear();
+        ASSERT_TRUE(weeks >= 52 && weeks <= 54) << "year " << year << " weeks " << weeks;
+        ASSERT_EQ(us->getWeekYear(), year);
+    }
+}
+
+// SimpleDateFormat 'Y' formats the WEEK YEAR (AOSP subFormat), not 'y':
+// 2027-01-01 is week-year 2026 under ISO weeks.
+TEST_F(CALENDAR, pattern_Y_is_week_year){
+    Calendar de = *Calendar::getInstance(Locale("de", "DE"));
+    de.set(2027, Calendar::JANUARY, 1, 12, 0, 0);
+    SimpleDateFormat weekYearFmt("YYYY", Locale("de", "DE"));
+    ASSERT_EQ(weekYearFmt.format(de.getTimeInMillis()), "2026");
+    SimpleDateFormat yearFmt("yyyy", Locale("de", "DE"));
+    ASSERT_EQ(yearFmt.format(de.getTimeInMillis()), "2027");
 }

@@ -37,11 +37,10 @@ namespace cdroid{
    Locale data comes from the vendored i18n engine through DateFormatSymbols;
    that wiring lives inside the library and never leaks past these headers.
 
-   Time zones: TimeZone is not ported; the calendar carries a raw UTC offset
-   in seconds. 'z' therefore always formats as the GMT-offset fallback
-   ("GMT+08:00") — the i18n engine has no zone display names — while 'Z'
-   (RFC 822) and 'X' (ISO 8601) match AOSP exactly. 'Y' (week year) behaves
-   as 'y': the Calendar libc exposes no week-date getters.
+   Time zones: 'z' formats zone display names through the TimeZone engine
+   (blob tzdata; custom "GMT+8" ids fall back to the GMT-offset spelling),
+   'Z' (RFC 822) and 'X' (ISO 8601) match AOSP exactly, and 'Y' (week year)
+   reads Calendar::getWeekYear().
 
    Not ported (no counterpart in CDROID): AttributedCharacterIterator
    attributes / FieldPosition tracking (formatToCharacterIterator) and

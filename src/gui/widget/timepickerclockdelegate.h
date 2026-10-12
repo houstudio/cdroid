@@ -85,6 +85,7 @@ private:
     void updateRadialPicker(int index);
     void updateHeaderAmPm();
     void setAmPmStart(bool isAmPmAtStart);
+    bool isAmPmAtStart() const;
     void setHourInternal(int hour, int source, bool announce,bool notify);
     void setMinuteInternal(int minute,int source, bool notify);
     int getCurrentItemShowing();

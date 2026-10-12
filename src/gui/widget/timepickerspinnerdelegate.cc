@@ -129,7 +129,23 @@ TimePickerSpinnerDelegate::TimePickerSpinnerDelegate(TimePicker* delegator, Cont
         // DEFERRED: mAmPmSpinnerInput->setImeOptions(EditorInfo::IME_ACTION_DONE);
     }
 
-    // DEFERRED: am/pm reorder for locale (isAmPmAtStart). Default keeps layout order.
+    // AOSP :179-194 — locales whose 12-hour pattern leads with "a" (zh
+    // "ah:mm") move the am/pm control to the beginning of the row, swapping
+    // asymmetric start/end margins (Old Standard Theme vs Holo).
+    if (isAmPmAtStart()) {
+        ViewGroup* amPmParent = (ViewGroup*) mDelegator->findViewById(R::id::timePickerLayout);
+        if (amPmParent != nullptr) {
+            amPmParent->removeView(amPmView);
+            amPmParent->addView(amPmView, 0);
+            MarginLayoutParams* lp = (MarginLayoutParams*) amPmView->getLayoutParams();
+            const int startMargin = lp->getMarginStart();
+            const int endMargin = lp->getMarginEnd();
+            if (startMargin != endMargin) {
+                lp->setMarginStart(endMargin);
+                lp->setMarginEnd(startMargin);
+            }
+        }
+    }
 
     getHourFormatData();
 

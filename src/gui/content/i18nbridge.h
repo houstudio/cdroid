@@ -43,6 +43,12 @@ public:
     // from ICU — scripts/extract_measure_units.cc). Empty when the locale or
     // unit is not in the table (caller keeps its own words).
     static std::string measureUnitShort(const Locale& locale, int value, const char* unit);
+
+    // Week definition (CLDR weekData: 1=Sunday..7=Saturday first day, and the
+    // minimal-days-in-first-week rule) for a locale, through the engine's
+    // WeekInfo. False when the engine has no data or the values are out of
+    // range (caller keeps its own defaults). Consumers stay engine-agnostic.
+    static bool weekDataFor(const Locale& locale, int& firstDayOfWeek, int& minimalDaysInFirstWeek);
 };
 
 } // namespace cdroid

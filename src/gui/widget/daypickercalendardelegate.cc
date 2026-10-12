@@ -27,6 +27,7 @@
 #include <view/view.h>
 #include <view/hapticfeedbackconstants.h>
 #include <core/systemclock.h>
+#include <content/dateformat.h>
 #include <content/simpledateformat.h>
 #include <content/typedarray.h>
 #include <drawable/colorstatelist.h>
@@ -431,9 +432,8 @@ void DatePickerCalendarDelegate::onConfigurationChanged(Configuration& newConfig
 }
 
 void DatePickerCalendarDelegate::onLocaleChanged(const Locale& locale) {
-    // Skeletons "EMMMd"/"y" are approximated with explicit patterns in
-    // onCurrentDateChanged (CDROID has no getBestDateTimePattern); the locale
-    // itself only selects the symbol tables inside SimpleDateFormat.
+    // AOSP onLocaleChanged(locale): the header skeletons re-resolve for the
+    // new locale in onCurrentDateChanged.
     (void)locale;
     if (mHeaderYear == nullptr) {
         // Abort, we haven't initialized yet. This method will get called
@@ -452,12 +452,13 @@ void DatePickerCalendarDelegate::onCurrentDateChanged() {
         return;
     }
 
-    // AOSP formats via skeletons "y" and "EMMMd" (DateFormat.getBestDateTimePattern);
-    // CDROID has no DTPG, so use the equivalent explicit en patterns and let
-    // SimpleDateFormat resolve the per-locale names.
-    SimpleDateFormat yearFormat("yyyy", mCurrentLocale);
+    // AOSP :320/:326 — the header formats come from the "y" and "EMMMd"
+    // skeletons (DTPG-lite resolves them per locale).
+    const std::string yearPattern = DateFormat::getBestDateTimePattern(mCurrentLocale, "y");
+    SimpleDateFormat yearFormat(yearPattern, mCurrentLocale);
     mHeaderYear->setText(yearFormat.format(mCurrentDate.getTimeInMillis()));
-    SimpleDateFormat monthDayFormat("EEE, MMM d", mCurrentLocale);
+    const std::string monthDayPattern = DateFormat::getBestDateTimePattern(mCurrentLocale, "EMMMd");
+    SimpleDateFormat monthDayFormat(monthDayPattern, mCurrentLocale);
     mHeaderMonthDay->setText(monthDayFormat.format(mCurrentDate.getTimeInMillis()));
 }
 

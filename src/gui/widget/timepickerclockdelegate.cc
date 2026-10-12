@@ -5,6 +5,7 @@
 #include <memory>
 #include <view/accessibility/accessibilitynodeinfo.h>
 #include <text/format/dateutils.h>
+#include <content/dateformat.h>   // getBestDateTimePattern (hour format / separator / am-pm order)
 #include <text/textutils.h>   // getLayoutDirectionFromLocale (setAmPmStart)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
@@ -356,11 +357,10 @@ void TimePickerClockDelegate::onConfigurationChanged(Configuration& newConfig) {
 }
 
 void TimePickerClockDelegate::updateHourFormat() {
-    // DEFERRED: android.text.format.DateFormat.getBestDateTimePattern(Locale, skeleton) not
-    // ported. Single 'h' matches the 12-hour skeleton of most locales (en "h:mm a",
-    // zh "ah:mm") so the leading zero stays off; double 'HH' matches the common
-    // 24-hour patterns. Also yields a sensible ':' separator downstream.
-    const std::string bestDateTimePattern = mIs24Hour ? "HH:mm" : "h:mm";
+    // AOSP :306-321 — the "Hm"/"hm" skeleton through the DTPG carries the
+    // locale's hour letter (H/h/K/k), leading zero and separator downstream.
+    const std::string bestDateTimePattern = DateFormat::getBestDateTimePattern(
+            mLocale, mIs24Hour ? "Hm" : "hm");
     const int lengthPattern = (int) bestDateTimePattern.length();
     bool showLeadingZero = false;
     char hourFormat = '\0';
@@ -469,11 +469,16 @@ void TimePickerClockDelegate::updateHeaderAmPm() {
         mAmPmLayout->setVisibility(View::GONE);
     } else {
         // Find the location of AM/PM based on locale information.
-        // DEFERRED: DateFormat.getBestDateTimePattern(Locale, "hm"); assume am/pm at end.
-        const bool isAmPmAtStart = false;
-        setAmPmStart(isAmPmAtStart);
+        setAmPmStart(isAmPmAtStart());
         updateAmPmLabelStates(mCurrentHour < 12 ? AM : PM);
     }
+}
+
+bool TimePickerClockDelegate::isAmPmAtStart() const {
+    // AOSP :443-446: locales whose 12-hour pattern leads with "a" (zh
+    // "ah:mm") put AM/PM at the pattern's start.
+    const std::string pattern = DateFormat::getBestDateTimePattern(mLocale, "hm");
+    return !pattern.empty() && pattern[0] == 'a';
 }
 
 void TimePickerClockDelegate::setAmPmStart(bool isAmPmAtStart) {
@@ -750,8 +755,10 @@ void TimePickerClockDelegate::updateHeaderMinute(int minuteOfHour, bool /*announ
 }
 
 void TimePickerClockDelegate::updateHeaderSeparator() {
-    // DEFERRED: DateFormat.getBestDateTimePattern(Locale, "Hm"/"hm"); see updateHourFormat.
-    const std::string bestDateTimePattern = mIs24Hour ? "HH:mm" : "hh:mm";
+    // AOSP :801-807 — the separator is the text just after the hour marker
+    // in the locale's own "Hm"/"hm" pattern (CLDR: not always ":").
+    const std::string bestDateTimePattern = DateFormat::getBestDateTimePattern(
+            mLocale, mIs24Hour ? "Hm" : "hm");
     const std::string separatorText = getHourMinSeparatorFromPattern(bestDateTimePattern);
     mSeparatorView->setText(separatorText);
     mTextInputPickerView->updateSeparator(separatorText);

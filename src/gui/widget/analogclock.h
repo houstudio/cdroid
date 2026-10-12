@@ -66,7 +66,6 @@ private:
     void onTickProc();
     void createClock();
     void onTimeChanged();
-    void onTimeChanged(/*LocalTime localTime,*/int64_t nowMillis);
 protected:
     void onAttachedToWindow()override;
     void onDetachedFromWindow()override;

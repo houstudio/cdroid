@@ -2,6 +2,7 @@
 
 #include <content/i18n/number_format.h>
 #include <content/i18n/measure_format.h>
+#include <content/i18n/week_info.h>
 #include <cctype>
 
 namespace cdroid {
@@ -133,6 +134,21 @@ std::string I18nBridge::measureUnitShort(const Locale& locale, int value, const 
     const std::string out = engine.Format(value, unitStr, status, i18n::MEASURE_SHORT);
     if (status != 0 || out.empty()) return std::string();
     return out;
+}
+
+bool I18nBridge::weekDataFor(const Locale& locale, int& firstDayOfWeek, int& minimalDaysInFirstWeek)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    // (WeekInfo's getters are non-const in the vendored engine.)
+    i18n::WeekInfo week(info, status);
+    if (status != i18n::I18nStatus::ISUCCESS) return false;
+    const int fd = week.GetFirstDayOfWeek();
+    const int md = week.GetMinimalDaysInFirstWeek();
+    if (fd < 1 || fd > 7 || md < 1 || md > 7) return false;
+    firstDayOfWeek = fd;
+    minimalDaysInFirstWeek = md;
+    return true;
 }
 
 } // namespace cdroid
