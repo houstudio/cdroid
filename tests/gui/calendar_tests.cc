@@ -2,6 +2,7 @@
 #include <cdroid.h>
 #include <core/calendar.h>
 #include <core/timezone.h>
+#include <core/simpletimezone.h>
 #include <content/Locale.h>
 #include <content/localedata.h>
 #include <content/simpledateformat.h>
@@ -657,4 +658,68 @@ TEST_F(CALENDAR, locale_data_relative_days){
     const LocaleData& de = LocaleData::get(Locale("de", "DE"));
     ASSERT_EQ(de.yesterday, "gestern");
     ASSERT_EQ(de.tomorrow, "morgen");
+}
+
+// ---- SimpleTimeZone (java.util port: annual-rule DST zones) ----------------
+
+TEST_F(TIMEZONE_DST, simpletimezone_us_classic_rule){
+    // The classic US rule: first Sunday in April 2:00 (wall) -> last Sunday
+    // in October 2:00 (wall), Eastern raw -5h, 1h savings.
+    SimpleTimeZone us(-5 * 3600000, "US-Eastern-classic",
+            Calendar::APRIL, 1, Calendar::SUNDAY, 2 * 3600000,
+            Calendar::OCTOBER, -1, Calendar::SUNDAY, 2 * 3600000);
+    ASSERT_TRUE(us.useDaylightTime());
+    ASSERT_EQ(us.getDSTSavings(), 3600000);
+    // 1990: first Sunday April = Apr 1 (start 2:00 EST = 07:00 UTC);
+    // last Sunday October = Oct 28 (end 2:00 EDT wall = 06:00 UTC).
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 4, 1, 6, 59, 59)), -5 * 3600000);
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 4, 1, 7, 0, 0)),  -4 * 3600000);
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 10, 28, 5, 59, 59)), -4 * 3600000);
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 10, 28, 6, 0, 0)),  -5 * 3600000);
+    // Mid-summer and mid-winter.
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 7, 1, 12)), -4 * 3600000);
+    ASSERT_EQ(us.getOffset(utcMillisOf(1990, 1, 15, 12)), -5 * 3600000);
+}
+
+TEST_F(TIMEZONE_DST, simpletimezone_southern_wrap){
+    // Southern hemisphere: the DST window crosses the year boundary.
+    SimpleTimeZone au(10 * 3600000, "AU-classic",
+            Calendar::OCTOBER, -1, Calendar::SUNDAY, 2 * 3600000,
+            Calendar::MARCH, -1, Calendar::SUNDAY, 2 * 3600000);
+    ASSERT_TRUE(au.useDaylightTime());
+    // January is inside the wrap-around window (start Oct, end Mar).
+    ASSERT_EQ(au.getOffset(utcMillisOf(1990, 1, 15, 12)), 11 * 3600000);
+    // June is outside.
+    ASSERT_EQ(au.getOffset(utcMillisOf(1990, 6, 15, 12)), 10 * 3600000);
+}
+
+TEST_F(TIMEZONE_DST, simpletimezone_has_same_rules){
+    SimpleTimeZone a(-5 * 3600000, "A", Calendar::APRIL, 1, Calendar::SUNDAY, 7200000,
+            Calendar::OCTOBER, -1, Calendar::SUNDAY, 7200000);
+    SimpleTimeZone b(-5 * 3600000, "B", Calendar::APRIL, 1, Calendar::SUNDAY, 7200000,
+            Calendar::OCTOBER, -1, Calendar::SUNDAY, 7200000);
+    SimpleTimeZone c(-6 * 3600000, "C", Calendar::APRIL, 1, Calendar::SUNDAY, 7200000,
+            Calendar::OCTOBER, -1, Calendar::SUNDAY, 7200000);
+    ASSERT_TRUE(a.hasSameRules(b));
+    ASSERT_FALSE(a.hasSameRules(c));
+}
+
+// ---- Locale ISO3 + BCP-47 extensions ----------------------------------------
+
+TEST_F(CALENDAR, locale_iso3){
+    ASSERT_EQ(Locale("en", "US").getISO3Language(), "eng");
+    ASSERT_EQ(Locale("zh", "CN").getISO3Language(), "zho");
+    ASSERT_EQ(Locale("de", "DE").getISO3Language(), "deu");
+    ASSERT_EQ(Locale("en", "US").getISO3Country(), "USA");
+    ASSERT_EQ(Locale("zh", "CN").getISO3Country(), "CHN");
+    ASSERT_EQ(Locale("xx", "ZZ").getISO3Country(), "");   // unknown: empty, no throw
+}
+
+TEST_F(CALENDAR, locale_bcp47_extensions){
+    const Locale l = Locale::forLanguageTag("en-US-u-ca-buddhist-x-foo");
+    ASSERT_EQ(l.getExtension('u'), "ca-buddhist");
+    ASSERT_EQ(l.getExtension('x'), "foo");
+    ASSERT_EQ(l.getExtensionKeys(), "ux");
+    ASSERT_EQ(l.toLanguageTag(), "en-US-u-ca-buddhist-x-foo");   // round-trip
+    ASSERT_EQ(Locale::forLanguageTag("en-US").getExtension('u'), "");
 }

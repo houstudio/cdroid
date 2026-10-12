@@ -37,6 +37,8 @@
 #define CDROID_CORE_LOCALE_H
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace cdroid {
 
@@ -109,6 +111,22 @@ public:
     std::string getDisplayVariant() const;
     std::string getDisplayVariant(const Locale& inLocale) const;
 
+    /* AOSP getISO3Language/getISO3Country: ISO 639-2/B and ISO 3166-1
+       alpha-3 lookups (ICU-mined tables, see Locale.cc). Empty when the code
+       is unknown (AOSP throws MissingResourceException — C++ face returns
+       the empty string). */
+    std::string getISO3Language() const;
+    std::string getISO3Country() const;
+
+    /* AOSP BCP-47 extensions: the singletons forLanguageTag() captured and
+       their subtag runs ("en-US-u-ca-buddhist" -> getExtension('u') ==
+       "ca-buddhist"). Empty string for an absent singleton; getExtensionKeys
+       lists the singletons in registration order. Subset: no per-key unicode
+       locale type parsing (getExtension('u') carries the whole run — the
+       I18nBridge round-trip already forwards it to the engine). */
+    std::string getExtension(char singleton) const;
+    std::string getExtensionKeys() const;
+
     bool operator==(const Locale& other) const;
     bool operator!=(const Locale& other) const { return !(*this == other); }
     // Java-shaped (language, country, variant) mix — script is not part of the
@@ -120,6 +138,8 @@ private:
     std::string mScript;
     std::string mCountry;
     std::string mVariant;
+    /* BCP-47 extension singletons with their subtag runs, in tag order. */
+    std::vector<std::pair<char, std::string>> mExtensions;
 };
 
 } // namespace cdroid

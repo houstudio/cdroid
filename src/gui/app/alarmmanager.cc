@@ -12,6 +12,7 @@
 #include <core/handler.h>
 #include <core/looper.h>
 #include <core/systemclock.h>
+#include <core/calendar.h>
 #include <porting/cdlog.h>
 
 #include <algorithm>
@@ -228,6 +229,28 @@ AlarmManager::AlarmManager()
     /* Non-Linux fallback carrier: a due-scan runnable posted on the main
      * looper (uptime domain; no suspend-time accounting on this platform). */
     mScanRun = [this]() { deliverDueAlarms(); };
+    /* ACTION_DATE_CHANGED at the local midnight rollover (see header). */
+    mDateChangeAlarm = [this]() {
+        Intent intent;
+        intent.setAction(Intent::ACTION_DATE_CHANGED);
+        App::getInstance().sendBroadcast(intent);
+        scheduleNextDateChange();   // same listener identity: replaces itself
+    };
+}
+
+void AlarmManager::scheduleNextDateChange() {
+    /* Next local midnight in the default zone (AOSP fires DATE_CHANGED at
+     * the wall-clock day flip; a mid-interval zone change re-derives this
+     * through setTimeZone). The flag goes up BEFORE set(): setImpl's lazy
+     * arm would otherwise re-enter this and recurse forever. */
+    mDateChangeScheduled = true;
+    Calendar next = *Calendar::getInstance();
+    next.add(Calendar::DAY_OF_MONTH, 1);
+    next.set(Calendar::HOUR_OF_DAY, 0);
+    next.set(Calendar::MINUTE, 0);
+    next.set(Calendar::SECOND, 0);
+    next.set(Calendar::MILLISECOND, 0);
+    set(RTC, next.getTimeInMillis(), "ACTION_DATE_CHANGED", mDateChangeAlarm, nullptr);
 }
 
 AlarmManager::~AlarmManager() {
@@ -390,11 +413,19 @@ void AlarmManager::setImpl(int type, int64_t triggerAtMillis, int64_t windowMill
     {
         std::lock_guard<std::recursive_mutex> lock(mLock);
         ensureWatchersLocked();
-        removeLocked(operation, hasListener ? &listener : nullptr);
+        if (hasListener) removeLocked(operation, listener);
+        else removeLocked(operation);
         auto it = std::lower_bound(mAlarms.begin(), mAlarms.end(), alarm->whenElapsed,
                 [](const Alarm* a, int64_t when) { return a->whenElapsed < when; });
         mAlarms.insert(it, alarm);
         rescheduleLocked();
+    }
+
+    /* Lazy-arm the midnight DATE_CHANGED watcher: the first real alarm
+     * implies the App is up and the zone data loaded (the ctor can run
+     * before either). */
+    if (!mDateChangeScheduled) {
+        scheduleNextDateChange();
     }
 }
 
@@ -404,7 +435,7 @@ void AlarmManager::cancel(PendingIntent* operation) {
         throw std::invalid_argument("cancel() called with a null PendingIntent");
     }
     std::lock_guard<std::recursive_mutex> lock(mLock);
-    removeLocked(operation, nullptr);
+    removeLocked(operation);
     rescheduleLocked();
 }
 
@@ -413,16 +444,29 @@ void AlarmManager::cancel(const OnAlarmListener& listener) {
         throw std::invalid_argument("cancel() called with a null OnAlarmListener");
     }
     std::lock_guard<std::recursive_mutex> lock(mLock);
-    removeLocked(nullptr, &listener);
+    removeLocked(nullptr, listener);
     rescheduleLocked();
 }
 
-void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener* listener) {
+void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener& listener) {
     for (size_t i = 0; i < mAlarms.size();) {
         Alarm* a = mAlarms[i];
         const bool matchesOperation = operation && a->operation == operation;
-        const bool matchesListener = listener && (*listener != nullptr) && a->listener == *listener;
+        // CallbackBase identity compare (the value form — no pointer dance).
+        const bool matchesListener = (listener != nullptr) && a->listener == listener;
         if (matchesOperation || matchesListener) {
+            mAlarms.erase(mAlarms.begin() + i);
+            delete a;
+        } else {
+            i++;
+        }
+    }
+}
+
+void AlarmManager::removeLocked(PendingIntent* operation) {
+    for (size_t i = 0; i < mAlarms.size();) {
+        Alarm* a = mAlarms[i];
+        if (operation && a->operation == operation) {
             mAlarms.erase(mAlarms.begin() + i);
             delete a;
         } else {
@@ -487,6 +531,11 @@ void AlarmManager::setTimeZone(const std::string& timeZone) {
     intent.setAction(Intent::ACTION_TIMEZONE_CHANGED);
     intent.putExtra(Intent::EXTRA_TIMEZONE, timeZone);
     App::getInstance().sendBroadcast(intent);
+    // The local-midnight rollover moved with the zone: re-arm DATE_CHANGED
+    // (the same listener identity replaces the pending entry).
+    if (mDateChangeScheduled) {
+        scheduleNextDateChange();
+    }
 }
 
 // ============================================================================

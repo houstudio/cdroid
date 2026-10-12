@@ -58,10 +58,11 @@ TEST_F(BESTPATTERN, month_day_abbrev){
 }
 
 // Time-only skeletons come from the hour+minute pools (TextClock/pickers).
-// (en 24-hour left unpinned: the engine's English fallback row is en-001
-// "HH:mm" while bare "en" is "H:mm" — known divergence vs ICU, on the books.)
+// (en-US "Hm" IS "HH:mm" — CLDR en-US overrides bare en's "H:mm"; verified
+// against ICU's DateTimePatternGenerator, not a divergence.)
 TEST_F(BESTPATTERN, time_only){
     EXPECT_EQ(DateFormat::getBestDateTimePattern(Locale("en", "US"), "hm"), "h:mm a");
+    EXPECT_EQ(DateFormat::getBestDateTimePattern(Locale("en", "US"), "Hm"), "HH:mm");
     EXPECT_EQ(DateFormat::getBestDateTimePattern(Locale("de", "DE"), "Hm"), "HH:mm");
     EXPECT_EQ(DateFormat::getBestDateTimePattern(Locale("zh", "CN"), "hm"), "ah:mm");
     EXPECT_EQ(DateFormat::getBestDateTimePattern(Locale("zh", "CN"), "Hm"), "HH:mm");

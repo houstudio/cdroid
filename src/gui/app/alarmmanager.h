@@ -180,6 +180,15 @@ private:
     AlarmManager(const AlarmManager&) = delete;
     AlarmManager& operator=(const AlarmManager&) = delete;
 
+    /* AOSP system_server fires ACTION_DATE_CHANGED at the local midnight
+     * rollover. The manager owns the time-broadcast seam, so an internal
+     * RTC alarm stands in: armed lazily on the first scheduled alarm (the
+     * App is up by then, the zone data loaded), re-armed on every fire, and
+     * re-derived by setTimeZone for the new local midnight. */
+    void scheduleNextDateChange();
+    OnAlarmListener mDateChangeAlarm;
+    bool mDateChangeScheduled = false;
+
     /** Internal record (one scheduled alarm); owned by the manager. */
     struct Alarm;
     /** Linux: forwards timerfd readiness on the main looper's epoll. */
@@ -205,7 +214,8 @@ private:
      *  elsewhere. */
     void deliverDueAlarms();
     void rescheduleLocked();
-    void removeLocked(PendingIntent* operation, const OnAlarmListener* listener);
+    void removeLocked(PendingIntent* operation, const OnAlarmListener& listener);
+    void removeLocked(PendingIntent* operation);
     static Handler& mainThreadHandler();
 
     mutable std::recursive_mutex mLock;

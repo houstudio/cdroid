@@ -8,6 +8,7 @@ SET(CORE_SOURCES
     core/transform.cc
     core/calendar.cc
     core/timezone.cc      # java.util.TimeZone port (CDTZ tzdata blob; see scripts/tzbuilder.py)
+    core/simpletimezone.cc # java.util.SimpleTimeZone port (annual-rule DST zones, ojluni)
     core/gregoriancalendar.cc
     core/chinesecalendar.cc
     core/ethiopiccalendar.cc
