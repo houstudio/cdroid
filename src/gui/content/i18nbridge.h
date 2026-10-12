@@ -55,6 +55,12 @@ public:
     // prefix-percent locales keep theirs ahead of the digits). Empty on both
     // when the engine has no data (the caller formats bare digits).
     static void percentAffixes(const Locale& locale, std::string& prefix, std::string& suffix);
+
+    // CLDR relative-day words (yesterday/today/tomorrow, LONG width) from the
+    // RELATIVE_DAYS pool (relative-days.json, ICU-mined). False when the
+    // engine has no row for the locale chain (caller keeps its own words).
+    static bool relativeDaysFor(const Locale& locale, std::string& yesterday,
+            std::string& today, std::string& tomorrow);
 };
 
 } // namespace cdroid

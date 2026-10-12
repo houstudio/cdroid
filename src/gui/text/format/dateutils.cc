@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <text/format/dateutils.h>
 #include <content/Locale.h>
+#include <content/localedata.h>   // relative-day words (default-locale formatters)
 #include <content/dateformat.h>
 #include <content/dateformatsymbols.h>
 #include <content/simpledateformat.h>
@@ -523,13 +524,18 @@ std::string relFormatNumeric(int count, RelDirection direction, RelUnit unit, bo
 }
 
 // icu RelativeDateTimeFormatter.format(direction, AbsoluteUnit.DAY): the
-// absolute day words. English has no "2 days ago" special (LAST_2/NEXT_2 come
-// back empty and the caller falls through — preserved by returning "").
+// absolute day words, per the default locale (libcore LocaleData carries
+// yesterday/today/tomorrow from CLDR; the English literals stand in when the
+// engine has no row — LAST_2/NEXT_2 return "" and the caller falls through).
 std::string relFormatAbsoluteDay(RelDirection direction) {
+    const LocaleData& localeData = LocaleData::get(Locale::getDefault());
     switch (direction) {
-        case RelDirection::THIS:   return "today";
-        case RelDirection::LAST:   return "yesterday";
-        case RelDirection::NEXT:   return "tomorrow";
+        case RelDirection::THIS:
+            return localeData.today.empty() ? "today" : localeData.today;
+        case RelDirection::LAST:
+            return localeData.yesterday.empty() ? "yesterday" : localeData.yesterday;
+        case RelDirection::NEXT:
+            return localeData.tomorrow.empty() ? "tomorrow" : localeData.tomorrow;
         default:                   return std::string();  // LAST_2 / NEXT_2: none in en
     }
 }

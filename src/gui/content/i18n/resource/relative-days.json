@@ -16,6 +16,7 @@
   "de": ["gestern", "heute", "morgen"],
   "el": ["χθες", "σήμερα", "αύριο"],
   "en": ["yesterday", "today", "tomorrow"],
+  "en-US": ["yesterday", "today", "tomorrow"],
   "es": ["ayer", "hoy", "mañana"],
   "et": ["eile", "täna", "homme"],
   "eu": ["atzo", "gaur", "bihar"],

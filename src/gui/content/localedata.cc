@@ -21,6 +21,7 @@ const LocaleData& LocaleData::get(const Locale& locale) {
         data.firstDayOfWeek = 1;
         data.minimalDaysInFirstWeek = 1;
     }
+    I18nBridge::relativeDaysFor(locale, data.yesterday, data.today, data.tomorrow);
     std::lock_guard<std::mutex> lock(sMutex);
     return sCache.emplace(tag, std::move(data)).first->second;
 }

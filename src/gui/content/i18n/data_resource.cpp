@@ -210,10 +210,12 @@ bool DataResource::ReadHeader()
     if (!s_data || s_dataSize < GLOBAL_RESOURCE_HEADER_SKIP + GLOBAL_RESOURCE_HEADER_LEFT) {
         return false;
     }
-    const char *cache = s_data + GLOBAL_RESOURCE_HEADER_SKIP;
-    localesCount = ((static_cast<unsigned char>(cache[0]) << SHIFT_ONE_BYTE) | (static_cast<unsigned char>(cache[1])));
-    stringPoolOffset = ((static_cast<unsigned char>(cache[GLOBAL_RESOURCE_INDEX_OFFSET]) << SHIFT_ONE_BYTE) |
-        (static_cast<unsigned char>(cache[GLOBAL_RESOURCE_INDEX_OFFSET + 1])));
+    // v2 header: version byte at 4, locales_num(2)@6, string_pool_offset(4)@12.
+    if (static_cast<unsigned char>(s_data[4]) != 2) {
+        return false;   // v1 dat or garbage — never read v1 offsets as 32-bit
+    }
+    localesCount = ConvertUChar(reinterpret_cast<unsigned char*>(const_cast<char*>(s_data)) + 6);
+    stringPoolOffset = ConvertUint(reinterpret_cast<unsigned char*>(const_cast<char*>(s_data)) + 12);
     return true;
 }
 
@@ -231,10 +233,10 @@ bool DataResource::PrepareData()
     GetFallbackAndDefaultLocaleIndex(fallbackLocaleIndex, defaultLocaleIndex, locales);
     uint32_t configOffset = 0;
     if (localeIndex >= 0) {
-        configOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        configOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             localeIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         resourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            localeIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            localeIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
     uint32_t fallbackConfigOffset = 0;
     uint32_t defaultConfigOffset = 0;
@@ -278,16 +280,16 @@ void DataResource::GetFallbackAndDefaultInfo(const int32_t &fallbackLocaleIndex,
     uint32_t &fallbackConfigOffset, uint32_t &defaultConfigOffset, char* locales)
 {
     if (fallbackLocaleIndex != -1) {
-        fallbackConfigOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        fallbackConfigOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             fallbackLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         fallbackResourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            fallbackLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            fallbackLocaleIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
     if (defaultLocaleIndex != -1) {
-        defaultConfigOffset = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
+        defaultConfigOffset = ConvertUint(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
             defaultLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET));
         defaultResourceCount = ConvertUChar(reinterpret_cast<unsigned char*>(locales + GLOBAL_LOCALE_MASK_ITEM_SIZE *
-            defaultLocaleIndex + GLOBAL_RESOURCE_MASK_OFFSET + GLOBAL_RESOURCE_INDEX_OFFSET));
+            defaultLocaleIndex + GLOBAL_RESOURCE_COUNT_OFFSET));
     }
 }
 
@@ -416,10 +418,10 @@ bool DataResource::Retrieve(char *configs, uint32_t configsSize, const uint32_t 
         if (loaded[index] != type) {
             continue;
         }
-        uint32_t offset = ConvertUChar(reinterpret_cast<unsigned char*>(configs + i *
+        uint32_t offset = ConvertUint(reinterpret_cast<unsigned char*>(configs + i *
             GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_INDEX_OFFSET));
-        uint32_t length = ConvertUChar(reinterpret_cast<unsigned char*>(configs + i *
-            GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_MASK_OFFSET));
+        uint32_t length = ConvertUint(reinterpret_cast<unsigned char*>(configs + i *
+            GLOBAL_RESOURCE_CONFIG_SIZE + GLOBAL_RESOURCE_LENGTH_OFFSET));
         size_t strPos = stringPoolOffset + offset;
         if ((length == 0) || (s_dataSize < strPos + length)) {
             adjustResource[currentIndex] = nullptr;

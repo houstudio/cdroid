@@ -24,5 +24,6 @@
   "measure-format-patterns": 22,
   "languages-display": 23,
   "territories-display": 24,
-  "am-pm-narrow": 25
+  "am-pm-narrow": 25,
+  "relative-days": 26
 }

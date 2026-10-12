@@ -57,15 +57,17 @@ def currency(tag):
 
 def collapse_regional_duplicates(rows, order):
     """Drop regional rows identical to their bare-language row (ar-BH == ar):
-    the engine's language fallback resolves them to the same values anyway,
-    and the .dat pool offsets are 16-bit — the pool must stay under 64 KiB."""
+    the engine's language fallback resolves them to the same values anyway.
+    en-US is ALWAYS kept — the engine treats it as the default locale
+    (DataResource: IsDefaultLocale -> fallbackMask 0, no default column), so
+    it must carry every pool itself."""
     base = {t: rows[t] for t in order if '-' not in t and t in rows}
     out = {}
     for tag in order:
         if tag not in rows:
             continue
         lang = tag.split('-')[0]
-        if '-' in tag and lang in base and rows[tag] == base[lang]:
+        if tag != 'en-US' and '-' in tag and lang in base and rows[tag] == base[lang]:
             continue
         out[tag] = rows[tag]
     return out

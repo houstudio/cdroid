@@ -24,6 +24,12 @@ public:
     int firstDayOfWeek = 1;          // Calendar.SUNDAY .. Calendar.SATURDAY
     int minimalDaysInFirstWeek = 1;  // 1..7
 
+    /* libcore LocaleData's relative-day words (CLDR field day, relative
+       -1/0/+1); empty when the engine has no row for the locale chain. */
+    std::string yesterday;
+    std::string today;
+    std::string tomorrow;
+
     /* libcore LocaleData.get(Locale) — one cached instance per locale. */
     static const LocaleData& get(const Locale& locale);
 };

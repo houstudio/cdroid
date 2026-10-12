@@ -179,4 +179,19 @@ void I18nBridge::percentAffixes(const Locale& locale, std::string& prefix, std::
     suffix = pattern.substr(k);
 }
 
+bool I18nBridge::relativeDaysFor(const Locale& locale, std::string& yesterday,
+        std::string& today, std::string& tomorrow)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return false;
+    char* pool = resource.GetString(i18n::DataResourceType::RELATIVE_DAYS);
+    if (pool == nullptr || std::strlen(pool) == 0) return false;
+    yesterday = i18n::Parse(pool, 0);
+    today = i18n::Parse(pool, 1);
+    tomorrow = i18n::Parse(pool, 2);
+    return !(yesterday.empty() || today.empty() || tomorrow.empty());
+}
+
 } // namespace cdroid

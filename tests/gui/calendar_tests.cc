@@ -3,6 +3,7 @@
 #include <core/calendar.h>
 #include <core/timezone.h>
 #include <content/Locale.h>
+#include <content/localedata.h>
 #include <content/simpledateformat.h>
 #include <core/buddhistcalendar.h>
 #include <core/taiwancalendar.h>
@@ -640,4 +641,20 @@ TEST_F(TIMEZONE_DST, observes_and_display_name_overload){
     TimeZone* ny = TimeZone::getTimeZone("America/New_York");
     EXPECT_TRUE(ny->observesDaylightTime());
     EXPECT_EQ(ny->getDisplayName(Locale("en", "US")), "Eastern Standard Time");
+}
+
+// LocaleData relative-day words (CLDR field day, relative -1/0/+1) — the
+// i18n.dat v2 RELATIVE_DAYS pool through I18nBridge.
+TEST_F(CALENDAR, locale_data_relative_days){
+    const LocaleData& en = LocaleData::get(Locale("en", "US"));
+    ASSERT_EQ(en.yesterday, "yesterday");
+    ASSERT_EQ(en.today, "today");
+    ASSERT_EQ(en.tomorrow, "tomorrow");
+    const LocaleData& zh = LocaleData::get(Locale("zh", "CN"));
+    ASSERT_EQ(zh.yesterday, "昨天");
+    ASSERT_EQ(zh.today, "今天");
+    ASSERT_EQ(zh.tomorrow, "明天");
+    const LocaleData& de = LocaleData::get(Locale("de", "DE"));
+    ASSERT_EQ(de.yesterday, "gestern");
+    ASSERT_EQ(de.tomorrow, "morgen");
 }
