@@ -139,6 +139,12 @@ int main(int argc, char** argv) {
     std::printf("  NY  en LONG dst : %s\n", ny->getDisplayName(true, TimeZone::LONG, Locale::US).c_str());
     std::printf("  NY  zh LONG std : %s\n", ny->getDisplayName(false, TimeZone::LONG, Locale::CHINESE).c_str());
     std::printf("  SH  zh LONG std : %s\n", sh->getDisplayName(false, TimeZone::LONG, Locale::CHINESE).c_str());
+    /* the mother blob's script/region columns (tzbuilder --locales default):
+     * zh-TW resolves Hant, zh-CN falls back to the plain zh (Hans) column */
+    std::printf("  SH  zh-Hant std : %s\n", sh->getDisplayName(false, TimeZone::LONG, Locale::TRADITIONAL_CHINESE).c_str());
+    std::printf("  SH  zh-Hans std : %s\n", sh->getDisplayName(false, TimeZone::LONG, Locale::SIMPLIFIED_CHINESE).c_str());
+    std::printf("  SH  ja LONG std : %s\n", sh->getDisplayName(false, TimeZone::LONG, Locale::JAPANESE).c_str());
+    std::printf("  SH  ko LONG std : %s\n", sh->getDisplayName(false, TimeZone::LONG, Locale::KOREAN).c_str());
     std::printf("  SH  en SHORT std: %s\n", sh->getDisplayName(false, TimeZone::SHORT, Locale::US).c_str());
     std::printf("  GMT SHORT       : %s\n", gmt->getDisplayName(false, TimeZone::SHORT, Locale::US).c_str());
 
