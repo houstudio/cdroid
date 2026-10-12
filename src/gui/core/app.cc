@@ -67,7 +67,7 @@
 #include <gui_features.h>
 #include <cstdio>
 #include <iterator>
-#include <content/i18n/data_resource.h>
+#include <content/i18nbridge.h>   // engine bootstrap seam (setEngineData)
 #include <core/cxxopts.h>
 #include <core/inputeventsource.h>
 #include <core/windowmanager.h>
@@ -393,10 +393,6 @@ App::~App(){
     ArtemisHelper::getInstance().stop();
     auto inst = InputMethodManager::peekInstance();
     if(inst)inst->shutDown();
-    // Detach the i18n buffer BEFORE mI18nData (member) frees: anything touching
-    // DataResource after this falls back to the sidecar-load path instead of
-    // reading freed memory.
-    i18n::DataResource::SetData(nullptr, 0);
     delete &WindowManager::getInstance();
     // Ended-but-orphaned transition clones: their deferred self-delete post is
     // dropped when the main queue is already quitting at window-sweep time —
@@ -472,22 +468,10 @@ void App::onInit(){
     const std::string pak = findSharedPak("cdroid.pak");
     if (!pak.empty()) addResource(pak, "cdroid", /* isSystemAsset */ true);
     else addResource("cdroid.pak", "cdroid", /* isSystemAsset */ true);   // keep the old failure log
-    // i18n data: load raw/i18n.dat from cdroid.pak into an App-lifetime buffer
-    // so DataResource::Init reads from RAM (no fd/lseek/read per format class).
-    // The buffer backs DataResource's static pointer — filled once, never
-    // modified, and detached in ~App before the member frees. Falls back to
-    // the ./i18n.dat sidecar when the pak entry is absent.
-    if (Asset* asset = openAsset("cdroid:raw/i18n.dat")) {
-        const char* base = (const char*)asset->getBuffer(false);
-        mI18nData.assign(base, base + asset->getLength());
-        delete asset;
-        if (!mI18nData.empty()) {
-            i18n::DataResource::SetData(mI18nData.data(), mI18nData.size());
-            LOGD("i18n.dat from pak: %zu bytes (buffer-based)", mI18nData.size());
-        }
-    } else {
-        LOGW("cdroid:raw/i18n.dat not found in pak — i18n falls back to ./i18n.dat");
-    }
+    // i18n data: fed by resource id through the bridge (setDataResource) —
+    // bridge-owned buffer, same-resource re-feed no-op, ./i18n.dat sidecar
+    // fallback inside the engine. Same shape as the tzdata feed below.
+    I18nBridge::setDataResource(this, internal::R::raw::i18n);
     // tzdata blob for core/timezone.cc (java.util.TimeZone port), fed by
     // resource id through the TimeZone engine itself (setDataResource ->
     // setDataBuffer): same-blob re-feeds (an Android-host activity recreate

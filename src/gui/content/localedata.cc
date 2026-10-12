@@ -22,8 +22,20 @@ const LocaleData& LocaleData::get(const Locale& locale) {
         data.minimalDaysInFirstWeek = 1;
     }
     I18nBridge::relativeDaysFor(locale, data.yesterday, data.today, data.tomorrow);
+    std::string currencyPattern;
+    I18nBridge::currencyFor(locale, data.internationalCurrencySymbol,
+            data.currencySymbol, currencyPattern);
+    (void)currencyPattern;
+    data.mLocale = locale;
     std::lock_guard<std::mutex> lock(sMutex);
     return sCache.emplace(tag, std::move(data)).first->second;
+}
+
+std::string LocaleData::measureUnitWide(int value, const char* unit) const
+{
+    // The facade's only engine hop: everything plural-shaped routes through
+    // the bridge the same way the flat fields do.
+    return I18nBridge::measureUnitWide(mLocale, value, unit);
 }
 
 } // namespace cdroid

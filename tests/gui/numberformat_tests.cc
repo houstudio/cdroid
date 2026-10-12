@@ -2,6 +2,8 @@
 #include <cdroid.h>
 #include <content/Locale.h>
 #include <content/numberformat.h>
+#include <content/localedata.h>
+#include <content/i18nbridge.h>
 
 // java.text.NumberFormat percent face: the CLDR percent pattern's literal
 // affixes ride along (en suffix "%", de suffix U+00A0+"%", tr PREFIX "%"),
@@ -62,4 +64,37 @@ TEST_F(NUMBERFORMAT, decimalformat_scientific_parse){
 TEST_F(NUMBERFORMAT, decimalformat_plain_no_stray_scaling){
     DecimalFormat fmt("0.00");
     EXPECT_EQ(fmt.format(1.5), "1.50");
+}
+
+// ---- Currency instances (CLDR rows: symbol placement + fraction digits) ----
+
+TEST_F(NUMBERFORMAT, currency_symbol_placement){
+    EXPECT_EQ(NumberFormat::getCurrencyInstance(Locale("en", "US"))->format(1234.5), "$1,234.50");
+    EXPECT_EQ(NumberFormat::getCurrencyInstance(Locale("zh", "CN"))->format(1234.5), "¥1,234.50");
+    // de "#,##0.00 ¤": the Euro trails with a U+00A0 join.
+    EXPECT_EQ(NumberFormat::getCurrencyInstance(Locale("de", "DE"))->format(1234.5),
+            "1.234,50 €");
+}
+
+TEST_F(NUMBERFORMAT, currency_fraction_digits_from_pattern){
+    // JPY "¤#,##0": no fraction digits in the CLDR pattern.
+    auto jpy = NumberFormat::getCurrencyInstance(Locale("ja", "JP"));
+    EXPECT_EQ(jpy->format(1234.5), "￥1,235");
+}
+
+TEST_F(NUMBERFORMAT, locale_data_currency_fields){
+    const LocaleData& us = LocaleData::get(Locale("en", "US"));
+    EXPECT_EQ(us.currencySymbol, "$");
+    EXPECT_EQ(us.internationalCurrencySymbol, "USD");
+}
+
+// MeasureFormat WIDE duration words (the Chronometer content-description
+// path); the pool covers the mined locale set. Units are SINGULAR — the
+// engine pluralizes through the CLDR slots.
+TEST_F(NUMBERFORMAT, measure_wide_words){
+    const LocaleData& en = LocaleData::get(Locale("en", "US"));
+    EXPECT_EQ(en.measureUnitWide(1, "hour"), "1 hour");
+    EXPECT_EQ(en.measureUnitWide(2, "minute"), "2 minutes");
+    const LocaleData& ru = LocaleData::get(Locale("ru", "RU"));
+    EXPECT_EQ(ru.measureUnitWide(2, "hour"), "2 часа");
 }

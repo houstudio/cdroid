@@ -93,12 +93,6 @@ private:
     mutable cdroid::Resources*      mCdroidResources = nullptr;
     void ensureCdroidResources() const;
 
-    // i18n.dat contents loaded from cdroid.pak (App::onInit) — a binary blob, hence
-    // vector<char>. Its heap buffer is the backing store for i18n::DataResource's static
-    // pointer, so it is filled ONCE and must never be modified afterwards (a reallocating
-    // write would dangle the static pointer). ~App detaches the pointer
-    // (DataResource::SetData(nullptr, 0)) before this member frees.
-    std::vector<char> mI18nData;
     // The pak registry (mResources) and the arsc theme engine (mArscTheme)
     // live on Context (the ContextImpl role); App inherits them.
     // Rebuild the live arsc theme for `resid` (setTheme's engine side).

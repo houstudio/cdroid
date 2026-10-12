@@ -19,10 +19,13 @@
 #include <core/context.h>
 #include <widget/chronometer.h>
 #include <text/format/dateutils.h>
-#include <text/format/dateutils.h>
 #include <text/textutils.h>
+#include <content/Locale.h>
+#include <content/localedata.h>   // MeasureFormat WIDE duration words (facade)
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <vector>
 #include <widget/framework_styleable.h>
 #include <systemclock.h>
 namespace cdroid{
@@ -266,10 +269,25 @@ std::string Chronometer::formatDuration(int64_t ms) {
     }
     const int s = duration;
 
-    // AOSP formats the h/m/s measures with ICU MeasureFormat (WIDE). CDROID's
-    // wrapped formatter layer is android.text.format.DateUtils (the i18n
-    // engine stays behind it) — formatElapsedTime covers the same semantics
-    // ("H:MM:SS") without widget code touching i18n directly.
+    // AOSP :385-403 — nonzero hours and minutes plus always the seconds, one
+    // Measure each, MeasureFormat WIDE, through the LocaleData facade (the
+    // engine pool covers the mined locale set; a locale without wide words
+    // keeps the "H:MM:SS" elapsed form — ICU joins measures through the
+    // locale's list pattern, ", " stands in for it).
+    const LocaleData& localeData = LocaleData::get(Locale::getDefault());
+    std::vector<std::string> parts;
+    if (h > 0) parts.push_back(localeData.measureUnitWide(h, "hour"));
+    if (m > 0) parts.push_back(localeData.measureUnitWide(m, "minute"));
+    parts.push_back(localeData.measureUnitWide(s, "second"));
+    if (std::all_of(parts.begin(), parts.end(),
+            [](const std::string& p) { return !p.empty(); })) {
+        std::string out;
+        for (size_t i = 0; i < parts.size(); ++i) {
+            if (i > 0) out += ", ";
+            out += parts[i];
+        }
+        return out;
+    }
     return DateUtils::formatElapsedTime((int64_t) h * 3600 + m * 60 + s);
 }
 

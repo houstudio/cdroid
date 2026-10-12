@@ -108,7 +108,9 @@ enum DataResourceType {
     RELATIVE_DAYS, // 26 — CLDR relative-day words, yesterday/today/tomorrow
                    //          (relative-days.json, mined by
                    //          scripts/extract_relative_days_currency.py)
-    RESOURCE_TYPE_END // 27
+    CURRENCY, // 27 — ISO code / symbol / CLDR currency pattern
+              //          (currency.json, same miner)
+    RESOURCE_TYPE_END // 28
 };
 
 class DataResource {

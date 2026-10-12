@@ -19,6 +19,8 @@
 
 namespace cdroid {
 
+class Context;   // setDataResource takes it by pointer
+
 class I18nBridge {
 public:
     static i18n::LocaleInfo toLocaleInfo(const Locale& locale);
@@ -61,6 +63,31 @@ public:
     // engine has no row for the locale chain (caller keeps its own words).
     static bool relativeDaysFor(const Locale& locale, std::string& yesterday,
             std::string& today, std::string& tomorrow);
+
+    // Currency rows from the CURRENCY pool (currency.json): the ISO 4217
+    // code, the symbol and the CLDR currency pattern ("¤#,##0.00" /
+    // "#,##0.00 ¤"). False when the engine has no row for the locale chain.
+    static bool currencyFor(const Locale& locale, std::string& code,
+            std::string& symbol, std::string& pattern);
+
+    // The currency pattern's literal affixes with the currency sign
+    // substituted by the symbol (en "$" ahead of the digits, de "€" behind
+    // with U+00A0, tr "₺" ahead). Empty on both when there is no data.
+    static void currencyAffixes(const Locale& locale, std::string& prefix, std::string& suffix);
+
+    // MeasureFormat WIDE duration words ("1 hour" en / «1 час» ru) — the
+    // pool covers the mined locale set (en-US/zh-Hans/fr/ru today); empty
+    // when unavailable (caller keeps its own formatting).
+    static std::string measureUnitWide(const Locale& locale, int value, const char* unit);
+
+    // Engine bootstrap, the TimeZone::setDataResource shape: load the raw
+    // i18n.dat resource through the Context into a bridge-owned,
+    // process-lifetime buffer (DataResource::SetData keeps the pointer — no
+    // engine-side copy) and hand it to the engine. Same-resource re-feeds
+    // (an Android-host activity recreate re-running the bootstrap) are
+    // no-ops; a missing resource falls back to the ./i18n.dat sidecar inside
+    // the engine. The only i18n entry non-format layers get.
+    static void setDataResource(Context* context, int resId);
 };
 
 } // namespace cdroid

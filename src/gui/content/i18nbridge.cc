@@ -5,8 +5,12 @@
 #include <content/i18n/week_info.h>
 #include <content/i18n/data_resource.h>
 #include <content/i18n/str_util.h>
+#include <content/asset.h>
+#include <core/context.h>
+#include <porting/cdlog.h>
 #include <cctype>
 #include <cstring>
+#include <vector>
 
 namespace cdroid {
 
@@ -192,6 +196,84 @@ bool I18nBridge::relativeDaysFor(const Locale& locale, std::string& yesterday,
     today = i18n::Parse(pool, 1);
     tomorrow = i18n::Parse(pool, 2);
     return !(yesterday.empty() || today.empty() || tomorrow.empty());
+}
+
+bool I18nBridge::currencyFor(const Locale& locale, std::string& code,
+        std::string& symbol, std::string& pattern)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return false;
+    char* pool = resource.GetString(i18n::DataResourceType::CURRENCY);
+    if (pool == nullptr || std::strlen(pool) == 0) return false;
+    code = i18n::Parse(pool, 0);
+    symbol = i18n::Parse(pool, 1);
+    pattern = i18n::Parse(pool, 2);
+    return !(code.empty() || symbol.empty() || pattern.empty());
+}
+
+void I18nBridge::currencyAffixes(const Locale& locale, std::string& prefix, std::string& suffix)
+{
+    prefix.clear();
+    suffix.clear();
+    std::string code, symbol, pattern;
+    if (!currencyFor(locale, code, symbol, pattern)) return;
+    // Substitute the currency sign (U+00A4, UTF-8 "\xC2\xA4") with the
+    // symbol, then split around the digit-pattern chars — the same skeleton
+    // walk percentAffixes uses.
+    std::string resolved = pattern;
+    const std::string currencySign = "\xC2\xA4";
+    size_t at = 0;
+    while ((at = resolved.find(currencySign, at)) != std::string::npos) {
+        resolved.replace(at, currencySign.size(), symbol);
+        at += symbol.size();
+    }
+    const auto isPatternChar = [](char c) {
+        return c == '#' || c == '0' || c == ',' || c == '.';
+    };
+    size_t b = 0;
+    while (b < resolved.size() && !isPatternChar(resolved[b])) ++b;
+    prefix = resolved.substr(0, b);
+    size_t k = resolved.size();
+    while (k > b && !isPatternChar(resolved[k - 1])) --k;
+    suffix = resolved.substr(k);
+}
+
+std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const char* unit)
+{
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::MeasureFormat engine(info, status);
+    if (status != 0) return std::string();
+    std::string unitStr(unit);
+    const std::string out = engine.Format(value, unitStr, status, i18n::MEASURE_LONG);
+    if (status != 0 || out.empty()) return std::string();
+    return out;
+}
+
+void I18nBridge::setDataResource(Context* context, int resId)
+{
+    static int sFedResId = 0;
+    if (context == nullptr) return;
+    if (resId != 0 && sFedResId == resId) return;   // same resource: no-op
+    Asset* asset = context->openRawResource(resId);
+    if (asset == nullptr) {
+        LOGW("i18n raw resource 0x%08x not found — falling back to the "
+             "./i18n.dat sidecar", resId);
+        return;
+    }
+    // Bridge-owned, process-lifetime copy: DataResource::SetData keeps the
+    // pointer (no engine-side copy), so it must outlive every format call —
+    // including the late window teardown after ~App.
+    static std::vector<char> buffer;
+    const char* base = static_cast<const char*>(asset->getBuffer(false));
+    buffer.assign(base, base + asset->getLength());
+    delete asset;   // caller-owned
+    if (buffer.empty()) return;
+    i18n::DataResource::SetData(buffer.data(), buffer.size());
+    sFedResId = resId;
+    LOGD("i18n.dat from pak: %zu bytes (buffer-based)", buffer.size());
 }
 
 } // namespace cdroid

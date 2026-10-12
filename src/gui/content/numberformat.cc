@@ -62,9 +62,16 @@ std::string NumberFormat::format(double number) const {
         fEngine->SetMaxDecimalLength(fMaximumFractionDigits);
         int status = 0;
         const double scaled = number * fMultiplier;
+        // The engine truncates past maxDecimalLength; java.text rounds
+        // HALF_UP — pre-round the scaled value (currency rows with 0
+        // fractions: 1234.50 JPY -> "￥1,235", not "￥1,234").
+        const double roundable = (fMaximumFractionDigits >= 0 && fMaximumFractionDigits < 9)
+                ? std::round(scaled * std::pow(10.0, fMaximumFractionDigits))
+                        / std::pow(10.0, fMaximumFractionDigits)
+                : scaled;
         std::string out = fGroupingUsed
-                ? fEngine->Format(scaled, i18n::DECIMAL, status)
-                : fEngine->FormatNoGroup(scaled, i18n::DECIMAL, status);
+                ? fEngine->Format(roundable, i18n::DECIMAL, status)
+                : fEngine->FormatNoGroup(roundable, i18n::DECIMAL, status);
         if (status == 0 && !out.empty()) {
             // Zero-fraction configs: the engine keeps a trailing decimal
             // separator ("50,") — java.text integer output has none.
@@ -221,8 +228,27 @@ std::unique_ptr<NumberFormat>  NumberFormat::getCurrencyInstance() {
     auto nf = std::make_unique<NumberFormat>();
     nf->fLocale = Locale::getDefault();
     nf->fHasLocale = true;
-    nf->setMinimumFractionDigits(2);
-    nf->setMaximumFractionDigits(2);
+    // CLDR currency rows: the symbol rides the pattern's currency sign (en
+    // "$" ahead of the digits, de "€" behind with U+00A0), and the fraction
+    // digits come off the pattern (JPY has none). No data → the plain
+    // 2-fraction default below (the old behavior).
+    std::string code, symbol, pattern;
+    if (I18nBridge::currencyFor(nf->fLocale, code, symbol, pattern)) {
+        I18nBridge::currencyAffixes(nf->fLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
+        size_t dot = pattern.find('.');
+        int frac = 0;   // a currency pattern without a fraction part has none
+        if (dot != std::string::npos) {
+            frac = 0;
+            for (size_t i = dot + 1; i < pattern.size() && (pattern[i] == '0' || pattern[i] == '#'); ++i) {
+                ++frac;
+            }
+        }
+        nf->setMinimumFractionDigits(frac);
+        nf->setMaximumFractionDigits(frac);
+    } else {
+        nf->setMinimumFractionDigits(2);
+        nf->setMaximumFractionDigits(2);
+    }
     return nf;
 }
 
@@ -284,6 +310,23 @@ std::unique_ptr<NumberFormat>  NumberFormat::getNumberInstance(const Locale& inL
 std::unique_ptr<NumberFormat>  NumberFormat::getCurrencyInstance(const Locale& inLocale) {
     auto nf = getCurrencyInstance();
     applyLocaleSeparators(nf.get(), inLocale);
+    // Re-resolve the currency affixes/fractions for the requested locale (the
+    // no-arg factory already applied the default locale's).
+    nf->fPositivePrefix.clear();
+    nf->fPositiveSuffix.clear();
+    std::string code, symbol, pattern;
+    if (I18nBridge::currencyFor(inLocale, code, symbol, pattern)) {
+        I18nBridge::currencyAffixes(inLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
+        size_t dot = pattern.find('.');
+        int frac = 0;   // a currency pattern without a fraction part has none
+        if (dot != std::string::npos) {
+            for (size_t i = dot + 1; i < pattern.size() && (pattern[i] == '0' || pattern[i] == '#'); ++i) {
+                ++frac;
+            }
+        }
+        nf->setMinimumFractionDigits(frac);
+        nf->setMaximumFractionDigits(frac);
+    }
     return nf;
 }
 
