@@ -3,7 +3,10 @@
 #include <content/i18n/number_format.h>
 #include <content/i18n/measure_format.h>
 #include <content/i18n/week_info.h>
+#include <content/i18n/data_resource.h>
+#include <content/i18n/str_util.h>
 #include <cctype>
+#include <cstring>
 
 namespace cdroid {
 
@@ -149,6 +152,31 @@ bool I18nBridge::weekDataFor(const Locale& locale, int& firstDayOfWeek, int& min
     firstDayOfWeek = fd;
     minimalDaysInFirstWeek = md;
     return true;
+}
+
+void I18nBridge::percentAffixes(const Locale& locale, std::string& prefix, std::string& suffix)
+{
+    prefix.clear();
+    suffix.clear();
+    i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
+    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::DataResource resource(&info);
+    if (!resource.Init() || status != i18n::I18nStatus::ISUCCESS) return;
+    char* numberFormat = resource.GetString(i18n::DataResourceType::NUMBER_FORMAT);
+    if (numberFormat == nullptr || std::strlen(numberFormat) == 0) return;
+    const std::string pattern = i18n::Parse(numberFormat, 1);   // the percent pattern
+    if (pattern.empty()) return;
+    // The digit-pattern skeleton chars (CLDR pattern syntax); the runs
+    // outside them at the ends are the localized affixes.
+    const auto isPatternChar = [](char c) {
+        return c == '#' || c == '0' || c == ',' || c == '.';
+    };
+    size_t b = 0;
+    while (b < pattern.size() && !isPatternChar(pattern[b])) ++b;
+    prefix = pattern.substr(0, b);
+    size_t k = pattern.size();
+    while (k > b && !isPatternChar(pattern[k - 1])) --k;
+    suffix = pattern.substr(k);
 }
 
 } // namespace cdroid

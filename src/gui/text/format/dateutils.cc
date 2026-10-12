@@ -23,6 +23,7 @@
 #include <content/numberformat.h>
 #include <content/resources.h>
 #include <core/calendar.h>
+#include <core/timezone.h>
 #include <core/context.h>
 #include <core/systemclock.h>
 #include <gui_features.h>
@@ -247,8 +248,9 @@ static bool onTheHour(Calendar& c) {
   calendar positioned at a UTC millis (AOSP Calendar.getInstance() +
   setTimeInMillis()), and the calendar-field date equality the AOSP
   LocalDateTime comparisons reduce to (three call sites below).*/
-static std::unique_ptr<Calendar> calendarAt(int64_t millis) {
-    auto cal = Calendar::getInstance(Locale::getDefault());
+static std::unique_ptr<Calendar> calendarAt(int64_t millis, const TimeZone* zone = nullptr) {
+    auto cal = zone != nullptr ? Calendar::getInstance(*zone)
+                               : Calendar::getInstance(Locale::getDefault());
     cal->setTimeInMillis(millis);
     return cal;
 }
@@ -565,6 +567,10 @@ static std::string dateTimeFormatFlags(Calendar& calendar, int flags) {
     const Locale locale = Locale::getDefault();
     const std::string pattern = DateFormat::getBestDateTimePattern(locale, skeleton);
     SimpleDateFormat formatter(pattern, locale);
+    // The calendar may be pinned to a caller-requested zone (formatDateRange
+    // olsonId/FORMAT_UTC); format() reads millis, so the formatter must adopt
+    // the calendar's zone or it re-derives the fields in the default one.
+    formatter.setTimeZone(calendar.getTimeZone());
     return formatter.format(calendar.getTimeInMillis());
 }
 
@@ -771,6 +777,10 @@ static std::string formatInterval(Calendar& startCalendar, Calendar& endCalendar
     const Locale locale = Locale::getDefault();
     const std::string pattern = DateFormat::getBestDateTimePattern(locale, skeleton);
     SimpleDateFormat formatter(pattern, locale);
+    // format() reads millis — adopt the calendars' zone (they may be pinned
+    // by formatDateRange's olsonId/FORMAT_UTC) or the fields re-derive in the
+    // default zone.
+    formatter.setTimeZone(startCalendar.getTimeZone());
     const std::string s1 = formatter.format(startCalendar.getTimeInMillis());
     if (&startCalendar == &endCalendar) return s1;
     const std::string s2 = formatter.format(endCalendar.getTimeInMillis());
@@ -832,14 +842,15 @@ static bool isExactlyMidnight(Calendar& c) {
             && c.get(Calendar::SECOND) == 0 && c.get(Calendar::MILLISECOND) == 0;
 }
 
-static std::string formatDateRangeCore(int64_t startMs, int64_t endMs, int flags) {
-    auto startCalendar = calendarAt(startMs);
+static std::string formatDateRangeCore(int64_t startMs, int64_t endMs, int flags,
+        const TimeZone* zone = nullptr) {
+    auto startCalendar = calendarAt(startMs, zone);
     // AOSP shares the Calendar reference for start == end; the pointer alias
     // below carries that (formatInterval compares addresses).
     Calendar* endCalendar = startCalendar.get();
     std::unique_ptr<Calendar> endCalendarOwner;
     if (startMs != endMs) {
-        endCalendarOwner = calendarAt(endMs);
+        endCalendarOwner = calendarAt(endMs, zone);
         endCalendar = endCalendarOwner.get();
     }
 
@@ -875,10 +886,16 @@ std::string DateUtils::formatDateRange(Context* context, int64_t startMillis, in
     if ((flags & (DateUtils::FORMAT_SHOW_TIME | DateUtils::FORMAT_12HOUR | DateUtils::FORMAT_24HOUR)) == DateUtils::FORMAT_SHOW_TIME) {
         flags |= DateFormat::is24HourFormat(context) ? DateUtils::FORMAT_24HOUR : DateUtils::FORMAT_12HOUR;
     }
-    // `timeZone` (olsonId) and DateUtils::FORMAT_UTC: no TimeZone class — the default
-    // zone is used (see the section note above).
-    (void)timeZone;
-    return formatDateRangeCore(startMillis, endMillis, flags);
+    // AOSP pins the range's calendars to the requested olsonId, or to UTC
+    // under FORMAT_UTC (DateUtilsBridge threads the zone into the ICU
+    // formatter the same way); anything else formats in the default zone.
+    const TimeZone* zone = nullptr;
+    if (!timeZone.empty()) {
+        zone = TimeZone::getTimeZone(timeZone);
+    } else if ((flags & DateUtils::FORMAT_UTC) != 0) {
+        zone = TimeZone::getTimeZone("UTC");
+    }
+    return formatDateRangeCore(startMillis, endMillis, flags, zone);
 }
 
  // namespace DateUtils

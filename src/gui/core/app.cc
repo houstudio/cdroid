@@ -817,6 +817,16 @@ void App::handleConfigurationChanged(const Configuration& newConfig){
     res.updateConfiguration(&newConfig, nullptr);
     if (changes == 0) return;
 
+    if (changes & Configuration::CONFIG_LOCALE) {
+        // AOSP system_server broadcasts the (sticky) ACTION_LOCALE_CHANGED
+        // when the system locale moves; the App stands in for system_server
+        // (the same seam AlarmManager owns for the time/zone broadcasts).
+        // Context::sendBroadcast — the App is-a Context.
+        Intent localeIntent;
+        localeIntent.setAction(Intent::ACTION_LOCALE_CHANGED);
+        sendBroadcast(localeIntent);
+    }
+
     std::vector<Window*> windows;
     WindowManager::getInstance().getWindows(windows);
     for (Window* w : windows) {

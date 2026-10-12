@@ -72,8 +72,8 @@ public:
 
     /** Window lengths (@hide; 0 = exact, -1 = OS free to batch). There is no
      *  system-wide batcher here: windowed alarms fire at window start. */
-    static constexpr long WINDOW_EXACT    = 0;
-    static constexpr long WINDOW_HEURISTIC = -1;
+    static constexpr int64_t WINDOW_EXACT    = 0;
+    static constexpr int64_t WINDOW_HEURISTIC = -1;
 
     /** Alarm flags (@hide); accepted and recorded, only informational without
      *  the doze/batching policy machinery. */
@@ -87,11 +87,11 @@ public:
 
     /** Recurrence intervals recognized by setInexactRepeating (informational:
      *  since API 19 all repeating alarms are inexact). */
-    static constexpr long INTERVAL_FIFTEEN_MINUTES = 15 * 60 * 1000;
-    static constexpr long INTERVAL_HALF_HOUR  = 2 * INTERVAL_FIFTEEN_MINUTES;
-    static constexpr long INTERVAL_HOUR       = 2 * INTERVAL_HALF_HOUR;
-    static constexpr long INTERVAL_HALF_DAY   = 12 * INTERVAL_HOUR;
-    static constexpr long INTERVAL_DAY        = 2 * INTERVAL_HALF_DAY;
+    static constexpr int64_t INTERVAL_FIFTEEN_MINUTES = 15 * 60 * 1000;
+    static constexpr int64_t INTERVAL_HALF_HOUR  = 2 * INTERVAL_FIFTEEN_MINUTES;
+    static constexpr int64_t INTERVAL_HOUR       = 2 * INTERVAL_HALF_HOUR;
+    static constexpr int64_t INTERVAL_HALF_DAY   = 12 * INTERVAL_HOUR;
+    static constexpr int64_t INTERVAL_DAY        = 2 * INTERVAL_HALF_DAY;
 
     /** Direct-notification alarms: the requester must be running from set to
      *  delivery. One-shot only (repeating must use the PendingIntent path,
@@ -118,33 +118,33 @@ public:
     static AlarmManager& getInstance();
 
     /** AlarmManager.java:432 -- inexact one-shot. */
-    void set(int type, long triggerAtMillis, PendingIntent* operation);
+    void set(int type, int64_t triggerAtMillis, PendingIntent* operation);
     /** AlarmManager.java:459 -- direct-callback set(). targetHandler==nullptr
      *  delivers onAlarm() on the main looper. */
-    void set(int type, long triggerAtMillis, const std::string& tag,
+    void set(int type, int64_t triggerAtMillis, const std::string& tag,
              const OnAlarmListener& listener, Handler* targetHandler);
 
     /** AlarmManager.java:524 -- repeating (drift-free: a repeat missed while
      *  suspended is collapsed; the schedule realigns to the original grid). */
-    void setRepeating(int type, long triggerAtMillis, long intervalMillis, PendingIntent* operation);
+    void setRepeating(int type, int64_t triggerAtMillis, int64_t intervalMillis, PendingIntent* operation);
 
     /** AlarmManager.java:580/603. No batcher exists: windowed alarms are
      *  delivered at windowStartMillis. */
-    void setWindow(int type, long windowStartMillis, long windowLengthMillis, PendingIntent* operation);
-    void setWindow(int type, long windowStartMillis, long windowLengthMillis,
+    void setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis, PendingIntent* operation);
+    void setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis,
                    const std::string& tag, const OnAlarmListener& listener, Handler* targetHandler);
 
     /** AlarmManager.java:704/735. */
-    void setExact(int type, long triggerAtMillis, PendingIntent* operation);
-    void setExact(int type, long triggerAtMillis, const std::string& tag,
+    void setExact(int type, int64_t triggerAtMillis, PendingIntent* operation);
+    void setExact(int type, int64_t triggerAtMillis, const std::string& tag,
                   const OnAlarmListener& listener, Handler* targetHandler);
 
     /** AlarmManager.java:1050. */
-    void setInexactRepeating(int type, long triggerAtMillis, long intervalMillis, PendingIntent* operation);
+    void setInexactRepeating(int type, int64_t triggerAtMillis, int64_t intervalMillis, PendingIntent* operation);
 
     /** AlarmManager.java:1100/1173. Without doze these behave like set/setExact. */
-    void setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation);
-    void setExactAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation);
+    void setAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation);
+    void setExactAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation);
 
     /** AlarmManager.java:807 -- implies RTC_WAKEUP + exact. */
     void setAlarmClock(AlarmClockInfo* info, PendingIntent* operation);
@@ -156,7 +156,7 @@ public:
 
     /** AlarmManager.java:1242 -- sets the wall clock (needs root). Pending
      *  RTC-domain alarms are re-derived against the new wall time. */
-    void setTime(long millis);
+    void setTime(int64_t millis);
 
     /** AlarmManager.java:1266 -- sets TZ for the process (tzset); upstream
      *  additionally validates an Olson id via ZoneInfoDb, which is not
@@ -188,7 +188,7 @@ private:
     /** AlarmManager.java:902-952 -- the single funnel every public setter
      *  goes through (negative triggers clamp to 0; same PendingIntent /
      *  listener replaces its previous alarm). */
-    void setImpl(int type, long triggerAtMillis, long windowMillis, long intervalMillis,
+    void setImpl(int type, int64_t triggerAtMillis, int64_t windowMillis, int64_t intervalMillis,
                  int flags, PendingIntent* operation, const OnAlarmListener& listener,
                  const std::string& listenerTag, Handler* targetHandler,
                  AlarmClockInfo* alarmClock);

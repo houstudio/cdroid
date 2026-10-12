@@ -73,7 +73,8 @@ std::string NumberFormat::format(double number) const {
                                    fDecimalSeparator.size(), fDecimalSeparator) == 0) {
                 out.erase(out.size() - fDecimalSeparator.size());
             }
-            return padIntegerDigits(std::move(out));
+            // DecimalFormat positive affixes wrap the digits (percent "%").
+            return fPositivePrefix + padIntegerDigits(std::move(out)) + fPositiveSuffix;
         }
     }
     return formatManual(number);
@@ -131,8 +132,8 @@ std::string NumberFormat::formatManual(double number) const {
     if (fGroupingUsed) {
         result = applyGrouping(result);
     }
-    
-    return result;
+
+    return fPositivePrefix + result + fPositiveSuffix;
 }
 
 std::pair<double, size_t> NumberFormat::parse(const std::string& text, size_t pos) const {
@@ -146,7 +147,13 @@ std::pair<double, size_t> NumberFormat::parse(const std::string& text, size_t po
     while (pos < text.length() && std::isspace(text[pos])) {
         ++pos;
     }
-    
+
+    // DecimalFormat positive affixes (percent "%") may lead the digits; the
+    // trailing one simply ends the digit scan below.
+    if (!fPositivePrefix.empty() && text.compare(pos, fPositivePrefix.size(), fPositivePrefix) == 0) {
+        pos += fPositivePrefix.size();
+    }
+
     if (pos >= text.length()) {
         return {0.0, 0};
     }
@@ -226,6 +233,7 @@ std::unique_ptr<NumberFormat>  NumberFormat::getPercentInstance() {
     nf->setMultiplier(100);
     nf->setMinimumFractionDigits(0);
     nf->setMaximumFractionDigits(0);
+    applyPercentAffixes(nf.get(), nf->fLocale);
     return nf;
 }
 
@@ -254,6 +262,14 @@ void NumberFormat::applyLocaleSeparators(NumberFormat* nf, const Locale& inLocal
     (void)nf; (void)inLocale;
 }
 
+// DecimalFormat-style literal affixes for percent instances: the CLDR
+// percent pattern's localized prefix/suffix ("50%"; de "50 %" with a narrow
+// no-break space), through the bridge. No data → bare digits (old behavior).
+void NumberFormat::applyPercentAffixes(NumberFormat* nf, const Locale& inLocale)
+{
+    I18nBridge::percentAffixes(inLocale, nf->fPositivePrefix, nf->fPositiveSuffix);
+}
+
 std::unique_ptr<NumberFormat>  NumberFormat::getInstance(const Locale& inLocale) {
     auto nf = getInstance();
     applyLocaleSeparators(nf.get(), inLocale);
@@ -274,6 +290,9 @@ std::unique_ptr<NumberFormat>  NumberFormat::getCurrencyInstance(const Locale& i
 std::unique_ptr<NumberFormat>  NumberFormat::getPercentInstance(const Locale& inLocale) {
     auto nf = getPercentInstance();
     applyLocaleSeparators(nf.get(), inLocale);
+    // Re-split the affixes for the requested locale (the no-arg factory
+    // already applied the default locale's).
+    applyPercentAffixes(nf.get(), inLocale);
     return nf;
 }
 

@@ -32,6 +32,10 @@ protected:
     std::string fDecimalSeparator = ".";
     std::string fGroupingSeparator = ",";
     int fMultiplier = 1;
+    /* DecimalFormat-style literal affixes (percent instances carry the
+       localized "%" — see getPercentInstance). */
+    std::string fPositivePrefix;
+    std::string fPositiveSuffix;
     bool fParseIntegerOnly = false;
     // The locale this formatter was built for (java factories use the
     // default locale) and the lazily-built engine formatter behind format():
@@ -92,6 +96,8 @@ public:
 protected:
     std::string applyGrouping(const std::string& input) const;
     static void applyLocaleSeparators(NumberFormat* nf, const Locale& inLocale);
+    // DecimalFormat-style literal affixes from the CLDR percent pattern.
+    static void applyPercentAffixes(NumberFormat* nf, const Locale& inLocale);
     // Pre-format() engine setup; false when i18n is off/failed (manual path).
     bool ensureEngine() const;
     // The pre-engine hand-rolled algorithm (fallback + DecimalFormat reuse).

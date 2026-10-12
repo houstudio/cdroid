@@ -49,6 +49,12 @@ public:
     // WeekInfo. False when the engine has no data or the values are out of
     // range (caller keeps its own defaults). Consumers stay engine-agnostic.
     static bool weekDataFor(const Locale& locale, int& firstDayOfWeek, int& minimalDaysInFirstWeek);
+
+    // CLDR percent affixes split out of the NUMBER_FORMAT percent pattern
+    // ("#,##0%" → suffix "%"; de "#,##0 %" → suffix narrow-nbsp+"%";
+    // prefix-percent locales keep theirs ahead of the digits). Empty on both
+    // when the engine has no data (the caller formats bare digits).
+    static void percentAffixes(const Locale& locale, std::string& prefix, std::string& suffix);
 };
 
 } // namespace cdroid

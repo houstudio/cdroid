@@ -72,6 +72,11 @@ public:
     // stack); AlarmManager::setTimeZone is the producing seam.
     static constexpr const char*const ACTION_TIME_CHANGED = "android.intent.action.TIME_SET";
     static constexpr const char*const ACTION_TIMEZONE_CHANGED = "android.intent.action.TIMEZONE_CHANGED";
+    // Intent.java:2612 (midnight rollover; no system sender yet).
+    static constexpr const char*const ACTION_DATE_CHANGED = "android.intent.action.DATE_CHANGED";
+    // Intent.java:3335 — sent when the system locale changes (App's config
+    // path is the producing seam; AOSP delivers it sticky).
+    static constexpr const char*const ACTION_LOCALE_CHANGED = "android.intent.action.LOCALE_CHANGED";
     static constexpr const char*const ACTION_VIEW = "android.intent.action.VIEW";
     static constexpr const char*const EXTRA_TIMEZONE = "time-zone";   // Intent.java:6842
     static constexpr const char*const EXTRA_FROM_STORAGE = "android.intent.extra.FROM_STORAGE";

@@ -169,10 +169,10 @@ int drainAlarmFd(int fd) {
  *  mLock (delivery works on copies, see deliverDueAlarms). */
 struct AlarmManager::Alarm {
     int type;
-    long triggerAtMillis;      /* caller's value, in the type's clock domain */
+    int64_t triggerAtMillis;      /* caller's value, in the type's clock domain */
     int64_t whenElapsed;       /* absolute deadline, elapsedRealtime domain */
-    long windowLengthMillis;   /* WINDOW_EXACT / WINDOW_HEURISTIC (recorded) */
-    long intervalMillis;       /* 0 = one-shot */
+    int64_t windowLengthMillis;   /* WINDOW_EXACT / WINDOW_HEURISTIC (recorded) */
+    int64_t intervalMillis;       /* 0 = one-shot */
     int flags;
     std::string tag;
     PendingIntent* operation;  /* borrowed: PendingIntent-delivered alarm */
@@ -192,7 +192,7 @@ struct AlarmDeliveryJob {
 
 /* AOSP keeps mAlwaysExact = (targetSdkVersion < KITKAT); CDROID apps are
  * always current, so legacyExactLength() is permanently WINDOW_HEURISTIC. */
-static long legacyExactLength() {
+static int64_t legacyExactLength() {
     return AlarmManager::WINDOW_HEURISTIC;
 }
 
@@ -279,59 +279,59 @@ PendingIntent* AlarmManager::AlarmClockInfo::getShowIntent() const {
 // setImpl; only the javadoc'd lines differ).
 // ============================================================================
 
-void AlarmManager::set(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::set(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, legacyExactLength(), 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::set(int type, long triggerAtMillis, const std::string& tag,
+void AlarmManager::set(int type, int64_t triggerAtMillis, const std::string& tag,
                        const OnAlarmListener& listener, Handler* targetHandler) {
     setImpl(type, triggerAtMillis, legacyExactLength(), 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setRepeating(int type, long triggerAtMillis,
-                                long intervalMillis, PendingIntent* operation) {
+void AlarmManager::setRepeating(int type, int64_t triggerAtMillis,
+                                int64_t intervalMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, legacyExactLength(), intervalMillis, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setWindow(int type, long windowStartMillis, long windowLengthMillis,
+void AlarmManager::setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis,
                              PendingIntent* operation) {
     setImpl(type, windowStartMillis, windowLengthMillis, 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setWindow(int type, long windowStartMillis, long windowLengthMillis,
+void AlarmManager::setWindow(int type, int64_t windowStartMillis, int64_t windowLengthMillis,
                              const std::string& tag, const OnAlarmListener& listener,
                              Handler* targetHandler) {
     setImpl(type, windowStartMillis, windowLengthMillis, 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setExact(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setExact(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setExact(int type, long triggerAtMillis, const std::string& tag,
+void AlarmManager::setExact(int type, int64_t triggerAtMillis, const std::string& tag,
                             const OnAlarmListener& listener, Handler* targetHandler) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, 0, nullptr,
             listener, tag, targetHandler, nullptr);
 }
 
-void AlarmManager::setInexactRepeating(int type, long triggerAtMillis,
-                                       long intervalMillis, PendingIntent* operation) {
+void AlarmManager::setInexactRepeating(int type, int64_t triggerAtMillis,
+                                       int64_t intervalMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_HEURISTIC, intervalMillis, 0, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_HEURISTIC, 0, FLAG_ALLOW_WHILE_IDLE, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
 
-void AlarmManager::setExactAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent* operation) {
+void AlarmManager::setExactAndAllowWhileIdle(int type, int64_t triggerAtMillis, PendingIntent* operation) {
     setImpl(type, triggerAtMillis, WINDOW_EXACT, 0, FLAG_ALLOW_WHILE_IDLE, operation,
             nullptr, std::string(), nullptr, nullptr);
 }
@@ -355,8 +355,8 @@ int64_t AlarmManager::elapsedForTrigger(int type, int64_t triggerAtMillis) {
     return triggerAtMillis;  /* ELAPSED_* are already in this domain */
 }
 
-void AlarmManager::setImpl(int type, long triggerAtMillis, long windowMillis,
-                           long intervalMillis, int flags, PendingIntent* operation,
+void AlarmManager::setImpl(int type, int64_t triggerAtMillis, int64_t windowMillis,
+                           int64_t intervalMillis, int flags, PendingIntent* operation,
                            const OnAlarmListener& listener, const std::string& listenerTag,
                            Handler* targetHandler, AlarmClockInfo* alarmClock) {
     if (triggerAtMillis < 0) {
@@ -435,8 +435,17 @@ void AlarmManager::removeLocked(PendingIntent* operation, const OnAlarmListener*
 // Wall clock / time zone (AlarmManager.java:1242-1284)
 // ============================================================================
 
-void AlarmManager::setTime(long millis) {
-    if (!SystemClock::setCurrentTimeMillis(millis)) {
+void AlarmManager::setTime(int64_t millis) {
+    if (SystemClock::setCurrentTimeMillis(millis)) {
+        /* The AOSP ACTION_TIME_CHANGED ("time set") broadcast
+         * (AlarmManagerService -> system -> apps): attached clocks re-derive
+         * their wall-clock calendars (TextClock registers for it). No
+         * Context member on this class, so the App singleton carries the
+         * broadcast, like setTimeZone below. */
+        Intent intent;
+        intent.setAction(Intent::ACTION_TIME_CHANGED);
+        App::getInstance().sendBroadcast(intent);
+    } else {
         LOGE("AlarmManager::setTime: setCurrentTimeMillis failed (%s) -- needs root",
              strerror(errno));
     }
