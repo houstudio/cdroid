@@ -39,6 +39,10 @@ public:
        this facade). Empty when the engine pool has no row. */
     std::string measureUnitWide(int value, const char* unit) const;
 
+    /* The CLDR unit-list join between formatted measures (AOSP
+       formatMeasures' list pattern) — see I18nBridge::measureJoin. */
+    std::string measureJoin(size_t index, size_t count) const;
+
     /* libcore LocaleData.get(Locale) — one cached instance per locale. */
     static const LocaleData& get(const Locale& locale);
 

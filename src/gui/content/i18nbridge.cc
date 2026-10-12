@@ -219,29 +219,50 @@ void I18nBridge::currencyAffixes(const Locale& locale, std::string& prefix, std:
     suffix.clear();
     std::string code, symbol, pattern;
     if (!currencyFor(locale, code, symbol, pattern)) return;
-    // Substitute the currency sign (U+00A4, UTF-8 "\xC2\xA4") with the
-    // symbol, then split around the digit-pattern chars — the same skeleton
-    // walk percentAffixes uses.
-    std::string resolved = pattern;
-    const std::string currencySign = "\xC2\xA4";
-    size_t at = 0;
-    while ((at = resolved.find(currencySign, at)) != std::string::npos) {
-        resolved.replace(at, currencySign.size(), symbol);
-        at += symbol.size();
-    }
+    // Split the affixes off the RAW pattern first (java.text treats them as
+    // structural parts), then substitute the currency sign (U+00A4, UTF-8
+    // "\xC2\xA4") inside the affix strings — symbols may themselves contain
+    // pattern characters (mk "ден.", ar "ج.م."), which a post-substitution
+    // scan would truncate at.
     const auto isPatternChar = [](char c) {
         return c == '#' || c == '0' || c == ',' || c == '.';
     };
     size_t b = 0;
-    while (b < resolved.size() && !isPatternChar(resolved[b])) ++b;
-    prefix = resolved.substr(0, b);
-    size_t k = resolved.size();
-    while (k > b && !isPatternChar(resolved[k - 1])) --k;
-    suffix = resolved.substr(k);
+    while (b < pattern.size() && !isPatternChar(pattern[b])) ++b;
+    prefix = pattern.substr(0, b);
+    size_t k = pattern.size();
+    while (k > b && !isPatternChar(pattern[k - 1])) --k;
+    suffix = pattern.substr(k);
+    const std::string currencySign = "\xC2\xA4";
+    const auto substitute = [&](std::string& affix) {
+        size_t at = 0;
+        while ((at = affix.find(currencySign, at)) != std::string::npos) {
+            affix.replace(at, currencySign.size(), symbol);
+            at += symbol.size();
+        }
+    };
+    substitute(prefix);
+    substitute(suffix);
 }
 
 std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const char* unit)
 {
+    // Coverage gate: the WIDE pool only carries the mined locale set; for
+    // anything else the engine silently falls back to the DEFAULT (en) row
+    // with the REQUESTING locale's plural rules — English words in wrong
+    // slots ("1 hours"). Return "" so callers take their own fallback.
+    static const char* const kMined[] = {"en", "en-US", "zh", "zh-Hans", "zh-Hans-CN",
+                                         "fr", "fr-FR", "ru", "ru-RU"};
+    const std::string tag = locale.toLanguageTag();
+    bool covered = false;
+    for (const char* m : kMined) {
+        if (tag == m || tag.rfind(std::string(m) + "-", 0) == 0) { covered = true; break; }
+    }
+    if (!covered) return std::string();
+
+    // No query re-spelling needed: the miner mirrors script-carrying pool
+    // keys under their bare language tag (zh-Hans -> zh), so the engine's
+    // mask-math fallback resolves a script-less zh-CN natively.
     i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
     i18n::LocaleInfo info = toLocaleInfo(locale);
     i18n::MeasureFormat engine(info, status);
@@ -250,6 +271,25 @@ std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const c
     const std::string out = engine.Format(value, unitStr, status, i18n::MEASURE_LONG);
     if (status != 0 || out.empty()) return std::string();
     return out;
+}
+
+std::string I18nBridge::measureJoin(const Locale& locale, size_t index, size_t count)
+{
+    // AOSP hands all measures to MeasureFormat.formatMeasures, which joins
+    // through the locale's CLDR unit-list pattern. ICU-measured joins for
+    // the mined set (host ICU 70.1, formatMeasures of 1h 2m 3s):
+    //   en "1 hour, 2 minutes, 3 seconds"   (", " everywhere)
+    //   ru "1 час 2 минуты 3 секунды"       (" ")
+    //   zh "1小时2分钟3秒钟"                 ("")
+    //   fr "1 heure, 2 minutes et 3 secondes" (", " + " et " before the last)
+    // Not covered → the caller falls back with the words (Chronometer's
+    // H:MM:SS). Data home pending a list-pattern pool.
+    const std::string lang = locale.getLanguage();
+    if (lang == "fr") return (index + 1 == count) ? std::string() : (index + 2 == count ? " et " : ", ");
+    if (lang == "zh") return std::string();
+    if (lang == "ru") return " ";
+    if (lang == "en") return ", ";
+    return std::string();
 }
 
 void I18nBridge::setDataResource(Context* context, int resId)

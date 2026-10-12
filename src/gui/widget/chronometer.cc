@@ -270,10 +270,9 @@ std::string Chronometer::formatDuration(int64_t ms) {
     const int s = duration;
 
     // AOSP :385-403 — nonzero hours and minutes plus always the seconds, one
-    // Measure each, MeasureFormat WIDE, through the LocaleData facade (the
-    // engine pool covers the mined locale set; a locale without wide words
-    // keeps the "H:MM:SS" elapsed form — ICU joins measures through the
-    // locale's list pattern, ", " stands in for it).
+    // Measure each, MeasureFormat WIDE with the locale's list-pattern join,
+    // all through the LocaleData facade. Locales outside the mined WIDE set
+    // keep the "H:MM:SS" elapsed form (the gate lives in the facade).
     const LocaleData& localeData = LocaleData::get(Locale::getDefault());
     std::vector<std::string> parts;
     if (h > 0) parts.push_back(localeData.measureUnitWide(h, "hour"));
@@ -283,7 +282,7 @@ std::string Chronometer::formatDuration(int64_t ms) {
             [](const std::string& p) { return !p.empty(); })) {
         std::string out;
         for (size_t i = 0; i < parts.size(); ++i) {
-            if (i > 0) out += ", ";
+            if (i > 0) out += localeData.measureJoin(i - 1, parts.size());
             out += parts[i];
         }
         return out;

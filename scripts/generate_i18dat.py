@@ -200,12 +200,13 @@ def content2bytes(all_metas, string_pool, dat_save_path):
 
 
 if __name__ == '__main__':
-    # Defaults point at the cdroid tree (src/gui/i18n); optional argv overrides:
+    # Defaults point at the cdroid tree; optional argv overrides:
     #   generate_i18dat.py [resource-dir] [out.dat]
+    # The output IS the pak source (res/raw/i18n.dat) — no intermediate copy.
     current_file_path = os.path.abspath(__file__)
     repo = os.path.join(os.path.dirname(current_file_path), "..")
     resource_path = os.path.join(repo, "src", "gui", "content", "i18n", "resource")
-    save_path = os.path.join(repo, "src", "gui", "content", "i18n", "i18n.dat")
+    save_path = os.path.join(repo, "src", "gui", "res", "raw", "i18n.dat")
     if len(sys.argv) >= 3:
         resource_path = os.path.abspath(sys.argv[1])
         save_path = os.path.abspath(sys.argv[2])

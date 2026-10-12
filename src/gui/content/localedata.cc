@@ -38,4 +38,9 @@ std::string LocaleData::measureUnitWide(int value, const char* unit) const
     return I18nBridge::measureUnitWide(mLocale, value, unit);
 }
 
+std::string LocaleData::measureJoin(size_t index, size_t count) const
+{
+    return I18nBridge::measureJoin(mLocale, index, count);
+}
+
 } // namespace cdroid

@@ -61,13 +61,20 @@ def collapse_regional_duplicates(rows, order):
     en-US is ALWAYS kept — the engine treats it as the default locale
     (DataResource: IsDefaultLocale -> fallbackMask 0, no default column), so
     it must carry every pool itself."""
+    # Kept unconditionally: bare-language rows, script-carrying bare rows
+    # (zh-Hans — the engine's script-mask fallback targets them by key), and
+    # en-US (the default locale takes no fallback). en-US is documented in
+    # the DataResource ctor.
+    def keep_always(t):
+        parts = t.split('-')
+        return len(parts) == 1 or len(parts[1]) == 4 or t == 'en-US'
     base = {t: rows[t] for t in order if '-' not in t and t in rows}
     out = {}
     for tag in order:
         if tag not in rows:
             continue
         lang = tag.split('-')[0]
-        if tag != 'en-US' and '-' in tag and lang in base and rows[tag] == base[lang]:
+        if not keep_always(tag) and lang in base and rows[tag] == base[lang]:
             continue
         out[tag] = rows[tag]
     return out

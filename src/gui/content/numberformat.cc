@@ -62,11 +62,13 @@ std::string NumberFormat::format(double number) const {
         fEngine->SetMaxDecimalLength(fMaximumFractionDigits);
         int status = 0;
         const double scaled = number * fMultiplier;
-        // The engine truncates past maxDecimalLength; java.text rounds
-        // HALF_UP — pre-round the scaled value (currency rows with 0
-        // fractions: 1234.50 JPY -> "￥1,235", not "￥1,234").
+        // The engine truncates past maxDecimalLength; java.text/ICU default
+        // rounds HALF_EVEN — pre-round the scaled value. std::nearbyint under
+        // the default FE_TONEAREST mode IS ties-to-even, and rounding in
+        // double space reproduces Java's observable double behavior
+        // (2.675 -> "2.67"; 1234.50 JPY -> "￥1,234").
         const double roundable = (fMaximumFractionDigits >= 0 && fMaximumFractionDigits < 9)
-                ? std::round(scaled * std::pow(10.0, fMaximumFractionDigits))
+                ? std::nearbyint(scaled * std::pow(10.0, fMaximumFractionDigits))
                         / std::pow(10.0, fMaximumFractionDigits)
                 : scaled;
         std::string out = fGroupingUsed
@@ -80,8 +82,15 @@ std::string NumberFormat::format(double number) const {
                                    fDecimalSeparator.size(), fDecimalSeparator) == 0) {
                 out.erase(out.size() - fDecimalSeparator.size());
             }
-            // DecimalFormat positive affixes wrap the digits (percent "%").
-            return fPositivePrefix + padIntegerDigits(std::move(out)) + fPositiveSuffix;
+            // java.text negative: the sign precedes the prefix
+            // ("-$1,234.50"), and DecimalFormat affixes wrap the digits.
+            bool negative = false;
+            if (!out.empty() && out[0] == '-') {
+                negative = true;
+                out.erase(0, 1);
+            }
+            out = fPositivePrefix + padIntegerDigits(std::move(out)) + fPositiveSuffix;
+            return negative ? "-" + out : out;
         }
     }
     return formatManual(number);

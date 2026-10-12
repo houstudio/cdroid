@@ -3,7 +3,6 @@
 #include <content/Locale.h>
 #include <content/numberformat.h>
 #include <content/localedata.h>
-#include <content/i18nbridge.h>
 
 // java.text.NumberFormat percent face: the CLDR percent pattern's literal
 // affixes ride along (en suffix "%", de suffix U+00A0+"%", tr PREFIX "%"),
@@ -77,9 +76,24 @@ TEST_F(NUMBERFORMAT, currency_symbol_placement){
 }
 
 TEST_F(NUMBERFORMAT, currency_fraction_digits_from_pattern){
-    // JPY "¤#,##0": no fraction digits in the CLDR pattern.
+    // JPY "¤#,##0": no fraction digits in the CLDR pattern; java.text/ICU
+    // default rounding is HALF_EVEN (1234.5 -> 1234).
     auto jpy = NumberFormat::getCurrencyInstance(Locale("ja", "JP"));
-    EXPECT_EQ(jpy->format(1234.5), "￥1,235");
+    EXPECT_EQ(jpy->format(1234.5), "￥1,234");
+}
+
+// java.text negatives put the sign ahead of the prefix ("-$1,234.50").
+TEST_F(NUMBERFORMAT, currency_negative_sign_placement){
+    EXPECT_EQ(NumberFormat::getCurrencyInstance(Locale("en", "US"))->format(-1234.5),
+            "-$1,234.50");
+}
+
+// Symbols carrying pattern characters survive affix splitting (mk "ден.",
+// ar "ج.م."): the split runs on the RAW pattern, substitution happens in
+// the affixes. (The mk join ahead of the symbol is U+00A0.)
+TEST_F(NUMBERFORMAT, currency_symbols_with_pattern_chars){
+    EXPECT_EQ(NumberFormat::getCurrencyInstance(Locale("mk", "MK"))->format(1234.5),
+            "1.234,50\xC2\xA0" "ден.");
 }
 
 TEST_F(NUMBERFORMAT, locale_data_currency_fields){
@@ -89,12 +103,30 @@ TEST_F(NUMBERFORMAT, locale_data_currency_fields){
 }
 
 // MeasureFormat WIDE duration words (the Chronometer content-description
-// path); the pool covers the mined locale set. Units are SINGULAR — the
-// engine pluralizes through the CLDR slots.
+// path). Units are SINGULAR — the engine pluralizes through the CLDR slots.
+// The joiner policy follows the pool pattern: plain-space locales carry it
+// in the pattern, fr keeps U+00A0 inside the word, zh has none.
 TEST_F(NUMBERFORMAT, measure_wide_words){
     const LocaleData& en = LocaleData::get(Locale("en", "US"));
     EXPECT_EQ(en.measureUnitWide(1, "hour"), "1 hour");
     EXPECT_EQ(en.measureUnitWide(2, "minute"), "2 minutes");
     const LocaleData& ru = LocaleData::get(Locale("ru", "RU"));
     EXPECT_EQ(ru.measureUnitWide(2, "hour"), "2 часа");
+    const LocaleData& fr = LocaleData::get(Locale("fr", "FR"));
+    EXPECT_EQ(fr.measureUnitWide(1, "hour"), "1\xC2\xA0""heure");
+    const LocaleData& zh = LocaleData::get(Locale("zh", "CN"));
+    EXPECT_EQ(zh.measureUnitWide(1, "hour"), "1小时");
+}
+
+// Coverage gate: outside the mined WIDE set the facade returns "" (the
+// engine would serve default-locale words under the requester's plural
+// rules), and the CLDR list joins follow AOSP formatMeasures.
+TEST_F(NUMBERFORMAT, measure_gate_and_joins){
+    const LocaleData& ja = LocaleData::get(Locale("ja", "JP"));
+    EXPECT_EQ(ja.measureUnitWide(1, "hour"), "");
+    const LocaleData& fr = LocaleData::get(Locale("fr", "FR"));
+    EXPECT_EQ(fr.measureJoin(0, 3), ", ");
+    EXPECT_EQ(fr.measureJoin(1, 3), " et ");
+    const LocaleData& zh = LocaleData::get(Locale("zh", "CN"));
+    EXPECT_EQ(zh.measureJoin(0, 2), "");
 }

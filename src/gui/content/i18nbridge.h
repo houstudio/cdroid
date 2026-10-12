@@ -75,10 +75,16 @@ public:
     // with U+00A0, tr "₺" ahead). Empty on both when there is no data.
     static void currencyAffixes(const Locale& locale, std::string& prefix, std::string& suffix);
 
-    // MeasureFormat WIDE duration words ("1 hour" en / «1 час» ru) — the
-    // pool covers the mined locale set (en-US/zh-Hans/fr/ru today); empty
-    // when unavailable (caller keeps its own formatting).
+    // MeasureFormat WIDE duration words ("1 hour" en / «1 час» ru) — empty
+    // outside the mined locale set (the engine would silently serve the
+    // default-locale words under the requesting locale's plural rules).
     static std::string measureUnitWide(const Locale& locale, int value, const char* unit);
+
+    // The CLDR unit-list join between measure #index and #index+1 of count
+    // (AOSP formatMeasures' list pattern): fr ", "/" et ", ru " ", zh "",
+    // en ", ". Empty string for the last position; empty COVERAGE for
+    // unmined languages pairs with the caller's words-fallback.
+    static std::string measureJoin(const Locale& locale, size_t index, size_t count);
 
     // Engine bootstrap, the TimeZone::setDataResource shape: load the raw
     // i18n.dat resource through the Context into a bridge-owned,

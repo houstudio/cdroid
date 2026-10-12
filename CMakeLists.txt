@@ -23,15 +23,14 @@ set(CDROID_SDK_RES_FILTER "${CMAKE_SOURCE_DIR}/scripts/sdk_res_filter.json" CACH
 # binary instead. ID-defining entries (attr/public/symbols) are rejected.
 set(CDROID_OVERLAY "" CACHE PATH "optional global res overlay dir applied to the shared cdroid.pak")
 
-# i18n data (src/gui/content/i18n/i18n.dat) carried as an internal cdroid.pak resource
-# (raw/i18n.dat) so DataResource::Init can read from the pak instead of a sidecar
-# .dat file — lowers deployment friction (one fewer loose file to ship). Single
-# source stays in src/gui/content/i18n/; configure-time copy mirrors the
-# header-copy auto-sync pattern. Endianness: the format is stored big-endian
-# and the reader assembles bytes explicitly (ConvertUChar), so ONE file
-# serves both LE and BE targets — no byte-order twin, no selection branch.
-file(COPY "${CMAKE_SOURCE_DIR}/src/gui/content/i18n/i18n.dat"
-     DESTINATION "${CMAKE_SOURCE_DIR}/src/gui/res/raw")
+# i18n data carried as an internal cdroid.pak resource (res/raw/i18n.dat) so
+# DataResource::Init can read from the pak instead of a sidecar .dat file —
+# lowers deployment friction (one fewer loose file to ship). The canonical
+# blob IS res/raw/i18n.dat (generate_i18dat.py writes it directly; no
+# intermediate copy under content/i18n/). Endianness: the format is stored
+# big-endian and the reader assembles bytes explicitly (ConvertUChar), so
+# ONE file serves both LE and BE targets — no byte-order twin, no selection
+# branch.
 
 # tz data for core/timezone.cc: unlike i18n.dat, the CDTZ blob is stored in
 # the TARGET's native order (packed structs cast directly onto the blob, so
