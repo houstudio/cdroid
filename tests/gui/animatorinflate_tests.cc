@@ -188,41 +188,47 @@ TEST_F(ANIMATORINFLATOR,slide_in_left){
     pumpFor(300);
 }
 
-// AnimationUtils' interpolator cache is keyed (id, theme engine): the same
-// interpolator id under the context's theme, under a second independent
-// theme (Resources::newTheme()), and under a null theme must resolve to
-// three DISTINCT entries, while a repeated load under the same key hits the
-// same process-resident instance. Cached interpolators are borrowed — never
-// deleted here (OWNERSHIP note on loadInterpolator).
-TEST_F(ANIMATORINFLATOR,interpolator_cache_theme_keyed){
+// AnimationUtils' interpolator cache is keyed by the resource id alone: the
+// same interpolator id resolves to ONE process-resident instance under the
+// context's theme, under a second independent theme (Resources::newTheme()),
+// and under a null theme — structural sharing over per-engine entries, the
+// shape fafdce0c2 landed after killing the leak the engine-keyed variant
+// grew into (see the comment inside). Cached interpolators are borrowed —
+// never deleted here (OWNERSHIP note on loadInterpolator).
+TEST_F(ANIMATORINFLATOR,interpolator_cache_id_keyed){
     App&app=App::getInstance();
     Resources&res=app.getResources();
     const int id=internal::R::interpolator::decelerate_quad;
 
-    // Context overload: cached under (id, context theme engine).
+    // fafdce0c2 contract: the table is keyed by the resource id ALONE —
+    // interpolator XML reads only literal attributes (factor/tension/
+    // cycles/pathData; audited in-tree, zero ?attr), so an entry is
+    // theme-independent and every theme/engine shares the instance. The
+    // engine-keyed variant this test originally asserted was the leak that
+    // commit killed: every dialog's fresh engine re-cached the same resource
+    // and dead entries never retired (PathInterpolator +612/h in soak;
+    // 14.7h with id-only showed the 17 live entries flat). AOSP caches
+    // nothing here (android-12/35/36 audited) — the table is a CDROID perf
+    // extension under the zero-?attr premise (see the OWNERSHIP note).
     Interpolator*a=AnimationUtils::loadInterpolator(&app,id);
     Interpolator*a2=AnimationUtils::loadInterpolator(&app,id);
     ASSERT_NE(a,(void*)nullptr);
-    EXPECT_EQ(a,a2) << "same theme engine must hit the cache";
+    EXPECT_EQ(a,a2) << "the id-keyed table must hit";
 
-    // @hide overload with an independent engine (newTheme() owns its engine).
+    // @hide overload with an independent engine (newTheme() owns its engine)
+    // and the themeless null — structural sharing, not per-engine entries.
     Resources::Theme other=res.newTheme();
     ASSERT_NE(other._engineHandle(),app.getTheme()._engineHandle())
         << "newTheme() must hand out an independent engine";
     Interpolator*b=AnimationUtils::loadInterpolator(&res,&other,id);
-    Interpolator*b2=AnimationUtils::loadInterpolator(&res,&other,id);
-    ASSERT_NE(b,(void*)nullptr);
-    EXPECT_NE(a,b) << "same id under a different theme engine must not share the entry";
-    EXPECT_EQ(b,b2) << "the second engine must have its own cache hit";
-
-    // Null theme styles themelessly (engine key nullptr) — a third entry.
     Interpolator*c=AnimationUtils::loadInterpolator(&res,nullptr,id);
+    ASSERT_NE(b,(void*)nullptr);
     ASSERT_NE(c,(void*)nullptr);
-    EXPECT_NE(c,a);
-    EXPECT_NE(c,b);
+    EXPECT_EQ(a,b) << "same id under any theme shares the structural entry";
+    EXPECT_EQ(a,c) << "the null theme styles themelessly — same id entry";
 
-    // All three parsed the same XML: decelerate factor defaults to 1.0, so
-    // 1-(1-t)^2 = 0.75 at t=0.5 — each entry is a functional interpolator.
+    // The shared entry is a functional interpolator: decelerate factor
+    // defaults to 1.0, so 1-(1-t)^2 = 0.75 at t=0.5.
     EXPECT_NEAR(a->getInterpolation(0.5f),0.75f,1e-3f);
     EXPECT_NEAR(b->getInterpolation(0.5f),0.75f,1e-3f);
     EXPECT_NEAR(c->getInterpolation(0.5f),0.75f,1e-3f);
