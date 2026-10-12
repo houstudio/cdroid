@@ -257,13 +257,39 @@ Locale Locale::forLanguageTag(const std::string& tag) {
         // Singleton subtags introduce BCP-47 extensions / private use —
         // captured with their subtag runs and round-tripped by toLanguageTag
         // ("en-US-u-ca-buddhist" keeps getExtension('u') == "ca-buddhist").
+        // AOSP canonicalizes extension content to lower case on both edges
+        // (Locale.java:1825 via LanguageTag.canonicalizeExtension).
+        // The x-private-use form carries the legacy-variant convention
+        // (Locale.java:1926-1932): "en-US-x-lvariant-POSIX" turns the
+        // lvariant tail into the VARIANT and only subtags before it stay as
+        // the x extension ("de-POSIX-x-URP-lvariant-Abc-Def" -> variant
+        // POSIX_ABC_DEF, getExtension('x') == "urp") — the shape Java itself
+        // emits when serializing variant locales.
         if (sub.size() == 1) {
             const char singleton = static_cast<char>(std::tolower(static_cast<unsigned char>(sub[0])));
-            std::string run;
+            std::vector<std::string> runSubtags;
             while (i + 1 < subtags.size() && subtags[i + 1].size() > 1) {
                 ++i;
+                runSubtags.push_back(toLower(subtags[i]));
+            }
+            std::string run;
+            if (singleton == 'x') {
+                // Split at the (case-insensitive) "lvariant" subtag.
+                size_t lv = 0;
+                for (size_t j = 0; j < runSubtags.size(); j++) {
+                    if (runSubtags[j] == "lvariant") { lv = j + 1; break; }
+                }
+                if (lv > 0) {
+                    for (size_t j = lv; j < runSubtags.size(); j++) {
+                        if (!variant.empty()) variant += "_";
+                        variant += toUpper(runSubtags[j]);
+                    }
+                    runSubtags.resize(lv - 1);   // before-lvariant prefix
+                }
+            }
+            for (const auto& s : runSubtags) {
                 if (!run.empty()) run += '-';
-                run += subtags[i];
+                run += s;
             }
             if (!run.empty()) {
                 bool replaced = false;
@@ -311,14 +337,63 @@ std::string Locale::toLanguageTag() const {
     if (!mLanguage.empty()) tag += mLanguage;
     if (!mScript.empty())  { if (!tag.empty()) tag += "-"; tag += mScript; }
     if (!mCountry.empty()) { if (!tag.empty()) tag += "-"; tag += mCountry; }
+    std::string xLvariantTail;
     if (!mVariant.empty()) {
-        // '_'-joined variants re-split into '-'-separated subtags.
-        std::string v = mVariant;
-        for (auto& c : v) if (c == '_') c = '-';
-        if (!tag.empty()) tag += "-";
-        tag += v;
+        // '_'-joined variants re-split into '-'-separated subtags; a subtag
+        // that is not a well-formed BCP-47 variant (5-8 alnum, or 4 alnum
+        // starting with a digit — e.g. Java's "THP") rides the x-lvariant
+        // private-use tail instead, exactly like Locale.toLanguageTag
+        // (LanguageTag.makeVariant): "th_TH_THP" -> "th-TH-x-lvariant-thp".
+        std::string xLvariant;
+        std::string firstSub;
+        bool haveSub = false;
+        std::string joined = mVariant;
+        size_t start = 0;
+        const auto isValidVariantSub = [](const std::string& s) {
+            if (s.size() >= 5 && s.size() <= 8) return true;
+            if (s.size() == 4 && std::isdigit(static_cast<unsigned char>(s[0]))) return true;
+            return false;
+        };
+        while (start <= joined.size()) {
+            size_t end = joined.find('_', start);
+            if (end == std::string::npos) end = joined.size();
+            const std::string sub = joined.substr(start, end - start);
+            if (!sub.empty()) {
+                if (isValidVariantSub(sub)) {
+                    if (haveSub) firstSub += "-";
+                    firstSub += toLower(sub);
+                    haveSub = true;
+                } else {
+                    if (!xLvariant.empty()) xLvariant += "-";
+                    xLvariant += toLower(sub);
+                }
+            }
+            if (end == joined.size()) break;
+            start = end + 1;
+        }
+        if (haveSub) {
+            if (!tag.empty()) tag += "-";
+            tag += firstSub;
+        }
+        if (!xLvariant.empty()) {
+            xLvariantTail = std::string("lvariant-") + xLvariant;
+        }
     }
-    for (const auto& e : mExtensions) {
+    // Emission list: the captured extensions with the lvariant tail merged
+    // into x (created last if absent) — toLanguageTag is const, so a copy.
+    std::vector<std::pair<char, std::string>> extensions = mExtensions;
+    if (!xLvariantTail.empty()) {
+        bool merged = false;
+        for (auto& e : extensions) {
+            if (e.first == 'x') {
+                e.second = e.second.empty() ? xLvariantTail : e.second + "-" + xLvariantTail;
+                merged = true;
+                break;
+            }
+        }
+        if (!merged) extensions.emplace_back('x', xLvariantTail);
+    }
+    for (const auto& e : extensions) {
         if (!tag.empty()) tag += "-";
         tag += e.first;
         tag += "-";
@@ -449,13 +524,16 @@ static const struct { const char* a2; const char* a3; } kIso3Languages[] = {
     {"fr", "fra"},
     {"gl", "glg"},
     {"gu", "guj"},
+    {"he", "heb"},
     {"hi", "hin"},
     {"hr", "hrv"},
     {"hu", "hun"},
+    {"id", "ind"},
     {"in", "ind"},
     {"it", "ita"},
     {"iw", "heb"},
     {"ja", "jpn"},
+    {"ji", "yid"},
     {"jv", "jav"},
     {"ka", "kat"},
     {"kk", "kaz"},
@@ -497,6 +575,7 @@ static const struct { const char* a2; const char* a3; } kIso3Languages[] = {
     {"ur", "urd"},
     {"uz", "uzb"},
     {"vi", "vie"},
+    {"yi", "yid"},
     {"zh", "zho"}
 };
 
@@ -719,6 +798,7 @@ static const struct { const char* a2; const char* a3; } kIso3Countries[] = {
     {"SX", "SXM"},
     {"SY", "SYR"},
     {"SZ", "SWZ"},
+    {"TA", "TAA"},
     {"TC", "TCA"},
     {"TD", "TCD"},
     {"TF", "ATF"},
@@ -759,6 +839,8 @@ static const struct { const char* a2; const char* a3; } kIso3Countries[] = {
 };
 
 std::string Locale::getISO3Language() const {
+    // AOSP Locale.java:2059-2060: a 3-letter language is returned unchanged.
+    if (mLanguage.size() == 3) return mLanguage;
     for (const auto& e : kIso3Languages) {
         if (mLanguage == e.a2) return e.a3;
     }
@@ -766,6 +848,11 @@ std::string Locale::getISO3Language() const {
 }
 
 std::string Locale::getISO3Country() const {
+    // AOSP Locale.java:2097-2100: a 3-digit UN M49 region is returned
+    // unchanged (it has no alpha-3 spelling).
+    if (mCountry.size() == 3 && std::isdigit(static_cast<unsigned char>(mCountry[0]))) {
+        return mCountry;
+    }
     for (const auto& e : kIso3Countries) {
         if (mCountry == e.a2) return e.a3;
     }

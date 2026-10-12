@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract CLDR relative-day words (yesterday/today/tomorrow) and currency
+"""Extract CLDR relative-day words (before-yesterday/yesterday/today/tomorrow/day-after-tomorrow; ±2 may be empty) and currency
 data (ISO code / symbol / CLDR currency pattern) for the i18n.dat pools
 relative-days.json and currency.json, over the engine's locale set.
 
@@ -27,12 +27,19 @@ def relative_days(tag):
     """CLDR field-day relative words, LONG width ("" when ICU has none)."""
     try:
         fmt = icu.RelativeDateTimeFormatter(icu.Locale(tag))
+        # Five slots when the locale has them; empty ±2 (English and other
+        # numeric-only locales) still yields a row with empty tail slots —
+        # callers keep their "in 2 days" numeric form for those.
+        two_ago = fmt.format(icu.UDateDirection.LAST_2, DAY)
+        two_ahead = fmt.format(icu.UDateDirection.NEXT_2, DAY)
         words = [
             fmt.format(icu.UDateDirection.LAST, DAY),
             fmt.format(icu.UDateDirection.THIS, DAY),
             fmt.format(icu.UDateDirection.NEXT, DAY),
+            two_ago,
+            two_ahead,
         ]
-        return words if all(words) else None
+        return words if all(words[:3]) else None
     except Exception:
         return None
 

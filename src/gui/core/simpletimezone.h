@@ -45,12 +45,16 @@ public:
             int endMonth, int endDay, int endDayOfWeek, int endTime, int endTimeMode,
             int dstSavings);
 
-    /* ojluni:386-540. setEndRule(..., after) maps to DOW_GE_DOM (after) /
-     * DOW_LE_DOM (!after) exactly like the Java boolean variant. */
+    /* ojluni:386-540. The boolean setStartRule/setEndRule overloads
+     * (java:436/:519) map after=true to DOW_GE_DOM ("Sun>=15") and
+     * after=false to DOW_LE_DOM ("Sun<=21"). The ...,timeMode variants are
+     * CDROID extensions (AOSP carries time modes in constructors only). */
     void setStartRule(int startMonth, int startDay, int startDayOfWeek, int startTime);
     void setStartRule(int startMonth, int startDay, int startTime);
     void setStartRule(int startMonth, int startDay, int startDayOfWeek, int startTime,
-                      int timeMode);
+                      bool after);
+    void setStartRule(int startMonth, int startDay, int startDayOfWeek, int startTime,
+                      int timeMode);   // CDROID extension
     void setEndRule(int endMonth, int endDay, int endDayOfWeek, int endTime);
     void setEndRule(int endMonth, int endDay, int endTime);
     void setEndRule(int endMonth, int endDay, int endDayOfWeek, int endTime, bool after);

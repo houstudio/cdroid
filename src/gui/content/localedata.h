@@ -23,10 +23,14 @@ public:
     int minimalDaysInFirstWeek = 1;  // 1..7
 
     /* libcore LocaleData's relative-day words (CLDR field day, relative
-       -1/0/+1); empty when the engine has no row for the locale chain. */
+       -2/-1/0/+1/+2); the ±2 slots are a CDROID superset (empty for
+       numeric-only locales like English); all empty when the engine has no
+       row for the locale chain. */
+    std::string beforeYesterday;
     std::string yesterday;
     std::string today;
     std::string tomorrow;
+    std::string afterTomorrow;
 
     /* libcore LocaleData's currency fields (symbol + ISO 4217 code); empty
        when the engine has no row for the locale chain. */

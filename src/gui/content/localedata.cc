@@ -21,7 +21,8 @@ const LocaleData& LocaleData::get(const Locale& locale) {
         data.firstDayOfWeek = 1;
         data.minimalDaysInFirstWeek = 1;
     }
-    I18nBridge::relativeDaysFor(locale, data.yesterday, data.today, data.tomorrow);
+    I18nBridge::relativeDaysFor(locale, data.beforeYesterday, data.yesterday,
+            data.today, data.tomorrow, data.afterTomorrow);
     std::string currencyPattern;
     I18nBridge::currencyFor(locale, data.internationalCurrencySymbol,
             data.currencySymbol, currencyPattern);

@@ -33,8 +33,10 @@ SimpleTimeZone::SimpleTimeZone(int rawOffset, const std::string& id)
       startTimeMode(WALL_TIME), startMode(DOM_MODE),
       endMonth(0), endDay(0), endDayOfWeek(0), endTime(0),
       endTimeMode(WALL_TIME), endMode(DOM_MODE),
-      dstSavingsMillis(0), useDaylight(false)
+      dstSavingsMillis(MILLIS_PER_HOUR), useDaylight(false)
 {
+    // ojluni: the 2-arg constructor defaults the DST savings to one hour
+    // ("Constructs a SimpleTimeZone ... daylight saving time of one hour").
 }
 
 SimpleTimeZone::SimpleTimeZone(int rawOffset, const std::string& id,
@@ -75,6 +77,14 @@ void SimpleTimeZone::setStartRule(int startMonth, int startDay, int startDayOfWe
 
 void SimpleTimeZone::setStartRule(int startMonth, int startDay, int startTime) {
     setStartRule(startMonth, startDay, 0, startTime);
+}
+
+void SimpleTimeZone::setStartRule(int startMonth, int startDay, int startDayOfWeek,
+        int startTime, bool after) {
+    /* ojluni:436 — after=true is DOW_GE_DOM ("Sun>=15"), after=false is
+     * DOW_LE_DOM ("Sun<=21"), through the negative-day/dayOfWeek encoding
+     * decodeStartRule understands (mirrors setEndRule's boolean variant). */
+    setStartRule(startMonth, after ? startDay : -startDay, -startDayOfWeek, startTime);
 }
 
 void SimpleTimeZone::setStartRule(int startMonth, int startDay, int startDayOfWeek,
@@ -256,9 +266,11 @@ int64_t SimpleTimeZone::getEnd(int year) const{
 int SimpleTimeZone::getOffset(int64_t time) const{
     if (!useDaylight) return rawOffsetMillis;
 
-    /* The year the instant falls in (UTC domain — the rule math runs there). */
+    /* The rule year comes from local STANDARD time (ojluni getOffsets:562 —
+     * cal.getCalendarDate(date + rawOffset)): between UTC-new-year and
+     * local-new-year the two pick different years. */
     auto cal = Calendar::getInstance(*TimeZone::getTimeZone("UTC"));
-    cal->setTimeInMillis(time);
+    cal->setTimeInMillis(time + rawOffsetMillis);
     const int year = cal->get(Calendar::YEAR);
 
     int64_t start = getStart(year);

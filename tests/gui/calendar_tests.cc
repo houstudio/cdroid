@@ -723,3 +723,64 @@ TEST_F(CALENDAR, locale_bcp47_extensions){
     ASSERT_EQ(l.toLanguageTag(), "en-US-u-ca-buddhist-x-foo");   // round-trip
     ASSERT_EQ(Locale::forLanguageTag("en-US").getExtension('u'), "");
 }
+
+// ---- P7: x-lvariant, ISO3 modern codes + passthrough, ±2 words ------------
+
+TEST_F(CALENDAR, locale_x_lvariant_parse){
+    // AOSP Locale.java:1926-1932: the lvariant tail becomes the VARIANT.
+    const Locale l = Locale::forLanguageTag("en-US-x-lvariant-POSIX");
+    ASSERT_EQ(l.getVariant(), "POSIX");
+    ASSERT_EQ(l.getExtension('x'), "");
+    ASSERT_EQ(l.toString(), "en_US_POSIX");
+    // Subtags before lvariant stay as the x extension.
+    const Locale d = Locale::forLanguageTag("de-POSIX-x-URP-lvariant-Abc-Def");
+    ASSERT_EQ(d.getVariant(), "POSIX_ABC_DEF");
+    ASSERT_EQ(d.getExtension('x'), "urp");
+}
+
+TEST_F(CALENDAR, locale_x_lvariant_round_trip){
+    // Non-conforming variant subtags ride x-lvariant on the way out
+    // (LanguageTag.makeVariant): th_TH_THP -> "th-TH-x-lvariant-thp".
+    const Locale th("th", "TH", "THP");
+    ASSERT_EQ(th.toLanguageTag(), "th-TH-x-lvariant-thp");
+    const Locale back = Locale::forLanguageTag("th-TH-x-lvariant-thp");
+    ASSERT_EQ(back.getVariant(), "THP");
+}
+
+TEST_F(CALENDAR, locale_extension_lowercase){
+    // AOSP canonicalizes extension content to lower case on both edges.
+    const Locale l = Locale::forLanguageTag("en-US-u-CA-Buddhist");
+    ASSERT_EQ(l.getExtension('u'), "ca-buddhist");
+    ASSERT_EQ(l.toLanguageTag(), "en-US-u-ca-buddhist");
+}
+
+TEST_F(CALENDAR, locale_iso3_modern_codes){
+    ASSERT_EQ(Locale("he", "IL").getISO3Language(), "heb");
+    ASSERT_EQ(Locale("id", "ID").getISO3Language(), "ind");
+    ASSERT_EQ(Locale("", "TA").getISO3Country(), "TAA");
+}
+
+TEST_F(CALENDAR, locale_iso3_passthrough){
+    // 3-letter language / 3-digit UN M49 region return unchanged (AOSP).
+    ASSERT_EQ(Locale("ceb", "").getISO3Language(), "ceb");
+    ASSERT_EQ(Locale("en", "419").getISO3Country(), "419");
+}
+
+TEST_F(CALENDAR, locale_relative_days_pm2){
+    const LocaleData& zh = LocaleData::get(Locale("zh", "CN"));
+    ASSERT_EQ(zh.beforeYesterday, "前天");
+    ASSERT_EQ(zh.afterTomorrow, "后天");
+    const LocaleData& en = LocaleData::get(Locale("en", "US"));
+    ASSERT_EQ(en.beforeYesterday, "");   // numeric-only: falls to "2 days ago"
+    ASSERT_EQ(en.afterTomorrow, "");
+}
+
+TEST_F(TIMEZONE_DST, simpletimezone_start_rule_after){
+    // The ojluni:436 boolean variant: after=true is "Sun>=15".
+    SimpleTimeZone z(-6 * 3600000, "after-true");
+    z.setStartRule(Calendar::NOVEMBER, 15, Calendar::SUNDAY, 2 * 3600000, true);
+    z.setEndRule(Calendar::MARCH, -1, Calendar::SUNDAY, 2 * 3600000);
+    // First Sunday on/after Nov 15 1990 = Nov 18; 2:00 wall at -6h = 8:00 UTC.
+    ASSERT_EQ(z.getOffset(utcMillisOf(1990, 11, 18, 7, 59, 59)), -6 * 3600000);
+    ASSERT_EQ(z.getOffset(utcMillisOf(1990, 11, 18, 8, 0, 0)), -5 * 3600000);
+}

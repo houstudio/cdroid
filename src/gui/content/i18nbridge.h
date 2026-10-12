@@ -58,11 +58,13 @@ public:
     // when the engine has no data (the caller formats bare digits).
     static void percentAffixes(const Locale& locale, std::string& prefix, std::string& suffix);
 
-    // CLDR relative-day words (yesterday/today/tomorrow, LONG width) from the
-    // RELATIVE_DAYS pool (relative-days.json, ICU-mined). False when the
-    // engine has no row for the locale chain (caller keeps its own words).
-    static bool relativeDaysFor(const Locale& locale, std::string& yesterday,
-            std::string& today, std::string& tomorrow);
+    // CLDR relative-day words (±2/±1/0, LONG width) from the RELATIVE_DAYS
+    // pool (relative-days.json, ICU-mined; the ±2 slots may be empty —
+    // numeric-only locales). False when the engine has no row for the locale
+    // chain (caller keeps its own words).
+    static bool relativeDaysFor(const Locale& locale, std::string& beforeYesterday,
+            std::string& yesterday, std::string& today, std::string& tomorrow,
+            std::string& afterTomorrow);
 
     // Currency rows from the CURRENCY pool (currency.json): the ISO 4217
     // code, the symbol and the CLDR currency pattern ("¤#,##0.00" /
