@@ -47,6 +47,12 @@ struct PointerCoords {
     void clear();
     bool isEmpty() const;
 
+    // Java zero-initializes every field (JVM object init), so a default
+    // construction is all-zeroes — the stack-garbage "axis structure full"
+    // family died here (POD members left indeterminate otherwise; the
+    // PointerProperties sibling got the same treatment).
+    PointerCoords() { clear(); }
+
     float getAxisValue(int32_t axis) const;
     int setAxisValue(int32_t axis, float value);
 

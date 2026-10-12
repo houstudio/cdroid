@@ -173,3 +173,16 @@ TEST_F(MOTIONEVENT,exec){
    /* App is shared/created by GUIEnvironment; just exercise the Looper. */
    pumpFor(100);
 }
+
+// Default-constructed PointerCoords is all-zeroes (Java object-init parity):
+// axis values must be settable without the "structure full" rejection that
+// uninitialized stack garbage used to cause — the order-flaky Time/offset
+// reds were this, not cross-suite state.
+TEST_F(MOTIONEVENT, DefaultCtorZeroesAxes) {
+    PointerCoords coords;   // no clear() call — the ctor owes the zeroes
+    for (int axis = 0; axis < PointerCoords::MAX_AXES; ++axis) {
+        EXPECT_NE(coords.setAxisValue(axis, 1.0f), -1)
+                << "axis " << axis << " rejected on a fresh instance";
+    }
+    EXPECT_EQ(coords.getAxisValue(0), 1.0f);
+}
