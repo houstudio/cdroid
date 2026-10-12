@@ -757,6 +757,31 @@ class PakBuilder:
                              " tree — check the spelling (kept nothing would mean"
                              " default-config only at runtime)" % list(locales))
 
+    @staticmethod
+    def _tzdata_columns(locales):
+        """res-filter locale tags -> tzdata locale-column tags. Shared
+        mapping: tzbuilder.columns_for_locales (paktrim's offline trim
+        uses the same one, so build-time and offline --locales answer
+        'what does this keep-list mean for tzdata' identically)."""
+        import tzbuilder
+        return tzbuilder.columns_for_locales(locales)
+
+    def _trim_tzdata(self, tmpres, locales):
+        """Trim raw/tzdata.dat's locale columns under the SAME locales
+        keep-list that trims values-*/ -- one control parameter (the res
+        filter) for both. No filter / no locales entry -> the mother blob
+        ships full, matching the no-filter-ships-full values semantic."""
+        path = os.path.join(tmpres, 'raw', 'tzdata.dat')
+        if not os.path.exists(path):
+            return
+        import tzbuilder   # sibling script; trim is a pure restructure
+        cols = self._tzdata_columns(locales)
+        kept, missing = tzbuilder.trim(path, path, cols)
+        if missing:
+            sys.stderr.write('tzdata: no column for %s (runtime falls back'
+                             ' to %s for them)\n' % (', '.join(missing), kept[0]))
+        sys.stderr.write('tzdata: keeping locale columns %s\n' % ', '.join(kept))
+
     def _drop_unkept_orientation_dirs(self, tmpres):
         """Delete staged res dirs whose qualifiers include an unkept screen
         orientation (land/port) — fixed-screen products declare the one they
@@ -919,6 +944,7 @@ class PakBuilder:
             densities, locales, orientations = self._filter_keep()
             if locales:
                 self._drop_unkept_locale_dirs(tmpres)
+                self._trim_tzdata(tmpres, locales)
             if orientations:
                 self._drop_unkept_orientation_dirs(tmpres)
             # numeric dpi tokens are for --preferred-density only — aapt2's
@@ -1364,6 +1390,15 @@ class PakBuilder:
         if self.sdk_filter and os.path.exists(self.sdk_filter):
             m = os.path.getmtime(self.sdk_filter)
             if m > newest: newest = m
+        # Content-determining scripts: the tzdata column trim rides this
+        # script + tzbuilder, so a trim/mapping fix must invalidate the
+        # up-to-date skip (same staleness class as the filter json).
+        import tzbuilder as _tzb
+        for script in (os.path.abspath(__file__),
+                       os.path.abspath(_tzb.__file__)):
+            if os.path.exists(script):
+                m = os.path.getmtime(script)
+                if m > newest: newest = m
         return newest
 
     def build(self):

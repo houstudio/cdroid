@@ -515,10 +515,23 @@ def main():
 
     zbuf = io.BytesIO()
     zout = zipfile.ZipFile(zbuf, 'w', zipfile.ZIP_DEFLATED)
+    # --locales also trims the tzdata locale columns — the SAME control
+    # parameter the build-time res filter uses (shared mapping + trimmer
+    # from tzbuilder), so offline and build-time answer identically.
+    import tzbuilder
+    tz_cols = tzbuilder.columns_for_locales(args.locales.split(',')) \
+        if args.locales else None
     for item in zin.infolist():
         data = zin.read(item.filename)
         if item.filename == 'resources.arsc':
             data = new_arsc
+        elif tz_cols is not None \
+                and item.filename in ('res/raw/tzdata.dat', 'raw/tzdata.dat'):
+            data, kept, missing = tzbuilder.trim_bytes(data, tz_cols)
+            if missing:
+                print("tzdata: no column for %s (runtime falls back to %s)"
+                      % (','.join(missing), kept[0]))
+            print("tzdata: locale columns -> %s" % ','.join(kept))
         elif args.strip_orphans and item.filename.startswith('res/'):
             if item.filename not in refs:
                 continue

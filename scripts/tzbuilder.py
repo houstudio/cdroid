@@ -48,7 +48,7 @@ Output format ("CDTZ", 56-byte header, byte order marked by the BOM):
            style never appears here; slim data uses real codes)
 
 Usage:
-  python3 scripts/tzbuilder.py --out-dir src/gui/core [--locales en,zh]
+  python3 scripts/tzbuilder.py --out-dir src/gui/core [--locales en,zh,zh-Hant,ja,ko]
 """
 
 import argparse
@@ -476,15 +476,139 @@ def build(out_dir, locales, zoneinfo):
     print('  %s (BE) %d B' % (os.path.join(out_dir, 'tzdata.be.dat'), be))
 
 
+# ------------------------------------------------------------------ trimmer
+# Locale-column trim of an EXISTING blob (pakbuilder's res-filter hook and
+# paktrim's offline --locales): the mother tzdata.dat carries the union of
+# columns the tree needs; a pak built under a res filter with a locales
+# keep-list ships only those columns -- the SAME control parameter that
+# trims values-*/ dirs. Pure restructuring: no ICU, no zoneinfo (the
+# generator's "builds never need ICU again" contract holds). Endian-
+# symmetric: the blob's BOM picks the byte order, so either checked-in
+# twin (LE tzdata.dat / BE tzdata.be.dat) trims in place.
+
+def trim_bytes(blob, keep):
+    """Rewrite a CDTZ blob (either byte order) keeping only the named
+    locale columns (plus column 0, the fallback). The string table and
+    every section past the quad table are copied verbatim: all str
+    indices outside the locale/quad tables stay valid, and dropped
+    columns' strings just go dead in place (a few KB) instead of
+    re-indexing every section.
+    Returns (new_blob, kept_names, missing) -- missing = requested names
+    the blob does not carry (runtime falls back to column 0 for them)."""
+    d = bytearray(blob)
+    if d[:4] != b'CDTZ':
+        sys.exit('trim: not a CDTZ blob')
+    bom = struct.unpack_from('<I', d, 4)[0]
+    if bom == BOM:
+        e = '<'                     # little-endian file
+    elif bom == 0x01020304:
+        e = '>'                     # big-endian file
+    else:
+        sys.exit('trim: bad BOM 0x%08x' % bom)
+    rd = lambda fmt, off: struct.unpack_from(e + fmt, d, off)
+    quad_count, = rd('I', 32)
+    locale_count, = rd('I', 36)
+    strtab_len, = rd('I', 48)
+    strtab = bytes(d[56:56 + strtab_len])
+
+    def str_(idx):
+        return strtab[idx:strtab.index(b'\0', idx)].decode('utf-8')
+
+    names = [str_(i) for i in rd('%dI' % locale_count, 56 + strtab_len)]
+    keep_set = set(keep)
+    kept_idx = [i for i, n in enumerate(names) if i == 0 or n in keep_set]
+    missing = [k for k in keep if k not in set(names)]
+
+    quad_off = 56 + strtab_len + 4 * locale_count
+    tail_off = quad_off + 4 * quad_count * locale_count * 6
+    locale_idx = rd('%dI' % locale_count, 56 + strtab_len)
+    quads = rd('%dI' % (quad_count * locale_count * 6), quad_off)
+
+    new_locale_idx = [locale_idx[i] for i in kept_idx]
+    new_quads, stride = [], locale_count * 6
+    for q in range(quad_count):
+        base = q * stride
+        for i in kept_idx:
+            new_quads.extend(quads[base + i * 6:base + i * 6 + 6])
+
+    out = bytearray(d[:56])
+    struct.pack_into(e + 'I', out, 36, len(kept_idx))  # localeCount
+    out += strtab
+    out += struct.pack(e + '%dI' % len(new_locale_idx), *new_locale_idx)
+    out += struct.pack(e + '%dI' % len(new_quads), *new_quads)
+    out += bytes(d[tail_off:])
+    return bytes(out), [names[i] for i in kept_idx], missing
+
+
+def trim(src_path, dst_path, keep):
+    """Path form of trim_bytes (rewrites dst in place when src == dst)."""
+    blob, kept, missing = trim_bytes(open(src_path, 'rb').read(), keep)
+    with open(dst_path, 'wb') as f:
+        f.write(blob)
+    return kept, missing
+
+
+def columns_for_locales(locales):
+    """res-filter locale tags -> tzdata locale-column tags. ONE mapping,
+    shared by pakbuilder's build-time trim and paktrim's offline trim
+    (one control parameter for values-*/ and tzdata columns alike).
+    Mirrors core/timezone.cc localeIndex: it probes 'lang-Script' first,
+    then the bare language column. zh's split: Hant for TW/HK/MO or an
+    explicit Hant script subtag; every other zh maps to the bare 'zh'
+    (Hans) column. Script subtags are honored for any language
+    ('zh-Hant' / 'b+zh+Hant' / 'sr-Latn' -> lang-Script); a column the
+    mother blob does not carry warns at trim time and the runtime falls
+    back."""
+    cols = []
+    for tag in locales:
+        parts = str(tag).replace('_', '-').split('-')
+        if parts[0].startswith('b+'):
+            parts = parts[0][2:].split('+')
+        lang = parts[0].lower()
+        if not lang.isalpha() or not 2 <= len(lang) <= 3:
+            continue
+        script, region = '', ''
+        for p in parts[1:]:
+            if len(p) == 4 and p[:1].isupper() and p[1:].islower():
+                script = p                # Hant / Hans / Latn ...
+            else:
+                r = p[1:] if p[:1] == 'r' and len(p) == 3 else p
+                if len(r) == 2 and r.isalpha() and not region:
+                    region = r.upper()
+        if lang == 'zh':
+            col = 'zh-Hant' if (script == 'Hant'
+                                or (not script
+                                    and region in ('TW', 'HK', 'MO'))) else 'zh'
+        elif script:
+            col = lang + '-' + script
+        else:
+            col = lang
+        if col not in cols:
+            cols.append(col)
+    return cols
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out-dir', default='src/gui/core')
-    ap.add_argument('--locales', default='en,zh',
+    ap.add_argument('--locales', default='en,zh,zh-Hant,ja,ko',
                     help='comma list of PyICU locales for display names '
-                         '(first = runtime fallback)')
+                         '(first = runtime fallback). The default is the '
+                         'full mother column set -- regenerating with it '
+                         'reproduces the checked-in blobs.')
     ap.add_argument('--zoneinfo', default=ZONEINFO_DIR,
                     help='zoneinfo directory with slim TZif files')
+    ap.add_argument('--trim', nargs=3, metavar=('IN', 'OUT', 'COLS'),
+                    help='trim an existing blob (either byte order) to a '
+                         'comma list of locale columns (no ICU needed)')
     args = ap.parse_args()
+    if args.trim:
+        src, dst, cols = args.trim
+        kept, missing = trim(src, dst, [c for c in cols.split(',') if c])
+        print('tzbuilder: trimmed to %s%s'
+              % (','.join(kept),
+                 (' (missing: %s)' % ','.join(missing)) if missing else ''))
+        return
     build(args.out_dir, [l for l in args.locales.split(',') if l],
           args.zoneinfo)
 

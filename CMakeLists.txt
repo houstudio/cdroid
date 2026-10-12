@@ -26,15 +26,20 @@ set(CDROID_OVERLAY "" CACHE PATH "optional global res overlay dir applied to the
 # i18n data (src/gui/content/i18n/i18n.dat) carried as an internal cdroid.pak resource
 # (raw/i18n.dat) so DataResource::Init can read from the pak instead of a sidecar
 # .dat file — lowers deployment friction (one fewer loose file to ship). Single
-# source stays in src/gui/i18n/; configure-time copy mirrors the header-copy
-# auto-sync pattern.
+# source stays in src/gui/content/i18n/; configure-time copy mirrors the
+# header-copy auto-sync pattern. Endianness: the format is stored big-endian
+# and the reader assembles bytes explicitly (ConvertUChar), so ONE file
+# serves both LE and BE targets — no byte-order twin, no selection branch.
 file(COPY "${CMAKE_SOURCE_DIR}/src/gui/content/i18n/i18n.dat"
      DESTINATION "${CMAKE_SOURCE_DIR}/src/gui/res/raw")
 
-# tz data for core/timezone.cc: both byte orders are checked in (one-shot
-# product of scripts/tzbuilder.py); pick the target's byte order and carry
-# it as an internal cdroid.pak resource (raw/tzdata.dat), same pattern as
-# i18n.dat above.
+# tz data for core/timezone.cc: unlike i18n.dat, the CDTZ blob is stored in
+# the TARGET's native order (packed structs cast directly onto the blob, so
+# a mismatched order is refused at runtime) — hence BOTH byte orders are
+# checked in (one-shot product of scripts/tzbuilder.py) and the target's
+# order is picked here. The build-time locale-column trim (pakbuilder, and
+# paktrim's offline --locales) is endian-symmetric: either twin trims.
+# Same pak-packing pattern as i18n.dat above either way.
 if(DEFINED CMAKE_CXX_BYTE_ORDER AND CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
     set(CDROID_TZDATA_SRC "${CMAKE_SOURCE_DIR}/src/gui/core/tzdata.be.dat")
 else()

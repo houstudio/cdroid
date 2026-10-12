@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <core/timezone.h>
 #include <content/Locale.h>
+#include <content/LocaleList.h>
 #include <content/asset.h>
 #include <core/context.h>
 #include <porting/cdlog.h>
@@ -171,7 +172,18 @@ public:
         return str(quadTable[(quadIdx * locales.size() + localeIdx) * 6 + form]);
     }
     size_t localeIndex(const Locale& locale) const {
+        /* language+script column first ("zh-Hant"; the spelling tzbuilder's
+         * --locales emits): the locale's own script when it carries one,
+         * else the likely script by region (zh-TW/zh-HK/zh-MO -> Hant,
+         * rest of zh -> Hans). zh-CN resolves "zh-Hans", misses, and takes
+         * the plain "zh" (Hans) column below — the pre-script behavior. */
         const std::string lang = locale.getLanguage();
+        const std::string script = LocaleList::getLikelyScript(locale);
+        if (!lang.empty() && !script.empty()) {
+            const std::string langScript = lang + "-" + script;
+            for (size_t i = 0; i < locales.size(); ++i)
+                if (locales[i] == langScript) return i;
+        }
         for (size_t i = 0; i < locales.size(); ++i)
             if (locales[i] == lang) return i;
         return 0;                     /* first locale is the fallback */
