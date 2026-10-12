@@ -53,7 +53,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # so one product json trims the framework cdroid.pak AND every app pak
     # consistently; pass a different json to widen/narrow a single app (e.g.
     # one bundling extra translations).
-    set(_pak_options SHARED_LIB EMBED_EXE EMIT_SHARED_APK)
+    set(_pak_options SHARED_LIB EMIT_SHARED_APK)
     set(_pak_one_value NAMESPACE PACKAGE_ID RES_FILTER SHARED_RES_MODE RES_BIN_EXTS)
     cmake_parse_arguments(PAK "${_pak_options}" "${_pak_one_value}" "" ${ARGN})
     # Extra args (e.g. kaidu_ms7's PIXMAN_INCLUDE_DIRS) were silently ignored
@@ -314,27 +314,6 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             add_dependencies(${project}_widgetex_assets widgetex_assets)
         endif()
         message(STATUS "CreatePAK(${project}): private framework pak (filter:${_fw_filter} overlay:${_fw_overlay})")
-    endif()
-    # EMBED_EXE: bundle the linked app binary into the pak as a `bin/<name>`
-    # entry (the APK lib/<abi>/* slot) — one self-contained file for
-    # `adb install` / `pm install`. A custom target (not POST_BUILD) so a
-    # res-only pak rebuild — which wipes the bin/ entry — re-embeds too; the
-    # script itself is idempotent (skips when the entry is current).
-    if(PAK_EMBED_EXE)
-        if(NOT TARGET ${project})
-            message(FATAL_ERROR "CreatePAK(${project}): EMBED_EXE needs an executable target named ${project}")
-        endif()
-        add_custom_target(${project}_embed_exe ALL
-            COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py --embed-exe
-                    ${PakPath} $<TARGET_FILE:${project}>
-            COMMAND ${CMAKE_COMMAND} -E copy ${PakPath} ${CMAKE_BINARY_DIR}
-            DEPENDS ${project} ${project}_assets
-            COMMENT "Embed ${project} exe into ${PakPath} (installable bundle)")
-        # The pak itself is rebuilt by ${project}_assets; embed reads it after.
-        # The copy refreshes the binary-root copy AFTER embedding — the one in
-        # ${project}_assets predates the bin/ entry, so without this the root
-        # copy ships without the binary.
-        add_dependencies(${project}_embed_exe ${project}_assets)
     endif()
     install(FILES ${PakPath} DESTINATION data)
 endfunction()

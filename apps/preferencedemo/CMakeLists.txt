@@ -37,7 +37,7 @@ add_cdroid_executable(preferencedemo main.cc settingsfragment.cc networkscreen.c
 # App pak: the settings preference XMLs + value arrays, compiled to binary
 # AXML/arsc (aapt2, -I framework.apk + widgetex.apk) and loaded at runtime
 # as preferencedemo.pak beside the binary.
-CreatePAK(preferencedemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/preferencedemo.pak ${PROJECT_SOURCE_DIR}/R.h EMBED_EXE RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
+CreatePAK(preferencedemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/preferencedemo.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 
 target_link_libraries(preferencedemo PRIVATE cdroid cdnet)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")

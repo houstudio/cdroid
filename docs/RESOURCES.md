@@ -95,9 +95,8 @@ reorg; byte-compat verified by the sandbox pakdiff protocol):
 | 3 | `pakbuilder.py cdroid <sdk_res> <app>/cdroid.pak <workdir>/R.h <aapt2> <android.jar> <sdk_res> --filter <json> [--overlay...]` | per-app private framework pak |
 | 4 | `pakbuilder.py widgetex <widgetEx> <app>/widgetex.pak <rh> <aapt2> <framework.apk> --widgetex-apk <wx.apk> --filter <json>` | private widgetex pak |
 | 5 | `pakbuilder.py --shared-lib <res> <pak> [<rh>] --namespace X --package-id 0x03 --aapt2 P -I <framework.apk>` | plugin paks (0x03+) |
-| 6 | `pakbuilder.py --embed-exe <pak> <exe>` | adb-installable bundle (bin/<name>) |
 
-New knobs (additive; all six shapes above stay byte-identical by default):
+New knobs (additive; all five shapes above stay byte-identical by default):
 - `--bin-exts .a,.b` (repeatable) / filter json `"bin_exts": [".riv"]` /
   CreatePAK `RES_BIN_EXTS ".a;.b"` — extra verbatim (STORED) extensions for
   user-defined resources. Union with builtin BIN_EXTS.

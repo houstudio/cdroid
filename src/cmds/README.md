@@ -1,18 +1,23 @@
 # src/cmds — device-side package tools (the `frameworks/base/cmds` role)
 
 `pm` and `am` turn a CDROID target into something `adb install`-able: paks
-carry the app binary (`bin/<exe>` slot, `CreatePAK(... EMBED_EXE)`), `pm`
-installs/registers them, `am` launches them.
+carry the app binary (`bin/<exe>` slot), `pm` installs/registers them, `am`
+launches them.
 
 ## Bundle build
 
-```cmake
-CreatePAK(myapp ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/myapp.pak
-          ${PROJECT_SOURCE_DIR}/R.h EMBED_EXE)
+CreatePAK no longer embeds executables (the EMBED_EXE option was removed —
+it rewrote the pak on every relink, and desktop builds never shipped the
+bundle). Assemble the installable bundle by appending the exe to the
+resource pak; `pm` reads the same `bin/<exe>` slot as before:
+
+```sh
+cd <out>/apps/myapp
+mkdir -p bin && cp myapp bin/
+zip myapp.pak bin/myapp
 ```
 
-The distributable single file is `<out>/apps/myapp/myapp.pak` (the binary-root
-copy is refreshed after embedding too).
+The distributable single file is `<out>/apps/myapp/myapp.pak`.
 
 ## pm
 
