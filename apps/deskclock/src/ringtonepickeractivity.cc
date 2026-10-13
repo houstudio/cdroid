@@ -240,9 +240,14 @@ void RingtonePickerActivity::onResume() {
 }
 
 void RingtonePickerActivity::onPause() {
-    mDropShadowController->stop();
-    delete mDropShadowController;
-    mDropShadowController = nullptr;
+    /* Null-guard like every other activity: a second pause (detached-tree
+     * drain of an earlier post, or the scene-return finishClose path) must
+     * not dereference an already-stopped controller. */
+    if (mDropShadowController != nullptr) {
+        mDropShadowController->stop();
+        delete mDropShadowController;
+        mDropShadowController = nullptr;
+    }
 
     if (mHasSelectedRingtoneUri) {
         if (mAlarmId != -1) {

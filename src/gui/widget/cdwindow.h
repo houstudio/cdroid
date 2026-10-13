@@ -153,6 +153,15 @@ private:
      * visibility in between made the two derivations disagree, producing
      * out-of-order onStart-without-onStop and resume-without-start pairs). */
     bool mStoppedByWm = false;
+    /* AOSP Activity.mResumed analog (Activity.java:830): the resume-side
+     * lifecycle state the WMS-side dispatch tracks. AOSP's server never
+     * issues a resume when the activity is already resumed (RootWindow-
+     * Container "had already resumed ... We don't want to resume it again");
+     * without this flag the port's window-flow dispatch paired pauses and
+     * resumes purely by main-looper FIFO order, and satellite-popup churn
+     * (menu open/close swallows the pause via the drain-time focusability
+     * recheck) delivered unpaired onResume to the host. */
+    bool mResumed = false;
     void doLayout();
     /* AOSP ViewRootImpl.checkForLeavingTouchModeAndConsume (ViewRootImpl.java:9178,
      * called from EarlyPostImeInputStage.processKeyEvent BEFORE any view

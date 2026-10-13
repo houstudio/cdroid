@@ -49,6 +49,7 @@ void WindowManager::damageWindow(Window*w,const Rect&grc){
 /* onPause + first-stop: the idempotent AOSP pair; stop=false leaves the
  * stop half gated off (addWindow's deferred occlusion verdict). */
 void WindowManager::pauseAndStop(Window*w,bool stop){
+    w->mResumed = false;   // AOSP performPause clears mResumed
     w->onPause();
     if (stop && !w->mStoppedByWm) {
         w->mStoppedByWm = true;
@@ -284,6 +285,7 @@ void WindowManager::addWindow(Window*win){
         win->onCreate(nullptr);
         win->onStart();
         win->onResume();
+        win->mResumed = true;
     });
     win->post([this, win, winAlive = win->mA11yListenerAlive](){
         if (!*winAlive) return;   // deleted before the drain — skip
@@ -395,12 +397,27 @@ void WindowManager::removeWindow(Window*w){
                      const bool fullRestart = restartWin->mStoppedByWm;
                      restartWin->post([restartWin, alive, fullRestart](){
                          if (!*alive) return;   // deleted before the drain — skip
+                         /* Teardown guard (P2): recreate()'s finishClose
+                          * detaches the tree synchronously while the delete
+                          * post is still queued behind this one — resuming
+                          * that half-destroyed window re-registers app
+                          * listeners (e.g. deskclock's drop-shadow watcher
+                          * on the UiDataModel singleton) against views that
+                          * are about to be freed. Mirrors addWindow's
+                          * stale-gain recheck at drain time. */
+                         if (!restartWin->isAttachedToWindow()) return;
                          restartWin->dispatchWindowFocusChanged(true);
                          if (fullRestart) {
                              restartWin->mStoppedByWm = false;
                              restartWin->onStart();
                          }
-                         restartWin->onResume();
+                         /* AOSP contract: never resume an already-resumed
+                          * activity — the satellite-popup pause skip made
+                          * this restart post an unpaired second resume. */
+                         if (!restartWin->mResumed) {
+                             restartWin->onResume();
+                             restartWin->mResumed = true;
+                         }
                      });
             }
             mActiveWindow = restartWin;
@@ -595,7 +612,10 @@ void WindowManager::bringToFront(Window*win){
         win->post([this, win, winAlive](){
             if (!*winAlive) return;
             win->onStart();
-            win->onResume();
+            if (!win->mResumed) {   // AOSP: no resume when already resumed
+                win->onResume();
+                win->mResumed = true;
+            }
             /* Stale-gain guard (same as addWindow's activation post). */
             if (mActiveWindow == win) win->dispatchWindowFocusChanged(true);
         });
