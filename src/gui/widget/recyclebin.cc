@@ -235,7 +235,7 @@ void RecycleBin::addScrapView(View* scrap, int position) {
     }
 }
 
-std::vector<View*>RecycleBin::getSkippedScrap() {
+std::vector<View*>& RecycleBin::getSkippedScrap() {
     LOGV("mSkippedScrap.size=%d",mSkippedScrap.size());
     return mSkippedScrap;
 }
@@ -254,7 +254,7 @@ void RecycleBin::scrapActiveViews() {
     std::vector<View*>& activeViews = mActiveViews;
     bool multipleScraps = mViewTypeCount > 1;
 
-    std::vector<View*>& scrapViews =*mCurrentScrap;
+    std::vector<View*>* scrapViews = mCurrentScrap;   // AOSP rebinding local: a POINTER, not a reference
     const int count = (int)activeViews.size();
     for (int i = count - 1; i >= 0; i--) {
         View* victim = activeViews[i];
@@ -287,12 +287,12 @@ void RecycleBin::scrapActiveViews() {
         } else {
             // Store everything else on the appropriate scrap heap.
             if (multipleScraps) {
-                scrapViews = mScrapViews[whichScrap];
+                scrapViews = &mScrapViews[whichScrap];
             }
 
             lp->scrappedFromPosition = mFirstActivePosition + i;
             removeFromTreeIfPresent(victim);
-            scrapViews.push_back(victim);//add(victim);
+            scrapViews->push_back(victim);//add(victim);
 
             if (mRecyclerListener) mRecyclerListener(*victim);
         }

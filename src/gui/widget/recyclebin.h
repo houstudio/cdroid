@@ -37,7 +37,7 @@ private:
     SparseArray<View*>mTransientStateViewsById;
 
     class Adapter*getAdapter();//refto abslistview's mAdapter;
-    std::vector<View*>getSkippedScrap();
+    std::vector<View*>&getSkippedScrap();
     void pruneScrapViews();
     View* retrieveFromScrap(std::vector<View*>& scrapViews, int position);
     void clearScrap(std::vector<View*>& scrap);

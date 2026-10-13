@@ -734,7 +734,6 @@ protected:
     int mAccessibilityTraversalAfterId;
     bool mLeftPaddingDefined;
     bool mRightPaddingDefined;
-    bool mCachingFailed;
     bool mLastIsOpaque;
     bool mWillNotCacheDrawing = false;
     bool mSendingHoverAccessibilityEvents;
@@ -1660,6 +1659,9 @@ public:
         if (!mAliveFlag) mAliveFlag = std::make_shared<bool>(true);
         return mAliveFlag;
     }
+    /* AOSP View.java (36:5672, greylisted @UnsupportedAppUsage): public field,
+     * read cross-instance by ListView.drawChild (ListView.java:3612). */
+    bool mCachingFailed;
     virtual bool isLayoutRequested()const;
     virtual bool isInLayout()const;
     bool isLayoutValid()const;

@@ -585,10 +585,18 @@ bool AdapterView::isScrollableForAccessibility() {
 }
 
 bool AdapterView::performItemClick(View& view, int position, long id){
-    view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
     if (mOnItemClickListener != nullptr) {
+        // AOSP runs the click listener FIRST and notifies accessibility
+        // after its side effects. The listener may destroy the view (a
+        // dropdown row dies with its popup) — the alive flag keeps the
+        // follow-up event a no-op instead of a dangling call (GC seam).
+        auto alive = view.getAliveFlag();
         playSoundEffect(SoundEffectConstants::CLICK);
         mOnItemClickListener(*this,view, position, id);
+        auto flag = alive.lock();
+        if (flag && *flag) {
+            view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
+        }
         return true;
     }
     return false;

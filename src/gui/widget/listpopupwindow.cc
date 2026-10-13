@@ -45,6 +45,9 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
         mDropDownVerticalOffset   = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownVerticalOffset, 0);
     }
     mPopup = new PopupWindow(mContext,atts,defStyleAttr,defStyleRes);
+    // AOSP ListPopupWindow ctor (36:241): the dropdown always needs the IME
+    // mode up front (PopupWindow's own default is INPUT_METHOD_FROM_FOCUSABLE).
+    mPopup->setInputMethodMode(PopupWindow::INPUT_METHOD_NEEDED);
     /* Non-modal dropdowns are satellite windows: CDROID's PopupWindow
      * defaults focusable=true (init), but a focusable application-layer
      * popup STEALS window focus on addWindow — the host editor then gets

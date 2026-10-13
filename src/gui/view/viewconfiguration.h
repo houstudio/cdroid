@@ -22,7 +22,7 @@ private:
     static constexpr int PRESSED_STATE_DURATION = 64;
 
     /* Defines the default duration in milliseconds before a press turns into a long press*/
-    static constexpr int DEFAULT_LONG_PRESS_TIMEOUT = 500;
+    static constexpr int DEFAULT_LONG_PRESS_TIMEOUT = 400;
 
     /* Defines the default duration in milliseconds between the first tap's up event and the second
      * tap's down event for an interaction to be considered part of the same multi-press.*/

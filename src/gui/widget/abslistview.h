@@ -19,6 +19,8 @@ private:
 public:
     friend RecycleBin;
     friend ListPopupWindow;
+    void requestLayout()override;   // AOSP keeps View.requestLayout public; the
+                                    // protected override hid it from callers
     static constexpr int CHOICE_MODE_NONE=0;
     static constexpr int CHOICE_MODE_SINGLE=1;
     static constexpr int CHOICE_MODE_MULTIPLE=2;
@@ -349,7 +351,6 @@ protected:
     void setVisibleRangeHint(int start,int end);
     int  reconcileSelectedPosition();
     void requestLayoutIfNecessary();
-    void requestLayout()override;
     int getSelectionModeForAccessibility();
  
     bool resurrectSelection(); 
@@ -470,6 +471,7 @@ public:
     void setSelectionFromTop(int position, int y);
     int getCacheColorHint()const;
     virtual void setCacheColorHint(int color);
+    int getSolidColor()const override;   // AOSP (12:6372, 36:6635): plain mCacheColorHint
     int getListPaddingTop()const;
     int getListPaddingBottom()const;
     // AOSP public edge-effect color API (API 29, AbsListView).

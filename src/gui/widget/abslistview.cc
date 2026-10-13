@@ -505,6 +505,11 @@ int AbsListView::getCacheColorHint()const {
     return mCacheColorHint;
 }
 
+int AbsListView::getSolidColor()const {
+    // AOSP 12:6372 / 36:6635 — ungated, unlike isOpaque()'s caching clause.
+    return mCacheColorHint;
+}
+
 void AbsListView::setCacheColorHint(int color) {
     if (color != mCacheColorHint) {
         mCacheColorHint = color;
@@ -654,8 +659,10 @@ void AbsListView::positionSelectorLikeTouch(int position, View* sel, float x, fl
 void AbsListView::positionSelectorLikeFocus(int position, View* sel) {
     if ((mSelector != nullptr) && (mSelectorPosition != position) && (position != INVALID_POSITION)) {
         const Rect& bounds = mSelectorRect;
-        const float x = (bounds.left + bounds.width)/2;
-        const float y = (bounds.top  + bounds.height)/2;
+        // AOSP exactCenterX/Y: left + width/2 (a center, not the midpoint of
+        // left and width — those differ once left != 0).
+        const float x = bounds.left + bounds.width / 2.f;
+        const float y = bounds.top + bounds.height / 2.f;
         positionSelector(position, sel, true, x, y);
     } else {
         positionSelector(position, sel);
@@ -1347,7 +1354,9 @@ void AbsListView::confirmCheckedPositionsById() {
                 if (id == searchId) {
                     found = true;
                     mCheckStates->put(searchPos, true);
-                    mCheckedIdStates->put(checkedIndex, searchPos);
+                    // AOSP setValueAt(checkedIndex, searchPos): update THIS
+                    // entry's value (key stays `id`) — not an index-keyed put.
+                    mCheckedIdStates->put(id, searchPos);
                     break;
                 }
             }
@@ -1863,8 +1872,14 @@ void AbsListView::draw(Canvas& canvas) {
             canvas.rectangle(translateX, translateY + height - mEdgeGlowBottom->getMaxHeight(),
                     width, mEdgeGlowBottom->getMaxHeight());
             canvas.clip();
-            canvas.translate(width, edgeY);
-            canvas.rotate_degrees(180);//, width, 0);
+            // AOSP: translate(-width + translateX, edgeY) then rotate(180)
+            // about the point (width, 0) — decomposed into three primitives
+            // for this canvas API.
+            const int edgeX = - width + translateX;
+            canvas.translate(edgeX, edgeY);
+            canvas.translate(width, 0);
+            canvas.rotate_degrees(180);
+            canvas.translate(-width, 0);
             mEdgeGlowBottom->setSize(width, height);
             if (mEdgeGlowBottom->draw(canvas)) {
                 invalidateEdgeEffects();//BottomGlow();
@@ -2401,7 +2416,7 @@ bool AbsListView::performItemClick(View& view, int position, long id) {
                     mCheckedIdStates->put(mAdapter->getItemId(position), position);
                 }
                 mCheckedItemCount = 1;
-            } else if ((mCheckStates!=nullptr) || !mCheckStates->valueAt(0)) {
+            } else if (mCheckStates->size() == 0 || !mCheckStates->valueAt(0)) {
                 mCheckedItemCount = 0;
             }
             checkedStateChanged = true;
@@ -2801,9 +2816,9 @@ bool AbsListView::onTouchEvent(MotionEvent& ev) {
     }
     }
 
-    vtev->recycle();
     if (mVelocityTracker)
-        mVelocityTracker->addMovement(*vtev);
+        mVelocityTracker->addMovement(*vtev);   // AOSP: sample BEFORE recycle returns the event to the pool
+    vtev->recycle();
     return true;
 }
 
@@ -3060,7 +3075,7 @@ void AbsListView::scrollIfNeeded(int x, int y, MotionEvent* vtev) {
                         }
                         invalidateTopGlow();
                     } else if (rawDeltaY < 0) {
-                        mEdgeGlowBottom->onPullDistance(deltaDistance,1.f - displacement);
+                        mEdgeGlowBottom->onPullDistance(-deltaDistance,1.f - displacement);
                         if (!mEdgeGlowTop->isFinished()) {
                             mEdgeGlowTop->onRelease();
                         }
@@ -3205,8 +3220,8 @@ void AbsListView::onTouchDown(MotionEvent& ev) {
                 mTouchMode = TOUCH_MODE_DOWN;
 
                 // FIXME Debounce
-                mPendingCheckForTap->x= x;
-                mPendingCheckForTap->y= y;
+                mPendingCheckForTap->x= ev.getX();   // AOSP keeps the float
+                mPendingCheckForTap->y= ev.getY();
                 mPendingCheckForTap->postDelayed(ViewConfiguration::getTapTimeout());
             }
         }

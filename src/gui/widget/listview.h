@@ -183,7 +183,7 @@ public:
     void setCacheColorHint(int color)override;
     void setDividerHeight(int);
     int getDividerHeight()const;
-    Drawable*getDevider();
+    Drawable*getDivider()const;
     void setDivider(Drawable*d);
     int getMaxScrollAmount()const;
     void setOverscrollHeader(Drawable*);
@@ -207,6 +207,7 @@ public:
     bool areFooterDividersEnabled()const;
     bool requestChildRectangleOnScreen(View* child, Rect& rect, bool immediate)override;
     bool onKeyDown(int keyCode, KeyEvent& event)override;
+    bool onKeyUp(int keyCode, KeyEvent& event)override;
     bool onKeyMultiple(int keyCode, int repeatCount, KeyEvent& event)override;
     void setSelectionAfterHeaderView();
     bool dispatchKeyEvent(KeyEvent& event)override;

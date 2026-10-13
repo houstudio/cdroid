@@ -66,7 +66,16 @@ void ListView::initListView(const AttributeSet*attrs,int defStyleAttr) {
     setDivider(d);
     mHeaderDividersEnabled = ta->getBoolean(R::styleable::ListView_headerDividersEnabled,true);
     mFooterDividersEnabled = ta->getBoolean(R::styleable::ListView_footerDividersEnabled, true);
-    setDividerHeight(ta->getDimensionPixelSize(R::styleable::ListView_dividerHeight,0));
+    /* AOSP ListView ctor (36:258-266): an explicit dividerHeight overrides the
+     * divider's intrinsic height ONLY when the attribute is present and
+     * non-zero — the old unconditional setDividerHeight(default 0) stomped the
+     * intrinsic height to zero, so code-built lists drew no dividers. */
+    if (ta->hasValueOrEmpty(R::styleable::ListView_dividerHeight)) {
+        const int dividerHeight = ta->getDimensionPixelSize(R::styleable::ListView_dividerHeight, 0);
+        if (dividerHeight != 0) {
+            setDividerHeight(dividerHeight);
+        }
+    }
     }
 }
 
@@ -1607,6 +1616,12 @@ bool ListView::onKeyDown(int keyCode,KeyEvent& event) {
     return commonKey(keyCode, 1, event);
 }
 
+bool ListView::onKeyUp(int keyCode,KeyEvent& event) {
+    // AOSP ListView.onKeyUp: commonKey re-lays-out pending data changes
+    // (its prologue) before AbsListView::onKeyUp runs the confirm-key click.
+    return commonKey(keyCode, 1, event);
+}
+
 bool ListView::onKeyMultiple(int keyCode, int repeatCount, KeyEvent& event) {
     return commonKey(keyCode, repeatCount, event);
 }
@@ -2449,6 +2464,7 @@ void ListView::drawOverscrollHeader(Canvas&canvas, Drawable* drawable,Rect& boun
     int span = bounds.height;//bottom - bounds.top;
     if (span < height) {
         bounds.top = bounds.bottom() - height;
+        bounds.height = height;   // the (l,t,r,b)->(l,t,w,h) translation lost this
     }
     drawable->setBounds(bounds);
     drawable->draw(canvas);
@@ -2473,7 +2489,7 @@ void ListView::drawOverscrollFooter(Canvas&canvas, Drawable* drawable,Rect& boun
 }
 
 void ListView::dispatchDraw(Canvas&canvas) {
-    //if (mCachingStarted) mCachingActive = true;
+    if (mCachingStarted) mCachingActive = true;
 
     // Draw the dividers
     int dividerHeight = mDividerHeight;
@@ -2509,18 +2525,18 @@ void ListView::dispatchDraw(Canvas&canvas) {
             effectivePaddingBottom = mListPadding.height;
         }
 
-        int listBottom = getWidth() - effectivePaddingBottom + mScrollY;
+        int listBottom = getHeight() - effectivePaddingBottom + mScrollY;
         if (!mStackFromBottom) {
             int bottom = 0;
 
             // Draw top divider or header for overscroll
             if (count > 0 && mScrollY < 0) {
                 if (mOverScrollHeader) {
-                    bounds.top = 0;
-                    bounds.height = mScrollY;
+                    bounds.top = mScrollY;
+                    bounds.height = -mScrollY;
                     drawOverscrollHeader(canvas, overscrollHeader, bounds);
                 } else if (drawDividers) {
-                    bounds.top = 0;
+                    bounds.top = -dividerHeight;
                     bounds.height = dividerHeight;
                     drawDivider(canvas, bounds, -1);
                 }
@@ -2629,7 +2645,7 @@ void ListView::dispatchDraw(Canvas&canvas) {
 
 bool ListView::drawChild(Canvas& canvas, View* child, int64_t drawingTime) {
     bool more = AbsListView::drawChild(canvas, child, drawingTime);
-    if (mCachingActive /*&& child->mCachingFailed*/) {
+    if (mCachingActive && child->mCachingFailed) {   // AOSP ListView.java:3612 — public field
         mCachingActive = false;
     }
     return more;
@@ -2640,7 +2656,7 @@ void ListView::drawDivider(Canvas&canvas,const Rect&bounds, int childIndex) {
     mDivider->draw(canvas);
 }
 
-Drawable*ListView::getDevider() {
+Drawable*ListView::getDivider()const {
     return mDivider;
 }
 
@@ -2654,12 +2670,14 @@ void ListView::setDivider(Drawable* divider) {
         delete mDivider;
     mDivider = divider;
     mDividerIsOpaque = divider == nullptr || divider->getOpacity() == PixelFormat::OPAQUE;
-    if(mAdapter && mItemCount)requestLayout();
+    requestLayout();   // AOSP: unconditional — a null/empty adapter still relayouts
     invalidate(true);
 }
 
 void ListView::setDividerHeight(int h) {
     mDividerHeight=h;
+    requestLayout();
+    invalidate();
 }
 
 int ListView::getDividerHeight()const {
@@ -2861,7 +2879,7 @@ bool ListView::shouldAdjustHeightForDivider(int itemIndex) {
         if ((headerDividers || !isHeader) && (footerDividers || !isFooter)) {
             if (!mStackFromBottom) {
                 bool isLastItem = (itemIndex == (itemCount - 1));
-                if (!mOverScrollHeader || !isLastItem) {
+                if (!mOverScrollFooter || !isLastItem) {
                     int nextIndex = itemIndex + 1;
                     /* Draw dividers between enabled items, headers and/or footers
                      *when enabled and requested, and after the last enabled item.*/
