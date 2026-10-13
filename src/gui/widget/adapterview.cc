@@ -80,6 +80,10 @@ AdapterView::~AdapterView(){
      * fires as a no-op after this view's death instead of dereferencing
      * it. setAdapter-time swaps still unregister while provably alive. */
     if (mSelectionNotifierAlive) *mSelectionNotifierAlive = false;  // belt
+    if (mInstanceState != nullptr && mInstanceState != &AbsSavedState::EMPTY_STATE) {
+        delete mInstanceState;   // AOSP: GC reclaims the saved state (seam)
+    }
+    mInstanceState = nullptr;
     //delete mAdapter;
     //adapter maybe shared by morethan one adapterview,we consider
     //it's good idea to freed by the owner who created it
@@ -659,10 +663,13 @@ void AdapterView::onAdapterDataChanged() {
     mItemCount   = getAdapter()->getCount();
     // Detect the case where a cursor that was previously invalidated has
     // been repopulated with new data.
-    if (getAdapter()->hasStableIds() //&& mInstanceState != null
+    if (getAdapter()->hasStableIds() && mInstanceState != nullptr
           && mOldItemCount == 0 && mItemCount > 0) {
-         onRestoreInstanceState(mInstanceState);
-         //mInstanceState = null;
+         onRestoreInstanceState(*mInstanceState);
+         /* AOSP: mInstanceState = null. The no-state override returns the
+          * STATIC AbsSavedState::EMPTY_STATE — never delete that. */
+         if (mInstanceState != &AbsSavedState::EMPTY_STATE) delete mInstanceState;
+         mInstanceState = nullptr;
     } else {
          rememberSyncState();
     }
@@ -676,8 +683,8 @@ void AdapterView::onAdapterDataInvalidated() {
     if (getAdapter()->hasStableIds()) {
         // Remember the current state for the case where our hosting activity is being
         // stopped and later restarted
-        //mInstanceState = AdapterView.this.onSaveInstanceState();
-        //adv->mInstanceState = adv->onSaveInstanceState();
+        delete mInstanceState;
+        mInstanceState = onSaveInstanceState();
     }
     // Data is invalid so we should reset our state
     mOldItemCount = mItemCount;

@@ -67,7 +67,9 @@ public:
     };
 private:
     int mDesiredFocusableState;
-    Parcelable mInstanceState;
+    /* AOSP `Parcelable mInstanceState` (null semantics): the state captured at
+     * onInvalidated, restored when a stable-id adapter is repopulated. */
+    Parcelable* mInstanceState = nullptr;
     Runnable mSelectionNotifier;
     Runnable mPendingSelectionNotifier;
     void initAdapterView();

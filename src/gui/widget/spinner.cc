@@ -903,5 +903,44 @@ void Spinner::DialogPopup::computeContentWidth(){
 void Spinner::DialogPopup::setContentWidth(int width){
 }
 
+Spinner::SavedState::SavedState(Parcel& source)
+    : AbsSpinner::SavedState(source) {
+    showDropdown = source.readByte() != 0;
+}
+
+void Spinner::SavedState::writeToParcel(Parcel& out,int flags) {
+    AbsSpinner::SavedState::writeToParcel(out, flags);
+    out.writeByte(showDropdown ? 1 : 0);
+}
+
+Parcelable* Spinner::onSaveInstanceState(){
+    /* AOSP Spinner.onSaveInstanceState (36:909-912). */
+    SavedState* ss = new SavedState(AbsSpinner::onSaveInstanceState());
+    ss->showDropdown = (mPopup != nullptr) && mPopup->isShowing();
+    return ss;
+}
+
+void Spinner::onRestoreInstanceState(Parcelable& state){
+    /* AOSP Spinner.onRestoreInstanceState (36:916-930): re-open the dropdown
+     * after layout if it was open when the state was saved. */
+    SavedState* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {
+        AbsSpinner::onRestoreInstanceState(state);
+        return;
+    }
+    Parcelable* superState = ss->getSuperState();
+    if (superState != nullptr) AbsSpinner::onRestoreInstanceState(*superState);
+
+    if (ss->showDropdown && (mPopup != nullptr) && !mPopup->isShowing()) {
+        // AOSP posts to the ViewTreeObserver's global layout; the port
+        // schedules on the view's handler — the next traversal shows it.
+        post([this] {
+            if ((mPopup != nullptr) && !mPopup->isShowing()) {
+                mPopup->show(getTextDirection(), getTextAlignment());
+            }
+        });
+    }
+}
+
 }//endof namespace
 

@@ -25,6 +25,15 @@ namespace cdroid{
 class Dialog;
 class DialogInterface;
 class Spinner:public AbsSpinner{
+public:
+    /* AOSP Spinner.SavedState (36:954): AbsSpinner.SavedState + showDropdown. */
+    class SavedState:public AbsSpinner::SavedState {
+    public:
+        bool showDropdown;
+        SavedState(Parcelable* superState):AbsSpinner::SavedState(superState), showDropdown(false) {}
+        SavedState(Parcel& source);
+        void writeToParcel(Parcel& out,int flags)override;
+    };
 private:
     class SpinnerPopup {
     public:
@@ -173,6 +182,8 @@ public:
     void setPrompt(const std::string& prompt);
     std::string getPrompt() const;
     void setPromptId(int promptId);
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
     void setAdapter(Adapter*adapter)override;
     int getBaseline()override;
     void show(int textDirection, int textAlignment);

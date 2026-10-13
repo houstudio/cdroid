@@ -21,6 +21,17 @@
 #include <core/sparsearray.h>
 namespace cdroid{
 class AbsSpinner:public AdapterView{
+public:
+    /* AOSP AbsSpinner.SavedState (36:384): selectedId + position. */
+    class SavedState:public View::BaseSavedState {
+    public:
+        long selectedId;
+        int position;
+        SavedState(Parcelable* superState):View::BaseSavedState(superState),
+                selectedId(INVALID_ROW_ID), position(INVALID_POSITION) {}
+        SavedState(Parcel& source);
+        void writeToParcel(Parcel& out,int flags)override;
+    };
 protected:
     class RecycleBin{
     private:
@@ -64,6 +75,8 @@ public:
     virtual void setSelectionInt(int position, bool animate);
     int pointToPosition(int x, int y);
     void requestLayout()override;
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
 };
 }/*endof namespace*/
 #endif

@@ -57,6 +57,16 @@ void Parcel::writeLong(int64_t){
 void Parcel::writeBoolean(bool){
 }
 
+/* The port's Parcel is a no-op stub set (no binder process; state flows
+ * in-memory through the SavedState objects). The byte pair completes the
+ * declared API so SavedState::writeToParcel/read-from links. */
+void Parcel::writeByte(uint8_t){
+}
+
+uint8_t Parcel::readByte(){
+    return 0;
+}
+
 float Parcel::readFloat(){
     return 0;
 }

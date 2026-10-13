@@ -298,4 +298,50 @@ void AbsSpinner::requestLayout() {
 std::string AbsSpinner::getAccessibilityClassName()const{
     return "AbsSpinner";
 }
+
+AbsSpinner::SavedState::SavedState(Parcel& source)
+    : View::BaseSavedState(source) {
+    selectedId = source.readLong();
+    position = source.readInt();
+}
+
+void AbsSpinner::SavedState::writeToParcel(Parcel& out,int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeLong(selectedId);
+    out.writeInt(position);
+}
+
+Parcelable* AbsSpinner::onSaveInstanceState(){
+    /* AOSP AbsSpinner.onSaveInstanceState (36:432-441). */
+    Parcelable* superState = AdapterView::onSaveInstanceState();
+    SavedState* ss = new SavedState(superState);
+    ss->selectedId = getSelectedItemId();
+    if (ss->selectedId >= 0) {
+        ss->position = getSelectedItemPosition();
+    } else {
+        ss->position = INVALID_POSITION;
+    }
+    return ss;
+}
+
+void AbsSpinner::onRestoreInstanceState(Parcelable& state){
+    /* AOSP AbsSpinner.onRestoreInstanceState (36:443-460): re-sync the
+     * selection by row id through the adapter's stable-id mapping. */
+    SavedState* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: the super state walked up the chain
+        AdapterView::onRestoreInstanceState(state);
+        return;
+    }
+    Parcelable* superState = ss->getSuperState();
+    if (superState != nullptr) AdapterView::onRestoreInstanceState(*superState);
+
+    if (ss->selectedId >= 0) {
+        mDataChanged = true;
+        mNeedSync = true;
+        mSyncRowId = ss->selectedId;
+        mSyncPosition = ss->position;
+        mSyncMode = AdapterView::SYNC_SELECTED_POSITION;
+        requestLayout();
+    }
+}
 }
