@@ -25,8 +25,40 @@
 #include <sstream>
 #include <rtaudio/RtAudio.h>
 #include <unistd.h>
+#include <algorithm>
+#include <cstdint>
+#include <core/systemclock.h>
 
 namespace cdroid{
+
+#if ENABLE(AUDIO)
+namespace {
+/* Host-global output-device gate (leak case 8, sound family): every
+   getDefaultOutputDevice()/getDeviceInfo() pass makes RtApiAlsa re-probe
+   all ALSA devices and libasound retains ~10KB of config-parse residue
+   per pass, never freed. SoundPool channels are torn down after each
+   burst (stop() at playingSounds==0 removes the channel), so a per-channel
+   probe cache cannot help — the gate must outlive channels. Device
+   presence is a host property, so one process-wide gate serves every pool.
+   Headless hosts (probe returns id 0) escalate 60s -> 5min -> 30min ->
+   process lifetime; a device that probes but fails to open (busy/rate)
+   keeps the gentle one-minute latch, and any successful open clears the
+   ladder (Tier-2 verdict: latch-clears-on-success). */
+struct OutputGate {
+    int64_t noOutputUntilMs = 0;
+    int strikes = 0;              // consecutive "probe found no device" misses
+    int deviceId = -1;            // -1 = unprobed / invalidated, 0 = never valid
+    unsigned int outputChannels = 0;
+    std::string name;
+};
+OutputGate gOutput;
+
+bool latchedNoOutput() {
+    return gOutput.noOutputUntilMs != 0
+            && SystemClock::elapsedRealtime() < gOutput.noOutputUntilMs;
+}
+}
+#endif
 
 struct SoundPool::Channel{
     SoundPool*pool;
@@ -255,6 +287,77 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
         });
 #endif
     }
+
+    auto& audio = channel->audio;
+    if (!audio->isStreamOpen()) {
+        // Output-device gate BEFORE registering anything: on a latched
+        // headless host return AOSP's play-failure 0 — nothing registered,
+        // nothing counted, no probe. (The old path registered a stream that
+        // only the audio callback ever removes, so on a no-device host every
+        // play() parked an immortal Stream and drifted playingSounds.)
+        if (latchedNoOutput()) {
+            LOGW("SoundPool: no output device (latched)");
+            return 0;/*AOSP play: 0 = failure*/
+        }
+        gOutput.noOutputUntilMs = 0;
+        if (gOutput.deviceId <= 0) {   // -1 unprobed/invalidated, 0 = found none
+            gOutput.deviceId = (int)audio->getDefaultOutputDevice();
+            if (gOutput.deviceId == 0) {
+                // Headless host: escalate the backoff (see OutputGate) —
+                // every post-backoff re-probe is pure retained residue.
+                constexpr int64_t kBackoffMs[] = { 60'000, 5 * 60'000, 30 * 60'000 };
+                constexpr int kSteps = (int)(sizeof(kBackoffMs) / sizeof(kBackoffMs[0]));
+                const int s = std::min(gOutput.strikes, kSteps - 1);
+                ++gOutput.strikes;
+                gOutput.deviceId = -1;   // post-backoff retry re-probes (hotplug)
+                if (gOutput.strikes > kSteps) {
+                    gOutput.noOutputUntilMs = INT64_MAX;
+                    LOGE("SoundPool: no output device — latched for process lifetime");
+                } else {
+                    gOutput.noOutputUntilMs = SystemClock::elapsedRealtime() + kBackoffMs[s];
+                    LOGE("SoundPool: no output device — backoff %lldms", (long long)kBackoffMs[s]);
+                }
+                return 0;/*AOSP play: 0 = failure*/
+            }
+            const RtAudio::DeviceInfo dinfo = audio->getDeviceInfo(gOutput.deviceId);
+            gOutput.outputChannels = dinfo.outputChannels;
+            gOutput.name = dinfo.name;
+        }
+        RtAudio::StreamParameters parameters;
+        unsigned int bufferFrames = 512;/*0 to detected the lowest allowable value*/;
+        parameters.deviceId = gOutput.deviceId;
+        parameters.nChannels = std::min(2U,gOutput.outputChannels);
+        parameters.firstChannel = 0;
+        channel->channels = parameters.nChannels;
+        channel->deviceId = gOutput.deviceId;
+#if RTAUDIO_VERSION_MAJOR>5
+        RtAudioErrorType rtError=audio->openStream(&parameters, nullptr, sound->format, sound->sampleRate, &bufferFrames, &audioCallback, channel.get());
+        LOGD("%s openStream=%d bufferFrames=%d outputChanels=%d inputChannels=%d",gOutput.name.c_str(),rtError,bufferFrames,gOutput.outputChannels,0);
+#else
+        audio->openStream(&parameters, nullptr,sound->format, sound->sampleRate, &bufferFrames, &audioCallback, channel.get(),nullptr/*StreamOptions*/,
+                [](RtAudioError::Type type, const std::string &errorText){
+            LOGW("%d:%s",type,errorText.c_str());
+        });
+        LOGD("%s openStream.bufferFrames=%d outputChanels=%d",gOutput.name.c_str(),bufferFrames,gOutput.outputChannels);
+#endif
+        LOGD("vol=%.2f,%.2f loop=%d rate=%.2f",leftVolume,rightVolume,loop,rate);
+    }
+    if (audio->isStreamOpen()) {
+        gOutput.strikes = 0;        // a live stream proved output exists again
+        gOutput.noOutputUntilMs = 0;
+    } else {
+        // A real device failed to open (busy? rate?): gentle one-minute
+        // latch, then re-probe — hotplug changes the right answer. Nothing
+        // is registered and 0 is returned: the audio callback is the only
+        // thing that retires a stream, and it never runs on a stream that
+        // never opened, so a registered entry would park forever and drift
+        // playingSounds (blocking unload() and pinning the decoded PCM).
+        gOutput.deviceId = -1;
+        gOutput.noOutputUntilMs = SystemClock::elapsedRealtime() + 60'000;
+        return 0;/*AOSP play: 0 = failure*/
+    }
+    if(!audio->isStreamRunning())
+        audio->startStream();
     const int32_t streamId = ++mNextStreamId;
     auto stream = std::make_shared<Stream>();
     stream->soundId = soundId;
@@ -266,32 +369,6 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
     stream->rate = rate;
     mStreams.put(streamId,stream);
     channel->playingSounds++;
-
-    auto& audio = channel->audio;
-    if (!audio->isStreamOpen()) {
-        RtAudio::StreamParameters parameters;
-        const int deviceId = audio->getDefaultOutputDevice();
-        unsigned int bufferFrames = 512;/*0 to detected the lowest allowable value*/;
-        RtAudio::DeviceInfo dinfo = audio->getDeviceInfo(deviceId);
-        parameters.deviceId = deviceId;
-        parameters.nChannels = std::min(2U,dinfo.outputChannels);
-        parameters.firstChannel = 0;
-        channel->channels = parameters.nChannels;
-        channel->deviceId = deviceId;
-#if RTAUDIO_VERSION_MAJOR>5
-        RtAudioErrorType rtError=audio->openStream(&parameters, nullptr, sound->format, sound->sampleRate, &bufferFrames, &audioCallback, channel.get());
-        LOGD("%s openStream=%d bufferFrames=%d outputChanels=%d inputChannels=%d",dinfo.name.c_str(),rtError,bufferFrames,dinfo.outputChannels,dinfo.inputChannels);
-#else
-        audio->openStream(&parameters, nullptr,sound->format, sound->sampleRate, &bufferFrames, &audioCallback, channel.get(),nullptr/*StreamOptions*/,
-                [](RtAudioError::Type type, const std::string &errorText){
-            LOGW("%d:%s",type,errorText.c_str());
-        });
-        LOGD("%s openStream.bufferFrames=%d outputChanels=%d inputChannels=%d",dinfo.name.c_str(),bufferFrames,dinfo.outputChannels,dinfo.inputChannels);
-#endif
-        LOGD("vol=%.2f,%.2f loop=%d rate=%.2f",leftVolume,rightVolume,loop,rate);
-    }
-    if(!audio->isStreamRunning())
-        audio->startStream();
     sound->playingSounds++;
     return streamId;
 #else/*!ENABLE(AUDIO)*/
@@ -303,6 +380,7 @@ void SoundPool::stop(int streamId) {
 #if ENABLE(AUDIO)
     std::lock_guard<std::recursive_mutex>_l(mLock);
     auto stream = mStreams.get(streamId);
+    if(stream == nullptr)return;/*AOSP: invalid ids are ignored; play() now returns 0 on failure*/
     auto sound  = mSounds.get(stream->soundId);
     if(sound == nullptr)return;
     if(stream->playing==false)return;

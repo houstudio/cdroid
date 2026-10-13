@@ -57,8 +57,14 @@ private:
     unsigned int mDeviceId = 0;
     bool mDeviceIdValid = false;
     // No-output latch: with no ALSA device every play burns the same probe
-    // passes for a guaranteed failure; short-circuit for a minute instead.
+    // passes for a guaranteed failure; short-circuit instead. A headless
+    // host (probe finds deviceId == 0) escalates 60s -> 5min -> 30min ->
+    // process lifetime — libasound's per-probe residue is never freed, so a
+    // flat one-minute latch still accumulates ~40KB/h on the soak host
+    // (35 re-probes / 8.7h measured). A device that probes but fails to
+    // open (busy/rate) keeps the gentle one-minute latch.
     int64_t mNoOutputUntilMs = 0;
+    int mNoOutputStrikes = 0;      // consecutive "probe found no device" misses
 };
 
 } // namespace deskclock

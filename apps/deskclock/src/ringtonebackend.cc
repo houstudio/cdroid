@@ -136,7 +136,9 @@ bool RingtoneBackend::play() {
     std::lock_guard<std::mutex> lock(mStreamMutex);
     if (!mAudio) mAudio = std::make_shared<RtAudio>();
     // No-output latch (leak case 8): a failed open already proved there is
-    // no device; skip the re-probe storm for a minute.
+    // no device; skip the re-probe storm. Headless hosts escalate the
+    // window (see mNoOutputStrikes) — a flat one-minute latch still paid
+    // one libasound probe residue per ring event (~40KB/h on the soak host).
     if (mNoOutputUntilMs != 0 && SystemClock::elapsedRealtime() < mNoOutputUntilMs) {
         LOGE("ringtone: no output device (latched)");
         return false;
@@ -149,6 +151,25 @@ bool RingtoneBackend::play() {
         if (!mDeviceIdValid) {
             mDeviceId = mAudio->getDefaultOutputDevice();
             mDeviceIdValid = true;
+            if (mDeviceId == 0) {
+                // The probe found no output device at all: headless host.
+                // Escalate 60s -> 5min -> 30min -> process lifetime — such a
+                // host never grows audio, so every post-backoff re-probe is
+                // pure retained residue.
+                constexpr int64_t kBackoffMs[] = { 60'000, 5 * 60'000, 30 * 60'000 };
+                constexpr int kSteps = (int)(sizeof(kBackoffMs) / sizeof(kBackoffMs[0]));
+                const int s = std::min(mNoOutputStrikes, kSteps - 1);
+                ++mNoOutputStrikes;
+                mDeviceIdValid = false;   // post-backoff retry re-probes (hotplug)
+                if (mNoOutputStrikes > kSteps) {
+                    mNoOutputUntilMs = INT64_MAX;
+                    LOGE("ringtone: no output device — latched for process lifetime");
+                } else {
+                    mNoOutputUntilMs = SystemClock::elapsedRealtime() + kBackoffMs[s];
+                    LOGE("ringtone: no output device — backoff %lldms", (long long)kBackoffMs[s]);
+                }
+                return false;
+            }
         }
         params.deviceId = mDeviceId;
         params.nChannels = OUT_CHANNELS;
@@ -159,6 +180,7 @@ bool RingtoneBackend::play() {
     }
     if (mAudio->isStreamOpen()) {
         mCursor = 0;
+        mNoOutputStrikes = 0;   // a live stream proved output exists again
         if (!mAudio->isStreamRunning()) mAudio->startStream();
         mPlaying = true;
         return true;
