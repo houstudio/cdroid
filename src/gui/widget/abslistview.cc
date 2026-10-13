@@ -3365,6 +3365,19 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
                             mTouchMode = TOUCH_MODE_REST;
                             child->setPressed(false);
                             setPressed(false);
+                            if (mDataChanged) {
+                                /* AOSP's vsync-aligned traversal always runs
+                                 * before this 64ms post, so a pending data
+                                 * change is already laid out and mDataChanged
+                                 * is false here. CDROID has no real VSYNC —
+                                 * the Choreographer traversal can still sit
+                                 * behind this runnable in the queue — so
+                                 * settle the pending change first (the UP
+                                 * branch above runs the same layoutChildren).
+                                 * PerformClick re-resolves the row by position,
+                                 * so a recycled child is safe. */
+                                layoutChildren();
+                            }
                             if (!mDataChanged && !mIsDetaching && isAttachedToWindow()) {
                                 mPerformClick->run();
                             }
