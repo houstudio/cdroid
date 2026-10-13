@@ -94,6 +94,29 @@ static void LogInit() {
 #endif
 }
 
+namespace cdlog {
+bool LogEnabled(int level, const char* file) {
+    LogInit();
+    if (sModules.empty())
+        return level >= sLogLevel;
+    // Same tag splitFileName derives (basename, extension stripped); the
+    // temporary is short enough for SSO for every real module name.
+    const char* base = file;
+    const char* lastSep = nullptr;
+    for (const char* p = file; *p; ++p)
+        if (*p == '/' || *p == '(' || *p == '\\')
+            lastSep = p;
+    base = lastSep ? lastSep + 1 : file;
+    const char* lastDot = nullptr;
+    for (const char* p = base; *p; ++p)
+        if (*p == '.')
+            lastDot = p;
+    const std::string tag(base, lastDot ? (size_t)(lastDot - base) : strlen(base));
+    auto it = sModules.find(tag);
+    return level >= ((it != sModules.end()) ? it->second : sLogLevel);
+}
+} // namespace cdlog
+
 void LogPrintf(int level,const char*file,const char*func,int line,const char*format,...) {
     va_list args;
     const std::string tag=splitFileName(file);
