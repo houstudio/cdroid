@@ -1188,8 +1188,6 @@ void ViewPager::onLayout(bool changed, int l, int t, int width, int height){
         int childLeft = paddingLeft + startOffset;
 
         int childTop = paddingTop;
-        LOGV("nonDecorChild[%d]%p setTo(%d,%d,%d,%d)",i,child,childLeft, childTop,
-               child->getMeasuredWidth(), child->getMeasuredHeight());
         child->layout(childLeft, childTop, child->getMeasuredWidth(), child->getMeasuredHeight());
 
     }
