@@ -41,7 +41,7 @@ Scroller::Scroller(Context* context,const Interpolator* interpolator, bool flywh
     mMaxX  = mMaxY = 0;
     mCurrX = mCurrY= 0;
     mStartTime= 0;
-    mDuration = 1;
+    mDuration = 0;   // AOSP Scroller field default (Scroller.java: zero-init)
     mDistance = 0;
     mFinished = true;
     mCurrVelocity =0.0f;
