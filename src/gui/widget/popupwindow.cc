@@ -122,7 +122,7 @@ PopupWindow::~PopupWindow(){
 void PopupWindow::init(){
     mIsShowing = false;
     mIsDropdown= false;
-    mFocusable = true;
+    mFocusable = false;   // AOSP default: boolean field zero-init (PopupWindow.java:175)
     mTouchable = true;
     mAboveAnchor = false;
     mClipToScreen = false;

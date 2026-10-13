@@ -181,6 +181,20 @@ void Spinner::setEnabled(bool enabled) {
     }
 }
 
+void Spinner::setPrompt(const std::string& prompt) {
+    // AOSP Spinner.setPrompt: stored verbatim; the dropdown/dialog reads it.
+    mPrompt = prompt;
+}
+
+std::string Spinner::getPrompt() const {
+    return mPrompt;
+}
+
+void Spinner::setPromptId(int promptId) {
+    // AOSP setPromptId: prompt = context.getText(promptId).
+    mPrompt = mContext->getString(promptId);
+}
+
 void Spinner::setGravity(int gravity) {
     if (mGravity != gravity) {
         if ((gravity & Gravity::HORIZONTAL_GRAVITY_MASK) == 0) {

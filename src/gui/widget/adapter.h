@@ -54,7 +54,7 @@ protected:
     bool mNotifyOnChange;
 public:
     Adapter(){
-        mNotifyOnChange=false;
+        mNotifyOnChange = true;   // AOSP BaseAdapter: notifyOnChange defaults true
     }
     virtual ~Adapter(){};
     void setNotifyOnChange(bool notifyOnChange) {
@@ -142,6 +142,13 @@ private:
      // convertView included (the bind was missing entirely before, leaving
      // spinner dropdown items blank).
      View* createViewFromResource(int position,View* convertView,ViewGroup* parent,int resource) {
+        /* AOSP relies on ArrayList.get throwing IndexOutOfBoundsException for
+         * out-of-bounds positions; std::vector operator[] is UB — the port
+         * throws the translated exception explicitly. */
+        if (position < 0 || position >= (int)mObjects.size()) {
+            throw std::out_of_range("ArrayAdapter: position " + std::to_string(position)
+                    + " out of bounds [0," + std::to_string(mObjects.size()) + ")");
+        }
         View* view = convertView;
         if (view == nullptr && resource != 0) {
             view = LayoutInflater::from(mContext)->inflate(resource, parent, false);
@@ -281,6 +288,10 @@ public:
         Adapter::notifyDataSetChanged();
         mNotifyOnChange = true;
     }
+    bool hasStableIds() const override {
+        // AOSP ArrayAdapter override: always true.
+        return true;
+    }
     void setDropDownViewResource(int resource){
         mDropDownResource = resource;
     }
@@ -325,6 +336,25 @@ public:
                 mOriginalValues.insert(mOriginalValues.begin()+index, obj);
             } else {
                 mObjects.insert(mObjects.begin()+index, obj);
+            }
+        }
+        if (mNotifyOnChange) notifyDataSetChanged();
+    }
+    /* AOSP ArrayAdapter.getPosition: index of obj, or -1. Under an active
+     * filter AOSP searches the FILTERED list (mObjects IS the filtered list). */
+    int getPosition(const T& obj) const {
+        auto it = std::find(mObjects.begin(), mObjects.end(), obj);
+        return it == mObjects.end() ? -1 : (int)(it - mObjects.begin());
+    }
+    /* AOSP ArrayAdapter.sort(Comparator): both the live list and the filter's
+     * original snapshot (Comparator.nulls-insensitive order is the caller's). */
+    void sort(const std::function<bool(const T&, const T&)>& comparator) {
+        {
+            std::lock_guard<std::mutex> lock(mLock);
+            if (mOriginalValuesInitialized) {
+                std::sort(mOriginalValues.begin(), mOriginalValues.end(), comparator);
+            } else {
+                std::sort(mObjects.begin(), mObjects.end(), comparator);
             }
         }
         if (mNotifyOnChange) notifyDataSetChanged();

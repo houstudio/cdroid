@@ -128,6 +128,7 @@ public:
 private:
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
     int  mGravity;
+    std::string mPrompt;   // AOSP mPrompt: the setPrompt/getPrompt field
     Context*mPopupContext;
     // true when mPopupContext is a ContextThemeWrapper we new'd (popupTheme);
     // AOSP relies on GC, CDROID tracks the ownership explicitly.
@@ -167,6 +168,11 @@ public:
     void setEnabled(bool enabled)override;
     void setGravity(int gravity);
     int getGravity()const;
+    /* AOSP Spinner.setPrompt/getPrompt/setPromptId: the hint shown in the
+     * dropdown header / dialog title. */
+    void setPrompt(const std::string& prompt);
+    std::string getPrompt() const;
+    void setPromptId(int promptId);
     void setAdapter(Adapter*adapter)override;
     int getBaseline()override;
     void show(int textDirection, int textAlignment);
