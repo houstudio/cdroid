@@ -216,13 +216,20 @@ public:
         return cache;
     }
     Cairo::RefPtr<Cairo::FtScaledFont> getScaledFont(const minikin::MinikinPaint& paint) const {
-        // ScaledFont depends only on (font, size, scaleX, skewX); font feature settings
-        // shape differently but don't change the scaled font, so skip the cache for them
-        // to avoid junking it.
-        if (paint.skipCache()) {
-            return createScaledFont(paint.size, paint.scaleX, paint.skewX);
-        }
-        ScaledFontKey key{mSourceId, paint.hash()};
+        // The key must cover exactly what createScaledFont consumes — (font,
+        // size, scaleX, skewX) — NOT paint.hash(): that one includes
+        // fontFeatureSettings (LayoutCache semantics, see skipCache()). Keying
+        // on it forked entries per feature string, and the old skipCache()
+        // bypass let feature paints (e.g. deskclock's fontFeatureSettings
+        // "tnum" tabular-digit timer/lap texts) skip the LRU ENTIRELY: one
+        // FtScaledFont created and destroyed per glyph advance query (~550/s
+        // measured under --auto-test), whose churn ratcheted the malloc arena
+        // and littered the pixman glyph cache with entries keyed by the
+        // ephemeral fonts — the engine behind the steady RSS climb. Features
+        // change shaping, never the scaled font, so they are hashed out.
+        ScaledFontKey key{mSourceId, minikin::Hasher()
+                .update(paint.size).update(paint.scaleX).update(paint.skewX)
+                .hash()};
         auto& cache = getGlobalScaledFontCache();
         auto& lru = getGlobalScaledFontLru();
         auto it = cache.find(key);
