@@ -316,8 +316,7 @@ class PakBuilder:
         self.rh_path = rh_path
         self.aapt2_path = aapt2_path
         self.android_jar = android_jar
-        self.use_aapt2 = bool(aapt2_path and android_jar)
-        if not self.use_aapt2:
+        if not (aapt2_path and android_jar):
             # Text-XML mode RETIRED: CreatePAK always injects aapt2 in-tree,
             # and the runtime text consumers are gone (7dce6148c).
             raise SystemExit(
@@ -1056,7 +1055,7 @@ class PakBuilder:
     # ----- aapt2 compile: compile res/ to binary AXML, return {rel_path: bytes} -----
     def _merge_widgetex_attrs(self, tmpres):
         """Merge each widgetEx component's res/ tree (src/gui/widgetEx/<comp>/res/)
-        into the app's temp res/. Every app pak (use_aapt2, not use_sdk) gets
+        into the app's temp res/. Every app pak (non-sdk mode) gets
         widgetEx resources this way so ConstraintLayout/Flexbox/TabLayout/...
         app:xxx attrs link and resolve at runtime. widgetEx attrs aren't declared
         in the app's own res, so aapt2 link would fail "attribute not found";
@@ -1451,8 +1450,6 @@ class PakBuilder:
                 return
         # widgetex shared-lib mode: build widgetex.pak (fixed-id 0x02, attrs only).
         if self.namespace == "widgetex":
-            if not self.use_aapt2:
-                sys.exit("widgetex.pak requires aapt2 + android.jar")
             if self.overlay_dirs:
                 sys.exit("widgetex.pak (attrs-only shared lib) does not support --overlay")
             self._compile_shared_lib()
@@ -1476,15 +1473,14 @@ class PakBuilder:
         # cdroid.pak res IS the framework res (already built -x; app link on it
         # collides 0x01 vs 0x7f — "package already has ID").
         binary_xmls, app_arsc, app_apk_files, _app_nine = \
-            self._compile_aapt2() if (self.use_aapt2 and not self.use_sdk) else ({}, None, set(), {})
+            self._compile_aapt2() if not self.use_sdk else ({}, None, set(), {})
 
         # aapt2 9-patch shim: lift the link output's compiled .9 entries
         # (npTc offset-normalized, re-bundled as cdNp). The walk prefers
         # these over the Pillow producer; missing entries fall back.
         _nine_entries = {}
-        if self.use_aapt2:
-            _nine_entries.update(_nine_entries_from_apk(sdk_data))
-            _nine_entries.update(_nine_entries_from_apk(_app_nine))
+        _nine_entries.update(_nine_entries_from_apk(sdk_data))
+        _nine_entries.update(_nine_entries_from_apk(_app_nine))
         if _nine_entries:
             sys.stderr.write("9patch: %d aapt2-compiled entries (verbatim)\n"
                              % len(_nine_entries))
