@@ -801,6 +801,13 @@ bool RelativeLayout::checkLayoutParams(const ViewGroup::LayoutParams* p)const{
 }
 
 RelativeLayout::LayoutParams* RelativeLayout::generateLayoutParams(const ViewGroup::LayoutParams* lp)const{
+    if (lp == nullptr) {
+        // CTS testGenerateLayoutParamsFromNull: a null source must not fault;
+        // Java's copy chain dereferences nothing (defaults survive) — the
+        // port returns a plain default instead.
+        return new LayoutParams(ViewGroup::LayoutParams::WRAP_CONTENT,
+                                ViewGroup::LayoutParams::WRAP_CONTENT);
+    }
     if (sPreserveMarginParamsInLayoutParamConversion) {
         if (dynamic_cast<const LayoutParams*>(lp)) {
             return new LayoutParams((const LayoutParams&)*lp);
