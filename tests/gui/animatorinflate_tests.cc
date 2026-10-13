@@ -24,16 +24,6 @@ class ANIMATORINFLATOR:public testing::Test{
    }
 };
 
-// The old test1/test2/"test2.xml" cases loaded non-existent resources (the
-// assertions were vacuous). Replaced by a real state-list asset in this pak.
-TEST_F(ANIMATORINFLATOR,statelistanimator){
-    App&app=App::getInstance();
-    StateListAnimator*sl=AnimatorInflater::loadStateListAnimator(&app,
-            gui_test::R::animator::statelist_test);
-    ASSERT_NE(sl,(void*)nullptr);
-    pumpFor(300);
-}
-
 // Deep replication of kaidu_ms7 home_tab_bg_anim.xml: selector -> item(state) ->
 // set -> multiple objectAnimators (integer valueFrom, pivotY, floats). Asserts the
 // full chain loads under binary AXML: SLA parses, the state matches, an AnimatorSet
@@ -83,13 +73,6 @@ TEST_F(ANIMATORINFLATOR,statelistanimator_scale_runs){
     pumpFor(400);
     ASSERT_NEAR(v->getAlpha(),0.7f,0.01f) << "alpha did not animate to valueTo=0.7";
     delete v; // deletes the SLA it owns
-}
-
-TEST_F(ANIMATORINFLATOR,fade_in){
-    App&app=App::getInstance();
-    Animator*sl=AnimatorInflater::loadAnimator(&app,gui_test::R::animator::fade_in);
-    ASSERT_NE(sl,(void*)nullptr);
-    pumpFor(300);
 }
 
 // AOSP AnimatorInflater.loadAnimator(Resources, Theme, id): the

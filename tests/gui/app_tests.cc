@@ -25,9 +25,6 @@ TEST_F(APP,EmptyArgs){
    pumpFor(50);
 }
 
-TEST_F(APP,TwoArgs){
-   pumpFor(50);
-}
 TEST_F(APP,exec){
    pumpFor(50);
 }

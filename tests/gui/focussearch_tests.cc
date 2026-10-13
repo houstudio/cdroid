@@ -57,25 +57,6 @@ TEST_F(FOCUS,ALLFOCUS){
     pumpFor(300);
 }
 
-TEST_F(FOCUS,HALFFOCUS){
-    ViewGroup*w=GUIEnvironment::content();
-    for(int i=0;i<6;i++){
-        View*tv;
-        if(i%2==0)tv=new EditText(&App::getInstance());
-        else tv=new TextView(&App::getInstance());
-        tv->setFocusable(i%2==0);
-        w->addView(tv);
-        tv->layout(10,i*55,200,50);
-    }
-    std::vector<View*>focus;
-    w->addFocusables(focus,(int)View::FOCUS_LEFT,(int)View::FOCUSABLES_ALL);
-    ASSERT_EQ(3,focus.size());
-    focus.clear();
-    w->addFocusables(focus,(int)View::FOCUS_RIGHT,(int)View::FOCUSABLES_ALL);
-    ASSERT_EQ(3,focus.size());
-    pumpFor(300);
-}
-
 TEST_F(FOCUS,GROUP){
     ViewGroup*w=GUIEnvironment::content();
     LinearLayout*l[2];

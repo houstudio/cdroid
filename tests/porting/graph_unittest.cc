@@ -480,44 +480,4 @@ TEST_F(GRAPH,Blit_Range){
     ASSERT_EQ(0,GFXDestroySurface(swsurface));
 }
 
-#if 0
-TEST_F(GRAPH,canvas){
-    GFXHANDLE surface;
-    uint32_t width,height;
-    uint32_t*buffer;
-    uint32_t pitch;
-    uint64_t tmstart;
-    GFXGetDisplaySize(&width,&height);
-    GFXCreateSurface(&surface,width,height,0,1);
-    GFXLockSurface(surface,(void**)&buffer,&pitch);
-    pixman_image_t*img=pixman_image_create_bits(PIXMAN_a8r8g8b8,width,height,buffer,pitch);
-
-    GFXui::FontManager::getInstance().loadFonts("/usr/lib/fonts");    
-    GFXui::FontExtents fe;
-    GFXui::Canvas c(img);
-    c.set_color(0xFFFFFFFF);
-    c.fill_rectaGFXe(50,50,1000,650);
-    c.rectaGFXe(200,50,300,50);
-    c.select_font(64);
-    c.get_font_extents(&fe);
-    printf("ascent=%f descent=%f height=%f max_advance=%f,%f\r\n",fe.ascent,fe.descent,fe.height,fe.max_x_advance,fe.max_y_advance);
-    c.draw_text(200,50,"Hello world!");
-    c.set_color(0xFFFF0088);
-    c.rectaGFXe(100,200,1000,1);
-    c.select_font(40);
-    tmstart=gettime();
-    c.draw_text(100,200,"The quick brown fox jumps over a lazy dog");
-    printf("1used time=%lld\r\n",gettime()-tmstart);
-    
-    tmstart=gettime();
-    c.draw_text(100,200,"The quick brown fox jumps over a lazy dog");
-    printf("2used time=%lld\r\n",gettime()-tmstart);
-    pixman_image_ref(img);
-    GFXUnlockSurface(surface);
-    GFXFlip(surface);
-    sleep(2);
-
-    GFXDestroySurface(surface);
-}
-#endif
 

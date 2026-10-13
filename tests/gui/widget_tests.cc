@@ -148,16 +148,6 @@ static const char*texts[]={
 };
 
 
-TEST_F(WIDGET,Selector){
-    ViewGroup*w=GUIEnvironment::content();
-    pumpFor(500);
-}
-
-TEST_F(WIDGET,ListView){
-    ViewGroup*w=GUIEnvironment::content();
-    pumpFor(500);
-}
-
 TEST_F(WIDGET,Keyboard){
     App&app=App::getInstance();
     ViewGroup*w=GUIEnvironment::content();

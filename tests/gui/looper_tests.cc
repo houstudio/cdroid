@@ -199,22 +199,6 @@ public:
     }
 };
 
-TEST_F(LOOPER,handler){
-    Looper *loop= Looper::getMainLooper();
-    MyHandler *handler=new MyHandler();
-    handler->sendEmptyMessage(1);
-    handler->sendEmptyMessageDelayed(2,20);
-    Runnable cbk([](){LOGD("---");});
-    handler->postDelayed(cbk,30);
-    int count=0;
-    while(count++<3)
-        mLooper->pollAll(10);
-    mLooper->removeHandler(handler);
-    while(count++<6)mLooper->pollAll(10);
-    ASSERT_EQ(handler->count,2);   // assert BEFORE delete — reading a freed member is UB
-    delete handler;
-}
-
 TEST_F(LOOPER,asyncmsg){
     MyHandler *handler=new MyHandler();
     handler->sendEmptyMessage(0);

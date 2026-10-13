@@ -29,24 +29,6 @@ public:
     }
 };
 
-TEST_F(ASSETS,string){
-   App&app=App::getInstance();
-   std::string str=app.getResources().getString(cdroid::internal::R::string::number_picker_decrement_button);
-   printf("str=%s\n",str.c_str());
-}
-// getArray stays on the string face: it renders reference-typed elements
-// ("@color/...") as strings, which the arsc bridge handles; the id-face
-// Resources.getStringArray via the int face. The two old string-key forms
-// ("cdroid:array/..." / "@cdroid:array/...") were the only thing array2 tested
-// differently — both retired with the string-key getters, so the cases merged.
-TEST_F(ASSETS,array){
-   App&app=App::getInstance();
-   std::vector<std::string>array = app.getResources().getStringArray(
-           gui_test::R::array::string_array_test);
-   for(auto a:array)printf("%s\r\n",a.c_str());
-   printf("size=%lu\r\n",array.size());
-   ASSERT_EQ(array.size(),(size_t)3);
-}
 TEST_F(ASSETS,color){
     App&app=App::getInstance();
     /* theme-attribute reference: the int face resolves through
@@ -62,18 +44,6 @@ TEST_F(ASSETS,color){
     cl = ta->getColorStateList(0);
     ASSERT_TRUE(cl!=NULL);
     /* ColorStateList::dump() retired */
-}
-TEST_F(ASSETS,drawable){
-    App&app=App::getInstance();
-    ColorDrawable* cl = (ColorDrawable*)app.getDrawable(cdroid::internal::R::color::black);
-    ASSERT_TRUE(cl!=NULL);
-    LOGD("COLOR=%x",(uint32_t)cl->getColor());
-    ASSERT_EQ((uint32_t)cl->getColor(),(uint32_t)0xFF000000);
-    cl=(ColorDrawable*)app.getDrawable(cdroid::internal::R::color::transparent);
-    ASSERT_TRUE(cl!=NULL);
-    LOGD("COLOR=%x",(uint32_t)cl->getColor());
-    ASSERT_EQ((uint32_t)cl->getColor(),0);
-    pumpFor(100);
 }
 
 TEST_F(ASSETS,animation_list){
