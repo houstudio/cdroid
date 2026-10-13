@@ -6,13 +6,6 @@ set(X64_SRCS
      cdplayer.c misc.c
     )
 
-if (ENABLE_DTV)
-    list(APPEND X64_SRCS  ngl_dsc.c ngl_smc.c  ngl_tuner.c ngl_dmx.cc
-          ngl_nvm.c  ngl_pvr.c ngl_snd.c ngl_video.c dmxreader.cc
-          ngl_disp.c ngl_os.c
-    )
-endif()
-
 include(CheckIncludeFile)
 check_include_file(poll.h HAVE_POLL_H)
 check_include_file(sys/epoll.h  HAVE_EPOLL_H)
