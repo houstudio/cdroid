@@ -1055,7 +1055,9 @@ void NumberPicker::setWrapSelectorWheel(bool wrapSelectorWheel) {
 }
 
 void NumberPicker::updateWrapSelectorWheel() {
-    const bool wrappingAllowed = (mMaxValue - mMinValue + 1) >= mSelectorIndices.size();
+    // android-36:1430 — (max - min) >= selectorCount, no +1: a 3-wide
+    // range [20,22] must NOT wrap on a 3-slot wheel.
+    const bool wrappingAllowed = (mMaxValue - mMinValue) >= (int) mSelectorIndices.size();
     mWrapSelectorWheel = wrappingAllowed && mWrapSelectorWheelPreferred;
 }
 

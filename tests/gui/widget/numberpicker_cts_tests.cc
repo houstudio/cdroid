@@ -267,15 +267,10 @@ TEST_F(NumberPickerCts, AccessValue) {
     EXPECT_EQ(0, valueChanges);
 }
 
-// CTS testAccessValue (out-of-range clamp leg). DISABLED: wrap-gating
-// divergence. AOSP updateWrapSelectorWheel (NumberPicker.java:1425) requires
-// (maxValue - minValue) >= mSelectorIndices.length, so the 3-wide range
-// [20,22] does NOT wrap and setValue clamps: 10 -> 20, 100 -> 22. The port
-// gates on (maxValue - minValue + 1) >= mSelectorIndices.size()
-// (numberpicker.cc:1058), which enables wrapping here; the (AOSP-verbatim)
-// wrap formula then yields out-of-range 23 / 19. Restoring the AOSP gating
-// re-enables this case.
-TEST_F(NumberPickerCts, DISABLED_AccessValueClampOutOfRange) {
+// CTS testAccessValue (out-of-range clamp leg): with the AOSP wrap gate
+// restored ((max-min) >= selector count), the 3-wide range [20,22] does not
+// wrap and setValue clamps: 10 -> 20, 100 -> 22.
+TEST_F(NumberPickerCts, AccessValueClampOutOfRange) {
     NumberPicker picker(ctx());
     picker.setMinValue(20);
     picker.setMaxValue(22);
