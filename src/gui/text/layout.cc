@@ -5,6 +5,7 @@
 #include <porting/cdlog.h>
 #include <text/layout.h>
 #include <text/boringlayout.h>
+#include <text/char16scratch.h>
 #include <text/staticlayout.h>
 #include <text/spannablestring.h>
 #include <text/spannablestringbuilder.h>
@@ -387,7 +388,7 @@ void Layout::drawText(Canvas& canvas, int firstLine, int lastLine) {
         if ((directions == &DIRS_ALL_LEFT_TO_RIGHT) && !mSpannedText && !hasTab && !justify) {
             // XXX: assumes there's nothing additional to be done
             //canvas.drawText(buf, start, end, x, lbaseline, paint);
-            std::vector<char16_t>dest(end-start);
+            ScopedChar16Buffer dest(end-start);
             buf->getChars(start,end,dest.data(),0);
             paint.drawTextRun(canvas,dest.data(),0,dest.size(),0,0,x,lbaseline,false);
         } else {

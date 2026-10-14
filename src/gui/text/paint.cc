@@ -4,6 +4,7 @@
 #include <text/paint.h>
 #include <text/textutils.h>
 #include <text/spannablestring.h>
+#include <text/char16scratch.h>
 #include <minikin/GraphemeBreak.h>
 #include <minikin/LocaleList.h>
 #include <minikin/Measurement.h>
@@ -228,7 +229,7 @@ float Paint::measureText(const std::string& text, int start, int end)const{
 }
 
 float Paint::measureText(const CharSequence* text, int start, int end)const{
-    std::vector<char16_t>buf(end-start);
+    ScopedChar16Buffer buf(end-start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     return measureText(buf.data(),0,end-start);
 }
@@ -348,7 +349,7 @@ void Paint::getTextBounds(const std::u16string& text, int start, int end, Rect& 
 }
 
 void Paint::getTextBounds(const CharSequence* text, int start, int end, Rect& bounds) const {
-    std::vector<char16_t> buf(end - start);
+    ScopedChar16Buffer buf(end - start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     getTextBounds(buf.data(), 0, end - start, bounds);
 }
@@ -388,7 +389,7 @@ float Paint::getTextRunCursor(const CharSequence* text, int start, int count, bo
     // add `start` back to lift it into the caller's text-absolute coords. (Returning
     // the raw buf-relative index silently broke callers whose span doesn't start at
     // the line start — e.g. bidi cursor stepping at an LTR/RTL boundary.)
-    std::vector<char16_t>buf(count);
+    ScopedChar16Buffer buf(count);
     TextUtils::getChars(text, start, start + count, buf.data(), 0);
     return getTextRunCursor(buf.data(), 0, count, isRtl, offset - start, cursorOpt) + start;
 }
@@ -397,7 +398,7 @@ float Paint::getRunAdvance(const CharSequence* text, int start, int end, int con
     // Copy the run [start, end) into a 0-based buffer and translate the absolute
     // offset/context into buffer-local coordinates before delegating. (Previously
     // the absolute offset was passed unchanged against a sliced buffer.)
-    std::vector<char16_t>buf(end-start);
+    ScopedChar16Buffer buf(end-start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     return getRunAdvance(buf.data(), /*start=*/0, /*end=*/end-start,
                          /*contextStart=*/0, /*contextEnd=*/end-start, isRtl,

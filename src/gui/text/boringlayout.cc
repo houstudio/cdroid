@@ -269,13 +269,15 @@ BoringLayout::Metrics* BoringLayout::isBoring(CharSequence* text, TextPaint* pai
 
 bool BoringLayout::hasAnyInterestingChars(CharSequence* text, int textLength) {
     constexpr int MAX_BUF_LEN = 500;
-    std::vector<char16_t> buffer(MAX_BUF_LEN);
+    // Fixed scan window: 1000B on the stack beats a heap vector per call
+    // (this runs on every isBoring probe, even for 8-char labels).
+    char16_t buffer[MAX_BUF_LEN];
     for (int start = 0; start < textLength; start += MAX_BUF_LEN) {
         const int end = std::min(start + MAX_BUF_LEN, textLength);
 
         // No need to worry about getting half codepoints, since we consider surrogate code
         // units "interesting" as soon we see one.
-        TextUtils::getChars(text, start, end, buffer.data(), 0);
+        TextUtils::getChars(text, start, end, buffer, 0);
 
         const int len = end - start;
         for (int i = 0; i < len; i++) {

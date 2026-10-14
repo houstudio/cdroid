@@ -1,4 +1,5 @@
 #include <text/layout.h>
+#include <text/char16scratch.h>
 #include <porting/cdlog.h>
 #include <text/textline.h>
 #include <text/precomputedtext.h>
@@ -1088,7 +1089,7 @@ void TextLine::drawTextRun(Canvas& c, TextPaint& wp, int start, int end,
                 x, y, runIsRtl);
     } else {
         const int delta = mStart;
-        std::vector<char16_t>buf(end-start+1);
+        ScopedChar16Buffer buf(end-start+1);
         mText->getChars(mStart+start,mStart+end,buf.data(),0);
         //LOGD("drawTextRun start=%d end=%d contextStart=%d contextEnd=%d",mStart+start,mStart+end,contextStart,contextEnd);
         wp.drawTextRun(c,buf.data(), 0, end-start, contextStart, delta + contextEnd, x, y, runIsRtl);
