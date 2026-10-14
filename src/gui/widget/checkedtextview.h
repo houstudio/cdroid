@@ -50,6 +50,10 @@ public:
     void setCheckMarkDrawable(Drawable* d);
     void setCheckMarkTintList(const cdroid::RefPtr<ColorStateList>&tint);
     const cdroid::RefPtr<ColorStateList> getCheckMarkTintList()const;
+    // android-36 set/getCheckMarkTintMode (BlendMode; the port encodes the
+    // mode as int, -1 == unset/null).
+    void setCheckMarkTintMode(int blendMode);
+    int getCheckMarkTintMode() const { return mHasCheckMarkTintMode ? mCheckMarkBlendMode : -1; }
     void setVisibility(int visibility)override;
     void jumpDrawablesToCurrentState()override;
     void onRtlPropertiesChanged(int layoutDirection)override;

@@ -684,7 +684,9 @@ void AdapterView::onAdapterDataInvalidated() {
     if (getAdapter()->hasStableIds()) {
         // Remember the current state for the case where our hosting activity is being
         // stopped and later restarted
-        delete mInstanceState;
+        if (mInstanceState != nullptr && mInstanceState != &AbsSavedState::EMPTY_STATE) {
+            delete mInstanceState;   // EMPTY_STATE is a static - never freed
+        }
         mInstanceState = onSaveInstanceState();
     }
     // Data is invalid so we should reset our state

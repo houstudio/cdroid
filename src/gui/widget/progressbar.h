@@ -51,6 +51,12 @@ private:
     class ProgressTintInfo*mProgressTintInfo;
     ObjectAnimator*mLastProgressAnimator;
     const Interpolator* mInterpolator;
+public:
+    // android-36 public surface (was a private field): borrowed like the
+    // other global interpolators (see animation/interpolators.h).
+    void setInterpolator(const Interpolator* interpolator) { mInterpolator = interpolator; }
+    const Interpolator* getInterpolator() const { return mInterpolator; }
+private:
 
     void initProgressBar();
     void swapCurrentDrawable(Drawable*d);

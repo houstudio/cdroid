@@ -327,7 +327,8 @@ namespace R{
             gridview_layout = 0x7f0c0004,
             imageview_cts = 0x7f0c0005,
             numberpicker_layout = 0x7f0c0006,
-            seekbar_tint = 0x7f0c0007,
+            progressbar_tint = 0x7f0c0007,
+            seekbar_tint = 0x7f0c0008,
         };
     }/*namespace layout*/
 

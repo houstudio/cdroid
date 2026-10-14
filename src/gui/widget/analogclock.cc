@@ -269,6 +269,18 @@ const cdroid::RefPtr<ColorStateList> AnalogClock::getMinuteHandTintList()const{
     return mMinuteHandTintInfo->mTintList;
 }
 
+void AnalogClock::setSecondHandTintList(const cdroid::RefPtr<ColorStateList>& tint) {
+    if(mSecondHandTintInfo->mTintList!=tint){
+        mSecondHandTintInfo->mTintList = tint;
+        mSecondHandTintInfo->mHasTintList = (tint!=nullptr);
+        mSecondHand = apply(mSecondHandTintInfo,mSecondHand);
+    }
+}
+
+const cdroid::RefPtr<ColorStateList> AnalogClock::getSecondHandTintList()const{
+    return mSecondHandTintInfo->mTintList;
+}
+
 void AnalogClock::onVisibilityAggregated(bool isVisible) {
     View::onVisibilityAggregated(isVisible);
 

@@ -3,13 +3,10 @@
 // increments, and the min/max/progress/increment interplay. Uses a concrete
 // AbsSeekBar subclass (the CTS's MyAbsSeekBar) exposing the protected hooks.
 //
-// Not ported (framework gaps, recorded for the framework wave):
-//  - thumb/tickMark tint accessors (setThumbTintList/getThumbTintList/
-//    setThumbTintMode/getThumbTintMode and the tickMark pair) are not ported
-//    — the tint fields + applyThumbTint internals exist, the public API does
-//    not. Tint cases DEFERRED below.
-//  - setSplitTrack/getSplitTrack accessors not ported (field + XML attr +
-//    draw path exist). DEFERRED.
+// Ported since this note was first written (213cfc45d + f96b957a1): the
+// thumb/tickMark tint accessors and setSplitTrack/getSplitTrack are public
+// API now and covered by the Thumb/TickMark/Tint/AccessSplitTrack cases.
+// Still not ported:
 //  - the 4-arg ctor (defStyleRes) — only 3 ctor forms exist.
 //  - BlendMode variants of the tint cases (PorterDuff-only port).
 #include <gtest/gtest.h>
@@ -255,7 +252,8 @@ TEST_F(AbsSeekBarCts, AccessMin) {
 
 // The AOSP keyProgressIncrement derivation (round(range/20), guarded by
 // range/increment > 20) — ported from the AccessMax tail; the surrounding
-// progress clamps are the DEFERRED ProgressBar gap above.
+// progress clamps are live expectations since ProgressBar grew the android-36
+// two-setter clamp dance (ProgressBar::setMin/setMax, progressbar.cc:436).
 TEST_F(AbsSeekBarCts, KeyProgressIncrementDerivation) {
     MyAbsSeekBar seek(&App::getInstance());
 

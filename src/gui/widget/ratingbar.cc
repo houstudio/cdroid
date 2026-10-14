@@ -90,7 +90,13 @@ int RatingBar::getNumStars()const{
 }
 
 void RatingBar::setRating(float rating){
-    setProgress(std::round(rating * getProgressPerStar()));
+    // AOSP Math.round(float) saturates at Integer limits; a plain float->int
+    // conversion is UB for huge ratings (CTS testAccessRating feeds FLT_MAX).
+    const float scaled = std::floor(rating * getProgressPerStar() + 0.5f);
+    const int progress = (scaled >= 2147483647.0f) ? 2147483647
+                      : (scaled <= -2147483648.0f) ? (-2147483647 - 1)
+                      : (int) scaled;
+    setProgress(progress);
 }
 
 float RatingBar::getRating()const{

@@ -131,6 +131,12 @@ const cdroid::RefPtr<ColorStateList> CheckedTextView::getCheckMarkTintList()cons
     return mCheckMarkTintList;
 }
 
+void CheckedTextView::setCheckMarkTintMode(int blendMode) {
+    mCheckMarkBlendMode = blendMode;
+    mHasCheckMarkTintMode = true;
+    applyCheckMarkTint();
+}
+
 void CheckedTextView::applyCheckMarkTint() {
     if (mCheckMarkDrawable && (mHasCheckMarkTint || mHasCheckMarkTintMode)) {
         mCheckMarkDrawable = mCheckMarkDrawable->mutate();

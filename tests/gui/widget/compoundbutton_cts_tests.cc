@@ -1,10 +1,13 @@
-// Port of AOSP CTS CompoundButtonTest + SpaceTest + View_MeasureSpecTest +
-// SoundEffectConstantsTest (android-12 tree) — the pure-assertion core of the
-// P1 small-items wave.
+// Port of AOSP CTS CompoundButtonTest + CheckBoxTest + SpaceTest +
+// View_MeasureSpecTest + SoundEffectConstantsTest (android-12 tree) — the
+// pure-assertion core of the P1 small-items wave, plus the CheckBoxCts suite
+// below for CheckBoxTest's own cases.
 //
-// Not ported (CompoundButton): ctor-null trio, drawable async load,
+// Not ported (CompoundButton/CheckBox): ctor-null trio, drawable async load,
 // tint blend-mode (no BlendMode seam), onDraw pixel asserts (draw coverage
-// rides the widget smoke suites).
+// rides the widget smoke suites), CheckBox emulated-tap (touch injection).
+// CheckBoxTest.testAccessChecked / testToggleViaApi are covered 1:1 by
+// CompoundButtonCts.AccessChecked / SetOnCheckedChangeListener / Toggle.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/compoundbutton.h>
@@ -13,6 +16,7 @@
 #include <view/soundeffectconstants.h>
 #include <guienvironment.h>
 #include <widget/internal_R.h>
+#include "R.h"
 
 using namespace cdroid;
 
@@ -91,10 +95,34 @@ TEST_F(CompoundButtonCts, PerformClick) {
     ASSERT_GE(toggles, 1);
 }
 
+// Port of testSetButtonDrawableByDrawable — the CTS visibility-orchestration
+// chain restored (GONE keeps the new drawable invisible, VISIBLE shows it).
+// The CTS's final "firstDrawable is not active" leg reads a replaced
+// drawable: the port's setButtonDrawable DELETES the replaced drawable
+// (ownership transfer, compoundbutton.cc), so that leg is unrepresentable
+// and noted here instead of dereferencing freed memory.
 TEST_F(CompoundButtonCts, SetButtonDrawableByDrawable) {
-    Drawable* d = new ColorDrawable(0xFF00FF00);
-    mButton->setButtonDrawable(d);
-    ASSERT_EQ(d, mButton->getButtonDrawable());
+    // set null drawable
+    mButton->setButtonDrawable(nullptr);
+    ASSERT_EQ(nullptr, mButton->getButtonDrawable());
+
+    // set drawable when button is GONE
+    mButton->setVisibility(View::GONE);
+    Drawable* firstDrawable = new ColorDrawable(0xFF00FF00);
+    firstDrawable->setVisible(true, false);
+
+    mButton->setButtonDrawable(firstDrawable);
+    ASSERT_EQ(firstDrawable, mButton->getButtonDrawable());
+    ASSERT_FALSE(firstDrawable->isVisible());
+
+    // update drawable when button is VISIBLE
+    mButton->setVisibility(View::VISIBLE);
+    Drawable* secondDrawable = new ColorDrawable(0xFF0000FF);
+    secondDrawable->setVisible(true, false);
+
+    mButton->setButtonDrawable(secondDrawable);
+    ASSERT_EQ(secondDrawable, mButton->getButtonDrawable());
+    ASSERT_TRUE(secondDrawable->isVisible());
 }
 
 TEST_F(CompoundButtonCts, OnCreateDrawableState) {
@@ -191,5 +219,78 @@ TEST(SoundEffectConstantsTest, Constants) {
 
 // Not ported: SoundEffectConstants#getContrastForSoundEnabled was removed
 // upstream in android-36 — no case exists to port.
+
+// --- CheckBoxTest (CheckBoxCts suite) ----------------------------------------
+// CTS CheckBoxTest.java: 9 cases. ctor-null trio skipped like CompoundButton's
+// (pointer UB, not NPE); AccessChecked/ToggleViaApi already covered by the
+// CompoundButtonCts cases above; ToggleViaEmulatedTap needs touch injection.
+
+class CheckBoxCts : public testing::Test {
+protected:
+    CheckBox* mCheckBox = nullptr;
+
+    void SetUp() override {
+        mCheckBox = new CheckBox(&App::getInstance());
+        mCheckBox->setLayoutParams(new ViewGroup::LayoutParams(
+                ViewGroup::LayoutParams::WRAP_CONTENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
+        GUIEnvironment::content()->addView(mCheckBox, 0);
+        pumpFor(100);
+    }
+
+    void TearDown() override {
+        GUIEnvironment::content()->removeView(mCheckBox);
+        delete mCheckBox;
+        pumpFor(50);
+    }
+};
+
+TEST_F(CheckBoxCts, Constructor) {
+    // CTS builds 7 ctor forms; the port has 3 (no defStyleRes 4-arg form and
+    // no DeviceDefault/Material style resources). adapted: the expressible
+    // three, including the checkboxStyle defStyleAttr of the 3-arg form.
+    CheckBox a(&App::getInstance());
+    CheckBox b(&App::getInstance(), nullptr);
+    CheckBox c(&App::getInstance(), nullptr,
+               cdroid::internal::R::attr::checkboxStyle);
+}
+
+TEST_F(CheckBoxCts, Text) {
+    // CTS starts from the layout-inflated hello_world text; adapted: a
+    // code-built CheckBox starts empty, then the two setText forms round-trip.
+    ASSERT_TRUE(std::string(mCheckBox->getText()).empty());
+
+    mCheckBox->setText("new text");
+    ASSERT_EQ("new text", std::string(mCheckBox->getText()));
+
+    const int resId = gui_test::R::string::go;
+    mCheckBox->setText(resId);
+    ASSERT_EQ(App::getInstance().getString(resId), std::string(mCheckBox->getText()));
+}
+
+TEST_F(CheckBoxCts, ToggleViaPerformClick) {
+    int changes = 0;
+    bool lastState = false;
+    mCheckBox->setOnCheckedChangeListener(
+            [&changes, &lastState](CompoundButton&, bool isChecked) {
+                changes++;
+                lastState = isChecked;
+            });
+    ASSERT_EQ(0, changes);
+    ASSERT_FALSE(mCheckBox->isChecked());
+
+    // click to checked (the CTS ignores performClick's return — AOSP
+    // View.performClick returns false when no OnClickListener is set)
+    mCheckBox->performClick();
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(lastState);
+    ASSERT_TRUE(mCheckBox->isChecked());
+
+    // click to not checked
+    mCheckBox->performClick();
+    ASSERT_EQ(2, changes);
+    ASSERT_FALSE(lastState);
+    ASSERT_FALSE(mCheckBox->isChecked());
+}
 
 }  // namespace
