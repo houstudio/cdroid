@@ -20,12 +20,17 @@ private:
 public:
     class MemoryTextWatcher:public TextWatcher {
     public:
-        /*void beforeTextChanged(CharSequence& s, int start, int count, int after)override {}
-        void onTextChanged(CharSequence& s, int start, int before, int count)override {}
-        void afterTextChanged(Editable& s)override {
-            s.removeSpan(SELECTION_MEMORY);
-            s.removeSpan(this);
-        }*/
+        MemoryTextWatcher() {
+            // AOSP afterTextChanged: drop the memory marker and detach this
+            // watcher. Detach only — the SSB dispatch iterates a snapshot of
+            // watcher pointers, so `delete this` mid-dispatch would be a
+            // use-after-free; the detached object is a NoCopySpan the
+            // container never frees either (AOSP leans on GC here).
+            afterTextChanged = [this](Editable& s) {
+                s.removeSpan(SELECTION_MEMORY);
+                s.removeSpan(this);
+            };
+        }
     };
 public:
     /**
