@@ -16,8 +16,14 @@ public:
     explicit ContextWrapper(Context* base) : mBase(base) {}
     ~ContextWrapper() override = default;
 
-    // AOSP attachBaseContext / getBaseContext.
-    virtual void attachBaseContext(Context* base){ mBase = base; }
+    // AOSP attachBaseContext / getBaseContext — the base may be set once;
+    // a second attach throws IllegalStateException (android-36:107).
+    virtual void attachBaseContext(Context* base){
+        if (mBase != nullptr) {
+            throw std::logic_error("Base context already set");
+        }
+        mBase = base;
+    }
     Context* getBaseContext() const { return mBase; }
 
     // --- delegate ALL pure-virtual Context methods to mBase ---

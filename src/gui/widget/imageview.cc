@@ -72,6 +72,11 @@ ImageView::ImageView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
 }
 
 void ImageView::initImageView(){
+    // By default, ImageView is not important for autofill (android-36:267):
+    // an explicit developer setting wins, AUTO flips to NO.
+    if (getImportantForAutofill() == View::IMPORTANT_FOR_AUTOFILL_AUTO) {
+        setImportantForAutofill(View::IMPORTANT_FOR_AUTOFILL_NO);
+    }
     mColorMod = false;
     mHasColorFilter = false;
     mHasDrawableTint= false;

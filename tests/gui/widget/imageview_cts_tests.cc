@@ -157,13 +157,7 @@ TEST_F(ImageViewCts, Constructor) {
     ASSERT_NE(nullptr, regular);
 }
 
-// Framework gap: AOSP defaults non-autofillable views (ImageView among them)
-// to IMPORTANT_FOR_AUTOFILL_NO; the port leaves mPrivateFlags3 at 0, so the
-// flag reads back IMPORTANT_FOR_AUTOFILL_AUTO for code-built views. The XML
-// legs of the AOSP case (importantForAutofill auto/no/yes entries) ride on
-// the same View-level default. Re-enable once the View ctor defaults the
-// autofill importance.
-TEST_F(ImageViewCts, DISABLED_ConstructorImportantForAutofill) {
+TEST_F(ImageViewCts, ConstructorImportantForAutofill) {
     ImageView a(&App::getInstance());
     EXPECT_EQ(View::IMPORTANT_FOR_AUTOFILL_NO, a.getImportantForAutofill());
     EXPECT_FALSE(a.isImportantForAutofill());
