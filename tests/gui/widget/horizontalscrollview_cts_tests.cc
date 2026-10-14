@@ -1,7 +1,7 @@
 // Port of AOSP CTS HorizontalScrollViewTest
 // (cts/tests/tests/widget/src/android/widget/cts/HorizontalScrollViewTest.java,
 //  android-12, 34 cases). Mirrors the ScrollView CTS port style
-// (tests/gui/scrollview_tests.cc): the CTS activity's 15x250x100 row becomes
+// (widget/horizontalscrollview_cts_tests.cc): the CTS activity's 15x250x100 row becomes
 // a code-built horizontal LinearLayout of EXACT-size cells inside a 100x100
 // viewport; the Mockito spies become probe views that record the onMeasure
 // specs they received.

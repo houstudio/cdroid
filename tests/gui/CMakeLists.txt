@@ -3,8 +3,11 @@ project(gui_test C CXX)
 file(GLOB SRCS_GUI_TESTS CONFIGURE_DEPENDS *.cc *.cpp)
 # Android CTS-style grouping: widget/ (android.widget suites), text/,
 # animation/, view/, core/ (app/os/util level), res/ (resources/pak system),
-# graphics/, navigation/, keynav/, drawable/,
-# constraintlayout/ (androidx.constraintlayout.core).
+# graphics/, navigation/ (androidx.navigation), keynav/ (AOSP framework
+# coretests KeyboardFocusNavigationTest family), drawable/,
+# constraintlayout/ (androidx.constraintlayout.core; motion_tests.cc here is
+# its motion math oracle). NB: the ROOT GLOB below is non-recursive — a new
+# top-level test directory needs its own line in GLOB_RECURSE.
 file(GLOB_RECURSE SRCS_GUI_TESTS_SUB CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/animation/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/res/*.cc

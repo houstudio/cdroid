@@ -42,9 +42,7 @@ struct CanvasStateGuard{
 };
 
 /* PNG fixtures live beside this source file; resolve from __FILE__ so the
-   cases work regardless of the binary's working directory (light.png and
-   im_game.png were never in the tree - tests used to load them from the CWD
-   and failed with "file not found"). */
+   cases work regardless of the binary's working directory. */
 static cdroid::RefPtr<ImageSurface> loadFixturePng(const std::string& name){
     std::string path = __FILE__;
     const auto slash = path.find_last_of('/');

@@ -185,12 +185,7 @@ TextPaint metricPaint() {
     return paint;
 }
 
-// DEFERRED (framework): getWidth(start,end) through the minikin
-// MeasuredText::getWidth native path returns range-insensitive widths
-// (e.g. 6px for the first I of "IV" instead of 1px) — the Java-array
-// fallback path in MeasuredParagraph::getWidth is faithful, so the
-// seam is the minikin range semantics. Found by this suite.
-TEST_F(PrecomputedTextCts, DISABLED_GetWidth) {
+TEST_F(PrecomputedTextCts, GetWidth) {
     const PCTParams param = makeParams(metricPaint());
     auto width = [&](const std::u16string& text, int s, int e) {
         PrecomputedText* p = pct(text, param);
@@ -223,12 +218,7 @@ TEST_F(PrecomputedTextCts, DISABLED_GetWidth) {
 
 // AOSP testGetWidth_multiStyle: per-range sizes via spans (TextAppearanceSpan
 // there, AbsoluteSizeSpan here — same measure effect).
-// DEFERRED (framework): getWidth(start,end) through the minikin
-// MeasuredText::getWidth native path returns range-insensitive widths
-// (e.g. 6px for the first I of "IV" instead of 1px) — the Java-array
-// fallback path in MeasuredParagraph::getWidth is faithful, so the
-// seam is the minikin range semantics. Found by this suite.
-TEST_F(PrecomputedTextCts, DISABLED_GetWidth_MultiStyle) {
+TEST_F(PrecomputedTextCts, GetWidth_MultiStyle) {
     const PCTParams param = makeParams(metricPaint());
     SpannableStringBuilder ssb(u"II");
     ssb.setSpan(new AbsoluteSizeSpan(1), 0, 1, Spanned::SPAN_INCLUSIVE_EXCLUSIVE);
@@ -241,12 +231,7 @@ TEST_F(PrecomputedTextCts, DISABLED_GetWidth_MultiStyle) {
     delete p;
 }
 
-// DEFERRED (framework): getWidth(start,end) through the minikin
-// MeasuredText::getWidth native path returns range-insensitive widths
-// (e.g. 6px for the first I of "IV" instead of 1px) — the Java-array
-// fallback path in MeasuredParagraph::getWidth is faithful, so the
-// seam is the minikin range semantics. Found by this suite.
-TEST_F(PrecomputedTextCts, DISABLED_GetWidth_MultiStyle2) {
+TEST_F(PrecomputedTextCts, GetWidth_MultiStyle2) {
     const PCTParams param = makeParams(metricPaint());
     SpannableStringBuilder ssb(u"IVI");
     ssb.setSpan(new AbsoluteSizeSpan(1), 0, 1, Spanned::SPAN_INCLUSIVE_EXCLUSIVE);

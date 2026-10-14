@@ -7,7 +7,7 @@
 //
 // Not ported:
 //  - testDuration, testIsRunning, testIsStarted, testStartDelay, testCancel,
-//    testSetInterpolator: already covered 1:1 by tests/gui/animator_cts_tests.cc
+//    testSetInterpolator: already covered 1:1 by animation/valueanimator_cts_tests.cc
 //    (the AnimatorTest port) — not duplicated per suite-split convention.
 //  - testSetObjectValues: DISABLED_SetObjectValues below (no setObjectValues
 //    entry point; TypeEvaluator paths carry AnimateValue& — ABI seam).
