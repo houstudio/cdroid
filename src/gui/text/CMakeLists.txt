@@ -3,6 +3,7 @@ add_subdirectory(minikin)
 add_library(cdtext
     androidbidi.cc
     textdirectionheuristics.cc
+    bidiformatter.cc
     measuredparagraph.cc
     measuredtext.cc
     html.cc
@@ -55,6 +56,7 @@ add_library(cdtext
     method/singlelinetransformationmethod.cc
     method/insertmodetransformationmethod.cc
     method/translationtransformationmethod.cc
+    method/loginfilter.cc
     )
 target_link_libraries(cdtext PUBLIC ${EXPAT_LIBRARIES} PRIVATE minikin)
 

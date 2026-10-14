@@ -112,6 +112,7 @@ list(APPEND WIDGET_SOURCES
     widget/recyclebin.cc
     widget/listview.cc
     widget/gridview.cc
+    widget/alphabetindexer.cc
 )
 if(ENABLE_SPINNER)
     list(APPEND WIDGET_SOURCES
