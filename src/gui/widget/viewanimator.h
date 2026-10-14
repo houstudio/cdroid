@@ -29,11 +29,11 @@ protected:
     Animation  *mOutAnimation;
 private:
     void initViewAnimator(Context* context,const AttributeSet* attrs);
-    ViewAnimator(Context*ctx);   // AOSP ViewAnimator(Context)
 protected:
     void showOnly(int childIndex);
     virtual void showOnly(int childIndex, bool animate);
 public:
+    ViewAnimator(Context*ctx);   // AOSP ViewAnimator(Context) — public there
     ViewAnimator(Context* context,const AttributeSet* attrs);
     ViewAnimator(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~ViewAnimator();

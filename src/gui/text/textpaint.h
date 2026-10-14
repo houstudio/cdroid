@@ -8,13 +8,13 @@ namespace cdroid{
 
 class TextPaint:public Paint {
 public:
-    int bgColor;
-    int baselineShift;
+    int bgColor = 0;
+    int baselineShift = 0;
     int linkColor;
     float density = 1.0f;
     std::vector<int> drawableState;
     int underlineColor = 0;
-    float underlineThickness;
+    float underlineThickness = 0.f;
 
     TextPaint();
     TextPaint(int flags);

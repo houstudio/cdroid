@@ -31,7 +31,9 @@ namespace cdroid{
     }
 
     AbsSavedState::AbsSavedState(Parcel& source) {
-        //this(source, null);
+        // AOSP: mSuperState = superState != null ? superState : EMPTY_STATE.
+        Parcelable* superState = source.readParcelable();
+        mSuperState = superState != nullptr ? superState : &EMPTY_STATE;
     }
 
     /*AbsSavedState(Parcel& source, ClassLoader loader) {

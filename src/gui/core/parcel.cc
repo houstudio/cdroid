@@ -95,4 +95,11 @@ void Parcel::writeParcelable(Parcelable* p, int parcelableFlags) {
     //p->writeToParcel(this, parcelableFlags);
 }
 
+Parcelable* Parcel::readParcelable() {
+    // Parcelable serialization is write-marker only (no creator registry),
+    // so reads never reconstruct — same observable result as AOSP's
+    // readParcelable on VAL_NULL / an unknown creator: null.
+    return nullptr;
+}
+
 }

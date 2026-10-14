@@ -102,6 +102,7 @@ public:
     void writeCharSequence(const std::string& val);
     void writeBundle(const Bundle&);
     void writeParcelable(Parcelable*p,int parcelableFlags);
+    Parcelable* readParcelable();
     void writeStringArrayList(const std::vector<std::string>&);
 };
 }/*endof namespace*/
