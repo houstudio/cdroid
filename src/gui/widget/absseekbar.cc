@@ -63,7 +63,7 @@ applyTickMarkTint();
 }
 
 void AbsSeekBar::initSeekBar(){
-    mKeyProgressIncrement = 5;
+    mKeyProgressIncrement = 1;   // AOSP field default (AbsSeekBar.java: mKeyProgressIncrement = 1)
     mSplitTrack = false;
     mThumb = nullptr;
     mThumbOffset= 0;
