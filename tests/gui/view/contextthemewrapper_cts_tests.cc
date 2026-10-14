@@ -18,12 +18,8 @@
 //    port's per-Context Context::getLayoutInflater() seam: each context
 //    lazily builds its OWN LayoutInflater bound to itself, the CDROID
 //    analog of AOSP cloning a new LayoutInflater over the wrapper.
-//  - testAttachBaseContext: AOSP expects IllegalStateException on the second
-//    attachBaseContext; the port's ContextWrapper::attachBaseContext
-//    (content/contextwrapper.h) silently replaces mBase — nothing throws.
-//    The first leg runs as in AOSP; the second is asserted as an
-//    observation of the port's actual behavior (divergence reported as a
-//    framework gap, not patched here).
+//  - testAttachBaseContext: the second attach throws (AOSP
+//    IllegalStateException; the port now guards with std::logic_error).
 //  - testApplyOverrideConfiguration: DISABLED_ApplyOverrideConfiguration —
 //    applyOverrideConfiguration is not ported (no per-wrapper Resources /
 //    override-Configuration plumbing; see the case for what is missing).
@@ -201,10 +197,14 @@ public:
         attachBaseContext(first);
         if (getBaseContext() != first) return false;
 
-        // The second attach: AOSP expects IllegalStateException ("Base
-        // context already set"); the port silently replaces the base.
-        attachBaseContext(second);
-        return getBaseContext() == second;
+        // The second attach throws (AOSP IllegalStateException "Base
+        // context already set"; the port throws std::logic_error).
+        try {
+            attachBaseContext(second);
+            return false;   // did not throw
+        } catch (const std::logic_error&) {
+        }
+        return getBaseContext() == first;
     }
 };
 } // namespace
