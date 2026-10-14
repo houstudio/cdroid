@@ -16,9 +16,19 @@ namespace R{
         enum : int {
             fade_in = 0x7f020000,
             keyframes_test = 0x7f020001,
-            pathxy_test = 0x7f020002,
-            statelist_scale = 0x7f020003,
-            statelist_test = 0x7f020004,
+            object_animator = 0x7f020002,
+            object_animator_pvh1 = 0x7f020003,
+            object_animator_pvh_kf1 = 0x7f020004,
+            pathxy_test = 0x7f020005,
+            statelist_scale = 0x7f020006,
+            statelist_test = 0x7f020007,
+            value_animator = 0x7f020008,
+            value_animator_pvh1 = 0x7f020009,
+            value_animator_pvh2 = 0x7f02000a,
+            value_animator_pvh_kf1 = 0x7f02000b,
+            value_animator_pvh_kf2 = 0x7f02000c,
+            value_animator_pvh_kf3 = 0x7f02000d,
+            value_animator_pvh_kf4 = 0x7f02000e,
         };
     }/*namespace animator*/
 
