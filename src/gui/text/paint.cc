@@ -501,6 +501,10 @@ void Paint::drawTextRun(Canvas&c,const char16_t*chars,int start,int count,
         }
 
         std::vector<cairo_glyph_t> cairoGlyphs;
+        // Upper bound for this font run: the glyphs left to walk. Reserving
+        // turns the geometric 1->2->4->... growth (a 24B first step on every
+        // drawTextRun) into a single allocation.
+        cairoGlyphs.reserve(layout.nGlyphs() - glyphIdx);
         while (glyphIdx < layout.nGlyphs() && layout.getFontRef(glyphIdx) == currentFontRef) {
             cairo_glyph_t glyph;
             glyph.index = layout.getGlyphId(glyphIdx);
