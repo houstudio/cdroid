@@ -11,6 +11,16 @@
 //    (the AnimatorTest port) — not duplicated per suite-split convention.
 //  - testSetObjectValues: DISABLED_SetObjectValues below (no setObjectValues
 //    entry point; TypeEvaluator paths carry AnimateValue& — ABI seam).
+//  - setEvaluator (newer-AOSP surface): skipped for the same ABI reason —
+//    its parameter type TypeEvaluatorFn carries AnimateValue&.
+//
+// Second wave (cases below AnimationDurationNoShortenByTinkeredScale): the
+// android-12 @Test surface above is complete, so the file extends to the
+// newer-AOSP ValueAnimator CTS surface — getTotalDuration math, clone
+// independence, delay-phase end()/cancel() listener contracts, run-phase
+// cancel counts, RESTART/REVERSE listener sequencing, reverse() mid-run,
+// seek after end, seek-before-start continuation, setFloatValues/
+// setIntValues value reset, and the delay->running transition.
 //
 // Adaptations:
 //  - AOSP reads getAnimatedValue() / getAnimatedValue(name); both return the
@@ -758,6 +768,435 @@ TEST_F(ValueAnimatorCts, AnimationDurationNoShortenByTinkeredScale) {
             << "ValueAnimator duration shorter than " << minDurationMs << " ms";
     ASSERT_LE(totalTime, maxDurationMs)
             << "ValueAnimator duration longer than " << maxDurationMs << " ms";
+}
+
+// AOSP getTotalDuration(): INFINITE repeat count maps to DURATION_INFINITE,
+// everything else is startDelay + duration * (repeatCount + 1).
+TEST_F(ValueAnimatorCts, GetTotalDuration) {
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    animator->setDuration(200);
+    animator->setStartDelay(100);
+    animator->setRepeatCount(2);
+    ASSERT_EQ(700, animator->getTotalDuration());  // 100 + 200 * 3
+
+    animator->setRepeatCount(0);
+    ASSERT_EQ(300, animator->getTotalDuration());  // 100 + 200 * 1
+
+    animator->setRepeatCount(ValueAnimator::INFINITE);
+    ASSERT_EQ(Animator::DURATION_INFINITE, animator->getTotalDuration());
+}
+
+// AOSP clone() beyond AnimatorCts.Clone's duration copy: the clone carries
+// the setup but fresh runtime state and deep-copied values; mutating or
+// running the clone must not disturb the original.
+TEST_F(ValueAnimatorCts, CloneIndependence) {
+    ValueAnimator* orig = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(orig);
+    orig->setDuration(1500);
+    orig->setRepeatCount(1);
+    orig->setRepeatMode(ValueAnimator::REVERSE);
+    orig->setStartDelay(50);
+    orig->setInterpolator(LinearInterpolator::Instance);
+
+    ValueAnimator* copy = orig->clone();
+    ASSERT_NE(orig, copy);
+    mOwned.push_back(copy);
+
+    // Copied setup...
+    ASSERT_EQ(1500, copy->getDuration());
+    ASSERT_EQ(1, copy->getRepeatCount());
+    ASSERT_EQ(ValueAnimator::REVERSE, copy->getRepeatMode());
+    ASSERT_EQ(50, copy->getStartDelay());
+    ASSERT_EQ(orig->getInterpolator(), copy->getInterpolator());
+    // ...but fresh runtime state and a deep copy of the values.
+    ASSERT_FALSE(copy->isStarted());
+    ASSERT_FALSE(copy->isRunning());
+    ASSERT_FLOAT_EQ(0.f, copy->getAnimatedFraction());
+    ASSERT_NEAR(50.f, floatValue(copy, .5f), EPSILON);
+
+    // Mutating the clone's values leaves the original's keyframes untouched.
+    copy->setFloatValues({0.f, 1.f});
+    ASSERT_NEAR(.5f, floatValue(copy, .5f), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(orig, .5f), EPSILON);
+
+    // Running the clone leaves the original un-started, and the clone's own
+    // duration change does not leak back either.
+    copy->setDuration(100);
+    ASSERT_EQ(1500, orig->getDuration());
+    int copyEnd = 0;
+    Animator::AnimatorListener l;
+    l.onAnimationEnd = [&](Animator&, bool) { copyEnd++; };
+    copy->addListener(l);
+    copy->start();
+    ASSERT_TRUE(copy->isStarted());
+    ASSERT_FALSE(orig->isStarted());
+    // The clone copied the 50 ms start delay: it flips to running only once
+    // that delay elapses.
+    pumpUntil([&] { return copy->isRunning(); }, 400);
+    ASSERT_TRUE(copy->isRunning());
+    ASSERT_FALSE(orig->isStarted());
+    copy->cancel();
+    pumpFor(30);
+    ASSERT_EQ(1, copyEnd);
+}
+
+// AOSP end() during the start delay: the animator skips the delay, notifies
+// start then end exactly once each (no cancel), snaps to the end value, and
+// is no longer started. The start listener stays postponed while the delay
+// is still running.
+TEST_F(ValueAnimatorCts, EndDuringDelay) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(300);
+    anim->setInterpolator(LinearInterpolator::Instance);
+    anim->setStartDelay(10000);
+
+    int startCount = 0, endCount = 0, cancelCount = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { startCount++; };
+    listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+    listener.onAnimationCancel = [&](Animator&) { cancelCount++; };
+    anim->addListener(listener);
+
+    anim->start();
+    ASSERT_TRUE(anim->isStarted());
+    ASSERT_FALSE(anim->isRunning());
+    // During the delay the start listener is still postponed.
+    ASSERT_EQ(0, startCount);
+
+    anim->end();
+    ASSERT_EQ(1, startCount);
+    ASSERT_EQ(1, endCount);
+    ASSERT_EQ(0, cancelCount);
+    ASSERT_FALSE(anim->isStarted());
+    ASSERT_FLOAT_EQ(1.f, anim->getAnimatedFraction());
+}
+
+// AOSP cancel() during the start delay: the start notification that the
+// delay postponed fires now, followed by cancel and end; cancel does not
+// seek, so the fraction is untouched.
+TEST_F(ValueAnimatorCts, CancelDuringDelay) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(300);
+    anim->setInterpolator(LinearInterpolator::Instance);
+    anim->setStartDelay(10000);
+
+    std::vector<std::string> events;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { events.push_back("start"); };
+    listener.onAnimationEnd = [&](Animator&, bool) { events.push_back("end"); };
+    listener.onAnimationCancel = [&](Animator&) { events.push_back("cancel"); };
+    anim->addListener(listener);
+
+    anim->start();
+    ASSERT_TRUE(anim->isStarted());
+    anim->cancel();
+    // AOSP order: the postponed start notification, then cancel, then end.
+    ASSERT_EQ(3u, events.size());
+    if (events.size() == 3u) {
+        ASSERT_EQ("start", events[0]);
+        ASSERT_EQ("cancel", events[1]);
+        ASSERT_EQ("end", events[2]);
+    }
+    ASSERT_FALSE(anim->isStarted());
+    ASSERT_FALSE(anim->isRunning());
+    // No frame ever animated: the fraction stays at 0.
+    ASSERT_FLOAT_EQ(0.f, anim->getAnimatedFraction());
+}
+
+// AOSP cancel() while running: exactly one start (from the beginning), then
+// one cancel and one end; end fires on cancel.
+TEST_F(ValueAnimatorCts, CancelDuringRun) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(500);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    int startCount = 0, endCount = 0, cancelCount = 0;
+    bool startIsReverse = true;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool isReverse) {
+        startCount++;
+        startIsReverse = isReverse;
+    };
+    listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+    listener.onAnimationCancel = [&](Animator&) { cancelCount++; };
+    anim->addListener(listener);
+
+    anim->start();
+    pumpFor(120);
+    ASSERT_TRUE(anim->isRunning());
+    ASSERT_EQ(1, startCount);
+    ASSERT_FALSE(startIsReverse);
+    ASSERT_EQ(0, endCount);
+    ASSERT_EQ(0, cancelCount);
+
+    anim->cancel();
+    pumpFor(50);
+    ASSERT_EQ(1, cancelCount);
+    ASSERT_EQ(1, endCount);
+    ASSERT_EQ(1, startCount);
+    ASSERT_FALSE(anim->isStarted());
+}
+
+// AOSP repeat semantics via listener sequencing: repeatCount = 1 with
+// RESTART yields start -> repeat -> end, the repeat firing at the cycle
+// boundary, and the second cycle wrapping the fraction back near 0.
+TEST_F(ValueAnimatorCts, RepeatListenerSequencing) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(anim);
+    anim->setDuration(100);
+    anim->setInterpolator(LinearInterpolator::Instance);
+    anim->setRepeatCount(1);
+    anim->setRepeatMode(ValueAnimator::RESTART);
+
+    std::vector<std::string> events;
+    bool endIsReverse = true;
+    float fractionAtRepeat = -1.f;
+    float minFractionAfterRepeat = 1e9f;
+    bool repeatSeen = false;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { events.push_back("start"); };
+    listener.onAnimationRepeat = [&](Animator&) {
+        events.push_back("repeat");
+        repeatSeen = true;
+        fractionAtRepeat = anim->getAnimatedFraction();
+    };
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        events.push_back("end");
+        endIsReverse = isReverse;
+    };
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        if (repeatSeen) {
+            minFractionAfterRepeat = std::min(minFractionAfterRepeat,
+                                              animation.getAnimatedFraction());
+        }
+    };
+    anim->addUpdateListener(update);
+    anim->addListener(listener);
+
+    anim->start();
+    pumpUntil([&] { return events.size() >= 3; }, 800);
+    ASSERT_EQ(3u, events.size());
+    if (events.size() == 3u) {
+        ASSERT_EQ("start", events[0]);
+        ASSERT_EQ("repeat", events[1]);
+        ASSERT_EQ("end", events[2]);
+    }
+    // The repeat fires at the top of the first cycle, and the second cycle
+    // then plays through low fractions again (RESTART wraps to the start).
+    ASSERT_TRUE(repeatSeen);
+    ASSERT_GT(fractionAtRepeat, .5f);
+    ASSERT_LT(minFractionAfterRepeat, .5f);
+    ASSERT_FALSE(endIsReverse);
+}
+
+// AOSP REVERSE repeat mode: an odd repeat count ends the animation back at
+// the start value (fraction 0) after exactly one repeat notification.
+TEST_F(ValueAnimatorCts, RepeatReverseEndsAtStart) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(100);
+    anim->setInterpolator(LinearInterpolator::Instance);
+    anim->setRepeatCount(1);
+    anim->setRepeatMode(ValueAnimator::REVERSE);
+
+    int repeatCalls = 0, endCount = 0;
+    bool endIsReverse = true;
+    Animator::AnimatorListener listener;
+    listener.onAnimationRepeat = [&](Animator&) { repeatCalls++; };
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    anim->addListener(listener);
+
+    anim->start();
+    pumpUntil([&] { return endCount > 0; }, 800);
+    ASSERT_EQ(1, endCount);
+    ASSERT_EQ(1, repeatCalls);
+    // Even number of half-cycles in REVERSE mode: ends on the start value.
+    ASSERT_FLOAT_EQ(0.f, anim->getAnimatedFraction());
+    // REVERSE repeat mode is not reverse(): the animator never played
+    // backwards, so the end notification carries isReverse = false.
+    ASSERT_FALSE(endIsReverse);
+}
+
+// AOSP reverse() mid-run: the animation plays the remaining fraction
+// backwards down to 0 and ends with the reverse flag set on onAnimationEnd.
+TEST_F(ValueAnimatorCts, ReverseDuringRun) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(400);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    int endCount = 0;
+    bool endIsReverse = false;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    float minFractionAfterReverse = 1e9f;
+    bool reverseApplied = false;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        if (reverseApplied) {
+            minFractionAfterReverse = std::min(minFractionAfterReverse,
+                                               animation.getAnimatedFraction());
+        }
+    };
+    anim->addListener(listener);
+    anim->addUpdateListener(update);
+
+    anim->start();
+    pumpFor(100);
+    ASSERT_TRUE(anim->isRunning());
+    const float fractionAtReverse = anim->getAnimatedFraction();
+    ASSERT_GT(fractionAtReverse, 0.f);
+    ASSERT_LT(fractionAtReverse, 1.f);
+    ASSERT_TRUE(anim->canReverse());
+
+    reverseApplied = true;
+    anim->reverse();
+    pumpUntil([&] { return endCount > 0; }, 800);
+    ASSERT_EQ(1, endCount);
+    // Ended by playing backwards: reverse end notification, fraction at 0.
+    ASSERT_TRUE(endIsReverse);
+    ASSERT_FLOAT_EQ(0.f, anim->getAnimatedFraction());
+    ASSERT_LT(minFractionAfterReverse, fractionAtReverse);
+    ASSERT_FALSE(anim->isStarted());
+}
+
+// AOSP seek on an ended animator (newer CTS setCurrentPlayTimeAfterEnd):
+// the seek updates play time / fraction / value but does not restart the
+// animation, and the result is seek-based (stable as time passes).
+TEST_F(ValueAnimatorCts, SeekAfterEnd) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(200);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    int endCount = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+    anim->addListener(listener);
+
+    anim->start();
+    pumpUntil([&] { return endCount > 0; }, 600);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FLOAT_EQ(1.f, anim->getAnimatedFraction());
+
+    anim->setCurrentPlayTime(100);
+    ASSERT_FALSE(anim->isStarted());
+    ASSERT_EQ(100, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+
+    // Still true a little later: seek-based, not wall-clock based.
+    usleep(100 * 1000);
+    ASSERT_FALSE(anim->isStarted());
+    ASSERT_EQ(100, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+}
+
+// AOSP seek before start (newer CTS setCurrentFractionBeforeStart): the
+// stored seek position carries into start(); the first animated update
+// reports the seeked fraction and the run continues monotonically to end.
+TEST_F(ValueAnimatorCts, SetCurrentFractionBeforeStartThenRun) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(anim);
+    anim->setDuration(200);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    anim->setCurrentFraction(.5f);
+    ASSERT_EQ(100, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+
+    float firstFraction = -1.f;
+    bool monotonic = true;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        const float fraction = animation.getAnimatedFraction();
+        if (firstFraction < 0) {
+            firstFraction = fraction;
+        } else if (fraction < firstFraction - EPSILON) {
+            monotonic = false;
+        }
+    };
+    int endCount = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+    anim->addUpdateListener(update);
+    anim->addListener(listener);
+
+    anim->start();
+    pumpUntil([&] { return endCount > 0; }, 600);
+    ASSERT_EQ(1, endCount);
+    // start() resumes from the stored seek fraction, not from 0.
+    ASSERT_NEAR(.5f, firstFraction, EPSILON);
+    ASSERT_TRUE(monotonic);
+}
+
+// AOSP setFloatValues (newer CTS): replaces the animated range on an
+// existing animator; later seeks evaluate against the new keyframes.
+TEST_F(ValueAnimatorCts, SetFloatValuesReset) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(300);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    anim->setCurrentFraction(.5f);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+
+    anim->setFloatValues({0.f, 1.f, 2.f});
+    ASSERT_EQ(1u, anim->getValues().size());
+    // Three values in, three keyframes out (the set was replaced, not
+    // merged), and the value now follows the new 0..2 range.
+    ASSERT_EQ(3u, anim->getValues(0)->getKeyframes()->getKeyframes().size());
+    anim->setCurrentFraction(.5f);
+    ASSERT_NEAR(1.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+}
+
+// AOSP setIntValues (newer CTS): same replacement contract for int-valued
+// animators.
+TEST_F(ValueAnimatorCts, SetIntValuesReset) {
+    ValueAnimator* anim = ValueAnimator::ofInt({0, 100});
+    mOwned.push_back(anim);
+    anim->setDuration(300);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    anim->setCurrentFraction(.5f);
+    ASSERT_EQ(50, intValue(anim, anim->getAnimatedFraction()));
+
+    anim->setIntValues({0, 2, 4});
+    ASSERT_EQ(3u, anim->getValues(0)->getKeyframes()->getKeyframes().size());
+    anim->setCurrentFraction(.5f);
+    ASSERT_EQ(2, intValue(anim, anim->getAnimatedFraction()));
+}
+
+// AOSP delayed start transition (newer CTS): once the start delay elapses
+// the animator flips from started-only to running while staying started.
+TEST_F(ValueAnimatorCts, IsRunningAfterDelayElapses) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(anim);
+    anim->setDuration(300);
+    anim->setInterpolator(LinearInterpolator::Instance);
+    anim->setStartDelay(200);
+
+    anim->start();
+    ASSERT_TRUE(anim->isStarted());
+    ASSERT_FALSE(anim->isRunning());
+    pumpUntil([&] { return anim->isRunning(); }, 800);
+    ASSERT_TRUE(anim->isRunning());
+    ASSERT_TRUE(anim->isStarted());
+    anim->cancel();
+    pumpFor(30);
+    ASSERT_FALSE(anim->isStarted());
 }
 
 }  // namespace

@@ -37,6 +37,46 @@
 //  - testClone drives float values on a View target: AOSP's int values on a
 //    plain object would hit bad_variant_access inside the port's float-typed
 //    View properties (the by-name registry resolves "x"/"y" to View::X/Y).
+//
+// AOSP-main battery (seek* / hugeDuration / childListeners*, added to CTS after
+// the android-12 snapshot the original 21 cases came from) ported below:
+//  - Enabled (verified green against the port's android-12-lineage seek
+//    algorithm): seekSequentially, seekSequentiallyWithRepeats,
+//    seekForwardOrder, hugeDuration.
+//  - DISABLED_SeekNestedSets: runtime-verified framework gap — seeking an
+//    unstarted set that CONTAINS a nested AnimatorSet throws "Children must be
+//    initialized.": AnimatorSet::initChildren() force-sets only the outermost
+//    set's mChildrenInitialized, so the outer skipToEndValue walk recursing
+//    into the nested child set trips the child's own isInitialized() guard
+//    (animatorset.cc skipToEndValue). The DAG/value math itself is correct —
+//    only the lazy-init chain breaks on nesting. AOSP main reworked this
+//    (nested-set init during seek); re-enable when the port follows.
+//  - DISABLED_SeekReverse / DISABLED_SeekBackwardOrder /
+//    DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays: seeking a started
+//    set only records mSeekState in the port (animatorset.cc setCurrentPlayTime
+//    lacks AOSP's `|| isPaused()` branch, already documented under
+//    DISABLED_SeekAfterPause), so reverse(); pause(); setCurrentPlayTime(...)
+//    never pulses the children. SeekReverse additionally needs AOSP-main's
+//    reverse-seek mapping (reverse t => forward getTotalDuration() - t; the
+//    port converts to (totalDuration - startDelay) - t, animatorset.cc
+//    animateBasedOnPlayTime) — with the 10ms set delay its t=1 expectation
+//    (299/300) computes as 289/300 on the port.
+//  - DISABLED_SeekWithNestedAnimatorSetsAndDelays: animatorset.cc's unfinished
+//    loop does `playTime -= node->mAnimation->getStartDelay()` for every child,
+//    but a child AnimatorSet's internal event timeline already includes its own
+//    start delay at its root node — nested set delays are subtracted twice, so
+//    seeking set3(set2 delay 400 -> set1 delay 100 -> anim delay 200) to 850
+//    leaves anim1 at 0 instead of 50 (only becomes reachable at t >= 900).
+//  - DISABLED_ChildListenersCalled{WhilePaused,Reversed,WithNoStart}: AOSP
+//    main's AnimatorSet dispatches child start/end listeners from
+//    setCurrentPlayTime (mChildStartAndStopTimes + notifyStartListeners/
+//    notifyEndListeners inside animateValuesInRange/animateSkipToEnds); the
+//    port's seek path (android-12..35 lineage) only sets values and never
+//    notifies child listeners, so no count-based assertion can hold. Stubs
+//    (not full bodies) until that machinery is ported.
+//  - TargetObj/setVal(value) targets become the staged ball View driven
+//    through its registered "x" property (target.value == ball->getX()); the
+//    values 0..100 are translation values, unclamped.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <guienvironment.h>
@@ -1064,6 +1104,472 @@ TEST_F(AnimatorSetCts, InfiniteStartTime) {
     pumpFor(50);
     ASSERT_FALSE(set->isStarted());
     delete set;  // owns a1/a2
+}
+
+// ---------------------------------------------------------------------------
+// AOSP-main battery (android.animation.cts.AnimatorSetTest @ main). These
+// cases postdate the android-12 CTS snapshot; bodies and expectations are
+// transcribed from the AOSP main source.
+// ---------------------------------------------------------------------------
+
+// AOSP seekSequentially: sequential set with a 10ms set delay and 5ms child
+// delays; seeking an unstarted set must place both children exactly on the
+// DAG timeline (a1 [15,315], a2 [320,620] on the set's clock).
+TEST_F(AnimatorSetCts, SeekSequentially) {
+    AnimatorSet* animatorSet = new AnimatorSet();
+    animatorSet->setStartDelay(10);
+
+    ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator1->setInterpolator(nullptr);
+    animator1->setStartDelay(5);
+    ValueAnimator* animator2 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator2->setInterpolator(nullptr);
+    animator2->setStartDelay(5);
+    animatorSet->playSequentially({animator1, animator2});
+
+    animatorSet->setCurrentPlayTime(1);
+    ASSERT_EQ(1, animatorSet->getCurrentPlayTime());
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(15);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(17);
+    ASSERT_NEAR(2.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(316);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(320);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(321);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator2), EPSILON);
+
+    // Backward seeks re-derive the values from the seeked time.
+    animatorSet->setCurrentPlayTime(320);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(314);
+    ASSERT_NEAR(299.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+    delete animatorSet;  // owns animator1/animator2
+}
+
+// AOSP seekSequentiallyWithRepeats: a1 repeats once (2 x 300ms = 600ms), a2
+// repeats forever; the set's total duration is infinite. Seek math must land
+// inside the right iteration of each child.
+TEST_F(AnimatorSetCts, SeekSequentiallyWithRepeats) {
+    AnimatorSet* animatorSet = new AnimatorSet();
+
+    ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator1->setInterpolator(nullptr);
+    animator1->setRepeatCount(1);
+    ValueAnimator* animator2 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator2->setInterpolator(nullptr);
+    animator2->setRepeatCount(ValueAnimator::INFINITE);
+
+    animatorSet->playSequentially({animator1, animator2});
+
+    animatorSet->setCurrentPlayTime(1);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    // 2nd iteration of animator1: same fraction as t=1 one cycle later.
+    animatorSet->setCurrentPlayTime(301);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(699);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(99.f / 300.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(601);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(599);
+    ASSERT_NEAR(299.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+    delete animatorSet;  // owns animator1/animator2
+}
+
+// AOSP seekForwardOrder: 0->100 followed by 100->0 on one target; forward
+// seeks (including backward re-seeks) must leave the target property at the
+// value of the animator that played last at the seeked time.
+TEST_F(AnimatorSetCts, SeekForwardOrder) {
+    View* ball = attachBall();  // TargetObj: ball->getX() == target.value
+    ball->setX(20.f);
+
+    ObjectAnimator* animator1 = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    animator1->setInterpolator(nullptr);
+    ObjectAnimator* animator2 = ObjectAnimator::ofFloat(ball, "x", {100.f, 0.f});
+    animator2->setInterpolator(nullptr);
+    AnimatorSet* animatorSet = new AnimatorSet();
+    animatorSet->playSequentially({animator1, animator2});
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(200);
+    ASSERT_NEAR(100.f * 200.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(300);
+    ASSERT_NEAR(100.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(350);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(600);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(250);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+    delete animatorSet;  // owns animator1/animator2
+    detachBall();
+}
+
+// AOSP seekNestedSets: a nested sequential set sharing a target with a delayed
+// parallel ValueAnimator; both the nested walk and the delayed child must seek
+// to the same clock.
+// Framework gap (runtime-verified): the very first setCurrentPlayTime(0) throws
+// "Children must be initialized." — AnimatorSet::initChildren() (animatorset.cc)
+// force-sets only the OUTERMOST set's mChildrenInitialized before calling
+// skipToEndValue(false); when that walk recurses into the nested AnimatorSet
+// child (animatorSet1->skipToEndValue), the child's own isInitialized() guard
+// still sees its ValueAnimator children uninitialized and throws. AOSP main
+// initializes nested child sets during seek; re-enable once the port does.
+TEST_F(AnimatorSetCts, DISABLED_SeekNestedSets) {
+    View* ball = attachBall();  // TargetObj: ball->getX() == target.value
+    ball->setX(20.f);
+
+    ObjectAnimator* animator1 = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    animator1->setInterpolator(nullptr);
+    ObjectAnimator* animator2 = ObjectAnimator::ofFloat(ball, "x", {100.f, 0.f});
+    animator2->setInterpolator(nullptr);
+    AnimatorSet* animatorSet1 = new AnimatorSet();
+    animatorSet1->playSequentially({animator1, animator2});
+
+    ValueAnimator* animator3 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator3->setInterpolator(nullptr);
+    animator3->setStartDelay(100);
+
+    AnimatorSet* animatorSet = new AnimatorSet();
+    animatorSet->playTogether({animatorSet1, animator3});
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(200);
+    ASSERT_NEAR(100.f * 200.f / 300.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(100.f / 300.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(300);
+    ASSERT_NEAR(100.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(200.f / 300.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(350);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(250.f / 300.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(600);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(1.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(250);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(150.f / 300.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(100);
+    ASSERT_NEAR(100.f * 100.f / 300.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator3), EPSILON);
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator3), EPSILON);
+    delete animatorSet;  // owns animatorSet1 (-> animator1/animator2) and animator3
+    detachBall();
+}
+
+// AOSP seekReverse: reverse a delayed sequential set, pause it, then seek.
+// Framework gaps (fix centrally, then re-enable):
+//  1. setCurrentPlayTime on a started+paused set only records the seek state
+//     in the port (no `|| isPaused()` branch) — the children never take the
+//     seeked values (same root cause as DISABLED_SeekAfterPause).
+//  2. Reverse-seek conversion: AOSP maps reverse playtime t to forward
+//     getTotalDuration() - t (620 - t here); the port's
+//     animateBasedOnPlayTime uses (totalDuration - startDelay) - t (610 - t).
+//     With the 10ms set delay the t=1 expectation (299/300) computes as
+//     289/300 on the port.
+// The first block (values right after reverse+pause) does hold on the port;
+// every assertion from the first seek on does not.
+TEST_F(AnimatorSetCts, DISABLED_SeekReverse) {
+    AnimatorSet* animatorSet = new AnimatorSet();
+    animatorSet->setStartDelay(10);
+
+    ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator1->setInterpolator(nullptr);
+    animator1->setStartDelay(5);
+    ValueAnimator* animator2 = ValueAnimator::ofFloat({0.f, 1.f});
+    animator2->setInterpolator(nullptr);
+    animator2->setStartDelay(5);
+    animatorSet->playSequentially({animator1, animator2});
+
+    animatorSet->reverse();
+    animatorSet->pause();
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(1.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(1);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(299.f / 300.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(300);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(305);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(306);
+    ASSERT_NEAR(299.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(604);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(610);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(604);
+    ASSERT_NEAR(1.f / 300.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->setCurrentPlayTime(305);
+    ASSERT_NEAR(1.f, animatedFloat(*animator1), EPSILON);
+    ASSERT_NEAR(0.f, animatedFloat(*animator2), EPSILON);
+
+    animatorSet->cancel();
+    delete animatorSet;  // owns animator1/animator2
+}
+
+// AOSP seekBackwardOrder: reverse+pause the undelayed 0->100 / 100->0 set,
+// then walk the same seek points as seekForwardOrder — a reversed seek of
+// playtime t reproduces the forward state at totalDuration - t, so the
+// expected values are identical to the forward case.
+// Framework gap: same paused-seek gap as DISABLED_SeekReverse (no
+// `|| isPaused()` branch in setCurrentPlayTime — the children are never
+// pulsed). With no set start delay the reverse conversion itself agrees with
+// AOSP, so this case needs only the paused-seek fix.
+TEST_F(AnimatorSetCts, DISABLED_SeekBackwardOrder) {
+    View* ball = attachBall();  // TargetObj: ball->getX() == target.value
+    ball->setX(20.f);
+
+    ObjectAnimator* animator1 = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    animator1->setInterpolator(nullptr);
+    ObjectAnimator* animator2 = ObjectAnimator::ofFloat(ball, "x", {100.f, 0.f});
+    animator2->setInterpolator(nullptr);
+    AnimatorSet* animatorSet = new AnimatorSet();
+    animatorSet->playSequentially({animator1, animator2});
+
+    animatorSet->reverse();
+    animatorSet->pause();
+    // animator2 (100->0) skips to its end value 0.
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(200);
+    ASSERT_NEAR(100.f * 200.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(300);
+    ASSERT_NEAR(100.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(350);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(600);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(250);
+    ASSERT_NEAR(100.f * 250.f / 300.f, ball->getX(), EPSILON);
+
+    animatorSet->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, ball->getX(), EPSILON);
+
+    animatorSet->cancel();
+    delete animatorSet;  // owns animator1/animator2
+    detachBall();
+}
+
+// AOSP seekWithNestedAnimatorSetsAndDelays: set1 (delay 100) plays anim1
+// (delay 200, 0->100); set2 (delay 400) plays set1; set3 plays set2. anim1
+// therefore runs [700,1000] on set3's clock.
+// Framework gap: animatorset.cc's unfinished loop subtracts a child
+// AnimatorSet's own start delay (`playTime -= node->mAnimation
+// ->getStartDelay()`) when handing it play time, but the child set's internal
+// event timeline already models that delay at its root node — nested set
+// delays are subtracted twice. The FIRST setCurrentPlayTime(0) on this
+// unstarted nested set throws "Children must be initialized." today (the
+// initChildren gap); the double subtraction itself then lands anim1 at 0
+// instead of 50 at t=850 once the init gap is fixed (set2 is handed 450,
+// set1's first event sits at 500 internally). Re-enable once the child-set
+// handoff stops double subtracting (AOSP main composes these through
+// mChildStartAndStopTimes). NOTE: (b)-(e) of the seek-gap family are
+// verbatim android-12 — fixing them is porting the post-12 AOSP rewrite,
+// not repairing a regression; only the isPaused arm (a) deviates from 12
+// (and must follow the 35/36 shape, not 12's — 12's arm throws on
+// paused+reversing seeks).
+TEST_F(AnimatorSetCts, DISABLED_SeekWithNestedAnimatorSetsAndDelays) {
+    AnimatorSet* animatorSet1 = new AnimatorSet();
+    animatorSet1->setStartDelay(100);
+    ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 100.f});
+    animator1->setInterpolator(nullptr);
+    animator1->setStartDelay(200);
+    animatorSet1->play(animator1);
+
+    AnimatorSet* animatorSet2 = new AnimatorSet();
+    animatorSet2->setStartDelay(400);
+    animatorSet2->play(animatorSet1);
+
+    AnimatorSet* animatorSet3 = new AnimatorSet();
+    animatorSet3->play(animatorSet2);
+
+    animatorSet3->setCurrentPlayTime(0);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(400);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(500);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(700);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(850);
+    ASSERT_NEAR(50.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(1000);
+    ASSERT_NEAR(100.f, animatedFloat(*animator1), EPSILON);
+    delete animatorSet3;  // owns animatorSet2 (-> animatorSet1 -> animator1)
+}
+
+// AOSP seekReversedWithNestedAnimatorSetsAndDelays: the nested-delayed chain
+// from DISABLED_SeekWithNestedAnimatorSetsAndDelays reversed and paused; a
+// reversed seek of t reproduces the forward state at 1000 - t.
+// Framework gaps: reverse() itself first trips the nested-init gap (the
+// same "Children must be initialized." throw hit via the (d) path), then
+// the paused-seek gap (children never pulsed) plus the reverse conversion
+// difference — both documented on DISABLED_SeekReverse — and the nested
+// child-set delay double subtraction documented on
+// DISABLED_SeekWithNestedAnimatorSetsAndDelays. Re-enable when those land.
+TEST_F(AnimatorSetCts, DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays) {
+    AnimatorSet* animatorSet1 = new AnimatorSet();
+    animatorSet1->setStartDelay(100);
+    ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 100.f});
+    animator1->setInterpolator(nullptr);
+    animator1->setStartDelay(200);
+    animatorSet1->play(animator1);
+
+    AnimatorSet* animatorSet2 = new AnimatorSet();
+    animatorSet2->setStartDelay(400);
+    animatorSet2->play(animatorSet1);
+
+    AnimatorSet* animatorSet3 = new AnimatorSet();
+    animatorSet3->play(animatorSet2);
+
+    animatorSet3->reverse();
+    animatorSet3->pause();
+    ASSERT_NEAR(100.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(150);
+    ASSERT_NEAR(50.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(300);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(500);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(600);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->setCurrentPlayTime(1000);
+    ASSERT_NEAR(0.f, animatedFloat(*animator1), EPSILON);
+
+    animatorSet3->cancel();
+    delete animatorSet3;  // owns animatorSet2 (-> animatorSet1 -> animator1)
+}
+
+// AOSP hugeDuration (b/265674577 regression): a child whose total duration
+// (1000ms x 2147484 iterations = 2,147,484,000ms) exceeds INT_MAX must not
+// overflow the set's DAG math. No value assertions in AOSP — the case is a
+// crash regression; the port keeps the same shape (and its int64 timeline
+// handles it). Adaptation: the AOSP TargetObj becomes the staged ball View.
+TEST_F(AnimatorSetCts, HugeDuration) {
+    View* ball = attachBall();
+
+    ObjectAnimator* animator = ObjectAnimator::ofFloat(ball, "x", {1.f, 0.f});
+    animator->setDuration(1000);
+    animator->setRepeatCount(2147483);
+
+    AnimatorSet* animators = new AnimatorSet();
+    animators->play(animator);
+    animators->start();
+    ASSERT_TRUE(animators->isStarted());
+    pumpFor(100);
+
+    // Practically infinite child: cancel unwinds cleanly (end() would fast
+    // forward through the handler; see the headless conventions note).
+    animators->cancel();
+    pumpFor(50);
+    ASSERT_FALSE(animators->isStarted());
+    delete animators;  // owns animator
+    detachBall();
+}
+
+// AOSP childListenersCalledWhilePaused / childListenersCalledReversed /
+// childListenersCalledWithNoStart (three @Tests): nested AnimatorSets with
+// delayed ValueAnimator children (AnimatorCountListener on each level)
+// verify, through start/end forward/reverse counts, that seeking:
+//  - a never-started set (WithNoStart),
+//  - a paused set (WhilePaused), and
+//  - a reversed set (Reversed)
+// dispatches the child start/end listener callbacks at the seeked positions
+// (e.g. WithNoStart: setCurrentPlayTime(0) must fire the first child set's
+// and first ValueAnimator's onAnimationStart; a later seek past a child's
+// window must fire its onAnimationEnd, and a seek back must not re-fire).
+// Framework gap: the port's setCurrentPlayTime only moves child VALUES —
+// AnimatorSet::animateBasedOnPlayTime (animatorset.cc) never notifies child
+// start/end listeners, and the paused/started branches just record the seek
+// state. AOSP main's AnimatorSet dispatches them from the seek path
+// (mChildStartAndStopTimes + notifyStartListeners/notifyEndListeners in
+// animateValuesInRange/animateSkipToEnds, endAnimation(fromLastFrame)).
+// Until that machinery is ported no count assertion can hold, so the bodies
+// are stubs (verified-value equivalents are SeekSequentially/SeekForwardOrder).
+TEST_F(AnimatorSetCts, DISABLED_ChildListenersCalledWhilePaused) {
+}
+
+TEST_F(AnimatorSetCts, DISABLED_ChildListenersCalledReversed) {
+}
+
+TEST_F(AnimatorSetCts, DISABLED_ChildListenersCalledWithNoStart) {
 }
 
 }  // namespace
