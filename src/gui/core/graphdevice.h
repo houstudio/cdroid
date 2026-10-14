@@ -80,7 +80,14 @@ private:
     GraphDevice();
     void trackFPS(Canvas&);
     void doCompose();
-    void computeVisibleRegion(std::vector<class Window*>&windows,std::vector<Cairo::RefPtr<Cairo::Region>>&regions);
+    void computeVisibleRegion(std::vector<class Window*>& windows);
+    // Reusable per-compose workset (single UI thread; cleared each pass):
+    // compositing through members keeps the damage-driven path allocation
+    // free after warm-up — SurfaceFlinger's persistent layer workspace is
+    // the architectural counterpart.
+    std::vector<Rect> mComposeBounds;
+    std::vector<class Window*> mComposeWins;
+    std::vector<Cairo::RefPtr<Canvas>> mComposeSurfaces;
     /* Compose-time upward re-composite propagation for translucent windows
      * (see graphdevice.cc) — member for the Window friend access. */
     void propagateToTranslucentAbove(std::vector<class Window*>&wins, size_t i,

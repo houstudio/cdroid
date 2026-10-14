@@ -309,7 +309,7 @@ void GraphDevice::unlock(){
     mMutex.unlock();
 }
 
-void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows,std::vector<Cairo::RefPtr<Cairo::Region>>&regions){
+void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
     /*visibleregion is windowbased*/
     for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
@@ -332,7 +332,6 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows,std::vector<
         }
         newrgn->translate(-rcw.left,-rcw.top);
         (*w)->mVisibleRgn = newrgn;
-        regions.push_back(newrgn);
     }
 }
 
@@ -394,20 +393,24 @@ void GraphDevice::propagateToTranslucentAbove(std::vector<Window*>& wins, size_t
 
 void GraphDevice::composeSurfaces(){
     const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
-    std::vector<Rect> wBounds;
-    std::vector<Window*> wins;
-    std::vector<Cairo::RefPtr<Canvas>> wSurfaces;
-    std::vector<Cairo::RefPtr<Cairo::Region>> winVisibleRgns;
-    WindowManager::getInstance().enumWindows([&wSurfaces,&wBounds,&wins](Window*w){
+    mComposeBounds.clear();
+    mComposeWins.clear();
+    mComposeSurfaces.clear();
+    // [this] (8B) rides std::function's small-buffer; the old [&v1,&v2,&v3]
+    // capture (24B) boxed a heap closure every compose pass.
+    WindowManager::getInstance().enumWindows([this](Window*w){
         if( (w->getVisibility()==View::VISIBLE) && w->mAttachInfo && w->mAttachInfo->mCanvas){
-            wSurfaces.push_back(w->mAttachInfo->mCanvas);
-            wBounds.push_back(w->getBound());
-            wins.push_back(w);
+            mComposeSurfaces.push_back(w->mAttachInfo->mCanvas);
+            mComposeBounds.push_back(w->getBound());
+            mComposeWins.push_back(w);
             return true;
         }
         return false;
     });
-    computeVisibleRegion(wins,winVisibleRgns);
+    auto& wSurfaces = mComposeSurfaces;
+    auto& wBounds   = mComposeBounds;
+    auto& wins      = mComposeWins;
+    computeVisibleRegion(wins);
     int commitedRects = 0;
     mPrimaryContext->set_operator(Cairo::Context::Operator::SOURCE);
     for(int i = 0;i < wSurfaces.size();i++){
