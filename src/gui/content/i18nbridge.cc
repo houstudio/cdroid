@@ -10,6 +10,10 @@
 #include <porting/cdlog.h>
 #include <cctype>
 #include <cstring>
+#include <list>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 namespace cdroid {
@@ -18,6 +22,49 @@ i18n::LocaleInfo I18nBridge::toLocaleInfo(const Locale& locale)
 {
     i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
     return i18n::LocaleInfo::ForLanguageTag(locale.toLanguageTag().c_str(), status);
+}
+
+// --- per-locale engine cache -------------------------------------------
+// A UI cycles through a handful of locales (1-3 typically; a picker with
+// previews stays under 8). Bounded LRU per the house rule against
+// unbounded caches; entries are shared_ptr so an in-flight caller always
+// outlives an eviction.
+namespace {
+constexpr size_t kLocaleResourceCacheMax = 8;
+
+using LocaleResourceEntry =
+        std::pair<const std::string, std::shared_ptr<const I18nBridge::LocaleResource>>;
+std::mutex gLocaleResourceMutex;
+std::list<LocaleResourceEntry> gLocaleResourceLru;                        // front = MRU
+std::map<std::string, std::list<LocaleResourceEntry>::iterator> gLocaleResourceIndex;
+} // namespace
+
+I18nBridge::LocaleResource::LocaleResource(const Locale& locale)
+    : info(I18nBridge::toLocaleInfo(locale)), resource(&info) {
+    valid = resource.Init();
+}
+
+std::shared_ptr<const I18nBridge::LocaleResource> I18nBridge::obtainLocaleResource(
+        const Locale& locale) {
+    // One tag string per call is the only steady-state allocation this adds
+    // (Locale::toLanguageTag builds it fresh); the pair it keys replaces a
+    // dozen-plus allocations plus Init()'s extraction work.
+    const std::string tag = locale.toLanguageTag();
+    std::lock_guard<std::mutex> lock(gLocaleResourceMutex);
+    auto it = gLocaleResourceIndex.find(tag);
+    if (it != gLocaleResourceIndex.end()) {
+        gLocaleResourceLru.splice(gLocaleResourceLru.begin(), gLocaleResourceLru, it->second);
+        return it->second->second;
+    }
+    auto entry = std::make_shared<const LocaleResource>(locale);
+    if (!entry->valid) return nullptr;   // engine has no data: caller keeps its fallback
+    gLocaleResourceLru.push_front({tag, entry});
+    gLocaleResourceIndex[tag] = gLocaleResourceLru.begin();
+    if (gLocaleResourceLru.size() > kLocaleResourceCacheMax) {
+        gLocaleResourceIndex.erase(gLocaleResourceLru.back().first);
+        gLocaleResourceLru.pop_back();
+    }
+    return entry;
 }
 
 namespace {

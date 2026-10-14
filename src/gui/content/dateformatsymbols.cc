@@ -152,9 +152,10 @@ void DateFormatSymbols::loadDefaults() {
 void DateFormatSymbols::loadFromI18n(const Locale& locale) {
     // Same loading sequence as i18n's DateTimeFormatImpl::Init: DataResource
     // pulls the locale's pools out of i18n.dat, DateTimeData splits them.
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return;
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return;
+    const i18n::DataResource& resource = localeResource->resource;
 
     char* timeSeparator = resource.GetString(i18n::DataResourceType::TIME_SEPARATOR);
     char* defaultHour   = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);

@@ -12,10 +12,12 @@
  * itself drops them — the bridge preserves more than the Locale keeps.
  */
 #include <string>
+#include <memory>
 #include <gui_features.h>
 
 #include <content/Locale.h>
 #include <content/i18n/locale_info.h>
+#include <content/i18n/data_resource.h>
 
 namespace cdroid {
 
@@ -24,6 +26,37 @@ class Context;   // setDataResource takes it by pointer
 class I18nBridge {
 public:
     static i18n::LocaleInfo toLocaleInfo(const Locale& locale);
+
+    // Per-locale engine pair. Building a LocaleInfo + DataResource costs a
+    // dozen-plus small allocations (ForLanguageTag's per-field buffers,
+    // Init()'s locale extraction, the per-pool resource arrays) that today
+    // are re-paid on EVERY pattern query — the formatDateTime/textclock
+    // paths re-run them per call. The pair is cached as one unit, built in
+    // place and never moved; DataResource borrows the LocaleInfo during
+    // construction, so it stays in the same unit regardless. Engine objects
+    // are not internally synchronized, matching the framework's UI-thread
+    // formatting model (same contract as Android's non-thread-safe Format
+    // objects). GetString() hands out the resource's private pool buffers —
+    // treat them as READ-ONLY: an in-place mutation would poison the cache
+    // for every later caller.
+    struct LocaleResource {
+        explicit LocaleResource(const Locale& locale);
+        // DataResource frees its pool in the destructor; a copied pair would
+        // double-free it. The cache hands out shared_ptr exactly so nobody
+        // ever needs to copy one.
+        LocaleResource(const LocaleResource&) = delete;
+        LocaleResource& operator=(const LocaleResource&) = delete;
+        i18n::LocaleInfo info;         // built first (declaration order)
+        i18n::DataResource resource;
+        bool valid = false;            // Init() outcome
+    };
+
+    // Cached, bounded-LRU access to the pair for a locale (keyed by
+    // language tag). The returned shared_ptr keeps the entry alive even
+    // after eviction, so GetString() char* stay valid for the whole call.
+    // Nullptr when the engine has no data (Init failed) — callers keep
+    // their existing no-data fallbacks, same as !Init() today.
+    static std::shared_ptr<const LocaleResource> obtainLocaleResource(const Locale& locale);
 
     // Locale separators straight out of the CLDR number-format data, as UTF-8
     // strings (NOT char: CLDR separators can be multi-byte — ar decimal "٫"

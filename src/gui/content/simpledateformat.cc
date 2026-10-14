@@ -241,9 +241,10 @@ SimpleDateFormat::SimpleDateFormat(const std::string& pat, const DateFormatSymbo
 static std::string getDateTimeFormat(int timeStyle, int dateStyle, const Locale& locale) {
     std::string datePattern;
     std::string timePattern;
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (resource.Init()) {
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (localeResource) {
+        const i18n::DataResource& resource = localeResource->resource;
         char* timeSeparator = resource.GetString(i18n::DataResourceType::TIME_SEPARATOR);
         char* defaultHour   = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
         char* hourMinuteSecondPatterns =

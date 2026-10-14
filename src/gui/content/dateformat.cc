@@ -240,9 +240,10 @@ std::string DateFormat::getBestDateTimePattern(const Locale& locale, const std::
     // pattern. ICU's real DTPG would per-field best-match; this subset covers
     // the DateUtils skeletons plus the picker skeletons ("y", "EMMMd",
     // "MMMMy", "hm"/"Hm").
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return skeleton;
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return skeleton;
+    const i18n::DataResource& resource = localeResource->resource;
     char* fms = resource.GetString(i18n::DataResourceType::GREGORIAN_FULL_MEDIUM_SHORT_PATTERN);
     if (fms == nullptr || std::strlen(fms) == 0) return skeleton;
     char* datePatterns = resource.GetString(i18n::DataResourceType::GREGORIAN_DATE_PATTERNS);

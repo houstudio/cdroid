@@ -40,9 +40,10 @@ DecimalFormatSymbols::DecimalFormatSymbols(const Locale& locale) {
     mDigits.clear();
     mDigits.reserve(10);
     for (int i = 0; i < 10; i++) mDigits.push_back(std::string(1, char('0' + i)));
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return;
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return;
+    const i18n::DataResource& resource = localeResource->resource;
 
     std::string unprocessedNumberFormat;
     resource.GetString(i18n::DataResourceType::NUMBER_FORMAT, unprocessedNumberFormat);
