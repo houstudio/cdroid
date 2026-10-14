@@ -7734,10 +7734,10 @@ bool View::requestFocusNoSearch(int direction,Rect*previouslyFocusedRect) {
 }
 
 bool View::requestFocusFromTouch(){
-   if(isInTouchMode()){
-       ViewGroup* viewRoot = getRootView();
-       if(viewRoot)viewRoot->ensureTouchMode(false);
-   }
+   // AOSP: unconditionally ensureTouchMode(true) (idempotent) — the old
+   // inverted form left touch mode when already in it.
+   ViewGroup* viewRoot = getRootView();
+   if(viewRoot)viewRoot->ensureTouchMode(true);
    return requestFocus(View::FOCUS_DOWN);
 }
 
