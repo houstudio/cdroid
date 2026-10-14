@@ -189,19 +189,7 @@ TEST(SoundEffectConstantsTest, Constants) {
     ASSERT_EQ(4, SoundEffectConstants::NAVIGATION_DOWN);
 }
 
-// DEFERRED (framework): SoundEffectConstants::getContrastForSoundEnabled
-// is not ported (no such member); AOSP maps FOCUS_* to the NAVIGATION_*
-// constants. Recorded for the framework wave.
-TEST(SoundEffectConstantsTest, DISABLED_GetContrastForSoundEnabled) {
-    // Navigation direction -> contrast constant mapping (AOSP).
-    //ASSERT_EQ(SoundEffectConstants::NAVIGATION_LEFT,
-//              (not ported));
-    //ASSERT_EQ(SoundEffectConstants::NAVIGATION_RIGHT,
-//              (not ported));
-    //ASSERT_EQ(SoundEffectConstants::NAVIGATION_UP,
-//              (not ported));
-    //ASSERT_EQ(SoundEffectConstants::NAVIGATION_DOWN,
-//              (not ported));
-}
+// Not ported: SoundEffectConstants#getContrastForSoundEnabled was removed
+// upstream in android-36 — no case exists to port.
 
 }  // namespace

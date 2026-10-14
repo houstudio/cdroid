@@ -74,8 +74,14 @@ TEST_F(SpinnerCts, SetPromptId) {
     ASSERT_FALSE(mSpinner->getPrompt().empty());
 }
 
-// Crashes headless: the dropdown popup window teardown path (same satellite
-// family as the ACTV case) — deferred with that investigation.
+// Still crashes (re-verified 2026-10-14): the dropdown window dies through a
+// non-dismiss path (removeWindow) which does NOT dispatch the popup's
+// OnDismissListener — so the mLayoutListener registered in show() stays on
+// the host spinner's ViewTreeObserver and the next layout calls dismiss() on
+// a DropdownPopup whose base window is already freed (SEGV at spinner.cc:544
+// via ViewTreeObserver::dispatchOnGlobalLayout). Root cause = the archived
+// window-lifecycle backlog (satellite teardown dispatches no lifecycle);
+// re-enable when that seam dispatches dismiss on external window removal.
 TEST_F(SpinnerCts, DISABLED_PerformClickOpensDropdown) {
     setAdapter();
     // performClick opens the dropdown — must return true (consumed).
