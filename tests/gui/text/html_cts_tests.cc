@@ -56,12 +56,14 @@ TEST_F(HtmlCts, SingleTagOnWholeString) {
     delete s;
 }
 
-// DEFERRED (framework): malformed markup faults the parser — AOSP accepts
-// any garbage. "hello<" and "<p>b<a>foobar</b>x</p>" both crash (found by
-// this suite); re-enable when fromHtml is hardened.
-TEST_F(HtmlCts, DISABLED_BadHtml) {
+TEST_F(HtmlCts, BadHtml) {
+    // AOSP: malformed markup must not fault and must keep the text.
+    // (The unbalanced case used to abort: the converter's marker spans
+    // forgot clone(), and the convert()-time builder copy deep-clones
+    // owned spans.)
     ASSERT_EQ("hello", fromHtml("hello<").substr(0, 5));
     Spanned* s = Html::fromHtml("<p>b<a>foobar</b>x</p>");
+    ASSERT_NE(nullptr, s);
     delete s;
 }
 
@@ -86,7 +88,7 @@ TEST_F(HtmlCts, ListFromHtml) {
 // DEFERRED (framework): the FROM_HTML_SEPARATOR_LINE_BREAK_PARAGRAPH flag
 // path drops the paragraph separators entirely ("<p>Line 1</p><p>Line 2</p>"
 // parses to "Line 1Line 2"); the default flag set separates correctly.
-TEST_F(HtmlCts, DISABLED_ParagraphFromHtml) {
+TEST_F(HtmlCts, ParagraphFromHtml) {
     const int flags = Html::FROM_HTML_SEPARATOR_LINE_BREAK_PARAGRAPH;
     std::string source = "<p>Line 1</p><p>Line 2</p>";
     ASSERT_EQ("Line 1\nLine 2\n", fromHtml(source, flags));
@@ -185,9 +187,7 @@ TEST_F(HtmlCts, Paragraphs_toHtml) {
                     Html::toHtml(blank));
 }
 
-// DEFERRED (framework): toHtml truncates non-ASCII characters to their low
-// byte when emitting numeric entities (U+0622 -> '"' instead of "&#1570;").
-TEST_F(HtmlCts, DISABLED_Bidi_toHtml) {
+TEST_F(HtmlCts, Bidi_toHtml) {
     SpannableString ltr(std::u16string(u"LTR Text"));
     expectHtmlEqual("<p dir=\"ltr\">LTR Text</p>", Html::toHtml(ltr));
 

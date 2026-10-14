@@ -247,14 +247,25 @@ private:
     struct Blockquote   : ParcelableSpan {};
     struct Super        : ParcelableSpan {};
     struct Sub          : ParcelableSpan {};
-    struct Bullet       : ParcelableSpan {};
-    struct Font         : ParcelableSpan { std::string mFace; explicit Font(const std::string& f):mFace(f){} };
-    struct Href         : ParcelableSpan { std::string mHref; explicit Href(const std::string& h):mHref(h){} };
-    struct Foreground   : ParcelableSpan { int mColor; explicit Foreground(int c):mColor(c){} };
-    struct Background   : ParcelableSpan { int mColor; explicit Background(int c):mColor(c){} };
-    struct Heading      : ParcelableSpan { int mLevel; explicit Heading(int l):mLevel(l){} };
-    struct Newline      : ParcelableSpan { int mNum;  explicit Newline(int n):mNum(n){}  };
-    struct Align        : ParcelableSpan { Layout::Alignment mAlign; explicit Align(Layout::Alignment a):mAlign(a){} };
+    // AOSP's markers are plain Objects; the port's setSpan takes
+    // ParcelableSpan. They are owned spans (not NoCopySpan), so the
+    // container deep-clones them on copy — every one MUST override clone()
+    // (a marker surviving to the convert()-time builder copy asserted).
+    struct Bullet       : ParcelableSpan { Bullet* clone() const override { return new Bullet(*this); } };
+    struct Font         : ParcelableSpan { std::string mFace; explicit Font(const std::string& f):mFace(f){}
+                                          Font* clone() const override { return new Font(*this); } };
+    struct Href         : ParcelableSpan { std::string mHref; explicit Href(const std::string& h):mHref(h){}
+                                          Href* clone() const override { return new Href(*this); } };
+    struct Foreground   : ParcelableSpan { int mColor; explicit Foreground(int c):mColor(c){}
+                                          Foreground* clone() const override { return new Foreground(*this); } };
+    struct Background   : ParcelableSpan { int mColor; explicit Background(int c):mColor(c){}
+                                          Background* clone() const override { return new Background(*this); } };
+    struct Heading      : ParcelableSpan { int mLevel; explicit Heading(int l):mLevel(l){}
+                                          Heading* clone() const override { return new Heading(*this); } };
+    struct Newline      : ParcelableSpan { int mNum;  explicit Newline(int n):mNum(n){}
+                                          Newline* clone() const override { return new Newline(*this); }  };
+    struct Align        : ParcelableSpan { Layout::Alignment mAlign; explicit Align(Layout::Alignment a):mAlign(a){}
+                                          Align* clone() const override { return new Align(*this); } };
 
     std::string mSource;
     Html::ImageGetter mImageGetter;
@@ -629,8 +640,24 @@ Spanned* Html::fromHtml(const std::string& source, ImageGetter imageGetter, TagH
     return fromHtml(source, FROM_HTML_MODE_LEGACY, imageGetter, tagHandler);
 }
 
+namespace {
+// AOSP rides TagSoup (HTML-tolerant): void elements like <br> fire start AND
+// end. Expat is XML-strict — an unclosed <br> never fires endElement (the
+// newline was never appended) and poisons the element stack (</p> after an
+// open <br> is a mismatch and aborts the rest of the document). Rewrite
+// void tags to their self-closing form before parsing: expat then fires
+// both hooks naturally and keeps a consistent stack.
+std::string closeVoidElements(const std::string& html) {
+    static const std::regex re(
+            R"(<\s*(br|img|hr|meta|link|input|wbr)((?:[^>"']|"[^"]*"|'[^']*')*?)\s*/?>)",
+            std::regex::icase);
+    return std::regex_replace(html, re, "<$1$2/>");
+}
+} // namespace
+
 Spanned* Html::fromHtml(const std::string& source, int flags, ImageGetter imageGetter, TagHandler tagHandler) {
-    HtmlToSpannedConverter converter(source, std::move(imageGetter), std::move(tagHandler), flags);
+    const std::string normalized = closeVoidElements(source);
+    HtmlToSpannedConverter converter(normalized, std::move(imageGetter), std::move(tagHandler), flags);
     return converter.convert();
 }
 
@@ -995,7 +1022,9 @@ void Html::withinParagraph(std::stringstream& out,const Spanned& text, int start
 
 void Html::withinStyle(std::stringstream& out,const CharSequence& text, int start, int end) {
     for (int i = start; i < end; i++) {
-        char c = text.charAt(i);
+        // Java char == UTF-16 code unit: a narrow char truncates non-ASCII
+        // to the low byte (U+0622 emitted as '"' instead of &#1570;).
+        char16_t c = text.charAt(i);
 
         if (c == '<') {
             out << "&lt;";
@@ -1005,7 +1034,7 @@ void Html::withinStyle(std::stringstream& out,const CharSequence& text, int star
             out << "&amp;";
         } else if (c >= 0xD800 && c <= 0xDFFF) {
             if (c < 0xDC00 && i + 1 < end) {
-                char d = text.charAt(i + 1);
+                char16_t d = text.charAt(i + 1);
                 if (d >= 0xDC00 && d <= 0xDFFF) {
                     i++;
                     int codepoint = 0x010000 | (int) c - 0xD800 << 10 | (int) d - 0xDC00;
@@ -1022,7 +1051,9 @@ void Html::withinStyle(std::stringstream& out,const CharSequence& text, int star
 
             out << ' ';
         } else {
-            out << c;
+            // Only printable ASCII reaches here — stream the code unit as a
+            // char (char16_t would print as its integer value).
+            out << (char) c;
         }
     }
 }
