@@ -807,9 +807,18 @@ void ValueAnimator::animateValue(float fraction) {
     for (auto v:mValues) {
         v->calculateValue(fraction);
     }
-    std::vector<AnimatorUpdateListener>tmpListeners = mUpdateListeners;
-    for (auto l:tmpListeners) {
-        l(*this);
+    // callOnList semantics (Animator.java:726-747): snapshot the listeners
+    // into the reusable scratch and iterate that by index, so callbacks can
+    // add/remove listeners mid-iteration without dangling. Snapshot
+    // membership matches the old by-value copy exactly: additions wait for
+    // the next frame; removals still fire this frame (the scratch holds its
+    // own references, the GC-liveness Java gets for free).
+    const size_t numListeners = mUpdateListeners.size();
+    if (numListeners > 0) {
+        mCallerScratch.assign(mUpdateListeners.begin(), mUpdateListeners.end());
+        for (size_t i = 0; i < numListeners; i++) {
+            mCallerScratch[i](*this);
+        }
     }
 }
 

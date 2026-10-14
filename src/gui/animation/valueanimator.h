@@ -57,6 +57,12 @@ private:
     const TimeInterpolator* mInterpolator = nullptr;
     static const TimeInterpolator* sDefaultInterpolator;
     std::vector<AnimatorUpdateListener> mUpdateListeners;
+    // Reusable per-frame snapshot of mUpdateListeners (AOSP Animator.mCachedList,
+    // Animator.java:95): animateValue iterates the snapshot so listeners may
+    // add/remove themselves mid-callback without invalidating the loop, and
+    // the capacity is reused across frames (warm path: zero allocation).
+    // Born clean on copy, same rule as mUpdateListeners (see the copy ctor).
+    std::vector<AnimatorUpdateListener> mCallerScratch;
 protected:
     bool mStartTimeCommitted;
     bool mInitialized = false;
