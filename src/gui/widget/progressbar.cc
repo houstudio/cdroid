@@ -433,17 +433,46 @@ void ProgressBar::initProgressBar() {
     mRefreshIsPosted = false;
 }
 
-void ProgressBar::setMin(int value) {
-    if(mMin!=value) {
-        mMin = value;
-        invalidate(true);
+// android-36:1879-1931 — the two-setter clamp dance: each setter clamps
+// against the other's current value once it has been initialized, and a
+// range change that clamps mProgress refreshes the progress chain.
+void ProgressBar::setMin(int min) {
+    if (mMaxInitialized) {
+        if (min > mMax) {
+            min = mMax;
+        }
+    }
+    mMinInitialized = true;
+    if (mMaxInitialized && min != mMin) {
+        mMin = min;
+        postInvalidate();
+
+        if (mProgress < min) {
+            mProgress = min;
+        }
+        refreshProgress(R::id::progress, mProgress, false, false);
+    } else {
+        mMin = min;
     }
 }
 
-void ProgressBar::setMax(int value) {
-    if(mMax!=value) {
-        mMax = value;
-        invalidate(true);
+void ProgressBar::setMax(int max) {
+    if (mMinInitialized) {
+        if (max < mMin) {
+            max = mMin;
+        }
+    }
+    mMaxInitialized = true;
+    if (mMinInitialized && max != mMax) {
+        mMax = max;
+        postInvalidate();
+
+        if (mProgress > max) {
+            mProgress = max;
+        }
+        refreshProgress(R::id::progress, mProgress, false, false);
+    } else {
+        mMax = max;
     }
 }
 

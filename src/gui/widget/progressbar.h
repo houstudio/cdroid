@@ -80,6 +80,8 @@ protected:
     static constexpr int VERTICAL  = 1;
     int mMin;
     int mMax;
+    bool mMinInitialized = false;   // android-26+ setMin/setMax clamp dance
+    bool mMaxInitialized = false;
     int mMinWidth;
     int mMaxWidth;
     int mMinHeight;

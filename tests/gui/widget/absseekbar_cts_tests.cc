@@ -179,13 +179,7 @@ TEST_F(AbsSeekBarCts, KeyProgressIncrement) {
     ASSERT_EQ(50, seekBar.getProgress());
 }
 
-// DEFERRED (framework): ProgressBar::setMin/setMax are bare-field stubs —
-// android-36 has the mMin/mMaxInitialized dance: setMax clamps max to min,
-// clamps mProgress down to the new max, and refreshes; setMin clamps min to
-// max, clamps mProgress up, and re-derives. The AbsSeekBar-side increment
-// derivation is faithful (the split case below covers it); the progress
-// clamps need the ProgressBar wave.
-TEST_F(AbsSeekBarCts, DISABLED_AccessMax) {
+TEST_F(AbsSeekBarCts, AccessMax) {
     MyAbsSeekBar seek(&App::getInstance());
 
     seek.setProgress(10);
@@ -210,8 +204,7 @@ TEST_F(AbsSeekBarCts, DISABLED_AccessMax) {
     ASSERT_EQ(increment + 1, seek.getKeyProgressIncrement());
 }
 
-// DEFERRED (framework): same ProgressBar setMin/setMax stub gap as AccessMax.
-TEST_F(AbsSeekBarCts, DISABLED_AccessMin) {
+TEST_F(AbsSeekBarCts, AccessMin) {
     MyAbsSeekBar seek(&App::getInstance());
 
     seek.setMax(5);
