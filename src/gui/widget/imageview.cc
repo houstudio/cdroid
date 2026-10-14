@@ -802,7 +802,13 @@ const cdroid::RefPtr<ColorFilter> ImageView::getColorFilter() const{
 }
 
 void ImageView::setImageAlpha(int alpha){
-    mAlpha = alpha & 0xFF;
+    alpha &= 0xFF;
+    if (alpha != mAlpha) {
+        mAlpha = alpha;
+        mHasAlpha = true;
+        applyAlpha();
+        invalidate();
+    }
 }
 
 int  ImageView::getImageAlpha()const{
@@ -898,14 +904,29 @@ void ImageView::applyImageTint() {
     }
 }
 
-void ImageView::applyColorMod(){
-    if (mDrawable != nullptr && mColorMod) {
+// android-36 splits the old applyColorMod: the filter path and the alpha
+// path are independent — setColorFilter must not push alpha (it clobbered
+// the drawable's own alpha with mAlpha*viewScale, and setImageAlpha never
+// propagated at all).
+void ImageView::applyColorFilter(){
+    if (mDrawable != nullptr && mHasColorFilter) {
         mDrawable = mDrawable->mutate();
-        if (mHasColorFilter) {
-            mDrawable->setColorFilter(mColorFilter);
-        }
-        //mDrawable->setXfermode(mXfermode);
+        mDrawable->setColorFilter(mColorFilter);
+    }
+}
+
+void ImageView::applyAlpha(){
+    if (mDrawable != nullptr && mHasAlpha) {
+        mDrawable = mDrawable->mutate();
         mDrawable->setAlpha(mAlpha * mViewAlphaScale >> 8);
+    }
+}
+
+void ImageView::applyColorMod(){
+    if (mColorMod) {
+        applyColorFilter();
+        applyAlpha();
+        //mDrawable->setXfermode(mXfermode);
     }
 }
 

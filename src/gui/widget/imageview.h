@@ -42,6 +42,7 @@ private:
     bool mBaselineAlignBottom;
     int mBaseline;
     int mAlpha;
+    bool mHasAlpha = false;   // android-36: alpha applied only once set
     int mViewAlphaScale;
     void initImageView();
     void resolveUri();
@@ -52,6 +53,8 @@ private:
     int resolveAdjustedSize(int desiredSize, int maxSize,int measureSpec);
     void applyImageTint();
     void applyColorMod();
+    void applyColorFilter();
+    void applyAlpha();
     bool isFilledByImage()const;
     /*AOSP ImageDrawableCallback (async apply); empty uri + resId 0 = none*/
     void imageDrawableCallback(Drawable*d,const std::string&uri,int resId);

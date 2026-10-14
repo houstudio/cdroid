@@ -559,15 +559,10 @@ TEST_F(ImageViewCts, SetFrame) {
     EXPECT_EQ(1, mockImageView.onSizeChangedCalls);
 }
 
-// Framework gap: AOSP 12 split applyColorFilter()/applyAlpha()
-// (ImageView.java:1634-1647), so setColorFilter(Color.RED) leaves the
-// drawable's own alpha untouched. The port's combined applyColorMod()
-// (imageview.cc:908) pushes setAlpha(mAlpha * mViewAlphaScale >> 8) — i.e.
-// 255 — into the drawable on every filter apply, clobbering the recorded 128.
-// The port also has no Xfermode API, so the second half of the assertion
-// (getXfermode() non-null) has no observable form. Re-enable with an AOSP-12
-// style applyColorFilter that does not touch alpha.
-TEST_F(ImageViewCts, DISABLED_SetColorFilterPreservesDrawableProperties) {
+// The port's applyColorMod used to push alpha on every filter apply;
+// the android-36-style applyColorFilter/applyAlpha split keeps the
+// drawable's own alpha untouched (Xfermode still unported — no second half).
+TEST_F(ImageViewCts, SetColorFilterPreservesDrawableProperties) {
     ImageView imageView(&App::getInstance());
     auto* mockDrawable = new RecordingDrawable();
     const int colorAlpha = 128;
@@ -578,10 +573,7 @@ TEST_F(ImageViewCts, DISABLED_SetColorFilterPreservesDrawableProperties) {
     EXPECT_EQ(colorAlpha, mockDrawable->lastAlpha);
 }
 
-// Same framework gap as above (alpha clobber in applyColorMod); the AOSP
-// MockDrawable's setTintBlendMode/getBlendMode pair is ported on Drawable, but
-// the alpha assertion is what fails today.
-TEST_F(ImageViewCts, DISABLED_SetColorFilterPreservesDrawablePropertiesTintBlendMode) {
+TEST_F(ImageViewCts, SetColorFilterPreservesDrawablePropertiesTintBlendMode) {
     ImageView imageView(&App::getInstance());
     auto* mockDrawable = new RecordingDrawable();
     mockDrawable->lastAlpha = 128;
