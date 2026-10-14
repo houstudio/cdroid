@@ -467,7 +467,7 @@ TEST_F(AnimatorSetCts, PauseBeforeStart) {
     delete set;  // owns a1/a2
 }
 
-TEST_F(AnimatorSetCts, DISABLED_SeekAfterPause) {
+TEST_F(AnimatorSetCts, SeekAfterPause) {
     // Framework gap: AOSP AnimatorSet.setCurrentPlayTime has an
     // `if (!isStarted() || isPaused())` branch (android-12 through 35) that
     // immediately runs animateBasedOnPlayTime() so a *paused* set's children
@@ -1375,7 +1375,7 @@ TEST_F(AnimatorSetCts, DISABLED_SeekReverse) {
 // `|| isPaused()` branch in setCurrentPlayTime — the children are never
 // pulsed). With no set start delay the reverse conversion itself agrees with
 // AOSP, so this case needs only the paused-seek fix.
-TEST_F(AnimatorSetCts, DISABLED_SeekBackwardOrder) {
+TEST_F(AnimatorSetCts, SeekBackwardOrder) {
     View* ball = attachBall();  // TargetObj: ball->getX() == target.value
     ball->setX(20.f);
 

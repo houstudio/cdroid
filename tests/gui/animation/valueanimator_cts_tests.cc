@@ -1162,6 +1162,25 @@ TEST_F(ValueAnimatorCts, SetFloatValuesReset) {
     ASSERT_NEAR(1.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
 }
 
+// The mInitialized tail (android-36:542/570): values replaced on an
+// ALREADY-INITIALIZED animator must force re-initialization — without it,
+// a run started after the swap rides the stale keyframes. Catcher: start
+// and end a run (initializes), swap values, seek, run again.
+TEST_F(ValueAnimatorCts, SetFloatValuesReinitializesAfterRun) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    mOwned.push_back(anim);
+    anim->setDuration(100);
+    anim->setInterpolator(LinearInterpolator::Instance);
+
+    anim->start();
+    pumpUntil([] { return false; }, 200);   // let it finish (initializes)
+    anim->end();
+
+    anim->setFloatValues({0.f, 2.f});
+    anim->setCurrentFraction(.5f);
+    ASSERT_NEAR(1.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+}
+
 // AOSP setIntValues (newer CTS): same replacement contract for int-valued
 // animators.
 TEST_F(ValueAnimatorCts, SetIntValuesReset) {

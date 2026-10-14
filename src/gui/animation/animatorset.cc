@@ -529,7 +529,8 @@ void AnimatorSet::skipToEndValue(bool inReverse) {
 }
 
 void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse){
-    if( (currentPlayTime<0) || (lastPlayTime<0)){
+    if( (currentPlayTime<0) || (lastPlayTime<-1)){
+        // android-35:830 — the inactive seek sentinel (-1) is legal here.
         throw std::logic_error("Error: Play time should never be negative.");
     }
     if (inReverse) {
@@ -611,8 +612,14 @@ void AnimatorSet::setCurrentPlayTime(int64_t playTime){
 
     initAnimation();
 
-    if (!isStarted()) {
-        if (mReversing) {
+    // android-35/36:1084-1098 — the seek applies to not-started AND paused
+    // sets; the mReversing throw is qualified with !isStarted() (android-12's
+    // unqualified arm throws on every paused+reversing seek), and the seek
+    // state + animateBasedOnPlayTime run unconditionally so a running set
+    // seeks eagerly and the next frame reconciles.
+    const int64_t lastPlayTime = mSeekState->getPlayTime();
+    if (!isStarted() || isPaused()) {
+        if (mReversing && !isStarted()) {
             throw std::logic_error("Error: Something went wrong. mReversing should not be set when AnimatorSet is not started.");
         }
         if (!mSeekState->isActive()) {
@@ -622,13 +629,9 @@ void AnimatorSet::setCurrentPlayTime(int64_t playTime){
             skipToStartValue(mReversing);
             mSeekState->setPlayTime(0, mReversing);
         }
-        animateBasedOnPlayTime(playTime, 0, mReversing);
-        mSeekState->setPlayTime(playTime, mReversing);
-    } else {
-        // If the animation is running, just set the seek time and wait until the next frame
-        // (i.e. doAnimationFrame(...)) to advance the animation.
-        mSeekState->setPlayTime(playTime, mReversing);
     }
+    mSeekState->setPlayTime(playTime, mReversing);
+    animateBasedOnPlayTime(playTime, lastPlayTime, mReversing);
 }
 
 int64_t AnimatorSet::getCurrentPlayTime() {

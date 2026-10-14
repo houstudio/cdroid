@@ -177,6 +177,9 @@ void ValueAnimator::setIntValues(const std::vector<int>&values){
         IntPropertyValuesHolder*valuesHolder = (IntPropertyValuesHolder*)mValues[0];
         valuesHolder->setValues(values);
     }
+    // New property/values/target should cause re-initialization prior to
+    // starting (android-36:542).
+    mInitialized = false;
 }
 
 void ValueAnimator::setFloatValues(const std::vector<float>&values){
@@ -187,6 +190,9 @@ void ValueAnimator::setFloatValues(const std::vector<float>&values){
         FloatPropertyValuesHolder*valuesHolder = (FloatPropertyValuesHolder*)mValues[0];
         valuesHolder->setValues(values);
     }
+    // New property/values/target should cause re-initialization prior to
+    // starting (android-36:570).
+    mInitialized = false;
 }
 
 void ValueAnimator::setValues(const std::vector<PropertyValuesHolder*>&values){
@@ -657,7 +663,8 @@ bool ValueAnimator::animateBasedOnTime(int64_t currentTime){
 }
 
 void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse){
-    if ((currentPlayTime < 0) || (lastPlayTime < 0)) {
+    if ((currentPlayTime < 0) || (lastPlayTime < -1)) {
+        // android-35:1421 — the inactive seek sentinel (-1) is legal here.
         throw std::logic_error("Error: Play time should never be negative.");
     }
     initAnimation();
