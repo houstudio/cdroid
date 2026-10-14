@@ -104,9 +104,17 @@ const Cairo::RefPtr<cdroid::Path> FullPath::getUpdatedPath(bool useStagingData,C
     Cairo::RefPtr<cdroid::Path> outPath;
 
     if (useStagingData) {
-        Cairo::RefPtr<cdroid::Path> inPath = std::make_shared<cdroid::Path>(*tempStagingPath);
-        applyTrim(tempStagingPath, inPath, mStagingProperties.getTrimPathStart(),
-                  mStagingProperties.getTrimPathEnd(), mStagingProperties.getTrimPathOffset());
+        // Mirror the non-staging branch's trim gate below: only non-identity
+        // trim needs the pre-trim snapshot (PathMeasure walks `in` while
+        // `out` is appended to). Skipping the identity case avoids a full
+        // path deep copy per staging draw, which is every frame of an
+        // animated vector.
+        if (mStagingProperties.getTrimPathStart() != 0.0f
+                || mStagingProperties.getTrimPathEnd() != 1.0f) {
+            Cairo::RefPtr<cdroid::Path> inPath = std::make_shared<cdroid::Path>(*tempStagingPath);
+            applyTrim(tempStagingPath, inPath, mStagingProperties.getTrimPathStart(),
+                      mStagingProperties.getTrimPathEnd(), mStagingProperties.getTrimPathOffset());
+        }
         outPath = tempStagingPath;
     } else {
         if (mProperties.getTrimPathStart() != 0.0f || mProperties.getTrimPathEnd() != 1.0f) {
@@ -140,7 +148,7 @@ static inline uint32_t applyAlpha(uint32_t color, float alpha) {
 }
 
 void FullPath::draw(Canvas& outCanvas, bool useStagingData) {
-    Cairo::RefPtr<cdroid::Path> tempStagingPath = std::make_shared<cdroid::Path>();
+    Cairo::RefPtr<cdroid::Path> tempStagingPath = obtainTempStagingPath();
     const FullPathProperties& properties = useStagingData ? mStagingProperties : mProperties;
     const Cairo::RefPtr<cdroid::Path> renderPath = getUpdatedPath(useStagingData, tempStagingPath);
     // AOSP gates fill/stroke on color != TRANSPARENT and applies alpha via
@@ -236,7 +244,7 @@ void FullPath::FullPathProperties::setPropertyValue(int propertyId, float value)
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 void ClipPath::draw(Canvas& outCanvas, bool useStagingData) {
-    Cairo::RefPtr<cdroid::Path> tempStagingPath=std::make_shared<cdroid::Path>();
+    Cairo::RefPtr<cdroid::Path> tempStagingPath = obtainTempStagingPath();
     getUpdatedPath(useStagingData, tempStagingPath);
     tempStagingPath->append_to_context(&outCanvas);
     outCanvas.clip();
