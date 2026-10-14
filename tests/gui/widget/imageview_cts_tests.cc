@@ -311,12 +311,7 @@ TEST_F(ImageViewCts, SetImageBitmap) {
     delete iv;
 }
 
-// Framework gap: AOSP ImageView.setImageState(state, merge) stores both
-// arguments (ImageView.java:777-779); the port's setImageState
-// (imageview.cc:987-999) only refreshes the drawable size and drops them, so
-// onCreateDrawableState can never observe the set state. Re-enable once
-// mState/mMergeState are assigned.
-TEST_F(ImageViewCts, DISABLED_SetImageState) {
+TEST_F(ImageViewCts, SetImageState) {
     ImageView iv(&App::getInstance());
     std::vector<int> state(8, 0);
     iv.setImageState(state, false);
@@ -504,9 +499,7 @@ TEST_F(ImageViewCts, OnCreateDrawableState) {
     EXPECT_EQ(StateSet::ENABLED_STATE_SET, mockImageView.onCreateDrawableState(0));
 }
 
-// Framework gap: needs ImageView::setImageState to store state/merge (see
-// DISABLED_SetImageState).
-TEST_F(ImageViewCts, DISABLED_OnCreateDrawableStateWithImageState) {
+TEST_F(ImageViewCts, OnCreateDrawableStateWithImageState) {
     MockImageView mockImageView(&App::getInstance());
     std::vector<int> expected = {1, 2, 3};
     mockImageView.setImageState(expected, false);

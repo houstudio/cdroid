@@ -985,7 +985,10 @@ void ImageView::setImageBitmap(const RefPtr<ImageSurface>&bitmap){
 }
 
 void ImageView::setImageState(const std::vector<int>&state, bool merge){
+    mState = state;
+    mMergeState = merge;
     if (mDrawable ) {
+        refreshDrawableState();
         int w = mDrawable->getIntrinsicWidth();
         if (w < 0) w = mDrawableWidth;
         int h = mDrawable->getIntrinsicHeight();
