@@ -120,13 +120,31 @@ public:
 class TypefaceSpan : public MetricAffectingSpan {
 public:
     explicit TypefaceSpan(const std::string& family) : mFamily(family) {}
+    // android-36: ctor(Typeface) keeps family null and applies the typeface
+    // directly (updateTypeface prefers mTypeface over mFamily).
+    explicit TypefaceSpan(Typeface* typeface) : mTypeface(typeface) {}
     const std::string& getFamily() const { return mFamily; }
+    Typeface* getTypeface() const { return mTypeface; }
 
     void updateDrawState(TextPaint& paint) const override;
     void updateMeasureState(TextPaint& paint) const override;
     TypefaceSpan* clone() const override { return new TypefaceSpan(*this); }
 private:
     std::string mFamily;
+    Typeface* mTypeface = nullptr;   // borrowed, like Paint's typeface
+};
+
+// android-36 ScaleXSpan: multiplies the paint's text scaleX.
+class ScaleXSpan : public MetricAffectingSpan {
+public:
+    explicit ScaleXSpan(float proportion) : mProportion(proportion) {}
+    float getScaleX() const { return mProportion; }
+
+    void updateDrawState(TextPaint& ds) const override;
+    void updateMeasureState(TextPaint& ds) const override;
+    ScaleXSpan* clone() const override { return new ScaleXSpan(*this); }
+private:
+    float mProportion;
 };
 
 /*AOSP android.text.style.LocaleSpan (LocaleSpan.java): a MetricAffectingSpan

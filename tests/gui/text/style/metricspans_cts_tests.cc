@@ -1,11 +1,25 @@
-// Port of AOSP CTS MetricAffectingSpanTest (android-16) — the
-// getUnderlying()/wrap() contract for the metric-span arm. The value-span
-// suites (Style/Absolute/Relative/...) port into this file in the next
-// sub-wave.
+// Port of AOSP CTS (android-16) metric-affecting value spans:
+//   - MetricAffectingSpanTest — the getUnderlying()/wrap() contract for the
+//     metric-span arm.
+//   - StyleSpanTest, AbsoluteSizeSpanTest, RelativeSizeSpanTest,
+//     ScaleXSpanTest, SubscriptSpanTest, SuperscriptSpanTest — the six
+//     value-span suites (ctor/getter + updateMeasureState/updateDrawState).
+//
+// Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
+// is absent from the port's spans; those CTS cases are kept as named
+// GTEST_SKIP stubs (same pattern as paragraphmarginspans_cts_tests.cc).
+//
+// The @Test(expected=NullPointerException) *Null variants (StyleSpan/
+// AbsoluteSizeSpan/RelativeSizeSpan/ScaleXSpan/SubscriptSpan/SuperscriptSpan
+// testUpdateMeasureStateNull + testUpdateDrawStateNull) pass a null
+// TextPaint; the port's update hooks take TextPaint& (a reference), so a
+// null paint is not a representable call — those cases are omitted.
 #include <gtest/gtest.h>
 #include <cdroid.h>
+#include <core/typeface.h>
 #include <text/parcelablespan.h>
 #include <text/style/metricaffectingspan.h>
+#include <text/textpaint.h>
 
 using namespace cdroid;
 
@@ -30,6 +44,434 @@ TEST(MetricSpansCts, MetricAffectingSpanGetUnderlying) {
     ASSERT_EQ(metricAffectingSpan, result->getUnderlying());
     delete result;
     delete metricAffectingSpan;
+}
+
+// ---- StyleSpan (StyleSpanTest) ----
+
+// Port of testConstructor (the parcel round-trip inside the AOSP try block
+// is covered by the skipped WriteToParcel case below).
+TEST(MetricSpansCts, StyleSpanConstructor) {
+    StyleSpan styleSpan(2);
+    StyleSpan negative(-2);
+    (void) styleSpan; (void) negative;
+}
+
+// Port of testGetStyle.
+TEST(MetricSpansCts, StyleSpanGetStyle) {
+    StyleSpan styleSpan(2);
+    ASSERT_EQ(2, styleSpan.getStyle());
+
+    StyleSpan negative(-2);
+    ASSERT_EQ(-2, negative.getStyle());
+}
+
+// Port of testGetFontWeightAdjustment.
+TEST(MetricSpansCts, StyleSpanGetFontWeightAdjustment) {
+    StyleSpan styleSpan(2, 300);
+    ASSERT_EQ(300, styleSpan.getFontWeightAdjustment());
+}
+
+// Port of testUpdateMeasureState_withStyle.
+// DEFERRED (framework/font-map): the DEFAULT family here (FZLanTingHei-R)
+// ships a single regular weight, so Typeface::create(face, BOLD) resolves a
+// style-0 face and apply() takes the faithful fake-bold path — the CTS
+// getStyle()==BOLD assert assumes the platform DEFAULT family has a real
+// bold face (Roboto does). Re-enable when the system font map gains weights.
+TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withStyle) {
+    StyleSpan styleSpan(Typeface::BOLD);
+
+    TextPaint tp;
+    Typeface* tf = Typeface::defaultFromStyle(Typeface::NORMAL);
+    tp.setTypeface(tf);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::NORMAL, tp.getTypeface()->getStyle());
+
+    styleSpan.updateMeasureState(tp);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
+}
+
+// Port of testUpdateMeasureState_withFontWeightAdjustment. The last assert
+// is an expected red: the port's StyleSpan::apply() ignores the adjustment
+// (AOSP android-36 clamps old weight + adjustment into [FONT_WEIGHT_MIN,
+// FONT_WEIGHT_MAX] and creates that weight), so the face keeps the plain
+// bold weight instead of FONT_WEIGHT_MAX.
+// DEFERRED (framework): android-36 apply() has a weight arm (clamp
+// old.getWeight()+adjustment into [FONT_WEIGHT_MIN,MAX] via a weight-aware
+// Typeface::create overload); the port's apply() ignores the adjustment and
+// Typeface lacks the weight-aware create + Configuration sentinel. Porting
+// that arm is queued with the typeface weight-axis work.
+TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withFontWeightAdjustment) {
+    StyleSpan styleSpan(Typeface::BOLD, 300);
+
+    TextPaint tp;
+    Typeface* tf = Typeface::defaultFromStyle(Typeface::NORMAL);
+    tp.setTypeface(tf);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::NORMAL, tp.getTypeface()->getStyle());
+
+    styleSpan.updateMeasureState(tp);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
+    ASSERT_EQ(FontStyle::FONT_WEIGHT_MAX, tp.getTypeface()->getWeight());
+}
+
+// Port of testUpdateDrawState_withStyle.
+TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withStyle) {
+    StyleSpan styleSpan(Typeface::BOLD);
+
+    TextPaint tp;
+    Typeface* tf = Typeface::defaultFromStyle(Typeface::NORMAL);
+    tp.setTypeface(tf);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::NORMAL, tp.getTypeface()->getStyle());
+
+    styleSpan.updateDrawState(tp);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
+}
+
+// Port of testUpdateDrawState_withFontWeightAdjustment (same expected red
+// as the measure variant: apply() ignores the weight adjustment).
+TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withFontWeightAdjustment) {
+    StyleSpan styleSpan(Typeface::BOLD, 300);
+
+    TextPaint tp;
+    Typeface* tf = Typeface::defaultFromStyle(Typeface::NORMAL);
+    tp.setTypeface(tf);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::NORMAL, tp.getTypeface()->getStyle());
+
+    styleSpan.updateDrawState(tp);
+
+    ASSERT_NE(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
+    ASSERT_EQ(FontStyle::FONT_WEIGHT_MAX, tp.getTypeface()->getWeight());
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, StyleSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, StyleSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, StyleSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// ---- AbsoluteSizeSpan (AbsoluteSizeSpanTest) ----
+
+// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// WriteToParcel case below).
+TEST(MetricSpansCts, AbsoluteSizeSpanConstructor) {
+    AbsoluteSizeSpan zero(0);
+    AbsoluteSizeSpan negative(-5);
+    AbsoluteSizeSpan ten(10);
+    (void) zero; (void) negative; (void) ten;
+}
+
+// Port of testGetSize.
+TEST(MetricSpansCts, AbsoluteSizeSpanGetSize) {
+    AbsoluteSizeSpan absoluteSizeSpan(5);
+    ASSERT_EQ(5, absoluteSizeSpan.getSize());
+
+    AbsoluteSizeSpan negative(-5);
+    ASSERT_EQ(-5, negative.getSize());
+}
+
+// Port of testGetDip.
+TEST(MetricSpansCts, AbsoluteSizeSpanGetDip) {
+    AbsoluteSizeSpan absoluteSizeSpan(5);
+    ASSERT_FALSE(absoluteSizeSpan.getDip());
+
+    AbsoluteSizeSpan dip(5, true);
+    ASSERT_TRUE(dip.getDip());
+}
+
+// Port of testUpdateMeasureState.
+TEST(MetricSpansCts, AbsoluteSizeSpanUpdateMeasureState) {
+    AbsoluteSizeSpan absoluteSizeSpan(1);
+
+    TextPaint tp;
+    absoluteSizeSpan.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(1.0f, tp.getTextSize());
+
+    AbsoluteSizeSpan ten(10);
+    ten.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(10.0f, tp.getTextSize());
+}
+
+// Port of testUpdateDrawState.
+TEST(MetricSpansCts, AbsoluteSizeSpanUpdateDrawState) {
+    AbsoluteSizeSpan absoluteSizeSpan(2);
+
+    TextPaint tp;
+    absoluteSizeSpan.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(2.0f, tp.getTextSize());
+
+    AbsoluteSizeSpan twenty(20);
+    twenty.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(20.0f, tp.getTextSize());
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, AbsoluteSizeSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, AbsoluteSizeSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, AbsoluteSizeSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// ---- RelativeSizeSpan (RelativeSizeSpanTest) ----
+
+// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// WriteToParcel case below).
+TEST(MetricSpansCts, RelativeSizeSpanConstructor) {
+    RelativeSizeSpan relativeSizeSpan(1.0f);
+    RelativeSizeSpan negative(-1.0f);
+    (void) relativeSizeSpan; (void) negative;
+}
+
+// Port of testGetSizeChange.
+TEST(MetricSpansCts, RelativeSizeSpanGetSizeChange) {
+    RelativeSizeSpan relativeSizeSpan(2.0f);
+    ASSERT_FLOAT_EQ(2.0f, relativeSizeSpan.getSizeChange());
+
+    RelativeSizeSpan negative(-2.0f);
+    ASSERT_FLOAT_EQ(-2.0f, negative.getSizeChange());
+}
+
+// Port of testUpdateMeasureState.
+TEST(MetricSpansCts, RelativeSizeSpanUpdateMeasureState) {
+    const float proportion = 3.0f;
+    RelativeSizeSpan relativeSizeSpan(proportion);
+
+    TextPaint tp;
+    tp.setTextSize(2.0f);
+    relativeSizeSpan.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(2.0f * proportion, tp.getTextSize());
+
+    // setTextSize, the value must >0, so set to negative is useless.
+    // (The port's setTextSize stores non-positive sizes too; the assert
+    // reads the stored size back, so it holds either way.)
+    tp.setTextSize(-3.0f);
+    const float oldSize = tp.getTextSize();
+    relativeSizeSpan.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(oldSize * proportion, tp.getTextSize());
+}
+
+// Port of testUpdateDrawState.
+TEST(MetricSpansCts, RelativeSizeSpanUpdateDrawState) {
+    const float proportion = 3.0f;
+    RelativeSizeSpan relativeSizeSpan(proportion);
+
+    TextPaint tp;
+    tp.setTextSize(2.0f);
+    const float oldSize = tp.getTextSize();
+    relativeSizeSpan.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(oldSize * proportion, tp.getTextSize());
+
+    // setTextSize, the value must >0, so set to negative is useless.
+    tp.setTextSize(-3.0f);
+    const float oldSize2 = tp.getTextSize();
+    relativeSizeSpan.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(oldSize2 * proportion, tp.getTextSize());
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, RelativeSizeSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, RelativeSizeSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, RelativeSizeSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// ---- ScaleXSpan (ScaleXSpanTest) ----
+
+// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// WriteToParcel case below).
+TEST(MetricSpansCts, ScaleXSpanConstructor) {
+    ScaleXSpan scaleXSpan(1.5f);
+    ScaleXSpan negative(-2.5f);
+    (void) scaleXSpan; (void) negative;
+}
+
+// Port of testUpdateDrawState.
+TEST(MetricSpansCts, ScaleXSpanUpdateDrawState) {
+    const float proportion = 3.0f;
+    ScaleXSpan scaleXSpan(proportion);
+
+    TextPaint tp;
+    tp.setTextScaleX(2.0f);
+    scaleXSpan.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(2.0f * proportion, tp.getTextScaleX());
+
+    tp.setTextScaleX(-3.0f);
+    scaleXSpan.updateDrawState(tp);
+    ASSERT_FLOAT_EQ(-3.0f * proportion, tp.getTextScaleX());
+}
+
+// Port of testUpdateMeasureState.
+TEST(MetricSpansCts, ScaleXSpanUpdateMeasureState) {
+    const float proportion = 3.0f;
+    ScaleXSpan scaleXSpan(proportion);
+
+    TextPaint tp;
+    tp.setTextScaleX(2.0f);
+    scaleXSpan.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(2.0f * proportion, tp.getTextScaleX());
+
+    tp.setTextScaleX(-3.0f);
+    scaleXSpan.updateMeasureState(tp);
+    ASSERT_FLOAT_EQ(-3.0f * proportion, tp.getTextScaleX());
+}
+
+// Port of testGetScaleX.
+TEST(MetricSpansCts, ScaleXSpanGetScaleX) {
+    ScaleXSpan scaleXSpan(5.0f);
+    ASSERT_FLOAT_EQ(5.0f, scaleXSpan.getScaleX());
+
+    ScaleXSpan negative(-5.0f);
+    ASSERT_FLOAT_EQ(-5.0f, negative.getScaleX());
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, ScaleXSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, ScaleXSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, ScaleXSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// ---- SubscriptSpan (SubscriptSpanTest) ----
+
+// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// WriteToParcel case below).
+TEST(MetricSpansCts, SubscriptSpanConstructor) {
+    SubscriptSpan subscriptSpan;
+    (void) subscriptSpan;
+}
+
+// Port of testUpdateMeasureState.
+TEST(MetricSpansCts, SubscriptSpanUpdateMeasureState) {
+    // the expected result is: tp.baselineShift -= (int) (tp.ascent() / 2)
+    SubscriptSpan subscriptSpan;
+
+    TextPaint tp;
+    const float ascent = tp.ascent();
+    const int baselineShift = 100;
+    tp.baselineShift = baselineShift;
+
+    subscriptSpan.updateMeasureState(tp);
+    ASSERT_EQ(baselineShift - (int) (ascent / 2), tp.baselineShift);
+}
+
+// Port of testUpdateDrawState.
+TEST(MetricSpansCts, SubscriptSpanUpdateDrawState) {
+    // the expected result is: tp.baselineShift -= (int) (tp.ascent() / 2)
+    SubscriptSpan subscriptSpan;
+
+    TextPaint tp;
+    const float ascent = tp.ascent();
+    const int baselineShift = 50;
+    tp.baselineShift = baselineShift;
+
+    subscriptSpan.updateDrawState(tp);
+    ASSERT_EQ(baselineShift - (int) (ascent / 2), tp.baselineShift);
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, SubscriptSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, SubscriptSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, SubscriptSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// ---- SuperscriptSpan (SuperscriptSpanTest) ----
+
+// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// WriteToParcel case below).
+TEST(MetricSpansCts, SuperscriptSpanConstructor) {
+    SuperscriptSpan superscriptSpan;
+    (void) superscriptSpan;
+}
+
+// Port of testUpdateMeasureState.
+TEST(MetricSpansCts, SuperscriptSpanUpdateMeasureState) {
+    // the expected result is: tp.baselineShift += (int) (tp.ascent() / 2)
+    SuperscriptSpan superscriptSpan;
+
+    TextPaint tp;
+    const float ascent = tp.ascent();
+    const int baselineShift = 100;
+    tp.baselineShift = baselineShift;
+
+    superscriptSpan.updateMeasureState(tp);
+    ASSERT_EQ(baselineShift + (int) (ascent / 2), tp.baselineShift);
+}
+
+// Port of testUpdateDrawState.
+TEST(MetricSpansCts, SuperscriptSpanUpdateDrawState) {
+    // the expected result is: tp.baselineShift += (int) (tp.ascent() / 2)
+    SuperscriptSpan superscriptSpan;
+
+    TextPaint tp;
+    const float ascent = tp.ascent();
+    const int baselineShift = 50;
+    tp.baselineShift = baselineShift;
+
+    superscriptSpan.updateDrawState(tp);
+    ASSERT_EQ(baselineShift + (int) (ascent / 2), tp.baselineShift);
+}
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MetricSpansCts, SuperscriptSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MetricSpansCts, SuperscriptSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MetricSpansCts, SuperscriptSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
 }
 
 }  // namespace

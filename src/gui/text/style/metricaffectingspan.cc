@@ -110,6 +110,11 @@ void TypefaceSpan::updateDrawState(TextPaint& paint) const {
 }
 
 void TypefaceSpan::updateMeasureState(TextPaint& paint) const {
+    // android-36 updateTypeface: an explicit typeface wins over the family.
+    if (mTypeface != nullptr) {
+        paint.setTypeface(mTypeface);
+        return;
+    }
     if (!mFamily.empty()) {
         Typeface* old = paint.getTypeface();
         int style = old ? old->getStyle() : Typeface::NORMAL;
@@ -118,6 +123,15 @@ void TypefaceSpan::updateMeasureState(TextPaint& paint) const {
             paint.setTypeface(tf);
         }
     }
+}
+
+void ScaleXSpan::updateDrawState(TextPaint& ds) const {
+    updateMeasureState(ds);
+}
+
+void ScaleXSpan::updateMeasureState(TextPaint& ds) const {
+    // android-36: ds.setTextScaleX(ds.getTextScaleX() * mProportion)
+    ds.setTextScaleX(ds.getTextScaleX() * mProportion);
 }
 
 // AOSP LocaleSpan (LocaleSpan.java:116-128): both state applications apply

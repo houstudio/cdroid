@@ -37,6 +37,11 @@ public:
     BulletSpan() : mGapWidth(6), mBulletRadius(3), mColor(0xff000000), mWantColor(false) {}
     explicit BulletSpan(int gapWidth) : mGapWidth(gapWidth), mBulletRadius(3), mColor(0xff000000), mWantColor(false) {}
     BulletSpan(int gapWidth, int color) : mGapWidth(gapWidth), mBulletRadius(3), mColor(color), mWantColor(true) {}
+    // android-36: explicit bullet radius (defaults differ from 36's
+    // STANDARD_GAP_WIDTH=2 / STANDARD_BULLET_RADIUS=4 — aligning them would
+    // change existing <ul> rendering; tracked as a fidelity deviation).
+    BulletSpan(int gapWidth, int color, int bulletRadius)
+        : mGapWidth(gapWidth), mBulletRadius(bulletRadius), mColor(color), mWantColor(true) {}
 
     int getLeadingMargin(bool first) const override {
         return mGapWidth + mBulletRadius * 2;
