@@ -14,6 +14,31 @@ namespace cdroid{
 class MetricAffectingSpan:virtual public CharacterStyle,virtual public UpdateLayout{
 public:
     virtual void updateMeasureState(TextPaint& textPaint)const{};
+    MetricAffectingSpan* getUnderlying() const override {
+        return const_cast<MetricAffectingSpan*>(this);
+    }
+};
+
+/*android-36 MetricAffectingSpan.Passthrough — the wrap() arm for metric
+  spans: delegates both update hooks and the underlying lookup. mStyle is
+  BORROWED (see CharacterStylePassthrough).*/
+class MetricAffectingSpanPassthrough:public MetricAffectingSpan{
+public:
+    explicit MetricAffectingSpanPassthrough(MetricAffectingSpan* cs):mStyle(cs){}
+    void updateDrawState(TextPaint& tp)const override{
+        if(mStyle) mStyle->updateDrawState(tp);
+    }
+    void updateMeasureState(TextPaint& tp)const override{
+        if(mStyle) mStyle->updateMeasureState(tp);
+    }
+    MetricAffectingSpan* getUnderlying() const override {
+        return mStyle ? mStyle->getUnderlying() : nullptr;
+    }
+    MetricAffectingSpanPassthrough* clone() const override {
+        return new MetricAffectingSpanPassthrough(*this);
+    }
+private:
+    MetricAffectingSpan* mStyle;
 };
 
 class AbsoluteSizeSpan : public MetricAffectingSpan {

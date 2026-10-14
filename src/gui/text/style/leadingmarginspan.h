@@ -9,6 +9,7 @@ class Paint;
 
 class LeadingMarginSpan : public ParagraphStyle {
 public:
+    class Standard;
     virtual int getLeadingMargin(bool first) const { return 0; };
     virtual void drawLeadingMargin(Canvas& c, Paint& p, int x, int dir, int top, int baseline, int bottom,
             CharSequence* text, int start, int end, bool first, Layout* layout) const {}
@@ -17,6 +18,18 @@ public:
 class LeadingMarginSpan2 : public LeadingMarginSpan {
 public:
     virtual int getLeadingMarginLineCount() const { return 0; }
+};
+
+// android-36 LeadingMarginSpan.Standard: fixed first-line / rest margins.
+class LeadingMarginSpan::Standard : public LeadingMarginSpan {
+public:
+    Standard(int first, int rest) : mFirst(first), mRest(rest) {}
+    explicit Standard(int every) : mFirst(every), mRest(every) {}
+    int getLeadingMargin(bool first) const override { return first ? mFirst : mRest; }
+    Standard* clone() const override { return new Standard(*this); }
+private:
+    int mFirst;
+    int mRest;
 };
 
 class BulletSpan : public LeadingMarginSpan {

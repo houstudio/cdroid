@@ -4,6 +4,17 @@
 #include <text/style/metricaffectingspan.h>
 namespace cdroid{
 
+// android-36 CharacterStyle.wrap: two arms. A MetricAffectingSpan gets a
+// MetricAffectingSpan passthrough (so the wrapper still reports as a metric
+// span); anything else — including null — a plain Passthrough (wrap(null)
+// returns a non-null wrapper, matching AOSP's `null instanceof ... == false`).
+CharacterStyle* CharacterStyle::wrap(CharacterStyle* cs) {
+    if (auto* mas = dynamic_cast<MetricAffectingSpan*>(cs)) {
+        return new MetricAffectingSpanPassthrough(mas);
+    }
+    return new CharacterStylePassthrough(cs);
+}
+
 void AbsoluteSizeSpan::updateDrawState(TextPaint& paint) const {
     updateMeasureState(paint);
 }

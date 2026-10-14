@@ -93,10 +93,11 @@ private:
 class NoCopySpan:virtual public ParcelableSpan{
 };
 
-inline CharacterStyle* CharacterStyle::wrap(CharacterStyle* cs) {
-    if (cs == nullptr) return nullptr;
-    return new CharacterStylePassthrough(cs);
-}
+// Defined in text/style/metricaffectingspan.cc: the AOSP wrap has two arms
+// (android-36 CharacterStyle.wrap) — a MetricAffectingSpan is wrapped in a
+// MetricAffectingSpan passthrough, anything else (including null) in a plain
+// Passthrough — so the definition needs both passthrough types.
+// AOSP note: wrap(null) returns a NON-null wrapper (Passthrough(null)).
 
 using SpanFilter=Predicate<const ParcelableSpan*>;
 

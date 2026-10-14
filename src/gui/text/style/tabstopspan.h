@@ -5,7 +5,18 @@ namespace cdroid {
 
 class TabStopSpan : public ParagraphStyle {
 public:
+    class Standard;
     virtual int getTabStop() const { return 0; }
+};
+
+// android-36 TabStopSpan.Standard
+class TabStopSpan::Standard : public TabStopSpan {
+public:
+    explicit Standard(int offset) : mTabOffset(offset) {}
+    int getTabStop() const override { return mTabOffset; }
+    Standard* clone() const override { return new Standard(*this); }
+private:
+    int mTabOffset;
 };
 
 } /* end namespace */

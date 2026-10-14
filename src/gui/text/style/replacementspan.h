@@ -7,6 +7,13 @@ class ReplacementSpan : public MetricAffectingSpan {
 public:
     virtual int  getSize(const Paint& paint,const CharSequence* text,int start, int end, Paint::FontMetricsInt* fm)const{return 0;}
     virtual void draw(Canvas& canvas,const CharSequence* text, int start, int end, float x, int top, int y, int bottom,const Paint& paint)const=0;
+
+    // android-36 accessibility surface (U+): optional description of what the
+    // replacement draws, exposed to accessibility services.
+    void setContentDescription(const std::string& description) { mContentDescription = description; }
+    const std::string& getContentDescription() const { return mContentDescription; }
+private:
+    std::string mContentDescription;
 };
 
 class DynamicDrawableSpan:public ReplacementSpan{
