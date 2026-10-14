@@ -51,16 +51,16 @@
 //    (animatorset.cc skipToEndValue). The DAG/value math itself is correct —
 //    only the lazy-init chain breaks on nesting. AOSP main reworked this
 //    (nested-set init during seek); re-enable when the port follows.
-//  - DISABLED_SeekReverse / DISABLED_SeekBackwardOrder /
-//    DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays: seeking a started
-//    set only records mSeekState in the port (animatorset.cc setCurrentPlayTime
-//    lacks AOSP's `|| isPaused()` branch, already documented under
-//    DISABLED_SeekAfterPause), so reverse(); pause(); setCurrentPlayTime(...)
-//    never pulses the children. SeekReverse additionally needs AOSP-main's
-//    reverse-seek mapping (reverse t => forward getTotalDuration() - t; the
-//    port converts to (totalDuration - startDelay) - t, animatorset.cc
-//    animateBasedOnPlayTime) — with the 10ms set delay its t=1 expectation
-//    (299/300) computes as 289/300 on the port.
+//  - The paused-seek arm landed (162ad3565, android-35:1084-1098 shape):
+//    setCurrentPlayTime on a started+paused set now pulses the children,
+//    which un-blocked SeekAfterPause and SeekBackwardOrder (both enabled).
+//  - Still disabled on the reverse-seek path:
+//    DISABLED_SeekReverse / DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays
+//    need AOSP-main's reverse-seek mapping (reverse t => forward
+//    getTotalDuration() - t; the port converts to (totalDuration -
+//    startDelay) - t, animatorset.cc animateBasedOnPlayTime) — with the 10ms
+//    set delay SeekReverse's t=1 expectation (299/300) computes as 289/300
+//    on the port.
 //  - DISABLED_SeekWithNestedAnimatorSetsAndDelays: animatorset.cc's unfinished
 //    loop does `playTime -= node->mAnimation->getStartDelay()` for every child,
 //    but a child AnimatorSet's internal event timeline already includes its own
@@ -468,12 +468,9 @@ TEST_F(AnimatorSetCts, PauseBeforeStart) {
 }
 
 TEST_F(AnimatorSetCts, SeekAfterPause) {
-    // Framework gap: AOSP AnimatorSet.setCurrentPlayTime has an
-    // `if (!isStarted() || isPaused())` branch (android-12 through 35) that
-    // immediately runs animateBasedOnPlayTime() so a *paused* set's children
-    // take the seeked values. The port only checks !isStarted(), so seeking a
-    // paused set just records the seek state and the child-value assertions
-    // below would fail. Re-enable once the port gains the isPaused() branch.
+    // The paused-seek arm landed (162ad3565, android-35:1084-1098 shape):
+    // seeking a paused set now drives the children immediately.
+    // (The old gap note described the pre-arm port.)
     AnimatorSet* set = new AnimatorSet();
     ValueAnimator* a1 = ValueAnimator::ofFloat({0.f, 50.f});
     a1->setDuration(50);
@@ -1304,14 +1301,12 @@ TEST_F(AnimatorSetCts, DISABLED_SeekNestedSets) {
 
 // AOSP seekReverse: reverse a delayed sequential set, pause it, then seek.
 // Framework gaps (fix centrally, then re-enable):
-//  1. setCurrentPlayTime on a started+paused set only records the seek state
-//     in the port (no `|| isPaused()` branch) — the children never take the
-//     seeked values (same root cause as DISABLED_SeekAfterPause).
-//  2. Reverse-seek conversion: AOSP maps reverse playtime t to forward
-//     getTotalDuration() - t (620 - t here); the port's
-//     animateBasedOnPlayTime uses (totalDuration - startDelay) - t (610 - t).
-//     With the 10ms set delay the t=1 expectation (299/300) computes as
-//     289/300 on the port.
+//  Blocker (was 1) landed: the paused-seek arm is in (162ad3565).
+//  Remaining blocker — reverse-seek conversion (post-12 AOSP machinery):
+//     AOSP maps reverse playtime t to forward getTotalDuration() - t
+//     (620 - t here); the port's animateBasedOnPlayTime uses
+//     (totalDuration - startDelay) - t (610 - t). With the 10ms set delay
+//     the t=1 expectation (299/300) computes as 289/300 on the port.
 // The first block (values right after reverse+pause) does hold on the port;
 // every assertion from the first seek on does not.
 TEST_F(AnimatorSetCts, DISABLED_SeekReverse) {
@@ -1432,9 +1427,9 @@ TEST_F(AnimatorSetCts, SeekBackwardOrder) {
 // handoff stops double subtracting (AOSP main composes these through
 // mChildStartAndStopTimes). NOTE: (b)-(e) of the seek-gap family are
 // verbatim android-12 — fixing them is porting the post-12 AOSP rewrite,
-// not repairing a regression; only the isPaused arm (a) deviates from 12
-// (and must follow the 35/36 shape, not 12's — 12's arm throws on
-// paused+reversing seeks).
+// not repairing a regression; the isPaused arm (a) that did deviate from 12
+// landed in 162ad3565 (following the 35/36 shape, not 12's — 12's arm
+// throws on paused+reversing seeks).
 TEST_F(AnimatorSetCts, DISABLED_SeekWithNestedAnimatorSetsAndDelays) {
     AnimatorSet* animatorSet1 = new AnimatorSet();
     animatorSet1->setStartDelay(100);
@@ -1475,8 +1470,8 @@ TEST_F(AnimatorSetCts, DISABLED_SeekWithNestedAnimatorSetsAndDelays) {
 // reversed seek of t reproduces the forward state at 1000 - t.
 // Framework gaps: reverse() itself first trips the nested-init gap (the
 // same "Children must be initialized." throw hit via the (d) path), then
-// the paused-seek gap (children never pulsed) plus the reverse conversion
-// difference — both documented on DISABLED_SeekReverse — and the nested
+// the reverse conversion difference (documented on DISABLED_SeekReverse —
+// the paused-seek half of that blocker landed in 162ad3565) and the nested
 // child-set delay double subtraction documented on
 // DISABLED_SeekWithNestedAnimatorSetsAndDelays. Re-enable when those land.
 TEST_F(AnimatorSetCts, DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays) {

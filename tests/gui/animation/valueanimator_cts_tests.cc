@@ -1162,10 +1162,14 @@ TEST_F(ValueAnimatorCts, SetFloatValuesReset) {
     ASSERT_NEAR(1.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
 }
 
-// The mInitialized tail (android-36:542/570): values replaced on an
-// ALREADY-INITIALIZED animator must force re-initialization — without it,
-// a run started after the swap rides the stale keyframes. Catcher: start
-// and end a run (initializes), swap values, seek, run again.
+// Shape companion for the mInitialized tail (android-36:542/570). The
+// reset itself is a verbatim line whose ABSENCE is not differentially
+// observable in this configuration: the holder-level setValues already
+// rebuilds the keyframes, and the default evaluator takes the same path
+// either way. A true differential catcher needs the AnimateValue-typed
+// evaluator path (ofObject/setEvaluator) — the C++14/17 variant ABI seam
+// keeps that out of this TU. This verifies the swap-then-seek shape stays
+// correct through a full initialize -> swap -> seek cycle.
 TEST_F(ValueAnimatorCts, SetFloatValuesReinitializesAfterRun) {
     ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
     mOwned.push_back(anim);
@@ -1174,7 +1178,7 @@ TEST_F(ValueAnimatorCts, SetFloatValuesReinitializesAfterRun) {
 
     anim->start();
     pumpUntil([] { return false; }, 200);   // let it finish (initializes)
-    anim->end();
+    anim->end();   // full cycle: the swap below hits an initialized animator
 
     anim->setFloatValues({0.f, 2.f});
     anim->setCurrentFraction(.5f);
