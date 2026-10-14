@@ -211,6 +211,58 @@ void AbsSeekBar::applyTickMarkTint(){
     }
 }
 
+// android-36 AbsSeekBar tint accessors (thumb + tickMark). Mode int is the
+// port's PorterDuff::Mode int; AOSP: a null mode clears the drawable's
+// mode, the has-mode flag is set unconditionally (:309-312).
+void AbsSeekBar::setThumbTintList(const cdroid::RefPtr<ColorStateList>& tint){
+    mThumbTintList = tint;
+    mHasThumbTint = true;
+    applyThumbTint();
+}
+
+const cdroid::RefPtr<ColorStateList> AbsSeekBar::getThumbTintList()const{
+    return mThumbTintList;
+}
+
+void AbsSeekBar::setThumbTintMode(int mode){
+    mThumbTintMode = mode;
+    mHasThumbTintMode = true;
+    applyThumbTint();
+}
+
+int AbsSeekBar::getThumbTintMode()const{
+    return mThumbTintMode;
+}
+
+void AbsSeekBar::setTickMarkTintList(const cdroid::RefPtr<ColorStateList>& tint){
+    mTickMarkTintList = tint;
+    mHasTickMarkTint = true;
+    applyTickMarkTint();
+}
+
+const cdroid::RefPtr<ColorStateList> AbsSeekBar::getTickMarkTintList()const{
+    return mTickMarkTintList;
+}
+
+void AbsSeekBar::setTickMarkTintMode(int mode){
+    mTickMarkTintMode = mode;
+    mHasTickMarkTintMode = true;
+    applyTickMarkTint();
+}
+
+int AbsSeekBar::getTickMarkTintMode()const{
+    return mTickMarkTintMode;
+}
+
+void AbsSeekBar::setSplitTrack(bool splitTrack){
+    mSplitTrack = splitTrack;
+    invalidate(true);
+}
+
+bool AbsSeekBar::getSplitTrack()const{
+    return mSplitTrack;
+}
+
 void AbsSeekBar::setKeyProgressIncrement(int increment){
     mKeyProgressIncrement=increment;
 }
@@ -268,7 +320,7 @@ void AbsSeekBar::applyThumbTint(){
 
         if (mHasThumbTint)mThumb->setTintList(mThumbTintList);
 
-        //if (mHasThumbTintMode) mThumb->setTintMode(mThumbTintMode);
+        if (mHasThumbTintMode) mThumb->setTintMode(mThumbTintMode);
 
         // The drawable (or one of its children) may not have been
         // stateful before applying the tint, so let's try again.

@@ -18,6 +18,8 @@
 #include <widget/seekbar.h>
 #include <widget/progressbar.h>
 #include <drawable/colordrawable.h>
+#include <drawable/colorstatelist.h>
+#include <core/porterduff.h>
 #include <view/keyevent.h>
 #include <guienvironment.h>
 
@@ -44,6 +46,22 @@ public:
     int alphaCallCount() const { return (int) mAlphas.size(); }
 private:
     std::vector<int> mAlphas;
+};
+
+// Records tint application (the CTS's Mockito-spy ColorDrawable).
+class RecordingThumb : public ColorDrawable {
+public:
+    cdroid::RefPtr<ColorStateList> lastTintList;
+    int lastTintMode = -1;
+    explicit RecordingThumb() : ColorDrawable(0xFF00FF00) {}
+    void setTintList(const cdroid::RefPtr<ColorStateList>& tint) override {
+        lastTintList = tint;
+        ColorDrawable::setTintList(tint);
+    }
+    void setTintMode(int mode) override {
+        lastTintMode = mode;
+        ColorDrawable::setTintMode(mode);
+    }
 };
 
 class AbsSeekBarCts : public testing::Test {
@@ -247,13 +265,62 @@ TEST_F(AbsSeekBarCts, KeyProgressIncrementDerivation) {
     ASSERT_EQ(11, seek.getKeyProgressIncrement());
 }
 
-// DEFERRED (framework): thumb tint accessors not ported.
-// TEST_F(AbsSeekBarCts, ThumbTint) { ... }
+TEST_F(AbsSeekBarCts, ThumbTint) {
+    MyAbsSeekBar seek(&App::getInstance());
+    // Defaults: no tint list, no mode (AOSP null).
+    ASSERT_EQ(nullptr, seek.getThumbTintList().get());
+    ASSERT_EQ(nullptr, seek.getTickMarkTintList().get());
+    cdroid::RefPtr<ColorStateList> red = ColorStateList::valueOf(0xFFFF0000);
+    seek.setThumbTintList(red);
+    ASSERT_EQ(red, seek.getThumbTintList());
 
-// DEFERRED (framework): tickMark tint accessors not ported.
-// TEST_F(AbsSeekBarCts, TickMarkTint) { ... }
+    // The tint is applied to whatever thumb is set (AOSP: fresh drawable
+    // receives the registered tint).
+    RecordingThumb* thumb = new RecordingThumb();
+    seek.setThumb(thumb);
+    ASSERT_EQ(red.get(), thumb->lastTintList.get());
 
-// DEFERRED (framework): setSplitTrack/getSplitTrack not ported.
-// TEST_F(AbsSeekBarCts, AccessSplitTrack) { ... }
+    seek.setThumbTintMode(PorterDuff::Mode::DST_ATOP);
+    ASSERT_EQ((int) PorterDuff::Mode::DST_ATOP, seek.getThumbTintMode());
+    ASSERT_EQ((int) PorterDuff::Mode::DST_ATOP, thumb->lastTintMode);
+
+    // setThumb(null) then setThumb again re-applies the tint.
+    seek.setThumb(nullptr);
+    RecordingThumb* second = new RecordingThumb();
+    seek.setThumb(second);
+    ASSERT_EQ(red.get(), second->lastTintList.get());
+
+    // Null tint list clears the applied tint.
+    seek.setThumbTintList(nullptr);
+    ASSERT_EQ(nullptr, seek.getThumbTintList().get());
+}
+
+TEST_F(AbsSeekBarCts, TickMarkTint) {
+    MyAbsSeekBar seek(&App::getInstance());
+    cdroid::RefPtr<ColorStateList> white = ColorStateList::valueOf(0xFFFFFFFF);
+    seek.setTickMarkTintList(white);
+    ASSERT_EQ(white, seek.getTickMarkTintList());
+
+    RecordingThumb* tick = new RecordingThumb();
+    seek.setTickMark(tick);
+    ASSERT_EQ(white.get(), tick->lastTintList.get());
+
+    seek.setTickMarkTintMode(PorterDuff::Mode::DARKEN);
+    ASSERT_EQ((int) PorterDuff::Mode::DARKEN, seek.getTickMarkTintMode());
+    ASSERT_EQ((int) PorterDuff::Mode::DARKEN, tick->lastTintMode);
+
+    seek.setTickMark(nullptr);
+    RecordingThumb* second = new RecordingThumb();
+    seek.setTickMark(second);
+    ASSERT_EQ(white.get(), second->lastTintList.get());
+}
+
+TEST_F(AbsSeekBarCts, AccessSplitTrack) {
+    MyAbsSeekBar seek(&App::getInstance());
+    seek.setSplitTrack(true);
+    ASSERT_TRUE(seek.getSplitTrack());
+    seek.setSplitTrack(false);
+    ASSERT_FALSE(seek.getSplitTrack());
+}
 
 }  // namespace

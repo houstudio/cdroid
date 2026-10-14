@@ -18,6 +18,7 @@
 #ifndef __ABS_SEEK_BAR_H__
 #define __ABS_SEEK_BAR_H__
 #include <widget/progressbar.h>
+#include <core/porterduff.h>
 
 namespace cdroid{
 
@@ -37,7 +38,8 @@ private:
     float mTouchDownY;
     int  mScaledTouchSlop;
     int  mTouchThumbOffset;
-    int  mTickMarkTintMode;
+    int  mTickMarkTintMode = PorterDuff::Mode::SRC_IN;
+    int  mThumbTintMode = PorterDuff::Mode::SRC_IN;
     int  mThumbExclusionMaxSize;
     Rect mThumbRect;
     std::vector<Rect>mUserGestureExclusionRects;
@@ -88,6 +90,16 @@ public:
     void setThumb(Drawable*thumb);
     void setTickMark(Drawable* tickMark);
     Drawable* getTickMark()const;
+    void setThumbTintList(const cdroid::RefPtr<ColorStateList>& tint);
+    const cdroid::RefPtr<ColorStateList> getThumbTintList()const;
+    void setThumbTintMode(int mode);
+    int getThumbTintMode()const;
+    void setTickMarkTintList(const cdroid::RefPtr<ColorStateList>& tint);
+    const cdroid::RefPtr<ColorStateList> getTickMarkTintList()const;
+    void setTickMarkTintMode(int mode);
+    int getTickMarkTintMode()const;
+    void setSplitTrack(bool splitTrack);
+    bool getSplitTrack()const;
     virtual void setMin(int min);
     virtual void setMax(int max);
     void jumpDrawablesToCurrentState()override;
