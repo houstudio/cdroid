@@ -63,9 +63,7 @@ TEST_F(TextPaintCts, Set) {
     ASSERT_FLOAT_EQ(12.f, dst.underlineThickness);
 }
 
-// DEFERRED (framework): infinite text size crashes measureText (b/169080922
-// robustness fix not in the port's minikin path).
-TEST_F(TextPaintCts, DISABLED_InfinityTextSize_DoesntCrash) {
+TEST_F(TextPaintCts, InfinityTextSize_DoesntCrash) {
     Paint paint;
     paint.setTextSize(std::numeric_limits<float>::infinity());
     paint.measureText("Hello \xF0\x9F\x91\x8B");

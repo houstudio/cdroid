@@ -252,8 +252,14 @@ public:
     }
 private:
     Cairo::RefPtr<Cairo::FtScaledFont> createScaledFont(float size, float scaleX = 1.0f, float skewX = 0.0f) const {
+        // b/169080922: a non-finite (or non-positive) text size must not
+        // fault the scaler — cairo rejects singular font matrices. AOSP's
+        // Skia path measures fine; clamp to a minimal finite scale so the
+        // port's measurement also returns instead of throwing.
+        auto sanitize = [](float v) { return (std::isfinite(v) && v > 0.f) ? v : 1.0f; };
+        size = sanitize(size);
         // Apply scaleX and skewX to the font matrix
-        float scaledSize = size * scaleX;
+        float scaledSize = sanitize(size * scaleX);
         Cairo::Matrix font_mtx(scaledSize, skewX, 0.0f, size, 0.0f, 0.0f);
         Cairo::FontOptions options;
         Cairo::Matrix ctm = Cairo::identity_matrix();
