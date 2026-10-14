@@ -32,6 +32,7 @@ void AdapterView::initAdapterView(){
     mOldSelectedPosition = INVALID_POSITION;
     mOldSelectedRowId = INVALID_ROW_ID;
     mSelectedRowId=INVALID_ROW_ID;
+    mNextSelectedRowId = INVALID_ROW_ID;
     mDesiredFocusableState = FOCUSABLE_AUTO;
     mOnItemSelectedListener ={};
     mNeedSync = false;

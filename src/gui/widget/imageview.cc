@@ -408,7 +408,7 @@ int ImageView::getMaxWidth()const{
 }
 
 int ImageView::getMaxHeight()const{
-    return mMaxWidth;
+    return mMaxHeight;
 }
 
 Drawable*ImageView::getDrawable(){
