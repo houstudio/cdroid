@@ -21,7 +21,9 @@
 #include <drawable/colorstatelist.h>
 #include <core/porterduff.h>
 #include <view/keyevent.h>
+#include <view/layoutinflater.h>
 #include <guienvironment.h>
+#include "R.h"
 
 using namespace cdroid;
 
@@ -321,6 +323,28 @@ TEST_F(AbsSeekBarCts, AccessSplitTrack) {
     ASSERT_TRUE(seek.getSplitTrack());
     seek.setSplitTrack(false);
     ASSERT_FALSE(seek.getSplitTrack());
+}
+
+// The XML tint path (android-36:130-153): thumbTint/thumbTintMode/
+// tickMarkTint/tickMarkTintMode on an inflated SeekBar must set both the
+// list/mode AND their has-flags so the tints actually apply (the ctor used
+// to load the lists without flags and never parse the modes).
+TEST_F(AbsSeekBarCts, XmlTintAttrs) {
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::seekbar_tint, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    auto* seekBar = dynamic_cast<SeekBar*>(root.get());
+    ASSERT_NE(nullptr, seekBar);
+
+    cdroid::RefPtr<ColorStateList> thumbTint = seekBar->getThumbTintList();
+    ASSERT_NE(nullptr, thumbTint.get());
+    ASSERT_EQ(0xFFFF0000, thumbTint->getDefaultColor());
+    ASSERT_EQ((int) PorterDuff::Mode::SRC_OVER, seekBar->getThumbTintMode());
+
+    cdroid::RefPtr<ColorStateList> tickTint = seekBar->getTickMarkTintList();
+    ASSERT_NE(nullptr, tickTint.get());
+    ASSERT_EQ(0xFF00FF00, tickTint->getDefaultColor());
+    ASSERT_EQ((int) PorterDuff::Mode::MULTIPLY, seekBar->getTickMarkTintMode());
 }
 
 }  // namespace

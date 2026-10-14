@@ -41,24 +41,44 @@ AbsSeekBar::AbsSeekBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::SeekBar, defStyleAttr);
     
 
-setThumb(ta->getDrawable(R::styleable::SeekBar_thumb));
-setTickMark(ta->getDrawable(R::styleable::SeekBar_tickMark));
-{ auto csl = ta->getColorStateList(R::styleable::SeekBar_thumbTint);
-  if(csl) mThumbTintList = csl; }
-{ auto csl = ta->getColorStateList(R::styleable::SeekBar_tickMarkTint);
-  if(csl) mTickMarkTintList = csl; }
-const int thumbOffset = ta->getDimensionPixelOffset(R::styleable::SeekBar_thumbOffset,getThumbOffset());
-setThumbOffset(thumbOffset);
+    setThumb(ta->getDrawable(R::styleable::SeekBar_thumb));
+    setTickMark(ta->getDrawable(R::styleable::SeekBar_tickMark));
+    // android-36:130-153 — tint LIST and MODE attrs each set their has-flag;
+    // the mode enum rides Drawable.parseTintMode. The old code loaded the
+    // lists without the flags and never parsed the modes, so XML tints were
+    // silently dead on inflated SeekBars.
+    if (ta->hasValue(R::styleable::SeekBar_thumbTint)) {
+        mThumbTintList = ta->getColorStateList(R::styleable::SeekBar_thumbTint);
+        mHasThumbTint = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_thumbTintMode)) {
+        mThumbTintMode = Drawable::parseTintMode(
+                ta->getInt(R::styleable::SeekBar_thumbTintMode, -1),
+                (PorterDuff::Mode) mThumbTintMode);
+        mHasThumbTintMode = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_tickMarkTint)) {
+        mTickMarkTintList = ta->getColorStateList(R::styleable::SeekBar_tickMarkTint);
+        mHasTickMarkTint = true;
+    }
+    if (ta->hasValue(R::styleable::SeekBar_tickMarkTintMode)) {
+        mTickMarkTintMode = Drawable::parseTintMode(
+                ta->getInt(R::styleable::SeekBar_tickMarkTintMode, -1),
+                (PorterDuff::Mode) mTickMarkTintMode);
+        mHasTickMarkTintMode = true;
+    }
+    const int thumbOffset = ta->getDimensionPixelOffset(R::styleable::SeekBar_thumbOffset,getThumbOffset());
+    setThumbOffset(thumbOffset);
 
-const bool useDisabledAlpha = pAttrs ? pAttrs->getAttributeBooleanValue(std::string(), "useDisabledAlpha", true) : false;
-// disabledAlpha is not in the SeekBar styleable (only ToggleButton's), so
-// read it via the AttributeSet bridge for both modes.
-mDisabledAlpha = useDisabledAlpha && pAttrs ? pAttrs->getAttributeFloatValue(std::string(), "disabledAlpha", 0.5f) : 1.f;
-mSplitTrack = ta->getBoolean(R::styleable::SeekBar_splitTrack,false);
-mThumbExclusionMaxSize = ctx->getDimension(R::dimen::seekbar_thumb_exclusion_max_size);
+    const bool useDisabledAlpha = pAttrs ? pAttrs->getAttributeBooleanValue(std::string(), "useDisabledAlpha", true) : false;
+    // disabledAlpha is not in the SeekBar styleable (only ToggleButton's), so
+    // read it via the AttributeSet bridge for both modes.
+    mDisabledAlpha = useDisabledAlpha && pAttrs ? pAttrs->getAttributeFloatValue(std::string(), "disabledAlpha", 0.5f) : 1.f;
+    mSplitTrack = ta->getBoolean(R::styleable::SeekBar_splitTrack,false);
+    mThumbExclusionMaxSize = ctx->getDimension(R::dimen::seekbar_thumb_exclusion_max_size);
 
-applyThumbTint();
-applyTickMarkTint();
+    applyThumbTint();
+    applyTickMarkTint();
 
 }
 
