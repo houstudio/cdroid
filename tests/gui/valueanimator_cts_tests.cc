@@ -1,0 +1,763 @@
+// Port of AOSP CTS ValueAnimatorTest (android-12) — ValueAnimator-specific
+// surface beyond the Animator lifecycle basics: seek (setCurrentPlayTime /
+// setCurrentFraction), pause listeners, reverse-right-after-start, frame
+// delay, update-listener add/remove, values setter/getter, ofInt/ofFloat/
+// ofArgb stepping, duration scale (areAnimatorsEnabled), and start-delay
+// listener timing.
+//
+// Not ported:
+//  - testDuration, testIsRunning, testIsStarted, testStartDelay, testCancel,
+//    testSetInterpolator: already covered 1:1 by tests/gui/animator_cts_tests.cc
+//    (the AnimatorTest port) — not duplicated per suite-split convention.
+//  - testSetObjectValues: DISABLED_SetObjectValues below (no setObjectValues
+//    entry point; TypeEvaluator paths carry AnimateValue& — ABI seam).
+//
+// Adaptations:
+//  - AOSP reads getAnimatedValue() / getAnimatedValue(name); both return the
+//    AnimateValue variant, which mangles differently at the library's
+//    gnu++14 vs this target's gnu++17 (ABI seam) — values are verified
+//    through the TYPED keyframe path (getValues(idx/name)->getKeyframes() ->
+//    Float/IntKeyframeSet::get{Float,Int}Value at getAnimatedFraction()), or
+//    through a View target's getY() (the full apply pipeline).
+//  - AnimationActivity scaffolding (ball ShapeHolder + bounce/color
+//    animators) is replaced by an attached plain View driven through its
+//    registered "y" property, mirroring the activity's fixture animator
+//    (ObjectAnimator ofFloat(view, "y", 200, 400), AccelerateInterpolator).
+//  - Mockito verify(timeout/within) -> flags/counters + pumpUntil windows.
+#include <gtest/gtest.h>
+#include <cdroid.h>
+#include <guienvironment.h>
+#include <animation/animator.h>
+#include <animation/valueanimator.h>
+#include <animation/objectanimator.h>
+#include <animation/propertyvaluesholder.h>
+#include <animation/keyframeset.h>
+#include <animation/interpolators.h>
+#include <core/systemclock.h>
+#include <algorithm>
+#include <unistd.h>
+
+using namespace cdroid;
+
+namespace {
+
+constexpr float EPSILON = 0.0001f;
+
+// AOSP ValueAnimatorTest.TestInterpolator: input * input.
+class TestInterpolator : public BaseInterpolator {
+public:
+    float getInterpolation(float input) const override { return input * input; }
+};
+
+class ValueAnimatorCts : public testing::Test {
+protected:
+    void SetUp() override {
+        // AOSP @BeforeClass: pin the duration scale at 1 for the whole class.
+        mPreviousAnimatorScale = ValueAnimator::getDurationScale();
+        ValueAnimator::setDurationScale(1.0f);
+        // AOSP @Before: mActivity.createAnimatorWithDuration(mDuration) —
+        // the activity animates its ball holder's "y" property.
+        mBallView = new View(&App::getInstance());
+        mBallView->setLayoutParams(new ViewGroup::LayoutParams(100, 100));
+        GUIEnvironment::content()->addView(mBallView, 0);
+        pumpFor(50);
+        // createAnimator already registers in mOwned.
+        mValueAnimator = createAnimatorWithDuration(mDuration);
+    }
+
+    void TearDown() override {
+        // Order that holds against the port's animation handler: settle the
+        // animators first, unstage the target, THEN free the animators and
+        // finally the view (ObjectAnimators keep a raw target pointer).
+        for (Animator* a : mOwned) {
+            // INFINITE-repeat animators: end() applies the final value
+            // through the port's handler and faults during teardown;
+            // cancel() unwinds cleanly.
+            if (a->isStarted()) a->cancel();
+        }
+        pumpFor(50);
+        if (mBallView) {
+            GUIEnvironment::content()->removeView(mBallView);
+            pumpFor(50);
+        }
+        for (Animator* a : mOwned) delete a;
+        mOwned.clear();
+        for (TimeInterpolator* i : mInterpolators) delete i;
+        mInterpolators.clear();
+        if (mBallView) {
+            delete mBallView;
+            mBallView = nullptr;
+        }
+        ValueAnimator::setDurationScale(mPreviousAnimatorScale);
+        pumpFor(50);
+    }
+
+    // AnimationActivity.createAnimator* equivalents (view + "y", start 200,
+    // delta 200, AccelerateInterpolator).
+    ValueAnimator* createAnimator(int64_t duration, int repeatCount, int repeatMode) {
+        ValueAnimator* anim = ObjectAnimator::ofFloat(
+                mBallView, "y", {mActivityStartY, mActivityStartY + mActivityDeltaY});
+        anim->setDuration(duration);
+        anim->setRepeatCount(repeatCount);
+        auto* interpolator = new AccelerateInterpolator();
+        mInterpolators.push_back(interpolator);
+        anim->setInterpolator(interpolator);
+        anim->setRepeatMode(repeatMode);
+        mOwned.push_back(anim);
+        return anim;
+    }
+    ValueAnimator* createAnimatorWithDuration(int64_t duration) {
+        return createAnimator(duration, ValueAnimator::INFINITE, ValueAnimator::REVERSE);
+    }
+    ValueAnimator* createAnimatorWithRepeatMode(int repeatMode) {
+        return createAnimator(1000, ValueAnimator::INFINITE, repeatMode);
+    }
+    ValueAnimator* createAnimatorWithRepeatCount(int repeatCount) {
+        return createAnimator(1000, repeatCount, ValueAnimator::REVERSE);
+    }
+
+    // Typed animated-value read (getAnimatedValue is AnimateValue-typed = ABI
+    // seam): recompute through the typed keyframe set at the current
+    // (already-interpolated) fraction — the same call calculateValue made.
+    float floatValue(ValueAnimator* anim, float interpolatedFraction, int idx = 0) {
+        auto* pvh = anim->getValues(idx);
+        EXPECT_NE(nullptr, pvh);
+        auto* kfs = pvh ? dynamic_cast<FloatKeyframeSet*>(pvh->getKeyframes()) : nullptr;
+        EXPECT_NE(nullptr, kfs);
+        return kfs ? kfs->getFloatValue(interpolatedFraction) : 0.f;
+    }
+    int intValue(ValueAnimator* anim, float interpolatedFraction, int idx = 0) {
+        auto* pvh = anim->getValues(idx);
+        EXPECT_NE(nullptr, pvh);
+        auto* kfs = pvh ? dynamic_cast<IntKeyframeSet*>(pvh->getKeyframes()) : nullptr;
+        EXPECT_NE(nullptr, kfs);
+        return kfs ? kfs->getIntValue(interpolatedFraction) : 0;
+    }
+
+    const int64_t mDuration = 2000;
+    const float mActivityStartY = 200.f;
+    const float mActivityDeltaY = 200.f;
+    View* mBallView = nullptr;
+    ValueAnimator* mValueAnimator = nullptr;
+    std::vector<Animator*> mOwned;
+    std::vector<TimeInterpolator*> mInterpolators;
+    float mPreviousAnimatorScale = 1.0f;
+};
+
+TEST_F(ValueAnimatorCts, RepeatMode) {
+    ValueAnimator* animator = createAnimatorWithRepeatMode(ValueAnimator::RESTART);
+    animator->start();
+    pumpFor(50);
+    ASSERT_EQ(ValueAnimator::RESTART, animator->getRepeatMode());
+}
+
+TEST_F(ValueAnimatorCts, RepeatCount) {
+    const int repeatCount = 2;
+    ValueAnimator* animator = createAnimatorWithRepeatCount(repeatCount);
+    animator->start();
+    pumpFor(50);
+    ASSERT_EQ(repeatCount, animator->getRepeatCount());
+}
+
+// An animator with a start delay must call onAnimationStart(...) only when
+// the delay ends and onAnimationEnd(...) when the duration runs out.
+TEST_F(ValueAnimatorCts, ListenerCallbackWithStartDelay) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(anim);
+    anim->setStartDelay(300);
+    anim->setDuration(300);
+    int startCount = 0, endCount = 0;
+    bool startIsReverse = true, endIsReverse = true;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool isReverse) {
+        startCount++;
+        startIsReverse = isReverse;
+    };
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    anim->addListener(listener);
+
+    anim->start();
+    // AOSP: verify(..., timeout(450)).onAnimationStart(anim, false) and
+    // onAnimationEnd(anim, false) — delay 300 + duration 300.
+    pumpUntil([&] { return startCount == 1 && endCount == 1; }, 1500);
+    ASSERT_EQ(1, startCount);
+    ASSERT_FALSE(startIsReverse);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FALSE(endIsReverse);
+}
+
+TEST_F(ValueAnimatorCts, GetCurrentPlayTime) {
+    mValueAnimator->start();
+    pumpFor(100);
+    ASSERT_GT(mValueAnimator->getCurrentPlayTime(), 0);
+}
+
+TEST_F(ValueAnimatorCts, SetCurrentPlayTime) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    anim->setDuration(mDuration);
+    ValueAnimator* delayedAnim = ValueAnimator::ofFloat({0.f, 100.f});
+    delayedAnim->setDuration(mDuration);
+    delayedAnim->setStartDelay(mDuration);
+    mOwned.push_back(anim);
+    mOwned.push_back(delayedAnim);
+
+    const int64_t proposedCurrentPlayTime = mDuration / 2;
+    anim->setCurrentPlayTime(mDuration / 2);
+    ASSERT_EQ(proposedCurrentPlayTime, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+
+    delayedAnim->setCurrentPlayTime(mDuration / 2);
+    ASSERT_EQ(proposedCurrentPlayTime, delayedAnim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, delayedAnim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(delayedAnim, delayedAnim->getAnimatedFraction()), EPSILON);
+
+    // Still true a little later: the seek result must be based on the seek
+    // time, not the wall clock (AOSP SystemClock.sleep with no frames).
+    usleep(100 * 1000);
+    ASSERT_EQ(proposedCurrentPlayTime, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+
+    ASSERT_EQ(proposedCurrentPlayTime, delayedAnim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, delayedAnim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(delayedAnim, delayedAnim->getAnimatedFraction()), EPSILON);
+
+    // Start the delayed animation: the play time must not be affected by
+    // playing during the delay.
+    delayedAnim->start();
+    ASSERT_EQ(proposedCurrentPlayTime, delayedAnim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, delayedAnim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(delayedAnim, delayedAnim->getAnimatedFraction()), EPSILON);
+
+    pumpFor(100);
+    ASSERT_GT(delayedAnim->getCurrentPlayTime(), proposedCurrentPlayTime);
+    ASSERT_GT(delayedAnim->getAnimatedFraction(), .5f);
+    ASSERT_GT(floatValue(delayedAnim, delayedAnim->getAnimatedFraction()), 50.f);
+
+    delayedAnim->cancel();
+}
+
+TEST_F(ValueAnimatorCts, PauseListener) {
+    // Two pause listeners; the second one is removed after pause.
+    int l1Pause = 0, l2Pause = 0, l1Resume = 0, l2Resume = 0;
+    Animator::AnimatorPauseListener l1, l2;
+    l1.onAnimationPause = [&](Animator&) { l1Pause++; };
+    l2.onAnimationPause = [&](Animator&) { l2Pause++; };
+    l1.onAnimationResume = [&](Animator&) { l1Resume++; };
+    l2.onAnimationResume = [&](Animator&) { l2Resume++; };
+
+    ValueAnimator* a1 = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(a1);
+    a1->addPauseListener(l1);
+    a1->addPauseListener(l2);
+    a1->start();
+    a1->pause();
+    ASSERT_EQ(1, l1Pause);
+    ASSERT_EQ(1, l2Pause);
+    // Removal takes a copy of the SAME listener variable (identity-based).
+    a1->removePauseListener(l2);
+    a1->resume();
+    pumpFor(50);
+    ASSERT_EQ(1, l1Resume);
+    ASSERT_EQ(0, l2Resume);
+}
+
+TEST_F(ValueAnimatorCts, SetCurrentPlayTimeAfterStart) {
+    // Set current play time right after start() on a non-delayed animation.
+    const int64_t duration = 100;
+    const float seekFraction = 0.2f;
+
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(anim);
+    anim->setDuration(duration);
+    anim->setInterpolator(nullptr);  // port maps null to LinearInterpolator
+
+    int endCount = 0;
+    bool endIsReverse = true;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    anim->addListener(listener);
+
+    float fractionOnFirstFrame = -1.f;
+    bool firstFrameChecked = false;
+    bool laterFractionsMonotonic = true;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        if (fractionOnFirstFrame < 0) {
+            fractionOnFirstFrame = animation.getAnimatedFraction();
+            firstFrameChecked = true;
+        } else if (animation.getAnimatedFraction() < fractionOnFirstFrame) {
+            laterFractionsMonotonic = false;
+        }
+    };
+    anim->start();
+    anim->addUpdateListener(update);
+    anim->setCurrentPlayTime((int64_t)(seekFraction * (float)duration));
+
+    const int64_t beganAt = SystemClock::uptimeMillis();
+    pumpUntil([&] { return endCount > 0; }, 400);
+    const int64_t elapsed = SystemClock::uptimeMillis() - beganAt;
+    ASSERT_TRUE(firstFrameChecked);
+    ASSERT_NEAR(seekFraction, fractionOnFirstFrame, EPSILON);
+    ASSERT_TRUE(laterFractionsMonotonic);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FALSE(endIsReverse);
+    // AOSP: onAnimationEnd verified within(200) of the first frame.
+    EXPECT_LE(elapsed, 250);
+}
+
+TEST_F(ValueAnimatorCts, SetCurrentFraction) {
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    anim->setDuration(mDuration);
+    mOwned.push_back(anim);
+    const int64_t proposedCurrentPlayTime = mDuration / 2;
+
+    anim->setCurrentFraction(.5f);
+    ASSERT_EQ(proposedCurrentPlayTime, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+
+    // Still true a little later: seek-based, not wall-clock based.
+    usleep(100 * 1000);
+    ASSERT_EQ(proposedCurrentPlayTime, anim->getCurrentPlayTime());
+    ASSERT_NEAR(.5f, anim->getAnimatedFraction(), EPSILON);
+    ASSERT_NEAR(50.f, floatValue(anim, anim->getAnimatedFraction()), EPSILON);
+}
+
+TEST_F(ValueAnimatorCts, ReverseRightAfterStart) {
+    // reverse() right after start() triggers an immediate end() at fraction 0.
+    ValueAnimator* anim = ValueAnimator::ofFloat({0.f, 100.f});
+    anim->setDuration(mDuration);
+    mOwned.push_back(anim);
+    anim->start();
+    ASSERT_TRUE(anim->isStarted());
+    anim->reverse();
+    ASSERT_FALSE(anim->isStarted());
+    ASSERT_FLOAT_EQ(0.f, anim->getAnimatedFraction());
+}
+
+TEST_F(ValueAnimatorCts, GetFrameDelay) {
+    const long previousFrameDelay = ValueAnimator::getFrameDelay();
+    const long frameDelay = 10;
+    mValueAnimator->setFrameDelay(frameDelay);
+    mValueAnimator->start();
+    pumpFor(100);
+    const long actualFrameDelay = mValueAnimator->getFrameDelay();
+    // AOSP leaves the frame delay set; restore it for suite hygiene.
+    ValueAnimator::setFrameDelay(previousFrameDelay);
+    ASSERT_EQ(frameDelay, actualFrameDelay);
+}
+
+TEST_F(ValueAnimatorCts, UpdateListeners) {
+    int l1Calls = 0, l2Calls = 0, l3Calls = 0, l4Calls = 0;
+    ValueAnimator::AnimatorUpdateListener l1, l2, l3, l4;
+    l1 = [&](ValueAnimator&) { l1Calls++; };
+    l2 = [&](ValueAnimator&) { l2Calls++; };
+    l3 = [&](ValueAnimator&) { l3Calls++; };
+    l4 = [&](ValueAnimator&) { l4Calls++; };
+
+    int endCount = 0;
+    bool endIsReverse = true;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+
+    ValueAnimator* a1 = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(a1);
+    a1->setDuration(50);
+    a1->addUpdateListener(l1);
+    a1->addUpdateListener(l2);
+    a1->removeAllUpdateListeners();
+
+    a1->addUpdateListener(l3);
+    a1->addUpdateListener(l4);
+    // Removal takes a copy of the SAME listener variable (identity-based).
+    a1->removeUpdateListener(l3);
+
+    a1->addListener(listener);
+    a1->start();
+    pumpUntil([&] { return endCount > 0; }, 400);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FALSE(endIsReverse);
+
+    ASSERT_EQ(0, l1Calls);
+    ASSERT_EQ(0, l2Calls);
+    ASSERT_EQ(0, l3Calls);
+    ASSERT_GE(l4Calls, 1);
+}
+
+TEST_F(ValueAnimatorCts, ValuesSetterAndGetter) {
+    ValueAnimator* a2 = ValueAnimator::ofPropertyValuesHolder({});
+    mOwned.push_back(a2);
+    PropertyValuesHolder* p1 = PropertyValuesHolder::ofFloat("scaleX", {0.f, 1.f});
+    PropertyValuesHolder* p2 = PropertyValuesHolder::ofFloat("scaleY", {1.f, 2.f});
+    a2->setValues({p1, p2});  // a2 owns p1/p2 from here on
+    ASSERT_EQ(2u, a2->getValues().size());
+
+    // AOSP reuses the SAME holder objects in a second animator (GC handles
+    // sharing); the C++ port's animators own their holders, so a1 gets deep
+    // copies — exercising the getter contract the same way.
+    ValueAnimator* a1 = ValueAnimator::ofPropertyValuesHolder(
+            {new PropertyValuesHolder(*p1), new PropertyValuesHolder(*p2)});
+    mOwned.push_back(a1);
+    a1->setDuration(50);
+
+    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        const float t = animation.getAnimatedFraction();
+        auto* hx = animation.getValues("scaleX");
+        auto* hy = animation.getValues("scaleY");
+        EXPECT_NE(nullptr, hx);
+        EXPECT_NE(nullptr, hy);
+        if (!hx || !hy) return;
+        auto* kx = dynamic_cast<FloatKeyframeSet*>(hx->getKeyframes());
+        auto* ky = dynamic_cast<FloatKeyframeSet*>(hy->getKeyframes());
+        EXPECT_NE(nullptr, kx);
+        EXPECT_NE(nullptr, ky);
+        if (!kx || !ky) return;
+        const float scaleX = kx->getFloatValue(t);
+        const float scaleY = ky->getFloatValue(t);
+        minX = std::min(minX, scaleX);
+        maxX = std::max(maxX, scaleX);
+        minY = std::min(minY, scaleY);
+        maxY = std::max(maxY, scaleY);
+    };
+    a1->addUpdateListener(update);
+
+    int endCount = 0;
+    bool endIsReverse = true;
+    Animator::AnimatorListener l1;
+    l1.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    a1->addListener(l1);
+
+    a1->start();
+    pumpUntil([&] { return endCount > 0; }, 400);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FALSE(endIsReverse);
+    // Every observed update kept scaleX within [0, 1] and scaleY within [1, 2].
+    ASSERT_GE(minX, 0.f);
+    ASSERT_LE(maxX, 1.f);
+    ASSERT_GE(minY, 1.f);
+    ASSERT_LE(maxY, 2.f);
+}
+
+// AOSP testSetObjectValues: ValueAnimator.setObjectValues(PointF, PointF) with
+// a custom TypeEvaluator. Framework gap: the port has no setObjectValues entry
+// point, and TypeEvaluator (= TypeEvaluatorFn) plus every evaluator path
+// carries AnimateValue& — the gnu++14 (library) vs gnu++17 (tests) variant
+// mangles differently, so the test cannot link against them. Deferred until
+// the object/evaluator surface is ported.
+TEST_F(ValueAnimatorCts, DISABLED_SetObjectValues) {
+}
+
+// AOSP testEnd: a repeating REVERSE ObjectAnimator on the ball's "y" must
+// snap the property to the end value on end().
+TEST_F(ValueAnimatorCts, End) {
+    const float startY = mActivityStartY;
+    const float endY = mActivityStartY + mActivityDeltaY;
+    ObjectAnimator* objAnimator = ObjectAnimator::ofFloat(mBallView, "y", {startY, endY});
+    mOwned.push_back(objAnimator);
+    objAnimator->setDuration(mDuration);
+    objAnimator->setRepeatCount(ValueAnimator::INFINITE);
+    auto* interpolator = new AccelerateInterpolator();
+    mInterpolators.push_back(interpolator);
+    objAnimator->setInterpolator(interpolator);
+    objAnimator->setRepeatMode(ValueAnimator::REVERSE);
+    objAnimator->start();
+    pumpFor(100);
+    objAnimator->end();
+    pumpFor(50);
+    ASSERT_FLOAT_EQ(endY, mBallView->getY());
+}
+
+TEST_F(ValueAnimatorCts, GetAnimatedFraction) {
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    animator->setDuration(200);
+    float lastFraction = 0.f;
+    bool fractionMonotonic = true;
+    bool fractionWithinBounds = true;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        const float currentFraction = animation.getAnimatedFraction();
+        if (currentFraction < lastFraction) fractionMonotonic = false;
+        lastFraction = currentFraction;
+        if (currentFraction > 1.f) fractionWithinBounds = false;
+    };
+    int endCount = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+    animator->addUpdateListener(update);
+    animator->addListener(listener);
+
+    animator->start();
+    pumpUntil([&] { return endCount > 0; }, 800);
+    ASSERT_EQ(1, endCount);
+    ASSERT_TRUE(fractionMonotonic);
+    ASSERT_TRUE(fractionWithinBounds);
+    ASSERT_FLOAT_EQ(1.0f, animator->getAnimatedFraction());
+}
+
+TEST_F(ValueAnimatorCts, GetAnimatedValue) {
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    TestInterpolator interpolator;
+    animator->setInterpolator(&interpolator);
+    const int sliceNum = 10;
+    for (int i = 0; i <= sliceNum; i++) {
+        const float fraction = (float) i / sliceNum;
+        animator->setCurrentFraction(fraction);
+        // Values are 0..1, so the animated float equals the interpolated
+        // fraction; the second line is the typed-value path (getAnimatedValue
+        // crosses the ABI seam).
+        EXPECT_NEAR(interpolator.getInterpolation(fraction),
+                    animator->getAnimatedFraction(), EPSILON);
+        EXPECT_NEAR(interpolator.getInterpolation(fraction),
+                    floatValue(animator, animator->getAnimatedFraction()), EPSILON);
+    }
+}
+
+TEST_F(ValueAnimatorCts, GetAnimatedValue_PropertyName) {
+    PropertyValuesHolder* pvhX = PropertyValuesHolder::ofFloat("x", {100.f, -100.f});
+    PropertyValuesHolder* pvhY = PropertyValuesHolder::ofFloat("y", {0.f, 1.f});
+    ValueAnimator* animator = ValueAnimator::ofPropertyValuesHolder({pvhX, pvhY});
+    mOwned.push_back(animator);
+    TestInterpolator interpolator;
+    animator->setInterpolator(&interpolator);
+    const int sliceNum = 10;
+    for (int i = 0; i <= sliceNum; i++) {
+        const float fraction = (float) i / sliceNum;
+        animator->setCurrentFraction(fraction);
+        // "y" animates 0..1, so its value equals the interpolated fraction;
+        // read through the typed keyframe path of the NAMED holder.
+        auto* hy = animator->getValues("y");
+        ASSERT_NE(nullptr, hy);
+        auto* ky = dynamic_cast<FloatKeyframeSet*>(hy->getKeyframes());
+        ASSERT_NE(nullptr, ky);
+        EXPECT_NEAR(interpolator.getInterpolation(fraction),
+                    ky->getFloatValue(animator->getAnimatedFraction()), EPSILON);
+    }
+}
+
+TEST_F(ValueAnimatorCts, OfFloat) {
+    const float start = 0.0f;
+    const float end = 1.0f;
+    ValueAnimator* animator = ValueAnimator::ofFloat({start, end});
+    mOwned.push_back(animator);
+    animator->setDuration(mDuration);
+    animator->setRepeatCount(ValueAnimator::INFINITE);
+    auto* interpolator = new AccelerateInterpolator();
+    mInterpolators.push_back(interpolator);
+    animator->setInterpolator(interpolator);
+    animator->setRepeatMode(ValueAnimator::RESTART);
+
+    animator->start();
+    pumpFor(100);
+    ASSERT_TRUE(animator->isRunning());
+
+    const float animatedValue = floatValue(animator, animator->getAnimatedFraction());
+    ASSERT_GE(animatedValue, start);
+    ASSERT_LE(animatedValue, end);
+}
+
+TEST_F(ValueAnimatorCts, OfInt) {
+    const int start = 0;
+    const int end = 10;
+    ValueAnimator* animator = ValueAnimator::ofInt({start, end});
+    mOwned.push_back(animator);
+    animator->setDuration(mDuration);
+    animator->setRepeatCount(ValueAnimator::INFINITE);
+    auto* interpolator = new AccelerateInterpolator();
+    mInterpolators.push_back(interpolator);
+    animator->setInterpolator(interpolator);
+    animator->setRepeatMode(ValueAnimator::RESTART);
+
+    animator->start();
+    pumpFor(100);
+    ASSERT_TRUE(animator->isRunning());
+
+    const int animatedValue = intValue(animator, animator->getAnimatedFraction());
+    ASSERT_GE(animatedValue, start);
+    ASSERT_LE(animatedValue, end);
+}
+
+TEST_F(ValueAnimatorCts, OfArgb) {
+    const int start = 0xffff0000;
+    const int end = 0xff0000ff;
+    const int startRed = Color::red(start);
+    const int startBlue = Color::blue(start);
+    const int endRed = Color::red(end);
+    const int endBlue = Color::blue(end);
+
+    ValueAnimator* animator = ValueAnimator::ofArgb({start, end});
+    mOwned.push_back(animator);
+    animator->setDuration(mDuration);
+
+    volatile bool fractionPassed = false;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        if (animation.getAnimatedFraction() > .05f) fractionPassed = true;
+    };
+    animator->addUpdateListener(update);
+
+    animator->start();
+    ASSERT_TRUE(animator->isRunning());
+
+    // Interpolated fraction must pass 0.05 (default accelerate-decelerate
+    // needs overall fraction ~0.3, ~650 ms of the 2 s duration).
+    pumpUntil([&] { return fractionPassed; }, 1200);
+    ASSERT_TRUE(fractionPassed);
+
+    // Typed animated-value read: ofArgb sets the ArgbEvaluator on the int
+    // keyframe set, so getIntValue() walks the channels (the library-side
+    // evaluator call is fine; the test only rides the typed int result).
+    const int animatedValue = intValue(animator, animator->getAnimatedFraction());
+    const int alpha = Color::alpha(animatedValue);
+    const int red = Color::red(animatedValue);
+    const int green = Color::green(animatedValue);
+    const int blue = Color::blue(animatedValue);
+    ASSERT_LT(red, startRed);
+    ASSERT_GT(red, endRed);
+    ASSERT_GT(blue, startBlue);
+    ASSERT_LT(blue, endBlue);
+    ASSERT_EQ(255, alpha);
+    ASSERT_EQ(0, green);
+
+    animator->cancel();
+    pumpFor(50);
+}
+
+TEST_F(ValueAnimatorCts, NoDelayOnSeekAnimation) {
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    animator->setInterpolator(LinearInterpolator::Instance);
+    animator->setStartDelay(1000);
+    animator->setDuration(300);
+    animator->setCurrentPlayTime(150);
+    int startCount = 0;
+    Animator::AnimatorListener watcher;
+    watcher.onAnimationStart = [&](Animator&, bool) { startCount++; };
+    animator->addListener(watcher);
+    animator->start();
+    ASSERT_EQ(1, startCount);
+    // The seek overrides the 1000 ms start delay: linear 150/300 = 0.5.
+    ASSERT_GE(animator->getAnimatedFraction(), .5f);
+    ASSERT_GE(floatValue(animator, animator->getAnimatedFraction()), .5f);
+    animator->cancel();
+}
+
+TEST_F(ValueAnimatorCts, NotifiesAfterEnd) {
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    bool startCalled = false, startStatesOk = false;
+    bool endCalled = false, endStatesOk = false;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator& animation, bool) {
+        startCalled = true;
+        startStatesOk = animation.isStarted() && animation.isRunning();
+    };
+    listener.onAnimationEnd = [&](Animator& animation, bool) {
+        endCalled = true;
+        endStatesOk = !animation.isRunning() && !animation.isStarted();
+    };
+    animator->addListener(listener);
+    animator->start();
+    animator->end();
+    ASSERT_TRUE(startCalled);
+    ASSERT_TRUE(startStatesOk);
+    ASSERT_TRUE(endCalled);
+    ASSERT_TRUE(endStatesOk);
+}
+
+TEST_F(ValueAnimatorCts, AnimatorsEnabled) {
+    const float currentDurationScale = ValueAnimator::getDurationScale();
+    // AOSP testAnimatorsEnabledImpl(true)
+    {
+        int endCount = 0;
+        ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+        mOwned.push_back(animator);
+        animator->setDuration(1000);
+        Animator::AnimatorListener listener;
+        listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+        animator->addListener(listener);
+        animator->start();
+        pumpFor(50);
+
+        ValueAnimator::setDurationScale(1.f);
+        ASSERT_TRUE(ValueAnimator::areAnimatorsEnabled());
+        pumpFor(100);
+        ASSERT_FALSE(endCount) << "Animator ended too early when animators enabled";
+        animator->end();
+    }
+    // AOSP testAnimatorsEnabledImpl(false)
+    {
+        int endCount = 0;
+        ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+        mOwned.push_back(animator);
+        animator->setDuration(1000);
+        Animator::AnimatorListener listener;
+        listener.onAnimationEnd = [&](Animator&, bool) { endCount++; };
+        animator->addListener(listener);
+        animator->start();
+        pumpFor(50);
+
+        ValueAnimator::setDurationScale(0.f);
+        ASSERT_FALSE(ValueAnimator::areAnimatorsEnabled());
+        pumpFor(100);
+        ASSERT_TRUE(endCount) << "Animator did not end when animators disabled";
+        animator->end();
+    }
+    // AOSP finally: restore the scale for the rest of the tests.
+    ValueAnimator::setDurationScale(currentDurationScale);
+}
+
+TEST_F(ValueAnimatorCts, AnimationDurationNoShortenByTinkeredScale) {
+    const int64_t expectedDurationMs = 1000;
+    const int64_t minDurationMs = expectedDurationMs;
+    const int64_t maxDurationMs = expectedDurationMs + 200;
+
+    const float currentDurationScale = ValueAnimator::getDurationScale();
+    ValueAnimator* animator = ValueAnimator::ofFloat({0.f, 1.f});
+    mOwned.push_back(animator);
+    animator->setInterpolator(LinearInterpolator::Instance);
+    animator->setDuration(expectedDurationMs);
+    ASSERT_EQ(expectedDurationMs, animator->getDuration());
+
+    int64_t endAnimationTime = -1;
+    Animator::AnimatorListener listener;
+    listener.onAnimationEnd = [&](Animator&, bool) {
+        if (endAnimationTime < 0) endAnimationTime = SystemClock::uptimeMillis();
+    };
+    animator->addListener(listener);
+
+    // AOSP: pin the scale at 1 and verify it stuck before timing the run.
+    ValueAnimator::setDurationScale(1.0f);
+    ASSERT_FLOAT_EQ(1.0f, ValueAnimator::getDurationScale());
+    const int64_t startAnimationTime = SystemClock::uptimeMillis();
+    animator->start();
+    pumpUntil([&] { return endAnimationTime >= 0; }, 2100);
+    // AOSP finally: restore the scale for the rest of the tests.
+    ValueAnimator::setDurationScale(currentDurationScale);
+
+    ASSERT_GE(endAnimationTime, startAnimationTime);
+    const int64_t totalTime = endAnimationTime - startAnimationTime;
+    ASSERT_GE(totalTime, minDurationMs)
+            << "ValueAnimator duration shorter than " << minDurationMs << " ms";
+    ASSERT_LE(totalTime, maxDurationMs)
+            << "ValueAnimator duration longer than " << maxDurationMs << " ms";
+}
+
+}  // namespace
