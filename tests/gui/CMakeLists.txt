@@ -1,14 +1,23 @@
 project(gui_test C CXX)
 # Root-level test sources (non-recursive).
 file(GLOB SRCS_GUI_TESTS CONFIGURE_DEPENDS *.cc *.cpp)
-# androidx.constraintlayout.core test ports live under constraintlayout/ (mirrors the Java package);
-# AOSP keyboard-focus-navigation test ports live under keynav/;
-# AOSP coretests android.text ports live under text/.
+# Android CTS-style grouping: widget/ (android.widget suites), text/,
+# animation/, view/, core/ (app/os/util level), res/ (resources/pak system),
+# graphics/, navigation/, keynav/, drawable/,
+# constraintlayout/ (androidx.constraintlayout.core).
 file(GLOB_RECURSE SRCS_GUI_TESTS_SUB CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/animation/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/res/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/constraintlayout/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/drawable/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/graphics/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/keynav/*.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/text/*.cc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/navigation/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/text/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/view/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/widget/*.cc)
 list(APPEND SRCS_GUI_TESTS ${SRCS_GUI_TESTS_SUB})
 find_package(GTEST REQUIRED)
 find_package(Pixman REQUIRED)
