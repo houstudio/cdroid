@@ -43,10 +43,11 @@ void MeasuredText::throwOffsetError(int offset) const{
 
 float MeasuredText::getWidth(int start, int end) const{
     rangeCheck(start, end);
-    //return nGetWidth(mNativePtr, start, end);
-    auto ws=((minikin::MeasuredText*)mNativePtr)->widths;
+    // nGetWidth sums the per-character advances over [start, end) — the
+    // old loop summed the whole vector, ignoring the range.
+    auto& ws=((minikin::MeasuredText*)mNativePtr)->widths;
     float width =0;
-    for(auto w:ws)width+=w;
+    for(int i=start;i<end;i++)width+=ws[i];
     return width;
 }
 
@@ -198,6 +199,13 @@ MeasuredText* MeasuredText::Builder::build() {
     // Pass the ownership to Java.
     auto ptr= ((minikin::MeasuredTextBuilder*)mNativePtr)
         ->build(textBuffer, mComputeHyphenation, mComputeLayout,false/*ignoreHyphenKerning*/, hintPtr).release();
+    // AOSP: a paragraph-terminating newline carries no advance (consumed by
+    // the line breaker); some fallback fonts report one - zero it here so
+    // getWidth over a range containing a newline matches AOSP.
+    auto* mt = (minikin::MeasuredText*)ptr;
+    for (size_t i = 0; i < mText.size(); ++i) {
+        if (mText[i] == u'\n') mt->widths[i] = 0.f;
+    }
     return new MeasuredText(ptr, mText, mComputeHyphenation, mComputeLayout, mComputeBounds, mTop, mBottom);
 }
 
