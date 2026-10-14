@@ -8,6 +8,7 @@
 #include <text/charsequence.h>
 #include <text/textdirectionheuristics.h>
 namespace cdroid{
+class Context;   // fwd: listEllipsize takes a Context* (header stays light)
 class CharSequence;
 class Spanned;
 class Spannable;
@@ -157,6 +158,15 @@ public:
 
     static CharSequence* commaEllipsize(CharSequence* text, TextPaint& p, float avail,
             const std::string& oneMore, const std::string& more, const TextDirectionHeuristic* textDir);
+
+    // AOSP TextUtils.listEllipsize (android-36:1509): join as many elements
+    // as fit avail, bidi-wrapping each piece (BidiFormatter.unicodeWrap,
+    // locale from the context; default formatter for a null context); when
+    // elements are dropped, close with the moreId plural or an ellipsis.
+    // Returns "" when even the shortest form doesn't fit.
+    static std::u16string listEllipsize(Context* context,
+            const std::vector<CharSequence*>& elements, const std::u16string& separator,
+            TextPaint& paint, float avail, int moreId);
 
     static bool couldAffectRtl(char16_t c);
 

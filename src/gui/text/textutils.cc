@@ -6,6 +6,9 @@
 #include <text/character.h>
 #include <text/spannablestringbuilder.h>
 #include <text/textutils.h>
+#include <text/bidiformatter.h>
+#include <text/String.h>
+#include <core/context.h>
 #include <unicode/uchar.h>
 #include <porting/cdlog.h>
 #include <text/measuredparagraph.h>
@@ -1183,4 +1186,82 @@ int TextUtils::getLayoutDirectionFromLocale(const Locale& locale) {
     }
     return LayoutDirection::LTR;
 }
+
+std::u16string TextUtils::listEllipsize(Context* context,
+        const std::vector<CharSequence*>& elements, const std::u16string& separator,
+        TextPaint& paint, float avail, int moreId) {
+    const size_t totalLen = elements.size();
+    if (totalLen == 0) {
+        return u"";
+    }
+
+    Resources* res = nullptr;
+    const BidiFormatter* bidiFormatter = nullptr;
+    if (context != nullptr) {
+        res = &context->getResources();
+        bidiFormatter = &BidiFormatter::getInstance(
+                res->getConfiguration().getLocales().get(0));
+    } else {
+        bidiFormatter = &BidiFormatter::getInstance();
+    }
+
+    std::u16string output;
+    std::vector<size_t> endIndexes(totalLen);
+    for (size_t i = 0; i < totalLen; i++) {
+        output += bidiFormatter->unicodeWrap(elements[i] ? elements[i]->toUTF16() : std::u16string());
+        if (i != totalLen - 1) {  // Insert a separator, except at the very end.
+            output += separator;
+        }
+        endIndexes[i] = output.size();
+    }
+
+    const std::u16string ellipsis = u"\u2026";
+    for (int i = (int) totalLen - 1; i >= 0; i--) {
+        // Delete the tail of the string, cutting back to one less element.
+        output.erase(endIndexes[i]);
+
+        const int remainingElements = (int) totalLen - i - 1;
+        if (remainingElements > 0) {
+            std::u16string morePiece;
+            if (res == nullptr) {
+                morePiece = ellipsis;
+            } else {
+                const std::string quantity = res->getQuantityString(moreId, remainingElements,
+                        {std::to_string(remainingElements)});
+                // UTF-8 -> UTF-16.
+                morePiece = std::u16string();
+                for (size_t b = 0; b < quantity.size();) {
+                    unsigned char c = quantity[b];
+                    size_t len = 1;
+                    char32_t cp = c;
+                    if ((c & 0x80) == 0) { cp = c; len = 1; }
+                    else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; len = 2; }
+                    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; len = 3; }
+                    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; len = 4; }
+                    for (size_t k = 1; k < len && b + k < quantity.size(); k++) {
+                        cp = (cp << 6) | (quantity[b + k] & 0x3F);
+                    }
+                    b += len;
+                    if (cp <= 0xFFFF) {
+                        morePiece.push_back((char16_t) cp);
+                    } else {
+                        cp -= 0x10000;
+                        morePiece.push_back((char16_t) (0xD800 + (cp >> 10)));
+                        morePiece.push_back((char16_t) (0xDC00 + (cp & 0x3FF)));
+                    }
+                }
+            }
+            output += bidiFormatter->unicodeWrap(morePiece);
+        }
+
+        String probe(output);
+        const float width = paint.measureText(&probe, 0, probe.length());
+        if (width <= avail) {  // The string fits.
+            return output;
+        }
+    }
+
+    return u"";  // Nothing fits.
+}
+
 }/*endof namespace*/
