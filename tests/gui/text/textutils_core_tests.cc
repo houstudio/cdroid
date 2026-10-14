@@ -101,6 +101,37 @@ TEST(CoreTextUtilsTest, testBasic) {
     EXPECT_TRUE(dynamic_cast<SpannedString*>(TextUtils::concat({&foo, &bar})) != nullptr);
 }
 
+
+// TextUtils.listEllipsize (android-36:1509) — needs BidiFormatter.
+TEST(CoreTextUtilsTest, testListEllipsize) {
+    TextPaint paint;   // default metrics
+    String a(u"A"), b(u"B"), c(u"C");
+    const std::vector<CharSequence*> all = {&a, &b, &c};
+
+    // Wide avail: everything fits, joined with the separator.
+    std::u16string out = TextUtils::listEllipsize(nullptr, all, u", ", paint,
+                                                  10000.f, 0);
+    ASSERT_EQ(u"A, B, C", out);
+
+    // Tight avail: at least the shortest form (one element + ellipsis)
+    // must come out, and never the full list.
+    // Full list measures ~35.6px with the default paint; the shortest
+    // forms (one element + ellipsis) fit under ~24px — between the two the
+    // tail must be cut but a short form returned.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 24.f, 0);
+    ASSERT_FALSE(out.empty());
+    ASSERT_NE(u"A, B, C", out);
+    ASSERT_EQ(u'A', out[0]);
+
+    // Impossible avail: nothing fits -> empty.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 0.5f, 0);
+    ASSERT_TRUE(out.empty());
+
+    // Empty input list -> empty output.
+    out = TextUtils::listEllipsize(nullptr, {}, u", ", paint, 1000.f, 0);
+    ASSERT_TRUE(out.empty());
+}
+
 TEST(CoreTextUtilsTest, testTrim) {
     const char* strings[] = { "abc", " abc", "  abc", "abc ", "abc  ",
                               " abc ", "  abc  ", "\nabc\n", "\nabc", "abc\n" };
