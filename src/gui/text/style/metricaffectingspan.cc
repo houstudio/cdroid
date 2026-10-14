@@ -1,7 +1,11 @@
 #include <core/typeface.h>
+#include <core/systemclock.h>
+#include <content/Locale.h>
 #include <text/textpaint.h>
+#include <text/textutils.h>
 #include <text/parcelablespan.h>
 #include <text/style/metricaffectingspan.h>
+#include <text/style/textappearancespan.h>
 namespace cdroid{
 
 // android-36 CharacterStyle.wrap: two arms. A MetricAffectingSpan gets a
@@ -148,4 +152,130 @@ void LocaleSpan::apply(Paint& paint, const LocaleList& locales) {
     paint.setTextLocales(locales);
 }
 
+}/*endof namespace*/
+
+namespace cdroid{
+
+// ---- SuggestionSpan (android-36) ----
+
+static int javaStringHash(const std::string& s) {
+    // java.lang.String.hashCode hashes UTF-16 code units (int overflow
+    // wraps); decode the UTF-8 storage to units and accumulate in uint32.
+    const std::u16string units = TextUtils::utf8_utf16(s);
+    uint32_t h = 0;
+    for (char16_t c : units) h = 31 * h + (uint32_t) c;
+    return (int) h;
+}
+
+// java Arrays.hashCode(Object[]) over {uptimeMillis, suggestions,
+// languageTag, localeStringForCompatibility} — AOSP hashCodeInternal.
+SuggestionSpan::SuggestionSpan(const Locale& locale,
+        const std::vector<std::string>& suggestions, int flags)
+    : mFlags(flags) {
+    // android-36:181 truncates to SUGGESTIONS_MAX_SIZE.
+    mSuggestions.assign(suggestions.begin(),
+            suggestions.begin() + std::min((size_t) SUGGESTIONS_MAX_SIZE, suggestions.size()));
+    mLocaleStringForCompatibility = locale.toString();
+    mLanguageTag = locale.toLanguageTag();
+    // android-36:201-211 initStyle(null): context-less spans paint all four
+    // underline arms in Color.BLACK (thickness 0).
+    mMisspelledUnderlineColor = 0xFF000000;
+    mGrammarErrorUnderlineColor = 0xFF000000;
+    mEasyCorrectUnderlineColor = 0xFF000000;
+    mAutoCorrectionUnderlineColor = 0xFF000000;
+    int suggestionsHash = 1;
+    for (const std::string& s : mSuggestions) suggestionsHash = 31 * suggestionsHash + javaStringHash(s);
+    const int64_t uptime = SystemClock::uptimeMillis();
+    const int uptimeHash = (int) ((uint64_t) uptime ^ ((uint64_t) uptime >> 32));
+    mHashCode = 1;
+    mHashCode = 31 * mHashCode + uptimeHash;
+    mHashCode = 31 * mHashCode + suggestionsHash;
+    mHashCode = 31 * mHashCode + javaStringHash(mLanguageTag);
+    mHashCode = 31 * mHashCode + javaStringHash(mLocaleStringForCompatibility);
+}
+
+Locale SuggestionSpan::getLocaleObject() const {
+    // android-36:317 returns null for an empty language tag; the port's
+    // return-by-value Locale has no null — the empty Locale (toString()
+    // == "") is the closest representable analog.
+    if (mLanguageTag.empty()) return Locale();
+    return Locale::forLanguageTag(mLanguageTag);
+}
+
+void SuggestionSpan::updateDrawState(TextPaint& tp) const {
+    const bool misspelled = (mFlags & FLAG_MISSPELLED) != 0;
+    const bool easy = (mFlags & FLAG_EASY_CORRECT) != 0;
+    const bool autoCorrection = (mFlags & FLAG_AUTO_CORRECTION) != 0;
+    const bool grammarError = (mFlags & FLAG_GRAMMAR_ERROR) != 0;
+    if (easy) {
+        if (!misspelled && !grammarError) {
+            tp.setUnderlineText(mEasyCorrectUnderlineColor, mEasyCorrectUnderlineThickness);
+        } else if (tp.underlineColor == 0) {
+            // Spans are rendered in an arbitrary order. Since misspelled is
+            // less prioritary than just easy, do not apply misspelled if an
+            // easy (or a misspelled) has been set.
+            if (grammarError) {
+                tp.setUnderlineText(mGrammarErrorUnderlineColor, mGrammarErrorUnderlineThickness);
+            } else {
+                tp.setUnderlineText(mMisspelledUnderlineColor, mMisspelledUnderlineThickness);
+            }
+        }
+    } else if (autoCorrection) {
+        tp.setUnderlineText(mAutoCorrectionUnderlineColor, mAutoCorrectionUnderlineThickness);
+    } else if (misspelled) {
+        tp.setUnderlineText(mMisspelledUnderlineColor, mMisspelledUnderlineThickness);
+    } else if (grammarError) {
+        tp.setUnderlineText(mGrammarErrorUnderlineColor, mGrammarErrorUnderlineThickness);
+    }
+}
+
+// ---- TextAppearanceSpan (android-36 value-ctor surface) ----
+
+void TextAppearanceSpan::updateDrawState(TextPaint& ds) const {
+    updateMeasureState(ds);
+
+    if (mTextColor != nullptr) {
+        ds.setColor(mTextColor->getColorForState(ds.drawableState, 0));
+    }
+
+    if (mTextColorLink != nullptr) {
+        ds.linkColor = mTextColorLink->getColorForState(ds.drawableState, 0);
+    }
+}
+
+void TextAppearanceSpan::updateMeasureState(TextPaint& ds) const {
+    Typeface* styledTypeface = nullptr;
+    int style = 0;
+
+    if (!mFamilyName.empty() || mStyle != 0) {
+        Typeface* tf = ds.getTypeface();
+        if (tf != nullptr) {
+            style = tf->getStyle();
+        }
+        style |= mStyle;
+
+        if (!mFamilyName.empty()) {
+            styledTypeface = Typeface::create(mFamilyName, style);
+        } else if (tf == nullptr) {
+            styledTypeface = Typeface::defaultFromStyle(style);
+        } else {
+            styledTypeface = Typeface::create(tf, style);
+        }
+    }
+
+    if (styledTypeface != nullptr) {
+        const int fake = style & ~styledTypeface->getStyle();
+        if ((fake & Typeface::BOLD) != 0) {
+            ds.setFakeBoldText(true);
+        }
+        if ((fake & Typeface::ITALIC) != 0) {
+            ds.setTextSkewX(-0.25f);
+        }
+        ds.setTypeface(styledTypeface);
+    }
+
+    if (mTextSize > 0) {
+        ds.setTextSize(mTextSize);
+    }
+}
 }/*endof namespace*/

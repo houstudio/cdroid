@@ -1,19 +1,25 @@
-// Port of AOSP CTS CharacterStyleTest + ClickableSpanTest (android-16).
+// Port of AOSP CTS CharacterStyleTest + ClickableSpanTest + URLSpanTest
+// (android-16).
 //
 //  - CharacterStyle.wrap/getUnderlying: android-36 wrap is TWO-armed — a
 //    MetricAffectingSpan is wrapped in a MetricAffectingSpan passthrough
 //    (the wrapper still reports instanceof MetricAffectingSpan), anything
 //    else in a plain Passthrough; wrap(null) returns a NON-null wrapper.
 //  - ClickableSpan.updateDrawState: underline + paint color = linkColor.
+//  - URLSpan: ctor/getURL round-trip. onClick is an intentional no-op stub
+//    on the port (AOSP verifies the MockURLSpanTestActivity launch through
+//    Instrumentation/ActivityMonitor — no Activity infra here).
 //
 // Parcel surface (writeToParcel/parcel ctor) is absent from the port's
 // spans; parcel cases across the span suites are skipped by omission (see
 // paragraphmarginspans_cts_tests.cc for the named skip stubs).
 #include <gtest/gtest.h>
 #include <cdroid.h>
+#include <string>
 #include <text/parcelablespan.h>
 #include <text/style/metricaffectingspan.h>
 #include <text/style/clickablespan.h>
+#include <text/spannablestring.h>
 
 using namespace cdroid;
 
@@ -104,5 +110,64 @@ TEST(MiscSpansCts, ClickableSpanUpdateDrawState) {
 // AOSP testUpdateDrawStateNull expects a NullPointerException; the port's
 // updateDrawState takes TextPaint& (a reference), so a null paint is not a
 // representable call — the case is not portable and is skipped by omission.
+
+// ---- URLSpan (AOSP URLSpanTest) ----
+
+// The scheme must be "ctstesttext" in AOSP so the URL launches
+// MockURLSpanTestActivity; the string is otherwise opaque to the span.
+static const std::string URL_SPAN_TEST_URL = "ctstesttext://urlSpan/test";
+
+// Port of testConstructor (the parcel-ctor half inside the AOSP try block
+// is covered by the skipped URLSpanWriteToParcel stub below).
+TEST(MiscSpansCts, URLSpanConstructor) {
+    URLSpan urlSpan(URL_SPAN_TEST_URL);
+    (void) urlSpan;
+}
+
+// Port of testGetURL.
+TEST(MiscSpansCts, URLSpanGetURL) {
+    URLSpan urlSpan(URL_SPAN_TEST_URL);
+    ASSERT_EQ(URL_SPAN_TEST_URL, urlSpan.getURL());
+}
+
+// Port of testOnClick: AOSP asserts the MockURLSpanTestActivity launch via
+// Instrumentation.addMonitor + runOnUiThread — no Activity/intent-scheme
+// infrastructure in the port (the port's URLSpan::onClick is a no-op stub).
+TEST(MiscSpansCts, URLSpanOnClick) {
+    GTEST_SKIP() << "needs Activity/Instrumentation intent-launch infra";
+}
+
+// AOSP testOnClickFailure expects a NullPointerException for onClick(null);
+// the port's onClick takes View& (a reference), so the null call is not a
+// representable call — skipped by omission.
+
+// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
+// (no parcel surface on the port's spans).
+TEST(MiscSpansCts, URLSpanDescribeContents) {
+    GTEST_SKIP() << "port spans have no describeContents";
+}
+
+TEST(MiscSpansCts, URLSpanGetSpanTypeId) {
+    GTEST_SKIP() << "port spans have no getSpanTypeId";
+}
+
+TEST(MiscSpansCts, URLSpanWriteToParcel) {
+    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+}
+
+// Review follow-up convention (see paragraphmarginspans_cts_tests.cc): the
+// clone() override is the load-bearing wall of the SpannableString deep-copy
+// path — not covered by the android-16 CTS.
+TEST(MiscSpansCts, CloneThroughCopyURLSpan) {
+    SpannableString src(std::u16string(u"hello"));
+    src.setSpan(new URLSpan(URL_SPAN_TEST_URL), 0, 5,
+                Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
+    SpannableString copy(&src, false);
+    const auto spans = copy.getSpans(0, 5, make_span_filter<URLSpan>());
+    ASSERT_EQ(1u, spans.size());
+    const auto* cloned = dynamic_cast<const URLSpan*>(spans[0]);
+    ASSERT_NE(nullptr, cloned);
+    ASSERT_EQ(URL_SPAN_TEST_URL, cloned->getURL());
+}
 
 }  // namespace

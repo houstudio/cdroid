@@ -2,7 +2,8 @@
 // + LineHeightSpan_StandardTest + LeadingMarginSpan_StandardTest (android-16)
 // — the four Standard paragraph spans — plus BulletSpanTest + QuoteSpanTest
 // (android-16, defaults cross-checked against android-36) for the bullet and
-// quote leading-margin spans.
+// quote leading-margin spans, and DrawableMarginSpanTest + IconMarginSpanTest
+// (android-16) for the drawable/icon leading-margin spans.
 //
 // Parcel surface: the port's spans carry no writeToParcel/parcel-ctor/
 // getSpanTypeId/describeContents (ParcelableSpan has no parcel metadata and
@@ -23,6 +24,10 @@
 #include <text/style/leadingmarginspan.h>
 #include <text/spannablestring.h>
 #include <text/html.h>
+#include <text/layout.h>
+#include <text/staticlayout.h>
+#include <text/textpaint.h>
+#include <drawable/colordrawable.h>
 
 using namespace cdroid;
 
@@ -258,50 +263,71 @@ TEST(ParagraphMarginSpansCts, CloneThroughCopyLeadingMarginStandard) {
 // evaluated with the android-36 defaults the CTS observes
 // (STANDARD_GAP_WIDTH=2, STANDARD_BULLET_RADIUS=4). The port deliberately
 // deviates (default gap=6, radius=3 — see leadingmarginspan.h), so every
-// default-dependent case below is an expected red: it is ported to the CTS
-// numbers, not silently adjusted to the port.
+// default-dependent case below cannot pass until the defaults ruling; it is
+// ported to the CTS numbers, not silently adjusted to the port.
 
 // AOSP BulletSpanTest.calculateLeadingMargin(gapWidth, bulletRadius).
 static int calculateBulletLeadingMargin(int gapWidth, int bulletRadius) {
     return 2 * bulletRadius + gapWidth;
 }
 
-// Port of testDefaultConstructor (android-36 defaults: gap=2, radius=4; the
-// port's () ctor uses gap=6/radius=3 and returns 12 — expected red). The AOSP
-// color==0 / gapWidth==STANDARD_GAP_WIDTH / radius>0 reads have no accessors
-// on the port (the color==0 expectation would fail too: the port's default
-// color is 0xff000000 with mWantColor=false).
-// DEFERRED (framework defaults, user call needed): port BulletSpan defaults
-// gap=6/radius=3 vs android-36 STANDARD_GAP_WIDTH=2/STANDARD_BULLET_RADIUS=4
-// (QuoteSpan stripe 6 vs 2 likewise); aligning changes existing <ul>/<blockquote>
-// rendering, so it is tracked as a fidelity case for the user, not fixed here.
+// Port of testDefaultConstructor — DEFERRED with the defaults package: the
+// AOSP color==0 assert fails on the port (default color 0xff000000 vs
+// android-36 STANDARD_COLOR=0) and the gapWidth assert reads
+// STANDARD_GAP_WIDTH=2 vs the port's 6; the accessors are ported, so the
+// body keeps the CTS shape verbatim.
+// DEFERRED (framework defaults, user call needed — the pending package, five
+// items): port BulletSpan defaults gap=6/radius=3/color=0xff000000 vs
+// android-36 STANDARD_GAP_WIDTH=2/STANDARD_BULLET_RADIUS=4/STANDARD_COLOR=0;
+// QuoteSpan stripe 6/gap 2/default black vs 36's 2/2/blue; and the
+// Bullet/Quote draw geometry. Aligning changes existing <ul>/<blockquote>
+// rendering, so it is tracked as a fidelity case for the user, not fixed
+// here. This case fails on the gapWidth (6 != STANDARD_GAP_WIDTH) and color
+// (0xff000000 != 0) asserts; the margin arithmetic is getter-consistent.
 TEST(ParagraphMarginSpansCts, DISABLED_BulletSpanDefaultConstructor) {
     BulletSpan bulletSpan;
-    ASSERT_EQ(calculateBulletLeadingMargin(2, 4), bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(calculateBulletLeadingMargin(bulletSpan.getGapWidth(), bulletSpan.getBulletRadius()),
+              bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(0, bulletSpan.getColor());
+    // android-36 BulletSpan.STANDARD_GAP_WIDTH == 2 (constant not ported
+    // pending the defaults ruling — the port default is 6).
+    ASSERT_EQ(2, bulletSpan.getGapWidth());
+    ASSERT_GT(bulletSpan.getBulletRadius(), 0);
 }
 
-// Port of testConstructorFromGapWidth (default radius 4 on android-36, 3 on
-// the port: 2*4+2=10 expected, the port returns 8 — expected red).
+// Port of testConstructorFromGapWidth — DEFERRED with the defaults package:
+// the CTS also asserts getColor() == 0 (android-36 STANDARD_COLOR), but the
+// port's default color is 0xff000000 (fifth defaults item), so this case
+// cannot pass until the defaults ruling; the margin arithmetic itself is
+// getter-based and default-independent.
 TEST(ParagraphMarginSpansCts, DISABLED_BulletSpanConstructorFromGapWidth) {
     BulletSpan bulletSpan(2);
-    ASSERT_EQ(calculateBulletLeadingMargin(2, 4), bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(calculateBulletLeadingMargin(2, bulletSpan.getBulletRadius()),
+              bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(0, bulletSpan.getColor());
+    ASSERT_EQ(2, bulletSpan.getGapWidth());
+    ASSERT_GT(bulletSpan.getBulletRadius(), 0);
 }
 
-// Port of testConstructorFromGapWidthColor (default radius 4 on android-36, 3
-// on the port — expected red; AOSP also reads getColor()==Color.RED, which the
-// port cannot express: no getColor() accessor).
-TEST(ParagraphMarginSpansCts, DISABLED_BulletSpanConstructorFromGapWidthColor) {
+// Port of testConstructorFromGapWidthColor (getter-based arithmetic per the
+// CTS original — holds under any default radius).
+TEST(ParagraphMarginSpansCts, BulletSpanConstructorFromGapWidthColor) {
     BulletSpan bulletSpan(2, Color::RED);
-    ASSERT_EQ(calculateBulletLeadingMargin(2, 4), bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(bulletSpan.getBulletRadius() * 2 + bulletSpan.getGapWidth(),
+              bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(Color::RED, bulletSpan.getColor());
+    ASSERT_EQ(2, bulletSpan.getGapWidth());
+    ASSERT_GT(bulletSpan.getBulletRadius(), 0);
 }
 
 // Port of testConstructorFromGapWidthColorBulletRadius (explicit radius, so no
 // default is involved; the port's just-added 3-arg ctor carries it through).
-// AOSP also asserts getColor()/getGapWidth()/getBulletRadius() — no accessors
-// on the port; the margin arithmetic (2*10+2=22) is the expressible part.
 TEST(ParagraphMarginSpansCts, BulletSpanConstructorFromGapWidthColorBulletRadius) {
     BulletSpan bulletSpan(2, Color::RED, 10);
     ASSERT_EQ(calculateBulletLeadingMargin(2, 10), bulletSpan.getLeadingMargin(true));
+    ASSERT_EQ(Color::RED, bulletSpan.getColor());
+    ASSERT_EQ(2, bulletSpan.getGapWidth());
+    ASSERT_EQ(10, bulletSpan.getBulletRadius());
 }
 
 // Port of testGetLeadingMargin (radius default is identical across both
@@ -359,11 +385,11 @@ TEST(ParagraphMarginSpansCts, BulletSpanWriteToParcel) {
 // ---- QuoteSpan (AOSP QuoteSpanTest) ----
 //
 // Default-value deviations vs android-36 (QuoteSpan.java): android-36 ships
-// STANDARD_COLOR=0xff0000ff, STANDARD_STRIPE_WIDTH_PX=2, STANDARD_GAP_WIDTH_PX=2;
-// the port's ctors use color=0xff000000 (black), stripe=6, gap=2. The port also
-// has no getStripeWidth()/getGapWidth() accessors, so, as with BulletSpan, the
-// default-dependent margin arithmetic is written with the android-36 numbers
-// (2+2) and is an expected red against the port (6+2=8). AOSP's drawLeadingMargin
+// STANDARD_COLOR=0xff0000ff, STANDARD_STRIPE_WIDTH_PX=2 (the gap default,
+// 2, MATCHES android-36 and is not a deviation); the port's ctors use
+// color=0xff000000 (black) and stripe=6. getStripeWidth()/getGapWidth() are
+// ported; the revived default/FromColor cases assert getter-consistent
+// arithmetic and pass under the port defaults. AOSP's drawLeadingMargin
 // saves/restores the paint style+color and calls drawRect; the port programs the
 // cairo canvas directly — equivalent for these no-pixel-assertion smokes.
 
@@ -372,29 +398,38 @@ static int calculateQuoteLeadingMargin(int stripeWidth, int gapWidth) {
     return stripeWidth + gapWidth;
 }
 
-// Port of testDefaultConstructor (android-36 defaults: stripe=2, gap=2; the
-// port's () ctor uses stripe=6/gap=2 and returns 8 — expected red). The AOSP
-// gapWidth>0 / stripeWidth>0 reads have no accessors on the port; the
-// color!=0 check passes (the port default is 0xff000000, android-36's is
-// 0xff0000ff — both nonzero).
-TEST(ParagraphMarginSpansCts, DISABLED_QuoteSpanDefaultConstructor) {
+// Port of testDefaultConstructor (getter-based arithmetic per the CTS
+// original; the default color differs from android-36's blue but the CTS
+// only asserts != 0, which both satisfy — the color default itself is part
+// of the pending defaults package for the user).
+TEST(ParagraphMarginSpansCts, QuoteSpanDefaultConstructor) {
     QuoteSpan span;
+    ASSERT_EQ(calculateQuoteLeadingMargin(span.getStripeWidth(), span.getGapWidth()),
+              span.getLeadingMargin(true));
     ASSERT_NE(0, span.getColor());
-    ASSERT_EQ(calculateQuoteLeadingMargin(2, 2), span.getLeadingMargin(true));
+    ASSERT_GT(span.getGapWidth(), 0);
+    ASSERT_GT(span.getStripeWidth(), 0);
 }
 
-// Port of testConstructorFromColor (stripe defaults to 2 on android-36 and 6
-// on the port — expected red; the color round-trips on both).
-TEST(ParagraphMarginSpansCts, DISABLED_QuoteSpanConstructorFromColor) {
+// Port of testConstructorFromColor (getter-based arithmetic per the CTS
+// original — holds under any default stripe width).
+TEST(ParagraphMarginSpansCts, QuoteSpanConstructorFromColor) {
     QuoteSpan span(Color::RED);
+    ASSERT_EQ(calculateQuoteLeadingMargin(span.getStripeWidth(), span.getGapWidth()),
+              span.getLeadingMargin(true));
     ASSERT_EQ(Color::RED, span.getColor());
-    ASSERT_EQ(calculateQuoteLeadingMargin(2, 2), span.getLeadingMargin(true));
+    ASSERT_GT(span.getStripeWidth(), 0);
+    ASSERT_GT(span.getGapWidth(), 0);
 }
 
-// Port of testConstructorFromColorStripeWidthGapWidth — the port's QuoteSpan
-// has no (color, stripeWidth, gapWidth) ctor, so the case cannot construct.
+// Port of testConstructorFromColorStripeWidthGapWidth (the 3-arg ctor is
+// ported — android-36 QuoteSpan.java:109).
 TEST(ParagraphMarginSpansCts, QuoteSpanConstructorFromColorStripeWidthGapWidth) {
-    GTEST_SKIP() << "port QuoteSpan has no (color, stripeWidth, gapWidth) ctor";
+    QuoteSpan span(Color::RED, 10, 5);
+    ASSERT_EQ(calculateQuoteLeadingMargin(10, 5), span.getLeadingMargin(true));
+    ASSERT_EQ(Color::RED, span.getColor());
+    ASSERT_EQ(10, span.getStripeWidth());
+    ASSERT_EQ(5, span.getGapWidth());
 }
 
 // Port of testConstructorFromParcel (no parcel surface on the port's spans).
@@ -445,5 +480,253 @@ TEST(ParagraphMarginSpansCts, QuoteSpanGetSpanTypeId) {
 TEST(ParagraphMarginSpansCts, QuoteSpanWriteToParcel) {
     GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
 }
+
+// ---- DrawableMarginSpan (AOSP DrawableMarginSpanTest) ----
+//
+// Adaptations (no .pak resources in unit tests):
+//  - R.drawable.scenery / R.drawable.pass -> SceneryDrawable, a ColorDrawable
+//    subclass with a fixed intrinsic size (100x50 — distinct w/h so a
+//    width/height swap cannot pass by accident). Every CTS assertion reads the
+//    size back through getIntrinsicWidth/Height, so the numbers are
+//    self-referential and the substitution is behavior-neutral.
+//  - AOSP's getBounds() assertions read right/bottom; the port's Rect carries
+//    left/top/width/height (Drawable::setBounds takes x,y,w,h — drawable.h),
+//    so right == left+width and bottom == top+height below.
+
+// R.drawable.scenery stand-in: a ColorDrawable with a controllable size.
+static const int SCENERY_WIDTH = 100;
+static const int SCENERY_HEIGHT = 50;
+
+class SceneryDrawable : public ColorDrawable {
+public:
+    SceneryDrawable() : ColorDrawable(0xFF04CB2F) {}
+    int getIntrinsicWidth() override { return SCENERY_WIDTH; }
+    int getIntrinsicHeight() override { return SCENERY_HEIGHT; }
+};
+
+// Port of testConstructor. The 1-arg DrawableMarginSpan(d) form is ported
+// (delegating ctor, leadingmarginspan.cc) alongside the 2-arg form.
+TEST(ParagraphMarginSpansCts, DrawableMarginSpanConstructor) {
+    SceneryDrawable d;
+    DrawableMarginSpan span(&d, 1);
+    DrawableMarginSpan nullSpan(nullptr, -1);
+    (void) span; (void) nullSpan;
+}
+
+// Port of testConstructAndGet (getPadding() is ported — android-36:133).
+TEST(ParagraphMarginSpansCts, DrawableMarginSpanConstructAndGet) {
+    SceneryDrawable d;
+    DrawableMarginSpan span(&d, 32);
+    ASSERT_EQ(&d, span.getDrawable());
+    ASSERT_EQ(32, span.getPadding());
+}
+
+// Port of testGetLeadingMargin (AOSP reassigns the span variable; the port
+// uses a second stack span for the same two constructions).
+TEST(ParagraphMarginSpansCts, DrawableMarginSpanGetLeadingMargin) {
+    SceneryDrawable d;
+    DrawableMarginSpan span1(&d, 1);
+    int leadingMargin1 = span1.getLeadingMargin(true);
+
+    DrawableMarginSpan span2(&d, 10);
+    int leadingMargin2 = span2.getLeadingMargin(true);
+
+    ASSERT_GT(leadingMargin2, leadingMargin1);
+}
+
+// Port of testDrawLeadingMargin. AOSP news a bare Canvas -> Canvas(64,64),
+// and passes a null Paint (the port takes Paint&, so a real TextPaint is
+// passed). The span is not attached to `text`, so getSpanStart(this)==-1 ->
+// line 0 -> itop=0, exactly as in AOSP.
+TEST(ParagraphMarginSpansCts, DrawableMarginSpanDrawLeadingMargin) {
+    SceneryDrawable drawable;
+    DrawableMarginSpan drawableMarginSpan(&drawable, 0);
+
+    const Rect& empty = drawable.getBounds();
+    ASSERT_EQ(0, empty.top);
+    ASSERT_EQ(0, empty.left);
+    ASSERT_EQ(0, empty.width);
+    ASSERT_EQ(0, empty.height);
+
+    Canvas canvas(64, 64);
+    Spanned* text = Html::fromHtml("<b>hello</b>");
+    ASSERT_NE(nullptr, text);  // AOSP fromHtml is @NonNull
+    auto* paint = new TextPaint();  // heap: must outlive the layout
+    String layoutText("cts test.");
+    StaticLayout* layout = StaticLayout::Builder::obtain(
+            &layoutText, 0, (int) layoutText.length(), paint, 200)
+            ->setAlignment(Layout::Alignment::ALIGN_NORMAL)
+            .setLineSpacing(0.0f, 1.0f)  // (add, mult) = AOSP ctor (1, 0)
+            .setIncludePad(true)
+            .build();
+
+    const int x = 10;
+    drawableMarginSpan.drawLeadingMargin(canvas, *paint, x, 0, 0, 0, 0,
+                                         text, 0, 0, true, layout);
+
+    // 0 means the top location
+    const Rect& bounds = drawable.getBounds();
+    ASSERT_EQ(0, bounds.top);
+    ASSERT_EQ(drawable.getIntrinsicHeight(), bounds.top + bounds.height);
+    ASSERT_EQ(x, bounds.left);
+    ASSERT_EQ(x + drawable.getIntrinsicWidth(), bounds.left + bounds.width);
+
+    delete layout;
+    delete paint;
+    delete text;
+}
+
+// AOSP testDrawLeadingMarginNull expects a NullPointerException for the null
+// canvas/paint call; the port's drawLeadingMargin takes Canvas&/Paint&
+// references — not representable, skipped by omission.
+
+// AOSP testDrawLeadingMarginString expects a ClassCastException when a String
+// is passed as text (AOSP casts text to Spanned); the port dynamic_casts and
+// falls back to `start` — not representable, skipped by omission.
+
+// Port of testChooseHeight (the span is not attached to text, so
+// getSpanEnd(this)==-1 equals the passed end, as in AOSP, and the height
+// expansion runs: descent/bottom grow by the drawable's intrinsic height).
+TEST(ParagraphMarginSpansCts, DrawableMarginSpanChooseHeight) {
+    SceneryDrawable drawable;
+    DrawableMarginSpan drawableMarginSpan(&drawable, 0);
+
+    Spanned* text = Html::fromHtml("cts test.");
+    ASSERT_NE(nullptr, text);  // AOSP fromHtml is @NonNull
+    Paint::FontMetricsInt fm{0, 0, 0, 0, 0};
+
+    ASSERT_EQ(0, fm.ascent);
+    ASSERT_EQ(0, fm.bottom);
+    ASSERT_EQ(0, fm.descent);
+    ASSERT_EQ(0, fm.leading);
+    ASSERT_EQ(0, fm.top);
+
+    // should not change ascent, leading and top.
+    drawableMarginSpan.chooseHeight(text, 0, text->getSpanEnd(&drawableMarginSpan),
+                                    0, 0, fm);
+
+    ASSERT_EQ(0, fm.ascent);
+    // do not know what they should be, because missed javadoc. only check they are positive.
+    ASSERT_GT(fm.bottom, 0);
+    ASSERT_GT(fm.descent, 0);
+    ASSERT_EQ(0, fm.leading);
+    ASSERT_EQ(0, fm.top);
+    delete text;
+}
+
+// AOSP testChooseHeightNull expects a NullPointerException for the null
+// text/fm call; the port's chooseHeight takes a nullable CharSequence* (it
+// dynamic_casts and does nothing for null) and a FontMetricsInt& reference —
+// the throw is not representable, skipped by omission.
+
+// AOSP testChooseHeightString expects a ClassCastException when a String is
+// passed as text; the port's chooseHeight dynamic_casts and skips non-Spanned
+// text — not representable, skipped by omission.
+
+// ---- IconMarginSpan (AOSP IconMarginSpanTest) ----
+//
+// AOSP builds Bitmap.createBitmap(new int[80*120], 80, 120, RGB_565); the
+// port's bitmap role is Cairo::ImageSurface, so a blank ARGB32 80x120 surface
+// stands in — pixel content is irrelevant to the size/height assertions.
+
+static const int ICON_WIDTH = 80;
+static const int ICON_HEIGHT = 120;
+
+static Cairo::RefPtr<Cairo::ImageSurface> makeIconBitmap() {
+    return Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,
+                                       ICON_WIDTH, ICON_HEIGHT);
+}
+
+// Port of testConstructor. The 1-arg IconMarginSpan(bitmap) form is ported
+// (delegating ctor, leadingmarginspan.cc) alongside the 2-arg form.
+TEST(ParagraphMarginSpansCts, IconMarginSpanConstructor) {
+    auto bitmap = makeIconBitmap();
+    IconMarginSpan span(bitmap, 1);
+    IconMarginSpan nullSpan(Cairo::RefPtr<Cairo::ImageSurface>(), -1);
+    (void) span; (void) nullSpan;
+}
+
+// Port of testConstructAndGet.
+TEST(ParagraphMarginSpansCts, IconMarginSpanConstructAndGet) {
+    auto bitmap = makeIconBitmap();
+    IconMarginSpan span(bitmap, 32);
+    ASSERT_EQ(bitmap.get(), span.getBitmap().get());
+    ASSERT_EQ(32, span.getPadding());
+}
+
+// Port of testGetLeadingMargin (AOSP reassigns the span variable; the port
+// uses a second stack span for the same two constructions).
+TEST(ParagraphMarginSpansCts, IconMarginSpanGetLeadingMargin) {
+    auto bitmap = makeIconBitmap();
+    IconMarginSpan span1(bitmap, 1);
+    int leadingMargin1 = span1.getLeadingMargin(true);
+
+    IconMarginSpan span2(bitmap, 2);
+    int leadingMargin2 = span2.getLeadingMargin(true);
+
+    ASSERT_GT(leadingMargin2, leadingMargin1);
+}
+
+// Port of testDrawLeadingMargin (smoke — the AOSP case has no state
+// assertions; bare Canvas -> Canvas(64,64)).
+TEST(ParagraphMarginSpansCts, IconMarginSpanDrawLeadingMargin) {
+    auto bitmap = makeIconBitmap();
+    IconMarginSpan iconMarginSpan(bitmap, 0);
+
+    Canvas c(64, 64);
+    Spanned* text = Html::fromHtml("<b>hello</b>");
+    ASSERT_NE(nullptr, text);  // AOSP fromHtml is @NonNull
+    auto* p = new TextPaint();  // heap: must outlive the layout
+    String layoutText("cts test.");
+    StaticLayout* layout = StaticLayout::Builder::obtain(
+            &layoutText, 0, (int) layoutText.length(), p, 200)
+            ->setAlignment(Layout::Alignment::ALIGN_NORMAL)
+            .setLineSpacing(0.0f, 1.0f)  // (add, mult) = AOSP ctor (1, 0)
+            .setIncludePad(true)
+            .build();
+
+    iconMarginSpan.drawLeadingMargin(c, *p, 0, 0, 0, 0, 0, text, 0, 0, true, layout);
+
+    delete layout;
+    delete p;
+    delete text;
+}
+
+// AOSP testDrawLeadingMarginNull / testDrawLeadingMarginString expect
+// NPE/CCE, but (quirk of the original) call chooseHeight rather than
+// drawLeadingMargin; the port's chooseHeight dynamic_casts the nullable text
+// pointer and simply does nothing for null/non-Spanned — not representable,
+// skipped by omission (see the shared notes at DrawableMarginSpanChooseHeight).
+
+// Port of testChooseHeight (end is explicitly -1; the span is not attached, so
+// getSpanEnd(this)==-1 matches and the height expansion runs: descent/bottom
+// grow to the bitmap height).
+TEST(ParagraphMarginSpansCts, IconMarginSpanChooseHeight) {
+    auto bitmap = makeIconBitmap();
+    IconMarginSpan iconMarginSpan(bitmap, 0);
+
+    Spanned* text = Html::fromHtml("cts test.");
+    ASSERT_NE(nullptr, text);  // AOSP fromHtml is @NonNull
+    Paint::FontMetricsInt fm{0, 0, 0, 0, 0};
+
+    ASSERT_EQ(0, fm.ascent);
+    ASSERT_EQ(0, fm.bottom);
+    ASSERT_EQ(0, fm.descent);
+    ASSERT_EQ(0, fm.leading);
+    ASSERT_EQ(0, fm.top);
+
+    iconMarginSpan.chooseHeight(text, 0, -1, 0, 0, fm);
+
+    ASSERT_EQ(0, fm.ascent);
+    ASSERT_EQ(ICON_HEIGHT, fm.bottom);
+    ASSERT_EQ(ICON_HEIGHT, fm.descent);
+    ASSERT_EQ(0, fm.leading);
+    ASSERT_EQ(0, fm.top);
+    delete text;
+}
+
+// AOSP testChooseHeightNull / testChooseHeightString (NPE/CCE for null/String
+// text) — not representable on the port for the same reason as the
+// DrawableMarginSpan pair, skipped by omission.
 
 }  // namespace

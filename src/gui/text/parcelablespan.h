@@ -61,11 +61,45 @@ public:
     }
 };
 
+/*android-36 SuggestionSpan (value surface; the Context/style init and the
+  parcel ctor are deferred). hashCode is seeded by SystemClock.uptimeMillis
+  exactly like AOSP's hashCodeInternal, so two identical-args spans hash
+  differently and equals() is hashCode-based — ported verbatim.*/
+class Locale;
 class SuggestionSpan : public CharacterStyle {
 public:
-    virtual ~SuggestionSpan() = default;
-    void updateDrawState(TextPaint& paint) const override {}
+    static constexpr int FLAG_EASY_CORRECT  = 0x0001;
+    static constexpr int FLAG_MISSPELLED    = 0x0002;
+    static constexpr int FLAG_AUTO_CORRECTION = 0x0004;
+    static constexpr int FLAG_GRAMMAR_ERROR = 0x0008;
+    static constexpr int SUGGESTIONS_MAX_SIZE = 5;
+
+    SuggestionSpan(const Locale& locale, const std::vector<std::string>& suggestions, int flags);
+
+    const std::vector<std::string>& getSuggestions() const { return mSuggestions; }
+    int getFlags() const { return mFlags; }
+    void setFlags(int flags) { mFlags = flags; }   // android-36:337
+    const std::string& getLocale() const { return mLocaleStringForCompatibility; }
+    Locale getLocaleObject() const;                // android-36:317
+    int hashCode() const { return mHashCode; }
+    bool equals(const SuggestionSpan& o) const { return o.hashCode() == mHashCode; }
+
+    void updateDrawState(TextPaint& tp) const override;
     SuggestionSpan* clone() const override { return new SuggestionSpan(*this); }
+private:
+    std::vector<std::string> mSuggestions;
+    std::string mLocaleStringForCompatibility;
+    std::string mLanguageTag;
+    int mFlags;
+    int mHashCode;
+    float mEasyCorrectUnderlineThickness = 0.f;
+    int mEasyCorrectUnderlineColor = 0;
+    float mMisspelledUnderlineThickness = 0.f;
+    int mMisspelledUnderlineColor = 0;
+    float mAutoCorrectionUnderlineThickness = 0.f;
+    int mAutoCorrectionUnderlineColor = 0;
+    float mGrammarErrorUnderlineThickness = 0.f;
+    int mGrammarErrorUnderlineColor = 0;
 };
 
 class SpellCheckSpan : public ParcelableSpan {

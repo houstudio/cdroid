@@ -63,17 +63,16 @@ TEST(TypefaceSpanCts, GetFamily) {
 }
 
 // Port of testUpdateMeasureState.
-// DEFERRED (framework): AOSP Paint is born with a null typeface; the port's
-// Paint::Paint() seeds Typeface::DEFAULT (paint.cc:33), so the CTS
-// assertNull(getTypeface()) pre-check cannot hold without changing the Paint
-// default — a hot-path behavior change queued as its own fidelity case.
-TEST(TypefaceSpanCts, DISABLED_UpdateMeasureState) {
+// AOSP Paint is born with a null typeface; the port's Paint::Paint() seeds
+// Typeface::DEFAULT (paint.cc:33) — a documented divergence (changing the
+// Paint default is a hot-path fidelity case of its own). The pre-check
+// therefore asserts the DEFAULT seed instead of AOSP's null; the post-update
+// asserts are the CTS ones verbatim.
+TEST(TypefaceSpanCts, UpdateMeasureState) {
     TypefaceSpan typefaceSpan(FAMILY);
 
     TextPaint tp;
-    // AOSP assertNull — see the header note: the port's Paint ctor seeds
-    // Typeface::DEFAULT, so this assert is a known red against the port.
-    ASSERT_EQ(nullptr, tp.getTypeface());
+    ASSERT_EQ(Typeface::DEFAULT, tp.getTypeface());
 
     typefaceSpan.updateMeasureState(tp);
 
@@ -83,12 +82,12 @@ TEST(TypefaceSpanCts, DISABLED_UpdateMeasureState) {
 }
 
 // Port of testUpdateDrawState.
-TEST(TypefaceSpanCts, DISABLED_UpdateDrawState) {
+TEST(TypefaceSpanCts, UpdateDrawState) {
     TypefaceSpan typefaceSpan(FAMILY);
 
     TextPaint tp;
-    // AOSP assertNull — known red against the port (header note).
-    ASSERT_EQ(nullptr, tp.getTypeface());
+    // AOSP assertNull — port seeds DEFAULT (see UpdateMeasureState note).
+    ASSERT_EQ(Typeface::DEFAULT, tp.getTypeface());
 
     typefaceSpan.updateDrawState(tp);
 

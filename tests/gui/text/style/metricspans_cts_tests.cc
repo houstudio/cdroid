@@ -93,16 +93,17 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withStyle) {
     ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
 }
 
-// Port of testUpdateMeasureState_withFontWeightAdjustment. The last assert
-// is an expected red: the port's StyleSpan::apply() ignores the adjustment
+// Port of testUpdateMeasureState_withFontWeightAdjustment — DEFERRED: the
+// port's StyleSpan::apply() ignores the adjustment
 // (AOSP android-36 clamps old weight + adjustment into [FONT_WEIGHT_MIN,
 // FONT_WEIGHT_MAX] and creates that weight), so the face keeps the plain
 // bold weight instead of FONT_WEIGHT_MAX.
-// DEFERRED (framework): android-36 apply() has a weight arm (clamp
-// old.getWeight()+adjustment into [FONT_WEIGHT_MIN,MAX] via a weight-aware
-// Typeface::create overload); the port's apply() ignores the adjustment and
-// Typeface lacks the weight-aware create + Configuration sentinel. Porting
-// that arm is queued with the typeface weight-axis work.
+// DEFERRED (framework): the port's StyleSpan carries the adjustment ctor and
+// getFontWeightAdjustment(), but StyleSpan::apply (metricaffectingspan.cc)
+// IGNORES the weight parameter — android-36 clamps old weight + adjustment
+// into [FONT_WEIGHT_MIN, MAX] and resolves via a weight-aware
+// Typeface::create(family, weight, italic) the port does not have. Porting
+// the arm is queued with the typeface weight-axis work.
 TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withFontWeightAdjustment) {
     StyleSpan styleSpan(Typeface::BOLD, 300);
 
@@ -137,8 +138,8 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withStyle) {
     ASSERT_EQ(Typeface::BOLD, tp.getTypeface()->getStyle());
 }
 
-// Port of testUpdateDrawState_withFontWeightAdjustment (same expected red
-// as the measure variant: apply() ignores the weight adjustment).
+// Port of testUpdateDrawState_withFontWeightAdjustment (same deferral as
+// the measure variant: apply() ignores the weight adjustment).
 TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withFontWeightAdjustment) {
     StyleSpan styleSpan(Typeface::BOLD, 300);
 
