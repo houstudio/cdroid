@@ -288,8 +288,11 @@ void setupButtons(View* page) {
     });
 
     RadioGroup* rg = (RadioGroup*)page->findViewById(widgetsDemo::R::id::radiogroup);
-    if (rg) rg->setOnCheckedChangeListener([result](CompoundButton& v, bool c) {
-        if (c) setResult(result, "Radio: " + ((RadioButton*)&v)->getText().toUTF8());
+    if (rg) rg->setOnCheckedChangeListener([this, result](RadioGroup& group, int checkedId) {
+        if (checkedId != View::NO_ID) {
+            RadioButton* rb = (RadioButton*)group.findViewById(checkedId);
+            if (rb) setResult(result, "Radio: " + rb->getText().toUTF8());
+        }
     });
 
     RatingBar* rating = (RatingBar*)page->findViewById(widgetsDemo::R::id::rating);
