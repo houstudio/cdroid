@@ -1636,8 +1636,6 @@ void NumberPicker::initializeSelectorWheelIndices(){
         if (mWrapSelectorWheel) {
             selectorIndex = getWrappedSelectorIndex(selectorIndex);
         }
-        //if(mSelectorIndices.size() > count)
-        //    selectorIndex = (selectorIndex + count)%count;
         mSelectorIndices[i] = selectorIndex;
         ensureCachedScrollSelectorValue(mSelectorIndices[i]);
     }

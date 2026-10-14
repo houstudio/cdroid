@@ -1,6 +1,7 @@
 #ifndef __CONTEXT_WRAPPER_H__
 #define __CONTEXT_WRAPPER_H__
 #include <core/context.h>
+#include <stdexcept>
 
 namespace cdroid{
 

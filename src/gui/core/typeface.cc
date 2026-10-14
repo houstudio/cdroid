@@ -256,7 +256,9 @@ private:
         // fault the scaler — cairo rejects singular font matrices. AOSP's
         // Skia path measures fine; clamp to a minimal finite scale so the
         // port's measurement also returns instead of throwing.
-        auto sanitize = [](float v) { return (std::isfinite(v) && v > 0.f) ? v : 1.0f; };
+        // Negative sizes are legal (mirrored text: det = size*scaledSize
+        // stays nonzero); only non-finite/zero fall back (review F2).
+        auto sanitize = [](float v) { return (std::isfinite(v) && v != 0.f) ? v : 1.0f; };
         size = sanitize(size);
         // Apply scaleX and skewX to the font matrix
         float scaledSize = sanitize(size * scaleX);

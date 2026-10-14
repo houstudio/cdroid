@@ -237,16 +237,17 @@ private:
     }
 
     // ---- mark objects: inert ParcelableSpan bookmarks (members are public). ----
-    struct Bold         : ParcelableSpan {};
-    struct Italic       : ParcelableSpan {};
-    struct Underline    : ParcelableSpan {};
-    struct Strikethrough: ParcelableSpan {};
-    struct Big          : ParcelableSpan {};
-    struct Small        : ParcelableSpan {};
-    struct Monospace    : ParcelableSpan {};
-    struct Blockquote   : ParcelableSpan {};
-    struct Super        : ParcelableSpan {};
-    struct Sub          : ParcelableSpan {};
+    // All markers must clone (owned spans deep-clone on builder copy).
+    struct Bold         : ParcelableSpan { Bold* clone() const override { return new Bold(*this); } };
+    struct Italic       : ParcelableSpan { Italic* clone() const override { return new Italic(*this); } };
+    struct Underline    : ParcelableSpan { Underline* clone() const override { return new Underline(*this); } };
+    struct Strikethrough: ParcelableSpan { Strikethrough* clone() const override { return new Strikethrough(*this); } };
+    struct Big          : ParcelableSpan { Big* clone() const override { return new Big(*this); } };
+    struct Small        : ParcelableSpan { Small* clone() const override { return new Small(*this); } };
+    struct Monospace    : ParcelableSpan { Monospace* clone() const override { return new Monospace(*this); } };
+    struct Blockquote   : ParcelableSpan { Blockquote* clone() const override { return new Blockquote(*this); } };
+    struct Super        : ParcelableSpan { Super* clone() const override { return new Super(*this); } };
+    struct Sub          : ParcelableSpan { Sub* clone() const override { return new Sub(*this); } };
     // AOSP's markers are plain Objects; the port's setSpan takes
     // ParcelableSpan. They are owned spans (not NoCopySpan), so the
     // container deep-clones them on copy — every one MUST override clone()
@@ -648,8 +649,10 @@ namespace {
 // void tags to their self-closing form before parsing: expat then fires
 // both hooks naturally and keeps a consistent stack.
 std::string closeVoidElements(const std::string& html) {
+    // Name boundary (?=[\s/>]): a tag whose name merely STARTS with a void
+    // name (<brand>) must not be rewritten — only exact void names match.
     static const std::regex re(
-            R"(<\s*(br|img|hr|meta|link|input|wbr)((?:[^>"']|"[^"]*"|'[^']*')*?)\s*/?>)",
+            R"(<\s*(br|img|hr|meta|link|input|wbr)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*?)\s*/?>)",
             std::regex::icase);
     return std::regex_replace(html, re, "<$1$2/>");
 }

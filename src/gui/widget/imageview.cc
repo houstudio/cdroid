@@ -991,7 +991,10 @@ void ImageView::updateDrawable(Drawable*d){
         mDrawableWidth = d->getIntrinsicWidth();
         mDrawableHeight = d->getIntrinsicHeight();
         applyImageTint();
-        applyColorMod();
+        // android-36:1080-1081 applies the pair unconditionally — the old
+        // mColorMod gate dropped setImageAlpha's state on a drawable swap.
+        applyColorFilter();
+        applyAlpha();
         configureBounds();
     } else {
         mDrawableWidth = mDrawableHeight = -1;
@@ -1015,15 +1018,7 @@ void ImageView::setImageState(const std::vector<int>&state, bool merge){
     mMergeState = merge;
     if (mDrawable ) {
         refreshDrawableState();
-        int w = mDrawable->getIntrinsicWidth();
-        if (w < 0) w = mDrawableWidth;
-        int h = mDrawable->getIntrinsicHeight();
-        if (h < 0) h = mDrawableHeight;
-        if (w != mDrawableWidth || h != mDrawableHeight) {
-            mDrawableWidth = w;
-            mDrawableHeight= h;
-            requestLayout();
-        }
+        resizeFromDrawable();   // android-36:783 calls the method
     }
 }
 
