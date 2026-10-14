@@ -11,7 +11,7 @@ private:
     bool mUseFallbackLineSpacing;
 
     int mBottom, mDesc;// for Direct
-    int mTopPadding, mBottomPadding;
+    int mTopPadding = 0, mBottomPadding = 0;
     int mEllipsizedWidth, mEllipsizedStart, mEllipsizedCount;
     float mMax;
     RectF mDrawingBounds;
