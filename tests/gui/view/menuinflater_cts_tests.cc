@@ -81,12 +81,11 @@ TEST_F(MenuInflaterCts, InflateInvalidId) {
     EXPECT_EQ(0, mMenu->size());
 }
 
-// Framework gap: AOSP expects NullPointerException (menu == null reaches
-// MenuState::addItem's menu->add(...) on the null object). The C++ port has
-// no null check — inflate(res, nullptr) dereferences the null Menu* and
-// segfaults instead of throwing. Disabled until inflate() grows a guard.
-TEST_F(MenuInflaterCts, DISABLED_InflateNullMenu) {
-    mMenuInflater->inflate(gui_test::R::menu::browser, nullptr);
+// AOSP expects NullPointerException for a null menu; the port now rejects
+// it with std::invalid_argument before any dereference.
+TEST_F(MenuInflaterCts, InflateNullMenu) {
+    ASSERT_THROW(mMenuInflater->inflate(gui_test::R::menu::browser, nullptr),
+                 std::invalid_argument);
 }
 
 TEST_F(MenuInflaterCts, InflateAlphabeticShortcutFromXml) {

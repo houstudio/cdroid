@@ -46,6 +46,11 @@ MenuInflater::MenuInflater(Context* context, void* realOwner) {
 }
 
 void MenuInflater::inflate(int menuRes, Menu* menu) {
+    // AOSP throws NPE when the menu is null; the port would dereference it
+    // deep in MenuState::addItem.
+    if (menu == nullptr) {
+        throw std::invalid_argument("menu must not be null");
+    }
     // Suppress per-add item-change dispatch while inflating (the AOSP panel
     // idiom wraps inflate this way): menu->add() and the item attr writes in
     // MenuState::setItem each notify, and an eager presenter rebuild in the
