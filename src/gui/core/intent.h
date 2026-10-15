@@ -158,6 +158,11 @@ private:
     Intent* mSelector = nullptr;
     ClipData* mClipData = nullptr;
     int mContentUserHint = 0;// = UserHandle.USER_CURRENT;
+    /** android-36 :7895: identity, null unless set (toString shows it). */
+    std::string mIdentifier;
+    /** android-36 :7887: in-process extended flags (never parceled, never
+     *  copied cross-process; COPY_MODE_FILTER does not carry them). */
+    int mExtendedFlags = 0;
     /** Token to track instant app launches. Local only; do not copy cross-process. */
     std::string mLaunchToken;
 
@@ -182,6 +187,10 @@ public:
     ~Intent();
 
     //Intent(Context* packageContext, Class<?> cls);
+    /** android-36 Intent.java:7786-7791: in-process extended flags (never parceled). */
+    static constexpr int EXTENDED_FLAG_FILTER_MISMATCH                 = 1 << 0;
+    static constexpr int EXTENDED_FLAG_MISSING_CREATOR_OR_INVALID_TOKEN= 1 << 1;
+    static constexpr int EXTENDED_FLAG_NESTED_INTENT_KEYS_COLLECTED    = 1 << 2;
     //Intent(const std::string& action, Uri& uri,Context* packageContext, Class<?> cls);
     //static Intent makeMainActivity(ComponentName& mainActivity);
 
@@ -302,6 +311,14 @@ public:
     bool isExcludingStopped()const;
 
     std::string getPackage()const;
+    /** android-36 Intent.java:9268: the intent's identifier, or empty. */
+    const std::string& getIdentifier()const{return mIdentifier;}
+    /** android-36 Intent.java:10017: the in-process extended flags. */
+    int getExtendedFlags()const{return mExtendedFlags;}
+    /** android-36 Intent.java:10413. */
+    Intent& setIdentifier(const std::string& identifier){mIdentifier=identifier;return *this;}
+    /** android-36 Intent.java:11362 (@TestApi): OR into the extended flags. */
+    Intent& addExtendedFlags(int flags){mExtendedFlags|=flags;return *this;}
 
     ComponentName getComponent() const;
 

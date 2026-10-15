@@ -14,7 +14,16 @@ Intent::Intent(const Intent& o):Intent(o,COPY_MODE_ALL){
 
 Intent::Intent(const Intent& o, int copyMode) {
     mAction = o.mAction;
-    mData = o.mData;
+    // android-36 :7931: the identifier always copies (all copy modes).
+    mIdentifier = o.mIdentifier;
+    // DEEP copy: ~Intent deletes mData, so a shallow copy double-frees any
+    // Uri-bearing Intent (copy, assign, cloneFilter's COPY_MODE_FILTER and
+    // nested selector copies all alias). operator='s copy-and-swap relies on
+    // this too. Uri is abstract with concrete-subclass state behind virtual
+    // getters - rebuild via the string form (AOSP Uri is immutable, so
+    // toString round-trips through Uri::parse losslessly for every concrete
+    // subclass the port carries).
+    mData = o.mData ? Uri::parse(o.mData->toString()) : nullptr;
     mType = o.mType;
     mPackage = o.mPackage;
     mComponent = o.mComponent;
@@ -25,6 +34,8 @@ Intent::Intent(const Intent& o, int copyMode) {
         mFlags = o.mFlags;
         mContentUserHint = o.mContentUserHint;
         mLaunchToken = o.mLaunchToken;
+        // android-36's copy ctor does NOT carry mExtendedFlags (process-local
+        // in-process state) - deliberately not propagated here either.
         mSourceBounds = o.mSourceBounds;
         if(o.mSelector) mSelector = new Intent(*o.mSelector);
         if(copyMode != COPY_MODE_HISTORY){
@@ -1066,7 +1077,7 @@ std::vector<int32_t> Intent::getIntegerArrayListExtra(const std::string& name) {
     return std::vector<int32_t>();
 }
 
-std::vector<std::string> getStringArrayListExtra(const std::string& name) {
+std::vector<std::string> Intent::getStringArrayListExtra(const std::string& name) {
     //return mExtras == nullptr ? nullptr : mExtras->getStringArrayList(name);
     return std::vector<std::string>();
 }
