@@ -2084,9 +2084,15 @@ LayoutParams* ViewGroup::generateLayoutParams(const AttributeSet& attrs)const{
 }
 
 LayoutParams* ViewGroup::generateLayoutParams(const LayoutParams* p)const{
-    // 36 (ViewGroup.java:6397): returns a NEW copy - returning the input
-    // pointer made caller-side frees double-free and addViewInner's
-    // old-params delete read a dangling conversion.
+    // DELIBERATE C++-safety deviation: android-36 (ViewGroup.java:6863)
+    // returns p itself (its javadoc only RECOMMENDS subclasses copy). The
+    // old input-pointer return was a use-after-free under addViewInner's
+    // old-params delete (viewgroup.cc:2001-2008); do NOT "restore
+    // fidelity" to the aliasing return. 36 has no null face here (its
+    // callers never pass null); guard the copy for the C++ deref anyway.
+    if (p == nullptr) {
+        throw std::invalid_argument("generateLayoutParams: params is null");
+    }
     return new LayoutParams(*p);
 }
 
@@ -2171,7 +2177,7 @@ void ViewGroup::measureChild(View* child, int parentWidthMeasureSpec,int parentH
 
 void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, int widthUsed,
             int parentHeightMeasureSpec, int heightUsed){
-    // 36 (ViewGroup.java:7016) casts to MarginLayoutParams and throws
+    // 36 (ViewGroup.java:7023) casts to MarginLayoutParams and throws
     // ClassCastException when it is not; the port's unchecked C-cast read
     // 16 bytes past a plain LayoutParams (valgrind-visible UB).
     const MarginLayoutParams* lp = dynamic_cast<const MarginLayoutParams*>(child->getLayoutParams());
@@ -2188,7 +2194,7 @@ void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, 
 }
 
 void ViewGroup::removeViewAt(int index){
-    // 36 (ViewGroup.java:5566): removeViewInternal(index, getChildAt(index))
+    // 36 (ViewGroup.java:5574): removeViewInternal(index, getChildAt(index))
     // - a past-end index yields a null child and NPEs inside; the port's
     // removeViewInternal null-early-returns, so translate here.
     View* child = getChildAt(index);

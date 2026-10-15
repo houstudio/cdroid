@@ -250,7 +250,9 @@ void TableLayout::setColumnStretchable(int columnIndex, bool isStretchable) {
 }
 
 bool TableLayout::isColumnShrinkable(int columnIndex)const{
-    return mShrinkableColumns.get(columnIndex);
+    // 36 (TableLayout.java:363-365): the all-columns flag wins, same shape
+    // as the stretch twin above (the short-circuit was a proven omission).
+    return mShrinkAllColumns || mShrinkableColumns.get(columnIndex);
 }
 
 void TableLayout::setColumnShrinkable(int columnIndex, bool isShrinkable){

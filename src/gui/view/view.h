@@ -656,8 +656,8 @@ private:
     void getHorizontalScrollBarBounds(Rect*drawBounds, Rect*touchBounds);
     void initializeScrollIndicatorsInternal();
 public:
-    // android-36 package-private (android.view.cts calls it directly); the
-    // C++ port maps package-visible to public.
+    // android-36 has this PRIVATE (View.java:14763); public here is a CTS
+    // accommodation (android.view.cts reaches it via the package seam).
     void setFocusedInCluster(View* cluster);
 protected:
     void updateFocusedInCluster(View* oldFocus,int direction);
@@ -897,8 +897,11 @@ protected:
     virtual void dispatchCancelPendingInputEvents();
     virtual void onCancelPendingInputEvents();
     bool canReceivePointerEvents()const;
+public:
+    // android-36 has the obscured-touch filter face public (View.java).
     bool getFilterTouchesWhenObscured()const;
     void setFilterTouchesWhenObscured(bool enabled);
+protected:
     bool onFilterTouchEventForSecurity(MotionEvent& event);
     virtual bool dispatchHoverEvent(MotionEvent&event);
     virtual bool dispatchTrackballEvent(MotionEvent& event);

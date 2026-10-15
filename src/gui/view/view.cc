@@ -3522,6 +3522,10 @@ void View::draw(Canvas&canvas){
     const bool dirtyOpaque = (privateFlags & PFLAG_DIRTY_MASK) == PFLAG_DIRTY_OPAQUE &&
                     (mAttachInfo == nullptr || !mAttachInfo->mIgnoreDirtyState);
     mPrivateFlags = (privateFlags & ~PFLAG_DIRTY_MASK) | PFLAG_DRAWN;
+    // android-36 resets the frame-content velocity when the content is
+    // re-recorded (updateDisplayListIfDirty reuse path, View.java:~23964) -
+    // the value lives one frame; the draw entry is the port's anchor.
+    mFrameContentVelocity = -1;
 
     /*
      * Draw traversal performs several drawing steps which must be executed
@@ -11114,8 +11118,12 @@ const std::string View::MeasureSpec::toString(int measureSpec) {
     const int mode = getMode(measureSpec);
     const int size = getSize(measureSpec);
 
-    // AOSP View.java:31471 seeds the builder with "MeasureSpec: ".
-    std::ostringstream sb("MeasureSpec: ");
+    // AOSP View.java:31471 seeds the builder with "MeasureSpec: ". NOTE:
+    // the seeded-ctor ostringstream makes libstdc++ OVERWRITE the seed from
+    // position 0 (the old "EXACTLY 1ec: " garbage was the seed's tail
+    // surviving the overwrite) - stream the prefix instead.
+    std::ostringstream sb;
+    sb << "MeasureSpec: ";
     if (mode == UNSPECIFIED)  sb<<"UNSPECIFIED ";
     else if (mode == EXACTLY) sb<<"EXACTLY ";
     else if (mode == AT_MOST) sb<<"AT_MOST ";

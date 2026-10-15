@@ -191,7 +191,11 @@ void Window::initWindow(){
     setTextDirection(View::TEXT_DIRECTION_LTR);
     setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
     setFocusable(true);
-    setKeyboardNavigationCluster(true);
+    // NOT a keyboard-navigation cluster: AOSP PhoneWindow/ViewRootImpl never
+    // self-declares. With this set, ViewGroup::addKeyboardNavigationClusters
+    // took the "no groups inside a group" early-return and the window was
+    // the ONLY collected cluster - real clusters in the tree never entered
+    // the list and cluster search always resolved to the window.
     mA11yListenerAlive = std::make_shared<bool>(true);
     // Shared-element liveness token: other windows' return flights weak_ptr-watch it to see
     // this window die without dereferencing it (see ActivityTransitionCoordinator).

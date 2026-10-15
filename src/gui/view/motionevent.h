@@ -383,6 +383,10 @@ public:
         return mPointerProperties[pointerIndex].toolType;
     }
     inline nsecs_t getEventTime() const override{ return mSampleEventTimes[getHistorySize()]; }
+    /** android-36 MotionEvent.java:2629-2631: the ns face of the CURRENT
+     *  (last) sample - the base reads the first sample's mEventTime, which
+     *  addSample never advances (stale-sample defect, unit-map 2026-10-15). */
+    inline nsecs_t getEventTimeNanos() const override{ return getEventTime()*NS_PER_MS; }
     inline float getPressure(size_t pointerIndex) const {
         return getAxisValue(AXIS_PRESSURE, pointerIndex);
     }

@@ -817,7 +817,11 @@ void MotionEvent::addBatch(nsecs_t eventTime, float x, float y, float pressure, 
     pc[0].setAxisValue(AXIS_PRESSURE,pressure);//pressure = pressure;
     pc[0].setAxisValue(AXIS_SIZE,size);//size = size;
     //nativeAddBatch(mNativePtr, eventTime * NS_PER_MS, pc, metaState);
-    addSample(eventTime * NS_PER_MS,pc);
+    // The AOSP multiply above is the Java->native (nanos) boundary; this
+    // port's mSampleEventTimes stores MILLISECONDS (getHistoricalEventTime
+    // returns the entry raw), so the batch must go in as-is - the old
+    // NS_PER_MS multiply made every scalar-addBatch sample 1e6x too large.
+    addSample(eventTime,pc);
     setMetaState(metaState|getMetaState());
 }
 

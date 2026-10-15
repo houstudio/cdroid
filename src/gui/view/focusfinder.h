@@ -18,6 +18,9 @@
 #ifndef __FOCUS_FINDER_H__
 #define __FOCUS_FINDER_H__
 #include <view/viewgroup.h>
+#include <functional>
+#include <unordered_map>
+#include <unordered_set>
 namespace cdroid{
 
 class FocusFinder{
@@ -35,11 +38,47 @@ private:
     static View* getNextKeyboardNavigationCluster(View* root,View* currentCluster,std::vector<View*>& clusters,int count);
     static View* getPreviousKeyboardNavigationCluster(View* root,View* currentCluster,std::vector<View*>& clusters,int count);
     static bool isValidId(int id) {return id != 0 && id !=-1/* View.NO_ID*/; }
+
+    /**
+     * Sorts views according to any explicitly-specified focus-chains. If there are no
+     * explicitly specified focus chains (eg. no nextFocusForward attributes defined),
+     * this should be a no-op.
+     * Port of android-36 FocusFinder.UserSpecifiedFocusComparator.
+     */
+    class UserSpecifiedFocusComparator {
+    public:
+        /** android-36 NextFocusGetter: View get(View root, View view). */
+        typedef std::function<View*(View*, View*)> NextFocusGetter;
+
+        explicit UserSpecifiedFocusComparator(const NextFocusGetter& nextFocusGetter)
+            : mNextFocusGetter(nextFocusGetter) {}
+
+        void recycle();
+        void setFocusables(const std::vector<View*>& focusables, View* root);
+        bool operator()(View* first, View* second) const;
+    private:
+        void setHeadOfChain(View* head);
+        // ArrayMap.get() -> null equivalents for the pointer-keyed maps.
+        View* nextFocus(View* view) const;
+        View* headOf(View* view) const;
+
+        std::unordered_map<View*, View*> mNextFoci;
+        std::unordered_set<View*> mIsConnectedTo;
+        std::unordered_map<View*, View*> mHeadsOfChains;
+        std::unordered_map<View*, int> mOriginalOrdinal;
+        NextFocusGetter mNextFocusGetter;
+        View* mRoot = nullptr;
+    };
+
 protected:
     Rect mFocusedRect;
     Rect mOtherRect;
     Rect mBestCandidateRect;
     std::vector<View*>mTempList;
+    // android-36 FocusFinder.java:58-63: two comparator instances differing
+    // only in their NextFocusGetter seam (nextFocusForwardId vs nextClusterForwardId).
+    UserSpecifiedFocusComparator mUserSpecifiedFocusComparator;
+    UserSpecifiedFocusComparator mUserSpecifiedClusterComparator;
 protected: 
     FocusFinder();
     bool isBetterCandidate(int direction,const Rect& source,const Rect& rect1,const Rect& rect2);
