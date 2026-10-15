@@ -5,6 +5,7 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- strings.xml -->
     <string name="go">Go</string>
+    <string name="id_ok">OK</string>
     <string name="coerceIntegerToString">100</string>
     <string name="coerceBooleanToString">true</string>
     <string name="coerceColorToString">#fff</string>

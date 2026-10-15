@@ -20,6 +20,7 @@ file(GLOB_RECURSE SRCS_GUI_TESTS_SUB CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/navigation/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/preference/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/text/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/theme/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/transition/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/view/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/widget/*.cc)
