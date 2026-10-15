@@ -16,8 +16,10 @@
 #ifndef __COMBINED_TIMED_CHART_H__
 #define __COMBINED_TIMED_CHART_H__
 
+#include <memory>
 #include <widget/achart/chart/combinedxychart.h>
 namespace cdroid{
+class SimpleDateFormat;
 /**
  * The combined XY chart rendering class.
  */
@@ -31,12 +33,12 @@ private:
     /** The starting point for labels. */
     mutable double mStartPoint;
 private:
-    std::string getDateFormat(double start, double end)const;
+    std::unique_ptr<SimpleDateFormat> getDateFormat(double start, double end)const;
 protected:
     void drawXLabels(const std::vector<double>& xLabels,const std::vector<double>& xTextLabelLocations, Canvas& canvas,
              Paint& paint, int left, int top, int bottom, double xPixelsPerUnit, double minX, double maxX) override;
 
-    std::vector<double> getXLabels(double min, double max, int count);
+    std::vector<double> getXLabels(double min, double max, int count) const override;
 public:
     CombinedTimeChart(const std::shared_ptr<XYMultipleSeriesDataset>& dataset,
             const std::shared_ptr<XYMultipleSeriesRenderer>& renderer,const std::vector<std::string>& types);

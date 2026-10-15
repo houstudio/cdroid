@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <content/Locale.h>
+#include <content/simpledateformat.h>
 #include <core/timezone.h>
 #include <widget/achart/chart/timechart.h>
 namespace cdroid{
@@ -43,7 +45,7 @@ void TimeChart::drawXLabels(const std::vector<double>& xLabels, const std::vecto
     if (length > 0) {
         const bool showLabels = mRenderer->isShowLabels();
         const bool showGridY = mRenderer->isShowGridY();
-        DateFormat format(getDateFormat(xLabels.at(0), xLabels.at(length - 1)));
+        std::unique_ptr<SimpleDateFormat> format = getDateFormat(xLabels.at(0), xLabels.at(length - 1));
         for (int i = 0; i < length; i++) {
             const int64_t label = std::round(xLabels.at(i));
             float xLabel = (float) (left + xPixelsPerUnit * (label - minX));
@@ -52,7 +54,7 @@ void TimeChart::drawXLabels(const std::vector<double>& xLabels, const std::vecto
                 //canvas.drawLine(xLabel, bottom, xLabel, bottom + mRenderer->getLabelsTextSize() / 3, paint);
                 drawLine(canvas, xLabel, bottom, xLabel, bottom + mRenderer->getLabelsTextSize() / 3);
                 canvas.stroke();
-                drawText(canvas, format.format(label), xLabel,
+                drawText(canvas, format->format(label), xLabel,
                          bottom + mRenderer->getLabelsTextSize() * 4 / 3 + mRenderer->getXLabelsPadding(), paint, mRenderer->getXLabelsAngle());
             }
             if (showGridY) {
@@ -65,18 +67,28 @@ void TimeChart::drawXLabels(const std::vector<double>& xLabels, const std::vecto
     drawXTextLabels(xTextLabelLocations, canvas, paint, true, left, top, bottom, xPixelsPerUnit, minX, maxX);
 }
 
-std::string TimeChart::getDateFormat(double start, double end) const{
+std::unique_ptr<SimpleDateFormat> TimeChart::getDateFormat(double start, double end) const{
     if (!mDateFormat.empty()) {
-        return mDateFormat;
+        try {
+            return std::make_unique<SimpleDateFormat>(mDateFormat);
+        } catch (const std::invalid_argument&) {
+            // A malformed pattern falls through to the range default, like
+            // the original's catch-and-ignore.
+        }
     }
-    std::string format = "HH:mm:ss";
+    // Range defaults, verbatim from the original: a MEDIUM date; a SHORT
+    // date and time within five days; a MEDIUM time within one day.
     const double diff = end - start;
     if (diff > DAY && diff < 5 * DAY) {
-        format = "yy/MM/dd hh:mm";
-    } else if (diff < DAY) {
-        format = "HH:mm:ss";
+        return std::make_unique<SimpleDateFormat>(SimpleDateFormat::SHORT,
+                SimpleDateFormat::SHORT, Locale::getDefault());
     }
-    return format;
+    if (diff < DAY) {
+        return std::make_unique<SimpleDateFormat>(SimpleDateFormat::MEDIUM, -1,
+                Locale::getDefault());
+    }
+    return std::make_unique<SimpleDateFormat>(-1, SimpleDateFormat::MEDIUM,
+            Locale::getDefault());
 }
 
 std::vector<double> TimeChart::getXLabels(double min, double max, int count) const{
@@ -117,8 +129,11 @@ std::vector<double> TimeChart::getXLabels(double min, double max, int count) con
         }
     }
     if (std::isnan(mStartPoint)) {
-        //mStartPoint = min - (min % DAY) + DAY + new Date(std::round(min)).getTimezoneOffset() * 60* 1000;
-        mStartPoint = min - std::fmod(min, static_cast<double>(TimeChart::DAY)) + TimeChart::DAY;
+        // Original: min - (min % DAY) + DAY + new Date(Math.round(min)).getTimezoneOffset() * 60 * 1000.
+        // getTimezoneOffset() counts minutes west of UTC (i.e. -offset), so
+        // the label grid anchors to local midnight in the default zone.
+        mStartPoint = min - std::fmod(min, static_cast<double>(TimeChart::DAY)) + TimeChart::DAY
+                - TimeZone::getDefault()->getOffset(static_cast<int64_t>(std::round(min)));
     }
     if (count > 25) {
         count = 25;
@@ -153,141 +168,6 @@ std::vector<double> TimeChart::getXLabels(double min, double max, int count) con
 
 std::string TimeChart::getChartType() const{
     return "Time";
-}
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////
-TimeChart::DateFormat::DateFormat(const std::string& fmt_pattern) : mPattern(fmt_pattern) {}
-
-std::string TimeChart::DateFormat::format(std::int64_t timestamp_ms) const {
-    // Wall-clock fields through the TimeZone engine's default zone (kept on
-    // strftime for the locale month names; gmtime on the shifted instant
-    // replaces the raw localtime call).
-    std::time_t time_sec = timestamp_ms / 1000;
-    const int64_t localSec = time_sec
-        + cdroid::TimeZone::getDefault()->getOffset(time_sec * 1000) / 1000;
-    std::tm tmBuf{};
-    gmtime_r(&localSec, &tmBuf);
-    std::tm* timeinfo = &tmBuf;
-    std::ostringstream oss;
-    std::string result;
-    size_t pos = 0;
-    char buf[16];
-    
-    while (pos < mPattern.length()) {
-        if (pos + 1 < mPattern.length() && mPattern[pos] == 'y') {
-            int year_digits = 0;
-            size_t year_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'y') {
-                year_digits++;
-                pos++;
-            }
-            if (year_digits == 2) {
-                std::strftime(buf, sizeof(buf), "%y", timeinfo);
-                result += buf;
-            } else if (year_digits >= 4) {
-                std::strftime(buf, sizeof(buf), "%Y", timeinfo);
-                result += buf;
-            }
-        } else if (pos + 1 < mPattern.length() && mPattern[pos] == 'M') {
-            int month_digits = 0;
-            size_t month_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'M') {
-                month_digits++;
-                pos++;
-            }
-            if (month_digits == 1) {
-                std::sprintf(buf, "%d", timeinfo->tm_mon + 1);
-                result += buf;
-            } else if (month_digits == 2) {
-                std::strftime(buf, sizeof(buf), "%m", timeinfo);
-                result += buf;
-            } else if (month_digits == 3) {
-                std::strftime(buf, sizeof(buf), "%b", timeinfo);
-                result += buf;
-            } else if (month_digits >= 4) {
-                std::strftime(buf, sizeof(buf), "%B", timeinfo);
-                result += buf;
-            }
-        }else if (pos + 1 < mPattern.length() && mPattern[pos] == 'd') {
-            int day_digits = 0;
-            size_t day_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'd') {
-                day_digits++;
-                pos++;
-            }
-            if (day_digits == 1) {
-                std::sprintf(buf, "%d", timeinfo->tm_mday);
-                result += buf;
-            } else if (day_digits >= 2) {
-                std::strftime(buf, sizeof(buf), "%d", timeinfo);
-                result += buf;
-            }
-        } else if (pos + 1 < mPattern.length() && mPattern[pos] == 'H') {
-            int hour_digits = 0;
-            size_t hour_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'H') {
-                hour_digits++;
-                pos++;
-            }
-            if (hour_digits == 1) {
-                std::sprintf(buf, "%d", timeinfo->tm_hour);
-                result += buf;
-            } else if (hour_digits >= 2) {
-                std::strftime(buf, sizeof(buf), "%H", timeinfo);
-                result += buf;
-            }
-        }  else if (pos + 1 < mPattern.length() && mPattern[pos] == 'h') {
-            int hour_digits = 0;
-            size_t hour_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'h') {
-                hour_digits++;
-                pos++;
-            }
-            int hour12 = (timeinfo->tm_hour % 12 == 0) ? 12 : timeinfo->tm_hour % 12;
-            if (hour_digits == 1) {
-                std::sprintf(buf, "%d", hour12);
-                result += buf;
-            } else if (hour_digits >= 2) {
-                std::sprintf(buf, "%02d", hour12);
-                result += buf;
-            }
-        } else if (pos + 1 < mPattern.length() && mPattern[pos] == 'm') {
-            int minute_digits = 0;
-            size_t minute_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 'm') {
-                minute_digits++;
-                pos++;
-            }
-            if (minute_digits == 1) {
-                std::sprintf(buf, "%d", timeinfo->tm_min);
-                result += buf;
-            } else if (minute_digits >= 2) {
-                char buf[3];
-                std::strftime(buf, sizeof(buf), "%M", timeinfo);
-                result += buf;
-            }
-        } else if (pos + 1 < mPattern.length() && mPattern[pos] == 's') {
-            int second_digits = 0;
-            size_t second_start = pos;
-            while (pos < mPattern.length() && mPattern[pos] == 's') {
-                second_digits++;
-                pos++;
-            }
-            if (second_digits == 1) {
-                std::sprintf(buf, "%d", timeinfo->tm_sec);
-                result += buf;
-            } else if (second_digits >= 2) {
-                char buf[12];
-                std::strftime(buf, sizeof(buf), "%S", timeinfo);
-                result += buf;
-            }
-        } else {
-            // 非格式字符直接添加
-            result += mPattern[pos];
-            pos++;
-        }
-    }    
-    return result;
 }
 
 }/*endof namespace*/
