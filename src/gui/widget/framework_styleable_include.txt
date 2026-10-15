@@ -47,6 +47,7 @@ SeekBar
 Spinner
 Switch
 TabWidget
+TableLayout
 TableRowLayout
 TextAppearance
 TextClock

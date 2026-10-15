@@ -104,6 +104,7 @@ namespace internal { namespace R { namespace styleable {
         0x01010124, 0x01010125, 0x01010142, 0x0101036e, 0x0101036f, 0x01010370, 0x01010371,
         0x01010372, 0x0101044c, 0x01010471, 0x01010472, 0x010104ad, 0x010104d9, 0x010104da, 0 };
     const uint32_t TabWidget[] = { 0x01010129, 0x010102bb, 0x010102bc, 0x010102bd, 0x010d0107, 0 };
+    const uint32_t TableLayout[] = { 0x01010149, 0x0101014a, 0x0101014b, 0 };
     const uint32_t TableRowLayout[] = { 0x0101014c, 0x0101014d, 0 };
     const uint32_t TextAppearance[] = {
         0x01010095, 0x01010096, 0x01010097, 0x01010098, 0x01010099, 0x0101009a, 0x0101009b,

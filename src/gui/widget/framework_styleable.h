@@ -586,6 +586,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TabWidget_tabStripEnabled = 3;
     constexpr int TabWidget_tabLayout = 4;
 
+    // TableLayout (3 attrs)
+    extern const uint32_t TableLayout[];
+    constexpr int TableLayout_stretchColumns = 0;
+    constexpr int TableLayout_shrinkColumns = 1;
+    constexpr int TableLayout_collapseColumns = 2;
+
     // TableRowLayout (2 attrs)
     extern const uint32_t TableRowLayout[];
     constexpr int TableRowLayout_layout_column = 0;
