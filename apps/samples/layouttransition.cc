@@ -28,7 +28,11 @@ int main(int argc,const char*argv[]){
     btnDel->setBackgroundColor(0xFF332211);
     btnDel->setPadding(0,10,0,10);
     btnDel->setOnClickListener([&](View&){
-	    ll->removeViewAt(2);
+        // removeViewAt past the end throws (android-36 semantics) - guard
+        // the sample's own bounds so the demo cannot crash.
+        if (ll->getChildCount() > 2) {
+            ll->removeViewAt(2);
+        }
     });
     ll->setLayoutTransition(new LayoutTransition());
     return app.exec();
