@@ -1,0 +1,65 @@
+# CDROID gui_test valgrind noise floor — third-party exit residue only.
+#
+# Recipe (gate = clean run, exit 0):
+#   DISPLAY=:97 valgrind --leak-check=full \
+#       --suppressions=tests/gui/valgrind-cdroid.supp \
+#       --errors-for-leak-kinds=definite \
+#       --undef-value-errors=no --error-exitcode=99 \
+#       ./gui_test --gtest_filter='<Suite>.*'
+#
+# Remaining known-benign (does NOT trip the gate):
+#   - 368B "possibly lost" TLS block of the input thread
+#     (InputEventSource's detached evdev thread is not joined at exit —
+#     allocate_dtv/_dl_allocate_tls via pthread_create; two-thread
+#     architecture by design, see CLAUDE.md).
+#
+# The blocks below are cairo/fontconfig font-pattern duplicates that live
+# until process exit (cairo toy font faces built during text rendering).
+{
+   cairo-fontconfig-exit-residue
+   Memcheck:Leak
+   match-leak-kinds: indirect
+   fun:malloc
+   fun:strdup
+   fun:FcValueSave
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternDuplicate
+   fun:_cairo_ft_font_face_create_for_pattern
+   fun:_cairo_ft_font_face_create_for_toy
+   fun:_cairo_toy_font_face_create_impl_face
+   fun:_cairo_toy_font_face_init
+   fun:cairo_toy_font_face_create
+   fun:_cairo_gstate_ensure_font_face
+}
+{
+   cairo-fontconfig-exit-residue
+   Memcheck:Leak
+   match-leak-kinds: indirect
+   fun:calloc
+   fun:FcValueListCreate
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternDuplicate
+   fun:_cairo_ft_font_face_create_for_pattern
+   fun:_cairo_ft_font_face_create_for_toy
+   fun:_cairo_toy_font_face_create_impl_face
+   fun:_cairo_toy_font_face_init
+   fun:cairo_toy_font_face_create
+   fun:_cairo_gstate_ensure_font_face
+   fun:_cairo_gstate_ensure_scaled_font
+}
+{
+   cairo-fontconfig-exit-residue
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:FcPatternObjectInsertElt
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternDuplicate
+   fun:_cairo_ft_font_face_create_for_pattern
+   fun:_cairo_ft_font_face_create_for_toy
+   fun:_cairo_toy_font_face_create_impl_face
+   fun:_cairo_toy_font_face_init
+   fun:cairo_toy_font_face_create
+   fun:_cairo_gstate_ensure_font_face
+   fun:_cairo_gstate_ensure_scaled_font
+}

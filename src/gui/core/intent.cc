@@ -1,6 +1,8 @@
 #include <core/intent.h>
 #include <core/context.h>
 #include <core/uri.h>
+#include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <utility>
 namespace cdroid{
@@ -89,6 +91,9 @@ Intent& Intent::operator=(const Intent& o){
     if(this != &o){
         Intent tmp(o);  // copy-and-swap: copy ctor handles deep copy, tmp dtor frees old
         std::swap(mAction, tmp.mAction);
+        // the identifier always copies (copy ctor :18 / android-36 :7931);
+        // mExtendedFlags stays process-local like the copy ctor.
+        std::swap(mIdentifier, tmp.mIdentifier);
         std::swap(mData, tmp.mData);
         std::swap(mType, tmp.mType);
         std::swap(mPackage, tmp.mPackage);
@@ -121,13 +126,45 @@ Intent* Intent::makeMainSelectorActivity(const std::string& selectorAction,const
     return intent;
 }*/
 
+/*android-36 Intent.decodeInteger — Integer.decode semantics: optional sign,
+ * decimal / "0x"/"0X"/#-prefixed hex / leading-0 octal. A magnitude that
+ * fits unsigned 32-bit narrows to int (parseInt wraps, e.g. 0x90000000);
+ * anything wider throws (NumberFormatException ⇔ std::out_of_range).*/
+static int decodeInteger(const std::string& valueString) {
+    int base = 10;
+    std::string s = valueString;
+    bool negative = false;
+    if (!s.empty() && (s[0] == '-' || s[0] == '+')) {
+        negative = s[0] == '-';
+        s = s.substr(1);
+    }
+    if (s.compare(0,2,"0x")==0 || s.compare(0,2,"0X")==0) {
+        base = 16;
+        s = s.substr(2);
+    } else if (!s.empty() && s[0]=='#') {
+        base = 16;
+        s = s.substr(1);
+    } else if (s.size() > 1 && s[0]=='0') {
+        base = 8;
+        s = s.substr(1);
+    }
+    const unsigned long v = std::stoul(s, nullptr, base);
+    if (v > 0xFFFFFFFFUL) {
+        throw std::out_of_range("decodeInteger: " + valueString);
+    }
+    return negative ? -static_cast<int>(v) : static_cast<int>(static_cast<unsigned int>(v));
+}
+
 Intent* Intent::parseUri(const std::string& uri,int flags) {
     int i = 0;
-    bool androidApp = uri.compare(0,12,"android-app:");
+    // AOSP uri.startsWith("android-app:") — std::string::compare returns 0 on match.
+    bool androidApp = uri.compare(0,12,"android-app:") == 0;
 
     // Validate intent scheme if requested.
     if ((flags&(URI_INTENT_SCHEME|URI_ANDROID_APP_SCHEME)) != 0) {
-        if (!uri.compare(0,7,"intent:") && !androidApp) {
+        // AOSP: !uri.startsWith("intent:") — fire only for foreign schemes
+        // (compare != 0); a real intent:/android-app: URI falls through.
+        if (uri.compare(0,7,"intent:") != 0 && !androidApp) {
             Intent* intent = new Intent(ACTION_VIEW);
             intent->setData(Uri::parse(uri));
             return intent;
@@ -153,6 +190,19 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
     // new format
     Intent* intent = new Intent(ACTION_VIEW);
     Intent* baseIntent = intent;
+    bool parseArmed = true;
+    // On a throwing leg (unknown EXTRA type / integer decode ⇔ Java
+    // URISyntaxException) the half-built tree has no owner: free the base
+    // and any not-yet-attached selector before the rethrow (AOSP: GC).
+    struct ParseGuard {
+        Intent* base; Intent* cur; bool& armed;
+        ~ParseGuard() {
+            if (armed) {
+                delete base;
+                if (cur != base) delete cur;
+            }
+        }
+    } parseGuard{baseIntent, intent, parseArmed};
     bool explicitAction = false;
     bool inSelector = false;
 
@@ -171,7 +221,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         int eq = uri.find('=', i);
         if (eq < 0) eq = i-1;
         int semi = uri.find(';', i);
-        std::string value = eq < semi ? Uri::decode(uri.substr(eq + 1, semi)) : "";
+        std::string value = eq < semi ? Uri::decode(uri.substr(eq + 1, semi - (eq + 1))) : "";
 
         // action
         if (uri.compare(i,7,"action=")==0) {
@@ -188,12 +238,20 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         else if (uri.compare(i,5,"type=")==0) {
             intent->mType = value;
         }
+        // identifier
+        else if (uri.compare(i,11,"identifier=")==0) {
+            intent->mIdentifier = value;
+        }
         // launch flags
         else if (uri.compare(i,12,"launchFlags=")==0) {
-            intent->mFlags = std::stoi(value);//Integer.decode(value).intValue();
+            intent->mFlags = decodeInteger(value);
             if ((flags& URI_ALLOW_UNSAFE) == 0) {
                 intent->mFlags &= ~IMMUTABLE_FLAGS;
             }
+        }
+        // extended flags
+        else if (uri.compare(i,20,"extendedLaunchFlags=")==0) {
+            intent->mExtendedFlags = decodeInteger(value);
         }
         // package
         else if (uri.compare(i,8,"package=")==0) {
@@ -201,12 +259,12 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         }
         // component
         else if (uri.compare(i,10,"component=")==0) {
-            //intent->mComponent = ComponentName.unflattenFromString(value);
+            intent->mComponent = ComponentName::unflattenFromString(value);
         }
         // scheme
         else if (uri.compare(i,7,"scheme=")==0) {
             if (inSelector) {
-                //intent->mData = Uri::parse(value + ":");
+                intent->mData = Uri::parse(value + ":");
             } else {
                 scheme = value;
             }
@@ -220,7 +278,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
             intent = new Intent();
             inSelector = true;
         } else {//extra
-            std::string key = "";//Uri::decode(uri.substr(i + 2, eq));
+            std::string key = Uri::decode(uri.substr(i + 2, eq - (i + 2)));
             // create Bundle if it doesn't already exist
             if (intent->mExtras == nullptr) intent->mExtras = new Bundle();
             Bundle* b = intent->mExtras;
@@ -228,7 +286,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
             if      (uri.compare(i,2,"S.")==0) b->putString(key, value);
             else if (uri.compare(i,2,"B.")==0) b->putBoolean(key, value.size()&&(value[0]=='t'||value[0]=='T'));//Boolean.parseBoolean(value));
             else if (uri.compare(i,2,"b.")==0) b->putByte(key, static_cast<char>(std::stoi(value)));//Byte.parseByte(value));
-            //else if (uri.compare(i,2,"c.")==0) b->putChar(key, value.at(0));
+            else if (uri.compare(i,2,"c.")==0) b->putChar(key, value.at(0));
             else if (uri.compare(i,2,"d.")==0) b->putDouble(key, std::stod(value));//Double.parseDouble(value));
             else if (uri.compare(i,2,"f.")==0) b->putFloat(key, std::stof(value));//Float.parseFloat(value));
             else if (uri.compare(i,2,"i.")==0) b->putInt(key, std::stoi(value));//Integer.parseInt(value));
@@ -251,7 +309,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
 
     if (!data.empty()) {
         if (data.compare(0,7,"intent:")==0) {
-            data = data.substr(0,7);
+            data = data.substr(7);
             if (!scheme.empty()) {
                 data = scheme + ':' + data;
             }
@@ -261,7 +319,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
                 int end = data.find('/', 14);
                 if (end < 0) {
                     // All we have is a package name.
-                    intent->mPackage = data.substr(0,14);
+                    intent->mPackage = Uri::decodeIfNeeded(data.substr(14));
                     if (!explicitAction) {
                         intent->setAction(ACTION_MAIN);
                     }
@@ -269,21 +327,21 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
                 } else {
                     // Target the Intent at the given package name always.
                     std::string authority;
-                    intent->mPackage = data.substr(14, end-14);
+                    intent->mPackage = Uri::decodeIfNeeded(data.substr(14, end-14));
                     int newEnd;
                     if ((end+1) < data.length()) {
                         if ((newEnd=data.find('/', end+1)) !=std::string::npos) {
                             // Found a scheme, remember it.
-                            scheme = data.substr(end+1, newEnd-end-1);
+                            scheme = Uri::decodeIfNeeded(data.substr(end+1, newEnd-end-1));
                             end = newEnd;
                             if (end < data.length() && (newEnd=data.find('/', end+1)) >= 0) {
                                 // Found a authority, remember it.
-                                authority = data.substr(end+1, newEnd-end-1);
+                                authority = Uri::decodeIfNeeded(data.substr(end+1, newEnd-end-1));
                                 end = newEnd;
                             }
                         } else {
                             // All we have is a scheme.
-                            scheme = data.substr(end+1);
+                            scheme = Uri::decodeIfNeeded(data.substr(end+1));
                         }
                     }
                     if (scheme.empty()) {
@@ -308,7 +366,13 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         }
     }
 
+    parseArmed = false;
     return intent;
+}
+
+Intent* Intent::getIntent(const std::string& uri) {
+    // android-36 :8178 — deprecated parseUri(uri, 0) wrapper.
+    return parseUri(uri, 0);
 }
 
 Intent* Intent::getIntentOld(const std::string& uri) {
@@ -316,7 +380,15 @@ Intent* Intent::getIntentOld(const std::string& uri) {
 }
 
 Intent* Intent::getIntentOld(const std::string& uri, int flags) {
-    Intent* intent;
+    Intent* intent = nullptr;
+    bool armed = false;
+    // On a throwing leg (stoi/logic_error ⇔ Java URISyntaxException) the
+    // half-built intent has no owner; free it before the rethrow (AOSP
+    // leaks nothing under GC).
+    struct IntentGuard {
+        Intent*& owned; bool& armed;
+        ~IntentGuard() { if (armed) delete owned; }
+    } intentGuard{intent, armed};
 
     auto i = uri.find_last_of('#');
     if (i !=std::string::npos) {
@@ -335,6 +407,7 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
         }
 
         intent = new Intent(action);
+        armed = true;
 
         if (uri.compare(i,11, "categories(")==0) {
             isIntentFragment = true;
@@ -378,7 +451,7 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
             if (sep >= 0 && sep < j) {
                 std::string pkg = uri.substr(i, sep-i);
                 std::string cls = uri.substr(sep + 1, j-sep-1);
-                //intent->mComponent = new ComponentName(pkg, cls);
+                intent->mComponent = ComponentName(pkg, cls);
             }
             i = j + 1;
         }
@@ -424,7 +497,7 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
                             intent->mExtras->putByte(key, static_cast<int8_t>(std::stoi(value)));//Byte.parseByte(value));
                             break;
                         case 'c':
-                            //intent->mExtras->putChar(key, Uri::decode(value).at(0));
+                            intent->mExtras->putChar(key, Uri::decode(value).at(0));
                             break;
                         case 'd':
                             intent->mExtras->putDouble(key, std::stod(value));//Double.parseDouble(value));
@@ -470,6 +543,7 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
         intent = new Intent(ACTION_VIEW, Uri::parse(uri));
     }
 
+    armed = false;
     return intent;
 }
 
@@ -1057,11 +1131,12 @@ std::string Intent::getStringExtra(const std::string& name) {
 }
 
 Parcelable* Intent::getParcelableExtra(const std::string& name) {
-    return mExtras == nullptr ? nullptr : nullptr;//mExtras->getParcelable(name);
+    return mExtras == nullptr ? nullptr : mExtras->getParcelable(name);
 }
 
 std::vector<Parcelable*> Intent::getParcelableArrayExtra(const std::string& name) {
-    return std::vector<Parcelable*>();//return mExtras == nullptr ? nullptr : mExtras->getParcelableArray(name);
+    return mExtras == nullptr ? std::vector<Parcelable*>()
+                              : mExtras->getParcelableArray(name);
 }
 
 /*<T extends Parcelable> ArrayList<T> getParcelableArrayListExtra(const std::string&) {
@@ -1073,13 +1148,16 @@ Serializable Intent::getSerializableExtra(const std::string&) {
 }*/
 
 std::vector<int32_t> Intent::getIntegerArrayListExtra(const std::string& name) {
-    //return mExtras == nullptr ? nullptr : mExtras->getIntegerArrayList(name);
-    return std::vector<int32_t>();
+    // AOSP null -> empty vector; putIntegerArrayListExtra stores vector<int>
+    // (int32_t is the same instantiation on this platform).
+    return mExtras == nullptr ? std::vector<int32_t>()
+                              : mExtras->getValue<std::vector<int32_t>>(name, {});
 }
 
 std::vector<std::string> Intent::getStringArrayListExtra(const std::string& name) {
-    //return mExtras == nullptr ? nullptr : mExtras->getStringArrayList(name);
-    return std::vector<std::string>();
+    // AOSP null -> empty vector; putStringArrayListExtra stores vector<string>.
+    return mExtras == nullptr ? std::vector<std::string>()
+                              : mExtras->getValue<std::vector<std::string>>(name, {});
 }
 
 std::vector<bool> Intent::getBooleanArrayExtra(const std::string& name) {
@@ -1098,9 +1176,10 @@ std::vector<int16_t> Intent::getShortArrayExtra(const std::string& name) {
                               : mExtras->getValue<std::vector<int16_t>>(name, {});
 }
 
-/*char[] Intent::getCharArrayExtra(const std::string& name) {
-    return mExtras == nullptr ? nullptr : mExtras->getCharArray(name);
-}*/
+std::vector<char> Intent::getCharArrayExtra(const std::string& name) {
+    return mExtras == nullptr ? std::vector<char>()
+                              : mExtras->getCharArray(name);
+}
 
 std::vector<int> Intent::getIntArrayExtra(const std::string& name) {
     return mExtras == nullptr ? std::vector<int>()
@@ -1128,7 +1207,7 @@ std::vector<std::string> Intent::getStringArrayExtra(const std::string& name) {
 }
 
 Bundle* Intent::getBundleExtra(const std::string& name) {
-    return mExtras == nullptr ? nullptr : nullptr;//mExtras->getBundle(name);
+    return mExtras == nullptr ? nullptr : mExtras->getBundle(name);
 }
 
 Bundle* Intent::getExtras() {
@@ -1328,13 +1407,13 @@ Intent& Intent::putExtra(const std::string& name, int8_t value) {
     return *this;
 }
 
-/*Intent& Intent::putExtra(const std::string& name, char value) {
+Intent& Intent::putExtra(const std::string& name, char value) {
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
     mExtras->putChar(name, value);
     return *this;
-}*/
+}
 
 Intent& Intent::putExtra(const std::string& name, int16_t value) {
     if (mExtras == nullptr) {
@@ -1394,7 +1473,7 @@ Intent& Intent::putExtra(const std::string& name, Parcelable* value) {
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
-    //mExtras->putParcelable(name, value);
+    mExtras->putParcelable(name, value);
     return *this;
 }
 
@@ -1402,7 +1481,7 @@ Intent& Intent::putExtra(const std::string& name, const std::vector<Parcelable*>
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
-    //mExtras->putParcelableArray(name, value);
+    mExtras->putParcelableArray(name, value);
     return *this;
 }
 
@@ -1462,13 +1541,13 @@ Intent& Intent::putExtra(const std::string& name, const std::vector<int16_t>& va
     return *this;
 }
 
-/*Intent& Intent::putExtra(const std::string& name, char[] value) {
+Intent& Intent::putExtra(const std::string& name, const std::vector<char>& value) {
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
-    mExtras.putCharArray(name, value);
-    return this;
-}*/
+    mExtras->putCharArray(name, value);
+    return *this;
+}
 
 Intent& Intent::putExtra(const std::string& name, const std::vector<int32_t>& value) {
     if (mExtras == nullptr) {
@@ -1524,7 +1603,7 @@ Intent& Intent::putExtra(const std::string& name, Bundle* value) {
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
-    //mExtras->putBundle(name, value);
+    mExtras->putBundle(name, value);
     return *this;
 }
 
@@ -1533,26 +1612,33 @@ Intent& Intent::putExtras(const Intent& src) {
         if (mExtras == nullptr) {
             mExtras = new Bundle(*src.mExtras);
         } else {
-            //mExtras->putAll(src.mExtras);
+            mExtras->putAll(*src.mExtras);
         }
     }
     return *this;
 }
 
 Intent& Intent::putExtras(const Bundle* extras) {
-    if (mExtras == nullptr) {
-        mExtras = new Bundle();
+    if (extras == nullptr) {
+        return *this;
     }
-    //mExtras.putAll(extras);
+    if (mExtras == nullptr) {
+        mExtras = new Bundle(*extras);
+    } else {
+        mExtras->putAll(*extras);
+    }
     return *this;
 }
 
 Intent& Intent::replaceExtras(const Intent& src) {
+    // AOSP drops the old extras for GC; the port owns mExtras exclusively.
+    delete mExtras;
     mExtras = src.mExtras != nullptr ? new Bundle(*src.mExtras) : nullptr;
     return *this;
 }
 
 Intent& Intent::replaceExtras(const Bundle* extras) {
+    delete mExtras;
     mExtras = extras != nullptr ? new Bundle(*extras) : nullptr;
     return *this;
 }
@@ -1561,7 +1647,9 @@ void Intent::removeExtra(const std::string& name) {
     if (mExtras != nullptr) {
         mExtras->remove(name);
         if (mExtras->size() == 0) {
-            //mExtras = null;
+            // android-36: mExtras = null (an empty extras bundle drops off).
+            delete mExtras;
+            mExtras = nullptr;
         }
     }
 }
@@ -1622,10 +1710,21 @@ int Intent::fillIn(const Intent& other, int flags) {
     if ((other.mData!=nullptr || other.mType.size())
             && ((mData==nullptr && mType.empty())
                     || (flags&FILL_IN_DATA) != 0)) {
-        mData = other.mData;
+        // AOSP assigns the reference (GC keeps both alive); the port's
+        // single-owner Uri model deep-copies instead (the copy ctor's
+        // immutability argument) and releases the displaced owned Uri —
+        // the raw alias both leaked the displaced Uri and left two dtors
+        // owning one pointer (valgrind: testFillIn_dataOverride).
+        delete mData;
+        mData = other.mData != nullptr ? Uri::parse(other.mData->toString()) : nullptr;
         mType = other.mType;
         changes |= FILL_IN_DATA;
         mayHaveCopiedUris = true;
+    }
+    if (!other.mIdentifier.empty()
+            && (mIdentifier.empty() || (flags&FILL_IN_IDENTIFIER) != 0)) {
+        mIdentifier = other.mIdentifier;
+        changes |= FILL_IN_IDENTIFIER;
     }
     if (other.mCategories.size()
             && (mCategories.empty() || (flags&FILL_IN_CATEGORIES) != 0)) {
@@ -1657,45 +1756,35 @@ int Intent::fillIn(const Intent& other, int flags) {
         changes |= FILL_IN_CLIP_DATA;
         mayHaveCopiedUris = true;
     }
-#if 0
     // Component is special: it can -only- be set if explicitly allowed,
     // since otherwise the sender could force the intent somewhere the
     // originator didn't intend.
-    if (other.mComponent != nullptr && (flags&FILL_IN_COMPONENT) != 0) {
+    if (!other.mComponent.isEmpty() && (flags&FILL_IN_COMPONENT) != 0) {
         mComponent = other.mComponent;
         changes |= FILL_IN_COMPONENT;
     }
     mFlags |= other.mFlags;
-    if (other.mSourceBounds != nullptr
-            && (mSourceBounds == nullptr || (flags&FILL_IN_SOURCE_BOUNDS) != 0)) {
-        mSourceBounds = new Rect(other.mSourceBounds);
+    if (!other.mSourceBounds.empty()
+            && (mSourceBounds.empty() || (flags&FILL_IN_SOURCE_BOUNDS) != 0)) {
+        mSourceBounds = other.mSourceBounds;
         changes |= FILL_IN_SOURCE_BOUNDS;
     }
     if (mExtras == nullptr) {
         if (other.mExtras != nullptr) {
-            mExtras = new Bundle(other.mExtras);
+            mExtras = new Bundle(*other.mExtras);
             mayHaveCopiedUris = true;
         }
     } else if (other.mExtras != nullptr) {
-        try {
-            Bundle newb = new Bundle(other.mExtras);
-            newb.putAll(mExtras);
-            mExtras = newb;
-            mayHaveCopiedUris = true;
-        } catch (std::exception& e) {
-            // Modifying the extras can cause us to unparcel the contents
-            // of the bundle, and if we do this in the system process that
-            // may fail.  We really should handle this (i.e., the Bundle
-            // impl shouldn't be on top of a plain map), but for now just
-            // ignore it and keep the original contents. :(
-            LOGW("Failure filling in extras %s", e.what());
-        }
+        // AOSP: new Bundle(other.mExtras) + putAll(this) — this intent's
+        // extras win on key conflicts, delivered as a fresh Bundle.
+        Bundle* newb = new Bundle(*other.mExtras);
+        newb->putAll(*mExtras);
+        delete mExtras;
+        mExtras = newb;
+        mayHaveCopiedUris = true;
     }
-    if (mayHaveCopiedUris && mContentUserHint == UserHandle.USER_CURRENT
-            && other.mContentUserHint != UserHandle.USER_CURRENT) {
-        mContentUserHint = other.mContentUserHint;
-    }
-#endif
+    // The mContentUserHint leg (AOSP: USER_CURRENT hand-off) needs
+    // UserHandle sentinels the port does not carry — dropped.
     return changes;
 }
 
@@ -1736,8 +1825,9 @@ bool Intent::filterEquals(const Intent* other) {
     if (mAction!=other->mAction) return false;
     if (mData!=other->mData) return false;
     if (mType!=other->mType) return false;
+    if (mIdentifier!=other->mIdentifier) return false;
     if (mPackage!=other->mPackage) return false;
-    //if (mComponent!=other->mComponent) return false;
+    if (mComponent!=other->mComponent) return false;
     if (mCategories!=other->mCategories) return false;
 
     return true;
@@ -1754,6 +1844,9 @@ int Intent::filterHashCode() {
     }*/
     if (!mType.empty()) {
         code += hasher(mType);
+    }
+    if (!mIdentifier.empty()) {
+        code += hasher(mIdentifier);
     }
     if (!mPackage.empty()) {
         code += hasher(mPackage);
@@ -1983,18 +2076,18 @@ std::string Intent::toUri(int flags) {
             scheme = mData->getScheme();
             if (!scheme.empty()) {
                 uri<<'/'<<scheme;
-                std::string authority;// = mData->getEncodedAuthority();
+                std::string authority = mData->getEncodedAuthority();
                 if (!authority.empty()) {
                     uri<<'/'<<authority;
-                    std::string path;// = mData->getEncodedPath();
+                    std::string path = mData->getEncodedPath();
                     if (!path.empty()) {
                         uri<<path;
                     }
-                    std::string queryParams;// = mData->getEncodedQuery();
+                    std::string queryParams = mData->getEncodedQuery();
                     if (!queryParams.empty()) {
                         uri<<'?'<<queryParams;
                     }
-                    std::string fragment;// = mData->getEncodedFragment();
+                    std::string fragment = mData->getEncodedFragment();
                     if (!fragment.empty()) {
                         uri<<'#'<<fragment;
                     }
@@ -2032,7 +2125,7 @@ std::string Intent::toUri(int flags) {
         uri<<"intent:";
     }
 
-    toUriFragment(uri, scheme, ACTION_VIEW, nullptr, flags);
+    toUriFragment(uri, scheme, ACTION_VIEW, "", flags);
 
     return uri.str();
 }
@@ -2046,7 +2139,7 @@ void Intent::toUriFragment(std::ostringstream& uri,const std::string& scheme,con
         // Note that for now we are not going to try to handle the
         // data part; not clear how to represent this as a URI, and
         // not much utility in it.
-        mSelector->toUriInner(frag, "",//mSelector->mData != nullptr ? mSelector->mData->getScheme(): "",
+        mSelector->toUriInner(frag, mSelector->mData != nullptr ? mSelector->mData->getScheme() : "",
                 "","", flags);
     }
 
@@ -2057,65 +2150,89 @@ void Intent::toUriFragment(std::ostringstream& uri,const std::string& scheme,con
     }
 }
 
+/*Java Double/Float.toString always carries a fractional part ("1.0").
+ * std::ostringstream prints integral values bare ("1") — re-attach ".0".*/
+static std::string javaFloatingPointToString(double v) {
+    std::ostringstream os;
+    os << v;
+    std::string s = os.str();
+    if (s.find('.') == std::string::npos && s.find('e') == std::string::npos
+            && s.find("inf") == std::string::npos && s.find("nan") == std::string::npos) {
+        s += ".0";
+    }
+    return s;
+}
+
 void Intent::toUriInner(std::ostringstream& uri, const std::string& scheme,const std::string& defAction,const std::string& defPackage, int flags) {
     if (!scheme.empty()) {
-        uri<<"scheme="<<scheme<<';';
+        uri<<"scheme="<<Uri::encode(scheme)<<';';
     }
     if (mAction.size() && mAction.compare(defAction)) {
-        uri<<"action="<</*Uri::encode(mAction)<<*/';';
+        uri<<"action="<<Uri::encode(mAction)<<';';
     }
     if (mCategories.size()) {
-        for (int i=0; i<mCategories.size(); i++) {
-            //uri<<"category="<<Uri::encode(mCategories.at(i))<<';';
+        for (const auto& category : mCategories) {
+            uri<<"category="<<Uri::encode(category)<<';';
         }
     }
     if (!mType.empty()) {
-        uri<<"type="<</*Uri::encode(mType, "/")<<*/';';
+        uri<<"type="<<Uri::encode(mType, "/")<<';';
+    }
+    if (!mIdentifier.empty()) {
+        uri<<"identifier="<<Uri::encode(mIdentifier, "/")<<';';
     }
     if (mFlags != 0) {
         std::ios::fmtflags originalFlags =uri.flags();
         uri<<"launchFlags=0x"<<std::hex<<mFlags<<';';
         uri.flags(originalFlags);
     }
+    if (mExtendedFlags != 0) {
+        std::ios::fmtflags originalFlags =uri.flags();
+        uri<<"extendedLaunchFlags=0x"<<std::hex<<mExtendedFlags<<';';
+        uri.flags(originalFlags);
+    }
     if (mPackage.size() && mPackage.compare(defPackage)) {
-        uri<<"package="<</*Uri::encode(mPackage)<<*/';';
+        uri<<"package="<<Uri::encode(mPackage)<<';';
     }
-#if 0
-    if (mComponent != nullptr) {
-        uri.append("component=").append(Uri.encode(
-                mComponent.flattenToShortString(), "/")).append(';');
+    if (!mComponent.isEmpty()) {
+        uri<<"component="<<Uri::encode(mComponent.flattenToShortString(), "/")<<';';
     }
-    if (mSourceBounds != nullptr) {
-        uri<<"sourceBounds=")
-                .append(Uri::encode(mSourceBounds.flattenToString()))
-                .append(';');
+    if (!mSourceBounds.empty()) {
+        //uri<<"sourceBounds="<<Uri::encode(mSourceBounds.flattenToString())<<';';
     }
     if (mExtras != nullptr) {
-        for (String key : mExtras.keySet()) {
-            final Object value = mExtras.get(key);
+        for (const std::string& key : mExtras->keySet()) {
+            const any* value = mExtras->find(key);
+            if (value == nullptr) continue;
             char entryType =
-                    value instanceof std::string    ? 'S' :
-                    value instanceof Boolean   ? 'B' :
-                    value instanceof Byte      ? 'b' :
-                    value instanceof Character ? 'c' :
-                    value instanceof Double    ? 'd' :
-                    value instanceof Float     ? 'f' :
-                    value instanceof Integer   ? 'i' :
-                    value instanceof Long      ? 'l' :
-                    value instanceof Short     ? 's' :
+                    any_cast<std::string>(value)   != nullptr ? 'S' :
+                    any_cast<bool>(value)          != nullptr ? 'B' :
+                    any_cast<uint8_t>(value)       != nullptr ? 'b' :
+                    any_cast<char>(value)          != nullptr ? 'c' :
+                    any_cast<double>(value)        != nullptr ? 'd' :
+                    any_cast<float>(value)         != nullptr ? 'f' :
+                    any_cast<int32_t>(value)       != nullptr ? 'i' :
+                    any_cast<int64_t>(value)       != nullptr ? 'l' :
+                    any_cast<int16_t>(value)       != nullptr ? 's' :
                     '\0';
 
             if (entryType != '\0') {
-                uri.append(entryType);
-                uri.append('.');
-                uri.append(Uri.encode(key));
-                uri.append('=');
-                uri.append(Uri.encode(value.toString()));
-                uri.append(';');
+                std::string valueStr;
+                switch (entryType) {
+                    case 'S': valueStr = *any_cast<std::string>(value); break;
+                    case 'B': valueStr = *any_cast<bool>(value) ? "true" : "false"; break;
+                    case 'b': valueStr = std::to_string(static_cast<int>(*any_cast<uint8_t>(value))); break;
+                    case 'c': valueStr = std::string(1, *any_cast<char>(value)); break;
+                    case 'd': valueStr = javaFloatingPointToString(*any_cast<double>(value)); break;
+                    case 'f': valueStr = javaFloatingPointToString(*any_cast<float>(value)); break;
+                    case 'i': valueStr = std::to_string(*any_cast<int32_t>(value)); break;
+                    case 'l': valueStr = std::to_string(*any_cast<int64_t>(value)); break;
+                    case 's': valueStr = std::to_string(static_cast<int>(*any_cast<int16_t>(value))); break;
+                }
+                uri<<entryType<<'.'<<Uri::encode(key)<<'='<<Uri::encode(valueStr)<<';';
             }
         }
     }
-#endif
 }
 
 int Intent::describeContents() {
@@ -2332,17 +2449,21 @@ Intent* Intent::restoreFromXml(XmlPullParser& in){
 #endif
 
 std::string Intent::normalizeMimeType(const std::string& type) {
-    /*if (type == nullptr) {
-        return null;
+    // AOSP: type.trim().toLowerCase(Locale.ROOT) — "" is the port's null.
+    std::string trimmed;
+    const size_t first = type.find_first_not_of(" \t\r\n\f");
+    if (first != std::string::npos) {
+        const size_t last = type.find_last_not_of(" \t\r\n\f");
+        trimmed = type.substr(first, last - first + 1);
     }
+    std::transform(trimmed.begin(), trimmed.end(), trimmed.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
 
-    type = type.trim().toLowerCase(Locale.ROOT);*/
-
-    auto semicolonIndex = type.find(';');
+    const auto semicolonIndex = trimmed.find(';');
     if (semicolonIndex != std::string::npos) {
-        return type.substr(0, semicolonIndex);
+        return trimmed.substr(0, semicolonIndex);
     }
-    return type;
+    return trimmed;
 }
 #if 0
 void Intent::prepareToLeaveProcess(Context* context) {

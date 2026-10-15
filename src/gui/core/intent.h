@@ -55,6 +55,7 @@ public:
     static constexpr int FLAG_RECEIVER_EXCLUDE_BACKGROUND = 0x00800000;
     static constexpr int FLAG_RECEIVER_FROM_SHELL = 0x00400000;
     static constexpr int FLAG_RECEIVER_VISIBLE_TO_INSTANT_APPS = 0x00200000;
+    static constexpr int FLAG_RECEIVER_OFFLOAD = (int)0x80000000;
     static constexpr int IMMUTABLE_FLAGS = FLAG_GRANT_READ_URI_PERMISSION
             | FLAG_GRANT_WRITE_URI_PERMISSION | FLAG_GRANT_PERSISTABLE_URI_PERMISSION
             | FLAG_GRANT_PREFIX_URI_PERMISSION;
@@ -199,6 +200,9 @@ public:
     //static Intent makeRestartActivityTask(ComponentName mainActivity);
 
     static Intent* parseUri(const std::string& uri,int flags);
+
+    // deprecated android-36 Intent.getIntent(String) — parseUri(uri, 0) wrapper
+    static Intent* getIntent(const std::string& uri);
 
     static Intent* getIntentOld(const std::string& uri);
 
@@ -355,7 +359,7 @@ public:
 
     Intent& putExtra(const std::string&name, int8_t value);
 
-    //Intent& putExtra(const std::string&name, char value);
+    Intent& putExtra(const std::string&name, char value);
 
     Intent& putExtra(const std::string&name, short value);
 
@@ -446,6 +450,7 @@ public:
     static constexpr int FILL_IN_SOURCE_BOUNDS = 1<<5;
     static constexpr int FILL_IN_SELECTOR = 1<<6;
     static constexpr int FILL_IN_CLIP_DATA = 1<<7;
+    static constexpr int FILL_IN_IDENTIFIER = 1<<8;
 
     int fillIn(const Intent& other, int flags);
 

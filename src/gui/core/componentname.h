@@ -17,6 +17,43 @@ public:
     const std::string& getPackageName() const { return mPackage; }
     const std::string& getClassName() const { return mClass; }
 
+    // AOSP null ComponentName ⇔ the port's default-constructed empty value.
+    bool isEmpty() const { return mPackage.empty() && mClass.empty(); }
+
+    // android-36 ComponentName.getShortClassName: the class with the package
+    // prefix abbreviated to "." when the class is a package suffix.
+    std::string getShortClassName() const {
+        if (mClass.compare(0, mPackage.size(), mPackage) == 0) {
+            const size_t PN = mPackage.size(), CN = mClass.size();
+            if (CN > PN && mClass[PN] == '.') {
+                return mClass.substr(PN);
+            }
+        }
+        return mClass;
+    }
+
+    // android-36 ComponentName.flattenToShortString: "pkg/shortClass" — the
+    // form Intent.toUriInner encodes into component= entries.
+    std::string flattenToShortString() const {
+        return mPackage + "/" + getShortClassName();
+    }
+
+    // android-36 ComponentName.unflattenFromString: inverse of flattenToString
+    // / flattenToShortString; "/.Cls" re-expands against the package. A null
+    // return ⇔ the empty ComponentName.
+    static ComponentName unflattenFromString(const std::string& str) {
+        const size_t sep = str.find('/');
+        if (sep == std::string::npos || (sep + 1) >= str.size()) {
+            return ComponentName();
+        }
+        const std::string pkg = str.substr(0, sep);
+        std::string cls = str.substr(sep + 1);
+        if (!cls.empty() && cls[0] == '.') {
+            cls = pkg + cls;
+        }
+        return ComponentName(pkg, cls);
+    }
+
     // android.flattenToShortString / flattenToString: "package/class" (class only if no package).
     std::string getFlatClassName() const {
         return mPackage.empty() ? mClass : (mPackage + "/" + mClass);
