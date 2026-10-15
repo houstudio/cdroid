@@ -1458,6 +1458,16 @@ TEST_F(IntentCts2, testUris) {
         checkIntentUri("intent://example.org/db?123#Intent;scheme=z39.50r;end",
                        nullptr, &intent);
     }
+    // Port-note leg: a selector dropped because the base carries a package
+    // (AOSP discards it — GC; the port frees it). The selector never
+    // surfaces; the package survives. Leak regression lock (reviewer 3c).
+    {
+        std::unique_ptr<Intent> parsed(Intent::parseUri(
+                "intent:#Intent;package=x;SEL;action=y;end", 0));
+        ASSERT_NE(nullptr, parsed);
+        EXPECT_EQ("x", parsed->getPackage());
+        EXPECT_EQ(nullptr, parsed->getSelector());
+    }
 }
 
 // IntentTest.java:1437 testMalformedUris

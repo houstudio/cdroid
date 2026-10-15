@@ -307,6 +307,11 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         // The Intent had a selector; fix it up.
         if (baseIntent->mPackage.empty()) {
             baseIntent->setSelector(intent);
+        } else {
+            // AOSP drops the selector when the base carries a package (GC
+            // reclaims it); the port owns it - free it here or it leaks on
+            // both the success path and a later throwing leg (reviewer 3c).
+            delete intent;
         }
         intent = baseIntent;
     }
