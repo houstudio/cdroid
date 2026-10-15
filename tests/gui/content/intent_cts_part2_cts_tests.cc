@@ -847,17 +847,110 @@ TEST_F(IntentCts2, testGetIntent) {
 
     // Java expects URISyntaxException; the port throws std::logic_error
     // (unknown EXTRA type "K." / launchFlags decode) from the same legs.
-    const std::string uri = "#Intent;action=android.content.IntentTest_test;"
+    const std::string badUri = "#Intent;action=android.content.IntentTest_test;"
             "category=testCategory;type=testtype;identifier=testident;launchFlags=0x1;"
             "component=com.android/.app.MockActivity;K.testExtraName=1;end";
     Intent* bad = nullptr;
     try {
-        bad = Intent::getIntent(uri);
+        bad = Intent::getIntent(badUri);
         FAIL() << "should throw URISyntaxException.";
     } catch (const std::exception&) {
         // expected
     }
     delete bad;
+
+    // The round-trip tail (IntentTest.java:1053-1140): progressive
+    // toURI()/getIntent() legs over one intent (ported in full — review 3c
+    // M5; the earlier revival carried only the head).
+    Intent src;
+    std::string uri = src.toURI();
+    std::unique_ptr<Intent> target(Intent::getIntent(uri));
+    EXPECT_EQ(Intent::ACTION_VIEW, target->getAction());
+
+    src.setAction(TEST_ACTION);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(TEST_ACTION, target->getAction());
+
+    // Hold the Uri: setType below drops it without freeing (the port's
+    // documented drop face) — free it at the drop moment.
+    Uri* dataUri = TEST_URI();
+    src.setData(dataUri);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    expectUriEquals(TEST_URI_STRING, target->getData());
+
+    src.setComponent(mComponentName);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_TRUE(mComponentName == target->getComponent());
+
+    src.addCategory(TEST_CATEGORY);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    ASSERT_EQ(1u, target->getCategories().size());
+    EXPECT_EQ(TEST_CATEGORY, *target->getCategories().begin());
+
+    src.setType(TEST_TYPE);
+    delete dataUri;  // the drop moment
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(TEST_TYPE, target->getType());
+
+    src.setIdentifier(TEST_IDENTIFIER);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(TEST_IDENTIFIER, target->getIdentifier());
+
+    src.setFlags(Intent::FLAG_ACTIVITY_NEW_DOCUMENT
+            | Intent::FLAG_GRANT_WRITE_URI_PERMISSION | Intent::FLAG_GRANT_READ_URI_PERMISSION
+            | Intent::FLAG_GRANT_PREFIX_URI_PERMISSION
+            | Intent::FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    // The IMMUTABLE_FLAGS are stripped on parse (URI_ALLOW_UNSAFE unset).
+    EXPECT_EQ(Intent::FLAG_ACTIVITY_NEW_DOCUMENT, target->getFlags());
+
+    const std::string stringValue = "testString";
+    src.putExtra(TEST_EXTRA_NAME, stringValue);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(stringValue, target->getStringExtra(TEST_EXTRA_NAME));
+
+    src.putExtra(TEST_EXTRA_NAME, true);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_TRUE(target->getBooleanExtra(TEST_EXTRA_NAME, false));
+
+    src.putExtra(TEST_EXTRA_NAME, static_cast<int8_t>(1));
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(1, target->getByteExtra(TEST_EXTRA_NAME, 2));
+
+    src.putExtra(TEST_EXTRA_NAME, 'a');
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ('a', target->getCharExtra(TEST_EXTRA_NAME, 'b'));
+
+    src.putExtra(TEST_EXTRA_NAME, 1.0);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_NEAR(1.0, target->getDoubleExtra(TEST_EXTRA_NAME, 2.0), DELTA_DOUBLE);
+
+    src.putExtra(TEST_EXTRA_NAME, 1);
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(1, target->getIntExtra(TEST_EXTRA_NAME, 2));
+
+    src.putExtra(TEST_EXTRA_NAME, int64_t{1});
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(int64_t{1}, target->getLongExtra(TEST_EXTRA_NAME, 2));
+
+    src.putExtra(TEST_EXTRA_NAME, static_cast<int16_t>(1));
+    uri = src.toURI();
+    target.reset(Intent::getIntent(uri));
+    EXPECT_EQ(static_cast<int16_t>(1), target->getShortExtra(TEST_EXTRA_NAME, 2));
 }
 
 // CTS getString (IntentTest.java:1210): "<entryType>.<Uri.encode(key)>=<Uri.encode(value)>".
@@ -1506,6 +1599,23 @@ TEST_F(IntentCts2, testMalformedUris) {
     } catch (const std::exception&) {
         // expected
     }
+    // Port-note leg: an unterminated entry (no ';' before "end"/EOF) —
+    // android-36 throws URISyntaxException "uri end not found"; the port
+    // used to wrap i back to 0 and rescan forever (review 3c M1).
+    try {
+        parsed = Intent::parseUri("intent:#Intent;action=9", 0);
+        delete parsed;
+        FAIL() << "expected URISyntaxException (port: uri end not found)";
+    } catch (const std::exception&) {
+        // expected
+    }
+    // Port-note leg: old-format categories without a closing ')' — the
+    // categories loop's int comparison must simply skip (the size_t/int
+    // mix used to promote -1 to SIZE_MAX and spin forever; review 3c M2).
+    parsed = Intent::getIntentOld("data#categories(x");
+    ASSERT_NE(nullptr, parsed);
+    EXPECT_EQ(Intent::ACTION_VIEW, parsed->getAction());
+    delete parsed;
 }
 
 // IntentTest.java:1623 testGetFloatArrayExtra

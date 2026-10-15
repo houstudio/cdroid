@@ -3,6 +3,8 @@
 #include <core/uri.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <utility>
 namespace cdroid{
@@ -34,10 +36,11 @@ Intent::Intent(const Intent& o, int copyMode) {
 
     if(copyMode != COPY_MODE_FILTER){
         mFlags = o.mFlags;
+        // android-36 :7948 carries mExtendedFlags on copy (the old comment
+        // claimed otherwise and cited the identifier line — review 3c m4).
+        mExtendedFlags = o.mExtendedFlags;
         mContentUserHint = o.mContentUserHint;
         mLaunchToken = o.mLaunchToken;
-        // android-36's copy ctor does NOT carry mExtendedFlags (process-local
-        // in-process state) - deliberately not propagated here either.
         mSourceBounds = o.mSourceBounds;
         if(o.mSelector) mSelector = new Intent(*o.mSelector);
         if(copyMode != COPY_MODE_HISTORY){
@@ -91,9 +94,10 @@ Intent& Intent::operator=(const Intent& o){
     if(this != &o){
         Intent tmp(o);  // copy-and-swap: copy ctor handles deep copy, tmp dtor frees old
         std::swap(mAction, tmp.mAction);
-        // the identifier always copies (copy ctor :18 / android-36 :7931);
-        // mExtendedFlags stays process-local like the copy ctor.
+        // the identifier and extended flags always copy, like the copy
+        // ctor (android-36 :7931/:7948 — review 3c m4).
         std::swap(mIdentifier, tmp.mIdentifier);
+        std::swap(mExtendedFlags, tmp.mExtendedFlags);
         std::swap(mData, tmp.mData);
         std::swap(mType, tmp.mType);
         std::swap(mPackage, tmp.mPackage);
@@ -131,13 +135,19 @@ Intent* Intent::makeMainSelectorActivity(const std::string& selectorAction,const
  * fits unsigned 32-bit narrows to int (parseInt wraps, e.g. 0x90000000);
  * anything wider throws (NumberFormatException ⇔ std::out_of_range).*/
 static int decodeInteger(const std::string& valueString) {
-    int base = 10;
-    std::string s = valueString;
+    // android-36 Intent.decodeInteger = Integer.decode with ONE fallback:
+    // a LOWERCASE "0x" magnitude beyond the signed int range wraps as
+    // unsigned (toUriInner emits "0x"+toHexString, e.g. 0x90000000).
+    // "0X"/"#"-prefixed over-range forms throw like decode; whitespace or
+    // a misplaced sign throws; a leading sign is allowed.
     bool negative = false;
-    if (!s.empty() && (s[0] == '-' || s[0] == '+')) {
-        negative = s[0] == '-';
-        s = s.substr(1);
+    size_t pos = 0;
+    if (pos < valueString.size() && (valueString[pos] == '-' || valueString[pos] == '+')) {
+        negative = valueString[pos] == '-';
+        pos++;
     }
+    int base = 10;
+    std::string s = valueString.substr(pos);
     if (s.compare(0,2,"0x")==0 || s.compare(0,2,"0X")==0) {
         base = 16;
         s = s.substr(2);
@@ -148,11 +158,22 @@ static int decodeInteger(const std::string& valueString) {
         base = 8;
         s = s.substr(1);
     }
-    const unsigned long v = std::stoul(s, nullptr, base);
-    if (v > 0xFFFFFFFFUL) {
-        throw std::out_of_range("decodeInteger: " + valueString);
+    if (s.empty() || s.find_first_of(" \t\v\f\r\n") != std::string::npos) {
+        throw std::invalid_argument("decodeInteger: " + valueString);
     }
-    return negative ? -static_cast<int>(v) : static_cast<int>(static_cast<unsigned int>(v));
+    size_t idx = 0;
+    const unsigned long v = std::stoul(s, &idx, base);
+    if (idx != s.size()) {
+        throw std::invalid_argument("decodeInteger: " + valueString);
+    }
+    // Integer.decode's signed range first...
+    if (!negative && v <= 0x7FFFFFFFUL) return static_cast<int>(v);
+    if (negative && v <= 0x80000000UL) return static_cast<int>(0UL - v);
+    // ...then the lowercase-0x unsigned wrap fallback (android-36 :8611).
+    if (!negative && valueString.compare(0,2,"0x")==0 && v <= 0xFFFFFFFFUL) {
+        return static_cast<int>(static_cast<unsigned int>(v));
+    }
+    throw std::out_of_range("decodeInteger: " + valueString);
 }
 
 Intent* Intent::parseUri(const std::string& uri,int flags) {
@@ -225,6 +246,12 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         int eq = uri.find('=', i);
         if (eq < 0) eq = i-1;
         int semi = uri.find(';', i);
+        if (semi < 0) {
+            // android-36: URISyntaxException "uri end not found" — without
+            // the guard i = semi + 1 wraps back to 0 and the loop rescans
+            // the URI forever (review 3c M1).
+            throw std::logic_error("uri end not found");
+        }
         std::string value = eq < semi ? Uri::decode(uri.substr(eq + 1, semi - (eq + 1))) : "";
 
         // action
@@ -399,8 +426,11 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
         ~IntentGuard() { if (armed) delete owned; }
     } intentGuard{intent, armed};
 
-    auto i = uri.find_last_of('#');
-    if (i !=std::string::npos) {
+    // AOSP works in plain ints (lastIndexOf's -1 ⇔ npos here); the size_t
+    // auto made the categories loop compare against int(-1) promoted to
+    // SIZE_MAX and spin forever on a missing ')' (review 3c M2).
+    int i = (int)uri.find_last_of('#');
+    if (i >= 0) {
         std::string action;
         int intentFragmentStart = i;
         bool isIntentFragment = false;
@@ -445,7 +475,7 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
             isIntentFragment = true;
             i += 12;
             int j = uri.find(')', i);
-            intent->mFlags = std::stoi(uri.substr(i, j-i));//Integer.decode(uri.substr(i, j-i)).intValue();
+            intent->mFlags = decodeInteger(uri.substr(i, j-i));//Integer.decode
             if ((flags& URI_ALLOW_UNSAFE) == 0) {
                 intent->mFlags &= ~IMMUTABLE_FLAGS;
             }
@@ -1723,9 +1753,12 @@ int Intent::fillIn(const Intent& other, int flags) {
         // single-owner Uri model deep-copies instead (the copy ctor's
         // immutability argument) and releases the displaced owned Uri —
         // the raw alias both leaked the displaced Uri and left two dtors
-        // owning one pointer (valgrind: testFillIn_dataOverride).
+        // owning one pointer (valgrind: testFillIn_dataOverride). Build
+        // the replacement BEFORE freeing the old: a self-fillIn reads
+        // through other.mData == mData (review 3c m8).
+        Uri* replacement = other.mData != nullptr ? Uri::parse(other.mData->toString()) : nullptr;
         delete mData;
-        mData = other.mData != nullptr ? Uri::parse(other.mData->toString()) : nullptr;
+        mData = replacement;
         mType = other.mType;
         changes |= FILL_IN_DATA;
         mayHaveCopiedUris = true;
@@ -1773,6 +1806,7 @@ int Intent::fillIn(const Intent& other, int flags) {
         changes |= FILL_IN_COMPONENT;
     }
     mFlags |= other.mFlags;
+    mExtendedFlags |= other.mExtendedFlags;
     if (!other.mSourceBounds.empty()
             && (mSourceBounds.empty() || (flags&FILL_IN_SOURCE_BOUNDS) != 0)) {
         mSourceBounds = other.mSourceBounds;
@@ -1832,7 +1866,13 @@ bool Intent::filterEquals(const Intent* other) {
     }
 
     if (mAction!=other->mAction) return false;
-    if (mData!=other->mData) return false;
+    if (mData!=other->mData) {
+        // AOSP Objects.equals -> Uri.equals value compare (review 3c m7);
+        // the old pointer compare made a deep-copied intent unequal to
+        // its own source.
+        if (mData == nullptr || other->mData == nullptr) return false;
+        if (!mData->equals(*other->mData)) return false;
+    }
     if (mType!=other->mType) return false;
     if (mIdentifier!=other->mIdentifier) return false;
     if (mPackage!=other->mPackage) return false;
@@ -2079,7 +2119,7 @@ std::string Intent::toUri(int flags) {
             throw std::logic_error("Intent must include an explicit package name to build an android-app: ");
         }
         uri<<"android-app://";
-        uri<<mPackage;
+        uri<<Uri::encode(mPackage);
         std::string scheme;
         if (mData != nullptr) {
             scheme = mData->getScheme();
@@ -2159,12 +2199,34 @@ void Intent::toUriFragment(std::ostringstream& uri,const std::string& scheme,con
     }
 }
 
-/*Java Double/Float.toString always carries a fractional part ("1.0").
- * std::ostringstream prints integral values bare ("1") — re-attach ".0".*/
-static std::string javaFloatingPointToString(double v) {
-    std::ostringstream os;
-    os << v;
-    std::string s = os.str();
+/*Java Double/Float.toString: the SHORTEST decimal that reads back
+ * bit-identical, always carrying a fractional part ("1.0"). ostream's
+ * default 6 significant digits is lossy (1.23456789 came out "1.23457"
+ * and broke round-trips) — walk the precision up until the read-back
+ * agrees, then re-attach ".0" for integral results (review 3c M3).*/
+static std::string javaDoubleToString(double v) {
+    char buf[40];
+    for (int precision = 1; precision <= 17; precision++) {
+        snprintf(buf, sizeof(buf), "%.*g", precision, v);
+        if (strtod(buf, nullptr) == v) break;
+    }
+    std::string s = buf;
+    if (s.find('.') == std::string::npos && s.find('e') == std::string::npos
+            && s.find("inf") == std::string::npos && s.find("nan") == std::string::npos) {
+        s += ".0";
+    }
+    return s;
+}
+
+static std::string javaFloatToString(float v) {
+    // Shortest at FLOAT precision (read-back compares as float, 9 digits
+    // max) — the double walk would spell 10.4f as 10.399999618530273.
+    char buf[40];
+    for (int precision = 1; precision <= 9; precision++) {
+        snprintf(buf, sizeof(buf), "%.*g", precision, v);
+        if (static_cast<float>(strtod(buf, nullptr)) == v) break;
+    }
+    std::string s = buf;
     if (s.find('.') == std::string::npos && s.find('e') == std::string::npos
             && s.find("inf") == std::string::npos && s.find("nan") == std::string::npos) {
         s += ".0";
@@ -2230,10 +2292,11 @@ void Intent::toUriInner(std::ostringstream& uri, const std::string& scheme,const
                 switch (entryType) {
                     case 'S': valueStr = *any_cast<std::string>(value); break;
                     case 'B': valueStr = *any_cast<bool>(value) ? "true" : "false"; break;
-                    case 'b': valueStr = std::to_string(static_cast<int>(*any_cast<uint8_t>(value))); break;
+                    case 'b': // Byte.toString is SIGNED decimal (a stored 200 reads -56)
+                        valueStr = std::to_string(static_cast<int>(static_cast<int8_t>(*any_cast<uint8_t>(value)))); break;
                     case 'c': valueStr = std::string(1, *any_cast<char>(value)); break;
-                    case 'd': valueStr = javaFloatingPointToString(*any_cast<double>(value)); break;
-                    case 'f': valueStr = javaFloatingPointToString(*any_cast<float>(value)); break;
+                    case 'd': valueStr = javaDoubleToString(*any_cast<double>(value)); break;
+                    case 'f': valueStr = javaFloatToString(*any_cast<float>(value)); break;
                     case 'i': valueStr = std::to_string(*any_cast<int32_t>(value)); break;
                     case 'l': valueStr = std::to_string(*any_cast<int64_t>(value)); break;
                     case 's': valueStr = std::to_string(static_cast<int>(*any_cast<int16_t>(value))); break;

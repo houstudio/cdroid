@@ -272,10 +272,10 @@ TEST_F(IntentCts, testEncoding) {
     // The rest of the case also needs FLAG_RECEIVER_OFFLOAD (Intent.java:7609),
     // Uri.fromParts (ported), toUri/toInsecureString (ported) and the exact
     // encoded-uri string comparison.
-    GTEST_SKIP() << "not portable: Intent.setIdentifier(@Nullable String identifier)"
-                    " (android-36 Intent.java:10413), ComponentName.createRelative"
-                    " (ComponentName.java:60/91) and FLAG_RECEIVER_OFFLOAD"
-                    " (Intent.java:7609) are not ported";
+    GTEST_SKIP() << "not portable: ComponentName.createRelative"
+                    " (android-36 ComponentName.java:60/91) and"
+                    " Intent.toInsecureString() are not ported"
+                    " (setIdentifier and FLAG_RECEIVER_OFFLOAD landed)";
 }
 
 } // namespace
