@@ -94,11 +94,49 @@ TEST_F(KeyCharacterMapCts, GetEvents) {
     ASSERT_FALSE(events.empty());
 }
 
-// DEFERRED (framework): isPrintingKey not ported.
-// TEST_F(KeyCharacterMapCts, IsPrintingKey) { ...150 assertions... }
+// --- Remaining CTS KeyCharacterMapTest cases: framework gaps (GTEST_SKIP with
+//     the android-36 signatures) or non-expressible Java contracts. ---
 
-// DEFERRED (framework): deviceHasKey/deviceHasKeys not ported.
+TEST_F(KeyCharacterMapCts, IsPrintingKey) {
+    GTEST_SKIP() << "framework gap: printing-key classifier not ported. android-36 "
+                    "KeyCharacterMap.java:703: public boolean isPrintingKey(int keyCode) "
+                    "(classifies by Character.getType of the display label); the ~150-assertion "
+                    "CTS table lands when the API does.";
+}
 
-// DEFERRED (framework, deprecated upstream): getKeyData/KeyData not ported.
+TEST_F(KeyCharacterMapCts, GetMatchNull) {
+    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
+                    "CDROID surface. android-36 KeyCharacterMap.java: public char getMatch(int "
+                    "keyCode, char[] chars) throws on chars == null; the port's signature is "
+                    "getMatch(int, const char16_t*, size_t, int) (pointer + explicit length, no "
+                    "null validation).";
+}
+
+TEST_F(KeyCharacterMapCts, GetMatchMetaStateNull) {
+    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
+                    "CDROID surface. android-36 KeyCharacterMap.java: public char getMatch(int "
+                    "keyCode, char[] chars, int metaState) throws on chars == null.";
+}
+
+TEST_F(KeyCharacterMapCts, GetEventsNull) {
+    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
+                    "CDROID surface. android-36 KeyCharacterMap.java: public KeyEvent[] "
+                    "getEvents(char[] chars) throws on chars == null; the port's signature is "
+                    "getEvents(int, const char16_t*, size_t, std::vector<KeyEvent>&).";
+}
+
+TEST_F(KeyCharacterMapCts, GetKeyData) {
+    GTEST_SKIP() << "framework gap: KeyCharacterMap.getKeyData + KeyData not ported (deprecated "
+                    "upstream; CDROID keeps the KeyData struct + filler on KeyEvent::getKeyData "
+                    "instead). android-36 KeyCharacterMap.java: public boolean getKeyData(int "
+                    "keyCode, KeyData results); also needs the unported statics "
+                    "public static boolean deviceHasKey(int keyCode) / public static boolean[] "
+                    "deviceHasKeys(int[] keyCodes) exercised by the same CTS case.";
+}
+
+TEST_F(KeyCharacterMapCts, GetDeadChar) {
+    GTEST_SKIP() << "framework gap: dead-key combination table not ported. android-36 "
+                    "KeyCharacterMap.java:562: public static int getDeadChar(int accent, int c).";
+}
 
 }  // namespace

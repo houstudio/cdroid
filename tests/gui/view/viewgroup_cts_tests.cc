@@ -1361,6 +1361,7 @@ TEST_F(ViewGroupCts, testGenerateLayoutParamsWithParaAttributeSet) {
     ASSERT_EQ(XmlPullParser::START_TAG, beginDocument(*parser));
     LayoutParams* lp = mMockViewGroup->generateLayoutParams(*parser);
     EXPECT_NE(nullptr, lp);
+    delete lp;  // the copy is caller-owned here (the mock does not keep it)
     if (lp) {
         EXPECT_EQ(25, lp->height);
         EXPECT_EQ(25, lp->width);

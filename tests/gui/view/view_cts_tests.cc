@@ -1827,3 +1827,910 @@ TEST_F(ViewCtsTest, transientViewsSurviveHostDtorWithNullParent) {
     EXPECT_EQ(transientView->getParent(), nullptr); // no dangling host pointer
     delete transientView;
 }
+
+// ---------------------------------------------------------------------------
+// Batch 11: CTS gap fill — the ViewTest.java cases absent from batches 1-10.
+// (CTS android-16 ViewTest.java, 249 public test methods; the batches above
+//  carried 126; this batch ports the remaining portable ones verbatim and
+//  records the unportable ones with reasons.)
+// ---------------------------------------------------------------------------
+#include <menu/contextmenubuilder.h>
+
+namespace {
+
+// CTS MockViewParent analog: a detached instrumented parent recording the
+// ViewParent faces the child-side tests poke at.
+class RecordingParent : public ViewGroup {
+public:
+    explicit RecordingParent(Context* c) : ViewGroup(c) {}
+    bool showMenuForChild = false;
+    bool showMenuForChildXY = false;
+    bool shouldShowMenu = false;
+    bool showContextMenuForChild(View*) override {
+        showMenuForChild = true;
+        return shouldShowMenu;
+    }
+    bool showContextMenuForChild(View*, float, float) override {
+        showMenuForChildXY = true;
+        return shouldShowMenu;
+    }
+};
+
+// CTS MockViewGroupParent analog for the requestRectangleOnScreen chain cases:
+// records the rectangle each hop received (port Rect convention: l,t,w,h).
+class RectRecordingParent : public ViewGroup {
+public:
+    explicit RectRecordingParent(Context* c) : ViewGroup(c) {}
+    bool requested = false;
+    Rect lastRect;
+    bool requestChildRectangleOnScreen(View* child, Rect& rectangle, bool immediate) override {
+        requested = true;
+        lastRect = rectangle;
+        return ViewGroup::requestChildRectangleOnScreen(child, rectangle, immediate);
+    }
+};
+
+// CTS NO_OP_ACTION_MODE analog.
+class NoOpActionMode : public ActionMode {
+public:
+    void setTitle(const std::string&) override {}
+    void setSubtitle(const std::string&) override {}
+    void setCustomView(View*) override {}
+    void invalidate() override {}
+    void finish() override {}
+    Menu* getMenu() override { return nullptr; }
+    std::string getTitle() override { return std::string(); }
+    std::string getSubtitle() override { return std::string(); }
+    View* getCustomView() override { return nullptr; }
+    MenuInflater* getMenuInflater() override { return nullptr; }
+};
+
+// CTS MockViewGroup analog: hosts startActionModeForChild.
+class ActionModeHostGroup : public ViewGroup {
+public:
+    explicit ActionModeHostGroup(Context* c) : ViewGroup(c) {}
+    bool startForChildCalled = false;
+    int startForChildType = ActionMode::TYPE_PRIMARY;
+    static ActionMode& noOpMode() { static NoOpActionMode mode; return mode; }
+    ActionMode* startActionModeForChild(View*, const ActionMode::Callback&) override {
+        startForChildCalled = true;
+        startForChildType = ActionMode::TYPE_PRIMARY;
+        return &noOpMode();
+    }
+    ActionMode* startActionModeForChild(View*, const ActionMode::Callback&, int type) override {
+        startForChildCalled = true;
+        startForChildType = type;
+        return &noOpMode();
+    }
+};
+
+// exposes the protected per-side padding offsets (CTS MockView legs).
+class PaddingSidesView : public View {
+public:
+    explicit PaddingSidesView(Context* c) : View(c) {}
+    int leftPaddingOffsetPublic() { return getLeftPaddingOffset(); }
+    int rightPaddingOffsetPublic() { return getRightPaddingOffset(); }
+    int topPaddingOffsetPublic() { return getTopPaddingOffset(); }
+};
+
+// CTS MockView face for the context-menu cases.
+class ContextMenuProbeView : public View {
+public:
+    explicit ContextMenuProbeView(Context* c) : View(c) {}
+    ContextMenuInfo* contextMenuInfoPublic() { return getContextMenuInfo(); }
+    int menuCreates = 0;
+protected:
+    void onCreateContextMenu(ContextMenu& menu) override { menuCreates++; View::onCreateContextMenu(menu); }
+};
+
+// counts delivered touch events while running the base state machine.
+class ProbeTouchEventView : public View {
+public:
+    explicit ProbeTouchEventView(Context* c) : View(c) {}
+    int touchEvents = 0;
+protected:
+    bool onTouchEvent(MotionEvent& e) override { touchEvents++; return View::onTouchEvent(e); }
+};
+
+// CTS View.DragShadowBuilder mock: fixed 1x1 metrics, counts onDrawShadow.
+class CountingShadowBuilder : public View::DragShadowBuilder {
+public:
+    explicit CountingShadowBuilder(View* v) : View::DragShadowBuilder(v) {}
+    int draws = 0;
+    void onProvideShadowMetrics(Point& size, Point& touchPoint) override {
+        size.x = 1; size.y = 1;
+        touchPoint.x = 0; touchPoint.y = 0;
+    }
+    void onDrawShadow(Canvas&) override { draws++; }
+};
+
+}  // namespace
+
+// CTS testRequireViewByIdNoId/testRequireViewByIdInvalid/testRequireViewByIdNotFound:
+// every degenerate id throws (the found/not-found legs live in requireViewById).
+TEST_F(ViewCtsTest, requireViewByIdInvalid) {
+    ViewGroup vg(mCtx);
+    auto* child = new View(mCtx);
+    child->setId(0x1234);
+    vg.addView(child);
+    EXPECT_THROW(vg.requireViewById(View::NO_ID), std::invalid_argument);
+    EXPECT_THROW(vg.requireViewById(0), std::invalid_argument);
+    EXPECT_THROW(vg.requireViewById(0x4321), std::invalid_argument);
+}
+
+// CTS testScrollIndicators (line ~4439): the standalone programmatic case.
+// The CTS prelude reads XML-set indicators (top|bottom); gui_test carries no
+// such layout, so a fresh view's 0 is asserted instead.
+TEST_F(ViewCtsTest, scrollIndicatorsMasked) {
+    View v(mCtx);
+    EXPECT_EQ(0, v.getScrollIndicators());
+    v.setScrollIndicators(0);
+    EXPECT_EQ(0, v.getScrollIndicators());
+    v.setScrollIndicators(View::SCROLL_INDICATOR_START | View::SCROLL_INDICATOR_RIGHT);
+    EXPECT_EQ(View::SCROLL_INDICATOR_START | View::SCROLL_INDICATOR_RIGHT,
+              v.getScrollIndicators());
+}
+
+// CTS testGetLeftPaddingOffset/testGetRightPaddingOffset/testGetTopPaddingOffset:
+// zero on a plain view (the bottom twin lives in paddingOffsets).
+TEST_F(ViewCtsTest, paddingOffsetSides) {
+    PaddingSidesView v(mCtx);
+    EXPECT_EQ(0, v.leftPaddingOffsetPublic());
+    EXPECT_EQ(0, v.rightPaddingOffsetPublic());
+    EXPECT_EQ(0, v.topPaddingOffsetPublic());
+}
+
+// CTS testGetSuggestedMinimumWidth/testGetSuggestedMinimumHeight: the drawable
+// background participates through its own minimum (CTS oracle = scenery's
+// intrinsic minimum; a 100x200 bitmap drawable is the portable stand-in —
+// the assertions are self-relative to d.getMinimumWidth/Height()).
+TEST_F(ViewCtsTest, suggestedMinimumWithBackground) {
+    MyView w(mCtx);
+    auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 100, 200);
+    auto* d = new BitmapDrawable(surface);
+    const int drawableMinimumWidth = d->getMinimumWidth();
+    const int drawableMinimumHeight = d->getMinimumHeight();
+
+    // drawable is null
+    w.setMinimumWidth(100);
+    EXPECT_EQ(nullptr, w.getBackground());
+    EXPECT_EQ(100, w.getSuggestedMinimumWidth());
+
+    // drawable minimum width is larger than mMinWidth
+    w.setBackground(d);
+    w.setMinimumWidth(drawableMinimumWidth - 10);
+    EXPECT_EQ(drawableMinimumWidth, w.getSuggestedMinimumWidth());
+
+    // drawable minimum width is smaller than mMinWidth
+    w.setMinimumWidth(drawableMinimumWidth + 10);
+    EXPECT_EQ(drawableMinimumWidth + 10, w.getSuggestedMinimumWidth());
+
+    MyView h(mCtx);
+    auto* d2 = new BitmapDrawable(surface);
+    const int dMinH = d2->getMinimumHeight();
+    h.setMinimumHeight(100);
+    EXPECT_EQ(nullptr, h.getBackground());
+    EXPECT_EQ(100, h.getSuggestedMinimumHeight());
+    h.setBackground(d2);
+    h.setMinimumHeight(dMinH - 10);
+    EXPECT_EQ(dMinH, h.getSuggestedMinimumHeight());
+    h.setMinimumHeight(dMinH + 10);
+    EXPECT_EQ(dMinH + 10, h.getSuggestedMinimumHeight());
+}
+
+// CTS testGetContextMenuInfo: null on a plain view (protected -> probe).
+TEST_F(ViewCtsTest, contextMenuInfoDefault) {
+    ContextMenuProbeView v(mCtx);
+    EXPECT_EQ(nullptr, v.contextMenuInfoPublic());
+}
+
+// CTS testCreateContextMenu: createContextMenu drives onCreateContextMenu and
+// the registered listener exactly once. (CTS reaches it through
+// registerForContextMenu + showContextMenu; the direct createContextMenu call
+// carries the same observable.)
+TEST_F(ViewCtsTest, createContextMenuFiresListener) {
+    ContextMenuProbeView v(mCtx);
+    int listenerFires = 0;
+    v.setOnCreateContextMenuListener(
+            [&listenerFires](ContextMenu&, View&, ContextMenuInfo*) { listenerFires++; });
+    EXPECT_EQ(0, v.menuCreates);
+    EXPECT_EQ(0, listenerFires);
+    ContextMenuBuilder menu(mCtx);
+    v.createContextMenu(menu);
+    EXPECT_EQ(1, v.menuCreates);      // hasCalledOnCreateContextMenu
+    EXPECT_EQ(1, listenerFires);      // verify(listener, times(1)).onCreateContextMenu(...)
+}
+
+// CTS testShowContextMenu + testShowContextMenuXY: the no-listener path
+// delegates to the parent's showContextMenuForChild (which reports nothing shown).
+TEST_F(ViewCtsTest, showContextMenuDelegatesToParent) {
+    RecordingParent parent(mCtx);
+    View v(mCtx);
+    parent.addView(&v);
+    EXPECT_FALSE(parent.showMenuForChild);
+    EXPECT_FALSE(v.showContextMenu());
+    EXPECT_TRUE(parent.showMenuForChild);
+    EXPECT_FALSE(parent.showMenuForChildXY);
+    EXPECT_FALSE(v.showContextMenu(0, 0));
+    EXPECT_TRUE(parent.showMenuForChildXY);
+    parent.removeView(&v);
+}
+
+// CTS testPerformLongClickXY + testPerformLongClickXY_WithListener: default
+// long click asks the parent for a context menu; a consuming listener skips it.
+TEST_F(ViewCtsTest, performLongClickXYContextMenu) {
+    RecordingParent parent(mCtx);
+    View v(mCtx);
+    parent.addView(&v);
+    EXPECT_FALSE(parent.showMenuForChildXY);
+    // Verify default context menu behavior.
+    EXPECT_FALSE(v.performLongClick(0, 0));
+    EXPECT_TRUE(parent.showMenuForChildXY);
+    parent.removeView(&v);
+
+    // Listener is preferred over the default context menu.
+    RecordingParent parent2(mCtx);
+    View v2(mCtx);
+    int longClicks = 0;
+    v2.setOnLongClickListener([&v2, &longClicks](View&) { longClicks++; return true; });
+    EXPECT_EQ(0, longClicks);
+    parent2.addView(&v2);
+    EXPECT_FALSE(parent2.showMenuForChildXY);
+    EXPECT_TRUE(v2.performLongClick(0, 0));
+    EXPECT_EQ(1, longClicks);
+    EXPECT_FALSE(parent2.showMenuForChildXY);
+    parent2.removeView(&v2);
+}
+
+// CTS testSetGetOutlineShadowColor: outline shadow color surface is missing.
+TEST_F(ViewCtsTest, outlineShadowColorsMissing) {
+    GTEST_SKIP() << "android-36 View#setOutlineSpotShadowColor(int)/getOutlineSpotShadowColor()"
+                    "/setOutlineAmbientShadowColor(int)/getOutlineAmbientShadowColor() are not ported";
+}
+
+// CTS testGetTouchables: getTouchables surface is missing.
+TEST_F(ViewCtsTest, getTouchablesMissing) {
+    GTEST_SKIP() << "android-36 View#getTouchables(): public ArrayList<View> getTouchables() is not ported";
+}
+
+// CTS testRequestRectangleOnScreen_with{Undefined,TextCursor,InputFocus,ScrollOnly}Source
+//   (+ testOnFocusChanged_callsRequestRectangleOnScreen, its flag-gated sibling):
+// the source-parameter surface is missing.
+TEST_F(ViewCtsTest, requestRectangleOnScreenSourceMissing) {
+    GTEST_SKIP() << "android-36 View#requestRectangleOnScreen(Rect,boolean,int source) + "
+                    "ViewGroup#requestChildRectangleOnScreen(View,Rect,boolean,int) + "
+                    "RECTANGLE_ON_SCREEN_REQUEST_SOURCE_{UNDEFINED,TEXT_CURSOR,INPUT_FOCUS,SCROLL_ONLY} "
+                    "are not ported (requestRectangleOnScreen is also non-virtual, so the "
+                    "onFocusChanged probe cannot intercept it)";
+}
+
+// CTS testFrameRateAPIsFlagEnabled/testFrameRateAPIsFlagDisabled: requested
+// frame rate surface is missing.
+TEST_F(ViewCtsTest, frameRateApisMissing) {
+    GTEST_SKIP() << "android-36 View#setRequestedFrameRate(float)/getRequestedFrameRate() + "
+                    "REQUESTED_FRAME_RATE_CATEGORY_{DEFAULT,LOW} are not ported";
+}
+
+// CTS testStartActionModeWithoutParent/testStartActionModeTypedWithoutParent:
+// android-36 returns null for a parentless view; the port builds a
+// FloatingActionMode at the root instead, and FloatingToolbar(nullptr)
+// dereferences the null root (widget/floatingtoolbar.cc) — the detached call
+// from the CTS would segfault, not assert.
+TEST_F(ViewCtsTest, startActionModeWithoutParentSegfault) {
+    GTEST_SKIP() << "android-36 View#startActionMode(Callback,int) returns null when no parent; "
+                    "cdroid creates a FloatingActionMode whose FloatingToolbar ctor derefs a null "
+                    "root view for detached views — expected framework gap";
+}
+
+// CTS testStartActionModeWithParent: parent forwards and its mode wins.
+TEST_F(ViewCtsTest, startActionModeWithParent) {
+    View v(mCtx);
+    ActionModeHostGroup parent(mCtx);
+    parent.addView(&v);
+    ActionMode::Callback callback;   // CTS passes null; the probe parent ignores it
+    ActionMode* mode = v.startActionMode(callback);
+    EXPECT_NE(nullptr, mode);
+    EXPECT_EQ(&ActionModeHostGroup::noOpMode(), mode);   // NO_OP_ACTION_MODE
+    EXPECT_TRUE(parent.startForChildCalled);
+    EXPECT_EQ(ActionMode::TYPE_PRIMARY, parent.startForChildType);
+    parent.removeView(&v);
+}
+
+// CTS testStartActionModeTypedWithParent: the type parameter rides along.
+TEST_F(ViewCtsTest, startActionModeTypedWithParent) {
+    View v(mCtx);
+    ActionModeHostGroup parent(mCtx);
+    parent.addView(&v);
+    ActionMode::Callback callback;
+    ActionMode* mode = v.startActionMode(callback, ActionMode::TYPE_FLOATING);
+    EXPECT_NE(nullptr, mode);
+    EXPECT_EQ(&ActionModeHostGroup::noOpMode(), mode);
+    EXPECT_TRUE(parent.startForChildCalled);
+    EXPECT_EQ(ActionMode::TYPE_FLOATING, parent.startForChildType);
+    parent.removeView(&v);
+}
+
+// CTS testFilterTouchesWhenObscured: the obscured-window flag drops touches
+// only while filtering is on. (Port divergence: the accessors are protected
+// here — public in AOSP — so the case runs through a probe.)
+class FilterProbeView : public View {
+public:
+    explicit FilterProbeView(Context* c) : View(c) {}
+    bool filterTouchesWhenObscuredPublic() const { return getFilterTouchesWhenObscured(); }
+    void setFilterTouchesWhenObscuredPublic(bool enabled) { setFilterTouchesWhenObscured(enabled); }
+};
+
+TEST_F(ViewCtsTest, filterTouchesWhenObscured) {
+    FilterProbeView v(mCtx);
+    int touches = 0;
+    v.setOnTouchListener([&touches](View&, MotionEvent&) { touches++; return true; });
+
+    PointerProperties props[1];
+    PointerCoords coords[1];
+    MotionEvent* obscuredTouch = MotionEvent::obtain(0, 0, MotionEvent::ACTION_DOWN,
+            1, props, coords, 0, 0, 0.0f, 0.0f, -1, 0,
+            InputDevice::SOURCE_TOUCHSCREEN, MotionEvent::FLAG_WINDOW_IS_OBSCURED);
+    MotionEvent* unobscuredTouch = MotionEvent::obtain(0, 0, MotionEvent::ACTION_DOWN,
+            1, props, coords, 0, 0, 0.0f, 0.0f, -1, 0,
+            InputDevice::SOURCE_TOUCHSCREEN, 0);
+
+    // Initially filter touches is false so all touches are dispatched.
+    EXPECT_FALSE(v.filterTouchesWhenObscuredPublic());
+    v.dispatchTouchEvent(*unobscuredTouch);
+    EXPECT_EQ(1, touches);
+    v.dispatchTouchEvent(*obscuredTouch);
+    EXPECT_EQ(2, touches);
+
+    // Set filter touches to true so only unobscured touches are dispatched.
+    v.setFilterTouchesWhenObscuredPublic(true);
+    EXPECT_TRUE(v.filterTouchesWhenObscuredPublic());
+    v.dispatchTouchEvent(*unobscuredTouch);
+    EXPECT_EQ(3, touches);
+    v.dispatchTouchEvent(*obscuredTouch);
+    EXPECT_EQ(3, touches);
+
+    // Set filter touches to false so all touches are dispatched.
+    v.setFilterTouchesWhenObscuredPublic(false);
+    EXPECT_FALSE(v.filterTouchesWhenObscuredPublic());
+    v.dispatchTouchEvent(*unobscuredTouch);
+    EXPECT_EQ(4, touches);
+    v.dispatchTouchEvent(*obscuredTouch);
+    EXPECT_EQ(5, touches);
+
+    delete obscuredTouch;
+    delete unobscuredTouch;
+}
+
+// CTS testScrollFading: disabled edges report 0; enabling pulls the
+// ViewConfiguration length; setFadingEdgeLength overrides both.
+TEST_F(ViewCtsTest, scrollFading) {
+    View v(mCtx);
+    auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 200, 300);
+    v.setBackground(new BitmapDrawable(surface));   // CTS: BitmapDrawable(200x300 bitmap)
+    EXPECT_FALSE(v.isHorizontalFadingEdgeEnabled());
+    EXPECT_FALSE(v.isVerticalFadingEdgeEnabled());
+    EXPECT_EQ(0, v.getHorizontalFadingEdgeLength());
+    EXPECT_EQ(0, v.getVerticalFadingEdgeLength());
+
+    v.setHorizontalFadingEdgeEnabled(true);
+    v.setVerticalFadingEdgeEnabled(true);
+    EXPECT_TRUE(v.isHorizontalFadingEdgeEnabled());
+    EXPECT_TRUE(v.isVerticalFadingEdgeEnabled());
+    EXPECT_GT(v.getHorizontalFadingEdgeLength(), 0);
+    EXPECT_GT(v.getVerticalFadingEdgeLength(), 0);
+
+    const int fadingLength = 20;
+    v.setFadingEdgeLength(fadingLength);
+    EXPECT_EQ(fadingLength, v.getHorizontalFadingEdgeLength());
+    EXPECT_EQ(fadingLength, v.getVerticalFadingEdgeLength());
+}
+
+// CTS testInflate: the static helper inflates a hierarchy. (CTS uses
+// R.layout.view_layout / LinearLayout + MockView.onFinishInflate; gui_test's
+// gridview_layout carries the same observable minus the MockView child.)
+TEST_F(ViewCtsTest, inflateStatic) {
+    View* v = View::inflate(mCtx, gui_test::R::layout::gridview_layout, nullptr);
+    EXPECT_NE(nullptr, v);
+    EXPECT_NE(nullptr, dynamic_cast<GridView*>(v));
+    delete v;
+}
+
+// CTS testCreatePointerIcons: every system icon resolves; create() validates
+// the hotspot (android-36 throws IllegalArgumentException; the port throws
+// std::runtime_error — recorded divergence). The PointerIcon.load(custom
+// resource) leg needs CTS-only resources (see batch 14 notes).
+TEST_F(ViewCtsTest, createPointerIcons) {
+    const int styles[] = {
+        PointerIcon::TYPE_NULL, PointerIcon::TYPE_DEFAULT, PointerIcon::TYPE_ARROW,
+        PointerIcon::TYPE_CONTEXT_MENU, PointerIcon::TYPE_HAND, PointerIcon::TYPE_HELP,
+        PointerIcon::TYPE_WAIT, PointerIcon::TYPE_CELL, PointerIcon::TYPE_CROSSHAIR,
+        PointerIcon::TYPE_TEXT, PointerIcon::TYPE_VERTICAL_TEXT, PointerIcon::TYPE_ALIAS,
+        PointerIcon::TYPE_COPY, PointerIcon::TYPE_NO_DROP, PointerIcon::TYPE_ALL_SCROLL,
+        PointerIcon::TYPE_HORIZONTAL_DOUBLE_ARROW, PointerIcon::TYPE_VERTICAL_DOUBLE_ARROW,
+        PointerIcon::TYPE_TOP_RIGHT_DIAGONAL_DOUBLE_ARROW,
+        PointerIcon::TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW,
+        PointerIcon::TYPE_ZOOM_IN, PointerIcon::TYPE_ZOOM_OUT, PointerIcon::TYPE_GRAB,
+    };
+    for (int style : styles) {
+        EXPECT_NE(nullptr, PointerIcon::getSystemIcon(mCtx, style));
+    }
+
+    auto bitmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 8, 8);
+    PointerIcon* icon = PointerIcon::create(bitmap, 0, 0);
+    EXPECT_NE(nullptr, icon);
+    delete icon;
+    icon = PointerIcon::create(bitmap, 4, 4);
+    EXPECT_NE(nullptr, icon);
+    delete icon;
+
+    EXPECT_THROW(PointerIcon::create(bitmap, -1, 0), std::runtime_error);
+    EXPECT_THROW(PointerIcon::create(bitmap, 0, -1), std::runtime_error);
+    EXPECT_THROW(PointerIcon::create(bitmap, 8, 0), std::runtime_error);
+    EXPECT_THROW(PointerIcon::create(bitmap, 0, 8), std::runtime_error);
+}
+
+// CTS testDispatchKeyShortcutEvent: dispatch reaches onKeyShortcut (the null
+// twin is dispatchKeyShortcutEventDefault).
+TEST_F(ViewCtsTest, dispatchKeyShortcutHook) {
+    ProbeKeyHooksView v(mCtx);
+    v.setFocusable(true);
+    KeyEvent* ev = makeKey(KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_0);
+    v.dispatchKeyShortcutEvent(*ev);
+    EXPECT_EQ(1, v.shortcuts);
+    delete ev;
+}
+
+// ---------------------------------------------------------------------------
+// Batch 12: requestRectangleOnScreen chain (CTS MockViewGroupParent cases).
+// CTS Rect is (l,t,r,b); the port Rect is (l,t,w,h) — expectations converted.
+// ---------------------------------------------------------------------------
+// CTS testRequestRectangleOnScreen1: null parent is a clean false; with a
+// parent the request propagates on every change (the CTS null-rectangle legs
+// are reference-signature UB, not portable).
+TEST_F(ViewCtsTest, requestRectangleOnScreenNullParent) {
+    View v(mCtx);
+    Rect rectangle; rectangle.set(10, 10, 10, 20);   // CTS Rect(10,10,20,30)
+    RectRecordingParent parent(mCtx);
+
+    // parent is null
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle, true));
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle, false));
+
+    parent.addView(&v);
+    v.scrollTo(1, 2);
+    EXPECT_FALSE(parent.requested);
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle, true));
+    EXPECT_TRUE(parent.requested);
+
+    parent.requested = false;
+    v.scrollTo(11, 22);
+    EXPECT_FALSE(parent.requested);
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle, true));
+    EXPECT_TRUE(parent.requested);
+    parent.removeView(&v);
+}
+
+// CTS testRequestRectangleOnScreen2: the request climbs the whole chain; the
+// grand parent's own scroll offset stays its own responsibility.
+TEST_F(ViewCtsTest, requestRectangleOnScreenChain) {
+    View v(mCtx);
+    Rect rectangle;
+    RectRecordingParent parent(mCtx);
+    RectRecordingParent grandparent(mCtx);
+
+    // parent is null
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle));
+    EXPECT_EQ(0, rectangle.left);
+    EXPECT_EQ(0, rectangle.top);
+    EXPECT_EQ(0, rectangle.width);
+    EXPECT_EQ(0, rectangle.height);
+
+    parent.addView(&v);
+    parent.scrollTo(1, 2);
+    grandparent.addView(&parent);
+
+    EXPECT_FALSE(parent.requested);
+    EXPECT_FALSE(grandparent.requested);
+    EXPECT_FALSE(v.requestRectangleOnScreen(rectangle));
+    EXPECT_TRUE(parent.requested);
+    EXPECT_TRUE(grandparent.requested);
+
+    // it is grand parent's responsibility to check parent's scroll offset:
+    // the recorded rect is CTS Rect(0,0,0,0) — an empty, unoffset rect
+    EXPECT_EQ(0, grandparent.lastRect.left);
+    EXPECT_EQ(0, grandparent.lastRect.top);
+    EXPECT_EQ(0, grandparent.lastRect.width);
+    EXPECT_EQ(0, grandparent.lastRect.height);
+    grandparent.removeView(&parent);
+    parent.removeView(&v);
+}
+
+// CTS testRequestRectangleOnScreen3/testRequestRectangleOnScreen4 (shared
+// helper requestRectangleOnScreenTest(scrollParent)): the child's scroll is
+// subtracted hop by hop; the parent's own scroll/layout must not leak in.
+static void requestRectangleOnScreenTest(Context* ctx, bool scrollParent) {
+    View child(ctx);
+    RectRecordingParent parent(ctx);
+    RectRecordingParent grandParent(ctx);
+    parent.addView(&child);
+    grandParent.addView(&parent);
+
+    Rect rect; rect.set(10, 10, 2, 3);   // CTS Rect(10,10,12,13)
+    child.requestRectangleOnScreen(rect);
+    EXPECT_EQ(10, parent.lastRect.left);
+    EXPECT_EQ(10, parent.lastRect.top);
+    EXPECT_EQ(2, parent.lastRect.width);
+    EXPECT_EQ(3, parent.lastRect.height);
+    EXPECT_EQ(10, grandParent.lastRect.left);
+    EXPECT_EQ(10, grandParent.lastRect.top);
+    EXPECT_EQ(2, grandParent.lastRect.width);
+    EXPECT_EQ(3, grandParent.lastRect.height);
+
+    child.scrollBy(1, 2);
+    if (scrollParent) {
+        // should not affect anything
+        parent.scrollBy(25, 30);
+        parent.layout(3, 5, 4, 4);   // CTS layout(3,5,7,9) = (l,t,r,b)
+    }
+    child.requestRectangleOnScreen(rect);
+    EXPECT_EQ(10, parent.lastRect.left);
+    EXPECT_EQ(10, parent.lastRect.top);
+    EXPECT_EQ(2, parent.lastRect.width);
+    EXPECT_EQ(3, parent.lastRect.height);
+    // grand parent sees the child-scrolled rect: CTS Rect(9,8,11,11)
+    EXPECT_EQ(9, grandParent.lastRect.left);
+    EXPECT_EQ(8, grandParent.lastRect.top);
+    EXPECT_EQ(2, grandParent.lastRect.width);
+    EXPECT_EQ(3, grandParent.lastRect.height);
+    grandParent.removeView(&parent);
+    parent.removeView(&child);
+}
+
+TEST_F(ViewCtsTest, requestRectangleOnScreen3) { requestRectangleOnScreenTest(mCtx, false); }
+TEST_F(ViewCtsTest, requestRectangleOnScreen4) { requestRectangleOnScreenTest(mCtx, true); }
+
+// CTS testRequestRectangleOnScreen5: child position and scroll both fold into
+// the grand parent's rect.
+TEST_F(ViewCtsTest, requestRectangleOnScreen5) {
+    View child(mCtx);
+    RectRecordingParent parent(mCtx);
+    RectRecordingParent grandParent(mCtx);
+    parent.addView(&child);
+    grandParent.addView(&parent);
+
+    child.layout(5, 6, 2, 3);   // CTS layout(5,6,7,9) = (l,t,r,b)
+    Rect rect; rect.set(10, 10, 2, 3);   // CTS Rect(10,10,12,13)
+    child.requestRectangleOnScreen(rect);
+    EXPECT_EQ(10, parent.lastRect.left);
+    EXPECT_EQ(10, parent.lastRect.top);
+    EXPECT_EQ(2, parent.lastRect.width);
+    EXPECT_EQ(3, parent.lastRect.height);
+    // CTS Rect(15,16,17,19): rect + child position
+    EXPECT_EQ(15, grandParent.lastRect.left);
+    EXPECT_EQ(16, grandParent.lastRect.top);
+    EXPECT_EQ(2, grandParent.lastRect.width);
+    EXPECT_EQ(3, grandParent.lastRect.height);
+
+    child.scrollBy(1, 2);
+    child.requestRectangleOnScreen(rect);
+    EXPECT_EQ(10, parent.lastRect.left);
+    EXPECT_EQ(10, parent.lastRect.top);
+    // CTS Rect(14,14,16,17): rect + child position - child scroll
+    EXPECT_EQ(14, grandParent.lastRect.left);
+    EXPECT_EQ(14, grandParent.lastRect.top);
+    EXPECT_EQ(2, grandParent.lastRect.width);
+    EXPECT_EQ(3, grandParent.lastRect.height);
+    grandParent.removeView(&parent);
+    parent.removeView(&child);
+}
+
+// CTS testRequestRectangleOnScreenWithScale: scale must not alter the rect
+// (the CTS's duplicated setScaleX calls preserved verbatim).
+TEST_F(ViewCtsTest, requestRectangleOnScreenWithScale) {
+    View child(mCtx);
+    child.setScaleX(2);
+    child.setScaleX(3);
+    RectRecordingParent parent(mCtx);
+    RectRecordingParent grandParent(mCtx);
+    parent.addView(&child);
+    grandParent.addView(&parent);
+    Rect rect; rect.set(10, 10, 2, 3);
+    child.requestRectangleOnScreen(rect);
+    EXPECT_EQ(10, parent.lastRect.left);
+    EXPECT_EQ(10, parent.lastRect.top);
+    EXPECT_EQ(2, parent.lastRect.width);
+    EXPECT_EQ(3, parent.lastRect.height);
+    EXPECT_EQ(10, grandParent.lastRect.left);
+    EXPECT_EQ(10, grandParent.lastRect.top);
+    EXPECT_EQ(2, grandParent.lastRect.width);
+    EXPECT_EQ(3, grandParent.lastRect.height);
+    grandParent.removeView(&parent);
+    parent.removeView(&child);
+}
+
+// ---------------------------------------------------------------------------
+// Batch 13: velocity, drag shadow, attached touch/touch-mode/cluster cases.
+// ---------------------------------------------------------------------------
+// CTS testVelocityAPIsFlagEnabled (the port attaches with the velocity API
+// enabled — AttachInfo.mViewVelocityApi defaults true, so the enabled-flavor
+// semantics apply; the FlagDisabled twin has no portable counterpart).
+// Expected red on the final leg: android-36 resets mFrameContentVelocity to
+// -1 in the draw path (View#updateDisplayListIfDirty, View.java ~23964); the
+// port's draw path has no reset, so the velocity survives drawing.
+TEST_F(ViewCtsTest, velocityApiFlagEnabled) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View v(mCtx);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    // The values of the velocities should be 0 by default
+    EXPECT_EQ(0.0f, v.getFrameContentVelocity());
+    v.setFrameContentVelocity(-10);
+    EXPECT_EQ(10.0f, v.getFrameContentVelocity());
+    v.setFrameContentVelocity(20);
+    EXPECT_EQ(20.0f, v.getFrameContentVelocity());
+    v.invalidate();
+    pumpUntilIdle(300);
+    // the velocities should be reset once the view is drawn
+    EXPECT_EQ(0.0f, v.getFrameContentVelocity());
+    host->removeView(&v);
+}
+
+// CTS testUpdateDragShadow_detachedView: a detached view cannot start a drag;
+// updating its shadow is a logged no-op (cancelDragAndDrop — android-36 — is
+// not ported; nothing to tear down).
+TEST_F(ViewCtsTest, updateDragShadowDetachedView) {
+    View v(mCtx);
+    CountingShadowBuilder builder(&v);
+    EXPECT_FALSE(v.isAttachedToWindow());
+    // ClipData never touched on the detached path (CTS passes a real one)
+    EXPECT_FALSE(v.startDragAndDrop(nullptr, &builder, nullptr, 0));
+    v.updateDragShadow(&builder);
+    EXPECT_EQ(0, builder.draws);
+}
+
+// CTS testUpdateDragShadow_noActiveDrag: attached but idle — no shadow draw.
+TEST_F(ViewCtsTest, updateDragShadowNoActiveDrag) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View v(mCtx);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    EXPECT_TRUE(v.isAttachedToWindow());
+    CountingShadowBuilder builder(&v);
+    v.updateDragShadow(&builder);
+    EXPECT_EQ(0, builder.draws);
+    host->removeView(&v);
+}
+
+// CTS testAddFocusablesInTouchMode (focusableInTouchModeTest(view, true)):
+// in touch mode the two-arg form filters to focusable-in-touch-mode only.
+// The CTS spies isInTouchMode(); the port idiom is a window in touch mode.
+TEST_F(ViewCtsTest, addFocusablesInTouchMode) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View v(mCtx);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    host->ensureTouchMode(true);
+    pumpUntilIdle(200);
+    ASSERT_TRUE(v.isInTouchMode());
+
+    std::vector<View*> views;
+    v.setFocusableInTouchMode(false);
+    v.setFocusable(true);
+
+    v.addFocusables(views, View::FOCUS_FORWARD);
+    EXPECT_TRUE(views.empty());
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_ALL);
+    ASSERT_EQ((size_t)1, views.size());
+    EXPECT_EQ(&v, views[0]);
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_TOUCH_MODE);
+    EXPECT_TRUE(views.empty());
+
+    v.setFocusableInTouchMode(true);
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD);
+    ASSERT_EQ((size_t)1, views.size());
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_ALL);
+    ASSERT_EQ((size_t)1, views.size());
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_TOUCH_MODE);
+    ASSERT_EQ((size_t)1, views.size());
+
+    v.setFocusable(false);
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD);
+    EXPECT_TRUE(views.empty());
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_ALL);
+    EXPECT_TRUE(views.empty());
+    views.clear();
+    v.addFocusables(views, View::FOCUS_FORWARD, View::FOCUSABLES_TOUCH_MODE);
+    EXPECT_TRUE(views.empty());
+    host->removeView(&v);
+}
+
+// CTS testOnTouchEventTap: a tap on an enabled, non-clickable view still
+// reaches onTouchEvent (CTS injects via instrumentation; direct dispatch
+// carries the same observable).
+TEST_F(ViewCtsTest, onTouchEventTap) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    ProbeTouchEventView v(mCtx);
+    v.layout(0, 0, 100, 100);
+    host->addView(&v);
+    pumpUntilIdle(200);
+
+    EXPECT_TRUE(v.isEnabled());
+    EXPECT_FALSE(v.isClickable());
+    EXPECT_FALSE(v.isLongClickable());
+
+    const nsecs_t now = SystemClock::uptimeMillis();
+    MotionEvent* down = MotionEvent::obtain(now, now, MotionEvent::ACTION_DOWN,
+            50.0f, 50.0f, 0);
+    MotionEvent* up = MotionEvent::obtain(now, now + 16, MotionEvent::ACTION_UP,
+            50.0f, 50.0f, 0);
+    v.dispatchTouchEvent(*down);
+    v.dispatchTouchEvent(*up);
+    pumpUntilIdle(100);
+    EXPECT_GE(v.touchEvents, 1);   // hasCalledOnTouchEvent
+    delete down;
+    delete up;
+    host->removeView(&v);
+}
+
+// CTS testOnTouchEventScroll: the press lifecycle across a drag stream —
+// pressed after DOWN (+tap timeout), released when the pointer leaves the
+// bounds, not restored on re-entry, no click after an out-of-bounds UP, and
+// CANCEL releases the press without clicking. (CTS uses instrumentation +
+// prepressed waits; the port pumps past ViewConfiguration's tap timeout.)
+TEST_F(ViewCtsTest, onTouchEventScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    ProbeTouchEventView v(mCtx);
+    v.setEnabled(true);
+    v.setClickable(true);
+    v.setLongClickable(true);
+    v.layout(0, 0, 100, 100);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    EXPECT_TRUE(v.isEnabled());
+    EXPECT_TRUE(v.isClickable());
+    EXPECT_TRUE(v.isLongClickable());
+
+    int clicks = 0;
+    v.setOnClickListener([&clicks](View&) { clicks++; return true; });
+
+    // MotionEvent.ACTION_DOWN at the center: prepressed -> pressed after the
+    // tap timeout fires
+    const nsecs_t downTime = SystemClock::uptimeMillis();
+    MotionEvent* down = MotionEvent::obtain(downTime, downTime, MotionEvent::ACTION_DOWN,
+            50.0f, 50.0f, 0);
+    EXPECT_FALSE(v.isPressed());
+    v.dispatchTouchEvent(*down);
+    delete down;
+    pumpUntilIdle(ViewConfiguration::getTapTimeout() + 300);
+    EXPECT_TRUE(v.isPressed());
+
+    // ACTION_MOVE out of the bounds: press released
+    const int slop = ViewConfiguration::get(mCtx).getScaledTouchSlop();
+    MotionEvent* moveOut = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+            MotionEvent::ACTION_MOVE, 100.0f + slop, 100.0f + slop, 0);
+    v.dispatchTouchEvent(*moveOut);
+    delete moveOut;
+    EXPECT_FALSE(v.isPressed());
+
+    // ACTION_MOVE back inside: press is NOT restored mid-stream
+    MotionEvent* moveIn = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+            MotionEvent::ACTION_MOVE, 99.0f, 99.0f, 0);
+    v.dispatchTouchEvent(*moveIn);
+    delete moveIn;
+    pumpUntilIdle(ViewConfiguration::getTapTimeout() + 300);
+    EXPECT_FALSE(v.isPressed());
+
+    // ACTION_UP from the edge: no click (the press had been released)
+    MotionEvent* up = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+            MotionEvent::ACTION_UP, 99.0f, 99.0f, 0);
+    v.dispatchTouchEvent(*up);
+    delete up;
+    pumpUntilIdle(200);
+    EXPECT_EQ(0, clicks);
+
+    // fresh ACTION_DOWN at the center, then ACTION_CANCEL: press released,
+    // no click
+    const nsecs_t downTime2 = SystemClock::uptimeMillis();
+    MotionEvent* down2 = MotionEvent::obtain(downTime2, downTime2, MotionEvent::ACTION_DOWN,
+            50.0f, 50.0f, 0);
+    v.dispatchTouchEvent(*down2);
+    delete down2;
+    MotionEvent* cancel = MotionEvent::obtain(downTime2, SystemClock::uptimeMillis(),
+            MotionEvent::ACTION_CANCEL, 50.0f, 50.0f, 0);
+    v.dispatchTouchEvent(*cancel);
+    delete cancel;
+    pumpUntilIdle(200);
+    EXPECT_FALSE(v.isPressed());
+    EXPECT_EQ(0, clicks);
+    host->removeView(&v);
+}
+
+// CTS testKeyboardNavigationClusterSearch: cluster hops wrap to the root (the
+// default cluster), flat and through a middle hierarchy. Two BACKWARD legs
+// are expected red: cdroid FocusFinder::getPreviousKeyboardNavigationCluster
+// (view/focusfinder.cc) returns the CURRENT cluster on a hit instead of
+// android-36's clusters.get(index - 1), and wraps to the root only when the
+// cluster is absent — a faithful-port violation recorded here.
+TEST_F(ViewCtsTest, keyboardNavigationClusterSearchAttached) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    auto* v1 = new View(mCtx);
+    v1->setFocusableInTouchMode(true);
+    auto* v2 = new View(mCtx);
+    v2->setFocusableInTouchMode(true);
+    host->addView(v1);
+    host->addView(v2);
+    pumpUntilIdle(200);
+
+    // Searching for clusters.
+    v1->setKeyboardNavigationCluster(true);
+    v2->setKeyboardNavigationCluster(true);
+    EXPECT_EQ(v2, host->keyboardNavigationClusterSearch(v1, View::FOCUS_FORWARD));
+    EXPECT_EQ(v1, host->keyboardNavigationClusterSearch(nullptr, View::FOCUS_FORWARD));
+    EXPECT_EQ(v2, host->keyboardNavigationClusterSearch(nullptr, View::FOCUS_BACKWARD));
+    EXPECT_EQ(v2, v1->keyboardNavigationClusterSearch(nullptr, View::FOCUS_FORWARD));
+    EXPECT_EQ((View*)host, v1->keyboardNavigationClusterSearch(nullptr, View::FOCUS_BACKWARD));
+    EXPECT_EQ((View*)host, v2->keyboardNavigationClusterSearch(nullptr, View::FOCUS_FORWARD));
+    EXPECT_EQ(v1, v2->keyboardNavigationClusterSearch(nullptr, View::FOCUS_BACKWARD));
+
+    // Clusters in 3-level hierarchy.
+    host->removeView(v1);
+    host->removeView(v2);
+    LinearLayout middle(mCtx);
+    middle.addView(v1);
+    middle.addView(v2);
+    host->addView(&middle);
+    pumpUntilIdle(200);
+    EXPECT_EQ((View*)host, v2->keyboardNavigationClusterSearch(nullptr, View::FOCUS_FORWARD));
+    host->removeView(&middle);
+    middle.removeView(v1);
+    middle.removeView(v2);
+    delete v1;
+    delete v2;
+}
+
+// ---------------------------------------------------------------------------
+// Batch 14: recorded non-ports (no surface to assert against — the CTS
+// observable needs infrastructure the port does not carry).
+// ---------------------------------------------------------------------------
+// CTS testStartAnimationNull: AOSP throws NPE; the port's startAnimation
+// dereferences the pointer immediately (view.cc) — UB, not assertable.
+// CTS testCreateContextMenuNull: createContextMenu(null) NPE — reference
+// signature; the C++ call is UB.
+// CTS testGetLocationInWindowNullArray/SmallArray +
+//      testGetLocationOnScreenNullArray/SmallArray: AOSP throws
+// IllegalArgumentException from the array-shape checks; the port takes int*
+// (locations case documents the shape) — null/small arrays are UB.
+// CTS testGetDrawingCache/testBuildAndDestroyDrawingCache: the drawing-cache
+// system is stubbed off (see cacheFlags).
+// CTS testConstructorNullContext1/testConstructorNullContext2: null Context*
+// is UB under pointer ctors (see constructor).
+// CTS testPerformLongClick_withDefaultHapticFeedbackEnabled_performHapticFeedback /
+//      _withDefaultHapticFeedbackDisabled_skipHapticFeedback /
+//      _withListenerRemovedOnLongClick_upholdDefaultHapticOverride +
+//      testShowContextMenu_withDefaultHapticFeedbackDisabled_performHapticFeedback:
+// need the android-36 OnLongClickListener#onLongClickUseDefaultHapticFeedback(View)
+// face and haptic-call interception (performHapticFeedback is non-virtual and
+// routes through AttachInfo's hook — unprobeable headless).
+// CTS testHapticFeedback_withValidCustomUsage / _withInvalidCustomUsage_noVibration:
+// android-36 View#performHapticFeedback(HapticFeedbackRequest) + VibrationAttributes
+// are not ported.
+// CTS testSetEnabled_receiveEvent: asserts AccessibilityEvent
+// CONTENT_CHANGE_TYPE_ENABLED through UiAutomation — a11y event family.
+// CTS testInputConnection: IMM/InputConnection stack is out of scope (IME).
+// CTS testInitializeScrollbarsAndFadingEdge: needs the CTS scroll_view/
+// scroll_view_2 XML layouts (scrollbar/fadingEdge attrs); gui_test carries no
+// such resources and none may be authored from this file.
+// CTS testMouseEventCallsGetPointerIcon / testPointerIconOverlap /
+//      testCreatePointerIcons#PointerIcon.load leg / testUpdateDragShadow:
+// pointer/mouse injection and a live drag session through the window
+// pipeline (plus PointerIcon custom resources) — injection family.
+// CTS testVelocityAPIsFlagDisabled: the port attaches with the velocity API
+// permanently enabled (AttachInfo.mViewVelocityApi), so the disabled-flavor
+// matrix has no runtime here (velocityApiFlagEnabled carries the enabled one).

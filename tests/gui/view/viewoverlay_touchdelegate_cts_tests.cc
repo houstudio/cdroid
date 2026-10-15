@@ -9,13 +9,18 @@
 #include <guienvironment.h>
 #include <string>
 #include <vector>
+#include <deque>
 #include <view/view.h>
 #include <view/viewoverlay.h>
 #include <view/viewgroupoverlay.h>
 #include <view/viewgroup.h>
 #include <view/touchdelegate.h>
+#include <view/motionevent.h>
 #include <drawable/colordrawable.h>
 #include <widget/linearlayout.h>
+#include <widget/framelayout.h>
+#include <widget/button.h>
+#include <core/systemclock.h>
 #include <core/canvas.h>
 
 using namespace cdroid;
@@ -390,6 +395,217 @@ TEST_F(ViewOverlayCts, testOverlayDynamicChangesToOverlappingDrawables) {
     colorRectangles.push_back({Rect::Make(30, 20, 50, 20), (uint32_t) Color::GREEN});
     assertAllPixelsOfColor("Overlay with two drawables", *mViewWithOverlay,
             Color::WHITE, &colorRectangles);
+}
+
+// ---------------------------------------------------------------------------
+// AOSP CTS TouchDelegateTest (android-16 r4 tree):
+//   tests/tests/view/src/android/view/cts/TouchDelegateTest.java
+//   + TouchDelegateTestActivity (touch_delegate_test_activity_layout.xml).
+// The activity is rebuilt object-level: a parent FrameLayout (R.id.layout)
+// hosting a centered Button; the delegate bounds are computed exactly like
+// the activity's OnGlobalLayoutListener (button hit rect with top raised by
+// half the parent-to-button gap). Events are dispatched straight at the
+// parent's dispatchTouchEvent — the injection the CTS does through the
+// activity. The button's onTouchListener mirrors the activity's (record the
+// event, decline so the button's own onTouchEvent takes the stream).
+// ---------------------------------------------------------------------------
+class TouchDelegateCts : public testing::Test {
+protected:
+    FrameLayout* mParent = nullptr;   // R.id.layout
+    Button* mButton = nullptr;        // R.id.button
+    int mParentClickCount = 0;
+    int mButtonClickCount = 0;
+    std::deque<int> mButtonActions;   // the activity's MotionEvent queue
+
+    // Activity geometry (global-layout computed): parent 200x200, button
+    // 100x40 centered -> gap 80; delegate top = buttonTop - gap/2 = 40;
+    // x = parent center; touchDelegateY = buttonTop - gap/4; parentViewY = gap/4.
+    int mX = 100;
+    int mTouchDelegateY = 60;
+    int mParentViewY = 20;
+
+    void SetUp() override {
+        mParent = new FrameLayout(&App::getInstance());
+        mParent->setLayoutParams(new ViewGroup::LayoutParams(200, 200));
+
+        mButton = new Button(&App::getInstance());
+        mButton->setLayoutParams(new FrameLayout::LayoutParams(100, 40, Gravity::CENTER));
+        mParent->addView(mButton);
+        GUIEnvironment::content()->addView(mParent, 0);
+        pumpUntilIdle(300);
+        ASSERT_TRUE(mButton->isAttachedToWindow());
+        ASSERT_EQ(200, mParent->getWidth());
+        ASSERT_EQ(200, mParent->getHeight());
+        ASSERT_EQ(80, mButton->getTop());   // centered: (200-40)/2
+
+        // TouchDelegateTestActivity.onGlobalLayout: rect = button hit rect,
+        // top -= gap/2 (halfway between button and parent top edge). The
+        // activity's gap is the WINDOW-coordinate top difference, which
+        // equals the button's top within the parent.
+        Rect rect;
+        mButton->getHitRect(rect);
+        const int gap = mButton->getTop();
+        rect.top -= gap / 2;
+        mParent->setTouchDelegate(new TouchDelegate(rect, mButton));
+
+        mParent->setOnClickListener([this](View&) { mParentClickCount++; });
+        mButton->setOnClickListener([this](View&) { mButtonClickCount++; });
+        mButton->setOnTouchListener([this](View&, MotionEvent& event) {
+            mButtonActions.push_back(event.getActionMasked());
+            return false; // the activity declines through super.onTouchEvent
+        });
+    }
+
+    void TearDown() override {
+        GUIEnvironment::content()->removeView(mParent);
+        pumpUntilIdle(100);
+        delete mParent;   // cascades the button; owns the TouchDelegate
+    }
+
+    void resetCounters() {
+        mParentClickCount = 0;
+        mButtonClickCount = 0;
+        mButtonActions.clear();
+    }
+
+    int getButtonClickCount() const { return mButtonClickCount; }
+    int getParentClickCount() const { return mParentClickCount; }
+
+    bool removeOldestButtonEvent(int* action) {
+        if (mButtonActions.empty()) return false;
+        *action = mButtonActions.front();
+        mButtonActions.pop_front();
+        return true;
+    }
+
+    void ensureOldestActionEquals(int action) {
+        int oldest = 0;
+        ASSERT_TRUE(removeOldestButtonEvent(&oldest));
+        ASSERT_EQ(action, oldest);
+    }
+
+    void clickParent() { click(mParentViewY); }
+    void clickTouchDelegateArea() { click(mTouchDelegateY); }
+
+    void click(int y) {
+        const long downTime = SystemClock::uptimeMillis();
+        dispatchTouchEventToActivity(MotionEvent::ACTION_DOWN, y, downTime);
+        dispatchTouchEventToActivity(MotionEvent::ACTION_UP, y, downTime);
+        pumpUntilIdle(300);
+    }
+
+    void dispatchTouchEventToActivity(int action, int y, long downTime) {
+        MotionEvent* event = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+                action, (float) mX, (float) y, 0);
+        event->setSource(InputDevice::SOURCE_TOUCHSCREEN);
+        mParent->dispatchTouchEvent(*event);
+        event->recycle();
+    }
+
+    void dispatchMultiTouchMotionEventToActivity(int action, int pointerCount, int y,
+            long downTime) {
+        PointerProperties properties[2];
+        PointerCoords coords[2];
+        for (int i = 0; i < pointerCount; i++) {
+            properties[i].clear();
+            properties[i].id = i;
+            properties[i].toolType = MotionEvent::TOOL_TYPE_FINGER;
+            coords[i].clear();
+            // small offset so that pointers do not overlap
+            coords[i].setAxisValue(MotionEvent::AXIS_X, mX + i * 10);
+            coords[i].setAxisValue(MotionEvent::AXIS_Y, y);
+        }
+        MotionEvent* event = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+                action, pointerCount, properties, coords,
+                0, 0, 0.f, 0.f, 0, 0, InputDevice::SOURCE_TOUCHSCREEN, 0);
+        mParent->dispatchTouchEvent(*event);
+        event->recycle();
+    }
+};
+
+// CTS testParentClick.
+TEST_F(TouchDelegateCts, ParentClick) {
+    // If only clicking parent, button should not receive click
+    clickParent();
+    ASSERT_EQ(0, getButtonClickCount());
+    ASSERT_EQ(1, getParentClickCount());
+
+    // When clicking TouchDelegate area, both parent and button
+    // should receive DOWN and UP events. However, click will only be generated for the button
+    resetCounters();
+    clickTouchDelegateArea();
+    ASSERT_EQ(1, getButtonClickCount());
+    ASSERT_EQ(0, getParentClickCount());
+
+    // Ensure parent can still receive clicks after TouchDelegate has been activated once
+    resetCounters();
+    clickParent();
+    ASSERT_EQ(0, getButtonClickCount());
+    ASSERT_EQ(1, getParentClickCount());
+}
+
+// CTS testCancelEvent: ensure events with ACTION_CANCEL are received by the
+// TouchDelegate.
+TEST_F(TouchDelegateCts, CancelEvent) {
+    const long downTime = SystemClock::uptimeMillis();
+    dispatchTouchEventToActivity(MotionEvent::ACTION_DOWN, mTouchDelegateY, downTime);
+    dispatchTouchEventToActivity(MotionEvent::ACTION_CANCEL, mTouchDelegateY, downTime);
+    pumpUntilIdle(300);
+
+    ensureOldestActionEquals(MotionEvent::ACTION_DOWN);
+    ensureOldestActionEquals(MotionEvent::ACTION_CANCEL);
+
+    int action = 0;
+    ASSERT_FALSE(removeOldestButtonEvent(&action));
+    ASSERT_EQ(0, getButtonClickCount());
+    ASSERT_EQ(0, getParentClickCount());
+}
+
+// CTS testTwoPointers: ensure ACTION_POINTER_DOWN and ACTION_POINTER_UP are
+// forwarded to the target view by the TouchDelegate.
+TEST_F(TouchDelegateCts, TwoPointers) {
+    const long downTime = SystemClock::uptimeMillis();
+    dispatchTouchEventToActivity(MotionEvent::ACTION_DOWN, mTouchDelegateY, downTime);
+    dispatchTouchEventToActivity(MotionEvent::ACTION_MOVE, mTouchDelegateY, downTime);
+    const int actionPointer1Down =
+            (1 << MotionEvent::ACTION_POINTER_INDEX_SHIFT) + MotionEvent::ACTION_POINTER_DOWN;
+    dispatchMultiTouchMotionEventToActivity(actionPointer1Down, 2, mTouchDelegateY, downTime);
+    dispatchMultiTouchMotionEventToActivity(MotionEvent::ACTION_MOVE, 2,
+            mTouchDelegateY, downTime);
+    const int actionPointer1Up =
+            (1 << MotionEvent::ACTION_POINTER_INDEX_SHIFT) + MotionEvent::ACTION_POINTER_UP;
+    dispatchMultiTouchMotionEventToActivity(actionPointer1Up, 2, mTouchDelegateY, downTime);
+    dispatchTouchEventToActivity(MotionEvent::ACTION_UP, mTouchDelegateY, downTime);
+    pumpUntilIdle(300);
+
+    ensureOldestActionEquals(MotionEvent::ACTION_DOWN);
+    ensureOldestActionEquals(MotionEvent::ACTION_MOVE);
+    ensureOldestActionEquals(MotionEvent::ACTION_POINTER_DOWN);
+    ensureOldestActionEquals(MotionEvent::ACTION_MOVE);
+    ensureOldestActionEquals(MotionEvent::ACTION_POINTER_UP);
+    ensureOldestActionEquals(MotionEvent::ACTION_UP);
+}
+
+// CTS testGetTouchDelegateInfo_withNullBounds_noException.
+TEST_F(TouchDelegateCts, GetTouchDelegateInfo_withNullBounds_noException) {
+    GTEST_SKIP() << "android-36 surface missing: TouchDelegateInfo "
+            "TouchDelegate#getTouchDelegateInfo() (not ported; the port ctor also takes a "
+            "const Rect& with no null form)";
+}
+
+// CTS testOnTouchExplorationHoverEvent_withNullBounds_noException —
+// hover-exploration case (skipped per suite policy).
+TEST_F(TouchDelegateCts, OnTouchExplorationHoverEvent_withNullBounds_noException) {
+    GTEST_SKIP() << "hover-exploration case: android-16 "
+            "TouchDelegate#onTouchExplorationHoverEvent(MotionEvent) with null bounds "
+            "(ctor takes const Rect&; the activity-level hover path is not exercised here)";
+}
+
+// CTS testOnTouchExplorationHoverEvent_whenA11yEbtDisabled_receiveNoEvent —
+// hover-event injection through the activity (skipped per suite policy).
+TEST_F(TouchDelegateCts, OnTouchExplorationHoverEvent_whenA11yEbtDisabled_receiveNoEvent) {
+    GTEST_SKIP() << "hover-event injection case: needs dispatchGenericMotionEvent + "
+            "AccessibilityManager.isTouchExplorationEnabled() surface";
 }
 
 }  // namespace

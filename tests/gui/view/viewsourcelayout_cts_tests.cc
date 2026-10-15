@@ -29,7 +29,9 @@ TEST_F(ViewSourceLayoutCts, testGetSourceLayout) {
     // both the View member/accessor and the inflater-side assignment, plus the
     // view_source_layout_test_layout.xml / view_source_layout_test_include_layout.xml
     // assets for the include-derived expectation.
-    GTEST_SKIP() << "View::getSourceLayoutResId not ported (android-36 View.java:27229)";
+    GTEST_SKIP() << "the accessor is ported, but the AttributeSet source-res plumbing "
+                    "(36 Resources.getAttributeSetSourceResId, View.java:6001) is not; "
+                    "layout assets absent from the test pak as well";
 }
 
 }  // namespace
