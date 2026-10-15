@@ -8572,7 +8572,9 @@ void View::removeOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& 
         auto it=std::find(listeners.begin(),listeners.end(),listener);
         if(it!=listeners.end())
             listeners.erase(it);
-        if (listeners.size()==0) {
+        if (listeners.size()==0 && mParent) {
+            // AOSP null-checks mParent here - a detached view removing its
+            // last fallback listener must not deref (was a null crash).
             mParent->decrementChildUnhandledKeyListeners();
         }
     }

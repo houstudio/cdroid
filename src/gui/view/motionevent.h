@@ -290,7 +290,11 @@ public:
     inline nsecs_t getDownTime()const{return mDownTime;}
     inline void setDownTime(nsecs_t downTime){mDownTime = downTime;}
     inline size_t getPointerCount() const { return mPointerProperties.size(); }
-    inline int32_t getFlags() const { return mFlags; }
+    inline int32_t getFlags() const {
+        // 36's nativeGetFlags strips the PRIVATE bits (the orientation
+        // machinery rides in mFlags but is not public-flag surface).
+        return mFlags & ~PRIVATE_FLAG_MASK;
+    }
     inline void setFlags(int32_t flags) { mFlags = flags; }
     inline bool isTainted()const override{return (mFlags&FLAG_TAINTED)!=0;}
     inline void setTainted(bool tainted)override{

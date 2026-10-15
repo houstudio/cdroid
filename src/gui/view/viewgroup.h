@@ -101,6 +101,8 @@ private:
     View* mFocused;
     View* mDefaultFocus;
     View* mFocusedInCluster;
+    /** 36 ViewGroup.java:3442-3450 - mFocusedInCluster-first recursion. */
+    bool restoreFocusInClusterInternal(int direction);
     class LayoutTransition*mTransition;
     void sweepDisappearingChildren();
     // AOSP nullable ArrayLists — lazily allocated, null gates are AOSP semantics.
@@ -369,6 +371,9 @@ public:
     void setTouchscreenBlocksFocus(bool touchscreenBlocksFocus);
     virtual void setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener);
     bool restoreFocusNotInCluster()override;
+    /** 36 ViewGroup.java:3428-3439 - cluster navigation may enter
+     *  touchscreenBlocksFocus groups (block lifted for the probe). */
+    bool restoreFocusInCluster(int direction)override;
     View*keyboardNavigationClusterSearch(View* currentCluster,int direction)override;
     bool requestFocus(int direction=FOCUS_DOWN,Rect*previouslyFocusedRect=nullptr)override;
     virtual bool requestLayoutDuringLayout(View* view);

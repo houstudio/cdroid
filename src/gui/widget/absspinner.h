@@ -60,6 +60,9 @@ protected:
     int getChildWidth(View* child);
     virtual int getChildHeight(View* child);
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
+    // The 2-arg animation step hides View::layout(l,t,r,b) in C++ - keep
+    // the position face visible (Java has no cross-signature hiding).
+    using View::layout;
     virtual void layout(int delta, bool animate)=0;
 public:
     AbsSpinner(Context*ctx);   // AOSP AbsSpinner(Context)

@@ -156,6 +156,7 @@ protected:
     SpinnerPopup *mPopup;
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     void onLayout(bool changed, int l, int t, int w, int h)override;
+    using AbsSpinner::layout;
     void layout(int delta, bool animate)override;
     void computeContentWidth();
 public:

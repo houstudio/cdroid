@@ -3718,6 +3718,31 @@ void ViewGroup::clearFocusedInCluster(View* child) {
     clearFocusedInCluster();
 }
 
+bool ViewGroup::restoreFocusInCluster(int direction){
+    // 36 (ViewGroup.java:3428-3439).
+    if (isKeyboardNavigationCluster()) {
+        const bool blockedFocus = getTouchscreenBlocksFocus();
+        setTouchscreenBlocksFocusNoRefocus(false);
+        const bool restored = restoreFocusInClusterInternal(direction);
+        setTouchscreenBlocksFocusNoRefocus(blockedFocus);
+        return restored;
+    }
+    return restoreFocusInClusterInternal(direction);
+}
+
+bool ViewGroup::restoreFocusInClusterInternal(int direction){
+    // 36 (ViewGroup.java:3442-3450): the remembered focus-in-cluster view
+    // wins first (if visible and descendants not blocked), else the base
+    // restore (default focus / requestFocus).
+    if (mFocusedInCluster != nullptr
+            && getDescendantFocusability() != FOCUS_BLOCK_DESCENDANTS
+            && (mFocusedInCluster->mViewFlags & VISIBILITY_MASK) == VISIBLE
+            && mFocusedInCluster->restoreFocusInCluster(direction)) {
+        return true;
+    }
+    return View::restoreFocusInCluster(direction);
+}
+
 void ViewGroup::addKeyboardNavigationClusters(std::vector<View*>&views,int direction){
     const int focusableCount = views.size();
 
@@ -3746,6 +3771,7 @@ void ViewGroup::addKeyboardNavigationClusters(std::vector<View*>&views,int direc
     for (View*child:mChildren){
         if ((child->mViewFlags & VISIBILITY_MASK) == VISIBLE) {
             visibleChildren.push_back(child);
+            count++;
         }
     }
     FocusFinder::sort(visibleChildren, 0, count, this, isLayoutRtl());

@@ -308,6 +308,20 @@ void MotionEvent::initialize(
     mAction = action;
     mActionButton = actionButton;
     mFlags = flags;
+    // android-36: PRIVATE_FLAG_SUPPORTS_ORIENTATION rides with the event
+    // when its pointer coords carry the orientation axis (InputReader sets
+    // it natively; the port derives it at initialize - nobody set it, so
+    // getOrientation() was a constant 0).
+    if (pointerCoords != nullptr) {
+        // BitSet64 is MSB-first (valueForBit = 0x8000.. >> n), NOT 1 << n.
+        const uint64_t orientationBit = BitSet64::valueForBit(AXIS_ORIENTATION);
+        for (size_t i = 0; i < pointerCount; i++) {
+            if (pointerCoords[i].bits & orientationBit) {
+                mFlags |= PRIVATE_FLAG_SUPPORTS_ORIENTATION;
+                break;
+            }
+        }
+    }
     mEdgeFlags = edgeFlags;
     mMetaState = metaState;
     mButtonState = buttonState;
@@ -800,7 +814,10 @@ int MotionEvent::getHistoricalRawPointerCoords( size_t pointerIndex, size_t hist
         return -1;
     }
     if(historicalIndex==HISTORY_CURRENT){
-        pc = mSamplePointerCoords[pointerIndex];
+        // android-36: HISTORY_CURRENT is the CURRENT (last) sample, not the
+        // first (the old read left double-pointer cases with stale coords).
+        const size_t position = getHistorySize() * getPointerCount() + pointerIndex;
+        pc = mSamplePointerCoords[position];
     }else{
         const size_t position = historicalIndex * getPointerCount() + pointerIndex;
         pc = mSamplePointerCoords[position];
@@ -872,9 +889,12 @@ bool MotionEvent::addBatch(const MotionEvent& event){
                 event.getHistoricalPointerCoords(i, historyPos, pc[i]);
             }
 
-            const int64_t eventTimeNanos = event.getHistoricalEventTimeNanos(historyPos);
-            //nativeAddBatch(mNativePtr, eventTimeNanos, pc, metaState);
-            addSample(eventTimeNanos,pc);
+            // nativeAddBatch takes nanos (AOSP stores ns); THIS port's
+            // mSampleEventTimes stores MILLISECONDS - merge through the ms
+            // face so the array stays single-unit (the old code stored ns
+            // into the ms array: every merged sample 1e6x too large).
+            const int64_t eventTimeMs = event.getHistoricalEventTime(historyPos);
+            addSample(eventTimeMs,pc);
             setMetaState(metaState|getMetaState());
         }
     }
