@@ -109,6 +109,9 @@ public:
      * corner radius.
      */
     void setRect(int left, int top, int width, int height);
+    // android-36 Outline.setPath: a convex-path outline (radius undefined,
+    // no rect form).
+    void setPath(const Path& path);
 
     /**
      * Convenience for {@link #setRect(int, int, int, int)}

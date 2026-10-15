@@ -44,7 +44,7 @@ class Visibility: public Transition {
     static constexpr int MODE_OUT = 0x2;
 
     Visibility() = default;
-    Visibility(Context* context, AttributeSet* attrs): Transition(context, attrs) {}
+    Visibility(Context* context, AttributeSet* attrs);   // parses transitionVisibilityMode
 
     void setSuppressLayout(bool suppress);
     void setMode(int mode);

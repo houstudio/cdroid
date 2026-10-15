@@ -48,6 +48,7 @@ class LinearInterpolator:public BaseInterpolator{
 public:
     static const LinearInterpolator*const Instance;
     LinearInterpolator():BaseInterpolator(){}
+    LinearInterpolator(Resources*,const Resources::Theme*,const AttributeSet&);   // android-36 XML ctor (no attrs to read)
     float getInterpolation(float input)const{return input;}
 };
 
@@ -128,6 +129,8 @@ public:
 class AccelerateDecelerateInterpolator:public BaseInterpolator{
 public:
     static const AccelerateDecelerateInterpolator*const Instance;
+    AccelerateDecelerateInterpolator()=default;
+    AccelerateDecelerateInterpolator(Resources*,const Resources::Theme*,const AttributeSet&);   // android-36 XML ctor (no attrs to read)
     float getInterpolation(float input)const override;
 };
 

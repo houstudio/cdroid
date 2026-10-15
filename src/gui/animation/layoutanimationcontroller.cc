@@ -38,7 +38,13 @@ LayoutAnimationController::LayoutAnimationController(Context* context, const Att
     int resource = a->getResourceId(R::styleable::LayoutAnimation_animation, 0);
     if(resource) setAnimation(context,resource);
 
-    mDelay = a->getFloat(R::styleable::LayoutAnimation_delay, 0.5f/*DEFAULT_DELAY*/);
+    // android-36:106-110 verbatim: parseValue(peekValue(delay)) — a null
+    // TypedValue yields Description() with value 0 (NOT DEFAULT_DELAY).
+    {
+        TypedValue tv;
+        const bool present = a->peekValue(R::styleable::LayoutAnimation_delay, &tv);
+        mDelay = Animation::Description::parseValue(present ? &tv : nullptr, context).value;
+    }
     // aapt2 pre-resolves the animationOrder enum names (normal/reverse/random).
     mOrder = a->getInt(R::styleable::LayoutAnimation_animationOrder, ORDER_NORMAL);
 

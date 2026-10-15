@@ -15,6 +15,7 @@
 #include <drawable/pathparser.h>
 #include <widget/framework_styleable.h>
 
+#include <porting/cdlog.h>
 namespace cdroid {
 
 PatternPathMotion::PatternPathMotion() {
@@ -56,17 +57,22 @@ void PatternPathMotion::setPatternPath(const Path& patternPath) {
         throw std::invalid_argument("pattern must not end at the starting point");
     }
 
-    // setTranslate(-startX,-startY); postScale(scale,scale); postRotate(-angle).
-    // cairo translate/scale/rotate post-multiply from identity == android setX then postX.
-    mTempMatrix = Cairo::Matrix(); // identity
-    mTempMatrix.translate(-startX, -startY);
+    // android: setTranslate(-startX,-startY); postScale(scale,scale);
+    // postRotate(-angle) — postConcat is M' = other * M, so the point map is
+    // M = R(-angle) * S * T(-start). cairo's in-place ops RIGHT-multiply
+    // (m = m * op), so build by applying T first, then S, then R.
+    // Target point-map M = R(-angle) * S(1/d) * T(-start); cairo right-multiplies
+    // (m = m * op), so the FIRST op applied ends up leftmost: rotate, scale,
+    // translate — in that order.
+    mTempMatrix = Cairo::identity_matrix();
     float dx = endX - startX;
     float dy = endY - startY;
     float distance = (float)std::hypot(dx, dy);
     float scale = 1 / distance;
-    mTempMatrix.scale(scale, scale);
     double angle = std::atan2(dy, dx);
     mTempMatrix.rotate(-angle);
+    mTempMatrix.scale(scale, scale);
+    mTempMatrix.translate(-startX, -startY);
     Path src = patternPath; // const param → mutable copy (Path::transform is non-const)
     // android.graphics.Path#transform(matrix, dst) REPLACES dst; CDROID's Path::transform
     // APPENDS — without the reset, the ctor's straight segment survives every
@@ -82,11 +88,16 @@ Path PatternPathMotion::getPath(float startX, float startY, float endX, float en
     float length = (float)std::hypot(dx, dy);
     double angle = std::atan2(dy, dx);
 
-    // setScale(length,length); postRotate(angle); postTranslate(startX,startY).
-    mTempMatrix = Cairo::Matrix(); // identity
-    mTempMatrix.scale(length, length);
-    mTempMatrix.rotate(angle);
+    // android: setScale(length,length); postRotate(angle);
+    // postTranslate(startX,startY) — postConcat is M' = other * M, so the
+    // point map is M = T(start) * R(angle) * S(length). cairo's in-place ops
+    // RIGHT-multiply (m = m * op), so build by applying S first... i.e. apply
+    // them in REVERSE: translate, then rotate, then scale. (Cairo::Matrix()
+    // default-constructs uninitialized memory — cairomm matrix.h:63.)
+    mTempMatrix = Cairo::identity_matrix();
     mTempMatrix.translate(startX, startY);
+    mTempMatrix.rotate(angle);
+    mTempMatrix.scale(length, length);
     Path path;
     mPatternPath.transform(mTempMatrix, path);
     return path;

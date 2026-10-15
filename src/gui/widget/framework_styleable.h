@@ -1883,6 +1883,15 @@ namespace internal { namespace R { namespace styleable {
     constexpr int PreferenceImageView_maxWidth = 0;
     constexpr int PreferenceImageView_maxHeight = 1;
 
+    // ChangeTransform (2 attrs)
+    extern const uint32_t ChangeTransform[];
+    constexpr int ChangeTransform_reparent = 0;
+    constexpr int ChangeTransform_reparentWithOverlay = 1;
+
+    // VisibilityTransition (1 attrs)
+    extern const uint32_t VisibilityTransition[];
+    constexpr int VisibilityTransition_transitionVisibilityMode = 0;
+
 } } } // namespace internal::R::styleable
 } // namespace cdroid
 #endif // __FRAMEWORK_STYLEABLE_H__

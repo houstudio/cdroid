@@ -110,6 +110,22 @@ void Outline::setRect(int left, int top, int width, int height) {
     setRoundRect(left, top, width, height, 0.0f);
 }
 
+void Outline::setPath(const Path& path) {
+    // android-36 Outline.setPath
+    cairo_path_t* probe = const_cast<Path&>(path).copy_path();
+    const bool empty = (probe == nullptr) || (probe->num_data == 0);
+    if (probe != nullptr) cairo_path_destroy(probe);
+    if (empty) {
+        setEmpty();
+        return;
+    }
+    if (mPath == nullptr) mPath = new Path();
+    *mPath = path;
+    mMode = MODE_CONVEX_PATH;
+    mRect.setEmpty();
+    mRadius = RADIUS_UNDEFINED;
+}
+
 /**
  * Convenience for {@link #setRect(int, int, int, int)}
  */

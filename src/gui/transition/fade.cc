@@ -49,6 +49,8 @@ constexpr bool DBG = false;
 Fade::Fade(Context* context, AttributeSet* attrs)
     : Visibility(context, attrs) {
     auto a = context->obtainStyledAttributes(attrs, internal::R::styleable::Fade);
+    // android-36 Fade.java:104 — the XML default IS getMode() (Visibility's
+    // MODE_IN|MODE_OUT), not MODE_IN.
     const int fadingMode = a->getInt(internal::R::styleable::Fade_fadingMode, getMode());
     setMode(fadingMode);
 }

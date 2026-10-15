@@ -19,6 +19,7 @@
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
 #include <widget/framework_styleable.h>
+#include <utils/mathutils.h>
 
 using namespace cdroid::internal;
 namespace cdroid{
@@ -105,14 +106,19 @@ void RotateAnimation::applyTransformation(float interpolatedTime, Transformation
     float degrees = mFromDegrees + ((mToDegrees - mFromDegrees) * interpolatedTime);
     float scale = getScaleFactor();
         
+    // android-36 RotateAnimation.applyTransformation: Matrix.setRotate — the
+    // matrix is SET (not pre-concatenated) and the angle is DEGREES (cairo
+    // rotate takes radians — MathUtils::toRadians is the codebase idiom).
+    Matrix m = Cairo::identity_matrix();
+    const float radians = MathUtils::toRadians(degrees);
     if (mPivotX == 0.0f && mPivotY == 0.0f) {
-        t.getMatrix().rotate(degrees);
+        m.rotate(radians);
     } else {
-        //t.getMatrix().rotate(degrees, mPivotX * scale, mPivotY * scale);
-        t.getMatrix().translate(mPivotX * scale, mPivotY * scale);
-        t.getMatrix().rotate(degrees); 
-        t.getMatrix().translate(-mPivotX * scale, -mPivotY * scale);
+        m.translate(mPivotX * scale, mPivotY * scale);
+        m.rotate(radians);
+        m.translate(-mPivotX * scale, -mPivotY * scale);
     }
+    t.getMatrix() = m;
 }
 
 void RotateAnimation::initialize(int width, int height, int parentWidth, int parentHeight){

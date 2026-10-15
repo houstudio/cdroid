@@ -4,6 +4,7 @@
  * (LGPL 2.1+) — ported from android-36 android.transition.ChangeTransform.
  *********************************************************************************/
 #include <transition/changetransform.h>
+#include <widget/framework_styleable.h>
 
 #include <animation/animator.h>
 #include <animation/valueanimator.h>
@@ -17,6 +18,16 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+
+ChangeTransform::ChangeTransform(Context* context, AttributeSet* attrs)
+    : Transition(context, attrs) {
+    // android-36 ChangeTransform(Context, AttributeSet): reparent flags.
+    auto a = context->obtainStyledAttributes(attrs,
+            internal::R::styleable::ChangeTransform);
+    setReparent(a->getBoolean(internal::R::styleable::ChangeTransform_reparent, true));
+    setReparentWithOverlay(a->getBoolean(
+            internal::R::styleable::ChangeTransform_reparentWithOverlay, true));
+}
 
 namespace {
 

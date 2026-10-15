@@ -85,7 +85,11 @@ void TranslateAnimation::applyTransformation(float interpolatedTime, Transformat
     if (mFromYDelta != mToYDelta) {
         dy = mFromYDelta + ((mToYDelta - mFromYDelta) * interpolatedTime);
     }
-    t.getMatrix().translate(dx, dy);
+    // android-36 TranslateAnimation.applyTransformation:
+    // matrix.setTranslate(dx, dy) — SET, not pre-concat.
+    Matrix m = Cairo::identity_matrix();
+    m.translate(dx, dy);
+    t.getMatrix() = m;
     LOGV("x:%.2f(%.2f,%.2f) y:%.2f(%.2f,%.2f) interpolatedTime=%.4f",dx,mFromXDelta,mToXDelta,dy,mFromYDelta,mToYDelta,interpolatedTime);
 }
 

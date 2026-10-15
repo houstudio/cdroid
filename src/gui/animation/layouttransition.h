@@ -123,6 +123,9 @@ public :
      * from the container. This transition type is not enabled by default; it can be
      * enabled via {@link #enableTransitionType(int)}. */
     static constexpr int CHANGING = 4;
+
+    // android-36 getTransitionListeners(): the live listener list.
+    std::vector<TransitionListener>& getTransitionListeners() { return mListeners; }
 private:
     bool hasListeners()const;
     void runChangeTransition(ViewGroup* parent, View* newView, int changeReason);

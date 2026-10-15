@@ -115,7 +115,11 @@ class TransitionSet: public Transition {
 
     void addTransitionInternal(Transition* transition);
     void setupStartEndListeners();
+protected:
+    // Clone machinery: rebuild deep-cloned children into the target (the
+    // copy-ctor leaves shallow child pointers the original still owns).
     void cloneChildrenInto(TransitionSet& clone) const;
+private:
 
     // android: static nested TransitionSetListener tracks "all children done" by being
     // added to every child. Now an EventSet TransitionListener VALUE member (mSetListener)

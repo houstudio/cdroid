@@ -53,7 +53,7 @@ public:
     };
     friend class AnimationSet;
 private:
-    int mZAdjustment;
+    int mZAdjustment = ZORDER_NORMAL;   // AOSP default (testAccessZAdjustment caught garbage)
     int mBackgroundColor;
     float mScaleFactor = 1.f;
     bool mDetachWallpaper = false;

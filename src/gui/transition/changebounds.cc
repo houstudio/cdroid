@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/changebounds.h>
+#include <variant>
 
 #include <algorithm>
 #include <cmath>
@@ -180,13 +181,22 @@ void ChangeBounds::captureValues(TransitionValues& values) {
                                          view->getRight(), view->getBottom());
         values.values[PROPNAME_PARENT] = view->getParent(); // ViewGroup*
         if (mReparent) {
-            // CDROID: getLocationInWindow not wired for the reparent bitmap path; values stay
-            // absent and the reparent branch in createAnimator is a no-op.
+            // android-36:246-248 — window coordinates are captured for the
+            // reparent path (getLocationInWindow is ported, view.h:1331).
+            int loc[2] = {0, 0};
+            view->getLocationInWindow(loc);
+            values.values[PROPNAME_WINDOW_X] = loc[0];
+            values.values[PROPNAME_WINDOW_Y] = loc[1];
         }
         if (mResizeClip) {
+            // android-36:251 puts view.getClipBounds() — a NULLABLE value (the
+            // key is always present under resizeClip). The port encodes the
+            // null value as std::monostate inside the any.
             Rect clip;
             if (view->getClipBounds(clip)) {
                 values.values[PROPNAME_CLIP] = clip;
+            } else {
+                values.values[PROPNAME_CLIP] = nonstd::variants::monostate{};
             }
         }
     }
@@ -232,14 +242,20 @@ Animator* ChangeBounds::createAnimator(ViewGroup* /*sceneRoot*/,
         const int startWidth = startRight - startLeft, startHeight = startBottom - startTop;
         const int endWidth   = endRight - endLeft,     endHeight   = endBottom - endTop;
 
-        bool startClipPresent = startValues->values.count(PROPNAME_CLIP) != 0;
-        bool endClipPresent   = endValues->values.count(PROPNAME_CLIP) != 0;
+        // AOSP nulls (no clip bounds) behave as absent.
+        bool startClipPresent = false, endClipPresent = false;
         Rect startClip, endClip;
-        if (startClipPresent) {
-            startClip = nonstd::any_cast<Rect>(startValues->values.at(PROPNAME_CLIP));
+        auto it = startValues->values.find(PROPNAME_CLIP);
+        if (it != startValues->values.end() && it->second.has_value()
+                && it->second.type() == typeid(Rect)) {
+            startClipPresent = true;
+            startClip = nonstd::any_cast<Rect>(it->second);
         }
-        if (endClipPresent) {
-            endClip = nonstd::any_cast<Rect>(endValues->values.at(PROPNAME_CLIP));
+        auto it2 = endValues->values.find(PROPNAME_CLIP);
+        if (it2 != endValues->values.end() && it2->second.has_value()
+                && it2->second.type() == typeid(Rect)) {
+            endClipPresent = true;
+            endClip = nonstd::any_cast<Rect>(it2->second);
         }
 
         int numChanges = 0;

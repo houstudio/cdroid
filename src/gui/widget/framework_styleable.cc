@@ -330,5 +330,7 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t SeekBarPreference[] = { 0x010100f2, 0x01010136, 0x01010539, 0x010d000d, 0x010d00f3, 0x010d00fd, 0x010d0128, 0 };
     const uint32_t PreferenceFragment[] = { 0x010100f2, 0x01010129, 0x0101012a, 0x010d0012, 0 };
     const uint32_t PreferenceImageView[] = { 0x0101011f, 0x01010120, 0 };
+    const uint32_t ChangeTransform[] = { 0x010104bc, 0x010104bd, 0 };
+    const uint32_t VisibilityTransition[] = { 0x0101047c, 0 };
 } } } // namespace internal::R::styleable
 } // namespace cdroid

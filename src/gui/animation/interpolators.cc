@@ -45,6 +45,14 @@ AccelerateInterpolator::AccelerateInterpolator(Resources* res,const Resources::T
     mDoubleFactor = mFactor*2.f;
 }
 
+AccelerateDecelerateInterpolator::AccelerateDecelerateInterpolator(Resources*,const Resources::Theme*,const AttributeSet&){
+    // android-36 reads no attributes for this interpolator.
+}
+
+LinearInterpolator::LinearInterpolator(Resources*,const Resources::Theme*,const AttributeSet&){
+    // android-36 reads no attributes for this interpolator.
+}
+
 AccelerateInterpolator::AccelerateInterpolator(double f){
     mFactor = float(f);
     mDoubleFactor = float(f*2.0);

@@ -184,3 +184,5 @@ SwitchPreference
 SeekBarPreference
 PreferenceFragment
 PreferenceImageView
+ChangeTransform
+VisibilityTransition

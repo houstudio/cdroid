@@ -31,7 +31,7 @@ class AttributeSet;
 class ChangeTransform: public Transition {
   public:
     ChangeTransform() = default;
-    ChangeTransform(Context* context, AttributeSet* attrs): Transition(context, attrs) {}
+    ChangeTransform(Context* context, AttributeSet* attrs);   // parses reparent flags
 
     std::vector<std::string> getTransitionProperties() override;
     bool getReparentWithOverlay() const {

@@ -27,6 +27,7 @@
 #include <widget/internal_R.h>
 
 #include <transition/transitionutils.h>
+#include <widget/framework_styleable.h>
 
 namespace cdroid {
 using namespace cdroid::internal;
@@ -69,6 +70,15 @@ const std::vector<std::string> Visibility::sTransitionProperties = {PROPNAME_VIS
 
 void Visibility::setSuppressLayout(bool suppress) {
     mSuppressLayout = suppress;
+}
+
+Visibility::Visibility(Context* context, AttributeSet* attrs)
+    : Transition(context, attrs) {
+    // android-36 Visibility(Context, AttributeSet): the mode attr.
+    auto a = context->obtainStyledAttributes(attrs,
+            internal::R::styleable::VisibilityTransition);
+    setMode(a->getInt(internal::R::styleable::VisibilityTransition_transitionVisibilityMode,
+                      getMode()));
 }
 
 void Visibility::setMode(int mode) {

@@ -16,6 +16,7 @@
 #include <transition/autotransition.h>
 #include <transition/changebounds.h>
 #include <transition/changeclipbounds.h>
+#include <transition/changetransform.h>
 #include <transition/changeimagetransform.h>
 #include <transition/changescroll.h>
 #include <transition/crossfade.h>
@@ -74,6 +75,8 @@ Transition* TransitionInflater::createTransitionFromXml(XmlPullParser& parser, T
             transition = new AutoTransition(mContext, &parser);
         } else if (name == "recolor") {
             transition = new Recolor(mContext, &parser);
+        } else if (name == "changeTransform") {
+            transition = new ChangeTransform(mContext, &parser);
         } else if (name == "changeScroll") {
             transition = new ChangeScroll(mContext, &parser);
         } else if (name == "transitionSet") {

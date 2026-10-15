@@ -43,6 +43,8 @@ protected:
     Shape(const Shape&o);
     void applyGradients();
 public:
+    // android-36: a Shape always draws over its whole area (hasAlpha() == true).
+    bool hasAlpha() const { return true; }
     enum Gradient{
         SOLID =0,
         LINEAR=1,
@@ -121,6 +123,7 @@ public:
     void setThicknessRatio(float);
     float getThicknessRatio()const;
     void draw(Canvas&canvas,int x=0,int y=0)override;
+    void getOutline(Outline&outline)override;
     OvalShape*clone()const override;
 };
 
@@ -134,6 +137,7 @@ public:
     RoundRectShape();
     RoundRectShape(const std::vector<float>&outRadii,const Rect&inset,const std::vector<float>&innerRadii);
     void draw(Canvas&canvas,int x=0,int y=0)override;
+    void getOutline(Outline&outline)override;
     RoundRectShape*clone()const override;
 };
 

@@ -61,8 +61,8 @@ Animation::Animation(const Animation&o){
     mRepeated   = 0;
     mStarted = mEnded = false;
     mBackgroundColor = o.mBackgroundColor;
-    mInterpolator=nullptr;
-    ensureInterpolator(); 
+    // android-36 Animation.clone() shallow-copies the interpolator reference.
+    mInterpolator = o.mInterpolator;
 }
 
 Animation::Animation(Context* context, const AttributeSet& attrs){

@@ -50,6 +50,10 @@ public:
     void postCompose(const Transformation& t);
     const Matrix& getMatrix()const;
     Matrix& getMatrix();
+
+    // android-36:242-263 string surface ("Transformation@...{alpha=... matrix=...}").
+    std::string toString() const;
+    std::string toShortString() const;
     void setAlpha(float alpha);
     float getAlpha()const;
     void setClipRect(const Rect& r);
