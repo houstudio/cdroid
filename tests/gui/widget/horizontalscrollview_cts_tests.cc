@@ -21,11 +21,10 @@
 //    assert, so they are omitted.
 //  - ValueAnimator.getDurationScale/setDurationScale from setup/teardown:
 //    irrelevant here (no animator-scale interaction under test).
-// Divergences observed and asserted as-is (AOSP throws, the port does not):
-//  - adding a second direct child: AOSP IllegalStateException, the port's
-//    HorizontalScrollView::addView overloads silently ignore the child;
-//  - addView(child, 1) on an empty HSV: AOSP IndexOutOfBoundsException, the
-//    port's ViewGroup::addInArray appends instead.
+// (History: the second-direct-child IllegalStateException and the
+// past-end IndexOutOfBoundsException were silently swallowed by the port
+// until 2026-10-15; the overloads now throw 36-shaped and the addView
+// cases assert EXPECT_THROW.)
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/horizontalscrollview.h>
@@ -174,9 +173,8 @@ TEST_F(HorizontalScrollViewCts, getMaxScrollAmount) {
     EXPECT_EQ((150 - 0) / 2, sv.getMaxScrollAmount());
 }
 
-// CTS testAddView: exactly one direct child; a second is rejected. AOSP
-// throws IllegalStateException — the port silently ignores it (divergence),
-// so the observable contract asserted is the count.
+// CTS testAddView: exactly one direct child; a second throws the 36
+// IllegalStateException (std::runtime_error in the port).
 TEST_F(HorizontalScrollViewCts, addView) {
     MockHSV sv(mCtx);
     TextView* child0 = new TextView(mCtx);
@@ -184,14 +182,13 @@ TEST_F(HorizontalScrollViewCts, addView) {
     EXPECT_EQ(child0, sv.getChildAt(0));
     EXPECT_EQ((size_t)1, sv.getChildCount());
     TextView* child1 = new TextView(mCtx);
-    sv.addView(child1);   // AOSP: IllegalStateException; port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1), std::runtime_error);  // 36 ISE
     delete child1;
 }
 
-// CTS testAddViewWithIndex. AOSP IllegalStateException (second child) and
-// IndexOutOfBoundsException (index 1 on an empty HSV) both become silent
-// port behaviors — asserted as observations.
+// CTS testAddViewWithIndex. Second-child IllegalStateException and the
+// past-end IndexOutOfBoundsException now throw 36-shaped (runtime_error /
+// out_of_range).
 TEST_F(HorizontalScrollViewCts, addViewWithIndex) {
     MockHSV sv(mCtx);
     TextView* child0 = new TextView(mCtx);
@@ -200,8 +197,7 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndex) {
     EXPECT_EQ((size_t)1, sv.getChildCount());
 
     TextView* child1 = new TextView(mCtx);
-    sv.addView(child1, 1);   // AOSP: IllegalStateException; port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1, 1), std::runtime_error);  // 36 ISE
     delete child1;
 
     sv.removeAllViews();
@@ -210,14 +206,14 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndex) {
     EXPECT_EQ(child0, sv.getChildAt(0));
     EXPECT_EQ((size_t)1, sv.getChildCount());
     child1 = new TextView(mCtx);
-    sv.addView(child1, -1);   // AOSP: IllegalStateException; port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1, -1), std::runtime_error);  // 36 ISE
     delete child1;
 
     sv.removeAllViews();
 
-    sv.addView(child0, 1);   // AOSP: IndexOutOfBoundsException; port: appends
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    // index 1 on an EMPTY HSV is past the end: 36 throws
+    // IndexOutOfBoundsException (addInArray, ViewGroup.java:5424).
+    EXPECT_THROW(sv.addView(child0, 1), std::out_of_range);
 }
 
 // CTS testAddViewWithLayoutParams. The null-LayoutParams NullPointerException
@@ -232,8 +228,8 @@ TEST_F(HorizontalScrollViewCts, addViewWithLayoutParams) {
     EXPECT_EQ((size_t)1, sv.getChildCount());
 
     TextView* child1 = new TextView(mCtx);
-    sv.addView(child1, new ViewGroup::LayoutParams(200, 100));   // port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1, new ViewGroup::LayoutParams(200, 100)),
+                 std::runtime_error);  // 36 ISE
     delete child1;
 
     sv.removeAllViews();
@@ -252,8 +248,8 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndexAndLayoutParams) {
     EXPECT_EQ((size_t)1, sv.getChildCount());
 
     TextView* child1 = new TextView(mCtx);
-    sv.addView(child1, 0, new ViewGroup::LayoutParams(200, 100));   // port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1, 0, new ViewGroup::LayoutParams(200, 100)),
+                 std::runtime_error);  // 36 ISE
     delete child1;
 
     sv.removeAllViews();
@@ -264,14 +260,15 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndexAndLayoutParams) {
     EXPECT_EQ(150, child0->getLayoutParams()->height);
     EXPECT_EQ((size_t)1, sv.getChildCount());
     child1 = new TextView(mCtx);
-    sv.addView(child1, -1, new ViewGroup::LayoutParams(200, 100));   // port: ignored
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    EXPECT_THROW(sv.addView(child1, -1, new ViewGroup::LayoutParams(200, 100)),
+                 std::runtime_error);  // 36 ISE
     delete child1;
 
     sv.removeAllViews();
 
-    sv.addView(child0, 1, new ViewGroup::LayoutParams(200, 100));   // port: appends
-    EXPECT_EQ((size_t)1, sv.getChildCount());
+    // index 1 on an EMPTY HSV is past the end: 36 IndexOutOfBoundsException.
+    EXPECT_THROW(sv.addView(child0, 1, new ViewGroup::LayoutParams(200, 100)),
+                 std::out_of_range);
 }
 
 // CTS testAccessFillViewport. (The CTS checks mScrollViewCustom's flag after
