@@ -317,7 +317,12 @@ void MotionEvent::initialize(
         const uint64_t orientationBit = BitSet64::valueForBit(AXIS_ORIENTATION);
         for (size_t i = 0; i < pointerCount; i++) {
             if (pointerCoords[i].bits & orientationBit) {
-                mFlags |= PRIVATE_FLAG_SUPPORTS_ORIENTATION;
+                // android-16 JNI obtain sets BOTH private flags together
+                // (cdroidmaster-2c LineageOS cross-check): without the
+                // DIRECTIONAL twin, |orientation| > pi/2 read back as
+                // theta - pi on the public face.
+                mFlags |= PRIVATE_FLAG_SUPPORTS_ORIENTATION
+                        | PRIVATE_FLAG_SUPPORTS_DIRECTIONAL_ORIENTATION;
                 break;
             }
         }

@@ -146,6 +146,12 @@ void Editor::setTransformationMethod(TransformationMethod* method) {
 }
 
 Editor::~Editor() {
+    // The floating text ActionMode's callbacks capture `this` raw; the mode
+    // OUTLIVES the editor (its destroy is posted to the window). Stop it
+    // here so the posted onDestroy fires on a severed callback instead of
+    // freed memory (order-dependent crash: long-press case + next layout;
+    // same family as cdwindow's mA11yListenerAlive token).
+    stopTextActionMode();
     if (mTextView) mTextView->removeCallbacks(mBlink);
     // SpanController is owned by Editor but attached to the editable buffer as a
     // borrowed (NoCopySpan) span. In TextView's destruction order mText (line 252)
@@ -763,16 +769,27 @@ bool Editor::onTouchEvent(MotionEvent& event) {
                 && ((dx * dx + dy * dy) <= (slop * slop));
         mTapCount = inMultiTapWindow ? mTapCount + 1 : 1;
         if (mTapCount > 3) mTapCount = 1;
-        if (mTapCount == 2) {
-            selectCurrentWord();
-        } else if (mTapCount >= 3) {
-            Selection::selectAll(editable());
-        } else {
-            Selection::setSelection(editable(), offset);
+        // editable() is getEditableText() - NOT an Editable when the text
+        // was set as a non-EDITABLE buffer; Selection needs a Spannable or
+        // it walks a null (reviewer 56).
+        Spannable* tapTarget = dynamic_cast<Spannable*>(editable());
+        if (tapTarget != nullptr) {
+            if (mTapCount == 2) {
+                selectCurrentWord();
+            } else if (mTapCount >= 3) {
+                Selection::selectAll(tapTarget);
+            } else {
+                Selection::setSelection(tapTarget, offset);
+            }
         }
         makeBlink();
     } else if (action == MotionEvent::ACTION_MOVE) {
-        Selection::extendSelection(editable(), offset);
+        // Same guard as the tap branch above: editable() is not a Spannable
+        // when the buffer is non-EDITABLE - extendSelection would walk null.
+        Spannable* moveTarget = dynamic_cast<Spannable*>(editable());
+        if (moveTarget != nullptr) {
+            Selection::extendSelection(moveTarget, offset);
+        }
     }
     return true;
 }

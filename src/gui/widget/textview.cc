@@ -460,9 +460,9 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     }
 
 
-// --- shared apply + resolve (original order; uses gathered locals) ---
-// text/hint via TypedArray.getText: resolves @string references (TYPE_REFERENCE)
-// through Context.getString(resId) and TYPE_STRING via the string pool.
+    // --- shared apply + resolve (original order; uses gathered locals) ---
+    // text/hint via TypedArray.getText: resolves @string references (TYPE_REFERENCE)
+    // through Context.getString(resId) and TYPE_STRING via the string pool.
     setText(ta->getText(R::styleable::TextView_text));
     setHint(ta->getText(R::styleable::TextView_hint));
     setHorizontallyScrolling(scrollHorizontally);
@@ -490,15 +490,15 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     setLineSpacing(lineSpacingExtra, lineSpacingMultiplier);
     setBreakStrategy(breakStrategy);
 
-// AOSP TextView ctor (TextView.java:1217-1251 + 1287): seed the appearance
-// defaults, resolve textAppearance as a TextAppearance style TypedArray FIRST
-// (through the theme — the style's ?attr items resolve against it at read
-// time), then read the element's own text appearance attrs to OVERRIDE
-// (readTextAppearance(a, attributes, true)). No element/style AttributeSet
-// merge (the old tmp.inherit(attrs2) is gone) — each source is resolved
-// independently through obtainStyledAttributes, and the readTextAppearance
-// switch only iterates SET indices so unset element attrs don't clobber
-// values taken from the style.
+    // AOSP TextView ctor (TextView.java:1217-1251 + 1287): seed the appearance
+    // defaults, resolve textAppearance as a TextAppearance style TypedArray FIRST
+    // (through the theme — the style's ?attr items resolve against it at read
+    // time), then read the element's own text appearance attrs to OVERRIDE
+    // (readTextAppearance(a, attributes, true)). No element/style AttributeSet
+    // merge (the old tmp.inherit(attrs2) is gone) — each source is resolved
+    // independently through obtainStyledAttributes, and the readTextAppearance
+    // switch only iterates SET indices so unset element attrs don't clobber
+    // values taken from the style.
     TextAppearanceAttributes attributes;
     attributes.mTextColor = ColorStateList::valueOf(0xFF000000);   // AOSP 1218
     attributes.mTextSize = 15;                                     // AOSP 1219
@@ -522,12 +522,12 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     }
     applyTextAppearance(&attributes);
     setMarqueeRepeatLimit(marqueeRepeatLimit);
-// If not explicitly specified this view is important for accessibility.
+    // If not explicitly specified this view is important for accessibility.
     if (getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
-// ems/width setters don't guard -1, so only apply when the attr is present.
+    // ems/width setters don't guard -1, so only apply when the attr is present.
     if (hasMaxEms) setMaxEms(maxEmsV);
     if (hasEms)    setEms(emsV);
     if (hasMinEms) setMinEms(minEmsV);
@@ -550,14 +550,14 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     const bool webPasswordInputType = variation == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_WEB_PASSWORD);
     const bool numberPasswordInputType = variation == (EditorInfo::TYPE_CLASS_NUMBER | EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD);
     bool singleLine = mSingleLine;
-// Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
-// Android gathers these into locals first, then resolves a KeyListener below.
+    // Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
+    // Android gathers these into locals first, then resolves a KeyListener below.
 
-// CDROID has no reflection, so Android's inputMethod branch —
-//   c = Class.forName(inputMethod); mEditor.mKeyListener = c.newInstance();
-// — cannot be honored. We still record the requested input type and DEFER the
-//   KeyListener instantiation.
-// TODO(DEFERRED): port inputMethod KeyListener instantiation.
+    // CDROID has no reflection, so Android's inputMethod branch —
+    //   c = Class.forName(inputMethod); mEditor.mKeyListener = c.newInstance();
+    // — cannot be honored. We still record the requested input type and DEFER the
+    //   KeyListener instantiation.
+    // TODO(DEFERRED): port inputMethod KeyListener instantiation.
     if (!inputMethod.empty()) {
         createEditorIfNeeded();
         mEditor->mInputType = (inputType != EditorInfo::TYPE_NULL)
@@ -640,8 +640,8 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
                                  numberPasswordInputType);
     }
 
-//setInputTypeSingleLine(singleLine);
-//applySingleLine(singleLine, singleLine, singleLine,false);
+    //setInputTypeSingleLine(singleLine);
+    //applySingleLine(singleLine, singleLine, singleLine,false);
     if (singleLine &&(getKeyListener()==nullptr) && (ellipsize==ELLIPSIZE_NOT_SET)) {
         //ellipsize = ELLIPSIZE_END;
     }
@@ -676,15 +676,15 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         }
     }
 
-// Android applies the resolved buffer type via setText(text, bufferType) at the end of
-// the ctor. mText was already set above; record the type so later setText() upgrades
-// the buffer correctly. (TODO: move the initial setText after this for full fidelity.)
+    // Android applies the resolved buffer type via setText(text, bufferType) at the end of
+    // the ctor. mText was already set above; record the type so later setText() upgrades
+    // the buffer correctly. (TODO: move the initial setText after this for full fidelity.)
     mBufferType = bufferType;
 
-// Apply android:maxLength as an InputFilter (Android ctor ~1883-1891). The single-line
-// auto LengthFilter (MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT) is DEFERRED (needs the
-// mSingleLineLengthFilter machinery; see applySingleLine). The initial text is filtered
-// on the next edit, not retroactively (Android filters it inside setText — TODO).
+    // Apply android:maxLength as an InputFilter (Android ctor ~1883-1891). The single-line
+    // auto LengthFilter (MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT) is DEFERRED (needs the
+    // mSingleLineLengthFilter machinery; see applySingleLine). The initial text is filtered
+    // on the next edit, not retroactively (Android filters it inside setText — TODO).
     if ((bufferType==BufferType::EDITABLE)&&singleLine&&maxLength ==-1) {
         mSingleLineLengthFilter = new InputFilter::LengthFilter(MAX_LENGTH_FOR_SINGLE_LINE_EDIT_TEXT);
     }
@@ -870,10 +870,11 @@ TextView::~TextView() {
     // callers). Singleton filters are borrowed; the auto single-line LengthFilter
     // is a member alias freed by the line just below -- skip it here to avoid a
     // double-free.
-    for (InputFilter* f : mFilters) {
-        if (f == mSingleLineLengthFilter) continue;
-        if (dynamic_cast<InputFilter::LengthFilter*>(f)) delete f;
-    }
+    // android-36 owns NO InputFilter (GC); the port owns exactly one - the
+    // auto single-line LengthFilter member. External filters (singleton or
+    // caller-allocated, CTS installs stack objects) are borrowed: neither
+    // dynamic_cast nor delete may touch them (reviewer 56 - the old
+    // LengthFilter-cast delete crashed every borrowed-filter install).
     mFilters.clear();
     delete mSingleLineLengthFilter;
     // mTransformation is a NoCopySpan (TransformationMethod : public NoCopySpan),
@@ -3899,18 +3900,29 @@ void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right
         // Clearing drawables...  can we free the data structure?
         if (dr != nullptr) {
             // We need to retain the last set padding, so just clear
-            // out all of the fields in the existing structure.
+            // out all of the fields in the existing structure. Dedup on
+            // pointer identity first: the CTS legally installs ONE drawable
+            // into several slots (Java GC handles it) - a per-slot delete
+            // would multiply-free (reviewer 56, TextView first-review).
+            std::set<Drawable*> ownedSlots = { dr->mShowing[0], dr->mShowing[1],
+                dr->mShowing[2], dr->mShowing[3] };
+            for (Drawable* d : ownedSlots) {
+                if (d != nullptr) d->setCallback(nullptr);
+                delete d;
+            }
             for (int i = 3/*dr->mShowing.length - 1*/; i >= 0; i--) {
-                if (dr->mShowing[i] != nullptr) {
-                    dr->mShowing[i]->setCallback(nullptr);
-                    delete dr->mShowing[i];
-                }
                 dr->mShowing[i] = nullptr;
             }
             dr->mDrawableSizeLeft  = dr->mDrawableHeightLeft  = 0;
             dr->mDrawableSizeRight = dr->mDrawableHeightRight = 0;
             dr->mDrawableSizeTop   = dr->mDrawableWidthTop    = 0;
             dr->mDrawableSizeBottom= dr->mDrawableWidthBottom = 0;
+            // resolveWithLayoutDirection/applyErrorDrawableIfNeeded alias the
+            // start/end/error/temp/initial slots onto the SAME instances the
+            // loop above just deleted - null them all or ~Drawables' dedup
+            // set re-deletes the dangling pointers (double free).
+            dr->mDrawableError = dr->mDrawableTemp = nullptr;
+            dr->mDrawableLeftInitial = dr->mDrawableRightInitial = nullptr;
             delete mDrawables;
             mDrawables = nullptr;
         }
@@ -6237,10 +6249,7 @@ void TextView::setFilters(const std::vector<InputFilter*>& filters) {
     // drop them before overwriting. Singleton filters and the
     // mSingleLineLengthFilter member alias are skipped (the member is freed in
     // ~TextView / applySingleLine's else branch).
-    for (InputFilter* f : mFilters) {
-        if (f == mSingleLineLengthFilter) continue;
-        if (dynamic_cast<InputFilter::LengthFilter*>(f)) delete f;
-    }
+    // Borrowed filters are never freed (AOSP GC; see ~TextView note).
     mFilters = filters;
 
     Editable* editable = dynamic_cast<Editable*>(mText);

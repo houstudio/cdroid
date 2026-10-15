@@ -2001,11 +2001,14 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
         mTransition->addChild(this,child);
     }
     if (!checkLayoutParams(params)) {
-        const LayoutParams*olp =params;
+        // AOSP discards the incoming params after generating the converted
+        // copy (GC reclaims); it NEVER frees them here - the CTS installs
+        // the same LayoutParams object twice (addView + setLayoutParams),
+        // and deleting the caller's object is a use-after-free on the
+        // second use (reviewer 56; the consumptive-params trap). The
+        // generated copy becomes the child's params - caller-owned input
+        // stays caller-owned.
         params = generateLayoutParams(params);
-        if(child->mLayoutParams!=olp){
-            delete olp;//params is unbinded ,must be destroied!
-        }
     }
 
     if (preventRequestLayout) {

@@ -77,6 +77,11 @@ Toast::Toast(Context*context){
     mWindow  = nullptr;
     mVerticalMargin = 0;
     mHorizontalMargin = 0;
+    // Uninitialized members were process-fatal: a bare-new Toast ran
+    // show()'s dynamic_cast on a garbage mNextView pointer (ASAN-pinned by
+    // cdroidmaster-2c; suite-order SEGV, lucky when run alone).
+    mNextView = nullptr;
+    mDuration = 0;
 }
 
 void Toast::show(){
@@ -174,6 +179,10 @@ int  Toast::getYOffset()const{
 }
 
 Toast*Toast::makeText(Context*context,const std::string&text,int duration){
+    // AOSP @NonNull context NPE (the ctor falls back to App instead).
+    if (context == nullptr) {
+        throw std::invalid_argument("Toast::makeText: null context (AOSP NPE)");
+    }
     Toast* result = new Toast(context);
     LayoutInflater*inflater=LayoutInflater::from(result->mContext);
     View*v = inflater->inflate(cdroid::internal::R::layout::transient_notification,nullptr);
@@ -191,6 +200,9 @@ Toast& Toast::setText(int resId){
 
 /* Toast.java:520-522 -- makeText(context, resId, duration) */
 Toast*Toast::makeText(Context*context,int resId,int duration){
+    if (context == nullptr) {
+        throw std::invalid_argument("Toast::makeText: null context (AOSP NPE)");
+    }
     return makeText(context, context->getString(resId), duration);
 }
 

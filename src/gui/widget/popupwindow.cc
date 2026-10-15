@@ -1026,6 +1026,11 @@ void PopupWindow::dismiss(){
     if (!isShowing() || (mDecorView == nullptr)) {   // AOSP's guards
         return;
     }
+    if (mContentView == nullptr || mDecorView == nullptr) {
+        // Order-dependent dismiss (content torn down first): nothing to
+        // unbind - AOSP's fields are GC-nulled, here early-return (56).
+        return;
+    }
     PopupDecorView* decorView = mDecorView;
     View* contentView = mContentView;
     ViewGroup* contentHolder = (ViewGroup*) contentView->getParent();
@@ -1083,6 +1088,11 @@ void PopupWindow::dismissImmediate(View* decorView, ViewGroup* contentHolder, Vi
     }
     mDecorView = nullptr;
     mBackgroundView = nullptr;
+    // The owned content died with the decor's teardown cascade above (and
+    // the borrowed one was handed back) - null it too, or the NEXT dismiss
+    // passes the non-null guard and walks freed memory (order-dependent
+    // crash at contentView->getParent(), night census).
+    mContentView = nullptr;
 }
 
 void PopupWindow::setOnDismissListener(const OnDismissListener& onDismissListener) {

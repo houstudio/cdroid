@@ -127,9 +127,9 @@ protected:
     /** Header title for menu types that have a header (context and submenus) */
     std::string mHeaderTitle;
     /** Header icon for menu types that have a header and support icons (context) */
-    Drawable* mHeaderIcon;
+    Drawable* mHeaderIcon = nullptr;
     /** Header custom view for menu types that have a header and support custom views (context) */
-    View* mHeaderView;
+    View* mHeaderView = nullptr;
 protected:
     virtual std::string getActionViewStatesKey();
 
