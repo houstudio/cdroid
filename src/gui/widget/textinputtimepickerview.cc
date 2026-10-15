@@ -93,6 +93,9 @@ TextInputTimePickerView::~TextInputTimePickerView(){
     if (mAmPmSpinner != nullptr) mAmPmSpinner->setAdapter(nullptr);
     delete mAdapter;
     mAdapter = nullptr;
+    delete mHourFilter;
+    delete mMinuteFilter;
+    mHourFilter = mMinuteFilter = nullptr;
 }
 
 void TextInputTimePickerView::setListener(const OnValueTypedListener& listener) {
@@ -100,8 +103,15 @@ void TextInputTimePickerView::setListener(const OnValueTypedListener& listener) 
 }
 
 void TextInputTimePickerView::setHourFormat(int maxCharLength) {
-    mHourEditText->setFilters({ new InputFilter::LengthFilter(maxCharLength)});
-    mMinuteEditText->setFilters({ new InputFilter::LengthFilter(maxCharLength)});
+    // setFilters borrows every filter (never frees), so the picker owns its
+    // two LengthFilters as members; a re-call replaces them (the old entries
+    // drop out of the EditText's filter list and would otherwise leak).
+    delete mHourFilter;
+    delete mMinuteFilter;
+    mHourFilter = new InputFilter::LengthFilter(maxCharLength);
+    mMinuteFilter = new InputFilter::LengthFilter(maxCharLength);
+    mHourEditText->setFilters({ mHourFilter });
+    mMinuteEditText->setFilters({ mMinuteFilter });
     const LocaleList locales = getContext()->getResources().getConfiguration().getLocales();
     mHourEditText->setImeHintLocales(locales);
     mMinuteEditText->setImeHintLocales(locales);

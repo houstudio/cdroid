@@ -691,7 +691,8 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     if (mSingleLineLengthFilter != nullptr) {
         setFilters({ mSingleLineLengthFilter });
     } else if (maxLength >= 0) {
-        setFilters({ new InputFilter::LengthFilter(maxLength) });
+        mMaxLengthFilter = new InputFilter::LengthFilter(maxLength);
+        setFilters({ mMaxLengthFilter });
     } else {
         setFilters({}); // NO_FILTERS
     }
@@ -856,14 +857,21 @@ TextView::~TextView() {
     }
     delete mCharWrapper;
     delete mChangeWatcher;
+    // Editor's teardown must run while the text objects are still alive:
+    // ~Editor -> stopTextActionMode -> FloatingActionMode::finish ->
+    // onDestroy fires the ActionMode callback, which reads
+    // getEditableText() — a dynamic_cast over mText. With the delete
+    // mText above-standing first, that dereference lands on freed memory
+    // (reviewer 56: three-for-three SIGSEGV under MALLOC_PERTURB_=165).
+    delete mEditor;
     delete mText;
+    mText = nullptr;  // belt: close the reentry face the UAF rode in on
     delete mTransformed;
     delete mHint;
     delete mMarquee;
     delete mScroller;
     delete mDrawables;
     delete mCursorDrawable;
-    delete mEditor;
     // Free the owned InputFilters. mFilters borrows every installed filter
     // (SpannableStringBuilder::m_filters never deletes them), and only
     // LengthFilter entries are TextView-owned (allocated by the ctor / setFilters
@@ -877,6 +885,7 @@ TextView::~TextView() {
     // LengthFilter-cast delete crashed every borrowed-filter install).
     mFilters.clear();
     delete mSingleLineLengthFilter;
+    delete mMaxLengthFilter;
     // mTransformation is a NoCopySpan (TransformationMethod : public NoCopySpan),
     // so mText's Spannable never frees it. Singleton TMs (SingleLine/Password/
     // HideReturns via getInstance) are global; only AllCaps TM is TextView-owned.
@@ -3925,6 +3934,10 @@ void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right
             dr->mDrawableLeftInitial = dr->mDrawableRightInitial = nullptr;
             delete mDrawables;
             mDrawables = nullptr;
+            // The tail below ("save initial left/right") still writes through
+            // dr — null it or those two assignments land on the freed block
+            // (valgrind: two Invalid writes, offsets 64/72; reviewer 56 Fix1).
+            dr = nullptr;
         }
     } else {
         if (dr == nullptr)  mDrawables = dr = new Drawables(getContext());

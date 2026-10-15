@@ -400,6 +400,13 @@ void AlertController::setupTitle(ViewGroup* topPanel) {
         LayoutParams* lp = new LayoutParams(LayoutParams::MATCH_PARENT, LayoutParams::WRAP_CONTENT);
 
         topPanel->addView(mCustomTitleView, 0, lp);
+        // addViewInner no longer frees a converted-away params (the
+        // consumptive delete was removed - reviewer 56); when the host
+        // generated its own copy (LinearLayout rejects a plain LayoutParams)
+        // this lp is unreferenced - free it here (AOSP relies on GC).
+        if (mCustomTitleView->getLayoutParams() != lp) {
+            delete lp;
+        }
 
             // Hide the title template
         View* titleTemplate = mWindow->findViewById(R::id::title_template);

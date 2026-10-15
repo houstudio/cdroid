@@ -35,6 +35,10 @@ private:
 
     EditText* mHourEditText;
     EditText* mMinuteEditText;
+    // setHourFormat's LengthFilters — owned here because EditText::setFilters
+    // borrows (see setHourFormat).
+    InputFilter::LengthFilter* mHourFilter = nullptr;
+    InputFilter::LengthFilter* mMinuteFilter = nullptr;
     TextView* mInputSeparatorView;
     Spinner* mAmPmSpinner;
     TextView* mErrorLabel;

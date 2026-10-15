@@ -175,6 +175,10 @@ private:
     std::vector<TextWatcher>mListeners;
     std::vector<InputFilter*> mFilters;
     InputFilter::LengthFilter* mSingleLineLengthFilter = nullptr;
+    // XML android:maxLength — same owned-member ownership as above: setFilters
+    // borrows every filter, so the XML heap filter needs an owner (reviewer
+    // 56 Fix12: the borrowed-filter fix left this allocation unfreed).
+    InputFilter::LengthFilter* mMaxLengthFilter = nullptr;
     Drawables* mDrawables;
     Marquee* mMarquee;
     CharWrapper* mCharWrapper;
