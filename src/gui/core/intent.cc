@@ -195,7 +195,11 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
     // URISyntaxException) the half-built tree has no owner: free the base
     // and any not-yet-attached selector before the rethrow (AOSP: GC).
     struct ParseGuard {
-        Intent* base; Intent* cur; bool& armed;
+        Intent* base; Intent*& cur; bool& armed;  // cur by reference: after
+        // the SEL tail rebases `intent = baseIntent` (ownership of the
+        // selector handed to the base), the guard must SEE the rebase or a
+        // later throwing leg (android-app short data) double-frees the
+        // attached selector (reviewer 3c).
         ~ParseGuard() {
             if (armed) {
                 delete base;

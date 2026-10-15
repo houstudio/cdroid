@@ -1483,6 +1483,19 @@ TEST_F(IntentCts2, testMalformedUris) {
     } catch (const std::exception&) {
         // expected
     }
+    // Port-note leg (beyond the CTS pair): a short android-app data part
+    // after an attached SEL selector — the selector is already owned by the
+    // base intent when the data section's charAt(12) ⇔ data.at(12) throws
+    // (Java: IndexOutOfBounds wrapped into URISyntaxException). Regression
+    // lock for the ParseGuard double-free (reviewer 3c).
+    try {
+        parsed = Intent::parseUri(
+                "android-app:#Intent;SEL;scheme=x;end", 0);
+        delete parsed;
+        FAIL() << "expected URISyntaxException (port: std::out_of_range)";
+    } catch (const std::exception&) {
+        // expected
+    }
 }
 
 // IntentTest.java:1623 testGetFloatArrayExtra
