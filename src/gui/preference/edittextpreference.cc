@@ -42,6 +42,13 @@ EditTextPreference::EditTextPreference(Context& context, const AttributeSet& att
     : DialogPreference(context, attrs, defStyleAttr, defStyleRes) {
     namespace ns = internal::R::styleable;
 
+    // Framework ctor (36:68-81): create the dialog's EditText up front,
+    // give it an ID so it can be saved/restored, and reset the enabled
+    // state - the XML 'enabled' attr targets the preference, not the widget.
+    mEditText = new EditText(&context, &attrs);
+    mEditText->setId((int)internal::R::id::edit);
+    mEditText->setEnabled(true);
+
     // androidx EditTextPreference ctor: the dialog content is the material
     // layout — the plain preference_dialog_edittext has no @android:id/edit
     // EditText, and onBindDialogView throws without one.
@@ -65,6 +72,16 @@ EditTextPreference::EditTextPreference(Context& context, const AttributeSet& att
 
 EditTextPreference::EditTextPreference(Context& context)
     : EditTextPreference(context, AttributeSet()) {
+}
+
+EditTextPreference::~EditTextPreference() {
+    // The framework mEditText is never attached to a view tree in this port
+    // (the dialog inflates its own material layout), so free it here.
+    delete mEditText;
+}
+
+EditText* EditTextPreference::getEditText() {
+    return mEditText;
 }
 
 void EditTextPreference::setText(const std::string& text) {

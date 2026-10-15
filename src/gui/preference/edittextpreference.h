@@ -56,12 +56,22 @@ public:
     EditTextPreference(Context& context, const AttributeSet& attrs, int defStyleAttr);
     EditTextPreference(Context& context, const AttributeSet& attrs,
             int defStyleAttr, int defStyleRes);
+    ~EditTextPreference() override;
 
     /** Saves the text to the current data storage. */
     void setText(const std::string& text);
 
     /** Gets the text from the current data storage. */
     std::string getText() const;
+
+    /**
+     * Returns the EditText widget that will be shown in the dialog.
+     *
+     * Framework android.preference API (EditTextPreference.java:191-193);
+     * the androidx shape binds the dialog layout's own EditText instead -
+     * this member keeps the framework surface present.
+     */
+    EditText* getEditText();
 
     any onGetDefaultValue(const TypedArray& a, int index) override;
     void onSetInitialValue(const any& defaultValue) override;
@@ -86,6 +96,8 @@ protected:
 
 private:
     std::string mText;
+    /** The edit text shown in the dialog (framework API, 36:60). */
+    EditText* mEditText;
     OnBindEditTextListener mOnBindEditTextListener;
 };
 

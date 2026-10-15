@@ -281,24 +281,26 @@ ArcShape*ArcShape::clone()const{
 
 void ArcShape::draw(Canvas&canvas,int x,int y){
     canvas.save();
+    // cairo has no ellipse primitive: draw the circle inscribed in the W*W
+    // square of this squashed user space - the arc center is the SQUARE's
+    // center (W/2, W/2), NOT (W/2, H/2); the y-scale maps it to the rect
+    // center (W/2, H/2). A path freezes into device space as it is built,
+    // so scaling back afterwards cannot fix a misplaced arc.
     canvas.scale(1.0 , (float)mHeight/mWidth);
     if (mSweepAngle >= 360.f) {
         // Android draws a full-sweep arc as a plain oval (no wedge lines to
         // the center - they would leave AA seams through the interior).
-        canvas.arc(mWidth/2 ,mHeight/2, mWidth/2, 0, 2 * M_PI);
+        canvas.arc(mWidth/2 ,mWidth/2, mWidth/2, 0, 2 * M_PI);
     } else {
         // cairo arc takes RADIANS (start, end) - the ctor fields are degrees.
-        canvas.arc(mWidth/2 ,mHeight/2, mWidth/2,
+        canvas.arc(mWidth/2 ,mWidth/2, mWidth/2,
                    MathUtils::toRadians(mStartAngle),
                    MathUtils::toRadians(mStartAngle + mSweepAngle));
-        canvas.scale(1.0 , (float)mWidth/mHeight);
-        canvas.line_to(mWidth/2,mHeight/2);
+        canvas.line_to(mWidth/2,mWidth/2);
         canvas.close_path();
-        canvas.scale(1.0 , (float)mHeight/mWidth);
     }
-    canvas.scale(1.0 , (float)mWidth/mHeight);
-    fill_stroke(canvas,x,y);
     canvas.restore();
+    fill_stroke(canvas,x,y);
 }
 
 OvalShape::OvalShape():RectShape(){

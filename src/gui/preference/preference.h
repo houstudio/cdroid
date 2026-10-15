@@ -230,6 +230,18 @@ public:
     SharedPreferences* getSharedPreferences() const;
 
     /**
+     * Returns an Editor from the manager's SharedPreferences, or null when
+     * detached / a data store is set. (framework API, Preference.java:1256)
+     */
+    SharedPreferences::Editor* getEditor() const;
+
+    /**
+     * Whether the manager commits preference changes immediately.
+     * (framework API, Preference.java:1274)
+     */
+    bool shouldCommit() const;
+
+    /**
      * Compares preference objects based on order (if set), otherwise
      * alphabetically on the titles.
      */

@@ -317,7 +317,7 @@ namespace GestureIOHelper{
         uint8_t u8[8];
         readBytes(in,u8,8);
         return (int64_t(u8[0])<<56)|(int64_t(u8[1])<<48)|(int64_t(u8[2])<<40)|(int64_t(u8[3])<<32)
-            |(u8[4]<<24)|(u8[5]<<16)|(u8[6]<<8)|u8[6];
+            |(u8[4]<<24)|(u8[5]<<16)|(u8[6]<<8)|u8[7];
     }
 
     union FloatIntUnion {

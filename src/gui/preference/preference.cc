@@ -537,6 +537,20 @@ SharedPreferences* Preference::getSharedPreferences() const {
     return mPreferenceManager->getSharedPreferences();
 }
 
+SharedPreferences::Editor* Preference::getEditor() const {
+    if (mPreferenceManager == nullptr || getPreferenceDataStore() != nullptr) {
+        return nullptr;
+    }
+    return mPreferenceManager->getEditor();
+}
+
+bool Preference::shouldCommit() const {
+    if (mPreferenceManager == nullptr) {
+        return false;
+    }
+    return mPreferenceManager->shouldCommit();
+}
+
 int Preference::compareTo(const Preference& another) const {
     if (mOrder != another.mOrder) {
         // Do order comparison
