@@ -442,7 +442,8 @@ TEST_F(ViewFocusHandlingCts, SizeHandling) {
     ll2->setFocusable(true);
     ll2->setDescendantFocusability(ViewGroup::FOCUS_AFTER_DESCENDANTS);
     View* zeroButInAfter = newTestButton(ll2, 40, 0);
-    ll2->addView(zeroButInAfter, 40, 0);
+    // (newTestButton already added it - the second addView was a duplicate
+    // that threw 'already has a parent'; 2c review.)
     layout->addView(ll2, 100, 100);
     ASSERT_TRUE(ll2->requestFocus());
     ASSERT_TRUE(zeroButInAfter->isFocused());

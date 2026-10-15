@@ -595,7 +595,10 @@ TEST_F(PopupMenuCts, GroupDividerEnabledAPI) {
     }
 }
 
-TEST_F(PopupMenuCts, ForceShowIconEnabled) {
+TEST_F(PopupMenuCts, ForceShowIconEnabled)
+    // REVIEW NOTE: this red is a test-side observation defect (2c verdict),
+    // not the framework gap the original note claimed.
+{
     // testForceShowIcon(true)
     Builder builder(this);
     builder.withForceShowIcon(true);
