@@ -18,10 +18,11 @@
 #ifndef __HEADERVIEW_LISTADAPTER_H__
 #define __HEADERVIEW_LISTADAPTER_H__
 #include <widget/adapter.h>
+#include <widget/filterable.h>   // Filterable: getFilter passes through to the wrapped adapter
 namespace cdroid{
 class FixedViewInfo;
 
-class HeaderViewListAdapter:public Adapter{
+class HeaderViewListAdapter:public Adapter,public Filterable{
 private:
     bool areAllListInfosSelectable(const std::vector<FixedViewInfo*>& infos)const;
 protected:
@@ -48,6 +49,7 @@ public:
     View* getView(int position, View* convertView, ViewGroup* parent)override;
     int getItemViewType(int position)const override;
     int getViewTypeCount()const override;
+    Filter* getFilter() override;   // HeaderViewListAdapter.java:264 - pass-through
     void registerDataSetObserver(const DataSetObserver& observer)override;
     void unregisterDataSetObserver(const DataSetObserver& observer)override;
     Adapter* getWrappedAdapter();

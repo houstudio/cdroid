@@ -21,8 +21,12 @@
 #include <widget/textview.h>
 #include <widget/filterable.h>   // Filterable: ArrayAdapter's second face
 #include <core/callbackbase.h>   // EventSet: the copy-stable identity base
+#include <content/resources.h>   // Resources::Theme (drop-down theme face)
+#include <content/contextthemewrapper.h>   // drop-down themed inflater context (36 ArrayAdapter)
+#include <text/textutils.h>      // TextUtils::utf16_utf8 (createFromResource)
 #include <functional>
 #include <mutex>
+#include <type_traits>
 
 namespace cdroid{
 /* Value-semantic data observer (the port's EventSet idiom replaces the
@@ -52,6 +56,10 @@ struct SectionIndexer{
 class Adapter{
 protected:
     bool mNotifyOnChange;
+    // android.widget.BaseAdapter autofill surface (BaseAdapter.java:86-100):
+    // CharSequence[] defaults null (an empty vector here - the established
+    // assertNull -> empty mapping).
+    std::vector<std::string> mAutofillOptions;
 public:
     Adapter(){
         mNotifyOnChange = true;   // AOSP BaseAdapter: notifyOnChange defaults true
@@ -59,6 +67,14 @@ public:
     virtual ~Adapter(){};
     void setNotifyOnChange(bool notifyOnChange) {
         mNotifyOnChange = notifyOnChange;
+    }
+    /** BaseAdapter.java:91 - the autofill options set below, or none. */
+    virtual std::vector<std::string> getAutofillOptions() const {
+        return mAutofillOptions;
+    }
+    /** BaseAdapter.java:98. */
+    void setAutofillOptions(const std::vector<std::string>& options) {
+        mAutofillOptions = options;
     }
     /* Value semantics: the observer is COPIED into the registry (the
      * caller keeps its own copy to unregister by identity). */
@@ -130,6 +146,15 @@ private:
     // not reentrant; Java's synchronized is — AOSP parity in shape only).
     mutable std::mutex mLock;
     Filter* mFilter = nullptr;  // lazily created by getFilter(); owned
+    Resources::Theme* mDropDownTheme = nullptr;  // owned copy (see setDropDownViewTheme)
+    // 36 ArrayAdapter.setDropDownViewTheme: a theme different from the
+    // context's own wraps a ContextThemeWrapper whose inflater inflates the
+    // drop-down views (ArrayAdapter.java:487-491).
+    ContextThemeWrapper* mDropDownContext = nullptr;
+    // AOSP mObjectsFromResources: true only for adapters built by
+    // createFromResource (the 5-arg private ctor's boolean). Gates the
+    // getAutofillOptions() fallback below (ArrayAdapter.java:545).
+    bool mObjectsFromResources = false;
 protected:
     Context* mContext;
     int  mFieldId;
@@ -141,7 +166,7 @@ private:
      // TextView when mFieldId==0, and ALWAYS (re)bind the text — recycled
      // convertView included (the bind was missing entirely before, leaving
      // spinner dropdown items blank).
-     View* createViewFromResource(int position,View* convertView,ViewGroup* parent,int resource) {
+     View* createViewFromResource(LayoutInflater* inflater, int position, View* convertView, ViewGroup* parent, int resource) {
         /* AOSP relies on ArrayList.get throwing IndexOutOfBoundsException for
          * out-of-bounds positions; std::vector operator[] is UB — the port
          * throws the translated exception explicitly. */
@@ -151,7 +176,9 @@ private:
         }
         View* view = convertView;
         if (view == nullptr && resource != 0) {
-            view = LayoutInflater::from(mContext)->inflate(resource, parent, false);
+            // 36:419 - the caller decides which inflater (default vs themed
+            // drop-down) supplies the row.
+            view = inflater->inflate(resource, parent, false);
         }
         TextView* text;
         if (mFieldId == 0) {
@@ -159,9 +186,14 @@ private:
         } else {
             text = dynamic_cast<TextView*>(view->findViewById(mFieldId));
         }
-        if (text != nullptr) {
-            text->setText(AdapterItemText<T>::get(getItemAt(position)));
+        if (text == nullptr) {
+            // 36 (ArrayAdapter.java:445-448): a resource that is not a
+            // TextView is a hard IllegalStateException, not a silently
+            // unbound view.
+            throw std::runtime_error(
+                    "ArrayAdapter requires the resource ID to be a TextView");
         }
+        text->setText(AdapterItemText<T>::get(getItemAt(position)));
         return view;
     }
 
@@ -264,6 +296,14 @@ public:
         mFieldId = 0;
     }
     ArrayAdapter(Context*context,int resource,int textViewResourceId/*,onSetTextListener setfun=nullptr*/){
+        // AOSP assigns mInflater = LayoutInflater.from(context) in the ctor;
+        // from(null) is the NullPointerException the CTS null-context case
+        // expects (translated to an explicit throw - the port's inflater is
+        // created lazily, so the deref would otherwise never happen).
+        if (context == nullptr) {
+            throw std::invalid_argument(
+                    "ArrayAdapter: null context (LayoutInflater.from(null) NPE)");
+        }
         mContext = context;
         mResource= resource;
         mDropDownResource = resource;
@@ -276,12 +316,77 @@ public:
         // then free the owned filter.
         if (mFilter != nullptr) mFilter->quiesce();
         delete mFilter;
+        delete mDropDownTheme;
+        delete mDropDownContext;
     }
+    /** ArrayAdapter.java:383 - the context this adapter creates views with. */
+    Context* getContext() const { return mContext; }
+    /* ArrayAdapter.java:536-552 getAutofillOptions override: explicitly-set
+     * options win (an empty vector = "not set" here); otherwise adapters
+     * built from a static resource report their items as the options. */
+    std::vector<std::string> getAutofillOptions() const override {
+        const std::vector<std::string> explicitOptions = Adapter::getAutofillOptions();
+        if (!explicitOptions.empty()) return explicitOptions;
+        if (!mObjectsFromResources || mObjects.empty()) return {};
+        std::vector<std::string> options;
+        options.reserve(mObjects.size());
+        for (const T& item : mObjects) options.push_back(AdapterItemText<T>::get(item));
+        return options;
+    }
+    /* ArrayAdapter.java:482-496 - the drop-down theme face, 36-shaped:
+     * null clears; the context's own theme reuses the default (unthemed)
+     * inflater path; a different theme wraps a ContextThemeWrapper whose
+     * inflater inflates drop-down views. getDropDownViewTheme returns the
+     * wrapped context's theme (Theme is a by-value view over the engine, so
+     * an owned copy backs the pointer return - the engine identity is the
+     * Java assertSame analog). */
+    void setDropDownViewTheme(const Resources::Theme* theme) {
+        delete mDropDownTheme;
+        delete mDropDownContext;
+        mDropDownTheme = nullptr;
+        mDropDownContext = nullptr;
+        if (theme == nullptr) return;
+        if (theme->_engineHandle() == mContext->getTheme()._engineHandle()) {
+            // 36: same theme as the context -> reuse the default inflater.
+            mDropDownTheme = new Resources::Theme(mContext->getTheme());
+            return;
+        }
+        mDropDownContext = new ContextThemeWrapper(mContext, *theme);
+        mDropDownTheme = new Resources::Theme(mDropDownContext->getTheme());
+    }
+    Resources::Theme* getDropDownViewTheme() const { return mDropDownTheme; }
     Filter* getFilter() override {
         // AOSP: lazy-create on first use (runs on the main thread — Filter
         // publishes results through a main-looper handler).
         if (mFilter == nullptr) mFilter = new ArrayFilter(this);
         return mFilter;
+    }
+    /* ArrayAdapter.createFromResource (36:515): array resource -> adapter.
+     * AOSP returns ArrayAdapter<CharSequence>; the port instantiates the
+     * string form (the established CharSequence mapping), so the factory
+     * exists only for T = std::string. Null context throws via the ctor
+     * (AOSP: LayoutInflater.from(null) NPE inside the private ctor). */
+    template<typename U = T,
+             typename std::enable_if<std::is_same<U, std::string>::value, int>::type = 0>
+    static ArrayAdapter<std::string>* createFromResource(Context* context,
+            int textArrayResId, int textViewResId) {
+        // Null context NPEs inside AOSP's private ctor (LayoutInflater.from);
+        // this factory derefs the context before that, so translate here.
+        if (context == nullptr) {
+            throw std::invalid_argument(
+                    "ArrayAdapter::createFromResource: null context (LayoutInflater.from(null) NPE)");
+        }
+        const std::vector<std::u16string> strings =
+                context->getResources().getTextArray(textArrayResId);
+        std::vector<std::string> items;
+        items.reserve(strings.size());
+        for (const std::u16string& s : strings) items.push_back(TextUtils::utf16_utf8(s));
+        auto* adapter = new ArrayAdapter<std::string>(context, textViewResId, 0);
+        adapter->addAll(items);
+        // AOSP's 5-arg ctor flags objects-from-resources (drives the
+        // getAutofillOptions fallback, ArrayAdapter.java:545).
+        adapter->mObjectsFromResources = true;
+        return adapter;
     }
     void notifyDataSetChanged() override {
         // AOSP ArrayAdapter: super + re-arm mNotifyOnChange.
@@ -296,9 +401,20 @@ public:
         mDropDownResource = resource;
     }
     void*getItem(int position)const override{
+        /* AOSP ArrayList.get throws IndexOutOfBoundsException; the port
+         * translates it explicitly (same as createViewFromResource). */
+        if (position < 0 || position >= (int)mObjects.size()) {
+            throw std::out_of_range("ArrayAdapter: position " + std::to_string(position)
+                    + " out of bounds [0," + std::to_string(mObjects.size()) + ")");
+        }
         return const_cast<void*>(static_cast<const void*>(&mObjects[position]));
     }
     T& getItemAt(int position){
+        /* Same translated bounds contract as getItem above. */
+        if (position < 0 || position >= (int)mObjects.size()) {
+            throw std::out_of_range("ArrayAdapter: position " + std::to_string(position)
+                    + " out of bounds [0," + std::to_string(mObjects.size()) + ")");
+        }
         return mObjects[position];
     }
     int getCount()const override {
@@ -315,6 +431,8 @@ public:
             } else {
                 mObjects.insert(mObjects.end(), items.begin(), items.end());
             }
+            // 36:233/259 - dynamic mutation drops the static-resource options.
+            mObjectsFromResources = false;
         }
         if (mNotifyOnChange) notifyDataSetChanged();
     }
@@ -326,10 +444,21 @@ public:
             } else {
                 mObjects.push_back(obj);
             }
+            // 36:233 - dynamic mutation drops the static-resource options.
+            mObjectsFromResources = false;
         }
         if (mNotifyOnChange) notifyDataSetChanged();
     }
     void insert(const T& obj, int index){
+        /* AOSP ArrayList.add(index, e) throws IndexOutOfBoundsException for
+         * index < 0 or > size (the insert path at ArrayAdapter.java:289);
+         * std::vector::insert at begin()+index is UB there instead. */
+        const int size = (int)(mOriginalValuesInitialized
+                ? mOriginalValues.size() : mObjects.size());
+        if (index < 0 || index > size) {
+            throw std::out_of_range("ArrayAdapter: insert index " + std::to_string(index)
+                    + " out of bounds [0," + std::to_string(size) + "]");
+        }
         {
             std::lock_guard<std::mutex> lock(mLock);
             if (mOriginalValuesInitialized) {
@@ -337,6 +466,8 @@ public:
             } else {
                 mObjects.insert(mObjects.begin()+index, obj);
             }
+            // 36:277 - dynamic mutation drops the static-resource options.
+            mObjectsFromResources = false;
         }
         if (mNotifyOnChange) notifyDataSetChanged();
     }
@@ -369,6 +500,8 @@ public:
                 auto it = std::find(mObjects.begin(), mObjects.end(), obj);
                 if (it != mObjects.end()) mObjects.erase(it);
             }
+            // 36:314 - dynamic mutation drops the static-resource options.
+            mObjectsFromResources = false;
         }
         // AOSP notifies even when the object was not found (no gate here).
         if (mNotifyOnChange) notifyDataSetChanged();
@@ -380,6 +513,8 @@ public:
         {
             std::lock_guard<std::mutex> lock(mLock);
             mObjects.erase(mObjects.begin()+idx);
+            // Port-only mutator; same observable contract as remove (36:314).
+            mObjectsFromResources = false;
         }
         if (mNotifyOnChange) notifyDataSetChanged();
     }
@@ -393,14 +528,23 @@ public:
             } else {
                 mObjects.clear();
             }
+            // 36:331 - dynamic mutation drops the static-resource options.
+            mObjectsFromResources = false;
         }
         if (mNotifyOnChange) notifyDataSetChanged();
     }
     View*getView(int position, View* convertView, ViewGroup* parent)override{
-        return createViewFromResource(position, convertView, parent, mResource);
+        // 36:414-417 - the main row ALWAYS inflates through the default
+        // (unthemed) inflater.
+        return createViewFromResource(LayoutInflater::from(mContext),
+                position, convertView, parent, mResource);
     }
     View*getDropDownView(int position, View* convertView, ViewGroup* parent)override{
-        return createViewFromResource(position, convertView, parent, mDropDownResource);
+        // 36:419-424 - drop-down rows inflate through the themed context's
+        // inflater when one was set, else the default.
+        LayoutInflater* inflater = mDropDownContext
+                ? mDropDownContext->getLayoutInflater() : LayoutInflater::from(mContext);
+        return createViewFromResource(inflater, position, convertView, parent, mDropDownResource);
     }
 };
 

@@ -20,6 +20,7 @@ public:
     ViewStub(Context* context,const AttributeSet* attrs);
     ViewStub(Context* context,const AttributeSet* attrs,int defStyleAttr);
     int getInflatedId()const;
+    void setInflatedId(int inflatedId);
     int getLayoutResource()const;
     void setLayoutResource(int layoutResource);
     void draw(Canvas&)override;

@@ -4913,6 +4913,17 @@ int View::getHeight()const{
     return mBottom - mTop;
 }
 
+// AOSP ActionMode.java:364-369 — Callback2 default content rect: the whole
+// originating view, or empty when there is none. Rect::set here is (x, y, w, h),
+// the port's shape of AOSP's (left, top, right, bottom).
+void ActionMode::Callback2::onGetContentRect(ActionMode& mode, View* view, Rect& outRect){
+    if (view != nullptr) {
+        outRect.set(0, 0, view->getWidth(), view->getHeight());
+    } else {
+        outRect.set(0, 0, 0, 0);
+    }
+}
+
 bool View::getGlobalVisibleRect(Rect& r, Point* globalOffset) {
     const int width = mRight - mLeft;
     const int height = mBottom - mTop;
@@ -11096,7 +11107,8 @@ const std::string View::MeasureSpec::toString(int measureSpec) {
     const int mode = getMode(measureSpec);
     const int size = getSize(measureSpec);
 
-    std::ostringstream sb;
+    // AOSP View.java:31471 seeds the builder with "MeasureSpec: ".
+    std::ostringstream sb("MeasureSpec: ");
     if (mode == UNSPECIFIED)  sb<<"UNSPECIFIED ";
     else if (mode == EXACTLY) sb<<"EXACTLY ";
     else if (mode == AT_MOST) sb<<"AT_MOST ";

@@ -138,28 +138,36 @@ void ScrollView::initScrollView() {
 
 void ScrollView::addView(View* child) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child);
 }
 
 void ScrollView::addView(View* child, int index) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, index);
 }
 
 void ScrollView::addView(View* child, ViewGroup::LayoutParams* params) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, params);
 }
 
 void ScrollView::addView(View* child, int index, ViewGroup::LayoutParams* params) {
     if (getChildCount() > 0) {
-        LOGE("ScrollView can host only one direct child");
+        // 36 (ScrollView.java:393): a second direct child is a hard
+        // IllegalStateException, not a log-and-continue.
+        throw std::runtime_error("ScrollView can host only one direct child");
     }
     FrameLayout::addView(child, index, params);
 }

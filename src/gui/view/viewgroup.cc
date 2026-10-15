@@ -26,6 +26,7 @@
 #include <transition/transitionmanager.h>
 #include <porting/cdlog.h>
 #include <core/systemclock.h>
+#include <stdexcept>
 
 #define CHILD_LEFT_INDEX 0
 #define CHILD_TOP_INDEX  1
@@ -1922,6 +1923,11 @@ void ViewGroup::addView(View* view){
 }
 
 void ViewGroup::addView(View* child, int index){
+    // android-36 ViewGroup.java:5046-5050: IllegalArgumentException in AOSP,
+    // checked before child.getLayoutParams() below.
+    if (child == nullptr) {
+        throw std::invalid_argument("Cannot add a null child view to a ViewGroup");
+    }
     LayoutParams* params = child->getLayoutParams();
     if (params == nullptr) {
         params = generateDefaultLayoutParams();
@@ -1950,7 +1956,9 @@ void ViewGroup::removeView(View* view){
 
 void ViewGroup::addView(View* child, int index,ViewGroup::LayoutParams* params){
     if(child==nullptr)
-         throw std::runtime_error("Cannot add a null child view to a ViewGroup");
+         // 36 IllegalArgumentException -> std::invalid_argument (unified with
+         // the addView(View*, int) guard).
+         throw std::invalid_argument("Cannot add a null child view to a ViewGroup");
     requestLayout();
     invalidate(true);
     addViewInner(child, index, params, false);
@@ -1961,10 +1969,18 @@ void ViewGroup::addInArray(View* child, int index){
         //reserve more memory for opitimize
         mChildren.reserve(mChildren.size() + (int)ARRAY_CAPACITY_INCREMENT);
     }
-    if(index>=mChildren.size())
+    const int count = (int)mChildren.size();
+    if (index == count || index < 0) {
+        // addViewInner clamps negative indices to append (36:5306-5308).
         mChildren.push_back(child);
-    else
-        mChildren.insert(mChildren.begin()+index,child);
+    } else if (index < count) {
+        mChildren.insert(mChildren.begin() + index, child);
+    } else {
+        // 36 addInArray (ViewGroup.java:5424-5426): an index past the end
+        // throws instead of silently clamping to append.
+        throw std::out_of_range("addInArray: index=" + std::to_string(index)
+                + " count=" + std::to_string(count));
+    }
 }
 
 void ViewGroup::cleanupLayoutState(View* child)const{

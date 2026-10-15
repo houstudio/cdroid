@@ -27,6 +27,11 @@ int ViewStub::getInflatedId()const{
     return mInflatedId;
 }
 
+// AOSP ViewStub.java:149 — plain setter, applied to the inflated view in inflate().
+void ViewStub::setInflatedId(int inflatedId){
+    mInflatedId = inflatedId;
+}
+
 int ViewStub::getLayoutResource()const{
     return mLayoutResource;
 }

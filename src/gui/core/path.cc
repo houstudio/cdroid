@@ -478,15 +478,52 @@ void Path::addPath(const Path&path,double dx,double dy){
     mCTX->restore();
 }
 
-void Path::computeBounds(RectF&bounds, bool include_stroke){
-    double x1, y1, x2, y2;
-    if (include_stroke) {
-        mCTX->get_stroke_extents(x1, y1, x2, y2);
-    } else {
-        mCTX->get_fill_extents(x1, y1, x2, y2);
+void Path::computeBounds(RectF&bounds, bool /*exact*/){
+    // android.graphics.Path#computeBounds (Path.java:306/318): the bounds of
+    // the path's points, curve control points included - not the stroked
+    // extents (the old stroke/fill-extents behavior dilated by half the
+    // line width: a 0,0-10,10 line with width 2 reported right/bottom
+    // 10.707, ~0.707 past every CTS expectation built on point bounds).
+    cairo_path_t* p = copy_path();
+    float left = 0, top = 0, right = 0, bottom = 0;
+    bool first = true;
+    for (int i = 0; i < p->num_data; ) {
+        cairo_path_data_t* data = &p->data[i];
+        int npts = 0;
+        switch (data->header.type) {
+        case CAIRO_PATH_MOVE_TO:
+        case CAIRO_PATH_LINE_TO:
+            npts = 1;
+            break;
+        case CAIRO_PATH_CURVE_TO:
+            npts = 3; // control points count, per the control-point bounds
+            break;
+        default:
+            break;
+        }
+        for (int j = 1; j <= npts; j++) {
+            const float x = (float) data[j].point.x;
+            const float y = (float) data[j].point.y;
+            if (first) {
+                left = right = x;
+                top = bottom = y;
+                first = false;
+            } else {
+                if (x < left)   left = x;
+                if (x > right)  right = x;
+                if (y < top)    top = y;
+                if (y > bottom) bottom = y;
+            }
+        }
+        i += data->header.length;
     }
-    //LOGD("%s extents: (%.f,%.d,%.f,%.d)",(include_stroke?"Stroke":"Fill"),x1,y1,x2,y2);
-    bounds={float(x1),float(y1),float(x2-x1),float(y2-y1)};
+    cairo_path_destroy(p);
+    if (first) {
+        // empty path -> empty bounds (SkPath::getBounds of an empty path)
+        bounds = {0, 0, 0, 0};
+        return;
+    }
+    bounds = {left, top, right - left, bottom - top};
 }
 
 int Path::fromSVGPathData(const std::string&pathData,std::function<void(int8_t,const std::vector<float>&)>fun){

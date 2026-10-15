@@ -61,7 +61,7 @@ public:
     void close();
     void addPath(const Path&);
     void addPath(const Path&path,double dx,double dy);
-    void computeBounds(RectF&, bool include_stroke);
+    void computeBounds(RectF&, bool exact);   // android.graphics.Path#computeBounds - control-point bounds
     bool isConvex()const;
     void approximate(std::vector<float>&,float acceptableError);
     // android.graphics.Path#transform — apply a matrix to this path's points (in place / into dst).

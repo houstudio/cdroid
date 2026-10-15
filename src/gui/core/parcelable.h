@@ -1,7 +1,7 @@
 #ifndef __PARCELABLE_H__
 #define __PARCELABLE_H__
-class Parcel;
 namespace cdroid{
+class Parcel;   // cdroid::Parcel (core/parcel.h) - the parcel channel Parcelable writes into
 class Parcelable {
 public:
 

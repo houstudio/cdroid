@@ -148,7 +148,10 @@ public:
     Toolbar(Context*ctx);   // AOSP Toolbar(Context)
     Toolbar(Context*,const AttributeSet*);
     Toolbar(Context*,const AttributeSet* attrs,int defStyleAttr);
+    Toolbar(Context*,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~Toolbar()override;
+    void setPopupTheme(int resId);
+    int getPopupTheme()const;
     void setTitleMargin(int start, int top, int end, int bottom);
     int getTitleMarginStart()const;
     void setTitleMarginStart(int margin);
@@ -175,9 +178,15 @@ public:
     bool hasExpandedActionView()const;
     void collapseActionView();
     std::string getTitle()const;
+    void setTitle(int resId);
     void setTitle(const std::string&);
     std::string getSubtitle()const;
+    void setSubtitle(int resId);
     void setSubtitle(const std::string&);
+    void setTitleTextAppearance(Context* context,int resId);
+    void setTitleTextAppearance(int resId);
+    void setSubtitleTextAppearance(Context* context,int resId);
+    void setSubtitleTextAppearance(int resId);
     void setTitleTextColor(int);
     void setSubtitleTextColor(int);
     View*getNavigationView()const;
@@ -185,14 +194,17 @@ public:
     std::string getCollapseContentDescription()const;
     void setCollapseContentDescription(const std::string&);
     Drawable* getCollapseIcon() const;
+    void setCollapseIcon(int resId);
     void setCollapseIcon(Drawable* icon);
     Drawable* getOverflowIcon();
     void setOverflowIcon(Drawable* icon);
     void setNavigationContentDescription(const std::string&);
+    void setNavigationIcon(int resId);
     void setNavigationIcon(Drawable*);
     Drawable*getNavigationIcon()const;
     void setNavigationOnClickListener(const View::OnClickListener&);
     Menu*getMenu();
+    void inflateMenu(int resId);
     void inflateMenu(const std::string&);
     void setOnMenuItemClickListener(const MenuItem::OnMenuItemClickListener& listener);
     void setContentInsetsRelative(int contentInsetStart, int contentInsetEnd);

@@ -108,7 +108,7 @@ public:
      * an app fails to provide a subclass of this class, a default implementation will be used.
      */
     class Callback2:public ActionMode::Callback {
-
+    public:
         /**
          * Called when an ActionMode needs to be positioned on screen, potentially occluding view
          * content. Note this may be called on a per-frame basis.
@@ -120,7 +120,8 @@ public:
          *          where the content in your app lives within the given view. This will be used
          *          to avoid occluding the given content Rect with the created ActionMode.
          */
-        // 实现见 actionmode.cc (需 View/Rect 完整定义, 不能留头里——否则 actionmode.h 又得含 view.h 成环)
+        // Defined out-of-line in view.cc: the body needs View's complete type
+        // (getWidth/getHeight), and this header must not include view.h (cycle).
         virtual void onGetContentRect(ActionMode& mode, View* view, Rect& outRect);
     };
 };

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <widget/tablelayout.h>
 #include <porting/cdlog.h>
+#include <stdexcept>
 
 namespace cdroid{
 
@@ -28,6 +29,13 @@ TableLayout::LayoutParams::LayoutParams()
 
 TableLayout::LayoutParams::LayoutParams(Context* c, const AttributeSet&attrs)
     :LinearLayout::LayoutParams(c,attrs){
+    /* android-36 forces the width to MATCH_PARENT in the XML path via the
+     * setBaseAttributes override (TableLayout.java:740-749 sets width =
+     * MATCH_PARENT and only honors layout_height). The port's
+     * LayoutParams::setBaseAttributes is not virtual, so the forcing is
+     * applied here after the base parse; the height keeps the XML value
+     * (WRAP_CONTENT when unspecified, same default as the base). */
+    width = MATCH_PARENT;
 }
 TableLayout::LayoutParams::LayoutParams(int w, int h)
     :LinearLayout::LayoutParams(w,h){
@@ -39,6 +47,9 @@ TableLayout::LayoutParams::LayoutParams(int w, int h, float initWeight)
 
 TableLayout::LayoutParams::LayoutParams(const ViewGroup::LayoutParams& p)
     :LinearLayout::LayoutParams(p){
+    // android-36 TableLayout.java:712-715: LayoutParams(ViewGroup.LayoutParams p)
+    // forces the child width to MATCH_PARENT; the height keeps the source value.
+    width = MATCH_PARENT;
 }
 TableLayout::LayoutParams::LayoutParams(const ViewGroup::MarginLayoutParams& source)
     :LinearLayout::LayoutParams(source){
@@ -379,6 +390,14 @@ bool TableLayout::checkLayoutParams(const ViewGroup::LayoutParams* p)const{
 }
 
 TableLayout::LayoutParams* TableLayout::generateLayoutParams(const ViewGroup::LayoutParams* p)const {
+    /* AOSP: a null p NPEs inside new LayoutParams(p) when the super chain
+     * reads source.width (ViewGroup.java:5296-5299 addViewInner ->
+     * generateLayoutParams(params); TableLayout.java:663-666) - translated
+     * to an explicit throw instead of dereferencing null. */
+    if (p == nullptr) {
+        throw std::invalid_argument(
+                "TableLayout::generateLayoutParams: params is null (AOSP NullPointerException)");
+    }
     return new LayoutParams(*p);
 }
 

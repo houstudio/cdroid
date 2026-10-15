@@ -18,6 +18,7 @@
 #include <vector>
 #include <string>
 #include <core/parcel.h>
+#include <core/parcelable.h>   // Parcelable::writeToParcel dispatch (writeParcelable)
 namespace cdroid{
 
 int Parcel::readInt(){
@@ -92,7 +93,10 @@ void Parcel::writeParcelable(Parcelable* p, int parcelableFlags) {
         return;
     }
     //writeParcelableCreator(p);
-    //p->writeToParcel(this, parcelableFlags);
+    // The child's writeToParcel now dispatches (36 Parcel.writeParcelable);
+    // every scalar write below it is a no-op marker, so the byte stream is
+    // unchanged - only the child's own write logic becomes observable.
+    p->writeToParcel(*this, parcelableFlags);
 }
 
 Parcelable* Parcel::readParcelable() {

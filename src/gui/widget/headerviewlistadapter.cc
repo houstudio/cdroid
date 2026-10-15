@@ -25,7 +25,8 @@ namespace cdroid{
 HeaderViewListAdapter::HeaderViewListAdapter(const std::vector<FixedViewInfo*>& headerViewInfos,
             const std::vector<FixedViewInfo*>& footerViewInfos,Adapter* adapter){
     mAdapter = adapter;
-    mIsFilterable =false;// adapter instanceof Filterable;
+    // HeaderViewListAdapter ctor:58 `adapter instanceof Filterable`.
+    mIsFilterable = dynamic_cast<Filterable*>(adapter) != nullptr;
 
     mHeaderViewInfos = headerViewInfos;
 
@@ -41,6 +42,13 @@ HeaderViewListAdapter::~HeaderViewListAdapter(){
     mHeaderViewInfos.clear();
     mFooterViewInfos.clear();
 }
+Filter* HeaderViewListAdapter::getFilter(){
+    // HeaderViewListAdapter.java:264: pass through to the wrapped adapter
+    // when it is Filterable, null otherwise. Cross-cast Adapter* ->
+    // Filterable* must go through dynamic_cast (multiple-inheritance base).
+    return mIsFilterable ? dynamic_cast<Filterable*>(mAdapter)->getFilter() : nullptr;
+}
+
 int HeaderViewListAdapter::getHeadersCount()const{
     return mHeaderViewInfos.size();
 }

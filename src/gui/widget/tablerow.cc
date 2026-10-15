@@ -3,6 +3,7 @@
 #include <widget/tablerow.h>
 #include <widget/framework_styleable.h>
 #include <cdlog.h>
+#include <stdexcept>
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -295,6 +296,14 @@ bool TableRow::checkLayoutParams(const ViewGroup::LayoutParams* p)const {
 }
 
 TableRow::LayoutParams*TableRow::generateLayoutParams(const ViewGroup::LayoutParams* p)const {
+    /* AOSP: a null p NPEs inside new LayoutParams(p) when the super chain
+     * reads source.width (ViewGroup.java:5296-5299 addViewInner ->
+     * generateLayoutParams(params); TableRow.java:380-383) - translated
+     * to an explicit throw instead of dereferencing null. */
+    if (p == nullptr) {
+        throw std::invalid_argument(
+                "TableRow::generateLayoutParams: params is null (AOSP NullPointerException)");
+    }
     return new LayoutParams(*p);
 }
 

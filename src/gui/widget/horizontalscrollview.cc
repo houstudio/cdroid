@@ -129,23 +129,36 @@ void HorizontalScrollView::initScrollView(const AttributeSet*atts) {
 }
 
 void HorizontalScrollView::addView(View* child){
-    if(getChildCount()==0)
-        FrameLayout::addView(child);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355): a second direct child is a
+        // hard IllegalStateException, not a silent drop.
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child);
 }
 
 void HorizontalScrollView::addView(View* child, int index){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,index);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,index);
 }
 
 void HorizontalScrollView::addView(View* child, ViewGroup::LayoutParams* params){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,params);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,params);
 } 
 
 void HorizontalScrollView::addView(View* child, int index,ViewGroup::LayoutParams* params){
-    if(getChildCount()==0)
-        FrameLayout::addView(child,index,params);
+    if(getChildCount()>0) {
+        // 36 (HorizontalScrollView.java:355).
+        throw std::runtime_error("HorizontalScrollView can host only one direct child");
+    }
+    FrameLayout::addView(child,index,params);
 }
 
 bool HorizontalScrollView::canScroll() {

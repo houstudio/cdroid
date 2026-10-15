@@ -18,6 +18,9 @@ SET(VIEW_SOURCES
     view/pointericon.cc
     view/rendernode.cc
     view/roundscrollbarrenderer.cc
+    view/searchevent.cc
+    view/keyboardshortcutinfo.cc
+    view/keyboardshortcutgroup.cc
     view/soundeffectconstants.cc
     view/velocitytracker.cc
     view/view.cc

@@ -157,6 +157,10 @@ void GestureStore::removeGesture(const std::string& entryName, Gesture* gesture)
 
     mClassifier->removeInstance(gesture->getID());
 
+    // The store owns its gestures (see ~GestureStore); removal releases
+    // them - AOSP relies on GC here.
+    delete gesture;
+
     mChanged = true;
 }
 
@@ -167,8 +171,13 @@ void GestureStore::removeGesture(const std::string& entryName, Gesture* gesture)
  */
 void GestureStore::removeEntry(const std::string& entryName) {
     auto it = mNamedGestures.find(entryName);
-    if(it!=mNamedGestures.end())
+    if(it!=mNamedGestures.end()) {
+        // The store owns its gestures (see ~GestureStore); removing the
+        // entry releases every gesture in it - AOSP relies on GC here.
+        for (Gesture* gesture : it->second)
+            delete gesture;
         mNamedGestures.erase(it);
+    }
     mClassifier->removeInstances(entryName);
     mChanged = true;
 }
@@ -316,8 +325,10 @@ namespace GestureIOHelper{
     int64_t readLong(std::istream&in){
         uint8_t u8[8];
         readBytes(in,u8,8);
+        // int64_t on every term: the low-word shifts must not go through a
+        // 32-bit int (u8[4] >= 0x80 would sign-extend into the high word).
         return (int64_t(u8[0])<<56)|(int64_t(u8[1])<<48)|(int64_t(u8[2])<<40)|(int64_t(u8[3])<<32)
-            |(u8[4]<<24)|(u8[5]<<16)|(u8[6]<<8)|u8[7];
+            |(int64_t(u8[4])<<24)|(int64_t(u8[5])<<16)|(int64_t(u8[6])<<8)|int64_t(u8[7]);
     }
 
     union FloatIntUnion {

@@ -21,6 +21,7 @@
 #include <widget/toolbar.h>
 #include <widget/framework_styleable.h>
 #include <menu/actionmenupresenter.h>
+#include <menu/menuinflater.h>
 #include <gui_features.h>
 
 namespace cdroid{
@@ -31,15 +32,21 @@ DECLARE_WIDGET2(Toolbar, "android.widget.Toolbar");
 Toolbar::Toolbar(Context*ctx)
     :Toolbar(ctx,nullptr){}
 
-Toolbar::Toolbar(Context*ctx,const AttributeSet* atts):Toolbar(ctx,atts,0){}
+Toolbar::Toolbar(Context*ctx,const AttributeSet* atts)
+    // 36:227-229 - the XML ctor defaults to toolbarStyle, not 0.
+    :Toolbar(ctx,atts,(int)internal::R::attr::toolbarStyle){}
 
-Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):ViewGroup(ctx,pAttrs, defStyleAttr){
+Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+    :Toolbar(ctx,pAttrs,defStyleAttr,0){}
+
+Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+    :ViewGroup(ctx,pAttrs, defStyleAttr, defStyleRes){
     initToolbar();
 
     // Styled-attribute reads (AOSP Toolbar ctor body, verbatim order/methods).
     // Text-XML ctor path dropped: resolves only through the binary-AXML
     // TypedArray; a==null (text XML / no arsc) leaves the toolbar at defaults.
-    auto a = ctx->obtainStyledAttributes(pAttrs, R::styleable::Toolbar, defStyleAttr);
+    auto a = ctx->obtainStyledAttributes(pAttrs, R::styleable::Toolbar, defStyleAttr, defStyleRes);
     
 // AOSP reads these via getResourceId(@StyleRes int).
 mTitleTextAppearance = a->getResourceId(R::styleable::Toolbar_titleTextAppearance, 0);
@@ -96,6 +103,10 @@ if (!subtitle.empty()) {
     setSubtitle(subtitle);
 }
 
+// Set the default context, since setPopupTheme() may be a no-op.
+mPopupContext = mContext;
+setPopupTheme(a->getResourceId(R::styleable::Toolbar_popupTheme, 0));
+
 Drawable* navIcon = a->getDrawable(R::styleable::Toolbar_navigationIcon);
 if (navIcon != nullptr) {
     setNavigationIcon(navIcon);
@@ -123,11 +134,6 @@ if (a->hasValue(R::styleable::Toolbar_titleTextColor)) {
 if (a->hasValue(R::styleable::Toolbar_subtitleTextColor)) {
     setSubtitleTextColor(a->getColor(R::styleable::Toolbar_subtitleTextColor, 0xffffffff));
 }
-
-
-    // Set the default context, since setPopupTheme() may be a no-op.
-    mPopupContext = mContext;
-    //setPopupTheme(a.getResourceId(R.styleable.Toolbar_popupTheme, 0));
 }
 
 void Toolbar::initToolbar(){
@@ -189,6 +195,26 @@ void Toolbar::onAttachedToWindow(){
         }
         parent = parent->getParent();
     }
+}
+
+void Toolbar::setPopupTheme(int resId) {
+    if (mPopupTheme != resId) {
+        mPopupTheme = resId;
+        if (resId == 0) {
+            mPopupContext = mContext;
+        } else {
+            // AOSP re-wraps the popup context here (new ContextThemeWrapper).
+            // CDROID has no ContextThemeWrapper, so (like ActionMenuView::
+            // setPopupTheme in actionmenuview.cc) the popup context stays the
+            // toolbar's own context; only the theme resource id is stored and
+            // pushed into the ActionMenuView (ensureMenuView/setMenu).
+            mPopupContext = mContext;
+        }
+    }
+}
+
+int Toolbar::getPopupTheme() const {
+    return mPopupTheme;
 }
 
 void Toolbar::setTitleMargin(int start, int top, int end, int bottom){
@@ -412,6 +438,12 @@ std::string Toolbar::getTitle()const{
     return mTitleText;
 }
 
+void Toolbar::setTitle(int resId){
+    // AOSP resolves via getContext().getText(resId); the port's title API is
+    // std::string, so getString() is the idiom.
+    setTitle(getContext()->getString(resId));
+}
+
 void Toolbar::setTitle(const std::string&title){
     if (!title.empty()) {
         if (mTitleTextView == nullptr) {
@@ -446,6 +478,11 @@ std::string Toolbar::getSubtitle()const{
     return mSubtitleText;
 }
 
+void Toolbar::setSubtitle(int resId){
+    // AOSP resolves via getContext().getText(resId); see setTitle(int).
+    setSubtitle(getContext()->getString(resId));
+}
+
 void Toolbar::setSubtitle(const std::string&subtitle){
     if (!subtitle.empty()) {
         if (mSubtitleTextView == nullptr) {
@@ -473,6 +510,33 @@ void Toolbar::setSubtitle(const std::string&subtitle){
         mSubtitleTextView->setText(subtitle);
     }
     mSubtitleText = subtitle;
+}
+
+void Toolbar::setTitleTextAppearance(Context* /*context*/, int resId){
+    // AOSP stores the resId (applied lazily by setTitle when the TextView is
+    // created) and applies it immediately when the view already exists.
+    // The context argument is unused upstream as well (Toolbar.java:859).
+    mTitleTextAppearance = resId;
+    if (mTitleTextView != nullptr) {
+        mTitleTextView->setTextAppearance(resId);
+    }
+}
+
+void Toolbar::setTitleTextAppearance(int resId){
+    setTitleTextAppearance(nullptr, resId);
+}
+
+void Toolbar::setSubtitleTextAppearance(Context* /*context*/, int resId){
+    // See setTitleTextAppearance; the context argument is unused upstream
+    // (Toolbar.java:870).
+    mSubtitleTextAppearance = resId;
+    if (mSubtitleTextView != nullptr) {
+        mSubtitleTextView->setTextAppearance(resId);
+    }
+}
+
+void Toolbar::setSubtitleTextAppearance(int resId){
+    setSubtitleTextAppearance(nullptr, resId);
 }
 
 void Toolbar::setTitleTextColor(int color){
@@ -512,6 +576,10 @@ void Toolbar::setCollapseContentDescription(const std::string&description){
 
 Drawable* Toolbar::getCollapseIcon() const{
     return (mCollapseButtonView != nullptr) ? mCollapseButtonView->getDrawable() : nullptr;
+}
+
+void Toolbar::setCollapseIcon(int resId){
+    setCollapseIcon(getContext()->getDrawable(resId));
 }
 
 void Toolbar::setCollapseIcon(Drawable* icon){
@@ -580,11 +648,24 @@ void Toolbar::ensureMenuView(){
     }
 }
 
+void Toolbar::inflateMenu(int resId){
+#if ENABLE(MENU)
+    // AOSP: getMenuInflater().inflate(resId, getMenu()); a stack MenuInflater
+    // is the port idiom (NavigationView::inflateMenu).
+    MenuInflater inflater(getContext());
+    inflater.inflate(resId, getMenu());
+#endif
+}
+
 void Toolbar::setNavigationContentDescription(const std::string&content){
     if(content.length())
         ensureNavButtonView();
     if(mNavButtonView)
         mNavButtonView->setContentDescription(content);
+}
+
+void Toolbar::setNavigationIcon(int resId){
+    setNavigationIcon(getContext()->getDrawable(resId));
 }
 
 void Toolbar::setNavigationIcon(Drawable*icon){

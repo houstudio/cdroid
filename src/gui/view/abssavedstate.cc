@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <view/abssavedstate.h>
 #include <porting/cdlog.h>
+#include <stdexcept>
 
 namespace cdroid{
     AbsSavedState AbsSavedState::EMPTY_STATE;
@@ -26,7 +27,12 @@ namespace cdroid{
     }
 
     AbsSavedState::AbsSavedState(Parcelable* superState) {
-        LOGE_IF(superState == nullptr,"superState must not be null");
+        // AOSP AbsSavedState.java:46-48 throws IllegalArgumentException.
+        // Port idiom for IllegalArgumentException is std::invalid_argument.
+        if (superState == nullptr) {
+            LOGE("superState must not be null");
+            throw std::invalid_argument("superState must not be null");
+        }
         mSuperState = superState != &EMPTY_STATE ? superState : nullptr;
     }
 
@@ -45,6 +51,9 @@ namespace cdroid{
         return mSuperState;
     }
     void AbsSavedState::writeToParcel(Parcel& dest, int flags) {
-        //dest.writeParcelable(mSuperState, flags);
+        // AOSP AbsSavedState.java:75. Parcel::writeParcelable is write-marker
+        // only here (null -> empty-string marker, no creator registry), so
+        // both branches are observably no-ops on the current parcel surface.
+        dest.writeParcelable(mSuperState, flags);
     }
 }
