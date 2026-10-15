@@ -1360,24 +1360,27 @@ TEST_F(ViewGroupCts, testGenerateLayoutParamsWithParaAttributeSet) {
     ASSERT_TRUE(parser != nullptr);
     ASSERT_EQ(XmlPullParser::START_TAG, beginDocument(*parser));
     LayoutParams* lp = mMockViewGroup->generateLayoutParams(*parser);
-    EXPECT_NE(nullptr, lp);
-    delete lp;  // the copy is caller-owned here (the mock does not keep it)
     if (lp) {
         EXPECT_EQ(25, lp->height);
         EXPECT_EQ(25, lp->width);
+        // The base returns a COPY (36:6863 shape; accfa5ec1) - single
+        // delete after the asserts. (An earlier blind edit added a second
+        // delete BEFORE these reads: UAF + double-free + exit-time crash.)
         delete lp;
+    } else {
+        ADD_FAILURE() << "generateLayoutParams(parser) returned null";
     }
 }
 
-// CTS testGenerateLayoutParams. NB: cdroid's base returns the SAME pointer
-// (AOSP returns a copy — ViewGroup.java new LayoutParams(p)), so the port
-// must not delete the result.
+// CTS testGenerateLayoutParams. NB: the base returns a COPY (36-shaped,
+// accfa5ec1) - the result must be deleted once; it is not the input.
 TEST_F(ViewGroupCts, testGenerateLayoutParams) {
     LayoutParams p(LayoutParams::WRAP_CONTENT, LayoutParams::MATCH_PARENT);
     LayoutParams* generatedParams = mMockViewGroup->generateLayoutParams(&p);
     EXPECT_EQ(&typeid(p), &typeid(*generatedParams));
     EXPECT_EQ(p.width, generatedParams->width);
     EXPECT_EQ(p.height, generatedParams->height);
+    delete generatedParams;  // the copy is caller-owned (36:6863 shape)
 }
 
 // CTS testGetChildDrawingOrder.
