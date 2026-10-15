@@ -206,17 +206,18 @@ TEST(ArcShapeCts, GetStartAngle) {
 }
 
 // Port of testDraw. Paint color -> Shape::setSolidColor (no Paint parameter
-// on the port draw). EXPECTED RED: the port ArcShape::draw passes the degree
-// start/sweep angles straight into the radians-based cairo arc
-// (src/gui/drawable/shape.cc ArcShape::draw), so the 180-degree "half circle"
-// actually sweeps ~233 degrees and the diagonal count (~71) lands far outside
-// the CTS window of SQUARE/2/sqrt(2) +/- 4.
-// DEFERRED (coverage artifact, unpinned root): after the degrees->radians
-// fix and the 36 full-sweep-oval branch, the interior reads alpha 250/255
-// at the exact circle center (neighbors full) — a coverage/AA seam the
-// exact source of which is not yet pinned. Radians + sweep fixes stay in
-// (the sweep arms of the case pass); flagged for adjudication.
-TEST(ArcShapeCts, DISABLED_Draw) {
+// on the port draw).
+// History: three stacked port bugs, all now fixed in ArcShape::draw.
+// 1) degrees fed to the radians-based cairo arc (the 180-degree "half
+//    circle" actually swept ~233 degrees);
+// 2) the arc CENTER was passed as (W/2, H/2) in the scale(1, H/W) squashed
+//    user space, where the circle lives in the W*W square - it belongs at
+//    (W/2, W/2). With W=100, H=200 the ellipse landed centered at device
+//    (50, 200) = the canvas bottom edge, leaving only its top half visible;
+//    the CTS center pixel (50, 100) sat on the apex and read alpha 250/255
+//    (0xFA00FA00, neighbors full) - pinned 2026-10-15 by a standalone pixel
+//    probe (column x=50 empty for y<100), fixed same day.
+TEST(ArcShapeCts, Draw) {
     // draw completely.
     ArcShape arcShape(0.0f, 360.0f);
     auto bitmap = makeBitmap(TEST_WIDTH, TEST_HEIGHT);

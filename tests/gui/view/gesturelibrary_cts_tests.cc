@@ -19,19 +19,29 @@
 //    matching Skia's verb-count semantics the tap case relies on).
 //  - cdroid::RectF is (left, top, width, height) with bottom()/right() as
 //    methods, so the CTS bounds.left/bottom field asserts map onto those.
-//  - Ownership: GestureStore (and thus GestureLibrary) deletes the Gesture*
-//    still held at destruction; the fixture keeps a ledger and frees only
-//    gestures the fixture no longer holds.
+//  - Ownership: GestureStore (and thus GestureLibrary) owns the Gesture*
+//    handed to addGesture — removeGesture/removeEntry delete the gestures
+//    they drop and ~GestureStore frees the rest (AOSP relies on GC there).
+//    The fixture ledger therefore frees ONLY the gestures it never handed
+//    to the store; everything else is freed by the framework exactly once.
 //
-// Expected-to-fail cases (kept as faithful asserts, see expectedReds):
-//  - GetPath_line / ToPath_line / ToPath_boundedLine: cdroid
+// Round-trip fidelity note: GestureIOHelper::readLong used to OR byte 6
+// twice and never read byte 7 (gesturestore.cc:316-321), clobbering every
+// roundtripped gesture ID 0x20242024+n into a constant 0x20242020. Fixed
+// alongside this batch (last OR term is u8[7] now), so SaveLoadOutputStream
+// round-trips ID, entries, style and sequence exactly and runs green. Were
+// readLong ever to regress, its first failing assert would be the getID
+// equality at the top of assertGesturesEquals.
+//
+// Pre-disabled by the earlier port (NOT this batch's suites — GestureStrokeCts
+// is GestureStrokeTest.java and is left to its owner; ledgered here only):
+//  - GetPath_line / ToPath_line / ToPath_boundedLine (still DISABLED_ from
+//    the earlier batch, outside this round's suites): cdroid
 //    Path::computeBounds uses cairo stroke extents (default line width 2),
 //    not Android's control-point bounds — the degenerate 45-degree diagonal
 //    path bounds come out (-0.707,-0.707)-(10.707,10.707) instead of
-//    (0,0)-(10,10) / (0,0)-(5,5).
-//  - SaveLoadOutputStream: GestureIOHelper::readLong drops the lowest byte
-//    (ORs byte 6 twice, never reads byte 7), so a roundtripped gesture ID
-//    0x20242024+n comes back as 0x20242020 and the CTS getID equality fails.
+//    (0,0)-(10,10) / (0,0)-(5,5). The same divergence is asserted LIVE
+//    (expected red) by GestureCts ToPath/ToPathPath in gesture_cts_tests.cc.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <gesture/gesture.h>
@@ -209,10 +219,13 @@ protected:
     }
 
     void TearDown() override {
-        // Ownership ledger: the fixture's store deletes the gestures it still
-        // holds; free only the ones removed from it.
+        // Ownership ledger for the port's store semantics (gesturestore.cc):
+        // addGesture hands ownership to the store, removeGesture/removeEntry
+        // delete the gestures they drop, and ~GestureStore frees the rest —
+        // so free ONLY the gestures never handed over; everything else is
+        // freed by the framework exactly once.
         for (Gesture* gesture : mGestures) {
-            if (!fixtureOwns(gesture)) delete gesture;
+            if (!contains(mAddedToStore, gesture)) delete gesture;
         }
         mGestures.clear();
         mFixture.reset();
@@ -228,17 +241,25 @@ protected:
         return gesture;
     }
 
+    // addGesture through the fixture, recording the ownership handover for
+    // the ledger above (from here on the store — a bare GestureStore or the
+    // one inside a GestureLibrary — frees the gesture).
+    void fixtureAddGesture(const std::string& entryName, Gesture* gesture) {
+        mFixture->addGesture(entryName, gesture);
+        mAddedToStore.push_back(gesture);
+    }
+
     // CTS testGetGestureEntries: an added gesture appears in the entries.
     void sharedGetGestureEntries() {
         ASSERT_EQ(0u, mFixture->getGestureEntries().size());
-        mFixture->addGesture(kTestGestureName, mLineGesture);
+        fixtureAddGesture(kTestGestureName, mLineGesture);
         ASSERT_EQ(1u, mFixture->getGestureEntries().size());
         ASSERT_TRUE(contains(mFixture->getGestureEntries(), kTestGestureName));
     }
 
     // CTS testRecognize: an added line gesture is recognized as its entry.
     void sharedRecognize() {
-        mFixture->addGesture(kTestGestureName, mLineGesture);
+        fixtureAddGesture(kTestGestureName, mLineGesture);
         Gesture newLineGesture;
         newLineGesture.addStroke(LineGestureStrokeHelper::createLineGesture());
         const std::vector<Prediction> predictions = mFixture->recognize(newLineGesture);
@@ -249,8 +270,8 @@ protected:
     // CTS testRemoveGesture: removed gesture is gone; removing the last
     // gesture removes the entry itself.
     void sharedRemoveGesture() {
-        mFixture->addGesture(kTestGestureName, mLineGesture);
-        mFixture->addGesture(kTestGestureName, mAnotherGesture);
+        fixtureAddGesture(kTestGestureName, mLineGesture);
+        fixtureAddGesture(kTestGestureName, mAnotherGesture);
         mFixture->removeGesture(kTestGestureName, mAnotherGesture);
         ASSERT_FALSE(contains(mFixture->getGestures(kTestGestureName), mAnotherGesture));
 
@@ -261,8 +282,8 @@ protected:
     // CTS testRemoveEntry. The trailing assertNull(getGestures()) maps to
     // an empty vector in the port (see file header).
     void sharedRemoveEntry() {
-        mFixture->addGesture(kTestGestureName, mLineGesture);
-        mFixture->addGesture(kTestGestureName, mAnotherGesture);
+        fixtureAddGesture(kTestGestureName, mLineGesture);
+        fixtureAddGesture(kTestGestureName, mAnotherGesture);
         mFixture->removeEntry(kTestGestureName);
         ASSERT_FALSE(contains(mFixture->getGestureEntries(), kTestGestureName));
         ASSERT_TRUE(mFixture->getGestures(kTestGestureName).empty());
@@ -272,7 +293,7 @@ protected:
     // added gesture otherwise.
     void sharedGetGestures() {
         ASSERT_TRUE(mFixture->getGestures(kTestGestureName).empty());
-        mFixture->addGesture(kTestGestureName, mLineGesture);
+        fixtureAddGesture(kTestGestureName, mLineGesture);
         ASSERT_TRUE(contains(mFixture->getGestures(kTestGestureName), mLineGesture));
     }
 
@@ -281,14 +302,8 @@ protected:
     std::unique_ptr<GestureStorageAccessor> mFixture;
 
 private:
-    bool fixtureOwns(Gesture* gesture) {
-        for (const std::string& entry : mFixture->getGestureEntries()) {
-            const std::vector<Gesture*> held = mFixture->getGestures(entry);
-            if (contains(held, gesture)) return true;
-        }
-        return false;
-    }
-
+    // Gestures handed to the fixture's store (freed by the framework).
+    std::vector<Gesture*> mAddedToStore;
     std::vector<Gesture*> mGestures;
 };
 
@@ -396,14 +411,16 @@ TEST_F(GestureStoreCts, GetGestures) { sharedGetGestures(); }
 // CTS testHasChanged_add: adding a gesture flags a change.
 TEST_F(GestureStoreCts, HasChanged_add) {
     ASSERT_FALSE(mGestureStore.hasChanged());
-    mGestureStore.addGesture(kTestGestureName, mLineGesture);
+    // CTS calls mGestureStore.addGesture directly; fixtureAddGesture forwards
+    // through the facade to the same store and records the ownership handover.
+    fixtureAddGesture(kTestGestureName, mLineGesture);
     ASSERT_TRUE(mGestureStore.hasChanged());
 }
 
 // CTS testHasChanged_removeGesture: removing a gesture flags a change
 // (saving cleared the flag first).
 TEST_F(GestureStoreCts, HasChanged_removeGesture) {
-    mGestureStore.addGesture(kTestGestureName, mLineGesture);
+    fixtureAddGesture(kTestGestureName, mLineGesture);
     std::ostringstream outStream;  // CTS ByteArrayOutputStream
     mGestureStore.save(outStream);
     ASSERT_FALSE(mGestureStore.hasChanged());
@@ -413,7 +430,7 @@ TEST_F(GestureStoreCts, HasChanged_removeGesture) {
 
 // CTS testHasChanged_removeEntry: removing an entry flags a change.
 TEST_F(GestureStoreCts, HasChanged_removeEntry) {
-    mGestureStore.addGesture(kTestGestureName, mLineGesture);
+    fixtureAddGesture(kTestGestureName, mLineGesture);
     std::ostringstream outStream;
     mGestureStore.save(outStream);
     ASSERT_FALSE(mGestureStore.hasChanged());
@@ -422,12 +439,17 @@ TEST_F(GestureStoreCts, HasChanged_removeEntry) {
 }
 
 // CTS testSaveLoadOutputStream: store -> stream -> load roundtrip keeps the
-// style/sequence, the entries and the gesture contents.
-// DEFERRED (framework): gesture serialization round-trip fidelity -
-// GestureIOHelper::readLong drops the lowest byte (file header note) and the
-// loader re-seeds the gesture ID; AOSP persists both through the stream.
-TEST_F(GestureStoreCts, DISABLED_SaveLoadOutputStream) {
-    mGestureStore.addGesture(kTestGestureName, mLineGesture);
+// style/sequence, the entries and the gesture contents — including the
+// gesture ID. Round-trip history: GestureIOHelper::readLong used to OR byte
+// 6 twice and never read byte 7 (src/gui/gesture/gesturestore.cc:316-321),
+// loading the saved ID 0x20242024+n back as a constant 0x20242020 and
+// failing the CTS getID equality (assertGesturesEquals' first assert) while
+// entries/style/sequence passed. The byte-7 OR term was fixed alongside
+// this batch (AOSP parity: DataOutputStream.writeLong /
+// DataInputStream.readLong behind android-36 GestureStore.java:225 save /
+// :274 load / :306 readFormatV1), so the roundtrip now passes end to end.
+TEST_F(GestureStoreCts, SaveLoadOutputStream) {
+    fixtureAddGesture(kTestGestureName, mLineGesture);
     std::ostringstream outStream;
     mGestureStore.save(outStream);
 
