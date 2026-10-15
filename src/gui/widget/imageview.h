@@ -119,6 +119,9 @@ public:
     int getMaxWidth()const;
     int getMaxHeight()const;
     Drawable*getDrawable();
+    /** android-36 ImageView.java:1735 - the image itself must not carry
+     *  focus state for the default highlight to be needed. */
+    bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const override;
     void setBaseline(int baseline);
     int getBaseline()override;
     void setBaselineAlignBottom(bool aligned);

@@ -22,6 +22,11 @@ namespace cdroid{
 class ViewGroupOverlay:public ViewOverlay{
 public:
     ViewGroupOverlay(Context* context, View* hostView);
+    // Base face must stay visible (C++ name hiding would otherwise drop
+    // ViewOverlay::add(Drawable*) - the overlay carries both tiers, 36 has
+    // no hiding).
+    using ViewOverlay::add;
+    using ViewOverlay::remove;
     void add(View*view);
     void remove(View*view);
 };

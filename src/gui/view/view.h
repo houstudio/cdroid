@@ -655,7 +655,11 @@ private:
     void getVerticalScrollBarBounds(Rect*bounds, Rect*touchBounds=nullptr);
     void getHorizontalScrollBarBounds(Rect*drawBounds, Rect*touchBounds);
     void initializeScrollIndicatorsInternal();
+public:
+    // android-36 package-private (android.view.cts calls it directly); the
+    // C++ port maps package-visible to public.
     void setFocusedInCluster(View* cluster);
+protected:
     void updateFocusedInCluster(View* oldFocus,int direction);
     void updatePflags3AndNotifyA11yIfChanged(int mask, bool newValue);
     void updatePreferKeepClearForFocus();
@@ -692,6 +696,7 @@ protected:
     static bool sAlwaysRemeasureExactly;
     static bool sPreserveMarginParamsInLayoutParamConversion;
     int mID;
+    int mSourceLayoutId = 0;   // android-36 :5781 (ID_NULL; AttributeSet plumbing not ported)
     int mLayerType;
     int mAutofillViewId;
     int mAccessibilityViewId;
@@ -1109,7 +1114,7 @@ public:
     virtual void drawableHotspotChanged(float x, float y);
     virtual void dispatchDrawableHotspotChanged(float x,float y);
     void refreshDrawableState();
-    bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
+    virtual bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
     virtual const std::vector<int>getDrawableState();
     bool getKeepScreenOn()const;
     void setKeepScreenOn(bool);
@@ -1280,6 +1285,10 @@ public:
     static bool isViewIdGenerated(int id);
     void setId(int id);
     int  getId()const;
+    /** android-36 View.java:27229 - the layout resource this view was
+     *  inflated from, or ID_NULL. (The AttributeSet source-res plumbing
+     *  36 uses at :6001 is not ported - binary-XML seam, ledgered.) */
+    int  getSourceLayoutResId()const{return mSourceLayoutId;}
     void setLabelFor(int);
     int  getLabelFor()const;
     int  getAccessibilityViewId();

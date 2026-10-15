@@ -68,6 +68,16 @@ GestureDetector::GestureDetector(Context* context,const OnGestureListener& liste
     :GestureDetector(context,listener,nullptr){
 }
 
+GestureDetector::GestureDetector(const OnGestureListener& listener,Handler* handler)
+    // android-36 :370 deprecated form delegates with a null context.
+    :GestureDetector(nullptr,listener,handler){
+}
+
+GestureDetector::GestureDetector(const OnGestureListener& listener)
+    // android-36 :387 deprecated form delegates with null context/handler.
+    :GestureDetector(nullptr,listener,nullptr){
+}
+
 GestureDetector::GestureDetector(Context* context,const OnGestureListener& listener,Handler*handler)
     :GestureDetector(context,listener,handler,VelocityTracker::VELOCITY_TRACKER_STRATEGY_DEFAULT){
 }

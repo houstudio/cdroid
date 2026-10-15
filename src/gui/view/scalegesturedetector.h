@@ -107,6 +107,8 @@ private:
     bool inAnchoredScaleMode()const;
 public:
     ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener);
+    /** android-36 ScaleGestureDetector.java:201 - the handler form. */
+    ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener,Handler* handler);
     ~ScaleGestureDetector();
     /**
      * Accepts MotionEvents and dispatches events to a {@link OnScaleGestureListener}

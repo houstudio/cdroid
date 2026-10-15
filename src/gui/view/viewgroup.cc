@@ -155,6 +155,8 @@ void ViewGroup::initGroup(){
     mGroupFlags|= FLAG_CLIP_TO_PADDING;
     mGroupFlags|= FLAG_ANIMATION_DONE;
     mGroupFlags|= FLAG_ANIMATION_CACHE;
+    mGroupFlags|= FLAG_ALWAYS_DRAWN_WITH_CACHE;   // 36 initViewGroup (:729)
+    mGroupFlags|= FLAG_SPLIT_MOTION_EVENTS;      // 36 initViewGroup (:730)
     mGroupFlags|= FOCUS_BEFORE_DESCENDANTS;
     //mGroupFlags!= FLAG_ALWAYS_DRAWN_WITH_CACHE;
     mLayoutMode = LAYOUT_MODE_UNDEFINED;
@@ -2082,7 +2084,10 @@ LayoutParams* ViewGroup::generateLayoutParams(const AttributeSet& attrs)const{
 }
 
 LayoutParams* ViewGroup::generateLayoutParams(const LayoutParams* p)const{
-    return (LayoutParams*)p;
+    // 36 (ViewGroup.java:6397): returns a NEW copy - returning the input
+    // pointer made caller-side frees double-free and addViewInner's
+    // old-params delete read a dangling conversion.
+    return new LayoutParams(*p);
 }
 
 LayoutParams* ViewGroup::generateDefaultLayoutParams()const{
@@ -2166,7 +2171,14 @@ void ViewGroup::measureChild(View* child, int parentWidthMeasureSpec,int parentH
 
 void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, int widthUsed,
             int parentHeightMeasureSpec, int heightUsed){
-    const MarginLayoutParams* lp = (const MarginLayoutParams*) child->getLayoutParams();
+    // 36 (ViewGroup.java:7016) casts to MarginLayoutParams and throws
+    // ClassCastException when it is not; the port's unchecked C-cast read
+    // 16 bytes past a plain LayoutParams (valgrind-visible UB).
+    const MarginLayoutParams* lp = dynamic_cast<const MarginLayoutParams*>(child->getLayoutParams());
+    if (lp == nullptr) {
+        throw std::runtime_error("measureChildWithMargins: child LayoutParams must be a "
+                "MarginLayoutParams (36 ClassCastException)");
+    }
 
     const int childWidthMeasureSpec = getChildMeasureSpec(parentWidthMeasureSpec,
             mPaddingLeft + mPaddingRight + lp->leftMargin + lp->rightMargin + widthUsed, lp->width);
@@ -2176,7 +2188,14 @@ void ViewGroup::measureChildWithMargins(View* child,int parentWidthMeasureSpec, 
 }
 
 void ViewGroup::removeViewAt(int index){
-    removeViewInternal(index, getChildAt(index));
+    // 36 (ViewGroup.java:5566): removeViewInternal(index, getChildAt(index))
+    // - a past-end index yields a null child and NPEs inside; the port's
+    // removeViewInternal null-early-returns, so translate here.
+    View* child = getChildAt(index);
+    if (child == nullptr) {
+        throw std::invalid_argument("removeViewAt: no child at index " + std::to_string(index));
+    }
+    removeViewInternal(index, child);
     requestLayout();
     invalidate();
 }
@@ -3278,7 +3297,9 @@ void ViewGroup::offsetRectBetweenParentAndChild(const View* descendant,Rect&rect
                     descendant->mScrollY - descendant->mTop);
         }
    } else {
-         LOGE("parameter must be a descendant of this view");
+         // 36 (ViewGroup.java:6343): a non-descendant is a hard
+         // IllegalArgumentException, not a log-and-continue.
+         throw std::invalid_argument("parameter must be a descendant of this view");
    }
 }
 

@@ -470,6 +470,14 @@ bool ImageView::verifyDrawable(Drawable* dr)const{
     return mDrawable == dr || View::verifyDrawable(dr);
 }
 
+bool ImageView::isDefaultFocusHighlightNeeded(const Drawable* background,
+        const Drawable* foreground)const{
+    // android-36 ImageView.java:1735-1739.
+    const bool lackFocusState = mDrawable == nullptr || !mDrawable->isStateful()
+            || !mDrawable->hasFocusStateSpecified();
+    return View::isDefaultFocusHighlightNeeded(background, foreground) && lackFocusState;
+}
+
 void ImageView::jumpDrawablesToCurrentState(){
     View::jumpDrawablesToCurrentState();
     if (mDrawable) mDrawable->jumpToCurrentState();

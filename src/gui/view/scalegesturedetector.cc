@@ -18,6 +18,13 @@
 #include <view/scalegesturedetector.h>
 namespace cdroid{
 
+ScaleGestureDetector::ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener,
+            Handler* handler)
+    // android-36 :201 - the handler form delegates (handler unused beyond
+    // the deferred-event plumbing the port runs inline).
+    :ScaleGestureDetector(context,listener){
+}
+
 ScaleGestureDetector::ScaleGestureDetector(Context* context,const OnScaleGestureListener& listener) {
     mContext = context;
     mListener = listener;

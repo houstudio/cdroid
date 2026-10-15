@@ -786,7 +786,9 @@ void View::initView(){
     mInContextButtonPress  = false;
     mIgnoreNextUpEvent     = false;
     mHoveringTouchDelegate = false;
-    mDefaultFocusHighlightEnabled = false;
+    // android-36 View.java:5343: default focus highlight ENABLED (the
+    // ListView/EditText=false overrides come from their widget styles).
+    mDefaultFocusHighlightEnabled = true;
     mDefaultFocusHighlightSizeChanged = false;
     mBoundsChangedmDefaultFocusHighlightSizeChanged = false;
 
@@ -3843,16 +3845,21 @@ bool View::draw(Canvas&canvas,ViewGroup*parent,int64_t drawingTime){
                     parent->mGroupFlags |= ViewGroup::FLAG_CLEAR_TRANSFORMATION;
                 }
             }
-            if (!childHasIdentityMatrix && !drawingWithRenderNode) {
-                canvas.translate(-transX, -transY);
-                canvas.transform(getMatrix());//concat(getMatrix());
-                canvas.translate(transX, transY);
-            }
-            // Animation matrix (ChangeTransform): composited AFTER the property matrix,
-            // same two-layer model as android RenderNode (final = property × animation).
+            // hwui RenderNodeDrawable (libs/hwui/pipeline/skia/
+            // RenderNodeDrawable.cpp:349-366) composes translate, THEN
+            // concat(animationMatrix), THEN concat(propertyMatrix) - device
+            // space is T·A·P·p (property innermost). cairo applies the
+            // LATER transform first to user coords, so the animation block
+            // must come BEFORE the property block in code to land P
+            // innermost (the previous order composed T·P·A).
             if (mHasAnimationMatrix && !drawingWithRenderNode) {
                 canvas.translate(-transX, -transY);
                 canvas.transform(mAnimationMatrix);
+                canvas.translate(transX, transY);
+            }
+            if (!childHasIdentityMatrix && !drawingWithRenderNode) {
+                canvas.translate(-transX, -transY);
+                canvas.transform(getMatrix());//concat(getMatrix());
                 canvas.translate(transX, transY);
             }
         }

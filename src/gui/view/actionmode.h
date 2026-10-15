@@ -15,8 +15,10 @@ public:
     static constexpr int TYPE_FLOATING = 1;
     static constexpr int DEFAULT_HIDE_DURATION = -1;
 private:
-    void* mTag;
-    bool mTitleOptionalHint;
+    // android-36 initializes both in the constructor (ActionMode.java):
+    // tag null, titleOptionalHint false.
+    void* mTag = nullptr;
+    bool mTitleOptionalHint = false;
     int mType = TYPE_PRIMARY;
 public:
     void setTag(void* tag) {

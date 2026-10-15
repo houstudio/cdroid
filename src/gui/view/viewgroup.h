@@ -309,6 +309,9 @@ protected:
 
     void setAccessibilityFocus(View* view, AccessibilityNodeInfo* node);
 public:
+    // Keep View's public 0-arg hasFocusable() wrapper visible (the 2-arg
+    // protected override below would hide it otherwise).
+    using View::hasFocusable;
     ViewGroup(Context*ctx);   // AOSP ViewGroup(Context)
     ViewGroup(Context*ctx,const AttributeSet* attrs);
     ViewGroup(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
