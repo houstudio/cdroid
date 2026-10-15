@@ -856,6 +856,17 @@ TextView::~TextView() {
         mText = nullptr;
     }
     delete mCharWrapper;
+    // Detach the borrowed ChangeWatcher from the spannable FIRST: Editor's
+    // teardown below (stopTextActionMode -> FloatingActionMode::finish ->
+    // onDestroy -> Selection::setSelection) fires span notifications into
+    // mChangeWatcher — a NoCopySpan the buffer never auto-detaches, so a
+    // still-attached watcher would point into a half-destructed view
+    // (review 3c M4, reproducer on HEAD).
+    if (mChangeWatcher != nullptr && mText != nullptr) {
+        if (auto* spannable = dynamic_cast<Spannable*>(mText)) {
+            spannable->removeSpan(mChangeWatcher);
+        }
+    }
     delete mChangeWatcher;
     // Editor's teardown must run while the text objects are still alive:
     // ~Editor -> stopTextActionMode -> FloatingActionMode::finish ->
