@@ -30,5 +30,6 @@
    hauswirt_63343 不需要SCREEN_SIZE
 ## 参考路径
 - Android SDK 来源：~/Android/Sdk/sources/android-36
+- Android36 CTS :~/Android/Cts
 - AndroidX $HOME/research/androidx
 - material-components-android $HOME/research/material-components-android/
