@@ -182,6 +182,9 @@ public:
     using View::setMeasuredDimension;
     using View::onFocusChanged;
     using View::fitSystemWindows;
+    using View::buildDrawingCache;      // protected in the port, public in AOSP
+    using View::destroyDrawingCache;
+    using View::getDrawingCache;
     static std::vector<int>& mergeDrawableStatesPublic(std::vector<int>& base,
             const std::vector<int>& additional) {
         return mergeDrawableStates(base, additional);
@@ -1043,9 +1046,11 @@ TEST_F(ViewCtsTest, hoverHook) {
 // Batch 6: remaining dependency-free CTS cases.
 // ---------------------------------------------------------------------------
 // CTS testAccessDrawingCacheQuality: only the DRAWING_CACHE_QUALITY_MASK
-// bits stick. (setDrawingCacheQuality not present in the port — skipped.)
+// bits stick. (setDrawingCacheQuality not present in the port — GTEST_SKIP
+// stub in the tail batch.)
 // CTS testGetFadingEdgeStrength: covered by fadingEdgeStrengths/Saturation.
-// CTS testAccessSaveEnabled: setSaveEnabled is not ported — skipped.
+// CTS testAccessSaveEnabled: setSaveEnabled is not ported — GTEST_SKIP stub
+// in the tail batch.
 
 // CTS testShowContextMenuNullParent (+XY): no parent, no menu -> false and
 // no crash.
@@ -1513,11 +1518,22 @@ TEST_F(ViewCtsTest, pointerIcon) {
     EXPECT_EQ(nullptr, v.getPointerIcon());
 }
 
-// CTS testAccessTouchDelegate: the hit-test expansion itself is visual-
-// domain; the delegate ctor requires the owner view to be attachable — the
-// detached case aborts in the port (recorded; not portable headless here).
+// CTS testAccessTouchDelegate (portable slice): the delegate round-trip. The
+// tap/hover legs are the injection family (see batch 14). The earlier note
+// that the delegate ctor aborts for a detached owner was stale: the port's
+// TouchDelegate(bounds, view) only reads view->getContext(). Ownership note:
+// unlike AOSP's GC'd delegate, the port's setTouchDelegate OWNS the pointer
+// (previous one deleted, ~View deletes the current) — heap-allocated here.
 TEST_F(ViewCtsTest, touchDelegate) {
-    SUCCEED();
+    View owner(mCtx);   // CTS: the Button the delegate forwards events to
+    Rect rect; rect.set(0, 0, 10, 10);
+    auto* delegate = new TouchDelegate(rect, &owner);
+    View v(mCtx);
+    EXPECT_EQ(nullptr, v.getTouchDelegate());
+    v.setTouchDelegate(delegate);
+    EXPECT_EQ(delegate, v.getTouchDelegate());
+    v.setTouchDelegate(nullptr);   // owned: frees the delegate
+    EXPECT_EQ(nullptr, v.getTouchDelegate());
 }
 
 // CTS testClipToOutline + outline provider round-trip.
@@ -1807,9 +1823,11 @@ TEST_F(ViewCtsTest, windowFocusChangedHook) {
     SUCCEED();
 }
 
-// CTS testUnhandledKeys: the unhandled-key listener seam — the port's
-// listener face is exercised through the window pipeline elsewhere
-// (keynav); recorded as covered-by-proxy, no direct call here.
+// CTS testUnhandledKeys: the listener-machinery legs are ported in the tail
+// batch (unhandledKeysFallbackListeners — the port's window pipeline has no
+// ViewRootImpl-side fallback dispatch, so the public dispatch face carries
+// the observable); the depth-ordering legs need the CTS key_fallback_layout
+// resources (injection family, batch 14).
 
 // Non-CTS guard (WAVE2 viewgroup review): ~ViewGroup must sever every transient
 // view's mParent before dropping them — transient views are caller-owned and survive
@@ -2412,7 +2430,11 @@ TEST_F(ViewCtsTest, requestRectangleOnScreen5) {
     EXPECT_EQ(3, grandParent.lastRect.height);
 
     child.scrollBy(1, 2);
-    child.requestRectangleOnScreen(rect);
+    // Fresh rect: the port's requestRectangleOnScreen may fold offsets into
+    // the caller's rect (2c reclassification note); the CTS semantics need
+    // an un-mutated input per call.
+    Rect rect2; rect2.set(10, 10, 2, 3);
+    child.requestRectangleOnScreen(rect2);
     EXPECT_EQ(10, parent.lastRect.left);
     EXPECT_EQ(10, parent.lastRect.top);
     // CTS Rect(14,14,16,17): rect + child position - child scroll
@@ -2707,8 +2729,11 @@ TEST_F(ViewCtsTest, keyboardNavigationClusterSearchAttached) {
 //      testGetLocationOnScreenNullArray/SmallArray: AOSP throws
 // IllegalArgumentException from the array-shape checks; the port takes int*
 // (locations case documents the shape) — null/small arrays are UB.
-// CTS testGetDrawingCache/testBuildAndDestroyDrawingCache: the drawing-cache
-// system is stubbed off (see cacheFlags).
+// CTS testGetDrawingCache: the drawing-cache ENABLE switch is deliberately
+// stubbed off (setDrawingCacheEnabled is a documented no-op, see cacheFlags),
+// and the CTS legs switch on exactly that flag — recorded. (The
+// build/get/destroy faces themselves are real, which is why
+// testBuildAndDestroyDrawingCache IS ported in the tail batch.)
 // CTS testConstructorNullContext1/testConstructorNullContext2: null Context*
 // is UB under pointer ctors (see constructor).
 // CTS testPerformLongClick_withDefaultHapticFeedbackEnabled_performHapticFeedback /
@@ -2734,3 +2759,126 @@ TEST_F(ViewCtsTest, keyboardNavigationClusterSearchAttached) {
 // CTS testVelocityAPIsFlagDisabled: the port attaches with the velocity API
 // permanently enabled (AttachInfo.mViewVelocityApi), so the disabled-flavor
 // matrix has no runtime here (velocityApiFlagEnabled carries the enabled one).
+
+// ---------------------------------------------------------------------------
+// Batch 15: tail audit over the 249-method CTS roster — re-verifies the
+// recorded non-ports against the current framework and ports the ones whose
+// surface now exists (or whose recorded reason went stale).
+// ---------------------------------------------------------------------------
+// CTS testSetBackgroundResource: a resource-id background, then 0 clears it.
+TEST_F(ViewCtsTest, setBackgroundResource) {
+    View v(mCtx);
+    EXPECT_EQ(nullptr, v.getBackground());
+    v.setBackgroundResource(gui_test::R::drawable::pass);   // CTS R.drawable.pass
+    EXPECT_NE(nullptr, v.getBackground());
+    v.setBackgroundResource(0);   // getDrawable(0) is null -> background removed
+    EXPECT_EQ(nullptr, v.getBackground());
+}
+
+// CTS testOnFocusChanged_doesNotRequestRectangleOnScreen: gaining focus must
+// not request a rectangle on screen (android-36 gates that call behind
+// FLAG_REQUEST_RECTANGLE_WITH_SOURCE; the port's onFocusChanged makes no
+// requestRectangleOnScreen call at all, so the CTS expectation holds green).
+// The CTS reaches the view through the activity's mock_view; the observable
+// here is onFocusChanged fired + the parent chain never asked to scroll.
+TEST_F(ViewCtsTest, onFocusChangedDoesNotRequestRectangleOnScreen) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    RectRecordingParent parent(mCtx);
+    ProbeFocusView v(mCtx);
+    v.setFocusable(true);
+    parent.addView(&v);
+    host->addView(&parent);
+    pumpUntilIdle(200);
+    EXPECT_FALSE(parent.requested);
+    v.requestFocus();
+    pumpUntilIdle(100);
+    EXPECT_TRUE(v.hasFocus());
+    EXPECT_GE(v.focusChanges(), 1);   // hasCalledOnFocusChanged
+    EXPECT_FALSE(parent.requested);   // hasCalledRequestRectangleOnScreen == false
+    host->removeView(&parent);
+    parent.removeView(&v);
+}
+
+// CTS testUnhandledKeys (portable slice): the fallback-listener machinery —
+// delivery, last-added-receives-first shadowing, and removal. The CTS drives
+// these through instrumentation key injection; the port's window pipeline has
+// no ViewRootImpl-side fallback dispatch (nothing in cdwindow calls
+// dispatchUnhandledKeyEvent), so the public dispatch face carries the same
+// observable. The view is parented to match the CTS's attached scenario —
+// and because View::removeOnUnhandledKeyEventListener decrements through
+// mParent unguarded (AOSP null-checks it; a detached removal would deref
+// null — recorded, core fix out of scope here). The depth-ordering legs need
+// the CTS key_fallback_layout resources (injection family, batch 14).
+TEST_F(ViewCtsTest, unhandledKeysFallbackListeners) {
+    ViewGroup parent(mCtx);
+    View v(mCtx);
+    parent.addView(&v);
+    int firedFirst = 0, firedSecond = 0;
+    // a stored listener keeps shared functor identity, so remove() matches
+    // the copy the view holds (CallbackBase compares its shared functor)
+    View::OnUnhandledKeyEventListener first =
+            [&firedFirst](View&, KeyEvent&) { firedFirst++; return false; };
+    KeyEvent* ev = makeKey(KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_B);
+
+    // attaching a fallback handler: a non-consuming listener leaves the
+    // event unhandled but still sees it
+    v.addOnUnhandledKeyEventListener(first);
+    EXPECT_EQ(nullptr, v.dispatchUnhandledKeyEvent(*ev));
+    EXPECT_EQ(1, firedFirst);
+
+    // if multiple on one view, last added should receive event first; a
+    // consuming late listener shadows the earlier one
+    View::OnUnhandledKeyEventListener second =
+            [&firedSecond](View&, KeyEvent&) { firedSecond++; return true; };
+    v.addOnUnhandledKeyEventListener(second);
+    EXPECT_EQ(&v, v.dispatchUnhandledKeyEvent(*ev));
+    EXPECT_EQ(1, firedSecond);
+    EXPECT_EQ(1, firedFirst);   // the earlier listener was NOT reached
+
+    // if removed, they should not receive fallbacks anymore
+    v.removeOnUnhandledKeyEventListener(first);
+    v.removeOnUnhandledKeyEventListener(second);
+    EXPECT_EQ(nullptr, v.dispatchUnhandledKeyEvent(*ev));
+    EXPECT_EQ(1, firedFirst);
+    EXPECT_EQ(1, firedSecond);
+    delete ev;
+    parent.removeView(&v);
+}
+
+// CTS testBuildAndDestroyDrawingCache: build/get/destroy are real faces in
+// the port (protected in the port, public in AOSP — exposed through the
+// MyView probe); only the ENABLE switch is the documented no-op (see
+// cacheFlags), which is why testGetDrawingCache stays recorded.
+TEST_F(ViewCtsTest, buildAndDestroyDrawingCache) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MyView v(mCtx);
+    host->addView(&v);
+    pumpUntilIdle(300);
+    ASSERT_GT(v.getWidth(), 0);
+    ASSERT_GT(v.getHeight(), 0);
+    EXPECT_EQ(nullptr, v.getDrawingCache(false).get());   // no cache yet
+    v.buildDrawingCache(false);
+    Cairo::RefPtr<Cairo::ImageSurface> bitmap = v.getDrawingCache(false);
+    EXPECT_NE(nullptr, bitmap.get());
+    EXPECT_EQ(v.getWidth(), bitmap->get_width());
+    EXPECT_EQ(v.getHeight(), bitmap->get_height());
+    v.destroyDrawingCache();
+    EXPECT_EQ(nullptr, v.getDrawingCache(false).get());
+    host->removeView(&v);
+}
+
+// CTS testAccessDrawingCacheQuality: quality-mask surface is missing.
+TEST_F(ViewCtsTest, accessDrawingCacheQualityMissing) {
+    GTEST_SKIP() << "android-36 View#setDrawingCacheQuality(int)/getDrawingCacheQuality() "
+                    "are not ported (only the DRAWING_CACHE_QUALITY_* constants exist)";
+}
+
+// CTS testAccessSaveEnabled: save-enabled flag surface is missing.
+TEST_F(ViewCtsTest, accessSaveEnabledMissing) {
+    GTEST_SKIP() << "android-36 View#setSaveEnabled(boolean)/isSaveEnabled() are not ported";
+}
+
+// CTS testGetUniqueDrawingId: per-instance drawing id surface is missing.
+TEST_F(ViewCtsTest, getUniqueDrawingIdMissing) {
+    GTEST_SKIP() << "android-36 View#getUniqueDrawingId() is not ported";
+}

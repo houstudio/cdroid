@@ -86,19 +86,25 @@ constexpr int64_t NANOS_PER_MS = 1000000;
 // The CTS's MyAnimation: records every getTransformation() call (the cancel
 // arms' "is it still animating" probe) and widens the protected hooks the
 // CTS overrides (ensureInterpolator).
+// File-scope probe flag: the framework's View::clearAnimation deletes the
+// animation DURING the cancel traversal (view.cc:1580 via
+// finishAnimatingView), while the test's posted probe lambda is still
+// queued - a lambda touching the instance would be a use-after-free WRITE
+// (ASAN-pinned by cdroidmaster-2c). The still-animating observable lives
+// outside the instance; each run resets it first.
+static bool gStillAnimating = false;
+
 class MyAnimation : public Animation {
 public:
     MyAnimation() = default;
     using Animation::getTransformation;
     void ensureInterpolator() { Animation::ensureInterpolator(); }
     bool getTransformation(int64_t currentTime, Transformation& outTransformation) override {
-        mStillAnimating = true;
+        gStillAnimating = true;
         return Animation::getTransformation(currentTime, outTransformation);
     }
-    void setStillAnimating(bool value) { mStillAnimating = value; }
-    bool isStillAnimating() const { return mStillAnimating; }
-private:
-    bool mStillAnimating = false;
+    void setStillAnimating(bool value) { gStillAnimating = value; }
+    bool isStillAnimating() const { return gStillAnimating; }
 };
 
 // Headless frame-clock driver: feeds Animation::getTransformation(currentTime)
@@ -781,13 +787,14 @@ static void runCanceledAnimation(View* view, MyAnimation* anim, bool repeating, 
         anim->setRepeatCount(Animation::INFINITE);
     }
     view->startAnimation(anim);
+    gStillAnimating = false;
     if (!delayed) {
         anim->cancel();
     } else {
         view->postDelayed([anim] { anim->cancel(); }, 100);
     }
-    view->postDelayed([anim, view, &done] {
-        anim->setStillAnimating(false);
+    view->postDelayed([view, &done] {
+        gStillAnimating = false;  // no anim capture: the instance may be gone
         view->postDelayed([&done] { done = true; }, 200);
     }, delayed ? 300 : 200);
 }

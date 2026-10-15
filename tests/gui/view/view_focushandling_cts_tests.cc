@@ -24,6 +24,7 @@
 #include <widget/button.h>
 #include <widget/framelayout.h>
 #include <widget/linearlayout.h>
+#include <widget/relativelayout.h>
 
 using namespace cdroid;
 
@@ -58,28 +59,31 @@ protected:
                 ViewGroup::LayoutParams::MATCH_PARENT,
                 ViewGroup::LayoutParams::MATCH_PARENT));
 
-        // The 2x2 grid of 50x30 views.
-        LinearLayout* grid = new LinearLayout(mCtx);
-        grid->setOrientation(LinearLayout::HORIZONTAL);
-        grid->setLayoutParams(new LinearLayout::LayoutParams(
+        // The 2x2 grid of 50x30 views: RelativeLayout with four DIRECT
+        // children (the CTS layout shape) - the assertions read
+        // parent-relative geometry (v2.getLeft()==50, v3.getTop()==30),
+        // which only holds when the cells are the container's own children.
+        RelativeLayout* grid = new RelativeLayout(mCtx);
+        grid->setLayoutParams(new RelativeLayout::LayoutParams(
                 ViewGroup::LayoutParams::WRAP_CONTENT,
                 ViewGroup::LayoutParams::WRAP_CONTENT));
-        LinearLayout* colLeft = new LinearLayout(mCtx);
-        colLeft->setOrientation(LinearLayout::VERTICAL);
-        colLeft->setLayoutParams(new LinearLayout::LayoutParams(
-                ViewGroup::LayoutParams::WRAP_CONTENT,
-                ViewGroup::LayoutParams::WRAP_CONTENT));
-        LinearLayout* colRight = new LinearLayout(mCtx);
-        colRight->setOrientation(LinearLayout::VERTICAL);
-        colRight->setLayoutParams(new LinearLayout::LayoutParams(
-                ViewGroup::LayoutParams::WRAP_CONTENT,
-                ViewGroup::LayoutParams::WRAP_CONTENT));
-        mV1 = addGridCell(colLeft, VIEW1_ID);
-        mV3 = addGridCell(colLeft, VIEW3_ID);
-        mV2 = addGridCell(colRight, VIEW2_ID);
-        mV4 = addGridCell(colRight, VIEW4_ID);
-        grid->addView(colLeft);
-        grid->addView(colRight);
+        auto addGridCell = [this, grid](int id, const std::vector<std::pair<int,int>>& rules) {
+            View* v = new View(mCtx);
+            v->setId(id);
+            RelativeLayout::LayoutParams* lp = new RelativeLayout::LayoutParams(50, 30);
+            for (auto& [verb, subject] : rules) lp->addRule(verb, subject);
+            v->setLayoutParams(lp);
+            grid->addView(v);
+            return v;
+        };
+        mV1 = addGridCell(VIEW1_ID, {{RelativeLayout::ALIGN_PARENT_TOP, RelativeLayout::LTRUE},
+                                     {RelativeLayout::ALIGN_PARENT_LEFT, RelativeLayout::LTRUE}});
+        mV2 = addGridCell(VIEW2_ID, {{RelativeLayout::RIGHT_OF, VIEW1_ID},
+                                     {RelativeLayout::ALIGN_PARENT_TOP, RelativeLayout::LTRUE}});
+        mV3 = addGridCell(VIEW3_ID, {{RelativeLayout::BELOW, VIEW1_ID},
+                                     {RelativeLayout::ALIGN_PARENT_LEFT, RelativeLayout::LTRUE}});
+        mV4 = addGridCell(VIEW4_ID, {{RelativeLayout::RIGHT_OF, VIEW3_ID},
+                                     {RelativeLayout::BELOW, VIEW2_ID}});
         mMain->addView(grid);
 
         mAutoTestArea = new LinearLayout(mCtx);

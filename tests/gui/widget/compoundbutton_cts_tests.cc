@@ -12,8 +12,11 @@
 #include <cdroid.h>
 #include <widget/compoundbutton.h>
 #include <widget/checkbox.h>
+#include <widget/radiobutton.h>
 #include <widget/space.h>
 #include <view/soundeffectconstants.h>
+#include <view/motionevent.h>
+#include <core/systemclock.h>
 #include <guienvironment.h>
 #include <widget/internal_R.h>
 #include "R.h"
@@ -271,6 +274,207 @@ TEST_F(CheckBoxCts, ToggleViaPerformClick) {
     ASSERT_EQ(2, changes);
     ASSERT_FALSE(lastState);
     ASSERT_FALSE(mCheckBox->isChecked());
+}
+
+// --- RadioButtonTest (RadioButtonCts suite) -----------------------------------
+// CTS RadioButtonTest.java (android-16.0.0_r4 tree): 9 cases. The Mockito
+// listener maps to the counting-lambda idiom; CtsTouchUtils.
+// emulateTapOnViewCenter maps to a DOWN+UP pair dispatched through the view
+// (the posted onClick is drained by pumpUntil, the timeout(5000) analog).
+
+class RadioButtonCts : public testing::Test {
+protected:
+    RadioButton* mRadioButton = nullptr;
+
+    void SetUp() override {
+        mRadioButton = new RadioButton(&App::getInstance());
+        mRadioButton->setLayoutParams(new ViewGroup::LayoutParams(
+                ViewGroup::LayoutParams::WRAP_CONTENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
+        GUIEnvironment::content()->addView(mRadioButton, 0);
+        // RadioButtonCtsActivity's layout gives the button
+        // android:text="@string/hello_world"; the code-built stand-in starts
+        // from the test pak's hello string so testText's initial-state leg
+        // reads the same way.
+        mRadioButton->setText(gui_test::R::string::hello);
+        pumpFor(100);
+    }
+
+    void TearDown() override {
+        GUIEnvironment::content()->removeView(mRadioButton);
+        pumpFor(50);
+        delete mRadioButton;
+        pumpFor(50);
+    }
+
+    // CtsTouchUtils.emulateTapOnViewCenter: DOWN + UP at the view's center,
+    // dispatched through the view itself (view-local coordinates).
+    void emulateTapOnViewCenter() {
+        const float x = mRadioButton->getWidth() / 2.f;
+        const float y = mRadioButton->getHeight() / 2.f;
+        const nsecs_t downTime = SystemClock::uptimeMillis();
+        MotionEvent* down = MotionEvent::obtain(downTime, downTime,
+                MotionEvent::ACTION_DOWN, x, y, 0);
+        mRadioButton->dispatchTouchEvent(*down);
+        down->recycle();
+        pumpFor(20);
+        MotionEvent* up = MotionEvent::obtain(downTime, SystemClock::uptimeMillis(),
+                MotionEvent::ACTION_UP, x, y, 0);
+        mRadioButton->dispatchTouchEvent(*up);
+        up->recycle();
+    }
+};
+
+TEST_F(RadioButtonCts, Constructor) {
+    // CTS builds 7 ctor forms; the port has 3 (no defStyleRes 4-arg form and
+    // no DeviceDefault/Material RadioButton styles) — the expressible three,
+    // including the radioButtonStyle defStyleAttr of the 3-arg form.
+    RadioButton a(&App::getInstance());
+    RadioButton b(&App::getInstance(), nullptr);
+    RadioButton c(&App::getInstance(), nullptr,
+                  cdroid::internal::R::attr::radioButtonStyle);
+}
+
+TEST_F(RadioButtonCts, ConstructorWithNullContext1) {
+    // android-36 RadioButton(Context) is @NonNull; the port ctor dereferences
+    // the pointer unguarded — NullPointerException is unrepresentable (UB).
+    GTEST_SKIP() << "RadioButton(nullptr): null Context* is UB in the port, "
+                    "not an NPE (android-36 RadioButton.java:58)";
+}
+
+TEST_F(RadioButtonCts, ConstructorWithNullContext2) {
+    GTEST_SKIP() << "RadioButton(nullptr, nullptr): null Context* is UB in "
+                    "the port, not an NPE (android-36 RadioButton.java:63)";
+}
+
+TEST_F(RadioButtonCts, ConstructorWithNullContext3) {
+    GTEST_SKIP() << "RadioButton(nullptr, nullptr, 0): null Context* is UB "
+                    "in the port, not an NPE (android-36 RadioButton.java:68)";
+}
+
+TEST_F(RadioButtonCts, Text) {
+    ASSERT_EQ(App::getInstance().getString(gui_test::R::string::hello),
+              std::string(mRadioButton->getText()));
+
+    mRadioButton->setText("new text");
+    ASSERT_EQ("new text", std::string(mRadioButton->getText()));
+
+    // CTS: R.string.text_name — the test pak's `go` string plays the role.
+    const int resId = gui_test::R::string::go;
+    mRadioButton->setText(resId);
+    ASSERT_EQ(App::getInstance().getString(resId),
+              std::string(mRadioButton->getText()));
+}
+
+TEST_F(RadioButtonCts, AccessChecked) {
+    int changes = 0;
+    bool lastState = false;
+    mRadioButton->setOnCheckedChangeListener(
+            [&changes, &lastState](CompoundButton&, bool isChecked) {
+                changes++;
+                lastState = isChecked;
+            });
+    ASSERT_EQ(0, changes);  // verifyNoMoreInteractions
+
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    // not checked -> not checked
+    mRadioButton->setChecked(false);
+    ASSERT_EQ(0, changes);
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    // not checked -> checked
+    mRadioButton->setChecked(true);
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(lastState);
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    // checked -> checked
+    mRadioButton->setChecked(true);
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    // checked -> not checked
+    mRadioButton->setChecked(false);
+    ASSERT_EQ(2, changes);
+    ASSERT_FALSE(lastState);
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    ASSERT_EQ(2, changes);  // verifyNoMoreInteractions
+}
+
+TEST_F(RadioButtonCts, ToggleViaApi) {
+    int changes = 0;
+    mRadioButton->setOnCheckedChangeListener(
+            [&changes](CompoundButton&, bool) { changes++; });
+    ASSERT_EQ(0, changes);
+
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    // toggle to checked
+    mRadioButton->toggle();
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    // try toggle to not checked - this should leave the radio button in
+    // checked state (RadioButton.toggle is a checked no-op)
+    mRadioButton->toggle();
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    ASSERT_EQ(1, changes);  // verifyNoMoreInteractions
+}
+
+TEST_F(RadioButtonCts, ToggleViaEmulatedTap) {
+    int changes = 0;
+    bool lastState = false;
+    mRadioButton->setOnCheckedChangeListener(
+            [&changes, &lastState](CompoundButton&, bool isChecked) {
+                changes++;
+                lastState = isChecked;
+            });
+    ASSERT_EQ(0, changes);
+
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    // tap to checked — the click runs from a posted runnable, the CTS's
+    // verify(mock, timeout(5000)) is pumpUntil on the listener having fired.
+    emulateTapOnViewCenter();
+    const int changesBeforeDrain = changes;
+    pumpUntil([&changes, &changesBeforeDrain]() {
+        return changes > changesBeforeDrain;
+    }, 5000);
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(lastState);
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    // tap to not checked - this should leave the radio button in checked state
+    emulateTapOnViewCenter();
+    pumpFor(200);  // let any posted click drain before the final tally
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    ASSERT_EQ(1, changes);  // verifyNoMoreInteractions
+}
+
+TEST_F(RadioButtonCts, ToggleViaPerformClick) {
+    int changes = 0;
+    mRadioButton->setOnCheckedChangeListener(
+            [&changes](CompoundButton&, bool) { changes++; });
+    ASSERT_EQ(0, changes);
+
+    ASSERT_FALSE(mRadioButton->isChecked());
+
+    // click to checked (the CTS ignores performClick's return — no
+    // OnClickListener is set, so AOSP View.performClick returns false)
+    mRadioButton->performClick();
+    ASSERT_EQ(1, changes);
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    // click to not checked - this should leave the radio button in checked
+    // state
+    mRadioButton->performClick();
+    ASSERT_TRUE(mRadioButton->isChecked());
+
+    ASSERT_EQ(1, changes);  // verifyNoMoreInteractions
 }
 
 }  // namespace

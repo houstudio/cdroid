@@ -527,8 +527,14 @@ TEST_F(FocusFinderCts, BasicFocusOrder) {
     verifyNextFocus(mTopRight, View::FOCUS_FORWARD, mBottomLeft);
     verifyNextFocus(mBottomLeft, View::FOCUS_FORWARD, mBottomRight);
 
-    // RTL layout should work right-to-left
+    // RTL layout should work right-to-left. The CTS runs this on the UI
+    // thread + waitForIdleSync - i.e. a full layout pass RE-RUNS after the
+    // direction flip (RtlPropertiesChanged -> requestLayout); the port's
+    // detached fixture must re-run measure/layout by hand.
     mLayout->setLayoutDirection(View::LAYOUT_DIRECTION_RTL);
+    mLayout->measure(MeasureSpec::makeMeasureSpec(240, MeasureSpec::EXACTLY),
+            MeasureSpec::makeMeasureSpec(240, MeasureSpec::AT_MOST));
+    mLayout->layout(0, 0, mLayout->getMeasuredWidth(), mLayout->getMeasuredHeight());
     verifyNextFocus(mTopLeft, View::FOCUS_FORWARD, mTopRight);
     verifyNextFocus(mTopRight, View::FOCUS_FORWARD, mBottomLeft);
     verifyNextFocus(mBottomLeft, View::FOCUS_FORWARD, mBottomRight);
