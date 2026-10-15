@@ -12,6 +12,7 @@ file(GLOB_RECURSE SRCS_GUI_TESTS_SUB CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/animation/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/res/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/constraintlayout/*.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/content/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/drawable/*.cc
