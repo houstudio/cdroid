@@ -56,6 +56,7 @@ const std::string TEST_PACKAGE = "android.content.cts";
 const std::string TEST_ACTIVITY = TEST_PACKAGE + ".MockActivity";
 const std::string TEST_TYPE = "testType";
 const std::string TEST_CATEGORY = "testCategory";
+const std::string TEST_IDENTIFIER = "testIdentifier";
 
 // Java: private static final Uri TEST_URI = Uri.parse("content://com.example/people");
 // CDROID Uri::parse returns a caller-owned Uri; each call mints a fresh
@@ -124,12 +125,11 @@ TEST_F(IntentCts, testAddCategory) {
 
 // IntentTest.java:805 testAddExtendedFlags
 TEST_F(IntentCts, testAddExtendedFlags) {
-    // final int flag = 1; long expected = 0;
-    // mIntent.addExtendedFlags(flag); expected |= flag;
-    // assertEquals(expected, mIntent.getExtendedFlags());
-    GTEST_SKIP() << "not portable: Intent.addExtendedFlags(@ExtendedFlags int flags)"
-                    " (android-36 Intent.java:11362) and getExtendedFlags()"
-                    " (Intent.java:10017) are not ported";
+    const int flag = 1;
+    int expected = 0;
+    mIntent.addExtendedFlags(flag);
+    expected |= flag;
+    EXPECT_EQ(expected, mIntent.getExtendedFlags());
 }
 
 // IntentTest.java:796 testAddFlags
@@ -149,14 +149,23 @@ TEST_F(IntentCts, testClone) {
     mIntent.setClassName(TEST_PACKAGE, TEST_ACTIVITY);
     mIntent.setComponent(mComponentName);
     mIntent.setDataAndType(TEST_URI(), TEST_TYPE);
-    // Java continues: setIdentifier(TEST_IDENTIFIER); addCategory; putExtra;
-    // Intent actual = (Intent) mIntent.clone(); + 8 assertions.
-    // (mIntent.clone() maps to the Intent copy constructor — blocked here by
-    // the setIdentifier skip, which also keeps this test clear of the copy
-    // ctor's mData aliasing hazard.)
-    GTEST_SKIP() << "not portable: Intent.setIdentifier(@Nullable String identifier)"
-                    " (android-36 Intent.java:10413) and getIdentifier()"
-                    " (Intent.java:9268) are not ported";
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    mIntent.addCategory(TEST_CATEGORY);
+    const std::string key = "testkey";
+    const std::string excepted = "testValue";
+    mIntent.putExtra(key, excepted);
+    // Java: (Intent) mIntent.clone() — the port face is the copy constructor
+    // (deep copy: mData rebuilt via Uri::parse of the string form).
+    Intent actual(mIntent);
+    EXPECT_TRUE(mComponentName == actual.getComponent());
+    EXPECT_EQ(TEST_ACTION, actual.getAction());
+    EXPECT_TRUE(mComponentName == actual.getComponent());
+    expectUriEquals(TEST_URI_STRING, actual.getData());
+    EXPECT_EQ(TEST_TYPE, actual.getType());
+    EXPECT_EQ(TEST_IDENTIFIER, actual.getIdentifier());
+    ASSERT_EQ(1u, actual.getCategories().size());
+    EXPECT_EQ(TEST_CATEGORY, *actual.getCategories().begin());
+    EXPECT_EQ(excepted, actual.getStringExtra(key));
 }
 
 // IntentTest.java:870 testCloneFilter
@@ -166,11 +175,23 @@ TEST_F(IntentCts, testCloneFilter) {
     mIntent.setClassName(TEST_PACKAGE, TEST_ACTIVITY);
     mIntent.setComponent(mComponentName);
     mIntent.setDataAndType(TEST_URI(), TEST_TYPE);
-    // Java continues: setIdentifier(TEST_IDENTIFIER); addCategory; putExtra;
-    // Intent actual = mIntent.cloneFilter(); + 8 assertions.
-    GTEST_SKIP() << "not portable: Intent.setIdentifier(@Nullable String identifier)"
-                    " (android-36 Intent.java:10413) and getIdentifier()"
-                    " (Intent.java:9268) are not ported";
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    mIntent.addCategory(TEST_CATEGORY);
+    const std::string key = "testkey";
+    mIntent.putExtra(key, "testValue");
+    // cloneFilter: COPY_MODE_FILTER — everything but the extras.
+    Intent* actual = mIntent.cloneFilter();
+    std::unique_ptr<Intent> scoped(actual);
+    EXPECT_TRUE(mComponentName == actual->getComponent());
+    EXPECT_EQ(TEST_ACTION, actual->getAction());
+    EXPECT_TRUE(mComponentName == actual->getComponent());
+    expectUriEquals(TEST_URI_STRING, actual->getData());
+    EXPECT_EQ(TEST_TYPE, actual->getType());
+    EXPECT_EQ(TEST_IDENTIFIER, actual->getIdentifier());
+    ASSERT_EQ(1u, actual->getCategories().size());
+    EXPECT_EQ(TEST_CATEGORY, *actual->getCategories().begin());
+    // Java assertNull — "" is the port's absent string.
+    EXPECT_EQ("", actual->getStringExtra(key));
 }
 
 // IntentTest.java:131 testConstructor

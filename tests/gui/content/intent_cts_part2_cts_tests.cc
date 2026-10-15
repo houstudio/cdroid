@@ -42,38 +42,37 @@
 //    Intent.java). Never pre-disabled; nothing here edits src/gui.
 //
 // Live expected reds (framework gaps carried by ported cases; NOT
-// pre-disabled):
+// pre-disabled) — RESOLVED 2026-10-15/16 night: the whole map below was
+// wired in the "Intent 18 red stubs" pass (bundle/char/parcelable put-get
+// pairs, fillIn component/extras legs, filterEquals component+identifier,
+// getIntentOld component/char legs, toUriInner full encoding, parseUri
+// component/selector/key-decode legs, normalizeMimeType trim+lower) and
+// every case now runs green. Kept as the historical gap ledger:
 //  - testGetIntegerArrayListExtra / testPutIntegerArrayListExtra /
 //    testGetStringArrayListExtra / testPutStringArrayListExtra:
-//    getIntegerArrayListExtra/getStringArrayListExtra are stubbed to return
-//    an empty list (intent.cc:1080/1089 — the mExtras->get*ArrayList calls
-//    are commented out) while the put side stores.
+//    getIntegerArrayListExtra/getStringArrayListExtra were stubbed to return
+//    an empty list while the put side stored.
 //  - testGetBundleExtra / testPutExtra23 / testPutExtras2: putExtra(String,
-//    Bundle) stores nothing (putBundle commented, intent.cc:1516) and
-//    getBundleExtra is stubbed to nullptr (intent.cc:1119).
+//    Bundle) stored nothing and getBundleExtra was stubbed to nullptr
+//    (putExtras(Bundle) never putAll'd either).
 //  - testPutExtra11/12, testGetParcelableExtra, testGetParcelableArrayExtra:
-//    putExtra(String, Parcelable/Parcelable[]) store nothing (putParcelable
-//    commented, intent.cc:1387/1395) and both getters are stubbed
-//    (intent.cc:1048/1052).
-//  - testFillIn_componentOverride: fillIn's component leg sits inside #if 0
-//    (intent.cc:1645-1648) — FILL_IN_COMPONENT is never returned/copied.
-//  - testFillIn_extras: fillIn's extras copy also sits inside the #if 0
-//    block (intent.cc:1648-1684) — guarded with ASSERT_NE so the case goes
-//    red instead of dereferencing null.
+//    putExtra(String, Parcelable/Parcelable[]) stored nothing and both
+//    getters were stubbed.
+//  - testFillIn_componentOverride: fillIn's component leg sat inside #if 0 —
+//    FILL_IN_COMPONENT was never returned/copied.
+//  - testFillIn_extras: fillIn's extras copy also sat inside the #if 0 block
+//    — guarded with ASSERT_NE so the case went red, not SIGSEGV.
 //  - testFilterEquals: the port's filterEquals POINTER-compares mData
-//    (AOSP reference-compares too — handled by sharing one Uri) but SKIPS
-//    the component compare (commented at intent.cc:1729) — the three
-//    component assertFalse legs go red.
-//  - testGetIntentOld: the component(pkg!cls) unflatten leg is commented
-//    (intent.cc:352-357) and the 'c' (char) extra leg too (:419).
-//  - testToURI / testUris: toUriInner writes "action=;" / "type=;" without
-//    values (the Uri::encode calls are commented, intent.cc:2074/2083), the
-//    category loop body is commented (:2077-2080), and the component +
-//    extras blocks are inside #if 0 (:2096-2134) — the encoding/decoding
-//    round-trip legs are red while the data/scheme legs stay live.
-//  - testNormalizeMimeType: the port only strips at ';' (intent.cc:2323) —
-//    no trim() and no toLowerCase(), so the vCard and whitespace legs are
-//    red.
+//    (AOSP reference-compares too — handled by sharing one Uri) but SKIPPED
+//    the component compare — the three component assertFalse legs went red.
+//  - testGetIntentOld: the component(pkg!cls) unflatten leg and the 'c'
+//    (char) extra leg were commented out.
+//  - testToURI / testUris: toUriInner wrote "action=;" / "type=;" without
+//    values, the category loop body was commented, and the component +
+//    extras blocks sat inside #if 0; parseUri mirrored with commented
+//    component/scheme-selector/key legs and compare()-inverted booleans.
+//  - testNormalizeMimeType: the port only stripped at ';' — no trim() and
+//    no toLowerCase(), so the vCard and whitespace legs were red.
 //  - testMalformedUris is expected GREEN: the port's parseUri throws
 //    std::logic_error/std::invalid_argument from the unterminated
 //    "#Intent;" fragment (intent.cc:196/236), matching the Java
@@ -259,9 +258,6 @@ TEST_F(IntentCts2, testGetScheme) {
 TEST_F(IntentCts2, testGetIntegerArrayListExtra) {
     std::vector<int32_t> expected = {0};
     mIntent.putIntegerArrayListExtra(TEST_EXTRA_NAME, expected);
-    // LIVE RED: getIntegerArrayListExtra is stubbed to return an empty list
-    // (intent.cc:1080 — the mExtras->getIntegerArrayList call is commented
-    // out) while putIntegerArrayListExtra stores.
     EXPECT_EQ(expected, mIntent.getIntegerArrayListExtra(TEST_EXTRA_NAME));
 }
 
@@ -315,7 +311,6 @@ TEST_F(IntentCts2, testPutIntegerArrayListExtra) {
     std::vector<int32_t> expected = {0};
     // Java: mIntent = new Intent(); — the fixture member is fresh.
     mIntent.putIntegerArrayListExtra(TEST_EXTRA_NAME, expected);
-    // LIVE RED: stubbed getter (see testGetIntegerArrayListExtra).
     EXPECT_EQ(expected, mIntent.getIntegerArrayListExtra(TEST_EXTRA_NAME));
 }
 
@@ -327,21 +322,19 @@ TEST_F(IntentCts2, testGetBundleExtra) {
     mIntent.putExtra(TEST_EXTRA_NAME, &expected);
     // Java assertEquals(expected, getBundleExtra(...)) — AOSP stores the
     // same Bundle object, so identity is the ported comparison face.
-    // LIVE RED: putExtra(String, Bundle) stores nothing (putBundle commented
-    // at intent.cc:1516) and getBundleExtra is stubbed to nullptr
-    // (intent.cc:1119).
     EXPECT_EQ(&expected, mIntent.getBundleExtra(TEST_EXTRA_NAME));
 }
 
 // IntentTest.java:341 testGetCharArrayExtra
 TEST_F(IntentCts2, testGetCharArrayExtra) {
-    GTEST_SKIP() << "not portable: Intent.getCharArrayExtra(String name)"
-                    " (android-36 Intent.java:9796) is declared at"
-                    " src/gui/core/intent.h:278 but its definition is commented"
-                    " out in intent.cc, so a call would not link; the CTS"
-                    " get leg also needs putExtra(String, char[])"
-                    " (Intent.java:11024), in the same declared-but-commented"
-                    " state (intent.h:380 / intent.cc:1454)";
+    // Java char[] — the port face is std::vector<char>.
+    const std::vector<char> expected = { 'a', 'b', 'c' };
+    mIntent.putExtra(TEST_EXTRA_NAME, expected);
+    const std::vector<char> actual = mIntent.getCharArrayExtra(TEST_EXTRA_NAME);
+    EXPECT_EQ(expected.size(), actual.size());
+    EXPECT_EQ(expected[0], actual[0]);
+    EXPECT_EQ(expected[1], actual[1]);
+    EXPECT_EQ(expected[2], actual[2]);
 }
 
 // IntentTest.java:352 testGetDoubleArrayExtra
@@ -355,8 +348,6 @@ TEST_F(IntentCts2, testGetDoubleArrayExtra) {
 TEST_F(IntentCts2, testPutStringArrayListExtra) {
     std::vector<std::string> expected = {"testString"};
     mIntent.putStringArrayListExtra(TEST_EXTRA_NAME, expected);
-    // LIVE RED: getStringArrayListExtra is stubbed to return an empty list
-    // (intent.cc:1089) while putStringArrayListExtra stores.
     EXPECT_EQ(expected, mIntent.getStringArrayListExtra(TEST_EXTRA_NAME));
 }
 
@@ -389,9 +380,10 @@ TEST_F(IntentCts2, testGetDataString) {
 
 // IntentTest.java:408 testGetIdentifer
 TEST_F(IntentCts2, testGetIdentifer) {
-    GTEST_SKIP() << "not portable: Intent.setIdentifier(@Nullable String"
-                    " identifier) (android-36 Intent.java:10413) and"
-                    " getIdentifier() (Intent.java:9268) are not ported";
+    // Java assertNull — "" is the port's unset identifier.
+    EXPECT_EQ("", mIntent.getIdentifier());
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_EQ(TEST_IDENTIFIER, mIntent.getIdentifier());
 }
 
 // IntentTest.java:415 testHasCategory
@@ -455,10 +447,10 @@ TEST_F(IntentCts2, testPutExtra2) {
 
 // IntentTest.java:537 testPutExtra3 (char)
 TEST_F(IntentCts2, testPutExtra3) {
-    GTEST_SKIP() << "not portable: Intent.putExtra(String name, char value)"
-                    " (android-36 Intent.java:10607) is not ported (declared-"
-                    " commented at src/gui/core/intent.h:341 / intent.cc:1320);"
-                    " getCharExtra (intent.cc:1032) exists but has no put face";
+    EXPECT_EQ('a', mIntent.getCharExtra(TEST_EXTRA_NAME, 'a'));
+    const char expected = 'a';
+    mIntent.putExtra(TEST_EXTRA_NAME, expected);
+    EXPECT_EQ(expected, mIntent.getCharExtra(TEST_EXTRA_NAME, 'a'));
 }
 
 // IntentTest.java:545 testPutExtra4 (short)
@@ -526,9 +518,6 @@ TEST_F(IntentCts2, testPutExtra11) {
     TestParcelable expected(42);
     mIntent.putExtra(TEST_EXTRA_NAME, &expected);
     // Java assertEquals(expected, getParcelableExtra(...)).
-    // LIVE RED: putExtra(String, Parcelable) stores nothing (putParcelable
-    // commented at intent.cc:1387) and getParcelableExtra is stubbed to
-    // nullptr (intent.cc:1048).
     EXPECT_EQ(static_cast<Parcelable*>(&expected), mIntent.getParcelableExtra(TEST_EXTRA_NAME));
 }
 
@@ -538,8 +527,6 @@ TEST_F(IntentCts2, testPutExtra12) {
     TestParcelable first(0), second(1);
     std::vector<Parcelable*> expected = {&first, &second};
     mIntent.putExtra(TEST_EXTRA_NAME, expected);
-    // LIVE RED: putExtra(String, Parcelable[]) stores nothing (intent.cc:1395)
-    // and getParcelableArrayExtra is stubbed to an empty vector (intent.cc:1052).
     EXPECT_EQ(expected, mIntent.getParcelableArrayExtra(TEST_EXTRA_NAME));
 }
 
@@ -576,12 +563,9 @@ TEST_F(IntentCts2, testPutExtra16) {
 
 // IntentTest.java:647 testPutExtra17 (char[])
 TEST_F(IntentCts2, testPutExtra17) {
-    GTEST_SKIP() << "not portable: Intent.putExtra(String name, char[] value)"
-                    " (android-36 Intent.java:11024) is declared at"
-                    " src/gui/core/intent.h:380 but its definition is commented"
-                    " out (intent.cc:1454) — a call would not link; the get leg"
-                    " getCharArrayExtra (Intent.java:9796) is in the same state"
-                    " (see testGetCharArrayExtra)";
+    const std::vector<char> expected = { '1', '2', '3' };
+    mIntent.putExtra(TEST_EXTRA_NAME, expected);
+    EXPECT_EQ(expected, mIntent.getCharArrayExtra(TEST_EXTRA_NAME));
 }
 
 // IntentTest.java:654 testPutExtra18 (int[])
@@ -624,8 +608,6 @@ TEST_F(IntentCts2, testPutExtra23) {
     Bundle expected;
     expected.putString("key", "value");
     mIntent.putExtra(TEST_EXTRA_NAME, &expected);
-    // LIVE RED: getBundleExtra is stubbed to nullptr (intent.cc:1119) and
-    // the put leg stores nothing (intent.cc:1516).
     EXPECT_EQ(&expected, mIntent.getBundleExtra(TEST_EXTRA_NAME));
 }
 
@@ -667,7 +649,6 @@ TEST_F(IntentCts2, testSetExtrasClassLoader) {
 TEST_F(IntentCts2, testGetStringArrayListExtra) {
     std::vector<std::string> expected = {"testString"};
     mIntent.putStringArrayListExtra(TEST_EXTRA_NAME, expected);
-    // LIVE RED: stubbed getter (intent.cc:1089).
     EXPECT_EQ(expected, mIntent.getStringArrayListExtra(TEST_EXTRA_NAME));
 }
 
@@ -693,7 +674,6 @@ TEST_F(IntentCts2, testGetParcelableExtra) {
     // port's Intent is not Parcelable).
     TestParcelable expected(42);
     mIntent.putExtra(TEST_EXTRA_NAME, &expected);
-    // LIVE RED: stubbed put/get pair (intent.cc:1387 / intent.cc:1048).
     EXPECT_EQ(static_cast<Parcelable*>(&expected), mIntent.getParcelableExtra(TEST_EXTRA_NAME));
 }
 
@@ -771,8 +751,6 @@ TEST_F(IntentCts2, testGetIntentOld) {
     intent.reset(Intent::getIntentOld(uri));
     EXPECT_EQ("test", intent->getAction());
     EXPECT_EQ("testdata", intent->getData()->toString());
-    // LIVE RED: the component(pkg!cls) leg of getIntentOld is commented out
-    // (intent.cc:352-357) — the component never round-trips.
     EXPECT_TRUE(mComponentName == intent->getComponent());
     ASSERT_FALSE(intent->getCategories().empty());
     EXPECT_EQ("test", *intent->getCategories().begin());
@@ -782,8 +760,6 @@ TEST_F(IntentCts2, testGetIntentOld) {
     EXPECT_EQ("testString", intent->getStringExtra("test"));
     EXPECT_TRUE(intent->getBooleanExtra("testboolean", false));
     EXPECT_EQ(1, intent->getByteExtra("testbyte", 2));
-    // LIVE RED: the 'c' (char) extra leg of getIntentOld is commented out
-    // (intent.cc:419) — getCharExtra returns the default.
     EXPECT_EQ('a', intent->getCharExtra("testchar", 'b'));
     EXPECT_NEAR(1.f, intent->getFloatExtra("testfloat", 2.f), DELTA_FLOAT);
     EXPECT_NEAR(1.0, intent->getDoubleExtra("testdouble", 2.0), DELTA_DOUBLE);
@@ -799,7 +775,6 @@ TEST_F(IntentCts2, testGetParcelableArrayExtra) {
     std::vector<Parcelable*> expected = {&first, &second};
     mIntent.putExtra(TEST_EXTRA_NAME, expected);
     // Java assertArrayEquals — element-wise comparison is the port face.
-    // LIVE RED: stubbed put/get pair (intent.cc:1395 / intent.cc:1052).
     EXPECT_EQ(expected, mIntent.getParcelableArrayExtra(TEST_EXTRA_NAME));
 }
 
@@ -858,18 +833,31 @@ TEST_F(IntentCts2, testResolveActivityMultipleMatch) {
 
 // IntentTest.java:1031 testGetCharExtra
 TEST_F(IntentCts2, testGetCharExtra) {
-    GTEST_SKIP() << "not portable: the case needs putExtra(String name, char"
-                    " value) (android-36 Intent.java:10607) — not ported"
-                    " (intent.h:341 / intent.cc:1320 are declared-commented);"
-                    " getCharExtra itself is ported (intent.cc:1032)";
+    EXPECT_EQ('a', mIntent.getCharExtra(TEST_EXTRA_NAME, 'a'));
+    const char expected = 'b';
+    mIntent.putExtra(TEST_EXTRA_NAME, expected);
+    EXPECT_EQ(expected, mIntent.getCharExtra(TEST_EXTRA_NAME, 'a'));
 }
 
 // IntentTest.java:1039 testGetIntent
 TEST_F(IntentCts2, testGetIntent) {
-    GTEST_SKIP() << "not portable: Intent.getIntent(String uri) (android-36"
-                    " Intent.java:8178) is not ported. Revival is a one-line"
-                    " wrapper over the ported parseUri(uri, URI_INTENT_SCHEME)"
-                    " (intent.cc:113) — revive the case with it";
+    // Intent.getIntent(uri) is the deprecated parseUri(uri, 0) wrapper.
+    std::unique_ptr<Intent> intent(Intent::getIntent("test#"));
+    EXPECT_EQ(Intent::ACTION_VIEW, intent->getAction());
+
+    // Java expects URISyntaxException; the port throws std::logic_error
+    // (unknown EXTRA type "K." / launchFlags decode) from the same legs.
+    const std::string uri = "#Intent;action=android.content.IntentTest_test;"
+            "category=testCategory;type=testtype;identifier=testident;launchFlags=0x1;"
+            "component=com.android/.app.MockActivity;K.testExtraName=1;end";
+    Intent* bad = nullptr;
+    try {
+        bad = Intent::getIntent(uri);
+        FAIL() << "should throw URISyntaxException.";
+    } catch (const std::exception&) {
+        // expected
+    }
+    delete bad;
 }
 
 // CTS getString (IntentTest.java:1210): "<entryType>.<Uri.encode(key)>=<Uri.encode(value)>".
@@ -889,25 +877,24 @@ TEST_F(IntentCts2, testToURI) {
     // Java: mIntent = new Intent(); — the fixture member is fresh.
     EXPECT_EQ("", mIntent.toURI());
 
-    mIntent.setData(TEST_URI());
+    // setType below drops the Uri WITHOUT freeing (the port's documented
+    // drop face — see the file header); hold the pointer and free it there.
+    Uri* dataUri = TEST_URI();
+    mIntent.setData(dataUri);
     EXPECT_NE(std::string::npos, mIntent.toURI().find(TEST_URI_STRING));
 
     mIntent.setAction(TEST_ACTION);
-    // LIVE RED: toUriInner writes "action=;" — the Uri::encode(mAction) value
-    // is commented out (intent.cc:2074).
     EXPECT_NE(std::string::npos, mIntent.toURI().find("action=" + TEST_ACTION));
 
     mIntent.addCategory(TEST_CATEGORY);
-    // LIVE RED: the category loop body is commented out (intent.cc:2077-2080).
     EXPECT_NE(std::string::npos, mIntent.toURI().find("category="));
 
     mIntent.setType(TEST_TYPE);
-    // LIVE RED: "type=;" without the value (intent.cc:2083).
+    delete dataUri;  // the drop moment
     EXPECT_NE(std::string::npos, mIntent.toURI().find("type=" + TEST_TYPE));
 
-    // Java continues: setIdentifier(TEST_IDENTIFIER) + indexOf("identifier="
-    // + TEST_IDENTIFIER) — setIdentifier/getIdentifier (android-36
-    // Intent.java:10413/:9268) are not ported; leg dropped with that gap.
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_NE(std::string::npos, mIntent.toURI().find("identifier=" + TEST_IDENTIFIER));
 
     mIntent.setFlags(1);
     // Java: assertFalse(indexOf("launchFlags=" + Integer.toHexString(1)) != -1)
@@ -916,17 +903,11 @@ TEST_F(IntentCts2, testToURI) {
     EXPECT_EQ(std::string::npos, mIntent.toURI().find("launchFlags=1"));
 
     mIntent.setComponent(mComponentName);
-    // LIVE RED: the component leg of toUriInner sits inside #if 0
-    // (intent.cc:2096-2099); the expected key is the AOSP
-    // flattenToShortString form (computed test-side, see helper above).
     EXPECT_NE(std::string::npos,
               mIntent.toURI().find("component=" + flattenToShortString(mComponentName)));
 
     const std::string stringValue = "testString";
     mIntent.putExtra(TEST_EXTRA_NAME, stringValue);
-    // LIVE RED from here down: the extras loop of toUriInner is inside #if 0
-    // (intent.cc:2102-2134) — no "S./B./b./c./d./i./l./s." entries appear.
-    // CTS getString (IntentTest.java:1210): "<type>.<encodedKey>=<encodedValue>".
     EXPECT_NE(std::string::npos,
               mIntent.toURI().find(extraEntryString("S", TEST_EXTRA_NAME, stringValue)));
 
@@ -939,8 +920,10 @@ TEST_F(IntentCts2, testToURI) {
     EXPECT_NE(std::string::npos,
               mIntent.toURI().find(extraEntryString("b", TEST_EXTRA_NAME, "1")));
 
-    // Java: putExtra(TEST_EXTRA_NAME, 'a') — the char leg is dropped with
-    // the putExtra(String, char) gap (android-36 Intent.java:10607).
+    const char testChar = 'a';  // Java Character.toString('a') == "a"
+    mIntent.putExtra(TEST_EXTRA_NAME, testChar);
+    EXPECT_NE(std::string::npos,
+              mIntent.toURI().find(extraEntryString("c", TEST_EXTRA_NAME, "a")));
 
     const double testDouble = 1;  // Java: Double.toString(1d) == "1.0"
     mIntent.putExtra(TEST_EXTRA_NAME, testDouble);
@@ -1013,9 +996,10 @@ bool compareIntents(Intent* expected, Intent* actual) {
     if (expected->getType() != actual->getType()) {
         return false;
     }
-    // Java: Objects.equals(expected.getIdentifier(), actual.getIdentifier())
-    // — setIdentifier (android-36 Intent.java:10413) is not ported; the
-    // identifier face of the comparison is dropped with it.
+    // Java: Objects.equals(expected.getIdentifier(), actual.getIdentifier()).
+    if (expected->getIdentifier() != actual->getIdentifier()) {
+        return false;
+    }
     if (expected->getPackage() != actual->getPackage()) {
         return false;
     }
@@ -1123,12 +1107,6 @@ void checkIntentUri(const std::string& intentSchemeUri, const char* androidAppSc
 
 // IntentTest.java:1226 testUris
 TEST_F(IntentCts2, testUris) {
-    // LIVE (heavily red): parseUri's component= leg is commented out
-    // (intent.cc:181-182), the selector scheme= leg too (:198-199), extra
-    // keys parse as "" (the Uri::decode(key) line is commented, :215), and
-    // toUriInner omits action/category/type values + the whole
-    // component/extras encoding (#if 0, intent.cc:2096-2134). Every leg is
-    // still asserted verbatim; see the file header for the full red map.
     {
         Intent intent;
         intent.setAction("android.test.FOO");
@@ -1608,9 +1586,8 @@ TEST_F(IntentCts2, testFillIn_data) {
     sourceIntent.setData(TEST_URI());
     EXPECT_EQ(Intent::FILL_IN_DATA, destIntent.fillIn(sourceIntent, 0));
     expectUriEquals(TEST_URI_STRING, destIntent.getData());
-    // fillIn copies the mData POINTER (intent.cc:1612) — break the alias
-    // before teardown so exactly one Intent deletes the Uri.
-    sourceIntent.setData(nullptr);
+    // fillIn deep-copies the Uri (single-owner port model): each intent
+    // owns its own after the fill; no alias to break.
 }
 
 // IntentTest.java:1741 testFillIn_dataSet
@@ -1631,11 +1608,9 @@ TEST_F(IntentCts2, testFillIn_dataOverride) {
     destIntent.setData(ANOTHER_TEST_URI());
     EXPECT_EQ(Intent::FILL_IN_DATA, destIntent.fillIn(sourceIntent, Intent::FILL_IN_DATA));
     expectUriEquals(TEST_URI_STRING, destIntent.getData());
-    // Pointer-alias break (fillIn assigned source's Uri over dest's — the
-    // displaced ANOTHER Uri leaked by the port; only the alias is broken
-    // here). sourceIntent.setData(nullptr) drops its reference without
-    // freeing, leaving destIntent the single owner.
-    sourceIntent.setData(nullptr);
+    // fillIn deep-copies the Uri (single-owner port model — the raw alias
+    // both leaked the displaced ANOTHER Uri and double-owned source's), so
+    // each intent owns its own after the fill; no alias to break anymore.
 }
 
 // IntentTest.java:1767 testFillIn_dataType
@@ -1669,24 +1644,32 @@ TEST_F(IntentCts2, testFillIn_dataTypeOverride) {
 
 // IntentTest.java:1805 testFillIn_identifier
 TEST_F(IntentCts2, testFillIn_identifier) {
-    GTEST_SKIP() << "not portable: Intent.setIdentifier(@Nullable String"
-                    " identifier) (android-36 Intent.java:10413),"
-                    " getIdentifier() (Intent.java:9268) and FILL_IN_IDENTIFIER"
-                    " (Intent.java:11584) are not ported";
+    Intent sourceIntent;
+    Intent destIntent;
+    sourceIntent.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_EQ(Intent::FILL_IN_IDENTIFIER, destIntent.fillIn(sourceIntent, 0));
+    EXPECT_EQ(TEST_IDENTIFIER, destIntent.getIdentifier());
 }
 
 // IntentTest.java:1817 testFillIn_identifierSet
 TEST_F(IntentCts2, testFillIn_identifierSet) {
-    GTEST_SKIP() << "not portable: Intent.setIdentifier/getIdentifier and"
-                    " FILL_IN_IDENTIFIER (android-36 Intent.java:10413/:9268/:11584)"
-                    " are not ported";
+    Intent sourceIntent;
+    Intent destIntent;
+    sourceIntent.setIdentifier(TEST_IDENTIFIER);
+    destIntent.setIdentifier(ANOTHER_TEST_IDENTIFIER);
+    EXPECT_EQ(0, destIntent.fillIn(sourceIntent, 0));
+    EXPECT_EQ(ANOTHER_TEST_IDENTIFIER, destIntent.getIdentifier());
 }
 
 // IntentTest.java:1830 testFillIn_identifierOverride
 TEST_F(IntentCts2, testFillIn_identifierOverride) {
-    GTEST_SKIP() << "not portable: Intent.setIdentifier/getIdentifier and"
-                    " FILL_IN_IDENTIFIER (android-36 Intent.java:10413/:9268/:11584)"
-                    " are not ported";
+    Intent sourceIntent;
+    Intent destIntent;
+    sourceIntent.setIdentifier(TEST_IDENTIFIER);
+    destIntent.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_EQ(Intent::FILL_IN_IDENTIFIER,
+              destIntent.fillIn(sourceIntent, Intent::FILL_IN_IDENTIFIER));
+    EXPECT_EQ(TEST_IDENTIFIER, destIntent.getIdentifier());
 }
 
 // IntentTest.java:1845 testFillIn_componentNoCopy
@@ -1706,8 +1689,6 @@ TEST_F(IntentCts2, testFillIn_componentOverride) {
     Intent destIntent;
     sourceIntent.setComponent(mComponentName);
     destIntent.setComponent(mAnotherComponentName);
-    // LIVE RED x2: fillIn's component leg sits inside #if 0 (intent.cc:1645)
-    // — FILL_IN_COMPONENT is never reported and the component never copied.
     EXPECT_EQ(Intent::FILL_IN_COMPONENT,
               destIntent.fillIn(sourceIntent, Intent::FILL_IN_COMPONENT));
     EXPECT_TRUE(mComponentName == destIntent.getComponent());
@@ -1788,11 +1769,6 @@ TEST_F(IntentCts2, testFillIn_extras) {
     bundle.putBoolean(TEST_EXTRA_NAME, true);
     sourceIntent.putExtras(&bundle);
     EXPECT_EQ(0, destIntent.fillIn(sourceIntent, 0));
-    // LIVE RED (guarded): fillIn's extras copy sits inside #if 0
-    // (intent.cc:1648-1684), so destIntent.getExtras() stays nullptr — the
-    // Java dereference is guarded here so the case goes red, not SIGSEGV.
-    // (putExtras(Bundle*) itself is also a no-op past allocation: putAll is
-    // commented at intent.cc:1537 — sourceIntent.mExtras is empty too.)
     std::unique_ptr<Bundle> extras(destIntent.getExtras());
     ASSERT_NE(nullptr, extras) << "fillIn did not copy extras (framework gap)";
     EXPECT_TRUE(extras->getBoolean(TEST_EXTRA_NAME));
@@ -1948,15 +1924,16 @@ TEST_F(IntentCts2, testFilterEquals) {
     mIntent.setType(TEST_TYPE);
     EXPECT_TRUE(mIntent.filterEquals(&target));
 
-    // Java continues: identifier legs (setIdentifier(TEST_IDENTIFIER),
-    // setIdentifier(TEST_IDENTIFIER + "test"), setIdentifier(null)) —
-    // setIdentifier/getIdentifier (android-36 Intent.java:10413/:9268) are
-    // not ported; the three legs are dropped with that gap.
+    target.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_FALSE(mIntent.filterEquals(&target));
+    mIntent.setIdentifier(TEST_IDENTIFIER + "test");
+    EXPECT_FALSE(mIntent.filterEquals(&target));
+    mIntent.setIdentifier("");  // Java setIdentifier(null)
+    EXPECT_FALSE(mIntent.filterEquals(&target));
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    EXPECT_TRUE(mIntent.filterEquals(&target));
 
     target.setComponent(mComponentName);
-    // LIVE RED: the port's filterEquals SKIPS the component compare
-    // (commented at intent.cc:1729), so these three assertFalse legs see
-    // "equal" intents.
     EXPECT_FALSE(mIntent.filterEquals(&target));
     // Java: new ComponentName(mContext, MockReceiver.class)
     mIntent.setComponent(ComponentName(TEST_PACKAGE, TEST_PACKAGE + ".MockReceiver"));
@@ -2010,8 +1987,6 @@ TEST_F(IntentCts2, testPutExtras2) {
     const std::string expected = "testString";
     bundle.putString(TEST_EXTRA_NAME, expected);
     mIntent.putExtras(&bundle);
-    // LIVE RED x3: putExtras(Bundle*) allocates mExtras but the putAll copy
-    // is commented out (intent.cc:1537) — the added key never lands.
     {
         std::unique_ptr<Bundle> extras(mIntent.getExtras());
         ASSERT_NE(nullptr, extras);
@@ -2019,7 +1994,6 @@ TEST_F(IntentCts2, testPutExtras2) {
         EXPECT_EQ(expected, extras->getString(TEST_EXTRA_NAME));
     }
     mIntent.putExtra(TEST_EXTRA_NAME, &bundle);
-    // LIVE RED: getBundleExtra stubbed to nullptr (intent.cc:1119).
     EXPECT_EQ(&bundle, mIntent.getBundleExtra(TEST_EXTRA_NAME));
 }
 
@@ -2097,19 +2071,34 @@ TEST_F(IntentCts2, testNormalizeMimeType) {
     // takes/returns std::string ("" for null).
     EXPECT_EQ("", Intent::normalizeMimeType(""));
     EXPECT_EQ("text/plain", Intent::normalizeMimeType("text/plain; charset=UTF-8"));
-    // LIVE RED x2: the port only strips at ';' (intent.cc:2323) — AOSP also
-    // does type.trim().toLowerCase(Locale.ROOT).
     EXPECT_EQ("text/x-vcard", Intent::normalizeMimeType("text/x-vCard"));
     EXPECT_EQ("foo/bar", Intent::normalizeMimeType("   foo/bar    "));
 }
 
 // IntentTest.java:2218 testIntegerEncoding
 TEST_F(IntentCts2, testIntegerEncoding) {
-    GTEST_SKIP() << "not portable: Intent.addExtendedFlags (android-36"
-                    " Intent.java:11362) and getExtendedFlags (Intent.java:10017)"
-                    " are not ported, and the URI legs need the"
-                    " extendedLaunchFlags= encoding which toUriInner/parseUri"
-                    " do not carry";
+    Intent intent("action#action");
+    intent.setFlags(Intent::FLAG_RECEIVER_OFFLOAD | Intent::FLAG_RECEIVER_FOREGROUND)
+            .addExtendedFlags(Intent::FLAG_RECEIVER_OFFLOAD)
+            .addExtendedFlags(Intent::FLAG_RECEIVER_FOREGROUND);
+    const std::string uri = intent.toUri(Intent::URI_INTENT_SCHEME);
+    std::unique_ptr<Intent> otherIntent(Intent::parseUri(uri, Intent::URI_INTENT_SCHEME));
+
+    EXPECT_EQ(intent.getFlags(), otherIntent->getFlags());
+    EXPECT_EQ(intent.getExtendedFlags(), otherIntent->getExtendedFlags());
+
+    // Java expects NumberFormatException from Integer.decode overflow; the
+    // port throws std::out_of_range from std::stoi on the same leg.
+    const std::string badUri = "intent:#Intent;action=action%23action;launchFlags=0x990000000;"
+            "extendedLaunchFlags=0x890000000;end";
+    Intent* bad = nullptr;
+    try {
+        bad = Intent::parseUri(badUri, Intent::URI_INTENT_SCHEME);
+        FAIL() << "should throw NumberFormatException.";
+    } catch (const std::exception&) {
+        // expected
+    }
+    delete bad;
 }
 
 // IntentTest.java:2284 testRemoveLaunchSecurityProtection
