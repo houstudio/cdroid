@@ -177,31 +177,11 @@ TEST_F(SpaceCts, MeasureSpecs) {
 }
 
 // --- View_MeasureSpecTest ----------------------------------------------------
-
-TEST(ViewMeasureSpecCts, SpecMathRoundTrip) {
-    using MS = View::MeasureSpec;
-    const int modes[] = {MS::UNSPECIFIED, MS::EXACTLY, MS::AT_MOST};
-    const int sizes[] = {0, 1, 777, 1 << 20, (1 << MS::MODE_SHIFT) - 1};
-    for (int mode : modes) {
-        for (int size : sizes) {
-            const int spec = MS::makeMeasureSpec(size, mode);
-            ASSERT_EQ(mode, MS::getMode(spec)) << "size=" << size;
-            ASSERT_EQ(size, MS::getSize(spec)) << "mode=" << mode;
-        }
-    }
-}
-
-TEST(ViewMeasureSpecCts, ModeSizeMasking) {
-    using MS = View::MeasureSpec;
-    // Size occupies the low MODE_SHIFT bits; a size past the mask bleeds
-    // into the mode — AOSP keeps that behavior (spec math is raw bits).
-    const int spec = MS::makeMeasureSpec(300, MS::EXACTLY);
-    ASSERT_EQ(MS::EXACTLY, MS::getMode(spec));
-    ASSERT_EQ(300, MS::getSize(spec));
-    // getMode/getSize of a raw zero spec.
-    ASSERT_EQ(MS::UNSPECIFIED, MS::getMode(0));
-    ASSERT_EQ(0, MS::getSize(0));
-}
+// (SpecMathRoundTrip / ModeSizeMasking moved to tests/gui/view/
+//  view_measurespec_cts_tests.cc: they were bare TESTs under the same
+//  ViewMeasureSpecCts suite name this fixture file registers with TEST_F,
+//  and gtest forbids mixing the two in one suite — the whole suite died at
+//  runtime with HasSameFixtureClass.)
 
 // --- SoundEffectConstantsTest ------------------------------------------------
 

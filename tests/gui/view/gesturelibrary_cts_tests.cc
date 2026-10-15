@@ -33,15 +33,14 @@
 // readLong ever to regress, its first failing assert would be the getID
 // equality at the top of assertGesturesEquals.
 //
-// Pre-disabled by the earlier port (NOT this batch's suites — GestureStrokeCts
-// is GestureStrokeTest.java and is left to its owner; ledgered here only):
-//  - GetPath_line / ToPath_line / ToPath_boundedLine (still DISABLED_ from
-//    the earlier batch, outside this round's suites): cdroid
-//    Path::computeBounds uses cairo stroke extents (default line width 2),
-//    not Android's control-point bounds — the degenerate 45-degree diagonal
-//    path bounds come out (-0.707,-0.707)-(10.707,10.707) instead of
-//    (0,0)-(10,10) / (0,0)-(5,5). The same divergence is asserted LIVE
-//    (expected red) by GestureCts ToPath/ToPathPath in gesture_cts_tests.cc.
+// Ledger note (resolved 2026-10-15): GetPath_line / ToPath_line /
+// ToPath_boundedLine below were DISABLED by the earlier batch because cdroid
+// Path::computeBounds used cairo stroke extents (default line width 2)
+// instead of Android's control-point bounds — the degenerate 45-degree
+// diagonal came out (-0.707,-0.707)-(10.707,10.707) instead of
+// (0,0)-(10,10). computeBounds now returns android-36 control-point bounds
+// (Path.java:306/318) and the three cases are revived; GestureCts
+// ToPath/ToPathPath in gesture_cts_tests.cc turn green on the same fix.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <gesture/gesture.h>
@@ -339,10 +338,10 @@ TEST(GestureStrokeCts, GetPath_singlePoint) {
 }
 
 // CTS testGetPath_line.
-// DEFERRED (framework): GestureStroke::getPath bounding-box inflation
-// carries ~sqrt(2)/2 extra margin vs AOSP's exact-line bounds (10.707 vs 10);
-// stroke-geometry semantics divergence, ledgered.
-TEST(GestureStrokeCts, DISABLED_GetPath_line) {
+// REVIVED 2026-10-15: Path::computeBounds now returns android-36
+// control-point bounds (Path.java:306/318) instead of cairo stroke
+// extents - the ~sqrt(2)/2 dilation margin (10.707 vs 10) is gone.
+TEST(GestureStrokeCts, GetPath_line) {
     std::unique_ptr<GestureStroke> lineStroke(LineGestureStrokeHelper::createLineGesture());
     // getPath() returns the stroke's cached path — stroke-owned, never freed here.
     cdroid::Path* linePath = lineStroke->getPath();
@@ -352,7 +351,8 @@ TEST(GestureStrokeCts, DISABLED_GetPath_line) {
 // CTS testToPath_line: toPath bounds exceeding the expected path give the
 // same bounds as getPath.
 
-TEST(GestureStrokeCts, DISABLED_ToPath_line) {
+// REVIVED with GetPath_line (computeBounds control-point semantics).
+TEST(GestureStrokeCts, ToPath_line) {
     std::unique_ptr<GestureStroke> lineStroke(LineGestureStrokeHelper::createLineGesture());
     // toPath allocates a fresh path — caller-owned (AOSP news a Path too).
     std::unique_ptr<cdroid::Path> linePath(
@@ -363,7 +363,8 @@ TEST(GestureStrokeCts, DISABLED_ToPath_line) {
 // CTS testToPath_boundedLine: bounding the path by the midpoint truncates it
 // to a square box from LINE_START_POINT bounded by LINE_QUARTER_POINT.
 
-TEST(GestureStrokeCts, DISABLED_ToPath_boundedLine) {
+// REVIVED with GetPath_line (computeBounds control-point semantics).
+TEST(GestureStrokeCts, ToPath_boundedLine) {
     std::unique_ptr<GestureStroke> lineStroke(LineGestureStrokeHelper::createLineGesture());
     std::unique_ptr<cdroid::Path> linePath(
             lineStroke->toPath(LINE_MIDWAY_POINT, LINE_MIDWAY_POINT, 2));
