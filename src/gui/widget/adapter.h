@@ -25,6 +25,7 @@
 #include <content/contextthemewrapper.h>   // drop-down themed inflater context (36 ArrayAdapter)
 #include <text/textutils.h>      // TextUtils::utf16_utf8 (createFromResource)
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <type_traits>
 
@@ -202,16 +203,21 @@ private:
      * starts with the case-folded prefix; a null/empty constraint restores
      * the original values (Filter's empty-string == null contract). Runs on
      * the Filter worker thread; results land on the main thread.
-     * FilterResults::values[0] carries a heap std::vector<T>* consumed (and
-     * freed) by publishResults — the AOSP `Object values` List payload. */
+     * The result list is SHARED-OWNED by the results object
+     * (FilterResults::owned; values[0] stays the AOSP `Object values` slot
+     * view), so publishResults takes it over with a move and never
+     * hand-deletes a payload — the retired hack parked a raw heap
+     * std::vector<T>* in values[0] and freed it in publishResults to
+     * smuggle ownership through the old by-value transport. */
     class ArrayFilter:public Filter{
     private:
         ArrayAdapter<T>* mOuter; // the Java inner class's outer reference
     public:
         explicit ArrayFilter(ArrayAdapter<T>* outer):mOuter(outer){}
     protected:
-        FilterResults performFiltering(const std::string& prefix) override {
-            FilterResults results;
+        std::shared_ptr<FilterResults> performFiltering(const std::string& prefix) override {
+            // AOSP: final FilterResults results = new FilterResults();
+            std::shared_ptr<FilterResults> results = std::make_shared<FilterResults>();
 
             if (!mOuter->mOriginalValuesInitialized) {
                 std::lock_guard<std::mutex> lock(mOuter->mLock);
@@ -221,23 +227,24 @@ private:
 
             if (prefix.empty()) {
                 // AOSP null constraint: restore the original data.
-                std::vector<T>* list;
+                std::shared_ptr<std::vector<T>> list;
                 {
                     std::lock_guard<std::mutex> lock(mOuter->mLock);
-                    list = new std::vector<T>(mOuter->mOriginalValues);
+                    list = std::make_shared<std::vector<T>>(mOuter->mOriginalValues);
                 }
-                results.values.push_back(list);
-                results.count = (int)list->size();
+                results->owned = list;                  // rides the results object (GC stand-in)
+                results->values.push_back(list.get());  // AOSP: results.values = list
+                results->count = (int)list->size();
             } else {
                 const std::string prefixString = AdapterItemLower(prefix);
 
-                std::vector<T>* values;
+                std::shared_ptr<std::vector<T>> values;
                 {
                     std::lock_guard<std::mutex> lock(mOuter->mLock);
-                    values = new std::vector<T>(mOuter->mOriginalValues);
+                    values = std::make_shared<std::vector<T>>(mOuter->mOriginalValues);
                 }
 
-                std::vector<T>* newValues = new std::vector<T>();
+                std::shared_ptr<std::vector<T>> newValues = std::make_shared<std::vector<T>>();
                 const size_t count = values->size();
                 for (size_t i = 0; i < count; i++) {
                     const T& value = (*values)[i];
@@ -263,9 +270,9 @@ private:
                         }
                     }
                 }
-                delete values;
-                results.values.push_back(newValues);
-                results.count = (int)newValues->size();
+                results->owned = newValues;                  // rides the results object
+                results->values.push_back(newValues.get());  // AOSP: results.values = newValues
+                results->count = (int)newValues->size();
             }
 
             return results;
@@ -274,10 +281,22 @@ private:
             // AOSP does NOT lock here: after the first round the worker only
             // ever reads mOriginalValues, and this runs on the main thread
             // against main-thread UI consumers.
-            std::vector<T>* newValues = static_cast<std::vector<T>*>(results.values[0]);
-            mOuter->mObjects = std::move(*newValues);
-            delete newValues;
+            // AOSP: mObjects = (List<T>) results.values — the consumer TAKES
+            // OVER the list. Ownership rides FilterResults::owned (shared),
+            // so this is a plain move and the shared_ptr frees the vector
+            // after; no hand-delete of a values[0] payload (hack retired).
+            std::shared_ptr<std::vector<T>> newValues =
+                    std::static_pointer_cast<std::vector<T>>(results.owned);
+            results.owned.reset();
             results.values.clear();
+            // AOSP assigns unconditionally; an exception-path empty result
+            // carries a null list and a null mObjects reports count 0 — a
+            // vector has no null state, so clear() is that translation.
+            if (newValues != nullptr) {
+                mOuter->mObjects = std::move(*newValues);
+            } else {
+                mOuter->mObjects.clear();
+            }
             if (results.count > 0) {
                 mOuter->notifyDataSetChanged();
             } else {

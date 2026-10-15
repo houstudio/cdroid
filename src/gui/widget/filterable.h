@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include <memory>
 #include <core/handler.h>
 namespace cdroid{
 
@@ -66,13 +67,27 @@ protected:
     public:
         std::vector<void*>values;
         int count = 0; // AOSP `new FilterResults()` zero-count parity (exception path)
+        /* C++-only ownership companion for `values` (AOSP leans on GC for the
+         * `Object values` payload): a producer parks a shared-owned payload
+         * here so the consumer takes it over with a MOVE and never
+         * hand-deletes what it finds in `values` (ArrayAdapter's ArrayFilter
+         * is the reference producer/consumer pair). Legacy by-value users
+         * leave it null. */
+        std::shared_ptr<void> owned;
     };
 protected:
     /** Invoked in a worker thread. Contract (AOSP Filter.performFiltering):
      *  a null constraint means "restore the original data" — the C++ seam maps
      *  Java null to the EMPTY std::string, so subclasses must restore their
-     *  unfiltered contents when constraint.empty(). */
-    virtual FilterResults performFiltering(const std::string& constraint) = 0;
+     *  unfiltered contents when constraint.empty().
+     *  IDENTITY (android-36): Java returns a REFERENCE and the framework
+     *  hands that SAME object to publishResults; the port transports the
+     *  result as a shared_ptr — allocate it once (make_shared), return it,
+     *  and publishResults receives that very object, end-to-end. AOSP hands
+     *  publishResults a null reference when a subclass returns null; the
+     *  port delivers an EMPTY FilterResults instead (a C++ reference cannot
+     *  be null). */
+    virtual std::shared_ptr<FilterResults> performFiltering(const std::string& constraint) = 0;
     virtual void publishResults(const std::string& constraint, FilterResults& results) = 0;
 public:
     Filter();
@@ -116,7 +131,12 @@ class Filter::RequestArguments{
 public:
     std::string constraint;
     FilterListener listener;
-    FilterResults results;
+    /* AOSP `FilterResults results` is a Java reference traveling from the
+     * worker to the UI thread; the shared_ptr keeps the ONE result object
+     * alive across the message hop WITHOUT copying — object identity
+     * survives end-to-end (performFiltering's return IS what publishResults
+     * receives). */
+    std::shared_ptr<FilterResults> results;
 };
 
 class Filterable {

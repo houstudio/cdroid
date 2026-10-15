@@ -49,11 +49,11 @@ private:
     private:
         CitySuggestionAdapter* mOuter;
     protected:
-        FilterResults performFiltering(const std::string& constraint) override {
-            FilterResults results;
+        std::shared_ptr<FilterResults> performFiltering(const std::string& constraint) override {
+            auto results = std::make_shared<FilterResults>();
             if (constraint.empty()) {
-                results.count = 0;
-                results.values.clear();
+                results->count = 0;
+                results->values.clear();
                 return results;
             }
             std::string folded = constraint;
@@ -64,8 +64,8 @@ private:
             for (const data::City& city : mOuter->mUnselectedCities) {
                 if (city.matches(query)) kept->push_back(city);
             }
-            results.count = (int) kept->size();
-            results.values.push_back((void*) kept);
+            results->count = (int) kept->size();
+            results->values.push_back((void*) kept);
             return results;
         }
         void publishResults(const std::string&, FilterResults& results) override {

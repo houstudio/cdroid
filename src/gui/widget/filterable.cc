@@ -153,12 +153,24 @@ void Filter::RequestHandler::handleMessage(Message&msg){
             mFilter->mQueuedArgs = nullptr;
         }
         try {
+            // The shared_ptr takes over the result object AS-IS — no copy:
+            // this exact object is what publishResults will receive.
             args->results = mFilter->performFiltering(args->constraint);
         } catch (...) {
             // AOSP catch(Exception): any throw degrades to an empty result
-            // and delivery still happens (finally parity).
-            args->results = FilterResults();
+            // (a fresh FilterResults) and delivery still happens (finally
+            // parity).
+            args->results = std::make_shared<FilterResults>();
             LOGW("An exception occured during performFiltering()!");
+        }
+        {   // Track the round until ResultsHandler delivers it (teardown
+            // removes undelivered result messages — see ~Filter/quiesce).
+            // Registered BEFORE sendToTarget: the main thread may dispatch
+            // and delete args immediately after the send, and a registration
+            // racing behind it would push a dangling pointer (double free at
+            // ~Filter/quiesce).
+            std::lock_guard<std::recursive_mutex> lock(mFilter->mLock);
+            mFilter->mResultArgs.push_back(args);
         }
         {   // AOSP finally: hand the results to the UI thread. Zero delay —
             // the 3000ms delay below belongs to FINISH_TOKEN only (idle
@@ -168,11 +180,6 @@ void Filter::RequestHandler::handleMessage(Message&msg){
             Message* message = mFilter->mResultHandler->obtainMessage(what);
             message->obj = args;
             message->sendToTarget();
-        }
-        {   // Track the round until ResultsHandler delivers it (teardown
-            // removes undelivered result messages — see ~Filter/quiesce).
-            std::lock_guard<std::recursive_mutex> lock(mFilter->mLock);
-            mFilter->mResultArgs.push_back(args);
         }
 
         std::lock_guard<std::recursive_mutex> finishLock(mFilter->mLock);
@@ -209,12 +216,24 @@ void Filter::ResultsHandler::handleMessage(Message&msg){
             if (*it == args) { v.erase(it); break; }
         }
     }
-    mFilter->publishResults(args->constraint, args->results);
+    /* AOSP hands publishResults whatever the worker produced — including a
+     * null reference; a C++ reference cannot be null, so a subclass that
+     * returned nullptr gets an EMPTY FilterResults delivered instead (seam;
+     * AOSP would crash inside such a consumer, e.g. ArrayAdapter reading
+     * results.values). Otherwise the identity chain is exact: the object
+     * below IS the one performFiltering returned. */
+    if (args->results != nullptr) {
+        mFilter->publishResults(args->constraint, *args->results);
+    } else {
+        FilterResults empty;
+        mFilter->publishResults(args->constraint, empty);
+    }
     if (args->listener != nullptr) {
-        // AOSP: `results != null ? results.count : -1` — FilterResults is a
-        // by-value member here (never null), so report the count as-is: an
-        // empty result set is 0, not -1 (the old ternary misreported it).
-        const int count = args->results.count;
+        // AOSP: `results != null ? results.count : -1` — the shared_ptr
+        // transport makes a null round representable again, so the ternary
+        // is restored verbatim (a delivered-but-empty result set still
+        // reports 0).
+        const int count = (args->results != nullptr) ? args->results->count : -1;
         args->listener(count);
     }
     delete args; // heap-allocated in filter(); AOSP leans on GC here
