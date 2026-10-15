@@ -168,9 +168,12 @@ private:
     int mCurTextColor;
     int mCurHintTextColor;
     int mHighlightColor;
-    int mAutoSizeMinTextSizeInPx;
-    int mAutoSizeMaxTextSizeInPx;
-    int mAutoSizeStepGranularityInPx;
+    // android-36: the InPx trio starts UNSET (-1) — getters report -1 until
+    // auto-size is configured (CTS AutoSizeUniform_getSetAutoSizeTextDefaults;
+    // the old un-initialized members returned heap garbage).
+    int mAutoSizeMinTextSizeInPx = -1;
+    int mAutoSizeMaxTextSizeInPx = -1;
+    int mAutoSizeStepGranularityInPx = -1;
     std::vector<int>mAutoSizeTextSizesInPx;
     std::vector<TextWatcher>mListeners;
     std::vector<InputFilter*> mFilters;

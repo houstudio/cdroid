@@ -754,7 +754,9 @@ void TextView::initView() {
     mPreDrawListenerDetached = false;
     mUseFallbackLineSpacing = false;
     mAllowTransformationLengthChange = false;
-    mEllipsize = TextUtils::TruncateAt::NONE;
+    // AOSP mEllipsize defaults to null — the port's null sentinel is
+    // (TruncateAt)-1 (getEllipsize's null face; CTS AutoSize_setEllipsize).
+    mEllipsize = (TextUtils::TruncateAt)-1;
     mAutoSizeTextType = AUTO_SIZE_TEXT_TYPE_NONE;
     mGravity = Gravity::START|Gravity::TOP;
     mTextColor = mHintTextColor = mLinkTextColor =nullptr;
@@ -1728,7 +1730,12 @@ void TextView::setTextSizeInternal(int unit, float size, bool shouldRequestLayou
 }
 
 void TextView::setTextSize(int unit, float size) {
-    setTextSizeInternal(unit,size,true);
+    // android-36: while auto-size is enabled setTextSize is a no-op
+    // (the auto-size machinery owns the size; CTS AutoSizeCallers_
+    // setTextSizeIsNoOp).
+    if (!isAutoSizeEnabled()) {
+        setTextSizeInternal(unit,size,true);
+    }
 }
 
 void TextView::setTextSize(float size) {
@@ -1973,6 +1980,14 @@ void TextView::setText(const std::string&txt) {
 }
 
 void TextView::setText(const std::vector<char16_t>&text, int start, int len) {
+    // AOSP String(char[], offset, count) semantics (what CharWrapper's
+    // toString constructs): negative index/len or offset+len past the array
+    // throws IndexOutOfBounds — without the check the (1, size) leg read
+    // past the buffer (valgrind: invalid read; CTS SetText2's three
+    // throw-arms).
+    if (start < 0 || len < 0 || (size_t)(start + len) > text.size()) {
+        throw std::out_of_range("setText: start/len out of bounds");
+    }
     int oldlen = 0;
     if (mText != nullptr) {
         oldlen = mText->length();
@@ -3464,7 +3479,7 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
                                    || alignment == Layout::Alignment::ALIGN_OPPOSITE);
     int oldDir = 0;
     if (testDirChange) oldDir = mLayout->getParagraphDirection(0);
-    bool shouldEllipsize = (mEllipsize != TextUtils::TruncateAt::NONE) && (getKeyListener() == nullptr);
+    bool shouldEllipsize = (mEllipsize != (TextUtils::TruncateAt)-1) && (getKeyListener() == nullptr);
     const bool switchEllipsize = (mEllipsize == TextUtils::TruncateAt::MARQUEE)
                                  && (mMarqueeFadeMode != MARQUEE_FADE_NORMAL);
     TextUtils::TruncateAt effectiveEllipsize = mEllipsize;
@@ -3497,7 +3512,7 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
                                   shouldEllipsize, oppositeEllipsize, effectiveEllipsize != mEllipsize);
     }
 
-    shouldEllipsize = mEllipsize != TextUtils::TruncateAt::NONE;
+    shouldEllipsize = mEllipsize != (TextUtils::TruncateAt)-1;
     // The outgoing hint layout is dropped for the sweep; an entry still
     // referenced by mSavedHintLayout survives it (the replaceOrMake path
     // below re-inits that object in place). Upstream nulls and lets GC
@@ -3736,7 +3751,7 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         // Parent has told us how big to be. So be it.
         width = widthSize;
     } else {
-        if (mLayout != nullptr && mEllipsize == TextUtils::TruncateAt::NONE) {
+        if (mLayout != nullptr && mEllipsize == (TextUtils::TruncateAt)-1) {
             des = desired(mLayout,mUseBoundsForWidth);
         }
         if (des < 0) {
@@ -3770,7 +3785,7 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int hintDes = -1;
             int hintWidth;
 
-            if (mHintLayout != nullptr && mEllipsize == TextUtils::TruncateAt::NONE) {
+            if (mHintLayout != nullptr && mEllipsize == (TextUtils::TruncateAt)-1) {
                 hintDes = desired(mHintLayout,mUseBoundsForWidth);
             }
 
@@ -3836,7 +3851,7 @@ void TextView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                                    || (mLayout->getEllipsizedWidth()
                                        != width - getCompoundPaddingLeft() - getCompoundPaddingRight());
 
-        const bool widthChanged = (mHint == nullptr) && (mEllipsize == TextUtils::TruncateAt::NONE)
+        const bool widthChanged = (mHint == nullptr) && (mEllipsize == (TextUtils::TruncateAt)-1)
                                   && (want > mLayout->getWidth())
                                   && (dynamic_cast<BoringLayout*>(mLayout)
                                       || (fromexisting && des >= 0 && des <= want));
@@ -5108,7 +5123,11 @@ void TextView::setCompoundDrawablePadding(int pad) {
             mDrawables = new Drawables(getContext());
         mDrawables->mDrawablePadding = pad;
     }
+    // android-36 tail: invalidate(); requestLayout(); — without the layout
+    // pass autoSizeText never re-runs, so a padding change never resized
+    // auto-sized text (CTS AutoSizeCallers_setCompoundDrawablePadding).
     invalidate(true);
+    requestLayout();
 }
 
 int TextView::getCompoundDrawablePadding()const {
