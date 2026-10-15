@@ -36,20 +36,20 @@ namespace cdroid {
 // The locale's default hour cycle, straight from the DEFAULT_HOUR pool
 // ('H' = 24-hour, 'h' = 12-hour).
 static bool localePrefers24Hour(const Locale& locale) {
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return false;
-    char* defaultHour = resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return false;
+    char* defaultHour = localeResource->resource.GetString(i18n::DataResourceType::DEFAULT_HOUR);
     return defaultHour && std::strlen(defaultHour) >= 1 && defaultHour[0] == 'H';
 }
 
 // Hour+minute pattern from the i18n time-pattern pool: index 0 = 12-hour
 // ("h:mm a"), index 1 = 24-hour ("H:mm"); both already localized.
 static std::string localeHourMinutePattern(const Locale& locale, bool hour12) {
-    i18n::LocaleInfo localeInfo = I18nBridge::toLocaleInfo(locale);
-    i18n::DataResource resource(&localeInfo);
-    if (!resource.Init()) return std::string();
-    char* timePatterns = resource.GetString(i18n::DataResourceType::GREGORIAN_TIME_PATTERNS);
+    std::shared_ptr<const I18nBridge::LocaleResource> localeResource =
+            I18nBridge::obtainLocaleResource(locale);
+    if (!localeResource) return std::string();
+    char* timePatterns = localeResource->resource.GetString(i18n::DataResourceType::GREGORIAN_TIME_PATTERNS);
     if (timePatterns == nullptr || std::strlen(timePatterns) == 0) return std::string();
     return i18n::Parse(timePatterns, hour12 ? 0 : 1);
 }
