@@ -741,23 +741,14 @@ ValueAnimator* AnimatorInflater::loadAnimator(Resources* resources,const Resourc
     // AOSP java:1028-1067: style both arrays once (theme-driven when a theme
     // is in play, themeless through res otherwise), parse from them, and load
     // the interpolator through (res, theme).
-    std::unique_ptr<TypedArray> arrayAnimator;
-    std::unique_ptr<TypedArray> arrayObjectAnimator;
-
-    if (theme != nullptr) {
-        arrayAnimator = theme->obtainStyledAttributes(&attrs, R::styleable::Animator);
-    } else {
-        arrayAnimator = resources->obtainStyledAttributes(&attrs, R::styleable::Animator);
-    }
+    auto arrayAnimator = theme
+            ? theme->obtainStyledAttributes(&attrs, R::styleable::Animator)
+            : resources->obtainStyledAttributes(&attrs, R::styleable::Animator);
 
     // If anim is not null, then it is an object animator.
-    if (anim != nullptr) {
-        if (theme != nullptr) {
-            arrayObjectAnimator = theme->obtainStyledAttributes(&attrs, R::styleable::PropertyAnimator);
-        } else {
-            arrayObjectAnimator = resources->obtainStyledAttributes(&attrs, R::styleable::PropertyAnimator);
-        }
-    }
+    auto arrayObjectAnimator = (anim == nullptr) ? nullptr
+            : theme ? theme->obtainStyledAttributes(&attrs, R::styleable::PropertyAnimator)
+                    : resources->obtainStyledAttributes(&attrs, R::styleable::PropertyAnimator);
 
     if (anim == nullptr) {
         anim = new ValueAnimator();

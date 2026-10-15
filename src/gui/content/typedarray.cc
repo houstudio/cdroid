@@ -86,13 +86,33 @@ TypedArray::TypedArray(const AssetManager2* am2, const StyledAttr* vals, size_t 
       mDensity(density), mResources(res),
       mTheme(theme ? std::make_shared<Resources::Theme>(*theme) : nullptr) {}
 
-TypedArray::TypedArray(const AssetManager2* am2, std::vector<StyledAttr>&& vals,
+namespace {
+// Plan-B buffer pool: recycled StyledAttr element buffers, LIFO, bounded.
+// Inflation runs on the UI thread, so a thread_local stack serves it without
+// locking; other threads simply get their own. AOSP counterpart: the
+// per-Resources SynchronizedPool<TypedArray> whose arrays resize-only-grow
+// (Resources.java:156, TypedArray.obtain/resize).
+constexpr size_t kStyledRecycleCap = 5;   // AOSP pool depth (Resources.java:156)
+std::vector<std::vector<StyledAttr>>& styledRecycle() {
+    static thread_local std::vector<std::vector<StyledAttr>> pool;
+    return pool;
+}
+} // namespace
+
+TypedArray::TypedArray(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
                        const ResXMLTree* xmlSrc, float density, const Resources* res,
                        const Resources::Theme* theme)
-    : mAm(am2), mOwned(new std::vector<StyledAttr>(std::move(vals))),
-      mVals(mOwned->data()), mCount(mOwned->size()),
-      mXml(xmlSrc), mDensity(density), mResources(res),
-      mTheme(theme ? std::make_shared<Resources::Theme>(*theme) : nullptr) {}
+    : mAm(am2), mXml(xmlSrc), mDensity(density), mResources(res),
+      mTheme(theme ? std::make_shared<Resources::Theme>(*theme) : nullptr) {
+    auto& pool = styledRecycle();
+    if (!pool.empty()) {
+        mOwned = std::move(pool.back());
+        pool.pop_back();
+    }
+    mOwned.assign(vals.begin(), vals.end());   // fills into retained capacity
+    mVals = mOwned.data();
+    mCount = mOwned.size();
+}
 
 // AM2 switch bridge: one AttributeResolution wire block -> StyledAttr[]. The
 // wire slots are the AOSP TypedArray mData layout (STYLE_* in
@@ -125,7 +145,10 @@ void styledAttrsFromBlocks(const uint32_t* values, size_t count, StyledAttr* out
 }
 
 TypedArray::~TypedArray() {
-    delete mOwned;
+    if (mOwned.capacity() == 0) return;   // non-owning: nothing to recycle
+    auto& pool = styledRecycle();
+    if (pool.size() < kStyledRecycleCap) pool.push_back(std::move(mOwned));
+    // over cap: the buffer frees naturally (transient huge layout)
 }
 
 bool TypedArray::hasValue(size_t idx) const {

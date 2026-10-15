@@ -120,15 +120,31 @@ Typeface* Context::getFont(int id) {
 // AOSP Resources.Theme.obtainStyledAttributes(attrs): resolve each attr against
 // the live theme (defStyleAttr=0, defStyleRes=0). Delegates to getTheme() like
 // the Java final in android.content.Context. `attrs` is sentinel-terminated.
+namespace {
+// Per-thread resolution scratch for the Context-level obtain paths — same
+// retained-capacity pooling as the Resources/Theme paths (resources.cc's
+// obtainScratch): the engine resolves synchronously, nothing escapes alive,
+// re-entry only happens between calls.
+struct ContextObtainScratch {
+    std::vector<uint32_t> values;
+    std::vector<StyledAttr> styled;
+};
+ContextObtainScratch& contextObtainScratch() {
+    static thread_local ContextObtainScratch s;
+    return s;
+}
+} // namespace
+
 std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const uint32_t* attrs) {
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;  // count up to the trailing-0 sentinel
-    std::vector<uint32_t> values(n * STYLE_NUM_ENTRIES);
-    ResolveAttrs(theme, 0, 0, nullptr, 0, attrs, n, values.data(), nullptr);
-    std::vector<StyledAttr> styled(n);
-    styledAttrsFromBlocks(values.data(), n, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr,
+    auto& scratch = contextObtainScratch();
+    scratch.values.assign(n * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(theme, 0, 0, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
+    scratch.styled.assign(n, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
+    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 
@@ -139,11 +155,12 @@ std::unique_ptr<TypedArray> Context::obtainStyledAttributes(int resid, const uin
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;
-    std::vector<uint32_t> values(n * STYLE_NUM_ENTRIES);
-    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, n, values.data(), nullptr);
-    std::vector<StyledAttr> styled(n);
-    styledAttrsFromBlocks(values.data(), n, styled.data());
-    return std::make_unique<TypedArray>(&am2, std::move(styled), nullptr,
+    auto& scratch = contextObtainScratch();
+    scratch.values.assign(n * STYLE_NUM_ENTRIES, 0u);
+    ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
+    scratch.styled.assign(n, StyledAttr());
+    styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
+    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 

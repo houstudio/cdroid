@@ -208,3 +208,35 @@ TEST_F(TYPEDARRAY, emptyXmlAttributeDoesNotFallbackToTheme) {
     ASSERT_TRUE(ta->hasValueOrEmpty(kType1));
     ASSERT_EQ(ta->getType(kType1), (int)TypedValue::TYPE_NULL);
 }
+
+// --- Pooling regressions (Plan-B buffer recycling) ---
+
+// Large obtain -> small/unset obtain -> large again: the recycled wire and
+// element buffers must never leak the previous round's values into either
+// round (stale-wire / stale-element regression anchor for the retained-
+// capacity scratch and the StyledAttr free-list).
+TEST_F(TYPEDARRAY, PoolCountFluctuationKeepsRoundsIndependent) {
+    const auto first = obtainWhatever();
+    ASSERT_TRUE(first->hasValue(kType2));
+    const bool boolRound1 = first->getBoolean(kType2, false);
+    const int32_t intRound1 = first->getInt(kType12, DEFINT);
+
+    {   // A fresh theme with no style applied and no AttributeSet: every
+        // slot must read unset — recycled buffers from the round above must
+        // not bleed through.
+        auto theme = App::getInstance().getResources().newTheme();
+        auto unset = theme.obtainStyledAttributes(nullptr, STYLE1, 0, 0);
+        ASSERT_NE(unset, nullptr);
+        EXPECT_FALSE(unset->hasValue(kType1));
+        EXPECT_FALSE(unset->hasValue(kType2));
+        // Resolved-nothing slots read set+TYPE_NULL (the engine's @empty
+        // representation) — same shape as the applied-style @empty case.
+        EXPECT_EQ(unset->getType(kType1), (int)TypedValue::TYPE_NULL);
+        EXPECT_EQ(unset->getIndexCount(), 0);
+    }
+
+    const auto second = obtainWhatever();
+    ASSERT_TRUE(second->hasValue(kType2));
+    EXPECT_EQ(second->getBoolean(kType2, false), boolRound1);
+    EXPECT_EQ(second->getInt(kType12, DEFINT), intRound1);
+}

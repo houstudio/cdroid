@@ -103,7 +103,7 @@ void ColorStateList::inflate(const Resources&r,XmlPullParser& parser,const Attri
         // -- themed resolution so ?attr item colors (e.g. switch_track_material's
         // ?attr/colorControlActivated) bake against the live theme; the themeless
         // fallback collapses every ?attr to the TypedArray default.
-        std::unique_ptr<TypedArray> a = theme
+        auto a = theme
                 ? theme->obtainStyledAttributes(&attrs, R::styleable::ColorStateListItem)
                 : r.obtainStyledAttributes(&attrs, R::styleable::ColorStateListItem);
         // AOSP ColorStateListInflater: an <item> without a 'color' attribute is

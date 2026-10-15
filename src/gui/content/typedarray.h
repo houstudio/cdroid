@@ -66,10 +66,17 @@ public:
     TypedArray(const AssetManager2* am2, const StyledAttr* vals, size_t count,
                const ResXMLTree* xmlSrc = nullptr, float density = 1.0f,
                const Resources* res = nullptr, const Resources::Theme* theme = nullptr);
-    // Owning (StyledAttr vector moved in; mVals points into mOwned).
-    TypedArray(const AssetManager2* am2, std::vector<StyledAttr>&& vals,
+    // Owning (StyledAttr contents copied into a recycled element buffer;
+    // mVals points into mOwned — AOSP TypedArray.obtain/resize semantics:
+    // the pooled arrays only grow, so warm inflation allocates no BUFFERS,
+    // only the shell object itself).
+    TypedArray(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
                const ResXMLTree* xmlSrc = nullptr, float density = 1.0f,
                const Resources* res = nullptr, const Resources::Theme* theme = nullptr);
+    // Not copyable (AOSP never copies a TypedArray; the recycled buffer
+    // must not end up shared by two arrays).
+    TypedArray(const TypedArray&) = delete;
+    TypedArray& operator=(const TypedArray&) = delete;
     ~TypedArray();
     size_t length() const { return mCount; }   // AOSP TypedArray.length()
     bool hasValue(size_t idx) const;
@@ -144,7 +151,8 @@ private:
     // getValue). Non-reference values pass through unchanged.
     bool getResolved(size_t idx, TypedValue* out) const;
     const AssetManager2*    mAm;      // engine (string pools / id lookups)
-    std::vector<StyledAttr>* mOwned = nullptr;  // heap (opaque in this header); null = non-owning
+    std::vector<StyledAttr> mOwned;  // owning buffer (empty = non-owning); by-value so the
+                                     // shell's own allocation carries it (no extra heap object)
     const StyledAttr*       mVals;
     size_t                  mCount;
     const ResXMLTree*       mXml;

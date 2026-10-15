@@ -60,14 +60,11 @@ CurvedTextView::CurvedTextView(Context* context,const AttributeSet* attrs,int de
     auto a = context->getTheme().obtainStyledAttributes(attrs,
             internal::R::styleable::WearTextViewAppearance, defStyle, defStyleRes);
 
-    std::unique_ptr<TypedArray> appearance;
     const uint32_t ap = a->getResourceId(
             internal::R::styleable::WearTextViewAppearance_textAppearance, (uint32_t)-1);
-
-    if (ap != (uint32_t)-1) {
-        appearance = context->obtainStyledAttributes((int)ap,
-                internal::R::styleable::WearTextAppearance);
-    }
+    auto appearance = (ap == (uint32_t)-1) ? nullptr
+            : context->obtainStyledAttributes((int)ap,
+                    internal::R::styleable::WearTextAppearance);
     if (appearance != nullptr) {
         readTextAppearance(*appearance, attributes, true);
     }
