@@ -32,7 +32,7 @@ public:
     std::string lastConstraint;            // written on main (publish) only
     int lastCount = -2;                    // written on main (publish) only
 protected:
-    FilterResults performFiltering(const std::string& constraint) override {
+    std::shared_ptr<FilterResults> performFiltering(const std::string& constraint) override {
         if (stallMs > 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(stallMs));
         performTid = tidOf();
@@ -46,7 +46,7 @@ protected:
             const bool hit = want.empty() || lw.compare(0, want.size(), want) == 0;
             if (hit) { r.values.push_back((void*)&w); r.count++; }
         }
-        return r;
+        return std::make_shared<FilterResults>(std::move(r));
     }
     void publishResults(const std::string& constraint, FilterResults& results) override {
         publishTid = tidOf();

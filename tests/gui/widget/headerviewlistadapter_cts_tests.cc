@@ -21,12 +21,13 @@ using namespace cdroid;
 namespace {
 
 // CTS HeaderViewFilterTest (HeaderViewListAdapterTest.java:505): a Filter
-// whose round is a no-op. Java performFiltering returns null; the port's
-// by-value FilterResults cannot be null — a default instance (count 0).
+// whose round is a no-op. Java performFiltering returns null — with the
+// shared_ptr transport that maps exactly (nullptr; a delivered empty
+// object on the publish side, the documented reference-nullity seam).
 class HeaderViewFilterTest : public Filter {
 protected:
-    FilterResults performFiltering(const std::string&) override {
-        return FilterResults();
+    std::shared_ptr<FilterResults> performFiltering(const std::string&) override {
+        return nullptr;
     }
     void publishResults(const std::string&, FilterResults&) override {}
 };

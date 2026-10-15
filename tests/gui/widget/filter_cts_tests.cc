@@ -13,6 +13,7 @@
 #include <guienvironment.h>
 #include <widget/filterable.h>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -30,10 +31,12 @@ class MockFilter : public Filter {
 private:
     std::mutex mThis;  // CTS `synchronized (this)`
 protected:
-    FilterResults performFiltering(const std::string& constraint) override {
+    std::shared_ptr<FilterResults> performFiltering(const std::string& constraint) override {
         std::lock_guard<std::mutex> lock(mThis);
             mHadPerformedFiltering = true;
             mPerformFilteringConstraint = constraint;
+            // CTS: return mExpectResults — the SAME object must reach
+            // publishResults (the shared_ptr transport preserves identity).
             return mExpectResults;
     }
     void publishResults(const std::string& constraint, FilterResults& results) override {
@@ -45,7 +48,10 @@ protected:
 public:
     std::atomic<bool> mHadPublishedResults{false};
     std::atomic<bool> mHadPerformedFiltering{false};
-    FilterResults mExpectResults;  // CTS: new FilterResults() (count 0)
+    // CTS: private FilterResults mExpectResults = new FilterResults() — a
+    // shared-allocated object so the SAME instance can be handed over and
+    // still outlive the round (the transport keeps it alive regardless).
+    std::shared_ptr<FilterResults> mExpectResults = std::make_shared<FilterResults>();
 
     bool hadPublishedResults() const { return mHadPublishedResults.load(); }
     bool hadPerformedFiltering() const { return mHadPerformedFiltering.load(); }
@@ -57,15 +63,16 @@ public:
         std::lock_guard<std::mutex> lock(mThis);
         return mPublishResultsConstraint;
     }
-    // CTS getResults/getExpectResults: publishResults received the SAME
-    // FilterResults object performFiltering returned (Java reference
-    // semantics). The port's FilterResults travels BY VALUE through the
-    // message chain, so only the delivered object's ADDRESS can be recorded.
+    // CTS getResults/getExpectResults + assertSame: publishResults received
+    // the SAME FilterResults object performFiltering returned (Java
+    // reference semantics). The transport carries ONE object end-to-end
+    // (performFiltering's shared_ptr result IS the delivered reference), so
+    // assertSame maps to this pointer-identity comparison and HOLDS.
     const void* getResults() {
         std::lock_guard<std::mutex> lock(mThis);
         return mResults;
     }
-    const void* getExpectResults() { return &mExpectResults; }
+    const void* getExpectResults() { return mExpectResults.get(); }
 
 private:
     std::string mPerformFilteringConstraint;
@@ -108,9 +115,9 @@ TEST(FilterCts, Filter1) {
 
     pumpUntil([&] { return mMockFilter.hadPublishedResults(); }, TIME_OUT);
     EXPECT_EQ(TEST_CONSTRAINT, mMockFilter.getPublishResultsConstraint());
-    // CTS: assertSame(mExpectResults, mResults). By-value FilterResults seam
-    // (see MockFilter note) — the identity cannot survive the message round.
-    // EXPECTED RED.
+    // CTS: assertSame(mExpectResults, mResults) — the shared_ptr transport
+    // delivers the very object performFiltering returned, so the pointer
+    // identity holds.
     EXPECT_EQ(mMockFilter.getExpectResults(), mMockFilter.getResults());
 }
 
@@ -129,7 +136,7 @@ TEST(FilterCts, Filter2) {
 
     pumpUntil([&] { return mMockFilter.hadPublishedResults(); }, TIME_OUT);
     EXPECT_EQ(TEST_CONSTRAINT, mMockFilter.getPublishResultsConstraint());
-    // assertSame — see Filter1. EXPECTED RED.
+    // assertSame — see Filter1: pointer identity, now green.
     EXPECT_EQ(mMockFilter.getExpectResults(), mMockFilter.getResults());
 
     // verify(mockFilterListener, within(TIME_OUT)).onFilterComplete(anyInt())
