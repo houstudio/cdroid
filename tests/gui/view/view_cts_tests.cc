@@ -1962,6 +1962,88 @@ public:
     void onDrawShadow(Canvas&) override { draws++; }
 };
 
+
+// =============================================================================
+// android-16 delta wave 1 — the trivial families (scale sentinels,
+// minimum-size, background color, animation, scroll bar size).
+// =============================================================================
+
+// CTS testScaleXNaN (plain set; the Infinity/NaN arms that AOSP rejects via
+// IllegalArgumentException throw std::invalid_argument here).
+TEST_F(ViewCtsTest, scaleSentinelsX) {
+    View v(mCtx);
+    EXPECT_THROW(v.setScaleX(std::numeric_limits<float>::quiet_NaN()),
+                 std::invalid_argument);   // android-16: ALL six arms throw
+    EXPECT_THROW(v.setScaleX(std::numeric_limits<float>::infinity()),
+                 std::invalid_argument);
+    EXPECT_THROW(v.setScaleX(-std::numeric_limits<float>::infinity()),
+                 std::invalid_argument);
+}
+
+// CTS testScaleYNaN (+its Infinity siblings).
+TEST_F(ViewCtsTest, scaleSentinelsY) {
+    View v(mCtx);
+    EXPECT_THROW(v.setScaleY(std::numeric_limits<float>::quiet_NaN()),
+                 std::invalid_argument);
+    EXPECT_THROW(v.setScaleY(std::numeric_limits<float>::infinity()),
+                 std::invalid_argument);
+    EXPECT_THROW(v.setScaleY(-std::numeric_limits<float>::infinity()),
+                 std::invalid_argument);
+}
+
+// getSuggestedMinimumHeight is protected (AOSP @UnsupportedAppUsage) — the
+// CTS's MockView exposes it; a local probe does the same.
+namespace {
+class MinSizeProbeView : public View {
+public:
+    explicit MinSizeProbeView(Context* c) : View(c) {}
+    int suggestedMinHeight() { return getSuggestedMinimumHeight(); }
+};
+}  // namespace
+
+// CTS testSetMinimumHeight: the setter feeds getSuggestedMinimumHeight
+// verbatim (negatives included).
+TEST_F(ViewCtsTest, setMinimumHeight) {
+    MinSizeProbeView v(mCtx);
+    EXPECT_EQ(0, v.suggestedMinHeight());
+    v.setMinimumHeight(100);
+    EXPECT_EQ(100, v.suggestedMinHeight());
+    v.setMinimumHeight(-100);
+    EXPECT_EQ(-100, v.suggestedMinHeight());
+}
+
+// CTS testSetBackgroundColor: the color round-trips through the background
+// drawable's color state.
+TEST_F(ViewCtsTest, setBackgroundColor) {
+    View v(mCtx);
+    v.setBackgroundColor(0xFF00FF00);
+    ColorDrawable* cd = dynamic_cast<ColorDrawable*>(v.getBackground());
+    ASSERT_NE(nullptr, cd);
+    EXPECT_EQ(0xFF00FF00, cd->getColor());
+}
+
+// CTS testSetAnimation: the animation reads back until started.
+TEST_F(ViewCtsTest, setAnimationFace) {
+    View v(mCtx);
+    EXPECT_EQ(nullptr, v.getAnimation());
+    Animation* a = new TranslateAnimation(0, 0, 0, 0);
+    v.setAnimation(a);
+    EXPECT_EQ(a, v.getAnimation());
+    v.setAnimation(nullptr);
+    EXPECT_EQ(nullptr, v.getAnimation());
+}
+
+// CTS testScrollBarSize: set/read round-trip (default from the theme).
+TEST_F(ViewCtsTest, scrollBarSize) {
+    View v(mCtx);
+    const int def = v.getScrollBarSize();
+    EXPECT_GE(def, 0);
+    v.setScrollBarSize(42);
+    EXPECT_EQ(42, v.getScrollBarSize());
+    v.setScrollBarSize(def);
+    EXPECT_EQ(def, v.getScrollBarSize());
+}
+
 }  // namespace
 
 // CTS testRequireViewByIdNoId/testRequireViewByIdInvalid/testRequireViewByIdNotFound:
