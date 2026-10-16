@@ -120,8 +120,9 @@ TEST_F(AbsSeekBarCts, AccessTickMark) {
     ASSERT_EQ(d2, seek.getTickMark());
     ASSERT_FALSE(seek.checkDrawable(d1));
     ASSERT_TRUE(seek.checkDrawable(d2));
-    // d1/d2 are Bar-OWNED (setTickMark takeover + ~AbsSeekBar): a replaced
-    // one is freed by setTickMark itself, the installed one by the dtor.
+    // Tick marks are BORROWED (AOSP contract): the test frees its drawables.
+    delete d1;
+    delete d2;
 }
 TEST_F(AbsSeekBarCts, DISABLED_DrawableStateChanged) {
     MyAbsSeekBar seek(&App::getInstance());
@@ -303,11 +304,14 @@ TEST_F(AbsSeekBarCts, TickMarkTint) {
     ASSERT_EQ((int) PorterDuff::Mode::DARKEN, seek.getTickMarkTintMode());
     ASSERT_EQ((int) PorterDuff::Mode::DARKEN, tick->lastTintMode);
 
+    // AOSP AbsSeekBarTest.java:403-404 verbatim: set(null) then set(the
+    // SAME drawable) — the self-assignment leg that the takeover swap must
+    // survive (review d5 B1; an earlier port had quietly substituted a
+    // fresh thumb here, hiding the crash).
     seek.setTickMark(nullptr);
-    RecordingThumb* second = new RecordingThumb();
-    seek.setTickMark(second);
-    ASSERT_EQ(white.get(), second->lastTintList.get());
-    // tick is Bar-owned (see AccessTickMark).
+    seek.setTickMark(tick);
+    ASSERT_EQ(white.get(), tick->lastTintList.get());
+    delete tick;   // borrowed (see AccessTickMark)
 }
 TEST_F(AbsSeekBarCts, AccessSplitTrack) {
     MyAbsSeekBar seek(&App::getInstance());

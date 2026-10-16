@@ -106,7 +106,9 @@ void AbsSeekBar::initSeekBar(){
 
 AbsSeekBar::~AbsSeekBar(){
     delete mThumb;
-    delete mTickMark;
+    // mTickMark is BORROWED (setTickMark's contract) — the caller, who
+    // created it, frees it; deleting here broke the AOSP set(null);set(same)
+    // re-attach sequence (review d5 B1).
 }
 
 void AbsSeekBar::setMin(int min) {
@@ -356,15 +358,21 @@ Drawable*AbsSeekBar::getThumb()const{
 }
 
 void AbsSeekBar::setTickMark(Drawable* tickMark){
-    // The bar OWNS the tick mark (~AbsSeekBar deletes it) — a replaced one
-    // is dropped for GC in AOSP; free it here or every re-set leaks the old
-    // drawable (valgrind, d5 T4; the takeover was invisible in setTickMark
-    // alone and only surfaced via the dtor's delete).
-    Drawable* replaced = mTickMark;
-    if (replaced != nullptr) replaced->setCallback(nullptr);
-
+    /* BORROWED, exactly AOSP: the caller owns the tick mark in both
+     * directions — android-36 AbsSeekBar never frees it, and the official
+     * CTS sequence set(d); set(null); set(d) (AbsSeekBarTest.java:403-404)
+     * only survives when set(null) leaves the object alive for the re-set.
+     * The earlier takeover experiment (swap-delete + dtor-delete) crashed
+     * precisely there (review d5 B1). What the bar DOES owe a detached
+     * drawable is callback hygiene (M1): stop its schedule/callbacks so a
+     * later-freed drawable is not invoked by the Choreographer
+     * (progressbar.cc:768 unschedules its replaced drawables for the same
+     * reason). */
+    if (mTickMark != nullptr && mTickMark != tickMark) {
+        mTickMark->setCallback(nullptr);
+        unscheduleDrawable(*mTickMark);
+    }
     mTickMark = tickMark;
-    delete replaced;
 
     if (tickMark != nullptr) {
         tickMark->setCallback(this);

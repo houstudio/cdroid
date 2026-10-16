@@ -134,12 +134,23 @@ void Toast::cancel(){
 }
 
 Toast& Toast::setView(View*view){
-    // A caller-supplied view is BORROWED (AOSP: caller-managed; the GC
-    // analogy keeps the caller the owner) — release any owned inflation.
-    if (mOwnsNextView && mNextView != nullptr && mNextView != view) {
-        delete mNextView;
+    /* Ownership splits by state:
+     *  - NOT SHOWING: an owned (makeText) view is ours to free; a caller
+     *    view is BORROWED — same-pointer re-set keeps the owned flag.
+     *  - SHOWING: the window OWNS the current view (its teardown deletes
+     *    the tree) — freeing here would double-free at close; the flag
+     *    drops and the shown view's lifetime is the window's (review d5
+     *    M2: the old "caller owns" comment was wrong for the shown path).
+     *  The leak this model fixes is the NEVER-SHOWN path — a shown toast's
+     *  view always died with its window. */
+    if (mWindow == nullptr) {
+        if (mOwnsNextView && mNextView != nullptr && mNextView != view) {
+            delete mNextView;
+        }
+        mOwnsNextView = (mOwnsNextView && mNextView == view) || false;
+    } else {
+        mOwnsNextView = false;   // the shown view is the window's now
     }
-    mOwnsNextView = false;
     mNextView = view;
     return *this;
 }
