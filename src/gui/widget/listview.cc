@@ -2720,6 +2720,10 @@ bool ListView::areFooterDividersEnabled()const {
 }
 
 void ListView::setOverscrollHeader(Drawable* header) {
+    /* Guarded takeover (the dtor deletes - survey cat-1, item 2). */
+    if (mOverScrollHeader != header) {
+        delete mOverScrollHeader;
+    }
     mOverScrollHeader = header;
     if (mScrollY < 0) {
         invalidate(true);
@@ -2731,6 +2735,10 @@ Drawable* ListView::getOverscrollHeader()const {
 }
 
 void ListView::setOverscrollFooter(Drawable* footer) {
+    /* Guarded takeover - same shape as setOverscrollHeader. */
+    if (mOverScrollFooter != footer) {
+        delete mOverScrollFooter;
+    }
     mOverScrollFooter = footer;
     invalidate(true);
 }
