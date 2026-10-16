@@ -1153,6 +1153,9 @@ int Window::processKeyEvent(KeyEvent&event){
      * makes no sense without a focused view — the key's purpose WAS to set
      * focus). Without this, DPAD after one touch never navigated: touch mode
      * was never left on the focused-window path at all. */
+    if (mAttachInfo && mAttachInfo->mTooltipHost != nullptr) {
+        mAttachInfo->mTooltipHost->handleTooltipKey(event);   // ViewRootImpl.java:7857
+    }
     if (checkForLeavingTouchModeAndConsume(event)) {
         return FINISH_HANDLED;
     }

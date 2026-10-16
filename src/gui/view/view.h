@@ -72,6 +72,8 @@
 #define DECLARE_UIEVENT(type, name, ...) using name = std::function<type(__VA_ARGS__)>
 
 namespace cdroid{
+
+class TooltipPopup;   // view/tooltippopup.h (AOSP com.android.internal.view)
 class DragEvent;
 class TypedArray;
 class ViewGroup;
@@ -1042,6 +1044,7 @@ public:
     bool isPaddingResolved()const;
     void setTooltipText(const std::string& tooltipText);
     std::string getTooltipText()const;
+    View* getTooltipView();   // AOSP @TestApi :33695 - the live tooltip content view, or null
     virtual void resolvePadding();
     virtual void onRtlPropertiesChanged(int layoutDirection);
     virtual bool resolveLayoutDirection();
@@ -1885,9 +1888,10 @@ public:
 
 class View::TooltipInfo{
 public:
+    ~TooltipInfo();   // frees the popup (AOSP GC)
     std::string mTooltipText;
     int mAnchorX,mAnchorY;
-    /*TooltipPopup*/void* mTooltipPopup;
+    TooltipPopup* mTooltipPopup = nullptr;   // AOSP :5224 (was void* while the class was unported)
     bool mTooltipFromLongClick;
     Runnable mShowTooltipRunnable;
     Runnable mHideTooltipRunnable;

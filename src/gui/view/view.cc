@@ -21,6 +21,7 @@
 #include <cfloat>
 #include <cmath>
 #include <view/view.h>
+#include <view/tooltippopup.h>
 #include <view/ghostview.h>
 #include <view/viewgroup.h>
 #include <view/floatingactionmode.h>
@@ -8290,6 +8291,17 @@ bool View::shouldDrawRoundScrollbar()const{
     return true;
 }
 
+View::TooltipInfo::~TooltipInfo() {
+    delete mTooltipPopup;
+}
+
+View* View::getTooltipView() {
+    if (mTooltipInfo == nullptr || mTooltipInfo->mTooltipPopup == nullptr) {
+        return nullptr;
+    }
+    return mTooltipInfo->mTooltipPopup->getContentView();
+}
+
 void View::setTooltipText(const std::string& tooltipText) {
     if (tooltipText.empty()){//TextUtils::isEmpty(tooltipText)) {
         setFlags(0, TOOLTIP);
@@ -8343,8 +8355,9 @@ void View::hideTooltip(){
     if (mTooltipInfo->mTooltipPopup == nullptr) {
         return;
     }
-    //mTooltipInfo->mTooltipPopup->hide();
-    //mTooltipInfo->mTooltipPopup = nullptr;
+    mTooltipInfo->mTooltipPopup->hide();
+    delete mTooltipInfo->mTooltipPopup;   // AOSP nulls and lets GC free; the port owns it
+    mTooltipInfo->mTooltipPopup = nullptr;
     mTooltipInfo->mTooltipFromLongClick = false;
     mTooltipInfo->clearAnchorPos();
     if (mAttachInfo != nullptr) {
@@ -8376,9 +8389,9 @@ bool View::showTooltip(int x, int y, bool fromLongClick){
     }
     hideTooltip();
     mTooltipInfo->mTooltipFromLongClick = fromLongClick;
-    //mTooltipInfo->mTooltipPopup = new TooltipPopup(getContext());
-    //const bool fromTouch = (mPrivateFlags3 & PFLAG3_FINGER_DOWN) == PFLAG3_FINGER_DOWN;
-    //mTooltipInfo->mTooltipPopup->show(this, x, y, fromTouch, mTooltipInfo.mTooltipText);
+    mTooltipInfo->mTooltipPopup = new TooltipPopup(getContext());
+    const bool fromTouch = (mPrivateFlags3 & PFLAG3_FINGER_DOWN) == PFLAG3_FINGER_DOWN;
+    mTooltipInfo->mTooltipPopup->show(this, x, y, fromTouch, mTooltipInfo->mTooltipText);
     mAttachInfo->mTooltipHost = this;
     // The available accessibility actions have changed
     notifyViewAccessibilityStateChangedIfNeeded(AccessibilityEvent::CONTENT_CHANGE_TYPE_UNDEFINED);
