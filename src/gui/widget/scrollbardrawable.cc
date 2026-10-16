@@ -152,7 +152,7 @@ void ScrollBarDrawable::drawThumb(Canvas& canvas,const Rect& bounds, int offset,
 }
 
 void ScrollBarDrawable::setVerticalThumbDrawable(Drawable* thumb) {
-    if (mVerticalThumb!=nullptr){
+    if (mVerticalThumb!=nullptr && mVerticalThumb!=thumb){
         mVerticalThumb->setCallback(nullptr);
         delete mVerticalThumb;
     }
@@ -162,7 +162,7 @@ void ScrollBarDrawable::setVerticalThumbDrawable(Drawable* thumb) {
 }
 
 void ScrollBarDrawable::setVerticalTrackDrawable(Drawable* track) {
-    if (mVerticalTrack!=nullptr){
+    if (mVerticalTrack!=nullptr && mVerticalTrack!=track){
         mVerticalTrack->setCallback(nullptr);
         delete mVerticalTrack;
     }
@@ -172,7 +172,7 @@ void ScrollBarDrawable::setVerticalTrackDrawable(Drawable* track) {
 }
 
 void ScrollBarDrawable::setHorizontalThumbDrawable(Drawable* thumb) {
-    if (mHorizontalThumb!=nullptr){
+    if (mHorizontalThumb!=nullptr && mHorizontalThumb!=thumb){
         mHorizontalThumb->setCallback(nullptr);
         delete mHorizontalThumb;
     }
@@ -182,7 +182,7 @@ void ScrollBarDrawable::setHorizontalThumbDrawable(Drawable* thumb) {
 }
 
 void ScrollBarDrawable::setHorizontalTrackDrawable(Drawable* track) {
-    if (mHorizontalTrack!=nullptr){
+    if (mHorizontalTrack!=nullptr && mHorizontalTrack!=track){
         mHorizontalTrack->setCallback(nullptr);
         delete mHorizontalTrack;
     }

@@ -206,7 +206,10 @@ cdroid::View* Fragment::requireView(){
 }
 void Fragment::setArguments(cdroid::Bundle* args){
     if(mFragmentManager != nullptr) throw std::runtime_error("Fragment already active");
-    delete mArguments;
+    /* Identity-guarded (survey latent-UAF): setArguments(getArguments()) safe. */
+    if (mArguments != args) {
+        delete mArguments;
+    }
     mArguments = args;
 }
 FragmentManager* Fragment::getParentFragmentManager(){

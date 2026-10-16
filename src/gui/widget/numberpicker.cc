@@ -1074,7 +1074,10 @@ Drawable*NumberPicker::getDivider()const{
 }
 
 void NumberPicker::setDivider(Drawable*d){
-    delete mDividerDrawable;
+    /* Identity-guarded (survey latent-UAF): setDivider(getDivider()) safe. */
+    if (mDividerDrawable != d) {
+        delete mDividerDrawable;
+    }
     mDividerDrawable = d;
     if (mDividerDrawable) {
         mDividerDrawable->setCallback(this);

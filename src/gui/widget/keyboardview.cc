@@ -125,11 +125,12 @@ Keyboard* KeyboardView::getKeyboard() {
 }
 
 void KeyboardView::setKeyboard(Keyboard*keyboard){
-    if ( mKeyboard ) {
+    if ( mKeyboard && mKeyboard != keyboard ) {
         showPreview(NOT_A_KEY);
         // The view owns the keyboard it was given (AOSP relies on GC here);
         // a layout switch must free the old one or every switch leaks its
-        // whole key graph (~6.7K per switch under valgrind).
+        // whole key graph (~6.7K per switch under valgrind). Identity-guarded
+        // (survey latent-UAF): re-feeding the live keyboard is a no-op.
         delete mKeyboard;
     }
     // Remove any pending messages

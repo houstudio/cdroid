@@ -67,8 +67,13 @@ void PreferenceViewHolder::setDividerAllowedBelow(bool allowed) {
 }
 
 void PreferenceViewHolder::resetState() {
-    if (itemView->getBackground() != mBackground) {
+    /* One-shot snapshot restore (survey latent-UAF): setBackground is
+     * takeover - once re-installed the view owns it again, so the saved
+     * pointer is consumed (null it) instead of re-feeding a view-owned
+     * drawable on a later resetState. */
+    if (mBackground != nullptr && itemView->getBackground() != mBackground) {
         itemView->setBackground(mBackground);
+        mBackground = nullptr;
     }
 
     auto titleView = dynamic_cast<TextView*>(findViewById((int)internal::R::id::title));

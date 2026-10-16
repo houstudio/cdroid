@@ -436,13 +436,16 @@ void TabLayout::setSelectedTabIndicator(Drawable*tabSelectedIndicator){
         tabSelectedIndicator = new GradientDrawable();
         ((GradientDrawable*)tabSelectedIndicator)->setColor(0xFFFFFFFF);
     }
-    //if(mTabSelectedIndicator!=tabSelectedIndicator){
-    delete mTabSelectedIndicator;
-    mTabSelectedIndicator = tabSelectedIndicator;//->mutate();
-    setTint(mTabSelectedIndicator,mTabSelectedIndicatorColor);
-    const int indicatorHeight = mTabIndicatorHeight == -1 ? mTabSelectedIndicator->getIntrinsicHeight() : mTabIndicatorHeight;
-    mSlidingTabIndicator->setSelectedIndicatorHeight(indicatorHeight);
-    mSlidingTabIndicator->postInvalidateOnAnimation();
+    /* Identity guard restored (was commented out - survey latent-UAF):
+     * re-feeding the live indicator must not free it. */
+    if(mTabSelectedIndicator!=tabSelectedIndicator){
+        delete mTabSelectedIndicator;
+        mTabSelectedIndicator = tabSelectedIndicator;//->mutate();
+        setTint(mTabSelectedIndicator,mTabSelectedIndicatorColor);
+        const int indicatorHeight = mTabIndicatorHeight == -1 ? mTabSelectedIndicator->getIntrinsicHeight() : mTabIndicatorHeight;
+        mSlidingTabIndicator->setSelectedIndicatorHeight(indicatorHeight);
+        mSlidingTabIndicator->postInvalidateOnAnimation();
+    }
 }
 
 void TabLayout::setSelectedTabIndicator(int res){

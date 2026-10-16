@@ -1697,7 +1697,10 @@ int TextView::getLastBaselineToBottomHeight() {
 }
 
 void TextView::setTextCursorDrawable(Drawable*d) {
-    delete mCursorDrawable;
+    /* Identity-guarded (survey latent-UAF): re-feeding the live cursor safe. */
+    if (mCursorDrawable != d) {
+        delete mCursorDrawable;
+    }
     mCursorDrawable = d;
 }
 

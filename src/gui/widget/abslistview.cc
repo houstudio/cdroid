@@ -1125,18 +1125,21 @@ Drawable*AbsListView::getSelector() {
 }
 
 void AbsListView::setSelector(Drawable*sel) {
-    if (mSelector != nullptr) {
+    /* Identity-guarded (survey latent-UAF + null-deref): setSelector(getSelector())
+     * must not free what it re-installs, and sel==null skips the padding read. */
+    if (mSelector != nullptr && mSelector != sel) {
         mSelector->setCallback(nullptr);
         unscheduleDrawable(*mSelector);
+        delete mSelector;
     }
-    delete mSelector;
     mSelector = sel;
     Rect padding;
-    sel->getPadding(padding);
-    mSelectionLeftPadding  = padding.left;
-    mSelectionTopPadding   = padding.top;
-    mSelectionRightPadding = padding.width;
-    mSelectionBottomPadding= padding.height;
+    if (sel != nullptr && sel->getPadding(padding)) {
+        mSelectionLeftPadding  = padding.left;
+        mSelectionTopPadding   = padding.top;
+        mSelectionRightPadding = padding.width;
+        mSelectionBottomPadding= padding.height;
+    }
     sel->setCallback(this);
     updateSelectorState();
 }

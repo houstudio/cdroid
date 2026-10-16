@@ -320,7 +320,11 @@ void AbsSeekBar::setThumb(Drawable*thumb){
             requestLayout();
         }
     }
-    delete mThumb;
+    /* Identity-guarded (survey latent-UAF): setThumb(getThumb()) must not
+     * free the thumb it is about to re-install. */
+    if (mThumb != thumb) {
+        delete mThumb;
+    }
     mThumb = thumb;
     applyThumbTint();
     invalidate();

@@ -728,6 +728,11 @@ void RecyclerView::clearOnChildAttachStateChangeListeners() {
 
 void RecyclerView::setLayoutManager(LayoutManager* layout){
     LOGD("This function is deprecated,USE setLayoutManager(std::unique_ptr<LayoutManager>layout>).");
+    /* Same-pointer guard (survey latent-UAF): wrapping an already-installed
+     * raw layout in a second unique_ptr double-frees at teardown. */
+    if (mLayout.get() == layout) {
+        return;
+    }
     setLayoutManager(std::unique_ptr<LayoutManager>(layout));
 }
 

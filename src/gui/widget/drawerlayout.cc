@@ -157,23 +157,26 @@ void DrawerLayout::setDrawerShadow(Drawable* shadowDrawable,int gravity){
         // No op. Drawer shadow will come from setting an elevation on the drawer.
         return;
     }
+    /* Per-edge identity guards (survey latent-UAF): re-feeding the same
+     * shadow to the same edge must not free it (cross-edge feeds stay legal
+     * and each edge frees only its own displaced value). */
     if ((gravity & Gravity::START) == Gravity::START) {
-        delete mShadowStart;
+        if (mShadowStart != shadowDrawable) { delete mShadowStart; }
         mShadowStart = shadowDrawable;
     } else if ((gravity & Gravity::END) == Gravity::END) {
-        delete mShadowEnd;
+        if (mShadowEnd != shadowDrawable) { delete mShadowEnd; }
         mShadowEnd = shadowDrawable;
     } else if ((gravity & Gravity::LEFT) == Gravity::LEFT) {
-        delete mShadowLeft;
+        if (mShadowLeft != shadowDrawable) { delete mShadowLeft; }
         mShadowLeft = shadowDrawable;
     } else if ((gravity & Gravity::RIGHT) == Gravity::RIGHT) {
-        delete mShadowRight;
+        if (mShadowRight != shadowDrawable) { delete mShadowRight; }
         mShadowRight = shadowDrawable;
     } else if((gravity & Gravity::TOP) == Gravity::TOP){
-        delete mShadowTop;
+        if (mShadowTop != shadowDrawable) { delete mShadowTop; }
         mShadowTop = shadowDrawable;
     } else if((gravity & Gravity::BOTTOM) == Gravity::BOTTOM){
-        delete mShadowBottom;
+        if (mShadowBottom != shadowDrawable) { delete mShadowBottom; }
         mShadowBottom = shadowDrawable;
     }
     resolveShadowDrawables();
@@ -945,7 +948,10 @@ bool DrawerLayout::hasOpaqueBackground(View* v) {
 }
 
 void DrawerLayout::setStatusBarBackground(Drawable* bg) {
-    delete mStatusBarBackground;
+    /* Identity-guarded (survey latent-UAF). */
+    if (mStatusBarBackground != bg) {
+        delete mStatusBarBackground;
+    }
     mStatusBarBackground = bg;
     invalidate();
 }
