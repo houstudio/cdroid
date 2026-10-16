@@ -583,6 +583,11 @@ void LayerDrawable::setDrawable(int index, Drawable* drawable){
     if (drawable != nullptr)
         drawable->setCallback(this);
 
+    /* Guarded takeover (ChildDrawable's dtor deletes - survey cat-1, item 4):
+     * free the displaced drawable after the hygiene above, identity-guarded. */
+    if (childDrawable->mDrawable != nullptr && childDrawable->mDrawable != drawable) {
+        delete childDrawable->mDrawable;
+    }
     childDrawable->mDrawable = drawable;
     mLayerState->invalidateCache();
     refreshChildPadding(index, childDrawable);    
