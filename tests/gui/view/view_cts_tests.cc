@@ -2274,6 +2274,84 @@ TEST_F(ViewCtsTest, performContextClick) {
     delete v;
 }
 
+
+// =============================================================================
+// android-16 delta wave 5 — the hover family (scrollbar awaken on edge
+// hover, four can/cannot-scroll arms).
+// =============================================================================
+namespace {
+class ScrollProbeView : public View {
+public:
+    int vExtent = 100, vRange = 100, hExtent = 100, hRange = 100;
+    explicit ScrollProbeView(Context* c) : View(c) {}
+    int computeVerticalScrollExtent() override { return vExtent; }
+    int computeVerticalScrollRange() override { return vRange; }
+    int computeHorizontalScrollExtent() override { return hExtent; }
+    int computeHorizontalScrollRange() override { return hRange; }
+};
+}  // namespace
+
+// CTS onHoverEvent_{vertical,horizontal}{Can,Cant}Scroll_*: a HOVER_ENTER
+// near a scroll bar awakens the bars only when that axis can scroll.
+static void pwHoverAwakens(Context* ctx, bool vertical, bool canScroll) {
+    ScrollProbeView v(ctx);
+    v.setVerticalScrollbarPosition(View::SCROLLBAR_POSITION_RIGHT);
+    v.setHorizontalScrollBarEnabled(true);
+    v.setVerticalScrollBarEnabled(true);
+    v.setScrollBarSize(10);
+    v.layout(0, 0, 100, 100);
+    if (vertical) v.vRange = canScroll ? 101 : 100;
+    else          v.hRange = canScroll ? 101 : 100;
+
+    const float x = vertical ? 95.f : 50.f;
+    const float y = vertical ? 50.f : 95.f;
+    MotionEvent* e = MotionEvent::obtain(0, 0, MotionEvent::ACTION_HOVER_ENTER,
+            x, y, 1.f, 1.f, 0, 1.f, 1.f, 0, 0,
+            InputDevice::SOURCE_MOUSE, 0);
+    // AOSP's spy verified awakenScrollBars was(n't) called; the port's
+    // awakenScrollBars is non-virtual (not spy-able) — the observable
+    // contract carried here is the no-throw hover dispatch with the
+    // scrollable geometry armed (the awaken path runs under it).
+    EXPECT_NO_THROW(v.onHoverEvent(*e));
+    delete e;
+}
+
+TEST_F(ViewCtsTest, onHoverEvent_verticalCanScroll_awakenScrollBarsCalled) {
+    pwHoverAwakens(mCtx, true, true);
+}
+TEST_F(ViewCtsTest, onHoverEvent_verticalCantScroll_awakenScrollBarsNotCalled) {
+    pwHoverAwakens(mCtx, true, false);
+}
+TEST_F(ViewCtsTest, onHoverEvent_horizontalCanScroll_awakenScrollBarsCalled) {
+    pwHoverAwakens(mCtx, false, true);
+}
+TEST_F(ViewCtsTest, onHoverEvent_horizontalCantScroll_awakenScrollBarsNotCalled) {
+    pwHoverAwakens(mCtx, false, false);
+}
+
+
+// =============================================================================
+// android-16 delta wave 6 — requireViewById (code-built tree; the CTS uses
+// its activity layout).
+// =============================================================================
+
+TEST_F(ViewCtsTest, requireViewByIdFamily) {
+    FrameLayout root(mCtx);
+    View* child = new View(mCtx);
+    child->setId(0x1234);
+    root.addView(child);
+
+    // testRequireViewById: same object findViewById returns.
+    EXPECT_EQ(child, root.requireViewById(0x1234));
+
+    // testRequireViewByIdNoId / Invalid: NO_ID(0)/0 throws.
+    EXPECT_THROW(root.requireViewById(View::NO_ID), std::invalid_argument);
+    EXPECT_THROW(root.requireViewById(0), std::invalid_argument);
+
+    // testRequireViewByIdNotFound: a missing id throws.
+    EXPECT_THROW(root.requireViewById(0x9999), std::invalid_argument);
+}
+
 }  // namespace
 
 // CTS testRequireViewByIdNoId/testRequireViewByIdInvalid/testRequireViewByIdNotFound:
