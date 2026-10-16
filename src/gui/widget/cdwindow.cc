@@ -920,7 +920,22 @@ bool Window::superDispatchTrackballEvent(MotionEvent& event){
 }
 
 bool Window::superDispatchGenericMotionEvent(MotionEvent& event){
-    return FrameLayout::dispatchGenericMotionEvent(event);
+    const bool handled = FrameLayout::dispatchGenericMotionEvent(event);
+    /* AOSP ViewRootImpl.processPointerEvent (ViewRootImpl.java:8225-8231):
+     * after the view-tree dispatch, hover actions also drive the tooltip
+     * state machine - maybeUpdateTooltip(event) then
+     * mView.dispatchTooltipHoverEvent(event). Window is the port's view
+     * root (the DecorView face), so the hook lands here. The a11y
+     * touch-exploration gate of maybeUpdateTooltip is not ported (a11y is
+     * a documented partial); pointer-count filtering is inherent - single
+     * hover actions only. */
+    const int action = event.getActionMasked();
+    if (action == MotionEvent::ACTION_HOVER_ENTER
+            || action == MotionEvent::ACTION_HOVER_MOVE
+            || action == MotionEvent::ACTION_HOVER_EXIT) {
+        dispatchTooltipHoverEvent(event);
+    }
+    return handled;
 }
 
 bool Window::dispatchKeyShortcutEvent(KeyEvent& event){
