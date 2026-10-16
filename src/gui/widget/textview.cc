@@ -3628,7 +3628,9 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
         .setUseBoundsForWidth(mUseBoundsForWidth)
         .setMinimumFontMetrics(getResolvedMinimumFontMetrics())
-        .setEllipsize((getKeyListener()==nullptr)?effectiveEllipsize:TextUtils::TruncateAt::NONE)
+        // android-36 :11110 passes null when a key listener is present —
+        // feed the null sentinel, not NONE (review 3c A2).
+        .setEllipsize((getKeyListener()==nullptr)?effectiveEllipsize:(TextUtils::TruncateAt)-1)
         .setEllipsizedWidth(ellipsisWidth);
         result = builder->build();
     } else {
@@ -3642,7 +3644,11 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
 
         if (boring != nullptr) {
             if (boring->width <= wantWidth
-                    && (effectiveEllipsize == TextUtils::TruncateAt::NONE || boring->width <= ellipsisWidth)) {
+                    // android-36 :11126 compares against null — the port's
+                    // null sentinel is (TruncateAt)-1 (review 3c A1: this
+                    // sixth site was missed in the sentinel batch, so every
+                    // default-state TextView took the wrong branch here).
+                    && (effectiveEllipsize == (TextUtils::TruncateAt)-1 || boring->width <= ellipsisWidth)) {
                 if (useSaved && mSavedLayout != nullptr) {
                     result = mSavedLayout->replaceOrMake(mTransformed, &mTextPaint, wantWidth,
                                                          alignment, mSpacingMult, mSpacingAdd, *boring, mIncludePad);
