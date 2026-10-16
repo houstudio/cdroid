@@ -83,6 +83,12 @@ Toast::Toast(Context*context){
     mNextView = nullptr;
     mDuration = 0;
 }
+Toast::~Toast(){
+    // An owned (makeText-inflated) view dies with the toast — the shown
+    // window detached it without deleting (the 6026B per-shown-toast leak).
+    if (mOwnsNextView) delete mNextView;
+}
+
 
 void Toast::show(){
     // AOSP throws on a toast with no view and re-schedules on a re-show; the
@@ -128,6 +134,12 @@ void Toast::cancel(){
 }
 
 Toast& Toast::setView(View*view){
+    // A caller-supplied view is BORROWED (AOSP: caller-managed; the GC
+    // analogy keeps the caller the owner) — release any owned inflation.
+    if (mOwnsNextView && mNextView != nullptr && mNextView != view) {
+        delete mNextView;
+    }
+    mOwnsNextView = false;
     mNextView = view;
     return *this;
 }
@@ -189,6 +201,7 @@ Toast*Toast::makeText(Context*context,const std::string&text,int duration){
     TextView*tv = (TextView*)v->findViewById(R::id::message);
     tv->setText(text);
     result->mNextView = v;
+    result->mOwnsNextView = true;   // we inflated it — ~Toast frees it
     result->mDuration = duration;
     return result;
 }

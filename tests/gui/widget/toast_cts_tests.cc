@@ -329,9 +329,10 @@ TEST_F(ToastCts, AccessViewWhenCustomToast) {
     // Expected red: the port's show() only displays ViewGroup roots, so the
     // ImageView toast never attaches (AOSP TN wraps any view).
     assertCustomToastShownAndHidden(imageView);
-    // Never shown: free the toast, its inflated view and the replacement.
+    // Never shown: free the toast (its owned makeText inflation went with
+    // the setView swap; setView's own inflation release handles it) and the
+    // caller-supplied replacement view.
     delete mToast;
-    delete inflated;
     delete imageView;
     mToast = nullptr;
     mToastView = nullptr;
@@ -519,6 +520,7 @@ TEST_F(ToastCts, MakeTextFromString) {
     View* inflated = toast->getView();
     EXPECT_EQ(nullptr, inflated);
 
+    delete toast;   // the reassignment orphans the previous Toast (Java GC)
     toast = Toast::makeText(&App::getInstance(), "cts", Toast::LENGTH_LONG);
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_LONG, toast->getDuration());
@@ -527,17 +529,15 @@ TEST_F(ToastCts, MakeTextFromString) {
 
     // AOSP passes a null CharSequence; the port's std::string null analog
     // is the empty string.
+    delete toast;
     toast = Toast::makeText(&App::getInstance(), "", Toast::LENGTH_LONG);
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_LONG, toast->getDuration());
     View* lastInflated = toast->getView();
     EXPECT_EQ(nullptr, lastInflated);
-    // Never shown: the test owns (and frees) the toasts and their inflated
-    // views (the port's Toast has no destructor cleanup of mNextView).
+    // Never shown: each toast is deleted at its reassignment (T1) and now
+    // frees its OWN inflated view (~Toast owns makeText inflation).
     delete toast;
-    delete inflated;
-    delete middleInflated;
-    delete lastInflated;
 }
 
 TEST_F(ToastCts, MakeTextFromStringNullContext) {
@@ -554,14 +554,14 @@ TEST_F(ToastCts, MakeTextFromResource) {
     View* inflated = toast->getView();
     EXPECT_EQ(nullptr, inflated);   // expected red (eager inflate)
 
+    delete toast;   // reassignment orphan (Java GC)
     toast = Toast::makeText(&App::getInstance(),
             gui_test::R::string::world, Toast::LENGTH_SHORT);
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_SHORT, toast->getDuration());
     View* lastInflated = toast->getView();
     EXPECT_EQ(nullptr, lastInflated);   // expected red
-    delete toast;   // never shown
-    delete lastInflated;
+    delete toast;   // never shown; frees its owned inflated view
 }
 
 TEST_F(ToastCts, MakeTextFromResourceNullContext) {
@@ -580,7 +580,6 @@ TEST_F(ToastCts, SetTextFromResource) {
     toast->setText(gui_test::R::string::go);
     // TODO: how to getText to assert?
     // Never shown: the test owns (and frees) the toast and its view.
-    delete toast->getView();
     delete toast;
 }
 
@@ -590,7 +589,6 @@ TEST_F(ToastCts, SetTextFromInvalidResource) {
     // AOSP expects Resources.NotFoundException (a RuntimeException); the
     // port's getString(-1) returns "" — expected red.
     EXPECT_ANY_THROW(toast->setText(-1));
-    delete toast->getView();   // never shown: test owns the inflated view
     delete toast;
 }
 
@@ -603,7 +601,6 @@ TEST_F(ToastCts, SetTextFromString) {
 
     toast->setText("android");
     // TODO: how to getText to assert?
-    delete toast->getView();   // never shown: test owns the inflated view
     delete toast;
 }
 
@@ -612,12 +609,10 @@ TEST_F(ToastCts, SetTextFromStringNonNullView) {
     // view was replaced; the port's setText only LOGEs — expected red.
     Toast* toast = Toast::makeText(&App::getInstance(), gui_test::R::string::hello,
             Toast::LENGTH_LONG);
-    View* inflated = toast->getView();   // dropped by setView — test owns it
     TextView* replacement = new TextView(&App::getInstance());
-    toast->setView(replacement);
+    toast->setView(replacement);   // frees the owned makeText inflation
     EXPECT_ANY_THROW(toast->setText(""));
-    delete replacement;   // never shown: the test owns the views + toast
-    delete inflated;
+    delete replacement;   // caller-supplied view stays caller-owned
     delete toast;
 }
 

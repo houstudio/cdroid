@@ -33,6 +33,11 @@ protected:
     Context*mContext;
     int mDuration;
     View*mNextView;
+    // true when WE inflated mNextView (makeText): the Toast owns and frees
+    // it (AOSP GC analog — the shown window detaches it without deleting,
+    // so without an owner the whole transient_notification tree leaked at
+    // every shown toast; review d5 T3). A setView() view stays caller-owned.
+    bool mOwnsNextView = false;
 public:
     static constexpr int LENGTH_SHORT= 2000;
     static constexpr int LENGTH_LONG = 4000;
@@ -40,6 +45,7 @@ public:
     Toast(Context*context);
     void show();
     void cancel();
+    ~Toast();   // frees an owned (makeText-inflated) mNextView
     Toast& setView(View*);
     View*getView()const;
     Toast& setDuration(int duration);
