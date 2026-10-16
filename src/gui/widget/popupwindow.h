@@ -231,6 +231,13 @@ public:
     bool isLayoutInsetDecor()const;
     void setWindowLayoutType(int layoutType);
     int  getWindowLayoutType()const;
+    // android-36 setWindowLayoutMode(widthSpec, heightSpec) :1170 — the
+    // measure modes override for the popup's own measure pass (AOSP parity
+    // accessor; the modes feed mWidthMode/mHeightMode).
+    void setWindowLayoutMode(int widthSpec, int heightSpec) {
+        mWidthMode = widthSpec;
+        mHeightMode = heightSpec;
+    }
     bool isTouchModal()const;
     void setTouchModal(bool touchModal);
     bool getOverlapAnchor()const;

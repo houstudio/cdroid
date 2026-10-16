@@ -1119,4 +1119,91 @@ TEST_F(PopupWindowCts, EnterExitTransitionAsDropDownWithCustomBounds) {
     removeAnchors(a);
 }
 
+
+// CTS testShowAtLocation (adapted): screen-coordinate placement with the
+// insets-derived offsets replaced by plain +10/+21 (no system bars here),
+// asserting the in-window/on-screen coordinate relationships and the
+// containing-frame containment.
+TEST_F(PopupWindowCts, ShowAtLocation) {
+    PwAnchors a = installAnchors();
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    // bounded (CTS CONTENT_SIZE_DP): AOSP's insets-derived offsets keep the
+    // content inside the display; ours must bound it explicitly.
+    mPopupWindow->setWidth(100);
+    mPopupWindow->setHeight(60);
+    mPopupWindow->setAttachedInDecor(false);
+    EXPECT_FALSE(mPopupWindow->isAttachedInDecor());
+    EXPECT_FALSE(mPopupWindow->isShowing());
+    int inWindow[2] = {0, 0};
+    mPopupWindow->getContentView()->getLocationInWindow(inWindow);
+    EXPECT_EQ(0, inWindow[0]);
+    EXPECT_EQ(0, inWindow[1]);
+
+    mPopupWindow->showAtLocation(a.grid[0][0], Gravity::NO_GRAVITY, 10, 21);
+    pumpFor(100);
+    EXPECT_TRUE(mPopupWindow->isShowing());
+    int onScreen[2] = {0, 0};
+    mPopupWindow->getContentView()->getLocationInWindow(inWindow);
+    mPopupWindow->getContentView()->getLocationOnScreen(onScreen);
+    EXPECT_GE(inWindow[0], 0);
+    EXPECT_GE(inWindow[1], 0);
+    Rect containing;
+    a.grid[0][0]->getWindowDisplayFrame(containing);
+    EXPECT_GE(onScreen[0], containing.left);
+    EXPECT_GE(onScreen[1], containing.top);
+    EXPECT_LE(onScreen[1] + mPopupWindow->getContentView()->getHeight(),
+              containing.bottom());
+    dismissPopup();
+    removeAnchors(a);
+}
+
+// CTS testUpdate (adapted): the flag surface round-trips through the
+// decor's WindowManager attributes after update(); the port carries most
+// FLAG_* constants (FLAG_IGNORE_CHEEK_PRESSES is absent — that setter leg
+// is dropped with the note).
+TEST_F(PopupWindowCts, Update) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    mPopupWindow->setBackgroundDrawable(nullptr);
+    showPopup();
+
+    mPopupWindow->setFocusable(true);
+    mPopupWindow->setTouchable(false);
+    mPopupWindow->setInputMethodMode(PopupWindow::INPUT_METHOD_NOT_NEEDED);
+    mPopupWindow->setClippingEnabled(false);
+    mPopupWindow->setOutsideTouchable(true);
+
+    WindowManager::LayoutParams* p = (WindowManager::LayoutParams*)
+            mPopupWindow->getContentView()->getRootView()->getLayoutParams();
+    // focusable => NOT_FOCUSABLE drops on update
+    EXPECT_EQ(WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE,
+              WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE & p->flags);
+    mPopupWindow->update();
+    pumpFor(100);
+    EXPECT_EQ(0, WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE & p->flags);
+    EXPECT_EQ(WindowManager::LayoutParams::FLAG_NOT_TOUCHABLE & p->flags,
+              WindowManager::LayoutParams::FLAG_NOT_TOUCHABLE);   // touchable(false)
+    EXPECT_EQ(WindowManager::LayoutParams::FLAG_WATCH_OUTSIDE_TOUCH & p->flags,
+              WindowManager::LayoutParams::FLAG_WATCH_OUTSIDE_TOUCH);   // outsideTouchable
+    dismissPopup();
+}
+
+// CTS testSetWindowLayoutMode: the modes land on the popup's width/height
+// measure overrides and surface through update()'s dimension application.
+TEST_F(PopupWindowCts, SetWindowLayoutMode) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    showPopup();
+    ViewGroup::LayoutParams* p = mPopupWindow->getContentView()->getRootView()
+            ->getLayoutParams();
+    mPopupWindow->setWindowLayoutMode(ViewGroup::LayoutParams::WRAP_CONTENT,
+                                      ViewGroup::LayoutParams::MATCH_PARENT);
+    mPopupWindow->update(20, 50, 50, 50);
+    pumpFor(100);
+    EXPECT_EQ(ViewGroup::LayoutParams::WRAP_CONTENT, p->width);
+    EXPECT_EQ(ViewGroup::LayoutParams::MATCH_PARENT, p->height);
+    dismissPopup();
+}
+
 }  // namespace
