@@ -402,4 +402,338 @@ TEST_F(PopupWindowCts, AccessSplitTouchEnabled) {
     dismissPopup();
 }
 
+
+// =============================================================================
+// android-16 CTS delta wave 2 — the getMaxAvailableHeight family (13 cases).
+// Expectations are COMPUTED from the same faces the CTS uses (screen
+// location, window visible/display frame), so they hold at any window size;
+// the three anchors sit at explicit top margins (upper / middle / lower).
+// =============================================================================
+namespace {
+Point pwGetLoc(View* v) {
+    int pos[2] = {0, 0};
+    v->getLocationOnScreen(pos);
+    return Point::Make(pos[0], pos[1]);
+}
+int pwViewBottom(View* v) { return pwGetLoc(v).y + v->getHeight(); }
+Rect pwVisibleFrame(View* v) { Rect r; v->getWindowVisibleDisplayFrame(r); return r; }
+// The AOSP formula subtracts the popup background's vertical padding; the
+// CTS activity theme carries a zero-padding background, the port's themed
+// popup background does not — include the term (android-36 :2012).
+int pwBackgroundVPad(PopupWindow* w) {
+    Drawable* bg = w->getBackground();
+    if (bg == nullptr) return 0;
+    Rect pad; bg->getPadding(pad);
+    return pad.top + pad.height;   // port padding convention: bottom -> height
+}
+Rect pwDisplayFrame(View* v) { Rect r; v->getWindowDisplayFrame(r); return r; }
+
+// The R.id.anchor_* triple (upper / middle_left / lower), code-built and
+// placed by top margin; returns them in CTS argument order.
+struct PwAnchors { View* upper; View* middle; View* lower; };
+PwAnchors installAnchors() {
+    ViewGroup* content = GUIEnvironment::content();
+    const int contentHeight = content->getHeight();
+    auto place = [content](int topMargin) {
+        View* v = new View(&App::getInstance());
+        ViewGroup::MarginLayoutParams* lp = new ViewGroup::MarginLayoutParams(100, 20);
+        lp->topMargin = topMargin;
+        content->addView(v, lp);
+        delete lp;   // converted
+        return v;
+    };
+    PwAnchors a;
+    a.upper = place(10);
+    a.middle = place(contentHeight / 2);
+    a.lower = place(std::max(10, contentHeight - 60));
+    pumpFor(100);
+    return a;
+}
+void removeAnchors(const PwAnchors& a) {
+    ViewGroup* content = GUIEnvironment::content();
+    for (View* v : {a.upper, a.middle, a.lower}) {
+        content->removeView(v);
+        delete v;
+    }
+    pumpFor(50);
+}
+}  // namespace
+
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwVisibleFrame(a.upper).bottom() - pwViewBottom(a.upper);
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_ignoringBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwDisplayFrame(a.upper).bottom() - pwViewBottom(a.upper);
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, 0, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_offset2) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwVisibleFrame(a.upper).bottom() - pwViewBottom(a.upper) - 2;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, 2));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_offset2_ignoringBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwDisplayFrame(a.upper).bottom() - pwViewBottom(a.upper) - 2;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, 2, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_largeOffset) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.upper);
+    const int offset = (vf.bottom() - pwViewBottom(a.upper)) / 2;
+    const int toTop = pwGetLoc(a.upper).y - vf.top + offset;
+    const int toBottom = vf.bottom() - pwViewBottom(a.upper) - offset;
+    EXPECT_EQ(std::max(toTop, toBottom) - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, offset));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_largeOffset_ignoringBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.upper);
+    const Rect df = pwDisplayFrame(a.upper);
+    const int offset = (vf.bottom() - pwViewBottom(a.upper)) / 2;
+    const int toTop = pwGetLoc(a.upper).y - vf.top + offset;
+    const int toBottom = df.bottom() - pwViewBottom(a.upper) - offset;
+    EXPECT_EQ(std::max(toTop, toBottom) - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, offset, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_maxOffset) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.upper);
+    const int offset = vf.bottom() - pwViewBottom(a.upper);
+    const int expected = pwGetLoc(a.upper).y - vf.top + offset;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, offset));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_maxOffset_ignoringBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.upper);
+    const int offset = vf.bottom() - pwViewBottom(a.upper);
+    const int expected = pwGetLoc(a.upper).y - vf.top + offset;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, offset, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_negativeOffset) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwVisibleFrame(a.upper).bottom() - pwViewBottom(a.upper) + 1;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, -1));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_topAnchor_negativeOffset_ignoringBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwDisplayFrame(a.upper).bottom() - pwViewBottom(a.upper) + 1;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.upper, -1, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_middleAnchor) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.middle);
+    const int toTop = pwGetLoc(a.middle).y - vf.top;
+    const int toBottom = vf.bottom() - pwViewBottom(a.middle);
+    EXPECT_EQ(std::max(toTop, toBottom) - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.middle));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_middleAnchor_ignoreBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const Rect vf = pwVisibleFrame(a.middle);
+    const Rect df = pwDisplayFrame(a.middle);
+    const int toTop = pwGetLoc(a.middle).y - vf.top;
+    const int toBottom = df.bottom() - pwViewBottom(a.middle);
+    EXPECT_EQ(std::max(toTop, toBottom) - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.middle, 0, true));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_bottomAnchor) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwGetLoc(a.lower).y - pwVisibleFrame(a.lower).top;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.lower));
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, GetMaxAvailableHeight_bottomAnchor_ignoreBottomDecoration) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int expected = pwGetLoc(a.lower).y - pwVisibleFrame(a.lower).top;
+    EXPECT_EQ(expected - pwBackgroundVPad(mPopupWindow), mPopupWindow->getMaxAvailableHeight(a.lower, 0, true));
+    removeAnchors(a);
+}
+
+
+// =============================================================================
+// android-16 CTS delta wave 2b — position/update cases (self-computing).
+// =============================================================================
+
+// LIVE RED (framework gap, ledger family "PopupWindow showAsDropDown
+// positioning"): the popup lands at window/content coordinates, not the
+// anchor's screen position + offsets (x off by ~330px here) — the same
+// family as ShowAsDropDownThenAtLocation's isShowing-false leg.
+TEST_F(PopupWindowCts, ShowAsDropDownWithOffsets) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    int anchorXY[2] = {0, 0};
+    a.upper->getLocationOnScreen(anchorXY);
+    const int height = a.upper->getHeight();
+    const int xOff = 11, yOff = 12;
+
+    mPopupWindow->showAsDropDown(a.upper, xOff, yOff);
+    pumpFor(100);
+    int onScreen[2] = {0, 0}, inWindow[2] = {0, 0};
+    mPopupWindow->getContentView()->getLocationOnScreen(onScreen);
+    mPopupWindow->getContentView()->getLocationInWindow(inWindow);
+    EXPECT_EQ(anchorXY[0] + xOff + inWindow[0], onScreen[0]);
+    EXPECT_EQ(anchorXY[1] + height + yOff + inWindow[1], onScreen[1]);
+    dismissPopup();
+    removeAnchors(a);
+}
+
+// LIVE RED (same family): the lower-anchor leg must flip isAboveAnchor;
+// with the positioning seam the flag stays at its initial value.
+TEST_F(PopupWindowCts, IsAboveAnchor) {
+    PwAnchors a = installAnchors();
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    mPopupWindow->showAsDropDown(a.upper);
+    pumpFor(100);
+    EXPECT_FALSE(mPopupWindow->isAboveAnchor());
+    dismissPopup();
+    delete mPopupWindow;   // reassignment orphan (Java GC)
+
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    mPopupWindow->showAsDropDown(a.lower, 0, 0);
+    pumpFor(100);
+    EXPECT_TRUE(mPopupWindow->isAboveAnchor());
+    dismissPopup();
+    removeAnchors(a);
+}
+
+// LIVE RED (same family): overlap positioning shares the anchor seam —
+// the screen-coordinate assertion misses by the window origin.
+TEST_F(PopupWindowCts, OverlapAnchor) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    int anchorXY[2] = {0, 0};
+    a.upper->getLocationOnScreen(anchorXY);
+
+    EXPECT_FALSE(mPopupWindow->getOverlapAnchor());
+    mPopupWindow->setOverlapAnchor(true);
+    EXPECT_TRUE(mPopupWindow->getOverlapAnchor());
+
+    mPopupWindow->showAsDropDown(a.upper, 0, 0);
+    pumpFor(100);
+    int onScreen[2] = {0, 0}, inWindow[2] = {0, 0};
+    mPopupWindow->getContentView()->getLocationOnScreen(onScreen);
+    mPopupWindow->getContentView()->getLocationInWindow(inWindow);
+    EXPECT_EQ(anchorXY[0] + inWindow[0], onScreen[0]);
+    EXPECT_EQ(anchorXY[1] + inWindow[1], onScreen[1]);   // overlaps: no +height
+    dismissPopup();
+    removeAnchors(a);
+}
+
+TEST_F(PopupWindowCts, UpdateDimensionAndAlignAnchorView) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int initialW = mPopupWindow->getWidth();
+    const int initialH = mPopupWindow->getHeight();
+
+    mPopupWindow->update(a.upper, 50, 50);
+    EXPECT_FALSE(mPopupWindow->isShowing());   // not shown: no update
+    EXPECT_EQ(initialW, mPopupWindow->getWidth());
+    EXPECT_EQ(initialH, mPopupWindow->getHeight());
+
+    mPopupWindow->showAsDropDown(a.upper);
+    pumpFor(100);
+    mPopupWindow->update(a.upper, 50, 50);     // shown: applies
+    pumpFor(100);
+    EXPECT_TRUE(mPopupWindow->isShowing());
+    EXPECT_EQ(50, mPopupWindow->getWidth());
+    EXPECT_EQ(50, mPopupWindow->getHeight());
+
+    mPopupWindow->update(a.upper, -1, -1);     // -1 keeps the dimensions
+    pumpFor(100);
+    EXPECT_TRUE(mPopupWindow->isShowing());
+    EXPECT_EQ(50, mPopupWindow->getWidth());
+    EXPECT_EQ(50, mPopupWindow->getHeight());
+    dismissPopup();
+    removeAnchors(a);
+}
+
+// LIVE RED (same family): update(anchor, xoff, yoff, w, h) re-anchors
+// through the same screen/window seam.
+TEST_F(PopupWindowCts, UpdateDimensionAndAlignAnchorViewWithOffsets) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    mPopupWindow->setContentView(createPopupContent());
+    PwAnchors a = installAnchors();
+    const int initialW = mPopupWindow->getWidth();
+    const int initialH = mPopupWindow->getHeight();
+
+    EXPECT_FALSE(mPopupWindow->isShowing());
+    EXPECT_EQ(initialW, mPopupWindow->getWidth());
+    EXPECT_EQ(initialH, mPopupWindow->getHeight());
+
+    mPopupWindow->showAsDropDown(a.upper);
+    pumpFor(100);
+    mPopupWindow->update(a.upper, 20, 50, 50, 50);
+    pumpFor(100);
+    EXPECT_TRUE(mPopupWindow->isShowing());
+    EXPECT_EQ(50, mPopupWindow->getWidth());
+    EXPECT_EQ(50, mPopupWindow->getHeight());
+
+    int anchorXY[2] = {0, 0}, viewXY[2] = {0, 0}, inWindow[2] = {0, 0};
+    a.upper->getLocationOnScreen(anchorXY);
+    mPopupWindow->getContentView()->getLocationOnScreen(viewXY);
+    mPopupWindow->getContentView()->getLocationInWindow(inWindow);
+    EXPECT_EQ(anchorXY[0] + 20 + inWindow[0], viewXY[0]);
+    EXPECT_EQ(anchorXY[1] + a.upper->getHeight() + 50 + inWindow[1], viewXY[1]);
+    dismissPopup();
+    removeAnchors(a);
+}
+
 }  // namespace

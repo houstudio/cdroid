@@ -248,6 +248,11 @@ public:
     bool isAboveAnchor()const;
 
     int getMaxAvailableHeight(View* anchor);
+    // android-36 PopupWindow.getMaxAvailableHeight(View, int) — the two-arg
+    // convenience over the three-arg form (CTS uses it directly).
+    int getMaxAvailableHeight(View* anchor, int yOffset) {
+        return getMaxAvailableHeight(anchor, yOffset, false);
+    }
     int getMaxAvailableHeight(View* anchor, int yOffset,bool ignoreBottomDecorations);
     void dismiss();
     void setOnDismissListener(const OnDismissListener& onDismissListener);
@@ -255,6 +260,11 @@ public:
     void update(int width, int height);
     void update(int x, int y, int width, int height,bool force=false);
     void update(View* anchor, int xoff, int yoff, int width, int height);
+    // android-36 update(View, int, int) — the (anchor, w, h) convenience
+    // (zero offsets); CTS UpdateDimensionAndAlign uses it.
+    void update(View* anchor, int width, int height) {
+        update(anchor, 0, 0, width, height);
+    }
 };
 }
 #endif//__POPUP_WINDOW_H__
