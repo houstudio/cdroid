@@ -159,6 +159,11 @@ bool Handler::sendMessageAtTime(Message* msg,int64_t uptimeMillis){
     MessageQueue* const queue = mQueue;   // snapshot: Handler.java:751
     if(queue==nullptr){
         LOGW("sendMessageAtTime: no mQueue (looper not set)");
+        /* The caller already obtained this Message (Handler.java lets GC
+         * reclaim the orphan); the port owns it - recycle or it leaks one
+         * per teardown-time post (vg soak W5-3: 8 records, all posts made
+         * while the looper was already gone). */
+        msg->recycleUnchecked();
         return false;
     }
     return enqueueMessage(queue,msg,uptimeMillis);
@@ -168,6 +173,7 @@ bool Handler::sendMessageAtFrontOfQueue(Message* msg){
     MessageQueue* const queue = mQueue;   // snapshot: Handler.java:751
     if(queue==nullptr){
         LOGW("sendMessageAtFrontOfQueue: no mQueue (looper not set)");
+        msg->recycleUnchecked();   // the sendMessageAtTime twin (W5-3)
         return false;
     }
     return enqueueMessage(queue,msg,0);
