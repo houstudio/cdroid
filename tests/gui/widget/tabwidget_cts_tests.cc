@@ -281,49 +281,37 @@ TEST_F(TabWidgetCts, StripEnabled) {
 }
 
 // AOSP testStripDrawables minus the pixel-tier color checks. Ownership note:
-// the port's setLeft/RightStripDrawable(Drawable*) only replaces the raw
-// pointer (the destructor deletes the strip currently installed), so the
-// drawable it displaces is the test's to free — captured and deleted below.
+// the strips are HOST-OWNED (the dtor deletes, and the setters free the
+// displaced strip, identity-guarded — survey cat-1 fix): nothing for the
+// test to free; AOSP's GC-parity shape.
 TEST_F(TabWidgetCts, StripDrawables) {
     TabWidget tw(ctx());
     tw.setStripEnabled(true);
 
     // setLeftStripDrawable(Drawable*)
-    Drawable* stale = tw.getLeftStripDrawable();   // ctor-loaded default
     Drawable* left = new ColorDrawable(0xFF00FF00);
     tw.setLeftStripDrawable(left);
-    delete stale;
     ASSERT_EQ(left, tw.getLeftStripDrawable());
 
     // setLeftStripDrawable(int resId)
-    stale = tw.getLeftStripDrawable();
     tw.setLeftStripDrawable(gui_test::R::drawable::cts_apply_theme_color);
-    delete stale;
     ASSERT_NE(nullptr, tw.getLeftStripDrawable());
 
     // setLeftStripDrawable(null)
-    stale = tw.getLeftStripDrawable();
     tw.setLeftStripDrawable(nullptr);
-    delete stale;
     ASSERT_EQ(nullptr, tw.getLeftStripDrawable());
 
     // setRightStripDrawable(Drawable*)
-    stale = tw.getRightStripDrawable();            // ctor-loaded default
     Drawable* right = new ColorDrawable(0xFFFF0000);
     tw.setRightStripDrawable(right);
-    delete stale;
     ASSERT_EQ(right, tw.getRightStripDrawable());
 
     // setRightStripDrawable(int resId)
-    stale = tw.getRightStripDrawable();
     tw.setRightStripDrawable(gui_test::R::drawable::cts_apply_theme_color);
-    delete stale;
     ASSERT_NE(nullptr, tw.getRightStripDrawable());
 
     // setRightStripDrawable(null)
-    stale = tw.getRightStripDrawable();
     tw.setRightStripDrawable(nullptr);
-    delete stale;
     ASSERT_EQ(nullptr, tw.getRightStripDrawable());
 }
 

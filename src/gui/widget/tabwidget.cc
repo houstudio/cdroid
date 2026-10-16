@@ -158,6 +158,11 @@ void TabWidget::setDividerDrawable(int resId) {
     setDividerDrawable(mContext->getDrawable(resId));
 }
 void TabWidget::setLeftStripDrawable(Drawable* drawable) {
+    /* Guarded takeover (the dtor deletes the strips - survey cat-1): free the
+     * replaced strip, identity-guarded like ProgressBar's drawable setters. */
+    if (mLeftStrip != drawable) {
+        delete mLeftStrip;
+    }
     mLeftStrip = drawable;
     requestLayout();
     invalidate();
@@ -171,6 +176,10 @@ Drawable* TabWidget::getLeftStripDrawable() {
 }
 
 void TabWidget::setRightStripDrawable(Drawable* drawable) {
+    /* Guarded takeover - same shape as setLeftStripDrawable. */
+    if (mRightStrip != drawable) {
+        delete mRightStrip;
+    }
     mRightStrip = drawable;
     requestLayout();
     invalidate();
