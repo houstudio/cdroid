@@ -344,13 +344,22 @@ public:
         /* Retire the handle HERE too, not just in onDestroyView: the theme-
          * recreate destroy path runs performDestroy (this method deletes the
          * adapter) and then reclaimFragment dtor-deletes the fragment while
-         * the view tree is STILL ALIVE — the dtor's detach must not touch a
-         * spinner whose mAdapter this method just freed (virtual call on the
-         * freed adapter, SEGSV). After onDestroyView the assignment is a
-         * no-op; onViewCreated's delete-old stays for the re-inflate path. */
+         * the view tree is STILL ALIVE. CTS calling pattern (the adapter-
+         * outlives-views contract): while the tree — and the Spinner with
+         * it — is still alive, DETACH first via setAdapter(nullptr) so the
+         * popup drops its wrap and observers while the data adapter is
+         * provably alive, THEN free the data adapter. The old workaround
+         * only nulled the handle, leaving the dying tree's Spinner wrapping
+         * a freed adapter — ~Spinner's observer unregister then called into
+         * freed memory (printerdemo --auto-test SEGV, 2026-10-16). After
+         * onDestroyView the spinner is already gone; onViewCreated's
+         * delete-old stays for the re-inflate path. */
+        if(mPrinterSpinner != nullptr){
+            mPrinterSpinner->setAdapter(nullptr);
+            mPrinterSpinner = nullptr;
+        }
         delete mPrinterAdapter;
         mPrinterAdapter = nullptr;
-        mPrinterSpinner = nullptr;
         cdroid::Fragment::onDestroy();
     }
 private:

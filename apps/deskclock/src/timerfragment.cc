@@ -231,6 +231,14 @@ TimerFragment::~TimerFragment() {
     // ~AnimatorSet unregisters from the AnimationHandler even mid-flip.
     delete mPageFlipAnimator;
     delete mRemoveTimerAnimator;
+    // On the purge path the view tree outlives this derived body, and the
+    // pager's teardown walk calls back into its adapter (destroyItem) —
+    // sever the binding while the adapter is provably alive (the
+    // StopwatchFragment dtor pattern). getView() is null once
+    // onDestroyView killed the tree, so the stale handle is never touched.
+    if (mViewPager != nullptr && getView() != nullptr) {
+        mViewPager->setAdapter(nullptr);
+    }
     delete mAdapter;
 }
 

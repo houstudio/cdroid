@@ -468,6 +468,13 @@ CitySelectionActivity::CitySelectionActivity() : Window(0, 0, -1, -1) {
 }
 
 CitySelectionActivity::~CitySelectionActivity() {
+    // This activity IS the Window: the base dtor tears the view tree down
+    // AFTER this body — detach both adapter views first (adapters provably
+    // alive), or the ListView / AutoCompleteTextView teardown walks freed
+    // adapters (adapter-outlives-views contract; the popup's observer
+    // unregister faults loudly through a freed one).
+    if (mCitiesList != nullptr) mCitiesList->setAdapter(nullptr);
+    if (mCitySearch != nullptr) mCitySearch->setAdapter(nullptr);
     delete mCitiesAdapter;
     delete mCitySuggestions;
     delete mDropShadowController;
