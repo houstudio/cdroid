@@ -39,6 +39,11 @@ private:
     public:
         virtual ~SpinnerPopup()=default;
         virtual void setAdapter(Adapter* adapter)=0;
+        virtual Adapter* getAdapter() const = 0;   // the stored (wrapper) adapter
+        // Derived popups that DELETE their wrapper on teardown/re-set retire
+        // the stored reference first (ListPopupWindow::retireAdapterReference
+        // contract) so unregister hygiene never forwards through freed memory.
+        virtual void retireAdapterReference() = 0;
         /**Show the popup */
         virtual void show(int textDirection, int textAlignment)=0;
         /* Dismiss the popup */
@@ -79,6 +84,10 @@ private:
         DialogPopup(Spinner*spinner);
         ~DialogPopup()override;
         void setAdapter(Adapter* adapter)override;
+        // Dialog variant: no wrapper of its own; the pending-wrap delete is
+        // handled inside setAdapter/~DialogPopup (mPendingAdapterDelete).
+        Adapter* getAdapter() const override { return mListAdapter; }
+        void retireAdapterReference() override { mListAdapter = nullptr; }
         void show(int textDirection, int textAlignment)override;
         void dismiss()override;
         bool isShowing()override;
@@ -95,6 +104,8 @@ private:
     };
 
     class DropdownPopup:public ListPopupWindow,public SpinnerPopup{
+        // LPW's retire hook is protected; pull it in for the SpinnerPopup face.
+        using ListPopupWindow::retireAdapterReference;
     private:
         std::string mHintText;
         Spinner *mSpinner;
@@ -108,6 +119,10 @@ private:
         DropdownPopup(Context*context,Spinner*spinner,int defStyleAttr);
         ~DropdownPopup()override;
         void setAdapter(Adapter* adapter)override;
+        // The stored (wrapper) adapter + the retire hook for the
+        // delete-after-tree-death contract (mPendingAdapterDelete).
+        Adapter* getAdapter() const override { return mAdapter; }
+        void retireAdapterReference() override { mAdapter = nullptr; }
         void show(int textDirection, int textAlignment)override; 
         void dismiss()override;
         bool isShowing()override;

@@ -95,6 +95,7 @@ public:
     ListPopupWindow(Context* context,const AttributeSet* attrs, int defStyleAttr, int defStyleRes);
     virtual ~ListPopupWindow();
     void setAdapter(Adapter*adapter);
+    Adapter* getAdapter() const { return mAdapter; }   // stored (possibly wrapper) adapter
     void setPromptPosition(int position);
     int getPromptPosition()const;
     void setModal(bool modal);

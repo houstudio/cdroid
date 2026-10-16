@@ -34,6 +34,11 @@ protected:
 
     void TearDown() override {
         GUIEnvironment::content()->removeView(mSpinner);
+        // AdapterView deliberately does NOT free the adapter (it may be
+        // shared across views — see ~AdapterView); the test that created it
+        // owns it. Free it BEFORE the view so the observer-unregister paths
+        // never see a dead adapter (valgrind: 4x 848B per suite run).
+        delete mSpinner->getAdapter();
         delete mSpinner;
         pumpFor(50);
     }

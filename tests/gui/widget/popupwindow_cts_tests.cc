@@ -38,6 +38,12 @@ protected:
             if (mPopupWindow->isShowing()) mPopupWindow->dismiss();
             delete mPopupWindow;
         }
+        // mContent is fixture-owned (createPopupContent caches it): free it
+        // here, after the popup window is gone (a dismiss already detached
+        // it; deleting first would leave the window holding a dangling
+        // content view).
+        delete mContent;
+        mContent = nullptr;
         GUIEnvironment::content()->removeView(mAnchor);
         delete mAnchor;
         pumpFor(50);

@@ -122,6 +122,15 @@ if (mTempAdapter != nullptr) {
 }
 
 Spinner::~Spinner(){
+    // The DropdownPopup owns the DropDownAdapter WRAPPER we allocate in
+    // setAdapter (a GC object in AOSP; ListPopupWindow never deletes what
+    // it is handed). Retire the popup's reference first (its dtor's
+    // observer-unregister must not forward through the freed wrapper —
+    // the contract on ListPopupWindow::retireAdapterReference), then free
+    // the wrapper with the popup.
+    Adapter* dropDownWrap = mPopup->getAdapter();
+    mPopup->retireAdapterReference();
+    delete dropDownWrap;
     delete mPopup;
     delete mForwardingListener;
     if (mOwnsPopupContext) delete mPopupContext;
@@ -357,6 +366,11 @@ void Spinner::setAdapter(Adapter*adapter){
     }
     AbsSpinner::setAdapter(adapter);
     mRecycler->clear();
+    // AOSP drops the old wrapper for GC on re-set; free ours (the DATA
+    // adapter stays caller-owned either way).
+    Adapter* oldWrap = mPopup->getAdapter();
+    mPopup->retireAdapterReference();
+    delete oldWrap;
     mPopup->setAdapter(new DropDownAdapter(adapter, mContext));
 }
 
