@@ -193,6 +193,10 @@ public:
     void setAnimationStyle(int animationStyle);
     int getAnimationStyle() const;
     void setEpicenterBounds(const Rect& bounds);
+    // android-36 PopupWindow.getEpicenterBounds: a COPY, or null when unset
+    // — the port's null analog is the default-empty Rect (setEpicenterBounds
+    // clears to empty).
+    Rect getEpicenterBounds() const { return mEpicenterBounds; }
     Drawable* getBackground();
     void  setBackgroundDrawable(Drawable* background);
     float getElevation()const;
