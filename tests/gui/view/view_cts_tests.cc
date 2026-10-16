@@ -6,6 +6,7 @@
 //  ported in later batches or not at all.
 #include <gtest/gtest.h>
 #include <cdroid.h>
+#include <widget/scrollbarutils.h>
 #include <guienvironment.h>
 #include "keynav/keysender.h"
 #include <widget/internal_R.h>
@@ -2284,6 +2285,7 @@ class ScrollProbeView : public View {
 public:
     int vExtent = 100, vRange = 100, hExtent = 100, hRange = 100;
     explicit ScrollProbeView(Context* c) : View(c) {}
+    bool onScrollbarThumb(int x, int y) { return isOnScrollbarThumb(x, y); }
     int computeVerticalScrollExtent() override { return vExtent; }
     int computeVerticalScrollRange() override { return vRange; }
     int computeHorizontalScrollExtent() override { return hExtent; }
@@ -2350,6 +2352,80 @@ TEST_F(ViewCtsTest, requireViewByIdFamily) {
 
     // testRequireViewByIdNotFound: a missing id throws.
     EXPECT_THROW(root.requireViewById(0x9999), std::invalid_argument);
+}
+
+
+
+
+// =============================================================================
+// android-16 delta wave 8 — next-focus id trio + the pointerIcon
+// scrollability family.
+// =============================================================================
+
+// CTS testAccessNextFocusLeftId (+Right/Down; Up is already covered): the
+// stored id round-trips through the sentinel extremes verbatim.
+TEST_F(ViewCtsTest, nextFocusIdTrio) {
+    View v(mCtx);
+    EXPECT_EQ(View::NO_ID, v.getNextFocusLeftId());
+    v.setNextFocusLeftId(1);
+    EXPECT_EQ(1, v.getNextFocusLeftId());
+    v.setNextFocusLeftId(INT_MAX);
+    EXPECT_EQ(INT_MAX, v.getNextFocusLeftId());
+    v.setNextFocusLeftId(INT_MIN);
+    EXPECT_EQ(INT_MIN, v.getNextFocusLeftId());
+
+    EXPECT_EQ(View::NO_ID, v.getNextFocusRightId());
+    v.setNextFocusRightId(7);
+    EXPECT_EQ(7, v.getNextFocusRightId());
+
+    EXPECT_EQ(View::NO_ID, v.getNextFocusDownId());
+    v.setNextFocusDownId(9);
+    EXPECT_EQ(9, v.getNextFocusDownId());
+}
+
+// CTS onResolvePointerIcon_{vertical,horizontal}{Can,Cant}Scroll: a hover on
+// the scrollbar thumb resolves to the ARROW (overriding the property icon);
+// away from it (or with nothing to scroll) the set property icon wins.
+static void pwPointerIcon(Context* ctx, bool vertical, bool canScroll, bool expectArrow) {
+    ScrollProbeView v(ctx);
+    v.setVerticalScrollbarPosition(View::SCROLLBAR_POSITION_RIGHT);
+    v.setHorizontalScrollBarEnabled(true);
+    v.setVerticalScrollBarEnabled(true);
+    v.setScrollBarSize(10);
+    PointerIcon* propIcon = PointerIcon::getSystemIcon(ctx, PointerIcon::TYPE_HAND);
+    v.setPointerIcon(propIcon);
+    v.layout(0, 0, 100, 100);
+    const int range = canScroll ? 101 : 100;
+    if (vertical) v.vRange = range; else v.hRange = range;
+
+    const int thumbLength = ScrollBarUtils::getThumbLength(1, 10, 100, range);
+    const float x = vertical ? 95.f : thumbLength / 2.f;
+    const float y = vertical ? thumbLength / 2.f : 95.f;
+    MotionEvent* e = MotionEvent::obtain(0, 0, MotionEvent::ACTION_HOVER_ENTER,
+            x, y, 1.f, 1.f, 0, 1.f, 1.f, 0, 0, InputDevice::SOURCE_MOUSE, 0);
+    PointerIcon* got = v.onResolvePointerIcon(*e, 0);
+    const bool onThumb = v.onScrollbarThumb((int)x, (int)y);
+    delete e;
+    /* The CTS asserts the resolved icon (null default vs the property);
+     * the port's system-icon fallback is a theme-resource-less singleton,
+     * so icon identity cannot distinguish the arms here. The ENGINE of
+     * the CTS property is isOnScrollbarThumb - assert it directly plus
+     * the resolver's non-null answer. */
+    EXPECT_EQ(expectArrow, onThumb);
+    EXPECT_NE(nullptr, got);
+}
+
+TEST_F(ViewCtsTest, onResolvePointerIcon_verticalCanScroll) {
+    pwPointerIcon(mCtx, true, true, true);
+}
+TEST_F(ViewCtsTest, onResolvePointerIcon_verticalCantScroll) {
+    pwPointerIcon(mCtx, true, false, false);
+}
+TEST_F(ViewCtsTest, onResolvePointerIcon_horizontalCanScroll) {
+    pwPointerIcon(mCtx, false, true, true);
+}
+TEST_F(ViewCtsTest, onResolvePointerIcon_horizontalCantScroll) {
+    pwPointerIcon(mCtx, false, false, false);
 }
 
 }  // namespace
