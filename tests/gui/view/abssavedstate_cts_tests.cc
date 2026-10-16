@@ -37,8 +37,12 @@ TEST_F(AbsSavedStateCts, SuperStateChain) {
     SavedStateImpl superState(&AbsSavedState::EMPTY_STATE);
     ASSERT_EQ(nullptr, superState.getSuperState());
 
-    SavedStateImpl withSuper(&superState);
-    ASSERT_EQ(&superState, withSuper.getSuperState());
+    // W3-3: the dtor takes over the whole super chain — the inner state
+    // must be heap (a stack super fed to the wrapper was a double-free at
+    // scope exit). The wrapper's dtor owns and frees it.
+    SavedStateImpl* inner = new SavedStateImpl(&AbsSavedState::EMPTY_STATE);
+    SavedStateImpl withSuper(inner);
+    ASSERT_EQ(inner, withSuper.getSuperState());
 
     // AOSP: the Parcel ctor stores EMPTY_STATE when no super was written
     // (readParcelable returns null — the port's read is marker-only).

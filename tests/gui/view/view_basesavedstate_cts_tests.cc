@@ -74,11 +74,12 @@ TEST_F(ViewBaseSavedStateCts, testConstructors) {
     // AOSP: new BaseSavedState(Parcel.obtain()) — an empty parcel yields
     // EMPTY_STATE as the super state.
     cdroid::Parcel obtain;
-    View::BaseSavedState superState(obtain);
-    EXPECT_EQ(&AbsSavedState::EMPTY_STATE, superState.getSuperState());
+    // W3-3: the wrapper's dtor owns the super chain — heap the inner.
+    View::BaseSavedState* superState = new View::BaseSavedState(obtain);
+    EXPECT_EQ(&AbsSavedState::EMPTY_STATE, superState->getSuperState());
 
-    View::BaseSavedState s(&superState);
-    EXPECT_EQ(&superState, s.getSuperState());
+    View::BaseSavedState s(superState);
+    EXPECT_EQ(superState, s.getSuperState());
 
     // AOSP continues with a writeParcelable round-trip: source positions are
     // written and read back so that getSuperState() instanceof BaseSavedState.
@@ -100,14 +101,15 @@ TEST_F(ViewBaseSavedStateCts, testWriteToParcel) {
     // Old note: the port's
     // AbsSavedState::writeToParcel is an empty body (the super-state
     // delegation is commented out).
-    MockParcelable superState;
-    View::BaseSavedState savedState(&superState);
+    // W3-3: heap the super (the wrapper's dtor frees the chain).
+    MockParcelable* superState = new MockParcelable();
+    View::BaseSavedState savedState(superState);
     cdroid::Parcel dest;
     const int flags = 2;
     savedState.writeToParcel(dest, flags);
-    EXPECT_EQ(1, superState.writeCalls);
-    EXPECT_EQ(flags, superState.lastFlags);
-    EXPECT_EQ(&dest, superState.lastDest);
+    EXPECT_EQ(1, superState->writeCalls);
+    EXPECT_EQ(flags, superState->lastFlags);
+    EXPECT_EQ(&dest, superState->lastDest);
 }
 
 }  // namespace

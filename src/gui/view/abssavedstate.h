@@ -27,6 +27,11 @@ private:
     Parcelable* mSuperState;
     AbsSavedState();
 protected:
+    /* CONTRACT: superState must be HEAP-ALLOCATED and exclusively owned by
+     * this wrapper (the dtor frees the whole chain), the EMPTY_STATE
+     * sentinel, or null (normalized from EMPTY). A stack or shared super is
+     * UB — runtime detection is not cheap, the contract plus the test face
+     * guard it (review d5 W3-3). */
     AbsSavedState(Parcelable* superState);
     AbsSavedState(Parcel& source);
 public:
