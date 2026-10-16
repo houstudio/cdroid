@@ -1,25 +1,26 @@
 // AOSP CTS ProgressBarTest port (android-16).
 // Source: /home/houzh/Android/Cts/tests/tests/widget/src/android/widget/cts/
-//   ProgressBarTest.java (Apache 2.0) — all 26 @Test methods:
-//   21 executable + 2 DISABLED (evidence chains) + 3 not-portable notes.
-//   Plus the out-of-suite ProgressBarDrawableContainerTest mutate case,
-//   carried DISABLED from the previous wave for coverage continuity.
+//   ProgressBarTest.java (Apache 2.0) — all 26 @Test methods EXECUTABLE
+//   (the 2 formerly-DISABLED evidence chains and 3 not-portable notes were
+//   un-gated once the framework gaps landed: the 4-arg ctor, isAnimating,
+//   setInterpolator(Context, int), the indeterminate-tint family, the four
+//   BlendMode tint pairs, and ProgressBar.SavedState). Plus the out-of-suite
+//   ProgressBarDrawableContainerTest mutate case, carried DISABLED from the
+//   previous wave for coverage continuity.
 //
 // FULL @Test LEDGER (AOSP method -> status/mapping):
 //   testConstructor .................. EXECUTABLE Constructor
-//        The three ctor forms + the nine defStyleAttr attr arms. The
-//        seventeen 4-arg arms (defStyleRes = android.R.style.Widget_*) ride
-//        the missing ProgressBar(Context, AttributeSet, int, int) ctor —
-//        View has that form (view.h:980) but ProgressBar does not re-expose
-//        it. Noted, not ported.
+//        The three ctor forms + the nine defStyleAttr attr arms + the
+//        seventeen 4-arg arms (defStyleRes = android.R.style.Widget_*) over
+//        the now-ported ProgressBar(Context, AttributeSet, int, int) ctor
+//        (it delegates to the 3-arg body — the port's single attr-resolution
+//        seam; defStyleAttr carries the style resolution, defStyleRes is
+//        absorbed).
 //   testSetIndeterminate ............. EXECUTABLE SetIndeterminate
-//   testQueryAnimationState .......... DISABLED_QueryAnimationState
-//        isAnimating() is not ported (the public section, progressbar.h:127-
-//        183, lists no such face). AOSP android-36 defines it exactly as
-//        `isIndeterminate() && getWindowVisibility() == VISIBLE &&
-//        isShown()` (ProgressBar.java:2412-2414); the disabled body carries
-//        that exact expression over the port's existing faces until the
-//        public seam lands.
+//   testQueryAnimationState .......... EXECUTABLE QueryAnimationState
+//        isAnimating() is ported (AOSP android-36 ProgressBar.java:2412-2414,
+//        the exact `isIndeterminate() && getWindowVisibility() == VISIBLE &&
+//        isShown()` expression over the port's faces).
 //   testAccessIndeterminateDrawable .. EXECUTABLE AccessIndeterminateDrawable
 //        The Mockito draw spy (never() then atLeastOnce() after draw) maps
 //        to the recording drawable's drawCalls counter; the CTS
@@ -42,10 +43,10 @@
 //        tween branch (progressbar.cc:919-921), which never runs for
 //        Animatable indeterminate drawables (every framework indeterminate
 //        drawable is one, on AOSP Material and here) — driven with a plain
-//        drawable on an attached bar. The setInterpolator(Context, int
-//        resId) arm is a framework gap (pointer-only setter,
-//        progressbar.h:57); the AccelerateInterpolator singleton exercises
-//        the same setter seam.
+//        drawable on an attached bar. The third leg rides the now-ported
+//        setInterpolator(Context, int) over the framework
+//        R::anim::accelerate_interpolator resource (AOSP 36:2023-2025;
+//        AnimationUtils cache, borrowed pointer).
 //   testSetVisibility ................ EXECUTABLE SetVisibility
 //   testInvalidateDrawable ........... EXECUTABLE InvalidateDrawable
 //        The spy's invalidate(anyInt x4) verify maps to counting overrides
@@ -67,29 +68,29 @@
 //        reset(null/reinstall) tail uses a fresh instance because the port
 //        DELETES the swapped-out drawable (AOSP's GC lets the CTS reuse the
 //        spy).
-//   testProgressTintBlendMode ........ NOT PORTABLE (note)
-//        The port exposes no BlendMode faces (PorterDuff-int setters only,
-//        progressbar.h:165-176); testProgressTint carries the full tint
-//        logic.
-//   testIndeterminateTint ............ NOT PORTABLE (note)
-//        No public indeterminate-tint API: the tint section (progressbar.h:
-//        165-176) lists only progress/background/secondary pairs, and
-//        applyIndeterminateTint() is an empty stub (progressbar.cc:1279-
-//        1281) although ProgressTintInfo carries the fields (progressbar.cc:
-//        34-54) and the ctor parses the XML (progressbar.cc:165-175). AOSP
-//        android-36 has setIndeterminateTintList (ProgressBar.java:789),
-//        getIndeterminateTintList (806), setIndeterminateTintMode (822).
-//   testIndeterminateTintBlendMode ... NOT PORTABLE (note)
-//        Both gaps (BlendMode faces + the indeterminate-tint seam).
+//   testProgressTintBlendMode ........ EXECUTABLE ProgressTintBlendMode
+//        The API-29 BlendMode twins of testProgressTint's mode arms over the
+//        now-ported set/get{Progress,ProgressBackground,SecondaryProgress}
+//        TintBlendMode int faces (-1 == null; the stored ordinal backs both
+//        the PorterDuff and the BlendMode getter families).
+//   testIndeterminateTint ............ EXECUTABLE IndeterminateTint
+//        The now-ported indeterminate-tint family (setIndeterminateTintList
+//        :789, setIndeterminateTintMode :822 delegating to the blend twin
+//        :839) + applyIndeterminateTint (:880). ADAPTED readback leg: the
+//        CTS's R.id.indeterminate_tint inflated bar needs an
+//        indeterminate-tint attr layout asset (out of this wave's file
+//        scope); the setter path registers the same ProgressTintInfo fields
+//        the ctor populates, so readback is asserted through it.
+//   testIndeterminateTintBlendMode ... EXECUTABLE IndeterminateTintBlendMode
+//        (same adaptation; blend faces, BlendMode.LIGHTEN = 17)
 //   testVerifyDrawable ............... EXECUTABLE VerifyDrawable
 //        The CTS's R.drawable.blue/red/yellow map to ColorDrawables —
 //        identity is all the case observes.
-//   testOnSaveAndRestoreInstanceState  DISABLED_OnSaveAndRestoreInstanceState
-//        ProgressBar.SavedState + the state pair are not ported (AOSP
-//        android-36 ProgressBar.java:2256/2296/2308); the base View pair
-//        round-trips EMPTY_STATE so the parity asserts cannot hold. Body
-//        kept executable-red (the Spinner SavedState port 28ac4d7d3 is the
-//        precedent for the fix).
+//   testOnSaveAndRestoreInstanceState  EXECUTABLE OnSaveAndRestoreInstanceState
+//        ProgressBar.SavedState + the state pair are ported (AOSP android-36
+//        ProgressBar.java:2256/2296/2308; the Spinner SavedState port
+//        28ac4d7d2 three-layer machine). The returned parcel is
+//        caller-owned (deleted below; the EMPTY_STATE sentinel is not).
 //   testGetAndSetMinWidth ............ EXECUTABLE GetAndSetMinWidth
 //   testGetAndSetMaxWidth ............ EXECUTABLE GetAndSetMaxWidth
 //   testGetAndSetMinHeight ........... EXECUTABLE GetAndSetMinHeight
@@ -204,9 +205,7 @@ protected:
 };
 
 TEST_F(ProgressBarCts, Constructor) {
-    // The CTS's first block: plain + defStyleAttr attr forms. The port has
-    // the 3 ctor forms; the CTS's seventeen 4-arg (defStyleRes, style id)
-    // forms are the standing no-4-arg-ctor gap.
+    // The CTS's first block: plain + defStyleAttr attr forms.
     ProgressBar a(&App::getInstance());
     ProgressBar b(&App::getInstance(), nullptr);
     ProgressBar c(&App::getInstance(), nullptr,
@@ -226,6 +225,42 @@ TEST_F(ProgressBarCts, Constructor) {
     ProgressBar j(&App::getInstance(), nullptr,
                   cdroid::internal::R::attr::progressBarStyleSmallTitle);
     ProgressBar k(&App::getInstance(), nullptr, 0);
+
+    // The CTS's second block: the seventeen 4-arg (defStyleAttr=0,
+    // defStyleRes=style id) forms, over the now-ported
+    // ProgressBar(Context, AttributeSet, int, int) ctor.
+    ProgressBar l(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar);
+    ProgressBar m(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Horizontal);
+    ProgressBar n(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Inverse);
+    ProgressBar o(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Large);
+    ProgressBar p(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Large_Inverse);
+    ProgressBar q(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Small);
+    ProgressBar r(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Small_Inverse);
+    ProgressBar s(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_DeviceDefault_Light_ProgressBar_Small_Title);
+    ProgressBar t(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar);
+    ProgressBar u(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Horizontal);
+    ProgressBar v(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Inverse);
+    ProgressBar w(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Large);
+    ProgressBar x(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Large_Inverse);
+    ProgressBar y(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Small);
+    ProgressBar z(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Small_Inverse);
+    ProgressBar aa(&App::getInstance(), nullptr, 0,
+                  cdroid::internal::R::style::Widget_Material_Light_ProgressBar_Small_Title);
 }
 
 TEST_F(ProgressBarCts, SetIndeterminate) {
@@ -430,9 +465,10 @@ TEST_F(ProgressBarCts, AccessInterpolator) {
               bar->getInterpolator());
 
     // The CTS's third leg loads android.R.anim.accelerate_interpolator via
-    // setInterpolator(Context, int) — the resource overload is not ported
-    // (framework gap); the singleton exercises the same setter seam.
-    bar->setInterpolator(AccelerateInterpolator::Instance);
+    // setInterpolator(Context, int) — the resource overload is now ported
+    // (AOSP 36:2023-2025; AnimationUtils::loadInterpolator cache).
+    bar->setInterpolator(&App::getInstance(),
+                         cdroid::internal::R::anim::accelerate_interpolator);
     ASSERT_NE(nullptr, dynamic_cast<const AccelerateInterpolator*>(bar->getInterpolator()));
 
     GUIEnvironment::content()->removeView(bar);
@@ -599,6 +635,163 @@ TEST_F(ProgressBarCts, ProgressTint) {
     EXPECT_EQ(0xFFFFFFFF, second->lastTintList->getDefaultColor());
 }
 
+// CTS testProgressTintBlendMode: testProgressTint's mode arms over the API-29
+// BlendMode twin faces (int faces carrying a BlendMode::Mode value, -1 ==
+// null — no BlendMode class in the port; the stored ordinal backs both the
+// PorterDuff and the BlendMode getter families).
+TEST_F(ProgressBarCts, ProgressTintBlendMode) {
+    // Inflated readback (the CTS's R.id.progress_tint bar — ported as the
+    // progressbar_tint layout): the ctor must register the tint lists and
+    // blend modes. src_over is 3 in both the attr enum and BlendMode.
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::progressbar_tint, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    auto* tinted = dynamic_cast<ProgressBar*>(root.get());
+    ASSERT_NE(nullptr, tinted);
+
+    ASSERT_NE(nullptr, tinted->getProgressTintList().get());
+    EXPECT_EQ(0xFFFFFFFF, tinted->getProgressTintList()->getDefaultColor());
+    EXPECT_EQ((int) BlendMode::SRC_OVER, tinted->getProgressTintBlendMode());
+
+    ASSERT_NE(nullptr, tinted->getProgressBackgroundTintList().get());
+    EXPECT_EQ(0xFFFFFFFF, tinted->getProgressBackgroundTintList()->getDefaultColor());
+    EXPECT_EQ((int) BlendMode::SRC_OVER, tinted->getProgressBackgroundTintBlendMode());
+
+    ASSERT_NE(nullptr, tinted->getSecondaryProgressTintList().get());
+    EXPECT_EQ(0xFFFFFFFF, tinted->getSecondaryProgressTintList()->getDefaultColor());
+    EXPECT_EQ((int) BlendMode::SRC_OVER, tinted->getSecondaryProgressTintBlendMode());
+
+    // Application order (the Mockito-spy section; the CTS installs the spy on
+    // the CIRCULAR bar — a plain ColorDrawable is not a LayerDrawable, so the
+    // background/secondary tints find no layer and fall through, exactly as
+    // on AOSP).
+    std::unique_ptr<ProgressBar> bar(circular());
+    auto* mock = new RecordingTintDrawable(0xFF000000);  // BLACK
+    bar->setProgressDrawable(mock);
+    // No progress tint applied by default
+    EXPECT_EQ(0, mock->tintListCalls);
+
+    bar->setProgressBackgroundTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    // Progress background tint not applied when layer missing
+    EXPECT_EQ(0, mock->tintListCalls);
+
+    bar->setSecondaryProgressTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    // Secondary progress tint not applied when layer missing
+    EXPECT_EQ(0, mock->tintListCalls);
+
+    bar->setProgressTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    // Progress tint applied when setProgressTintList() called after
+    // setProgressDrawable() (the primary target falls back to the whole
+    // drawable)
+    EXPECT_EQ(1, mock->tintListCalls);
+    ASSERT_NE(nullptr, mock->lastTintList.get());
+    EXPECT_EQ(0xFFFFFFFF, mock->lastTintList->getDefaultColor());
+
+    bar->setProgressBackgroundTintBlendMode(BlendMode::DST_OVER);
+    EXPECT_EQ((int) BlendMode::DST_OVER, bar->getProgressBackgroundTintBlendMode());
+
+    bar->setSecondaryProgressTintBlendMode(BlendMode::DST_IN);
+    EXPECT_EQ((int) BlendMode::DST_IN, bar->getSecondaryProgressTintBlendMode());
+
+    bar->setProgressTintBlendMode(BlendMode::DST_ATOP);
+    EXPECT_EQ((int) BlendMode::DST_ATOP, bar->getProgressTintBlendMode());
+
+    // setProgressDrawable(null) DELETES the old drawable in the port (AOSP's
+    // GC lets the CTS reset + reuse the spy) — install a fresh instance and
+    // check it receives the registered tint when setProgressTintList() was
+    // called before this setProgressDrawable().
+    bar->setProgressDrawable(nullptr);
+    auto* second = new RecordingTintDrawable(0xFF000000);
+    bar->setProgressDrawable(second);
+    EXPECT_EQ(1, second->tintListCalls);
+    ASSERT_NE(nullptr, second->lastTintList.get());
+    EXPECT_EQ(0xFFFFFFFF, second->lastTintList->getDefaultColor());
+}
+
+// CTS testIndeterminateTint: the indeterminate-tint family over the
+// indeterminate drawable (applyIndeterminateTint applies on install AND when
+// the setters run after install). ADAPTED readback leg: the CTS's
+// R.id.indeterminate_tint inflated bar needs an indeterminate-tint attr
+// layout asset (outside this file's scope) — the setter path registers the
+// same ProgressTintInfo fields the ctor populates, so readback is asserted
+// through it.
+TEST_F(ProgressBarCts, IndeterminateTint) {
+    // Readback leg (adapted from the CTS's inflated bar): registered tint
+    // list + mode report back through the getters.
+    std::unique_ptr<ProgressBar> readback(circular());
+    readback->setIndeterminateTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    readback->setIndeterminateTintMode(PorterDuff::Mode::SRC_OVER);
+    ASSERT_NE(nullptr, readback->getIndeterminateTintList().get());
+    EXPECT_EQ(0xFFFFFFFF, readback->getIndeterminateTintList()->getDefaultColor());
+    EXPECT_EQ((int) PorterDuff::Mode::SRC_OVER, readback->getIndeterminateTintMode());
+
+    // The CTS's Mockito-spy section on mProgressBar (the circular bar): the
+    // spy maps to RecordingTintDrawable counters; the port deletes a replaced
+    // drawable, so the reset(null/reinstall) tail uses a fresh instance.
+    std::unique_ptr<ProgressBar> bar(circular());
+    auto* mock = new RecordingTintDrawable(0xFFFF00FF);  // MAGENTA
+    bar->setIndeterminateDrawable(mock);
+    // No indeterminate tint applied by default
+    EXPECT_EQ(0, mock->tintListCalls);
+
+    bar->setIndeterminateTintList(ColorStateList::valueOf(0xFFFF0000));  // RED
+    // Indeterminate tint applied when setIndeterminateTintList() called
+    // after setIndeterminate()
+    EXPECT_EQ(1, mock->tintListCalls);
+    ASSERT_NE(nullptr, mock->lastTintList.get());
+    EXPECT_EQ(0xFFFF0000, mock->lastTintList->getDefaultColor());
+
+    bar->setIndeterminateTintMode(PorterDuff::Mode::LIGHTEN);
+    EXPECT_EQ((int) PorterDuff::Mode::LIGHTEN, bar->getIndeterminateTintMode());
+
+    bar->setIndeterminateDrawable(nullptr);
+    auto* second = new RecordingTintDrawable(0xFFFF00FF);
+    bar->setIndeterminateDrawable(second);
+    // Indeterminate tint applied when setIndeterminateTintList() called
+    // before setIndeterminateDrawable()
+    EXPECT_EQ(1, second->tintListCalls);
+    ASSERT_NE(nullptr, second->lastTintList.get());
+    EXPECT_EQ(0xFFFF0000, second->lastTintList->getDefaultColor());
+}
+
+// CTS testIndeterminateTintBlendMode: the same case over the API-29 blend
+// twin (BlendMode.LIGHTEN = 17; int face, -1 == null).
+TEST_F(ProgressBarCts, IndeterminateTintBlendMode) {
+    // Readback leg (adapted from the CTS's inflated bar, as above).
+    std::unique_ptr<ProgressBar> readback(circular());
+    readback->setIndeterminateTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    readback->setIndeterminateTintBlendMode(BlendMode::SRC_OVER);
+    ASSERT_NE(nullptr, readback->getIndeterminateTintList().get());
+    EXPECT_EQ(0xFFFFFFFF, readback->getIndeterminateTintList()->getDefaultColor());
+    EXPECT_EQ((int) BlendMode::SRC_OVER, readback->getIndeterminateTintBlendMode());
+
+    // The Mockito-spy section, blend-mode arms.
+    std::unique_ptr<ProgressBar> bar(circular());
+    auto* mock = new RecordingTintDrawable(0xFFFF00FF);  // MAGENTA
+    bar->setIndeterminateDrawable(mock);
+    // No indeterminate tint applied by default
+    EXPECT_EQ(0, mock->tintListCalls);
+
+    bar->setIndeterminateTintList(ColorStateList::valueOf(0xFFFF0000));  // RED
+    // Indeterminate tint applied when setIndeterminateTintList() called
+    // after setIndeterminate()
+    EXPECT_EQ(1, mock->tintListCalls);
+    ASSERT_NE(nullptr, mock->lastTintList.get());
+    EXPECT_EQ(0xFFFF0000, mock->lastTintList->getDefaultColor());
+
+    bar->setIndeterminateTintBlendMode(BlendMode::LIGHTEN);
+    EXPECT_EQ((int) BlendMode::LIGHTEN, bar->getIndeterminateTintBlendMode());
+
+    bar->setIndeterminateDrawable(nullptr);
+    auto* second = new RecordingTintDrawable(0xFFFF00FF);
+    bar->setIndeterminateDrawable(second);
+    // Indeterminate tint applied when setIndeterminateTintList() called
+    // before setIndeterminateDrawable()
+    EXPECT_EQ(1, second->tintListCalls);
+    ASSERT_NE(nullptr, second->lastTintList.get());
+    EXPECT_EQ(0xFFFF0000, second->lastTintList->getDefaultColor());
+}
+
 // The CTS's MockProgressBar: verifyDrawable through a subclass. The port's
 // setBackground is AOSP's deprecated setBackgroundDrawable alias.
 TEST_F(ProgressBarCts, VerifyDrawable) {
@@ -623,48 +816,35 @@ TEST_F(ProgressBarCts, VerifyDrawable) {
     ASSERT_TRUE(bar.checkDrawable(d3));
 }
 
-/* CTS testQueryAnimationState — LEDGERED: isAnimating() is not ported
- * (progressbar.h:127-183, the public section, lists no such face). AOSP
- * android-36 defines it exactly as
- *     public boolean isAnimating() {
- *         return isIndeterminate() && getWindowVisibility() == VISIBLE
- *                 && isShown();
- *     }                                    (ProgressBar.java:2412-2414)
- * The lambda below is that definition expressed over the port's existing
- * faces — swap the calls to pb->isAnimating() verbatim once the seam lands.
- * Disabled until then (the port cannot pass OR fail the real contract). */
-TEST_F(ProgressBarCts, DISABLED_QueryAnimationState) {
-    auto isAnimating = [](ProgressBar* pb) {
-        return pb->isIndeterminate()
-            && pb->getWindowVisibility() == View::VISIBLE
-            && pb->isShown();
-    };
-
+/* CTS testQueryAnimationState: isAnimating() is now ported (AOSP android-36
+ * ProgressBar.java:2412-2414 — indeterminate + window-visible + shown;
+ * indeterminate bars are always animating, determinate ones never). */
+TEST_F(ProgressBarCts, QueryAnimationState) {
     // The CTS bars live in the attached activity; mirror with stage attaches.
     ProgressBar* progress = circular();
     GUIEnvironment::content()->addView(progress, 0,
             new FrameLayout::LayoutParams(64, 64));
     pumpFor(150);
-    EXPECT_TRUE(isAnimating(progress));
+    EXPECT_TRUE(progress->isAnimating());
 
     ProgressBar* progressHorizontal = horizontal();
     GUIEnvironment::content()->addView(progressHorizontal, 1,
             new FrameLayout::LayoutParams(360, 40));
     pumpFor(150);
-    EXPECT_FALSE(isAnimating(progressHorizontal));
+    EXPECT_FALSE(progressHorizontal->isAnimating());
 
     progressHorizontal->setIndeterminate(true);
-    EXPECT_TRUE(isAnimating(progressHorizontal));
+    EXPECT_TRUE(progressHorizontal->isAnimating());
 
     progressHorizontal->setIndeterminate(false);
-    EXPECT_FALSE(isAnimating(progressHorizontal));
+    EXPECT_FALSE(progressHorizontal->isAnimating());
 
     progress->setVisibility(View::GONE);
-    EXPECT_FALSE(isAnimating(progress));
+    EXPECT_FALSE(progress->isAnimating());
     progress->setVisibility(View::INVISIBLE);
-    EXPECT_FALSE(isAnimating(progress));
+    EXPECT_FALSE(progress->isAnimating());
     progress->setVisibility(View::VISIBLE);
-    EXPECT_TRUE(isAnimating(progress));
+    EXPECT_TRUE(progress->isAnimating());
 
     GUIEnvironment::content()->removeView(progressHorizontal);
     GUIEnvironment::content()->removeView(progress);
@@ -673,16 +853,11 @@ TEST_F(ProgressBarCts, DISABLED_QueryAnimationState) {
     pumpFor(50);
 }
 
-// EXPECTED RED if enabled: the port's ProgressBar does not override the
-// state pair — View::onSaveInstanceState returns EMPTY_STATE and the restore
-// is a no-op, so the old progress is not restored.
-// DEFERRED (framework): ProgressBar.SavedState + the onSave/Restore
-// instance-state pair are not ported (AOSP android-36 ProgressBar.java:2256
-// [SavedState], 2296 [onSaveInstanceState], 2308 [onRestoreInstanceState]);
-// the base View pair round-trips EMPTY_STATE so the progress parity asserts
-// cannot hold. The Spinner SavedState port (28ac4d7d3) is the precedent —
-// queued as the widget SavedState family item.
-TEST_F(ProgressBarCts, DISABLED_OnSaveAndRestoreInstanceState) {
+// CTS testOnSaveAndRestoreInstanceState: ProgressBar.SavedState + the state
+// pair are now ported (AOSP android-36 ProgressBar.java:2256/2296/2308; the
+// Spinner SavedState port 28ac4d7d2 three-layer machine — parcel ctor,
+// writeToParcel, EMPTY_STATE sentinel discipline).
+TEST_F(ProgressBarCts, OnSaveAndRestoreInstanceState) {
     std::unique_ptr<ProgressBar> bar(horizontal());
     const int oldProgress = 1;
     const int oldSecondaryProgress = bar->getMax() - 1;
