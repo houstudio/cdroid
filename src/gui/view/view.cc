@@ -9248,12 +9248,16 @@ bool View::performContextClick() {
     return handled;
 }
 
+/* AOSP guards the parent hop (View.java:7615/:7650 - 'mParent != null &&
+ * ...'); the port's unguarded deref crashed every parentless
+ * performLongClick/showContextMenu (the CTS haptic pair's null-parent
+ * arms). */
 bool View::showContextMenu(){
-    return mParent->showContextMenuForChild(this);
+    return mParent != nullptr && mParent->showContextMenuForChild(this);
 }
 
 bool View::showContextMenu(float x, float y){
-    return mParent->showContextMenuForChild(this, x, y);
+    return mParent != nullptr && mParent->showContextMenuForChild(this, x, y);
 }
 
 void View::getHotspotBounds(Rect& outRect) {
