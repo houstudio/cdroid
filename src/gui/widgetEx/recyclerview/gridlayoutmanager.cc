@@ -609,6 +609,12 @@ bool GridLayoutManager::checkLayoutParams(const RecyclerView::LayoutParams* lp)c
 }
 
 void GridLayoutManager::setSpanSizeLookup(SpanSizeLookup* spanSizeLookup) {
+    /* Guarded takeover (the dtor deletes - survey cat-1): free the displaced
+     * lookup, identity-guarded; note the ctor-installed DefaultSpanSizeLookup
+     * is heap too, so every re-set leaked it before. */
+    if (mSpanSizeLookup != spanSizeLookup) {
+        delete mSpanSizeLookup;
+    }
     mSpanSizeLookup = spanSizeLookup;
 }
 

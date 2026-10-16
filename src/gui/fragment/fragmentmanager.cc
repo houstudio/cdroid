@@ -637,6 +637,11 @@ Fragment* FragmentManager::getPrimaryNavigationFragment() const{
 }
 
 void FragmentManager::setFragmentFactory(FragmentFactory* factory){
+    /* Guarded takeover (the dtor deletes the factory, incl. the
+     * default-constructed one - survey cat-1): free the displaced factory. */
+    if (mFragmentFactory != factory) {
+        delete mFragmentFactory;
+    }
     mFragmentFactory = factory;
 }
 

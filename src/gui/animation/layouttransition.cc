@@ -327,21 +327,40 @@ const TimeInterpolator* LayoutTransition::getInterpolator(int transitionType)con
 }
 
 void LayoutTransition::setAnimator(int transitionType, Animator* animator) {
+    /* Guarded takeover (survey cat-1): the dtor frees each slot UNLESS it is
+     * the static default animator (defaultChangeIn/Out/Change/FadeIn/FadeOut
+     * are lazily-newed singletons, never owned). The setter mirrors that:
+     * identity-guarded, and the shared defaults are never freed here. */
     switch (transitionType) {
     case CHANGE_APPEARING:
-        mChangingAppearingAnim = animator;
+        if (mChangingAppearingAnim != animator) {
+            if (mChangingAppearingAnim != nullptr && mChangingAppearingAnim != defaultChangeIn) delete mChangingAppearingAnim;
+            mChangingAppearingAnim = animator;
+        }
         break;
     case CHANGE_DISAPPEARING:
-        mChangingDisappearingAnim = animator;
+        if (mChangingDisappearingAnim != animator) {
+            if (mChangingDisappearingAnim != nullptr && mChangingDisappearingAnim != defaultChangeOut) delete mChangingDisappearingAnim;
+            mChangingDisappearingAnim = animator;
+        }
         break;
     case CHANGING:
-        mChangingAnim = animator;
+        if (mChangingAnim != animator) {
+            if (mChangingAnim != nullptr && mChangingAnim != defaultChange) delete mChangingAnim;
+            mChangingAnim = animator;
+        }
         break;
     case APPEARING:
-        mAppearingAnim = animator;
+        if (mAppearingAnim != animator) {
+            if (mAppearingAnim != nullptr && mAppearingAnim != defaultFadeIn) delete mAppearingAnim;
+            mAppearingAnim = animator;
+        }
         break;
     case DISAPPEARING:
-        mDisappearingAnim = animator;
+        if (mDisappearingAnim != animator) {
+            if (mDisappearingAnim != nullptr && mDisappearingAnim != defaultFadeOut) delete mDisappearingAnim;
+            mDisappearingAnim = animator;
+        }
         break;
     }
 }

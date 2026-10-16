@@ -142,6 +142,10 @@ void CoordinatorLayout::setStatusBarBackground(Drawable* bg) {
     if (mStatusBarBackground != bg) {
         if (mStatusBarBackground) {
             mStatusBarBackground->setCallback(nullptr);
+            /* Guarded takeover completed (survey cat-1): the dtor deletes, so
+             * the displaced background must be freed here too. Note bg->mutate()
+             * may return bg itself - free the DISPLACED one, not the argument. */
+            delete mStatusBarBackground;
         }
         mStatusBarBackground = bg ? bg->mutate() : nullptr;
         if (mStatusBarBackground) {
