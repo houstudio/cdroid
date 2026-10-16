@@ -132,6 +132,23 @@ protected:
 // The activity: private full-screen window + one grid, laid out explicitly.
 class GridStage {
 public:
+    // The stage owns what it news: the CountAdapter (AdapterView never
+    // frees adapters by contract). Held HERE — not read back through mGrid,
+    // whose tree may already be gone by member-destruction time (the
+    // harness reaps stray windows after OnTestEnd; touching mGrid then was
+    // 244 invalid reads).
+    // Everything the stage (or a test through adopt) news as an ADAPTER.
+    // Freed only after close(): the detach dispatch reads the live adapter,
+    // and the harness reaps stray windows after fixture destruction — a bare
+    // delete raced it as 175 invalid reads before the close-first ordering.
+    std::vector<Adapter*> mOwnedAdapters;
+    ~GridStage() {
+        if (mWindow != nullptr) mWindow->close();   // removeWindow + posted delete
+        for (Adapter* a : mOwnedAdapters) delete a;
+    }
+    // A test replacing the stage's adapter adopts its own here (AdapterView
+    // never frees adapters by contract).
+    void adopt(Adapter* a) { mOwnedAdapters.push_back(a); }
     Window* mWindow = nullptr;
     GridView* mGrid = nullptr;
     int mW = 1080, mH = 800;
@@ -141,7 +158,8 @@ public:
         App& app = App::getInstance();
         mWindow = new Window(&app, 0, 0, -1, -1);
         mGrid = new GridView(&app);
-        mGrid->setAdapter(new CountAdapter(itemCount));
+        mOwnedAdapters.push_back(new CountAdapter(itemCount));
+        mGrid->setAdapter(mOwnedAdapters.back());
         if (configure) configure(mGrid);
         mWindow->addView(mGrid);
         pumpUntilIdle();
@@ -357,7 +375,9 @@ TEST_F(GridViewCtsTest, accessStretchMode) {
         g->setHorizontalSpacing(0);
         g->setVerticalSpacing(0);
     });
-    grid->setAdapter(new FixedCellAdapter(NUM_COLUMNS * 4));
+    Adapter* stretchAdapter = new FixedCellAdapter(NUM_COLUMNS * 4);
+    grid->setAdapter(stretchAdapter);
+    mStage.adopt(stretchAdapter);
     mStage.relayout(grid);
     int right[3][3];   // [mode][rightmost,0,1]
     const int modes[3] = {GridView::STRETCH_SPACING, GridView::STRETCH_COLUMN_WIDTH,
@@ -460,7 +480,9 @@ TEST_F(GridViewCtsTest, onFocusChanged) {
     App& app = App::getInstance();
     MockGridView grid(&app);
     EXPECT_FALSE(grid.mCalledOnFocusChanged);
-    grid.setAdapter(new CountAdapter(10));
+    Adapter* focusAdapter = new CountAdapter(10);
+    grid.setAdapter(focusAdapter);
+    mStage.adopt(focusAdapter);
     grid.setFocusable(true);
     grid.requestFocus();
     EXPECT_TRUE(grid.mCalledOnFocusChanged);
@@ -512,7 +534,9 @@ TEST_F(GridViewCtsTest, accessColumnWidth) {
 TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnScroll) {
     AttachCountingView* theView = nullptr;
     GridView* grid = mStage.launch(0);   // placeholder stage; rebuild below
-    grid->setAdapter(new DummyAdapter(1000, {theView = new AttachCountingView(&App::getInstance())}));
+    Adapter* scrollAdapter = new DummyAdapter(1000, {theView = new AttachCountingView(&App::getInstance())});
+    grid->setAdapter(scrollAdapter);
+    mStage.adopt(scrollAdapter);
     mStage.relayout(grid);
     EXPECT_EQ(1, theView->mOnAttachCount);
     EXPECT_EQ(0, theView->mOnDetachCount);
@@ -536,7 +560,9 @@ TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnScroll) {
 TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnReLayout) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
-    grid->setAdapter(new DummyAdapter(1000, {theView}));
+    Adapter* detachAdapter = new DummyAdapter(1000, {theView});
+    grid->setAdapter(detachAdapter);
+    mStage.adopt(detachAdapter);
     mStage.relayout(grid);
     EXPECT_EQ(1, theView->mOnAttachCount);
     EXPECT_EQ(0, theView->mOnDetachCount);
@@ -559,7 +585,9 @@ TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnReLayout) {
 TEST_F(GridViewCtsTest, fullyDetachUnusedViewOnScrollForFocus) {
     AttachCountingView* theView = new AttachCountingView(&App::getInstance());
     GridView* grid = mStage.launch(0);
-    grid->setAdapter(new DummyAdapter(1000, {theView}));
+    Adapter* detachAdapter = new DummyAdapter(1000, {theView});
+    grid->setAdapter(detachAdapter);
+    mStage.adopt(detachAdapter);
     mStage.relayout(grid);   // AOSP runOnMainAndDrawSync: setAdapter implies a layout+draw pass
     grid->requestFocus();
     mStage.pumpFor([&] { return grid->isFocused(); });

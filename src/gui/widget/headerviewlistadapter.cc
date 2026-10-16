@@ -37,8 +37,11 @@ HeaderViewListAdapter::HeaderViewListAdapter(const std::vector<FixedViewInfo*>& 
 }
 
 HeaderViewListAdapter::~HeaderViewListAdapter(){
-    for_each(mHeaderViewInfos.begin(),mHeaderViewInfos.end(),[](const FixedViewInfo*f){delete f;});
-    for_each(mFooterViewInfos.begin(),mFooterViewInfos.end(),[](const FixedViewInfo*f){delete f;});
+    /* The FixedViewInfo entries are BORROWED: ListView news them (addHeader/
+     * FooterView) and frees them (~ListView / removeFixedViewInfo) — in AOSP
+     * the wrapper shares ListView's live ArrayList and GC reclaims once.
+     * Deleting here double-freed them the moment the wrapper stopped
+     * leaking (valgrind: Invalid free from ~ListView's identical pass). */
     mHeaderViewInfos.clear();
     mFooterViewInfos.clear();
 }

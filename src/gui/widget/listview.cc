@@ -80,6 +80,14 @@ void ListView::initListView(const AttributeSet*attrs,int defStyleAttr) {
 }
 
 ListView::~ListView() {
+    // The wrapped adapter is ours (AOSP GC); bases never deref mAdapter at
+    // destruction (~AdapterView's unregister is deliberately skipped, the
+    // alive-guard covers stale observer copies).
+    if (mOwnedHeaderWrap != nullptr && mAdapter == mOwnedHeaderWrap) {
+        delete mAdapter;
+        mAdapter = nullptr;
+        mOwnedHeaderWrap = nullptr;
+    }
     delete mDivider;
     delete mOverScrollHeader;
     delete mOverScrollFooter;
@@ -145,8 +153,9 @@ void ListView::addHeaderView(View* v,void* data, bool isSelectable) {
 
     // Wrap the adapter if it wasn't already wrapped.
     if (mAdapter != nullptr) {
-        if (nullptr==dynamic_cast<HeaderViewListAdapter*>(mAdapter)) {
+        if (mOwnedHeaderWrap == nullptr) {   // not already carrying our wrap
             wrapHeaderListAdapterInternal();
+            mOwnedHeaderWrap = mAdapter;
         }
 
         // In the case of re-adding a header view, or adding one later on,
@@ -182,6 +191,7 @@ void ListView::removeFixedViewInfo(View* v, std::vector<FixedViewInfo*>& where) 
         FixedViewInfo* info = where[i];
         if (info->view == v) {
             where.erase(where.begin()+i);
+            delete info;   // AOSP GC; ours since addHeaderView/FooterView news it
             break;
         }
     }
@@ -201,8 +211,9 @@ void ListView::addFooterView(View* v,void* data, bool isSelectable) {
 
     // Wrap the adapter if it wasn't already wrapped.
     if (mAdapter != nullptr) {
-        if (nullptr==dynamic_cast<HeaderViewListAdapter*>(mAdapter)) {
+        if (mOwnedHeaderWrap == nullptr) {   // not already carrying our wrap
             wrapHeaderListAdapterInternal();
+            mOwnedHeaderWrap = mAdapter;
         }
 
         // In the case of re-adding a footer view, or adding one later on,
@@ -234,11 +245,16 @@ bool ListView::removeFooterView(View* v) {
 
 void ListView::setAdapter(Adapter* adapter) {
     if (mAdapter) unregisterAdapterObserver();   // contract swap-path unregister
+    // AOSP drops the previous GC wrapper on re-set; capture ours by identity
+    // (mAdapter is reassigned below) and free it once the swap completes.
+    Adapter* oldWrappedAdapter = (mOwnedHeaderWrap != nullptr) ? mOwnedHeaderWrap : nullptr;
+    mOwnedHeaderWrap = nullptr;
 
     resetList();
     mRecycler->clear();
     if (mHeaderViewInfos.size() > 0|| mFooterViewInfos.size() > 0) {
         mAdapter = wrapHeaderListAdapterInternal(mHeaderViewInfos, mFooterViewInfos, adapter);
+        mOwnedHeaderWrap = mAdapter;
     } else {
         mAdapter = adapter;
     }
@@ -248,6 +264,7 @@ void ListView::setAdapter(Adapter* adapter) {
 
     // AbsListView#setAdapter will update choice mode states.
     AbsListView::setAdapter(adapter);
+    delete oldWrappedAdapter;   // ours alone; the DATA adapter is never here
 
     if (mAdapter != nullptr) {
         mAreAllItemsSelectable = mAdapter->areAllItemsEnabled();

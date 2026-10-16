@@ -128,6 +128,12 @@ protected:
     Drawable * mDivider;
     Drawable * mOverScrollHeader;
     Drawable * mOverScrollFooter;
+    // The HeaderViewListAdapter WE wrapped (AOSP's is a GC object — the
+    // class has no dtor there; the data adapter inside stays caller-owned).
+    // Ownership is POINTER IDENTITY: mAdapter == mOwnedHeaderWrap. Set at all
+    // three wrap sites; freed on re-set and in ~ListView (bases never touch
+    // mAdapter). A caller-supplied HeaderViewListAdapter never equals it.
+    Adapter* mOwnedHeaderWrap = nullptr;
     std::vector<FixedViewInfo*>mHeaderViewInfos;
     std::vector<FixedViewInfo*>mFooterViewInfos;
 
@@ -171,7 +177,7 @@ protected:
     bool drawChild(Canvas&,View*,int64_t)override;
     void dispatchDraw(Canvas&)override;
 public:
-    ListView(Context*ctx);   // AOSP ListView(Context)
+    ListView(Context* context);
     ListView(Context* context,const AttributeSet* attrs);
     ListView(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~ListView()override;
