@@ -3,6 +3,7 @@ SET(VIEW_SOURCES
     view/choreographer.cc
     view/focusfinder.cc
     view/ghostview.cc
+    view/tooltippopup.cc #AOSP com.android.internal.view.TooltipPopup (android.view home; standalone, View wiring deferred)
     view/gravity.cc
     view/touchdelegate.cc
     view/handleractionqueue.cc
