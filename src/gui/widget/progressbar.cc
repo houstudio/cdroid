@@ -195,6 +195,11 @@ ProgressBar::~ProgressBar() {
     }
     delete mProgressDrawable;
     delete mIndeterminateDrawable;
+    // The lazily-newed tint bookkeeping (ctor XML arms and every
+    // set*Tint*() first call) is ours — AOSP relies on GC; the port frees
+    // it with the bar (vg definite 88B/bar, found by the tint-bar CTS
+    // batch).
+    delete mProgressTintInfo;
     delete mLastProgressAnimator;
     delete mAnimation;
     delete mTransformation;

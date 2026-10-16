@@ -181,6 +181,11 @@ const cdroid::RefPtr<ColorStateList> AnalogClock::getDialTintList()const {
 }
 
 void AnalogClock::setHourHand(Icon icon) {
+    // HOST-OWNED, like every sibling setter here (setDial/setMinuteHand/
+    // setSecondHand): AOSP leans on GC for the swapped-out drawable; the
+    // port's convention frees it at swap (found by the AnalogClock CTS
+    // batch, review-grade: a replaced hour hand definite-leaked).
+    delete mHourHand;
     mHourHand = icon;//.loadDrawable(getContext());
 
     if (mHourHandTintInfo->mHasTintList/* || mHourHandTintInfo->mHasTintBlendMode*/) {
