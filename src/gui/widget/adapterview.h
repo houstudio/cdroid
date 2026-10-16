@@ -140,6 +140,17 @@ public:
     void* getItemAtPosition(int position);
     long getItemIdAtPosition(int position);
     void addView(View*,int,ViewGroup::LayoutParams*)override;
+    /* AOSP AdapterView throws UnsupportedOperationException on every addView
+     * form; the port's documented divergence is a silent no-op. Overriding
+     * the convenience forms too - the ViewGroup base generates a default
+     * LayoutParams BEFORE dispatching to the 3-arg virtual, so without
+     * these the no-op swallowed an orphaned 56B LP per call (review d5 W4). */
+    void addView(View* child) override {}
+    void addView(View* child, int index) override {}
+    void addView(View* child, ViewGroup::LayoutParams* params) override {}
+    // (the w/h convenience form is NOT virtual on the base - it funnels
+    //  through addView(child, MATCH_PARENT, MATCH_PARENT)->3-arg, already
+    //  covered above; the 56B orphan only rode the virtual 1/2-arg forms)
     void removeView(View* child)override;
     void removeViewAt(int index)override;
     void removeAllViews()override;
