@@ -8306,6 +8306,15 @@ void View::setTooltipText(const std::string& tooltipText) {
     if (tooltipText.empty()){//TextUtils::isEmpty(tooltipText)) {
         setFlags(0, TOOLTIP);
         hideTooltip();
+        // AOSP drops the reference for GC; the port owns TooltipInfo (its
+        // runnables capture this) — free it or every clear leaked one
+        // (valgrind: 112B per setTooltipText("")). Also stop any posted
+        // tooltip runnables first: they capture this.
+        if (mTooltipInfo != nullptr) {
+            removeCallbacks(mTooltipInfo->mShowTooltipRunnable);
+            removeCallbacks(mTooltipInfo->mHideTooltipRunnable);
+        }
+        delete mTooltipInfo;
         mTooltipInfo = nullptr;
     } else {
         setFlags(TOOLTIP, TOOLTIP);
@@ -8941,6 +8950,16 @@ bool View::dispatchTouchEvent(MotionEvent&event){
     }
 
     const int actionMasked = event.getActionMasked();
+    // AOSP ViewRootImpl:7918: any ACTION_DOWN hides the window's active
+    // tooltip BEFORE the event reaches the view tree (the tooltip host may
+    // be a different view than the dispatch target) - the CTS
+    // long-click-tooltip-hides-on-click(-elsewhere) arms ride exactly this.
+    if (actionMasked == MotionEvent::ACTION_DOWN && mAttachInfo != nullptr
+            && mAttachInfo->mTooltipHost != nullptr) {
+        View* host = mAttachInfo->mTooltipHost;
+        mAttachInfo->mTooltipHost = nullptr;   // detach first: hideTooltip's
+        host->hideTooltip();                   // teardown re-reads the slot
+    }
     if (mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onTouchEvent(event, 0);
 
