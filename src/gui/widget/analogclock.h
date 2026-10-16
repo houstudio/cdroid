@@ -30,6 +30,18 @@ private:
     Drawable* mSecondHand;
     Drawable* mDial;
 
+    /* AOSP private final class TintInfo (AnalogClock.java:899-929) — the
+     * clock's own per-part tint record, NOT View's background TintInfo.
+     * C++: nested class. No BlendMode class in the port, so mTintBlendMode is
+     * the int face (BlendMode::Mode values from core/porterduff.h; -1 == null). */
+    class TintInfo{
+    public:
+        bool mHasTintList = false;                  // AOSP :900
+        cdroid::RefPtr<ColorStateList> mTintList;   // AOSP :901
+        bool mHasTintBlendMode = false;             // AOSP :902
+        int mTintBlendMode = -1;                    // AOSP :903 (null == -1)
+    };
+
     TintInfo* mHourHandTintInfo;
     TintInfo* mMinuteHandTintInfo;
     TintInfo* mSecondHandTintInfo;
@@ -81,14 +93,25 @@ public:
     void setDial(Icon icon);
     void setDialTintList(const cdroid::RefPtr<ColorStateList>&);
     const cdroid::RefPtr<ColorStateList>getDialTintList()const;
+    /* android-36 set/getDialTintBlendMode (AnalogClock.java:281-297): int face
+     * (BlendMode::Mode value; -1 == null), bridged through
+     * Drawable::setTintBlendMode (BlendMode::toPorterDuffMode). */
+    void setDialTintBlendMode(int blendMode);
+    int getDialTintBlendMode()const;
 
     void setHourHand(Icon icon);
     void setHourHandTintList(const cdroid::RefPtr<ColorStateList>&);
     const cdroid::RefPtr<ColorStateList> getHourHandTintList()const;
+    /* android-36 set/getHourHandTintBlendMode (AnalogClock.java:357-374). */
+    void setHourHandTintBlendMode(int blendMode);
+    int getHourHandTintBlendMode()const;
 
     void setMinuteHand(Icon icon);
     void setMinuteHandTintList(const cdroid::RefPtr<ColorStateList>&);
     const cdroid::RefPtr<ColorStateList> getMinuteHandTintList()const;
+    /* android-36 set/getMinuteHandTintBlendMode (AnalogClock.java:434-451). */
+    void setMinuteHandTintBlendMode(int blendMode);
+    int getMinuteHandTintBlendMode()const;
 
     void setSecondHand(Icon icon);
     /** AOSP setTimeZone(String) (AnalogClock.java:569): pins this clock to
@@ -99,6 +122,9 @@ public:
     std::string getTimeZone() const;
     void setSecondHandTintList(const cdroid::RefPtr<ColorStateList>&);
     const cdroid::RefPtr<ColorStateList> getSecondHandTintList()const;
+    /* android-36 set/getSecondHandTintBlendMode (AnalogClock.java:517-534). */
+    void setSecondHandTintBlendMode(int blendMode);
+    int getSecondHandTintBlendMode()const;
 
     void onVisibilityAggregated(bool isVisible)override;
 }; 

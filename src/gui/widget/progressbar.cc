@@ -23,6 +23,8 @@
 #include <widget/framework_styleable.h>
 #include <view/accessibility/accessibilitymanager.h>
 #include <animation/objectanimator.h>
+#include <animation/animationutils.h>
+#include <core/porterduff.h>
 #include <utils/mathutils.h>
 #include <porting/cdlog.h>
 
@@ -36,10 +38,16 @@ public:
     cdroid::RefPtr<ColorStateList> mProgressBackgroundTintList;
     cdroid::RefPtr<ColorStateList> mSecondaryProgressTintList;
 
-    int mIndeterminateTintMode;
-    int mProgressTintMode;
-    int mProgressBackgroundTintMode;
-    int mSecondaryProgressTintMode;
+    /* AOSP android-36 BlendMode fields (ProgressBar.java:2416-2436): the port
+     * has no BlendMode class, so each stores the blend ordinal as an int with
+     * -1 == null (the widget-wide convention). This single stored mode is the
+     * source for BOTH the PorterDuff and the BlendMode getter families — the
+     * port's PorterDuff::Mode values are aligned with BlendMode::Mode over
+     * their whole overlap (core/porterduff.h), so one ordinal serves both. */
+    int mIndeterminateBlendMode;
+    int mProgressBlendMode;
+    int mProgressBackgroundBlendMode;
+    int mSecondaryProgressBlendMode;
 
     bool mHasIndeterminateTint;
     bool mHasIndeterminateTintMode;
@@ -54,8 +62,8 @@ public:
     bool mHasSecondaryProgressTintMode;
  public:
     ProgressTintInfo() {
-        mIndeterminateTintMode = mProgressTintMode
-            = mProgressBackgroundTintMode = mSecondaryProgressTintMode = PorterDuff::Mode::NOOP;
+        mIndeterminateBlendMode = mProgressBlendMode
+            = mProgressBackgroundBlendMode = mSecondaryProgressBlendMode = -1;
     }
 };
 
@@ -128,7 +136,7 @@ ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 
     if(ta->hasValue(R::styleable::ProgressBar_progressTintMode)) {
         if(mProgressTintInfo==nullptr)mProgressTintInfo=new ProgressTintInfo();
-        mProgressTintInfo->mProgressTintMode = ta->getInt(R::styleable::ProgressBar_progressTintMode, PorterDuff::Mode::NOOP);
+        mProgressTintInfo->mProgressBlendMode = ta->getInt(R::styleable::ProgressBar_progressTintMode, -1);
         mProgressTintInfo->mHasProgressTintMode=true;
     }
 
@@ -140,7 +148,7 @@ ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 
     if(ta->hasValue(R::styleable::ProgressBar_progressBackgroundTintMode)) {
         if(mProgressTintInfo==nullptr)mProgressTintInfo=new ProgressTintInfo();
-        mProgressTintInfo->mProgressBackgroundTintMode = ta->getInt(R::styleable::ProgressBar_progressBackgroundTintMode, PorterDuff::Mode::NOOP);
+        mProgressTintInfo->mProgressBackgroundBlendMode = ta->getInt(R::styleable::ProgressBar_progressBackgroundTintMode, -1);
         mProgressTintInfo->mHasProgressBackgroundTintMode=true;
     }
 
@@ -152,7 +160,7 @@ ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 
     if(ta->hasValue(R::styleable::ProgressBar_secondaryProgressTintMode)) {
         if(mProgressTintInfo==nullptr)mProgressTintInfo=new ProgressTintInfo();
-        mProgressTintInfo->mSecondaryProgressTintMode = ta->getInt(R::styleable::ProgressBar_secondaryProgressTintMode, PorterDuff::Mode::NOOP);
+        mProgressTintInfo->mSecondaryProgressBlendMode = ta->getInt(R::styleable::ProgressBar_secondaryProgressTintMode, -1);
         mProgressTintInfo->mHasSecondaryProgressTintMode=true;
     }
 
@@ -164,7 +172,7 @@ ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 
     if(ta->hasValue(R::styleable::ProgressBar_indeterminateTintMode)) {
         if(mProgressTintInfo==nullptr)mProgressTintInfo=new ProgressTintInfo();
-        mProgressTintInfo->mIndeterminateTintMode = ta->getInt(R::styleable::ProgressBar_indeterminateTintMode, PorterDuff::Mode::NOOP);
+        mProgressTintInfo->mIndeterminateBlendMode = ta->getInt(R::styleable::ProgressBar_indeterminateTintMode, -1);
         mProgressTintInfo->mHasIndeterminateTintMode=true;
     }
 
@@ -181,6 +189,16 @@ ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
         setImportantForAccessibility(View::IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
+}
+
+// AOSP 36:282-289: in AOSP this form owns the attr-resolution body
+// (super(context, attrs, defStyleAttr, defStyleRes) + obtainStyledAttributes
+// with both defaults); the port's 3-arg ctor above owns that body, so the
+// 4-arg form delegates — defStyleRes rides the widget-wide seam (the 3-arg
+// resolves through defStyleAttr only, like AutoCompleteTextView's).
+ProgressBar::ProgressBar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+    :ProgressBar(ctx,pAttrs,defStyleAttr) {
+    (void)defStyleRes;
 }
 
 ProgressBar::~ProgressBar() {
@@ -753,6 +771,18 @@ bool ProgressBar::isIndeterminate()const {
     return mIndeterminate;
 }
 
+// AOSP 36:2023-2025: loads the interpolator resource (AnimationUtils cache
+// returns a borrowed pointer) and forwards to the pointer setter.
+void ProgressBar::setInterpolator(Context* context, int resID) {
+    setInterpolator(AnimationUtils::loadInterpolator(context, resID));
+}
+
+// AOSP 36:2412-2414: indeterminate + window-visible + shown (indeterminate
+// bars are always animating, determinate ones never).
+bool ProgressBar::isAnimating()const {
+    return isIndeterminate() && getWindowVisibility() == VISIBLE && isShown();
+}
+
 void ProgressBar::setIndeterminate(bool indeterminate) {
     if ((!mOnlyIndeterminate || !mIndeterminate) && indeterminate != mIndeterminate) {
         mIndeterminate = indeterminate;
@@ -1109,7 +1139,7 @@ void ProgressBar::applyPrimaryProgressTint() {
                 target->setTintList(mProgressTintInfo->mProgressTintList);
             }
             if (mProgressTintInfo->mHasProgressTintMode) {
-                target->setTintMode(mProgressTintInfo->mProgressTintMode);
+                target->setTintBlendMode(mProgressTintInfo->mProgressBlendMode);
             }
 
             // The drawable (or one of its children) may not have been
@@ -1130,7 +1160,7 @@ void ProgressBar::applyProgressBackgroundTint() {
                 target->setTintList(mProgressTintInfo->mProgressBackgroundTintList);
             }
             if (mProgressTintInfo->mHasProgressBackgroundTintMode) {
-                target->setTintMode(mProgressTintInfo->mProgressBackgroundTintMode);
+                target->setTintBlendMode(mProgressTintInfo->mProgressBackgroundBlendMode);
             }
 
             // The drawable (or one of its children) may not have been
@@ -1151,7 +1181,7 @@ void ProgressBar::applySecondaryProgressTint() {
                 target->setTintList(mProgressTintInfo->mSecondaryProgressTintList);
             }
             if (mProgressTintInfo->mHasSecondaryProgressTintMode) {
-                target->setTintMode(mProgressTintInfo->mSecondaryProgressTintMode);
+                target->setTintBlendMode(mProgressTintInfo->mSecondaryProgressBlendMode);
             }
 
             // The drawable (or one of its children) may not have been
@@ -1181,11 +1211,19 @@ const cdroid::RefPtr<ColorStateList> ProgressBar::getProgressTintList()const {
     return mProgressTintInfo  ? mProgressTintInfo->mProgressTintList : nullptr;
 }
 
+// AOSP 36:1133-1135: the PorterDuff setter delegates to the blend twin
+// (BlendMode.fromValue(nativeInt) is the identity over the port's aligned
+// PorterDuff ordinals; null stays -1).
 void ProgressBar::setProgressTintMode(int tintMode) {
+    setProgressTintBlendMode(tintMode);
+}
+
+// AOSP 36:1149-1159.
+void ProgressBar::setProgressTintBlendMode(int blendMode) {
     if (mProgressTintInfo == nullptr) {
         mProgressTintInfo = new ProgressTintInfo();
     }
-    mProgressTintInfo->mProgressTintMode = (PorterDuffMode)tintMode;
+    mProgressTintInfo->mProgressBlendMode = blendMode;
     mProgressTintInfo->mHasProgressTintMode = true;
 
     if (mProgressDrawable) {
@@ -1193,8 +1231,15 @@ void ProgressBar::setProgressTintMode(int tintMode) {
     }
 }
 
+// AOSP 36:1172-1175: bridge the stored blend ordinal back to PorterDuff.
 int ProgressBar::getProgressTintMode()const {
-    return mProgressTintInfo ? mProgressTintInfo->mProgressTintMode : 0;
+    const int mode = getProgressTintBlendMode();
+    return mode != -1 ? (int) BlendMode::toPorterDuffMode(mode) : -1;
+}
+
+// AOSP 36:1188-1190.
+int ProgressBar::getProgressTintBlendMode()const {
+    return mProgressTintInfo ? mProgressTintInfo->mProgressBlendMode : -1;
 }
 
 void ProgressBar::setProgressBackgroundTintList(const cdroid::RefPtr<ColorStateList>& tint) {
@@ -1215,11 +1260,17 @@ const cdroid::RefPtr<ColorStateList> ProgressBar::getProgressBackgroundTintList(
     return mProgressTintInfo ? mProgressTintInfo->mProgressBackgroundTintList : nullptr;
 }
 
+// AOSP 36:1249-1252: delegates to the blend twin.
 void ProgressBar::setProgressBackgroundTintMode(int tintMode) {
+    setProgressBackgroundTintBlendMode(tintMode);
+}
+
+// AOSP 36:1266-1276.
+void ProgressBar::setProgressBackgroundTintBlendMode(int blendMode) {
     if (mProgressTintInfo == nullptr) {
         mProgressTintInfo = new ProgressTintInfo();
     }
-    mProgressTintInfo->mProgressBackgroundTintMode = (PorterDuffMode)tintMode;
+    mProgressTintInfo->mProgressBackgroundBlendMode = blendMode;
     mProgressTintInfo->mHasProgressBackgroundTintMode = true;
 
     if (mProgressDrawable !=nullptr) {
@@ -1227,8 +1278,15 @@ void ProgressBar::setProgressBackgroundTintMode(int tintMode) {
     }
 }
 
+// AOSP 36:1286-1289: bridge the stored blend ordinal back to PorterDuff.
 int ProgressBar::getProgressBackgroundTintMode()const {
-    return mProgressTintInfo  ? mProgressTintInfo->mProgressBackgroundTintMode :0;
+    const int mode = getProgressBackgroundTintBlendMode();
+    return mode != -1 ? (int) BlendMode::toPorterDuffMode(mode) : -1;
+}
+
+// AOSP 36:1299-1301.
+int ProgressBar::getProgressBackgroundTintBlendMode()const {
+    return mProgressTintInfo ? mProgressTintInfo->mProgressBackgroundBlendMode : -1;
 }
 
 void ProgressBar::setSecondaryProgressTintList(const cdroid::RefPtr<ColorStateList>& tint) {
@@ -1249,11 +1307,17 @@ const cdroid::RefPtr<ColorStateList>ProgressBar::getSecondaryProgressTintList()c
     return mProgressTintInfo ? mProgressTintInfo->mSecondaryProgressTintList : nullptr;
 }
 
+// AOSP 36:1362-1365: delegates to the blend twin.
 void ProgressBar::setSecondaryProgressTintMode(int tintMode) {
+    setSecondaryProgressTintBlendMode(tintMode);
+}
+
+// AOSP 36:1380-1390.
+void ProgressBar::setSecondaryProgressTintBlendMode(int tintMode) {
     if (mProgressTintInfo == nullptr) {
         mProgressTintInfo = new ProgressTintInfo();
     }
-    mProgressTintInfo->mSecondaryProgressTintMode = (PorterDuffMode)tintMode;
+    mProgressTintInfo->mSecondaryProgressBlendMode = tintMode;
     mProgressTintInfo->mHasSecondaryProgressTintMode = true;
 
     if (mProgressDrawable != nullptr) {
@@ -1261,8 +1325,15 @@ void ProgressBar::setSecondaryProgressTintMode(int tintMode) {
     }
 }
 
+// AOSP 36:1403-1406: bridge the stored blend ordinal back to PorterDuff.
 int ProgressBar::getSecondaryProgressTintMode()const {
-    return mProgressTintInfo ? mProgressTintInfo->mSecondaryProgressTintMode : 0;
+    const int mode = getSecondaryProgressTintBlendMode();
+    return mode != -1 ? (int) BlendMode::toPorterDuffMode(mode) : -1;
+}
+
+// AOSP 36:1419-1421.
+int ProgressBar::getSecondaryProgressTintBlendMode()const {
+    return mProgressTintInfo ? mProgressTintInfo->mSecondaryProgressBlendMode : -1;
 }
 
 Drawable* ProgressBar::getTintTarget(int layerId, bool shouldFallback) {
@@ -1281,8 +1352,73 @@ Drawable* ProgressBar::getTintTarget(int layerId, bool shouldFallback) {
     return layer;
 }
 
-void ProgressBar::applyIndeterminateTint() {
+// AOSP 36:789-797.
+void ProgressBar::setIndeterminateTintList(const cdroid::RefPtr<ColorStateList>& tint) {
+    if (mProgressTintInfo == nullptr) {
+        mProgressTintInfo = new ProgressTintInfo();
+    }
+    mProgressTintInfo->mIndeterminateTintList = tint;
+    mProgressTintInfo->mHasIndeterminateTint = true;
 
+    applyIndeterminateTint();
+}
+
+// AOSP 36:806-808.
+const cdroid::RefPtr<ColorStateList> ProgressBar::getIndeterminateTintList()const {
+    return mProgressTintInfo ? mProgressTintInfo->mIndeterminateTintList : nullptr;
+}
+
+// AOSP 36:822-825: delegates to the blend twin.
+void ProgressBar::setIndeterminateTintMode(int tintMode) {
+    setIndeterminateTintBlendMode(tintMode);
+}
+
+// AOSP 36:839-847.
+void ProgressBar::setIndeterminateTintBlendMode(int blendMode) {
+    if (mProgressTintInfo == nullptr) {
+        mProgressTintInfo = new ProgressTintInfo();
+    }
+    mProgressTintInfo->mIndeterminateBlendMode = blendMode;
+    mProgressTintInfo->mHasIndeterminateTintMode = true;
+
+    applyIndeterminateTint();
+}
+
+// AOSP 36:860-863: bridge the stored blend ordinal back to PorterDuff.
+int ProgressBar::getIndeterminateTintMode()const {
+    const int mode = getIndeterminateTintBlendMode();
+    return mode != -1 ? (int) BlendMode::toPorterDuffMode(mode) : -1;
+}
+
+// AOSP 36:876-878.
+int ProgressBar::getIndeterminateTintBlendMode()const {
+    return mProgressTintInfo ? mProgressTintInfo->mIndeterminateBlendMode : -1;
+}
+
+/* AOSP 36:880-901. mutate() de-shares the constant state in place (the
+ * port's Drawable::mutate overrides return `this`), so the reassignment is
+ * self-assignment and the host-ownership of mIndeterminateDrawable stands. */
+void ProgressBar::applyIndeterminateTint() {
+    if (mIndeterminateDrawable != nullptr && mProgressTintInfo != nullptr) {
+        const ProgressTintInfo* tintInfo = mProgressTintInfo;
+        if (tintInfo->mHasIndeterminateTint || tintInfo->mHasIndeterminateTintMode) {
+            mIndeterminateDrawable = mIndeterminateDrawable->mutate();
+
+            if (tintInfo->mHasIndeterminateTint) {
+                mIndeterminateDrawable->setTintList(tintInfo->mIndeterminateTintList);
+            }
+
+            if (tintInfo->mHasIndeterminateTintMode) {
+                mIndeterminateDrawable->setTintBlendMode(tintInfo->mIndeterminateBlendMode);
+            }
+
+            // The drawable (or one of its children) may not have been
+            // stateful before applying the tint, so let's try again.
+            if (mIndeterminateDrawable->isStateful()) {
+                mIndeterminateDrawable->setState(getDrawableState());
+            }
+        }
+    }
 }
 
 void ProgressBar::setProgressDrawableTiled(Drawable* d) {
@@ -1292,6 +1428,45 @@ void ProgressBar::setProgressDrawableTiled(Drawable* d) {
         if (d != orig) delete orig;    // the original (from Assets::getDrawable) is now unreferenced
     }
     setProgressDrawable(d);
+}
+
+ProgressBar::SavedState::SavedState(Parcel& source)
+    : View::BaseSavedState(source) {
+    progress = source.readInt();
+    secondaryProgress = source.readInt();
+}
+
+void ProgressBar::SavedState::writeToParcel(Parcel& out,int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeInt(progress);
+    out.writeInt(secondaryProgress);
+}
+
+Parcelable* ProgressBar::onSaveInstanceState() {
+    // AOSP 36:2296-2305: force the ancestor save, wrap with progress +
+    // secondaryProgress.
+    Parcelable* superState = View::onSaveInstanceState();
+    SavedState* ss = new SavedState(superState);
+    ss->progress = mProgress;
+    ss->secondaryProgress = mSecondaryProgress;
+    return ss;
+}
+
+void ProgressBar::onRestoreInstanceState(Parcelable& state) {
+    /* AOSP 36:2308-2314. C++ seam (the Spinner SavedState port 28ac4d7d2 is
+     * the precedent): a non-SavedState parcel walks up to the super pair
+     * instead of Java's ClassCastException; the super state is the static
+     * EMPTY_STATE sentinel when the base View had nothing to save. */
+    SavedState* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {
+        View::onRestoreInstanceState(state);
+        return;
+    }
+    Parcelable* superState = ss->getSuperState();
+    if (superState != nullptr) View::onRestoreInstanceState(*superState);
+
+    setProgress(ss->progress);
+    setSecondaryProgress(ss->secondaryProgress);
 }
 
 std::string ProgressBar::getAccessibilityClassName()const {
