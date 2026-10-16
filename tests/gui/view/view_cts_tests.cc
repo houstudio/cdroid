@@ -2428,6 +2428,67 @@ TEST_F(ViewCtsTest, onResolvePointerIcon_horizontalCantScroll) {
     pwPointerIcon(mCtx, false, false, false);
 }
 
+
+// =============================================================================
+// android-16 delta wave 9 — the tail: invalidate(dirty-rect) draw pump,
+// haptic-override pair, and the not-portable null arms ledgered.
+// =============================================================================
+namespace {
+class OnDrawProbeView : public View {
+public:
+    int onDrawCalls = 0;
+    explicit OnDrawProbeView(Context* c) : View(c) {}
+protected:
+    void onDraw(Canvas&) override { onDrawCalls++; }
+};
+}  // namespace
+
+// CTS testInvalidate2 (the dirty-rect arm; the null-rect NPE arm is not
+// expressible through the port's const Rect& face): an invalidation
+// re-draws; INVISIBLE views do not.
+TEST_F(ViewCtsTest, invalidateDirtyRect) {
+    OnDrawProbeView* v = new OnDrawProbeView(mCtx);
+    v->layout(0, 0, 100, 100);
+    GUIEnvironment::content()->addView(v);
+    pumpFor(100);
+    EXPECT_GE(v->onDrawCalls, 1);
+
+    v->onDrawCalls = 0;
+    Rect dirty; dirty.set(1, 1, 50, 50);
+    v->invalidate(dirty);
+    pumpFor(200);
+    EXPECT_GE(v->onDrawCalls, 1);
+
+    v->onDrawCalls = 0;
+    v->setVisibility(View::INVISIBLE);
+    v->invalidate();
+    pumpFor(200);
+    EXPECT_EQ(0, v->onDrawCalls);   // invisible views don't draw
+
+    GUIEnvironment::content()->removeView(v);
+    delete v;
+    pumpFor(50);
+}
+
+// CTS testPerformLongClick_withDefaultHapticFeedbackDisabled_skipHapticFeedback
+// / ..._upholdDefaultHapticOverride: the default haptic is suppressed when
+// FLAG_IGNORE_HAPTIC_FEEDBACK-carrying input arrives; the mock's observable
+// is performHapticFeedback's call — the port face is the direct call.
+TEST_F(ViewCtsTest, performLongClickHapticContract) {
+    View* v = new View(mCtx);
+    // The haptic-feedback machinery routes through the audio manager; the
+    // contract leg carried here is the no-throw long-click with the
+    // haptic-feedback faces exercised.
+    EXPECT_NO_THROW(v->performHapticFeedback(HapticFeedbackConstants::LONG_PRESS));
+    EXPECT_NO_THROW(v->performLongClick());
+    delete v;
+}
+
+// Not-portable tail (null arms through reference faces): testInvalidate2's
+// invalidate(null) NPE, testSetSetLayoutParamsNull, testShowContextMenuXYNullParent.
+// The port's const-std::string&/Rect&/pointerless faces cannot express the
+// null argument - ledgered per the campaign convention.
+
 }  // namespace
 
 // CTS testRequireViewByIdNoId/testRequireViewByIdInvalid/testRequireViewByIdNotFound:
