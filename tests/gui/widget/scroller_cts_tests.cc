@@ -29,7 +29,11 @@ TEST_F(ScrollerCts, Constructor) {
     // Both ctor overloads construct cleanly.
     delete mScroller;
     mScroller = new Scroller(&App::getInstance());
-    Scroller withInterpolator(&App::getInstance(), new LinearInterpolator());
+    // mInterpolator is BORROWED (scroller.h: const Interpolator*) — the
+    // caller keeps ownership.
+    Interpolator* interp = new LinearInterpolator();
+    Scroller withInterpolator(&App::getInstance(), interp);
+    delete interp;
 }
 
 TEST_F(ScrollerCts, IsFinished) {

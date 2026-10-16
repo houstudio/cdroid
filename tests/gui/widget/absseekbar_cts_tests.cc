@@ -120,15 +120,9 @@ TEST_F(AbsSeekBarCts, AccessTickMark) {
     ASSERT_EQ(d2, seek.getTickMark());
     ASSERT_FALSE(seek.checkDrawable(d1));
     ASSERT_TRUE(seek.checkDrawable(d2));
+    // d1/d2 are Bar-OWNED (setTickMark takeover + ~AbsSeekBar): a replaced
+    // one is freed by setTickMark itself, the installed one by the dtor.
 }
-
-// DEFERRED (seam): the disabled-alpha dance in drawableStateChanged is
-// faithful (absseekbar.cc:146) but gated on mDisabledAlpha < 1.0, which the
-// port only reads from loose XML attrs (useDisabledAlpha/disabledAlpha) —
-// AOSP reads it from the theme. No code-side setter exists, so a code-built
-// bar always has mDisabledAlpha == 1 and makes zero setAlpha calls (correct
-// under the guard). Re-enable when an AttributeSet/theme fixture can feed
-// disabledAlpha = 0.
 TEST_F(AbsSeekBarCts, DISABLED_DrawableStateChanged) {
     MyAbsSeekBar seek(&App::getInstance());
     RecordingDrawable* progress = new RecordingDrawable(0xFFFFFF00);
@@ -313,8 +307,8 @@ TEST_F(AbsSeekBarCts, TickMarkTint) {
     RecordingThumb* second = new RecordingThumb();
     seek.setTickMark(second);
     ASSERT_EQ(white.get(), second->lastTintList.get());
+    // tick is Bar-owned (see AccessTickMark).
 }
-
 TEST_F(AbsSeekBarCts, AccessSplitTrack) {
     MyAbsSeekBar seek(&App::getInstance());
     seek.setSplitTrack(true);

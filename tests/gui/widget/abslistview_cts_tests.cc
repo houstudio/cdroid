@@ -382,9 +382,10 @@ protected:
         // dividerHeight="0px" — the row pitch must equal the row height for
         // the position math to hold.
         mListView->setDivider(nullptr);
-        GUIEnvironment::content()->addView(mListView, 0,
-                new ViewGroup::LayoutParams(SCROLL_LIST_HEIGHT_PX,
-                                            SCROLL_LIST_HEIGHT_PX));
+        ViewGroup::LayoutParams* setupLp = new ViewGroup::LayoutParams(
+                SCROLL_LIST_HEIGHT_PX, SCROLL_LIST_HEIGHT_PX);
+        GUIEnvironment::content()->addView(mListView, 0, setupLp);
+        delete setupLp;   // addView converted it (child holds its own copy)
         // CTS setUp: runOnMainAndDrawSync(setAdapter).
         mListView->setAdapter(mAdapter);
         pumpFor(200);

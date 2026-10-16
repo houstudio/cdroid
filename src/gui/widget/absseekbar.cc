@@ -356,9 +356,15 @@ Drawable*AbsSeekBar::getThumb()const{
 }
 
 void AbsSeekBar::setTickMark(Drawable* tickMark){
-    if (mTickMark != nullptr) mTickMark->setCallback(nullptr);
+    // The bar OWNS the tick mark (~AbsSeekBar deletes it) — a replaced one
+    // is dropped for GC in AOSP; free it here or every re-set leaks the old
+    // drawable (valgrind, d5 T4; the takeover was invisible in setTickMark
+    // alone and only surfaced via the dtor's delete).
+    Drawable* replaced = mTickMark;
+    if (replaced != nullptr) replaced->setCallback(nullptr);
 
     mTickMark = tickMark;
+    delete replaced;
 
     if (tickMark != nullptr) {
         tickMark->setCallback(this);
