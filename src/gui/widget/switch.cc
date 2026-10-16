@@ -258,8 +258,15 @@ int Switch::getThumbTextPadding()const{
 }
 
 void Switch::setTrackDrawable(Drawable* track) {
-    if (mTrackDrawable)
-        mTrackDrawable->setCallback(nullptr);
+    /* TAKEOVER on swap — the setThumbDrawable twin (W5-1): ~Switch frees
+     * the installed track, so a replaced one is ours to free too or every
+     * re-set leaked it (the AccessTrackDrawable CTS leg, 136B). */
+    Drawable* replaced = mTrackDrawable;
+    if (replaced != nullptr && replaced != track) {
+        replaced->setCallback(nullptr);
+        unscheduleDrawable(*replaced);
+        delete replaced;
+    }
     mTrackDrawable = track;
     if (track)
         track->setCallback(this);
@@ -317,14 +324,23 @@ PorterDuffMode Switch::getTrackTintMode()const{
 }
 
 void Switch::setThumbDrawable(Drawable* thumb){
-    if (mThumbDrawable) {
-        mThumbDrawable->setCallback(nullptr);
+    /* TAKEOVER on swap, matching ~Switch's delete of the installed one
+     * (and the progressbar.cc:768 setProgressDrawable precedent): the
+     * replaced drawable is dropped for GC in AOSP; the port frees it or
+     * every re-set leaked the old thumb (vg, W5-1 follow-on - 136B per
+     * ColorDrawable swap in SwitchCts). Callback hygiene first so a
+     * scheduled drawable's callbacks stop before the free. */
+    Drawable* replaced = mThumbDrawable;
+    if (replaced != nullptr && replaced != thumb) {
+        replaced->setCallback(nullptr);
+        unscheduleDrawable(*replaced);
+        delete replaced;
     }
     mThumbDrawable = thumb;
     if (thumb) {
         thumb->setCallback(this);
     }
-    requestLayout();   
+    requestLayout();
 }
 
 void Switch::setThumbResource(int resId){

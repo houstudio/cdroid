@@ -113,6 +113,13 @@ RippleDrawable::~RippleDrawable(){
     // Free every exiting ripple; pruneRipples() would skip unfinished ones and leak.
     for (auto r : mExitingRipples) delete r;
     mExitingRipples.clear();
+    // mBackground: news once (setBackgroundActive's hover/focus entry) and
+    // was never freed - one RippleBackground + its animation/paint subtree
+    // (~1008B/18 blocks) leaked per ripple-bearing drawable at death (AOSP
+    // GC; review d5 W5-1, the pressed/focused hot path - every Button/
+    // CheckBox state change rides it).
+    delete mBackground;
+    mBackground = nullptr;
 }
 
 std::shared_ptr<LayerDrawable::LayerState> RippleDrawable::createConstantState(
