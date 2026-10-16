@@ -96,7 +96,13 @@ Preference::Preference(Context& context)
     : Preference(context, AttributeSet()) {
 }
 
-Preference::~Preference() = default;
+Preference::~Preference() {
+    /* AOSP GC owns nothing; the port owns what IT inflated (the resId
+     * setIcon path and the lazy getIcon re-load). A caller-handed
+     * setIcon(Drawable*) stays borrowed (W5-2 family: every
+     * setIcon(resId) leaked its VectorDrawable - the soak's 352B pair). */
+    if (mOwnsIcon) delete mIcon;
+}
 
 any Preference::onGetDefaultValue(const TypedArray& /*a*/, int /*index*/) {
     return any();
@@ -205,6 +211,7 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
         if (mIconResId != 0 || mIcon != nullptr) {
             if (mIcon == nullptr) {
                 mIcon = mContext.getDrawable(mIconResId);
+                mOwnsIcon = true;   // lazy-inflated: ours (W5-2)
             }
             if (mIcon != nullptr) {
                 imageView->setImageDrawable(mIcon);
@@ -291,6 +298,8 @@ std::string Preference::getTitle() const {
 
 void Preference::setIcon(Drawable* icon) {
     if (mIcon != icon) {
+        if (mOwnsIcon && mIcon != nullptr) delete mIcon;
+        mOwnsIcon = false;   // caller's drawable: borrowed
         mIcon = icon;
         mIconResId = 0;
         notifyChanged();
@@ -298,13 +307,16 @@ void Preference::setIcon(Drawable* icon) {
 }
 
 void Preference::setIcon(int iconResId) {
-    setIcon(mContext.getDrawable(iconResId));
+    if (mOwnsIcon && mIcon != nullptr) delete mIcon;
+    mIcon = mContext.getDrawable(iconResId);
+    mOwnsIcon = true;   // ours: inflated for this preference (W5-2)
     mIconResId = iconResId;
 }
 
 Drawable* Preference::getIcon() const {
     if (mIcon == nullptr && mIconResId != 0) {
         mIcon = mContext.getDrawable(mIconResId);
+        mOwnsIcon = true;   // lazy-inflated: ours (W5-2)
     }
     return mIcon;
 }

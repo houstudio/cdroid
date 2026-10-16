@@ -55,6 +55,7 @@ public:
     void setDialogMessage(int dialogMessageResId);
     std::string getDialogMessage() const;
 
+    ~DialogPreference() override;   // frees the resId-loaded dialog icon
     void setDialogIcon(Drawable* dialogIcon);
     void setDialogIcon(int dialogIconRes);
     Drawable* getDialogIcon() const;
@@ -79,6 +80,7 @@ private:
     std::string mDialogTitle;
     std::string mDialogMessage;
     Drawable* mDialogIcon = nullptr;
+    bool mOwnsDialogIcon = false;   // true only for the resId-inflated one
     std::string mPositiveButtonText;
     std::string mNegativeButtonText;
     int mDialogLayoutResId = 0;

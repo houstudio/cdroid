@@ -391,6 +391,9 @@ private:
     /** mIconResId is overridden by mIcon, if mIcon is specified. */
     int mIconResId = 0;
     mutable Drawable* mIcon = nullptr;
+    // true when the icon was resId/XML-inflated by THIS preference (the
+    // caller-Drawable* form is borrowed) - freed in ~Preference.
+    mutable bool mOwnsIcon = false;
     std::string mKey;
     Intent* mIntent = nullptr;
     std::string mFragment;
