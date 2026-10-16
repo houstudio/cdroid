@@ -97,11 +97,10 @@ Preference::Preference(Context& context)
 }
 
 Preference::~Preference() {
-    /* AOSP GC owns nothing; the port owns what IT inflated (the resId
-     * setIcon path and the lazy getIcon re-load). A caller-handed
-     * setIcon(Drawable*) stays borrowed (W5-2 family: every
-     * setIcon(resId) leaked its VectorDrawable - the soak's 352B pair). */
-    if (mOwnsIcon) delete mIcon;
+    /* HOST-OWNED (the project convention, DialogPreference/
+     * setThumbDrawable precedent): the installed icon belongs to the
+     * preference regardless of which setter form installed it. */
+    delete mIcon;
 }
 
 any Preference::onGetDefaultValue(const TypedArray& /*a*/, int /*index*/) {
@@ -211,7 +210,6 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
         if (mIconResId != 0 || mIcon != nullptr) {
             if (mIcon == nullptr) {
                 mIcon = mContext.getDrawable(mIconResId);
-                mOwnsIcon = true;   // lazy-inflated: ours (W5-2)
             }
             if (mIcon != nullptr) {
                 imageView->setImageDrawable(mIcon);
@@ -298,8 +296,7 @@ std::string Preference::getTitle() const {
 
 void Preference::setIcon(Drawable* icon) {
     if (mIcon != icon) {
-        if (mOwnsIcon && mIcon != nullptr) delete mIcon;
-        mOwnsIcon = false;   // caller's drawable: borrowed
+        delete mIcon;   // host-owned: the replaced icon dies here
         mIcon = icon;
         mIconResId = 0;
         notifyChanged();
@@ -307,16 +304,14 @@ void Preference::setIcon(Drawable* icon) {
 }
 
 void Preference::setIcon(int iconResId) {
-    if (mOwnsIcon && mIcon != nullptr) delete mIcon;
+    delete mIcon;
     mIcon = mContext.getDrawable(iconResId);
-    mOwnsIcon = true;   // ours: inflated for this preference (W5-2)
     mIconResId = iconResId;
 }
 
 Drawable* Preference::getIcon() const {
     if (mIcon == nullptr && mIconResId != 0) {
         mIcon = mContext.getDrawable(mIconResId);
-        mOwnsIcon = true;   // lazy-inflated: ours (W5-2)
     }
     return mIcon;
 }

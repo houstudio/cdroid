@@ -79,8 +79,7 @@ protected:
 private:
     std::string mDialogTitle;
     std::string mDialogMessage;
-    Drawable* mDialogIcon = nullptr;
-    bool mOwnsDialogIcon = false;   // true only for the resId-inflated one
+    Drawable* mDialogIcon = nullptr;   // host-owned (either setter form)
     std::string mPositiveButtonText;
     std::string mNegativeButtonText;
     int mDialogLayoutResId = 0;

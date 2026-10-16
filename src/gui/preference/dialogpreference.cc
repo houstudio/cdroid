@@ -40,7 +40,6 @@ DialogPreference::DialogPreference(Context& context, const AttributeSet& attrs,
 
     mDialogMessage = a->getString(ns::DialogPreference_dialogMessage);
     mDialogIcon = a->getDrawable(ns::DialogPreference_dialogIcon);
-    mOwnsDialogIcon = true;   // XML-inflated: same ownership as the resId form
     mPositiveButtonText = a->getString(ns::DialogPreference_positiveButtonText);
     mNegativeButtonText = a->getString(ns::DialogPreference_negativeButtonText);
     mDialogLayoutResId = (int)a->getResourceId(ns::DialogPreference_dialogLayout, 0);
@@ -83,24 +82,23 @@ std::string DialogPreference::getDialogMessage() const {
 }
 
 DialogPreference::~DialogPreference() {
-    /* Ownership split (AOSP GC; the port owns what IT inflated):
-     * setDialogIcon(resId) news a drawable from Resources - ours to free;
-     * setDialogIcon(Drawable*) takes the caller's - borrowed (the
-     * resId-loaded one is tracked separately so a caller-set icon is never
-     * freed by us). */
-    if (mOwnsDialogIcon) delete mDialogIcon;
+    /* HOST-OWNED (the project convention: a stored drawable belongs to the
+     * storing object - setThumbDrawable/setTrackDrawable precedent).
+     * AOSP GC owns it; the port's DialogPreference owns whatever is
+     * installed, from either setter form. */
+    delete mDialogIcon;
 }
 
 void DialogPreference::setDialogIcon(Drawable* dialogIcon) {
-    if (mOwnsDialogIcon && mDialogIcon != dialogIcon) delete mDialogIcon;
-    mOwnsDialogIcon = false;
-    mDialogIcon = dialogIcon;
+    if (mDialogIcon != dialogIcon) {
+        delete mDialogIcon;   // host-owned: the replaced icon dies here
+        mDialogIcon = dialogIcon;
+    }
 }
 
 void DialogPreference::setDialogIcon(int dialogIconRes) {
-    if (mOwnsDialogIcon && mDialogIcon != nullptr) delete mDialogIcon;
+    delete mDialogIcon;
     mDialogIcon = getContext().getDrawable(dialogIconRes);
-    mOwnsDialogIcon = true;   // we inflated it - the VectorDrawable leak (W5-2)
 }
 
 Drawable* DialogPreference::getDialogIcon() const {
