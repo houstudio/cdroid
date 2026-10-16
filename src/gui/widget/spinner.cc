@@ -540,7 +540,6 @@ PointerIcon* Spinner::onResolvePointerIcon(MotionEvent& event, int pointerIndex)
 Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAttr)
   :ListPopupWindow(context,nullptr,defStyleAttr){
     mSpinner = sp;
-    mAdapter = nullptr;
     setAnchorView(mSpinner);
     setModal(true);
     setPromptPosition(POSITION_PROMPT_ABOVE);
@@ -548,7 +547,7 @@ Spinner::DropdownPopup::DropdownPopup(Context*context,Spinner*sp,int defStyleAtt
     setOnItemClickListener([this](AdapterView& parent, View& v, int position, long id) {
          mSpinner->setSelection(position);
          if (mSpinner->mOnItemClickListener != nullptr) {
-             mSpinner->performItemClick(v, position, mAdapter->getItemId(position));
+             mSpinner->performItemClick(v, position, ListPopupWindow::getAdapter()->getItemId(position));
          }
          dismiss();
     });
@@ -585,9 +584,9 @@ Spinner::DropdownPopup::~DropdownPopup(){
     // teardown) has completed; otherwise free them now. Teardown-time posts
     // can be dropped by a dying looper — same accepted edge as
     // DialogPopup::dismiss's owner deletion.
-    Adapter* current = mAdapter;
+    Adapter* current = ListPopupWindow::getAdapter();
     Adapter* pending = mPendingAdapterDelete;
-    mAdapter = nullptr;
+    ListPopupWindow::retireAdapterReference();
     mPendingAdapterDelete = nullptr;
     if (current == nullptr && pending == nullptr) return;
     if (isShowing()) {
@@ -605,9 +604,10 @@ void Spinner::DropdownPopup::setAdapter(Adapter* adapter){
     // the OLD wrap, so it must stay alive for that call — retire it right
     // after, immediately when no tree is up, deferred while it is (the
     // popup ListView keeps calling into a retired wrap until teardown).
-    Adapter* retired = (mAdapter != nullptr && mAdapter != adapter) ? mAdapter : nullptr;
-    mAdapter = adapter;
-    ListPopupWindow::setAdapter(adapter);
+    Adapter* retired = (ListPopupWindow::getAdapter() != nullptr
+                        && ListPopupWindow::getAdapter() != adapter)
+                       ? ListPopupWindow::getAdapter() : nullptr;
+    ListPopupWindow::setAdapter(adapter);   // stores the single-source member
     if (retired == nullptr) return;
     if (isShowing()) {
         delete mPendingAdapterDelete;

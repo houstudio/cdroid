@@ -109,9 +109,14 @@ private:
     private:
         std::string mHintText;
         Spinner *mSpinner;
-        Adapter *mAdapter;
+        // NO shadow mAdapter: a shadow of ListPopupWindow::mAdapter split the
+        // protocols — Spinner::~Spinner read the wrap through the
+        // SpinnerPopup face while clears hit one member or the other, and
+        // the DropdownPopup dtor double-freed the wrap (review d5 W3-1; an
+        // interim dual-clear bandaid existed here). The BASE member is the
+        // single source of truth now.
         // Wrap replaced while the dropdown tree was up: freed after the tree
-        // dies (the popup ListView dereferences mAdapter until then) — the
+        // dies (the popup ListView dereferences the adapter until then) — the
         // same contract DialogPopup::mPendingAdapterDelete implements.
         Adapter* mPendingAdapterDelete = nullptr;
         ViewTreeObserver::OnGlobalLayoutListener mLayoutListener;
@@ -119,10 +124,11 @@ private:
         DropdownPopup(Context*context,Spinner*spinner,int defStyleAttr);
         ~DropdownPopup()override;
         void setAdapter(Adapter* adapter)override;
-        // The stored (wrapper) adapter + the retire hook for the
-        // delete-after-tree-death contract (mPendingAdapterDelete).
-        Adapter* getAdapter() const override { return mAdapter; }
-        void retireAdapterReference() override { mAdapter = nullptr; }
+        // The SpinnerPopup face reads the BASE member; retire delegates to
+        // the base hook (a using-decl alone cannot override the pure
+        // virtual — the two hierarchies are unrelated).
+        Adapter* getAdapter() const override { return ListPopupWindow::getAdapter(); }
+        void retireAdapterReference() override { ListPopupWindow::retireAdapterReference(); }
         void show(int textDirection, int textAlignment)override; 
         void dismiss()override;
         bool isShowing()override;
