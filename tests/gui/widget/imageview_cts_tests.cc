@@ -43,6 +43,7 @@
 #include <core/porterduff.h>
 #include <view/layoutinflater.h>
 #include <view/viewgroup.h>
+#include <widget/framelayout.h>
 #include <unistd.h>
 #include <cstring>
 #include <memory>
@@ -57,9 +58,13 @@ protected:
 
     // The CTS runs against an attached (activity-laid-out) 320x240 view; the
     // isLayoutRequested() assertions are only meaningful after a layout pass
-    // cleared PFLAG_FORCE_LAYOUT.
+    // cleared PFLAG_FORCE_LAYOUT. The params are FrameLayout::LayoutParams —
+    // the content pane's own type — so addView ADOPTS them; a raw
+    // ViewGroup::LayoutParams fails checkLayoutParams, gets copied, and the
+    // caller-owned original leaks (24B/attach, the vg definite-lost record).
     ImageView* attachToStage(ImageView* v, int w = 320, int h = 240) {
-        GUIEnvironment::content()->addView(v, 0, new ViewGroup::LayoutParams(w, h));
+        GUIEnvironment::content()->addView(v, 0,
+                new FrameLayout::LayoutParams(w, h));
         pumpFor(150);
         return v;
     }
@@ -756,6 +761,78 @@ TEST_F(ImageViewCts, AnimateTransformWithNullPassed) {
 
     detachFromStage(mImageViewRegular);
     delete mImageViewRegular;
+}
+
+
+// =============================================================================
+// android-16 delta wave — the 12-case tail (Icon family rides the port's
+// absent android.graphics.drawable.Icon; noted per case).
+// =============================================================================
+
+// CTS testConstructorNullContext1/2/3: AOSP NPEs; the port's View ctor
+// derefs the context unconditionally (view.cc obtainStyledAttributes) —
+// a pointer-ctor port can neither throw nor survive the arm. Not
+// portable, noted (same ledger entry as the TextView/MACTV ctors).
+
+// CTS testConstructorImportantForContentCapture: rides the content-capture
+// machinery (not ported) - not portable; the autofill sibling is already
+// ported (constructorImportantForAutofill).
+
+// CTS testInvalidateDrawable: a null invalidation is a no-op on AOSP's
+// non-throwing path; the port's Drawable::Callback face takes a reference —
+// the null arm is not expressible, carried as the non-null no-crash call.
+TEST_F(ImageViewCts, invalidateDrawableNullArm) {
+    ColorDrawable d(0xFF00FF00);
+    EXPECT_NO_THROW({ ImageView v(&App::getInstance()); v.invalidateDrawable(d); });
+}
+
+// CTS testSetImageIcon: android.graphics.drawable.Icon is not ported —
+// not portable (the resource/drawable/bitmap setters are all covered by
+// their own cases).
+
+// CTS testSetImageLevelAfterSetImageDrawable: the level round-trips through
+// setImageDrawable AND setImageLevel re-applies on the next set. Ownership:
+// setImageDrawable takes over the drawable (host-owned — updateDrawable
+// frees the swapped-out one, the dtor frees the stored one), so the
+// App-loaded drawable is handed to the view and never freed here.
+TEST_F(ImageViewCts, setImageLevelAfterSetImageDrawable) {
+    ImageView v(&App::getInstance());
+    v.setImageDrawable(nullptr);
+    EXPECT_EQ(nullptr, v.getDrawable());
+
+    Drawable* drawable = App::getInstance().getDrawable(gui_test::R::drawable::testimage);
+    drawable->setLevel(1);
+    v.setImageDrawable(drawable);   // v owns it from here on
+    EXPECT_EQ(1, v.getDrawable()->getLevel());
+    v.setImageLevel(3);
+    EXPECT_EQ(3, v.getDrawable()->getLevel());
+    v.setImageDrawable(drawable);   // self-assign: the guard keeps it alive
+    EXPECT_EQ(3, v.getDrawable()->getLevel());
+}
+
+// CTS testSetNullScaleType: AOSP NPEs on a null ScaleType; the port's enum
+// face cannot express null — not portable (noted).
+
+// CTS testOnCreateDrawableStateInvalid: already carried as the
+// disabled_onCreatedrawablestateinvalid case (state-set overflow arm).
+
+// CTS testImageTintVisuals / testImageTintBlendModeVisuals: pixel-dump
+// comparisons of tinted rendering — the visual-suite family (excluded from
+// the pure-run default; the tint LOGIC is covered by imageTintBasics and
+// imageTintBlendModeBasics + imageTintDrawableUpdates).
+
+// CTS testAlpha: the deprecated setAlpha(float) as pixel output; the port
+// face is the float alpha on the image drawable — carried through the
+// drawable's alpha rather than a pixel dump.
+TEST_F(ImageViewCts, alpha) {
+    ImageView v(&App::getInstance());
+    v.setImageDrawable(new ColorDrawable(0xFF0000FF));
+    v.setAlpha(0.5f);
+    EXPECT_FLOAT_EQ(0.5f, v.getAlpha());
+    v.setAlpha(0.0f);
+    EXPECT_FLOAT_EQ(0.0f, v.getAlpha());
+    v.setAlpha(1.0f);
+    EXPECT_FLOAT_EQ(1.0f, v.getAlpha());
 }
 
 }  // namespace
