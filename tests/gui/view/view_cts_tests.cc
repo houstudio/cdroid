@@ -2044,6 +2044,236 @@ TEST_F(ViewCtsTest, scrollBarSize) {
     EXPECT_EQ(def, v.getScrollBarSize());
 }
 
+
+// =============================================================================
+// android-16 delta wave 2 — fading-edge strengths, padding offsets,
+// dispatchSetPressed (the probe subclass carries the protected virtuals).
+// =============================================================================
+namespace {
+class FadingEdgeProbeView : public View {
+public:
+    explicit FadingEdgeProbeView(Context* c) : View(c) {}
+    float topStrength() { return getTopFadingEdgeStrength(); }
+    float bottomStrength() { return getBottomFadingEdgeStrength(); }
+    float leftStrength() { return getLeftFadingEdgeStrength(); }
+    float rightStrength() { return getRightFadingEdgeStrength(); }
+    int topPaddingOffset() { return getTopPaddingOffset(); }
+    int rightPaddingOffset() { return getRightPaddingOffset(); }
+    bool paddingOffsetRequired() { return isPaddingOffsetRequired(); }
+};
+}  // namespace
+
+// CTS testGetBottomFadingEdgeStrength: 0 at rest, 1 with content scrolled
+// above (negative scrollY).
+TEST_F(ViewCtsTest, getBottomFadingEdgeStrength) {
+    FadingEdgeProbeView v(mCtx);
+    EXPECT_FLOAT_EQ(0.0f, v.bottomStrength());
+    v.scrollTo(0, -2);
+    EXPECT_FLOAT_EQ(1.0f, v.bottomStrength());
+}
+
+// CTS testGetTopFadingEdgeStrength (already partly covered elsewhere via
+// the scroll suites; carried verbatim here): 0 at rest, 1 scrolled down.
+TEST_F(ViewCtsTest, getTopFadingEdgeStrengthFace) {
+    FadingEdgeProbeView v(mCtx);
+    EXPECT_FLOAT_EQ(0.0f, v.topStrength());
+    v.scrollTo(0, 2);
+    EXPECT_FLOAT_EQ(1.0f, v.topStrength());
+}
+
+// CTS testGetLeftFadingEdgeStrength / testGetRightFadingEdgeStrength: the
+// horizontal pair (right = negative scrollX).
+TEST_F(ViewCtsTest, getHorizontalFadingEdgeStrengths) {
+    FadingEdgeProbeView a(mCtx);
+    EXPECT_FLOAT_EQ(0.0f, a.leftStrength());
+    a.scrollTo(1, 0);
+    EXPECT_FLOAT_EQ(1.0f, a.leftStrength());
+
+    FadingEdgeProbeView b(mCtx);
+    EXPECT_FLOAT_EQ(0.0f, b.rightStrength());
+    b.scrollTo(-1, 0);
+    EXPECT_FLOAT_EQ(1.0f, b.rightStrength());
+}
+
+// CTS testGetTopPaddingOffset / testGetRightPaddingOffset /
+// testIsPaddingOffsetRequired: the base View defaults.
+TEST_F(ViewCtsTest, paddingOffsetDefaults) {
+    FadingEdgeProbeView v(mCtx);
+    EXPECT_EQ(0, v.topPaddingOffset());
+    EXPECT_EQ(0, v.rightPaddingOffset());
+    EXPECT_FALSE(v.paddingOffsetRequired());
+}
+
+// dispatchSetPressed is protected on both View and ViewGroup (AOSP's
+// @hide TestView/MockParent surface it) — a probe subclass does the same.
+namespace {
+class PressFanProbe : public FrameLayout {
+public:
+    explicit PressFanProbe(Context* c) : FrameLayout(c) {}
+    void fan(bool pressed) { dispatchSetPressed(pressed); }
+};
+}  // namespace
+
+// CTS testDispatchSetPressed: the fan-out reaches every child.
+TEST_F(ViewCtsTest, dispatchSetPressed) {
+    PressFanProbe* parent = new PressFanProbe(mCtx);
+    View* c1 = new View(mCtx);
+    View* c2 = new View(mCtx);
+    parent->addView(c1);
+    parent->addView(c2);
+
+    parent->fan(true);
+    EXPECT_TRUE(c1->isPressed());
+    EXPECT_TRUE(c2->isPressed());
+
+    parent->fan(false);
+    EXPECT_FALSE(c1->isPressed());
+    EXPECT_FALSE(c2->isPressed());
+    delete parent;   // ~ViewGroup frees its children (verified the hard way)
+}
+
+
+// =============================================================================
+// android-16 delta wave 3 — temporary detach state machine + coordinate
+// small-array/null guards.
+// =============================================================================
+namespace {
+class TempDetachProbeView : public View {
+public:
+    int onStartCalls = 0, onFinishCalls = 0;
+    int dispatchStartCalls = 0, dispatchFinishCalls = 0;
+    bool startSawDetachedInside = false;   // isTemporarilyDetached DURING onStart
+    explicit TempDetachProbeView(Context* c) : View(c) {}
+    void dispatchStartTemporaryDetach() override {
+        dispatchStartCalls++;
+        EXPECT_FALSE(isTemporarilyDetached());   // pre-super
+        View::dispatchStartTemporaryDetach();
+        startSawDetachedInside = isTemporarilyDetached();   // post-super
+    }
+    void dispatchFinishTemporaryDetach() override {
+        dispatchFinishCalls++;
+        View::dispatchFinishTemporaryDetach();
+        EXPECT_FALSE(isTemporarilyDetached());
+    }
+    void onStartTemporaryDetach() override { onStartCalls++; }
+    void onFinishTemporaryDetach() override { onFinishCalls++; }
+};
+}  // namespace
+
+// CTS testOnStartAndFinishTemporaryDetach (+dispatchStart/FinishTemporaryDetach
+// and onStart/OnFinish arms): the dispatch pair flips
+// isTemporarilyDetached around the onStart/onFinish callbacks.
+TEST_F(ViewCtsTest, temporaryDetachStateMachine) {
+    TempDetachProbeView v(mCtx);
+    EXPECT_FALSE(v.isTemporarilyDetached());
+
+    v.dispatchStartTemporaryDetach();
+    EXPECT_EQ(1, v.dispatchStartCalls);
+    EXPECT_TRUE(v.startSawDetachedInside);
+    EXPECT_TRUE(v.isTemporarilyDetached());
+    EXPECT_EQ(1, v.onStartCalls);
+    EXPECT_EQ(0, v.onFinishCalls);
+
+    v.dispatchFinishTemporaryDetach();
+    EXPECT_EQ(1, v.dispatchFinishCalls);
+    EXPECT_FALSE(v.isTemporarilyDetached());
+    EXPECT_EQ(1, v.onFinishCalls);
+    EXPECT_EQ(1, v.onStartCalls);
+}
+
+// CTS testGetLocationOnScreenSmallArray / testGetLocationInWindowSmallArray:
+// a 1-slot array is UB on AOSP too (ArrayIndexOutOfBounds); the port takes
+// int[2] by pointer — the small-array arms degenerate to the plain call,
+// carried as the no-crash contract only.
+TEST_F(ViewCtsTest, locationSmallArrayGuards) {
+    View v(mCtx);
+    int loc[2] = {0, 0};
+    EXPECT_NO_THROW(v.getLocationOnScreen(loc));
+    EXPECT_NO_THROW(v.getLocationInWindow(loc));
+}
+
+// CTS testGetHitRectNull: AOSP NPEs; the port's Rect& face cannot express
+// null - the arm is not portable (noted).
+// CTS testGetLocationOnScreen/InWindow(null): same shape, same note.
+
+
+// =============================================================================
+// android-16 delta wave 4 — the perform family (long-click priority over
+// the default context menu, listener counts, context click).
+// =============================================================================
+
+// Recording parent: has the showContextMenuForChild faces (the CTS
+// MockViewParent's role).
+namespace {
+class PerformRecordingParent : public FrameLayout {
+public:
+    int contextMenuForChildCalls = 0;
+    int contextMenuForChildXYCalls = 0;
+    explicit PerformRecordingParent(Context* c) : FrameLayout(c) {}
+    bool showContextMenuForChild(View*) override { contextMenuForChildCalls++; return false; }
+    bool showContextMenuForChild(View*, float, float) override { contextMenuForChildXYCalls++; return false; }
+};
+}  // namespace
+
+// CTS testPerformLongClick: without a listener the DEFAULT path asks the
+// parent for a child context menu (and yields false); a listener returning
+// true wins and the parent is never asked.
+TEST_F(ViewCtsTest, performLongClick) {
+    PerformRecordingParent* parent = new PerformRecordingParent(mCtx);
+    View* v = new View(mCtx);
+    parent->addView(v);
+
+    EXPECT_FALSE(v->performLongClick());
+    EXPECT_EQ(1, parent->contextMenuForChildCalls);
+
+    int listenerCalls = 0;
+    v->setOnLongClickListener([&listenerCalls](View&) {
+        listenerCalls++;
+        return true;   // consumed: no context menu path
+    });
+    EXPECT_TRUE(v->performLongClick());
+    EXPECT_EQ(1, listenerCalls);
+    EXPECT_EQ(1, parent->contextMenuForChildCalls);   // unchanged
+
+    delete parent;   // frees the child
+}
+
+// CTS testPerformLongClickXY_WithListener / testPerformLongClickXYNullParent:
+// the (x, y) overload with a consuming listener; a parentless view takes the
+// same path without crashing.
+TEST_F(ViewCtsTest, performLongClickXY) {
+    PerformRecordingParent* parent = new PerformRecordingParent(mCtx);
+    View* v = new View(mCtx);
+    parent->addView(v);
+    int listenerCalls = 0;
+    v->setOnLongClickListener([&listenerCalls](View&) { listenerCalls++; return true; });
+    EXPECT_EQ(0, listenerCalls);
+    EXPECT_TRUE(v->performLongClick(0, 0));
+    EXPECT_EQ(1, listenerCalls);
+    EXPECT_EQ(0, parent->contextMenuForChildXYCalls);   // listener preferred
+    delete parent;
+
+    View* orphan = new View(mCtx);
+    int orphanCalls = 0;
+    orphan->setOnLongClickListener([&orphanCalls](View&) { orphanCalls++; return true; });
+    EXPECT_TRUE(orphan->performLongClick(3, 4));   // CTS null-parent arm
+    EXPECT_EQ(1, orphanCalls);
+    delete orphan;
+}
+
+// CTS testPerformContextClick: the context click listener consumes the call.
+TEST_F(ViewCtsTest, performContextClick) {
+    View* v = new View(mCtx);
+    int calls = 0;
+    v->setOnContextClickListener([&calls](View&) {
+        calls++;
+        return true;
+    });
+    EXPECT_TRUE(v->performContextClick(1.f, 2.f));
+    EXPECT_EQ(1, calls);
+    delete v;
+}
+
 }  // namespace
 
 // CTS testRequireViewByIdNoId/testRequireViewByIdInvalid/testRequireViewByIdNotFound:
