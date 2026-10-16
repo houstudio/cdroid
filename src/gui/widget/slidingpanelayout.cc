@@ -876,10 +876,18 @@ void SlidingPaneLayout::computeScroll() {
 }
 
 void SlidingPaneLayout::setShadowDrawableLeft(Drawable* d) {
+    /* Guarded takeover (the dtor deletes both shadows - survey cat-1, item 3). */
+    if (mShadowDrawableLeft != d) {
+        delete mShadowDrawableLeft;
+    }
     mShadowDrawableLeft = d;
 }
 
 void SlidingPaneLayout::setShadowDrawableRight(Drawable* d) {
+    /* Guarded takeover - same shape as setShadowDrawableLeft. */
+    if (mShadowDrawableRight != d) {
+        delete mShadowDrawableRight;
+    }
     mShadowDrawableRight = d;
 }
 
