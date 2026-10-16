@@ -230,8 +230,14 @@ public:
                         ? mPresenter->mItemBackground->getConstantState()->newDrawable()
                         : nullptr);
                 if (mPresenter->mItemForeground != nullptr) {
+                    /* The displaced foreground on a rebound item view is OUR
+                     * previous per-bind clone (nothing else installs one);
+                     * View::setForeground is borrowed (BadgeUtils' detach-
+                     * and-reuse pattern must survive), so the displacer frees. */
+                    Drawable* displacedForeground = itemView->getForeground();
                     itemView->setForeground(
                             mPresenter->mItemForeground->getConstantState()->newDrawable());
+                    delete displacedForeground;
                 }
                 NavigationMenuTextItem* item = (NavigationMenuTextItem*)mItems.at(position);
                 itemView->setNeedsEmptyIcon(item->needsEmptyIcon);
