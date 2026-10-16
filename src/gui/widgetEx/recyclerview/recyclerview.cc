@@ -2804,6 +2804,16 @@ void RecyclerView::onSizeChanged(int w, int h, int oldw, int oldh) {
     }
 }
 
+RecyclerView::ItemAnimator* RecyclerView::detachItemAnimator() {
+    ItemAnimator* previous = mItemAnimator;
+    if (previous != nullptr) {
+        previous->endAnimations();
+        previous->setListener(nullptr);
+    }
+    mItemAnimator = nullptr;
+    return previous;
+}
+
 void RecyclerView::setItemAnimator(ItemAnimator* animator) {
     if (mItemAnimator != nullptr) {
         mItemAnimator->endAnimations();

@@ -74,6 +74,13 @@ ViewPager2::ViewPager2(Context* context,const AttributeSet* pAttrs,int defStyleA
 
 ViewPager2::~ViewPager2(){
     delete mScrollEventAdapter;
+    /* A still-saved animator is DETACHED - we hold its only reference
+     * (RecyclerView handed it over); free it with us. */
+    if (mSavedItemAnimatorPresent) {
+        delete mSavedItemAnimator;
+        mSavedItemAnimator = nullptr;
+        mSavedItemAnimatorPresent = false;
+    }
     delete mFakeDragger;
     delete mPagerSnapHelper;
     delete mAccessibilityProvider;
@@ -564,11 +571,18 @@ void ViewPager2::unregisterOnPageChangeCallback(const ViewPager2::OnPageChangeCa
 
 void ViewPager2::setPageTransformer(PageTransformer* transformer) {
     if (transformer != nullptr) {
+        /* The androidx dance under GC just saves the reference; the port's
+         * RecyclerView swap-FREES on setItemAnimator, so the save must
+         * TRANSFER ownership out (detach) instead of letting RV delete it.
+         * The saved animator is ours until the restore hands it back. */
         if (!mSavedItemAnimatorPresent) {
-            mSavedItemAnimator = mRecyclerView->getItemAnimator();
+            mSavedItemAnimator = mRecyclerView->detachItemAnimator();
             mSavedItemAnimatorPresent = true;
+        } else {
+            /* An animator installed on RV while a transformer was active
+             * (androidx drops it for GC): ours via detach - free it. */
+            delete mRecyclerView->detachItemAnimator();
         }
-        mRecyclerView->setItemAnimator(nullptr);
     } else {
         if (mSavedItemAnimatorPresent) {
             mRecyclerView->setItemAnimator(mSavedItemAnimator);

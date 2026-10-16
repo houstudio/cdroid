@@ -679,6 +679,13 @@ public:
     void requestDisallowInterceptTouchEvent(bool disallowIntercept)override;
     bool onTouchEvent(MotionEvent& e)override;
     bool onGenericMotionEvent(MotionEvent& event)override;
+    /* Ownership transfer for a temporary detach: ends animations and detaches
+     * the listener exactly like setItemAnimator(nullptr) would, but RETURNS
+     * the previous animator instead of freeing it - ownership moves to the
+     * caller (hand it back later via setItemAnimator, which takes ownership
+     * again). ViewPager2's transformer dance needs this seam: saving the raw
+     * pointer and then nulling let the takeover swap-free delete it. */
+    ItemAnimator* detachItemAnimator();
     void setItemAnimator(ItemAnimator* animator);
     ItemAnimator* getItemAnimator();
     bool isComputingLayout()const;
