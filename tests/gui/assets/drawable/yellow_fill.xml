@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/drawable/yellow_fill.xml (Apache 2.0) — verbatim shape body. -->
+<shape
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FF0" />
+</shape>
