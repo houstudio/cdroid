@@ -147,11 +147,14 @@ protected:
     void layoutChildren()override;
     void onFinishInflate()override;
     View* findViewTraversal(int id)override;
+    /* AOSP ListView.java:3893: the tag twin - headers/footers that are only
+     * in the info list (not yet laid out as children) must be findable. */
+    View* findViewWithTagTraversal(void* tag)override;
     View* findViewInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, int id);
     View*findViewByPredicateTraversal(const Predicate<View*>&predicate,View* childToSkip)override;
     View* findViewByPredicateInHeadersOrFooters(const std::vector<FixedViewInfo*>&where,
             const Predicate<View*>&predicate, View* childToSkip);
-    View* findViewWithTagInHeadersOrFooters(std::vector<FixedViewInfo*>& where, void* tag);
+    View* findViewWithTagInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, void* tag);
     int getHeightForPosition(int position)override;
     View* fillFromTop(int nextTop);
     View* fillDown(int pos, int nextTop);

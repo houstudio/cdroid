@@ -84,12 +84,22 @@ std::vector<const ParcelableSpan*> SpannableStringBuilder::getSpans(
 
 void SpannableStringBuilder::setSpan(const ParcelableSpan* what, int start, int end, int flags) {
     if (!what) return;
+    /* AOSP SpannableStringBuilder.setSpan -> checkRange("setSpan", start, end)
+     * (:686, SpannableStringInternal.checkRange:482-505): out-of-range span
+     * bounds THROW IndexOutOfBoundsException - the old port-side clamping
+     * silently accepted them, which is exactly what the CTS
+     * setSelection(-1) arms catch (EditText.setSelection delegates to
+     * Selection -> setSpan on the Editable). */
     const int len = (int)mText.length();
-    if (start < 0) start = 0;
-    if (end < 0) end = 0;
-    if (start > len) start = len;
-    if (end > len) end = len;
-    if (start > end) { const int t = start; start = end; end = t; }
+    if (end < start) {
+        throw std::out_of_range("setSpan has end before start");
+    }
+    if (start > len || end > len) {
+        throw std::out_of_range("setSpan ends beyond length " + std::to_string(len));
+    }
+    if (start < 0 || end < 0) {
+        throw std::out_of_range("setSpan starts before 0");
+    }
     // Android allows zero-length (point) spans — selection cursors rely on them.
     // Update in place if the span is already present (Android does this); this
     // also prevents a duplicate owned pointer that would double-free on destroy.

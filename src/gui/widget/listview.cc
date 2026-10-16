@@ -2807,6 +2807,39 @@ void ListView::onFinishInflate() {
     }
 }
 
+View* ListView::findViewWithTagTraversal(void* tag) {
+    // AOSP ListView.java:3893-3923: children first, then any header and
+    // footer views that may be scrolled off (the tag twin of the id
+    // override above; found by CTS testFindViewWithTagTraversal - the
+    // header lives only in the info list until the next layout).
+    View* v = AbsListView::findViewWithTagTraversal(tag);
+    if (v == nullptr) {
+        v = findViewWithTagInHeadersOrFooters(mHeaderViewInfos, tag);
+        if (v != nullptr) {
+            return v;
+        }
+        v = findViewWithTagInHeadersOrFooters(mFooterViewInfos, tag);
+        if (v != nullptr) {
+            return v;
+        }
+    }
+    return v;
+}
+
+View* ListView::findViewWithTagInHeadersOrFooters(const std::vector<FixedViewInfo*>& where, void* tag) {
+    // AOSP ListView.java:3925-3941
+    for (FixedViewInfo* info : where) {
+        View* v = info->view;
+        if (v != nullptr) {
+            v = v->findViewWithTagTraversal(tag);
+            if (v != nullptr) {
+                return v;
+            }
+        }
+    }
+    return nullptr;
+}
+
 View* ListView::findViewTraversal(int id) {
     // First look in our children, then in any header and footer views that
     // may be scrolled off.
@@ -2866,20 +2899,6 @@ View* ListView::findViewByPredicateInHeadersOrFooters(const std::vector<FixedVie
     return nullptr;
 }
 
-View* ListView::findViewWithTagInHeadersOrFooters(std::vector<FixedViewInfo*>& where, void* tag) {
-    // Look in the passed in list of headers or footers for the view with the tag.
-    const size_t len = where.size();
-
-    for (size_t i = 0; i < len; i++) {
-        View* v = where.at(i)->view;
-
-        if (!v->isRootNamespace()) {
-            v = v->findViewWithTag(tag);
-            if (v)return v;
-        }
-    }
-    return nullptr;
-}
 
 int ListView::getHeightForPosition(int position) {
     int height = AbsListView::getHeightForPosition(position);
