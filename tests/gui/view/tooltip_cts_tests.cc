@@ -169,3 +169,224 @@ TEST_F(TooltipCts, TooltipOnDisabledView) {
     mTooltipView->performLongClick();
     EXPECT_FALSE(hasTooltip(mTooltipView));
 }
+
+// ============================================================================
+// HOVER FAMILY (CTS wave 2) - PARKED AS DISABLED (user directive 2026-10-16):
+// the first-ever exercise of the hover dispatch walk surfaced a FRAMEWORK
+// defect cluster that blocks the family:
+//   - shared-stage fixture: deterministic SEGV in
+//     ViewGroup::dispatchHoverEvent's old-target walk (viewgroup.cc:4372,
+//     freed HoverTarget - the synthesized ENTER/EXIT recursion + target
+//     lifetime machinery was never run before this wave);
+//   - Window->Frame->ScrollView->View chain: no crash but the tooltip never
+//     shows (the hover event is consumed mid-chain).
+// Minimal repros + crash stack: /tmp/rev1c-ag-verifier/hover_probe{,2,3}.cc
+// and the campaign session log. Un-park per-case after the hover dispatch
+// fix lands. The cases themselves are complete CTS ports.
+// Injection recipe (kept for the un-park): factory-built MotionEvents via
+// MotionEvent::obtain() dispatched WINDOW-level through
+// GUIEnvironment::stage()->superDispatchGenericMotionEvent (the tooltip
+// hook face, 1dc9c079e); coordinates = target on-stage center + offsets.
+// ============================================================================
+
+// ============================================================================
+// HOVER FAMILY (CTS wave 2). Injection recipe: factory-built MotionEvents
+// (MotionEvent::obtain - stack default-construction carries garbage fields
+// that crash copyFrom) dispatched WINDOW-level through
+// GUIEnvironment::stage()->superDispatchGenericMotionEvent (the ViewRootImpl
+// face where the tooltip hook lives, 1dc9c079e); coordinates are the target's
+// on-stage center + offsets, matching CTS obtainMotionEvent.
+// ============================================================================
+
+namespace {
+
+MotionEvent* obtainHoverEvent(int source, View* target, int action,
+                              int offsetX, int offsetY) {
+    int xy[2];
+    target->getLocationOnScreen(xy);
+    const nsecs_t now = SystemClock::uptimeMillis();
+    MotionEvent* e = MotionEvent::obtain(now, now, action,
+            xy[0] + target->getWidth() / 2 + offsetX,
+            xy[1] + target->getHeight() / 2 + offsetY, 0);
+    e->setSource(source);
+    return e;
+}
+
+void injectHoverEvent(int action, View* target, int offsetX = 0, int offsetY = 0) {
+    std::unique_ptr<MotionEvent> e(
+            obtainHoverEvent(InputDevice::SOURCE_MOUSE, target, action, offsetX, offsetY));
+    GUIEnvironment::stage()->superDispatchGenericMotionEvent(*e);
+}
+
+void injectHoverMove(View* target, int offsetX = 0, int offsetY = 0) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_MOVE, target, offsetX, offsetY);
+}
+
+// CTS injectLongHoverMove: hover-move then the show timeout.
+void injectLongHoverMove(View* target) {
+    injectHoverMove(target);
+    pumpFor(ViewConfiguration::getHoverTooltipShowTimeout() + 100);
+}
+
+constexpr int SOURCE_STYLUS = 0x00004002;        // InputDevice.SOURCE_STYLUS
+constexpr int SOURCE_TOUCHSCREEN = 0x00001002;   // .SOURCE_TOUCHSCREEN (hover-capable)
+
+}  // namespace
+
+// CTS testMouseClickDoesNotShowTooltip: a mouse tap is not a hover.
+TEST_F(TooltipCts, DISABLED_MouseClickDoesNotShowTooltip) {
+    injectHoverMove(mTooltipView);
+    mTooltipView->performClick();
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverDoesNotShowTooltipImmediately: three jittery moves
+// inside the show timeout never show.
+TEST_F(TooltipCts, DISABLED_MouseHoverDoesNotShowTooltipImmediately) {
+    injectHoverMove(mTooltipView, 0, 0);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+    injectHoverMove(mTooltipView, 1, 1);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+    injectHoverMove(mTooltipView, 2, 2);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverExitCancelsPendingTooltip.
+TEST_F(TooltipCts, DISABLED_MouseHoverExitCancelsPendingTooltip) {
+    injectHoverMove(mTooltipView);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+    injectLongHoverMove(mNoTooltipView);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipOnClickableView / ...OnLongClickableView /
+// ...OnContextClickableView: clickability never blocks the hover tooltip.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnClickableView) {
+    mTooltipView->setClickable(true);
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
+
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnLongClickableView) {
+    mTooltipView->setLongClickable(true);
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
+
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnContextClickableView) {
+    mTooltipView->setContextClickable(true);
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipStaysOnMouseMove.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipStaysOnMouseMove) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    injectHoverMove(mTooltipView, 1, 1);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+    injectHoverMove(mTooltipView, 2, 2);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipHidesOnExit.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnExit) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    injectHoverMove(mNoTooltipView);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipHidesOnClick / ...OnClickOnElsewhere.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnClick) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    mTooltipView->performClick();
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnClickElsewhere) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    mNoTooltipView->performClick();
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipHidesOnKey: a key DOWN with no repeat hides.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnKey) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    const nsecs_t now = SystemClock::uptimeMillis();
+    std::unique_ptr<KeyEvent> down(KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+                                                    KeyEvent::KEYCODE_0, 0, 0, 0, 0, 0, 0));
+    mTooltipView->dispatchKeyEvent(*down);
+    pumpFor(50);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipHidesOnTimeout: the 15s hover-hide timeout.
+// Real-clock port (pumpFor sleeps the looper); the LONG timeout arm rides
+// the same mHideTooltipRunnable the SHORT arm exercises.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnTimeout) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    pumpFor(ViewConfiguration::getHoverTooltipHideTimeout() + 200);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipHidesOnShortTimeout: LOW_PROFILE selects the 3s
+// short hide timeout (the LOW_PROFILE branch of dispatchTooltipHoverEvent).
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipHidesOnShortTimeout) {
+    GUIEnvironment::stage()->setSystemUiVisibility(View::SYSTEM_UI_FLAG_LOW_PROFILE);
+
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+
+    pumpFor(ViewConfiguration::getHoverTooltipHideShortTimeout() + 200);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+
+    GUIEnvironment::stage()->setSystemUiVisibility(0);
+}
+
+// CTS testMouseHoverTooltipWithHoverListener: a consuming hover listener
+// does not interfere - the tooltip hook runs at the window root.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipWithHoverListener) {
+    mTooltipView->setOnHoverListener([](View&, MotionEvent&) { return true; });
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectLongHoverMove(mTooltipView);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipUnsetWhileHovering.
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipUnsetWhileHovering) {
+    injectHoverMove(mTooltipView);
+    mTooltipView->setTooltipText("");
+    pumpFor(ViewConfiguration::getHoverTooltipShowTimeout() + 100);
+    EXPECT_FALSE(hasTooltip(mTooltipView));
+}
+
+// CTS testMouseHoverTooltipDisableWhileHovering: a disabled view still
+// shows a hover tooltip (only the long-click arm checks ENABLED).
+TEST_F(TooltipCts, DISABLED_MouseHoverTooltipDisableWhileHovering) {
+    injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
+    injectHoverMove(mTooltipView);
+    mTooltipView->setEnabled(false);
+    pumpFor(ViewConfiguration::getHoverTooltipShowTimeout() + 100);
+    EXPECT_TRUE(hasTooltip(mTooltipView));
+}
