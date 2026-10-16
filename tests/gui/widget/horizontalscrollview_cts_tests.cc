@@ -214,6 +214,7 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndex) {
     // index 1 on an EMPTY HSV is past the end: 36 throws
     // IndexOutOfBoundsException (addInArray, ViewGroup.java:5424).
     EXPECT_THROW(sv.addView(child0, 1), std::out_of_range);
+    delete child0;   // end of its LAST use; teardown detaches only
 }
 
 // CTS testAddViewWithLayoutParams. The null-LayoutParams NullPointerException
@@ -221,15 +222,18 @@ TEST_F(HorizontalScrollViewCts, addViewWithIndex) {
 TEST_F(HorizontalScrollViewCts, addViewWithLayoutParams) {
     MockHSV sv(mCtx);
     TextView* child0 = new TextView(mCtx);
-    sv.addView(child0, new ViewGroup::LayoutParams(200, 100));
+    ViewGroup::LayoutParams* lp0 = new ViewGroup::LayoutParams(200, 100);
+    sv.addView(child0, lp0);
+    delete lp0;   // converted
     EXPECT_EQ(child0, sv.getChildAt(0));
     EXPECT_EQ(200, child0->getLayoutParams()->width);
     EXPECT_EQ(100, child0->getLayoutParams()->height);
     EXPECT_EQ((size_t)1, sv.getChildCount());
 
     TextView* child1 = new TextView(mCtx);
-    EXPECT_THROW(sv.addView(child1, new ViewGroup::LayoutParams(200, 100)),
-                 std::runtime_error);  // 36 ISE
+    ViewGroup::LayoutParams* lp1 = new ViewGroup::LayoutParams(200, 100);
+    EXPECT_THROW(sv.addView(child1, lp1), std::runtime_error);  // 36 ISE
+    delete lp1;   // the throw leg never consumed it
     delete child1;
 
     sv.removeAllViews();
@@ -241,39 +245,43 @@ TEST_F(HorizontalScrollViewCts, addViewWithLayoutParams) {
 TEST_F(HorizontalScrollViewCts, addViewWithIndexAndLayoutParams) {
     MockHSV sv(mCtx);
     TextView* child0 = new TextView(mCtx);
-    sv.addView(child0, 0, new ViewGroup::LayoutParams(200, 100));
+    ViewGroup::LayoutParams* lp0 = new ViewGroup::LayoutParams(200, 100);
+    sv.addView(child0, 0, lp0);
+    delete lp0;   // converted
     EXPECT_EQ(child0, sv.getChildAt(0));
     EXPECT_EQ(200, child0->getLayoutParams()->width);
     EXPECT_EQ(100, child0->getLayoutParams()->height);
     EXPECT_EQ((size_t)1, sv.getChildCount());
 
     TextView* child1 = new TextView(mCtx);
-    EXPECT_THROW(sv.addView(child1, 0, new ViewGroup::LayoutParams(200, 100)),
-                 std::runtime_error);  // 36 ISE
+    ViewGroup::LayoutParams* lp1 = new ViewGroup::LayoutParams(200, 100);
+    EXPECT_THROW(sv.addView(child1, 0, lp1), std::runtime_error);  // 36 ISE
+    delete lp1;   // never consumed
     delete child1;
 
     sv.removeAllViews();
 
-    sv.addView(child0, -1, new ViewGroup::LayoutParams(300, 150));
+    ViewGroup::LayoutParams* lp2 = new ViewGroup::LayoutParams(300, 150);
+    sv.addView(child0, -1, lp2);
+    delete lp2;   // converted
     EXPECT_EQ(child0, sv.getChildAt(0));
     EXPECT_EQ(300, child0->getLayoutParams()->width);
     EXPECT_EQ(150, child0->getLayoutParams()->height);
     EXPECT_EQ((size_t)1, sv.getChildCount());
     child1 = new TextView(mCtx);
-    EXPECT_THROW(sv.addView(child1, -1, new ViewGroup::LayoutParams(200, 100)),
-                 std::runtime_error);  // 36 ISE
+    ViewGroup::LayoutParams* lp3 = new ViewGroup::LayoutParams(200, 100);
+    EXPECT_THROW(sv.addView(child1, -1, lp3), std::runtime_error);  // 36 ISE
+    delete lp3;   // never consumed
     delete child1;
 
     sv.removeAllViews();
 
     // index 1 on an EMPTY HSV is past the end: 36 IndexOutOfBoundsException.
-    EXPECT_THROW(sv.addView(child0, 1, new ViewGroup::LayoutParams(200, 100)),
-                 std::out_of_range);
+    ViewGroup::LayoutParams* lp4 = new ViewGroup::LayoutParams(200, 100);
+    EXPECT_THROW(sv.addView(child0, 1, lp4), std::out_of_range);
+    delete lp4;   // never consumed
+    delete child0;   // stays parented; teardown detaches only
 }
-
-// CTS testAccessFillViewport. (The CTS checks mScrollViewCustom's flag after
-// laying out mScrollViewRegular — a different instance; the same-view check
-// here is the intent.)
 TEST_F(HorizontalScrollViewCts, accessFillViewport) {
     MockHSV sv(mCtx);
     EXPECT_FALSE(sv.isFillViewport());
@@ -820,3 +828,31 @@ TEST_F(HorizontalScrollViewCts, edgeEffectColors) {
     EXPECT_EQ(sv.getLeftEdgeEffectColor(), 0xFFFF0000);
     EXPECT_EQ(sv.getRightEdgeEffectColor(), 0xFF00FF00);
 }
+
+// =============================================================================
+// android-16 CTS delta wave (HorizontalScrollViewTest.java): the API-31
+// stretch family — same classification as the ScrollView side (the STRETCH
+// over-scroll mode is not ported; these drive it via dragAndHoldExecute +
+// mEdgeGlowLeft/Right injection).
+// =============================================================================
+
+#define HSV_STRETCH_SKIP(case_name, note) \
+TEST_F(HorizontalScrollViewCts, case_name) { \
+    GTEST_SKIP() << "framework gap: the API-31 over-scroll STRETCH mode" \
+                    " (View stretch distortion / StretchFilter," \
+                    " android-31 HorizontalScrollView.java) is not ported;" \
+                    " this case drives it via dragAndHoldExecute +" \
+                    " mEdgeGlowLeft/Right injection" note; \
+}
+
+HSV_STRETCH_SKIP(flingWhileStretchedLeft, " (fling while left-stretched).")
+HSV_STRETCH_SKIP(flingWhileStretchedRight, " (fling while right-stretched).")
+HSV_STRETCH_SKIP(stretchAtLeft, ".")
+HSV_STRETCH_SKIP(stretchAtRight, ".")
+HSV_STRETCH_SKIP(stretchAtLeftAndCatch, " (overscroll past the stretch limit).")
+HSV_STRETCH_SKIP(stretchAtRightAndCatch, " (overscroll past the stretch limit).")
+HSV_STRETCH_SKIP(surfaceViewStretchAtEnd, " (SurfaceView content stretch).")
+HSV_STRETCH_SKIP(surfaceViewStretchAtEndWithScale, " (scaled SurfaceView stretch).")
+HSV_STRETCH_SKIP(requestDisallowInterceptTouchEventNotCalled,
+                 " (holds a stretched edge while watching"
+                 " requestDisallowInterceptTouchEvent).")

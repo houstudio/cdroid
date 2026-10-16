@@ -100,12 +100,16 @@ TEST_F(ScrollViewCtsTest, addViewWithIndex) {
 }
 TEST_F(ScrollViewCtsTest, addViewWithLayoutParams) {
     MockScrollView sv(mCtx);
-    sv.addView(new TextView(mCtx), new ViewGroup::LayoutParams(100, 100));
+    ViewGroup::LayoutParams* lp = new ViewGroup::LayoutParams(100, 100);
+    sv.addView(new TextView(mCtx), lp);
+    delete lp;   // addView converted it (child holds its own copy)
     EXPECT_EQ((size_t)1, sv.getChildCount());
 }
 TEST_F(ScrollViewCtsTest, addViewWithIndexAndLayoutParams) {
     MockScrollView sv(mCtx);
-    sv.addView(new TextView(mCtx), 0, new ViewGroup::LayoutParams(100, 100));
+    ViewGroup::LayoutParams* lp = new ViewGroup::LayoutParams(100, 100);
+    sv.addView(new TextView(mCtx), 0, lp);
+    delete lp;   // converted
     EXPECT_EQ((size_t)1, sv.getChildCount());
 }
 
@@ -159,6 +163,7 @@ TEST_F(ScrollViewCtsTest, measureChildWithMargins) {
             MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY), 5);
     EXPECT_EQ(30, child->getMeasuredHeight());
     EXPECT_EQ(100, child->getMeasuredWidth());
+    delete child;   // never parented; its dtor frees the MarginLayoutParams
 }
 
 // CTS testMeasureSpecs (+padding/margins variants): the child's width spec
@@ -296,6 +301,7 @@ TEST_F(ScrollViewCtsTest, fillViewportWithChildMargins) {
     lp->topMargin = 10;
     lp->bottomMargin = 15;
     sv.addView(child, lp);
+    delete lp;   // probe: converted-or-adopted — perturb/vg arbitrate
     sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
                MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
     EXPECT_EQ(150 - 10 - 15, child->getMeasuredHeight());
@@ -579,3 +585,173 @@ TEST_F(ScrollViewCtsTest, edgeEffectColors) {
 // over-scroll rubber-banding through drag-and-hold touch synthesis and
 // inject a custom EdgeEffect into mEdgeGlowTop; that harness layer is not
 // ported.
+
+// =============================================================================
+// android-16 CTS delta wave (ScrollViewTest.java, the newer tree): four
+// portable cases plus the API-31 stretch family classified as skips.
+// =============================================================================
+
+// AOSP testKeyHomeEndScroll: MOVE_END scrolls to the content bottom,
+// MOVE_HOME back to the top (smooth scrolling off -> synchronous).
+TEST_F(ScrollViewCtsTest, keyHomeEndScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.setSmoothScrollingEnabled(false);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    const int scrollBottom = 500 - 150;
+    EXPECT_EQ(0, sv.getScrollY());
+
+    const long now = SystemClock::uptimeMillis();
+    KeyEvent* endDown = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_MOVE_END, 0, 0, 0, 0, 0, 0);
+    KeyEvent* endUp = KeyEvent::obtain(now, now + 10, KeyEvent::ACTION_UP,
+            KeyEvent::KEYCODE_MOVE_END, 0, 0, 0, 0, 0, 0);
+    EXPECT_TRUE(sv.dispatchKeyEvent(*endDown));
+    EXPECT_FALSE(sv.dispatchKeyEvent(*endUp));   // UP is not consumed
+    delete endDown; delete endUp;
+    pumpUntilIdle(200);
+    EXPECT_EQ(scrollBottom, sv.getScrollY());
+
+    KeyEvent* homeDown = KeyEvent::obtain(now, now + 20, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_MOVE_HOME, 0, 0, 0, 0, 0, 0);
+    KeyEvent* homeUp = KeyEvent::obtain(now, now + 30, KeyEvent::ACTION_UP,
+            KeyEvent::KEYCODE_MOVE_HOME, 0, 0, 0, 0, 0, 0);
+    EXPECT_TRUE(sv.dispatchKeyEvent(*homeDown));
+    EXPECT_FALSE(sv.dispatchKeyEvent(*homeUp));
+    delete homeDown; delete homeUp;
+    pumpUntilIdle(200);
+    EXPECT_EQ(0, sv.getScrollY());
+}
+
+// AOSP testKeySpaceScroll: SPACE pages down at the top, SHIFT+SPACE pages
+// up from the bottom.
+TEST_F(ScrollViewCtsTest, keySpaceScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.setSmoothScrollingEnabled(false);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    const int pageHeight = 150;
+    const int scrollBottom = 500 - 150;
+    EXPECT_EQ(0, sv.getScrollY());
+
+    const long now = SystemClock::uptimeMillis();
+    KeyEvent* spaceDown = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_SPACE, 0, 0, 0, 0, 0, 0);
+    KeyEvent* spaceUp = KeyEvent::obtain(now, now + 10, KeyEvent::ACTION_UP,
+            KeyEvent::KEYCODE_SPACE, 0, 0, 0, 0, 0, 0);
+    EXPECT_TRUE(sv.dispatchKeyEvent(*spaceDown));
+    sv.dispatchKeyEvent(*spaceUp);
+    delete spaceDown; delete spaceUp;
+    pumpUntilIdle(200);
+    EXPECT_EQ(pageHeight, sv.getScrollY());
+
+    sv.scrollTo(0, scrollBottom);
+    KeyEvent* shiftDown = KeyEvent::obtain(now, now + 20, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_SPACE, 0, KeyEvent::META_SHIFT_ON, 0, 0, 0, 0);
+    KeyEvent* shiftUp = KeyEvent::obtain(now, now + 30, KeyEvent::ACTION_UP,
+            KeyEvent::KEYCODE_SPACE, 0, KeyEvent::META_SHIFT_ON, 0, 0, 0, 0);
+    EXPECT_TRUE(sv.dispatchKeyEvent(*shiftDown));
+    sv.dispatchKeyEvent(*shiftUp);
+    delete shiftDown; delete shiftUp;
+    pumpUntilIdle(200);
+    EXPECT_EQ(scrollBottom - pageHeight, sv.getScrollY());
+}
+
+// AOSP testKeyPageUpDownScroll: PAGE_DOWN walks monotonically to the bottom
+// (arrowScroll then fails), PAGE_UP walks back to zero.
+TEST_F(ScrollViewCtsTest, keyPageUpDownScroll) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockScrollView sv(mCtx);
+    sv.setSmoothScrollingEnabled(false);
+    sv.addView(tallChild(mCtx, 100, 500));
+    measureAndLayout(&sv, 100, 150, host);
+    const int scrollBottom = 500 - 150;
+    const long now = SystemClock::uptimeMillis();
+
+    int y = sv.getScrollY();
+    int guard = 0;
+    while (scrollBottom != y && guard++ < 20) {
+        KeyEvent* dDown = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+                KeyEvent::KEYCODE_PAGE_DOWN, 0, 0, 0, 0, 0, 0);
+        KeyEvent* dUp = KeyEvent::obtain(now, now + 5, KeyEvent::ACTION_UP,
+                KeyEvent::KEYCODE_PAGE_DOWN, 0, 0, 0, 0, 0, 0);
+        EXPECT_TRUE(sv.dispatchKeyEvent(*dDown));
+        EXPECT_FALSE(sv.dispatchKeyEvent(*dUp));
+        delete dDown; delete dUp;
+        pumpUntilIdle(100);
+        EXPECT_LE(y, sv.getScrollY());
+        y = sv.getScrollY();
+    }
+    EXPECT_EQ(scrollBottom, sv.getScrollY());
+    EXPECT_FALSE(sv.arrowScroll(View::FOCUS_DOWN));   // already at the end
+
+    y = sv.getScrollY();
+    guard = 0;
+    while (0 != y && guard++ < 20) {
+        KeyEvent* uDown = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+                KeyEvent::KEYCODE_PAGE_UP, 0, 0, 0, 0, 0, 0);
+        KeyEvent* uUp = KeyEvent::obtain(now, now + 5, KeyEvent::ACTION_UP,
+                KeyEvent::KEYCODE_PAGE_UP, 0, 0, 0, 0, 0, 0);
+        EXPECT_TRUE(sv.dispatchKeyEvent(*uDown));
+        EXPECT_FALSE(sv.dispatchKeyEvent(*uUp));
+        delete uDown; delete uUp;
+        pumpUntilIdle(100);
+        EXPECT_GE(y, sv.getScrollY());
+        y = sv.getScrollY();
+    }
+    EXPECT_EQ(0, sv.getScrollY());
+}
+
+// AOSP testFillViewportWithChildMarginsAlreadyFills: a child whose margins
+// shrink the available width keeps its desired height; margins land in
+// layout.
+TEST_F(ScrollViewCtsTest, fillViewportWithChildMarginsAlreadyFills) {
+    MockScrollView sv(mCtx);
+    sv.setFillViewport(true);
+    View* child = new FixedView(mCtx, 100, 175);
+    FrameLayout::LayoutParams* lp = new FrameLayout::LayoutParams(
+            ViewGroup::LayoutParams::MATCH_PARENT,
+            ViewGroup::LayoutParams::WRAP_CONTENT);
+    lp->leftMargin = 3;
+    lp->topMargin = 10;
+    lp->rightMargin = 5;
+    lp->bottomMargin = 7;
+    child->setLayoutParams(lp);
+    sv.addView(child);
+    sv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(150, MeasureSpec::EXACTLY));
+    EXPECT_EQ(92, child->getMeasuredWidth());    // 100 - 3 - 5
+    EXPECT_EQ(175, child->getMeasuredHeight());  // desired height wins
+    sv.layout(0, 0, 100, 150);
+    EXPECT_EQ(10, child->getTop());              // top margin
+}
+
+// =============================================================================
+// The API-31 over-scroll STRETCH family: needs View's stretch distortion
+// (the STRETCH over-scroll mode, StretchFilter, and the dragAndHold
+// instrumentation that pins mEdgeGlow*). The port carries the legacy
+// overscroll modes only — classified skips naming the missing surface.
+// =============================================================================
+
+#define STRETCH_SKIP(case_name, note) \
+TEST_F(ScrollViewCtsTest, case_name) { \
+    GTEST_SKIP() << "framework gap: the API-31 over-scroll STRETCH mode" \
+                    " (View stretch distortion / StretchFilter," \
+                    " android-31 ScrollView.java) is not ported; this case" \
+                    " drives it via dragAndHoldExecute + mEdgeGlowTop" \
+                    " injection" note; \
+}
+
+STRETCH_SKIP(flingWhileStretchedTop, " (fling while top-stretched).")
+STRETCH_SKIP(flingWhileStretchedBottom, " (fling while bottom-stretched).")
+STRETCH_SKIP(stretchAtTop, ".")
+STRETCH_SKIP(stretchAtBottom, ".")
+STRETCH_SKIP(stretchAtTopAndCatch, " (overscroll past the stretch limit).")
+STRETCH_SKIP(stretchAtBottomAndCatch, " (overscroll past the stretch limit).")
+STRETCH_SKIP(surfaceViewStretchAtEnd, " (SurfaceView content stretch).")
+STRETCH_SKIP(surfaceViewStretchAtEndWithScale, " (scaled SurfaceView stretch).")
+STRETCH_SKIP(requestDisallowInterceptTouchEventNotCalled,
+             " (holds a stretched edge while watching requestDisallow"
+             "InterceptTouchEvent).")
