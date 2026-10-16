@@ -30,6 +30,12 @@ protected:
     AbsSavedState(Parcelable* superState);
     AbsSavedState(Parcel& source);
 public:
+    /* AOSP GC reclaims the super chain with the wrapper. The port's dtor
+     * frees mSuperState unless it is the static EMPTY_STATE — before this,
+     * every onSaveInstanceState chain leaked its supers (80B per save,
+     * widget-wide; no caller anywhere deletes a super manually, verified
+     * by sweep). */
+    ~AbsSavedState();
     Parcelable* getSuperState();
     virtual void writeToParcel(Parcel& dest, int flags);
 };

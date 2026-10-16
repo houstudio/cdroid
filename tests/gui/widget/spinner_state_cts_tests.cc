@@ -34,6 +34,9 @@ protected:
 
     void TearDown() override {
         GUIEnvironment::content()->removeView(mSpinner);
+        // AdapterView never frees the adapter (shared-by-contract) — the
+        // fixture that news it owns it (review d5 W3-2).
+        delete mSpinner->getAdapter();
         delete mSpinner;
         pumpFor(50);
     }

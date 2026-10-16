@@ -36,6 +36,14 @@ namespace cdroid{
         mSuperState = superState != &EMPTY_STATE ? superState : nullptr;
     }
 
+    AbsSavedState::~AbsSavedState() {
+        // The Parcel ctor may hold the static EMPTY_STATE sentinel — never
+        // free that (or a null).
+        if (mSuperState != nullptr && mSuperState != &EMPTY_STATE) {
+            delete mSuperState;
+        }
+    }
+
     AbsSavedState::AbsSavedState(Parcel& source) {
         // AOSP: mSuperState = superState != null ? superState : EMPTY_STATE.
         Parcelable* superState = source.readParcelable();

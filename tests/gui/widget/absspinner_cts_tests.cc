@@ -63,9 +63,10 @@ protected:
 };
 
 TEST_F(AbsSpinnerCts, Constructor) {
-    new Spinner(&App::getInstance());
-    new Spinner(&App::getInstance(), nullptr);
-    new Spinner(&App::getInstance(), nullptr,
+    // Construct-only arms: the port has no GC — free the three shells.
+    delete new Spinner(&App::getInstance());
+    delete new Spinner(&App::getInstance(), nullptr);
+    delete new Spinner(&App::getInstance(), nullptr,
                 cdroid::internal::R::attr::spinnerStyle);
 
     // The CTS's Gallery arms: new Gallery(mActivity) / (mActivity, null) /
