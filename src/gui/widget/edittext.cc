@@ -59,23 +59,12 @@ EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         // AOSP's ctor seeding — leaves the listener locale-swappable.
         setInputType(EditorInfo::TYPE_CLASS_TEXT);
     }
-    initEditText();
+    setMovementMethod(ArrowKeyMovementMethod::getInstance());
     // Android-aligned: an EditText's buffer is Editable from construction via
     // setText(EDITABLE) — not a runtime setEditable() conversion. setText also
     // creates the Editor and syncs mTransformed, so the Layout draws the same
     // buffer Editor edits.
     setText(mText, BufferType::EDITABLE);
-}
-
-void EditText::initEditText(){
-    afterChanged = nullptr;
-    // Android's default movement method for editable text — arrow/page/home/end
-    // navigation + shift-select via the standard android.text.method path.
-    setMovementMethod(ArrowKeyMovementMethod::getInstance());
-}
-
-void EditText::setTextWatcher(AfterTextChanged ls){
-    afterChanged = ls;
 }
 
 void EditText::setText(const std::string&txt){

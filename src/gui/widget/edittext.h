@@ -22,12 +22,7 @@
 namespace cdroid{
 
 class EditText:public TextView{
-private:
-    void initEditText();
-public:
-    DECLARE_UIEVENT(void,AfterTextChanged,EditText&);
 protected:
-    AfterTextChanged afterChanged;
     bool getDefaultEditable()const override;
     int commitText(const std::wstring&ws)override;
 public:
@@ -42,7 +37,6 @@ public:
     void extendSelection(int index);
     void setEllipsize(TextUtils::TruncateAt ellipsis)override;
     void setText(CharSequence* text, BufferType type)override;
-    virtual void setTextWatcher(AfterTextChanged ls);
     Editable& getText() override;
     std::string getAccessibilityClassName()const override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
