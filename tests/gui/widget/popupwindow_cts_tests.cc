@@ -10,7 +10,8 @@
 // (needs positioned anchors across the screen).
 #include <gtest/gtest.h>
 #include <cdroid.h>
-#include <widget/internal_R.h>   // framework styles (Animation_Toast)
+#include <widget/internal_R.h>
+#include <transition/transition.h>   // PwCustomTransition   // framework styles (Animation_Toast)
 #include <guienvironment.h>
 #include "R.h"
 
@@ -959,6 +960,46 @@ TEST_F(PopupWindowCts, ShowAsDropDown_ClipToScreen_TooBig) {
     verifyPosition(popup, a.grid[2][1], LEFT, LESS_THAN, LEFT, BOTTOM, EQUAL_TO, BOTTOM);
     delete popup;
     removeAnchors(a);
+}
+
+
+// =============================================================================
+// android-16 CTS delta wave 4 — transitions + misc tail.
+// =============================================================================
+
+// A minimal concrete Transition (the CTS CustomTransition's role).
+namespace {
+class PwCustomTransition : public Transition {
+public:
+    PwCustomTransition() = default;
+    void captureEndValues(TransitionValues&) override {}
+    void captureStartValues(TransitionValues&) override {}
+    Transition* clone() const override { return new PwCustomTransition(); }
+};
+}  // namespace
+
+// CTS testAccessEnterExitTransitions: null defaults, programmatic set/get
+// round-trips, and null clears. (The two themed-ctor legs ride the CTS
+// activity's PopupWindow_CustomTransitions style - the port's theme hook
+// for transition styles is not exercised here.)
+TEST_F(PopupWindowCts, AccessEnterExitTransitions) {
+    mPopupWindow = new PopupWindow(&App::getInstance());
+    EXPECT_EQ(nullptr, mPopupWindow->getEnterTransition());
+    EXPECT_EQ(nullptr, mPopupWindow->getExitTransition());
+
+    Transition* enter = new PwCustomTransition();
+    Transition* exit = new PwCustomTransition();
+    mPopupWindow->setEnterTransition(enter);
+    mPopupWindow->setExitTransition(exit);
+    EXPECT_EQ(enter, mPopupWindow->getEnterTransition());
+    EXPECT_EQ(exit, mPopupWindow->getExitTransition());
+
+    mPopupWindow->setEnterTransition(nullptr);
+    mPopupWindow->setExitTransition(nullptr);
+    EXPECT_EQ(nullptr, mPopupWindow->getEnterTransition());
+    EXPECT_EQ(nullptr, mPopupWindow->getExitTransition());
+    delete enter;   // programmatic transitions are caller-owned (AOSP GC)
+    delete exit;
 }
 
 }  // namespace

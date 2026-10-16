@@ -111,8 +111,8 @@ private:
     Drawable* mAboveAnchorBackgroundDrawable;
     Drawable* mBelowAnchorBackgroundDrawable;
 
-    Transition* mEnterTransition;
-    Transition* mExitTransition;
+    Transition* mEnterTransition = nullptr;   // AOSP null default (CTS AccessEnterExitTransitions)
+    Transition* mExitTransition = nullptr;
     Rect mEpicenterBounds;
 
     int mWindowLayoutType = 0;   // 0 => createDecorView uses TYPE_APPLICATION (matches normal windows)
