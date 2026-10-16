@@ -121,6 +121,8 @@ if(ENABLE_SPINNER)
         widget/forwardinglistener.cc
         widget/listpopupwindow.cc
         widget/autocompletetextview.cc #needs ListPopupWindow (guard keeps ENABLE_SPINNER=OFF coherent)
+        widget/multiautocompletetextview.cc #AOSP MACTV; extends the ACTV seam above
+        widget/tooltippopup.cc #AOSP com.android.internal.view.TooltipPopup (standalone; View wiring deferred)
         widget/dropdownlistview.cc
     )
 endif(ENABLE_SPINNER)
