@@ -57,8 +57,15 @@ public:
 
     using EllipsizeCallback =std::function<void(int,int)>;//void ellipsized(int start, int end);
     enum TruncateAt {
-        NONE=0,
-        START,
+        /* AOSP's TruncateAt (TextUtils.java:1320) has NO "none" member —
+         * "no ellipsis" is expressed ONLY as a null reference there (and XML
+         * ellipsize="none" just leaves the field unset). The port cannot put
+         * null in an enum, so NONE is valued -1: it IS the null sentinel
+         * (TextView's six null-compare sites and the CTS getEllipsize()
+         * null assertion both speak (TruncateAt)-1). 0 is deliberately NOT
+         * a member so zero-initialization can never masquerade as a value. */
+        NONE = -1,
+        START = 1,
         MIDDLE,
         END,
         MARQUEE,
