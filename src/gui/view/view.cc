@@ -1865,8 +1865,16 @@ void View::transformFromViewToWindowSpace(int*inOutLocation){
         if (!view->hasIdentityMatrix()) {
             view->getMatrix().transform_point(position[0],position[1]);
         }
-        position[0] += view->mLeft;
-        position[1] += view->mTop;
+        /* The ROOT view (no parent) IS the window: its left/top carry the
+         * window's placement on the display, not an in-window offset. AOSP
+         * window space starts at the decor's (0,0) — including the root's
+         * frame made getLocationInWindow report the window's screen offset
+         * for every view inside a moved window (popups, dialogs), and the
+         * CTS cross-window position formulas then missed by that offset. */
+        if (view->mParent != nullptr) {
+            position[0] += view->mLeft;
+            position[1] += view->mTop;
+        }
         view = view->mParent;
     }
     inOutLocation[0]=(int)position[0];
@@ -1902,7 +1910,14 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
             parentView->getMatrix().transform_rectangle(tmp);
             rect.set((float)tmp.x, (float)tmp.y, (float)tmp.width, (float)tmp.height);
         }
-        rect.offset(parentView->mLeft, parentView->mTop);
+        /* Root view = the window: its left/top are the window's placement
+         * (restored below via AttachInfo), not an in-window offset — the
+         * same conflation transformFromViewToWindowSpace had (doubling the
+         * origin for views inside WM-moved windows once moveWindow began
+         * syncing mWindowLeft/Top). */
+        if (parentView->mParent != nullptr) {
+            rect.offset(parentView->mLeft, parentView->mTop);
+        }
         parent = parentView->mParent;
     }
     /*if (parent instanceof ViewRootImpl) {

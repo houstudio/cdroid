@@ -487,6 +487,15 @@ void WindowManager::moveWindow(Window*w,int x,int y,int width,int height){
     rcw2.width = ((width<0||width==INT_MAX)?rcw.width:width);
     rcw2.height= ((height<0||height==INT_MAX)?rcw.height:height);
     w->setFrame(x, y, rcw2.width,rcw2.height);
+    /* Window placement lives on the decor's frame; getLocationOnScreen adds
+     * it back through AttachInfo (Window::move does the same on its path).
+     * Without this sync, views in a WM-moved window (every popup via
+     * invokePopup) reported window-local coordinates as their screen
+     * position (the CTS position-family LIVE REDs). */
+    if (w->mAttachInfo != nullptr) {
+        w->mAttachInfo->mWindowLeft = x;
+        w->mAttachInfo->mWindowTop = y;
+    }
     const auto itw = std::find(mWindows.begin(),mWindows.end(),w);
     if( w->isAttachedToWindow() && (w->getVisibility()==View::VISIBLE)){
         for(auto it = mWindows.begin(); it < itw; it++){
