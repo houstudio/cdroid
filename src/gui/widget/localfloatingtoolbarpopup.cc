@@ -88,6 +88,7 @@ LocalFloatingToolbarPopup::LocalFloatingToolbarPopup(Context* context, View* par
     , mPopupWindow(nullptr)
     , mMarginHorizontal(0), mMarginVertical(0), mLineHeight(0), mIconTextSpacing(0)
     , mContentContainer(nullptr)
+    , mPopupContentHolder(nullptr)
     , mMainPanel(nullptr)
     , mOverflowPanel(nullptr)
     , mOverflowButton(nullptr)
@@ -98,6 +99,10 @@ LocalFloatingToolbarPopup::LocalFloatingToolbarPopup(Context* context, View* par
 
     mContentContainer = createContentContainer(mContext);
     mPopupWindow = createPopupWindow(mContentContainer);
+    // Cache the holder NOW: after a dismiss, PopupWindow::getContentView()
+    // returns nullptr (dismissImmediate clears it) and the dtor would lose
+    // the pointer it must free.
+    mPopupContentHolder = (ViewGroup*) mPopupWindow->getContentView();
 
     mMarginHorizontal = mContext->getDimensionPixelSize(R::dimen::floating_toolbar_horizontal_margin);
     mMarginVertical   = mContext->getDimensionPixelSize(R::dimen::floating_toolbar_vertical_margin);
@@ -133,9 +138,7 @@ LocalFloatingToolbarPopup::~LocalFloatingToolbarPopup() {
     // ViewGroup never deletes children. So this popup owns its whole content tree and must
     // free it. The popup window was dismissed (finish->dismiss) before destruction; its
     // decorView Window is async-removed by WindowManager and does not reference these views.
-    ViewGroup* holder = (mPopupWindow != nullptr)
-            ? (ViewGroup*) mPopupWindow->getContentView()   // popupContentHolder
-            : nullptr;
+    ViewGroup* holder = mPopupContentHolder;   // cached at ctor (see header)
     auto detach = [](View* v){
         if (v != nullptr) {
             ViewGroup* p = v->getParent();
@@ -480,6 +483,9 @@ std::vector<MenuItem*> LocalFloatingToolbarPopup::layoutMainPanelItems(
     }
     remainingMenuItems.insert(remainingMenuItems.end(), overflowMenuItems.begin(), overflowMenuItems.end());
 
+    // NOTE: the previous layout's buttons leak here (removeAllViews does not
+    // delete; deleting them naively double-manages the recycler's view
+    // lifecycle — ledgered for the toolbar-ownership batch).
     mMainPanel->removeAllViews();
     mMainPanel->setPaddingRelative(0, 0, 0, 0);
 
@@ -537,7 +543,7 @@ std::vector<MenuItem*> LocalFloatingToolbarPopup::layoutMainPanelItems(
             availableWidth -= menuItemButtonWidth;
             remainingMenuItems.erase(remainingMenuItems.begin());
         } else {
-            break;
+            break;   // the unfitted inflated button leaks (AOSP GC) — ledgered
         }
         isFirstItem = false;
     }

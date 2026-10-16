@@ -19,6 +19,8 @@
 #include <core/intent.h>
 #include <core/componentname.h>
 #include <widget/cdwindow.h>
+#include <menu/contextmenubuilder.h>  // ~Window: owned mContextMenu
+#include <menu/menudialoghelper.h>    // ~Window: mContextMenuHelper (dismiss only)
 #include <widget/actionbar.h>
 #include <widget/activitytransitioncoordinator.h>
 #include <widget/internal_R.h>
@@ -220,6 +222,16 @@ void Window::initWindow(){
 }
 
 Window::~Window(){
+    // Context menu teardown: dismiss the helper (no-op once closed; an
+    // already-closed helper has posted its own deletion and never touches
+    // the window), then free the reused builder. Order matters at process
+    // teardown — the helper's posted self-delete must not deref anything
+    // of ours, and it doesn't (it deletes only the dialog and itself).
+    if (mContextMenuHelper != nullptr) {
+        mContextMenuHelper->dismiss();
+    }
+    delete mContextMenu;
+    mContextMenu = nullptr;
     *mA11yListenerAlive = false;  // detach the manager's state listener
     // Unregister the exact functor (the member copy aliases the stored entry) —
     // previously only the alive-flag dropped, leaking one dead closure per

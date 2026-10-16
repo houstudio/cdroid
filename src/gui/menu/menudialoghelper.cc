@@ -24,6 +24,17 @@ namespace cdroid{
 
 MenuDialogHelper::MenuDialogHelper(MenuBuilder* menu) {
     mMenu = menu;
+    mDialog = nullptr;
+    mPresenter = nullptr;
+}
+
+MenuDialogHelper::~MenuDialogHelper() {
+    // mMenu is BORROWED (the owning Window/builder outlives an ordinary
+    // close, and at teardown the builder may already be gone) — never touch
+    // it here. The presenter is ours; a still-held dialog (never dismissed)
+    // goes with us.
+    delete mPresenter;
+    delete mDialog;
 }
 
 void MenuDialogHelper::show() {
@@ -136,13 +147,20 @@ void MenuDialogHelper::onCloseMenu(MenuBuilder& menu, bool allMenusAreClosing) {
         // on mShowing; this is belt-and-braces for CDROID's menu callback wiring.)
         Dialog* d = mDialog;
         mDialog = nullptr;
+        // Detach the presenter from the (possibly REUSED) builder first:
+        // the helper owns and will free it, and a reused menu must not
+        // accumulate presenters across shows.
+        mMenu->removeMenuPresenter(mPresenter);
         d->dismiss();
         /* android-35 MenuDialogHelper drops its only reference in
-         * onDismiss and lets GC reclaim the dialog; the port's equivalent
-         * is a posted delete AFTER the dismiss-driven window teardown
-         * (same-looper FIFO: close() posted its work first). */
+         * onDismiss and lets GC reclaim the dialog AND the helper; the
+         * port's equivalent is a posted delete AFTER the dismiss-driven
+         * window teardown (same-looper FIFO: close() posted its work
+         * first). The helper self-deletes here — its only external holder
+         * (Window::mContextMenuHelper) treats it as fire-and-forget and
+         * only ever calls dismiss(), a no-op once mDialog is null. */
         Handler* h = new Handler();
-        h->post([h, d]() { delete d; delete h; });
+        h->post([h, d, this]() { delete d; delete this; delete h; });
     }
     if (mPresenterCallback.onCloseMenu != nullptr) {
         mPresenterCallback.onCloseMenu(menu, allMenusAreClosing);

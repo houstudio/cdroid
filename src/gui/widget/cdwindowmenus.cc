@@ -127,16 +127,31 @@ void Window::onPanelClosed(int /*featureId*/, Menu& /*menu*/){
 // =====================================================================================
 bool Window::showContextMenuForChild(View* originalView){
     if(originalView == nullptr) return false;
-    ContextMenuBuilder* builder = new ContextMenuBuilder(getContext());
-    MenuBuilder::Callback cb;
-    cb.onMenuItemSelected = [this](MenuBuilder&, MenuItem& item)->bool{
-        return onContextItemSelected(item);
-    };
-    builder->setCallback(cb);
+    // android-36 PhoneWindow: REUSE the context menu builder across shows —
+    // first show creates it (with the selection callback), later shows
+    // clearAll() and repopulate via createContextMenu. The port owns the
+    // builder here; the old per-show `new` leaked one per long-press.
+    if (mContextMenu == nullptr) {
+        mContextMenu = new ContextMenuBuilder(getContext());
+        MenuBuilder::Callback cb;
+        cb.onMenuItemSelected = [this](MenuBuilder&, MenuItem& item)->bool{
+            return onContextItemSelected(item);
+        };
+        mContextMenu->setCallback(cb);
+    } else {
+        mContextMenu->clearAll();
+    }
+    // AOSP dismisses a still-open context menu before showing the new one.
+    // dismiss() is idempotent: after a close the helper has posted its own
+    // teardown and this raw pointer is only ever used for dismiss().
+    if (mContextMenuHelper != nullptr) {
+        mContextMenuHelper->dismiss();
+    }
     // showDialog builds the menu via originalView.createContextMenu (which invokes the
     // OnCreateContextMenuListener registered by registerForContextMenu -> onCreateContextMenu)
     // and presents it as a dialog; item selection routes back through the callback above.
-    MenuDialogHelper* helper = builder->showDialog(originalView);
+    MenuDialogHelper* helper = mContextMenu->showDialog(originalView);
+    mContextMenuHelper = helper;
     return helper != nullptr;
 }
 
@@ -163,8 +178,11 @@ void Window::openContextMenu(View* view){
 void Window::onCreateContextMenu(ContextMenu&, View&, ContextMenuInfo*){}
 
 void Window::closeContextMenu(){
-    // CDROID shows the context menu as a self-dismissing AlertDialog via MenuDialogHelper;
-    // there is no window panel to close programmatically (no FEATURE_CONTEXT_MENU).
+    // android-36 PhoneWindow closes through the helper; dismiss() is a
+    // no-op after the helper has already torn itself down.
+    if (mContextMenuHelper != nullptr) {
+        mContextMenuHelper->dismiss();
+    }
 }
 
 // =====================================================================================

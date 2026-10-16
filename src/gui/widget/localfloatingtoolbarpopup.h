@@ -148,7 +148,12 @@ private:
     int mLineHeight;
     int mIconTextSpacing;
 
-    ViewGroup* mContentContainer;   // holds all contents
+    ViewGroup* mContentContainer;
+    // The PopupWindow's contentView (popupContentHolder) cached at creation:
+    // PopupWindow::dismissImmediate nulls mContentView, so the dtor cannot
+    // recover the holder via getContentView() after a dismiss (the raw
+    // holder then leaked alongside its window).
+    ViewGroup* mPopupContentHolder;   // holds all contents
     ViewGroup* mMainPanel;          // holds menu items initially displayed
     OverflowPanel* mOverflowPanel;          // holds menu items hidden in the overflow
     ImageButton* mOverflowButton;           // opens/closes the overflow

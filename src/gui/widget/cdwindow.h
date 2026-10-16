@@ -14,6 +14,8 @@
 namespace cdroid {
 class Bundle; // forward declaration, for Activity-style onCreate(Bundle*)
 class WearGestureInterceptionDetector; // AOSP DecorView wear swipe-to-dismiss detector
+class ContextMenuBuilder;             // owned context-menu builder (mContextMenu)
+class MenuDialogHelper;               // fire-and-forget context-menu presenter
 class ActionBar;
 class Toolbar;
 class Menu;
@@ -78,6 +80,13 @@ private:
     ActivityTransition* mReturnTransition  = nullptr; // shown on close/back (null => use mExitTransition)
     ActivityTransition* mReenterTransition = nullptr; // shown returning to this Window (null => use mEnterTransition)
     Animator* mCurrentTransitionAnimator   = nullptr; // owned (cancel+delete on replace/~Window)
+    // Context menu (PhoneWindow's mContextMenu/mContextMenuHelper): the
+    // builder is REUSED across shows (clearAll + repopulate, android-36
+    // PhoneWindow semantics) and owned here; the helper is fire-and-forget
+    // (it posts its own teardown after the dismiss and no-ops dismiss()
+    // afterwards), tracked only so closeContextMenu/~Window can dismiss it.
+    ContextMenuBuilder* mContextMenu = nullptr;      // owned
+    MenuDialogHelper* mContextMenuHelper = nullptr;  // self-owned; dismiss() is idempotent
     // Compose-time visual translation — CDROID's SurfaceControl::setPosition. The SLIDE activity
     // transition animates ONLY this offset (composeSurfaces adds it to the blit); the real frame
     // (getBound/mLeft/mTop) stays at the resting position, so a11y bounds, input hit-testing and

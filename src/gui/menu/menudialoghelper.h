@@ -33,6 +33,7 @@ private:
     ListMenuPresenter* mPresenter;
 public:
     MenuDialogHelper(MenuBuilder* menu);
+    ~MenuDialogHelper() override;  // owns the presenter; frees a never-dismissed dialog
 
     void show();
 
