@@ -624,8 +624,15 @@ void PopupWindow::updateAboveAnchor(bool aboveAnchor){
 void PopupWindow::invokePopup(WindowManager::LayoutParams* p){
     //mDecorView->setFitsSystemWindows(mLayoutInsetDecor);
     setLayoutDirectionFromAnchor();
-    WindowManager::getInstance().moveWindow(mDecorView,p->x,p->y);
-    LOGD("invokePopup(%d,%d,%d,%d)",p->x,p->y,mDecorView->getWidth(),mDecorView->getHeight());
+    /* AOSP hands the WHOLE params to WindowManager.addView — the WM places
+     * AND sizes the window from them (a too-big popup carries the
+     * display-shrunk width/height out of findDropDownPosition). The port's
+     * two-arg moveWindow placed only (x,y), so the shrunk size never reached
+     * the window and an oversized popup stayed oversized (CTS
+     * ClipToScreen_TooBig). The 5-arg form sizes too; negative
+     * (MATCH_PARENT/WRAP_CONTENT) params keep the current size there. */
+    WindowManager::getInstance().moveWindow(mDecorView,p->x,p->y,p->width,p->height);
+    LOGD("invokePopup(%d,%d,%d,%d)",p->x,p->y,p->width,p->height);
     mDecorView->setLayoutParams(p);
     // The computed window flags must land on the DECOR's WindowManager
     // attributes — the dispatcher's ACTION_OUTSIDE pass reads

@@ -787,9 +787,11 @@ void verifyPositionY(View* content, int contentEdge, int flags, View* anchor, in
 }
 void verifyPosition(PopupWindow* popup, View* anchor,
         int contentEdgeX, int operatorX, int anchorEdgeX,
-        int contentEdgeY, int operatorY, int anchorEdgeY) {
+        int contentEdgeY, int operatorY, int anchorEdgeY,
+        int offsetX = 0, int offsetY = 0,
+        int gravity = Gravity::TOP | Gravity::START) {
     View* content = popup->getContentView();
-    popup->showAsDropDown(anchor);
+    popup->showAsDropDown(anchor, offsetX, offsetY, gravity);
     pumpFor(100);
     ASSERT_TRUE(popup->isShowing());
     verifyPositionX(content, contentEdgeX, operatorX, anchor, anchorEdgeX);
@@ -827,7 +829,7 @@ PopupWindow* matrixPopup(View* contentView) {
 // CTS testShowAsDropDown: the 9-anchor matrix (below the anchor for
 // upper/middle rows, above for the lower row; LEFT/RIGHT horizontal by
 // column side).
-TEST_F(PopupWindowCts, ShowAsDropDownMatrix) {
+TEST_F(PopupWindowCts, ShowAsDropDown) {
     using namespace pwv;
     PwAnchors a = installAnchors();
     PopupWindow* popup = matrixPopup(createPopupContent());
@@ -842,7 +844,7 @@ TEST_F(PopupWindowCts, ShowAsDropDownMatrix) {
 }
 
 // CTS testShowAsDropDown_ClipToScreen: the same matrix with clipping on.
-TEST_F(PopupWindowCts, ShowAsDropDownMatrix_ClipToScreen) {
+TEST_F(PopupWindowCts, ShowAsDropDown_ClipToScreen) {
     using namespace pwv;
     PwAnchors a = installAnchors();
     PopupWindow* popup = matrixPopup(createPopupContent());
@@ -854,6 +856,74 @@ TEST_F(PopupWindowCts, ShowAsDropDownMatrix_ClipToScreen) {
     }
     delete popup;   // the content is the fixture's cached mContent —
                     // TearDown frees it exactly once
+    removeAnchors(a);
+}
+
+
+// CTS testShowAsDropDown_ClipToScreen_Overlap: overlap anchors the popup's
+// top at the ANCHOR's top (not its bottom), clipping on.
+TEST_F(PopupWindowCts, ShowAsDropDown_ClipToScreen_Overlap) {
+    using namespace pwv;
+    PwAnchors a = installAnchors();
+    PopupWindow* popup = matrixPopup(createPopupContent());
+    popup->setIsClippedToScreen(true);
+    popup->setOverlapAnchor(true);
+    for (int c = 0; c < 3; c++) {
+        verifyPosition(popup, a.grid[0][c], LEFT, EQUAL_TO, LEFT, TOP, EQUAL_TO, TOP);
+        verifyPosition(popup, a.grid[1][c], LEFT, EQUAL_TO, LEFT, TOP, EQUAL_TO, TOP);
+        verifyPosition(popup, a.grid[2][c], LEFT, EQUAL_TO, LEFT, BOTTOM, EQUAL_TO, TOP);
+    }
+    delete popup;   // content is the fixture's cached mContent
+    removeAnchors(a);
+}
+
+// CTS testShowAsDropDown_ClipToScreen_Overlap_Offset: half-anchor offsets
+// push the content past the anchor edges (clipped variant).
+TEST_F(PopupWindowCts, ShowAsDropDown_ClipToScreen_Overlap_Offset) {
+    using namespace pwv;
+    PwAnchors a = installAnchors();
+    PopupWindow* popup = matrixPopup(createPopupContent());
+    popup->setIsClippedToScreen(true);
+    popup->setOverlapAnchor(true);
+    const int offsetX = a.grid[0][0]->getWidth() / 2;
+    const int offsetY = a.grid[0][0]->getHeight() / 2;
+    const int gravity = Gravity::TOP | Gravity::START;
+    for (int r = 0; r < 2; r++) {
+        verifyPosition(popup, a.grid[r][0], LEFT, GREATER_THAN, LEFT, TOP, GREATER_THAN, TOP,
+                       offsetX, offsetY, gravity);
+        verifyPosition(popup, a.grid[r][1], LEFT, GREATER_THAN, LEFT, TOP, GREATER_THAN, TOP,
+                       offsetX, offsetY, gravity);
+        verifyPosition(popup, a.grid[r][2], RIGHT, EQUAL_TO, RIGHT, TOP, GREATER_THAN, TOP,
+                       offsetX, offsetY, gravity);
+    }
+    verifyPosition(popup, a.grid[2][0], LEFT, EQUAL_TO, LEFT, TOP, LESS_THAN, TOP,
+                   offsetX, offsetY, gravity);
+    delete popup;
+    removeAnchors(a);
+}
+
+// CTS testShowAsDropDown_ClipToScreen_TooBig: a popup twice the root size
+// never fits; clipping walks it inside the display with the anchor edges
+// pinned where possible.
+TEST_F(PopupWindowCts, ShowAsDropDown_ClipToScreen_TooBig) {
+    using namespace pwv;
+    PwAnchors a = installAnchors();
+    View* root = a.grid[0][0]->getRootView();
+    const int width = root->getWidth() * 2;
+    const int height = root->getHeight() * 2;
+    PopupWindow* popup = new PopupWindow(&App::getInstance());
+    popup->setBackgroundDrawable(nullptr);
+    popup->setContentView(createPopupContent());
+    popup->setWidth(width);
+    popup->setHeight(height);
+    popup->setIsClippedToScreen(true);
+    popup->setAnimationStyle(0);
+    for (int c = 0; c < 3; c++) {
+        verifyPosition(popup, a.grid[0][c], LEFT, EQUAL_TO, LEFT, TOP, LESS_THAN, TOP);
+        verifyPosition(popup, a.grid[1][c], LEFT, c == 1 ? LESS_THAN : EQUAL_TO, LEFT,
+                       TOP, LESS_THAN, TOP);
+    }
+    delete popup;
     removeAnchors(a);
 }
 
