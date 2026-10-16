@@ -902,9 +902,18 @@ bool PopupWindow::findDropDownPosition(View* anchor,WindowManager::LayoutParams*
     int screenLocation[2];
     anchor->getLocationOnScreen(screenLocation);
 
+    /* PORT SEAM: AOSP hands the app-window-relative drawingLocation to WMS,
+     * which adds the parent window's frame when placing the popup token.
+     * CDROID's WindowManager::moveWindow places in DISPLAY coordinates and
+     * has no parent-frame translation, so the subtraction above (anchor
+     * screen - app root screen) left the popup offset by the app window's
+     * screen origin — every showAsDropDown landed wrong whenever the host
+     * window was not at (0,0) (the CTS position family, 6 LIVE REDs).
+     * Staying in SCREEN space here keeps every downstream clamp (visible
+     * display frame) consistent with what the port's WM actually speaks. */
     int drawingLocation[2];
-    drawingLocation[0] = screenLocation[0] - appScreenLocation[0];
-    drawingLocation[1] = screenLocation[1] - appScreenLocation[1];
+    drawingLocation[0] = screenLocation[0];
+    drawingLocation[1] = screenLocation[1];
     outParams->x = drawingLocation[0] + xOffset;
     outParams->y = drawingLocation[1] + anchorHeight + yOffset;
 
@@ -947,10 +956,12 @@ bool PopupWindow::findDropDownPosition(View* anchor,WindowManager::LayoutParams*
         Rect r = {scrollX, scrollY,  width + xOffset,
                     height + anchorHeight + yOffset};
         if (allowScroll && anchor->requestRectangleOnScreen(r, true)) {
-            // Reset for the new anchor position.
+            // Reset for the new anchor position (screen space — the port
+            // seam at the top of this function; the old window-relative
+            // formula would re-offset by the app window origin here).
             anchor->getLocationOnScreen(screenLocation);
-            drawingLocation[0] = screenLocation[0] - appScreenLocation[0];
-            drawingLocation[1] = screenLocation[1] - appScreenLocation[1];
+            drawingLocation[0] = screenLocation[0];
+            drawingLocation[1] = screenLocation[1];
             outParams->x = drawingLocation[0] + xOffset;
             outParams->y = drawingLocation[1] + anchorHeight + yOffset;
             // Preserve the gravity adjustment.
@@ -1088,11 +1099,16 @@ void PopupWindow::dismissImmediate(View* decorView, ViewGroup* contentHolder, Vi
     }
     mDecorView = nullptr;
     mBackgroundView = nullptr;
-    // The owned content died with the decor's teardown cascade above (and
-    // the borrowed one was handed back) - null it too, or the NEXT dismiss
-    // passes the non-null guard and walks freed memory (order-dependent
-    // crash at contentView->getParent(), night census).
-    mContentView = nullptr;
+    /* The OWNED content died with the decor's teardown cascade above - null
+     * it, or the NEXT dismiss passes the non-null guard and walks freed
+     * memory (order-dependent crash at contentView->getParent(), night
+     * census). The BORROWED content was handed back alive above (AOSP
+     * dismiss keeps it exactly so a later showAtLocation/showAsDropDown can
+     * re-show the same popup - the port's unconditional null broke every
+     * re-show, the CTS ShowAsDropDownThenAtLocation leg). */
+    if (mOwnsContentView) {
+        mContentView = nullptr;
+    }
 }
 
 void PopupWindow::setOnDismissListener(const OnDismissListener& onDismissListener) {
@@ -1235,7 +1251,10 @@ void PopupWindow::update(int x, int y, int width, int height,bool force){
 }
 
 void PopupWindow::update(View* anchor, int xoff, int yoff, int width, int height){
-    update(anchor,false,xoff,yoff,width,height);
+    // android-36 :2394 forwards updateLocation=TRUE — the port's false left
+    // mAnchorXoff/mAnchorYoff unrecorded, so the re-anchored update dropped
+    // the caller's offsets entirely (CTS UpdateWithOffsets missed by them).
+    update(anchor,true,xoff,yoff,width,height);
 }
 
 void PopupWindow::update(View* anchor, bool updateLocation, int xoff, int yoff, int width, int height){
