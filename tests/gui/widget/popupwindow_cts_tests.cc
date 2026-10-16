@@ -1002,4 +1002,121 @@ TEST_F(PopupWindowCts, AccessEnterExitTransitions) {
     delete exit;
 }
 
+
+// Recording listener plumbing for the execution-transition cases (the CTS
+// Mockito mocks' role): counters + the captured epicenter.
+namespace {
+struct PwTransitionRecorder {
+    int starts = 0;
+    Rect lastEpicenter;
+    bool epicenterValid = false;
+    Transition::TransitionListener listener() {
+        Transition::TransitionListener l;
+        l.onTransitionStart = [this](Transition& t) {
+            starts++;
+            lastEpicenter = t.getEpicenter();
+            epicenterValid = true;
+        };
+        return l;
+    }
+};
+int pwDismissCount = 0;   // set per-case via a fresh listener below
+}  // namespace
+
+// CTS verifyEnterExitTransition (showAgain=false arm): enter runs exactly
+// once on show, exit once on dismiss, the dismiss listener fires with it.
+static void pwVerifyEnterExit(TextView* content,
+        const std::function<void(PopupWindow*)>& show) {
+    PwTransitionRecorder enterRec, exitRec;
+    Transition* enter = new PwCustomTransition();
+    Transition* exit = new PwCustomTransition();
+    enter->addListener(enterRec.listener());
+    exit->addListener(exitRec.listener());
+    int dismissCount = 0;
+
+    PopupWindow* popup = new PopupWindow(&App::getInstance());
+    popup->setContentView(content);
+    popup->setEnterTransition(enter);
+    popup->setExitTransition(exit);
+    popup->setOnDismissListener([&dismissCount]() { dismissCount++; });
+
+    show(popup);
+    pumpFor(200);
+    EXPECT_EQ(1, enterRec.starts);
+    EXPECT_EQ(0, exitRec.starts);
+    EXPECT_EQ(0, dismissCount);
+
+    popup->dismiss();
+    pumpFor(200);
+    EXPECT_EQ(1, enterRec.starts);
+    EXPECT_EQ(1, exitRec.starts);
+    EXPECT_EQ(1, dismissCount);
+
+    delete popup;   // content is the fixture's cached mContent
+    delete enter;
+    delete exit;
+}
+
+// CTS testEnterExitTransitionAsDropDown.
+// LIVE RED (framework gap): the popup stores mEnterTransition/mExitTransition
+// but never RUNS them - invokePopup wires only windowAnimations; AOSP runs
+// the transitions through the window's transition channels. The seam needs
+// the TransitionManager scene machinery on the decor (capture around the
+// content attach/detach, then Transition::start).
+TEST_F(PopupWindowCts, EnterExitTransitionAsDropDown) {
+    PwAnchors a = installAnchors();
+    pwVerifyEnterExit(createPopupContent(), [&a](PopupWindow* p) {
+        p->showAsDropDown(a.grid[0][0], 0, 0);
+    });
+    removeAnchors(a);
+}
+
+// CTS testEnterExitTransitionAtLocation.
+// LIVE RED: same gap as EnterExitTransitionAsDropDown (see note there).
+TEST_F(PopupWindowCts, EnterExitTransitionAtLocation) {
+    PwAnchors a = installAnchors();
+    pwVerifyEnterExit(createPopupContent(), [&a](PopupWindow* p) {
+        p->showAtLocation(a.grid[0][0], Gravity::BOTTOM, 0, 0);
+    });
+    removeAnchors(a);
+}
+
+// CTS testEnterExitTransitionAsDropDownWithCustomBounds: the popup's
+// setEpicenterBounds drives the enter transition's epicenter.
+// LIVE RED: same gap - the epicenter leg rides the enter-transition run
+// (setEpicenterBounds feeds getTransitionEpicenter into the started
+// transition); unrun transitions never surface it.
+TEST_F(PopupWindowCts, EnterExitTransitionAsDropDownWithCustomBounds) {
+    PwAnchors a = installAnchors();
+    PwTransitionRecorder enterRec;
+    Transition* enter = new PwCustomTransition();
+    enter->addListener(enterRec.listener());
+    PopupWindow* popup = new PopupWindow(&App::getInstance());
+    popup->setContentView(createPopupContent());
+    popup->setEnterTransition(enter);
+
+    popup->showAsDropDown(a.grid[0][0], 0, 0);
+    pumpFor(200);
+    ASSERT_EQ(1, enterRec.starts);
+    ASSERT_TRUE(enterRec.epicenterValid);
+    const Rect firstEpicenter = enterRec.lastEpicenter;
+    popup->dismiss();
+    pumpFor(200);
+
+    // The custom bounds replace the anchor-derived epicenter on re-show.
+    Rect custom; custom.set(20, 50, 2, 30);   // AOSP (20,50,22,80) as (x,y,w,h)
+    popup->setEpicenterBounds(custom);
+    popup->showAsDropDown(a.grid[0][0], 0, 0);
+    pumpFor(200);
+    ASSERT_EQ(2, enterRec.starts);
+    EXPECT_TRUE(enterRec.lastEpicenter == custom);
+    EXPECT_FALSE(enterRec.lastEpicenter == firstEpicenter);
+    popup->dismiss();
+    pumpFor(200);
+
+    delete popup;
+    delete enter;
+    removeAnchors(a);
+}
+
 }  // namespace
