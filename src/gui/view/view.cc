@@ -4902,13 +4902,22 @@ ActionMode* View::startActionMode(const ActionMode::Callback& callback){
 }
 
 ActionMode* View::startActionMode(const ActionMode::Callback& callback, int type){
-    // Android 模型: 上浮到根 (Window) 创建, 而非叶子 View 直接建。
+    // Android model: bubble up to the root (Window) for creation, rather
+    // than the leaf View creating the mode itself.
     if(mParent != nullptr)
         return mParent->startActionModeForChild(this, callback, type);
     // Root view (no parent, e.g. Window): create a floating ActionMode and show it.
     // onCreateActionMode returning false aborts. (Android bubbles to the Window/DecorView.)
     FloatingActionMode* mode = new FloatingActionMode(getContext(), callback, this);
     mode->setType(type);
+    // The Window route (startActionModeInternal) registers a posted-delete
+    // finished listener; this no-parent fallback had NO owner — finish()
+    // fired onDestroy into an empty listener and the mode plus its inflated
+    // toolbar leaked every time (valgrind, the long-press family follow-on).
+    mode->setOnFinishedListener([mode]() {
+        Handler* h = new Handler();
+        h->post([h, mode]() { delete mode; delete h; });
+    });
     if(!mode->show()){
         delete mode;
         return nullptr;
