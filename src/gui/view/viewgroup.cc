@@ -4005,6 +4005,21 @@ void ViewGroup::onDescendantInvalidated(View* child,View* target){
     }
 }
 
+bool ViewGroup::dispatchKeyEventPreIme(KeyEvent& event){
+    // AOSP ViewGroup.java:1963: the FOCUSED child (with bounds) sees the
+    // pre-IME key; this view only when it is itself the focus.
+    LOGD("preIme vg=%p focused=%p flags=%x fflags=%x code=%d", this, mFocused,
+            mPrivateFlags, mFocused ? mFocused->mPrivateFlags : 0, event.getKeyCode());
+    if ((mPrivateFlags & (PFLAG_FOCUSED | PFLAG_HAS_BOUNDS))
+            == (PFLAG_FOCUSED | PFLAG_HAS_BOUNDS)) {
+        return View::dispatchKeyEventPreIme(event);
+    } else if (mFocused != nullptr && (mFocused->mPrivateFlags & PFLAG_HAS_BOUNDS)
+            == PFLAG_HAS_BOUNDS) {
+        return mFocused->dispatchKeyEventPreIme(event);
+    }
+    return false;
+}
+
 bool ViewGroup::dispatchKeyEvent(KeyEvent&event){
     if (mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onKeyEvent(event, 1);

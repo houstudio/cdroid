@@ -481,6 +481,9 @@ public:
     void setMotionEventSplittingEnabled(bool split);
     bool isMotionEventSplittingEnabled()const; 
     bool dispatchKeyEvent(KeyEvent&)override;
+    /* AOSP ViewGroup.dispatchKeyEventPreIme (ViewGroup.java:1963): walk the
+     * focus path to the focused view before normal dispatch. */
+    bool dispatchKeyEventPreIme(KeyEvent& event)override;
     bool dispatchKeyShortcutEvent(KeyEvent&)override;
     bool dispatchDragEvent(DragEvent& event)override;
     bool dispatchTrackballEvent(MotionEvent& event)override;

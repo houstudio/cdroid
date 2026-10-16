@@ -291,10 +291,16 @@ protected:
     // AOSP DecorView.onDraw: super, then the background fallback.
     void onDraw(Canvas&)override;
     ViewGroup*invalidateChildInParent(int* location,Rect& dirty)override;
-    int processKeyEvent(KeyEvent&event);
     Cairo::RefPtr<Canvas>getCanvas();
     void setAccessibilityFocus(View* view, AccessibilityNodeInfo* node);
 public:
+    /* The ViewRootImpl key entry (pre-IME stage -> leave-touch-mode gate ->
+     * dispatch). Public for the test harness: instrumentation's
+     * sendKeyDownUpSync feeds the REAL window pipeline, not a bare
+     * View::dispatchKeyEvent (behavior is unchanged for production callers).
+     */
+    int processKeyEvent(KeyEvent&event);
+
     // The host of the accessibility-focused (virtual) view — the in-process
     // AccessibilityService's FOCUS_ACCESSIBILITY query (AOSP goes through the
     // interaction connection; here the window is the connection).

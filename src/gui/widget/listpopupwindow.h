@@ -37,6 +37,10 @@ private:
     int mDropDownWidth = LayoutParams::WRAP_CONTENT;
     int mDropDownHorizontalOffset = 0;
     int mDropDownVerticalOffset = 0;
+    // AOSP mDropDownVerticalOffsetSet (36:82): "explicitly set" is a separate
+    // flag, NOT a zero check — 0 set explicitly must survive buildDropDown's
+    // derive-from-background (36:1260), and unset must read back 0 (36:460).
+    bool mDropDownVerticalOffsetSet = false;
     int mDropDownWindowLayoutType = 0;
     int mDropDownGravity = Gravity::NO_GRAVITY;
     int mPromptPosition = POSITION_PROMPT_BELOW;

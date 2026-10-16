@@ -8527,6 +8527,11 @@ KeyEvent::DispatcherState* View::getKeyDispatcherState()const{
     return mAttachInfo ? &mAttachInfo->mKeyDispatchState : nullptr;
 }
 
+bool View::dispatchKeyEventPreIme(KeyEvent& event){
+    // AOSP View.java:16518
+    return onKeyPreIme(event.getKeyCode(), event);
+}
+
 bool View::dispatchKeyEvent(KeyEvent&event){
     if(mInputEventConsistencyVerifier)
         mInputEventConsistencyVerifier->onKeyEvent(event,0);

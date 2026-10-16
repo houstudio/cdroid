@@ -1153,6 +1153,14 @@ int Window::processKeyEvent(KeyEvent&event){
      * makes no sense without a focused view — the key's purpose WAS to set
      * focus). Without this, DPAD after one touch never navigated: touch mode
      * was never left on the focused-window path at all. */
+    /* AOSP ViewPreImeInputStage.processKeyEvent (ViewRootImpl.java:7783):
+     * the focused path sees the key before EVERYTHING downstream — the
+     * pipeline runs nativePreIme -> viewPreIme -> ime -> earlyPostIme
+     * (ViewRootImpl.java:1780-1786) — AutoCompleteTextView's BACK/ESCAPE
+     * dropdown dismissal rides onKeyPreIme. */
+    if (dispatchKeyEventPreIme(event)) {
+        return FINISH_HANDLED;
+    }
     if (mAttachInfo && mAttachInfo->mTooltipHost != nullptr) {
         mAttachInfo->mTooltipHost->handleTooltipKey(event);   // ViewRootImpl.java:7857
     }

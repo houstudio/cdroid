@@ -43,6 +43,7 @@ ListPopupWindow::ListPopupWindow(Context* context,const AttributeSet* atts, int 
     if (ta) {
         mDropDownHorizontalOffset = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownHorizontalOffset, 0);
         mDropDownVerticalOffset   = ta->getDimensionPixelOffset(R::styleable::ListPopupWindow_dropDownVerticalOffset, 0);
+        if (mDropDownVerticalOffset != 0) mDropDownVerticalOffsetSet = true;   // 36:236
     }
     mPopup = new PopupWindow(mContext,atts,defStyleAttr,defStyleRes);
     // AOSP ListPopupWindow ctor (36:241): the dropdown always needs the IME
@@ -254,11 +255,13 @@ void ListPopupWindow::setHorizontalOffset(int offset) {
 }
 
 int ListPopupWindow::getVerticalOffset() const{
+    if (!mDropDownVerticalOffsetSet) return 0;   // 36:460
     return mDropDownVerticalOffset;
 }
 
 void ListPopupWindow::setVerticalOffset(int offset) {
     mDropDownVerticalOffset = offset;
+    mDropDownVerticalOffsetSet = true;   // 36:474
 }
 
 void ListPopupWindow::setEpicenterBounds(Rect bounds) {
@@ -836,8 +839,10 @@ int ListPopupWindow::buildDropDown() {
         padding = mTempRect.top + mTempRect.height;
 
         // If we don't have an explicit vertical offset, determine one from
-        // the window background so that content will line up.
-        if (mDropDownVerticalOffset!=0){
+        // the window background so that content will line up. (36:1260: the
+        // SET flag, not a zero check — the old !=0 test stomped every
+        // explicit offset on show.)
+        if (!mDropDownVerticalOffsetSet){
             mDropDownVerticalOffset = -mTempRect.top;
         }
     } else {

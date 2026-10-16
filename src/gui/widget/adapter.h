@@ -305,6 +305,10 @@ private:
         }
     public:
         std::string convertResultToString(void* resultValue) const override {
+            // AOSP Filter.convertResultToString: null -> "" (the base's null
+            // arm; this override must keep it — a null selection reached the
+            // typed deref and crashed, found by CTS ConvertSelectionToString).
+            if (resultValue == nullptr) return std::string();
             // AOSP: resultValue.toString() — AdapterItemText bridges typed items.
             return AdapterItemText<T>::get(*static_cast<const T*>(resultValue));
         }

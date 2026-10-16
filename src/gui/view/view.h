@@ -1532,6 +1532,11 @@ public:
 
     KeyEvent::DispatcherState* getKeyDispatcherState()const;
     virtual bool dispatchKeyEvent(KeyEvent&event);
+    /* AOSP View.dispatchKeyEventPreIme (View.java:16518): the ViewRootImpl
+     * ViewPreImeInputStage hands the key to the focused path BEFORE normal
+     * dispatch (AutoCompleteTextView's BACK/ESCAPE dropdown dismissal rides
+     * onKeyPreIme). */
+    virtual bool dispatchKeyEventPreIme(KeyEvent& event);
     virtual bool dispatchKeyShortcutEvent(KeyEvent&);
     virtual View* dispatchUnhandledKeyEvent(KeyEvent& evt);
     virtual bool dispatchUnhandledMove(View* focused,int direction);
