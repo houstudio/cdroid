@@ -870,30 +870,38 @@ TEST_F(TextViewCts, GetFocusedRect) {
     ASSERT_EQ(mTextView->getScrollY(), rc.top);
     ASSERT_EQ(mTextView->getScrollY() + mTextView->getHeight(), rc.bottom());
 
-    // With a selection on the first line
-    SpannableString* text = new SpannableString(mTextView->getText().toUTF16());
-    mTextView->setTextIsSelectable(true);
-    mTextView->setText(text);
-    Selection::setSelection(spannableOf(mTextView), 3, 13);
+    /* With a selection on the first line - on a WIDE local view: the shared
+     * fixture is ~104px wide and wraps "Hello! Text view!" onto two lines,
+     * which routes getFocusedRect into the multi-line selection branch
+     * (AOSP runs these arms on the activity's full-width single-line view). */
+    TextView* sel = createTextView();
+    sel->setText("Hello! Text view!");
+    attachToStage(sel, 320, 64);
+    SpannableString* text = new SpannableString(sel->getText().toUTF16());
+    sel->setTextIsSelectable(true);
+    sel->setText(text);
+    Selection::setSelection(spannableOf(sel), 3, 13);
     pumpFor(100);
-    mTextView->getFocusedRect(rc);
-    ASSERT_NE(nullptr, mTextView->getLayout());
-    ASSERT_EQ((int) mTextView->getLayout()->getPrimaryHorizontal(3), rc.left);
-    ASSERT_EQ((int) mTextView->getLayout()->getPrimaryHorizontal(13), rc.right());
-    ASSERT_EQ(mTextView->getLayout()->getLineTop(0), rc.top);
-    ASSERT_EQ(mTextView->getLayout()->getLineBottom(0), rc.bottom());
+    sel->getFocusedRect(rc);
+    ASSERT_NE(nullptr, sel->getLayout());
+    ASSERT_EQ((int) sel->getLayout()->getPrimaryHorizontal(3), rc.left);
+    ASSERT_EQ((int) sel->getLayout()->getPrimaryHorizontal(13), rc.right());
+    ASSERT_EQ(sel->getLayout()->getLineTop(0), rc.top);
+    ASSERT_EQ(sel->getLayout()->getLineBottom(0), rc.bottom());
 
     // Reversed selection: the focus rect centers on the collapsed end.
-    SpannableString* text2 = new SpannableString(mTextView->getText().toUTF16());
-    mTextView->setText(text2);
-    Selection::setSelection(spannableOf(mTextView), 13, 3);
+    SpannableString* text2 = new SpannableString(sel->getText().toUTF16());
+    sel->setText(text2);
+    Selection::setSelection(spannableOf(sel), 13, 3);
     pumpFor(100);
-    mTextView->getFocusedRect(rc);
-    ASSERT_NE(nullptr, mTextView->getLayout());
-    ASSERT_EQ((int) mTextView->getLayout()->getPrimaryHorizontal(3) - 2, rc.left);
-    ASSERT_EQ((int) mTextView->getLayout()->getPrimaryHorizontal(3) + 2, rc.right());
-    ASSERT_EQ(mTextView->getLayout()->getLineTop(0), rc.top);
-    ASSERT_EQ(mTextView->getLayout()->getLineBottom(0), rc.bottom());
+    sel->getFocusedRect(rc);
+    ASSERT_NE(nullptr, sel->getLayout());
+    ASSERT_EQ((int) sel->getLayout()->getPrimaryHorizontal(3) - 2, rc.left);
+    ASSERT_EQ((int) sel->getLayout()->getPrimaryHorizontal(3) + 2, rc.right());
+    ASSERT_EQ(sel->getLayout()->getLineTop(0), rc.top);
+    ASSERT_EQ(sel->getLayout()->getLineBottom(0), rc.bottom());
+    detachFromStage(sel);
+    delete sel;
 
     // Multi lines
     TextView* twoLines = createTextView();

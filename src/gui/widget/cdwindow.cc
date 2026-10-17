@@ -190,7 +190,13 @@ void Window::initWindow(){
     mMenuInflater = nullptr;
     setBackground(nullptr);
     setLayoutDirection(View::LAYOUT_DIRECTION_LTR);
-    setTextDirection(View::TEXT_DIRECTION_LTR);
+    /* AOSP Window/PhoneWindow never force a text direction - a view that
+     * leaves it at INHERIT resolves FIRST_STRONG at the root. The old
+     * forced LTR(3) poisoned the whole inheritance chain: every plain
+     * TextView resolved textDirection=LTR and Arabic/Hebrew paragraphs
+     * laid out fixed-LTR (runs flipped inside an LTR paragraph - found by
+     * CTS GetOffsetForPositionMultiLineRtl). */
+
     setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
     setFocusable(true);
     // NOT a keyboard-navigation cluster: AOSP PhoneWindow/ViewRootImpl never

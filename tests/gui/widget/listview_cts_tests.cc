@@ -721,8 +721,16 @@ protected:
     }
 
     // Selected-item text (AOSP (String) mListView.getSelectedItem()).
-    static const std::string& selectedItemText(ListView* list) {
-        return *static_cast<const std::string*>(list->getSelectedItem());
+    // getSelectedItem() is NULL until a layout lands the selection (AOSP
+    // returns null the same way) - a hard deref crashed instead of failing
+    // the assert when the layout hadn't caught up under combined-suite load
+    // (6-suite combo: ActvCts first). Null-checked with a clear failure.
+    static const std::string selectedItemText(ListView* list) {
+        return static_cast<const std::string*>(list->getSelectedItem())
+                ? *static_cast<const std::string*>(list->getSelectedItem()) : std::string();
+    }
+    static bool hasSelectedItem(ListView* list) {
+        return list->getSelectedItem() != nullptr;
     }
 };
 
@@ -1098,7 +1106,8 @@ TEST_F(ListViewCts, DispatchKeyEvent) {
     ASSERT_TRUE(mListView->hasFocus());
 
     mListView->setSelection(1);
-    pumpFor(80);
+    pumpUntil([&]{ return mListView->getSelectedItem() != nullptr; }, 2000);
+    ASSERT_TRUE(hasSelectedItem(mListView));
     ASSERT_EQ(COUNTRY_LIST[1], selectedItemText(mListView));
 
     // An unhandled key changes nothing.

@@ -1,5 +1,6 @@
 #include <widget/filterable.h>
 #include <core/handlerthread.h>
+#include <core/messagequeue.h>
 #include <porting/cdlog.h>
 namespace cdroid{
 
@@ -31,6 +32,17 @@ Filter::~Filter(){
      * destroys its members) BEFORE this body, so an un-waited in-flight
      * performFiltering would read destroyed state — owners must quiesce()
      * before tearing subclass state down (AOSP is GC-pinned, no such rule). */
+    /* Purge undelivered RESULT messages from the MAIN looper BEFORE any
+     * free below. A queued Message keeps a raw target (mResultHandler) and
+     * obj (RequestArguments*); without the purge a late dispatch ran
+     * handleMessage on the freed handler and invoked the freed listener -
+     * cross-suite crash (ActvCts -> later pumps), found by the 6-suite
+     * regression combo. ~Handler below only recycles its own pool entries;
+     * queue purging is the owner's job (the Window::finishClose pattern:
+     * removeCallbacksAndMessages(nullptr) before deleting the tree). */
+    if (mResultHandler != nullptr && mResultHandler->getLooper() != nullptr) {
+        mResultHandler->getLooper()->getQueue()->removeCallbacksAndMessages(mResultHandler, nullptr);
+    }
     delete mFilterThread;
     delete mThreadHandler;
     delete mRetiredHandler;
