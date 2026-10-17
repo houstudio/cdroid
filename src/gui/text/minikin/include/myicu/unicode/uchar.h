@@ -441,3 +441,6 @@ int32_t u_charName(UChar32 code, UCharNameChoice nameChoice,
                    char* buffer, int32_t bufferLength, UErrorCode* pErrorCode);
 
 #endif // __UCHAR_H__
+
+U_CAPI int32_t U_EXPORT2
+u_getCombiningClass(UChar32 c);

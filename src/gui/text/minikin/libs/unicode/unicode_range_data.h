@@ -105,15 +105,34 @@ UChar32 toTitleFull(UChar32 c);
 // decompLen 为 0 表示该码点无规范分解。
 struct NfdMapping {
     uint32_t cp;          // 源码点
-    uint16_t decomp[4];   // 分解结果（BMP code unit）
-    uint8_t  decompLen;   // 有效 code unit 个数（0..4）
+    uint32_t decomp[4];   // 分解结果（code POINT，可含增补面成员，如音乐记谱族）
+    uint8_t  decompLen;   // 有效 code point 个数（0..4）
+};
+
+// NFC 合成对：(基字 starter, 组合符 combining) -> 预组合 composite，
+// 按 (starter, combining) 升序，二分查找。Hangul 不入表（算法合成）。
+struct NfcComposePair {
+    uint32_t starter;
+    uint32_t combining;
+    uint32_t composite;
+};
+
+// 规范组合类（ccc > 0），按码点升序。
+struct CccMapping {
+    uint32_t cp;
+    uint8_t  ccc;
 };
 
 // 全局 NFD 分解表声明（按 cp 升序排列，支持二分查找）
 extern const NfdMapping g_nfdMappings[];
 extern const int g_nfdMappingsCount;
+extern const NfcComposePair g_nfcComposePairs[];
+extern const int g_nfcComposePairsCount;
+extern const CccMapping g_cccMappings[];
+extern const int g_cccMappingsCount;
 
 // 二分查找：返回匹配条目指针，未找到返回 nullptr
 const NfdMapping* findNfdMapping(UChar32 c);
+const CccMapping* findCccMapping(UChar32 c);
 
 #endif // __UNICODE_RANGE_DATA_H__

@@ -72,7 +72,8 @@ enum UErrorCode {
 
     U_ZERO_ERROR              =  0,     /**< No error, no warning. */
 
-    U_ILLEGAL_ARGUMENT_ERROR  =  1,     /**< Illegal argument error */
+    U_ILLEGAL_ARGUMENT_ERROR  =  1,
+    U_BUFFER_OVERFLOW_ERROR   =  15,    /**< A result would not fit in the supplied buffer (real ICU value). */     /**< Illegal argument error */
     
     U_MEMORY_ALLOCATION_ERROR =  7,     /**< Memory allocation error */
 };

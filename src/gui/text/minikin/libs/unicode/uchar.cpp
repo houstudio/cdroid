@@ -106,8 +106,11 @@ U_CAPI UScriptCode U_EXPORT2 u_getScript(UChar32 c, UErrorCode* pErrorCode) {
 }
 
 U_CAPI int32_t U_EXPORT2 u_getCombiningClass(UChar32 c) {
-    const auto* range = findUnicodeRange(c);
-    return range->ccc;
+    /* Precise per-codepoint class from the generated UCD table (the old
+     * range-table fallback carried ONE class per range - wrong for ranges
+     * mixing combining classes). 0 when the code point has no class. */
+    const CccMapping* m = findCccMapping(c);
+    return m ? m->ccc : 0;
 }
 
 U_CAPI UCharCategory U_EXPORT2 u_charType(UChar32 c) {
