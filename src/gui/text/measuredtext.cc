@@ -75,8 +75,12 @@ void MeasuredText::getFontMetricsInt(int start, int end, Paint::FontMetricsInt& 
     const minikin::Range range((uint32_t)start,(uint32_t)end);
     const minikin::LayoutPieces lp;
     const auto ext=((minikin::MeasuredText*)mNativePtr)->getExtent(usp, range);
-    outMetrics.ascent = ext.ascent;//(int) (packed >> 32);
-    outMetrics.descent = ext.descent;//(int) (packed & 0xFFFFFFFF);
+    // Floor ascent / ceil descent - the same conservative box
+    // Paint::getFontMetricsInt applies (android_graphics_Paint). The two
+    // conversion sites MUST round identically or the per-line layout
+    // heights and lineHeight drift apart by 1px (CTS AccessMaxLines).
+    outMetrics.ascent = (int)std::floor(ext.ascent);
+    outMetrics.descent = (int)std::ceil(ext.descent);
     outMetrics.top = std::min(outMetrics.ascent, mTop);
     outMetrics.bottom = std::max(outMetrics.descent, mBottom);
 }

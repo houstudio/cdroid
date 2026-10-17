@@ -3144,7 +3144,14 @@ int TextView::getBaselineOffset() {
 }
 
 int TextView::getLineHeight()const {
-    return std::round(mTextPaint.getFontMetricsInt(nullptr) * mSpacingMult + mSpacingAdd);
+    /* AOSP: Math.round(mSpacingMult * (mMetrics.descent - mMetrics.ascent)
+     * + mSpacingAdd) over the INT metrics captured at setup. The old call
+     * truncated the FLOAT extent difference (19.1x -> 19), one px below the
+     * floored/ceiled int box the layout uses (20) - the
+     * height == maxLines * lineHeight identity broke (CTS AccessMaxLines). */
+    Paint::FontMetricsInt fm;
+    mTextPaint.getFontMetricsInt(&fm);
+    return (int)std::round(mSpacingMult * (fm.descent - fm.ascent) + mSpacingAdd);
 }
 
 void TextView::setLineHeight(int lineHeight) {

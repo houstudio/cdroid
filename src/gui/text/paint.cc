@@ -310,8 +310,14 @@ int Paint::getFontMetricsInt(FontMetricsInt* fmi)const{
     minikin::MinikinExtent extent;
     minikinFont->GetFontExtent(&extent, *mMinikinPaint, minikin::FontFakery());
     if(fmi){
-        fmi->ascent = extent.ascent;
-        fmi->descent = extent.descent;
+        /* Floor the ascent / ceil the descent (android_graphics_Paint
+         * semantics: the conservative box that never clips a glyph). The
+         * old plain truncation rounded ascent toward zero (-14.96 -> -14),
+         * one px SHORTER than the layout-side box, and every
+         * height == maxLines * lineHeight identity broke by 1px (the
+         * CTS AccessMaxLines pair: lineHeight 19 vs layout 39). */
+        fmi->ascent = (int)std::floor(extent.ascent);
+        fmi->descent = (int)std::ceil(extent.descent);
         /*fillGlyphBoxMetrics re-walks the scaled-font LRU and locks the FT
           face on every call though its triple only depends on (typeface,
           size) — cache the last key per Paint instance (see paint.h).*/

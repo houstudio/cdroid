@@ -39,6 +39,7 @@
 #include <minikin/LocaleList.h>
 #include <cairomm/matrix.h>
 #include <core/context.h>
+#include <cairo-ft.h>
 #include <ft2build.h>
 #include <freetype/freetype.h>
 #include <freetype/ftmm.h>          // FT_Get_MM_Var / Set_Var_Design_Coordinates
@@ -158,10 +159,36 @@ public:
         bounds->mBottom= extents.y_bearing + extents.height;
     }
     void GetFontExtent(minikin::MinikinExtent* extent, const minikin::MinikinPaint& paint, const minikin::FontFakery&) const override {
+        /* Design-units math straight from the FT_Face - NOT cairo extents.
+         * cairo's scaled-font extents depend on the scaled font's font
+         * options (hint-metrics rounding), and the two consumers of this
+         * adapter (Paint::getFontMetricsInt vs minikin's LayoutPiece)
+         * arrive with slightly different MinikinPaint hashes, so the LRU
+         * handed each a DIFFERENT scaled font whose extents differed by a
+         * fraction of a px (19.224 vs 19.242 observed) - after the int
+         * truncation the two legs disagreed by 1px (Paint ascent -14 vs
+         * layout -15) and the height == maxLines * lineHeight identity
+         * broke (CTS AccessMaxLines: 39 > 38). One deterministic function;
+         * both legs unified by construction; floats like AOSP's Skia
+         * backend (hhea ascender/descender scaled by size/em).
+         */
         Cairo::RefPtr<Cairo::FtScaledFont> scaledFont = getScaledFont(paint);
+        cairo_scaled_font_t* cobj = scaledFont ? scaledFont->cobj() : nullptr;
+        FT_Face ftFace = (cobj != nullptr
+                && cairo_scaled_font_get_type(cobj) == CAIRO_FONT_TYPE_FT)
+                ? cairo_ft_scaled_font_lock_face(cobj) : nullptr;
+        if (ftFace != nullptr && (ftFace->face_flags & FT_FACE_FLAG_SCALABLE)
+                && ftFace->units_per_EM > 0) {
+            const double scale = paint.size / (double)ftFace->units_per_EM;
+            // minikin wants a NEGATIVE ascent; FT descender is negative itself.
+            extent->ascent = (float)(-(double)ftFace->ascender * scale);
+            extent->descent = (float)(-(double)ftFace->descender * scale);
+            cairo_ft_scaled_font_unlock_face(cobj);
+            return;
+        }
+        if (cobj != nullptr && ftFace != nullptr) cairo_ft_scaled_font_unlock_face(cobj);
         Cairo::FontExtents fontExtents;
-        scaledFont->get_extents(fontExtents);
-        // cairo 使用正数表示所有距离，而 minikin 期望 ascent 为负数
+        scaledFont->get_extents(fontExtents);   // bitmap-face fallback
         extent->ascent = -fontExtents.ascent;
         extent->descent = fontExtents.descent;
     }
