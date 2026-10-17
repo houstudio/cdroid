@@ -1173,11 +1173,8 @@ TEST_F(TextViewCts, Append) {
     // 1: check the original length, should be blank as initialised.
     ASSERT_EQ(0u, tv->getText().length());
 
-    // 2: AOSP upgrades a non-editable buffer to EDITABLE on first append; the
-    // port's upgrade guard is inverted (see file header — framework bug, no
-    // src/gui edits this wave), so the upgrade is done explicitly and the
-    // instanceof-Editable assertion below pins the post-state.
-    tv->setText(new String(u"Append."), TextView::BufferType::EDITABLE);
+    // 2: append on the still-plain buffer upgrades it to EDITABLE (the
+    // framework guard now matches AOSP's `!(mText instanceof Editable)`).
     String initial(u"Append.");
     tv->append(initial);
     ASSERT_EQ("Append.", tv->getText().toUTF8());
@@ -1778,6 +1775,7 @@ TEST_F(TextViewCts, AccessCompoundDrawableTint) {
     tv->setCompoundDrawables(dr1, dr2, dr3, dr4);
     ASSERT_EQ(colors.get(), tv->getCompoundDrawableTintList().get());
     ASSERT_EQ((int) PorterDuff::Mode::XOR, tv->getCompoundDrawableTintMode());
+    delete tv;   // createTextView heap view - ours (vg definite 2456B)
 }
 
 TEST_F(TextViewCts, AccessCompoundDrawableTintBlendMode) {
