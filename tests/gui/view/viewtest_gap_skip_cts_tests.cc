@@ -1,0 +1,530 @@
+// Port of AOSP CTS ViewTest — the SKIP-LEDGER slice of the semantic re-audit
+// (/tmp/viewtest-truegap.md): every SKIP-WORTHY (37) + NEEDS-FW (6) method gets
+// exactly one body here, carrying the CTS assertion skeleton (commented) and
+// naming the concrete framework gap that blocks a live port. Source:
+// cts/tests/tests/view/src/android/view/cts/ViewTest.java (android-12 tree at
+// ~/Android/Cts; android-36 semantics where the tree differs).
+//
+// Conventions mirror tests/gui/view/view_cts_tests.cc (ViewCtsTest): names are
+// the CTS method minus 'test' with a lowercase first letter, underscores
+// folded to camelCase. Eight methods already carry a consolidated *Missing
+// GTEST_SKIP stub in ViewCtsTest (accessDrawingCacheQuality, accessSaveEnabled,
+// getTouchables, outlineShadowColor trio, requestRectangleOnScreen source
+// family, frameRate pair, startActionModeWithoutParent pair,
+// getUniqueDrawingId); those stubs stay — the per-method bodies here are the
+// auditable one-per-method ledger, not a duplication of coverage claims.
+// API absence was re-grepped against src/gui/view/view.h on 2026-10-17.
+#include <gtest/gtest.h>
+#include <cdroid.h>
+using namespace cdroid;
+
+class ViewTestGapSkip : public testing::Test {
+protected:
+    Context* mCtx = &App::getInstance();
+};
+
+// ===========================================================================
+// NEEDS-FW (6) — small faithful framework additions worth a fix order
+// ===========================================================================
+
+// CTS testAccessOnFocusChangeListener (L2092-2102): listener round-trip.
+// Skeleton:
+//   View v(mCtx);
+//   EXPECT_EQ(nullptr, v.getOnFocusChangeListener());
+//   v.setOnFocusChangeListener(listener);
+//   EXPECT_EQ(&listener, v.getOnFocusChangeListener());
+// Gap: View#getOnFocusChangeListener() is not ported (view.h grep=0;
+// setOnFocusChangeListener exists and its fire path is covered by
+// ViewCtsTest.focusChangeHooks). AOSP keeps mOnFocusChangeListener and returns
+// it — one accessor + the member already stores the listener.
+TEST_F(ViewTestGapSkip, accessOnFocusChangeListener) {
+    GTEST_SKIP() << "framework: View#getOnFocusChangeListener() is not ported";
+}
+
+// CTS testAccessSaveEnabled (L1774-1783): flag default + setter.
+// Skeleton:
+//   View v(mCtx);
+//   EXPECT_TRUE(v.isSaveEnabled());
+//   v.setSaveEnabled(false);
+//   EXPECT_FALSE(v.isSaveEnabled());
+// Gap: setSaveEnabled/isSaveEnabled are not ported (view.h grep=0; AOSP's
+// SAVE_ENABLED mViewFlags bit + saveHierarchyState honoring it). Consistent
+// stub already recorded as ViewCtsTest.accessSaveEnabledMissing.
+TEST_F(ViewTestGapSkip, accessSaveEnabled) {
+    GTEST_SKIP() << "framework: View#setSaveEnabled(boolean)/isSaveEnabled() are not ported";
+}
+
+// CTS testGetTouchables (L2575-2594): plain 0 -> clickable self -> disabled 0.
+// Skeleton:
+//   View v(mCtx);
+//   EXPECT_EQ(0u, v.getTouchables().size());
+//   v.setClickable(true);
+//   EXPECT_EQ(1u, v.getTouchables().size());
+//   EXPECT_EQ(&v, v.getTouchables()[0]);
+//   v.setEnabled(false);            // stays clickable, still filtered out
+//   EXPECT_EQ(0u, v.getTouchables().size());
+// Gap: View#getTouchables() is not ported (view.h grep=0). addTouchables()
+// exists and implements exactly this predicate — the wrapper is a one-liner
+// over it. Stub recorded as ViewCtsTest.getTouchablesMissing; the plain-0 arm
+// is live in ViewCtsTest.addTouchables-style coverage.
+TEST_F(ViewTestGapSkip, getTouchables) {
+    GTEST_SKIP() << "framework: View#getTouchables() is not ported (addTouchables exists)";
+}
+
+// CTS testOnFocusChanged (L3500-3517): requestFocus fires onFocusChanged AND
+// clearFocus fires it AGAIN.
+// Skeleton (MockView probe):
+//   v.setFocusable(true); other.setFocusable(true);
+//   EXPECT_FALSE(probe.onFocusChangedCalled);
+//   v.requestFocus();  EXPECT_TRUE(probe.onFocusChangedCalled);
+//   probe.reset();
+//   v.clearFocus();    EXPECT_TRUE(probe.onFocusChangedCalled);   // fails today
+// Gap: the requestFocus arm is covered (ViewCtsTest.focusChangeHooks), but
+// clearFocus through the window chain does not dispatch a focus-change to the
+// old view — the "window focus-unlink audit pending" note in focusChangeHooks.
+// Needs the Window/ViewRoot clearFocus dispatch fix, not a View-only change.
+TEST_F(ViewTestGapSkip, onFocusChanged) {
+    GTEST_SKIP() << "framework: Window clearFocus chain does not dispatch onFocusChanged to the"
+                    " unlinked view (requestFocus arm covered by ViewCtsTest.focusChangeHooks)";
+}
+
+// CTS testStartActionModeWithoutParent (L4916-4924): parentless
+// startActionMode(cb) returns null.
+// Skeleton:
+//   View v(mCtx);
+//   EXPECT_EQ(nullptr, v.startActionMode(cb));
+// Gap: android-36 returns null for a detached view; cdroid builds a
+// FloatingActionMode whose FloatingToolbar ctor dereferences the null root
+// (widget/floatingtoolbar.cc) — the CTS call would segfault, not assert.
+// Fix = short-circuit to nullptr when no parent. Stub recorded as
+// ViewCtsTest.startActionModeWithoutParentSegfault.
+TEST_F(ViewTestGapSkip, startActionModeWithoutParent) {
+    GTEST_SKIP() << "framework: parentless startActionMode builds a FloatingActionMode whose"
+                    " FloatingToolbar ctor derefs a null root instead of returning null";
+}
+
+// CTS testStartActionModeTypedWithoutParent (L4939-4947): same oracle for
+// startActionMode(cb, TYPE_FLOATING).
+// Skeleton:
+//   EXPECT_EQ(nullptr, v.startActionMode(cb, ActionMode::TYPE_FLOATING));
+// Gap: same short-circuit as startActionModeWithoutParent.
+TEST_F(ViewTestGapSkip, startActionModeTypedWithoutParent) {
+    GTEST_SKIP() << "framework: parentless startActionMode(Callback,int TYPE_FLOATING) derefs a"
+                    " null FloatingToolbar root instead of returning null";
+}
+
+// ===========================================================================
+// SKIP-WORTHY (37) — framework/infra gap; recorded, do not chase
+// ===========================================================================
+
+// CTS testAccessDrawingCacheQuality (L1644-1663): quality mask bits stick.
+// Skeleton:
+//   EXPECT_EQ(0, v.getDrawingCacheQuality());
+//   v.setDrawingCacheQuality(1);        EXPECT_EQ(0, ...);       // invalid -> 0
+//   v.setDrawingCacheQuality(0x00100000); EXPECT_EQ(0x00100000, ...);
+//   v.setDrawingCacheQuality(0x00080000); EXPECT_EQ(0x00080000, ...);
+//   v.setDrawingCacheQuality(0xffffffff); EXPECT_EQ(0x00180000, ...); // mask
+// Gap: setDrawingCacheQuality/getDrawingCacheQuality are not ported (view.h
+// grep=0; the drawing-cache system is deliberately stubbed — see
+// ViewCtsTest.cacheFlags). Stub: ViewCtsTest.accessDrawingCacheQualityMissing.
+TEST_F(ViewTestGapSkip, accessDrawingCacheQuality) {
+    GTEST_SKIP() << "framework: View#setDrawingCacheQuality(int)/getDrawingCacheQuality() are"
+                    " not ported (drawing-cache system deliberately stubbed)";
+}
+
+// CTS testAccessPointerIcon (L537-570): region-driven onResolvePointerIcon
+// over pointer_icon_layout — HELP/CROSSHAIR per child region, inheritance
+// from parent, custom resource icon, null outside, setPointerIcon override.
+// Skeleton (per region): EXPECT_EQ(systemIcon(TYPE_HELP),
+//                                  root->onResolvePointerIcon(event, 0));
+// Gap: the assertion surface is PointerIcon.getSystemIcon(...) identity, i.e.
+// resource-backed system icons; the port's system icons are resource-less
+// singletons (see ViewCtsTest.pointerIcon/createPointerIcons), so icon
+// equality cannot be asserted. The resolver engine itself is covered by the
+// onResolvePointerIcon_* wave (ViewCtsTest L2418+).
+TEST_F(ViewTestGapSkip, accessPointerIcon) {
+    GTEST_SKIP() << "framework: PointerIcon.getSystemIcon resource-backed identity has no port"
+                    " analog (icons are resource-less singletons)";
+}
+
+// CTS testConstructor2 (L235-264): reflectively constructs (Context,
+// AttributeSet) for all 57 ASYNC_INFLATE_VIEWS widget classes on a
+// Looper-less worker thread.
+// Gap: no C++ reflection analog — there is no runtime registry to enumerate
+// the (Context, AttributeSet) constructors of arbitrary widget classes; the
+// attrs-ctor path itself is covered by ViewCtsTest.constructorFromXml.
+TEST_F(ViewTestGapSkip, constructor2) {
+    GTEST_SKIP() << "infra: no reflection registry to sweep 57 widget (Context, AttributeSet)"
+                    " constructors on a looper-less thread (attrs ctor covered by"
+                    " ViewCtsTest.constructorFromXml)";
+}
+
+// CTS testConstructorNullContext1 (L219-225): new View(null, attrs) throws
+// NPE.
+// Gap: Context* null under the pointer ctor is undefined behavior in the port,
+// not a catchable exception (recorded batch 14). C++ has no contract to
+// assert here.
+TEST_F(ViewTestGapSkip, constructorNullContext1) {
+    GTEST_SKIP() << "infra: View(nullptr, attrs) is UB under pointer ctors, not an assertable NPE";
+}
+
+// CTS testConstructorNullContext2 (L226-233): new View(null, null, 1) throws
+// NPE.
+// Gap: same null-Context UB as constructorNullContext1.
+TEST_F(ViewTestGapSkip, constructorNullContext2) {
+    GTEST_SKIP() << "infra: View(nullptr, nullptr, 1) is UB under pointer ctors, not an"
+                    " assertable NPE";
+}
+
+// CTS testCreateContextMenuNull (L1314-1320): createContextMenu(null) throws
+// NPE.
+// Gap: the port face is createContextMenu(ContextMenu&) — a reference
+// parameter cannot express null (recorded batch 14).
+TEST_F(ViewTestGapSkip, createContextMenuNull) {
+    GTEST_SKIP() << "infra: createContextMenu(ContextMenu&) reference face cannot express null";
+}
+
+// CTS testFrameRateAPIsFlagEnabled (L5178-5206): getRequestedFrameRate()
+// defaults to REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, set(10) reads back 10,
+// set(CATEGORY_LOW) sticks across a draw pass.
+// Skeleton:
+//   EXPECT_NEAR(v.getRequestedFrameRate(), View::REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, .1);
+//   v.setRequestedFrameRate(10);
+//   EXPECT_NEAR(v.getRequestedFrameRate(), 10, .1);
+//   ... draw pass ... still CATEGORY_LOW
+// Gap: setRequestedFrameRate/getRequestedFrameRate + the CATEGORY constants
+// are not ported (view.h grep=0). Stub: ViewCtsTest.frameRateApisMissing.
+TEST_F(ViewTestGapSkip, frameRateApisFlagEnabled) {
+    GTEST_SKIP() << "framework: View#setRequestedFrameRate(float)/getRequestedFrameRate() +"
+                    " REQUESTED_FRAME_RATE_CATEGORY_{DEFAULT,LOW} are not ported";
+}
+
+// CTS testFrameRateAPIsFlagDisabled (L5207-5324): with
+// FLAG_TOOLKIT_SET_FRAME_RATE_READ_ONLY disabled, every setter call leaves
+// the rate pinned at 0.
+// Skeleton:
+//   EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
+//   v.setRequestedFrameRate(10);  EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
+//   v.setRequestedFrameRate(-1);  EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
+// Gap: same missing API surface as frameRateApisFlagEnabled, and the port has
+// no runtime aconfig-flag plumbing to express the disabled flavor either.
+TEST_F(ViewTestGapSkip, frameRateApisFlagDisabled) {
+    GTEST_SKIP() << "framework: requested-frame-rate surface absent (see frameRateApisFlagEnabled)"
+                    " and no runtime flag plumbing to pin it to 0";
+}
+
+// CTS testGetApplicationWindowToken (L4015-4024): null when detached,
+// non-null when attached.
+// Gap: the IBinder window-token layer is absent from the port (view.h grep=0;
+// recorded batch 7) — there is no token object to return.
+TEST_F(ViewTestGapSkip, getApplicationWindowToken) {
+    GTEST_SKIP() << "framework: IBinder application-window-token layer is not ported (returns"
+                    " nothing to assert on)";
+}
+
+// CTS testGetDrawingCache (L1594-1617): getDrawingCache() null until enabled;
+// after setDrawingCacheEnabled(true) a bitmap of view size comes back;
+// setWillNotCacheDrawing(true) kills it; re-enabling builds a *different*
+// bitmap.
+// Gap: setDrawingCacheEnabled is a documented no-op stub in the port (see
+// ViewCtsTest.cacheFlags); the build/get/destroy faces that DO exist are
+// covered by ViewCtsTest.buildAndDestroyDrawingCache. The enable-gated and
+// cache-identity arms need a real cache implementation.
+TEST_F(ViewTestGapSkip, getDrawingCache) {
+    GTEST_SKIP() << "framework: setDrawingCacheEnabled is a no-op stub — no enable-gated cache"
+                    " or cache-identity semantics to assert (see ViewCtsTest.cacheFlags /"
+                    " buildAndDestroyDrawingCache)";
+}
+
+// CTS testGetHitRectNull (L788-793): getHitRect(null) throws NPE.
+// Gap: getHitRect(Rect&) reference face cannot express null (recorded batch
+// 14).
+TEST_F(ViewTestGapSkip, getHitRectNull) {
+    GTEST_SKIP() << "infra: getHitRect(Rect&) reference face cannot express null";
+}
+
+// CTS testGetLocationInWindowNullArray (L2439-2446): null out-array throws
+// NPE.
+// Gap: getLocationInWindow(int*) pointer face — passing nullptr is UB in the
+// port, not a catchable exception (recorded batch 14).
+TEST_F(ViewTestGapSkip, getLocationInWindowNullArray) {
+    GTEST_SKIP() << "infra: getLocationInWindow(int*) with nullptr is UB, not an assertable NPE";
+}
+
+// CTS testGetLocationOnScreenNullArray (L2475-2481): null out-array throws
+// IllegalArgumentException.
+// Gap: same pointer-face UB as getLocationInWindowNullArray.
+TEST_F(ViewTestGapSkip, getLocationOnScreenNullArray) {
+    GTEST_SKIP() << "infra: getLocationOnScreen(int*) with nullptr is UB, not an assertable"
+                    " IllegalArgumentException";
+}
+
+// CTS testGetUniqueDrawingId (L5576-5588): ids pairwise distinct across 50
+// fresh views.
+// Skeleton:
+//   View v1(mCtx), v2(mCtx);
+//   EXPECT_NE(v1.getUniqueDrawingId(), v2.getUniqueDrawingId());
+//   std::set<uint64_t> ids; for 50x EXPECT_TRUE(ids.insert(new
+//   View(mCtx)->getUniqueDrawingId()).second);
+// Gap: per-instance drawing-id surface is absent (view.h grep=0; designated
+// gap). Stub: ViewCtsTest.getUniqueDrawingIdMissing.
+TEST_F(ViewTestGapSkip, getUniqueDrawingId) {
+    GTEST_SKIP() << "framework: View#getUniqueDrawingId() is not ported";
+}
+
+// CTS testGetWindowToken (L2323-2333): null detached, non-null attached.
+// Gap: IBinder window-token layer absent (view.h grep=0; recorded batch 7).
+TEST_F(ViewTestGapSkip, getWindowToken) {
+    GTEST_SKIP() << "framework: IBinder window-token layer is not ported";
+}
+
+// CTS testHapticFeedback_withValidCustomUsage (L4671-4740): builds
+// HapticFeedbackRequest(constant).setUsage(USAGE_*).setFlags(...) and checks
+// performHapticFeedback(request) honors haptic-disabled vs
+// FLAG_IGNORE_VIEW_SETTING for 5 feedback usages x 4 constants; NO_HAPTICS
+// always false.
+// Gap: HapticFeedbackRequest (builder) and VibrationAttributes usages are not
+// ported anywhere in src/gui (grep=0) — performHapticFeedback only has the
+// int-constant face (ViewCtsTest.hapticFeedback covers it).
+TEST_F(ViewTestGapSkip, hapticFeedbackWithValidCustomUsage) {
+    GTEST_SKIP() << "framework: HapticFeedbackRequest builder + VibrationAttributes usages are"
+                    " not ported (only performHapticFeedback(int) exists)";
+}
+
+// CTS testHapticFeedback_withInvalidCustomUsage_noVibration (L4741-4789):
+// non-feedback usages (ALARM/MEDIA/RINGTONE/NOTIFICATION/
+// COMMUNICATION_REQUEST) never vibrate, 5 usages x 4 constants.
+// Gap: same missing HapticFeedbackRequest/VibrationAttributes surface.
+TEST_F(ViewTestGapSkip, hapticFeedbackWithInvalidCustomUsageNoVibration) {
+    GTEST_SKIP() << "framework: HapticFeedbackRequest/VibrationAttributes not ported — no custom"
+                    " usage to classify as non-feedback";
+}
+
+// CTS testInputConnection (L4790-4821): imm.showSoftInput(editText) drives
+// onCreateInputConnection + checkIsTextEditor; imm.isActive(otherView) drives
+// checkInputConnectionProxy.
+// Gap: the IMM/InputConnection stack is out of scope for the port (recorded) —
+// there is no showSoftInput -> view onCreateInputConnection delivery seam.
+TEST_F(ViewTestGapSkip, inputConnection) {
+    GTEST_SKIP() << "framework: IMM/InputConnection delivery stack is out of scope (no"
+                    " showSoftInput -> onCreateInputConnection seam)";
+}
+
+// CTS testKeyPreIme (L4630-4644): sendKey(KEYCODE_A) on the focused view
+// fires dispatchKeyEventPreIme AND onKeyPreIme.
+// Skeleton:
+//   view.setFocusable(true); view.requestFocus();
+//   sendKeyDownUp(KEYCODE_A);   // through the Window front door
+//   EXPECT_TRUE(probe.dispatchKeyEventPreImeCalled);
+//   EXPECT_TRUE(probe.onKeyPreImeCalled);
+// Gap (recorded): the injected-key path historically had no pre-IME stage
+// (memory actv-pre-ime). UPDATE 2026-10-17: an uncommitted working-tree change
+// routes Window key dispatch through View::dispatchKeyEventPreIme
+// (cdwindow.cc:1186) — once that lands and Window-front-door key injection is
+// verified, this method should move to the PORTABLE ledger.
+TEST_F(ViewTestGapSkip, keyPreIme) {
+    GTEST_SKIP() << "framework: injected-key path lacked a pre-IME stage at ledger time; the"
+                    " cdwindow.cc dispatchKeyEventPreIme seam is new/uncommitted — reclassify"
+                    " after it lands";
+}
+
+// CTS testMouseEventCallsGetPointerIcon (L516-536): injected mouse hover
+// resolves the pointer icon on the hit view only (scroll_view sibling never
+// resolved).
+// Gap: the pointer-injection family (sendPointerSync analog for mouse events)
+// is not ported (recorded batch 14) — hover cannot be driven synthetically
+// end-to-end.
+TEST_F(ViewTestGapSkip, mouseEventCallsGetPointerIcon) {
+    GTEST_SKIP() << "infra: pointer (mouse) injection family is not ported — hover cannot be"
+                    " driven through the window to the hit view";
+}
+
+// CTS testPerformLongClick_withDefaultHapticFeedbackEnabled_performHapticFeedback
+// (L1946-1958): performLongClick() with a plain onLongClick=true listener
+// performs haptic feedback.
+// Gap: the AOSP default-haptic contract rides OnLongClickListener.
+// onLongClickUseDefaultHapticFeedback(View) — that listener face is absent
+// from the port's DECLARE_UIEVENT listener, and performHapticFeedback is
+// non-virtual (no probe seam). Recorded; the plain long-click/haptic contract
+// that IS assertable lives in ViewCtsTest.performLongClickHapticContract.
+TEST_F(ViewTestGapSkip, performLongClickWithDefaultHapticFeedbackEnabledPerformHapticFeedback) {
+    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
+                    " absent and performHapticFeedback is non-virtual (no probe seam)";
+}
+
+// CTS testPerformLongClick_withDefaultHapticFeedbackDisabled_skipHapticFeedback
+// (L1959-1981): listener overriding onLongClickUseDefaultHapticFeedback=false
+// suppresses the haptic.
+// Gap: same missing face as the enabled twin above.
+TEST_F(ViewTestGapSkip, performLongClickWithDefaultHapticFeedbackDisabledSkipHapticFeedback) {
+    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
+                    " absent — the override cannot be expressed";
+}
+
+// CTS testPerformLongClick_withListenerRemovedOnLongClick_upholdDefaultHapticOverride
+// (L1982-2005): listener removes itself inside onLongClick, override still
+// upheld (no haptic).
+// Gap: same missing face.
+TEST_F(ViewTestGapSkip, performLongClickWithListenerRemovedOnLongClickUpholdDefaultHapticOverride) {
+    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
+                    " absent — the override cannot be expressed";
+}
+
+// CTS testPointerIconOverlap (L571-668): the deepest visible child's pointer
+// icon wins through onResolvePointerIcon; hiding children falls back
+// child2 -> child1 -> parent -> null.
+// Gap: the port's onResolvePointerIcon resolves the view's own icon only —
+// there is no deepest-visible-child delegation walk (wave-8 note), so the
+// overlap ladder cannot be asserted.
+TEST_F(ViewTestGapSkip, pointerIconOverlap) {
+    GTEST_SKIP() << "framework: onResolvePointerIcon has no deepest-visible-child delegation"
+                    " walk — the overlap ladder cannot resolve";
+}
+
+// CTS testRequestRectangleOnScreen_withUndefinedSource (L3776-3801):
+// requestRectangleOnScreen(rect) rides parent->grandparent carrying
+// RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED.
+// Skeleton (x4 source twins):
+//   EXPECT_FALSE(v.requestRectangleOnScreen(rect, false,
+//                                           View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_X));
+//   EXPECT_TRUE(parent.requestChildRectangleOnScreenCalled);
+//   EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_X, parent.lastRequestedSource);
+//   EXPECT_TRUE(grandparent.requestChildRectangleOnScreenCalled);
+// Gap: the 3-arg requestRectangleOnScreen(Rect,bool,int source) overload, the
+// RECTANGLE_ON_SCREEN_REQUEST_SOURCE_* constants, and the ViewGroup
+// requestChildRectangleOnScreen source parameter are not ported (view.h has
+// the 2-arg form only, and it is non-virtual so probes cannot intercept).
+// Stub: ViewCtsTest.requestRectangleOnScreenSourceMissing (consolidates all
+// five source-family methods).
+TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithUndefinedSource) {
+    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
+                    " constants are not ported";
+}
+
+// CTS testRequestRectangleOnScreen_withTextCursorSource (L3802-3829): the
+// TEXT_CURSOR source rides the same parent->grandparent chain.
+// Gap: same source-parameter family as the UNDEFINED twin.
+TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithTextCursorSource) {
+    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
+                    " constants are not ported";
+}
+
+// CTS testRequestRectangleOnScreen_withInputFocusSource (L3830-3857): the
+// INPUT_FOCUS source rides the chain.
+// Gap: same source-parameter family.
+TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithInputFocusSource) {
+    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
+                    " constants are not ported";
+}
+
+// CTS testRequestRectangleOnScreen_withScrollOnlySource (L3858-3899): the
+// SCROLL_ONLY source rides the chain.
+// Gap: same source-parameter family.
+TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithScrollOnlySource) {
+    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
+                    " constants are not ported";
+}
+
+// CTS testOnFocusChanged_callsRequestRectangleOnScreen (L3531-3546):
+// flag-gated sibling — focus gain requests the rect with the INPUT_FOCUS
+// source.
+// Skeleton:
+//   v.requestFocus();
+//   EXPECT_TRUE(probe.hasCalledRequestRectangleOnScreen());
+//   EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS,
+//             probe.getLastRequestRectangleOnScreenSource());
+// Gap: same missing source surface (the does-not-request arm under the flag
+// off is live as ViewCtsTest.onFocusChangedDoesNotRequestRectangleOnScreen).
+TEST_F(ViewTestGapSkip, onFocusChangedCallsRequestRectangleOnScreen) {
+    GTEST_SKIP() << "framework: requestRectangleOnScreen source-parameter family is not ported"
+                    " (non-flag arm live in ViewCtsTest)";
+}
+
+// CTS testSetEnabled_receiveEvent (L1757-1773): toggling setEnabled emits an
+// accessibility event with CONTENT_CHANGE_TYPE_ENABLED (via UiAutomation).
+// Gap: the UiAutomation accessibility-event family is not ported — no event
+// bus to observe the change type on.
+TEST_F(ViewTestGapSkip, setEnabledReceiveEvent) {
+    GTEST_SKIP() << "framework: UiAutomation accessibility-event family is not ported (no"
+                    " CONTENT_CHANGE_TYPE_ENABLED event to observe)";
+}
+
+// CTS testSetGetOutlineShadowColor (L5453-5477): spot/ambient shadow colors
+// round-trip + view_outlineshadowcolor XML presets (default BLACK, red
+// ambient, blue spot, green both).
+// Skeleton:
+//   EXPECT_EQ(Color::BLACK, v->getOutlineSpotShadowColor());
+//   v->setOutlineSpotShadowColor(Color::YELLOW);
+//   EXPECT_EQ(Color::YELLOW, v->getOutlineSpotShadowColor());
+// Gap: outline shadow color surface absent (view.h grep=0). Stub:
+// ViewCtsTest.outlineShadowColorsMissing.
+TEST_F(ViewTestGapSkip, setGetOutlineShadowColor) {
+    GTEST_SKIP() << "framework: View#set/getOutlineSpotShadowColor +"
+                    " set/getOutlineAmbientShadowColor are not ported";
+}
+
+// CTS testShowContextMenu_withDefaultHapticFeedbackDisabled_performHapticFeedback
+// (L1822-1845): parent shows the context menu for the long click AND
+// performHapticFeedback is called despite the listener's
+// onLongClickUseDefaultHapticFeedback=false (menu showing overrides).
+// Gap: same missing onLongClickUseDefaultHapticFeedback listener face +
+// non-virtual performHapticFeedback as the performLongClick haptic twins.
+TEST_F(ViewTestGapSkip, showContextMenuWithDefaultHapticFeedbackDisabledPerformHapticFeedback) {
+    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
+                    " absent (menu-shown haptic override cannot be expressed)";
+}
+
+// CTS testStartAnimationNull (L321-326): startAnimation(null) throws NPE.
+// Gap: the port dereferences the animation immediately — nullptr is UB, not
+// an assertable exception (recorded).
+TEST_F(ViewTestGapSkip, startAnimationNull) {
+    GTEST_SKIP() << "infra: startAnimation(nullptr) derefs immediately — UB, not an assertable NPE";
+}
+
+// CTS testTouchMode (L4243-4316): tap enters touch mode and evicts focus;
+// key exits; focus requests obey the mode; mouse scroll/down/up re-enter;
+// stylus re-enters.
+// Gap: these transitions must be driven by injected events through the real
+// ViewRoot path — tap-evicts-focus, key-exits and mouse/stylus nuances are
+// not reachable headless. The manual flag flip is live as
+// ViewCtsTest.touchModeToggle (+ touchModeDetached/Attached).
+TEST_F(ViewTestGapSkip, touchMode) {
+    GTEST_SKIP() << "infra: auto touch-mode transitions need injected events through the real"
+                    " ViewRoot path (manual flag flip covered by ViewCtsTest.touchModeToggle)";
+}
+
+// CTS testUpdateDragShadow (L5071-5088): live drag session —
+// startDragAndDrop succeeds, updateDragShadow(shadowBuilder) provokes
+// onDrawShadow on the drag surface, then cancelDragAndDrop.
+// Gap: a live drag session through the window pipeline is not drivable
+// (cancelDragAndDrop absent from view.h); the assertable twins are live as
+// ViewCtsTest.updateDragShadowDetachedView / updateDragShadowNoActiveDrag.
+TEST_F(ViewTestGapSkip, updateDragShadow) {
+    GTEST_SKIP() << "infra: live drag session not drivable (cancelDragAndDrop absent; detached"
+                    " and no-active-drag twins live in ViewCtsTest)";
+}
+
+// CTS testVelocityAPIsFlagDisabled (L5153-5177): with
+// FLAG_TOOLKIT_FRAME_CONTENT_VELOCITY disabled, getFrameContentVelocity()
+// stays pinned at 0 regardless of setFrameContentVelocity(-10/20) and draw.
+// Gap: the velocity APIs exist in the port (view.h:1554-1555) but the attach
+// path enables them permanently — there is no runtime flag to pin them off.
+// The enabled flavor is live as ViewCtsTest.velocityApiFlagEnabled (its final
+// reset leg is a documented expected-red).
+TEST_F(ViewTestGapSkip, velocityApisFlagDisabled) {
+    GTEST_SKIP() << "infra: no runtime flag plumbing — the port attaches with the velocity API"
+                    " permanently enabled (enabled flavor: ViewCtsTest.velocityApiFlagEnabled)";
+}
+
+// CTS testWindowVisibilityChanged (L2929-2955): addView fires
+// onWindowVisibilityChanged; activity setVisible(false) fires
+// dispatch+onWindowVisibilityChanged(GONE); setVisible(true) again; removeView
+// fires it once more.
+// Gap: window-level visibility toggling (the CTS Activity.setVisible lever) is
+// not drivable headless — the port Window has no exposed setVisible seam. The
+// attach arm is live as ViewCtsTest.windowVisibility; the removeView arm
+// could ride along if the window seam is ever added.
+TEST_F(ViewTestGapSkip, windowVisibilityChanged) {
+    GTEST_SKIP() << "infra: window-level setVisible(false/true) is not drivable headless (attach"
+                    " arm live as ViewCtsTest.windowVisibility)";
+}

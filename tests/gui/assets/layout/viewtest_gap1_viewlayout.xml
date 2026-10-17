@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from AOSP CTS cts/tests/tests/view/res/layout/view_layout.xml
+     (root + mock_view excerpt) for ViewTest gap batch 1:
+     ViewTestGap1.accessScrollIndicators (root's scrollIndicators="left|right"
+     is the CTS oracle) and getDrawingRect's attached arm (mock_view needs a
+     real layout pass). Ids are vtgap1_-prefixed to keep the shared test pak
+     collision-free across porter batches. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/vtgap1_viewlayout_root"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scrollIndicators="left|right">
+
+    <View
+        android:id="@+id/vtgap1_mock_view"
+        android:layout_width="75dp"
+        android:layout_height="100dp"/>
+</LinearLayout>

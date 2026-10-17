@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from AOSP CTS cts/tests/tests/view/res/layout/view_layout.xml
+     (scroll_view excerpt) for ViewTest gap batch 3:
+     ViewTestGap3.scrollbarStyle. The CTS test grabs R.id.scroll_view, whose
+     XML arms android:scrollbars so getVerticalScrollbarWidth()/Height() read
+     the configured size (initializeScrollbars runs in the ctor); the test
+     body then flips the style programmatically. scrollIndicators and the
+     @null scrollbar drawables are carried verbatim from the original. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <View
+        android:id="@+id/vtgap3_scroll_view"
+        android:layout_width="100px"
+        android:layout_height="20px"
+        android:scrollbars="horizontal|vertical"
+        android:fadingEdge="horizontal|vertical"
+        android:scrollIndicators="top|bottom"
+        android:fadingEdgeLength="20px"
+        android:scrollbarThumbVertical="@null"
+        android:scrollbarTrackVertical="@null"
+        android:scrollbarThumbHorizontal="@null"
+        android:scrollbarTrackHorizontal="@null"/>
+</LinearLayout>

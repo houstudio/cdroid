@@ -354,10 +354,15 @@ namespace R{
             vt_shared = 0x7f0a0097,
             vt_tag = 0x7f0a0098,
             vtd_target = 0x7f0a0099,
-            vtn_target = 0x7f0a009a,
-            vtp_target = 0x7f0a009b,
-            world = 0x7f0a009c,
-            yellowSquare = 0x7f0a009d,
+            vtgap1_mock_view = 0x7f0a009a,
+            vtgap1_scroll_view = 0x7f0a009b,
+            vtgap1_scroll_view_2 = 0x7f0a009c,
+            vtgap1_viewlayout_root = 0x7f0a009d,
+            vtgap3_scroll_view = 0x7f0a009e,
+            vtn_target = 0x7f0a009f,
+            vtp_target = 0x7f0a00a0,
+            world = 0x7f0a00a1,
+            yellowSquare = 0x7f0a00a2,
         };
     }/*namespace id*/
 
@@ -396,6 +401,9 @@ namespace R{
             scene9 = 0x7f0c0017,
             seekbar_tint = 0x7f0c0018,
             transition_main = 0x7f0c0019,
+            viewtest_gap1_scrollbars = 0x7f0c001a,
+            viewtest_gap1_viewlayout = 0x7f0c001b,
+            viewtest_gap3_scrollview = 0x7f0c001c,
         };
     }/*namespace layout*/
 
