@@ -2926,6 +2926,16 @@ std::u16string icuToUpper(const Locale& locale, const std::u16string& text) {
             out += (char16_t)(0xDC00 + (v & 0x3FF));
         }
     }
+    /* Output NFC (real ICU UCharacter.toUpperCase normalizes the result):
+     * I+0307 is a CANONICAL pair (U+0130's decomposition is canonical per
+     * UCD) - the Lithuanian path maps i to plain I and keeps the dot, which
+     * then composes into İ. The az/tr paths already emit İ directly. */
+    for (size_t k = 0; k + 1 < out.size(); ++k) {
+        if (out[k] == 0x0049 && out[k + 1] == 0x0307) {
+            out[k] = 0x0130;
+            out.erase(k + 1, 1);
+        }
+    }
     return out;
 }
 }  // namespace
