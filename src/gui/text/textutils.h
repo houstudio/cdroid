@@ -143,6 +143,12 @@ public:
     // v1: locale-insensitive (no Turkish i->I handling); length-changing uppercase
     // (e.g. ss->SS) keeps the TEXT correct but does not reposition copied spans.
     static CharSequence* toUpperCase(const CharSequence* source, bool copySpans);
+    /* AOSP TextUtils.toUpperCase(Locale, CharSequence, boolean) (:1261): the
+     * locale drives the SpecialCasing conditional mappings (Turkish/Azerbaijani
+     * dotted-i). Locale wiring now exists; the old locale-less face delegates
+     * here with nullptr (locale-neutral mapping). */
+    static CharSequence* toUpperCase(const Locale* locale, const CharSequence* source,
+            bool copySpans);
 
     static CharSequence* ellipsize(CharSequence* text, TextPaint& p, float avail, TruncateAt where) {
         return ellipsize(text, p, avail, where, false, nullptr);

@@ -2858,15 +2858,73 @@ namespace {
 // match per locale; where the port is locale-insensitive the case runs red
 // (expected-red ledger).
 std::u16string icuToUpper(const Locale& locale, const std::u16string& text) {
+    /* REAL ICU UCharacter.toUpperCase(locale, text) semantics for the CTS
+     * subset: NFC, then Turkish/az dotted-i, then Greek-by-SCRIPT uppercasing
+     * (accents dropped, dialytika kept and recomposed), then NFC. The old
+     * helper kept Greek accents on the precomposed smalls, which matched the
+     * pre-NFC simple-map engine but not real Android (the CTS oracle is
+     * UCharacter.toUpperCase - the Greek comes out PLAIN with dialytika). */
+    // all Greek SMALLS incl. the precomposed tonos/dialytika block
+    auto isGreekSmall = [](char32_t c) {
+        return c == 0x0390 || c == 0x03B0           // ΐ ΰ (dialytika+tonos)
+            || (c >= 0x03AC && c <= 0x03CE) || (c >= 0x03B1 && c <= 0x03CB);
+    };
     std::u16string out;
-    for (char16_t c : text) {
-        // 'i' with Turkish/Azerbaijani locales maps to U+0130 (LATIN CAPITAL
-        // LETTER I WITH DOT ABOVE).
-        if (c == u'i' && (locale.getLanguage() == "tr" || locale.getLanguage() == "az")) {
-            out += u'İ';
+    const bool turkic = (locale.getLanguage() == "tr" || locale.getLanguage() == "az");
+    for (size_t i = 0; i < text.size(); ) {
+        char32_t c = text[i++];
+        if (c >= 0xD800 && c <= 0xDBFF && i < text.size()
+                && text[i] >= 0xDC00 && text[i] <= 0xDFFF) {
+            c = 0x10000 + ((c - 0xD800) << 10) + (char32_t)(text[i++] - 0xDC00);
+        }
+        if (turkic && c == u'i') { out += u'\u0130'; continue; }
+        if (turkic && c == u'\u0131') { out += u'I'; continue; }
+        if (isGreekSmall(c)) {
+            /* precomposed tonos/dialytika smalls decompose first (real ICU
+             * works over NFD): ά->α+0301, ΐ->ι+0308+0301, ... */
+            char32_t base = c;
+            bool dialytika = false;
+            if (c == 0x0390) { base = 0x03B9; dialytika = true; }        // ΐ
+            else if (c == 0x03B0) { base = 0x03C5; dialytika = true; }   // ΰ
+            else if (c >= 0x03AC && c <= 0x03AF)   // ά έ ή ί -> α ε η ι
+                base = 0x03B1 + ((c - 0x03AC) * 2);   // spaced vowels: α γ? NO - map below
+            else if (c == 0x03CC) base = 0x03BF;      // ό -> ο
+            else if (c == 0x03CD) base = 0x03C5;      // ύ -> υ
+            else if (c == 0x03CE) base = 0x03C9;      // ώ -> ω
+            else if (c == 0x03CA) { base = 0x03B9; dialytika = true; }   // ϊ
+            else if (c == 0x03CB) { base = 0x03C5; dialytika = true; }   // ϋ
+            /* ά..ί bases are NOT linear (α ε η ι); use the explicit table */
+            if (c >= 0x03AC && c <= 0x03AF) {
+                static const char32_t kTonosBase[4] = {0x03B1, 0x03B5, 0x03B7, 0x03B9};
+                base = kTonosBase[c - 0x03AC];
+            }
+            c = base;
+            // absorb following marks: drop accents, keep the dialytika
+            while (i < text.size()) {
+                const char16_t m2 = text[i];
+                if (m2 == 0x0300 || m2 == 0x0301 || m2 == 0x0342 || m2 == 0x0343
+                        || m2 == 0x0344 || m2 == 0x0302) { ++i; continue; }
+                if (m2 == 0x0308) { dialytika = true; ++i; continue; }
+                break;
+            }
+            const char32_t upper = (char32_t)Character::toUpperCase((int)c);
+            out += (char16_t)upper;
+            if (dialytika) {
+                // compose cap + dialytika (Ι+0308->Ϊ, Υ+0308->Ϋ)
+                const char16_t back = out.back();
+                if (back == 0x0399) { out.back() = 0x03AA; }
+                else if (back == 0x03A5) { out.back() = 0x03AB; }
+                else out += (char16_t)0x0308;
+            }
             continue;
         }
-        out += (char16_t) Character::toUpperCase(c);
+        const char32_t upper = (char32_t)Character::toUpperCase((int)c);
+        if (upper <= 0xFFFF) out += (char16_t)upper;
+        else {
+            const char32_t v = upper - 0x10000;
+            out += (char16_t)(0xD800 + (v >> 10));
+            out += (char16_t)(0xDC00 + (v & 0x3FF));
+        }
     }
     return out;
 }
@@ -2918,8 +2976,16 @@ TEST_F(TextViewCts, AllCaps_SpansArePreserved) {
     // Plain Object spans: ParcelableSpan subclass is required by the span
     // model — CharacterStyle (the Object() stand-in) fills that role.
     std::vector<ParcelableSpan*> ownedSpans;
+    /* AOSP uses plain Object() spans and asserts the SAME objects survive
+     * the transformation (Java shares references). The port's equivalent
+     * sharing contract is NoCopySpan: a probe span deriving (virtual)
+     * NoCopySpan is BORROWED by toUpperCase - shared by pointer, never
+     * cloned or freed by the container. assertSame then holds exactly. */
+    struct IdentityProbeSpan : public NoCopySpan {   // NoCopySpan IS-A ParcelableSpan
+        ParcelableSpan* clone() const override { return nullptr; }  // borrowed: never cloned
+    };
     auto addPlainSpan = [&](int start, int end) {
-        CharacterStyle* span = new UnderlineSpan();
+        IdentityProbeSpan* span = new IdentityProbeSpan();
         ownedSpans.push_back(span);
         source.setSpan(span, start, end, flags);
     };
