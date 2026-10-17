@@ -189,7 +189,11 @@ void Window::initWindow(){
     mActionMode = nullptr;
     mMenuInflater = nullptr;
     setBackground(nullptr);
-    setLayoutDirection(View::LAYOUT_DIRECTION_LTR);
+    /* AOSP Window sets NEITHER direction: a view that leaves
+     * layoutDirection at INHERIT resolves at the root from the LOCALE
+     * (getLayoutDirectionFromLocale) - ar/he mirrors, everything else LTR.
+     * The old forced LTR locked the whole tree against RTL locales. Same
+     * disease as the setTextDirection(LTR) line removed this morning. */
     /* AOSP Window/PhoneWindow never force a text direction - a view that
      * leaves it at INHERIT resolves FIRST_STRONG at the root. The old
      * forced LTR(3) poisoned the whole inheritance chain: every plain

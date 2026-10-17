@@ -184,10 +184,15 @@ void sendString(TextView* view, const std::string& text) {
     }
 }
 
-// CtsKeyEventUtil.sendKeys(SHIFT_LEFT, ALT_LEFT, DPAD_UP): modifier key-downs,
-// the final key tapped with the accumulated meta state, modifiers released.
+// CtsKeyEventUtil.sendKeys(SHIFT_LEFT, ALT_LEFT, DPAD_UP): every key goes out
+// as a FRESH KeyEvent(own meta) - sendKeyDownUp news each event with meta 0
+// (no chord accumulation). The old helper baked the accumulated modifiers
+// into the final key, which routed ALT+UP to top()/extendSelection(0) instead
+// of AOSP's up()/moveUp - and moveUp's first branch COLLAPSES an active
+// selection onto its start, exactly what the CTS asserts (found by reading
+// CtsKeyEventUtil.sendKeyDownUp: new KeyEvent(ACTION_DOWN, key), meta=0).
 void sendModifierCombo(TextView* view, const std::vector<int>& heldKeys, int keyCode) {
-    int meta = 0;
+    int meta = 0;   // unused by sendKey below; kept for signature clarity
     std::vector<KeyEvent*> downs;
     const nsecs_t downTime = SystemClock::uptimeMillis();
     for (int held : heldKeys) {
@@ -200,7 +205,7 @@ void sendModifierCombo(TextView* view, const std::vector<int>& heldKeys, int key
         view->onKeyDown(held, *d);
         downs.push_back(d);
     }
-    sendKey(view, keyCode, meta);
+    sendKey(view, keyCode, 0);   // CtsKeyEventUtil: fresh event, meta 0
     for (KeyEvent* d : downs) {
         KeyEvent* u = KeyEvent::obtain(downTime, SystemClock::uptimeMillis(),
                 KeyEvent::ACTION_UP, d->getKeyCode(), 0, 0, -1, 0, 0, 0);
