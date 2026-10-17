@@ -16,11 +16,18 @@ namespace R{
             anim_scale = 0x7f010006,
             anim_set = 0x7f010007,
             anim_translate = 0x7f010008,
-            cycle_alpha = 0x7f010009,
-            cycle_interpolator = 0x7f01000a,
-            decelerate_alpha = 0x7f01000b,
-            layout_anim_controller_animation = 0x7f01000c,
-            slide_in_left = 0x7f01000d,
+            changing_reset_state_anim = 0x7f010009,
+            changing_state_list_animator = 0x7f01000a,
+            changing_test_animator = 0x7f01000b,
+            cycle_alpha = 0x7f01000c,
+            cycle_interpolator = 0x7f01000d,
+            decelerate_alpha = 0x7f01000e,
+            layout_anim_controller_animation = 0x7f01000f,
+            reset_state_anim = 0x7f010010,
+            slide_in_left = 0x7f010011,
+            test_animator = 0x7f010012,
+            test_state_list_animator = 0x7f010013,
+            test_state_list_animator_2 = 0x7f010014,
         };
     }/*namespace anim*/
 
@@ -110,14 +117,18 @@ namespace R{
     namespace dimen{
         enum : int {
             app_icon_size = 0x7f070000,
-            frac100perc = 0x7f070001,
-            neg_dimen_149 = 0x7f070002,
-            neg_dimen_151 = 0x7f070003,
-            pos_dimen_149 = 0x7f070004,
-            pos_dimen_151 = 0x7f070005,
-            thumbnail_height = 0x7f070006,
-            thumbnail_width = 0x7f070007,
-            toast_y_offset = 0x7f070008,
+            changing_state_list_anim_target_x_value = 0x7f070001,
+            frac100perc = 0x7f070002,
+            neg_dimen_149 = 0x7f070003,
+            neg_dimen_151 = 0x7f070004,
+            pos_dimen_149 = 0x7f070005,
+            pos_dimen_151 = 0x7f070006,
+            reset_state_value = 0x7f070007,
+            test_animator_target_x = 0x7f070008,
+            test_animator_target_y = 0x7f070009,
+            thumbnail_height = 0x7f07000a,
+            thumbnail_width = 0x7f07000b,
+            toast_y_offset = 0x7f07000c,
         };
     }/*namespace dimen*/
 

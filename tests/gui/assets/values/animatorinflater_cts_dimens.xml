@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/view/res/values/dimens.xml entries for the
+     AnimatorInflaterTest port (default-config values; the -land overrides
+     30dp/100dp/200dp are deferred with the runtime-rotation gap). -->
+<resources>
+    <dimen name="test_animator_target_x">10dp</dimen>
+    <dimen name="test_animator_target_y">20dp</dimen>
+    <dimen name="reset_state_value">50dp</dimen>
+    <dimen name="changing_state_list_anim_target_x_value">100dp</dimen>
+</resources>
