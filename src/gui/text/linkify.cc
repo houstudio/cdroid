@@ -18,7 +18,14 @@ constexpr int PHONE_NUMBER_MINIMUM_DIGITS = 5;
 // either a scheme-prefixed URL or a bare "host.tld[/path]" domain.
 const std::regex& webUrlRe() {
     static const std::regex re(
-        R"((?:https?|ftp)://[^\s/$.?#].[^\s]*)"
+        /* AOSP Patterns.WEB_URL_WITH_PROTOCOL tail (:438 = PATH_AND_QUERY,
+         * :369-371): anything after the host must START with '/' or '?' -
+         * a bare trailing '.' after the TLD is NOT part of the URL (the
+         * old '[^\s]*' tail swallowed it; CTS AccessAutoLinkMask). */
+        /* host = dot-separated labels (RELAXED_DOMAIN_NAME approximation,
+         * dots INSIDE the host, none trailing); tail must open with / or ?
+         * (AOSP PATH_AND_QUERY :369) - a bare trailing '.' stays out. */
+        R"((?:https?|ftp)://(?:[^\s/$.?#]+\.)+[^\s/$.?#]+(?:[/\?][^\s]*)?)"
         R"(|)"
         R"([a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}(?:/[^\s]*)?)",
         std::regex::icase);

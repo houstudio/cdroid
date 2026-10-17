@@ -1944,7 +1944,12 @@ void TextView::append(const CharSequence& text) {
 }
 
 void TextView::append(const CharSequence& text, int start, int end) {
-    if (dynamic_cast<Editable*>(mText)!=nullptr) {
+    /* AOSP TextView.append(CharSequence,int,int): upgrade the buffer when it
+     * is NOT yet Editable (`if (!(mText instanceof Editable)) setText(...)`)
+     * - the old port-side guard was inverted, so append on a plain buffer
+     * never upgraded and the CTS testAppend shape had to be contorted
+     * around it (found by the 23-red baseline triage). */
+    if (dynamic_cast<Editable*>(mText) == nullptr) {
         setText(mText, BufferType::EDITABLE);
     }
     dynamic_cast<Editable*>(mText)->append(text, start, end);
@@ -3967,8 +3972,21 @@ void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right
             // set re-deletes the dangling pointers (double free).
             dr->mDrawableError = dr->mDrawableTemp = nullptr;
             dr->mDrawableLeftInitial = dr->mDrawableRightInitial = nullptr;
+            /* AOSP keeps the compound-drawable TINT across a full clear (the
+             * tint state outlives the drawable slots; the CTS
+             * AccessCompoundDrawableTint asserts exactly that). The port
+             * stores tint inside Drawables, so carry it over the delete. */
+            const auto savedTintList = dr->mTintList;
+            const auto savedTintMode = dr->mTintMode;
+            const bool hadTintState = (savedTintList != nullptr)
+                    || (savedTintMode != PorterDuff::Mode::NOOP);
             delete mDrawables;
             mDrawables = nullptr;
+            if (hadTintState) {
+                mDrawables = dr = new Drawables(getContext());
+                dr->mTintList = savedTintList;
+                dr->mTintMode = savedTintMode;
+            }
             // The tail below ("save initial left/right") still writes through
             // dr — null it or those two assignments land on the freed block
             // (valgrind: two Invalid writes, offsets 64/72; reviewer 56 Fix1).
@@ -4796,6 +4814,13 @@ void TextView::updateTextColors() {
             mTextPaint.linkColor = color;
             inval = true;
         }
+    } else if (mTextPaint.linkColor != mCurTextColor) {
+        /* AOSP: a null link color list falls back to the TEXT color (the
+         * CTS AccessLinkTextColor null arm asserts priorTextColor); the
+         * resolved CURRENT text color (theme-aware), not the paint's raw
+         * default. */
+        mTextPaint.linkColor = mCurTextColor;
+        inval = true;
     }
     if (mHintTextColor!=nullptr) {
         color = mHintTextColor->getColorForState(drawableState,0);
@@ -6036,7 +6061,10 @@ void TextView::updateCursorVisibleInternal()  {
 }
 
 bool TextView::isCursorVisible()const {
-    return mEditor ? mEditor->isCursorVisible() : false;
+    // AOSP TextView.java:12628-12631: true is the default value with no
+    // editor (the old port-side `: false` inverted the default and failed
+    // the CTS AccessCursorVisible first arm).
+    return mEditor ? mEditor->isCursorVisible() : true;
 }
 
 bool TextView::isCursorVisibleFromAttr() const {
