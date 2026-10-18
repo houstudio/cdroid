@@ -205,6 +205,7 @@
 #include <view/keyevent.h>
 #include <view/layoutinflater.h>
 #include <widget/editor.h>
+#include <widget/editorinfo.h>
 #include <widget/linearlayout.h>
 
 using namespace cdroid;
@@ -421,6 +422,30 @@ TEST_F(EditTextCts, SetSelectionIndexAfterLast) {
     mEditText->setText("android");
     EXPECT_THROW(mEditText->setSelection((int)mEditText->getText().length() + 1),
                  std::out_of_range);
+}
+
+TEST_F(EditTextCts, CommitTextAfterFilteredInputKeepsSelectionInRange) {
+    mEditText->setText("12");
+    mEditText->setSelection(2);
+    mEditText->setInputType(EditorInfo::TYPE_CLASS_NUMBER);
+    mEditText->setFilters({new InputFilter::LengthFilter(2)});
+
+    EXPECT_NO_THROW(mEditText->getEditor()->commitText(L"5"));
+    EXPECT_EQ("12", std::string(mEditText->getText()));
+    EXPECT_EQ(2, mEditText->getSelectionStart());
+    EXPECT_EQ(2, mEditText->getSelectionEnd());
+}
+
+TEST_F(EditTextCts, CommitTextAfterPartiallyFilteredInputKeepsSelectionInRange) {
+    mEditText->setText("12");
+    mEditText->setSelection(2);
+    mEditText->setInputType(EditorInfo::TYPE_CLASS_NUMBER);
+    mEditText->setFilters({new InputFilter::LengthFilter(3)});
+
+    EXPECT_NO_THROW(mEditText->getEditor()->commitText(L"345"));
+    EXPECT_EQ("123", std::string(mEditText->getText()));
+    EXPECT_EQ(3, mEditText->getSelectionStart());
+    EXPECT_EQ(3, mEditText->getSelectionEnd());
 }
 
 // ---------------------------------------------------------------------------

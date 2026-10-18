@@ -727,8 +727,13 @@ int Editor::commitText(const std::wstring& text) {
     std::u16string u16;
     for (wchar_t ch : text) u16.push_back((char16_t)ch);
     const int where = insertPosition();
+    const int lengthBeforeCommit = (int)editable->length();
     editable->insert(where, SpannableStringBuilder(u16));
-    Selection::setSelection(editable, where + (int)u16.size());
+    const int lengthAfterCommit = (int)editable->length();
+    // InputFilters may reject or truncate the IME text; only advance over what survived.
+    const int acceptedLength = std::max(0, lengthAfterCommit - lengthBeforeCommit);
+    const int cursorPosition = std::min(where + acceptedLength, lengthAfterCommit);
+    Selection::setSelection(editable, cursorPosition);
     makeBlink();
     mTextView->invalidate(true);
     return (int)u16.size();
