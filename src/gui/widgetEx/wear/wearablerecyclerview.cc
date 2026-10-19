@@ -139,7 +139,7 @@ float WearableRecyclerView::getBezelFraction() const{
 }
 
 void WearableRecyclerView::setEdgeItemsCenteringEnabled(bool isEnabled) {
-    if (0/*!getResources().getConfiguration().isScreenRound()*/) {
+    if (!getResources().getConfiguration().isScreenRound()) {
         mEdgeItemsCenteringEnabled = false;
         return;
     }

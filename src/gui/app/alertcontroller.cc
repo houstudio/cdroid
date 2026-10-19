@@ -161,7 +161,11 @@ void AlertController::setView(View* view, int viewSpacingLeft, int viewSpacingTo
     mViewSpacingBottom = viewSpacingBottom;
 }
 
-void AlertController::setButton(int whichButton,const std::string&text,DialogInterface::OnClickListener listener){
+void AlertController::setButtonPanelLayoutHint(int hint) {
+    mButtonPanelLayoutHint = hint;
+}
+
+void AlertController::setButton(int whichButton,const std::string&text,const DialogInterface::OnClickListener& listener){
     switch (whichButton) {
 
     case DialogInterface::BUTTON_POSITIVE:

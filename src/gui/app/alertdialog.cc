@@ -33,7 +33,7 @@ AlertDialog::AlertDialog(Context*ctx,int themeResId,bool createContextThemeWrapp
     P = nullptr;
 }
 
-AlertDialog::AlertDialog(Context*ctx,bool cancelable,DialogInterface::OnCancelListener listener)
+AlertDialog::AlertDialog(Context*ctx,bool cancelable,const DialogInterface::OnCancelListener& listener)
    :AlertDialog(ctx,0){
     setCancelable(cancelable);
     setOnCancelListener(listener);
@@ -124,8 +124,12 @@ void AlertDialog::setView(View* view, int viewSpacingLeft, int viewSpacingTop, i
     mAlert->setView(view,viewSpacingLeft,viewSpacingTop,viewSpacingRight,viewSpacingBottom);
 }
 
-void AlertDialog::setButton(int whichButton,const std::string&text, OnClickListener listener) {
+void AlertDialog::setButton(int whichButton,const std::string&text,const OnClickListener& listener) {
     mAlert->setButton(whichButton, text, listener);
+}
+
+void AlertDialog::setButtonPanelLayoutHint(int hint) {
+    mAlert->setButtonPanelLayoutHint(hint);
 }
 
 Button* AlertDialog::getButton(int whichButton) {
@@ -244,40 +248,40 @@ AlertDialog::Builder& AlertDialog::Builder::setIconAttribute(int attrId){
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setPositiveButton(const std::string& text, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setPositiveButton(const std::string& text, const DialogInterface::OnClickListener& listener){
     // AOSP CharSequence form.
     P->mPositiveButtonText = text;
     P->mPositiveButtonListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setPositiveButton(int textId, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setPositiveButton(int textId, const DialogInterface::OnClickListener& listener){
     P->mPositiveButtonText = P->mContext->getString(textId);
     P->mPositiveButtonListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setNegativeButton(const std::string& text, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setNegativeButton(const std::string& text, const DialogInterface::OnClickListener& listener){
     // AOSP CharSequence form.
     P->mNegativeButtonText = text;
     P->mNegativeButtonListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setNegativeButton(int textId, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setNegativeButton(int textId, const DialogInterface::OnClickListener& listener){
     P->mNegativeButtonText = P->mContext->getString(textId);
     P->mNegativeButtonListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setNeutralButton(const std::string& text, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setNeutralButton(const std::string& text,const DialogInterface::OnClickListener& listener){
     // AOSP CharSequence form.
     P->mNeutralButtonText = text;
     P->mNeutralButtonListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setNeutralButton(int textId, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setNeutralButton(int textId,const DialogInterface::OnClickListener& listener){
     P->mNeutralButtonText = P->mContext->getString(textId);
     P->mNeutralButtonListener = listener;
     return *this;
@@ -288,41 +292,41 @@ AlertDialog::Builder& AlertDialog::Builder::setCancelable(bool cancelable){
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setOnCancelListener(DialogInterface::OnCancelListener onCancelListener){
+AlertDialog::Builder& AlertDialog::Builder::setOnCancelListener(const DialogInterface::OnCancelListener& onCancelListener){
     P->mOnCancelListener = onCancelListener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setOnDismissListener(DialogInterface::OnDismissListener onDismissListener){
+AlertDialog::Builder& AlertDialog::Builder::setOnDismissListener(const DialogInterface::OnDismissListener& onDismissListener){
     P->mOnDismissListener = onDismissListener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setOnKeyListener(DialogInterface::OnKeyListener onKeyListener){
+AlertDialog::Builder& AlertDialog::Builder::setOnKeyListener(const DialogInterface::OnKeyListener& onKeyListener){
     P->mOnKeyListener = onKeyListener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setItems(int itemsId,OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setItems(int itemsId,const OnClickListener& listener){
     P->mItems = P->mContext->getResources().getStringArray(itemsId);
     P->mOnClickListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setItems(const std::vector<std::string>&items, DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setItems(const std::vector<std::string>&items,const DialogInterface::OnClickListener& listener){
     P->mItems = items;
     P->mOnClickListener = listener;
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setAdapter(ListAdapter* adapter,DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setAdapter(ListAdapter* adapter,const DialogInterface::OnClickListener& listener){
     P->mAdapter = adapter;
     P->mOnClickListener = listener;
     return *this;
 }
 
 AlertDialog::Builder& AlertDialog::Builder::setMultiChoiceItems(int itemsId,
-      const std::vector<bool>& checkedItems,DialogInterface::OnMultiChoiceClickListener listener){
+      const std::vector<bool>& checkedItems,const DialogInterface::OnMultiChoiceClickListener& listener){
     P->mItems = P->mContext->getResources().getStringArray(itemsId);
     P->mOnCheckboxClickListener = listener;
     P->mCheckedItems = checkedItems;
@@ -331,7 +335,7 @@ AlertDialog::Builder& AlertDialog::Builder::setMultiChoiceItems(int itemsId,
 }
 
 AlertDialog::Builder& AlertDialog::Builder::setMultiChoiceItems(const std::vector<std::string>&items, 
-      const std::vector<bool>&checkedItems, DialogInterface::OnMultiChoiceClickListener listener){
+      const std::vector<bool>&checkedItems, const DialogInterface::OnMultiChoiceClickListener& listener){
     P->mItems = items;
     P->mOnCheckboxClickListener = listener;
     P->mCheckedItems = checkedItems;
@@ -340,7 +344,7 @@ AlertDialog::Builder& AlertDialog::Builder::setMultiChoiceItems(const std::vecto
 }
 
 AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(int itemsId,
-      int checkedItem, DialogInterface::OnClickListener listener){
+      int checkedItem, const DialogInterface::OnClickListener& listener){
     P->mItems = P->mContext->getResources().getStringArray(itemsId);
     P->mOnClickListener = listener;
     P->mCheckedItem = checkedItem;
@@ -348,7 +352,7 @@ AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(int itemsId,
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(const std::vector<std::string>&items, int checkedItem,DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(const std::vector<std::string>&items, int checkedItem,const DialogInterface::OnClickListener& listener){
     P->mItems = items;
     P->mOnClickListener = listener;
     P->mCheckedItem = checkedItem;
@@ -356,7 +360,7 @@ AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(const std::vect
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(ListAdapter* adapter, int checkedItem,DialogInterface::OnClickListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(ListAdapter* adapter, int checkedItem,const DialogInterface::OnClickListener& listener){
     P->mAdapter = adapter;
     P->mOnClickListener = listener;
     P->mCheckedItem = checkedItem;
@@ -364,7 +368,7 @@ AlertDialog::Builder& AlertDialog::Builder::setSingleChoiceItems(ListAdapter* ad
     return *this;
 }
 
-AlertDialog::Builder& AlertDialog::Builder::setOnItemSelectedListener(AdapterView::OnItemSelectedListener listener){
+AlertDialog::Builder& AlertDialog::Builder::setOnItemSelectedListener(const AdapterView::OnItemSelectedListener& listener){
     P->mOnItemSelectedListener = listener;
     return *this;
 }

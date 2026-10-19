@@ -196,7 +196,8 @@ public:
     void setView(int layoutResId);
     void setView(View* view);
     void setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,int viewSpacingBottom);
-    void setButton(int whichButton,const std::string&text,DialogInterface::OnClickListener listener);
+    void setButton(int whichButton,const std::string&text,const DialogInterface::OnClickListener& listener);
+    void setButtonPanelLayoutHint(int hint);
     void setIcon(int resId);
     void setIcon(Drawable* icon);
     int getIconAttributeResId(int attrId);

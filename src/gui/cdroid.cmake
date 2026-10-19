@@ -69,6 +69,7 @@ if(ENABLE_DIALOGS OR ENABLE_SPINNER)
         app/alertdialoglayout.cc   # com.android.internal.widget.AlertDialogLayout
         app/buttonbarlayout.cc     # com.android.internal.widget.ButtonBarLayout
         app/dialog.cc
+        app/datepickerdialog.cc
         app/uiautomation.cc
         app/autotest.cc
         app/artemishelper.cc
