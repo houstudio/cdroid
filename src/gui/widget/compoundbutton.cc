@@ -34,11 +34,14 @@ CompoundButton::CompoundButton(Context*ctx)
 CompoundButton::CompoundButton(Context*ctx,const AttributeSet* attrs):CompoundButton(ctx,attrs,0){}
 
 CompoundButton::CompoundButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+  :CompoundButton(ctx,pAttrs,defStyleAttr,0){}
+
+CompoundButton::CompoundButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
   :Button(ctx,pAttrs, defStyleAttr){
     initCompoundButton();
     // AOSP CompoundButton ctor: obtainStyledAttributes(pAttrs, styleable, defStyleAttr, 0);
     // reads button, buttonTintMode, buttonTint, checked in that order, then applyButtonTint().
-    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CompoundButton, defStyleAttr, 0);
+    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CompoundButton, defStyleAttr, defStyleRes);
     Drawable* d = ta->getDrawable(R::styleable::CompoundButton_button);
     if (d) setButtonDrawable(d);
 
@@ -347,7 +350,11 @@ CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs)
 }
 
 CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr)
-    :CompoundButton(ctx,attrs,defStyleAttr){
+    :CompoundButton(ctx,attrs,defStyleAttr,0){
+}
+
+CheckBox::CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes)
+    :CompoundButton(ctx,attrs,defStyleAttr,defStyleRes){
 }
 
 std::string CheckBox::getAccessibilityClassName()const{

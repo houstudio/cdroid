@@ -22,6 +22,9 @@
 #include <widget/edittext.h>
 #include <widget/scroller.h>
 #include <core/sparsearray.h>
+#include <text/method/numberkeylistener.h>
+#include <memory>
+#include <text/inputtype.h>
 
 namespace cdroid{
 
@@ -138,6 +141,32 @@ private:
     int mLastHandledDownDpadKeyCode;
     Cairo::RefPtr<Cairo::LinearGradient>mPat;
     PressedStateHelper* mPressedStateHelper;
+private:
+    /* AOSP NumberPicker.InputTextFilter (NumberPicker.java:2222-2262): the
+       input EditText's filter — numeric mode caps typing at mMaxValue (and
+       at the max value's digit length), displayed-values mode prefix-matches
+       entries (typing 'a'/'p' selects AM/PM). */
+    class InputTextFilter : public NumberKeyListener {
+    public:
+        InputTextFilter() = default;
+        explicit InputTextFilter(NumberPicker* owner) : mOwner(owner) {}
+        int getInputType() const override { return InputType::TYPE_CLASS_TEXT; }
+    protected:
+        std::u16string getAcceptedChars() const override;
+    public:
+        CharSequence* filter(CharSequence* source, int start, int end,
+                Spanned* dest, int dstart, int dend) override;
+    public:
+        /* Java's inner class carries an implicit outer reference; C++ needs
+           the explicit back-pointer. Wired in the NumberPicker ctor (the
+           enclosing class cannot touch a nested-class private member). */
+        NumberPicker* mOwner = nullptr;
+    };
+    InputTextFilter mInputTextFilter;   // borrowed by the Editable (never freed by it)
+    /* Teardown guard for the input's focus listener (the AutoCompleteTextView
+     * pattern): a focus loss fired while the child tree detaches during
+     * ~NumberPicker must not run validateInputTextView on the dying picker. */
+    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
 private:
     void initView();
     float getMaxTextSize()const;

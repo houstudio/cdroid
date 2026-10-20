@@ -33,7 +33,11 @@ ToggleButton::ToggleButton(Context*ctx)
 ToggleButton::ToggleButton(Context*ctx,const AttributeSet* attrs):ToggleButton(ctx,attrs,cdroid::internal::R::attr::buttonStyleToggle){}
 
 ToggleButton::ToggleButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
-  :CompoundButton(ctx,pAttrs, defStyleAttr){
+  :ToggleButton(ctx,pAttrs,defStyleAttr,0){
+}
+
+ToggleButton::ToggleButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :CompoundButton(ctx,pAttrs, defStyleAttr, defStyleRes){
     mIndicatorDrawable=nullptr;
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::ToggleButton, defStyleAttr);

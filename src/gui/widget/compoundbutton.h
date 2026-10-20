@@ -54,6 +54,7 @@ public:
     CompoundButton(Context*ctx);   // AOSP CompoundButton(Context)
     CompoundButton(Context*ctx,const AttributeSet*attrs);
     CompoundButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    CompoundButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~CompoundButton()override;
     void setButtonDrawable(int resid);
     void setButtonDrawable(Drawable*d);

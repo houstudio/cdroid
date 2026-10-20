@@ -26,7 +26,11 @@
 #include <content/Locale.h>
 #include <content/numberformat.h>
 #include <text/textutils.h>
+#include <text/spannablestring.h>
 #include <utils/mathutils.h>
+#include <algorithm>
+#include <cctype>
+#include <memory>
 #include <porting/cdlog.h>
 
 //https://gitee.com/awang/WheelView/blob/master/src/com/wangjie/wheelview/WheelView.java
@@ -208,10 +212,28 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
     // the soft keyboard walks the text path and inserts '\n' — the single-line
     // edit box turns multi-line (Android never shows this because the number
     // pad + IME_ACTION_DONE produce no newline).
+    mInputTextFilter.mOwner = this;   // Java inner-class outer reference
     mInputText->setInputType(EditorInfo::TYPE_CLASS_NUMBER);
     mInputText->setImeOptions(EditorInfo::IME_ACTION_DONE);
-    mInputText->setEnabled(false);
-    mInputText->setFocusable(false);
+    /* AOSP ctor (NumberPicker.java:763-776): focus wiring + the InputTextFilter.
+       The old port hard-disabled the input (setEnabled(false) +
+       setFocusable(false) - nowhere in AOSP): the input never joined
+       addFocusables, could not take focus, and typed digits never committed
+       (focus-loss validation). AOSP instead:
+         gain  -> selectAll
+         loss  -> setSelection(0,0) + validateInputTextView
+         edits -> InputTextFilter (max-value cap / displayed-value prefix). */
+    mInputText->setOnFocusChangeListener(
+            [this, alive = mAliveFlag](View& v, bool hasFocus) {
+        if (!*alive) return;   // dying picker: no teardown-time validation
+        if (hasFocus) {
+            mInputText->selectAll();
+        } else {
+            mInputText->setSelection(0, 0);
+            validateInputTextView(&v);
+        }
+    });
+    mInputText->setFilters({ &mInputTextFilter });
     mUpdateInputTextInFling = taCd->getBoolean(R::styleable::NumberPickerCdroid_updateInputTextInFling, mUpdateInputTextInFling);
     mTextAlign = mInputText->getGravity();
     mTextSize2 = mInputText->getTextSize();
@@ -299,6 +321,7 @@ void NumberPicker::onDetachedFromWindow() {
 }
 
 NumberPicker::~NumberPicker(){
+    *mAliveFlag = false;   // FIRST: the input's focus listener bails on a dying picker
     delete mPressedStateHelper;
     delete mDividerDrawable;
     delete mItemBackground;
@@ -1831,6 +1854,93 @@ void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
 
 std::string NumberPicker::formatNumber(int value){
     return (mFormatter != nullptr) ? mFormatter(value):formatNumberWithLocale(value);
+}
+
+// AOSP NumberPicker.DIGIT_CHARACTERS (NumberPicker.java:2198-2216).
+std::u16string NumberPicker::InputTextFilter::getAcceptedChars() const {
+    static const char16_t kDigits[] =
+        u"0123456789"
+        u"٠١٢٣٤٥٦٧٨٩"
+        u"۰۱۲۳۴۵۶۷۸۹"
+        u"०१२३४५६७८९"
+        u"০১২৩৪৫৬৭৮৯"
+        u"೦೧೨೩೪೫೬೭೮೯";
+    return kDigits;
+}
+
+// AOSP InputTextFilter#filter (NumberPicker.java:2234-2262), ported.
+CharSequence* NumberPicker::InputTextFilter::filter(CharSequence* source, int start, int end,
+        Spanned* dest, int dstart, int dend) {
+    // We don't know what the output will be, so always cancel any pending
+    // set selection command. (AOSP mSetSelectionCommand is not ported.)
+    /* subSequence returns an OWNED slice that may be null (the base
+       CharSequence default - e.g. the static EMPTY_SPANNED handed to the
+       first setText during the picker ctor). Guarded + freed reader. */
+    auto slice16 = [](CharSequence* c) -> std::u16string {
+        std::u16string out;
+        if (c != nullptr) {
+            out = c->toUTF16();
+            delete c;
+        }
+        return out;
+    };
+    if (mOwner->mDisplayedValues.empty()) {
+        CharSequence* superResult = NumberKeyListener::filter(source, start, end, dest, dstart, dend);
+        std::unique_ptr<CharSequence> owned(superResult);   // super's result is owned
+        std::u16string filteredText;
+        if (superResult != nullptr) {
+            filteredText = superResult->toUTF16();
+        } else if (CharSequence* sl = source->subSequence(start, end)) {
+            filteredText = sl->toUTF16();
+            delete sl;
+        } else {
+            /* The port's subSequence may return null (base default; Java's
+               never does) - read the source's own text for the window. */
+            filteredText = source->toUTF16().substr(start, (size_t)(end - start));
+        }
+
+        std::u16string result = slice16(dest->subSequence(0, dstart))
+                + filteredText
+                + slice16(dest->subSequence(dend, (int)dest->length()));
+        if (result.empty()) {
+            return new SpannableString(std::u16string());   // reject (empty)
+        }
+        const std::string resultStr = TextUtils::utf16_utf8(result);
+        const int val = mOwner->getSelectedPos(resultStr);
+
+        /* Ensure the user can't type in a value greater than the max
+           allowed. We have to allow less than min as the user might
+           want to delete some numbers and then type a new number.
+           And prevent multiple-"0" that exceeds the length of upper
+           bound number. */
+        const std::string maxStr = std::to_string(mOwner->mMaxValue);
+        if (val > mOwner->mMaxValue || (int)resultStr.length() > (int)maxStr.length()) {
+            return new SpannableString(std::u16string());   // reject (empty)
+        }
+        return new SpannableString(filteredText);
+    }
+    // Displayed-values mode: prefix-match the entries ('a'/'p' selects AM/PM).
+    const std::string filteredStr = TextUtils::utf16_utf8(slice16(source->subSequence(start, end)));
+    if (filteredStr.empty()) {
+        return new SpannableString(std::u16string());   // reject (empty)
+    }
+    const std::string result = TextUtils::utf16_utf8(slice16(dest->subSequence(0, dstart))) + filteredStr
+            + TextUtils::utf16_utf8(slice16(dest->subSequence(dend, (int)dest->length())));
+    std::string lower = result;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+    for (const std::string& value : mOwner->mDisplayedValues) {
+        std::string valueLower = value;
+        std::transform(valueLower.begin(), valueLower.end(), valueLower.begin(), ::tolower);
+        if (valueLower.compare(0, lower.length(), lower) == 0
+                && (int)valueLower.length() >= (int)lower.length()) {
+            // AOSP also posts a selection command (result.length -> val.length);
+            // the selection machinery is not ported - the commit path
+            // (validateInputTextView on focus loss) carries the value.
+            return new SpannableString(TextUtils::utf8_utf16(
+                    value.substr(std::min((size_t)dstart, value.length()))));
+        }
+    }
+    return new SpannableString(std::u16string());   // reject (empty)
 }
 
 void NumberPicker::validateInputTextView(View* v){

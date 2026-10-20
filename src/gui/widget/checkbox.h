@@ -9,6 +9,7 @@ public:
     CheckBox(Context*ctx);
     CheckBox(Context*ctx,const AttributeSet* attrs);
     CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    CheckBox(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     std::string getAccessibilityClassName()const override;
 };
 

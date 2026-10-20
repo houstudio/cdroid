@@ -69,24 +69,42 @@ bool Spinner::SpinnerForwardingListener::onForwardingStarted(){
 Spinner::Spinner(Context*ctx)
     :Spinner(ctx,nullptr){}
 
+Spinner::Spinner(Context*ctx,int mode)
+    :Spinner(ctx,nullptr,R::attr::spinnerStyle,0,mode,nullptr){}
+
 Spinner::Spinner(Context*ctx,const AttributeSet* atts):Spinner(ctx,atts,R::attr::spinnerStyle){}
 
-Spinner::Spinner(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
+Spinner::Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr)
+  :Spinner(ctx,attrs,defStyleAttr,0,MODE_THEME,nullptr){}
+
+Spinner::Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int mode)
+  :Spinner(ctx,attrs,defStyleAttr,0,mode,nullptr){}
+
+Spinner::Spinner(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes,
+        int mode,Context* popupTheme)
   :AbsSpinner(ctx,pAttrs, defStyleAttr){
     mTempAdapter = nullptr;
     mForwardingListener = nullptr;
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
-    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::Spinner, defStyleAttr);
+    auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::Spinner, defStyleAttr, defStyleRes);
 
 
 mGravity = ta->getInt(R::styleable::Spinner_gravity,Gravity::CENTER);
 mDisableChildrenWhenDisabled = ta->getBoolean(R::styleable::Spinner_disableChildrenWhenDisabled, false);
-const int mode = ta->getInt(R::styleable::Spinner_spinnerMode,MODE_DIALOG);
+/* AOSP master ctor: an explicit mode (anything but MODE_THEME) wins over the
+   style's spinnerMode; MODE_THEME resolves from the style (Spinner.java:216-219). */
+if (mode == MODE_THEME) {
+    mode = ta->getInt(R::styleable::Spinner_spinnerMode, MODE_DIALOG);
+}
 
 // AOSP Spinner: android:popupTheme wraps the popup context so the dropdown
 // inflates with a different theme. The wrapper is owned by this Spinner.
+// The ctor's popupTheme param (a themed Context for AOSP's Theme) wins.
 const int popupThemeResId = ta->getResourceId(R::styleable::Spinner_popupTheme, 0);
-if (popupThemeResId != 0) {
+if (popupTheme != nullptr) {
+    mPopupContext = popupTheme;
+    mOwnsPopupContext = false;
+} else if (popupThemeResId != 0) {
     mPopupContext = new ContextThemeWrapper(ctx, popupThemeResId);
     mOwnsPopupContext = true;
 } else {
@@ -169,11 +187,24 @@ int Spinner::getDropDownHorizontalOffset() {
 }
 
 void Spinner::setDropDownWidth(int pixels) {
-    if (dynamic_cast<DropdownPopup*>(mPopup)) {
+    /* AOSP Spinner.setDropDownWidth (Spinner.java:469-474) refuses when the
+       popup is NOT a DropdownPopup (dialog mode). The guard here used to test
+       the negation - it refused exactly in dropdown mode, the mode the CTS
+       round-trips, and accepted in dialog mode (inverted). */
+    if (!dynamic_cast<DropdownPopup*>(mPopup)) {
         LOGE("Cannot set dropdown width for MODE_DIALOG, ignoring");
         return;
     }
     mDropDownWidth = pixels;
+}
+
+void Spinner::setOnItemClickListener(const OnItemClickListener& listener) {
+    // AOSP Spinner.java:596-598.
+    throw std::runtime_error("setOnItemClickListener cannot be used with a spinner.");
+}
+
+void Spinner::setOnItemClickListenerInt(const OnItemClickListener& listener) {
+    AdapterView::setOnItemClickListener(listener);   // the @hide internal path (java:604-606)
 }
 
 int Spinner::getDropDownWidth()const{

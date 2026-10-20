@@ -33,6 +33,10 @@ public:
     ViewSwitcher(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
     std::string getAccessibilityClassName()const override{return "ViewSwitcher";}
     void addView(View* child, int index, ViewGroup::LayoutParams* params)override;
+    /* C++ name-hiding guard: AOSP's override never hides the base addView
+       overloads (Java has no hiding); pull them in so the CTS's 1-arg
+       addView(view) calls compile and dispatch into the two-children gate. */
+    using ViewGroup::addView;
     View* getNextView();
     void setFactory(ViewFactory factory);
     void reset();

@@ -153,6 +153,7 @@ private:
         bool onForwardingStarted()override;
     };
 public:
+    static constexpr int  MODE_THEME    = -1;   // AOSP Spinner.MODE_THEME: resolve spinnerMode from the style
     static constexpr int  MODE_DIALOG   = 0;
     static constexpr int  MODE_DROPDOWN = 1;
 private:
@@ -182,9 +183,22 @@ protected:
     void computeContentWidth();
 public:
     Spinner(Context*ctx);   // AOSP Spinner(Context)
+    Spinner(Context*ctx,int mode);   // AOSP Spinner(Context, int mode)
     Spinner(Context*ctx,const AttributeSet*atts);
     Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int mode);
+    /* AOSP master Spinner(Context, AttributeSet, int, int, int, Theme):
+       defStyleRes + explicit mode (MODE_THEME resolves from the style) +
+       popupTheme (a themed Context standing in for the Theme object). */
+    Spinner(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes,
+            int mode,Context* popupTheme);
     ~Spinner()override;
+    /* AOSP Spinner.setOnItemClickListener throws ("cannot be used with a
+       spinner"); the hidden setOnItemClickListenerInt is the internal path
+       (Spinner.java:596-606) — Spinner-only, no base virtual, hence no
+       override. */
+    void setOnItemClickListener(const OnItemClickListener& listener) override;
+    void setOnItemClickListenerInt(const OnItemClickListener& listener);
     Context* getPopupContext()const;
     int measureContentWidth(Adapter* adapter, Drawable* background);
     void setPopupBackgroundDrawable(Drawable* background);

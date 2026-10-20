@@ -30,6 +30,7 @@ public:
     Space(Context*ctx);   // AOSP Space(Context)
     Space(Context*context,const AttributeSet* attrs);
     Space(Context*context,const AttributeSet* attrs,int defStyleAttr);
+    Space(Context*context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     void draw(Canvas&)override;
 };
 

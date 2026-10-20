@@ -37,6 +37,14 @@ void ImageSwitcher::setImageResource(const std::string&resid){
     showNext();
 }
 
+void ImageSwitcher::setImageResource(int resId){
+    // AOSP face: straight to the next ImageView's int overload (ImageView
+    // already ports setImageResource(int), imageview.cc:666).
+    ImageView* image = (ImageView*)getNextView();
+    image->setImageResource(resId);
+    showNext();
+}
+
 void ImageSwitcher::setImageURI(const std::string&uri){
     ImageView* image = (ImageView*)getNextView();
     image->setImageURI(uri);

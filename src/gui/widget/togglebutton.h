@@ -33,6 +33,7 @@ public:
     ToggleButton(Context*ctx);
     ToggleButton(Context*ctx,const AttributeSet* attrs);
     ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     const std::string getTextOn()const;
     void setTextOn(const std::string& textOn);
     const std::string getTextOff()const;
