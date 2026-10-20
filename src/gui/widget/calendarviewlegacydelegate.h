@@ -259,9 +259,9 @@ private:
 
 class CalendarViewLegacyDelegate::WeeksAdapter:public BaseAdapter{// implements View.OnTouchListener {
 private:
-    int mSelectedWeek;
-    int mFocusedMonth;
-    int mTotalWeekCount;
+    int mSelectedWeek = 0;
+    int mFocusedMonth = 0;
+    int mTotalWeekCount = 0;
     GestureDetector* mGestureDetector;
     Calendar mSelectedDate;
     CalendarViewLegacyDelegate*mCV;

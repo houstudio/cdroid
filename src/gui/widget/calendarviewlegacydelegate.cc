@@ -51,6 +51,13 @@ CalendarViewLegacyDelegate::CalendarViewLegacyDelegate(CalendarView* delegator, 
     mDelegator = delegator;
     mAdapter = nullptr;
     mPreviousScrollPosition =0;
+    /* Java null-defaults these view fields; the ctor-time setCurrentLocale
+       below runs its null guard on them BEFORE inflation wires the real
+       views (calendarviewlegacydelegate.cc:416) — uninitialized garbage
+       defeated the guard and crashed setUpHeader. */
+    mListView = nullptr;
+    mDayNamesHeader = nullptr;
+    mMonthName = nullptr;
     mScrollStateChangedRunnable = new ScrollStateRunnable(this);
     // The Java base ctor's setCurrentLocale(Locale.getDefault()) dispatches
     // virtually into our override; C++ base construction skips it, so re-run

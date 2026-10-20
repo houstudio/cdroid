@@ -96,6 +96,12 @@ public:
         static constexpr int FLAG_ALT_FOCUSABLE_IM    = 0x00020000;   // :2935
         static constexpr int FLAG_WATCH_OUTSIDE_TOUCH = 0x00040000;   // :3003 — receive ACTION_OUTSIDE for downs outside the window
         static constexpr int FLAG_SPLIT_TOUCH         = 0x00800000;   // :3089
+        /* AOSP window types (WindowManager.LayoutParams, android-36:998-1006):
+           TYPE_APPLICATION is the base activity type (2, matches Window's
+           own constant); TYPE_APPLICATION_PANEL (1000) is the first
+           application sub-window — floating panels layered above their
+           activity (MediaController's decor). */
+        static constexpr int TYPE_APPLICATION_PANEL   = 1000;         // :1000
         int type = 0;
         int format = 0;
         int x = 0, y = 0;

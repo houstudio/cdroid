@@ -1,30 +1,169 @@
-#if 10
 #include <widget/mediacontroller.h>
 #include <widget/cdwindow.h>
+#include <widget/progressbar.h>
+#include <view/layoutinflater.h>
+#include <view/gravity.h>
 #include <widget/internal_R.h>
+#include <cstdio>
+
 namespace cdroid{
 using namespace cdroid::internal;
 
 DECLARE_WIDGET2(MediaController, "android.widget.MediaController");
 
 MediaController::MediaController(Context*ctx)
-    :MediaController(ctx,nullptr){}
+    :MediaController(ctx,true){}
 
-MediaController::MediaController(Context* context,const AttributeSet* attrs):MediaController(context,attrs,0){}
+MediaController::MediaController(Context* context,const AttributeSet* attrs)
+    :MediaController(context,attrs,0){}
 
 MediaController::MediaController(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
  :FrameLayout(context,pAttrs, defStyleAttr){
+    // AOSP (context, attrs, defStyleAttr): the XML-flavored controller has no
+    // floating window — show()/hide() are inert on it (the javadoc contract).
     mRoot = this;
     mUseFastForward = true;
     mFromXml = true;
+    initListeners();
 }
 
 MediaController::MediaController(Context* context, bool useFastForward)
   :FrameLayout(context){
-    mContext = context;
+    // (AOSP also stores its own mContext; the base View ctor already did.)
+    initListeners();   // AOSP field initializers run before the ctor body
     mUseFastForward = useFastForward;
     initFloatingWindowLayout();
     initFloatingWindow();
+}
+
+MediaController::~MediaController(){
+    /* AOSP leans on GC for the PhoneWindow; C++ must tear it down. Detach
+       `this` from the window FIRST — a Window is a ViewGroup whose dtor
+       deletes its children, and this controller IS its content view. Then
+       close(): the canonical synchronous teardown (removeWindow + posted
+       delete-window/delete-AttachInfo — addWindow's AttachInfo is freed on
+       that path; a raw removeWindow+delete leaked it). */
+    if (mWindow != nullptr) {
+        hide();
+        mWindow->removeView(this);
+        mWindow->close();
+        mWindow = nullptr;
+        mDecor = nullptr;
+    }
+}
+
+/* The AOSP anonymous-class field initializers (MediaController.java:124-137,
+   :225-248, :446-461, :574-580, :617-659, :691-714), gathered into one place
+   and assigned before any ctor use of them. */
+void MediaController::initListeners() {
+    mBackCallback = [this]{ hide(); };   // AOSP OnBackInvokedCallback mBackCallback = this::hide
+
+    mAttachStateListener.onViewAttachedToWindow = [this](View&){
+        registerOnBackInvokedCallback();
+    };
+    mAttachStateListener.onViewDetachedFromWindow = [this](View&){
+        unregisterOnBackInvokedCallback();
+    };
+
+    // This is called whenever mAnchor's layout bound changes (java:225-236).
+    mLayoutChangeListener = [this](View&, int, int, int, int, int, int, int, int){
+        updateFloatingWindowLayout();
+        if (mShowing) {
+            // AOSP mWindowManager.updateViewLayout(mDecor, mDecorLayoutParams)
+            WindowManager::getInstance().moveWindow(mWindow,
+                    mDecorLayoutParams.x, mDecorLayoutParams.y,
+                    mDecorLayoutParams.width, mDecor->getMeasuredHeight());
+        }
+    };
+
+    mTouchListener = [this](View&, MotionEvent& event)->bool{
+        if (event.getAction() == MotionEvent::ACTION_DOWN) {
+            if (mShowing) {
+                hide();
+            }
+        }
+        return false;
+    };
+
+    mPauseListener = [this](View&){
+        doPauseResume();
+        show(sDefaultTimeout);
+    };
+
+    mRewListener = [this](View&){
+        int pos = mPlayer->getCurrentPosition();
+        pos -= 5000; // milliseconds
+        mPlayer->seekTo(pos);
+        setProgress();
+
+        show(sDefaultTimeout);
+    };
+
+    mFfwdListener = [this](View&){
+        int pos = mPlayer->getCurrentPosition();
+        pos += 15000; // milliseconds
+        mPlayer->seekTo(pos);
+        setProgress();
+
+        show(sDefaultTimeout);
+    };
+
+    /* There are two scenarios that can trigger the seekbar listener to trigger:
+       The first is the user using the touchpad to adjust the position of the
+       seekbar's thumb. In this case onStartTrackingTouch is called followed by
+       a number of onProgressChanged notifications, concluded by
+       onStopTrackingTouch. We're setting the field "mDragging" to true for the
+       duration of the dragging session to avoid jumps in the position in case
+       of ongoing playback.
+       The second scenario involves the user operating the scroll ball, in this
+       case there WON'T BE onStartTrackingTouch/onStopTrackingTouch notifications,
+       we will simply apply the updated position without suspending regular
+       updates. (java:605-615) */
+    mSeekListener.onStartTrackingTouch = [this](SeekBar&){
+        show(3600000);
+
+        mDragging = true;
+
+        // By removing these pending progress messages we make sure
+        // that a) we won't update the progress while the user adjusts
+        // the seekbar and b) once the user is done dragging the thumb
+        // we will post one of these messages to the queue again and
+        // this ensures that there will be exactly one message queued up.
+        removeCallbacks(mShowProgress);
+    };
+    mSeekListener.onProgressChanged = [this](SeekBar&, int progress, bool fromuser){
+        if (!fromuser) {
+            // We're not interested in programmatically generated changes to
+            // the progress bar's position.
+            return;
+        }
+
+        long duration = mPlayer->getDuration();
+        long newposition = (duration * progress) / 1000L;
+        mPlayer->seekTo( (int) newposition);
+        if (mCurrentTime != nullptr)
+            mCurrentTime->setText(stringForTime( (int) newposition));
+    };
+    mSeekListener.onStopTrackingTouch = [this](SeekBar&){
+        mDragging = false;
+        setProgress();
+        updatePausePlay();
+        show(sDefaultTimeout);
+
+        // Ensure that progress is properly updated in the future,
+        // the call to show() does not guarantee this because it is a
+        // no-op if we are already showing.
+        post(mShowProgress);
+    };
+
+    mFadeOut = [this]{ hide(); };
+
+    mShowProgress = [this]{
+        int pos = setProgress();
+        if (!mDragging && mShowing && mPlayer->isPlaying()) {
+            postDelayed(mShowProgress, 1000 - (pos % 1000));
+        }
+    };
 }
 
 void MediaController::onFinishInflate() {
@@ -33,60 +172,74 @@ void MediaController::onFinishInflate() {
 }
 
 void MediaController::initFloatingWindow() {
-    //mWindowManager = (WindowManager)mContext.getSystemService(Context.WINDOW_SERVICE);
-    mWindow = new Window(0,0,-1,-1);
-    //mWindow.setWindowManager(mWindowManager, null, null);
-    //mWindow.requestFeature(Window.FEATURE_NO_TITLE);
-    //mDecor = mWindow.getDecorView();
-    //mDecor.setOnTouchListener(mTouchListener);
-    //mDecor.addOnAttachStateChangeListener(mAttachStateListener);
-    //mWindow.setContentView(this);
-    mWindow->setBackgroundResource(0);
+    /* AOSP gets the WINDOW_SERVICE WindowManager and a PhoneWindow whose
+       decor is added/removed at show()/hide(). A CDROID Window registers
+       itself with the WindowManager singleton at construction (it IS the
+       decor), so "added" maps to sized+visible and "removed" to invisible —
+       the Dialog satellite idiom. Zero geometry keeps it a no-op on screen
+       until show() sizes it. */
+    mWindow = new Window(mContext, 0, 0, 0, 0,
+            WindowManager::LayoutParams::TYPE_APPLICATION_PANEL,
+            /*themeWindowAnimations=*/false);   // the bare-window (popup) flavor
+    mDecor = mWindow;
+    // AOSP: the decor only reaches the screen when show() hands it to
+    // WindowManager.addView — stay invisible until then.
+    mWindow->setVisibility(View::INVISIBLE);
+    mDecor->setOnTouchListener(mTouchListener);
+    mDecor->addOnAttachStateChangeListener(mAttachStateListener);
+    mWindow->addView(this);   // AOSP mWindow.setContentView(this)
+    mWindow->setBackgroundResource(0);   // AOSP transparent window background
 
     // While the media controller is up, the volume control keys should
-    // affect the media stream type
-    //mWindow.setVolumeControlStream(AudioManager.STREAM_MUSIC);
+    // affect the media stream type — no audio stack in the port.
 
     setFocusable(true);
     setFocusableInTouchMode(true);
-    //setDescendantFocusability(ViewGroup::FOCUS_AFTER_DESCENDANTS);
+    setDescendantFocusability(ViewGroup::FOCUS_AFTER_DESCENDANTS);
     requestFocus();
 }
 
+// Allocate and initialize the static parts of mDecorLayoutParams. Must
+// also call updateFloatingWindowLayout() to fill in the dynamic parts
+// (y and width) before mDecorLayoutParams can be used.
 void MediaController::initFloatingWindowLayout() {
-    /*mDecorLayoutParams = new WindowManager.LayoutParams();
-    WindowManager.LayoutParams p = mDecorLayoutParams;
+    WindowManager::LayoutParams& p = mDecorLayoutParams;
     p.gravity = Gravity::TOP | Gravity::LEFT;
     p.height = LayoutParams::WRAP_CONTENT;
     p.x = 0;
-    p.format = PixelFormat.TRANSLUCENT;
-    p.type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
-    p.flags |= WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-            | WindowManager.LayoutParams.FLAG_SPLIT_TOUCH;
-    p.token = null;
-    p.windowAnimations = 0; // android.R.style.DropDownAnimationDown;*/
+    p.format = -3;   // PixelFormat.TRANSLUCENT
+    p.type = WindowManager::LayoutParams::TYPE_APPLICATION_PANEL;
+    p.flags |= WindowManager::LayoutParams::FLAG_ALT_FOCUSABLE_IM
+            | WindowManager::LayoutParams::FLAG_NOT_TOUCH_MODAL
+            | WindowManager::LayoutParams::FLAG_SPLIT_TOUCH;
+    // p.token = null — the port has no window tokens
+    p.windowAnimations = 0; // android.R.style.DropDownAnimationDown;
 }
 
+// Update the dynamic parts of mDecorLayoutParams
+// Must be called with mAnchor != NULL.
 void MediaController::updateFloatingWindowLayout() {
-    int anchorPos[2];
+    /* The XML-flavored controller owns no floating window (AOSP would NPE on
+       its null mDecor here; the javadoc keeps show()/hide() inert instead). */
+    if (mDecor == nullptr || mAnchor == nullptr)
+        return;
+
+    int anchorPos[2] = {0, 0};
     mAnchor->getLocationOnScreen(anchorPos);
 
     // we need to know the size of the controller so we can properly position it
     // within its space
     mDecor->measure(MeasureSpec::makeMeasureSpec(mAnchor->getWidth(), MeasureSpec::AT_MOST),
             MeasureSpec::makeMeasureSpec(mAnchor->getHeight(), MeasureSpec::AT_MOST));
-#if 0
-    WindowManager.LayoutParams p = mDecorLayoutParams;
+
+    WindowManager::LayoutParams& p = mDecorLayoutParams;
     p.width = mAnchor->getWidth();
-    p.x = anchorPos[0] + (mAnchor.getWidth() - p.width) / 2;
+    p.x = anchorPos[0] + (mAnchor->getWidth() - p.width) / 2;
     p.y = anchorPos[1] + mAnchor->getHeight() - mDecor->getMeasuredHeight();
-    p.token = mAnchor.getWindowToken();
-#endif
+    // p.token = mAnchor->getWindowToken(); — no window tokens in the port
 }
 
-
-void MediaController::setMediaPlayer(MediaPlayerControl player) {
+void MediaController::setMediaPlayer(MediaPlayerControl* player) {
     mPlayer = player;
     updatePausePlay();
 }
@@ -113,7 +266,9 @@ void MediaController::setAnchorView(View* view) {
 View* MediaController::makeControllerView() {
     LayoutInflater* inflate = LayoutInflater::from(mContext);
     mRoot = inflate->inflate(cdroid::internal::R::layout::media_controller, nullptr);
+
     initControllerView(mRoot);
+
     return mRoot;
 }
 
@@ -163,8 +318,7 @@ void MediaController::initControllerView(View* v) {
 
     mEndTime = (TextView*)v->findViewById(R::id::time);
     mCurrentTime = (TextView*)v->findViewById(R::id::time_current);
-    //mFormatBuilder = new StringBuilder();
-    //mFormatter = new Formatter(mFormatBuilder, Locale.getDefault());
+    mFormatBuilder.clear();   // AOSP news the StringBuilder/Formatter pair here
 
     installPrevNextListeners();
 }
@@ -173,14 +327,19 @@ void MediaController::show() {
     show(sDefaultTimeout);
 }
 
+// Disable pause or seek buttons if the stream cannot be paused or seeked.
+// This requires the control interface to be a MediaPlayerControlExt
 void MediaController::disableUnsupportedButtons() {
-    if (mPauseButton && !mPlayer.canPause()) {
+    /* AOSP wraps the interface calls in try/catch (IncompatibleClassChangeError
+       for pre-Honeycomb MediaPlayerControl impls) — a Java binary-compat
+       concern with no C++ equivalent; the calls are direct. */
+    if (mPauseButton && !mPlayer->canPause()) {
         mPauseButton->setEnabled(false);
     }
-    if (mRewButton && !mPlayer.canSeekBackward()) {
+    if (mRewButton && !mPlayer->canSeekBackward()) {
         mRewButton->setEnabled(false);
     }
-    if (mFfwdButton && !mPlayer.canSeekForward()) {
+    if (mFfwdButton && !mPlayer->canSeekForward()) {
         mFfwdButton->setEnabled(false);
     }
     // TODO What we really should do is add a canSeek to the MediaPlayerControl interface;
@@ -190,7 +349,7 @@ void MediaController::disableUnsupportedButtons() {
     // However, currently the flags SEEK_BACKWARD_AVAILABLE, SEEK_FORWARD_AVAILABLE,
     // and SEEK_AVAILABLE are all (un)set together; as such the aforementioned issue
     // shouldn't arise in existing applications.
-    if (mProgress && !mPlayer.canSeekBackward() && !mPlayer.canSeekForward()) {
+    if (mProgress && !mPlayer->canSeekBackward() && !mPlayer->canSeekForward()) {
         mProgress->setEnabled(false);
     }
 }
@@ -203,7 +362,20 @@ void MediaController::show(int timeout) {
         }
         disableUnsupportedButtons();
         updateFloatingWindowLayout();
-        //mWindowManager.addView(mDecor, mDecorLayoutParams);
+        /* AOSP mWindowManager.addView(mDecor, mDecorLayoutParams): place AND
+           size the window from the params. p.height stays WRAP_CONTENT (the
+           AOSP WM resolves it) — the measured height from
+           updateFloatingWindowLayout is what show() installs. The computed
+           flags must ALSO land on the decor Window's own attributes (the
+           dispatcher reads getAttributes().flags — the invokePopup note). */
+        WindowManager::getInstance().moveWindow(mWindow,
+                mDecorLayoutParams.x, mDecorLayoutParams.y,
+                mDecorLayoutParams.width, mDecor->getMeasuredHeight());
+        mWindow->setFlags(mDecorLayoutParams.flags,
+                WindowManager::LayoutParams::FLAG_ALT_FOCUSABLE_IM
+                | WindowManager::LayoutParams::FLAG_NOT_TOUCH_MODAL
+                | WindowManager::LayoutParams::FLAG_SPLIT_TOUCH);
+        mWindow->setVisibility(View::VISIBLE);
         mShowing = true;
     }
     updatePausePlay();
@@ -213,7 +385,9 @@ void MediaController::show(int timeout) {
     // paused with the progress bar showing the user hits play.
     post(mShowProgress);
 
-    if (timeout != 0 /*&& !mAccessibilityManager.isTouchExplorationEnabled()*/) {
+    /* AOSP also gates on !mAccessibilityManager.isTouchExplorationEnabled()
+       (always keep the timeout — the port has no AccessibilityManager). */
+    if (timeout != 0) {
         removeCallbacks(mFadeOut);
         postDelayed(mFadeOut, timeout);
     }
@@ -228,43 +402,46 @@ void MediaController::hide() {
     if (mAnchor == nullptr)
         return;
     if (mShowing) {
+        /* AOSP mWindowManager.removeView(mDecor) (guarded against
+           "already removed") — the persistent-window mapping is to go
+           invisible; show() sizes + re-shows the same window. */
         removeCallbacks(mShowProgress);
-        //mWindowManager.removeView(mDecor);
+        mWindow->setVisibility(View::INVISIBLE);
         mShowing = false;
         unregisterOnBackInvokedCallback();
     }
 }
 
-static std::string stringForTime(int timeMs) {
+std::string MediaController::stringForTime(int timeMs) {
     int totalSeconds = timeMs / 1000;
 
     int seconds = totalSeconds % 60;
     int minutes = (totalSeconds / 60) % 60;
     int hours   = totalSeconds / 3600;
-#if 0
-    mFormatBuilder.setLength(0);
+
+    char buffer[16];
     if (hours > 0) {
-        return mFormatter.format("%d:%02d:%02d", hours, minutes, seconds).toString();
+        snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", hours, minutes, seconds);
     } else {
-        return mFormatter.format("%02d:%02d", minutes, seconds).toString();
+        snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes, seconds);
     }
-#endif
-    return "";
+    mFormatBuilder = buffer;   // AOSP reuses mFormatBuilder/mFormatter
+    return mFormatBuilder;
 }
 
 int MediaController::setProgress() {
-    if (/*mPlayer == null ||*/ mDragging) {
+    if (mPlayer == nullptr || mDragging) {
         return 0;
     }
-    const int position = mPlayer.getCurrentPosition();
-    const int duration = mPlayer.getDuration();
+    const int position = mPlayer->getCurrentPosition();
+    const int duration = mPlayer->getDuration();
     if (mProgress) {
         if (duration > 0) {
             // use long to avoid overflow
             const long pos = 1000L * position / duration;
             mProgress->setProgress( (int) pos);
         }
-        int percent = mPlayer.getBufferPercentage();
+        int percent = mPlayer->getBufferPercentage();
         mProgress->setSecondaryProgress(percent * 10);
     }
     if (mEndTime)
@@ -312,16 +489,16 @@ bool MediaController::dispatchKeyEvent(KeyEvent& event) {
         }
         return true;
     } else if (keyCode == KeyEvent::KEYCODE_MEDIA_PLAY) {
-        if (uniqueDown && !mPlayer.isPlaying()) {
-            mPlayer.start();
+        if (uniqueDown && !mPlayer->isPlaying()) {
+            mPlayer->start();
             updatePausePlay();
             show(sDefaultTimeout);
         }
         return true;
     } else if (keyCode ==KeyEvent::KEYCODE_MEDIA_STOP
             || keyCode == KeyEvent::KEYCODE_MEDIA_PAUSE) {
-        if (uniqueDown && mPlayer.isPlaying()) {
-            mPlayer.pause();
+        if (uniqueDown && mPlayer->isPlaying()) {
+            mPlayer->pause();
             updatePausePlay();
             show(sDefaultTimeout);
         }
@@ -347,7 +524,7 @@ void MediaController::updatePausePlay() {
     if (mRoot == nullptr || mPauseButton == nullptr)
         return;
 
-    if (mPlayer.isPlaying()) {
+    if (mPlayer->isPlaying()) {
         mPauseButton->setImageResource(R::drawable::ic_media_pause);
         mPauseButton->setContentDescription(mPauseDescription);
     } else {
@@ -357,10 +534,10 @@ void MediaController::updatePausePlay() {
 }
 
 void MediaController::doPauseResume() {
-    if (mPlayer.isPlaying()) {
-        mPlayer.pause();
+    if (mPlayer->isPlaying()) {
+        mPlayer->pause();
     } else {
-        mPlayer.start();
+        mPlayer->start();
     }
     updatePausePlay();
 }
@@ -388,7 +565,7 @@ void MediaController::installPrevNextListeners() {
     }
 }
 
-void MediaController::setPrevNextListeners(const View::OnClickListener& next,const View::OnClickListener& prev) {
+void MediaController::setPrevNextListeners(const OnClickListener& next,const OnClickListener& prev) {
     mNextListener = next;
     mPrevListener = prev;
     mListenersSet = true;
@@ -408,14 +585,9 @@ void MediaController::unregisterOnBackInvokedCallback() {
     if (!mBackCallbackRegistered) {
         return;
     }
-#if 0
-    ViewRootImpl viewRootImpl = mDecor->getViewRootImpl();
-    if (viewRootImpl != null
-            && viewRootImpl.getOnBackInvokedDispatcher().isOnBackInvokedCallbackEnabled()) {
-        viewRootImpl.getOnBackInvokedDispatcher()
-                .unregisterOnBackInvokedCallback(mBackCallback);
-    }
-#endif
+    /* AOSP unregisters mBackCallback through the decor's ViewRootImpl
+       OnBackInvokedDispatcher (predictive back, android-13+) — the dispatcher
+       is not ported; only the flag bookkeeping keeps the AOSP structure. */
     mBackCallbackRegistered = false;
 }
 
@@ -423,20 +595,13 @@ void MediaController::registerOnBackInvokedCallback() {
     if (mBackCallbackRegistered) {
         return;
     }
-#if 0
-    ViewRootImpl viewRootImpl = mDecor.getViewRootImpl();
-    if (viewRootImpl != null
-            && viewRootImpl.getOnBackInvokedDispatcher().isOnBackInvokedCallbackEnabled()) {
-        viewRootImpl.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT, mBackCallback);
-        mBackCallbackRegistered = true;
-    }
-#endif
+    /* AOSP registers mBackCallback on the decor's OnBackInvokedDispatcher when
+       predictive back is enabled — not ported, so never registers (BACK
+       reaches the window's default handling instead). */
 }
-
-}/*endof namespace*/
-#endif
 
 std::string MediaController::getAccessibilityClassName()const{  // AOSP MediaController.getAccessibilityClassName
     return "MediaController";
 }
+
+}/*endof namespace*/

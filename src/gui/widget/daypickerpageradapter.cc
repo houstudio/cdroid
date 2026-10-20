@@ -271,6 +271,11 @@ void* DayPickerPagerAdapter::instantiateItem(ViewGroup* container, int position)
 void DayPickerPagerAdapter::destroyItem(ViewGroup* container, int position,void* object) {
     ViewHolder* holder = (ViewHolder*) object;
     container->removeView(holder->container);
+    // The page view is OURS once removed: instantiateItem new'ed it and
+    // added it, Java's GC reclaimed it after removeView — nobody else holds
+    // it (the tree frees only its CURRENT children), so delete it here or
+    // every page churn (setRange/notifyDataSetChanged) leaks it.
+    delete holder->container;
     mItems.remove(position);
     delete holder;   // allocated in instantiateItem; Java relies on GC
 }

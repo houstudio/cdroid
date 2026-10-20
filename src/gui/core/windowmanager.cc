@@ -245,6 +245,13 @@ void WindowManager::addWindow(Window*win){
             // reused by a new window cannot feed the verdict: token +
             // membership, pointer-value compare only.
             if (!*deactAlive) return;
+            /* The ADDED window may itself be gone before the drain (a
+             * same-tick construct+destroy — e.g. a MediaController built and
+             * deleted in one test statement): focusableAppWindow(win) reads
+             * its flags, so the aliveness token must gate BEFORE the
+             * focusability recheck, not after it (winLive below was too
+             * late — a use-after-free). */
+            if (!*winAlive) return;
             /* Drain-time focusability recheck: CDROID windows register with
              * the WM at CONSTRUCTION (Window ctor), while popup flags land
              * later in the show pipeline (invokePopup's setFlags) — the gate
@@ -281,7 +288,12 @@ void WindowManager::addWindow(Window*win){
     info->mContentInsets.setEmpty();
     info->mRootView = win;
     win->dispatchAttachedToWindow(info,win->getVisibility());
-    win->post([win](){
+    win->post([win, winAlive = win->mA11yListenerAlive](){
+        /* Same-tick construct+destroy (a window deleted without close()'s
+         * queue purge — app/test delete paths): the lifecycle trio must not
+         * run on a freed window. Mirrors the aliveness token on the
+         * window-focus post below. */
+        if (!*winAlive) return;   // deleted before the drain — skip
         win->onCreate(nullptr);
         win->onStart();
         win->onResume();
