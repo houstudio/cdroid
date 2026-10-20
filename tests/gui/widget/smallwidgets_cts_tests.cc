@@ -1,5 +1,7 @@
-// Port of AOSP CTS CheckedTextViewTest + ChronometerTest + ViewSwitcherTest +
-// RatingBarTest + ViewStubTest core (android-12 tree) — assertion-only heads.
+// Port of AOSP CTS CheckedTextViewTest + ChronometerTest + RatingBarTest +
+// ViewStubTest core (android-12 tree) — assertion-only heads.
+// RETIRED 2026-10-20: ViewSwitcher_FactoryAndNext — superseded by the full
+// android-16 account in viewswitcher_cts_tests.cc.
 //
 // Not ported: ctor-null trios, constructorFromAttr/Style (parser seam),
 // Chronometer count-up/down timing bodies (wall-clock flaky headless — the
@@ -9,7 +11,6 @@
 #include <cdroid.h>
 #include <widget/checkedtextview.h>
 #include <widget/chronometer.h>
-#include <widget/viewswitcher.h>
 #include <widget/ratingbar.h>
 #include <view/viewstub.h>
 #include <guienvironment.h>
@@ -77,25 +78,6 @@ TEST_F(SmallWidgetsCts, Chronometer_StartStopAndListener) {
     ASSERT_EQ(afterRun, ticks);   // stopped: no more ticks
     GUIEnvironment::content()->removeView(&chrono);
     // AOSP has no isRunning() getter; stopped means no more ticks (proven above).
-}
-
-// --- ViewSwitcher -------------------------------------------------------------
-
-TEST_F(SmallWidgetsCts, ViewSwitcher_FactoryAndNext) {
-    ViewSwitcher vs(&App::getInstance());
-    int made = 0;
-    ViewSwitcher::ViewFactory factory = [&made]() {
-        made++;
-        return new TextView(&App::getInstance());
-    };
-    vs.setFactory(factory);
-    // The factory populates both children lazily on measure/layout.
-    vs.setLayoutParams(new ViewGroup::LayoutParams(200, 100));
-    GUIEnvironment::content()->addView(&vs, 0);
-    pumpFor(150);
-    ASSERT_GE(made, 1);
-    ASSERT_NE(nullptr, vs.getNextView());
-    GUIEnvironment::content()->removeView(&vs);
 }
 
 // --- RatingBar ------------------------------------------------------------------

@@ -1,0 +1,12 @@
+# Valgrind suppressions for external one-shot leaks not attributable to
+# cdroid code. Keep this list SHORT and each entry justified in a comment.
+{
+   cairo-toy-font-face-fontconfig-one-shot
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:FcPatternObjectInsertElt
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternDuplicate
+   ...
+}

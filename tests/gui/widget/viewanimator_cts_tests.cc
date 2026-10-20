@@ -1,6 +1,10 @@
-// Port of AOSP CTS ViewFlipperTest + ViewAnimatorTest + TextSwitcherTest +
-// ToggleButtonTest cores (android-12) — displayed-child navigation, flip
-// timer choreography, switcher text contract, toggle text on/off state.
+// Port of AOSP CTS ViewAnimatorTest + ToggleButtonTest cores (android-12) —
+// displayed-child navigation, toggle text on/off state.
+//
+// RETIRED 2026-10-20: the android-12-era ViewFlipper_FlipChoreography and
+// TextSwitcher_SetText heads — superseded by the full android-16 accounts in
+// viewflipper_cts_tests.cc and textswitcher_cts_tests.cc (same retirement
+// precedent as the clocks/AnalogClock half-suite).
 //
 // Not ported: XML-inflated ctor variants (parser seam), NPE ctors, the
 // Mockito drawableStateChanged spy, and animation-resource in/out (the
@@ -34,7 +38,7 @@ public:
 TextView* newLabel(const std::string& text) {
     auto* tv = new TextView(&App::getInstance());
     tv->setText(text);
-    tv->setLayoutParams(new ViewGroup::LayoutParams(100, 40));
+    tv->setLayoutParams(new FrameLayout::LayoutParams(100, 40));
     return tv;
 }
 
@@ -43,7 +47,7 @@ ViewAnimator* makeAnimator(int children) {
     va->setLayoutParams(new ViewGroup::LayoutParams(200, 100));
     for (int i = 0; i < children; i++) {
         va->addView(newLabel("child " + std::to_string(i)), i,
-                    new ViewGroup::LayoutParams(100, 40));
+                    new FrameLayout::LayoutParams(100, 40));
     }
     GUIEnvironment::content()->addView(va, 0);
     pumpFor(100);
@@ -110,74 +114,11 @@ TEST_F(ViewAnimatorCts, AddView) {
     // child stable; the new view goes to the end.
     ViewAnimator* va = makeAnimator(2);
     va->setDisplayedChild(1);
-    va->addView(newLabel("late"), -1, new ViewGroup::LayoutParams(100, 40));
+    va->addView(newLabel("late"), -1, new FrameLayout::LayoutParams(100, 40));
     ASSERT_EQ(3, va->getChildCount());
     ASSERT_EQ(1, va->getDisplayedChild());
     ASSERT_EQ(va->getChildAt(1), va->getCurrentView());
     detach(va);
-}
-
-TEST_F(ViewAnimatorCts, ViewFlipper_FlipChoreography) {
-    auto* flipper = new ViewFlipper(&App::getInstance());
-    flipper->setLayoutParams(new ViewGroup::LayoutParams(200, 100));
-    TextView* iv1 = newLabel("first");
-    TextView* iv2 = newLabel("second");
-    flipper->addView(iv1, 0, new ViewGroup::LayoutParams(100, 40));
-    flipper->addView(iv2, 1, new ViewGroup::LayoutParams(100, 40));
-    GUIEnvironment::content()->addView(flipper, 0);
-    pumpFor(100);
-
-    ASSERT_FALSE(flipper->isFlipping());
-    ASSERT_EQ(iv1, flipper->getCurrentView());
-
-    flipper->setFlipInterval(800);   // one tick per pump window below
-    flipper->startFlipping();
-    ASSERT_TRUE(flipper->isFlipping());
-    ASSERT_EQ(0, flipper->getDisplayedChild());
-    ASSERT_EQ(iv1, flipper->getCurrentView());
-    ASSERT_EQ(View::VISIBLE, iv1->getVisibility());
-    ASSERT_EQ(View::GONE, iv2->getVisibility());
-
-    pumpFor(1000);   // one 800ms tick
-    ASSERT_EQ(iv2, flipper->getCurrentView());
-    ASSERT_EQ(View::GONE, iv1->getVisibility());
-    ASSERT_EQ(View::VISIBLE, iv2->getVisibility());
-
-    pumpFor(1000);
-    ASSERT_EQ(iv1, flipper->getCurrentView());
-    ASSERT_EQ(View::VISIBLE, iv1->getVisibility());
-    ASSERT_EQ(View::GONE, iv2->getVisibility());
-
-    flipper->stopFlipping();
-    ASSERT_FALSE(flipper->isFlipping());
-
-    GUIEnvironment::content()->removeView(flipper);
-    pumpFor(50);
-    delete flipper;
-}
-
-TEST_F(ViewAnimatorCts, TextSwitcher_SetText) {
-    auto* switcher = new TextSwitcher(&App::getInstance());
-    switcher->setFactory([]() -> View* { return new TextView(&App::getInstance()); });
-    switcher->setLayoutParams(new ViewGroup::LayoutParams(200, 50));
-    GUIEnvironment::content()->addView(switcher, 0);
-    pumpFor(100);
-
-    switcher->setText("hello");
-    pumpFor(100);
-    TextView* current = dynamic_cast<TextView*>(switcher->getCurrentView());
-    ASSERT_NE(nullptr, current);
-    ASSERT_EQ("hello", std::string(current->getText()));
-
-    switcher->setText("world");
-    pumpFor(100);
-    current = dynamic_cast<TextView*>(switcher->getCurrentView());
-    ASSERT_NE(nullptr, current);
-    ASSERT_EQ("world", std::string(current->getText()));
-
-    GUIEnvironment::content()->removeView(switcher);
-    pumpFor(50);
-    delete switcher;
 }
 
 TEST_F(ViewAnimatorCts, ToggleButton_TextOnOff) {
