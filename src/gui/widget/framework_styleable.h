@@ -532,6 +532,25 @@ namespace internal { namespace R { namespace styleable {
     constexpr int RelativeLayoutLayout_layout_alignParentStart = 21;
     constexpr int RelativeLayoutLayout_layout_alignParentEnd = 22;
 
+    // SearchView (16 attrs)
+    extern const uint32_t SearchView[];
+    constexpr int SearchView_layout = 0;
+    constexpr int SearchView_maxWidth = 1;
+    constexpr int SearchView_inputType = 2;
+    constexpr int SearchView_imeOptions = 3;
+    constexpr int SearchView_iconifiedByDefault = 4;
+    constexpr int SearchView_queryHint = 5;
+    constexpr int SearchView_closeIcon = 6;
+    constexpr int SearchView_goIcon = 7;
+    constexpr int SearchView_searchIcon = 8;
+    constexpr int SearchView_voiceIcon = 9;
+    constexpr int SearchView_commitIcon = 10;
+    constexpr int SearchView_suggestionRowLayout = 11;
+    constexpr int SearchView_queryBackground = 12;
+    constexpr int SearchView_submitBackground = 13;
+    constexpr int SearchView_searchHintIcon = 14;
+    constexpr int SearchView_defaultQueryHint = 15;
+
     // ScrollView (1 attrs)
     extern const uint32_t ScrollView[];
     constexpr int ScrollView_fillViewport = 0;

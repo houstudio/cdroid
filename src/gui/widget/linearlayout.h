@@ -107,6 +107,7 @@ public:
     LinearLayout(Context*ctx);   // AOSP LinearLayout(Context)
     LinearLayout(Context* context,const AttributeSet* attrs);
     LinearLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
+    LinearLayout(Context* context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~LinearLayout()override;
     LayoutParams* generateLayoutParams(const AttributeSet&)const override;
     void setShowDividers(int showDividers);

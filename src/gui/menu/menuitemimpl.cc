@@ -21,6 +21,7 @@
 #include <menu/menuitemimpl.h>
 #include <menu/submenubuilder.h>
 #include <view/actionprovider.h>
+#include <view/collapsibleactionview.h>
 #include <widget/linearlayout.h>
 
 namespace cdroid{
@@ -641,6 +642,14 @@ bool MenuItemImpl::hasCollapsibleActionView() {
 
 void MenuItemImpl::setActionViewExpanded(bool isExpanded) {
     mIsActionViewExpanded = isExpanded;
+    // AOSP MenuItemImpl.setActionViewExpanded: fire the CollapsibleActionView
+    // callbacks so an expandable action view (e.g. SearchView) can react.
+    if (mActionView != nullptr) {
+        if (auto* collapsible = dynamic_cast<CollapsibleActionView*>(mActionView)) {
+            if (isExpanded) collapsible->onActionViewExpanded();
+            else collapsible->onActionViewCollapsed();
+        }
+    }
     mMenu->onItemsChanged(false);
 }
 

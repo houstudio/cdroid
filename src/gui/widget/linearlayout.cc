@@ -103,10 +103,16 @@ LinearLayout::LinearLayout(Context* context,const AttributeSet* attrs)
 }
 
 LinearLayout::LinearLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
-  :ViewGroup(context,pAttrs, defStyleAttr){
+    :LinearLayout(context,pAttrs,defStyleAttr,0){
+}
+
+/* AOSP LinearLayout(Context, AttributeSet, int, int): the defStyleRes arm
+ * (SearchView's super call lands here — 36 SearchView.java:282). */
+LinearLayout::LinearLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :ViewGroup(context,pAttrs, defStyleAttr, defStyleRes){
     initView();
 
-    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::LinearLayout, defStyleAttr);
+    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::LinearLayout, defStyleAttr, defStyleRes);
 
     // Defaults
     setBaselineAligned(true);

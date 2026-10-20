@@ -122,6 +122,7 @@ if(ENABLE_SPINNER)
         widget/listpopupwindow.cc
         widget/autocompletetextview.cc #needs ListPopupWindow (guard keeps ENABLE_SPINNER=OFF coherent)
         widget/multiautocompletetextview.cc #AOSP MACTV; extends the ACTV seam above
+        widget/searchview.cc #AOSP SearchView; the query field is an ACTV subclass (same guard)
         widget/dropdownlistview.cc
     )
 endif(ENABLE_SPINNER)

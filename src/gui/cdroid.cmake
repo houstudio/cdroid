@@ -75,6 +75,7 @@ if(ENABLE_DIALOGS OR ENABLE_SPINNER)
         app/artemishelper.cc
         app/dialogtitle.cc         # com.android.internal.widget.DialogTitle
         app/progressdialog.cc
+        app/searchableinfo.cc     # android.app.SearchableInfo stub consumed by SearchView
     )
 endif(ENABLE_DIALOGS)
 
