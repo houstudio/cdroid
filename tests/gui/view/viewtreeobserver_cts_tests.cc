@@ -202,11 +202,18 @@ TEST_F(ViewTreeObserverCts, AddOnTouchModeChangeListener) {
 
     int calls = 0;
     bool lastInTouch = false;
-    button.getViewTreeObserver()->addOnTouchModeChangeListener(
+    /* Named + removed at case end: the ATTACHED button's observer is the
+     * shared stage observer (merged on attach), so an anonymous [&]-lambda
+     * leaks into it and a LATER suite's touch-mode transition invoked the
+     * dead stack captures (the full-battery crash at
+     * DatePickerCtsAttached.EnterKey, whose key navigation flips touch mode).
+     * Unattached-host cases above are safe - their observers die with them. */
+    ViewTreeObserver::OnTouchModeChangeListener listener =
             [&](bool inTouchMode) {
                 calls++;
                 lastInTouch = inTouchMode;
-            });
+            };
+    button.getViewTreeObserver()->addOnTouchModeChangeListener(listener);
 
     // Flip out of touch mode, then let requestFocusFromTouch flip back in
     // (AOSP: it unconditionally ensures touch mode).
@@ -220,6 +227,7 @@ TEST_F(ViewTreeObserverCts, AddOnTouchModeChangeListener) {
     // follow collect focusables differently in touch mode (order pollution).
     button.getRootView()->ensureTouchMode(false);
     pumpFor(50);
+    button.getViewTreeObserver()->removeOnTouchModeChangeListener(listener);
     GUIEnvironment::content()->removeView(&button);
     GUIEnvironment::content()->requestFocus();
     pumpFor(100);

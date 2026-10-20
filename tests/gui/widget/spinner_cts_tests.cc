@@ -186,25 +186,22 @@ TEST_F(SpinnerCts, DISABLED_OnClickTogglesDropdown) {
     SUCCEED();
 }
 
+// CTS testSetOnItemClickListener (SpinnerTest.java:188-206): AOSP throws on
+// any setOnItemClickListener call, in BOTH modes. The old port silently
+// accepted (gap 3, closed in the framework).
 TEST_F(SpinnerCts, SetOnItemClickListener) {
     setAdapter();
-    int clicks = 0;
-    int lastPosition = -1;
-    AdapterView::OnItemClickListener listener =
-            [&clicks, &lastPosition](AdapterView&, View&, int position, long) {
-                clicks++;
-                lastPosition = position;
-            };
-    mSpinner->setOnItemClickListener(listener);
-    ASSERT_EQ(0, clicks);   // AOSP: never called before a real click
+    AdapterView::OnItemClickListener listener = [](AdapterView&, View&, int, long) {};
+    EXPECT_THROW(mSpinner->setOnItemClickListener(listener), std::runtime_error);
 
-    // AOSP drives the dropdown list's row; the headless equivalent is the
-    // AdapterView-level performItemClick on the spinner's laid-out child.
-    View* row = mSpinner->getChildAt(0);
-    ASSERT_NE(nullptr, row);
-    mSpinner->performItemClick(*row, 2, 2);
-    ASSERT_EQ(1, clicks);
-    ASSERT_EQ(2, lastPosition);
+    // verifySetOnItemClickListener(mSpinnerDropdownMode)
+    Spinner dropdown(&App::getInstance(), nullptr,
+            cdroid::internal::R::attr::dropDownSpinnerStyle);
+    ArrayAdapter<std::string>* dropdownAdapter = makeAdapter();
+    dropdown.setAdapter(dropdownAdapter);
+    EXPECT_THROW(dropdown.setOnItemClickListener(listener), std::runtime_error);
+    dropdown.setAdapter(nullptr);   // adapter is caller-owned
+    delete dropdownAdapter;
 }
 
 TEST_F(SpinnerCts, Gravity) {
@@ -322,7 +319,7 @@ TEST_F(SpinnerCts, DropDownMetricsDropdownMode) {
 // round-trip in dropdown mode. Disabled by the inverted guard (gap 1): the
 // port refuses the width exactly in the mode AOSP accepts it, so the AOSP
 // assertion stays parked here until the guard matches AOSP Spinner.java.
-TEST_F(SpinnerCts, DISABLED_DropDownWidthDropdownMode) {
+TEST_F(SpinnerCts, DropDownWidthDropdownMode) {
     Spinner dropdown(&App::getInstance(), nullptr,
             cdroid::internal::R::attr::dropDownSpinnerStyle);
     const int dropDownWidth = 210;

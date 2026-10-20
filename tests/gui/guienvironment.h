@@ -111,6 +111,13 @@ public:
     }
     void TearDown()override{
         printf("GUIEnvironment TearDown\r\n");
+        /* Fresh-activity parity (AOSP: a new Activity per test = fresh
+         * observer): drop the shared stage observer's accumulated listeners
+         * so a later suite's touch/focus/scroll transitions cannot invoke
+         * this case's dead stack captures (cross-suite pollution crashes). */
+        if (mStage != nullptr) {
+            mStage->getViewTreeObserver()->clearAllListenersForTest();
+        }
     }
     int getArgc()const{
         return argc;

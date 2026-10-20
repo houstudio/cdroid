@@ -712,7 +712,7 @@ TEST_F(TimePickerCtsClockKeys, KeyboardInputModeClock24H) {
 // never touches it — NumberPicker.java:813-818 keeps it "focusable by
 // default"), so the spinner hour/minute/am inputs never join the focusables
 // list. Assertions stay executable as gap evidence.
-TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardTabTraversalModeSpinner) {
+TEST_F(TimePickerCtsSpinnerKeys, KeyboardTabTraversalModeSpinner) {
     mPicker->setIs24HourView(false);
     pumpFor(50);
     // Spinner time-picker doesn't explicitly define a focus order. Just make
@@ -739,7 +739,7 @@ TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardTabTraversalModeSpinner) {
 // setFilters(InputTextFilter) wiring (NumberPicker.java:764-776, the path
 // that commits typed text — including the 'a'/'p' -> displayed-value "AM"/
 // "PM" match — on focus loss) has no counterpart in the port's ctor.
-TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinnerAmPm) {
+TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinnerAmPm) {
     constexpr int initialHour = 6;
     constexpr int initialMinute = 59;
     prepareForKeyboardInput(initialHour, initialMinute, false /*is24hFormat*/);
@@ -831,7 +831,7 @@ TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinnerAmPm) {
 
 // CTS testKeyboardInputModeSpinner24H. DISABLED on the same
 // numberpicker.cc:213-214 gap (see DISABLED_KeyboardTabTraversalModeSpinner).
-TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinner24H) {
+TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinner24H) {
     constexpr int initialHour = 6;
     constexpr int initialMinute = 59;
     prepareForKeyboardInput(initialHour, initialMinute, true /*is24hFormat*/);
