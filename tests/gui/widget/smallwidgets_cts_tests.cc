@@ -1,16 +1,70 @@
 // Port of AOSP CTS CheckedTextViewTest + ChronometerTest + RatingBarTest +
-// ViewStubTest core (android-12 tree) — assertion-only heads.
+// ViewStubTest core. Sources (android-16 tree):
+//   /home/houzh/Android/Cts/tests/tests/widget/src/android/widget/cts/
+//     CheckedTextViewTest.java (14 @Test) / ChronometerTest.java (9 @Test).
 // RETIRED 2026-10-20: ViewSwitcher_FactoryAndNext — superseded by the full
 // android-16 account in viewswitcher_cts_tests.cc.
 //
-// Not ported: ctor-null trios, constructorFromAttr/Style (parser seam),
-// Chronometer count-up/down timing bodies (wall-clock flaky headless — the
-// start/stop + listener contract IS covered), RatingBar XML-attr variants,
-// ViewStub inflate-visible pixel choreography.
+// Each AOSP suite is served by TWO heads: this file's coarse cases plus a
+// dedicated CTS-named file (checkedtextview_cts_tests.cc /
+// chronometer_cts_tests.cc, referenced as DEDICATED below). The ledgers are
+// the FULL android-16 account across both heads.
+//
+// CheckedTextViewTest ledger (AOSP method -> status/home):
+//   testConstructor ................ DEDICATED Constructor (the 3
+//        expressible arms); the four 4-arg style arms are a FRAMEWORK GAP:
+//        no (Context, AttributeSet, int, int) ctor in the port
+//        (checkedtextview.h:41 vs AOSP CheckedTextView.java 4-arg ctor)
+//   testConstructorWithNullContext1/2/3  NOTE (DEDICATED header): null
+//        Context* in the port ctor chain is pointer UB, not an NPE
+//   testChecked .................... DISABLED_ DEDICATED Checked (framework
+//        UAF: AbsListView positionSelector keeps a dangling sel through the
+//        re-layout, abslistview.cc:622)
+//   testToggle ..................... EXECUTABLE here
+//        CheckedTextView_CheckedAndToggle + DEDICATED Toggle
+//   testDrawableStateChanged ....... EXECUTABLE DEDICATED DrawableStateChanged
+//   testSetPadding ................. EXECUTABLE DEDICATED SetPadding
+//   testSetCheckMarkDrawableByDrawable  EXECUTABLE DEDICATED
+//        SetCheckMarkDrawableByDrawable (+ the coarse head here)
+//   testSetCheckMarkDrawableById ... EXECUTABLE DEDICATED SetCheckMarkDrawableById
+//   testSetCheckMarkByMixedTypes ... EXECUTABLE DEDICATED SetCheckMarkByMixedTypes
+//   testAccessInstanceState ........ DISABLED_ DEDICATED (CheckedTextView
+//        SavedState not ported; TextView getFreezesText also absent)
+//   testCheckMarkTinting ........... EXECUTABLE DEDICATED CheckMarkTinting
+//        (recording-drawable adaptation of the pixel asserts)
+//   testCheckMarkTintBlendMode ..... NOTE (DEDICATED header): no BlendMode-
+//        typed seam; the int-encoded setCheckMarkTintMode twin carries it
+//
+// ChronometerTest ledger (AOSP method -> status/home):
+//   testConstructor ................ EXECUTABLE DEDICATED Constructor
+//   testConstructorFromAttr ........ NOTE (DEDICATED header): the CTS app's
+//        R.attr.chronometerStyle fixture is not in the gui_test assets
+//   testConstructorFromStyle ....... NOTE (same style/attr fixture seam)
+//   testAccessBase ................. EXECUTABLE DEDICATED AccessBase
+//        (+ the coarse head here Chronometer_AccessBaseAndFormat)
+//   testAccessFormat ............... EXECUTABLE DEDICATED AccessFormat
+//        (+ the coarse head here)
+//   testStartAndStop ............... EXECUTABLE here Chronometer_StartStopAndListener
+//        (tick contract) + Chronometer_StartStopTextCadence (text cadence —
+//        2026-10-20 wave; supersedes the old "wall-clock not portable" note)
+//   testAccessOnChronometerTickListener  EXECUTABLE DEDICATED
+//        AccessOnChronometerTickListener (+ here StartStopAndListener; the
+//        sleep(1500) re-verify half rides the pump windows)
+//   testCountDown .................. EXECUTABLE here Chronometer_CountDown
+//        (2026-10-20 wave — pumpable: postTickOnNextSecond fires < 1s after
+//        start and updateRunning dispatches the first tick immediately, so
+//        AOSP's 5000ms wall-clock window shrinks to a deterministic pump)
+//   testCountUp .................... EXECUTABLE here Chronometer_CountUp
+//        (2026-10-20 wave, same mapping)
+//
+// RatingBar / ViewStub sections (below) keep their original status: the
+// RatingBar XML-attr variants and the ViewStub inflate-visible pixel
+// choreography remain not-portable.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/checkedtextview.h>
 #include <widget/chronometer.h>
+#include <widget/framelayout.h>
 #include <widget/ratingbar.h>
 #include <view/viewstub.h>
 #include <guienvironment.h>
@@ -78,6 +132,80 @@ TEST_F(SmallWidgetsCts, Chronometer_StartStopAndListener) {
     ASSERT_EQ(afterRun, ticks);   // stopped: no more ticks
     GUIEnvironment::content()->removeView(&chrono);
     // AOSP has no isRunning() getter; stopped means no more ticks (proven above).
+}
+
+TEST_F(SmallWidgetsCts, Chronometer_StartStopTextCadence) {
+    // AOSP testStartAndStop (text half): start() recomputes the text
+    // immediately and at every 1s boundary while running; stop() freezes it.
+    // StartStopAndListener above proves the cadence through the tick
+    // listener; this head proves it on the rendered text.
+    Chronometer chrono(&App::getInstance());
+    // Base half a second behind: the first second boundary lands < 1s after
+    // start, so one pump window crosses it deterministically.
+    chrono.setBase(SystemClock::elapsedRealtime() - 500);
+    // FrameLayout::LayoutParams: the content pane's own type (bare
+    // ViewGroup::LayoutParams converts caller-owned and leaks).
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    pumpFor(80);   // attach traversal before driving the view
+
+    chrono.start();
+    pumpFor(50);
+    const std::string afterStart(chrono.getText());   // immediate recompute
+    /* Pump past TWO whole-second boundaries: whatever sub-second phase the
+       start snapshot landed on (the port's floor/ceil formatting of the
+       500ms-behind base differs from AOSP's floor), 2500ms guarantees the
+       text moves - the cadence claim under test. */
+    pumpFor(2500);
+    ASSERT_NE(afterStart, std::string(chrono.getText()));   // boundary crossed
+
+    chrono.stop();   // cancels the pending tick (removeCallbacks)
+    const std::string afterStop(chrono.getText());
+    pumpFor(300);
+    ASSERT_EQ(afterStop, std::string(chrono.getText()));   // frozen
+    GUIEnvironment::content()->removeView(&chrono);
+}
+
+TEST_F(SmallWidgetsCts, Chronometer_CountDown) {
+    // AOSP testCountDown: setCountDown(true) then start(); the mock listener
+    // verifies atLeastOnce() over a 5000ms window. Headless mapping:
+    // updateRunning dispatches the first tick immediately and
+    // postTickOnNextSecond aims at the second boundary (< 1s away for a base
+    // a whole second off), so a 1200ms pump carries the same evidence.
+    Chronometer chrono(&App::getInstance());
+    chrono.setBase(SystemClock::elapsedRealtime() + 61000);   // 61s ahead
+    chrono.setCountDown(true);
+    ASSERT_TRUE(chrono.isCountDown());
+
+    int ticks = 0;
+    chrono.setOnChronometerTickListener([&ticks](Chronometer&) { ticks++; });
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    pumpFor(80);   // attach traversal before start
+
+    chrono.start();
+    pumpFor(1200);
+    chrono.stop();
+    ASSERT_GE(ticks, 1);   // AOSP: verify(atLeastOnce()).onChronometerTick
+    GUIEnvironment::content()->removeView(&chrono);
+}
+
+TEST_F(SmallWidgetsCts, Chronometer_CountUp) {
+    // AOSP testCountUp: setCountDown(false) then start(); atLeastOnce()
+    // verify (same headless mapping as Chronometer_CountDown).
+    Chronometer chrono(&App::getInstance());
+    chrono.setCountDown(false);
+    ASSERT_FALSE(chrono.isCountDown());
+    chrono.setBase(SystemClock::elapsedRealtime() - 61000);   // 61s behind
+
+    int ticks = 0;
+    chrono.setOnChronometerTickListener([&ticks](Chronometer&) { ticks++; });
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    pumpFor(80);   // attach traversal before start
+
+    chrono.start();
+    pumpFor(1200);
+    chrono.stop();
+    ASSERT_GE(ticks, 1);
+    GUIEnvironment::content()->removeView(&chrono);
 }
 
 // --- RatingBar ------------------------------------------------------------------

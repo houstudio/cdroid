@@ -3,8 +3,9 @@
 // DatePickerTest.java, android-12 tree) — constructor matrix, date
 // accessors + updateDate, the OnDateChangedListener init/replace contract,
 // min/max date round-trip, firstDayOfWeek, spinner-mode CalendarView sync
-// and parts visibility, and save/restore instance state through the
-// DatePickerDelegate SavedState.
+// and parts visibility, save/restore instance state through the
+// DatePickerDelegate SavedState, and calendar-grid key navigation
+// (testEnterKey).
 //
 // The CTS activity (DatePickerCtsActivity) hosts one spinner-mode and one
 // calendar-mode picker, and every @UiThreadTest case verifies BOTH; the
@@ -17,20 +18,50 @@
 // datePickerMode=spinner over the Material parent) — the code equivalent of
 // the CTS layout's android:datePickerMode="spinner".
 //
-// Not ported (framework gaps / suite conventions):
-//  * testAutofill — the port's DatePicker autofill surface (autofill /
-//    getAutofillValue / getAutofillType) is commented out (datepicker.h:91-94,
-//    datepicker.cc:370-386). The autofill legs of testSetEnabled are adapted
-//    out with a note at the call site.
-//  * testEnterKey — TAB/ENTER/DPAD key traversal across the calendar grid
-//    needs instrumentation-driven key dispatch; skipped per the keyboard-case
-//    convention.
+// FULL @Test LEDGER (13 AOSP methods -> status/mapping):
+//   testConstructor .................. EXECUTABLE Constructor
+//   testSetEnabled ................... EXECUTABLE SetEnabled
+//        The AOSP autofill legs (getAutofillValue()==null +
+//        AUTOFILL_TYPE_NONE when disabled) are adapted out with a note at
+//        the call site; see testAutofill below.
+//   testInit ........................ EXECUTABLE Init
+//   testAccessDate .................. EXECUTABLE AccessDate
+//   testSetOnDateChangedListener ..... EXECUTABLE SetOnDateChangedListener
+//   testUpdateDate .................. EXECUTABLE UpdateDate
+//   testMinMaxDate .................. EXECUTABLE MinMaxDate
+//   testFirstDayOfWeek .............. EXECUTABLE FirstDayOfWeek
+//   testCalendarViewInSpinnerMode ... EXECUTABLE CalendarViewInSpinnerMode
+//   testPartsVisibilityInSpinnerMode  EXECUTABLE PartsVisibilityInSpinnerMode
+//   testAccessInstanceState ......... EXECUTABLE AccessInstanceState
+//   testAutofill .................... NOT PORTABLE (framework gap)
+//        The port's DatePicker autofill surface (autofill /
+//        getAutofillValue / getAutofillType) is commented out
+//        (datepicker.h:91-94, datepicker.cc:370-386) — there is no API to
+//        drive, so no DISABLED_ evidence case is possible either.
+//   testEnterKey .................... EXECUTABLE EnterKey (legs 1-2)
+//        TAB x3 + ENTER keeps the requested date, DPAD_UP + ENTER selects
+//        the previous week, both through the Window key entry. The AOSP
+//        three-TAB walk rides the explicit nextFocusForward chain laid out
+//        by the framework layouts (date_picker_header_material.xml: header
+//        year -> @id/prev; day_picker_content_material.xml: prev -> next ->
+//        @id/month_view); the prev/next chevrons start INVISIBLE but
+//        DayPickerView::updateButtonVisibility shows both for any mid-range
+//        date (default 1900..2100 range), so TAB x3 lands focus on the
+//        December-2015 SimpleMonthView page.
+//        Leg 3 (NUMPAD_ENTER) is DISABLED_EnterKeyNumpadEnter — framework
+//        gap: SimpleMonthView::onKeyDown has no KEYCODE_NUMPAD_ENTER arm
+//        (simplemonthview.cc:350-351; AOSP SimpleMonthView.java:423 lists
+//        NUMPAD_ENTER alongside ENTER); the divergence assertion stays
+//        executable inside the case.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/datepicker.h>
 #include <widget/calendarview.h>
 #include <widget/internal_R.h>
 #include <core/calendar.h>
+#include <core/inputdevice.h>
+#include <core/systemclock.h>
+#include <view/keyevent.h>
 #include <guienvironment.h>
 
 using namespace cdroid;
@@ -118,6 +149,9 @@ TEST_F(DatePickerCts, AccessInstanceState) {
     restored.dispatchRestoreInstanceState(container);
     assertValues(restored, 2008, 9, 10);
     ASSERT_TRUE(restored.hasCalledOnRestoreInstanceState());
+    /* The stack SparseArray owns nothing (Java's is GC'd); free the saved
+       parcels it collected - vg definite 112B (delegate SavedState). */
+    for (size_t i = 0; i < container.size(); i++) delete container.valueAt(i);
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +202,25 @@ protected:
     }
 
     Context* ctx() { return &App::getInstance(); }
+
+    // AOSP CtsKeyEventUtil.sendKeyDownUp: a fresh DOWN+UP KeyEvent pair
+    // through the WINDOW key entry (the ViewRootImpl seam,
+    // Window::processKeyEvent), where the pre-IME stage, the
+    // leave-touch-mode gate and the fallback performFocusNavigation (the
+    // TAB/DPAD focus walk) run before any view sees the key. metaState 0
+    // (no chord accumulation), recycled after dispatch.
+    void sendKey(int keyCode) {
+        const nsecs_t now = SystemClock::uptimeMillis();
+        KeyEvent* down = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+                keyCode, 0, 0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+        GUIEnvironment::stage()->processKeyEvent(*down);
+        down->recycle();
+        KeyEvent* up = KeyEvent::obtain(now, now + 10, KeyEvent::ACTION_UP,
+                keyCode, 0, 0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+        GUIEnvironment::stage()->processKeyEvent(*up);
+        up->recycle();
+        pumpFor(80);
+    }
 };
 
 // CTS verifySetEnabled. AOSP additionally asserts getAutofillValue()==null +
@@ -350,6 +403,63 @@ TEST_F(DatePickerCtsAttached, PartsVisibilityInSpinnerMode) {
     picker.setCalendarViewShown(true);
     ASSERT_TRUE(picker.getSpinnersShown());
     ASSERT_TRUE(picker.getCalendarViewShown());
+}
+
+// CTS testEnterKey legs 1-2 (calendar mode only): the three-TAB walk moves
+// focus onto the day grid along the nextFocusForward chain (header year ->
+// prev -> next -> month_view; the chevrons are VISIBLE for the mid-range
+// December 2015 date), ENTER re-selects the requested day unchanged, then
+// DPAD_UP steps the highlighted day one week back and ENTER commits it.
+// requestFocus() lands on the header year (first focusable descendant); the
+// fixture already pumped after addView, so the traversal is not swallowed.
+// The NUMPAD_ENTER leg 3 is DISABLED_EnterKeyNumpadEnter below.
+TEST_F(DatePickerCtsAttached, EnterKey) {
+    DatePicker& picker = *mCalendar;
+    picker.updateDate(2015, Calendar::DECEMBER, 15);
+    picker.requestFocus();
+    pumpFor(80);  // mInstrumentation.waitForIdleSync()
+
+    // Move focus to calendar and verify the requested date.
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_ENTER);
+    assertValues(picker, 2015, Calendar::DECEMBER, 15);
+
+    // Move focus to previous week and select previous week by pressing
+    // ENTER key.
+    sendKey(KeyEvent::KEYCODE_DPAD_UP);
+    sendKey(KeyEvent::KEYCODE_ENTER);
+    assertValues(picker, 2015, Calendar::DECEMBER, 8);
+}
+
+// CTS testEnterKey leg 3 (calendar mode only): DPAD_UP + NUMPAD_ENTER must
+// select the highlighted day. DISABLED as framework-gap evidence: the port's
+// SimpleMonthView::onKeyDown handles DPAD_CENTER/ENTER but is missing the
+// KEYCODE_NUMPAD_ENTER arm (simplemonthview.cc:350-351; AOSP
+// SimpleMonthView.java:423), so the key falls through unhandled and the
+// selection stays on December 8 — the AOSP-expected December 1 assertion
+// below stays executable as the divergence witness.
+TEST_F(DatePickerCtsAttached, DISABLED_EnterKeyNumpadEnter) {
+    DatePicker& picker = *mCalendar;
+    picker.updateDate(2015, Calendar::DECEMBER, 15);
+    picker.requestFocus();
+    pumpFor(80);
+
+    // Reach the day-15 -> day-8 state exactly as the executable case does.
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_TAB);
+    sendKey(KeyEvent::KEYCODE_ENTER);
+    sendKey(KeyEvent::KEYCODE_DPAD_UP);
+    sendKey(KeyEvent::KEYCODE_ENTER);
+    assertValues(picker, 2015, Calendar::DECEMBER, 8);
+
+    // Move focus to previous week and this time select the previous week by
+    // pressing NUMPAD_ENTER key.
+    sendKey(KeyEvent::KEYCODE_DPAD_UP);
+    sendKey(KeyEvent::KEYCODE_NUMPAD_ENTER);
+    assertValues(picker, 2015, Calendar::DECEMBER, 1);
 }
 
 }  // namespace

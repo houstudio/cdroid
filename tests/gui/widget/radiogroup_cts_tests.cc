@@ -3,20 +3,54 @@
 // group-level OnCheckedChangeListener(RadioGroup&, int checkedId) contract
 // (fires unconditionally, including clearCheck() -> NO_ID), the pass-through
 // hierarchy listener, the CheckedStateTracker attach/detach on add/remove,
-// and the layout-params family. The CTS activity fixture (R.id.radio_group,
-// four RadioButtons) is replaced by a programmatically built group whose
-// buttons carry the ids below standing in for R.id.radio_button_0..3.
+// the layout-params family, and the a11y collection readback. The CTS
+// activity fixture (R.id.radio_group, four RadioButtons) is replaced by a
+// programmatically built group whose buttons carry the ids below standing
+// in for R.id.radio_button_0..3.
 //
-// Not ported:
-//  - testOnInitializeAccessibilityNodeInfo_* (3 cases) — a11y
-//    collection-info readback, out of scope for this wave.
+// FULL @Test LEDGER (16/16 AOSP android-16 methods -> case, all EXECUTABLE):
+//   testConstructors ............................ EXECUTABLE Constructor
+//   testSetOnHierarchyChangeListener ............ EXECUTABLE SetOnHierarchyChangeListener
+//   testInternalPassThroughHierarchyChangeListener EXECUTABLE InternalPassThroughHierarchyChangeListener
+//   testInternalCheckedStateTracker ............. EXECUTABLE InternalCheckedStateTracker
+//   testGetCheckedRadioButtonId ................. EXECUTABLE GetCheckedRadioButtonId
+//   testClearCheck .............................. EXECUTABLE ClearCheck
+//   testCheck ................................... EXECUTABLE Check
+//   testSetOnCheckedChangeListener .............. EXECUTABLE SetOnCheckedChangeListener
+//   testGenerateLayoutParams .................... EXECUTABLE GenerateLayoutParams
+//   testCheckLayoutParams ....................... EXECUTABLE CheckLayoutParams
+//   testGenerateDefaultLayoutParams ............. EXECUTABLE GenerateDefaultLayoutParams
+//   testOnFinishInflate ......................... EXECUTABLE OnFinishInflate
+//   testAddView ................................. EXECUTABLE AddView
+//   testOnInitializeAccessibilityNodeInfo_populatesCollectionInfo
+//        -> OnInitializeAccessibilityNodeInfoPopulatesCollectionInfo
+//   testOnInitializeAccessibilityNodeInfo_populatesCollectionItemInfo
+//        -> OnInitializeAccessibilityNodeInfoPopulatesCollectionItemInfo
+//   testOnInitializeAccessibilityNodeInfo_populatesColInfoWithInvalidCount
+//        -> OnInitializeAccessibilityNodeInfoPopulatesColInfoWithInvalidCount
+//        (the three a11y cases were formerly skipped as "out of scope for
+//        this wave"; the framework now carries the android-36 readback they
+//        probe — RadioGroup::onInitializeAccessibilityNodeInfo builds
+//        CollectionInfo from getVisibleChildWithTextCount()
+//        (radiogroup.cc:185-197) and RadioButton::
+//        onInitializeAccessibilityNodeInfo builds CollectionItemInfo from
+//        getIndexWithinVisibleButtons() + isChecked() (compoundbutton.cc,
+//        RadioButton section; AOSP android-36 RadioButton.java:90-106) —
+//        so they are ported as executable cases. The CTS activity's four
+//        buttons carry text while this fixture's are bare; the a11y tests
+//        setAllButtonsText() first to restore that precondition, since the
+//        visible-with-text accounting keys on it.)
+//
+// Partial-arm notes (method stays EXECUTABLE, the ARM is not portable):
 //  - the R.layout.radiogroup_1 AttributeSet arms of testConstructors and
 //    testGenerateLayoutParams — no radiogroup layout exists in the test pak
 //    and the port's generateLayoutParams takes `const AttributeSet&` (no
 //    null form), so the default-value arm pins the same defaults through
 //    generateDefaultLayoutParams() instead.
 //  - null-context ctor NPE arms — the port ctors dereference the Context*
-//    (obtainStyledAttributes) with no guard; a null call would segfault.
+//    (obtainStyledAttributes) with no guard; a null call would segfault
+//    (shared pointer-UB ledger note; no such arm exists in the android-16
+//    method list).
 //
 // C++ port note: RadioGroup::addView(View*, int, LayoutParams*) hides the
 // inherited addView overloads (C++ name hiding; Java overloads instead), so
@@ -85,6 +119,16 @@ struct CheckedChangeRecorder {
         ASSERT_EQ(checkedId, checkedIdParams.at(time));
     }
 };
+
+// The CTS activity fixture's R.id.radio_button_0..3 carry text; this suite's
+// buttons are created bare. The a11y readback tests below key on the
+// visible-with-text accounting (getVisibleChildWithTextCount() /
+// getIndexWithinVisibleButtons()), so they restore that precondition first.
+void setAllButtonsText(RadioGroup* group, const std::string& text) {
+    for (int i = 0; i < group->getChildCount(); i++) {
+        static_cast<RadioButton*>(group->getChildAt(i))->setText(text);
+    }
+}
 
 class RadioGroupCts : public testing::Test {
 protected:
@@ -401,9 +445,12 @@ TEST_F(RadioGroupCts, OnFinishInflate) {
     // though it has exactly the checkId
     RadioButton* button = new RadioButton(&App::getInstance());
     button->setId(checkId);
-    group->addView(button, new LinearLayout::LayoutParams(
-            LinearLayout::LayoutParams::WRAP_CONTENT,
-            LinearLayout::LayoutParams::WRAP_CONTENT));
+    /* RadioGroup::checkLayoutParams accepts only RadioGroup::LayoutParams
+       (radiogroup.cc:40) - a LinearLayout::LayoutParams converts
+       caller-owned and leaks (viewgroup.cc:2003-2012). */
+    group->addView(button, new RadioGroup::LayoutParams(
+            RadioGroup::LayoutParams::WRAP_CONTENT,
+            RadioGroup::LayoutParams::WRAP_CONTENT));
     CheckedChangeRecorder recorder;
     radioGroup->setOnCheckedChangeListener(recorder.listener());
 
@@ -419,9 +466,12 @@ TEST_F(RadioGroupCts, OnFinishInflate) {
     radioGroup = new MockRadioGroup(&App::getInstance());
     group = radioGroup;
     button = new RadioButton(&App::getInstance());
-    group->addView(button, new LinearLayout::LayoutParams(
-            LinearLayout::LayoutParams::WRAP_CONTENT,
-            LinearLayout::LayoutParams::WRAP_CONTENT));
+    /* RadioGroup::checkLayoutParams accepts only RadioGroup::LayoutParams
+       (radiogroup.cc:40) - a LinearLayout::LayoutParams converts
+       caller-owned and leaks (viewgroup.cc:2003-2012). */
+    group->addView(button, new RadioGroup::LayoutParams(
+            RadioGroup::LayoutParams::WRAP_CONTENT,
+            RadioGroup::LayoutParams::WRAP_CONTENT));
     recorder.reset();
     radioGroup->setOnCheckedChangeListener(recorder.listener());
 
@@ -446,14 +496,70 @@ TEST_F(RadioGroupCts, AddView) {
     choice4->setText("choice4");
     choice4->setId(id);
     choice4->setChecked(true);
-    mRadioGroup->addView(choice4, 4, new ViewGroup::LayoutParams(100, 200));
+    mRadioGroup->addView(choice4, 4, new RadioGroup::LayoutParams(100, 200));
     ASSERT_EQ(id, mRadioGroup->getCheckedRadioButtonId());
     ASSERT_EQ(5, mRadioGroup->getChildCount());
 }
 
-// Skipped (a11y, 3 cases, per the suite plan):
-//  - testOnInitializeAccessibilityNodeInfo_populatesCollectionInfo
-//  - testOnInitializeAccessibilityNodeInfo_populatesCollectionItemInfo
-//  - testOnInitializeAccessibilityNodeInfo_populatesColInfoWithInvalidCount
+// ---------------------------------------------------------------------------
+// testOnInitializeAccessibilityNodeInfo_populatesCollectionInfo
+// (RadioGroupTest.java:427-434). A vertical group reports its
+// visible-with-text count as the collection row count, so with the CTS
+// activity precondition (all four buttons carrying text) it equals
+// getChildCount().
+// ---------------------------------------------------------------------------
+TEST_F(RadioGroupCts, OnInitializeAccessibilityNodeInfoPopulatesCollectionInfo) {
+    setAllButtonsText(mRadioGroup, "choice");
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    mRadioGroup->onInitializeAccessibilityNodeInfo(*info);
+
+    AccessibilityNodeInfo::CollectionInfo* colInfo = info->getCollectionInfo();
+    ASSERT_NE(nullptr, colInfo);
+    ASSERT_EQ(mRadioGroup->getChildCount(), colInfo->getRowCount());
+    info->recycle();  // pooled (sPool); also recycles the owned CollectionInfo
+}
+
+// ---------------------------------------------------------------------------
+// testOnInitializeAccessibilityNodeInfo_populatesCollectionItemInfo
+// (RadioGroupTest.java:438-448). A checked RadioButton inside a RadioGroup
+// reports its index within the visible-with-text buttons as the row index
+// and its checked state as the collection-item selection.
+// ---------------------------------------------------------------------------
+TEST_F(RadioGroupCts, OnInitializeAccessibilityNodeInfoPopulatesCollectionItemInfo) {
+    setAllButtonsText(mRadioGroup, "choice");
+
+    RadioButton* child = static_cast<RadioButton*>(mRadioGroup->getChildAt(1));
+    child->setChecked(true);
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    child->onInitializeAccessibilityNodeInfo(*info);
+
+    AccessibilityNodeInfo::CollectionItemInfo* colItemInfo = info->getCollectionItemInfo();
+    ASSERT_NE(nullptr, colItemInfo);
+    ASSERT_EQ(1, colItemInfo->getRowIndex());
+    ASSERT_TRUE(colItemInfo->isSelected());
+    info->recycle();  // pooled; also recycles the owned CollectionItemInfo
+}
+
+// ---------------------------------------------------------------------------
+// testOnInitializeAccessibilityNodeInfo_populatesColInfoWithInvalidCount
+// (RadioGroupTest.java:452-462). Clearing every button's text empties the
+// visible-with-text count, so the collection reports zero rows (AOSP calls
+// this the invalid-count contract).
+// ---------------------------------------------------------------------------
+TEST_F(RadioGroupCts, OnInitializeAccessibilityNodeInfoPopulatesColInfoWithInvalidCount) {
+    // Restore the CTS activity precondition, then clear it like the CTS does.
+    setAllButtonsText(mRadioGroup, "choice");
+    setAllButtonsText(mRadioGroup, "");
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    mRadioGroup->onInitializeAccessibilityNodeInfo(*info);
+
+    AccessibilityNodeInfo::CollectionInfo* colInfo = info->getCollectionInfo();
+    ASSERT_NE(nullptr, colInfo);
+    ASSERT_EQ(0, colInfo->getRowCount());
+    info->recycle();
+}
 
 }  // namespace

@@ -1,21 +1,45 @@
-// Port of AOSP CTS TabWidgetTest (android-12) — constructor family, tab
-// count / child-tab access, selection and keyboard-focus contracts,
-// enabled-state propagation to tab children, default layout params, and
-// strip / divider drawable set-get contracts.
+// Port of AOSP CTS TabWidgetTest — full method account (17 @Test methods):
 //
-// Not ported:
-//  - testConstructorWithStyle: the 4-arg styled ctor (defStyleRes) is absent
-//    from the port, and the case is pixel-tier (assertAllPixelsOfColor on the
-//    strip drawables) — visual suite.
-//  - testInflateFromXml: the port ctor never reads the tabStripEnabled /
-//    tabStripLeft / tabStripEnabled XML attrs (framework gap), and the case
-//    is pixel-tier — visual suite.
-//  - testTabViews first half (the default tab indicator's android.R.id.title
-//    TextView): TabHost is not ported, so no indicator layout is inflated.
-//  - testFocusCurrentTabIndexTooLow / TooHigh / testAddNullView are ported
-//    as DISABLED_* — see each case for the divergence.
+//   testConstructor .................... EXECUTABLE Constructor
+//   testConstructorWithStyle ........... NOT PORTABLE (ledger note, no case):
+//        AOSP's 4-arg TabWidget(Context, AttributeSet, defStyleAttr,
+//        defStyleRes) (android-36 TabWidget.java:110) feeds
+//        R.style.TabWidgetCustomStyle in as defStyleRes. The port's ctor
+//        family stops at 3 args (tabwidget.h:54-56): the theme-level
+//        defStyleRes API exists (Context::obtainStyledAttributes 4-arg,
+//        context.cc:170-173) but no ctor parameter routes it, and the
+//        gui_test pak ships no tabStrip style to feed it either. The case's
+//        pixel arms (strip colors) are visual-tier regardless.
+//   testInflateFromXml ................. DISABLED InflateFromXml (evidence
+//        case; two stacked gaps — see the case body)
+//   testTabCount ....................... EXECUTABLE TabCount
+//   testTabViews ....................... EXECUTABLE TabViews (the default
+//        tab indicator's android.R.id.title TextView half needs TabHost,
+//        which is not ported; the child identity + label contract is kept)
+//   testChildDrawableStateChanged ...... EXECUTABLE ChildDrawableStateChanged
+//   testSetCurrentTab .................. EXECUTABLE SetCurrentTab
+//   testFocusCurrentTab ................ EXECUTABLE FocusCurrentTab
+//   testFocusCurrentTabIndexTooLow ..... DISABLED FocusCurrentTabIndexTooLow
+//   testFocusCurrentTabIndexTooHigh .... DISABLED FocusCurrentTabIndexTooHigh
+//   testSetEnabled ..................... EXECUTABLE SetEnabled
+//   testAddView ........................ EXECUTABLE AddView
+//   testAddAdapterView ................. EXECUTABLE AddAdapterView
+//        (divergence observation: the port's AdapterView does not reject
+//        setOnClickListener, so no RuntimeException — framework gap)
+//   testAddNullView .................... DISABLED AddNullView
+//   testStripEnabled ................... EXECUTABLE StripEnabled
+//   testStripDrawables ................. EXECUTABLE StripDrawables (minus
+//        the pixel-tier color arms; the strips are host-owned)
+//   testDividerDrawables ............... EXECUTABLE DividerDrawables (minus
+//        the pixel-tier color arms)
+//
+// Cross-suite notes:
 //  - All assertAllPixelsOfColor strip/divider color checks (visual tier);
 //    the drawable identity/null contracts are kept.
+//  - XML attr coverage: the ctor reads tabStripLeft/tabStripRight
+//    (tabwidget.cc:38-48) but never tabStripEnabled (AOSP android-36
+//    TabWidget.java:118 reads it, mDrawBottomStrips as the default) —
+//    evidence in DISABLED_InflateFromXml.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <guienvironment.h>
@@ -25,6 +49,9 @@
 #include <widget/listview.h>
 #include <widget/relativelayout.h>
 #include <drawable/colordrawable.h>
+#include <core/xmlpullparser.h>
+#include <view/layoutinflater.h>
+#include <sstream>
 #include "R.h"
 
 using namespace cdroid;
@@ -327,6 +354,51 @@ TEST_F(TabWidgetCts, DividerDrawables) {
     tw.setDividerDrawable(gui_test::R::drawable::cts_apply_theme_color);
     dividerDrawable = tw.getDividerDrawable();
     ASSERT_NE(nullptr, dividerDrawable);
+}
+
+// AOSP testInflateFromXml, ported as evidence (disabled): the test pak ships
+// no tabhost layout and this wave adds no resources, so the AOSP
+// R.layout.tabhost_custom document (verbatim shape; icon_red/icon_green map
+// to the test-pak drawables menu_failed/menu_pass) is fed through the port's
+// text-XML inflater — the layoutinflater_cts_tests getParser() idiom.
+//
+// Two stacked divergences keep this disabled (every AOSP assertion stays
+// executable below):
+//  1. tabwidget.cc:34-50 — the ctor never reads
+//     R::styleable::TabWidget_tabStripEnabled (AOSP android-36
+//     TabWidget.java:118 reads it, mDrawBottomStrips as the default), so
+//     the layout's android:tabStripEnabled="false" is ignored and
+//     isStripEnabled() stays true.
+//  2. resources.cc:591-606 — Theme::obtainStyledAttributes honors
+//     AttributeSet values only for binary XmlBlock::Parser sets; a text
+//     parser falls through to theme-only ResolveAttrs, so the tag's
+//     tabStripLeft/tabStripRight never reach the ctor either. The strips
+//     still resolve non-null through the theme default (framework
+//     styles.xml:745-746), so the identity arms pass; only the
+//     stripEnabled arm is red.
+TEST_F(TabWidgetCts, DISABLED_InflateFromXml) {
+    const std::string tabhostCustomXml =
+            "<TabWidget xmlns:android=\"http://schemas.android.com/apk/res/android\""
+            " android:id=\"@android:id/tabs\""
+            " android:layout_width=\"match_parent\""
+            " android:layout_height=\"68dip\""
+            " android:tabStripEnabled=\"false\""
+            " android:tabStripLeft=\"@drawable/menu_failed\""
+            " android:tabStripRight=\"@drawable/menu_pass\"/>";
+    auto parser = std::unique_ptr<XmlPullParser>(new XmlPullParser(ctx(),
+            std::unique_ptr<std::istream>(new std::istringstream(tabhostCustomXml))));
+    ASSERT_NE(nullptr, parser.get());
+
+    View* inflated = LayoutInflater::from(ctx())->inflate(*parser, nullptr, false);
+    ASSERT_NE(nullptr, inflated);
+    TabWidget* tabWidget = dynamic_cast<TabWidget*>(inflated);
+    ASSERT_NE(nullptr, tabWidget);
+
+    EXPECT_FALSE(tabWidget->isStripEnabled());
+    EXPECT_NE(nullptr, tabWidget->getLeftStripDrawable());
+    EXPECT_NE(nullptr, tabWidget->getRightStripDrawable());
+
+    delete inflated;   // inflate hands ownership to the caller (GC parity)
 }
 
 }  // namespace

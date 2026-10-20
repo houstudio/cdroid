@@ -1,27 +1,44 @@
 // Port of AOSP CTS RatingBarTest
-// (cts/tests/tests/widget/src/android/widget/cts/RatingBarTest.java).
+// (cts/tests/tests/widget/src/android/widget/cts/RatingBarTest.java,
+// android-16.0.0_r4) — 8 of the 9 @Test methods EXECUTABLE.
 //
-// Cases (9): ctor matrix, numStars/rating/stepSize/isIndicator accessors, the
-// setMax interplay (ProgressBar clamp dance + the RatingBar max<=0 guard),
-// listener set/get + fire on setRating.
-//
-// Not ported (named stubs):
-//  - testAttributesFromLayout — the CTS RatingBarCtsActivity layout XML
-//    (numStars=50/rating=1.2/stepSize=0.2) is not ported into the gui_test
-//    assets; the attribute values are driven programmatically instead.
-//  - testOnInitializeAccessibilityNodeInfo — a11y state description
-//    ("One star out of 5" phrasing), out of scope for this suite.
-//
-// Expected red (ported faithfully):
-//  - testAccessRating's setRating(Float.MAX_VALUE) leg — Java Math.round
-//    saturates at Integer.MAX_VALUE (rating clamps up to numStars); the port's
-//    float->int conversion of the rounded value is UB (x86: INT_MIN), so the
-//    rating clamps down to 0.
+// FULL @Test LEDGER (AOSP method -> status/mapping):
+//   testConstructor ...................... EXECUTABLE Constructor
+//        CTS builds 12 ctor forms (nine of them defStyleRes styles); the
+//        port has 3 ctor forms and no DeviceDefault/Material style
+//        resources — adapted to the three expressible forms.
+//   testAttributesFromLayout ............. NOT-PORTABLE (test asset gap)
+//        The CTS RatingBarCtsActivity layout (ratingbar_layout.xml:
+//        isIndicator=false/numStars=50/rating=1.2/stepSize=0.2) is not in
+//        the gui_test pak, and styled-attribute resolution only honors a
+//        binary XmlBlock::Parser AttributeSet (resources.cc:591-605) — a
+//        code-built AttributeSet cannot drive the XML ctor arm, so the
+//        attribute values are driven programmatically instead.
+//   testAccessOnRatingBarChangeListener .. EXECUTABLE AccessOnRatingBarChangeListener
+//   testAccessIndicator ................. EXECUTABLE AccessIndicator
+//   testAccessNumStars .................. EXECUTABLE AccessNumStars
+//   testAccessRating .................... EXECUTABLE AccessRating
+//        The FLT_MAX leg formerly expected red (plain float->int conversion
+//        is UB); setRating now saturates explicitly like AOSP's Math.round
+//        (ratingbar.cc:92-100), so the huge rating clamps up through
+//        setProgress to numStars — the Java behavior.
+//   testSetMax .......................... EXECUTABLE SetMax
+//   testAccessStepSize .................. EXECUTABLE AccessStepSize
+//   testOnInitializeAccessibilityNodeInfo  EXECUTABLE OnInitializeAccessibilityNodeInfo
+//        The a11y state-description chain exists end-to-end: RatingBar::
+//        onInitializeAccessibilityNodeInfoInternal (ratingbar.cc:196-212,
+//        AOSP RatingBar.java:370-386) formats the framework
+//        R.string.rating_label plural through PluralsMessageFormatter,
+//        overwriting ProgressBar's default description (it runs after the
+//        super chain); the base values/ template is the English
+//        "{rating,plural, =1{One star out of {max}}other{# stars out of
+//        {max}}}" (strings.xml:3502).
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/ratingbar.h>
 #include <guienvironment.h>
 #include <widget/internal_R.h>
+#include <view/accessibility/accessibilitynodeinfo.h>
 #include <climits>
 #include <cfloat>
 
@@ -188,7 +205,39 @@ TEST_F(RatingBarCts, AccessStepSize) {
     ASSERT_FLOAT_EQ(currentStepSize, rb.getStepSize());
 }
 
-// Not ported: testAttributesFromLayout / testOnInitializeAccessibilityNodeInfo
-// (see the file header).
+// CTS testOnInitializeAccessibilityNodeInfo (RatingBarTest.java:218-243):
+// the localized "{rating} of {max} stars" state description. AOSP drives a
+// Locale.ENGLISH configuration context; the test env's default config
+// resolves the English base values/ template. CTS's waitForIdleSync maps to
+// pumpFor; the CTS `new AccessibilityNodeInfo()` maps to the pooled
+// obtain()/recycle() pair (the edittext_cts idiom).
+TEST_F(RatingBarCts, OnInitializeAccessibilityNodeInfo) {
+    RatingBar rb(&App::getInstance());
+    pumpFor(80);   // instrumentation.waitForIdleSync()
+    rb.setRating(1.f);
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    rb.onInitializeAccessibilityNodeInfo(*info);
+    // fresh bar: 5 stars, step 0.5 -> max 10; rating 1.0 -> progress 2;
+    // scaledMax = 10 * 0.5 = 5 -> the plural's =1 branch, {max} renders "5".
+    EXPECT_EQ("One star out of 5", info->getStateDescription());
+    info->recycle();
+
+    rb.setNumStars(20);
+    pumpFor(80);   // waitForIdleSync before the step re-scale
+    rb.setStepSize(0.5f);
+    rb.setRating(5.5f);
+
+    info = AccessibilityNodeInfo::obtain();
+    rb.onInitializeAccessibilityNodeInfo(*info);
+    // numStars 20, step 0.5 -> max 40; rating 5.5 -> progress 11 (5.5 * 2
+    // progress-per-star); scaledMax = 40 * 0.5 = 20 -> the other branch.
+    // PluralsMessageFormatter renders the non-integral plural number with
+    // one digit ("5.5") and the integral max without a tail ("20").
+    EXPECT_EQ("5.5 stars out of 20", info->getStateDescription());
+    info->recycle();
+}
+
+// Not ported: testAttributesFromLayout (see the file header ledger).
 
 }  // namespace

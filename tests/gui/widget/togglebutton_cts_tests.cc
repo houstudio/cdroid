@@ -1,32 +1,66 @@
-// Port of AOSP CTS ToggleButtonTest.java (android.widget.cts.
-// ToggleButtonTest, android-16.0.0_r4) — the ctor matrix, textOn/textOff
-// accessors, the checked toggle's displayed-text swap (syncTextState via
-// getText readback), drawableStateChanged state forwarding through the
-// button drawable, onFinishInflate smoke, setChecked state transitions and
-// the setBackground(Drawable*) smoke.
+// AOSP CTS ToggleButtonTest port (android-16).
+// Source: /home/houzh/Android/Cts/tests/tests/widget/src/android/widget/cts/
+//   ToggleButtonTest.java (Apache 2.0) — all 13 @Test methods mapped:
+//   8 EXECUTABLE + 3 DISABLED_ (the null-context ctor trio) + 2 not-portable
+//   notes (the layout/style attribute reads).
 //
-// Not ported:
-//  - the three null-context ctor NPE cases — the port ctors dereference the
-//    Context* in obtainStyledAttributes with no guard; a null call would
-//    segfault, not throw.
-//  - testAttributesFromStyle / testAttributesFromLayout — the CTS reads
-//    toggle_with_style / toggle_with_defaults from the activity layout; no
-//    togglebutton layout exists in the test pak.
-//  - the 4-arg (defStyleRes) ctor arms of testConstructor with the
-//    Widget_DeviceDefault/Material_Button_Toggle styles — the port has only
-//    the 3-arg ctor chain and no such styles in the framework res.
+// FULL @Test LEDGER (AOSP method -> status/mapping):
+//   testConstructor .................. EXECUTABLE Constructor
+//        The three ctor forms. The CTS's four 4-arg (defStyleRes) arms with
+//        Widget_DeviceDefault[.Light]_Button_Toggle /
+//        Widget_Material[.Light]_Button_Toggle are not portable: the port's
+//        ctor chain stops at the 3-arg form (togglebutton.cc:30-46) and the
+//        framework res defines only Widget.Button.Toggle
+//        (src/gui/res/values/styles.xml:402) — the four style constants live
+//        in internal_R.h with no backing style resource.
+//   testConstructorWithNullContext1/2/3  DISABLED_ ConstructorWithNullContext1/2/3
+//        AOSP expects NullPointerException; the port's ctor chain derefs the
+//        Context* unguarded (View ctor -> ctx->obtainStyledAttributes,
+//        view.cc:103; again at togglebutton.cc:39) — null is UB, not an NPE.
+//        Compiled, never run (CompoundButtonCts precedent — the direct
+//        superclass suite).
+//   testAttributesFromStyle ........... NOT PORTABLE
+//        Reads R.id.toggle_with_style from ToggleButtonCtsActivity's
+//        togglebutton_layout.xml: textOn/textOff resolve through the
+//        Theme_Toggle style. No togglebutton layout (nor its strings/styles)
+//        exists in the test pak, and adding tests/gui/assets assets is
+//        outside this wave's one-file rule — unlock = a togglebutton_cts.xml
+//        asset inflated through LayoutInflater (numberpicker_layout
+//        precedent).
+//   testAttributesFromLayout .......... NOT PORTABLE
+//        Same layout, R.id.toggle_with_defaults: inline android:textOn/
+//        textOff attrs — same unlock as testAttributesFromStyle.
+//   testAccessTextOff ................. EXECUTABLE AccessTextOff
+//   testAccessTextOn .................. EXECUTABLE AccessTextOn
+//        AOSP models mTextOn/mTextOff as nullable CharSequence; the port
+//        keeps std::string, so the null and empty arms collapse onto ""
+//        (getTextOn/getTextOff can never return null in the port).
+//   testDrawableStateChanged .......... EXECUTABLE DrawableStateChanged
+//        AOSP setState(null)/assertNull maps to the empty-vector convention
+//        (StateSet::WILD_CARD == {}); assertSame(getDrawableState(),
+//        getState()) maps to vector equality.
+//   testOnFinishInflate ............... EXECUTABLE OnFinishInflate
+//   testSetChecked .................... EXECUTABLE SetChecked
+//   testToggleText .................... EXECUTABLE ToggleText
+//        The CTS's two null-text arms (setTextOn(null)/setTextOff(null))
+//        ride the same empty-string collapse as the accessors.
+//   testSetBackgroundDrawable ......... EXECUTABLE SetBackgroundDrawable
+//        setBackgroundDrawable maps to the port's View::setBackground (no
+//        setBackgroundDrawable alias); the CTS's R.drawable.scenery becomes
+//        a code-built ColorDrawable.
 //
-// Adapted:
-//  - AOSP models mTextOn/mTextOff as nullable CharSequence; the port keeps
-//    std::string, so the setTextOn(null)/assertNull arms collapse onto ""
-//    (getTextOn/getTextOff can never return null in the port).
-//  - testSetBackgroundDrawable maps to the port's View::setBackground
-//    (no setBackgroundDrawable alias); the CTS's R.drawable.scenery becomes
-//    a code-built ColorDrawable.
+// CDROID mappings:
+//  - The CTS's layout views (toggle1 / toggle_custom) are code-built: the
+//    fixture MockToggleButton exposes the protected hooks.
+//  - Stage attaches use FrameLayout::LayoutParams (the content pane's own
+//    type; a bare ViewGroup::LayoutParams gets copied by
+//    generateLayoutParams and the caller-owned original leaks —
+//    viewgroup.cc:2003-2012, the imageview suite's vg definite-lost record).
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/togglebutton.h>
 #include <widget/compoundbutton.h>
+#include <widget/framelayout.h>
 #include <drawable/colordrawable.h>
 #include <drawable/statelistdrawable.h>
 #include <widget/internal_R.h>
@@ -53,10 +87,10 @@ protected:
 
     void SetUp() override {
         mToggle = new MockToggleButton(&App::getInstance());
-        mToggle->setLayoutParams(new ViewGroup::LayoutParams(
-                ViewGroup::LayoutParams::WRAP_CONTENT,
-                ViewGroup::LayoutParams::WRAP_CONTENT));
-        GUIEnvironment::content()->addView(mToggle, 0);
+        GUIEnvironment::content()->addView(mToggle, 0,
+                new FrameLayout::LayoutParams(
+                        ViewGroup::LayoutParams::WRAP_CONTENT,
+                        ViewGroup::LayoutParams::WRAP_CONTENT));
         pumpFor(100);
     }
 
@@ -74,6 +108,22 @@ TEST_F(ToggleButtonCts, Constructor) {
     ToggleButton d(&App::getInstance(), nullptr, 0);
     // The CTS's remaining arms use the 4-arg (defStyleRes) ctor with
     // Widget_DeviceDefault/Material_Button_Toggle styles — see file header.
+}
+
+// CTS testConstructorWithNullContext1: AOSP NPEs; the port's ctor chain
+// derefs null unguarded (UB). Compiled but never run.
+TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext1) {
+    ToggleButton toggle(nullptr);
+}
+
+// CTS testConstructorWithNullContext2 (same evidence as 1).
+TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext2) {
+    ToggleButton toggle(nullptr, nullptr);
+}
+
+// CTS testConstructorWithNullContext3 (same evidence as 1).
+TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext3) {
+    ToggleButton toggle(nullptr, nullptr, -1);
 }
 
 TEST_F(ToggleButtonCts, AccessTextOn) {
