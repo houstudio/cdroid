@@ -56,6 +56,13 @@ private:
      * looper, not yet handled by ResultsHandler. */
     RequestArguments* mQueuedArgs;
     std::vector<RequestArguments*> mResultArgs;
+    /* Superseded request payloads (removed from the worker queue, or the
+     * in-flight round a new filter() displaced). NEVER freed on the
+     * superseding path: the worker may already hold the pointer between
+     * dequeueing the message and taking mLock (the ActvCts flaky crash).
+     * Freed after the worker join in quiesce()/~Filter - bounded drift
+     * (one payload per superseded round until teardown). */
+    std::vector<RequestArguments*> mRetiredArgs;
     // AOSP `synchronized (mLock)` — Java intrinsic locks are REENTRANT, so the
     // faithful translation is a recursive mutex (in-repo precedent:
     // MessageQueue). A plain std::mutex would deadlock a Delayer that

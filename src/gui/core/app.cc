@@ -393,15 +393,22 @@ App::~App(){
     ArtemisHelper::getInstance().stop();
     auto inst = InputMethodManager::peekInstance();
     if(inst)inst->shutDown();
+    /* Stop the INPUT READER THREAD before the GUI world below dies: its dtor
+     * joins the reader (mRunning=false + join), so deleting it LAST left a
+     * window where a real evdev event (mouse jitter under parallel test load)
+     * was consumed on the reader thread and dispatched into the ALREADY
+     * DELETED WindowManager - a 4-byte UAF read on the InputThread (ASan,
+     * exit-time; the flaky parallel-run SEGV/SIGBUS tail). It must still die
+     * before the main Looper (its dtor unregisters from it) - the Looper is
+     * torn down last below, so moving it first keeps that invariant. */
+    delete &InputEventSource::getInstance();
     delete &WindowManager::getInstance();
     // Ended-but-orphaned transition clones: their deferred self-delete post is
     // dropped when the main queue is already quitting at window-sweep time —
     // nobody else would ever free them (only that post deletes the clone).
     Transition::deleteOrphanedClones();
-    // InputEventSource unregisters itself from the main Looper in its dtor, so it
-    // must die BEFORE the Looper — the old order (Looper first) left its
-    // removeEventHandler() call reading a freed Looper (valgrind UAF).
-    delete &InputEventSource::getInstance();
+    // InputEventSource now dies FIRST (see above): stop the reader before the
+    // GUI world; its dtor still unregisters from the main Looper (alive here).
     delete &GraphDevice::getInstance();
     // Covers a plain return from exec() (no App::exit): flush any queued
     // async writes, then park the QueuedWork thread (idempotent).

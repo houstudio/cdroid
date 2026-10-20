@@ -89,6 +89,19 @@ FastScroller::FastScroller(AbsListView* listView, int styleResId){
 }
 
 FastScroller::~FastScroller(){
+    *mAliveFlag = false;   // FIRST: any queued mDeferHide copy becomes a no-op
+    /* Best-effort cancel of the pending auto-hide runnable. postAutoHide queues
+     * mDeferHide (FADE_TIMEOUT) on the host list; without this, a
+     * FastScroller torn down inside that window left the message queued and
+     * a later pump ran setState() on the freed scroller - the deterministic
+     * full-battery crash at DatePickerCtsAttached.EnterKey (a preceding
+     * suite's AbsListView died with the fade pending; EnterKey's pumps
+     * drained the stale message). The posted-lambda-outlives-owner family.
+     * mList (the host list) is still alive here - this dtor runs from its
+     * teardown chain. */
+    if (mList != nullptr) {
+        mList->removeCallbacks(mDeferHide);
+    }
     delete mDecorAnimation;
     delete mPreviewAnimation;
     // Detach our overlay views first (remove ≠ delete), then free what we
@@ -145,7 +158,10 @@ void FastScroller::updateAppearance() {
     mSecondaryText->setPadding(padding, padding, padding, padding);
 
     refreshDrawablePressedState();
-    mDeferHide=[this](){setState(STATE_NONE);};
+    /* Guarded: a queued copy can outlive this scroller (detach clears the
+     * host's mAttachInfo, leaving View::removeCallbacks unable to reach the
+     * real queue) - the alive flag makes the stale delivery a no-op. */
+    mDeferHide=[this, alive = mAliveFlag](){ if (!*alive) return; setState(STATE_NONE); };
 }
 
 void FastScroller::setStyle(int styleResId) {

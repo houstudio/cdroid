@@ -1,4 +1,6 @@
 #include <widget/filterable.h>
+#include <algorithm>
+#include <cstdio>
 #include <core/handlerthread.h>
 #include <core/messagequeue.h>
 #include <porting/cdlog.h>
@@ -55,6 +57,8 @@ Filter::~Filter(){
     mQueuedArgs = nullptr;
     for (RequestArguments* a : mResultArgs) delete a;
     mResultArgs.clear();
+    for (RequestArguments* a : mRetiredArgs) delete a;
+    mRetiredArgs.clear();
 }
 
 void Filter::quiesce(){
@@ -84,6 +88,16 @@ void Filter::quiesce(){
     /* Fresh mailbox: ~Handler removes any still-pending result message (its
      * payload is freed via mResultArgs below) — a stale publish would hit
      * dying owner state. Rebuilt on the main looper exactly like the ctor. */
+    /* Purge the OLD handler's undelivered result messages BEFORE deleting it
+     * — the ~Filter invariant, missing here: a queued Message keeps a raw
+     * target, so a post-swap dispatch ran handleMessage on the freed handler
+     * and into the freed owner's listener (the flaky ActvCts cross-case
+     * crash: DropDownBackground quiesced mid-round, RefreshAutoCompleteResults
+     * pumped the stale message). The payloads of purged messages are the
+     * mResultArgs entries freed right below. */
+    if (mResultHandler != nullptr && mResultHandler->getLooper() != nullptr) {
+        mResultHandler->getLooper()->getQueue()->removeCallbacksAndMessages(mResultHandler, nullptr);
+    }
     delete mResultHandler;
     mResultHandler = new ResultsHandler();
     mResultHandler->mFilter = this;
@@ -91,6 +105,9 @@ void Filter::quiesce(){
     mQueuedArgs = nullptr;
     for (RequestArguments* a : mResultArgs) delete a;
     mResultArgs.clear();
+    /* Post-join frees of the supersede-retired payloads (see filter()). */
+    for (RequestArguments* a : mRetiredArgs) delete a;
+    mRetiredArgs.clear();
 }
 
 void Filter::setDelayer(const Delayer& delayer){
@@ -134,12 +151,14 @@ void Filter::filter(const std::string& constraint,const Filter::FilterListener& 
 
     mThreadHandler->removeMessages(FILTER_TOKEN);
     mThreadHandler->removeMessages(FINISH_TOKEN);
-    /* The remove above may have dropped a queued-but-undispatched request:
-     * its Message was recycled with obj merely nulled — free the superseded
-     * payload ourselves (AOSP leans on GC). In-flight rounds are not caught
-     * here: the worker clears mQueuedArgs, under mLock, when it takes
-     * ownership of the message. */
-    delete mQueuedArgs;
+    /* The remove above may have dropped a queued-but-undispatched request
+     * (its Message was recycled with obj merely nulled) - or the previous
+     * round is IN FLIGHT: the worker dequeues its message and only then
+     * takes mLock to claim mQueuedArgs, so freeing here raced the claim
+     * (the ActvCts flaky crash: the round completed into freed storage).
+     * AOSP leans on GC; the port RETIRES the payload - freed after the
+     * worker join in quiesce()/~Filter. */
+    if (mQueuedArgs != nullptr) mRetiredArgs.push_back(mQueuedArgs);
     mQueuedArgs = args;
     if (!mThreadHandler->sendMessageDelayed(message, delay)) {
         // The message never queued (no handler queue) — reclaim both halves.
@@ -160,9 +179,19 @@ void Filter::RequestHandler::handleMessage(Message&msg){
     case Filter::FILTER_TOKEN: {
         RequestArguments* args = (RequestArguments*) msg.obj;
         {   // Ownership handoff: from here the worker owns args — a concurrent
-            // filter() must not free it as "still queued".
+            // filter() must not retire it as "still queued". IDENTITY check:
+            // a superseding filter() may already have swapped in a NEWER
+            // args - nulling that instead would orphan it. And if a
+            // supersede ALREADY retired this round (it was queued when the
+            // removeMessages ran, yet the worker did dequeue it): the round
+            // now completes and DELIVERY owns its free - drop it from the
+            // retired list or quiesce would double-free it.
             std::lock_guard<std::recursive_mutex> lock(mFilter->mLock);
-            mFilter->mQueuedArgs = nullptr;
+            if (mFilter->mQueuedArgs == args) {
+                mFilter->mQueuedArgs = nullptr;
+            }
+            auto& retired = mFilter->mRetiredArgs;
+            retired.erase(std::remove(retired.begin(), retired.end(), args), retired.end());
         }
         try {
             // The shared_ptr takes over the result object AS-IS — no copy:
@@ -175,20 +204,24 @@ void Filter::RequestHandler::handleMessage(Message&msg){
             args->results = std::make_shared<FilterResults>();
             LOGW("An exception occured during performFiltering()!");
         }
-        {   // Track the round until ResultsHandler delivers it (teardown
-            // removes undelivered result messages — see ~Filter/quiesce).
-            // Registered BEFORE sendToTarget: the main thread may dispatch
-            // and delete args immediately after the send, and a registration
-            // racing behind it would push a dangling pointer (double free at
-            // ~Filter/quiesce).
+        {   /* Track the round and hand it to the UI thread ATOMICALLY. The
+             * push alone under mLock left a window: a main-thread quiesce
+             * between the push and sendToTarget freed the tracked args and
+             * cleared the list — the worker then queued the result message
+             * carrying the freed pointer, and the next pump dispatched it
+             * into freed listener storage (the flaky ActvCts crash).
+             * Holding mLock across the send closes it: quiesce either runs
+             * before this block (args untracked, alive; the late-queued
+             * message delivers with the requester's alive-guard) or after
+             * (message queued AND tracked: the purge inside quiesce removes
+             * it before the tracked free). Registered BEFORE sendToTarget
+             * either way: the main thread may dispatch and delete args
+             * immediately after the send, and a registration racing behind
+             * it would push a dangling pointer. */
             std::lock_guard<std::recursive_mutex> lock(mFilter->mLock);
             mFilter->mResultArgs.push_back(args);
-        }
-        {   // AOSP finally: hand the results to the UI thread. Zero delay —
-            // the 3000ms delay below belongs to FINISH_TOKEN only (idle
-            // thread shutdown), not to result delivery. sendToTarget is
-            // void: a dead main looper strands the Message+args (edge; the
-            // Message API offers no failure report to act on).
+            // AOSP finally: zero delay — the 3000ms delay below belongs to
+            // FINISH_TOKEN only (idle thread shutdown), not delivery.
             Message* message = mFilter->mResultHandler->obtainMessage(what);
             message->obj = args;
             message->sendToTarget();

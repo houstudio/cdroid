@@ -447,4 +447,18 @@ void ViewTreeObserver::dispatchOnEnterAnimationComplete() {
         listener();//.onEnterAnimationComplete();
     }
 }
+
+void ViewTreeObserver::clearAllListenersForTest() {
+    mOnWindowFocusListeners.clear();
+    mOnWindowAttachListeners.clear();
+    mOnGlobalFocusListeners.clear();
+    mOnTouchModeChangeListeners.clear();
+    mOnEnterAnimationCompleteListeners.clear();
+    mOnGlobalLayoutListeners.clear();
+    mOnComputeInternalInsetsListeners.clear();
+    mOnScrollChangedListeners.clear();
+    mOnPreDrawListeners.clear();
+    mOnWindowShownListeners.clear();
+    mOnDrawListeners.clear();
+}
 }//endof namespace

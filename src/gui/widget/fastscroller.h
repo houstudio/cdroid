@@ -22,9 +22,9 @@
 #include <widget/abslistview.h>
 #include <animation/animationset.h>
 #include <view/viewgroupoverlay.h>
+#include <memory>
 
 namespace cdroid{
-
 class FastScroller{
 private:
     /** Duration of fade-out animation. */
@@ -75,6 +75,11 @@ private:
     Rect mContainerRect;
 
     AbsListView* mList;
+    /* Stale-runnable guard (the AbsListView/PopupWindow mAliveFlag pattern):
+     * a queued mDeferHide outlives this scroller when the host list detaches
+     * (detach clears mAttachInfo, so View::removeCallbacks can no longer
+     * reach the REAL queue the message sits on). */
+    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
     ViewGroupOverlay* mOverlay;
     TextView* mPrimaryText;
     TextView* mSecondaryText;

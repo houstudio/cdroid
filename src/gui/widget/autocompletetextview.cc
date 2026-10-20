@@ -144,6 +144,13 @@ AutoCompleteTextView::~AutoCompleteTextView(){
      * delete this view from inside the callback (infra still runs after it —
      * see docs/menu-popup-dismiss-ownership.md). */
     *mAliveFlag = false;
+    /* NOTE: do NOT touch mAdapter here (no quiesce): the adapter is BORROWED
+     * and suites legitimately delete it before this view leaves scope, so a
+     * dereference dangles (the MactvCts.PerformFiltering crash). The stale-
+     * round hazard this would address is already covered two ways: the
+     * listener passed to Filter::filter is alive-flag-guarded
+     * (performFiltering), and Filter's retired-list protocol owns every
+     * round's payload. */
     if (mPopup->isShowing()) {
         mPopup->dismiss();
     }
