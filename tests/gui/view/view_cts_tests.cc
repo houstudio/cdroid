@@ -3140,7 +3140,10 @@ TEST_F(ViewCtsTest, onTouchEventScroll) {
     v.setClickable(true);
     v.setLongClickable(true);
     v.layout(0, 0, 100, 100);
-    host->addView(&v);
+    // CTS mock_view carries explicit layout dims (view_layout.xml: 75dp x 100dp);
+    // without them the port's FrameLayout default LayoutParams (MATCH_PARENT)
+    // would grow the probe to window size and pointInView() could never fail.
+    host->addView(&v, 100, 100);
     pumpUntilIdle(200);
     EXPECT_TRUE(v.isEnabled());
     EXPECT_TRUE(v.isClickable());

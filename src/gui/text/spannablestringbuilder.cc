@@ -126,26 +126,34 @@ void SpannableStringBuilder::removeSpan(const ParcelableSpan* what) {
 }
 
 void SpannableStringBuilder::removeSpan(const ParcelableSpan* what, int flags) {
-    // Fire sendSpanRemoved for each matching record (Android fires it per span),
-    // then drop it. disposeSpan frees owned spans and no-ops borrowed ones
-    // (NoCopySpan, e.g. Selection markers). Loop covers legacy duplicate records.
-    // AOSP removeSpan(i, flags) gates ONLY the notification: a removal carrying
-    // SPAN_INTERMEDIATE detaches silently while the disposal always happens
-    // (SSB.java:478-503).
-    bool removed = false;
+    // AOSP removeSpan(i, flags) (SSB.java:478-503): the span record is removed
+    // and invariants restored BEFORE sendSpanRemoved fires, so watchers observe
+    // getSpanStart/End(what) == -1 and getSpanFlags(what) == 0 inside the
+    // callback (Selection.removeSelection relies on this to deliver
+    // onSelectionChanged(-1, -1)). The object free (disposeSpan) stays after
+    // the notification: Java keeps the span alive for watchers via GC.
+    // A removal carrying SPAN_INTERMEDIATE detaches silently while the record
+    // disposal itself always happens. Loop covers legacy duplicate records.
+    std::vector<SpanRecord> removedRecords;
     for (auto it = mSpans.begin(); it != mSpans.end();) {
         if (it->span == what) {
-            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
-                sendSpanRemoved(what, it->start, it->end);
-            }
-            disposeSpan(*it);
+            removedRecords.push_back(*it);
             it = mSpans.erase(it);
-            removed = true;
         } else {
             ++it;
         }
     }
-    if (removed) ++mMutationEpoch;
+    if (!removedRecords.empty()) {
+        ++mMutationEpoch;
+        if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+            for (const auto& rec : removedRecords) {
+                sendSpanRemoved(what, rec.start, rec.end);
+            }
+        }
+        for (auto& rec : removedRecords) {
+            disposeSpan(rec);
+        }
+    }
 }
 
 void SpannableStringBuilder::adjustSpansForReplace(int start, int end, int delta) {

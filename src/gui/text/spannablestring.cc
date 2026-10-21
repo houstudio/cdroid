@@ -350,16 +350,22 @@ void SpannableString::removeSpan(const ParcelableSpan* what) {
 void SpannableString::removeSpan(const ParcelableSpan* what, int flags) {
     for (auto it = mSpans.begin(); it != mSpans.end(); ++it) {
         if (it->span == what) {
+            SpanRecord rec = *it;
             /*AOSP gates ONLY the notification: a removal carrying
               SPAN_INTERMEDIATE detaches the span silently while the record
               disposal itself always happens
-              (SpannableStringInternal.java:270-285).*/
-            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
-                this->sendSpanRemoved(what, it->start, it->end);
-            }
-            disposeSpan(*it);
+              (SpannableStringInternal.java:270-285).
+              The record is erased BEFORE the notification so watchers observe
+              getSpanStart/End(what) == -1 and getSpanFlags(what) == 0 inside
+              the callback (SSB.java:478-503 restores invariants first); the
+              object free stays after so the span is valid during the callback
+              (Java GC parity).*/
             mSpans.erase(it);
             ++mMutationEpoch;
+            if ((flags & Spanned::SPAN_INTERMEDIATE) == 0) {
+                this->sendSpanRemoved(what, rec.start, rec.end);
+            }
+            disposeSpan(rec);
             return;
         }
     }

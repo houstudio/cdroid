@@ -347,7 +347,18 @@ static void assertNoHyphenation(CtsMockTextView* textView, int breakStrategy,
         textView->setBreakStrategy(breakStrategy);
         textView->setHyphenationFrequency(hyphenationFrequency);
         textView->requestLayout();
-        pumpUntilIdle();
+        // CTS calls onPreDraw() directly under @UiThreadTest: the scheduled
+        // traversal cannot run while the instrumentation holds the looper, so
+        // the layout freezes at the view's CURRENT frame — the stale
+        // "Hello! Text view!" wrap width — not at the just-set min/max width
+        // (AOSP assumeLayout reads mRight-mLeft; setWidth only stores
+        // mMinWidth/mMaxWidth). Pumping here would apply the new width, which
+        // the device test never does: at the 10-char probe the width falls
+        // below LONG_TEXT's longest words ("correcting"/"displayed") and the
+        // AOSP line breaker legitimately grapheme-splits a single word that is
+        // wider than the line (greedy fallback, pinned by minikin's
+        // GreedyLineBreakerTest testBreakWithoutHyphenation) — a mid-word
+        // break the device test never observes.
         textView->onPreDraw();  // For freezing the layout.
         Layout* layout = textView->getLayout();
         ASSERT_NE(nullptr, layout);
