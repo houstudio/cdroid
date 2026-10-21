@@ -1,0 +1,82 @@
+# CTS View 波:框架改动需求记录(候统一讨论,未动框架)
+
+> 规则(用户令 2026-10-20):测试用例尽量不动框架;真需要动的先记录,统一讨论后决定。
+> 每项格式:测试需要什么 | 框架现状 | 候选改法 | 影响面。全部**未实施**。
+
+## A. 小改(现有 API 的缝,改法明确、影响面窄)
+
+| # | 测试需要 | 框架现状 | 候选改法 | 影响面 |
+|---|---|---|---|---|
+| A1 | SearchAutoComplete 覆写 `setThreshold`/`performCompletion` 走多态(AOSP Java public 方法天然虚) | ACTV 两方法非虚,SAC 只能 hiding | ACTV 头加 `virtual`(签名不变) | ACTV 一处;隔壁正施工该文件,须错峰 |
+| A2 | `forceSuggestionQuery` 调 ACTV 包私有 `doBefore/doAfterTextChanged` | 两方法 ACTV private | 移 public(注释注明包私有语义) | ACTV 一处,同上错峰 |
+
+## B. 行为面(API 在,实测裁决 —— E 路已锤实)
+
+| # | 测试需要 | 框架现状(实锤) | 候选修法 |
+|---|---|---|---|
+| B1 | PointerCapture 6 案 | **空桩链**:`ViewGroup::requestPointerCapture(bool)`=//TODO(viewgroup.cc:3145)不置 mPointerCapture 不派发;`handlePointerCaptureChanged`(viewgroup.cc:3149,ViewRootImpl 侧状态机+树派发)**全库零调用者**;hasPointerCapture 恒 false。**已证忠实的部分**:dispatchPointerCaptureChanged 树递归+焦点路由(viewgroup.cc:4076/4091,E 路 2 执行臂验证) | ViewGroup 桩补真:置位+调 handlePointerCaptureChanged;注入层(requestPointerCapture 请求上行)候窗口面 |
+| B2 | GestureExclusion 7 案 | **空到连 round-trip 都失败**:`setSystemGestureExclusionRects` 空体(view.cc:2006);get 返回从未被写的成员;updateSystemGestureExclusionRects 的根聚合调用被注释(view.cc:2000);VTO 无 OnSystemGestureExclusionRectsChanged;Window 无对应面、无 getDecorView(root 族结构性堵死) | 最小修=存取真实化+根聚合;完整修=VTO 监听+Window 面 |
+| B3 | Hover/Tooltip 悬停族 40 案(16 案已 park 于 `9d46ace46`) | **已知缺陷簇**:ViewGroup::dispatchHoverEvent 老目标遍历确定性 SEGV(viewgroup.cc:4372,freed HoverTarget——ENTER/EXIT 递归+目标生命周期机制从未被跑过)+ ScrollView 中链吞 hover | 修 dispatchHoverEvent 的 HoverTarget 生命周期(候选 P1);修后逐案 un-park;注入配方=MotionEvent::obtain → stage()->superDispatchGenericMotionEvent(`1dc9c079e`);复现件 /tmp/rev1c-ag-verifier/hover_probe{,2,3}.cc |
+| B4 | ViewUnbuffered 8 案 | **API 整体缺**:requestUnbufferedDispatch 两重载全库无声明;仅存休眠成员 AttachInfo::mUnbufferedDispatchRequested(view.h:1761)零读写;无 VSYNC 输入批,buffered 基线也不可观测 | 需先定无 VSYNC 世界的 unbuffered 语义(讨论项) |
+
+## C. 类缺(API 整体不存在,~92 案 —— 测试无法先于类,需按暂停令授权移植类后测试跟进)
+
+PixelCopy(41)、ScrollCapture 四件套(27)、TextureView+Camera(18)、Handwriting 双件(10)、
+OrientationListener/EventListener(8)、ViewReceiveContent/OnReceiveContentListener(7)、
+OnBackInvokedDispatcher(4)、FrameMetricsListener(3)、ContentPaneFocus(2)、
+DisplayRefreshRate(1)、InputQueue(1)。
+另:SurfaceOOM(1) 依赖 Surface 类;Toast a11y 案属 Toast 模块(类在,候单独批)。
+
+## D. agent 回报追加区(六路施工中,回报后填)
+
+- KeyEventTest 46 案(✅ 37 执行 + 9 DISABLED,`tests/gui/view/keyevent_cts_tests.cc`):
+  1. `KeyEvent::getCharacters()` + ACTION_MULTIPLE characters 构造臂缺(obtain 的 characters 参数为注释残迹,keyevent.cc:85/99)
+  2. `getDeadChar()`/KCM 死键表缺(qwertykeylistener.cc:76 同源记录)
+  3. `isSystem()` 缺
+  4. `isPrintingKey()`(含 KCM 面)缺 —— keycharactermap_cts_tests.cc 同缺口
+  5. `isMediaSessionKey()` 缺
+  6. **KeyEvent 无 Parcelable 面**(writeToParcel/CREATOR/describeContents;InputEvent 非 Parcelable)
+  7. `changeAction/changeFlags/changeTimeRepeat` 静态缺(espresso 自持本地替身,uicontrollerimpl.h:88 同源)
+  8. `isSymPressed()` inline 缺(五个姊妹谓词在)
+  9. `getMaxKeyCode()/getModifierMetaStateMask()` 静态缺(值以 LAST_KEYCODE/META_MODIFIER_MASK 常量暴露,测试走 shim)
+  10. 行为分歧:`metaStateHasModifiers()` 对 18 个非法 modifier 掩码不抛 IllegalArgumentException(LOGE+返 false,keyevent.cc:350)
+- MotionEvent 43 案(✅ 30 执行 + 13 SKIP,`93a449094` 已补齐 43 臂、本波修测试 bug+正证据;0 fail):
+  1. `FLAG_CANCELED`(0x20)常量缺;setAction(ACTION_CANCEL) 不置该 flag
+  2. MotionEvent 无 Parcel 面(writeToParcel/CREATOR;core/parcel.h 在,事件未接)
+  3. `getPointerCoords/getHistoricalPointerCoords` 返**未变换**原始坐标(motionevent.cc:925/929 直通 raw;android-16 施加 mTransform;getX/getY 已施加 —— 两 transform 臂 SKIP 的根)
+  4. `transform()` 惰性合成 mTransform → transform 后 addBatch 读回已变换值,CTS r4 要求 raw(修向:transform 时烘死,或 addSample 逆映射)
+  5. 弃用 int[] pointerIds obtain(MotionEvent.java:2135)未移植
+  6. 附记 footgun:vendored Cairo::Matrix 默认构造=全零非单位阵(测试侧已记)
+- 五小套件 17 案:
+- 五小套件 20 臂(✅ 11 执行 + 9 DISABLED;InitialFocus 四案经真 XML 资产全绿):
+  14. ~~P1·`requestFocusFromTouch` 反逻辑~~ **已当场修正**(用户令;view.cc 现= AOSP `if (isInTouchMode()) ensureTouchMode(false)`)。解封跑出两条后续真发现,随 SetFocus 回 park 待 harness 稳定再裁:
+      a. TearDown 确定性 SEGV:content 面板 removeView 走 viewgroup.cc:2305 `if(mTransition)->removeChild` 野指针 vtable 追踪(vg 首错;gui_test 框架隔壁在改)
+      b. 监听器过触发:leave-touch-mode 焦点巡访把 cancel/symbol 各多打 1 次(AOSP 期望 0)—— 焦点链行为分歧
+  15. `setDrawingCacheEnabled` 刻意桩(view.cc:3317-3321"Do not uncomment"盖住 setFlags;flag 永不落,isDrawingCacheEnabled 恒 false)
+  16. `set/getDrawingCacheQuality` 缺(仅枚举 view.h:322-327)
+  17. 属性溯源三 API 缺:getExplicitStyle/getAttributeResolutionStack/getAttributeSourceResourceMap
+  18. ViewDebug 类整缺(无 viewdebug.{h,cc})
+  19. AbsSavedState:无 CREATOR 面、无 (Parcel,ClassLoader) 构造、Parcel 无 setDataPosition(往返臂留账)
+  - 附记:共享舞台焦点奇偶性(结果面板在 content 之前且 setFocusable)—— 测试侧已用 FOCUS_BLOCK_DESCENDANTS 修复对齐 AOSP 舞台
+- Hover/Tooltip 族(✅ HoverTest 9=2 执行+7 park;Tooltip 悬停真实普查 27 法=16 wave-1 park+11 新 park;vg 证明可执行臂 0 非法):
+  20. **dispatchHoverEvent 老目标遍历内存不健全(vg 实锤)**:viewgroup.cc:4361 `firstOldHoverTarget->child` 每次根级遍历派发都野读(读地址=ASCII 文本=野指针进复用内存);walk 逻辑逐行对齐 android-35(ViewGroup.java:2244-2290)、HoverTarget 池(viewgroup.cc:85-131)从不释放 → **腐化源在别处**,候选:①合成事件 action 变异别名(historySize==0 时 eventNoHistory==event)②mFirstHoverTarget 跨嵌套派发生存期。裸分配器下 6/9 臂曾偶绿=堆布局运气,故全部 walk 级臂 park(绿跑会藏缺陷)
+  21. ScrollView 中链 tooltip 丢失可复现(probe3:Window→Frame→ScrollView→View 永不显示;1/2 级链通过)
+  22. **新:detach 路径未初始化值分支**:hover 触过的树 removeView → dispatchDetachedFromWindow(viewgroup.cc:4492)→exitHoverTargets(:632)→合成 HOVER_EXIT→View::onHoverEvent(view.cc:9100)分支于未初始化值(vg 单上下文,绿臂 teardown 命中)
+  23. 基线:256+97B definite 泄=cairo/fontconfig(FcPatternObjectInsertElt),存量与本波无关
+- 审校修复波新增(KeyEvent/MotionEvent/小件三路):
+  24. **`InputEvent::recycle()` 无"已回收"守卫**(AOSP 抛 "already recycled once";端口 PooledInputEventFactory inputevent.cc:206 容量 20 直推 FIFO)→ 二次回收=同指针双入队(他处 obtain 发同一对象两主=跨套件别名)或池满删除在队对象(悬垂条目)。AOSP 修向:recycle 置 mRecycled 标记/抛异常。测试侧暂以排空+去重单删收容(motionevent testRecycle)
+  25. MotionEvent 6 参 obtain 的 source 默认 0(AOSP 委托 SOURCE_CLASS_POINTER 0x2,motionevent.cc:268-271)—— 注释已如实记录的框架偏差(现无断言面差异)
+  26. KeyEvent 5/6 参构造臂 deviceId 曾误 0(AOSP 委托 VIRTUAL_KEYBOARD=-1)—— 测试侧已修;潜伏条件:若注册 id=0 设备则 getUnicodeChar/getNumber 走错 KCM
+  27. ~~setFocusedByDefault 只登记不授予~~ **更正:方法完整移植且与 AOSP 同形**(AOSP 本体同样只置位+父登记;授予线端口六处在,cdwindow.cc:711/:1374=ViewRootImpl 等价)。ViewUnbuffered Joystick 案红=舞台时序(窗焦点事件先于挂载,无重授予事件)—— **测试侧修**:设 default-focus 后补一次授予事件(ensureTouchMode(false) 走 cdwindow:711 线)。教训:agent 报告的"框架缺口"须对码复核后再入册
+  28. focus-loss→capture-release 未接线(AOSP ViewRootImpl.java:4799-4801;端口 cdwindow.cc:962 无 capture 臂)—— 与 B1 空桩同族,EventDispatch un-park 依赖
+- PointerCapture/Gesture/Unbuffered 21 案(✅ 21 法→23 臂:2 执行+21 DISABLED;B1/B2/B4 锤实;另报 3 条**签名保真债**):
+  11. `ViewGroup::requestPointerCapture(bool)`(viewgroup.h:515)对基类公共对发生**名隐藏** —— 任何 Group 调 `requestPointerCapture()` 编译不过(AOSP 无 ViewGroup 级面,那是 ViewRootImpl 的)
+  12. `set/getSystemGestureExclusionRects`(view.h:873-874)protected,AOSP public(View.java)
+  13. `View::dispatchCapturedPointerEvent`(view.h:910)protected,AOSP public(View.java:16716)
+  (测试侧以 MockView using-declaration 再暴露绕过;三条均候选 A 档小改)
+- 注入/拦截/Verify 16 案(✅ 4 执行 + 12 DISABLED;注入/事件核对绿,拦截/验证器族候框架):
+  1. 无 adb 注入通道(`input keyevent` shell 面;唯一注入面=UiAutomation)
+  2. **无 PhoneWindowManager 拦截层**:KEYCODE_HOME/16 个启动键/META+ENTER 快捷重映射全数直投窗口(windowmanager.cc:815 仅 POWER 被拦)—— 拦截 4 案 DISABLED 的根
+  3. 无 InputManager/verifyInputEvent/VerifiedInputEvent 族(HMAC 校验器;6 案)
+  4. 注入层不把 deviceId 归一为 VIRTUAL_KEYBOARD(inputeventsource.cc:389 逐位 copy)—— 设备伪装守卫缺
+  - 语义档案:UiAutomation::injectInputEvent=drain 队列+下轮 looper 投递(本线程阻塞会死锁);交付副本被 recycle,记录器须快照字段

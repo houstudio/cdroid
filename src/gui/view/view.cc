@@ -7781,11 +7781,15 @@ bool View::requestFocusNoSearch(int direction,Rect*previouslyFocusedRect) {
 }
 
 bool View::requestFocusFromTouch(){
-   // AOSP: unconditionally ensureTouchMode(true) (idempotent) — the old
-   // inverted form left touch mode when already in it.
-   ViewGroup* viewRoot = getRootView();
-   if(viewRoot)viewRoot->ensureTouchMode(true);
-   return requestFocus(View::FOCUS_DOWN);
+    /* AOSP View.java:15440-15450: leave touch mode if we are in it, then a
+     * plain FOCUS_DOWN request (the old port passed ensureTouchMode(true)
+     * unconditionally — inverted, a plain-focusable view could never take
+     * focus through this path while in touch mode). */
+    if (isInTouchMode()) {
+        ViewGroup* viewRoot = getRootView();
+        if (viewRoot) viewRoot->ensureTouchMode(false);
+    }
+    return requestFocus(View::FOCUS_DOWN);
 }
 
 int View::getImportantForAccessibility() const{

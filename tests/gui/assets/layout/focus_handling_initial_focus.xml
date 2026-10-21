@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/focus_handling_initial_focus.xml, verbatim
+     (View_InitialFocusTest). <requestFocus/> on the root makes the inflater
+     call root.restoreDefaultFocus() BEFORE the subtree is attached; the
+     focusableInTouchMode focused-by-default focusable3 then carries that
+     focus into the window when addView propagates child.hasFocus(). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical" android:layout_width="match_parent"
+              android:layout_height="match_parent">
+    <requestFocus />
+    <View
+        android:id="@+id/focusable1"
+        android:focusableInTouchMode="true"
+        android:layout_width="10dp"
+        android:layout_height="10dp" />
+    <View
+        android:id="@+id/focusable2"
+        android:focusableInTouchMode="true"
+        android:layout_width="10dp"
+        android:layout_height="10dp" />
+    <View
+        android:id="@+id/focusable3"
+        android:focusableInTouchMode="true"
+        android:focusedByDefault="true"
+        android:layout_width="10dp"
+        android:layout_height="10dp" />
+</LinearLayout>

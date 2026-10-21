@@ -109,6 +109,7 @@ protected:
     }
 
     void TearDown() override {
+        GUIEnvironment::stage()->ensureTouchMode(true);   // leave key mode
         GUIEnvironment::content()->removeView(mSearchView);
         delete mSearchView;
         pumpFor(50);
@@ -319,6 +320,11 @@ TEST_F(SearchViewCts, EnterKey) {
     mSearchView->setOnQueryTextListener(mQueryRecorder.listener());
 
     mSearchView->setQuery("alpha", false);
+    /* Key-driven case: leave touch mode for the focus request (the actv_cts
+     * discipline — a preceding suite's TearDown restores touch mode, and the
+     * query field is not focusableInTouchMode). */
+    GUIEnvironment::stage()->ensureTouchMode(false);
+    pumpFor(50);
     ASSERT_TRUE(mSearchView->requestFocus());
     pumpFor(50);
 
