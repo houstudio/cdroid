@@ -76,64 +76,89 @@ Toast::Toast(Context*context){
         throw std::invalid_argument("Toast: null context (AOSP NPE)");
     }
     mContext = context;
-    mX = mY  = 0;
-    mGravity = Gravity::NO_GRAVITY;
+    mX = 0;
+    /* AOSP Toast(Context, Looper), android-36 Toast.java:178-181:
+     *   mTN.mY = R.dimen.toast_y_offset;
+     *   mTN.mGravity = R.integer.config_toastDefaultGravity;
+     * The phone default (0x51 = CENTER_HORIZONTAL|BOTTOM, framework res
+     * config.xml) anchors toasts above the bottom edge; watch overrides to
+     * CENTER through the same resource. */
+    mY = context->getDimensionPixelSize(R::dimen::toast_y_offset);
+    mGravity = context->getInteger(R::integer::config_toastDefaultGravity);
     mWindow  = nullptr;
-    mVerticalMargin = 0;
-    mHorizontalMargin = 0;
+    mVerticalMargin = 0.0f;
+    mHorizontalMargin = 0.0f;
     // Uninitialized members were process-fatal: a bare-new Toast ran
-    // show()'s dynamic_cast on a garbage mNextView pointer (ASAN-pinned by
-    // cdroidmaster-2c; suite-order SEGV, lucky when run alone).
+    // show() on a garbage mNextView pointer (ASAN-pinned by cdroidmaster-2c;
+    // suite-order SEGV, lucky when run alone).
     mNextView = nullptr;
     mDuration = 0;
+    mTextSet = false;
 }
 Toast::~Toast(){
-    // An owned (makeText-inflated) view dies with the toast — the shown
-    // window detached it without deleting (the 6026B per-shown-toast leak).
-    if (mOwnsNextView) delete mNextView;
+    /* AOSP needs no view cleanup here: makeText creates NO view (the text is
+     * handed to the system at show, Toast.java:516-526) and a shown custom
+     * view belongs to the presenting window for its lifetime (CDROID's
+     * ToastWindow deletes the tree on expiry/cancel). A never-shown toast
+     * owns nothing. */
 }
 
 
 void Toast::show(){
-    // AOSP throws on a toast with no view and re-schedules on a re-show; the
-    // no-GC analog: no-op a re-show (a second ToastWindow would double-own
-    // mToast — both ~ToastWindow delete it) and refuse a viewless show instead
-    // of dereferencing null.
+    // AOSP re-schedules the TN on a re-show; the no-GC analog: no-op a
+    // re-show (a second ToastWindow would double-own this Toast — both
+    // ~ToastWindow delete it).
     if (mWindow != nullptr) {
         LOGW("Toast::show: already showing; ignoring re-show");
         return;
     }
-    /* AOSP show(): RuntimeException when neither text nor view was set. */
-    if (mNextView == nullptr) {
-        throw std::runtime_error("Toast: you must either set a text or a view before showing");
+    /* AOSP show(), android-36 Toast.java:198-204:
+     *   checkState(mNextView != null || mText != null,
+     *              "You must either set a text or a view"); */
+    if (mNextView == nullptr && !mTextSet) {
+        throw std::runtime_error("Toast: you must either set a text or a view");
     }
-    /* AOSP TN wraps ANY view; the port's window path needs a ViewGroup root
-     * - a bare View is the AccessViewWhenCustomToast divergence (deferred,
-     * see the red-stock ledger). */
-    ViewGroup* frame = dynamic_cast<ViewGroup*>(mNextView);
-    if (frame == nullptr) {
-        throw std::runtime_error("Toast::show: custom view must be a ViewGroup root (port seam)");
+    /* AOSP :227-236: a toast with a view is CUSTOM — the TN window wraps ANY
+     * view (mWM.addView(mView, mParams); no ViewGroup requirement). A text
+     * toast (:229-231) is rendered by SystemUI (enqueueTextToast) and the
+     * Toast object never owns a view — getView() stays null (:285-304).
+     * CDROID has no SystemUI: the in-process "system" leg inflates the
+     * presenter view here (ToastPresenter.getTextToastView,
+     * ToastPresenter.java:55 → R.layout.transient_notification) —
+     * presenter-side, never stored in mNextView. */
+    View* view = mNextView;
+    if (view == nullptr) {
+        LayoutInflater*inflater=LayoutInflater::from(mContext);
+        view = inflater->inflate(R::layout::transient_notification,nullptr);
+        TextView*tv = (TextView*)view->findViewById(R::id::message);
+        tv->setText(mText);
     }
-    MarginLayoutParams*lp=(MarginLayoutParams*)frame->getLayoutParams();
-    const int horzMargin = lp->leftMargin+ lp->rightMargin;
-    const int vertMargin = lp->topMargin + lp->bottomMargin;
+    /* ViewRootImpl's wrap-content window sizing: the root measures AT_MOST
+     * against the display, the measured size becomes the window size WMS
+     * places (the Dialog::show pre-measure pattern). */
     Point pt;
     WindowManager::getInstance().getDefaultDisplay().getSize(pt);
-    LOGD("size=%dx%d margin=%d,%d",pt.x,pt.y,horzMargin,vertMargin);
-    int widthSpec  = MeasureSpec::makeMeasureSpec(pt.x-horzMargin,MeasureSpec::EXACTLY);
-    int heightSpec = MeasureSpec::makeMeasureSpec(pt.y-vertMargin,MeasureSpec::AT_MOST);
-    LOGD("spec=%x/%x lpsize=%d/%d",widthSpec,heightSpec,lp->width,lp->height);
-    widthSpec  = frame->getChildMeasureSpec(widthSpec ,0,lp->width);
-    heightSpec = frame->getChildMeasureSpec(heightSpec,0,lp->height);
-    frame->measure(widthSpec,heightSpec);
-    LOGD("size=%dx%d window=%p duration=%d",frame->getMeasuredWidth(),frame->getMeasuredHeight(),mDuration);
-    Rect outRect;
-    Rect displayRect = Rect::MakeWH(pt.x,pt.y);
-    Gravity::apply(mGravity,frame->getMeasuredWidth(),frame->getMeasuredHeight(),displayRect,outRect);
-    ToastWindow*w = new ToastWindow(this,outRect.left+mX,outRect.top+mY,
-            frame->getMeasuredWidth(),frame->getMeasuredHeight(),mDuration);
+    view->measure(MeasureSpec::makeMeasureSpec(pt.x,MeasureSpec::AT_MOST),
+                  MeasureSpec::makeMeasureSpec(pt.y,MeasureSpec::AT_MOST));
+    LOGD("size=%dx%d window=%p duration=%d",view->getMeasuredWidth(),
+         view->getMeasuredHeight(),mDuration);
+    ToastWindow*w = new ToastWindow(this, 0, 0,
+            view->getMeasuredWidth(), view->getMeasuredHeight(), mDuration);
     mWindow = w;
-    mWindow->addView(mNextView);
+    /* ToastPresenter.adjustLayoutParams (ToastPresenter.java:184-207):
+     * gravity, x/y offsets and the margins all ride the window's
+     * WindowManager.LayoutParams; placement is the window manager's
+     * (applyGravityAndUpdateFrame = WindowManager::relayoutWindow). */
+    WindowManager::LayoutParams& params = w->getAttributes();
+    params.width  = view->getMeasuredWidth();
+    params.height = view->getMeasuredHeight();
+    params.gravity = mGravity;
+    params.x = mX;
+    params.y = mY;
+    params.horizontalMargin = mHorizontalMargin;
+    params.verticalMargin   = mVerticalMargin;
+    WindowManager::getInstance().relayoutWindow(w);
+    mWindow->addView(view);
     mWindow->requestLayout();
 }
 
@@ -144,23 +169,10 @@ void Toast::cancel(){
 }
 
 Toast& Toast::setView(View*view){
-    /* Ownership splits by state:
-     *  - NOT SHOWING: an owned (makeText) view is ours to free; a caller
-     *    view is BORROWED — same-pointer re-set keeps the owned flag.
-     *  - SHOWING: the window OWNS the current view (its teardown deletes
-     *    the tree) — freeing here would double-free at close; the flag
-     *    drops and the shown view's lifetime is the window's (review d5
-     *    M2: the old "caller owns" comment was wrong for the shown path).
-     *  The leak this model fixes is the NEVER-SHOWN path — a shown toast's
-     *  view always died with its window. */
-    if (mWindow == nullptr) {
-        if (mOwnsNextView && mNextView != nullptr && mNextView != view) {
-            delete mNextView;
-        }
-        mOwnsNextView = (mOwnsNextView && mNextView == view) || false;
-    } else {
-        mOwnsNextView = false;   // the shown view is the window's now
-    }
+    /* AOSP Toast.java:269-279 — a plain field write, no ownership. CDROID
+     * mirrors it: makeText inflates nothing (text toasts are system-side),
+     * a never-shown custom toast owns nothing, and a SHOWN view belongs to
+     * the ToastWindow (its teardown deletes the tree). */
     mNextView = view;
     return *this;
 }
@@ -178,17 +190,20 @@ int  Toast::getDuration()const{
     return mDuration;
 }
 
-Toast& Toast::setMargin(int horizontalMargin,int verticalMargin){
+Toast& Toast::setMargin(float horizontalMargin,float verticalMargin){
+    /* AOSP setMargin(float, float), android-36 Toast.java:315-346 — margins
+     * as fractions of the container, consumed by the window placement
+     * (relayoutWindow adds them to the Gravity.apply xAdj/yAdj). */
     mHorizontalMargin = horizontalMargin;
     mVerticalMargin = verticalMargin;
     return *this;
 }
 
-int  Toast::getHorizontalMargin()const{
+float  Toast::getHorizontalMargin()const{
     return mHorizontalMargin;
 }
 
-int  Toast::getVerticalMargin()const{
+float  Toast::getVerticalMargin()const{
     return mVerticalMargin;
 }
 
@@ -216,23 +231,25 @@ Toast*Toast::makeText(Context*context,const std::string&text,int duration){
     if (context == nullptr) {
         throw std::invalid_argument("Toast::makeText: null context (AOSP NPE)");
     }
+    /* AOSP makeText, android-36 Toast.java:516-526: with text toasts
+     * rendered in the system (CHANGE_TEXT_TOASTS_IN_THE_SYSTEM), the body is
+     * just   result.mText = text; result.mDuration = duration;
+     * — NO view exists until the system renders it at show(), so getView()
+     * is null post-makeText (:285-304; the CTS assertNull legs). CDROID's
+     * system leg inflates the presenter view inside show(). */
     Toast* result = new Toast(context);
-    LayoutInflater*inflater=LayoutInflater::from(result->mContext);
-    View*v = inflater->inflate(cdroid::internal::R::layout::transient_notification,nullptr);
-    TextView*tv = (TextView*)v->findViewById(R::id::message);
-    tv->setText(text);
-    result->mNextView = v;
-    result->mOwnsNextView = true;   // we inflated it — ~Toast frees it
+    result->mText = text;
+    result->mTextSet = true;
     result->mDuration = duration;
     return result;
 }
 
-/* Toast.java:529-531 -- setText(@StringRes int) */
+/* android-36 Toast.java:572-574 -- setText(@StringRes int) */
 Toast& Toast::setText(int resId){
     return setText(mContext->getString(resId));
 }
 
-/* Toast.java:520-522 -- makeText(context, resId, duration) */
+/* android-36 Toast.java:563-565 -- makeText(context, resId, duration) */
 Toast*Toast::makeText(Context*context,int resId,int duration){
     if (context == nullptr) {
         throw std::invalid_argument("Toast::makeText: null context (AOSP NPE)");
@@ -241,14 +258,15 @@ Toast*Toast::makeText(Context*context,int resId,int duration){
 }
 
 Toast& Toast::setText(const std::string&text){
-    /* AOSP Toast.setText: RuntimeException "This Toast was not created via
-     * Toast.makeText()" when the view has no R.id.message child. */
-    if (mNextView == nullptr
-            || mNextView->findViewById(R::id::message) == nullptr) {
-        throw std::runtime_error("This Toast was not created via Toast.makeText()");
+    /* AOSP setText(CharSequence), android-36 Toast.java:580-598: custom
+     * toasts reject text (IllegalStateException); text toasts just replace
+     * the pending text the system will render. */
+    if (mNextView != nullptr) {
+        throw std::logic_error("Text provided for custom toast, remove previous "
+                "setView() calls if you want a text toast instead.");
     }
-    TextView* tv = (TextView*)mNextView->findViewById(R::id::message);
-    tv->setText(text);
+    mText = text;
+    mTextSet = true;
     return *this;
 }
 

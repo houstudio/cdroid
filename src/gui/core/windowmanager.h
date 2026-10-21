@@ -110,6 +110,14 @@ public:
         int privateFlags = 0;
         int windowAnimations = 0; // AOSP LayoutParams.windowAnimations (animation STYLE res id)
         int softInputMode = SOFT_INPUT_ADJUST_UNSPECIFIED; // how the window reacts to the IME
+        /* AOSP WindowManager.LayoutParams.horizontalMargin/verticalMargin
+         * (android-36 WindowManager.java:4009/4018): the window margin as a
+         * fraction of the container, "added with x/y to supply the xAdj/yAdj
+         * parameter" of Gravity.apply — consumed by the window placement
+         * (relayoutWindow, the WindowLayout applyGravityAndUpdateFrame analog).
+         * Zero for every pre-existing window. */
+        float horizontalMargin = 0.0f;   // WindowManager.java:4009
+        float verticalMargin = 0.0f;     // WindowManager.java:4018
         /* AOSP LayoutParams.accessibilityTitle (android-36): the title the
          * window announces to accessibility. PopupWindow seeds it with the
          * localized popup_window_default_title (PopupWindow.java:1482). */

@@ -20,28 +20,21 @@
 //    its view when the toast expires or is cancelled — mToast/mToastView in
 //    the fixture are non-owning and are never touched once the toast window
 //    is gone; every Java re-show of the same toast becomes a fresh toast.
-//  - makeCustomToast: the port's Toast::show() only measures ViewGroup roots
-//    (dynamic_cast<ViewGroup*>), so the custom view is a LinearLayout
-//    wrapping the CTS TextView (the AOSP TN wraps any view in its own
-//    window; the observable - a toast showing the given text - is kept).
-//    The root carries MarginLayoutParams(WRAP_CONTENT), the port-side stand
-//    -in for AOSP TN's WRAP_CONTENT window params.
+//  - Text toasts: like android-36 (Toast.java:516-526), makeText stores the
+//    text and creates NO view — getView() is null (the system renders text
+//    toasts, Toast.java:285-304). CDROID's in-process "system" leg inflates
+//    the transient_notification view inside show(), presenter-side (never in
+//    getView()).
+//  - makeCustomToast: any View can be a toast root (the AOSP TN window wraps
+//    any view, Toast.java:227-236); the fixture uses a LinearLayout wrapping
+//    the CTS TextView, matching AOSP's ViewAsserts observables.
+//  - Window params observation: AOSP reads the WindowManager.LayoutParams
+//    back off the toast VIEW (WindowManagerGlobal.addView hands the root the
+//    window params). CDROID's Window IS the decor — the params live on the
+//    TYPE_TOAST window itself — so the margin case reads them through
+//    WindowManager::getAttributes() (see liveToastWindow below).
 //  - Toast.Callback addCallback/removeCallback and getWindowParams() are not
 //    ported (see the skipped cases for the android-36 signatures).
-//
-// Expected reds (port divergences, kept verbatim):
-//  - ConstructorNullContext / MakeTextFromStringNullContext /
-//    MakeTextFromResourceNullContext: the port's Toast(nullptr) falls back to
-//    App::getInstance() instead of throwing NPE.
-//  - ShowFailure: show() with no view LOGE-returns instead of throwing.
-//  - MakeTextFromString / MakeTextFromResource getView() == null legs: the
-//    port's makeText eagerly inflates the transient_notification view.
-//  - SetTextFromStringNonNullView: setText never throws IllegalStateException.
-//  - SetTextFromInvalidResource: getString(-1) returns "" instead of throwing.
-//  - AccessMargin: the port stores margins but show() ignores them, and the
-//    child LayoutParams are not WindowManager::LayoutParams.
-//  - AccessGravity yOffset leg: the port adds +y downward instead of the
-//    AOSP BOTTOM-gravity "offset away from the edge" (upward).
 #include <gtest/gtest.h>
 
 #include <core/app.h>   // fine-grained (no umbrella cdroid.h)
@@ -84,6 +77,19 @@ static int toastWindowCount() {
     return count;
 }
 
+// The live toast window (CDROID's port-side home of the toast's
+// WindowManager.LayoutParams — AOSP parks them on the view root because its
+// window roots are parentless; here the Window IS the decor). Null when no
+// toast is up.
+static Window* liveToastWindow() {
+    std::vector<Window*> windows;
+    WindowManager::getInstance().getWindows(windows);
+    for (Window* w : windows) {
+        if (w->getAttributes().type == Window::TYPE_TOAST) return w;
+    }
+    return nullptr;
+}
+
 class ToastCts : public testing::Test {
 protected:
     Toast* mToast = nullptr;        // non-owning: the ToastWindow deletes it
@@ -117,8 +123,8 @@ protected:
 
     void makeCustomToast() {
         // The custom view is a LinearLayout wrapping the CTS TextView (see
-        // the file header). The MarginLayoutParams stand in for the AOSP TN
-        // WRAP_CONTENT window params.
+        // the file header); AOSP's custom-toast CTS uses the same
+        // setView(root) + WRAP_CONTENT shape (ToastTest.makeCustomToast).
         auto* root = new LinearLayout(&App::getInstance());
         root->setLayoutParams(new ViewGroup::MarginLayoutParams(
                 ViewGroup::LayoutParams::WRAP_CONTENT,
@@ -171,9 +177,9 @@ protected:
         EXPECT_EQ(0, toastWindowCount());
     }
 
-    // Text toast shown/hidden: the port's makeText view attaches like a
-    // custom view (no system-rendered text toasts here), so both states are
-    // observed through the toast window count (the Callback legs are skips).
+    // Text toast shown/hidden: the port renders the text toast in-process
+    // (the system leg of show()), so both states are observed through the
+    // toast window count (the Callback legs are skips).
     void assertTextToastShownAndHidden() {
         pumpUntil([] { return toastWindowCount() > 0; }, TIME_OUT);
         EXPECT_GT(toastWindowCount(), 0);
@@ -189,7 +195,8 @@ TEST_F(ToastCts, Constructor) {
 }
 
 TEST_F(ToastCts, ConstructorNullContext) {
-    // Java: expected NullPointerException — the port falls back to App.
+    // Java: expected NullPointerException (android-36 Toast.java:170-181
+    // derefs the context for the TN resource reads; the port throws).
     EXPECT_ANY_THROW(Toast toast(nullptr));
 }
 
@@ -290,8 +297,8 @@ TEST_F(ToastCts, HideCustomToastAfterExpirationOfFirstShowCallDespiteRepeatedSho
 
 TEST_F(ToastCts, ShowFailure) {
     // AOSP shows a toast with no view and no text and expects a
-    // RuntimeException; the Java case even dereferences its (null) member.
-    // The port's show() LOGE-returns — expected red.
+    // RuntimeException (show(), android-36 Toast.java:198-204); the Java
+    // case even dereferences its (null) member.
     Toast toast(&App::getInstance());
     // do not have any views or text
     EXPECT_EQ(nullptr, toast.getView());
@@ -314,10 +321,10 @@ TEST_F(ToastCts, CancelWhenCustomToast) {
 
 TEST_F(ToastCts, AccessViewWhenCustomToast) {
     makeTextToast();
-    // The makeText view is the inflated transient_notification layout, not an
-    // ImageView.
+    // The makeText toast carries NO view (android-36 system-rendered text
+    // toasts) — certainly not an ImageView.
+    EXPECT_EQ(nullptr, mToast->getView());
     EXPECT_EQ(nullptr, dynamic_cast<ImageView*>(mToast->getView()));
-    View* inflated = mToastView;   // dropped by setView below — test owns it
 
     auto* imageView = new ImageView(&App::getInstance());
     // R.drawable.pass: a solid-color drawable stands in (no test pak asset).
@@ -326,14 +333,11 @@ TEST_F(ToastCts, AccessViewWhenCustomToast) {
     mToast->setView(imageView);
     mToast->show();
     EXPECT_EQ(imageView, mToast->getView());
-    // Expected red: the port's show() only displays ViewGroup roots, so the
-    // ImageView toast never attaches (AOSP TN wraps any view).
+    // The TN window wraps ANY view (AOSP Toast.java:227-236) — the bare
+    // ImageView attaches like any custom toast root.
     assertCustomToastShownAndHidden(imageView);
-    // Never shown: free the toast (its owned makeText inflation went with
-    // the setView swap; setView's own inflation release handles it) and the
-    // caller-supplied replacement view.
-    delete mToast;
-    delete imageView;
+    // Shown and expired: the ToastWindow owned (and deleted) the toast and
+    // the view — nothing left for the test to free.
     mToast = nullptr;
     mToastView = nullptr;
 }
@@ -400,52 +404,60 @@ TEST_F(ToastCts, AccessDurationWhenTextToastAndWithA11yTimeoutEnabled) {
 TEST_F(ToastCts, AccessMarginWhenCustomToast) {
     makeCustomToast();
     View* view = mToastView;
-    // The port's toast view keeps its own MarginLayoutParams; AOSP hands the
-    // view WindowManager.LayoutParams once shown — expected red on the cast.
+    // Pre-show the custom root keeps its own LayoutParams (the fixture's
+    // MarginLayoutParams) — not the toast's window params.
     EXPECT_EQ(nullptr, dynamic_cast<WindowManager::LayoutParams*>(view->getLayoutParams()));
 
-    mToast->setMargin(1, 1);
+    const float horizontal1 = 1.0f;
+    const float vertical1 = 1.0f;
+    mToast->setMargin(horizontal1, vertical1);
     mToast->show();
     registerLayoutListener(view);
     assertCustomToastShown(view);
 
-    EXPECT_EQ(1, mToast->getHorizontalMargin());
-    EXPECT_EQ(1, mToast->getVerticalMargin());
-    WindowManager::LayoutParams* params1 =
-            dynamic_cast<WindowManager::LayoutParams*>(view->getLayoutParams());
-    // AOSP reads params1.horizontalMargin / params1.verticalMargin — fields
-    // not ported (android-36 WindowManager.LayoutParams.java); the cast
-    // itself is the expected-red assertion here.
-    EXPECT_NE(nullptr, params1);
+    EXPECT_FLOAT_EQ(horizontal1, mToast->getHorizontalMargin());
+    EXPECT_FLOAT_EQ(vertical1, mToast->getVerticalMargin());
+    // AOSP reads params1 back off the view; CDROID's window carries them
+    // (see the file header). ToastPresenter.adjustLayoutParams
+    // (ToastPresenter.java:201-202) puts the fractions on the window params.
+    Window* wnd1 = liveToastWindow();
+    ASSERT_NE(nullptr, wnd1);
+    WindowManager::LayoutParams& params1 = wnd1->getAttributes();
+    EXPECT_FLOAT_EQ(horizontal1, params1.horizontalMargin);
+    EXPECT_FLOAT_EQ(vertical1, params1.verticalMargin);
     assertLayoutDone(view);
 
     int xy1[2];
     view->getLocationOnScreen(xy1);
     assertCustomToastShownAndHidden(view);
 
-    // AOSP: horizontal2/vertical2 = 0.1f — the port's setMargin takes ints,
-    // so the second leg uses 0.
+    const float horizontal2 = 0.1f;
+    const float vertical2 = 0.1f;
     makeCustomToast();
     view = mToastView;
-    mToast->setMargin(0, 0);
+    mToast->setMargin(horizontal2, vertical2);
     mToast->show();
     registerLayoutListener(view);
     assertCustomToastShown(view);
 
-    EXPECT_EQ(0, mToast->getHorizontalMargin());
-    EXPECT_EQ(0, mToast->getVerticalMargin());
-    WindowManager::LayoutParams* params2 =
-            dynamic_cast<WindowManager::LayoutParams*>(view->getLayoutParams());
-    EXPECT_NE(nullptr, params2);
+    EXPECT_FLOAT_EQ(horizontal2, mToast->getHorizontalMargin());
+    EXPECT_FLOAT_EQ(vertical2, mToast->getVerticalMargin());
+    Window* wnd2 = liveToastWindow();
+    ASSERT_NE(nullptr, wnd2);
+    WindowManager::LayoutParams& params2 = wnd2->getAttributes();
+    EXPECT_FLOAT_EQ(horizontal2, params2.horizontalMargin);
+    EXPECT_FLOAT_EQ(vertical2, params2.verticalMargin);
 
     assertLayoutDone(view);
     int xy2[2];
     view->getLocationOnScreen(xy2);
     assertCustomToastShownAndHidden(view);
 
-    // AOSP branches on watch/phone gravity; the phone (default) leg:
-    // xy1[0] > xy2[0] and xy1[1] < xy2[1]. The port's show() ignores the
-    // stored margins, so both positions coincide — expected red.
+    // AOSP branches on watch/phone gravity; the phone leg (default gravity
+    // = config_toastDefaultGravity = CENTER_HORIZONTAL|BOTTOM): the margins
+    // ride the Gravity.apply xAdj/yAdj (WindowManager.java:4009-4021), so a
+    // bigger horizontal margin pushes the centered toast right and a bigger
+    // vertical margin pushes the bottom-anchored toast UP.
     EXPECT_GT(xy1[0], xy2[0]);
     EXPECT_LT(xy1[1], xy2[1]);
 }
@@ -506,8 +518,8 @@ TEST_F(ToastCts, AccessGravityWhenCustomToast) {
     assertCustomToastShownAndHidden(view);
 
     EXPECT_EQ(bottomXY[0] + xOffset, bottomOffsetXY[0]);
-    // AOSP applies a BOTTOM-gravity y offset away from the edge (upward);
-    // the port adds +y downward — this leg is an expected red.
+    // AOSP applies a BOTTOM-gravity y offset away from the edge (upward):
+    // Gravity.apply's PULL_AFTER branch is container.bottom - yAdj - h.
     EXPECT_EQ(bottomXY[1] - yOffset, bottomOffsetXY[1]);
 }
 
@@ -515,8 +527,8 @@ TEST_F(ToastCts, MakeTextFromString) {
     Toast* toast = Toast::makeText(&App::getInstance(), "android", Toast::LENGTH_SHORT);
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_SHORT, toast->getDuration());
-    // Expected red: the port's makeText eagerly inflates the view (AOSP
-    // system-rendered text toasts have none until show()).
+    // android-36 makeText creates no view (system-rendered text toasts,
+    // Toast.java:516-526) — getView() is null until a setView.
     View* inflated = toast->getView();
     EXPECT_EQ(nullptr, inflated);
 
@@ -535,13 +547,12 @@ TEST_F(ToastCts, MakeTextFromString) {
     EXPECT_EQ(Toast::LENGTH_LONG, toast->getDuration());
     View* lastInflated = toast->getView();
     EXPECT_EQ(nullptr, lastInflated);
-    // Never shown: each toast is deleted at its reassignment (T1) and now
-    // frees its OWN inflated view (~Toast owns makeText inflation).
+    // Never shown: each toast owns nothing (no eager inflation).
     delete toast;
 }
 
 TEST_F(ToastCts, MakeTextFromStringNullContext) {
-    // Java: expected NullPointerException (the port falls back to App).
+    // Java: expected NullPointerException (the @NonNull makeText context).
     EXPECT_ANY_THROW(Toast::makeText(nullptr, "test", Toast::LENGTH_LONG));
 }
 
@@ -552,7 +563,7 @@ TEST_F(ToastCts, MakeTextFromResource) {
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_LONG, toast->getDuration());
     View* inflated = toast->getView();
-    EXPECT_EQ(nullptr, inflated);   // expected red (eager inflate)
+    EXPECT_EQ(nullptr, inflated);   // android-36: no view until show
 
     delete toast;   // reassignment orphan (Java GC)
     toast = Toast::makeText(&App::getInstance(),
@@ -560,12 +571,12 @@ TEST_F(ToastCts, MakeTextFromResource) {
     EXPECT_NE(nullptr, toast);
     EXPECT_EQ(Toast::LENGTH_SHORT, toast->getDuration());
     View* lastInflated = toast->getView();
-    EXPECT_EQ(nullptr, lastInflated);   // expected red
-    delete toast;   // never shown; frees its owned inflated view
+    EXPECT_EQ(nullptr, lastInflated);   // android-36: no view until show
+    delete toast;   // never shown; owns nothing
 }
 
 TEST_F(ToastCts, MakeTextFromResourceNullContext) {
-    // Java: expected NullPointerException (the port falls back to App).
+    // Java: expected NullPointerException (the @NonNull makeText context).
     EXPECT_ANY_THROW(Toast::makeText(nullptr, gui_test::R::string::hello,
             Toast::LENGTH_SHORT));
 }
@@ -586,8 +597,8 @@ TEST_F(ToastCts, SetTextFromResource) {
 TEST_F(ToastCts, SetTextFromInvalidResource) {
     Toast* toast = Toast::makeText(&App::getInstance(), gui_test::R::string::hello,
             Toast::LENGTH_LONG);
-    // AOSP expects Resources.NotFoundException (a RuntimeException); the
-    // port's getString(-1) returns "" — expected red.
+    // AOSP expects Resources.NotFoundException (a RuntimeException);
+    // Resources::getString throws for unresolvable ids.
     EXPECT_ANY_THROW(toast->setText(-1));
     delete toast;
 }
@@ -606,11 +617,11 @@ TEST_F(ToastCts, SetTextFromString) {
 
 TEST_F(ToastCts, SetTextFromStringNonNullView) {
     // Java: expected IllegalStateException when setText hits a toast whose
-    // view was replaced; the port's setText only LOGEs — expected red.
+    // view was replaced (android-36 Toast.java:580-585).
     Toast* toast = Toast::makeText(&App::getInstance(), gui_test::R::string::hello,
             Toast::LENGTH_LONG);
     TextView* replacement = new TextView(&App::getInstance());
-    toast->setView(replacement);   // frees the owned makeText inflation
+    toast->setView(replacement);
     EXPECT_ANY_THROW(toast->setText(""));
     delete replacement;   // caller-supplied view stays caller-owned
     delete toast;

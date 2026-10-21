@@ -19,25 +19,29 @@
 #define __TOAST_H__
 #include <view/view.h>
 #include <widget/cdwindow.h>
+#include <string>
 
 namespace cdroid{
 
 class Toast{
 private:
+    /* android.widget.Toast (android-36) fields:
+     *  mNextView  :147 — custom toasts only (setView; null for text toasts)
+     *  mText      :154 — text toasts (makeText; the system renders them)
+     *  gravity/x/y/margins live on the TN and ride the window LayoutParams
+     *  at show (ToastPresenter.adjustLayoutParams, ToastPresenter.java:184)
+     */
     int mGravity;
     int mX,mY;
-    int mHorizontalMargin;
-    int mVerticalMargin;
+    float mHorizontalMargin;
+    float mVerticalMargin;
     Window*mWindow;
+    std::string mText;      // :154 CharSequence mText
+    bool mTextSet = false;  // the AOSP null-vs-"" distinction (show(), :198-204)
 protected:
     Context*mContext;
     int mDuration;
     View*mNextView;
-    // true when WE inflated mNextView (makeText): the Toast owns and frees
-    // it — the fix targets the NEVER-SHOWN path (a shown toast's view dies
-    // with its window). While SHOWING the current view is the WINDOW's
-    // regardless of who created it (setView transfers; review d5 M2).
-    bool mOwnsNextView = false;
 public:
     static constexpr int LENGTH_SHORT= 2000;
     static constexpr int LENGTH_LONG = 4000;
@@ -45,17 +49,18 @@ public:
     Toast(Context*context);
     void show();
     void cancel();
-    ~Toast();   // frees an owned (makeText-inflated) mNextView
-    // Rule of Three: mNextView may be owned — no copy/assign.
+    ~Toast();
+    // Rule of Three: no copy/assign (Window back-pointer; test relies on
+    // identity of mNextView across show).
     Toast(const Toast&) = delete;
     Toast& operator=(const Toast&) = delete;
     Toast& setView(View*);
     View*getView()const;
     Toast& setDuration(int duration);
     int getDuration()const;
-    Toast& setMargin(int horizontalMargin,int verticalMargin);
-    int getHorizontalMargin()const;
-    int getVerticalMargin()const;
+    Toast& setMargin(float horizontalMargin,float verticalMargin);
+    float getHorizontalMargin()const;
+    float getVerticalMargin()const;
     Toast& setGravity(int gravity,int xoffset,int yoffset);
     int getGravity()const;
     int getXOffset()const;

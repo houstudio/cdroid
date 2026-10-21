@@ -471,8 +471,16 @@ void WindowManager::relayoutWindow(Window*w){
 
     // Set the frame, then make sure the window fits in the display frame —
     // the exact Gravity::apply / Gravity::applyDisplay pair WMS runs.
+    // AOSP window margins (WindowManager.LayoutParams.horizontalMargin/
+    // verticalMargin, android-36 WindowManager.java:4009-4021) are fractions
+    // of the container added to the x/y offsets before Gravity.apply
+    // consumes them as xAdj/yAdj ("This field is added with x to supply the
+    // xAdj parameter"). Zero for every pre-existing window — placement is
+    // unchanged unless a host sets them (Toast::setMargin).
+    const int xAdj = attrs.x + (int)(display.width * attrs.horizontalMargin);
+    const int yAdj = attrs.y + (int)(display.height * attrs.verticalMargin);
     Rect frame;
-    Gravity::apply(attrs.gravity, wsize, hsize, display, attrs.x, attrs.y, frame);
+    Gravity::apply(attrs.gravity, wsize, hsize, display, xAdj, yAdj, frame);
     Gravity::applyDisplay(attrs.gravity, display, frame);
     moveWindow(w, frame.left, frame.top, frame.width, frame.height);
 }
