@@ -672,15 +672,24 @@ TEST_F(TextViewCts2, KeyNavigation) {
     TextView* singleLine = new TextView(&App::getInstance());
     singleLine->setSingleLine(true);
     singleLine->setMinWidth(1);
-    column->addView(singleLine);
+    column->addView(singleLine, ViewGroup::LayoutParams::WRAP_CONTENT,
+                    ViewGroup::LayoutParams::WRAP_CONTENT);
 
     GUIEnvironment::content()->removeView(mTextView);
+    // The CTS arm (textview_layout.xml textview_text) is wrap_content x
+    // wrap_content + minWidth=1dp; normalize the reparented fixture view to
+    // the same shape (its old pane LayoutParams would otherwise leave it a
+    // narrow view among LinearLayout-default match_parent siblings, skewing
+    // FocusFinder beam geometry).
+    mTextView->setLayoutParams(new LinearLayout::LayoutParams(
+            ViewGroup::LayoutParams::WRAP_CONTENT, ViewGroup::LayoutParams::WRAP_CONTENT));
     column->addView(mTextView);
 
     TextView* twoLines = new TextView(&App::getInstance());
     twoLines->setText("Hello! \nText view!");
     twoLines->setMinWidth(1);
-    column->addView(twoLines);
+    column->addView(twoLines, ViewGroup::LayoutParams::WRAP_CONTENT,
+                    ViewGroup::LayoutParams::WRAP_CONTENT);
 
     singleLine->setFocusableInTouchMode(true);
     twoLines->setFocusableInTouchMode(true);
@@ -1262,7 +1271,14 @@ TEST_F(TextViewCts2, PerformLongClick) {
 TEST_F(TextViewCts2, PressKey) {
     GUIEnvironment::content()->removeView(mTextView);
     Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
-    host->addView(mTextView);
+    // The CTS types into the activity's LAID-OUT, sized TextView; this fixture
+    // reparents the shared pane view into a private window, so give it an
+    // explicit non-zero frame. The reparented view otherwise carries the old
+    // pane's stale measured width until some side effect forces a re-measure,
+    // and an empty-text re-measure yields a 0-wide view that cannot keep
+    // focus through its first layout (View.canTakeFocus, View.java:18481).
+    host->addView(mTextView, ViewGroup::LayoutParams::MATCH_PARENT,
+                  ViewGroup::LayoutParams::WRAP_CONTENT);
     initTextViewForTyping();
     pumpUntilIdle();
 

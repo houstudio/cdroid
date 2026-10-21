@@ -356,7 +356,7 @@ public:
     void unFocus(View* focused)override;
     void clearChildFocus(View* child);
     void clearFocus()override;
-    void focusableViewAvailable(View*);
+    virtual void focusableViewAvailable(View*);
     bool isShowingContextMenuWithCoords()const;
     virtual bool showContextMenuForChild(View* originalView);
     virtual bool showContextMenuForChild(View* originalView, float x, float y);

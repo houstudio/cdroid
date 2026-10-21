@@ -423,6 +423,8 @@ TEST_F(ViewFocusHandlingCts, SizeHandling) {
     ASSERT_TRUE(ll0->isFocused());
 
     layout->removeAllViews();
+    delete v5;   // detached earlier; last read was setRight(v5->getLeft()) above
+    delete ll0;  // detached by removeAllViews; its buttons die with it (~ViewGroup)
     pumpUntilIdle(300);
 
     // Test requestFocus before first layout defocuses if still 0 size
@@ -435,6 +437,7 @@ TEST_F(ViewFocusHandlingCts, SizeHandling) {
     ASSERT_FALSE(zeroSizeBut->isFocused());
 
     layout->removeAllViews();
+    delete ll;   // detached by removeAllViews; zeroSizeBut dies with it
     pumpUntilIdle(300);
 
     // Test requestFocus before first layout focuses parent if child is still 0 size
@@ -453,15 +456,17 @@ TEST_F(ViewFocusHandlingCts, SizeHandling) {
     ASSERT_TRUE(ll2->isFocused());
 
     layout->removeAllViews();
+    delete ll2;  // detached by removeAllViews; zeroButInAfter dies with it
     pumpUntilIdle(300);
 
     // Test that we don't focus anything above/outside of where we requested focus
     LinearLayout* ll3 = new LinearLayout(mCtx);
-    View* outside = newTestButton(ll3, 40, 40);
+    View* outside = newTestButton(ll3, 40, 40);  // newTestButton already attaches
     LinearLayout* sub = new LinearLayout(mCtx);
-    View* inside = newTestButton(sub, 30, 0);
-    ll3->addView(outside, 40, 40);
-    sub->addView(inside, 30, 0);
+    View* inside = newTestButton(sub, 30, 0);    // newTestButton already attaches
+    // (the CTS creates the buttons unattached and addViews them here with
+    //  sizes; the port's newTestButton(parent,w,h) does both, so the second
+    //  addView pair was a duplicate that threw 'already has a parent'.)
     ll3->addView(sub, 40, 40);
     layout->addView(ll3, 100, 100);
     ASSERT_TRUE(sub->requestFocus());

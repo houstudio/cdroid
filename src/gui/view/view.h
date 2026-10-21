@@ -1539,14 +1539,14 @@ public:
     virtual void addKeyboardNavigationClusters(std::vector<View*>&views,int drection);
     virtual bool dispatchTouchEvent(MotionEvent& event);
     virtual bool dispatchGenericMotionEvent(MotionEvent& event);
-    bool dispatchPointerEvent(MotionEvent& event);
+    virtual bool dispatchPointerEvent(MotionEvent& event);
 
     KeyEvent::DispatcherState* getKeyDispatcherState()const;
     virtual bool dispatchKeyEvent(KeyEvent&event);
     /* AOSP View.dispatchKeyEventPreIme (View.java:16518): the ViewRootImpl
-     * ViewPreImeInputStage hands the key to the focused path BEFORE normal
-     * dispatch (AutoCompleteTextView's BACK/ESCAPE dropdown dismissal rides
-     * onKeyPreIme). */
+       ViewPreImeInputStage hands the key to the focused path BEFORE normal
+       dispatch (AutoCompleteTextView's BACK/ESCAPE dropdown dismissal rides
+       onKeyPreIme). */
     virtual bool dispatchKeyEventPreIme(KeyEvent& event);
     virtual bool dispatchKeyShortcutEvent(KeyEvent&);
     virtual View* dispatchUnhandledKeyEvent(KeyEvent& evt);

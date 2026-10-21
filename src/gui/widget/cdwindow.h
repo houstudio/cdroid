@@ -395,6 +395,8 @@ public:
     bool superDispatchTrackballEvent(MotionEvent& event);
     bool superDispatchGenericMotionEvent(MotionEvent& event);
     bool ensureTouchMode(bool inTouchMode)override;
+    bool dispatchPointerEvent(MotionEvent& event)override;
+    void focusableViewAvailable(View* v)override;
     /* AOSP View.setAlpha is overridable and returns void — virtual dispatch
      * here is what routes ObjectAnimator("alpha") (the FADE transition) off
      * the static View::ALPHA property table INTO this compose-only override;
@@ -403,15 +405,10 @@ public:
     void bringToFront();
     void notifySubtreeAccessibilityStateChanged(View* child, View* source, int changeType)override;
     bool requestSendAccessibilityEvent(View* child, AccessibilityEvent& event)override;
-    // AOSP ViewRootImpl.dispatchDetachedFromWindow drops the pending
-    // SendWindowContentChangedAccessibilityEvent before tearing the tree down —
-    // the posted runnable keeps a raw source-view pointer that would dangle.
     void dispatchDetachedFromWindow()override;
     // The remaining dispatch entries with a callback seam (see dispatchKeyEvent).
     bool dispatchKeyShortcutEvent(KeyEvent& event)override;
     bool dispatchGenericMotionEvent(MotionEvent& event)override;
-    // AOSP DecorView notifies the Window.Callback of attach/detach; the fused
-    // Window forwards at its own tree-attach/detach points.
     void dispatchAttachedToWindow(AttachInfo* info, int visibility)override;
     /* AOSP ViewRootImpl.dispatchFocusEvent: the window-focus state lives on
      * AttachInfo.mHasWindowFocus and the tree dispatch runs only on CHANGE —

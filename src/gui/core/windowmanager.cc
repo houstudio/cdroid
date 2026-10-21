@@ -192,8 +192,18 @@ void WindowManager::resortLayers(){
  * (the IME) never hold the application focus either. A WM member (not a
  * free function) for the Window friend access. */
 bool WindowManager::focusableAppWindow(const Window* w) {
-    return w->hasFlag(View::FOCUSABLE)
-        && !(w->getAttributes().flags & LayoutParams::FLAG_NOT_FOCUSABLE)
+    /* AOSP WMS window focusability reads WindowManager.LayoutParams ONLY
+     * (FLAG_NOT_FOCUSABLE + window type) — never the DecorView's VIEW-side
+     * focusable bit (DecorView is a plain FrameLayout and is never
+     * view-focusable). The old extra hasFlag(View::FOCUSABLE) gate forced
+     * every Window to keep itself view-focusable just to qualify for the
+     * WMS role, and that view-focusable root then hijacked every
+     * rootViewRequestFocus()/restoreDefaultFocus() fallback (root
+     * findFocus() returning the window instead of null). Satellites are
+     * still excluded the AOSP way: toasts and non-focusable popups carry
+     * FLAG_NOT_FOCUSABLE, and system-layer windows (the IME) fail the type
+     * gate. */
+    return !(w->getAttributes().flags & LayoutParams::FLAG_NOT_FOCUSABLE)
         && w->window_type < Window::TYPE_SYSTEM_WINDOW;
 }
 
@@ -722,16 +732,14 @@ void WindowManager::onMotion(MotionEvent&event) {
            if ((w->getVisibility() == View::VISIBLE) && touchable
                         && (touchModal || w->getBound().contains(x, y))) {
                hitTarget = w;
-               /* Enter touch mode on ACTION_DOWN, through the ensureTouchMode
-                  machinery (never a bare mInTouchMode write — AOSP also runs
-                  the focus bookkeeping), and on the RECEIVING window only:
-                  AOSP's ViewRootImpl.ensureTouchMode(true) runs in the window
-                  that gets the event, not in every scanned window (running it
-                  loop-wide cleared focus on unrelated upper windows, and its
-                  focus callbacks could re-enter addWindow mid-iteration).
-                  ACTION_UP never exits touch mode — only non-touch input or
-                  requestFocusFromTouch() does. */
-               if (action == MotionEvent::ACTION_DOWN) w->ensureTouchMode(true);
+               /* Touch-mode entry on ACTION_DOWN moved INTO the window
+                  (Window::dispatchPointerEvent, the ViewRootImpl.processPointerEvent
+                  stage — ViewRootImpl.java:7893-7897): AOSP's InputDispatcher
+                  never enters touch mode; the ViewRoot of the RECEIVING window
+                  does. Running it loop-wide here cleared focus on unrelated
+                  upper windows, and its focus callbacks could re-enter addWindow
+                  mid-iteration. ACTION_UP never exits touch mode — only
+                  non-touch input or requestFocusFromTouch() does. */
                event.offsetLocation(-w->getLeft(), -w->getTop());
                w->dispatchPointerEvent(event);
                event.offsetLocation(w->getLeft(), w->getTop());

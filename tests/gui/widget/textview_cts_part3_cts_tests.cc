@@ -329,6 +329,34 @@ protected:
         pumpFor(100);
     }
 
+    // The same tap routed through the owning window — the pipeline
+    // Instrumentation.sendPointerSync actually rides (the event enters at
+    // the root window, ViewRootImpl.processPointerEvent, where AOSP enters
+    // touch mode on ACTION_DOWN before the tree sees the event). Tests that
+    // observe isInTouchMode()/touch-mode focus semantics must tap this way.
+    static void emulateTapOnViewCenterThroughWindow(TextView* view) {
+        const float x = view->getWidth() / 2.f;
+        const float y = view->getHeight() / 2.f;
+        int pos[2] = {0, 0};
+        view->getLocationInWindow(pos);
+        const float wx = pos[0] + x;
+        const float wy = pos[1] + y;
+        const nsecs_t downTime = SystemClock::uptimeMillis();
+        MotionEvent* event = MotionEvent::obtain(downTime, downTime,
+                MotionEvent::ACTION_DOWN, wx, wy, 0);
+        view->getRootView()->dispatchPointerEvent(*event);
+        event->recycle();
+        event = MotionEvent::obtain(downTime, downTime, MotionEvent::ACTION_MOVE,
+                wx + 1, wy + 1, 0);
+        view->getRootView()->dispatchPointerEvent(*event);
+        event->recycle();
+        event = MotionEvent::obtain(downTime, downTime, MotionEvent::ACTION_UP,
+                wx, wy, 0);
+        view->getRootView()->dispatchPointerEvent(*event);
+        event->recycle();
+        pumpFor(100);
+    }
+
     // CtsTouchUtils.emulateLongPressOnViewCenter: DOWN at the center held
     // past the long-press timeout, then UP.
     static void emulateLongPressOnViewCenter(TextView* view) {
@@ -396,7 +424,11 @@ TEST_F(TextViewCts3, SetShadowLayer) {
 // CTS testSetSelectAllOnFocus (TextViewTest.java:915). The CTS loads
 // R.layout.textview_selectallonfocus; this rebuilds the two arms the test
 // touches in code: selectAllOnFocus_default (textIsSelectable + focusable,
-// no selectAllOnFocus attr) and selectAllOnFocus_placeholder (same).
+// no selectAllOnFocus attr) and selectAllOnFocus_placeholder (same). Both
+// XML arms are match_parent x wrap_content (like the root LinearLayout) —
+// match_parent width matters: an empty-text arm at wrap_content measures
+// 0-wide and a laid-out 0-size view can't take focus (View.canTakeFocus,
+// View.java:18481), so the CTS's focus ping-pong would stall.
 TEST_F(TextViewCts3, SetSelectAllOnFocus) {
     LinearLayout* top = new LinearLayout(&App::getInstance());
     top->setOrientation(LinearLayout::VERTICAL);
@@ -406,9 +438,9 @@ TEST_F(TextViewCts3, SetSelectAllOnFocus) {
     TextView* placeholder = new TextView(&App::getInstance());
     placeholder->setTextIsSelectable(true);
     placeholder->setFocusable(true);
-    top->addView(target, ViewGroup::LayoutParams::WRAP_CONTENT,
+    top->addView(target, ViewGroup::LayoutParams::MATCH_PARENT,
                  ViewGroup::LayoutParams::WRAP_CONTENT);
-    top->addView(placeholder, ViewGroup::LayoutParams::WRAP_CONTENT,
+    top->addView(placeholder, ViewGroup::LayoutParams::MATCH_PARENT,
                  ViewGroup::LayoutParams::WRAP_CONTENT);
     GUIEnvironment::content()->removeView(mTextView);
     GUIEnvironment::content()->addView(top, 0);
@@ -2499,13 +2531,13 @@ TEST_F(TextViewCts3, TextIsSelectableFocusAndOnClick) {
     EXPECT_FALSE(mTextView->isInTouchMode());
 
     // First tap on the view triggers onClick() but does not focus the TextView.
-    emulateTapOnViewCenter(mTextView);
+    emulateTapOnViewCenterThroughWindow(mTextView);
     pumpFor(safeDoubleTapTimeout);
     EXPECT_TRUE(mTextView->isInTouchMode());
     EXPECT_FALSE(mTextView->isFocused());
     EXPECT_EQ(1, onClickCalls);
     // So does the second tap.
-    emulateTapOnViewCenter(mTextView);
+    emulateTapOnViewCenterThroughWindow(mTextView);
     pumpFor(safeDoubleTapTimeout);
     EXPECT_TRUE(mTextView->isInTouchMode());
     EXPECT_FALSE(mTextView->isFocused());
@@ -2520,13 +2552,13 @@ TEST_F(TextViewCts3, TextIsSelectableFocusAndOnClick) {
 
     // First tap on the view focuses the TextView but does not trigger onClick().
     onClickCalls = 0;
-    emulateTapOnViewCenter(mTextView);
+    emulateTapOnViewCenterThroughWindow(mTextView);
     pumpFor(safeDoubleTapTimeout);
     EXPECT_TRUE(mTextView->isInTouchMode());
     EXPECT_TRUE(mTextView->isFocused());
     EXPECT_EQ(0, onClickCalls);
     // The second tap triggers onClick() and keeps the focus.
-    emulateTapOnViewCenter(mTextView);
+    emulateTapOnViewCenterThroughWindow(mTextView);
     pumpFor(safeDoubleTapTimeout);
     EXPECT_TRUE(mTextView->isInTouchMode());
     EXPECT_TRUE(mTextView->isFocused());

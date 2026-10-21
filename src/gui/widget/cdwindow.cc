@@ -202,7 +202,13 @@ void Window::initWindow(){
      * CTS GetOffsetForPositionMultiLineRtl). */
 
     setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
-    setFocusable(true);
+    // NOT setFocusable(true): AOSP DecorView is a plain FrameLayout and never
+    // makes itself focusable (DecorView.java has no setFocusable call). A
+    // focusable root hijacks every rootViewRequestFocus()/restoreDefaultFocus()
+    // fallback (View.java:8596 rootViewRequestFocus, ViewRootImpl.java:7328
+    // leaveTouchMode) — when nothing in the tree can take focus those must
+    // find NOBODY, but a focusable window swallowed the grant (root
+    // findFocus() returning the window instead of null).
     // NOT a keyboard-navigation cluster: AOSP PhoneWindow/ViewRootImpl never
     // self-declares. With this set, ViewGroup::addKeyboardNavigationClusters
     // took the "no groups inside a group" early-return and the window was
@@ -665,6 +671,44 @@ ViewGroup*Window::findAncestorToTakeFocusInTouchMode(View* focused) {
         }
     }
     return nullptr;
+}
+
+bool Window::dispatchPointerEvent(MotionEvent& event) {
+    // AOSP ViewRootImpl.processPointerEvent (ViewRootImpl.java:7893-7897):
+    // "Enter touch mode on down or scroll from any type of a device." The
+    // entry runs on the RECEIVING window before the tree sees the event
+    // (never a bare mInTouchMode write — ensureTouchMode also runs the
+    // focus bookkeeping). The port's Window is its own ViewRoot, so this
+    // override is the ViewRoot input stage; WindowManager::onMotion delivers
+    // here, and window-directed injections (tests) get the same entry.
+    const int action = event.getAction();
+    if (action == MotionEvent::ACTION_DOWN || action == MotionEvent::ACTION_SCROLL) {
+        ensureTouchMode(true);
+    }
+    return View::dispatchPointerEvent(event);
+}
+
+void Window::focusableViewAvailable(View* v) {
+    // AOSP ViewRootImpl.focusableViewAvailable (ViewRootImpl.java:6546-6566).
+    // sAlwaysAssignFocus (targetSdk < P) is not carried: the port targets
+    // modern semantics only.
+    if (mAttachInfo == nullptr) return;
+    if (!hasFocus()) {   // !mView.hasFocus()
+        if (!mAttachInfo->mInTouchMode) {
+            v->requestFocus();
+        }
+    } else {
+        // the one case where will transfer focus away from the current one
+        // is if the current view is a view group that prefers to give focus
+        // to its children first AND the view is a descendant of it.
+        View* focused = findFocus();
+        if (ViewGroup* group = dynamic_cast<ViewGroup*>(focused)) {
+            if (group->getDescendantFocusability() == ViewGroup::FOCUS_AFTER_DESCENDANTS
+                    && ViewGroup::isViewDescendantOf(v, group)) {
+                v->requestFocus();
+            }
+        }
+    }
 }
 
 bool Window::enterTouchMode() {
@@ -1432,6 +1476,12 @@ bool Window::isInLayout()const{
 void Window::doLayout(){
     LOGV("doLayout(%dx%d) child.count=%d HAS_BOUNDS=%x",getWidth(),getHeight(),
                 getChildCount(),(mPrivateFlags&PFLAG_HAS_BOUNDS));
+    // AOSP ViewRootImpl.performLayout (ViewRootImpl.java:5061-5063): mInLayout
+    // brackets the layout pass so View.layout's deferred-focus block
+    // (View.java:25653-25683) can tell a zero-size focused child to defer
+    // focus handling to its parents' layout passes instead of clearing focus
+    // outright (a PFLAG_WANTS_FOCUS group then re-assigns focus).
+    mInLayout = true;
     // Measure the whole subtree and lay out every child — matches Android's
     // ViewRootImpl.performTraversals (measure the root, then lay it out). The
     // previous code only did this when mChildren.size()==1 and only positioned

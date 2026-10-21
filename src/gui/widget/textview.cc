@@ -4340,9 +4340,9 @@ bool TextView::isDirectionalNavigationKey(int keyCode) const {
 //  - the movement path calls MovementMethod::onKeyDown directly.
 // Branches whose Android deps are not yet ported to CDROID (mInputContentType /
 // onEditorActionListener, getTextActionMode()/stopTextActionMode(),
-// onTextContextMenuItem(ID_*), shouldAdvanceFocusOnEnter(), canCut/Copy/Paste(),
-// InputDevice.SOURCE_KEYBOARD) are intentionally omitted, mirroring the gaps
-// already marked elsewhere in this file.
+// onTextContextMenuItem(ID_*), shouldAdvanceFocusOnEnter(), canCut/Copy/Paste())
+// are intentionally omitted, mirroring the gaps already marked elsewhere in
+// this file.
 int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
     if (!isEnabled()) {
         return KEY_EVENT_NOT_HANDLED;
@@ -4465,8 +4465,12 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             }
         }
         // Consume arrows from keyboard devices to prevent focus leaving the editor.
-        // (Android gates this on InputDevice.SOURCE_KEYBOARD + isDirectionalNavigationKey;
-        //  CDROID's InputEvent has no device-class source, so this is skipped.)
+        // DPAD/JOY devices (Gamepads, TV remotes) often lack a TAB key so allow those
+        // to move focus with arrows. (TextView.java:9913-9918.)
+        if (event.getSource() == InputDevice::SOURCE_KEYBOARD
+                && isDirectionalNavigationKey(keyCode)) {
+            return KEY_EVENT_HANDLED;
+        }
     }
 
     return mPreventDefaultMovement && !KeyEvent::isModifierKey(keyCode)
