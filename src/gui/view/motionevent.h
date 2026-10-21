@@ -180,6 +180,10 @@ public:
     };
     enum MotionEventFlag{
         FLAG_WINDOW_IS_OBSCURED = 0x01,
+        /* AOSP MotionEventFlag.CANCELED (MotionEvent.java:523): the pointer
+         * going up was an unintentional touch; setAction(ACTION_CANCEL)
+         * sets it, any other (non ACTION_POINTER_UP) action clears it. */
+        FLAG_CANCELED = 0x20,
         FLAG_WINDOW_IS_PARTIALLY_OBSCURED = 0x2,//static_cast<int32_t>(android::os::MotionEventFlag::WINDOW_IS_PARTIALLY_OBSCURED),
         FLAG_HOVER_EXIT_PENDING = 0x4,//static_cast<int32_t>(android::os::MotionEventFlag::HOVER_EXIT_PENDING),
         FLAG_IS_GENERATED_GESTURE = 0x8,//static_cast<int32_t>(android::os::MotionEventFlag::IS_GENERATED_GESTURE),
@@ -279,7 +283,7 @@ public:
     MotionEvent*split(int idBits);
     void setSource(int32_t)override;
     int getType()const override{return INPUT_EVENT_TYPE_MOTION;}
-    inline void setAction(int32_t action) { mAction = action; }
+    void setAction(int32_t action);
     inline int32_t getActionMasked() const { return mAction &ACTION_MASK; }
     int getActionIndex()const{
         return (mAction & ACTION_POINTER_INDEX_MASK) >>  ACTION_POINTER_INDEX_SHIFT;

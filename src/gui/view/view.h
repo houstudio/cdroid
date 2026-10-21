@@ -870,8 +870,12 @@ protected:
     bool awakenScrollBars();
     bool awakenScrollBars(int startDelay, bool invalidate);
 
+public:
+    /* AOSP View.java: public faces (were protected in the port - a
+     * signature-fidelity debt surfaced by SystemGestureExclusionRectsTest). */
     virtual void setSystemGestureExclusionRects(const std::vector<Rect>&rects);
     std::vector<Rect> getSystemGestureExclusionRects();
+protected:
     void setPreferKeepClear(bool preferKeepClear);
     bool isPreferKeepClear()const;
     void setPreferKeepClearRects(const std::vector<Rect>& rects);
@@ -907,7 +911,10 @@ protected:
     bool onFilterTouchEventForSecurity(MotionEvent& event);
     virtual bool dispatchHoverEvent(MotionEvent&event);
     virtual bool dispatchTrackballEvent(MotionEvent& event);
+    /* AOSP View.java:16716: public (was protected in the port). */
+public:
     virtual bool dispatchCapturedPointerEvent(MotionEvent& event);
+protected:
     virtual bool dispatchGenericPointerEvent(MotionEvent& event);
     virtual bool dispatchGenericFocusedEvent(MotionEvent& event);
     virtual bool hasHoveredChild()const;

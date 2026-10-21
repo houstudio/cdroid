@@ -80,3 +80,14 @@ DisplayRefreshRate(1)、InputQueue(1)。
   3. 无 InputManager/verifyInputEvent/VerifiedInputEvent 族(HMAC 校验器;6 案)
   4. 注入层不把 deviceId 归一为 VIRTUAL_KEYBOARD(inputeventsource.cc:389 逐位 copy)—— 设备伪装守卫缺
   - 语义档案:UiAutomation::injectInputEvent=drain 队列+下轮 looper 投递(本线程阻塞会死锁);交付副本被 recycle,记录器须快照字段
+
+
+## E. 已落地(2026-10-21 框架对齐批,用户授权"缺失/差异可补")
+- ✅ InputEvent 双回收守卫(mRecycled+throw,InputEvent.java:129-141 逐字)+ **MotionEvent::obtain() 漏调 prepareForReuse 的真雷**(KeyEvent:80 有、MotionEvent 侧漏 —— 守卫落地即刻现形并同批修复;LPW 两红系未修期假阳性,已撤回"windowTap 双回收"发现)
+- ✅ MotionEvent::FLAG_CANCELED(0x20)+ initialize 置位(:2340-2343)+ setAction 语义(:3649-3661,实现在 .cc)→ testFlagCanceled 转正
+- ✅ KeyEvent::isSystem/isSystemKey(全 34 键 switch,首版漏 STEM/亮度/背光/系统导航/PAIRING/WAKEUP 尾段——截读教训)+ changeAction/changeFlags/changeTimeRepeat/getMaxKeyCode/getModifierMetaStateMask 静态 → 测试 shim 全退役、IsSystem 转正
+- ✅ MotionEvent 6 参 obtain source 默认 → SOURCE_CLASS_POINTER(:2303-2307)
+- ✅ View::set/getSystemGestureExclusionRects + dispatchCapturedPointerEvent protected→public(AOSP public)
+- ✅ ACTV setThreshold/performCompletion → virtual;doBefore/doAfterTextChanged → public;SearchView SAC 恢复 override、forceSuggestionQuery 回正典双调
+- 计数陷阱第四变体:HSV 9 个宏生成 skip 案对 TEST_F grep 不可见("缺 14"实缺 6)
+- 配对污染台账(单跑全绿,候 A 方案解):Actv→AdapterView.AccessOnItemSelectedListener;LPW→TabWidget.SetCurrent/FocusCurrentTab;TimePicker 族内顺序

@@ -81,16 +81,18 @@
 //        the LAID-OUT width, not just the setter echo).
 //   testAccessSplitTrack .......... EXECUTABLE AccessSplitTrack
 //        (the previous wave's case missed the getters — both legs now assert)
-//   testSetTrackIcon .............. NOT-PORTABLE setTrackIcon is not ported
+//   testSetTrackIcon .............. DISABLED_SetTrackIcon (2026-10-21;
+//        landed as parked evidence cases). setTrackIcon is not ported
 //        (switch.h:119-171 declares no Icon-family face) and
 //        android.graphics.drawable.Icon has no port at all (src/gui has only
 //        pointericon.h / adaptiveicondrawable.h). Needs the face + an
-//        Icon.createWithResource equivalent.
-//   testSetTrackIconAsync ......... NOT-PORTABLE (same; the *Async twins)
-//   testSetTrackResourceAsync ..... NOT-PORTABLE (setTrackResourceAsync)
-//   testSetThumbIcon .............. NOT-PORTABLE (setThumbIcon)
-//   testSetThumbIconAsync ......... NOT-PORTABLE (setThumbIconAsync)
-//   testSetThumbResourceAsync ..... NOT-PORTABLE (setThumbResourceAsync)
+//        Icon.createWithResource equivalent; the readback half
+//        (GradientDrawable getShape/getColor) does exist.
+//   testSetTrackIconAsync ......... DISABLED_SetTrackIconAsync (same)
+//   testSetTrackResourceAsync ..... DISABLED_SetTrackResourceAsync (same)
+//   testSetThumbIcon .............. DISABLED_SetThumbIcon (same)
+//   testSetThumbIconAsync ......... DISABLED_SetThumbIconAsync (same)
+//   testSetThumbResourceAsync ..... DISABLED_SetThumbResourceAsync (same)
 //
 // CDROID mappings:
 //   - SwitchCtsActivity's three switches (switch_layout.xml) are code-built:
@@ -503,6 +505,60 @@ TEST_F(SwitchCts, CheckedStateAndListener) {
     sw.toggle();
     ASSERT_EQ(2, changes);
     ASSERT_TRUE(lastState);
+}
+
+// =============================================================================
+// The Icon family (CTS testSetTrackIcon / testSetTrackIconAsync /
+// testSetTrackResourceAsync / testSetThumbIcon / testSetThumbIconAsync /
+// testSetThumbResourceAsync): parked as evidence cases. Framework gap:
+// Switch declares no setTrackIcon/setThumbIcon/setTrackResourceAsync/
+// setThumbResourceAsync face (switch.h:119-171 declares only the
+// setTrackResource/setThumbResource int pair), and
+// android.graphics.drawable.Icon itself does not exist in the port (only
+// view/pointericon.h and drawable/adaptiveicondrawable.h match "icon"), so
+// the CTS bodies (Icon.createWithResource -> the setter wraps the track/
+// thumb in a blue GradientDrawable; null/0 clears it) cannot compile. The
+// AOSP readback (GradientDrawable RECTANGLE shape + ColorStateList BLUE)
+// IS available in the port (gradientdrawable.h getShape/getColor) - the
+// cases unlock together with the Icon surface.
+// =============================================================================
+
+// CTS testSetTrackIcon (SwitchTest.java:339-357).
+TEST_F(SwitchCts, DISABLED_SetTrackIcon) {
+    GTEST_SKIP() << "framework gap: setTrackIcon(Icon) is not ported"
+                    " (switch.h:119-171) and android.graphics.drawable.Icon"
+                    " has no port class";
+}
+
+// CTS testSetTrackIconAsync (SwitchTest.java:359-377).
+TEST_F(SwitchCts, DISABLED_SetTrackIconAsync) {
+    GTEST_SKIP() << "framework gap: setTrackIconAsync(Icon) is not ported"
+                    " (switch.h:119-171) and Icon has no port class";
+}
+
+// CTS testSetTrackResourceAsync (SwitchTest.java:379-396).
+TEST_F(SwitchCts, DISABLED_SetTrackResourceAsync) {
+    GTEST_SKIP() << "framework gap: setTrackResourceAsync(int) is not"
+                    " ported (switch.h:119-171)";
+}
+
+// CTS testSetThumbIcon (SwitchTest.java:398-416).
+TEST_F(SwitchCts, DISABLED_SetThumbIcon) {
+    GTEST_SKIP() << "framework gap: setThumbIcon(Icon) is not ported"
+                    " (switch.h:119-171) and android.graphics.drawable.Icon"
+                    " has no port class";
+}
+
+// CTS testSetThumbIconAsync (SwitchTest.java:418-436).
+TEST_F(SwitchCts, DISABLED_SetThumbIconAsync) {
+    GTEST_SKIP() << "framework gap: setThumbIconAsync(Icon) is not ported"
+                    " (switch.h:119-171) and Icon has no port class";
+}
+
+// CTS testSetThumbResourceAsync (SwitchTest.java:438-457).
+TEST_F(SwitchCts, DISABLED_SetThumbResourceAsync) {
+    GTEST_SKIP() << "framework gap: setThumbResourceAsync(int) is not"
+                    " ported (switch.h:119-171)";
 }
 
 }  // namespace

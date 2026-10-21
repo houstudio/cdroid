@@ -1,15 +1,18 @@
 // Port of AOSP CTS TabWidgetTest — full method account (17 @Test methods):
 //
 //   testConstructor .................... EXECUTABLE Constructor
-//   testConstructorWithStyle ........... NOT PORTABLE (ledger note, no case):
-//        AOSP's 4-arg TabWidget(Context, AttributeSet, defStyleAttr,
-//        defStyleRes) (android-36 TabWidget.java:110) feeds
-//        R.style.TabWidgetCustomStyle in as defStyleRes. The port's ctor
-//        family stops at 3 args (tabwidget.h:54-56): the theme-level
-//        defStyleRes API exists (Context::obtainStyledAttributes 4-arg,
-//        context.cc:170-173) but no ctor parameter routes it, and the
-//        gui_test pak ships no tabStrip style to feed it either. The case's
-//        pixel arms (strip colors) are visual-tier regardless.
+//   testConstructorWithStyle ........... DISABLED_ ConstructorWithStyle
+//        (parked evidence case, 2026-10-21 fill). AOSP's 4-arg
+//        TabWidget(Context, AttributeSet, defStyleAttr, defStyleRes)
+//        (android-36 TabWidget.java:110) feeds R.style.TabWidgetCustomStyle
+//        in as defStyleRes. The port's ctor family stops at 3 args
+//        (tabwidget.h:54-56): the theme-level defStyleRes API exists
+//        (Context::obtainStyledAttributes 4-arg, context.cc:170-173) but no
+//        ctor parameter routes it, and the gui_test pak ships no tabStrip
+//        style to feed it either — the AOSP construction does not compile,
+//        so the parked body pins the theme baseline the custom style would
+//        override. The case's pixel arms (strip colors) are visual-tier
+//        regardless.
 //   testInflateFromXml ................. DISABLED InflateFromXml (evidence
 //        case; two stacked gaps — see the case body)
 //   testTabCount ....................... EXECUTABLE TabCount
@@ -89,6 +92,30 @@ TEST_F(TabWidgetCts, Constructor) {
     TabWidget a(ctx());
     TabWidget b(ctx(), nullptr);
     TabWidget c(ctx(), nullptr, 0);
+}
+
+// CTS testConstructorWithStyle (TabWidgetTest.java:87-105): AOSP builds
+// TabWidget(mActivity, null, 0, R.style.TabWidgetCustomStyle) — the 4-arg
+// defStyleRes ctor (android-36 TabWidget.java:110) — then asserts the style
+// took effect: isStripEnabled() == false (the style's tabStripEnabled) and
+// pixel-identical green (0xFF00FF00) left / red (0xFFFF0000) right strips.
+// PARKED: the port's ctor family stops at 3 args (tabwidget.h:54-56), so
+// the AOSP construction does not compile — see the header ledger entry.
+// The compilable core below pins the THEME BASELINE the custom style would
+// override (strips enabled, theme strips non-null — framework
+// styles.xml:745-746), so landing the 4-arg ctor plus the test style is a
+// construction-line change away from flipping this case.
+TEST_F(TabWidgetCts, DISABLED_ConstructorWithStyle) {
+    // TabWidget tabWidget = new TabWidget(mActivity, null, 0,
+    //     R.style.TabWidgetCustomStyle);   // <- needs the 4-arg ctor
+    TabWidget tabWidget(ctx(), nullptr, 0);
+
+    // assertFalse(tabWidget.isStripEnabled());  (style sets it false)
+    EXPECT_TRUE(tabWidget.isStripEnabled());    // theme default today
+    // assertNotNull(leftStripDrawable); all pixels 0xFF00FF00 (visual tier)
+    EXPECT_NE(nullptr, tabWidget.getLeftStripDrawable());
+    // assertNotNull(rightStripDrawable); all pixels 0xFFFF0000 (visual tier)
+    EXPECT_NE(nullptr, tabWidget.getRightStripDrawable());
 }
 
 TEST_F(TabWidgetCts, TabCount) {

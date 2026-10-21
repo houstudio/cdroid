@@ -1294,11 +1294,10 @@ Intent* SearchView::createIntentFromSuggestion(Cursor* c, int actionKey,  // 36:
 }
 
 void SearchView::forceSuggestionQuery() {  // 36:1810
-    /* AOSP drives ACTV's package-private doBefore/doAfterTextChanged (the
-     * bookkeeping pair around a forced suggestion round); the port keeps
-     * those private in ACTV — the public refresh entry (AOSP:943) reruns
-     * the suggestion query for the current text. */
-    mSearchSrcTextView->refreshAutoCompleteResults();
+    /* AOSP drives ACTV's package-private doBefore/doAfterTextChanged pair
+     * around a forced suggestion round; both are public in the port now. */
+    mSearchSrcTextView->doBeforeTextChanged();
+    mSearchSrcTextView->doAfterTextChanged();
 }
 
 bool SearchView::isLandscapeMode(Context* context) {  // 36:1815

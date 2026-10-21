@@ -46,6 +46,7 @@ InputEvent::~InputEvent(){
 
 void InputEvent::prepareForReuse(){
    mSeq = mNextSeq++;
+   mRecycled = false;   // AOSP: obtain() hands out a non-recycled event
 }
 
 int InputEvent::getDisplayId()const{
@@ -123,6 +124,13 @@ void InputEvent::initialize(const InputEvent& from) {
 }
 
 void InputEvent::recycle(){
+    /* AOSP InputEvent.java:129-141: a double recycle throws ("recycled
+     * twice!") - the pool would otherwise queue the same pointer twice and
+     * hand one object to two owners (or delete a still-queued entry). */
+    if (mRecycled) {
+        throw std::runtime_error("recycled twice!");
+    }
+    mRecycled = true;
     PooledInputEventFactory::getInstance().recycle(this);
 }
 

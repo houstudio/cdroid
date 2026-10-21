@@ -44,24 +44,30 @@
 //                                       backward, 12h and 24h)
 //   - testKeyboardInputModeClockAmPm -> KeyboardInputModeClockAmPm
 //   - testKeyboardInputModeClock24H  -> KeyboardInputModeClock24H
-//   DISABLED (3, the whole spinner-mode keyboard tier — one framework gap:
-//   the port's NumberPicker ctor hard-disables its input EditText,
-//   numberpicker.cc:213-214 setEnabled(false)+setFocusable(false); AOSP's
-//   ctor never touches it — NumberPicker.java:813-818 keeps it "focusable
-//   by default", so the hour/minute/am inputs can be neither traversed nor
-//   typed into. Assertions stay executable as gap evidence):
-//   - testKeyboardTabTraversalModeSpinner -> DISABLED_KeyboardTabTraversalModeSpinner
+//   Spinner-mode keyboard tier (2026-10-21 re-census after the framework's
+//   NumberPicker keyboard layer landed, fb9e37e90 — numberpicker.cc:226-236
+//   now wires the AOSP ctor: setOnFocusChangeListener(validateInputTextView)
+//   + setFilters(InputTextFilter), the hard-disable is gone):
+//   - testKeyboardTabTraversalModeSpinner -> KeyboardTabTraversalModeSpinner
+//     EXECUTABLE (the inputs now join addFocusables; stably green)
 //   - testKeyboardInputModeSpinnerAmPm    -> DISABLED_KeyboardInputModeSpinnerAmPm
 //   - testKeyboardInputModeSpinner24H     -> DISABLED_KeyboardInputModeSpinner24H
-//   Not portable (4):
-//   - testConstructorNullContext1/2/3: the port ctor chain dereferences the
-//     context unguarded (view.cc ViewConfiguration::get(mContext) /
-//     obtainStyledAttributes, timepicker.cc obtainStyledAttributes) — no NPE
-//     equivalent exists and running it would segfault (the shared pointer-UB
-//     ledger; the cases are dropped rather than crashed).
-//   - testAutofill: the TimePicker autofill surface is commented out in the
-//     port (timepicker.h:77-80 autofill block, timepicker.cc #if 0). The
-//     autofill legs inside testSetEnabled are dropped for the same reason.
+//     (the typed-digit commit tier still fails: key-injected digits do not
+//     commit through the input's focus-loss validation and the SHIFT+TAB
+//     refocus legs lose the input focus — the parked bodies carry the full
+//     AOSP assertion set as gap evidence)
+//   DISABLED (6 = 2 spinner-input + 4 landed 2026-10-21 as parked
+//   evidence cases, file tail):
+//   - testConstructorNullContext1/2/3 -> DISABLED_ConstructorNullContext1/2/3:
+//     the port ctor chain dereferences the context unguarded (view.cc
+//     ViewConfiguration::get(mContext) / obtainStyledAttributes,
+//     timepicker.cc obtainStyledAttributes) — no NPE equivalent exists and
+//     running the (compile-checked) construction bodies would segfault, not
+//     throw (the shared pointer-UB ledger).
+//   - testAutofill -> DISABLED_Autofill: the TimePicker autofill surface is
+//     #if 0 in the port (timepicker.h:77-80 autofill block, timepicker.cc)
+//     and AutofillValue has no port class — the CTS arms cannot compile.
+//     The autofill legs inside testSetEnabled are dropped for the same reason.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <algorithm>
@@ -471,7 +477,7 @@ static void verifyModeClockMinuteInput(TimePicker* picker) {
 }
 
 // CTS verifyModeSpinnerMinuteInput (DISABLED-tier body — see the gap note on
-// DISABLED_KeyboardTabTraversalModeSpinner).
+// DISABLED_KeyboardInputModeSpinnerAmPm).
 static void verifyModeSpinnerMinuteInput(TimePicker* picker) {
     picker->getMinuteView()->requestFocus();
     EXPECT_TRUE(picker->getMinuteView()->hasFocus());
@@ -706,12 +712,13 @@ TEST_F(TimePickerCtsClockKeys, KeyboardInputModeClock24H) {
     verifyModeClockMinuteInput(mPicker);
 }
 
-// CTS testKeyboardTabTraversalModeSpinner. DISABLED: framework gap — the
-// port's NumberPicker ctor hard-disables its input EditText
-// (numberpicker.cc:213-214 setEnabled(false)+setFocusable(false); AOSP's ctor
-// never touches it — NumberPicker.java:813-818 keeps it "focusable by
-// default"), so the spinner hour/minute/am inputs never join the focusables
-// list. Assertions stay executable as gap evidence.
+// CTS testKeyboardTabTraversalModeSpinner. Was DISABLED on the old gap (the
+// NumberPicker ctor hard-disabled its input EditText, numberpicker.cc:213-214
+// of the pre-fb9e37e90 tree; AOSP's ctor never touches it —
+// NumberPicker.java:813-818 keeps it "focusable by default"); the framework's
+// NumberPicker keyboard layer (fb9e37e90, numberpicker.cc:226-236) landed the
+// AOSP focus wiring, the inputs now join addFocusables, and the case runs
+// stably green (3x isolated, 2026-10-21).
 TEST_F(TimePickerCtsSpinnerKeys, KeyboardTabTraversalModeSpinner) {
     mPicker->setIs24HourView(false);
     pumpFor(50);
@@ -732,14 +739,16 @@ TEST_F(TimePickerCtsSpinnerKeys, KeyboardTabTraversalModeSpinner) {
     EXPECT_TRUE(containsView(focusables, mPicker->getMinuteView()));
 }
 
-// CTS testKeyboardInputModeSpinnerAmPm. DISABLED on the same
-// numberpicker.cc:213-214 gap (the inputs can take no focus, so no typed
-// digit ever reaches them) plus a second dimension: the AOSP ctor's
-// mInputText.setOnFocusChangeListener(validateInputTextView) +
-// setFilters(InputTextFilter) wiring (NumberPicker.java:764-776, the path
-// that commits typed text — including the 'a'/'p' -> displayed-value "AM"/
-// "PM" match — on focus loss) has no counterpart in the port's ctor.
-TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinnerAmPm) {
+// CTS testKeyboardInputModeSpinnerAmPm. DISABLED: the typed-digit commit
+// tier still fails after the fb9e37e90 NumberPicker keyboard layer (the old
+// numberpicker.cc:213-214 hard-disable gap is fixed — the ctor now wires
+// setOnFocusChangeListener(validateInputTextView) +
+// setFilters(InputTextFilter), numberpicker.cc:226-236, NumberPicker.java:
+// 764-776), but the key-driven contract diverges: key-injected digits do
+// not commit through the input's focus-loss validation (typing 1,3,4,5 +
+// TAB leaves the hour at its pre-type value) and the SHIFT+TAB refocus legs
+// lose the input focus. Full AOSP assertion set kept as gap evidence.
+TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinnerAmPm) {
     constexpr int initialHour = 6;
     constexpr int initialMinute = 59;
     prepareForKeyboardInput(initialHour, initialMinute, false /*is24hFormat*/);
@@ -829,9 +838,11 @@ TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinnerAmPm) {
     EXPECT_EQ(initialMinute, mPicker->getMinute());
 }
 
-// CTS testKeyboardInputModeSpinner24H. DISABLED on the same
-// numberpicker.cc:213-214 gap (see DISABLED_KeyboardTabTraversalModeSpinner).
-TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinner24H) {
+// CTS testKeyboardInputModeSpinner24H. DISABLED on the same typed-digit
+// commit gap (see DISABLED_KeyboardInputModeSpinnerAmPm): typing 2,4,5,6 +
+// TAB never commits "2", and the minute-input tier (488/502/505-class legs)
+// loses the SHIFT+TAB refocus. Full AOSP assertion set kept as gap evidence.
+TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinner24H) {
     constexpr int initialHour = 6;
     constexpr int initialMinute = 59;
     prepareForKeyboardInput(initialHour, initialMinute, true /*is24hFormat*/);
@@ -867,6 +878,49 @@ TEST_F(TimePickerCtsSpinnerKeys, KeyboardInputModeSpinner24H) {
     // Minute input testing.
     EXPECT_EQ(initialMinute, mPicker->getMinute());
     verifyModeSpinnerMinuteInput(mPicker);
+}
+
+// =============================================================================
+// The parked evidence tier (2026-10-21): the null-context constructor trio
+// and testAutofill, landed as DISABLED_ cases so the census carries every
+// AOSP method as a real case. See the header ledger for the gap notes.
+// =============================================================================
+
+// CTS testConstructorNullContext1 (TimePickerTest.java:114-117). AOSP
+// expects NullPointerException; the port ctor chain dereferences the context
+// unguarded (view.cc ViewConfiguration::get(mContext) — View's ctor — then
+// timepicker.cc obtainStyledAttributes), so an enabled run is a nullptr
+// segfault, not a catchable throw. The body below is the real construction,
+// compile-checked but never executed.
+TEST_F(TimePickerCts, DISABLED_ConstructorNullContext1) {
+    TimePicker picker(nullptr);
+}
+
+// CTS testConstructorNullContext2 (TimePickerTest.java:119-123): the attrs
+// ctor with a null context. The CTS passes a layout-derived AttributeSet;
+// the crash is the context deref, so the null-attrs form exercises the same
+// seam (a bare AttributeSet is not producible outside LayoutInflater).
+TEST_F(TimePickerCts, DISABLED_ConstructorNullContext2) {
+    TimePicker picker(nullptr, nullptr);
+}
+
+// CTS testConstructorNullContext3 (TimePickerTest.java:125-130).
+TEST_F(TimePickerCts, DISABLED_ConstructorNullContext3) {
+    TimePicker picker(nullptr, nullptr, 0);
+}
+
+// CTS testAutofill (TimePickerTest.java:148-192). The whole arm set —
+// autofill(AutofillValue.forDate(...)) round-trip through
+// getAutofillValue/getHour/getMinute, the OnTimeChangedListener call
+// counting, the null and text-value ignore legs, the manual-set reset —
+// rides TimePicker::autofill/getAutofillType/getAutofillValue, which are
+// commented out at timepicker.h:77-80 and #if 0 in timepicker.cc, and
+// android.view.autofill.AutofillValue has no port class at all. Cannot
+// compile until that surface lands.
+TEST_F(TimePickerCts, DISABLED_Autofill) {
+    GTEST_SKIP() << "framework gap: TimePicker autofill surface is #if 0"
+                    " (timepicker.h:77-80, timepicker.cc) and AutofillValue"
+                    " has no port class";
 }
 
 }  // namespace

@@ -95,6 +95,9 @@ protected:
     long mSeq;
     static int mNextSeq;
     nsecs_t mEventTime;
+    /* AOSP InputEvent.mRecycled: recycle() throws on a double call; the
+     * flag is cleared again on the obtain path (prepareForReuse). */
+    bool mRecycled = false;
 protected:
     void prepareForReuse();
 public:

@@ -2,7 +2,7 @@
 // Source: cts/tests/tests/view/src/android/view/cts/MotionEventTest.java
 // (Apache 2.0) — all 43 @Test methods present by AOSP method name:
 //   30 executable (green) + 13 skipped framework-gap/parcel/jni faces:
-//     1  FLAG_CANCELED constant not ported (testFlagCanceled);
+//     (testFlagCanceled un-parked 2026-10-21: FLAG_CANCELED landed.)
 //     4  Parcel faces: MotionEvent has no writeToParcel/CREATOR
 //        (describeContents, writeToParcel, 2 invalid-parcel rejections);
 //     1  null-matrix IllegalArgumentException not expressible on a reference
@@ -157,39 +157,20 @@ TEST(CtsMotionEventTest, testAccessEdgeFlags) {
 
 // MotionEventTest.java:715-730: after adding a batch (historySize == 1),
 // recycle() twice — Java requires the SECOND recycle() to throw
-// RuntimeException; the C++ port has no exception contract, so the exercised
-// requirement degrades to "the second call must not crash or corrupt".
+// RuntimeException. The port now matches (InputEvent::recycle throws
+// "recycled twice!", InputEvent.java:129-141), landed 2026-10-21 together
+// with the MotionEvent::obtain() reuse reset that makes the guard sound.
 TEST(CtsMotionEventTest, testRecycle) {
     MotionEvent* e = MotionEvent::obtain(DOWN_TIME, EVENT_TIME, MotionEvent::ACTION_MOVE, X, Y, META_STATE);
     EXPECT_EQ(0u, e->getHistorySize());
     e->addBatch(EVENT_TIME, 10.0f, 5.0f, 1.0f, 0.0f, 0);
     EXPECT_EQ(1u, e->getHistorySize());
     e->recycle();
-    // Second recycle() — the AOSP double-recycle arm (:726-730), actually
-    // executed now (the old body only claimed this coverage).
-    //
-    // Containment (NOT part of the AOSP body): CDROID recycle() pushes the
-    // pointer into the shared PooledInputEventFactory FIFO (inputevent.cc:206)
-    // with no double-recycle guard, so this second call either queues the
-    // SAME pointer twice — later obtain() calls anywhere in the process would
-    // hand one object to two callers — or, when the pool is already full
-    // (cap 20, inputevent.h:156), deletes the event while it is still queued
-    // (dangling pool entry). Java's RuntimeException is exactly the guard the
-    // port lacks. To keep the no-corruption contract honest without poisoning
-    // later suites, the pool is drained right after (21 pops empty any pool
-    // bounded by the cap) and every distinct event is freed exactly once.
-    e->recycle();
-    std::vector<MotionEvent*> pooled;
-    for (int i = 0; i < 21; i++) {
-        pooled.push_back(MotionEvent::obtain(DOWN_TIME, EVENT_TIME,
-                MotionEvent::ACTION_MOVE, X, Y, META_STATE));
-    }
-    std::sort(pooled.begin(), pooled.end());
-    pooled.erase(std::unique(pooled.begin(), pooled.end()), pooled.end());
-    for (MotionEvent* ev : pooled) {
-        delete ev;
-    }
-    SUCCEED();  // reached without crash: the port's double-recycle contract
+    // The AOSP double-recycle arm (:726-730): the second recycle throws.
+    EXPECT_THROW(e->recycle(), std::runtime_error);
+    // No delete: the FIRST recycle pooled the event — the pool owns it now
+    // (PooledInputEventFactory drains on teardown); deleting here would
+    // dangle the live pool entry.
 }
 
 // =============================================================================
@@ -715,12 +696,15 @@ TEST_F(MotionEventCtsTest, testObtainNoHistory) {
 }
 
 TEST_F(MotionEventCtsTest, testFlagCanceled) {
-    GTEST_SKIP() << "framework gap: MotionEvent has no FLAG_CANCELED. android-36 MotionEvent.java:523: "
-                    "public static final int FLAG_CANCELED = MotionEventFlag.CANCELED (0x20). The CTS "
-                    "case (MotionEventTest.java:289-294) reads it back from obtain(ACTION_CANCEL), "
-                    "where the obtain/initialize path sets flags |= FLAG_CANCELED "
-                    "(MotionEvent.java:2341-2343); CDROID neither defines the constant nor sets "
-                    "the flag on any path.";
+    /* Un-parked 2026-10-21: FLAG_CANCELED landed (0x20) and both set paths
+     * match android-36 — initialize() sets it for obtain(ACTION_CANCEL)
+     * (MotionEvent.java:2340-2343), setAction() manages it on every action
+     * change (:3649-3661). */
+    const long long eventTime = SystemClock::uptimeMillis();
+    MotionEvent* event = MotionEvent::obtain(eventTime, eventTime,
+            MotionEvent::ACTION_CANCEL, 0, 0, 0);
+    EXPECT_EQ(MotionEvent::FLAG_CANCELED, event->getFlags() & MotionEvent::FLAG_CANCELED);
+    delete event;
 }
 
 // MotionEventTest.java:439. Formerly EXPECTED RED (framework): same scalar-

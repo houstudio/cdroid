@@ -25,6 +25,17 @@
 // past-end IndexOutOfBoundsException were silently swallowed by the port
 // until 2026-10-15; the overloads now throw 36-shaped and the addView
 // cases assert EXPECT_THROW.)
+//
+// android-16 delta wave (2026-10-21): the six input-source scroll cases are
+// EXECUTABLE (tail section): scrollFromRotaryStretchesLeft/Right +
+// scrollFromMouseDoesNotStretchLeft/Right ride the adapted contract the
+// ScrollView port established (dispatch consumed / not consumed + the scroll
+// stays clamped at the limit); flingLeftWhileStretchedAtLeft /
+// flingRightWhileStretchedAtRight arm the REAL edge (rotary into the limit)
+// and assert the fling-away-is-not-absorbed outcome. The AOSP
+// injected-EdgeEffect observation tail (CaptureOnReleaseEdgeEffect
+// isFinished / getDistance / onReleaseCalled, ScrollViewTest.java:1587-1599)
+// remains the mEdgeGlowLeft/Right injection gap above.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/horizontalscrollview.h>
@@ -856,3 +867,169 @@ HSV_STRETCH_SKIP(surfaceViewStretchAtEndWithScale, " (scaled SurfaceView stretch
 HSV_STRETCH_SKIP(requestDisallowInterceptTouchEventNotCalled,
                  " (holds a stretched edge while watching"
                  " requestDisallowInterceptTouchEvent).")
+
+// =============================================================================
+// The rotary-encoder / mouse scroll family (AOSP scrollFromRotaryStretches* /
+// scrollFromMouseDoesNotStretch*, HorizontalScrollViewTest.java:1113-1187)
+// and the fling-out-of-stretch pair (flingLeftWhileStretchedAtLeft:1189 /
+// flingRightWhileStretchedAtRight:1219). The ACTION_SCROLL events ARE
+// portable: MotionEvent::obtain with PointerProperties/PointerCoords, the
+// axis chosen by source (AXIS_SCROLL for rotary, AXIS_HSCROLL for mouse) on
+// a MOUSE tool pointer - the HSV twin of the ScrollView port's
+// createScrollEvent. HSV::onGenericMotionEvent (horizontalscrollview.cc:564)
+// distinguishes the sources: SOURCE_CLASS_POINTER reads AXIS_HSCROLL,
+// SOURCE_ROTARY_ENCODER reads AXIS_SCROLL, and canOverscroll is false for
+// SOURCE_MOUSE (horizontalscrollview.cc:587). What is NOT portable is the
+// AOSP observation tail: it swaps a CaptureOnReleaseEdgeEffect into the
+// private mEdgeGlowLeft/Right (horizontalscrollview.h:32-33; AOSP 31 keeps
+// them public for the CTS) - the same injection gap as the STRETCH family.
+// Adapted contract: a rotary event at a scroll limit IS consumed (the edge
+// pulls + releases, scroll stays clamped); a mouse event at a limit is NOT
+// consumed and the scroll stays put.
+// =============================================================================
+
+// CTS createScrollEvent (HorizontalScrollViewTest.java:1255).
+static MotionEvent* createScrollEvent(float scrollAmount, int source) {
+    PointerProperties props;
+    props.id = 0;
+    props.toolType = MotionEvent::TOOL_TYPE_MOUSE;
+    PointerCoords coords;
+    const int axis = (source == InputDevice::SOURCE_ROTARY_ENCODER)
+            ? MotionEvent::AXIS_SCROLL : MotionEvent::AXIS_HSCROLL;
+    coords.setAxisValue(axis, scrollAmount);
+    return MotionEvent::obtain(0, 0, MotionEvent::ACTION_SCROLL, 1, &props, &coords,
+            0, 0, 0.f, 0.f, 0, 0, source, 0);
+}
+
+// CTS scrollFromRotaryStretchesLeft (HorizontalScrollViewTest.java:1113):
+// rotary scroll into the left limit stretches the edge (the port consumes
+// the event and clamps at 0).
+TEST_F(HorizontalScrollViewCts, scrollFromRotaryStretchesLeft) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+    EXPECT_EQ(0, sv.getScrollX());
+
+    MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_ROTARY_ENCODER);
+    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    pumpUntilIdle(200);
+    EXPECT_EQ(0, sv.getScrollX());   // clamped at the left limit
+}
+
+// CTS scrollFromMouseDoesNotStretchLeft (HorizontalScrollViewTest.java:1130):
+// mouse HSCROLL into the left limit must not stretch (canOverscroll is false
+// for SOURCE_MOUSE, horizontalscrollview.cc:587 -> HSV declines the event).
+TEST_F(HorizontalScrollViewCts, scrollFromMouseDoesNotStretchLeft) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+    EXPECT_EQ(0, sv.getScrollX());
+
+    MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_MOUSE);
+    EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    pumpUntilIdle(200);
+    EXPECT_EQ(0, sv.getScrollX());
+}
+
+// CTS scrollFromRotaryStretchesRight (HorizontalScrollViewTest.java:1146):
+// after scrollToEnd (the CTS's 420 becomes the port's SCROLL_RIGHT), a rotary
+// scroll past the right limit stretches the right edge.
+TEST_F(HorizontalScrollViewCts, scrollFromRotaryStretchesRight) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+    sv.scrollTo(SCROLL_RIGHT, 0);
+    pumpUntilIdle(100);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());   // scrollToEnd
+
+    MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_ROTARY_ENCODER);
+    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    pumpUntilIdle(200);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());   // clamped at the right limit
+}
+
+// CTS scrollFromMouseDoesNotStretchRight (HorizontalScrollViewTest.java:1168,
+// including the live end-position check after scrollToEnd).
+TEST_F(HorizontalScrollViewCts, scrollFromMouseDoesNotStretchRight) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+    sv.scrollTo(SCROLL_RIGHT, 0);
+    pumpUntilIdle(100);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+
+    MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_MOUSE);
+    EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    pumpUntilIdle(200);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+}
+
+// CTS flingLeftWhileStretchedAtLeft (HorizontalScrollViewTest.java:1189).
+// ADAPTED arming: AOSP holds a drag stretch with an injected
+// NoReleaseEdgeEffect; the port has no injection seam (private
+// mEdgeGlowLeft) and no StretchEdgeUtil drag-hold harness, so the stretch is
+// armed through the REAL edge via the rotary dispatch above (pull + release
+// -> STATE_RECEDE, isFinished() false until the 600 ms recede settles -
+// edgeeffect.cc:174-191) and fling() follows on the same iteration, so the
+// fling-while-edge-active branch (horizontalscrollview.cc:1277) is entered
+// deterministically. The guarded contract: flinging AWAY from the active
+// edge is not absorbed into it (shouldAbsorb sees the negative velocity -
+// horizontalscrollview.cc:1313 - and the fling distance dwarfs the edge
+// distance) - the scroll departs 0 instead of snapping in place.
+TEST_F(HorizontalScrollViewCts, flingLeftWhileStretchedAtLeft) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+
+    // Arm the left edge (rotary into the limit) and confirm the hold.
+    MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_ROTARY_ENCODER);
+    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    EXPECT_EQ(0, sv.getScrollX());
+
+    // Fling right, away from the stretched edge: not absorbed - the scroll
+    // is still 0 on the same iteration ...
+    sv.fling(10000);
+    EXPECT_EQ(0, sv.getScrollX());
+    // ... then the fling takes over and the scroll departs 0 (the CTS's two
+    // PollingCheck.waitFor waits, 1 s each, collapse into the pump guard).
+    EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollX() != 0; }));
+    EXPECT_NE(0, sv.getScrollX());
+}
+
+// CTS flingRightWhileStretchedAtRight
+// (HorizontalScrollViewTest.java:1219; the CTS's live 420 check maps to
+// SCROLL_RIGHT). The right twin: arm the right edge at the content end,
+// fling left (away from it) - not absorbed, the scroll departs the end.
+TEST_F(HorizontalScrollViewCts, flingRightWhileStretchedAtRight) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    MockHSV sv(mCtx);
+    sv.addView(buildRow(mCtx));
+    measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
+    sv.scrollTo(SCROLL_RIGHT, 0);
+    pumpUntilIdle(100);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+
+    // Arm the right edge (rotary past the end) and confirm the hold.
+    MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_ROTARY_ENCODER);
+    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
+    delete event;
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+
+    // Fling left, away from the stretched edge: not absorbed - still at the
+    // end on the same iteration ...
+    sv.fling(-10000);
+    EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+    // ... then the fling takes over and the scroll departs the end.
+    EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollX() != SCROLL_RIGHT; }));
+    EXPECT_NE(SCROLL_RIGHT, sv.getScrollX());
+}

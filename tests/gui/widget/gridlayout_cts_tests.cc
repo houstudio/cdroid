@@ -2,12 +2,15 @@
 // conversion rules, and the 4x5 alignment matrix (the layout engine's core
 // contract: every cell aligns with its row/column title under each gravity).
 //
+// Full census: 6 @Test methods = 5 EXECUTABLE + 1 DISABLED (parked).
+//
 // Adaptations:
 //  - generateLayoutParams(null) takes an AttributeSet& in the port; the
 //    "default LP is GridLayout.LayoutParams WRAPxWRAP" contract is asserted
 //    through generateDefaultLayoutParams() exposed by a subclass (the CTS's
 //    MyGridLayout pattern).
-//  - testConstructorNullContext (NPE) is not expressible with C++ references.
+//  - testConstructorNullContext .. DISABLED_ ConstructorNullContext (parked
+//    evidence case below; the null-Context* UB, not a catchable NPE).
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/gridlayout.h>
@@ -79,6 +82,18 @@ protected:
 TEST_F(GridLayoutCts, Constructor) {
     GridLayout a(&App::getInstance());
     GridLayout b(&App::getInstance(), nullptr);
+}
+
+// CTS testConstructorNullContext (GridLayoutTest.java:167-171): AOSP
+// expects NullPointerException from new GridLayout(null, null). The port's
+// ctor chain derefs the null Context* unguarded before any check could
+// throw — View::View runs ViewConfiguration::get(mContext) (view.cc:99) and
+// GridLayout's own body calls ctx->obtainStyledAttributes(...)
+// (gridlayout.cc:155) — so null is UB (SEGV), not a catchable exception.
+// Parked disabled: compiled, never run (the gridview_cts_tests
+// ConstructorNullContext1..3 precedent for the same View ctor chain).
+TEST_F(GridLayoutCts, DISABLED_ConstructorNullContext) {
+    GridLayout bad(nullptr, nullptr);
 }
 
 TEST_F(GridLayoutCts, CheckLayoutParams) {

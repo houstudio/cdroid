@@ -84,16 +84,9 @@ public:
 
         void onFinishInflate()override;                                  // 36:1966
         void setSearchView(SearchView* searchView);                      // 36:1973
-        /* NOT `override`: the port's ACTV keeps setThreshold/performCompletion
-         * non-virtual (other modules are off-limits this round). Java methods
-         * are virtual by default and AOSP's SAC overrides both — these HIDING
-         * twins carry the behavior for calls through SearchAutoComplete*
-         * (the mThreshold tracker / the click no-op); ACTV's own internal
-         * call sites stay on the base bodies. TODO(fidelity): make the ACTV
-         * pair virtual when AutoCompleteTextView is next open. */
-        void setThreshold(int threshold);                               // 36:1978 (hides base)
+        void setThreshold(int threshold)override;                       // 36:1978
         void replaceText(const std::string& text)override;              // 36:1995 (no-op)
-        void performCompletion();                                       // 36:2005 (hides base, no-op)
+        void performCompletion()override;                               // 36:2005 (no-op)
         void onWindowFocusChanged(bool hasWindowFocus)override;         // 36:2013
         void onFocusChanged(bool focused,int direction,Rect* previouslyFocusedRect)override; // 36:2031
         bool enoughToFilter()const override;                            // 36:2042

@@ -4,9 +4,13 @@
 // bare `new ListView(mActivity)` in setup; only testAccessOnItemSelectedListener
 // attaches it, which here means the shared GUIEnvironment stage).
 //
+// Full census: 24 @Test methods = 22 EXECUTABLE + 1 DISABLED evidence case
+// (GetPositionForNull) + 1 DISABLED parked (ConstructorWithNullContext).
+//
 // Not ported / divergences:
-//  - testConstructorWithNullContext: pointer UB in C++, not an NPE (same call
-//    as the ListView suite's retired trio).
+//  - testConstructorWithNullContext: DISABLED_ ConstructorWithNullContext
+//    (parked evidence case; pointer UB in C++, not an NPE — same call and
+//    View ctor chain as the gridview suite's ConstructorNullContext trio).
 //  - testGetPositionForNull: DISABLED_GetPositionForNull — the port's
 //    AdapterView::getPositionForView(nullptr) dereferences the null pointer
 //    (AOSP expects NullPointerException); no framework patch allowed here.
@@ -149,6 +153,18 @@ TEST_F(AdapterViewCts, Constructor) {
     MockAdapterView b(ctx, nullptr);
     MockAdapterView c(ctx, nullptr, 0);
     MockAdapterView d(ctx, nullptr, INVALID_ID);
+}
+
+// CTS testConstructorWithNullContext (AdapterViewTest.java:115-118): AOSP
+// expects NullPointerException from new MockAdapterView(null). The port's
+// ctor chain (ListView -> AbsListView -> AdapterView -> ViewGroup -> View)
+// derefs the null Context* unguarded — View::View runs
+// ViewConfiguration::get(mContext) at view.cc:99 — so null is UB (SEGV),
+// not a catchable exception. Parked disabled: compiled, never run
+// (gridview_cts_tests' ConstructorNullContext1..3 carry the same evidence
+// for this same chain).
+TEST_F(AdapterViewCts, DISABLED_ConstructorWithNullContext) {
+    MockAdapterView adapterView(nullptr);
 }
 
 // CTS testAddView1: AOSP expects UnsupportedOperationException; the port's

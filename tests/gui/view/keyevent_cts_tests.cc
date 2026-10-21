@@ -17,10 +17,13 @@
 //     KeyCodeFromString, NativeConverter, NativeToJavaConverter.
 //   Executable through verbatim android-36 shims over ported primitives
 //     (6) — the static/inline is not declared in src/gui/view/keyevent.h;
-//     replace the shim with the KeyEvent:: call once it lands:
+//     (landed 2026-10-21: KeyEvent::changeAction/changeFlags/changeTimeRepeat/
+//     getMaxKeyCode/getModifierMetaStateMask/isSystem(isSystemKey) are real
+//     framework API now; the cases call them directly and the local shims
+//     below are retired):
 //     MetaKeyStates: isSymPressed() (the other five predicates are ported).
-//     GetMaxKeyCode: getMaxKeyCode() { return LAST_KEYCODE; }.
-//     GetModifierMetaStateMask: getModifierMetaStateMask() { return
+//     GetMaxKeyCode: KeyEvent::getMaxKeyCode() { return LAST_KEYCODE; }.
+//     GetModifierMetaStateMask: KeyEvent::getModifierMetaStateMask() { return
 //       META_MODIFIER_MASK; }.
 //     ChangeAction / ChangeFlags / ChangeTimeRepeat: the change* statics are
 //       not ported (espresso keeps its own local changeTimeRepeat for the
@@ -93,38 +96,9 @@ bool isSymPressed(const KeyEvent& event) {
     return (event.getMetaState() & KeyEvent::META_SYM_ON) != 0;
 }
 
-// android-36 KeyEvent.java: public static int getMaxKeyCode() { return LAST_KEYCODE; }
-int getMaxKeyCode() {
-    return KeyEvent::LAST_KEYCODE;
-}
-
-// android-36 KeyEvent.java: public static int getModifierMetaStateMask() {
-//     return META_MODIFIER_MASK; }
-int getModifierMetaStateMask() {
-    return KeyEvent::META_MODIFIER_MASK;
-}
-
-// android-36 KeyEvent.java:2370 changeAction(event, action) — field copy with
-// the action replaced; all state flows through the public 10-arg obtain().
-KeyEvent* changeAction(KeyEvent* event, int action) {
-    return KeyEvent::obtain(event->getDownTime(), event->getEventTime(), action,
-            event->getKeyCode(), event->getRepeatCount(), event->getMetaState(),
-            event->getDeviceId(), event->getScanCode(), event->getFlags(), event->getSource());
-}
-
-// android-36 KeyEvent.java:2381 changeFlags(event, flags) — copy, flags replaced.
-KeyEvent* changeFlags(KeyEvent* event, int flags) {
-    return KeyEvent::obtain(event->getDownTime(), event->getEventTime(), event->getAction(),
-            event->getKeyCode(), event->getRepeatCount(), event->getMetaState(),
-            event->getDeviceId(), event->getScanCode(), flags, event->getSource());
-}
-
-// android-36 KeyEvent.java:2323 changeTimeRepeat(event, eventTime, newRepeat).
-KeyEvent* changeTimeRepeat(KeyEvent* event, int64_t eventTime, int newRepeat) {
-    return KeyEvent::obtain(event->getDownTime(), eventTime, event->getAction(),
-            event->getKeyCode(), newRepeat, event->getMetaState(),
-            event->getDeviceId(), event->getScanCode(), event->getFlags(), event->getSource());
-}
+/* Retired 2026-10-21: KeyEvent::getMaxKeyCode/getModifierMetaStateMask/
+ * changeAction/changeFlags/changeTimeRepeat landed as real framework
+ * statics (android-36 verbatim); the cases below call them directly. */
 
 // Mockito mock(KeyEvent.Callback) replacement: records every invocation
 // (method, keyCode, count, event identity) and answers exactly what the
@@ -245,7 +219,7 @@ TEST_F(KeyEventCts, DISABLED_GetCharacters) {
 // KeyEventTest.java:129 testGetMaxKeyCode — executable via the LAST_KEYCODE
 // constant (AOSP body: return LAST_KEYCODE; the static itself is not ported).
 TEST_F(KeyEventCts, GetMaxKeyCode) {
-    EXPECT_TRUE(getMaxKeyCode() > 0);
+    EXPECT_TRUE(KeyEvent::getMaxKeyCode() > 0);
 }
 
 // KeyEventTest.java:134 testMetaKeyStates — the five ported predicates plus
@@ -449,7 +423,7 @@ TEST_F(KeyEventCts, ToString) {
 // KeyEventTest.java:333 testGetModifierMetaStateMask — via the META_MODIFIER_MASK
 // constant (AOSP body: return META_MODIFIER_MASK; the static is not ported).
 TEST_F(KeyEventCts, GetModifierMetaStateMask) {
-    const int mask = getModifierMetaStateMask();
+    const int mask = KeyEvent::getModifierMetaStateMask();
     EXPECT_TRUE((mask & KeyEvent::META_SHIFT_ON) != 0);
     EXPECT_TRUE((mask & KeyEvent::META_SHIFT_LEFT_ON) != 0);
     EXPECT_TRUE((mask & KeyEvent::META_SHIFT_RIGHT_ON) != 0);
@@ -494,8 +468,8 @@ static const int UNDEFINED_META_STATE = 0x80000000;
 TEST_F(KeyEventCts, NormalizeMetaState) {
     // Already normalized values.
     EXPECT_EQ(0, KeyEvent::normalizeMetaState(0));
-    EXPECT_EQ(getModifierMetaStateMask(),
-            KeyEvent::normalizeMetaState(getModifierMetaStateMask()));
+    EXPECT_EQ(KeyEvent::getModifierMetaStateMask(),
+            KeyEvent::normalizeMetaState(KeyEvent::getModifierMetaStateMask()));
 
     // Values that require normalization.
     EXPECT_EQ(KeyEvent::META_SHIFT_LEFT_ON | KeyEvent::META_SHIFT_ON,
@@ -653,12 +627,24 @@ TEST_F(KeyEventCts, GetDisplayLabel) {
     EXPECT_TRUE(mKeyEvent->getDisplayLabel() > 0);
 }
 
-// KeyEventTest.java:544 testIsSystem — DISABLED: framework gap.
-TEST_F(KeyEventCts, DISABLED_IsSystem) {
-    // Evidence: KeyEvent.isSystem() (android-36 KeyEvent.java:2416, the
-    // native isSystemKey switch over MENU/SOFT_RIGHT/HOME/BACK/CALL/ENDCALL/
-    // VOLUME_*/POWER/SEARCH/HEADSETHOOK/CAMERA/FOCUS/STEM_PRIMARY) is not
-    // ported — no isSystem in src/gui/view/keyevent.{h,cc}.
+// KeyEventTest.java:544-590 testIsSystem — un-parked 2026-10-21: KeyEvent::
+// isSystem()/isSystemKey() landed (the android-36 :2523 switch, verbatim).
+TEST_F(KeyEventCts, IsSystem) {
+    using K = KeyEvent;
+    for (int code : {K::KEYCODE_MENU, K::KEYCODE_SOFT_RIGHT, K::KEYCODE_HOME,
+            K::KEYCODE_BACK, K::KEYCODE_CALL, K::KEYCODE_ENDCALL,
+            K::KEYCODE_VOLUME_UP, K::KEYCODE_VOLUME_DOWN, K::KEYCODE_POWER,
+            K::KEYCODE_SEARCH, K::KEYCODE_HEADSETHOOK, K::KEYCODE_CAMERA,
+            K::KEYCODE_FOCUS, K::KEYCODE_STEM_PRIMARY}) {
+        KeyEvent* e = KeyEvent::obtain(0, 0, KeyEvent::ACTION_DOWN, code, 0, 0,
+                KCM_VIRTUAL_KEYBOARD, 0, 0, 0);
+        EXPECT_TRUE(e->isSystem()) << "code=" << code;
+        delete e;
+    }
+    KeyEvent* plain = KeyEvent::obtain(0, 0, KeyEvent::ACTION_DOWN,
+            K::KEYCODE_0, 0, 0, KCM_VIRTUAL_KEYBOARD, 0, 0, 0);
+    EXPECT_FALSE(plain->isSystem());
+    delete plain;
 }
 
 // KeyEventTest.java:592 testIsPrintingKey — DISABLED: framework gap.
@@ -768,7 +754,7 @@ TEST_F(KeyEventCts, ChangeAction) {
             KeyEvent::KEYCODE_0, 5, KeyEvent::META_SHIFT_ON, 1, 1,
             KeyEvent::FLAG_WOKE_HERE, 0));
 
-    KeyEvent* newEvent = changeAction(mKeyEvent, KeyEvent::ACTION_UP);
+    KeyEvent* newEvent = KeyEvent::changeAction(*mKeyEvent, KeyEvent::ACTION_UP);
     EXPECT_EQ(KeyEvent::ACTION_UP, newEvent->getAction());
     EXPECT_EQ(mKeyEvent->getFlags(), newEvent->getFlags());
     EXPECT_EQ(mKeyEvent->getDisplayLabel(), newEvent->getDisplayLabel());
@@ -787,7 +773,7 @@ TEST_F(KeyEventCts, ChangeFlags) {
             KeyEvent::KEYCODE_0, 5, KeyEvent::META_SHIFT_ON, 1, 1,
             KeyEvent::FLAG_WOKE_HERE, 0));
 
-    KeyEvent* newEvent = changeFlags(mKeyEvent, KeyEvent::FLAG_FROM_SYSTEM);
+    KeyEvent* newEvent = KeyEvent::changeFlags(*mKeyEvent, KeyEvent::FLAG_FROM_SYSTEM);
     EXPECT_EQ(KeyEvent::FLAG_FROM_SYSTEM, newEvent->getFlags());
     EXPECT_EQ(mKeyEvent->getAction(), newEvent->getAction());
     EXPECT_EQ(mKeyEvent->getDisplayLabel(), newEvent->getDisplayLabel());
@@ -808,7 +794,7 @@ TEST_F(KeyEventCts, ChangeTimeRepeat) {
 
     const int64_t newEventTime = SystemClock::uptimeMillis();
     const int newRepeat = mKeyEvent->getRepeatCount() + 1;
-    KeyEvent* newEvent = changeTimeRepeat(mKeyEvent, newEventTime, newRepeat);
+    KeyEvent* newEvent = KeyEvent::changeTimeRepeat(*mKeyEvent, newEventTime, newRepeat);
     EXPECT_EQ(newEventTime, (int64_t) newEvent->getEventTime());
     EXPECT_EQ(newRepeat, newEvent->getRepeatCount());
     EXPECT_EQ(mKeyEvent->getFlags(), newEvent->getFlags());
@@ -887,10 +873,10 @@ TEST_F(KeyEventCts, KeyCodeFromString) {
     EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN, KeyEvent::keyCodeFromString("KEYCODE"));
     EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN, KeyEvent::keyCodeFromString("KEYCODE_"));
     EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN, KeyEvent::keyCodeFromString(""));
-    EXPECT_EQ(getMaxKeyCode(),
-            KeyEvent::keyCodeFromString(std::to_string(getMaxKeyCode())));
+    EXPECT_EQ(KeyEvent::getMaxKeyCode(),
+            KeyEvent::keyCodeFromString(std::to_string(KeyEvent::getMaxKeyCode())));
     EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN,
-            KeyEvent::keyCodeFromString(std::to_string(getMaxKeyCode() + 1)));
+            KeyEvent::keyCodeFromString(std::to_string(KeyEvent::getMaxKeyCode() + 1)));
 }
 
 // KeyEventTest.java:839 testNativeConverter — the ctsview_jni

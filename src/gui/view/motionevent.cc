@@ -202,6 +202,10 @@ void MotionEvent::setSource(int32_t source){
 
 MotionEvent*MotionEvent::obtain(){
     MotionEvent*ev = PooledInputEventFactory::getInstance().createMotionEvent();
+    /* KeyEvent::obtain() idiom (keyevent.cc:80): a pooled (recycled) event
+     * must be reset for reuse - clears mRecycled (AOSP prepareForReuse,
+     * InputEvent.java:162-166) and re-sequences mSeq. */
+    ev->prepareForReuse();
     ev->mTransform.reset();
     ev->mPointerProperties.clear();
     ev->mSamplePointerCoords.clear();
@@ -266,8 +270,12 @@ MotionEvent* MotionEvent::obtain(nsecs_t downTime,nsecs_t eventTime, int action,
 }
 
 MotionEvent* MotionEvent::obtain(nsecs_t downTime, nsecs_t eventTime, int action, float x, float y, int metaState){
-    return obtain(downTime, eventTime, action, x, y, 1.f/*pressue*/, 1.f/*size*/,metaState,
-            1.f/*xPrecision*/, 1.f/*yPrecision*/, 0/*deviceId*/, 0/*edgeFlags*/,0/*source*/,0/*displayid*/);
+    /* AOSP delegates with InputDevice.SOURCE_CLASS_POINTER (MotionEvent.java
+     * :2303-2307 -> 12-field obtain): the 6-arg event IS pointer-sourced,
+     * so offsetLocation applies to getX before any setSource. */
+    return obtain(downTime, eventTime, action, x, y, 1.f/*pressure*/, 1.f/*size*/,metaState,
+            1.f/*xPrecision*/, 1.f/*yPrecision*/, 0/*deviceId*/, 0/*edgeFlags*/,
+            InputDevice::SOURCE_CLASS_POINTER,0/*displayid*/);
 }
 
 MotionEvent* MotionEvent::obtain(const MotionEvent& other) {
@@ -305,6 +313,11 @@ void MotionEvent::initialize(
         const PointerProperties* pointerProperties,
         const PointerCoords* pointerCoords) {
     InputEvent::initialize(0,deviceId, source,displayId);
+    /* AOSP MotionEvent.java:2340-2343 (initialize): ACTION_CANCEL implies
+     * FLAG_CANCELED at obtain time, not only via setAction. */
+    if (action == ACTION_CANCEL) {
+        flags |= FLAG_CANCELED;
+    }
     mAction = action;
     mActionButton = actionButton;
     mFlags = flags;
@@ -583,6 +596,18 @@ bool MotionEvent::isHoverEvent()const{
     return getActionMasked() == ACTION_HOVER_ENTER
             || getActionMasked() == ACTION_HOVER_EXIT
             || getActionMasked() == ACTION_HOVER_MOVE;
+}
+
+void MotionEvent::setAction(int32_t action) {
+    /* AOSP MotionEvent.java:3649-3661: ACTION_CANCEL sets FLAG_CANCELED,
+     * any action other than ACTION_POINTER_UP clears it. */
+    const int32_t actionMasked = action & ACTION_MASK;
+    if (actionMasked == ACTION_CANCEL) {
+        mFlags |= FLAG_CANCELED;
+    } else if (actionMasked != ACTION_POINTER_UP) {
+        mFlags &= ~FLAG_CANCELED;
+    }
+    mAction = action;
 }
 
 void MotionEvent::offsetLocation(float xOffset, float yOffset) {

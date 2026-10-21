@@ -82,12 +82,16 @@
 //        WINDOW front door (stage()->processKeyEvent DOWN+UP, fresh
 //        KeyEvent per key, meta 0) so the pre-IME stage and the
 //        leave-touch-mode gate run exactly as on device)
-//   testCustomDismissalWithBackButton ........ NOT PORTED (framework gap:
-//        ListPopupWindow::onKeyPreIme is missing — listpopupwindow.h:154
-//        stops at onKeyDown/onKeyUp while android-36
-//        ListPopupWindow.java:1073 declares onKeyPreIme; the mock's
-//        pre-IME forward has no face to call, so the BACK dismissal
-//        cannot even be compiled)
+//   testCustomDismissalWithBackButton ........ DISABLED_ CustomDismissalWithBackButton
+//        (parked evidence case, 2026-10-21 fill — framework gap:
+//        ListPopupWindow::onKeyPreIme is missing — listpopupwindow.h stops
+//        at onKeyDown/onKeyUp while android-36 ListPopupWindow.java:1073
+//        declares onKeyPreIme; the mock's pre-IME forward has no face to
+//        call. Every other stage of the AOSP choreography exists and is
+//        exercised by the parked body — the window-front-door pre-IME
+//        dispatch (cdwindow.cc:1185-1186), the mock anchor, the focus, the
+//        dismiss listener — so landing the onKeyPreIme face plus the mock's
+//        override flips the case green as-is)
 //   testCreateOnDragListener ................. NOT PORTED (framework gap:
 //        ListPopupWindow::createDragToOpenListener is missing entirely vs
 //        android-36 ListPopupWindow.java:1119; the drag-to-open touch
@@ -147,8 +151,8 @@ public:
 // AOSP MockViewForListPopupWindow (EditText forwarding its key hooks to the
 // wired ListPopupWindow). The onKeyPreIme override of the original
 // (MockViewForListPopupWindow.java:41) is intentionally absent: the port's
-// ListPopupWindow has no onKeyPreIme face, which is what keeps
-// testCustomDismissalWithBackButton off the port (see the header ledger).
+// ListPopupWindow has no onKeyPreIme face, which is why
+// testCustomDismissalWithBackButton is parked disabled (see its case body).
 class MockViewForListPopupWindow : public EditText {
 private:
     ListPopupWindow* mListPopupWindow = nullptr;
@@ -935,6 +939,55 @@ TEST_F(ListPopupWindowCts, NoDefaultDismissalWithEscapeButton) {
     pumpFor(80);
     ASSERT_EQ(0, mDismisses);
     ASSERT_TRUE(mPopupWindow->isShowing());
+}
+
+/* CTS testCustomDismissalWithBackButton (ListPopupWindowTest.java:723-760):
+ * the focused mock anchor forwards its BACK key pre-IME to the wired popup
+ * (MockViewForListPopupWindow.java:41 -> ListPopupWindow.onKeyPreIme,
+ * android-36 ListPopupWindow.java:1073, which consumes BACK/ESCAPE and
+ * dismisses while showing) — exactly one onDismiss, popup no longer
+ * showing.
+ *
+ * PARKED (framework gap): the port's ListPopupWindow has no onKeyPreIme
+ * face (listpopupwindow.h carries onKeyDown/onKeyUp only), so the mock
+ * cannot forward pre-IME and the AOSP dismissal cannot be spelled. Every
+ * other stage exists and runs below: the window-front-door pre-IME
+ * dispatch (cdwindow.cc:1185-1186 -> View::dispatchKeyEventPreIme,
+ * view.cc:8534-8536) delivers BACK to the focused mock, and the fixture's
+ * dismiss listener counts the dismissal. Landing the onKeyPreIme face plus
+ * the mock's override (the two lines noted inline) flips this green as-is.
+ * (The AOSP predictive-back opt-out has no CDROID analog; the AOSP key
+ * ride is sendKeyDownUpSync -> the stage front door, unlike the sibling
+ * NoDefault cases which dispatch straight to the anchor to dodge the
+ * port's window-level BACK self-close — here the consume-on-pre-IME is the
+ * behavior under test.)
+ */
+TEST_F(ListPopupWindowCts, DISABLED_CustomDismissalWithBackButton) {
+    // Builder: anchor = the mock edit (R.id.anchor_upper_left), dismiss
+    // listener fixture-installed; non-modal so the anchor keeps focus.
+    addMockAnchor();
+    mPopupWindow->setAnchorView(mMockAnchor);
+    mPopupWindow->setModal(false);
+    show();
+    ASSERT_TRUE(mPopupWindow->isShowing());
+
+    // "Point" the custom EditText at the popup and focus it. wireTo() only
+    // wires the down/up pair; the pre-IME forward —
+    //     return mListPopupWindow->onKeyPreIme(keyCode, event);
+    // — is the missing seam (no face on the port's ListPopupWindow).
+    mMockAnchor->wireTo(mPopupWindow);
+    mMockAnchor->requestFocus();
+    pumpFor(80);
+    ASSERT_TRUE(mMockAnchor->isFocused());
+
+    // mInstrumentation.sendKeyDownUpSync(KEYCODE_BACK): through the window
+    // front door so the pre-IME stage runs.
+    sendKey(KeyEvent::KEYCODE_BACK);
+
+    // verify(mOnDismissListener, times(1)).onDismiss();
+    EXPECT_EQ(1, mDismisses);
+    // assertFalse(mPopupWindow.isShowing());
+    EXPECT_FALSE(mPopupWindow->isShowing());
 }
 
 /* LEDGERED (1017): the DPad-into-popup selection advance does not fire

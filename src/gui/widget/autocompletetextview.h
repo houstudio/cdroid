@@ -104,8 +104,6 @@ private:
     /* TODO(IME): InputMethodManager.displayCompletions / CompletionInfo are
      * not ported — kept as a no-op to preserve the AOSP call structure. */
     void buildImeCompletions();                              // AOSP:1333
-    void doBeforeTextChanged();   // AOSP:924 (package-private hidden API)
-    void doAfterTextChanged();    // AOSP:933 (package-private hidden API)
 public:
     AutoCompleteTextView(Context* ctx);
     AutoCompleteTextView(Context* ctx, const AttributeSet* attrs);
@@ -147,7 +145,7 @@ public:
     void setDropDownDismissedOnCompletion(bool dropDownDismissedOnCompletion); // AOSP:619
 
     int getThreshold() const;                                           // AOSP:634
-    void setThreshold(int threshold);                                   // AOSP:652
+    virtual void setThreshold(int threshold);                           // AOSP:652 (Java public = virtual)
 
     void setOnItemClickListener(const AdapterView::OnItemClickListener& l);      // AOSP:666
     void setOnItemSelectedListener(const AdapterView::OnItemSelectedListener& l);// AOSP:676
@@ -177,7 +175,7 @@ public:
     void setListSelection(int position);                                // AOSP:997
     int getListSelection() const;                                       // AOSP:1011
 
-    void performCompletion();                                           // AOSP:1035
+    virtual void performCompletion();                                   // AOSP:1035 (Java public = virtual)
     /* TODO(CompletionInfo): only forward-declared (textview.h) — AOSP
      * performs mPopup->performItemClick(completion->getPosition()). */
     void onCommitCompletion(CompletionInfo* completion) override;       // AOSP:1040
@@ -198,6 +196,12 @@ public:
     void setInputMethodMode(int mode);                                  // AOSP:1295
     void showDropDown();                                                // AOSP:1302
     void setForceIgnoreOutsideTouch(bool forceIgnoreOutsideTouch);      // AOSP:1329
+
+    /* Package-private in AOSP; SearchView::forceSuggestionQuery drives
+     * both (36 SearchView.java:1810-1813) - public here, same-package
+     * access has no C++ equivalent. */
+    void doBeforeTextChanged();   // AOSP:924 (package-private hidden API)
+    void doAfterTextChanged();    // AOSP:933 (package-private hidden API)
 
     void setValidator(Validator* validator);                            // AOSP:1371
     Validator* getValidator() const;                                    // AOSP:1382

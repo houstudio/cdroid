@@ -1,20 +1,27 @@
 // Port of AOSP CTS ImageViewTest (android-12) — the accessor/behavior surface.
 //
-// Not ported (with reasons):
-//  - testConstructorNullContext1/2/3: C++ has no null-Context contract; a null
-//    Context* dereference is UB here, not a NullPointerException.
+// Full census vs AOSP ImageViewTest.java (47 @Test):
+//  - 39 arms executable above + 2 pixel-tier arms below (imageTintVisuals /
+//    imageTintBlendModeVisuals, offscreen assertAllPixelsOfColor ports).
+//  - testConstructorNullContext1/2/3 (ImageViewTest.java:154-168): parked as
+//    DISABLED_ConstructorNullContext* with real bodies — the port's View ctor
+//    stores the null Context* and derefs it unconditionally
+//    (ctx->obtainStyledAttributes, view.cc), so the arm SEGVs instead of
+//    throwing NPE (verified run; see the case comment).
 //  - ImageView(Context, AttributeSet, int, int): the port has no defStyleRes
-//    constructor.
+//    constructor (testConstructor's 4th leg — ledgered).
 //  - testConstructorImportantForContentCapture: getImportantForContentCapture
-//    is not ported.
+//    is not ported (no compilable body) — ledgered.
 //  - testInvalidateDrawable: the port's invalidateDrawable(Drawable&) takes a
-//    reference — the null argument leg is not expressible.
-//  - testSetImageIcon: the Icon API is not ported.
-//  - testSetNullScaleType: setScaleType(int) — null is not expressible.
-//  - testImageTintVisuals / testImageTintBlendModeVisuals / testAlpha:
-//    pixel-tier assertions (assertAllPixelsOfColor); testAlpha additionally
-//    needs the deprecated ImageView.setAlpha(int), which the port lacks
-//    (View::setAlpha(float) is unrelated).
+//    reference — the null argument leg is not expressible; the non-null
+//    no-crash leg is carried as invalidateDrawableNullArm.
+//  - testSetImageIcon: the Icon API is not ported (no compilable body) —
+//    ledgered.
+//  - testSetNullScaleType: setScaleType(int) — null is not expressible —
+//    ledgered.
+//  - testAlpha: pixel half needs the deprecated ImageView.setAlpha(int), which
+//    the port lacks (View::setAlpha(float) is unrelated); the float-alpha
+//    round-trip is carried as the alpha case.
 //
 // Framework gaps kept visible as DISABLED_ tests (do not patch src/gui here):
 //  - ImageView::setImageState() never stores state/merge (imageview.cc:987).
@@ -45,6 +52,7 @@
 #include <view/viewgroup.h>
 #include <widget/framelayout.h>
 #include <unistd.h>
+#include <algorithm>
 #include <cstring>
 #include <memory>
 
@@ -769,10 +777,23 @@ TEST_F(ImageViewCts, AnimateTransformWithNullPassed) {
 // absent android.graphics.drawable.Icon; noted per case).
 // =============================================================================
 
-// CTS testConstructorNullContext1/2/3: AOSP NPEs; the port's View ctor
-// derefs the context unconditionally (view.cc obtainStyledAttributes) —
-// a pointer-ctor port can neither throw nor survive the arm. Not
-// portable, noted (same ledger entry as the TextView/MACTV ctors).
+// CTS testConstructorNullContext1/2/3 (ImageViewTest.java:154-168): AOSP
+// expects NullPointerException from the three null-context ctors. The port's
+// View ctor stores the null Context* and derefs it unconditionally
+// (ctx->obtainStyledAttributes, View::View view.cc:95) — verified: the
+// construction SEGVs (null virtual dispatch) rather than throwing. UB, not a
+// throw: parked as DISABLED_ cases with real compile-checked bodies below.
+TEST_F(ImageViewCts, DISABLED_ConstructorNullContext1) {
+    ImageView imageView(nullptr);
+}
+
+TEST_F(ImageViewCts, DISABLED_ConstructorNullContext2) {
+    ImageView imageView(nullptr, nullptr);
+}
+
+TEST_F(ImageViewCts, DISABLED_ConstructorNullContext3) {
+    ImageView imageView(nullptr, nullptr, -1);
+}
 
 // CTS testConstructorImportantForContentCapture: rides the content-capture
 // machinery (not ported) - not portable; the autofill sibling is already
@@ -816,10 +837,10 @@ TEST_F(ImageViewCts, setImageLevelAfterSetImageDrawable) {
 // CTS testOnCreateDrawableStateInvalid: already carried as the
 // disabled_onCreatedrawablestateinvalid case (state-set overflow arm).
 
-// CTS testImageTintVisuals / testImageTintBlendModeVisuals: pixel-dump
-// comparisons of tinted rendering — the visual-suite family (excluded from
-// the pure-run default; the tint LOGIC is covered by imageTintBasics and
-// imageTintBlendModeBasics + imageTintDrawableUpdates).
+// CTS testImageTintVisuals / testImageTintBlendModeVisuals: ported below as
+// offscreen pixel assertions (TestUtils.assertAllPixelsOfColor with the CTS
+// tolerance 1) — no display needed, they render the view into a private
+// ARGB32 surface like the AOSP helper does (TestUtils.java:128-142).
 
 // CTS testAlpha: the deprecated setAlpha(float) as pixel output; the port
 // face is the float alpha on the image drawable — carried through the
@@ -833,6 +854,120 @@ TEST_F(ImageViewCts, alpha) {
     EXPECT_FLOAT_EQ(0.0f, v.getAlpha());
     v.setAlpha(1.0f);
     EXPECT_FLOAT_EQ(1.0f, v.getAlpha());
+}
+
+// ---- pixel tier: TestUtils.assertAllPixelsOfColor ports (switch_cts pattern) ----
+
+// Bitmap.getPixel equivalent: cairo ARGB32 stores PREMULTIPLIED channels while
+// AOSP bitmaps (and the expected Color ints) are straight ARGB — unpremultiply
+// before comparing, or the translucent expectations (0x80FFFFFF) misread.
+static uint32_t pixelAt(const Cairo::RefPtr<Cairo::ImageSurface>& surface,
+                        int x, int y) {
+    const auto* row = surface->get_data() + (size_t) y * surface->get_stride();
+    const uint32_t p = *(const uint32_t*) (row + (size_t) x * 4);
+    const unsigned a = (p >> 24) & 0xFF;
+    if (a == 0 || a == 255) return p;   // identity round-trip
+    const unsigned r = std::min(255u, ((p >> 16) & 0xFF) * 255u / a);
+    const unsigned g = std::min(255u, ((p >> 8) & 0xFF) * 255u / a);
+    const unsigned b = std::min(255u, (p & 0xFF) * 255u / a);
+    return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+// TestUtils.assertAllPixelsOfColor(view, color, allowedComponentVariance=1,
+// throwExceptionIfFails=false) (TestUtils.java:128-142): fresh ARGB32 surface
+// the size of the view, view.draw(canvas), then every channel of every pixel
+// within 1 of the expected color.
+static void assertViewAllPixelsOfColor(const std::string& what, View* v,
+                                       uint32_t color) {
+    ASSERT_NE(nullptr, v) << what;
+    const int width = v->getWidth();
+    const int height = v->getHeight();
+    ASSERT_GT(width, 0) << what;
+    ASSERT_GT(height, 0) << what;
+    auto bitmap = Cairo::ImageSurface::create(
+            Cairo::Surface::Format::ARGB32, width, height);
+    Canvas canvas(bitmap);
+    v->draw(canvas);
+    bitmap->flush();
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            const uint32_t p = pixelAt(bitmap, x, y);
+            for (int shift = 16; shift >= 0; shift -= 8) {
+                EXPECT_NEAR((color >> shift) & 0xFF, (p >> shift) & 0xFF, 1)
+                        << what << " (" << x << "," << y << ") channel+"
+                        << shift;
+            }
+        }
+    }
+}
+
+// AOSP imageview_tint_with_source (imageview_layout.xml:39-45):
+// src=@drawable/icon_red, tint=@android:color/white, tintMode=src_over. The
+// CTS-local icon_red bitmap is not in the test pak; a solid opaque red
+// ColorDrawable carries the same pixel contract, and FIT_XY stretches the
+// source over the full view so every pixel is covered.
+static ImageView* newTintedWithSource() {
+    ImageView* v = new ImageView(&App::getInstance());
+    v->setScaleType(ScaleType::FIT_XY);
+    v->setImageDrawable(new ColorDrawable(0xFFFF0000));
+    v->setImageTintList(ColorStateList::valueOf(0xFFFFFFFF));
+    v->setImageTintMode(PorterDuff::Mode::SRC_OVER);
+    return v;
+}
+
+// CTS testImageTintVisuals (ImageViewTest.java:726-753).
+TEST_F(ImageViewCts, imageTintVisuals) {
+    ImageView* imageViewTinted = attachToStage(newTintedWithSource());
+    pumpFor(80);   // settle the layout pass triggered by setImageDrawable
+
+    assertViewAllPixelsOfColor("All pixels should be white",
+            imageViewTinted, 0xFFFFFFFF);
+
+    // Translucent white tint with the XML SRC_OVER mode: fully opaque light
+    // red in between red and white.
+    imageViewTinted->setImageTintList(ColorStateList::valueOf(0x80FFFFFF));
+    assertViewAllPixelsOfColor("All pixels should be light red",
+            imageViewTinted, 0xFFFF8080);
+
+    // SRC_IN completely ignores the original drawable and keeps the last tint
+    // color (50% alpha white).
+    imageViewTinted->setImageTintMode(PorterDuff::Mode::SRC_IN);
+    assertViewAllPixelsOfColor("All pixels should be 50% alpha white",
+            imageViewTinted, 0x80FFFFFF);
+
+    // DST completely ignores the tint color and keeps the original drawable.
+    imageViewTinted->setImageTintMode(PorterDuff::Mode::DST);
+    assertViewAllPixelsOfColor("All pixels should be red",
+            imageViewTinted, 0xFFFF0000);
+
+    detachFromStage(imageViewTinted);
+    delete imageViewTinted;
+}
+
+// CTS testImageTintBlendModeVisuals (ImageViewTest.java:755-782): the same
+// ladder through the BlendMode face (the port's setImageTintBlendMode maps to
+// the PorterDuff modes 1:1 for SRC_IN/DST).
+TEST_F(ImageViewCts, imageTintBlendModeVisuals) {
+    ImageView* imageViewTinted = attachToStage(newTintedWithSource());
+    pumpFor(80);
+
+    assertViewAllPixelsOfColor("All pixels should be white",
+            imageViewTinted, 0xFFFFFFFF);
+
+    imageViewTinted->setImageTintList(ColorStateList::valueOf(0x80FFFFFF));
+    assertViewAllPixelsOfColor("All pixels should be light red",
+            imageViewTinted, 0xFFFF8080);
+
+    imageViewTinted->setImageTintBlendMode(BlendMode::Mode::SRC_IN);
+    assertViewAllPixelsOfColor("All pixels should be 50% alpha white",
+            imageViewTinted, 0x80FFFFFF);
+
+    imageViewTinted->setImageTintBlendMode(BlendMode::Mode::DST);
+    assertViewAllPixelsOfColor("All pixels should be red",
+            imageViewTinted, 0xFFFF0000);
+
+    detachFromStage(imageViewTinted);
+    delete imageViewTinted;
 }
 
 }  // namespace

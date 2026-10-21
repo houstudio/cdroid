@@ -1,7 +1,7 @@
 // AOSP CTS AbsoluteLayoutTest port (android-16).
 // Source: /home/houzh/Android/Cts/tests/tests/widget/src/android/widget/cts/
 //   AbsoluteLayoutTest.java (Apache 2.0) — 6 @Test methods: 5 EXECUTABLE +
-//   1 not-portable note (the null-LP NPE arm).
+//   1 DISABLED parked (the null-LP NPE arm).
 //
 // FULL @Test LEDGER (AOSP method -> status/mapping):
 //   testConstructor ....................... EXECUTABLE Constructor
@@ -30,13 +30,14 @@
 //        zeroed (AOSP 36 AbsoluteLayout.java:218-220 leaves the fields at
 //        Java-zero; the port zeroes them explicitly, absolutelayout.cc:39-43
 //        — same observable).
-//   testGenerateLayoutParamsFromNull ....... NOT PORTABLE (ledger note, no case)
-//        AOSP expects NullPointerException from generateLayoutParams(null);
-//        the port's pointer-typed overload immediately derefs
+//   testGenerateLayoutParamsFromNull ....... DISABLED_ GenerateLayoutParamsFromNull
+//        (parked evidence case, 2026-10-21 fill). AOSP expects
+//        NullPointerException from generateLayoutParams(null); the port's
+//        pointer-typed overload immediately derefs
 //        (new AbsoluteLayout::LayoutParams(*p), absolutelayout.cc:114-116)
-//        — null is UB, an NPE is unrepresentable. The shared null-pointer-UB
-//        ledger entry (the actv ConstructorWithNullContext / button
-//        ConstructorWithNullContext1..3 family).
+//        — null is UB (SEGV), an NPE is unrepresentable. The shared
+//        null-pointer-UB family (the gridview ConstructorNullContext1..3 /
+//        adapterview ConstructorWithNullContext parking).
 //   testGenerateDefaultLayoutParams ........ EXECUTABLE GenerateDefaultLayoutParams
 //        WRAP_CONTENT/WRAP_CONTENT/0/0 (absolutelayout.cc:102-104, AOSP 36
 //        AbsoluteLayout.java:105-108).
@@ -214,10 +215,16 @@ TEST_F(AbsoluteLayoutCts, GenerateLayoutParamsFromLayoutParams) {
     delete params;
 }
 
-// CTS testGenerateLayoutParamsFromNull: AOSP expects NullPointerException;
-// the port's pointer-typed overload derefs unguarded
-// (absolutelayout.cc:114-116) — null is UB, the NPE is unrepresentable.
-// Not portable (the shared null-pointer-UB ledger entry).
+// CTS testGenerateLayoutParamsFromNull (AbsoluteLayoutTest.java:135-139):
+// AOSP expects NullPointerException from generateLayoutParams((LayoutParams)
+// null). The port's pointer-typed overload immediately derefs the argument
+// (new AbsoluteLayout::LayoutParams(*p), absolutelayout.cc:114-116), so
+// null is UB (SEGV), not a catchable exception. Parked disabled: compiled,
+// never run (the gridview/adapterview suites park their null-Context arms
+// the same way).
+TEST_F(AbsoluteLayoutCts, DISABLED_GenerateLayoutParamsFromNull) {
+    mMyAbsoluteLayout->generateLayoutParams(nullptr);
+}
 
 // CTS testGenerateDefaultLayoutParams: WRAP_CONTENT/WRAP_CONTENT at (0, 0).
 TEST_F(AbsoluteLayoutCts, GenerateDefaultLayoutParams) {

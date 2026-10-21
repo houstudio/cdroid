@@ -466,4 +466,87 @@ std::ostream& operator<<(std::ostream& out, const KeyEvent& event) {
     return out;
 }
 
+
+bool KeyEvent::isSystem()const{
+    return isSystemKey(mKeyCode);
+}
+
+bool KeyEvent::isSystemKey(int keyCode){
+    /* AOSP KeyEvent.java:2523-2560. */
+    switch (keyCode) {
+        case KeyEvent::KEYCODE_MENU:
+        case KeyEvent::KEYCODE_SOFT_RIGHT:
+        case KeyEvent::KEYCODE_HOME:
+        case KeyEvent::KEYCODE_RECENT_APPS:
+        case KeyEvent::KEYCODE_BACK:
+        case KeyEvent::KEYCODE_CALL:
+        case KeyEvent::KEYCODE_ENDCALL:
+        case KeyEvent::KEYCODE_VOLUME_UP:
+        case KeyEvent::KEYCODE_VOLUME_DOWN:
+        case KeyEvent::KEYCODE_VOLUME_MUTE:
+        case KeyEvent::KEYCODE_MUTE:
+        case KeyEvent::KEYCODE_POWER:
+        case KeyEvent::KEYCODE_HEADSETHOOK:
+        case KeyEvent::KEYCODE_MEDIA_PLAY:
+        case KeyEvent::KEYCODE_MEDIA_PAUSE:
+        case KeyEvent::KEYCODE_MEDIA_PLAY_PAUSE:
+        case KeyEvent::KEYCODE_MEDIA_STOP:
+        case KeyEvent::KEYCODE_MEDIA_NEXT:
+        case KeyEvent::KEYCODE_MEDIA_PREVIOUS:
+        case KeyEvent::KEYCODE_MEDIA_REWIND:
+        case KeyEvent::KEYCODE_MEDIA_RECORD:
+        case KeyEvent::KEYCODE_MEDIA_FAST_FORWARD:
+        case KeyEvent::KEYCODE_CAMERA:
+        case KeyEvent::KEYCODE_FOCUS:
+        case KeyEvent::KEYCODE_SEARCH:
+        case KeyEvent::KEYCODE_BRIGHTNESS_DOWN:
+        case KeyEvent::KEYCODE_BRIGHTNESS_UP:
+        case KeyEvent::KEYCODE_KEYBOARD_BACKLIGHT_DOWN:
+        case KeyEvent::KEYCODE_KEYBOARD_BACKLIGHT_UP:
+        case KeyEvent::KEYCODE_KEYBOARD_BACKLIGHT_TOGGLE:
+        case KeyEvent::KEYCODE_MEDIA_AUDIO_TRACK:
+        case KeyEvent::KEYCODE_SYSTEM_NAVIGATION_UP:
+        case KeyEvent::KEYCODE_SYSTEM_NAVIGATION_DOWN:
+        case KeyEvent::KEYCODE_SYSTEM_NAVIGATION_LEFT:
+        case KeyEvent::KEYCODE_SYSTEM_NAVIGATION_RIGHT:
+        case KeyEvent::KEYCODE_STEM_PRIMARY:
+        case KeyEvent::KEYCODE_STEM_1:
+        case KeyEvent::KEYCODE_STEM_2:
+        case KeyEvent::KEYCODE_STEM_3:
+        case KeyEvent::KEYCODE_PAIRING:
+        case KeyEvent::KEYCODE_WAKEUP:
+            return true;
+        default:
+            return false;
+    }
+}
+
+KeyEvent* KeyEvent::changeAction(const KeyEvent& event, int action){
+    /* AOSP KeyEvent.java:2370: copy with the action replaced. */
+    KeyEvent* ev = obtain(event);
+    ev->mAction = action;
+    return ev;
+}
+
+KeyEvent* KeyEvent::changeFlags(const KeyEvent& event, int flags){
+    KeyEvent* ev = obtain(event);
+    ev->mFlags = flags;
+    return ev;
+}
+
+KeyEvent* KeyEvent::changeTimeRepeat(const KeyEvent& event, long eventTime, int newRepeat){
+    KeyEvent* ev = obtain(event);
+    ev->mEventTime = eventTime;
+    ev->mRepeatCount = newRepeat;
+    return ev;
+}
+
+int KeyEvent::getMaxKeyCode(){
+    return (int)KeyEvent::LAST_KEYCODE;
+}
+
+int KeyEvent::getModifierMetaStateMask(){
+    return (int)KeyEvent::META_MODIFIER_MASK;
+}
+
 }

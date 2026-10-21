@@ -207,6 +207,18 @@ public:
     bool isTracking()const{ return (mFlags&FLAG_TRACKING) != 0;}
     bool isLongPress()const{ return (mFlags&FLAG_LONG_PRESS) != 0; }
     static bool isModifierKey(int keyCode);
+    /* AOSP KeyEvent.isSystem() (:2416): delegates to isSystemKey(). */
+    bool isSystem()const;
+    /* AOSP KeyEvent.isSystemKey() (:2523): the system-key switch. */
+    static bool isSystemKey(int keyCode);
+    /* AOSP KeyEvent change* statics (:2370/:2385/:2400): copy the event with
+     * one field replaced; the caller owns the returned event. */
+    static KeyEvent* changeAction(const KeyEvent& event, int action);
+    static KeyEvent* changeFlags(const KeyEvent& event, int flags);
+    static KeyEvent* changeTimeRepeat(const KeyEvent& event, long eventTime, int newRepeat);
+    /* AOSP KeyEvent.getMaxKeyCode() (:1840) / getModifierMetaStateMask(). */
+    static int getMaxKeyCode();
+    static int getModifierMetaStateMask();
     static bool isConfirmKey(int keyCode);
     static int normalizeMetaState(int metaState);
     static bool metaStateHasNoModifiers(int metaState);
