@@ -42,6 +42,13 @@ private:
     bool mSuppressed = false;
     int mInputType;
     std::vector<ImMethod>imeMethods;
+    /* AOSP InputMethodManager.mServedView analog: the view the IMM is serving
+     * (isActive(view) = served-view match, AOSP
+     * hasServedByInputMethodLocked). Tracked on focusIn (AOSP: focused view
+     * becomes mNextServedView/mServedView at startInput) and on the buddy
+     * swap paths (viewClicked / showSoftInput); cleared by focusOut/detach
+     * when THIS view is the served one (AOSP clears mNextServedView). */
+    View* mServedView = nullptr;
     int setInputMethod(InputMethod*,const std::string&name);
     void ensureIMEWindow();   // lazily create the on-screen IMEWindow
     void positionIMEWindow(); // place it docked to the bottom of the screen (undo any off-screen hide)

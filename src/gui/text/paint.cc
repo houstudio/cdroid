@@ -295,7 +295,8 @@ static void fillGlyphBoxMetrics(Paint::FontMetricsInt* fmi, const Typeface* type
         // cairo's face rounds each field to whole pixels and the difference
         // can go negative (e.g. Noto 18px: 24 - 20 - 6 = -2)
         const double lineGap = (double)ftFace->height - ftFace->ascender + ftFace->descender;
-        fmi->leading = (int)std::ceil(lineGap * scale);
+        // Math.round semantics like ascent/descent above (set_metrics_int)
+        fmi->leading = (int)std::floor(lineGap * scale + 0.5);
     } else {  // bitmap face: keep the collapsed fallback
         fmi->leading = 0;
         fmi->top = fmi->ascent;
@@ -310,14 +311,18 @@ int Paint::getFontMetricsInt(FontMetricsInt* fmi)const{
     minikin::MinikinExtent extent;
     minikinFont->GetFontExtent(&extent, *mMinikinPaint, minikin::FontFakery());
     if(fmi){
-        /* Floor the ascent / ceil the descent (android_graphics_Paint
-         * semantics: the conservative box that never clips a glyph). The
-         * old plain truncation rounded ascent toward zero (-14.96 -> -14),
-         * one px SHORTER than the layout-side box, and every
-         * height == maxLines * lineHeight identity broke by 1px (the
-         * CTS AccessMaxLines pair: lineHeight 19 vs layout 39). */
-        fmi->ascent = (int)std::floor(extent.ascent);
-        fmi->descent = (int)std::ceil(extent.descent);
+        /* AOSP GraphicsJNI::set_metrics_int (and its Java mirror
+         * Paint.FontMetricsInt.set(FontMetrics)): top = floor, ascent and
+         * descent = Math.round (floor(x + 0.5)), bottom = ceil, leading =
+         * round. Ascent/descent are NOT floored/ceiled — that inflated both by
+         * a pixel whenever the fractional part sat in (0, 0.5) and put every
+         * line one px taller than Android's (LayoutBidiCursorPathTest: cursor
+         * bottom 15 vs AOSP's 14 for a 12px 1em font, hhea 1000/-200 -> 2.4px
+         * descent; round(2.4) = 2). The older truncation bug (ascent -14.96
+         * -> -14, the CTS AccessMaxLines identity break) stays fixed: round
+         * also lands on -15 there. */
+        fmi->ascent = (int)std::floor(extent.ascent + 0.5f);
+        fmi->descent = (int)std::floor(extent.descent + 0.5f);
         /*fillGlyphBoxMetrics re-walks the scaled-font LRU and locks the FT
           face on every call though its triple only depends on (typeface,
           size) — cache the last key per Paint instance (see paint.h).*/

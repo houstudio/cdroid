@@ -365,9 +365,11 @@ InputMethodManager* InputMethodManager::peekInstance(){
 
 void InputMethodManager::viewClicked(View*view){
     if(imeWindow)imeWindow->mBuddy = view;
+    mServedView = view;   // tapping an editor serves it (AOSP viewClicked -> checkFocus)
 }
 
 void InputMethodManager::focusIn(View*view){
+    mServedView = view;   // AOSP focusIn: the focused view becomes the served view
     if(imeWindow)imeWindow->mBuddy = view;
     refreshImeAction();
     /* Cross-window editor switch (AOSP InputMethodManagerService keeps the
@@ -387,12 +389,18 @@ void InputMethodManager::focusIn(View*view){
 }
 
 void InputMethodManager::focusOut(View*view){
+    // AOSP focusOut: only mNextServedView is nulled (and only when it IS this
+    // view); the in-process model has no deferred startInput, so the served
+    // view lapses here when it matches.
+    if (mServedView == view) {
+        mServedView = nullptr;
+    }
     // setVisibility(INVISIBLE) -> onVisibilityChanged -> WindowManager::hideWindow
     // repaints the uncovered area.
     if(imeWindow){
         imeWindow->setVisibility(View::INVISIBLE);
     }
-    LOGD("view=%p %d",view,view->getId());
+    LOGD("view=%p %d",view,view?view->getId():-1);
 }
 
 void InputMethodManager::showIme(){
@@ -627,6 +635,10 @@ void InputMethodManager::onViewDetachedFromWindow(View*view){
      * accent pick would commit to nothing until the editor is tapped again. */
     if(imeWindow && imeWindow->mBuddy == view)
         imeWindow->mBuddy = nullptr;
+    // Same guard for the served view (AOSP: the served view lapses when it
+    // detaches; here it must also not dangle).
+    if (mServedView == view)
+        mServedView = nullptr;
     LOGV("view=%p  %d",view,view?view->getId():-1);
 }
 
@@ -662,7 +674,14 @@ int InputMethodManager::setInputMethod(InputMethod*method,const std::string&name
 }
 
 bool InputMethodManager::isActive(View*v){
-    return imeWindow != nullptr && imeWindow->mBuddy == v;
+    // AOSP InputMethodManager.isActive(view) = hasServedByInputMethodLocked(view)
+    // && mCurrentEditorInfo != null: the view is the one the IMM is serving.
+    // In-process mapping: the served view (tracked on focus, AOSP
+    // focusIn/startInput). The legacy imeWindow-buddy leg keeps every
+    // showSoftInput/viewClicked commit target active even without a window
+    // focus pass.
+    return v != nullptr && (mServedView == v
+            || (imeWindow != nullptr && imeWindow->mBuddy == v));
 }
 
 void InputMethodManager::showSoftInput(View*v,int /*flags*/){
@@ -682,6 +701,7 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
     if(imeWindow == nullptr) return; // only if creation failed
     if(imeWindow->kbdView == nullptr) return; // degraded chrome: nothing to show
     imeWindow->mBuddy = v;
+    mServedView = v;   // showing for a view serves it
     positionIMEWindow();             // undo any off-screen hide from the close button
     imeWindow->setVisibility(View::VISIBLE);
     imeWindow->requestLayout(); // make sure the freshly-shown subtree is measured/laid out

@@ -19,6 +19,8 @@
 #include <widget/popupwindow.h>
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
+#include <transition/transitionmanager.h>
+#include <view/viewtreeobserver.h>
 #include <cdlog.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -108,6 +110,22 @@ PopupWindow::~PopupWindow(){
         // below the decor may already be freed - touching it wrote to freed
         // memory (valgrind: invalid write in detachOwner from ~PopupWindow).
         mDecorView->detachOwner();
+    } else if ((mDecorView != nullptr) && mIsTransitioningToDismiss) {
+        // Deferred exit-dismiss in flight: the running exit transition's end
+        // was going to dismissImmediate, but the owner is destroying the
+        // popup NOW. End the decor's transitions synchronously (endTransitions
+        // force-ends running clones, so the end listener fires here while the
+        // members are still alive); if the exit never armed (pending dropped
+        // without an end), run the teardown directly. AOSP's decor-side
+        // cleanup survives via GC; CDROID cannot, so this sweep is the
+        // no-GC equivalent.
+        PopupDecorView* decor = mDecorView;
+        TransitionManager::endTransitions(decor);
+        if (mDecorView == decor) {   // dismissImmediate never ran
+            ViewGroup* holder = (mContentView != nullptr && mContentView->getParent() != nullptr)
+                    ? dynamic_cast<ViewGroup*>(mContentView->getParent()) : nullptr;
+            dismissImmediate(decor, holder, mContentView);
+        }
     }
     mDecorView = nullptr;
     // Symmetric unregister of the anchor/anchor-root listeners (they capture
@@ -492,7 +510,9 @@ void PopupWindow::showAsDropDown(View* anchor, int xoff, int yoff,int gravity){
 }
 
 void PopupWindow::preparePopup(WindowManager::LayoutParams*p){
-    //if (mDecorView)  mDecorView->cancelTransitions();
+    // AOSP preparePopup: ensure any ongoing or pending transitions on a
+    // leftover decor are canceled before a new one is built.
+    if (mDecorView)  mDecorView->cancelTransitions();
 
     // When a background is available, we embed the content view within
     // another view that owns the background drawable.
@@ -556,6 +576,95 @@ PopupWindow::PopupDecorView::PopupDecorView(Context*ctx,int w,int h,int type)
     // windows; popup windows carry their own animation style on LayoutParams). Also,
     // popups are aligned to their anchor AFTER construction — a ctor-time enter snap
     // would capture a stale resting position and drag the popup to it.
+}
+
+// AOSP PopupDecorView.cancelTransitions: TransitionManager.endTransitions(this).
+void PopupWindow::PopupDecorView::cancelTransitions() {
+    TransitionManager::endTransitions(this);
+}
+
+/* AOSP PopupDecorView.requestEnterTransition: postpone the enter transition
+ * until the decor's FIRST layout pass, then run it as a delayed transition
+ * whose scene change is the children flipping transition-visibility INVISIBLE
+ * (capture) -> VISIBLE (run). The one-shot global-layout listener mirrors
+ * AOSP's removeOnGlobalLayoutListener(this) inside the callback. */
+void PopupWindow::PopupDecorView::requestEnterTransition(Transition* transition) {
+    if (transition == nullptr) return;
+    ViewTreeObserver* observer = getViewTreeObserver();
+    if (observer == nullptr) return;
+    mPendingEnterTransition = transition;
+    mEnterTransitionLayout = [this]() {
+        ViewTreeObserver* obs = getViewTreeObserver();
+        if (obs != nullptr) {
+            obs->removeOnGlobalLayoutListener(mEnterTransitionLayout);
+        }
+        startEnterTransition();
+    };
+    observer->addOnGlobalLayoutListener(mEnterTransitionLayout);
+}
+
+/* AOSP PopupDecorView.startEnterTransition. The per-show clone holds the
+ * child targets + listeners; TransitionManager::beginDelayedTransition clones
+ * AGAIN (the running clone is engine-owned and self-deletes after end), so
+ * the local clone is freed here — its state was value-copied into the runner.
+ * The epicenter rides the RUNNING clone only: copyCloneFields deliberately
+ * does not carry an epicenter callback (ownership), and AOSP's captured-rect
+ * EpicenterCallback maps onto the port's fixed-rect setEpicenter. */
+void PopupWindow::PopupDecorView::startEnterTransition() {
+    Transition* enterTransition = mPendingEnterTransition;
+    mPendingEnterTransition = nullptr;
+    if (enterTransition == nullptr) return;
+
+    Transition* enterClone = enterTransition->clone();
+    if (enterClone == nullptr) return;
+    const int count = getChildCount();
+    for (int i = 0; i < count; i++) {
+        View* child = getChildAt(i);
+        enterClone->addTarget(child);
+        child->setTransitionVisibility(View::INVISIBLE);
+    }
+    Transition* running = TransitionManager::beginDelayedTransition(this, enterClone);
+    if (running != nullptr) {
+        running->setEpicenter(mPop != nullptr ? mPop->getTransitionEpicenter() : Rect());
+    }
+    for (int i = 0; i < count; i++) {
+        getChildAt(i)->setTransitionVisibility(View::VISIBLE);
+    }
+    delete enterClone;
+}
+
+/* AOSP PopupDecorView.startExitTransition: run the exit transition on the
+ * decor NOW; the children going setVisibility(INVISIBLE) is the scene change
+ * the delayed transition captures. AOSP guarantees the end listener runs even
+ * if the transition never starts (mCleanupAfterExit) — the two failure legs
+ * (clone failed / beginDelayedTransition no-op'd, e.g. decor not laid out)
+ * invoke it directly. anchorRoot is unused: its AOSP job (force-end the exit
+ * when the anchor's window dies) is covered by PopupWindow's destructor sweep
+ * and endTransitions on every dismiss. */
+void PopupWindow::PopupDecorView::startExitTransition(Transition* transition, View* /*anchorRoot*/,
+        const Rect& epicenter, Transition::TransitionListener endListener) {
+    if (transition == nullptr) return;
+
+    Transition* exitClone = transition->clone();
+    if (exitClone == nullptr) {
+        endListener.onTransitionEnd(*transition);
+        return;
+    }
+    exitClone->addListener(endListener);
+    const int count = getChildCount();
+    for (int i = 0; i < count; i++) {
+        exitClone->addTarget(getChildAt(i));
+    }
+    Transition* running = TransitionManager::beginDelayedTransition(this, exitClone);
+    if (running != nullptr) {
+        running->setEpicenter(epicenter);
+        for (int i = 0; i < count; i++) {
+            getChildAt(i)->setVisibility(View::INVISIBLE);
+        }
+    } else {
+        endListener.onTransitionEnd(*exitClone);
+    }
+    delete exitClone;
 }
 
 PopupWindow::PopupDecorView* PopupWindow::createDecorView(View* contentView){
@@ -659,6 +768,12 @@ void PopupWindow::invokePopup(WindowManager::LayoutParams* p){
     p->windowAnimations = computeAnimationResource();
     if (p->windowAnimations != 0) {
         ((Window*)mDecorView)->setWindowAnimations(p->windowAnimations, /*enableExit=*/true);
+    }
+
+    // AOSP invokePopup tail: request the enter transition AFTER the decor is
+    // added to the window manager (it arms on the decor's first layout pass).
+    if (mEnterTransition != nullptr) {
+        mDecorView->requestEnterTransition(mEnterTransition);
     }
 }
 
@@ -1031,17 +1146,16 @@ int PopupWindow::getMaxAvailableHeight(View* anchor, int yOffset,bool ignoreBott
 }
 
 void PopupWindow::dismiss(){
-    // AOSP PopupWindow.dismiss(): synchronous end to end —
-    // WindowManagerGlobal.removeViewImmediate(decor) -> ViewRootImpl.die(true)
-    // tears the window down NOW; any exit animation plays on a compositor
-    // ghost snapshot (the WMS surface-outlives-view analog — see
-    // Window::close), so nothing here is deferred and there is no re-show
-    // window to race, no generation to track, no mid-flight state.
-    // The listener fires from a stack copy: the owner may DELETE this popup
-    // inside it (delete-at-any-time), which would destroy the member
-    // std::function while it is still executing. The member itself is NOT
-    // cleared — AOSP never clears it; a reused popup keeps notifying.
-    if (!isShowing() || (mDecorView == nullptr)) {   // AOSP's guards
+    // AOSP PopupWindow.dismiss(): mIsShowing flips off synchronously and the
+    // onDismiss listener fires from a stack copy (the owner may DELETE this
+    // popup inside it — delete-at-any-time), but the DECOR REMOVAL defers to
+    // the exit transition's end when one is set and the decor is laid out;
+    // every other path tears the window down NOW
+    // (WindowManagerGlobal.removeViewImmediate(decor) -> ViewRootImpl.die(true);
+    // any exit WINDOW animation plays on a compositor ghost snapshot — see
+    // Window::close). The listener member itself is NOT cleared — AOSP never
+    // clears it; a reused popup keeps notifying.
+    if (!isShowing() || mIsTransitioningToDismiss) {   // AOSP's guards
         return;
     }
     if (mContentView == nullptr || mDecorView == nullptr) {
@@ -1053,9 +1167,37 @@ void PopupWindow::dismiss(){
     View* contentView = mContentView;
     ViewGroup* contentHolder = (ViewGroup*) contentView->getParent();
 
-    mIsShowing = false;
+    // Ensure any ongoing or pending transitions are canceled.
+    decorView->cancelTransitions();
 
-    dismissImmediate(decorView, contentHolder, contentView);
+    mIsShowing = false;
+    mIsTransitioningToDismiss = true;
+
+    Transition* exitTransition = mExitTransition;
+    if (exitTransition != nullptr && decorView->isLaidOut()
+            && (mIsAnchorRootAttached || mAnchorRoot == nullptr)) {
+        // The decor view is non-interactive and non-IME-focusable during exit
+        // transitions (AOSP: NOT_TOUCHABLE | NOT_FOCUSABLE | ~ALT_FOCUSABLE_IM
+        // via updateViewLayout; the port mirrors the flags onto the Window).
+        ((Window*)decorView)->setFlags(
+                WindowManager::LayoutParams::FLAG_NOT_TOUCHABLE
+                | WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE,
+                WindowManager::LayoutParams::FLAG_NOT_TOUCHABLE
+                | WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE);
+
+        View* anchorRoot = mAnchorRoot;
+        const Rect epicenter = getTransitionEpicenter();
+        // The deferred dismissal: dismissImmediate runs at the transition's
+        // end (or immediately if it can never start — startExitTransition's
+        // cleanup contract).
+        Transition::TransitionListener endListener;
+        endListener.onTransitionEnd = [this, decorView, contentHolder, contentView](Transition&) {
+            dismissImmediate(decorView, contentHolder, contentView);
+        };
+        decorView->startExitTransition(exitTransition, anchorRoot, epicenter, endListener);
+    } else {
+        dismissImmediate(decorView, contentHolder, contentView);
+    }
 
     // Clears the anchor view.
     detachFromAnchor();
@@ -1116,6 +1258,7 @@ void PopupWindow::dismissImmediate(View* decorView, ViewGroup* contentHolder, Vi
     if (mOwnsContentView) {
         mContentView = nullptr;
     }
+    mIsTransitioningToDismiss = false;   // AOSP dismissImmediate tail
 }
 
 void PopupWindow::setOnDismissListener(const OnDismissListener& onDismissListener) {

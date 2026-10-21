@@ -203,6 +203,11 @@ void FrameLayout::onLayout(bool changed, int left, int top, int width, int heigh
     layoutChildren(left, top, width, height, false /* no force left gravity */);
 }
 
+// AOSP FrameLayout.java:384 — see the header note.
+bool FrameLayout::shouldDelayChildPressedState() {
+    return false;
+}
+
 void FrameLayout::layoutChildren(int left, int top, int width, int height, bool forceLeftGravity) {
     const int count = getChildCount();
 

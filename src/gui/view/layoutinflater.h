@@ -109,9 +109,9 @@ public:
       * @param attachToRoot Whether the inflated hierarchy should be attached to
       *        the root parameter? If false, root is only used to create the
       *        correct subclass of LayoutParams for the root view in the XML.
-      * @return In Android The root View of the inflated hierarchy. If root was supplied and
-      *         attachToRoot is true, this is root; otherwise it is the root of the inflated XML file.
-      *         In cdroid ,we allways return  the root of the inflated XML file.
+      * @return The root View of the inflated hierarchy. If root was supplied and
+      *         attachToRoot is true, this is root; otherwise it is the root of the
+      *         inflated XML file (AOSP contract, LayoutInflater.java:1506-1510).
       */
     View* inflate(XmlPullParser& parser,ViewGroup* root, bool attachToRoot);
 

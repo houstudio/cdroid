@@ -142,7 +142,13 @@ private:
     float mBaseGlowScale;
     float mDisplacement = 0.5f;
     float mTargetDisplacement = 0.5f;
-    int mEdgeEffectType = TYPE_GLOW;
+    // AOSP EdgeEffect ctor (EdgeEffect.java:248): USE_STRETCH_EDGE_EFFECT_BY_DEFAULT
+    // is a targetSdk-S+ compat change — modern targets get TYPE_STRETCH. The glow
+    // flavor was leaking a consumable stretch distance after onAbsorb (update()
+    // derives mDistance from glow visuals in ABSORB/RECEDE), which
+    // consumeFlingInStretch then ate out of every following counter-scroll
+    // (AbsListView PositionScroller up-leg dead after a bottom-edge absorb).
+    int mEdgeEffectType = TYPE_STRETCH;
 private:
     void update();
     void updateSpring();

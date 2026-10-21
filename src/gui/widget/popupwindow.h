@@ -20,8 +20,8 @@
 #include <widget/framelayout.h>
 #include <widget/cdwindow.h>
 #include <core/windowmanager.h>
+#include <transition/transition.h>
 namespace cdroid{
-class Transition;
 class PopupWindow{
 public:
     static constexpr int INPUT_METHOD_FROM_FOCUSABLE = 0;
@@ -34,6 +34,11 @@ private:
         PopupDecorView(Context*ctx,int w,int h,int type);
     private:
         PopupWindow*mPop;
+        /* AOSP requestEnterTransition's postponed transition + its one-shot
+         * OnGlobalLayoutListener (armed by requestEnterTransition, consumed by
+         * startEnterTransition at the decor's first layout pass). */
+        Transition* mPendingEnterTransition = nullptr;
+        ViewTreeObserver::OnGlobalLayoutListener mEnterTransitionLayout;
     public:
         // Wire the owner at decor creation (AOSP's PopupDecorView is an inner
         // class calling the outer PopupWindow's dismiss() directly; the port's
@@ -50,6 +55,16 @@ private:
         bool dispatchKeyEvent(KeyEvent& event)override;
         bool dispatchTouchEvent(MotionEvent& ev)override;
         bool onTouchEvent(MotionEvent& event)override;
+        // AOSP PopupDecorView: TransitionManager.endTransitions(this).
+        void cancelTransitions();
+        // AOSP requestEnterTransition/startEnterTransition/startExitTransition:
+        // run the popup's android.transition enter/exit transitions on the
+        // decor (enter after the first layout pass; exit as a delayed
+        // transition whose scene change is the children going INVISIBLE).
+        void requestEnterTransition(Transition* transition);
+        void startEnterTransition();
+        void startExitTransition(Transition* transition, View* anchorRoot,
+                const Rect& epicenter, Transition::TransitionListener endListener);
     };
     class PopupBackgroundView:public FrameLayout{
     public:
@@ -136,6 +151,10 @@ private:
     bool mOverlapAnchor;
     bool mIsAnchorRootAttached;
     bool mPopupViewInitialLayoutDirectionInherited;
+    /* AOSP mIsTransitioningToDismiss: a deferred exit-dismiss is in flight
+     * (the decor removal waits for the exit transition's end); guards a
+     * second dismiss() and flags ~PopupWindow's early-exit sweep. */
+    bool mIsTransitioningToDismiss = false;
 private:
     void init();
     int computeGravity();

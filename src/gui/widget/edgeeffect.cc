@@ -47,7 +47,10 @@ EdgeEffect::EdgeEffect(Context* context,const AttributeSet* attrs){
     mGlowScaleY = 0;
     mGlowScaleYStart = mGlowScaleYFinish = 0.f;
     mStartTime= 0;
-    mEdgeEffectType = TYPE_GLOW;
+    // AOSP EdgeEffect.java:248 — USE_STRETCH_EDGE_EFFECT_BY_DEFAULT for
+    // targetSdk 31+; see the header note for why the glow default breaks
+    // counter-scrolling after an edge absorb.
+    mEdgeEffectType = TYPE_STRETCH;
     mDuration = PULL_DECAY_TIME;
     mDistance = 0;
     mVelocity = 0.f;

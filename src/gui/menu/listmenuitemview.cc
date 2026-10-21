@@ -88,7 +88,9 @@ void ListMenuItemView::initialize(MenuItemImpl* itemData, int menuType) {
     setTitle(itemData->getTitleForItemView(this));
     setCheckable(itemData->isCheckable());
     setShortcut(itemData->shouldShowShortcut(), itemData->getShortcut());
-    //setIcon(itemData->getIcon());
+    setIcon(itemData->getIcon());   // AOSP ListMenuItemView.initialize; the
+    //   borrow->ConstantState-copy contract inside setIcon keeps the
+    //   MenuItemImpl's ownership intact (195bc9d15; see setIcon below)
     setEnabled(itemData->isEnabled());
     setSubMenuArrowVisible(itemData->hasSubMenu());
     setContentDescription(itemData->getContentDescription());

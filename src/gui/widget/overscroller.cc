@@ -99,11 +99,19 @@ void OverScroller::SplineOverScroller::setFriction(float friction) {
     mFlingFriction = friction;
 }
 void OverScroller::SplineOverScroller::updateScroll(float q,float q2) {
+    // AOSP SplineOverScroller.updateScroll: mCurrentPosition = mStart +
+    // Math.round(q * distance). Math.round(float) RETURNS AN INT, so the
+    // addition is pure integer arithmetic. The old std::round(q * distance)
+    // returned a float and promoted mStart + round(...) to FLOAT: near
+    // Integer.MAX_VALUE (AbsListView anchors up-scrolls there) the float
+    // mantissa steps by 128, the sum rounded up to 2^31, and the int
+    // assignment wrapped to INT_MIN — the scroller then "moved" with a
+    // wrapped delta and the PositionScroller never progressed (CTS
+    // SmoothScrollToPositionEveryRow up-leg hang at the list bottom).
     int distance = mFinal - mStart;
-    mCurrentPosition = mStart + std::round(q * distance);
     // q2 is 1ms before q1
     mCurrVelocity = 1000.f * (q - q2) * distance;
-    mCurrentPosition = mStart + round(q * (mFinal - mStart));
+    mCurrentPosition = mStart + (int)std::floor(q * distance + 0.5f);
 }
 
 void OverScroller::SplineOverScroller::finish() {

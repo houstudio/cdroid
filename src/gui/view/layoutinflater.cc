@@ -259,9 +259,16 @@ View* LayoutInflater::inflate(XmlPullParser& parser,ViewGroup* root, bool attach
             root->requestLayout();
             root->startLayoutAnimation();
         }
-        //if((root==nullptr)||(attachToRoot==false)) result = temp;
-
-        return temp;
+        /* AOSP LayoutInflater.inflate tail (LayoutInflater.java:1506-1510):
+         * "Decide whether to return the root or the View we just inflated" —
+         * result stays the PROVIDED root when root != null && attachToRoot,
+         * else the inflated XML root. The port used to always return the XML
+         * root (documented divergence at layoutinflater.h); the only two
+         * framework consumers that read the return of an attachToRoot=true
+         * inflate (the picker spinner delegates' setSaveFromParentEnabled)
+         * then hit the delegator itself, which is exactly what AOSP's code
+         * does there. */
+        result = ((root!=nullptr) && attachToRoot) ? root : temp;
     }
     return result;
 }
@@ -291,13 +298,15 @@ View* LayoutInflater::createView(Context* viewContext, const std::string& name, 
     }
     std::string clazz;
     if(inflater==nullptr){
+        /* AOSP createView (LayoutInflater.java:701-707): the filter is only
+         * consulted AFTER Class.forName RESOLVES the class. An unresolvable
+         * name throws ClassNotFoundException without ever reaching
+         * mFilter.onLoadClass — the port's analog of the unresolvable name is
+         * the unregistered tag, whose fail mode is the null-inflater call
+         * below (std::bad_function_call = the thrown ClassNotFound). The old
+         * filter consult here ran the filter for names that never resolve
+         * (CTS testCreateView's isOnLoadClass assertion tripped). */
         clazz = !prefix.empty()?(prefix+name):name;
-        if(mFilter!=nullptr){
-            const bool allowed = mFilter(clazz);
-            if(!allowed){
-                failNotAllowed(name,prefix,viewContext,attrs);
-            }
-        }
     }else{
         if(mFilter!=nullptr){
             auto it = mFilterMap.find(name);
@@ -308,7 +317,9 @@ View* LayoutInflater::createView(Context* viewContext, const std::string& name, 
                 if(!allowed){
                     failNotAllowed(name,prefix,viewContext,attrs);
                 }
-            }else{
+            }else if(!it->second){
+                // AOSP: only the cached NOT-ALLOWED state re-fails; an
+                // allowed name proceeds to instantiate (LayoutInflater.java:724).
                 failNotAllowed(name,prefix,viewContext,attrs);
             }
         }

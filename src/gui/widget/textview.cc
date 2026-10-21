@@ -3749,19 +3749,27 @@ bool TextView::compressText(float width) {
 }
 
 int TextView::desired(Layout*layout,bool useBoundsForWidth) {
-    int max = 0;
     const int N = layout->getLineCount();
     CharSequence* text = layout->getText();
+    /* AOSP TextView.desired (TextView.java:11158): float max over
+     * getLineMax(i) (visible-end extent — trailing whitespace/newline
+     * excluded), ONE ceil at the end. The old body cast each line width to
+     * int inside the loop (truncating 114.4 -> 114) so the second measure
+     * shrank by a pixel against the first (getDesiredWidthWithLimit path)
+     * — CTS measureConsistency's non-idempotency. */
+    float max = 0;
+    // if any line was wrapped, we can't use it.
+    // but it's ok for the last line not to have a newline
     for (int i = 0; i < N - 1; i++) {
         if (text->charAt(layout->getLineEnd(i) - 1)!= '\n') {
             return -1;
         }
     }
     for (int i = 0; i < N; i++) {
-        max = std::max(max, (int)layout->getLineWidth(i));
+        max = std::max(max, layout->getLineMax(i));
     }
     if (useBoundsForWidth) {
-        max = std::max(max, (int)layout->computeDrawingBoundingBox().width);
+        max = std::max(max, (float)layout->computeDrawingBoundingBox().width);
     }
     return (int) std::ceil(max);
 }

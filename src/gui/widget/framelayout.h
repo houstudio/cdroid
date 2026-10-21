@@ -56,6 +56,13 @@ protected:
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     void onLayout(bool changed, int left, int top, int width, int height)override;
     void layoutChildren(int left, int top, int width, int height, bool forceLeftGravity);
+    // AOSP FrameLayout.shouldDelayChildPressedState (FrameLayout.java:384):
+    // false — a plain frame is not a scrolling container. Inheriting the
+    // ViewGroup default (true) made EVERY frame-hosted view behave as
+    // scrolling-container content (deferred drag start in AbsSeekBar,
+    // deferred pressed state), diverging from Android for the most common
+    // host there is.
+    bool shouldDelayChildPressedState()override;
 
 public:
     FrameLayout(Context*ctx);   // AOSP FrameLayout(Context)

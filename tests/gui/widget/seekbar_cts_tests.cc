@@ -31,21 +31,40 @@ namespace {
 
 class SeekBarCts : public testing::Test {
 protected:
+    LinearLayout* mHost = nullptr;
     SeekBar* mSeekBar = nullptr;
 
     void SetUp() override {
-        mSeekBar = new SeekBar(&App::getInstance());
+        /* CTS SeekBarCtsActivity hosts the bar inside a LinearLayout. That is
+         * behaviorally load-bearing: LinearLayout overrides
+         * shouldDelayChildPressedState() to false (AOSP LinearLayout.java:328),
+         * so the bar is NOT in a scrolling container and ACTION_DOWN drags
+         * immediately (AbsSeekBar startDrag). The stage's content FrameLayout
+         * inherits the ViewGroup default (true, AOSP ViewGroup.java:8071),
+         * which defers the drag start behind the long-press arm — an
+         * AOSP-faithful difference in the HOST, not the framework. */
+        mHost = new LinearLayout(&App::getInstance());
+        mHost->setOrientation(LinearLayout::VERTICAL);
         // SeekBarCtsActivity hosts a full-width bar; give it a fixed size so
         // the horizontal-center event coordinates are deterministic.
-        mSeekBar->setLayoutParams(new ViewGroup::LayoutParams(320, 64));
-        GUIEnvironment::content()->addView(mSeekBar, 0);
+        mSeekBar = new SeekBar(&App::getInstance());
+        // seekbar_layout.xml: android:max="100" android:progress="50" — the
+        // DOWN-at-the-left-corner leg must actually CHANGE the progress for
+        // onProgressChanged(fromUser=true) to fire (AOSP setProgressInternal
+        // no-ops an unchanged value).
+        mSeekBar->setMax(100);
+        mSeekBar->setProgress(50);
+        mSeekBar->setLayoutParams(new LinearLayout::LayoutParams(320, 64));
+        mHost->addView(mSeekBar, 0);
+        GUIEnvironment::content()->addView(mHost, 0);
         pumpFor(150);
     }
 
     void TearDown() override {
-        GUIEnvironment::content()->removeView(mSeekBar);
+        GUIEnvironment::content()->removeView(mHost);
         pumpFor(50);
-        delete mSeekBar;
+        delete mHost;   // frees the bar with the tree
+        mSeekBar = nullptr;
         pumpFor(50);
     }
 };

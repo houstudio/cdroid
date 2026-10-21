@@ -974,7 +974,18 @@ public:
     PwCustomTransition() = default;
     void captureEndValues(TransitionValues&) override {}
     void captureStartValues(TransitionValues&) override {}
-    Transition* clone() const override { return new PwCustomTransition(); }
+    /* The CTS CustomTransition does NOT override clone(): AOSP's
+     * Transition.clone() is a shallow copy that CARRIES the listeners — the
+     * verify listeners are attached to the original before show and must fire
+     * on the clone PopupWindow actually runs. The codebase's clone convention
+     * (copy-ctor + copyCloneFields) reproduces exactly that. A bare
+     * `new PwCustomTransition()` here drops the listeners and the run is
+     * unobservable (the original defect behind this suite's LIVE RED). */
+    Transition* clone() const override {
+        PwCustomTransition* t = new PwCustomTransition(*this);
+        copyCloneFields(t);
+        return t;
+    }
 };
 }  // namespace
 
@@ -1109,7 +1120,14 @@ TEST_F(PopupWindowCts, EnterExitTransitionAsDropDownWithCustomBounds) {
     popup->showAsDropDown(a.grid[0][0], 0, 0);
     pumpFor(200);
     ASSERT_EQ(2, enterRec.starts);
-    EXPECT_TRUE(enterRec.lastEpicenter == custom);
+    // CTS verifyEpicenters (PopupWindowTest.java:1273): getTransitionEpicenter
+    // anchors the custom bounds at the anchor-derived epicenter's top-left
+    // (bounds.set(mEpicenterBounds); bounds.offset(old.left, old.top)), so the
+    // observed epicenter is the custom rect offset by the OLD epicenter's
+    // (left, top) — not the custom rect itself.
+    Rect expectedNew = custom;
+    expectedNew.offset(firstEpicenter.left, firstEpicenter.top);
+    EXPECT_TRUE(enterRec.lastEpicenter == expectedNew);
     EXPECT_FALSE(enterRec.lastEpicenter == firstEpicenter);
     popup->dismiss();
     pumpFor(200);

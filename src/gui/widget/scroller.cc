@@ -156,8 +156,11 @@ bool Scroller::computeScrollOffset() {
         switch (mMode) {
         case SCROLL_MODE:
             x = mInterpolator->getInterpolation(timePassed * mDurationReciprocal);
-            mCurrX = mStartX + round(x * mDeltaX);
-            mCurrY = mStartY + round(x * mDeltaY);
+            // AOSP Math.round(float) is an INT return: keep the addition in
+            // integer math (see OverScroller::updateScroll — the float
+            // promotion wraps near INT_MAX anchors).
+            mCurrX = mStartX + (int)std::floor(x * mDeltaX + 0.5f);
+            mCurrY = mStartY + (int)std::floor(x * mDeltaY + 0.5f);
             break;
         case FLING_MODE:
             t = (float) timePassed / mDuration;
