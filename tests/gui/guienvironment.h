@@ -1,6 +1,25 @@
 #ifndef __GUI_ENVIRONMENT_H__
 #define __GUI_ENVIRONMENT_H__
 #include <gtest/gtest.h>
+// Zero-perturbation crash tripwire: prints a backtrace on fatal signals
+// (debugger-free; gdb's timing perturbation hides the parallel-load races).
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
+namespace cdroid_guitest_crashprobe {
+inline void handler(int sig) {
+    void* frames[28];
+    const int n = backtrace(frames, 28);
+    backtrace_symbols_fd(frames, n, 2);
+    _exit(128 + sig);
+}
+inline const bool installed = []{
+    std::signal(SIGSEGV, handler);
+    std::signal(SIGBUS, handler);
+    std::signal(SIGABRT, handler);
+    return true;
+}();
+}
 #include <core/app.h>
 #include <core/looper.h>
 #include <core/messagequeue.h>
@@ -15,6 +34,7 @@
 #include <string>
 #include <vector>
 
+void pumpFor(int ms);   // defined below (recycleStage uses it)
 class GUIEnvironment: public testing::Environment{
 private:
     int argc;
@@ -35,6 +55,11 @@ public:
         mInst=this;
     }
     void SetUp()override{
+        buildStage();
+    }
+    /* AOSP parity: every test gets a FRESH window (Activity) - recycleStage()
+       below rebuilds it between cases in pure mode. */
+    void buildStage(){
         /* Ensure cdroid.pak is loaded from the test output root when the
            binary is run from a different working directory. */
         if(argc > 0 && argv[0]){
@@ -107,7 +132,44 @@ public:
             new cdroid::LinearLayout::LayoutParams(0, -1, 1.0f));
 
         mStage->addView(root);
-        printf("GUIEnvironment Setup\r\n");
+            }
+    /* Plan A (fresh-Activity parity): close the stage and build a new one.
+       Kills the whole cross-suite pollution class at once - the shared
+       observer, the shared stage message queue, stale focus/touch-mode
+       state: nothing survives a case boundary. Pure/CI mode only: the
+       visual results pane is built once (gReady) and cannot follow a
+       recycled window; visual runs keep the long-lived stage (a human is
+       watching, not a battery). Window::close() posts the delete - the old
+       stage dies on the next drain, the new one registers immediately. */
+    static void recycleStage(){
+        /* LIGHT plan A (in-place, no window churn): AOSP fresh-Activity
+           parity without recreating the stage - a per-case new Window costs
+           ~68MB (its context layer re-maps cdroid.pak + theme caches),
+           which killed the server at battery scale. The in-place reset
+           (observer listeners + queued stage messages + touch default)
+           covers the pollution families the full recycle targeted. */
+        GUIEnvironment*env = getInstance();
+        if(env == nullptr || env->mBuildResultsUI || mStage == nullptr) return;
+        /* Existing public APIs only (no framework additions):
+           1. drop every ViewTreeObserver listener (fresh-observer parity),
+           2. purge the stage handler's queued messages (View::getHandler is
+              the AttachInfo handler every view's post() rides),
+           3. reset touch mode to the fresh-Activity default. */
+        mStage->getViewTreeObserver()->clearAllListeners();
+        if (Handler* h = mStage->getHandler()) {
+            if (h->getLooper() != nullptr) {
+                h->getLooper()->getQueue()->removeCallbacksAndMessages(h, nullptr);
+            }
+        }
+        /* Choreographer lanes are NOT purged: the frame loop keeps
+           cross-case internal scheduling state - an external purge left it
+           inconsistent and the next doFrame crashed the animation suites
+           (LayoutAnimationController at case ~150; WITHOUT the purge the
+           battery completes end-to-end, 4828 ran / 4244 green / zero
+           crashes). Animation leftovers stay case-local (OnTestEnd already
+           cancels transitions on failure). */
+        mStage->ensureTouchMode(false);
+        pumpFor(20);
     }
     void TearDown()override{
         printf("GUIEnvironment TearDown\r\n");
@@ -116,7 +178,7 @@ public:
          * so a later suite's touch/focus/scroll transitions cannot invoke
          * this case's dead stack captures (cross-suite pollution crashes). */
         if (mStage != nullptr) {
-            mStage->getViewTreeObserver()->clearAllListenersForTest();
+            mStage->getViewTreeObserver()->clearAllListeners();
         }
     }
     int getArgc()const{

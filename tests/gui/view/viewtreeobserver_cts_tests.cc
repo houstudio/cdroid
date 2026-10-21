@@ -215,13 +215,24 @@ TEST_F(ViewTreeObserverCts, AddOnTouchModeChangeListener) {
             };
     button.getViewTreeObserver()->addOnTouchModeChangeListener(listener);
 
-    // Flip out of touch mode, then let requestFocusFromTouch flip back in
-    // (AOSP: it unconditionally ensures touch mode).
+    /* AOSP drives the transitions through injected touch/key events; the
+     * deterministic port equivalent is direct ensureTouchMode flips. The
+     * old body used requestFocusFromTouch to "flip back in" - that encoded
+     * the port's INVERTED touch semantics (it entered touch mode; AOSP
+     * View.java:15440-15450 LEAVES touch mode when in it), so the case
+     * broke when the framework was aligned. Direct flips keep the case
+     * about what its name tests: the listener contract. */
+    /* Enter touch mode FIRST (the fresh stage starts non-touch, AOSP
+     * fresh-Activity default), then the flips below are real transitions. */
+    button.getRootView()->ensureTouchMode(true);
+    pumpFor(50);
     button.getRootView()->ensureTouchMode(false);
     pumpFor(50);
-    button.requestFocusFromTouch();
-    pumpFor(100);
     ASSERT_GE(calls, 1);
+    ASSERT_FALSE(lastInTouch);
+    button.getRootView()->ensureTouchMode(true);
+    pumpFor(50);
+    ASSERT_GE(calls, 2);
     ASSERT_TRUE(lastInTouch);
     // Restore the shared window to non-touch mode: the focus suites that
     // follow collect focusables differently in touch mode (order pollution).
@@ -245,16 +256,20 @@ TEST_F(ViewTreeObserverCts, RemoveOnTouchModeChangeListener) {
             [&calls](bool) { calls++; };
     button.getViewTreeObserver()->addOnTouchModeChangeListener(listener);
 
+    /* Direct flips (see AddOnTouchModeChangeListener's note: the old
+     * requestFocusFromTouch steps encoded the port's inverted semantics). */
+    button.getRootView()->ensureTouchMode(true);
+    pumpFor(50);
     button.getRootView()->ensureTouchMode(false);
-    button.requestFocusFromTouch();
-    pumpFor(100);
+    pumpFor(50);
     const int afterAdd = calls;
     ASSERT_GE(afterAdd, 1);
 
     button.getViewTreeObserver()->removeOnTouchModeChangeListener(listener);
+    button.getRootView()->ensureTouchMode(true);
+    pumpFor(50);
     button.getRootView()->ensureTouchMode(false);
-    button.requestFocusFromTouch();
-    pumpFor(100);
+    pumpFor(50);
     // Restore the shared window to non-touch mode: the focus suites that
     // follow collect focusables differently in touch mode (order pollution).
     button.getRootView()->ensureTouchMode(false);

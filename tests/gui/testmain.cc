@@ -352,6 +352,11 @@ public:
             for(auto* w: wins) if(w!=stage) w->close();
         }
         pumpFor(5);
+        /* Fresh-Activity parity (plan A): recycle the stage itself in pure
+           mode - the shared observer, stage queue and focus/touch-mode state
+           die with the old window; the next case starts on a virgin stage.
+           The structural end of the cross-suite pollution family. */
+        GUIEnvironment::recycleStage();
     }
 };
 

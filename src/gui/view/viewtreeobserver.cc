@@ -448,7 +448,7 @@ void ViewTreeObserver::dispatchOnEnterAnimationComplete() {
     }
 }
 
-void ViewTreeObserver::clearAllListenersForTest() {
+void ViewTreeObserver::clearAllListeners() {
     mOnWindowFocusListeners.clear();
     mOnWindowAttachListeners.clear();
     mOnGlobalFocusListeners.clear();

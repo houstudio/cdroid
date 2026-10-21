@@ -100,14 +100,13 @@ public:
     void addOnScrollChangedListener(const OnScrollChangedListener& listener);
     void removeOnScrollChangedListener(const OnScrollChangedListener& victim);
     void addOnTouchModeChangeListener(const OnTouchModeChangeListener& listener);
-    /* C++-only test-support seam (no AOSP counterpart): drop EVERY
-     * registered listener. AOSP gives each test a fresh Activity (fresh
-     * window, fresh observer); the port's shared-stage test battery
-     * accumulates stack-capturing listeners across suites - a later suite's
-     * touch/focus/scroll transition invoked them on dead captures (the
-     * cross-suite pollution crashes). GUIEnvironment::TearDown calls this
-     * between cases - the GC/fresh-activity substitute. */
-    void clearAllListenersForTest();
+    /* Drop EVERY registered listener (no AOSP counterpart - GC world's
+     * owner never needs it). Ownership discipline: registered listeners may
+     * capture state that dies before the observer (AOSP leans on GC); a
+     * long-lived observer that must outlive its registrants clears between
+     * generations. The gui_test harness calls this between cases (AOSP's
+     * fresh-Activity-per-test parity). */
+    void clearAllListeners();
     void removeOnTouchModeChangeListener(const OnTouchModeChangeListener& victim);
     void addOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& listener);
     void removeOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& victim);
