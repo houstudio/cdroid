@@ -2097,20 +2097,13 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     }
 #endif
 
-    // Each filter may return an owned replacement CharSequence (non-null) that
-    // supersedes `text`; nullptr means keep the current text. Free the superseded value
-    // each time it is replaced. `dest` is EMPTY_SPANNED (AOSP: a static empty Spanned)
-    // because at setText time the destination is being fully replaced; LengthFilter
-    // dereferences dest->length(), so it must be a real object, not nullptr.
-    static SpannedString EMPTY_SPANNED(u"");
-    const int n = mFilters.size();
-    for (int i = 0; i < n; i++) {
-        CharSequence* out = mFilters[i]->filter(text, 0, text->length(), &EMPTY_SPANNED, 0, 0);
-        if (out != nullptr) {
-            freeOrphan(text);
-            text = out;
-        }
-    }
+    /* AOSP TextView.setText applies NO InputFilters on the programmatic
+     * path - filters live on the Editable and fire on user edits
+     * (SpannableStringBuilder insert/replace through the input pipeline).
+     * The old unconditional loop here stripped programmatic text instead
+     * (NumberPicker's DIGIT filter ate "One" -> "", the selection-cases
+     * crash). setFilters(Editable, mFilters) still installs them for the
+     * user-edit path. */
 
     if (notifyBefore) {
         if (mText != nullptr) {
@@ -4935,13 +4928,33 @@ void TextView::applySingleLine(bool singleLine, bool applyTransformation, bool c
         newFilters.push_back(mSingleLineLengthFilter);
         setFilters(newFilters);
 
-        // Since filter doesn't apply to existing text, trigger filter by setting text.
-        // CDROID: setText() does not yet run InputFilters (the filter loop inside
-        // setText is still #if 0), so this only re-runs the setText pipeline for now;
-        // it will re-filter existing text once that loop is ported. setText(mText,...)
-        // is safe — TextView::setText's isKept guard skips freeing an incoming `text`
-        // that aliases mText.
-        setText(mText, mBufferType);
+        /* AOSP applySingleLine: "Since filter doesn't apply to existing
+         * text, trigger filter by setting text" - on AOSP the re-set rides
+         * the framework's own filter application. The port's programmatic
+         * setText is deliberately filter-free (AOSP filters fire on user
+         * edits), so THIS call site filters explicitly, one-shot, over the
+         * live text: build the truncated copy through the new filter chain
+         * and adopt it via the kept-guarded setText. */
+        CharSequence* text = mText;
+        static SpannedString EMPTY_SPANNED(u"");
+        bool changed = false;
+        for (InputFilter* filter : newFilters) {
+            CharSequence* out = filter->filter(text, 0, text->length(),
+                    &EMPTY_SPANNED, 0, 0);
+            if (out != nullptr && out != text) {
+                /* owned replacement (LengthFilter news a String); the old
+                 * intermediate is superseded - free non-mText intermediates. */
+                CharSequence* superseded = (text != mText) ? text : nullptr;
+                text = out;
+                delete superseded;
+                changed = true;
+            }
+        }
+        if (changed) {
+            setText(text, mBufferType);   /* takes ownership of `text` */
+        } else if (text != mText) {
+            delete text;   /* an all-keep filter chain: drop the untouched copy */
+        }
     } else {
         if (changeMaxLines) {
             setMaxLines(INT_MAX);
