@@ -87,7 +87,13 @@ private:
     static constexpr int MAX_RECYCLED = 32;
     static HoverTarget* sRecycleBin;
     static int sRecycledCount;
-    HoverTarget() {
+    HoverTarget()
+        : child(nullptr), next(nullptr) {
+        /* Java field zero-default: AOSP's empty private ctor relies on the
+         * language null-defaulting every field. Without this the FRESH
+         * obtain() path (pool empty) hands out a node with a garbage `next`
+         * and the walk chains into random memory — the hover SEGV cluster.
+         * TouchTarget() below has always done this. */
     }
 public:
     // The hovered child view.
@@ -686,6 +692,9 @@ void ViewGroup::onAttachedToWindow() {
 }
 
 void ViewGroup::onDetachedFromWindow() {
+    /* Drop borrowed hover targets before the subtree goes away. */
+    mTooltipHoverTarget = nullptr;
+    mTooltipHoveredSelf = false;
     View::onDetachedFromWindow();
     clearCachedLayoutMode();
 }
@@ -2308,6 +2317,15 @@ void ViewGroup::removeViewInternal(int index, View* view){
 
     cancelTouchTarget(view);
     cancelHoverTarget(view);
+    /* AOSP (ViewGroup.java:247/:2398-2423) has the same mTooltipHoverTarget
+     * walk and NEVER clears it on child removal - Java GC keeps the removed
+     * child alive until the next hover move replaces the reference. C++ has
+     * no GC: a removed child is freed, and the next ACTION_HOVER_MOVE would
+     * dispatch ACTION_HOVER_EXIT into freed memory (the vg-proven invalid
+     * read). This explicit clear is the port's GC-substitute seam. */
+    if (mTooltipHoverTarget == view) {
+        mTooltipHoverTarget = nullptr;
+    }
 
     if (view->getAnimation() ||isViewTransitioning(view)){
         addDisappearingView(view);

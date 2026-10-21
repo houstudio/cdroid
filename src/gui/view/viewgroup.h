@@ -116,7 +116,7 @@ private:
     bool mLayoutCalledWhileSuppressed;
     bool mIsInterestedInDrag;
     bool mHoveredSelf;
-    bool mTooltipHoveredSelf;
+    bool mTooltipHoveredSelf = false;
     bool mPointerCapture;
     // Current frontmost child that can accept drag and lies under the drag location.
     // Used only to generate ENTER/EXIT events for pre-Nougat aps.
@@ -127,7 +127,7 @@ private:
     class LayoutAnimationController* mLayoutAnimationController;
     class TouchTarget* mFirstTouchTarget;
     class HoverTarget* mFirstHoverTarget;
-    View* mTooltipHoverTarget;
+    View* mTooltipHoverTarget = nullptr;
     Transformation* mChildTransformation;
     void initGroup();
     void initFromAttributes(Context*,const AttributeSet*);

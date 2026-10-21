@@ -743,7 +743,7 @@ protected:
     bool mRightPaddingDefined;
     bool mLastIsOpaque;
     bool mWillNotCacheDrawing = false;
-    bool mSendingHoverAccessibilityEvents;
+    bool mSendingHoverAccessibilityEvents = false;   // Java zero-default (uninit branch at the hover a11y gate)
     // Refcounted: owning setters (the shared_ptr overload) release on the last
     // view/ref; the raw-pointer setter stays AOSP's borrowed contract (the view
     // never frees it — wrapped with a no-op deleter). One delegate instance may

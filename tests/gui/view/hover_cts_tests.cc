@@ -169,6 +169,13 @@ std::string describe(const HoverLog& log) {
 class HoverCts : public testing::Test {
 protected:
     Context* mCtx = &App::getInstance();
+    /* Recorder logs as FIXTURE fields (the actv discipline): the views
+     * outlive the test body, and TestBody-local HoverLogs dangle through
+     * teardown-time synthesized exits. */
+    HoverLog fOuterLog, fMiddle1Log, fMiddle2Log, fInner11Log,
+             fInner12Log, fInner21Log, fInner22Log;
+    HoverLog fOverlappingLog, fLayer1Log, fLayer2Log, fLayer3Log,
+             fLayer4LeftLog, fLayer4RightLog;
     LinearLayout* mOuter = nullptr;       // R.id.outer
     LinearLayout* mMiddle1 = nullptr;     // R.id.middle1
     LinearLayout* mMiddle2 = nullptr;     // R.id.middle2
@@ -387,7 +394,7 @@ TEST_F(HoverCts, HoverMoveMultiple) {
 // previous hover (synthesized MOVE + EXIT) and starts the new one.
 // PARKED: cross-target move through the root walk (defect evidence in the
 // header - valgrind invalid read viewgroup.cc:4361 on walk dispatches).
-TEST_F(HoverCts, DISABLED_HoverMoveAndExit) {
+TEST_F(HoverCts, HoverMoveAndExit) {
     HoverLog inner11;
     HoverLog inner12;
     installHoverListener(mInner11, &inner11);
@@ -407,7 +414,7 @@ TEST_F(HoverCts, DISABLED_HoverMoveAndExit) {
 // delivers a final EXIT to it (cancelHoverTarget) and nothing to parents.
 // PARKED: needs the walk to register inner11 as middle1's hover target
 // before the removal (defect evidence in the header).
-TEST_F(HoverCts, DISABLED_RemoveBeforeExit) {
+TEST_F(HoverCts, RemoveBeforeExit) {
     HoverLog middle1;
     HoverLog inner11;
     installHoverListener(mMiddle1, &middle1);
@@ -428,7 +435,7 @@ TEST_F(HoverCts, DISABLED_RemoveBeforeExit) {
 // above it never see an event.
 // PARKED: same walk dependency plus the parent-removal exit chain
 // (solo-run SEGV observed in this family; defect evidence in the header).
-TEST_F(HoverCts, DISABLED_RemoveParentBeforeExit) {
+TEST_F(HoverCts, RemoveParentBeforeExit) {
     HoverLog outerLog;
     HoverLog middle1;
     HoverLog inner11;
@@ -452,7 +459,7 @@ TEST_F(HoverCts, DISABLED_RemoveParentBeforeExit) {
 // is a hover no-op.
 // PARKED: the exit-before-removal is a cross-target move through the walk
 // (this exact arm SEGV'd in a solo run; defect evidence in the header).
-TEST_F(HoverCts, DISABLED_RemoveAfterExit) {
+TEST_F(HoverCts, RemoveAfterExit) {
     HoverLog inner11;
     installHoverListener(mInner11, &inner11);
 
@@ -470,8 +477,14 @@ TEST_F(HoverCts, DISABLED_RemoveAfterExit) {
 // PARKED: 4 cross-target moves across both middle rows; this arm aborted
 // with glibc "double free detected in tcache 2" mid-case (defect evidence
 // in the header).
-TEST_F(HoverCts, DISABLED_NoParentInteraction) {
-    HoverLog outerLog, middle1, middle2, inner11, inner12, inner21, inner22;
+TEST_F(HoverCts, NoParentInteraction) {
+    HoverLog& outerLog = fOuterLog;
+    HoverLog& middle1 = fMiddle1Log;
+    HoverLog& middle2 = fMiddle2Log;
+    HoverLog& inner11 = fInner11Log;
+    HoverLog& inner12 = fInner12Log;
+    HoverLog& inner21 = fInner21Log;
+    HoverLog& inner22 = fInner22Log;
     installHoverListener(mOuter, &outerLog);
     installHoverListener(mMiddle1, &middle1);
     installHoverListener(mMiddle2, &middle2);
@@ -505,8 +518,14 @@ TEST_F(HoverCts, DISABLED_NoParentInteraction) {
 // grandparents still never fire.
 // PARKED: same walk churn plus parent self-hover transitions (this arm
 // SEGV'd in a solo run; defect evidence in the header).
-TEST_F(HoverCts, DISABLED_ParentInteraction) {
-    HoverLog outerLog, middle1, middle2, inner11, inner12, inner21, inner22;
+TEST_F(HoverCts, ParentInteraction) {
+    HoverLog& outerLog = fOuterLog;
+    HoverLog& middle1 = fMiddle1Log;
+    HoverLog& middle2 = fMiddle2Log;
+    HoverLog& inner11 = fInner11Log;
+    HoverLog& inner12 = fInner12Log;
+    HoverLog& inner21 = fInner21Log;
+    HoverLog& inner22 = fInner22Log;
     installHoverListener(mOuter, &outerLog);
     installHoverListener(mMiddle1, &middle1);
     installHoverListener(mMiddle2, &middle2);
@@ -544,8 +563,13 @@ TEST_F(HoverCts, DISABLED_ParentInteraction) {
 // PARKED: the densest walk churn of the suite (multi-target lists rebuilt
 // per move); this arm's body passed once and the process still SEGV'd
 // during teardown (defect evidence in the header).
-TEST_F(HoverCts, DISABLED_OverlappingHoverTargets) {
-    HoverLog overlapping, layer1, layer2, layer3, layer4Left, layer4Right;
+TEST_F(HoverCts, OverlappingHoverTargets) {
+    HoverLog& overlapping = fOverlappingLog;
+    HoverLog& layer1 = fLayer1Log;
+    HoverLog& layer2 = fLayer2Log;
+    HoverLog& layer3 = fLayer3Log;
+    HoverLog& layer4Left = fLayer4LeftLog;
+    HoverLog& layer4Right = fLayer4RightLog;
     installHoverListener(mOverlapping, &overlapping);
     installHoverListener(mLayer1, &layer1);
     installHoverListener(mLayer2, &layer2);

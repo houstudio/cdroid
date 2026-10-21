@@ -246,7 +246,7 @@ constexpr int SOURCE_TOUCHSCREEN = 0x00001002;   // .SOURCE_TOUCHSCREEN (hover-c
 }  // namespace
 
 // CTS testMouseClickDoesNotShowTooltip: a mouse tap is not a hover.
-TEST_F(TooltipCts, DISABLED_MouseClickDoesNotShowTooltip) {
+TEST_F(TooltipCts, MouseClickDoesNotShowTooltip) {
     injectHoverMove(mTooltipView);
     mTooltipView->performClick();
     EXPECT_FALSE(hasTooltip(mTooltipView));
@@ -254,7 +254,7 @@ TEST_F(TooltipCts, DISABLED_MouseClickDoesNotShowTooltip) {
 
 // CTS testMouseHoverDoesNotShowTooltipImmediately: three jittery moves
 // inside the show timeout never show.
-TEST_F(TooltipCts, DISABLED_MouseHoverDoesNotShowTooltipImmediately) {
+TEST_F(TooltipCts, MouseHoverDoesNotShowTooltipImmediately) {
     injectHoverMove(mTooltipView, 0, 0);
     EXPECT_FALSE(hasTooltip(mTooltipView));
     injectHoverMove(mTooltipView, 1, 1);
@@ -273,21 +273,21 @@ TEST_F(TooltipCts, DISABLED_MouseHoverExitCancelsPendingTooltip) {
 
 // CTS testMouseHoverTooltipOnClickableView / ...OnLongClickableView /
 // ...OnContextClickableView: clickability never blocks the hover tooltip.
-TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnClickableView) {
+TEST_F(TooltipCts, MouseHoverTooltipOnClickableView) {
     mTooltipView->setClickable(true);
     injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
     injectLongHoverMove(mTooltipView);
     EXPECT_TRUE(hasTooltip(mTooltipView));
 }
 
-TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnLongClickableView) {
+TEST_F(TooltipCts, MouseHoverTooltipOnLongClickableView) {
     mTooltipView->setLongClickable(true);
     injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
     injectLongHoverMove(mTooltipView);
     EXPECT_TRUE(hasTooltip(mTooltipView));
 }
 
-TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnContextClickableView) {
+TEST_F(TooltipCts, MouseHoverTooltipOnContextClickableView) {
     mTooltipView->setContextClickable(true);
     injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
     injectLongHoverMove(mTooltipView);
@@ -295,7 +295,7 @@ TEST_F(TooltipCts, DISABLED_MouseHoverTooltipOnContextClickableView) {
 }
 
 // CTS testMouseHoverTooltipStaysOnMouseMove.
-TEST_F(TooltipCts, DISABLED_MouseHoverTooltipStaysOnMouseMove) {
+TEST_F(TooltipCts, MouseHoverTooltipStaysOnMouseMove) {
     injectHoverEvent(MotionEvent::ACTION_HOVER_ENTER, mTooltipView);
     injectLongHoverMove(mTooltipView);
     EXPECT_TRUE(hasTooltip(mTooltipView));
@@ -541,7 +541,7 @@ TEST_F(TooltipCts, DISABLED_TooltipOnDisabledViewHoverArm) {
 // CTS testLongClickTooltipStaysOnMouseMove (TooltipTest.java:400): a
 // long-click-triggered tooltip ignores hover moves (hideTooltip is skipped
 // for mTooltipFromLongClick on ACTION_HOVER_EXIT).
-TEST_F(TooltipCts, DISABLED_LongClickTooltipStaysOnMouseMove) {
+TEST_F(TooltipCts, LongClickTooltipStaysOnMouseMove) {
     mTooltipView->performLongClick();
     EXPECT_TRUE(hasTooltip(mTooltipView));
 
@@ -557,7 +557,7 @@ TEST_F(TooltipCts, DISABLED_LongClickTooltipStaysOnMouseMove) {
 // trigger rides the documented injectLongEnter recipe (focused view, DOWN,
 // the long-press timeout twice, UP - the CheckForLongPress -> performClick
 // internal -> showLongClickTooltip path).
-TEST_F(TooltipCts, DISABLED_LongKeyPressTooltipStaysOnMouseMove) {
+TEST_F(TooltipCts, LongKeyPressTooltipStaysOnMouseMove) {
     mTooltipView->setFocusableInTouchMode(true);
     mTooltipView->requestFocus();
     pumpFor(80);
