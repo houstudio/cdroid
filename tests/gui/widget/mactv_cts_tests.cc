@@ -2,10 +2,20 @@
 // Source: cts/tests/tests/widget/src/android/widget/cts/
 // MultiAutoCompleteTextView_CommaTokenizerTest.java (Apache 2.0)
 //
+// Full census vs AOSP MultiAutoCompleteTextView_CommaTokenizerTest.java
+// (9 @Test): testConstructor / testFindTokenStart / testFindTokenStartInvalidCursor
+// / testFindTokenEnd / testFindTokenEndInvalidCursor / testTerminateToken are
+// executable below. The three null-text arms — testFindTokenStartNullText
+// (:73), testFindTokenEndNullText (:99), testTerminateTokenNullText (:136) —
+// stay ledgered (notes at each site): the Tokenizer face takes
+// const std::string& (multiautocompletetextview.h:39-45), and a null
+// reference cannot be formed in well-formed C++, so the AOSP NPE arms have
+// no compilable body here (forming *(std::string*)nullptr is UB at the call
+// site itself, before the framework is reached).
+//
 // CDROID mappings:
 //   - the Tokenizer interface speaks std::string (UTF-8) — the CharSequence
-//     arms map directly; the null-text arms (AOSP NPE) are not expressible
-//     through a const std::string& face and are carried as notes.
+//     arms map directly.
 //   - IndexOutOfBoundsException arms throw std::out_of_range.
 #include <gtest/gtest.h>
 #include <cdroid.h>
@@ -47,8 +57,9 @@ TEST(MactvCommaTokenizerCts, FindTokenStartInvalidCursor) {
     EXPECT_ANY_THROW(t.findTokenStart(TEST_TEXT, TEST_TEXT.length() + 1));
 }
 
-// testFindTokenStartNullText: AOSP NPEs on a null CharSequence; the port's
-// const std::string& face cannot express null — not portable.
+// testFindTokenStartNullText (CommaTokenizerTest.java:73-76): AOSP NPEs on a
+// null CharSequence; the port's const std::string& face cannot express null —
+// not portable (see header census).
 
 TEST(MactvCommaTokenizerCts, FindTokenEnd) {
     MultiAutoCompleteTextView::CommaTokenizer t;
@@ -68,7 +79,8 @@ TEST(MactvCommaTokenizerCts, FindTokenEndInvalidCursor) {
     EXPECT_ANY_THROW(t.findTokenEnd(TEST_TEXT, -1));
 }
 
-// testFindTokenEndNullText: same not-portable note as FindTokenStartNullText.
+// testFindTokenEndNullText (CommaTokenizerTest.java:99-102): same
+// not-portable note as FindTokenStartNullText.
 
 TEST(MactvCommaTokenizerCts, TerminateToken) {
     MultiAutoCompleteTextView::CommaTokenizer t;
@@ -93,4 +105,5 @@ TEST(MactvCommaTokenizerCts, TerminateToken) {
     // CharSequence overload has no face here (noted).
 }
 
-// testTerminateTokenNullText: same not-portable note.
+// testTerminateTokenNullText (CommaTokenizerTest.java:136-139): same
+// not-portable note.

@@ -8,9 +8,11 @@
 //   - setText() is followed by an explicit setSelection(0, len): AOSP's
 //     setText moves the selection itself, the port needs the explicit call
 //     (fixture adaptation layer, not a framework divergence — noted).
-//   - the null-context ctor arms (AOSP NPE) depend on View's null handling;
-//     carried as EXPECT_ANY_THROW with the note that a pointer-ctor port
-//     may legitimately not throw.
+//   - the null-context ctor arms (AOSP NPE): the port's View ctor stores the
+//     null Context* and derefs it unconditionally (ctx->obtainStyledAttributes,
+//     view.cc:95) — constructing MultiAutoCompleteTextView(nullptr) SEGVs
+//     instead of throwing (verified run); parked as DISABLED_ cases with real
+//     bodies below (no NPE contract exists to assert).
 //   - the Mockito validator becomes a recording lambda struct.
 #include <gtest/gtest.h>
 #include <cdroid.h>
@@ -110,9 +112,24 @@ TEST_F(MactvCts, Constructor) {
     MultiAutoCompleteTextView d(mCtx, nullptr, 0, 0);
 }
 
-// testConstructorWithNullContext1/2/3: AOSP NPEs; the pointer-ctor port
-// falls back to the App context rather than dereferencing null — the arms
-// are carried as the no-crash contract (View ctor policy, ledgered).
+// CTS testConstructorWithNullContext1/2/3 (MultiAutoCompleteTextViewTest.java:96-108):
+// AOSP expects NullPointerException from the three null-context ctors. The
+// port's View ctor stores the null Context* and derefs it unconditionally
+// (ctx->obtainStyledAttributes, View::View view.cc:95) — verified: the
+// construction SEGVs (null virtual dispatch) rather than throwing, so the
+// arms cannot assert either the AOSP NPE or a no-crash contract. UB, not a
+// throw: parked as DISABLED_ cases with real compile-checked bodies.
+TEST_F(MactvCts, DISABLED_ConstructorWithNullContext1) {
+    MultiAutoCompleteTextView m(nullptr);
+}
+
+TEST_F(MactvCts, DISABLED_ConstructorWithNullContext2) {
+    MultiAutoCompleteTextView m(nullptr, nullptr);
+}
+
+TEST_F(MactvCts, DISABLED_ConstructorWithNullContext3) {
+    MultiAutoCompleteTextView m(nullptr, nullptr, -1);
+}
 
 // CTS testMultiAutoCompleteTextView: the per-token threshold arms.
 TEST_F(MactvCts, EnoughToFilter) {
