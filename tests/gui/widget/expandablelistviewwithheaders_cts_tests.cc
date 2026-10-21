@@ -195,11 +195,12 @@ protected:
          * run (in long order the stall outlives the 60s harness watchdog:
          * every full-batch run since the ELV commit died here). Block the
          * pane for the suite's duration, restore in TearDown. */
-        const int oldFocusability = GUIEnvironment::panel()
-                ->getDescendantFocusability();
-        mPanelFocusability = oldFocusability;
-        GUIEnvironment::panel()->setDescendantFocusability(
-                ViewGroup::FOCUS_BLOCK_DESCENDANTS);
+        /* -ci mode: panel() is nullptr (no results pane) - nothing to block. */
+        if (GUIEnvironment::panel() != nullptr) {
+            mPanelFocusability = GUIEnvironment::panel()->getDescendantFocusability();
+            GUIEnvironment::panel()->setDescendantFocusability(
+                    ViewGroup::FOCUS_BLOCK_DESCENDANTS);
+        }
         mElv = new ExpandableListView(mCtx);
         GUIEnvironment::content()->addView(mElv, 0,
                 new FrameLayout::LayoutParams(360, 300));
@@ -231,7 +232,8 @@ protected:
     }
 
     void TearDown() override {
-        GUIEnvironment::panel()->setDescendantFocusability(mPanelFocusability);
+        if (GUIEnvironment::panel() != nullptr)   // -ci: nothing was blocked
+            GUIEnvironment::panel()->setDescendantFocusability(mPanelFocusability);
         mElv->setAdapter((ExpandableListAdapter*)nullptr);   // sever (header wrap + connector)
         GUIEnvironment::stage()->ensureTouchMode(true);
         GUIEnvironment::content()->removeView(mElv);

@@ -80,7 +80,16 @@ public:
                 }
             }
         }
-        new cdroid::App(argc, argv);
+        /* ONE App per process: App(argc,argv) re-adds every pak (6 paks x
+           27MB mmap each). This used to run once because only SetUp called
+           buildStage; the per-case recycle made it construct a NEW App per
+           case - the old App (with its whole AssetManager/table set) leaked,
+           ~68MB/case, 40GB over a battery (server-killer). Construct once. */
+        static bool sAppBooted = false;
+        if (!sAppBooted) {
+            new cdroid::App(argc, argv);
+            sAppBooted = true;
+        }
         /* The single shared Window ("stage"). Tests add their views to its
            content area (see content()), not to the Window directly. -1/-1 =
            the display's full size (see Window ctor). */
@@ -142,35 +151,22 @@ public:
        watching, not a battery). Window::close() posts the delete - the old
        stage dies on the next drain, the new one registers immediately. */
     static void recycleStage(){
-        /* LIGHT plan A (in-place, no window churn): AOSP fresh-Activity
-           parity without recreating the stage - a per-case new Window costs
-           ~68MB (its context layer re-maps cdroid.pak + theme caches),
-           which killed the server at battery scale. The in-place reset
-           (observer listeners + queued stage messages + touch default)
-           covers the pollution families the full recycle targeted. */
+        /* FULL plan A (user order 1021: order-pollution eradication - the
+           light reset left ~66 paired-pollution reds). Per-case fresh stage
+           window. The earlier leak (~68MB/case, pak remapping) is under
+           investigation - see the ZeroCopyZip probe. */
         GUIEnvironment*env = getInstance();
         if(env == nullptr || env->mBuildResultsUI || mStage == nullptr) return;
-        /* Existing public APIs only (no framework additions):
-           1. drop every ViewTreeObserver listener (fresh-observer parity),
-           2. purge the stage handler's queued messages (View::getHandler is
-              the AttachInfo handler every view's post() rides),
-           3. reset touch mode to the fresh-Activity default. */
-        mStage->getViewTreeObserver()->clearAllListeners();
-        if (Handler* h = mStage->getHandler()) {
-            if (h->getLooper() != nullptr) {
-                h->getLooper()->getQueue()->removeCallbacksAndMessages(h, nullptr);
-            }
-        }
-        /* Choreographer lanes are NOT purged: the frame loop keeps
-           cross-case internal scheduling state - an external purge left it
-           inconsistent and the next doFrame crashed the animation suites
-           (LayoutAnimationController at case ~150; WITHOUT the purge the
-           battery completes end-to-end, 4828 ran / 4244 green / zero
-           crashes). Animation leftovers stay case-local (OnTestEnd already
-           cancels transitions on failure). */
-        mStage->ensureTouchMode(false);
-        pumpFor(20);
+        pumpFor(20);            // drain the dying stage's pending messages
+        Window*old = mStage;
+        mStage = nullptr;
+        mContent = nullptr;
+        mPanel = nullptr;
+        old->close();           // removeWindow + lifecycle + posted delete
+        env->buildStage();
+        pumpFor(20);            // first traversal of the fresh stage
     }
+    static void resetCaseLight(){/*light variant parked - see recycleStage*/}
     void TearDown()override{
         printf("GUIEnvironment TearDown\r\n");
         /* Fresh-activity parity (AOSP: a new Activity per test = fresh
