@@ -108,7 +108,15 @@ bool Resources::getValueForDensity(int id, int density, TypedValue* o, bool r) c
 }
 
 std::string Resources::getString(int id) const {
-    return mImpl->getString(id);
+    /* AOSP Resources.getString throws NotFoundException when the id does not
+     * resolve (TextView.setText(-1), Toast.setText(-1), ... rely on it).
+     * The impl stays lenient for internal lookups. */
+    std::string result = mImpl->getString(id);
+    if (id != 0 && result.empty()) {
+        throw std::runtime_error("Resources.getString(id): resource not found 0x"
+                + std::to_string(id));
+    }
+    return result;
 }
 
 std::u16string Resources::getText(int id) const {

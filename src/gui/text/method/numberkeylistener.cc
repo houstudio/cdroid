@@ -168,8 +168,12 @@ bool NumberKeyListener::onKeyDown(View& view, Editable& content, int keyCode, co
             content.replace(selStart, selEnd, SpannableStringBuilder(std::u16string(1, (char16_t)i)));
             // CDROID's adjustSpansForReplace does not advance a cursor at the
             // insertion offset (unlike Android's SpannableStringBuilder), so move
-            // the caret explicitly to after the inserted character.
-            Selection::setSelection(&content, selStart + 1);
+            // the caret explicitly to after the inserted character. CLAMPED: an
+            // InputFilter may have legitimately EATEN the insertion (buffer
+            // length unchanged) - an unclamped selStart+1 is out_of_range on
+            // setSpan (the DigitsKeyListener CTS crash).
+            Selection::setSelection(&content,
+                    std::min(selStart + 1, (int)content.length()));
             adjustMetaAfterKeypress(content);
             return true;
         }

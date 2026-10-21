@@ -69,9 +69,13 @@ ToastWindow::~ToastWindow(){
 }
 
 Toast::Toast(Context*context){
+    /* AOSP Toast(Context) derefs the context throughout - a null one throws
+     * NPE; makeText already threw (the old silent App-fallback made the two
+     * paths inconsistent, and hid the CTS null-contract case). */
+    if (context == nullptr) {
+        throw std::invalid_argument("Toast: null context (AOSP NPE)");
+    }
     mContext = context;
-    if(context == nullptr)
-	    mContext= &App::getInstance();
     mX = mY  = 0;
     mGravity = Gravity::NO_GRAVITY;
     mWindow  = nullptr;
@@ -99,10 +103,16 @@ void Toast::show(){
         LOGW("Toast::show: already showing; ignoring re-show");
         return;
     }
+    /* AOSP show(): RuntimeException when neither text nor view was set. */
+    if (mNextView == nullptr) {
+        throw std::runtime_error("Toast: you must either set a text or a view before showing");
+    }
+    /* AOSP TN wraps ANY view; the port's window path needs a ViewGroup root
+     * - a bare View is the AccessViewWhenCustomToast divergence (deferred,
+     * see the red-stock ledger). */
     ViewGroup* frame = dynamic_cast<ViewGroup*>(mNextView);
     if (frame == nullptr) {
-        LOGE("Toast::show: no view set (call setView/makeText first)");
-        return;
+        throw std::runtime_error("Toast::show: custom view must be a ViewGroup root (port seam)");
     }
     MarginLayoutParams*lp=(MarginLayoutParams*)frame->getLayoutParams();
     const int horzMargin = lp->leftMargin+ lp->rightMargin;
@@ -231,12 +241,14 @@ Toast*Toast::makeText(Context*context,int resId,int duration){
 }
 
 Toast& Toast::setText(const std::string&text){
-    TextView* tv = nullptr;
-    if(mNextView){
-        tv = (TextView*)mNextView->findViewById(R::id::message);
-        if(tv)tv->setText(text);
+    /* AOSP Toast.setText: RuntimeException "This Toast was not created via
+     * Toast.makeText()" when the view has no R.id.message child. */
+    if (mNextView == nullptr
+            || mNextView->findViewById(R::id::message) == nullptr) {
+        throw std::runtime_error("This Toast was not created via Toast.makeText()");
     }
-    LOGE_IF(tv==nullptr,"This Toast was not created by Toast::makeText");
+    TextView* tv = (TextView*)mNextView->findViewById(R::id::message);
+    tv->setText(text);
     return *this;
 }
 

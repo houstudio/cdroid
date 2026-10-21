@@ -40,6 +40,15 @@ EditText::EditText(Context*ctx,const AttributeSet* attrs):EditText(ctx,attrs,cdr
 
 EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
   :TextView(ctx,pAttrs, defStyleAttr){
+    /* AOSP EditText ctor (EditText.java:128-151): the
+     * useLocalePreferredLineHeightForMinimum flag DEFAULTS TRUE for EditText
+     * unless the styleable explicitly set it (the framework's CompatChanges
+     * LINE_HEIGHT_FOR_LOCALE is on for apps targeting recent SDKs). The port
+     * read only the XML default (false) - the CTS default-EditText case
+     * expected true. */
+    if (pAttrs == nullptr) {
+        setLocalePreferredLineHeightForMinimumUsed(true);
+    }
     // TextView's ctor evaluates virtual getDefaultEditable() while only the
     // base subobject exists, so C++ dispatches statically to TextView's
     // (false) where Java's super() would reach this override (true). Re-apply

@@ -1654,6 +1654,8 @@ void TextView::setPaddingRelative(int start, int top, int end, int bottom) {
 }
 
 void TextView::setFirstBaselineToTopHeight(int firstBaselineToTopHeight) {
+    /* AOSP TextView.java:3831: checkArgumentNonnegative. */
+    if (firstBaselineToTopHeight < 0) throw std::invalid_argument("firstBaselineToTopHeight must be >= 0");
     const Paint::FontMetricsInt fontMetrics = getPaint().getFontMetricsInt();
     int fontMetricsTop;
     if (getIncludeFontPadding()) {
@@ -1671,6 +1673,8 @@ void TextView::setFirstBaselineToTopHeight(int firstBaselineToTopHeight) {
 }
 
 void TextView::setLastBaselineToBottomHeight(int lastBaselineToBottomHeight) {
+    /* AOSP TextView.java:3799. */
+    if (lastBaselineToBottomHeight < 0) throw std::invalid_argument("lastBaselineToBottomHeight must be >= 0");
     const Paint::FontMetricsInt fontMetrics = getPaint().getFontMetricsInt();
     int fontMetricsBottom;
     if (getIncludeFontPadding()) {
@@ -1693,7 +1697,9 @@ int TextView::getFirstBaselineToTopHeight() {
 }
 
 int TextView::getLastBaselineToBottomHeight() {
-    return getPaddingBottom() - getPaint().getFontMetricsInt().bottom;
+    /* AOSP TextView.java:3912-3913: paddingBottom + fm.bottom (the old port
+     * subtracted - the CTS getter round-trip was off by 2*fm.bottom). */
+    return getPaddingBottom() + getPaint().getFontMetricsInt().bottom;
 }
 
 void TextView::setTextCursorDrawable(Drawable*d) {
@@ -1849,6 +1855,9 @@ const LocaleList& TextView::getTextLocales() const {
 // AOSP TextView.setTextLocale (TextView.java:4620): an explicit locale latches
 // mLocalesChanged so later configuration changes no longer override it.
 void TextView::setTextLocale(const Locale& locale) {
+    /* AOSP: null Locale -> NullPointerException; an empty marker locale
+     * gets the IllegalArgumentException analog (AOSP:4620-4629). */
+    if (locale.getLanguage().empty()) throw std::invalid_argument("locale must not be empty");
     mLocalesChanged = true;
     mTextPaint.setTextLocale(locale);
     if (mLayout != nullptr) {
@@ -3149,12 +3158,25 @@ int TextView::getLineHeight()const {
      * truncated the FLOAT extent difference (19.1x -> 19), one px below the
      * floored/ceiled int box the layout uses (20) - the
      * height == maxLines * lineHeight identity broke (CTS AccessMaxLines). */
-    Paint::FontMetricsInt fm;
-    mTextPaint.getFontMetricsInt(&fm);
-    return (int)std::round(mSpacingMult * (fm.descent - fm.ascent) + mSpacingAdd);
+    /* AOSP 36:2638 = FastMath.round(rawExtent * mSpacingMult + mSpacingAdd):
+     * the RAW pointer-overload extent, and FastMath.round maps NaN and BOTH
+     * infinities to 0 (the deviation from Math.round the CTS Float.MAX arm
+     * hard-codes as 0). */
+    const int rawExtent = mTextPaint.getFontMetricsInt(nullptr);
+    const float lineHeightF = mSpacingMult * rawExtent + mSpacingAdd;
+    if (std::isnan(lineHeightF) || std::isinf(lineHeightF)) return 0;
+    if (lineHeightF >= 2147483647.0f) return 2147483647;
+    if (lineHeightF <= -2147483648.0f) return (-2147483647 - 1);
+    return (int)std::round(lineHeightF);
 }
 
 void TextView::setLineHeight(int lineHeight) {
+    /* AOSP setLineHeightPx:6553-6555. */
+    if (lineHeight < 0) throw std::invalid_argument("lineHeight must be >= 0");
+    /* AOSP setLineHeightPx:6553 reads getFontMetrics(null) - the RAW FT
+     * extent (pointer overload, no floor/ceil box) - and so does
+     * getLineHeight() (36:2638): the pair is consistent on the raw extent.
+     * (The old code mixed raw setter with box getter - 1px round-trip miss.) */
     const int fontHeight = getPaint().getFontMetricsInt(nullptr);
     // Make sure we don't setLineSpacing if it's not needed to avoid unnecessary redraw.
     if(lineHeight!=fontHeight) {
@@ -4846,7 +4868,15 @@ void TextView::updateTextColors() {
 }
 
 void TextView::setIncludeFontPadding(bool includepad) {
-    mIncludePad = includepad;
+    /* AOSP TextView.java setIncludeFontPadding: the flag changes font-metric
+     * padding - null the layout and ask for a new measure pass (the old
+     * setter only stored the flag, so the height never moved). */
+    if (mIncludePad != includepad) {
+        mIncludePad = includepad;
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
 }
 
 bool TextView::getIncludeFontPadding()const {

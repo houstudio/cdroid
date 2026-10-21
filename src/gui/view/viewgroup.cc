@@ -2734,6 +2734,9 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
 }
 
 void ViewGroup::invalidateChild(View*child,Rect&dirty){
+    /* AOSP ViewGroup.java:6113: the deprecated invalidateChild fires
+     * onDescendantInvalidated(child, child) - the CTS contract. */
+    onDescendantInvalidated(child, child);
     if(mAttachInfo==nullptr) return;
     
     ViewGroup* parent=this;
