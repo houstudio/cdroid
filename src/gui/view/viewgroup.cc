@@ -3157,11 +3157,23 @@ void ViewGroup::requestChildFocus(View*child,View*focused){
 }
 
 bool ViewGroup::hasPointerCapture()const{
+    /* AOSP: pointer capture is WINDOW-level state (View.hasPointerCapture
+     * reads mAttachInfo.mPointerCapture - every view in the window reports
+     * it). The port keeps the flag on the root group; a non-root group must
+     * ask the root, not its own (stale) copy. */
+    if (mParent != nullptr) {
+        return View::hasPointerCapture();   // routes through getRootView()
+    }
     return mPointerCapture;
 }
 
-void ViewGroup::requestPointerCapture(bool){
-    //TODO
+void ViewGroup::requestPointerCaptureInternal(bool enabled){
+    /* AOSP ViewRootImpl.requestPointerCapture (:6472-6481) routes through
+     * InputManagerGlobal and the capture change arrives asynchronously; the
+     * port has no input-manager round trip, so the change applies
+     * immediately (same observable: onPointerCaptureChange callbacks +
+     * hasPointerCapture flip on the root). */
+    handlePointerCaptureChanged(enabled);
 }
 
 void ViewGroup::handlePointerCaptureChanged(bool hasCapture) {
@@ -3169,9 +3181,9 @@ void ViewGroup::handlePointerCaptureChanged(bool hasCapture) {
         return;
     }
     mPointerCapture = hasCapture;
-    /*if (mView != nullptr) {
-        mView->dispatchPointerCaptureChanged(hasCapture);
-    }*/
+    /* AOSP ViewRootImpl.handlePointerCaptureChanged (:6483-6492): dispatch
+     * from the root view - here, this root group itself. */
+    dispatchPointerCaptureChanged(hasCapture);
 }
 
 void ViewGroup::clearChildFocus(View* child){
@@ -4107,9 +4119,12 @@ bool ViewGroup::dispatchCapturedPointerEvent(MotionEvent& event){
 }
 
 void ViewGroup::dispatchPointerCaptureChanged(bool hasCapture){
+    /* AOSP ViewGroup.java:2051-2059: exit hover targets, self, then EVERY
+     * child - a broadcast (the CTS asserts every view in the hierarchy is
+     * notified, :351-358). */
     exitHoverTargets();
     View::dispatchPointerCaptureChanged(hasCapture);
-    for (View*child:mChildren){
+    for (View* child : mChildren) {
         child->dispatchPointerCaptureChanged(hasCapture);
     }
 }

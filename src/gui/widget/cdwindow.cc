@@ -970,6 +970,11 @@ void Window::dispatchWindowFocusChanged(bool hasFocus){
     // AOSP ViewRootImpl order: the view tree first (per-view state updates:
     // pressed cleanup, IMM focusIn/out), THEN the tree observer listeners —
     // an observer listener reading view state must see the updated state.
+    /* AOSP ViewRootImpl.windowFocusChanged (:4799-4801): losing the window
+     * focus releases pointer capture (the Window IS the root group here). */
+    if (!hasFocus && hasPointerCapture()) {
+        handlePointerCaptureChanged(false);
+    }
     FrameLayout::dispatchWindowFocusChanged(hasFocus);
     mAttachInfo->mTreeObserver->dispatchOnWindowFocusChange(hasFocus);
 }

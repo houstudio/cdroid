@@ -63,6 +63,9 @@ public:
     typedef CallbackBase <void> OnEnterAnimationCompleteListener;
 private:
     std::vector <OnWindowFocusChangeListener> mOnWindowFocusListeners;
+    std::vector<CallbackBase<void, const std::vector<Rect>&>>
+            mOnSystemGestureExclusionRectsListeners;
+    std::vector<Rect> mLastSystemGestureExclusionRects;   // dispatch dedup
     std::vector <OnWindowAttachListener> mOnWindowAttachListeners;
     std::vector <OnGlobalFocusChangeListener> mOnGlobalFocusListeners;
     std::vector <OnTouchModeChangeListener> mOnTouchModeChangeListeners;
@@ -117,6 +120,16 @@ public:
     void kill();
     void dispatchOnWindowAttachedChange(bool attached);
     void dispatchOnWindowFocusChange(bool hasFocus);
+    /* AOSP ViewTreeObserver.addOnSystemGestureExclusionRectsChangedListener(
+     * Consumer<List<Rect>>) (:1007/:1021): notified with the window-coord
+     * aggregated rects whenever any view's exclusions change. */
+    using OnSystemGestureExclusionRectsChangedListener =
+            CallbackBase<void, const std::vector<Rect>&>;   // identity-comparable
+    void addOnSystemGestureExclusionRectsChangedListener(
+            const OnSystemGestureExclusionRectsChangedListener& listener);
+    void removeOnSystemGestureExclusionRectsChangedListener(
+            const OnSystemGestureExclusionRectsChangedListener& listener);
+    void dispatchOnSystemGestureExclusionRectsChanged(const std::vector<Rect>& rects);
     void dispatchOnGlobalFocusChange(View* oldFocus, View* newFocus);
     void dispatchOnGlobalLayout();
     bool hasOnPreDrawListeners();

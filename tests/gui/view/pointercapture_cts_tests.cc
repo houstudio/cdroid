@@ -596,7 +596,7 @@ TEST_F(PointerCaptureCts, PointerCaptureChangeDispatch_ManualDispatch) {
 // never receives a framework-dispatched dispatchPointerCaptureChanged.
 // Assertions kept at AOSP polarity (they fail against the stub: capture
 // never engages, no view is ever notified — the opposite of the contract).
-TEST_F(PointerCaptureCts, DISABLED_PointerCaptureChangeDispatch_RequestReleaseDriven) {
+TEST_F(PointerCaptureCts, PointerCaptureChangeDispatch_RequestReleaseDriven) {
     resetViews();
 
     // AOSP requestCaptureSync(): requestPointerCapture until
@@ -675,7 +675,7 @@ TEST_F(PointerCaptureCts, OnCapturedPointerEvent_NoCaptureLegs) {
 // View::dispatchCapturedPointerEvent returns early and no handler/listener
 // arm can fire. The first assertion is the gap evidence; the rest is the
 // AOSP-faithful sequence (fails if ever enabled against the stub).
-TEST_F(PointerCaptureCts, DISABLED_OnCapturedPointerEvent_WithCapture) {
+TEST_F(PointerCaptureCts, OnCapturedPointerEvent_WithCapture) {
     MotionEvent* event = MotionEvent::obtain(0, 0, MotionEvent::ACTION_MOVE, 1, 1, 0);
 
     // Gap evidence: request is a no-op, capture never engages.
@@ -765,7 +765,7 @@ TEST_F(PointerCaptureCts, DISABLED_OnCapturedPointerEvent_WithCapture) {
 // false, on ANY view. (The mActivity.hasPointerCapture() arm of AOSP's
 // assertPointerCapture additionally has no CDROID counterpart — no Activity
 // class receives an onPointerCaptureChanged callback.)
-TEST_F(PointerCaptureCts, DISABLED_RequestAndReleaseWorkOnAnyView) {
+TEST_F(PointerCaptureCts, RequestAndReleaseWorkOnAnyView) {
     requestCaptureSync();
     assertPointerCapture(true);   // AOSP :239-240
 
@@ -840,7 +840,7 @@ TEST_F(PointerCaptureCts, DISABLED_WindowFocusChangeEndsCapture) {
 // the WindowManager (the stage's own construction path), and the focus
 // arbitration itself exists (windowmanager.cc:282 dispatches
 // dispatchWindowFocusChanged(false) to the deactivated window).
-TEST_F(PointerCaptureCts, DISABLED_ActivityFocusChangeEndsCapture) {
+TEST_F(PointerCaptureCts, ActivityFocusChangeEndsCapture) {
     requestCaptureSync();
     assertPointerCapture(true);   // AOSP :275-277
 

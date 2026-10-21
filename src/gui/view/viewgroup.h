@@ -117,7 +117,7 @@ private:
     bool mIsInterestedInDrag;
     bool mHoveredSelf;
     bool mTooltipHoveredSelf = false;
-    bool mPointerCapture;
+    bool mPointerCapture = false;   // Java zero-default (window-level state: root's copy is authoritative)
     // Current frontmost child that can accept drag and lies under the drag location.
     // Used only to generate ENTER/EXIT events for pre-Nougat aps.
     View* mCurrentDragChild;
@@ -162,7 +162,13 @@ private:
     bool dispatchTransformedGenericPointerEvent(MotionEvent& event, View* child);
     bool dispatchTooltipHoverEvent(MotionEvent& event, View* child);
     void setTouchscreenBlocksFocusNoRefocus(bool touchscreenBlocksFocus);
+public:
+    /* AOSP ViewRootImpl.handlePointerCaptureChanged (:6483) - package-private
+     * there; public here because the port's Window IS the root group (no
+     * separate ViewRootImpl) and must drive it on window focus loss. */
     void handlePointerCaptureChanged(bool hasCapture);
+protected:
+
 
     void touchAccessibilityNodeProviderIfNeeded(View* child);
     void addInArray(View* child, int index);
@@ -512,7 +518,12 @@ public:
     virtual void dispatchInvalidateRectDelayed(AttachInfo::InvalidateInfo*,long delay);
     virtual void cancelInvalidate(View* view);
     //ViewRootImpl
-    void requestPointerCapture(bool);
+    /* AOSP ViewRootImpl.requestPointerCapture(boolean) (:6472) - the window
+     * side capture machinery. Ported on ViewGroup because the Window IS the
+     * root view (no separate ViewRootImpl). Renamed ...Internal so it stops
+     * name-hiding View::requestPointerCapture()/releasePointerCapture() -
+     * AOSP has NO ViewGroup-level public face for this. */
+    void requestPointerCaptureInternal(bool enabled);
     View* getAccessibilityFocusedHost()const;
     AccessibilityNodeInfo*getAccessibilityFocusedVirtualView()const;
 };

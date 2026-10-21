@@ -874,6 +874,10 @@ public:
     /* AOSP View.java: public faces (were protected in the port - a
      * signature-fidelity debt surfaced by SystemGestureExclusionRectsTest). */
     virtual void setSystemGestureExclusionRects(const std::vector<Rect>&rects);
+    /* Collect `view`'s own exclusion rects plus every descendant's, offset
+     * into the parent coordinate space (the window-coord aggregation behind
+     * the VTO OnSystemGestureExclusionRectsChanged notify). */
+    static void gatherSystemGestureExclusionRects(View& view, std::vector<Rect>& out);
     std::vector<Rect> getSystemGestureExclusionRects();
 protected:
     void setPreferKeepClear(bool preferKeepClear);

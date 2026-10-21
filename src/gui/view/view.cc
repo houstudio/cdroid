@@ -1998,12 +1998,61 @@ void View::postUpdate(const Runnable& r) {
 }
 
 void View::updateSystemGestureExclusionRects() {
-    if (mAttachInfo != nullptr) {
-        //mAttachInfo->mRootView->updateSystemGestureExclusionRectsForView(this);
+    /* Root aggregation + VTO notify (AOSP does this ViewRootImpl-side and
+     * hands the rects to WMS; the port's observable stop is the VTO
+     * listener with window-coord rects). */
+    if (mAttachInfo != nullptr && mAttachInfo->mRootView != nullptr) {
+        std::vector<Rect> aggregated;
+        gatherSystemGestureExclusionRects(*mAttachInfo->mRootView, aggregated);
+        if (mAttachInfo->mTreeObserver != nullptr) {
+            mAttachInfo->mTreeObserver->dispatchOnSystemGestureExclusionRectsChanged(aggregated);
+        }
+    }
+}
+
+/* Collect `view`'s own exclusion rects plus (for groups) every child's,
+ * transformed into the parent's coordinate space (AOSP gathers in window
+ * coords; this is the standard child-position minus parent-scroll step). */
+void View::gatherSystemGestureExclusionRects(View& view, std::vector<Rect>& out) {
+    /* AOSP: hidden views' exclusion rects do not count (the system ignores
+     * them). */
+    if (view.getVisibility() != VISIBLE) {
+        return;
+    }
+    if (view.mListenerInfo != nullptr) {
+        for (const Rect& r : view.mListenerInfo->mSystemGestureExclusionRects) {
+            out.push_back(r);
+        }
+    }
+    ViewGroup* group = dynamic_cast<ViewGroup*>(&view);
+    if (group != nullptr) {
+        for (View* child : group->mChildren) {
+            const float dx = child->mLeft - group->mScrollX;
+            const float dy = child->mTop - group->mScrollY;
+            std::vector<Rect> childRects;
+            gatherSystemGestureExclusionRects(*child, childRects);
+            for (Rect& r : childRects) {
+                r.offset((int)dx, (int)dy);
+                out.push_back(r);
+            }
+        }
     }
 }
 
 void View::setSystemGestureExclusionRects(const std::vector<Rect>&rects){
+    /* AOSP View.java:12889-12903: store a deep copy, climb to the root on
+     * change. The WMS hand-off (system gesture avoidance) has no port - the
+     * observable surface is getSystemGestureExclusionRects + the VTO
+     * OnSystemGestureExclusionRectsChanged listener with the aggregated
+     * window-coord rects. */
+    if (rects.empty() && mListenerInfo == nullptr) return;
+
+    ListenerInfo* info = getListenerInfo();
+    const bool rectsChanged = (info->mSystemGestureExclusionRects != rects);
+    if (rectsChanged) {
+        info->mSystemGestureExclusionRects = rects;
+        post([this] { updateSystemGestureExclusionRects(); });
+    }
 }
 
 std::vector<Rect> View::getSystemGestureExclusionRects(){
@@ -4167,16 +4216,18 @@ bool View::hasPointerCapture()const{
 }
 
 void View::requestPointerCapture(){
+    /* AOSP View.java:31061: forward to the ViewRoot; the port's root-group
+     * carries the machinery (requestPointerCaptureInternal). */
     ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
-        viewRootImpl->requestPointerCapture(true);
+        viewRootImpl->requestPointerCaptureInternal(true);
     }
 }
 
 void View::releasePointerCapture(){
     ViewGroup* viewRootImpl = getRootView();
     if (viewRootImpl != nullptr) {
-        viewRootImpl->requestPointerCapture(false);
+        viewRootImpl->requestPointerCaptureInternal(false);
     }
 }
 
@@ -6240,7 +6291,27 @@ void View::setFocusedByDefault(bool isFocusedByDefault){
 }
 
 void View::setVisibility(int visibility) {
+    const int oldVisibility = getVisibility();
     setFlags(visibility, VISIBILITY_MASK);
+    /* AOSP: a visibility change re-aggregates the system gesture exclusion
+     * rects (hidden views' rects stop counting; the position/visibility
+     * update listener drives the same updateSystemGestureExclusionRects
+     * run that setSystemGestureExclusionRects posts). Only views that
+     * HAVE rects can change the aggregate. */
+    if (visibility != oldVisibility) {
+        /* Unconditional: hiding an ANCESTOR also drops the subtree's rects
+         * (the case the per-view condition missed); the dispatch-side
+         * dedup (ViewTreeObserver) keeps no-op flips silent, mirroring
+         * AOSP's does-not-dispatch-when-unchanged contract. The posted
+         * run must not outlive the view (a flip on a dying view would
+         * drain into freed memory - the alive-flag GC seam, AdapterView::
+         * performItemClick idiom). */
+        auto alive = getAliveFlag();
+        post([this, alive] {
+            auto flag = alive.lock();
+            if (flag && *flag) updateSystemGestureExclusionRects();
+        });
+    }
 }
 
 int View::getVisibility() const {

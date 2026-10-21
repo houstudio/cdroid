@@ -461,4 +461,33 @@ void ViewTreeObserver::clearAllListeners() {
     mOnWindowShownListeners.clear();
     mOnDrawListeners.clear();
 }
-}//endof namespace
+
+void ViewTreeObserver::addOnSystemGestureExclusionRectsChangedListener(
+        const OnSystemGestureExclusionRectsChangedListener& listener) {
+    checkIsAlive();
+    mOnSystemGestureExclusionRectsListeners.push_back(listener);
+}
+
+void ViewTreeObserver::removeOnSystemGestureExclusionRectsChangedListener(
+        const OnSystemGestureExclusionRectsChangedListener& listener) {
+    checkIsAlive();
+    auto& v = mOnSystemGestureExclusionRectsListeners;
+    auto it = std::find(v.begin(), v.end(), listener);
+    if (it != v.end()) v.erase(it);
+}
+
+void ViewTreeObserver::dispatchOnSystemGestureExclusionRectsChanged(
+        const std::vector<Rect>& rects) {
+    /* AOSP dedups: no dispatch when the aggregated rects did not change
+     * (the doesNotDispatchWhenRectsDidNotChange contract; WMS-side in
+     * AOSP, observer-side here). */
+    if (rects == mLastSystemGestureExclusionRects) {
+        return;
+    }
+    mLastSystemGestureExclusionRects = rects;
+    auto listeners = mOnSystemGestureExclusionRectsListeners;
+    for (auto& listener : listeners) {   // CallbackBase::operator() is non-const
+        listener(rects);
+    }
+}
+}

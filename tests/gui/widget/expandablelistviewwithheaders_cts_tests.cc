@@ -185,9 +185,21 @@ class ElvWithHeadersCts : public testing::Test {
 protected:
     Context* mCtx = &App::getInstance();
     ExpandableListView* mElv = nullptr;
+    int mPanelFocusability = ViewGroup::FOCUS_AFTER_DESCENDANTS;
     ScenarioAdapter* mAdapter = nullptr;
 
     void SetUp() override {
+        /* Stage parity (the InitialFocusCts idiom): the shared stage's
+         * results pane is focusable and sits ahead of the content pane -
+         * key-driven selection walks stall against it in the shared-order
+         * run (in long order the stall outlives the 60s harness watchdog:
+         * every full-batch run since the ELV commit died here). Block the
+         * pane for the suite's duration, restore in TearDown. */
+        const int oldFocusability = GUIEnvironment::panel()
+                ->getDescendantFocusability();
+        mPanelFocusability = oldFocusability;
+        GUIEnvironment::panel()->setDescendantFocusability(
+                ViewGroup::FOCUS_BLOCK_DESCENDANTS);
         mElv = new ExpandableListView(mCtx);
         GUIEnvironment::content()->addView(mElv, 0,
                 new FrameLayout::LayoutParams(360, 300));
@@ -219,6 +231,7 @@ protected:
     }
 
     void TearDown() override {
+        GUIEnvironment::panel()->setDescendantFocusability(mPanelFocusability);
         mElv->setAdapter((ExpandableListAdapter*)nullptr);   // sever (header wrap + connector)
         GUIEnvironment::stage()->ensureTouchMode(true);
         GUIEnvironment::content()->removeView(mElv);

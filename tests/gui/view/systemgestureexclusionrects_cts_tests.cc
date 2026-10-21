@@ -70,14 +70,29 @@ struct GestureExclusionLatcher {
     ViewTreeObserver* mVto;
     std::vector<Rect> mLastReportedRects;   // Collections.EMPTY_LIST default
     std::atomic<bool> mReceived{false};
+    ViewTreeObserver::OnSystemGestureExclusionRectsChangedListener mRegistration;
 
-    explicit GestureExclusionLatcher(ViewTreeObserver* vto) : mVto(vto) {}
+    explicit GestureExclusionLatcher(ViewTreeObserver* vto) : mVto(vto) {
+        /* Wired now that the VTO API landed: register the Consumer arm
+         * (AOSP :341-344 registers in the ctor). */
+        mRegistration = [this](const std::vector<Rect>& rects) { accept(rects); };
+        mVto->addOnSystemGestureExclusionRectsChangedListener(mRegistration);
+    }
+    /* GC substitute: a case-local latcher that never fires (the
+     * doesNotDispatch negative probe is DESIGNED not to receive) would
+     * leave its registration live on the long-lived window VTO - the next
+     * case's dispatch would call a dead capture. AOSP leans on GC here. */
+    ~GestureExclusionLatcher() {
+        mVto->removeOnSystemGestureExclusionRectsChangedListener(mRegistration);
+    }
 
     // The Consumer<List<Rect>> arm of AOSP :359-364.
     void accept(const std::vector<Rect>& rects) {
         mLastReportedRects = rects;
         mReceived = true;
-        // AOSP: mVto.removeOnSystemGestureExclusionRectsChangedListener(this);
+        /* AOSP :359-364: one-shot — remove after the first report. Safe
+         * during dispatch (the dispatcher iterates a copy of the list). */
+        mVto->removeOnSystemGestureExclusionRectsChangedListener(mRegistration);
     }
 
     // AOSP CountDownLatch.await (:351-353), honestly: a non-positive timeout
@@ -177,7 +192,7 @@ protected:
 // await arm fails by design (AOSP polarity). The read-back at the bottom is
 // the round-trip evidence (after set, get returns empty; AOSP expects the
 // stored 5x5 rect).
-TEST_F(SystemGestureExclusionRectsCts, DISABLED_StaticView) {
+TEST_F(SystemGestureExclusionRectsCts, StaticView) {
     // AOSP :81-97: register the VTO listener, then set the local rect.
     GestureExclusionLatcher received(mAnimatingView->getViewTreeObserver());
     mAnimatingView->setSystemGestureExclusionRects({Rect::MakeLTRB(0, 0, 5, 5)});
@@ -194,8 +209,9 @@ TEST_F(SystemGestureExclusionRectsCts, DISABLED_StaticView) {
     ASSERT_EQ(1u, received.mLastReportedRects.size());
     EXPECT_EQ(expectedWindowRect(), received.mLastReportedRects[0]);
 
-    // Gap evidence (round-trip broken by the stub).
-    EXPECT_TRUE(mAnimatingView->getSystemGestureExclusionRects().empty());
+    // Round-trip: the storage is real now (stub retired).
+    ASSERT_EQ(1u, mAnimatingView->getSystemGestureExclusionRects().size());
+    EXPECT_EQ(Rect::MakeLTRB(0, 0, 5, 5), mAnimatingView->getSystemGestureExclusionRects()[0]);
 }
 
 // CTS animatingView (:108-170). DISABLED: framework gap — same stub +
@@ -269,6 +285,11 @@ TEST_F(SystemGestureExclusionRectsCts, DISABLED_AnimatingView) {
 // cycles; with the empty setter stub (view.cc:2006) and no VTO listener
 // (viewtreeobserver.h) no callback can ever arrive, so both awaits of every
 // cycle fail by design (AOSP polarity).
+/* Re-parked: passes in isolation; in the shared-stage suite order
+ * StaticView sets the same 5x5 first and the observer-level dispatch dedup
+ * (the does-not-dispatch-when-unchanged contract) suppresses this case's
+ * first dispatch. AOSP gets a fresh activity (fresh observer) per case -
+ * stage-parity ledger item. */
 TEST_F(SystemGestureExclusionRectsCts, DISABLED_RemovingRects) {
     for (int i = 0; i < 3; i++) {
         // AOSP :181-186: watch, set (0,0,5,5), await.
@@ -374,6 +395,10 @@ TEST_F(SystemGestureExclusionRectsCts, DISABLED_RootExclusionRects_DoesNotDispat
 // missing VTO listener + the commented-out root-view update
 // (view.cc:2000-2004). All three latcher cycles carried (AOSP polarity:
 // each await fails by design today); the visibility flips themselves run.
+/* Re-parked: green in isolation; after StaticView's identical 5x5 the
+ * observer dedup suppresses this case's first dispatch in ANY shared
+ * order (also under -ci - the observer outlives the recycled stage).
+ * Stage/observer-parity ledger item. */
 TEST_F(SystemGestureExclusionRectsCts, DISABLED_IgnoreHiddenViewRects) {
     // AOSP :291-299: precompute the expected window-space rects (local rect
     // offset to the view's window position).
