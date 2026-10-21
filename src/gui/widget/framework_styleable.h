@@ -303,6 +303,20 @@ namespace internal { namespace R { namespace styleable {
     constexpr int CompoundButton_buttonTint = 2;
     constexpr int CompoundButton_buttonTintMode = 3;
 
+    // ExpandableListView (11 attrs)
+    extern const uint32_t ExpandableListView[];
+    constexpr int ExpandableListView_groupIndicator = 0;
+    constexpr int ExpandableListView_childIndicator = 1;
+    constexpr int ExpandableListView_indicatorLeft = 2;
+    constexpr int ExpandableListView_indicatorRight = 3;
+    constexpr int ExpandableListView_childIndicatorLeft = 4;
+    constexpr int ExpandableListView_childIndicatorRight = 5;
+    constexpr int ExpandableListView_childDivider = 6;
+    constexpr int ExpandableListView_indicatorStart = 7;
+    constexpr int ExpandableListView_indicatorEnd = 8;
+    constexpr int ExpandableListView_childIndicatorStart = 9;
+    constexpr int ExpandableListView_childIndicatorEnd = 10;
+
     // FontFamily (5 attrs)
     extern const uint32_t FontFamily[];
     constexpr int FontFamily_fontProviderAuthority = 0;

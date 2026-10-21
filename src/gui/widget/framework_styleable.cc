@@ -54,6 +54,9 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t CheckedTextView[] = { 0x01010106, 0x01010108, 0x010104a7, 0x010104a8, 0x010d0027, 0 };
     const uint32_t Chronometer[] = { 0x01010105, 0x0101051b, 0 };
     const uint32_t CompoundButton[] = { 0x01010106, 0x01010107, 0x0101046f, 0x01010470, 0 };
+    const uint32_t ExpandableListView[] = {
+        0x0101010b, 0x0101010c, 0x0101010d, 0x0101010e, 0x0101010f, 0x01010110, 0x01010111,
+        0x010103d1, 0x010103d2, 0x010103d3, 0x010103d4, 0 };
     const uint32_t FontFamily[] = { 0x01010550, 0x01010551, 0x01010557, 0x0101055d, 0x01010622, 0 };
     const uint32_t FontFamilyFont[] = { 0x01010532, 0x01010533, 0x0101053f, 0x0101056f, 0x01010570, 0 };
     const uint32_t FrameLayout[] = { 0x0101010a, 0 };

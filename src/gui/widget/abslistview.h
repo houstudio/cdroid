@@ -366,7 +366,9 @@ protected:
     virtual void fillGap(bool down)=0;
     int findClosestMotionRow(int y);
     
-    ContextMenuInfo*createContextMenuInfo(View* view, int position, long id);
+    /* virtual: Java method — ExpandableListView overrides it to return
+     * ExpandableListContextMenuInfo (36 ExpandableListView.java:1135). */
+    virtual ContextMenuInfo*createContextMenuInfo(View* view, int position, long id);
     ContextMenuInfo*getContextMenuInfo()override;
     void positionSelectorLikeTouch(int position, View* sel, float x, float y);
     void positionSelectorLikeFocus(int position, View* sel);

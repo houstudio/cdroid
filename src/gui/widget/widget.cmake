@@ -113,6 +113,12 @@ list(APPEND WIDGET_SOURCES
     widget/listview.cc
     widget/gridview.cc
     widget/alphabetindexer.cc
+    widget/expandablelistposition.cc
+    widget/expandablelistadapter.cc
+    widget/baseexpandablelistadapter.cc
+    widget/expandablelistconnector.cc
+    widget/simpleexpandablelistadapter.cc
+    widget/expandablelistview.cc
 )
 if(ENABLE_SPINNER)
     list(APPEND WIDGET_SOURCES
@@ -132,6 +138,7 @@ list(APPEND WIDGET_SOURCES
     widget/linearlayout.cc
     widget/framelayout.cc
     widget/relativelayout.cc
+    widget/twolinelistitem.cc   # AOSP TwoLineListItem: simple_list_item_2 family inflation target
     widget/tabwidget.cc
     widget/gridlayout.cc
     widget/tablerow.cc

@@ -91,3 +91,23 @@ DisplayRefreshRate(1)、InputQueue(1)。
 - ✅ ACTV setThreshold/performCompletion → virtual;doBefore/doAfterTextChanged → public;SearchView SAC 恢复 override、forceSuggestionQuery 回正典双调
 - 计数陷阱第四变体:HSV 9 个宏生成 skip 案对 TEST_F grep 不可见("缺 14"实缺 6)
 - 配对污染台账(单跑全绿,候 A 方案解):Actv→AdapterView.AccessOnItemSelectedListener;LPW→TabWidget.SetCurrent/FocusCurrentTab;TimePicker 族内顺序
+
+## F. 跨会话裁决案(2026-10-21,LPW Anchoring)
+- **LPW AnchoringWithRightGravity/EndGravity @窄显示(1280x720)双树同红**(expected -55 / actual 0):
+  机制=popupwindow.cc:945 RIGHT 引力负 x → :953 `tryFitHorizontal` 窄屏判"放不下"夹回 displayFrame.left=0;宽几何(gui_test 无 DISPLAY 默认面)"放得下"保留 -55(故本会话绿)。
+  同屏 A/B 证非 17f83ad46 回归。**已结案(2026-10-21 夜,三方数据定谳)**:
+  - 决定性并读(PopupWindow.java:1740-1800):AOSP 次序与算术与端口**逐行一致**(gravity 右对齐在前、fit 在后;anchorLeftInScreen<displayFrameLeft 同样夹回);
+  - 隔壁 PROBE 三行(w=143 两树同、x=50→0→-55、首分支假→夹 0)坐实:-55 到达 tryFit 被夹,而 **AOSP 同数字同夹** —— CTS 敢期望 -55 只因真机锚布局带边距令该值恒 ≥0,测试在真机永远走不到左溢分支;端口夹具锚位(x≈50)恰好打进 AOSP 从未踩到的分支;
+  - 绿红环境差 = 两环境锚落位不同(舞台布局),非语义分歧;
+  - **裁决:框架无罪,测试侧补对称左夹持期望**(仿 AOSP 自家 rightmostX 分支);已落地,三种几何(无 DISPLAY/:99@720/全套件)全绿,探针已撤。
+
+## G. ELV 波(2026-10-21 下午)
+- ✅ **TwoLineListItem 落地**(99 行小类,twolinelistitem.{h,cc}+注册;连带 RelativeLayout 补 4 参构造 = 签名保真同族)—— simple_list_item_2 家族装载解锁,SimpleExpandableListAdapterCts 31/31 全绿零禁用
+- ~~SimpleExpandableListAdapter get*View 越界臂泄~~ **已修(收养缝,用户核准)**:try/catch 内仅对自 inflate 行(inflated 守卫,convertView 归调用者)delete 后重抛;可观察异常不变,vg 复核 definite=256B/1=cairo 基线,TextView 零泄
+- ELV 主族 12 文件在飞终审已过(int64_t packed 面/池化契约/两兄弟接缝 virtual 化)
+
+## H. AdapterView 监听族 nullability(2026-10-21,用户问政)
+- **族级移植收窄**:onItemClick 与 onItemSelected 的 view 参数 AOSP 均无注解且调用点透传可空源(performItemClick :326-341 体级判空;fireOnSelected :956-958 无守卫透传 getSelectedView(),后者选择已设行未布局时返 null);CDROID 全族收成 View& = NotNull 强加。null=无宿主行参与分发(键盘激活/预布局选择),非"宿主为 null"。
+- 候裁修向:typedef(OnItemClickListener/OnItemSelectedListener)与触发点(performItemClick/fireOnSelected 族)改 View*;族级 ABI 迁移,波及全部框架内消费 lambda 与存量测试。未动。
+- 关联已修:performItemClick 的 a11y 发送已按 AOSP 解除监听器门(:592,View& 下两分支恒发);ELV expandGroup/collapseGroup 空适配器 NPE 译 runtime_error(3 案转正)。
+- 附记:ElvWithHeadersCts 正典跑法 = -ci(结果面板在场改变舞台选择起点,与 InitialFocus 屏蔽面板同族奇偶性,非框架回归)。

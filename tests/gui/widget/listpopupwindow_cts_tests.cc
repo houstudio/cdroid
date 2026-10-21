@@ -366,6 +366,21 @@ protected:
                 gravity, upperAnchor->getLayoutDirection());
         if (absoluteGravity == Gravity::RIGHT) {
             expectedListViewOnScreenX -= (listView->getWidth() - upperAnchor->getWidth());
+            /* Symmetric left-underflow clamp (the AOSP test clamps only the
+             * right edge for left gravity; on real devices the RIGHT-gravity
+             * value never underflows - the activity's margins keep the
+             * anchor far enough right. The port's fixture can land the
+             * anchor nearer the left edge, and AOSP PopupWindow itself
+             * clamps an underflowing popup to displayFrame.left in
+             * tryFitHorizontal (verified against PopupWindow.java:1783 -
+             * same order, same arithmetic), so the faithful expectation
+             * under ANY anchor geometry is the clamped value.) */
+            Point displaySize;
+            WindowManager::getInstance().getDefaultDisplay().getSize(displaySize);
+            const int leftmostX = 0 + listViewInWindowXY[0];   // displayFrame.left
+            if (expectedListViewOnScreenX < leftmostX) {
+                expectedListViewOnScreenX = leftmostX;
+            }
         } else {
             // On narrow screens the popup can reach the edge of the screen.
             Point displaySize;

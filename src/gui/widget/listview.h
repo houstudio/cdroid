@@ -168,7 +168,9 @@ protected:
     int findMotionRow(int y)override;
     bool canAnimate()const override;
     void setSelectionInt(int position)override;
-    void drawDivider(Canvas&canvas,const Rect&bounds, int childIndex);
+    /* virtual: Java method — ExpandableListView overrides it to draw the
+     * child divider (36 ExpandableListView.java:1236). */
+    virtual void drawDivider(Canvas&canvas,const Rect&bounds, int childIndex);
     void drawOverscrollHeader(Canvas&canvas, Drawable* drawable,Rect& bounds);
     void drawOverscrollFooter(Canvas&canvas, Drawable* drawable,Rect& bounds);
 

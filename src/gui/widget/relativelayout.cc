@@ -53,10 +53,16 @@ RelativeLayout::RelativeLayout(Context*ctx)
 RelativeLayout::RelativeLayout(Context* context,const AttributeSet* attrs):RelativeLayout(context,attrs,0){}
 
 RelativeLayout::RelativeLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
- :ViewGroup(context,pAttrs, defStyleAttr){
+    :RelativeLayout(context,pAttrs,defStyleAttr,0){
+}
+
+/* AOSP RelativeLayout(Context, AttributeSet, int, int): the defStyleRes arm
+ * (TwoLineListItem's super call lands here — 36 TwoLineListItem.java:59). */
+RelativeLayout::RelativeLayout(Context* context,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+ :ViewGroup(context,pAttrs, defStyleAttr, defStyleRes){
     mDirtyHierarchy = true;
     // Phase 2: TypedArray (binary AXML typed resolution). ta=null → text XML fallback.
-    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::RelativeLayout, defStyleAttr);
+    auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::RelativeLayout, defStyleAttr, defStyleRes);
     
 mIgnoreGravity = (int)ta->getResourceId(R::styleable::RelativeLayout_ignoreGravity,(uint32_t)View::NO_ID);
 mGravity = ta->getInt(R::styleable::RelativeLayout_gravity,mGravity);

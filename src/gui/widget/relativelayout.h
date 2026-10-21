@@ -153,6 +153,7 @@ public:
     RelativeLayout(Context*ctx);   // AOSP RelativeLayout(Context)
     RelativeLayout(Context* context,const AttributeSet* attrs);
     RelativeLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
+    RelativeLayout(Context* context,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~RelativeLayout()override;
     bool shouldDelayChildPressedState()override;
     void setIgnoreGravity(int viewId);

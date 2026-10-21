@@ -590,12 +590,15 @@ bool AdapterView::isScrollableForAccessibility() {
 }
 
 bool AdapterView::performItemClick(View& view, int position, long id){
+    /* AOSP AdapterView.java:326-341: the click listener runs first (its side
+     * effects may destroy the view — a dropdown row dies with its popup; the
+     * alive flag keeps the follow-up event a no-op instead of a dangling
+     * call, GC seam), then TYPE_VIEW_CLICKED is sent for ANY non-null view —
+     * the a11y notify is NOT gated on a listener being installed (the port's
+     * View& face cannot express the null case; a reference is always sent). */
+    std::weak_ptr<bool> alive;
     if (mOnItemClickListener != nullptr) {
-        // AOSP runs the click listener FIRST and notifies accessibility
-        // after its side effects. The listener may destroy the view (a
-        // dropdown row dies with its popup) — the alive flag keeps the
-        // follow-up event a no-op instead of a dangling call (GC seam).
-        auto alive = view.getAliveFlag();
+        alive = view.getAliveFlag();
         playSoundEffect(SoundEffectConstants::CLICK);
         mOnItemClickListener(*this,view, position, id);
         auto flag = alive.lock();
@@ -604,6 +607,9 @@ bool AdapterView::performItemClick(View& view, int position, long id){
         }
         return true;
     }
+    /* No listener ran — the view is untouched (no destruction window), the
+     * a11y event still goes out for it (AOSP: view != null). */
+    view.sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_CLICKED);
     return false;
 }
 
