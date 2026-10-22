@@ -3600,6 +3600,42 @@ void RecyclerView::markItemDecorInsetsDirty() {
     mRecycler->markItemDecorInsetsDirty();
 }
 
+/* AOSP 31+ TYPE_STRETCH overscroll (see ScrollView for the mechanism note).
+ * RV has 4 edge effects; vertical stretch uses top/bottom, horizontal left/right. */
+float RecyclerView::getOverscrollStretchOffsetY() {
+    if (mTopGlow && !mTopGlow->isFinished() && mTopGlow->getDistance() > 0
+            && mTopGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
+        return mTopGlow->getDistance() * getHeight();
+    if (mBottomGlow && !mBottomGlow->isFinished() && mBottomGlow->getDistance() > 0
+            && mBottomGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
+        return -mBottomGlow->getDistance() * getHeight();
+    return 0;
+}
+
+float RecyclerView::getOverscrollStretchOffsetX() {
+    if (mLeftGlow && !mLeftGlow->isFinished() && mLeftGlow->getDistance() > 0
+            && mLeftGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
+        return mLeftGlow->getDistance() * getWidth();
+    if (mRightGlow && !mRightGlow->isFinished() && mRightGlow->getDistance() > 0
+            && mRightGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
+        return -mRightGlow->getDistance() * getWidth();
+    return 0;
+}
+
+void RecyclerView::dispatchDraw(Canvas& c) {
+    const float stretchY = getOverscrollStretchOffsetY();
+    const float stretchX = getOverscrollStretchOffsetX();
+    if (stretchY != 0 || stretchX != 0) {
+        c.save();
+        c.translate(stretchX, stretchY);
+        ViewGroup::dispatchDraw(c);
+        c.restore();
+        postInvalidateOnAnimation();
+    } else {
+        ViewGroup::dispatchDraw(c);
+    }
+}
+
 void RecyclerView::draw(Canvas& c) {
     ViewGroup::draw(c);
 

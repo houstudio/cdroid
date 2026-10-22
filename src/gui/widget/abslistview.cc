@@ -2150,7 +2150,20 @@ void AbsListView::setSelectedChildViewEnabled(bool selectedChildViewEnabled){
     mIsChildViewEnabled = selectedChildViewEnabled;
 }
 
+/* AOSP 31+ TYPE_STRETCH overscroll (see ScrollView for the mechanism note). */
+float AbsListView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
+        return mEdgeGlowTop->getDistance() * getHeight();
+    if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
+        return -mEdgeGlowBottom->getDistance() * getHeight();
+    return 0;
+}
+
 void AbsListView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) canvas.save(), canvas.translate(0, stretch);
     const bool clipToPadding = (mGroupFlags & CLIP_TO_PADDING_MASK) == CLIP_TO_PADDING_MASK;
     if (clipToPadding) {
         canvas.save();
@@ -2170,6 +2183,10 @@ void AbsListView::dispatchDraw(Canvas& canvas) {
     if (clipToPadding) {
         canvas.restore();
         mGroupFlags |= CLIP_TO_PADDING_MASK;
+    }
+    if (stretch != 0) {
+        canvas.restore();
+        postInvalidateOnAnimation();
     }
 }
 

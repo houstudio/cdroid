@@ -339,6 +339,7 @@ protected:
     View*getAccessibilityFocusedChild(View* focusedView);
     bool shouldDrawSelector();
     void dispatchDraw(Canvas& canvas)override;
+    float getOverscrollStretchOffset();
     void dispatchSetPressed(bool pressed)override;
     void onLayout(bool changed, int l, int t, int w, int h)override;
     void onCancelPendingInputEvents()override;
