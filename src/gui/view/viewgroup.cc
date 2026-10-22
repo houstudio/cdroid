@@ -1212,7 +1212,14 @@ void ViewGroup::onChildVisibilityChanged(View* child, int oldVisibility, int new
 }
 
 void ViewGroup::attachViewToParent(View* child, int index, LayoutParams* params){
-    child->mLayoutParams = params;
+    /* AOSP assigns child.mLayoutParams = params and lets GC reclaim the old
+     * params (the CTS cluster cases re-attach with null). C++ counterpart:
+     * delete the displaced params, same ownership rule as the
+     * preventRequestLayout arm of addView below. */
+    if (child->mLayoutParams != params) {
+        delete child->mLayoutParams;
+        child->mLayoutParams = params;
+    }
 
     if (index < 0) {
         index = getChildCount();
