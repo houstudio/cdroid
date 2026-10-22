@@ -1582,13 +1582,37 @@ TEST_F(ListViewCts, RequestLayoutWithTemporaryDetach) {
     pumpFor(50);                      // views are freed by the resetList)
 }
 
-// --- testJumpDrawables --------------------------------------------------------
-
 TEST_F(ListViewCts, JumpDrawables) {
     ArrayAdapterWithMockDrawable adapter(&App::getInstance());
     for (int i = 0; i < 50; i++) {
         adapter.add(std::to_string(i));
     }
+
+    // Stack-adapter sever guard (AOSP's GC counterpart): an ASSERT failure
+    // below returns early and skips the tail sever - without this, TearDown's
+    // removeView -> onDetachedFromWindow -> unregisterAdapterObserver would
+    // dereference the dead stack adapter (the -ci battery SEGV family).
+    struct SeverOnExit {
+        ListView* lv;
+        ~SeverOnExit() {
+            lv->setAdapter(nullptr);
+            pumpFor(50);
+            // restore the stage focusability the case blocked (see below)
+            GUIEnvironment::content()->setDescendantFocusability(
+                    ViewGroup::FOCUS_BEFORE_DESCENDANTS);
+        }
+    } severOnExit{mListView};
+
+    // AOSP parity: on a real device the fresh activity's window focus arrives
+    // asynchronously - at the first layout the list is NOT yet focused, so
+    // shouldShowSelector() is false and setupChild does not select row 0 (the
+    // jump count stays 1). The -ci stage grants focus synchronously and the
+    // traversal re-grants it even after clearFocus (the list is the only
+    // focusable); block descendants for the case instead - the InitialFocus
+    // convention.
+    mListView->clearFocus();
+    GUIEnvironment::content()->setDescendantFocusability(
+            ViewGroup::FOCUS_BLOCK_DESCENDANTS);
 
     // Initial state should jump exactly once during attach (View's
     // onAttachedToWindow -> jumpDrawablesToCurrentState).
