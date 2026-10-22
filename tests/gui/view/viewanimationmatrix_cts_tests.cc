@@ -6,11 +6,14 @@
 // (activity + layout replicated in code below — the harness has no Activities).
 //
 // CDROID adaptation notes:
-//  - android.graphics.Matrix -> Cairo::Matrix. set*/post* semantics rebuilt on
-//    the cairo primitives (composition orders below pinned empirically against
-//    system cairo): cairo Matrix::translate/rotate pre-concatenate, i.e. they
-//    are Android *pre*-ops, and Android *post*-ops are expressed with
-//    operator* on the free constructors. Android takes degrees, cairo radians.
+//  - android.graphics.Matrix -> Cairo::Matrix. Composition convention
+//    (pinned empirically): the VENDORED cairomm operator*(a, b) ==
+//    cairo_matrix_multiply(&m, &a, &b) applies a to coordinates BEFORE b
+//    (row-vector convention). Member translate/rotate/scale pre-concatenate
+//    in application order (they apply before the matrix's existing
+//    transform) and are therefore Android *pre*-ops; Android *post*-ops
+//    are expressed with operator* (left factor = applied first).
+//    Android takes degrees, cairo radians.
 //  - Matrix.equals is element-wise (android-36 Matrix.java:299), so the getter
 //    case compares the six matrix elements.
 //  - waitForDraw uses ViewTreeObserver.registerFrameCommitCallback — not ported
@@ -22,16 +25,17 @@
 //    view.w x view.h rect of the root (the CTS srcRect sits at the root's
 //    window location, sized to the view).
 //
-// Expected-red note (draw composition order): hwui applies the render-node
-// transform as translate(left, top) -> concat(animationMatrix) ->
-// concat(propertyMatrix) (RenderNodeDrawable.cpp:349-366, Android-12 tree), so
-// a local point maps device = T . A . P(p). CDROID's software path calls
-// transform(getMatrix()) (property) *before* transform(mAnimationMatrix)
-// (view.cc ~3853), and with cairo a later transform applies first to user
-// coordinates: device = T . P . A(p). For this CTS's pivoted R(-45) animation
-// matrix undoing the view's R(45) property rotation, T.A.P lands the view in
-// the top-left corner while T.P.A does not — testAnimationMatrixAppliedDuringDrawing
-// is the red that pins that divergence.
+// Draw composition order (resolved): hwui applies the render-node transform
+// as translate(left, top) -> concat(animationMatrix) -> concat(propertyMatrix)
+// (RenderNodeDrawable.cpp, Android-12 tree), so a local point maps
+// device = T . A . P(p); view.cc applies the animation-matrix block before
+// the property block, which cairo (later transform applies first to user
+// coordinates) lands on exactly that order. The historical red of
+// testAnimationMatrixAppliedDuringDrawing was NOT a framework divergence:
+// the stage's matrix helpers assumed the opposite operator* convention, so
+// the "undo rotation" animation matrix was actually built as a rotation
+// about the negated pivot plus a pre-translate, and the view never reached
+// the top-left corner.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <guienvironment.h>
@@ -49,19 +53,23 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 
 // Matrix.setRotate(degrees, px, py): rotation about a point ==
-// T(px,py) . R(deg) . T(-px,-py) (cairo operator* applies the right-most
-// factor to coordinates first).
+// p -> R(p - pivot) + pivot. The vendored cairomm operator*(a, b) maps to
+// cairo_matrix_multiply(&m, &a, &b), whose product applies a to coordinates
+// BEFORE b (row-vector convention - pinned empirically: T(p)*R*T(-p) with
+// p=(15,15), R(-45deg) yielded the rotation about (-15,-15), x0=+6.21).
+// So write the factors in application order, left to right:
+// T(-pivot) then R then T(pivot).
 Cairo::Matrix androidSetRotateAboutPoint(float degrees, float px, float py) {
     const double rad = degrees * kPi / 180.0;
-    return Cairo::translation_matrix(px, py)
+    return Cairo::translation_matrix(-px, -py)
          * Cairo::rotation_matrix(rad)
-         * Cairo::translation_matrix(-px, -py);
+         * Cairo::translation_matrix(px, py);
 }
 
-// Matrix.postTranslate(dx, dy): translation applied in output space ==
-// T(dx,dy) . M.
+// Matrix.postTranslate(dx, dy): translation applied in OUTPUT space, i.e.
+// after m. Vendored operator* applies the left factor first, so m goes left.
 Cairo::Matrix androidPostTranslate(const Cairo::Matrix& m, float dx, float dy) {
-    return Cairo::translation_matrix(dx, dy) * m;
+    return m * Cairo::translation_matrix(dx, dy);
 }
 
 // android.graphics.Matrix.equals(Object) is element-wise (Matrix.java:299,

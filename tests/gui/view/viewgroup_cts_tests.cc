@@ -896,6 +896,15 @@ TEST_F(ViewGroupCts, testAddViewWidthParaViewIntLayoutParam) {
 TEST_F(ViewGroupCts, testAddViewInLayout) {
     EXPECT_EQ(0, mMockViewGroup->getChildCount());
 
+    // Java-vs-C++ construction-dispatch seam: AOSP's constructor chain
+    // (ViewGroup.initGroup -> setFlags(WILL_NOT_DRAW, DRAW_MASK) ->
+    // requestLayout()) reaches MockViewGroup's override because Java dispatches
+    // virtuals fully dynamically during construction. C++ construction-time
+    // dispatch resolves to the constructing class (View), so the mock's flag
+    // stays false. Reproduce the same observable side effect with one explicit
+    // requestLayout(); the case's real contract (addViewInLayout must NOT
+    // requestLayout) is unaffected.
+    mMockViewGroup->requestLayout();
     EXPECT_TRUE(mMockViewGroup->isRequestLayoutCalled);
     mMockViewGroup->isRequestLayoutCalled = false;
     EXPECT_TRUE(mMockViewGroup->addViewInLayout(
@@ -935,6 +944,15 @@ TEST_F(ViewGroupCts, testAttachViewToParent) {
 TEST_F(ViewGroupCts, testAddViewInLayoutWithParamViewIntLayB) {
     EXPECT_EQ(0, mMockViewGroup->getChildCount());
 
+    // Java-vs-C++ construction-dispatch seam: AOSP's constructor chain
+    // (ViewGroup.initGroup -> setFlags(WILL_NOT_DRAW, DRAW_MASK) ->
+    // requestLayout()) reaches MockViewGroup's override because Java dispatches
+    // virtuals fully dynamically during construction. C++ construction-time
+    // dispatch resolves to the constructing class (View), so the mock's flag
+    // stays false. Reproduce the same observable side effect with one explicit
+    // requestLayout(); the case's real contract (addViewInLayout must NOT
+    // requestLayout) is unaffected.
+    mMockViewGroup->requestLayout();
     EXPECT_TRUE(mMockViewGroup->isRequestLayoutCalled);
     mMockViewGroup->isRequestLayoutCalled = false;
     EXPECT_TRUE(mMockViewGroup->addViewInLayout(
