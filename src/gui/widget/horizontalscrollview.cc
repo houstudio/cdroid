@@ -1355,6 +1355,7 @@ bool HorizontalScrollView::shouldDisplayEdgeEffects()const{
  * for the mechanism note: canvas translation, EdgeEffect-driven). */
 float HorizontalScrollView::getOverscrollStretchOffset() {
     if (!shouldDisplayEdgeEffects()) return 0;
+    if (mEdgeGlowLeft->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
     if (!mEdgeGlowLeft->isFinished() && mEdgeGlowLeft->getDistance() > 0)
         return mEdgeGlowLeft->getDistance() * getWidth();
     if (!mEdgeGlowRight->isFinished() && mEdgeGlowRight->getDistance() > 0)

@@ -24,15 +24,14 @@
 namespace cdroid{
 
 class EdgeEffect{
-private:
-    /*Completely disable edge effect*/
+public:
+    /* AOSP EdgeEffect TYPE constants (public: scrolling containers query the
+     * mode to apply stretch-translation vs glow-drawing — mutually exclusive). */
     static constexpr int TYPE_NONE = -1;
-
-    /*Use a color edge glow for the edge effect.*/
     static constexpr int TYPE_GLOW = 0;
-
-    /*Use a stretch for the edge effect. */
     static constexpr int TYPE_STRETCH = 1;
+
+private:
     /**
      * The velocity threshold before the spring animation is considered settled.
      * The idea here is that velocity should be less than 0.1 pixel per second.
@@ -152,7 +151,11 @@ private:
 private:
     void update();
     void updateSpring();
-    int  getCurrentEdgeEffectBehavior()const;
+public:
+    /* Access promoted: scrolling containers query the mode to decide
+     * stretch-translation vs glow-drawing (TYPE_GLOW draws arcs,
+     * TYPE_STRETCH translates content — never both). */
+    int getCurrentEdgeEffectBehavior()const;
     float calculateDistanceFromGlowValues(float scale, float alpha);
     bool isAtEquilibrium()const;
     float dampStretchVector(float normalizedVec)const;

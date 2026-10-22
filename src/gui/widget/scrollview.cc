@@ -1466,6 +1466,9 @@ void ScrollView::scrollTo(int x, int y){
  * onPullDistance()/onRelease() already drive (fully AOSP-aligned). */
 float ScrollView::getOverscrollStretchOffset() {
     if (!shouldDisplayEdgeEffects()) return 0;
+    /* Only in stretch mode: glow mode draws arcs, stretch translates
+     * content — never both simultaneously (the mode is system-wide). */
+    if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
     // AOSP 31+: EdgeEffect.getDistance() * view height (same formula)
     if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
         return mEdgeGlowTop->getDistance() * getHeight();
