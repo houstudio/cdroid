@@ -1,6 +1,13 @@
-#include<cdroid.h>
-#include<widget/internal_R.h>
-#include<cdlog.h>
+#include <core/app.h>
+#include <widget/cdwindow.h>
+#include <widget/scrollview.h>
+#include <widget/linearlayout.h>
+#include <widget/edittext.h>
+#include <widget/textview.h>
+#include <widget/checkbox.h>
+#include <widget/listview.h>
+#include <widget/adapter.h>
+#include <drawable/colordrawable.h>
 
 class MyAdapter:public ArrayAdapter<std::string>{
    private:

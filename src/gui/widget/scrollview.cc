@@ -1431,6 +1431,13 @@ void ScrollView::endDrag() {
     if (shouldDisplayEdgeEffects()) {
         mEdgeGlowTop->onRelease();
         mEdgeGlowBottom->onRelease();
+        /* AOSP 31+: kick the spring-back loop. Without this frame request,
+         * onRelease sets state=RECEDE but nobody schedules the next draw —
+         * the stretched content stays frozen until the next user touch
+         * ("can't spring back / can't operate" report). */
+        if (!mEdgeGlowTop->isFinished() || !mEdgeGlowBottom->isFinished()) {
+            postInvalidateOnAnimation();
+        }
     }
 
     /*if (mScrollStrictSpan != nullptr) {
@@ -1447,6 +1454,38 @@ void ScrollView::scrollTo(int x, int y){
         if (x != mScrollX || y != mScrollY) {
 	    FrameLayout::scrollTo(x, y);
         }
+    }
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll: the content follows the finger past
+ * the edge, then springs back. AOSP applies this via RenderNode stretch
+ * (a visual-only transform on the display list); CDROID's immediate-mode
+ * equivalent is a canvas translation before dispatchDraw - same visual
+ * result, same timing, same spring-back from EdgeEffect's physics.
+ * The offset is queried from the same EdgeEffect state machine that
+ * onPullDistance()/onRelease() already drive (fully AOSP-aligned). */
+float ScrollView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    // AOSP 31+: EdgeEffect.getDistance() * view height (same formula)
+    if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
+        return mEdgeGlowTop->getDistance() * getHeight();
+    if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
+        return -mEdgeGlowBottom->getDistance() * getHeight();
+    return 0;
+}
+
+void ScrollView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(0, stretch);
+        FrameLayout::dispatchDraw(canvas);
+        canvas.restore();
+        /* postInvalidateOnAnimation (not invalidate): this runs inside the
+         * draw pass; post- is the safe scheduling form. */
+        postInvalidateOnAnimation();
+    } else {
+        FrameLayout::dispatchDraw(canvas);
     }
 }
 

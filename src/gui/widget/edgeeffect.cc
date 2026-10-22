@@ -252,7 +252,15 @@ bool EdgeEffect::draw(Canvas& canvas){
         canvas.fill();
 
         canvas.restore();
-    }else if(edgeEffectBehavior == TYPE_STRETCH /*&& canvas instanceof RecordingCanvas*/){
+    }else if(edgeEffectBehavior == TYPE_STRETCH){
+        /* AOSP 31+: stretch spring-back is driven by a SpringAnimation on
+         * DISTANCE (EdgeEffect.java startSpringAnimation). The visual offset
+         * is the caller's dispatchDraw translation (ScrollView et al); this
+         * branch advances the spring physics so getDistance() animates back
+         * to 0 and draw() returns true (keep invalidating) until settled. */
+        if (mState != STATE_IDLE && mState != STATE_PULL) {
+            updateSpring();
+        }
     }else{
         mState = STATE_IDLE;
         mDistance = 0;

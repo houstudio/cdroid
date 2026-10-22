@@ -521,6 +521,8 @@ bool HorizontalScrollView::onTouchEvent(MotionEvent& ev) {
             if (shouldDisplayEdgeEffects()) {
                 mEdgeGlowLeft->onRelease();
                 mEdgeGlowRight->onRelease();
+                if (!mEdgeGlowLeft->isFinished() || !mEdgeGlowRight->isFinished())
+                    postInvalidateOnAnimation();
             }
         }
         break;
@@ -536,6 +538,8 @@ bool HorizontalScrollView::onTouchEvent(MotionEvent& ev) {
             if (shouldDisplayEdgeEffects()) {
                 mEdgeGlowLeft->onRelease();
                 mEdgeGlowRight->onRelease();
+                if (!mEdgeGlowLeft->isFinished() || !mEdgeGlowRight->isFinished())
+                    postInvalidateOnAnimation();
             }
         }
         break;
@@ -592,7 +596,7 @@ bool HorizontalScrollView::onGenericMotionEvent(MotionEvent& event){
                     if(canOverscroll){
                         mEdgeGlowLeft->onPullDistance(-(float) newScrollX / getWidth(),0.5f);
                         mEdgeGlowLeft->onRelease();
-                        invalidate();
+                        postInvalidateOnAnimation();
                         absorbed = true;
                     }
                     newScrollX = 0;
@@ -600,7 +604,7 @@ bool HorizontalScrollView::onGenericMotionEvent(MotionEvent& event){
                     if(canOverscroll){
                         mEdgeGlowRight->onPullDistance((float) (newScrollX - range) / getWidth(), 0.5f);
                         mEdgeGlowRight->onRelease();
-                        invalidate();
+                        postInvalidateOnAnimation();
                         absorbed = true;
                     }
                     newScrollX = range;
@@ -1345,6 +1349,30 @@ void HorizontalScrollView::scrollTo(int x, int y){
 
 bool HorizontalScrollView::shouldDisplayEdgeEffects()const{
     return getOverScrollMode() != OVER_SCROLL_NEVER;
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll - horizontal variant (see ScrollView
+ * for the mechanism note: canvas translation, EdgeEffect-driven). */
+float HorizontalScrollView::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (!mEdgeGlowLeft->isFinished() && mEdgeGlowLeft->getDistance() > 0)
+        return mEdgeGlowLeft->getDistance() * getWidth();
+    if (!mEdgeGlowRight->isFinished() && mEdgeGlowRight->getDistance() > 0)
+        return -mEdgeGlowRight->getDistance() * getWidth();
+    return 0;
+}
+
+void HorizontalScrollView::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(stretch, 0);
+        FrameLayout::dispatchDraw(canvas);
+        canvas.restore();
+        postInvalidateOnAnimation();
+    } else {
+        FrameLayout::dispatchDraw(canvas);
+    }
 }
 
 void HorizontalScrollView::draw(Canvas& canvas){

@@ -97,6 +97,9 @@ protected:
     bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate)override;
     void onLayout(bool changed, int l, int t, int w, int h)override;
     void draw(Canvas& canvas)override;
+    /* AOSP 31+ TYPE_STRETCH: content offset during overscroll (see .cc). */
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     void onRestoreInstanceState(Parcelable& state)override;
     Parcelable*onSaveInstanceState()override;
 public:

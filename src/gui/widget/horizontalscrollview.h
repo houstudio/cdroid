@@ -72,6 +72,9 @@ private:
     bool scrollToChildRect(const Rect& rect, bool immediate);
     bool isViewDescendantOf(View* child, View* parent);
     bool shouldDisplayEdgeEffects()const;
+    /* AOSP 31+ TYPE_STRETCH: horizontal content offset (see .cc). */
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     bool shouldAbsorb(EdgeEffect* edgeEffect, int velocity);
 protected:
     float getLeftFadingEdgeStrength()override;
