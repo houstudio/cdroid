@@ -66,7 +66,12 @@ Dialog::Dialog(Context* context,int themeResId,bool createContextThemeWrapper){
 
 Dialog::~Dialog(){
     if(mWindow){
-        WindowManager::getInstance().removeWindow(mWindow);
+        /* Full close (not bare removeWindow): the old path only unlisted the
+         * window — the posted delete lambda never ran, leaking the whole
+         * Window object with its view tree (weardemos case 9 residual: the
+         * two AlertDialog windows per round that removeWindow'd but never
+         * destructed). close() does removeWindow + lifecycle + posted delete. */
+        mWindow->close();
     } else if (mDismissedWindow && Looper::getMainLooper()->getQueue()->isQuitting()) {
         // Dismissed earlier: the window's teardown was handed to close()'s exit
         // animation + posted deletes. At quit those posts are dropped by the
