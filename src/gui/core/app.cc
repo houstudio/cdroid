@@ -903,6 +903,9 @@ Window* App::performLaunch(const Intent& intent){
     // Context ctor consumes while building its ContextThemeWrapper overlay.
     const ActivityInfo* info = getActivityInfo(className);
     mPendingActivityTheme = info && info->theme ? info->theme : mApplicationTheme;
+    /* Capture the CALLER before instantiate — the new window's ctor changes
+     * the active window, so checking after would always return the new one. */
+    Window* caller = WindowManager::getInstance().getActiveWindow();
     ActivityFactory factory;
     Window* window = factory.instantiate(className);
     mPendingActivityTheme = 0;
@@ -911,6 +914,49 @@ Window* App::performLaunch(const Intent& intent){
         if (info && info->configChanges) window->setConfigChanges(info->configChanges);
         window->setIntent(intent);
         if((intent.getFlags() & Intent::FLAG_ACTIVITY_NO_HISTORY) != 0) window->setNoHistory(true);
+
+        /* Minimal back-stack semantics (AOSP ActivityStack): the WindowManager's
+         * window list IS the back stack. When the ROOT activity (index 0, the
+         * launcher) launches a new child, any other non-root windows above it
+         * are zombie children from a previous launch whose exit missed (auto-
+         * test BACK landing on the wrong window after a layout change — the
+         * weardemos case 9 trigger). Closing them here bounds the stack to
+         * [root, current-child]. When a CHILD launches (stacking), no cleanup
+         * — normal AOSP stack push. */
+        {
+            std::vector<Window*> wins;
+            WindowManager::getInstance().getWindows(wins);
+            const bool callerIsRoot = (wins.size() > 0 && caller == wins[0]);
+            if (callerIsRoot) {
+                /* DEFERRED: close() during performLaunch races with the new
+                 * window's own setup (posted delete lambdas interleave with
+                 * the launch sequence — SEGV). Collect zombies now, close on
+                 * the next frame when the launch has settled. */
+                std::vector<Window*> zombies;
+                for (int i = (int)wins.size() - 1; i >= 1; i--) {
+                    if (wins[i] == window) continue;
+                    zombies.push_back(wins[i]);
+                }
+                if (!zombies.empty()) {
+                    /* Re-query at execution time: the captured zombie pointers
+                     * may already be destroyed by the time this posted lambda
+                     * runs (UAF — a zombie closed by another path between
+                     * collection and drain). Only close windows that are
+                     * STILL in the WindowManager list. */
+                    window->post([]() {
+                        std::vector<Window*> current;
+                        WindowManager::getInstance().getWindows(current);
+                        Window* active = WindowManager::getInstance().getActiveWindow();
+                        for (int i = (int)current.size() - 1; i >= 1; i--) {
+                            if (current[i] != active) {
+                                LOGD("performLaunch: closing zombie child %p", (void*)current[i]);
+                                current[i]->close();
+                            }
+                        }
+                    });
+                }
+            }
+        }
     } // else: ActivityFactory::instantiate already logged "no Window registered".
     return window;
 }
