@@ -105,6 +105,17 @@ void Dialog::show(){
         if (mWindow != nullptr) mWindow->setVisibility(View::VISIBLE);
         return;
     }
+    /* The window was torn down by an external path (Dialog::
+       onDetachedFromWindow dropped mWindow — zombie sweep, WM sweep).
+       CDROID deletes the Window object on close, so there is no decor to
+       re-add: AOSP's Dialog.show-after-dismiss re-adds the decor through
+       the WindowManager, but here the object is gone and the two
+       mWindow->getChildAt(0) reads below would dereference nullptr.
+       Cannot re-show; the caller must create a new Dialog. */
+    if (mWindow == nullptr) {
+        LOGE("Dialog::show: window already torn down; dialog cannot be re-shown");
+        return;
+    }
     mCanceled = false;
     if(!mCreated) dispatchOnCreate(nullptr);
     onStart();
