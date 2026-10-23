@@ -75,7 +75,17 @@ AlertDialog::~AlertDialog(){
     // close()'s posted delete — falls straight through. Dialog::~Dialog's own
     // removeWindow re-run is idempotent for the same reason.
     if (Window* w = getWindow()) {
-        WindowManager::getInstance().removeWindow(w);
+        /* close(), NOT a bare removeWindow: the tree-detach half of the
+         * adapter-ordering constraint below runs synchronously inside
+         * removeWindow either way, but close() ALSO posts the window's own
+         * delete. The bare remove unlisted the window while the object
+         * stayed alive with no remaining owner teardown — Dialog::
+         * onDetachedFromWindow (fired by the detach cascade) nulls
+         * mWindow, so ~Dialog's close() is then skipped and the Window
+         * object + view tree + AttachInfo leak (the weardemos ~0.4/min
+         * census delta; same family as the 39-windows/h leak c1847ace0
+         * fixed in ~Dialog). */
+        w->close();
     } else if (mDismissedWindow && Looper::getMainLooper()->getQueue()->isQuitting()) {
         // Dismissed earlier and we're quitting: close()'s exit animation + posted
         // deletes were dropped by the dying looper, so the window may still be

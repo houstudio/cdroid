@@ -63,6 +63,24 @@ void MediaController::initListeners() {
     };
     mAttachStateListener.onViewDetachedFromWindow = [this](View&){
         unregisterOnBackInvokedCallback();
+        /* The floating window can be torn down by an external path (the
+           App-level zombie cleanup closes stale non-root windows). If ours
+           is already gone from the WindowManager list it is dead or dying
+           (posted delete pending): drop the raw mWindow/mDecor so hide()
+           and the dtor never touch freed memory — the same detach Dialog::
+           onDetachedFromWindow takes. Still listed = a normal detach (our
+           own hide()/dtor path removes the view first): keep the pointer. */
+        if (mWindow != nullptr) {
+            std::vector<Window*> current;
+            WindowManager::getInstance().getWindows(current);
+            bool listed = false;
+            for (Window* w : current)
+                if (w == mWindow) { listed = true; break; }
+            if (!listed) {
+                mWindow = nullptr;
+                mDecor = nullptr;
+            }
+        }
     };
 
     // This is called whenever mAnchor's layout bound changes (java:225-236).

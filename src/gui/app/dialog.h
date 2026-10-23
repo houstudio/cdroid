@@ -85,6 +85,13 @@ public:
     // --- WindowCallback graft (AOSP Dialog implements Window.Callback and
     // installs itself via mWindow.setCallback(this); Dialog.java:832-917) ---
     bool dispatchKeyEvent(KeyEvent& event)override;
+    /* Window torn down by an EXTERNAL path (zombie cleanup, WM sweep): its
+     * posted delete frees the Window object — detach our raw mWindow so a
+     * later dismiss()/~Dialog cannot call close() on freed memory. AOSP is
+     * GC-safe here (a dead PhoneWindow is harmless); C++ must break the
+     * pointer. dismissDialog() clears the callback before its OWN close(),
+     * so this fires only for paths the Dialog did not initiate. */
+    void onDetachedFromWindow()override;
     bool dispatchKeyShortcutEvent(KeyEvent& event)override;
     bool dispatchTouchEvent(MotionEvent& event)override;
     bool dispatchTrackballEvent(MotionEvent& event)override;

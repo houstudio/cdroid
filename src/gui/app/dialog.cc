@@ -204,6 +204,21 @@ void Dialog::dismiss(){
     dismissDialog();
 }
 
+void Dialog::onDetachedFromWindow(){
+    /* Called from Window::dispatchDetachedFromWindow (the DecorView ->
+     * getCallback().onDetachedFromWindow() seam) while the window object is
+     * still alive, right before its posted delete frees it. The teardown was
+     * initiated elsewhere (App::performLaunch zombie cleanup, WindowManager
+     * sweep); take the same detach dismissDialog() takes so no later Dialog
+     * path dereferences the dying Window. The weardemos 7.8h SIGSEGV (RIP=0,
+     * virtual call through a tcache-poisoned vptr) was exactly this: the
+     * zombie cleanup freed the AlertDialog's Window, and the page teardown's
+     * ~Dialog -> mWindow->close() ran finishClose on the corpse, posting one
+     * more delete lambda that jumped through the freed vtable. */
+    mDismissedWindow = mWindow; // keep the arbitration handle (see dialog.h)
+    mWindow = nullptr;          // idempotent: same contract as dismissDialog()
+}
+
 void Dialog::dismissDialog(){
     onStop();
     mShowing = false;

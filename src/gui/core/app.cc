@@ -935,25 +935,48 @@ Window* App::performLaunch(const Intent& intent){
                 std::vector<Window*> zombies;
                 for (int i = (int)wins.size() - 1; i >= 1; i--) {
                     if (wins[i] == window) continue;
+                    /* ACTIVITY windows only: performLaunch stamps the launch
+                     * Intent (setIntent); Dialog/Popup/Toast/IME windows never
+                     * carry one. AOSP ActivityStack never touches non-activity
+                     * windows — a dialog open on the launcher survives
+                     * launching a new activity, and their owners hold the
+                     * Window raw (Dialog::mWindow, IMM::imeWindow). */
+                    if (wins[i]->getIntent().getComponent().getClassName().empty()) continue;
                     zombies.push_back(wins[i]);
                 }
                 if (!zombies.empty()) {
-                    /* Re-query at execution time: the captured zombie pointers
-                     * may already be destroyed by the time this posted lambda
-                     * runs (UAF — a zombie closed by another path between
-                     * collection and drain). Only close windows that are
-                     * STILL in the WindowManager list. */
-                    window->post([]() {
-                        std::vector<Window*> current;
-                        WindowManager::getInstance().getWindows(current);
-                        Window* active = WindowManager::getInstance().getActiveWindow();
-                        for (int i = (int)current.size() - 1; i >= 1; i--) {
-                            if (current[i] != active) {
-                                LOGD("performLaunch: closing zombie child %p", (void*)current[i]);
-                                current[i]->close();
+                    /* SERIALIZED: one zombie per staggered callback (100ms
+                     * apart), so each window's full teardown (removeWindow →
+                     * ghost exit → posted delete) completes before the next
+                     * starts. Defense in depth on top of the root fix: the
+                     * 7.8h test-machine SIGSEGV was a Dialog holding its
+                     * externally-closed Window as a raw mWindow — the page
+                     * teardown's ~Dialog called close() on the freed object,
+                     * posting a delete lambda that jumped through the
+                     * tcache-poisoned vptr (Dialog::onDetachedFromWindow now
+                     * breaks that pointer). Execution-time validation: still
+                     * listed AND still intent-stamped — an unlisted pointer
+                     * may be freed (must not be touched), and a reused
+                     * address would not carry an activity stamp. Captured
+                     * pointer, not ordinal re-matching: the stack may have
+                     * legitimately changed between post and drain (a new
+                     * child window), which would shift a stale ordinal onto
+                     * a live window. */
+                    int delay = 0;
+                    for (Window* z : zombies) {
+                        window->postDelayed([z]() {
+                            std::vector<Window*> current;
+                            WindowManager::getInstance().getWindows(current);
+                            for (Window* w : current) {
+                                if (w == z && !w->getIntent().getComponent().getClassName().empty()) {
+                                    LOGD("performLaunch: closing zombie activity %p", (void*)w);
+                                    w->close();
+                                    break;
+                                }
                             }
-                        }
-                    });
+                        }, 50 + delay * 100);
+                        delay++;
+                    }
                 }
             }
         }
