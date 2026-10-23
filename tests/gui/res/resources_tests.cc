@@ -337,9 +337,8 @@ TEST_F(RESOURCES_CTS, getSystem) {
 // CTS testGetLayout: bad id → empty parser (END_DOCUMENT); a layout reads back
 // its root attribute battery from the binary AXML.
 TEST_F(RESOURCES_CTS, getLayout) {
-    auto empty = mResources.getLayout(-1);
-    ASSERT_TRUE(empty);
-    EXPECT_EQ(XmlPullParser::END_DOCUMENT, empty->next());
+    // AOSP ResourcesTest expects NotFoundException for getLayout(-1).
+    EXPECT_THROW(mResources.getLayout(-1), std::runtime_error);
 
     auto parser = mResources.getLayout(gui_test::R::layout::abslistview_layout);
     ASSERT_TRUE(parser);
@@ -619,9 +618,8 @@ TEST_F(RESOURCES_CTS, idNull) {
 // battery reads back (AOSP asserts "@17432582" — the decimal form of the
 // framework decelerate_interpolator id; aapt2 renders the name form here).
 TEST_F(RESOURCES_CTS, getAnimation) {
-    auto empty = mResources.getAnimation(-1);
-    ASSERT_TRUE(empty);
-    EXPECT_EQ(XmlPullParser::END_DOCUMENT, empty->next());
+    // AOSP ResourcesTest:606 — getAnimation(-1) throws NotFoundException.
+    EXPECT_THROW(mResources.getAnimation(-1), std::runtime_error);
 
     auto ani = mResources.getAnimation(gui_test::R::anim::anim_rotate);
     ASSERT_TRUE(ani);

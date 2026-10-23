@@ -591,10 +591,12 @@ Asset* ResourcesImpl::getXml(int id) const {
 std::unique_ptr<XmlPullParser> ResourcesImpl::loadXmlResourceParser(int resid) const {
     // ID-based path: fetch the bytes via the resource face.
     Asset* asset = getXml(resid);
-    // AOSP throws NotFoundException here for an unresolvable id (runtime_error
-    // is the house stand-in); the old empty-parser fallthrough silently
-    // returned an empty document instead.
-    if (asset == nullptr) {
+    // AOSP throws NotFoundException for a nonzero id that fails to load
+    // (runtime_error is the house stand-in); -1 included (the CTS
+    // getAnimation/getLayout legs and inflate(invalidId) all expect it). 0
+    // is CDROID's nameless/no-id fallback and stays on the empty-parser
+    // fallthrough (BadgeDrawable's attr-miss resolution lands there).
+    if (asset == nullptr && resid != 0) {
         throw std::runtime_error("Resource ID #0x" + std::to_string((uint32_t)resid)
                 + " not found");
     }
