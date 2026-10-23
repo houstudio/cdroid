@@ -115,7 +115,7 @@ TEST_F(DIALOG,ThemeWindowAnimations){
 TEST_F(DIALOG,PopupWindowDropdownAnimations){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor");
-   GUIEnvironment::content()->addView(anchor, new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor, new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    /* Construct like the overflow menu does (popupMenuStyle as defStyleAttr): the Material
@@ -176,7 +176,7 @@ public:
 TEST_F(DIALOG,ListPopupWindowBorrowedAdapterDismiss){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor2");
-   GUIEnvironment::content()->addView(anchor, new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor, new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    OneRowAdapter*adapter=new OneRowAdapter();
@@ -207,7 +207,7 @@ TEST_F(DIALOG,ListPopupWindowBorrowedAdapterDismiss){
 TEST_F(DIALOG,MenuPopupEnterAnimation){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("menu anchor");
-   GUIEnvironment::content()->addView(anchor, new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor, new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    MenuBuilder*menu=new MenuBuilder(&app);
@@ -324,7 +324,7 @@ TEST_F(DIALOG,WindowDoubleClose){
 TEST_F(DIALOG,PopupWindowDeleteWhileShowing){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor3");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    PopupWindow*popup=new PopupWindow(&app,nullptr,(int)cdroid::internal::R::attr::popupMenuStyle,0);
@@ -357,7 +357,7 @@ TEST_F(DIALOG,PopupWindowDeleteInsideDismissListener){
 
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor4");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    PopupWindow*popup=new PopupWindow(&app,nullptr,(int)cdroid::internal::R::attr::popupMenuStyle,0);
@@ -390,7 +390,7 @@ TEST_F(DIALOG,ListPopupWindowDeleteInsideDismissListener){
 
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor5");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    ListPopupWindow*lpw=new ListPopupWindow(&app,nullptr,(int)cdroid::internal::R::attr::popupMenuStyle,0);
@@ -413,7 +413,7 @@ TEST_F(DIALOG,ListPopupWindowDeleteInsideDismissListener){
 TEST_F(DIALOG,CascadingMenuDismissDuringCascade){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor6");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CascadingMenuPopup*cmp=new CascadingMenuPopup(&app,anchor,
@@ -450,7 +450,7 @@ public:
 TEST_F(DIALOG,PopupMenuFireAndForget){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -474,7 +474,7 @@ TEST_F(DIALOG,PopupMenuFireAndForget){
 TEST_F(DIALOG,PopupMenuLegacyDeleteAfterDismiss){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor2");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -495,7 +495,7 @@ TEST_F(DIALOG,PopupMenuLegacyDeleteAfterDismiss){
 TEST_F(DIALOG,PopupMenuNeverShownDelete){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor3");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -515,7 +515,7 @@ TEST_F(DIALOG,PopupMenuNeverShownDelete){
 TEST_F(DIALOG,PopupMenuShowAfterDismiss){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor4");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -536,7 +536,7 @@ TEST_F(DIALOG,PopupMenuShowAfterDismiss){
 TEST_F(DIALOG,PopupMenuDismissTwice){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor5");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -560,7 +560,7 @@ TEST_F(DIALOG,PopupMenuDismissTwice){
 TEST_F(DIALOG,PopupMenuItemClickDismiss){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("pm anchor6");
-   GUIEnvironment::content()->addView(anchor,new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor,new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    CountingPopupMenu*menu=new CountingPopupMenu(&app,anchor);
@@ -711,7 +711,7 @@ TEST_F(DIALOG,OutsideTouchCancels){
 TEST_F(DIALOG,PopupWindowOutsideTouchDismisses){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("anchor");
-   GUIEnvironment::content()->addView(anchor, new ViewGroup::LayoutParams(200,48));
+   GUIEnvironment::content()->addView(anchor, new FrameLayout::LayoutParams(200,48));
    pumpFor(100);
 
    PopupWindow*popup=new PopupWindow(&app,nullptr,(int)cdroid::internal::R::attr::popupMenuStyle,0);
