@@ -646,12 +646,14 @@ TEST_F(DIALOG,PopupMenuItemClickWithRecreate){
    pumpFor(800);
 }
 
-/* FLAG_WATCH_OUTSIDE_TOUCH / ACTION_OUTSIDE: a cancelable dialog stamps the
-   flag (setCanceledOnTouchOutside), the dispatcher synthesizes ACTION_OUTSIDE
-   for a DOWN outside its window, and Dialog.onTouchEvent cancels it. The tap
-   at (20,20) lands inside the fullscreen base window but outside the centered
-   dialog frame. (Non-modality stage 1: the base window still receives the
-   real DOWN — the dialog additionally gets the OUTSIDE notification.) */
+/* Cancel-on-outside-touch, android-36 semantics (Window.java:1644-1652):
+   shouldCloseOnTouch = (ACTION_UP && isOutOfBounds) || ACTION_OUTSIDE.
+   The modal dialog SWALLOWS the whole gesture — the DOWN at (20,20) (inside
+   the fullscreen base window, outside the centered dialog frame) is consumed
+   and does NOT cancel; the matching UP, still out of bounds, does. Inject
+   both: the DOWN-only injection asserted cancel, which nothing satisfies on
+   a clean stack (the old batch-order "green" was leftover windows stealing
+   the DOWN so the dialog saw ACTION_OUTSIDE — an artifact, not semantics). */
 TEST_F(DIALOG,OutsideTouchCancels){
    App&app=App::getInstance();
    bool canceled=false;
@@ -674,6 +676,14 @@ TEST_F(DIALOG,OutsideTouchCancels){
    ev->setSource(InputDevice::SOURCE_TOUCHSCREEN);
    WindowManager::getInstance().processEvent(*ev);   // public entry: key policy -> onMotion
    ev->recycle();
+   pumpFor(200);
+   EXPECT_FALSE(canceled);   // DOWN is consumed by the modal dialog: no cancel yet
+
+   const nsecs_t up=SystemClock::uptimeMillis();
+   MotionEvent*ev2=MotionEvent::obtain(up,up,MotionEvent::ACTION_UP,20.f,20.f,0);
+   ev2->setSource(InputDevice::SOURCE_TOUCHSCREEN);
+   WindowManager::getInstance().processEvent(*ev2);  // same gesture -> same window
+   ev2->recycle();
    pumpFor(200);
 
    EXPECT_TRUE(canceled);
@@ -800,4 +810,134 @@ TEST_F(DIALOG,EscapeKeyCancels){
 
    EXPECT_TRUE(canceled);
    EXPECT_FALSE(dlg->isShowing());
+}
+
+/* ---- External window-teardown regression family (8b8461d23 / a5c1ae5d1).
+ * CDROID-native cases — AOSP CTS has no equivalent: under Java's GC a
+ * dialog outliving its removed window is legal, here the Window object is
+ * deleted by close()'s posted lambda and every raw holder must detach.
+ * Each case pins one deterministic构件 of the weardemos 7.8h UAF. */
+
+TEST_F(DIALOG,DismissAfterExternalWindowClose){
+   /* The zombie-sweep shape: the window is torn down by a path the Dialog
+      did not initiate (App::performLaunch sweep, WM sweep) — its posted
+      delete frees the Window object while the Dialog lives on. dismiss()
+      and ~Dialog must then find mWindow already dropped, never touch the
+      freed object (pre-fix: full close() on the corpse posted a second
+      delete that jumped through the tcache-poisoned vptr). */
+   App&app=App::getInstance();
+   AlertDialog*dlg=AlertDialog::Builder(&app)
+         .setTitle("external close")
+         .setMessage("window dies elsewhere")
+         .setPositiveButton("OK",nullptr)
+         .show();
+   Window*w=dlg->getWindow();
+   ASSERT_NE(w,nullptr);
+   w->close();            // NOT via the Dialog — the external path
+   pumpFor(300);          // drain the posted delete: the Window is freed
+   dlg->dismiss();        // pre-fix: close() on freed memory
+   delete dlg;            // and the destructor path as well
+   pumpFor(200);
+}
+
+TEST_F(DIALOG,ShowAfterExternalWindowClose){
+   /* The F2 shape: show() on a dialog whose window was torn down
+      externally. Unshown dialog (mShowing=false) so show() walks past the
+      early return into the mWindow->getChildAt(0) reads — pre-guard that
+      was a deterministic nullptr dereference. */
+   App&app=App::getInstance();
+   AlertDialog*dlg=AlertDialog::Builder(&app)
+         .setTitle("no window")
+         .create();       // never shown: mShowing stays false
+   ASSERT_NE(dlg,nullptr);
+   dlg->getWindow()->close();
+   pumpFor(300);
+   dlg->show();           // must bail (LOGE), not deref nullptr
+   pumpFor(100);
+   delete dlg;
+   pumpFor(200);
+}
+
+TEST_F(DIALOG,DestroyWithoutDismissUnlistsWindow){
+   /* The ~AlertDialog leak shape: destroying a shown-but-never-dismissed
+      dialog must fully tear its window down (close: unlist + posted
+      delete). The list half is asserted here; the object-freed half is
+      the vg gate's job (a bare removeWindow unlists but leaks the object
+      and list count alone cannot see it). */
+   auto count=[]{
+      std::vector<Window*>v;
+      WindowManager::getInstance().getWindows(v);
+      return v.size();
+   };
+   const size_t before=count();
+   {
+      AlertDialog*dlg=AlertDialog::Builder(&App::getInstance())
+            .setTitle("leak check")
+            .show();
+      pumpFor(200);
+      delete dlg;         // never dismissed
+   }
+   pumpFor(400);          // close()'s posted delete + settle
+   EXPECT_EQ(count(),before);
+}
+
+namespace {
+/* Case-4 host: a REGISTER_ACTIVITY window so performLaunch stamps it with
+   a launch Intent (the sweep's activity test); its UI is irrelevant. */
+class SweepHostWindow: public Window{
+public:
+   SweepHostWindow():Window(0,0,480,320){
+      TextView*tv=new TextView(getContext());
+      tv->setText("sweep host");
+      addView(tv,new ViewGroup::LayoutParams(480,320));
+   }
+};
+REGISTER_ACTIVITY(SweepHostWindow);
+}
+
+TEST_F(DIALOG,RootLaunchSweepSparesDialogWindows){
+   /* The v3 sweep semantics: AOSP ActivityStack manages ACTIVITY windows
+      only. A dialog window carries no launch Intent, so when the root
+      launches a new child the sweep must NOT close it (pre-v3 the sweep
+      force-closed every non-root non-new window — the weardemos zombie
+      dialogs died on every page turn). Mirrors the weardemos sequence:
+      child activity ends leaving a dialog behind, root launches the next
+      child. */
+   App&app=App::getInstance();
+   auto listed=[](Window*w){
+      std::vector<Window*>v;
+      WindowManager::getInstance().getWindows(v);
+      for(Window*x:v) if(x==w) return true;
+      return false;
+   };
+   Intent i1(""); i1.setComponent(ComponentName("","SweepHostWindow"));
+   app.startActivity(i1);
+   pumpFor(400);
+   Window*host=WindowManager::getInstance().getActiveWindow(); // grab BEFORE the dialog
+   ASSERT_NE(host,nullptr);
+   AlertDialog*dlg=AlertDialog::Builder(&app)
+         .setTitle("spare me")
+         .setPositiveButton("OK",nullptr)
+         .show();
+   Window*dw=dlg->getWindow();
+   ASSERT_NE(dw,nullptr);
+   ASSERT_TRUE(listed(dw));
+   dlg->hide();           // zombie-in-waiting: listed but not focusable, so
+                          // the host's restart skips it and active -> stage
+   pumpFor(100);
+
+   host->close();         // child finishes; the dialog stays behind
+   pumpFor(500);
+   ASSERT_TRUE(listed(dw));   // the zombie dialog is still up
+
+   Intent i2(""); i2.setComponent(ComponentName("","SweepHostWindow"));
+   app.startActivity(i2); // root launches the next child: the sweep fires
+   pumpFor(600);          // launch + the staggered sweep callbacks
+   EXPECT_TRUE(listed(dw));   // pre-v3 red: the sweep closed the dialog
+
+   dlg->dismiss();        // cleanup: dialog + the second host
+   pumpFor(200);
+   Window*host2=WindowManager::getInstance().getActiveWindow();
+   if(host2&&host2!=dw) host2->close();
+   pumpFor(400);
 }
