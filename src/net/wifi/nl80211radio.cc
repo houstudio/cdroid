@@ -315,7 +315,8 @@ std::string Nl80211Radio::buildCapabilitiesString(
     };
 
     std::string caps;
-    if (const auto* rsn = findIe(ies, IE_RSN); rsn && rsn->bytes.size() >= 2) {
+    const auto* rsn = findIe(ies, IE_RSN);
+    if (rsn && rsn->bytes.size() >= 2) {
         const std::string token = renderSecurity(rsn->bytes.data(), rsn->bytes.size(), "WPA2");
         if (!token.empty()) caps += "[" + token + "]";
     }
@@ -345,11 +346,13 @@ void Nl80211Radio::applyScanEnhancements(ScanResult& result) {
     }
     /* channel width: HT operation secondary offset then the VHT operation
      * width field (AOSP InformationElementUtil derivation). */
-    if (const auto* htOp = findIe(ies, IE_HT_OP); htOp && htOp->bytes.size() >= 2) {
+    const auto* htOp = findIe(ies, IE_HT_OP);
+    if (htOp && htOp->bytes.size() >= 2) {
         if (((htOp->bytes[1] >> 2) & 0x3) != 0)
             result.channelWidth = ScanResult::CHANNEL_WIDTH_40MHZ;
     }
-    if (const auto* vhtOp = findIe(ies, IE_VHT_OP); vhtOp && vhtOp->bytes.size() >= 3) {
+    const auto* vhtOp = findIe(ies, IE_VHT_OP);
+    if (vhtOp && vhtOp->bytes.size() >= 3) {
         const int width = vhtOp->bytes[0];
         const int seg0 = vhtOp->bytes[1];
         const int seg1 = vhtOp->bytes[2];
