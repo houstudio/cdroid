@@ -2123,8 +2123,18 @@ TEST_F(AbsListViewCts, SetOnScrollListener) {
     // The visible item count is only tested at the very end.
     ASSERT_FALSE(mScrollVisibleCount.empty());
     ASSERT_EQ(mListView->getChildCount(), mScrollVisibleCount.back());
-    // The last scroll state is IDLE.
+    // The last scroll state is IDLE. AOSP asserts after the instrumentation
+    // framework waits for the app to go idle; the fixed pumps in
+    // scrollListToEnd/flingTowardsEnd only approximate that, and under CPU
+    // contention (the 8-way parallel battery) the fling's tail outlives the
+    // 300ms budget — the last row is already visible (scrollListToEnd's early
+    // exit) while the state is still SCROLL_STATE_FLING, so the immediate
+    // assertion read 2 vs 0 (~8/32 parallel reds, 0/32 serial). Wait for the
+    // IDLE delivery event-driven, bounded, instead of asserting a race.
     ASSERT_FALSE(mScrollStates.empty());
+    pumpUntil([&] {
+        return mScrollStates.back() == AbsListView::OnScrollListener::SCROLL_STATE_IDLE;
+    }, 2000);
     ASSERT_EQ(AbsListView::OnScrollListener::SCROLL_STATE_IDLE, mScrollStates.back());
 }
 
