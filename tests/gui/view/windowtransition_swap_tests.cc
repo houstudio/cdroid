@@ -24,7 +24,10 @@ TEST(WindowTransition, SwapEnterTransitionMidAnimation) {
     w->setEnterTransition(ActivityTransition::slide(Gravity::RIGHT));
     FrameLayout* root = new FrameLayout(&app);
     root->setBackgroundColor(0xFF37474F);
-    w->addView(root, new ViewGroup::LayoutParams(-1, -1));
+    /* Window IS a FrameLayout — a plain ViewGroup::LayoutParams is converted
+       (clone installed, original stays caller-owned per viewgroup.cc:2019);
+       pass the accepted type so the params ride the view and die with it. */
+    w->addView(root, new FrameLayout::LayoutParams(-1, -1));
 
     pumpFor(120);                     /* themed enter slide (450ms) mid-flight */
     w->setEnterTransition(nullptr);   /* frees the transition the listener holds */
@@ -52,7 +55,7 @@ TEST(WindowTransition, GhostExitDoesNotStarveAddFd) {
     w->setExitTransition(ActivityTransition::fade());  /* >=350ms ghost churn */
     FrameLayout* root = new FrameLayout(&app);
     root->setBackgroundColor(0xFF37474F);
-    w->addView(root, new ViewGroup::LayoutParams(-1, -1));
+    w->addView(root, new FrameLayout::LayoutParams(-1, -1));
     pumpFor(80);
 
     AlarmManager& am = AlarmManager::getInstance();
