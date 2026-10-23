@@ -21,6 +21,7 @@ class EDGEEFFECT:public testing::Test{
    works the same; it is constructed with the App context directly. */
 class EdgeView:public View{
 public:
+   ~EdgeView(){ delete mEF; }   // hygiene: ctor-owned EdgeEffect
    EdgeEffect *mEF;
 public:
    EdgeView(int w,int h):View(&App::getInstance()){
@@ -41,6 +42,8 @@ TEST_F(EDGEEFFECT,top){
     GUIEnvironment::content()->addView(w);
     w->setType(true);
     pumpFor(500);
+    GUIEnvironment::content()->removeView(w);
+    delete w;  // hygiene
 }
 
 TEST_F(EDGEEFFECT,bottom){
@@ -48,4 +51,6 @@ TEST_F(EDGEEFFECT,bottom){
     GUIEnvironment::content()->addView(w);
     w->setType(false);
     pumpFor(500);
+    GUIEnvironment::content()->removeView(w);
+    delete w;  // hygiene
 }

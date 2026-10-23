@@ -225,6 +225,7 @@ TEST_F(LOOPER,asyncmsg){
    count=0;     // drain: the tail's 10ms-delayed messages still queued
    while(handler->count<10002&&count++<500)mLooper->pollAll(10);
    ASSERT_EQ(handler->count,10002);
+   delete handler;  // hygiene: the test owns the new MyHandler
 }
 
 static void ms2timespec(int ms, struct timespec *ts){

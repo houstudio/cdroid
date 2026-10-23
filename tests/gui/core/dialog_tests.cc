@@ -48,6 +48,7 @@ TEST_F(DIALOG,1Button){
    ASSERT_NE(dlg,nullptr);
    pumpFor(300);
    dlg->dismiss();
+   delete dlg;   // hygiene: dismiss closes the window only; the Dialog is caller-owned
 }
 
 TEST_F(DIALOG,2Button){
@@ -61,6 +62,7 @@ TEST_F(DIALOG,2Button){
    ASSERT_NE(dlg,nullptr);
    pumpFor(300);
    dlg->dismiss();
+   delete dlg;   // hygiene: dismiss closes the window only; the Dialog is caller-owned
 }
 
 TEST_F(DIALOG,3Button){
@@ -75,6 +77,7 @@ TEST_F(DIALOG,3Button){
    ASSERT_NE(dlg,nullptr);
    pumpFor(300);
    dlg->dismiss();
+   delete dlg;   // hygiene: dismiss closes the window only; the Dialog is caller-owned
 }
 
 /* The theme's windowAnimationStyle drives the Window's default enter/exit animations
@@ -100,6 +103,7 @@ TEST_F(DIALOG,ThemeWindowAnimations){
    EXPECT_EQ(exit->getType(),ActivityTransition::Type::SLIDE);
    pumpFor(300);
    dlg->dismiss();
+   delete dlg;   // hygiene: dismiss closes the window only; the Dialog is caller-owned
 }
 
 /* Popups use their OWN window animation style, never the theme's windowAnimationStyle
@@ -258,6 +262,7 @@ TEST_F(DIALOG,Choices){
    ASSERT_NE(dlg,nullptr);
    pumpFor(300);
    dlg->dismiss();
+   delete dlg;   // hygiene: dismiss closes the window only; the Dialog is caller-owned
 }
 
 /* ---- teardown-complete protocol: delete-at-any-time (Stage 0) ------------ */
@@ -300,6 +305,7 @@ TEST_F(DIALOG,BuilderSetItems){
    EXPECT_EQ(list->getCount(),3);
    EXPECT_GT(list->getHeight(),0);
    dlg->dismiss();
+   delete dlg;
    pumpFor(100);
 }
 
@@ -688,6 +694,7 @@ TEST_F(DIALOG,OutsideTouchCancels){
 
    EXPECT_TRUE(canceled);
    EXPECT_FALSE(dlg->isShowing());
+   delete dlg;
 }
 
 /* PopupWindow's own outside-touch dismissal (AOSP PopupDecorView.onTouchEvent
@@ -771,6 +778,7 @@ TEST_F(DIALOG,BackKeyCancels){
 
    EXPECT_TRUE(canceled);        // the cancel listener fired (Dialog.cancel path)
    EXPECT_FALSE(dlg->isShowing());// the dismiss state machine ran
+   delete dlg;
 }
 
 TEST_F(DIALOG,BackKeyNonCancelable){
@@ -788,6 +796,8 @@ TEST_F(DIALOG,BackKeyNonCancelable){
    pumpFor(300);
 
    EXPECT_TRUE(dlg->isShowing());  // AOSP: non-cancelable dialog swallows BACK
+   dlg->dismiss();
+   delete dlg;
 }
 
 TEST_F(DIALOG,EscapeKeyCancels){
@@ -810,6 +820,7 @@ TEST_F(DIALOG,EscapeKeyCancels){
 
    EXPECT_TRUE(canceled);
    EXPECT_FALSE(dlg->isShowing());
+   delete dlg;
 }
 
 /* ---- External window-teardown regression family (8b8461d23 / a5c1ae5d1).
@@ -936,6 +947,7 @@ TEST_F(DIALOG,RootLaunchSweepSparesDialogWindows){
    EXPECT_TRUE(listed(dw));   // pre-v3 red: the sweep closed the dialog
 
    dlg->dismiss();        // cleanup: dialog + the second host
+   delete dlg;
    pumpFor(200);
    Window*host2=WindowManager::getInstance().getActiveWindow();
    if(host2&&host2!=dw) host2->close();

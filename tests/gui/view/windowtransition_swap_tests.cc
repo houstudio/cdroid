@@ -30,7 +30,8 @@ TEST(WindowTransition, SwapEnterTransitionMidAnimation) {
     w->setEnterTransition(nullptr);   /* frees the transition the listener holds */
     pumpFor(600);                     /* animation ends -> end listener derefs  */
 
-    WindowManager::getInstance().removeWindow(w);  /* stray-window sweep idiom */
+    w->close();                                       /* unlist + posted delete */
+    pumpFor(50);   /* drain the posted delete — a bare removeWindow leaks the tree */
 }
 
 /*********************************************************************************

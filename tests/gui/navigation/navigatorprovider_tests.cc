@@ -65,6 +65,7 @@ TEST(NavigatorProvider, AddWithSameNameButUnequalNavigatorDoesReplace) {
     Navigator* navigatorB = new EmptyNavigator2();
     provider.addNavigator(navigatorA);
     EXPECT_EQ(provider.getNavigator(EmptyNavigator::NAME()), navigatorA);
-    provider.addNavigator(navigatorB);
+    Navigator* replaced = provider.addNavigator(navigatorB);
     EXPECT_EQ(provider.getNavigator(EmptyNavigator::NAME()), navigatorB);
+    delete replaced;  // hygiene: replace hands the previous navigator's ownership back
 }

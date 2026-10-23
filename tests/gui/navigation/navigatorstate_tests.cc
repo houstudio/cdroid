@@ -61,18 +61,23 @@ State stateOf(NavController* nc, const std::string& route) {
 
 TEST(NavigatorState, AttachOnSetGraph) {
     TestNavigator* nav = nullptr;
-    makeController(&nav); // setGraph attaches every navigator
+    NavController* nc = makeController(&nav); // setGraph attaches every navigator
     EXPECT_TRUE(nav->isAttached());
     EXPECT_NE(nav->getState(), nullptr);
+    delete nc;  // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavigatorState, CreateBackStackEntryStartsInitialized) {
     TestNavigator* nav = nullptr;
-    makeController(&nav);
+    NavController* nc = makeController(&nav);
     NavigatorState* state = nav->getState();
     ASSERT_NE(state, nullptr);
-    NavBackStackEntry* entry = state->createBackStackEntry(nav->createDestination(), nullptr);
+    NavDestination* dst = nav->createDestination();  // the entry BORROWS it (dtor keeps it alive only)
+    NavBackStackEntry* entry = state->createBackStackEntry(dst, nullptr);
     EXPECT_EQ(entry->getLifecycle().getCurrentState(), State::INITIALIZED);
+    delete entry;  // hygiene: createBackStackEntry returns an owned entry
+    delete dst;    // hygiene: borrowed by the entry — owned here
+    delete nc;     // hygiene: ~NavController frees the rest transitively
 }
 
 TEST(NavigatorState, LifecycleThroughNavigation) {
@@ -87,4 +92,5 @@ TEST(NavigatorState, LifecycleThroughNavigation) {
     nc->popBackStack();
     EXPECT_EQ(stateOf(nc, "start"), State::RESUMED);
     EXPECT_EQ(stateOf(nc, "b"),     State::DESTROYED); // popped: no longer on the stack
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }

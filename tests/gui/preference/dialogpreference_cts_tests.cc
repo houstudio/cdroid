@@ -251,6 +251,7 @@ TEST_F(DialogPreferenceCts, testGetDialogIcon) {
     ASSERT_NE(nullptr, drawableExp);
     // assertEquals(drawableExp.getBounds(), drawable.getBounds()).
     EXPECT_TRUE(drawableExp->getBounds() == drawable->getBounds());
+    delete drawableExp;  // hygiene: getDrawable() hands out a caller-owned drawable
 }
 
 TEST_F(DialogPreferenceCts, testGetDialogMessage) {

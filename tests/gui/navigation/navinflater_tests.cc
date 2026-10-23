@@ -49,6 +49,7 @@ TEST(NavInflater, InflateSimpleGraph) {
     // getStartDestination() is not asserted here.)
     EXPECT_NE(g->findNode(startId), nullptr);
     EXPECT_NE(g->findNode(secondId), nullptr);
+    delete g;  // hygiene: inflate hands out an owned graph (~NavGraph frees its nodes)
 }
 
 TEST(NavInflater, InflateActionsPresent) {
@@ -65,6 +66,7 @@ TEST(NavInflater, InflateActionsPresent) {
     EXPECT_NE(second->getAction(gui_test::R::id::self), nullptr);
     EXPECT_NE(second->getAction(gui_test::R::id::finish), nullptr);
     EXPECT_NE(second->getAction(gui_test::R::id::finish_self), nullptr);
+    delete g;  // hygiene: inflate hands out an owned graph (~NavGraph frees its nodes)
 }
 
 TEST(NavInflater, InflateArgumentsMetadata) {
@@ -82,4 +84,5 @@ TEST(NavInflater, InflateArgumentsMetadata) {
     ASSERT_TRUE(args.count("defaultArg") > 0);
     EXPECT_EQ(args.at("defaultArg")->getType(), NavTypeKind::STRING);
     EXPECT_TRUE(args.at("defaultArg")->isDefaultValuePresent());
+    delete g;  // hygiene: inflate hands out an owned graph (~NavGraph frees its nodes)
 }

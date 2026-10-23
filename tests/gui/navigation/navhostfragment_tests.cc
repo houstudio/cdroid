@@ -38,8 +38,11 @@ public:
 };
 
 void cleanup(Window* w) {
-    WindowManager::getInstance().removeWindow(w);
-    pumpFor(20);
+    // close(), not a bare removeWindow: the unlisted Window object (the
+    // TestFragmentActivity itself) would never be freed (8b8461d23's
+    // "bare remove without an eventual close always leaks" rule).
+    w->close();
+    pumpFor(50);   // drain the posted delete
 }
 
 } // namespace

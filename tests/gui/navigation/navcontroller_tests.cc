@@ -24,7 +24,6 @@ namespace {
 
 // Build a NavController whose provider has a "test" navigator, with a graph of routes
 // {start, b, c} and startDestination "start", then setGraph (auto-navigates to start).
-// Heap-allocated; leaked on purpose (test process exits).
 NavController* makeController() {
     NavController* nc = new NavController(&App::getInstance());
     TestNavigator* nav = new TestNavigator();
@@ -61,6 +60,7 @@ TEST(NavController, Navigate) {
     // navigating pushes an entry: back stack grew (start -> start,b leaf entries, plus graph).
     auto sizeAfterB = nc->getBackStack().size();
     EXPECT_GT(sizeAfterB, 1u);
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, PopRoot) {
@@ -73,6 +73,7 @@ TEST(NavController, PopRoot) {
     // At the root / empty stack, further pops return false (androidx testPopOnEmptyStack).
     EXPECT_FALSE(nc->popBackStack());
     EXPECT_FALSE(nc->popBackStack());
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, NavigateThenPop) {
@@ -81,6 +82,7 @@ TEST(NavController, NavigateThenPop) {
     EXPECT_EQ(nc->getCurrentDestination()->getRoute(), "b");
     EXPECT_TRUE(nc->popBackStack());
     EXPECT_EQ(nc->getCurrentDestination()->getRoute(), "start");
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, PopToUnknownDestination) {
@@ -90,6 +92,7 @@ TEST(NavController, PopToUnknownDestination) {
     EXPECT_FALSE(nc->popBackStack(std::string("nonexistent"), false, false));
     EXPECT_EQ(nc->getBackStack().size(), before); // unchanged
     EXPECT_EQ(nc->getCurrentDestination()->getRoute(), "b");
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, NavigateWithPopUpTo) {
@@ -104,6 +107,7 @@ TEST(NavController, NavigateWithPopUpTo) {
     EXPECT_EQ(nc->getCurrentDestination()->getRoute(), "c");
     // The start/b entries were popped; popping c should leave an empty/stack-without-leaf.
     EXPECT_FALSE(nc->popBackStack(std::string("start"), false, false));
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, SingleTop) {
@@ -116,6 +120,7 @@ TEST(NavController, SingleTop) {
     delete opts;
     EXPECT_EQ(nc->getCurrentDestination()->getRoute(), "b");
     EXPECT_EQ(nc->getBackStack().size(), sizeBefore);
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, DestinationChangedListener) {
@@ -136,6 +141,7 @@ TEST(NavController, DestinationChangedListener) {
     for(const std::string& r : rec.routes){ if(r=="start") sawStart=true; if(r=="b") sawB=true; }
     EXPECT_TRUE(sawStart);
     EXPECT_TRUE(sawB);
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
 
 TEST(NavController, TopEntryIsResumed) {
@@ -146,4 +152,5 @@ TEST(NavController, TopEntryIsResumed) {
     ASSERT_NE(top, nullptr);
     // androidx NavBackStackEntryLifecycleTest: only the top destination is RESUMED.
     EXPECT_EQ(top->getLifecycle().getCurrentState(), lifecycle::Lifecycle::State::RESUMED);
+    delete nc;   // hygiene: ~NavController frees graph+nodes+provider+navigators
 }
