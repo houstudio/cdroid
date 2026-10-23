@@ -205,18 +205,26 @@ TEST_F(LOOPER,asyncmsg){
     handler->sendEmptyMessageDelayed(0,20);
     Runnable cbk([](){LOGD("---");});
     handler->postDelayed(cbk,30);
-    Message msg;
-    std::thread th([&](){
+   /* Lifetime fix: `msg` is a stack object captured BY REFERENCE - the old
+      detached thread could still be sending when the test frame returned
+      (under valgrind's 10-20x slowdown the 10000x(usleep+copy) loop far
+      outlives the 200xpollAll drain), copying a dead Message whose shared_ptr
+      control block read as garbage (vg: "not stack'd, malloc'd or free'd").
+      Join the sender BEFORE the frame dies, then drain the queued messages. */
+   Message msg;
+   std::thread th([&](){
         msg.what=0;
         while(msg.what++<10000){
            mLooper->sendMessageDelayed(10,handler,msg);
            usleep(100);
         }
     });
-    th.detach();
-    int count=0;
-    while(count++<200)mLooper->pollAll(10);
-    ASSERT_EQ(handler->count,10002);
+   int count=0;
+   while(count++<200)mLooper->pollAll(10);
+   th.join();   // sender finishes (or keeps going past the drain) while msg is alive
+   count=0;     // drain: the tail's 10ms-delayed messages still queued
+   while(handler->count<10002&&count++<500)mLooper->pollAll(10);
+   ASSERT_EQ(handler->count,10002);
 }
 
 static void ms2timespec(int ms, struct timespec *ts){
