@@ -5928,8 +5928,13 @@ void View::applyForegroundTint() {
 Drawable* View::getDefaultFocusHighlightDrawable() {
     if (mDefaultFocusHighlightCache == nullptr) {
         if (mContext) {
-             //int[] attrs = new int[] { android.R.attr.selectableItemBackground };
-             mDefaultFocusHighlightCache=new ColorDrawable(0x80FF0000);//todo loadresource;
+            /* View.java:26178. CDROID themes do not define
+             * selectableItemBackground yet, so this resolves null (no
+             * highlight) — the old red placeholder here painted 50% red
+             * over every focused view. */
+            static const uint32_t kAttrs[] = { R::attr::selectableItemBackground, 0 };
+            auto ta = mContext->obtainStyledAttributes(kAttrs);
+            if (ta) mDefaultFocusHighlightCache = ta->getDrawable(0);
         }
     }
     return mDefaultFocusHighlightCache;
