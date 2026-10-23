@@ -899,9 +899,28 @@ bool GradientDrawable::ensureValidRect() {
             const int ih = st.mImagePattern->get_height();
             if (iw > 0 && ih > 0) {
                 const RectF& r = mRect;
+                /*Pattern-matrix translation must match the COORDINATE SYSTEM the
+                  shape path is built in (the matrix maps user->pattern space, the
+                  shader localMatrix's inverse):
+                  - RECTANGLE/LINE draw in the mRect-origin system (path coords
+                    are absolute), so the image top-left lands at (r.left, r.top).
+                  - OVAL/RING translate to the CENTER first (draw() does
+                    translate(centerX, centerY) before the arcs), so in that
+                    user space the image top-left must land at
+                    (-r.width/2, -r.height/2) — i.e. translate by the rect CENTER.
+                  kaidu_ms7's pressure ring (useLevel ring + pattern) drew a solid
+                  amber band across the whole inner-radius..outer-radius ring
+                  before this: the misplaced matrix sampled outside the image
+                  and cairo's EXTEND_NONE sampling degenerated to the ring-band
+                  edge color under the rotated CTM (verified: center-translate
+                  restores the designed 130..145dp glow band).*/
+                const float tx = (st.mShape == OVAL || st.mShape == RING)
+                        ? r.left + r.width / 2.f : r.left;
+                const float ty = (st.mShape == OVAL || st.mShape == RING)
+                        ? r.top + r.height / 2.f : r.top;
                 Cairo::RefPtr<Cairo::SurfacePattern> pat
                     = Cairo::SurfacePattern::create(st.mImagePattern);
-                pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, r.left, r.top));
+                pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, tx, ty));
                 mFillPaint = pat;
             }
         } else if (gradientColors.size()) {
@@ -1024,9 +1043,16 @@ bool GradientDrawable::ensureValidRect() {
                     const int ih = st.mImagePattern->get_height();
                     if (iw > 0 && ih > 0) {
                         const RectF& r = mRect;
+                        // center-system shapes (OVAL/RING) translate the origin
+                        // first — map the image onto the center, not r.left/top
+                        // (see the mImagePattern branch above for the analysis).
+                        const float tx = (st.mShape == OVAL || st.mShape == RING)
+                                ? r.left + r.width / 2.f : r.left;
+                        const float ty = (st.mShape == OVAL || st.mShape == RING)
+                                ? r.top + r.height / 2.f : r.top;
                         Cairo::RefPtr<Cairo::SurfacePattern> pat
                             = Cairo::SurfacePattern::create(st.mImagePattern);
-                        pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, r.left, r.top));
+                        pat->set_matrix(Cairo::Matrix(r.width/iw, 0, 0, r.height/ih, tx, ty));
                         mFillPaint = pat;
                     }
                 }
@@ -1065,19 +1091,27 @@ bool GradientDrawable::isOpaqueForState()const {
 void GradientDrawable::getPatternAlpha(int& strokeAlpha,int& fillApha){
     strokeAlpha=255;
     fillApha = 255;
+    /*Only a SolidPattern carries an rgba to read; gradient/pattern fills
+      (SurfacePattern from the "pattern" extension) stay at the 255 default —
+      the cast used to be dereferenced blind and crashed on the first
+      pattern-filled draw.*/
     if ((mGradientState->mStrokeWidth >= 0) && mStrokePaint ) {
-        double r,g,b,a;
         RefPtr<Cairo::SolidPattern>pat = std::dynamic_pointer_cast<Cairo::SolidPattern>(mStrokePaint);
-        pat->get_rgba(r,g,b,a);
-        strokeAlpha = int(255.f*a);
+        if(pat){
+            double r,g,b,a;
+            pat->get_rgba(r,g,b,a);
+            strokeAlpha = int(255.f*a);
+        }
     }
     // Don't check opacity if we're using a gradient, as we've already
     // checked the gradient opacity in mOpaqueOverShape.
     if (mFillPaint && (mGradientState->mGradientColors.size() == 0)) {
-        double r,g,b,a;
         RefPtr<Cairo::SolidPattern>pat = std::dynamic_pointer_cast<Cairo::SolidPattern>(mFillPaint);
-        pat->get_rgba(r,g,b,a);
-        fillApha = int(255.f*a);
+        if(pat){
+            double r,g,b,a;
+            pat->get_rgba(r,g,b,a);
+            fillApha = int(255.f*a);
+        }
     }
 }
 
@@ -1229,7 +1263,10 @@ void GradientDrawable::draw(Canvas&canvas) {
     if(st->mShape!=LINE){
         const bool needFill = (mFillPaint!=nullptr)||(st->mImagePattern!=nullptr);
         if(mFillPaint)canvas.set_source(mFillPaint);
-        if(st->mImagePattern)canvas.set_source(st->mImagePattern,0,0);
+        /*Legacy no-matrix set_source_surface: it OVERWROTE the matrix-mapped
+          SurfacePattern built by ensureValidRect (the BitmapShader analog).
+          Keep the mFillPaint source only.*/
+        //if(st->mImagePattern)canvas.set_source(st->mImagePattern,0,0);
         if(needFill){
             if(haveStroke) canvas.fill_preserve();
             else canvas.fill();
