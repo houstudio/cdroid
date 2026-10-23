@@ -24,6 +24,7 @@ Navigator*SimpleNavigatorProvider::getNavigator(const std::string& name) {
     auto it = mNavigators.find(name);
     FATAL_IF(it == mNavigators.end(),"Could not find Navigator with name %s "
         "You must call NavController.addNavigator() for each navigation type.",name.c_str());
+    if (it == mNavigators.end()) return nullptr;  // androidx throws here; never hand out end()->second
     return  it->second;
 }
 
