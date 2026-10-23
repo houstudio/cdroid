@@ -2072,10 +2072,12 @@ TEST_F(TextViewCts3, ResetTextDirection) {
     pumpUntilIdle();
     EXPECT_EQ(View::TEXT_DIRECTION_RTL, tv->getTextDirection());
 
-    // Reset is done when we add the view
+    // Reset is done when we add the view. The CTS runs under @UiThreadTest:
+    // the assertion reads the post-reset state BEFORE any traversal — pumping
+    // here would run measure -> resolveRtlPropertiesIfNeeded() and re-resolve
+    // INHERIT from the still-RTL parent, which is not what the CTS observes.
     ll->addView(tv, ViewGroup::LayoutParams::WRAP_CONTENT,
                 ViewGroup::LayoutParams::WRAP_CONTENT);
-    pumpUntilIdle();
     EXPECT_EQ(View::TEXT_DIRECTION_FIRST_STRONG, tv->getTextDirection());
 
     GUIEnvironment::content()->removeView(ll);
@@ -2292,10 +2294,10 @@ TEST_F(TextViewCts3, ResetTextAlignment) {
     EXPECT_EQ(View::TEXT_ALIGNMENT_CENTER, tv->getTextAlignment());
 
     // Reset is done when we add the view
-    // Default text alignment is GRAVITY
+    // Default text alignment is GRAVITY. No pump before the assert either
+    // (@UiThreadTest parity — see ResetTextDirection above).
     ll->addView(tv, ViewGroup::LayoutParams::WRAP_CONTENT,
                 ViewGroup::LayoutParams::WRAP_CONTENT);
-    pumpUntilIdle();
     EXPECT_EQ(View::TEXT_ALIGNMENT_GRAVITY, tv->getTextAlignment());
 
     GUIEnvironment::content()->removeView(ll);

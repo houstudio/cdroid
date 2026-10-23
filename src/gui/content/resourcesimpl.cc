@@ -589,9 +589,15 @@ Asset* ResourcesImpl::getXml(int id) const {
 }
 
 std::unique_ptr<XmlPullParser> ResourcesImpl::loadXmlResourceParser(int resid) const {
-    // ID-based path: fetch the bytes via the resource face. Text paks have
-    // no arsc -> getXml returns null -> empty parser.
+    // ID-based path: fetch the bytes via the resource face.
     Asset* asset = getXml(resid);
+    // AOSP throws NotFoundException here for an unresolvable id (runtime_error
+    // is the house stand-in); the old empty-parser fallthrough silently
+    // returned an empty document instead.
+    if (asset == nullptr) {
+        throw std::runtime_error("Resource ID #0x" + std::to_string((uint32_t)resid)
+                + " not found");
+    }
     std::unique_ptr<std::istream> strm;
     if(asset){
         const off64_t sz = asset->getLength();
