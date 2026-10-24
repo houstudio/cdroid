@@ -94,6 +94,7 @@ set(CDROID_PORTING_DIRS "${CMAKE_BINARY_DIR}/include"     CACHE PATH "cdroid por
 # android.net stack (wifi/ethernet/connectivity) — standalone cdnet lib,
 # consumed by apps/tests; the gui integration hooks land separately.
 add_subdirectory(src/net)
+add_subdirectory(src/print)
 # android.bluetooth stack — standalone cdblue lib, same module-phase shape
 # as cdnet. The transport is the platform seam (src/bluetooth/
 # bluetoothclient.h): BlueZ over sd-bus on Linux, the framework's own
