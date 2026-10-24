@@ -211,10 +211,18 @@ TEST_F(LOOPER,asyncmsg){
       outlives the 200xpollAll drain), copying a dead Message whose shared_ptr
       control block read as garbage (vg: "not stack'd, malloc'd or free'd").
       Join the sender BEFORE the frame dies, then drain the queued messages. */
+   /* 2000 iterations, not 10000: the concurrency semantics (an async sender
+      racing the draining looper) saturates far below 10000, and this test
+      must fit the 60s per-case watchdog on slow VMs - the sender alone
+      costs 10000 x (usleep + thread wake) there, which exceeded the budget
+      and made the WATCHDOG abort the run (SIGABRT in watchdogLoop), not a
+      code fault. Target count = sends + the two sendEmptyMessage* calls. */
+   constexpr int kSends = 2000;
+   constexpr int kTarget = kSends + 2;
    Message msg;
    std::thread th([&](){
         msg.what=0;
-        while(msg.what++<10000){
+        while(msg.what++<kSends){
            mLooper->sendMessageDelayed(10,handler,msg);
            usleep(100);
         }
@@ -223,8 +231,8 @@ TEST_F(LOOPER,asyncmsg){
    while(count++<200)mLooper->pollAll(10);
    th.join();   // sender finishes (or keeps going past the drain) while msg is alive
    count=0;     // drain: the tail's 10ms-delayed messages still queued
-   while(handler->count<10002&&count++<500)mLooper->pollAll(10);
-   ASSERT_EQ(handler->count,10002);
+   while(handler->count<kTarget&&count++<500)mLooper->pollAll(10);
+   ASSERT_EQ(handler->count,kTarget);
    delete handler;  // hygiene: the test owns the new MyHandler
 }
 
