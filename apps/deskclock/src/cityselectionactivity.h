@@ -8,24 +8,21 @@
  * fast-scroll face is not ported (section indexes render, the thumb does
  * not).
  *
- * DELIBERATE DEVIATION from upstream: the search entry is an
- * AutoCompleteTextView above the list instead of a menu SearchView —
- * candidates under the typing point with the same City.matches semantics,
- * one focus domain, remote-control friendly. The SearchMenuItemController
- * stays on the screens that still want it.
+ * Upstream shape (android-12 CitySelectionActivity.kt): the menu's SearchView
+ * filters the browsable list live; the controller carries the live query
+ * (SearchView ported 2026-10; the former ACTV deviation is retired).
  *********************************************************************************/
-#include <widget/autocompletetextview.h>
 #include <widget/cdwindow.h>
 #include <widget/listview.h>
 
 #include <actionbarmenu.h>
+#include <searchmenuitemcontroller.h>
 #include <dropshadowcontroller.h>
 
 namespace cdroid {
 namespace deskclock {
 namespace worldclock {
 
-class CitySuggestionAdapter;
 
 class CitySelectionActivity : public Window {
 private:
@@ -41,11 +38,9 @@ private:
     /** Manages all action bar menu display and click handling. */
     actionbarmenu::OptionsMenuManager mOptionsMenuManager;
 
-    /** The search field: ACTV with the city-name suggestions dropdown. */
-    AutoCompleteTextView* mCitySearch = nullptr;
-
-    /** The dropdown adapter behind mCitySearch (owned; defined in the .cc). */
-    CitySuggestionAdapter* mCitySuggestions = nullptr;
+    /** The menu search controller (owned by mOptionsMenuManager; borrowed) -
+     *  upstream CitySelectionActivity.mSearchMenuItemController. */
+    actionbarmenu::SearchMenuItemController* mSearchController = nullptr;
 
     /** The controller that shows the drop shadow when content is not scrolled to the top. */
     DropShadowController* mDropShadowController = nullptr;
