@@ -28,15 +28,16 @@ set(DEMO_SRCS
 )
 link_directories(${CMAKE_BINARY_DIR}/lib ${CMAKE_BINARY_DIR}/src/net)
 # payload .so on Android, executable elsewhere; cdnet builds for android,
-# the ENABLE_PRINT cdprint stack stays behind its existing opt-in gate
+# the cdprint stack links in whenever the print module built (see below)
 add_cdroid_executable(printerdemo ${DEMO_SRCS})
 CreatePAK(printerdemo ${PROJECT_SOURCE_DIR}/assets ${PROJECT_BINARY_DIR}/printerdemo.pak ${PROJECT_SOURCE_DIR}/R.h RES_FILTER ${CMAKE_CURRENT_SOURCE_DIR}/res_filter.json)
 target_link_libraries(printerdemo PRIVATE cdroid cdnet)
 
-# android.print port trial (src/print module): opt-in link behind the same
-# root gate. Default builds keep the historical link set; printerportal.h
-# degrades to inline no-ops without CDROID_PRINT_ENABLED defined.
-if(ENABLE_PRINT)
+# android.print port trial (src/print module): the app opts in by linking.
+# No global switch - the module builds whenever its vcpkg mdns dependency
+# is present, so gate on the target's existence; printerportal.h degrades
+# to inline no-ops without CDROID_PRINT_ENABLED defined.
+if(TARGET cdprintnet)
     target_sources(printerdemo PRIVATE printerportal.cc)
     target_compile_definitions(printerdemo PRIVATE CDROID_PRINT_ENABLED)
     target_include_directories(printerdemo PRIVATE ${CMAKE_SOURCE_DIR}/src/print)

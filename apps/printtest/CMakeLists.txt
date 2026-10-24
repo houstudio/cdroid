@@ -3,8 +3,9 @@
 # module shape; cdprintbuiltin comes later and is NOT referenced).
 #
 # Self-gated: apps/CMakeLists.txt adds every app directory, so this file must
-# turn itself into a no-op for default builds (ENABLE_PRINT=OFF).
-if(NOT ENABLE_PRINT)
+# turn itself into a no-op when the print module did not build (no vcpkg
+# mdns on this machine - src/print skips itself).
+if(NOT TARGET cdprintnet)
     return()
 endif()
 

@@ -14,7 +14,17 @@
 #   vendored libcups     -> <cups/cups.h> etc.
 
 # --- cdprintnet: mDNS (NsdManager port) + IPP client (bips ipphelper re-face)
-find_path(MDNS_INCLUDE_DIR mdns.h REQUIRED)
+# No global switch: this module is one dependency island (bips -> nsd ->
+# vcpkg mdns; ipphelper -> vendored libcups, registered in src/3rdparty).
+# mdns is the only external optional piece - when it is absent the whole
+# module degrades to nothing and apps fall back to their no-print stubs
+# (they gate on TARGET cdprintnet).
+find_path(MDNS_INCLUDE_DIR mdns.h)
+if(NOT MDNS_INCLUDE_DIR)
+    message(STATUS "print: vcpkg mdns not found - skipping the print module "
+            "(printer apps degrade to no-print stubs)")
+    return()
+endif()
 # Imported targets do not cross sibling directories (libcups's find_package
 # is invisible here) — without this, Threads::Threads degrades to a literal
 # -lThreads::Threads on the link line.
