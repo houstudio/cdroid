@@ -111,3 +111,10 @@ DisplayRefreshRate(1)、InputQueue(1)。
 - 候裁修向:typedef(OnItemClickListener/OnItemSelectedListener)与触发点(performItemClick/fireOnSelected 族)改 View*;族级 ABI 迁移,波及全部框架内消费 lambda 与存量测试。未动。
 - 关联已修:performItemClick 的 a11y 发送已按 AOSP 解除监听器门(:592,View& 下两分支恒发);ELV expandGroup/collapseGroup 空适配器 NPE 译 runtime_error(3 案转正)。
 - 附记:ElvWithHeadersCts 正典跑法 = -ci(结果面板在场改变舞台选择起点,与 InitialFocus 屏蔽面板同族奇偶性,非框架回归)。
+
+## I. 主题驱动装饰 ActionBar(2026-10-24,deskclock 次级屏无栏案)
+- **测试/app 需要**:deskclock 的 CitySelection/Settings/RingtonePicker 主题均带 `android:windowActionBar=true`(AOSP 原版即靠 decor 自动栏,布局无 Toolbar),CDROID Window 不消费该旗 → 次级屏无 ActionBar、选项菜单整链不渲染。
+- **框架现状**:`Window::setActionBar(Toolbar*)` 是唯一装配路径(cdwindowmenus.cc:36-43);`mActionBar` 初值 nullptr(cdwindow.cc:188);`windowActionBar` 旗纯数据无消费者;decor 布局族(screen_action_bar/screen_toolbar.xml)在库但引用的 ActionBarOverlayLayout/ActionBarContainer/ActionBarView 未移植(LayoutInflater 会抛);decortoolbar.h:8-11 与 cdwindow.h:455-460 明言 FEATURE_ACTION_BAR 装配机制有意不移植。
+- **候选修法(AOSP PhoneWindow.generateLayout 等价)**:cdwindow 构造器 loadTheme* 块 + setTheme 重应用处(cdwindow.cc:172-177/:316-330)加 loadThemeActionBar —— 门=window_type 应用窗 + !mIsFloating + windowActionBar&&!windowNoTitle;代码造带主题的 Toolbar(style 走 toolbarStyle)包 ToolbarActionBar 装内容上方;显式 setActionBar 必须优先(防双栏);内容让位需设计(Window 是 FrameLayout 无 setContentView 缝:包一层/插首位+inset/overlay-only 三选)。
+- **影响面**:框架 cdwindow 族(增面暂停令辖)——全 app 所有 windowActionBar=true 主题的窗行为改变(music 五死菜单 activity 复活、remusic 显式 false 不受扰);候用户裁定后再动。
+- **当前处置**:app 侧已按主屏正典(setActionBar 显式采纳,appcompat 等价路径)全量补齐(cities/settings/ringtone/screensaver 四屏),主题旗继续挂空,等框架路线授权。
