@@ -17,6 +17,9 @@
 
 #include <net/ipp/mediasizes.h>
 
+
+
+
 #include <cups/array.h>
 #include <cups/cups.h>
 #include <cups/http.h>
@@ -41,6 +44,14 @@
 namespace cdroid {
 namespace net {
 namespace ipp {
+
+/* Internal (was public in ipphelper.h until the cups headers became an
+   ipphelper.cc implementation detail): http session plumbing used only by
+   the exchanges below. */
+http_t* connect(const std::string& host, int port, bool useSecure = false);
+Status setIppVersion(ipp_t* request, const std::string& printerUri, http_t* http,
+        IppVersionState useExistingVersion);
+
 
 #ifdef NET_IPP_DEBUG
 #define LOG(...) do { std::fprintf(stderr, __VA_ARGS__); std::fputc('\n', stderr); } while (0)

@@ -19,8 +19,10 @@
 #include <net/ipp/localjobparams.h>
 #include <net/ipp/localprintercapabilities.h>
 
-#include <cups/http.h>
-#include <cups/ipp.h>
+/* CUPS is an implementation detail of ipphelper.cc: nothing below exposes a
+   cups type, so consumers neither see nor need the vendored libcups headers
+   (cdprintnet keeps the include paths PRIVATE). The http session plumbing
+   (ipp_cups_connect / set_ipp_version) is internal to the .cc. */
 
 #include <atomic>
 #include <functional>
@@ -109,26 +111,12 @@ typedef std::function<bool()> CancelProbe;
 typedef std::function<int(const unsigned char* cert, size_t len)> ServerCertValidator;
 void setServerCertValidator(const ServerCertValidator& validator);
 
-/* Port of ipp_cups_connect: opens a CUPS http session. useSecure selects the
- * ipps path (HTTP_ENCRYPTION_ALWAYS with REQUIRED fallback). Returns nullptr
- * on failure; caller closes with httpClose(). Port number 631 is normalized
- * through ippPort() like bips. */
-http_t* connect(const std::string& host, int port, bool useSecure = false);
-
 /* httpAssembleURIf port: builds ipp://host:port/path style uris. */
 std::string assemblePrinterUri(const std::string& scheme, const std::string& host,
         int port, const std::string& path);
 
 /* getResourceFromURI port: resource part of an ipp uri. */
 std::string getResourceFromURI(const std::string& uri);
-
-/* set_ipp_version port: stamps the negotiated IPP version on a request; with
- * IPP_VERSION_UNSUPPORTED it re-probes the printer (1.1, then 1.0, then 2.0
- * like determine_ipp_version). The negotiated version is process-global, as
- * upstream; unlike bips the (major, minor) pair is guarded by an internal
- * mutex so concurrent discovery/job workers never see it torn. */
-Status setIppVersion(ipp_t* request, const std::string& printerUri, http_t* http,
-        IppVersionState useExistingVersion);
 
 /*
  * Capabilities fetch (port of ippstatus_capabilities.c _get_capabilities +

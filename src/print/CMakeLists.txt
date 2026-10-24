@@ -36,7 +36,11 @@ target_include_directories(cdprintnet PRIVATE
     ${CMAKE_SOURCE_DIR}/src/3rdparty/libcups
     ${CMAKE_SOURCE_DIR}/src/3rdparty/libcups/cups
 )
-target_link_libraries(cdprintnet PUBLIC cups Threads::Threads)
+# PRIVATE on a STATIC lib: symbols still propagate to the final link
+# ($<LINK_ONLY:...>) but cups's interface include dirs no longer leak to
+# cdprintnet's consumers - only ipphelper.cc (with the PRIVATE include paths
+# above) compiles against the vendored libcups headers.
+target_link_libraries(cdprintnet PRIVATE cups Threads::Threads)
 
 # --- cdprint: android.print + android.printservice + android.os mini-ports
 add_library(cdprint STATIC
