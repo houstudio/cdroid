@@ -61,7 +61,12 @@ void SpecialEffectsController::enqueue(Operation::State finalState, Operation::L
     if(!f) return;
     Operation* op = new FragmentStateManagerOperation(finalState, impact, f, this, fsm);
     // On completion: retire from running into completed (owned by this controller for dtor).
-    op->addCompletionListener([this, op](){
+    // Alive-gate the raw this/op captures: the controller dtor deletes every op in
+    // its three vectors, so a completion firing after controller destruction (a late
+    // effect-end post) must not touch either (the 17.8h crash family lesson).
+    std::weak_ptr<bool> ctrlAlive = mAlive;
+    op->addCompletionListener([this, op, ctrlAlive](){
+        if (ctrlAlive.expired()) return;
         auto& running = mRunningOperations;
         running.erase(std::remove(running.begin(), running.end(), op), running.end());
         mCompletedOperations.push_back(op);

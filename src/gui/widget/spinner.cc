@@ -139,6 +139,14 @@ if (mTempAdapter != nullptr) {
 
 }
 
+void Spinner::onDetachedFromWindow() {  // AOSP Spinner.java:575-581
+    AbsSpinner::onDetachedFromWindow();
+
+    if (mPopup != nullptr && mPopup->isShowing()) {
+        mPopup->dismiss();
+    }
+}
+
 Spinner::~Spinner(){
     // The DropdownPopup owns the DropDownAdapter WRAPPER we allocate in
     // setAdapter (a GC object in AOSP; ListPopupWindow never deletes what
