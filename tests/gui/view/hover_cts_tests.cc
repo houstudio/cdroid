@@ -106,7 +106,7 @@ std::string describe(const HoverLog& log) {
     for (const auto& r : log.recs) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%s@(%d,%d) ",
-                 MotionEvent::actionToString(r.action), r.x, r.y);
+                 MotionEvent::actionToString(r.action).c_str(), r.x, r.y);
         s += buf;
     }
     return s.empty() ? "<no interactions>" : s;
