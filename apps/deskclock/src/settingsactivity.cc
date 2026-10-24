@@ -14,6 +14,7 @@
 #include <preference/twostatepreference.h>
 #include <view/layoutinflater.h>
 #include <widget/cdwindow.h>
+#include <widget/toolbar.h>
 
 #include <datamodel.h>
 #include <ringtonepickeractivity.h>
@@ -196,8 +197,17 @@ void SettingsActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
+    // Host the options menu on the layout's toolbar (the upstream decor
+    // ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+    Toolbar* toolbar = (Toolbar*) findViewById(R::id::toolbar);
+    setActionBar(toolbar);
+
     mOptionsMenuManager.addMenuItemController(
             {new actionbarmenu::NavUpMenuItemController(this)});
+
+    // Inflate the menu during creation, AFTER the controllers registered
+    // (main-screen order, deskclock.cc:69-70).
+    onCreateOptionsMenu(*toolbar->getMenu());
 
     // Create the prefs fragment in code to ensure it's created before PreferenceDialogFragment.
     if (savedInstanceState == nullptr) {

@@ -5,6 +5,7 @@
 #include <any>
 
 #include <core/activityfactory.h>
+#include <widget/toolbar.h>
 #include <fragment/fragmentfactory.h>
 #include <preference/listpreference.h>
 #include <preference/preference.h>
@@ -85,6 +86,16 @@ void ScreensaverSettingsActivity::onCreate(Bundle* savedInstanceState) {
     // Opaque base layer: without one, SRC_OVER smears whatever was under the window.
     Utils::setDefaultBackground(content);
     addView(content);
+
+    // Host the options menu on the layout's toolbar (the upstream decor
+    // ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+    // This screen registers no menu controllers - the bar exists for
+    // home-as-up (Window folds the home click into onOptionsItemSelected,
+    // whose close() branch matches the Window default below).
+    Toolbar* toolbar = (Toolbar*) findViewById(::deskclock::R::id::toolbar);
+    setActionBar(toolbar);
+    getActionBar()->setDisplayOptions(ActionBar::DISPLAY_HOME_AS_UP,
+            ActionBar::DISPLAY_HOME_AS_UP | ActionBar::DISPLAY_SHOW_TITLE);
 }
 
 bool ScreensaverSettingsActivity::onOptionsItemSelected(MenuItem& item) {

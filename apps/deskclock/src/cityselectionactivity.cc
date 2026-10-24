@@ -14,6 +14,7 @@
 #include <widget/filterable.h>
 #include <widget/internal_R.h>
 #include <widget/listview.h>
+#include <widget/toolbar.h>
 #include <widget/textview.h>
 
 #include <city.h>
@@ -409,6 +410,13 @@ void CitySelectionActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
+    /* Host the options menu on the layout's toolbar (the upstream decor
+       ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+       Without this the controllers' items - search included - had no menu
+       to render into. */
+    Toolbar* toolbar = (Toolbar*) findViewById(R::id::toolbar);
+    setActionBar(toolbar);
+
     /* Upstream shape (SearchView now ported): the menu's SearchView filters
        the browsable list live; collapsing the item clears the query and the
        list restores to full (SearchMenuItemController routes the clear
@@ -428,6 +436,10 @@ void CitySelectionActivity::onCreate(Bundle* savedInstanceState) {
              mSearchController,
              new SortOrderMenuItemController(this),
              new actionbarmenu::SettingsMenuItemController(this)});
+    // Inflate the menu during creation (same order as the main screen,
+    // deskclock.cc:69-70: AFTER the controllers registered, so the items exist).
+    onCreateOptionsMenu(*toolbar->getMenu());
+
     mCitiesList = (ListView*) findViewById(R::id::cities_list);
     mCitiesList->setAdapter(mCitiesAdapter);
 

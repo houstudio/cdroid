@@ -22,6 +22,15 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
+    <!-- Hosts the options menu (the upstream decor ActionBar role): the
+         NavUp/Search/Sort/Settings controllers hang off this toolbar's menu,
+         the same hosting the main screen uses (desk_clock.xml + setActionBar). -->
+    <Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="?android:attr/actionBarSize" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dip"

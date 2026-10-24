@@ -15,6 +15,7 @@
 #include <widget/internal_R.h>
 #include <view/layoutinflater.h>
 #include <widget/actionbar.h>
+#include <widget/toolbar.h>
 #include <widget/textview.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 
@@ -123,6 +124,11 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
     Utils::setDefaultBackground(content);
     addView(content);
 
+    // Host the options menu on the layout's toolbar (the upstream decor
+    // ActionBar role; same hosting as the main screen, deskclock.cc:52-54).
+    Toolbar* toolbar = (Toolbar*) findViewById(R::id::toolbar);
+    setActionBar(toolbar);
+
     mOptionsMenuManager.addMenuItemController(
             {new actionbarmenu::NavUpMenuItemController(this)});
     {
@@ -130,6 +136,11 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
                 actionbarmenu::MenuItemControllerFactory::buildMenuItemControllers(getContext());
         mOptionsMenuManager.addMenuItemController(controllers);
     }
+
+    // Inflate the menu during creation, AFTER the controllers registered
+    // (main-screen order, deskclock.cc:69-70). This also brings the
+    // actionBar pose branch at setTitle below to life (was dead code).
+    onCreateOptionsMenu(*toolbar->getMenu());
 
     Intent intent = getIntent();
 
