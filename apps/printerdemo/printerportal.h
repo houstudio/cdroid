@@ -136,8 +136,8 @@ inline bool PrinterPortal::printFile(cdroid::Context&, const std::string&,
         const PrintParams&) {
     return false;
 }
-inline std::vector<PrintTarget> PrinterPortal::getPrinters() {
-    return std::vector<PrintTarget>();
+inline std::vector<PrinterPortal::PrintTarget> PrinterPortal::getPrinters() {
+    return std::vector<PrinterPortal::PrintTarget>();
 }
 inline int64_t PrinterPortal::addPrintersChangedListener(std::function<void()>) {
     return 0;
@@ -159,8 +159,8 @@ inline std::string PrinterPortal::getDefaultPrinterName() {
 inline bool PrinterPortal::isSearchSettled() {
     return true;   // nothing is ever searching without the print stack
 }
-inline DocKind PrinterPortal::classify(const std::string&) {
-    return DOC_PDF;
+inline PrinterPortal::DocKind PrinterPortal::classify(const std::string&) {
+    return PrinterPortal::DOC_PDF;
 }
 inline void PrinterPortal::refreshTelemetry(PrinterViewModel&,
         std::function<void(bool)> done) {
