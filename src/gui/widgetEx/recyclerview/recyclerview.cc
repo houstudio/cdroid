@@ -3622,26 +3622,31 @@ float RecyclerView::getOverscrollStretchOffsetX() {
     return 0;
 }
 
-void RecyclerView::dispatchDraw(Canvas& c) {
+void RecyclerView::draw(Canvas& c) {
+    /* AOSP 31+ stretches the whole RenderNode display list: items
+     * (dispatchDraw), ItemDecoration.onDraw dividers (onDraw, step 3 of
+     * View::draw) and onDrawOver all move as one. Wrapping only
+     * dispatchDraw left the decorations behind during spring-back
+     * (deskclock settings' divider). The save/translate covers the
+     * ViewGroup::draw + onDrawOver block; the glow leg stays outside —
+     * glow and stretch are exclusive edge-effect modes. */
     const float stretchY = getOverscrollStretchOffsetY();
     const float stretchX = getOverscrollStretchOffsetX();
-    if (stretchY != 0 || stretchX != 0) {
+    const bool stretched = (stretchY != 0 || stretchX != 0);
+    if (stretched) {
         c.save();
         c.translate(stretchX, stretchY);
-        ViewGroup::dispatchDraw(c);
-        c.restore();
-        postInvalidateOnAnimation();
-    } else {
-        ViewGroup::dispatchDraw(c);
     }
-}
 
-void RecyclerView::draw(Canvas& c) {
     ViewGroup::draw(c);
 
     const int count = (int)mItemDecorations.size();
     for (int i = 0; i < count; i++) {
         mItemDecorations.at(i)->onDrawOver(c, *this, *mState);
+    }
+    if (stretched) {
+        c.restore();
+        postInvalidateOnAnimation();
     }
     // TODO If padding is not 0 and clipChildrenToPadding is false, to draw glows properly, we
     // need find children closest to edges. Not sure if it is worth the effort.

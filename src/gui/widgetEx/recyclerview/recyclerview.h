@@ -696,7 +696,6 @@ public:
     void onDraw(Canvas& c)override;
     float getOverscrollStretchOffsetY();
     float getOverscrollStretchOffsetX();
-    void dispatchDraw(Canvas& c)override;
     LayoutParams* generateLayoutParams(const AttributeSet& attrs)const override;
     bool isAnimating()const;
     void invalidateItemDecorations();
