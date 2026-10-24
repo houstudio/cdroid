@@ -107,13 +107,7 @@ add_subdirectory(src/gui)
 # but stays OUT of libcdroid: its own SHARED lib, product apps don't link it.
 add_subdirectory(src/gui/app/espresso)
 add_subdirectory(src/3rdparty)
-# android.print port (android.print/printservice API + BuiltInPrintService
-# backend + vendored libcups + vcpkg mdns). Switch: ENABLE_PRINT,
-# declared in cmake/options.cmake.
-if(ENABLE_PRINT)
-    add_subdirectory(src/3rdparty/libcups)
-    add_subdirectory(src/print)
-endif()
+
 # pm/am device-side CLI tools (adb-install chain) — after src/gui: they link cdroid.
 # Linux-process form only: on real Android every one of these (pm/am/dumpsys/
 # settings/svc/wm/getprop/screencap/input) impersonates an existing
