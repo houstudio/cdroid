@@ -283,6 +283,20 @@ void FragmentStateManager::stepUp(){
             // Visibility::onDisappear -> resolvePadding on a freed view).
             if(mFragment->mView != nullptr){
                 mFragment->performDestroyView();
+                /* Sever the parent-tree ownership at hand-off: the reclaim hop
+                   must be the view's SOLE owner. Left attached, two owners
+                   exist for the same tree — the hop's free path (removeView +
+                   delete) and the host window teardown's ~ViewGroup child sweep
+                   — and whichever ran second touched memory the first had
+                   already freed: the widgetsDemo 17.8h heap-address virtual
+                   call (queued hop's endAnimatorsOver/removeView on a view the
+                   dying window had already deleted). The hop's retry gate only
+                   needs the view ALIVE (a running transition clone's
+                   startValues hold the pointer, not the attachment), so
+                   detaching now costs the clone nothing; the view just stops
+                   drawing. The hop stays the single deletion point. */
+                if(mFragment->mContainer != nullptr)
+                    mFragment->mContainer->removeView(mFragment->mView);
                 std::weak_ptr<bool> ctrlAlive;
                 if(SpecialEffectsController* sec = getSpecialEffectsController())
                     ctrlAlive = sec->getAlive();
