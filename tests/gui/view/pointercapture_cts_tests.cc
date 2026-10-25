@@ -96,7 +96,7 @@ std::string describeTagged(const std::vector<DispatchLog::Entry>& entries) {
     char buf[80];
     for (const auto& e : entries) {
         snprintf(buf, sizeof(buf), "[L%d] %s@(%.0f,%.0f) ", e.tag,
-                MotionEvent::actionToString(e.action),
+                MotionEvent::actionToString(e.action).c_str(),
                 (double)e.x, (double)e.y);
         s += buf;
     }
