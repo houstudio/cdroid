@@ -478,7 +478,10 @@ void NumberPicker::onLayout(bool changed, int left, int top, int width, int heig
         initializeSelectorWheel();
         initializeFadingEdges();
         if(isHorizontalMode()){
-            const int w = std::max(inptTxtMsrdWdth,mSelectorElementSize);
+            // Divider slot = one selector element (ShawnLin), never the
+            // fill_parent input width — that drove the dividers to the view
+            // edges and left the selected slot spanning the whole picker.
+            const int w = mSelectorElementSize;
             if(w > mDividerDistance) mDividerDistance = w;
             mStartDividerStart = (getWidth() - mDividerDistance)/2 - mDividerThickness;
             mEndDividerEnd= mStartDividerStart + mDividerDistance + 2*mDividerThickness;
@@ -1457,6 +1460,11 @@ void NumberPicker::onDraw(Canvas&canvas){
     canvas.set_font_face(mInputText->getTypeface()->getFontFace());
     canvas.set_font_size(mTextSize);
     // draw the selector wheel
+    // AOSP anchors the wheel text to the input text's baseline; the vertical
+    // path keeps its per-cell metric-box centering (AOSP sizes the wheel
+    // cells so the two coincide there).
+    const int wheelBaselineY = isHorizontalMode()
+            ? (mInputText->getTop() + mInputText->getBaseline()) : -1;
     for (int i = 0; i < mSelectorIndices.size(); i++) {
         float font_size  = mTextSize;
         int selectedSize = mSelectorElementSize;
@@ -1486,8 +1494,13 @@ void NumberPicker::onDraw(Canvas&canvas){
                     selectedSize = std::max(mSelectorElementSize,mInputText->getHeight());
                 recText.height = selectedSize;
             }else{
+                // ShawnLin parity: uniform element cells. Widening the middle
+                // cell by the input view's width (fill_parent = the whole
+                // picker) pushed every trailing neighbor off the view; only
+                // the middle VALUE's own ink may exceed the element.
                 if(i==mWheelMiddleItemIndex)
-                    selectedSize = std::max(mSelectorElementSize,mInputText->getWidth());
+                    selectedSize = std::max(mSelectorElementSize,
+                        (int)mSelectorWheelPaint.measureText(scrollSelectorValue,0,scrollSelectorValue.length()));
                 recText.width = selectedSize;
             }
         }
@@ -1521,7 +1534,7 @@ void NumberPicker::onDraw(Canvas&canvas){
                     mItemBackground->draw(canvas);
                 }
                 mSelectorWheelPaint.setColor(mTextColor);
-                drawText(scrollSelectorValue,recText,textGravity,canvas);
+                drawText(scrollSelectorValue,recText,textGravity,canvas,wheelBaselineY);
             }
         }
         if (isHorizontalMode()) {
@@ -1599,7 +1612,7 @@ void NumberPicker::drawVerticalDividers(Canvas& canvas) {
     }
 }
 
-void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Canvas& canvas) {
+void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Canvas& canvas,int baselineY) {
     std::u16string u16s=TextUtils::utf8_utf16(text);
     auto fm = mSelectorWheelPaint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
@@ -1615,17 +1628,25 @@ void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Can
         break;
     default: x = r.left + (r.width - textWidth)/2; break; // FILL et al → center
     }
-    switch(gravity&Gravity::VERTICAL_GRAVITY_MASK){
-    case Gravity::TOP: y = r.top; break;
-    case Gravity::CENTER_VERTICAL:
-        y = r.top + (r.height - textHeight)/2;
-        break;
-    case Gravity::BOTTOM:
-        y = r.top + r.height - textHeight;
-        break;
-    default: y = r.top + (r.height - textHeight)/2; break; // FILL et al → center
+    if (baselineY >= 0) {
+        // AOSP anchor (NumberPicker.initializeSelectorWheel:
+        // mInputText.getBaseline() + getTop()): the wheel text shares the
+        // input text's baseline, so the selected value and its neighbors sit
+        // on one line — font-metric box centering floats them a few px high.
+        y = baselineY;
+    } else {
+        switch(gravity&Gravity::VERTICAL_GRAVITY_MASK){
+        case Gravity::TOP: y = r.top; break;
+        case Gravity::CENTER_VERTICAL:
+            y = r.top + (r.height - textHeight)/2;
+            break;
+        case Gravity::BOTTOM:
+            y = r.top + r.height - textHeight;
+            break;
+        default: y = r.top + (r.height - textHeight)/2; break; // FILL et al → center
+        }
+        y-=fm.ascent;
     }
-    y-=fm.ascent;
     //mSelectorWheelPaint.setTextAlign(Paint::Align::LEFT);
     mSelectorWheelPaint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
 }
@@ -1726,14 +1747,18 @@ void NumberPicker::initializeSelectorWheel(){
     const float textGapCount = selectorIndices.size();
     const int inputEdit_Size = isHorizontalMode()?mInputText->getWidth():mInputText->getHeight();
     if (isHorizontalMode()) {
-        int selectedWidth= (mInputText->getVisibility()==View::VISIBLE)?std::max(mTextSize2,inputEdit_Size):inputEdit_Size;
-        const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + selectedWidth);
+        // ShawnLin parity: the horizontal element math runs on the TEXT sizes
+        // (mTextSize / mTextSize2), never on the input view's measured width —
+        // the Material internal layout is fill_parent, so mInputText->getWidth()
+        // is the whole picker, the gap went negative and mSelectorElementSize
+        // collapsed to 0 (every neighbor stacked half-clipped on the view
+        // edges). Gap divides by the item count and the grid anchors to the
+        // picker center, like the vertical AOSP math.
+        const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + mTextSize2);
         const float totalTextGapWidth = getWidth() - totalTextSize;
-        mInputTextGapWidth = (int) (totalTextGapWidth / (textGapCount-1));
-        mSelectorElementSize = std::min(getMaxTextSize() + mInputTextGapWidth,getWidth()/textGapCount);
-        if( (mInputText->getVisibility()==View::INVISIBLE) || (selectedWidth-mSelectorElementSize<0))
-            selectedWidth = mSelectorElementSize;
-        mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex-(selectedWidth-mSelectorElementSize)/2);
+        mInputTextGapWidth = (int) (totalTextGapWidth / textGapCount);
+        mSelectorElementSize = (int) getMaxTextSize() + mInputTextGapWidth;
+        mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex);
     } else {
         int selectedHeight= std::max(mSelectorElementSize,inputEdit_Size);
         const int totalTextSize = int ((selectorIndices.size() - 1) * mTextSize + selectedHeight);
@@ -1745,6 +1770,12 @@ void NumberPicker::initializeSelectorWheel(){
         mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex-(selectedHeight-mSelectorElementSize)/2);
     }
     LOGV("mInitialScrollOffset=%d %d/%d textsize=%d,%d",mInitialScrollOffset,mSelectorElementSize,mInputText->getHeight(),mTextSize2,mTextSize);
+    fprintf(stderr, "NP_initWheel horiz=%d W=%d H=%d elem=%d initOff=%d gap=%d inW=%d inH=%d ts=%d ts2=%d cnt=%d mid=%d inVis=%d\n",
+        isHorizontalMode(), getWidth(), getHeight(), mSelectorElementSize, mInitialScrollOffset,
+        isHorizontalMode()?mInputTextGapWidth:mInputTextGapHeight,
+        mInputText->getWidth(), mInputText->getHeight(), mTextSize, mTextSize2,
+        (int)mSelectorIndices.size(), mWheelMiddleItemIndex, (int)mInputText->getVisibility());
+    fflush(stderr);
     mCurrentScrollOffset = mInitialScrollOffset;
     updateInputTextView();
 }
