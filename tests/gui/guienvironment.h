@@ -158,7 +158,7 @@ public:
         GUIEnvironment*env = getInstance();
         if(env == nullptr || env->mBuildResultsUI || mStage == nullptr) return;
         pumpFor(20);            // drain the dying stage's pending messages
-        Window*old = mStage;
+        cdroid::Window*old = mStage;
         mStage = nullptr;
         mContent = nullptr;
         mPanel = nullptr;
