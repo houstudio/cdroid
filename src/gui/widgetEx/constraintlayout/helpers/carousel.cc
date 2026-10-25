@@ -28,10 +28,10 @@
 #include <widgetEx/constraintlayout/motion/motionlayout.h>
 #include <widgetEx/constraintlayout/motion/motionscene.h>
 
-DECLARE_WIDGET2(Carousel, "androidx.constraintlayout.helper.widget.Carousel");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Carousel, "androidx.constraintlayout.helper.widget.Carousel");
 
 Carousel::Carousel(Context* ctx,const AttributeSet* attrs):Carousel(ctx,attrs,0){}
 

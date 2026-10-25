@@ -2031,6 +2031,4 @@ public:
 };
 }//endof namespace cdroid
 
-using namespace cdroid;
-
 #endif

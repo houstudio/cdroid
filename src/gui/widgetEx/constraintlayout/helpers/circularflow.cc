@@ -30,10 +30,10 @@
 #include <widgetEx/constraintlayout/constraintlayout.h>
 #include <text/textutils.h>
 
-DECLARE_WIDGET2(CircularFlow, "androidx.constraintlayout.helper.widget.CircularFlow");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(CircularFlow, "androidx.constraintlayout.helper.widget.CircularFlow");
 
 CircularFlow::CircularFlow(Context* ctx,const AttributeSet* attrs):CircularFlow(ctx,attrs,0){}
 

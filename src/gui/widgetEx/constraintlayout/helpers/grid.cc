@@ -30,10 +30,10 @@
 #include <widgetEx/constraintlayout/constraintlayout.h>
 #include <text/textutils.h>
 
-DECLARE_WIDGET2(Grid, "androidx.constraintlayout.helper.widget.Grid");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Grid, "androidx.constraintlayout.helper.widget.Grid");
 
 Grid::Grid(Context* ctx,const AttributeSet* attrs):Grid(ctx,attrs,0){}
 

@@ -1943,7 +1943,6 @@ int NestedScrollView::scrollBy(int verticalScrollDistance, int verticalScrollAxi
 
     return totalScrollOffset;
 }
-}/*endof namespace*/
 
 // androidx NestedScrollView: the a11y surface is identical in shape to the
 // framework ScrollView twin (already ported) — page-height scroll actions,
@@ -2011,3 +2010,4 @@ void NestedScrollView::onInitializeAccessibilityEventInternal(AccessibilityEvent
 std::string NestedScrollView::getAccessibilityClassName() const {
     return "NestedScrollView";
 }
+}/*endof namespace*/

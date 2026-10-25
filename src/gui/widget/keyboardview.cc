@@ -967,6 +967,7 @@ float KeyboardView::SwipeTracker::getYVelocity()const{
 // is the key index in the current keyboard (mKeys).
 // ---------------------------------------------------------------------------
 
+namespace cdroid {
 KeyboardView::KeyboardViewTouchHelper::KeyboardViewTouchHelper(KeyboardView* host)
     :ExploreByTouchHelper(host){
     mHost = host;
@@ -1059,3 +1060,4 @@ bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int vi
     }
     return false;
 }
+}/*endof namespace*/

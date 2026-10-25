@@ -26,10 +26,10 @@
 #include <widget/internal_R.h>
 #include <widgetEx/widgetex_styleable.h>
 
-DECLARE_WIDGET2(Flow, "androidx.constraintlayout.helper.widget.Flow");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Flow, "androidx.constraintlayout.helper.widget.Flow");
 
 static clcore::Flow* asFlow(HelperWidget* hw) {
     return static_cast<clcore::Flow*>(hw);

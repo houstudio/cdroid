@@ -146,7 +146,7 @@ public:
    namespace-qualified names into scope with a using-declaration first.
    Default styles are per-class ctor constants (each widget's 2-arg ctor
    delegates them, AOSP shape), never registration inputs. */
-#define DECLARE_WIDGET(T) static InflaterRegister<T> widget_inflater_##T(#T);
-#define DECLARE_WIDGET2(T,key) static InflaterRegister<T> widget_inflater_##T(key);
+#define DECLARE_WIDGET(T) static cdroid::InflaterRegister<T> widget_inflater_##T(#T);
+#define DECLARE_WIDGET2(T,key) static cdroid::InflaterRegister<T> widget_inflater_##T(key);
 }//endof namespace
 #endif

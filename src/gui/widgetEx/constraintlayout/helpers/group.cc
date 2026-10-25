@@ -25,9 +25,9 @@
 #include <view/view.h>
 #include <widgetEx/constraintlayout/constraintlayout.h>
 
-DECLARE_WIDGET2(Group, "androidx.constraintlayout.widget.Group");
 
 namespace cdroid {
+DECLARE_WIDGET2(Group, "androidx.constraintlayout.widget.Group");
 
 Group::Group(Context* ctx,const AttributeSet* attrs):Group(ctx,attrs,0){}
 

@@ -27,10 +27,10 @@
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/constraintlayout/constraintlayout.h>
 
-DECLARE_WIDGET2(Placeholder, "androidx.constraintlayout.widget.Placeholder");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Placeholder, "androidx.constraintlayout.widget.Placeholder");
 
 Placeholder::Placeholder(Context* ctx,const AttributeSet* attrs):Placeholder(ctx,attrs,0){}
 

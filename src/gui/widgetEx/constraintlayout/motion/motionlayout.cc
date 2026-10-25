@@ -43,10 +43,10 @@
 #include <widgetEx/constraintlayout/core/motion/springstopengine.h>
 #include <widgetEx/constraintlayout/core/motion/stoplogicengine.h>
 
-DECLARE_WIDGET2(MotionLayout, "androidx.constraintlayout.motion.widget.MotionLayout");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(MotionLayout, "androidx.constraintlayout.motion.widget.MotionLayout");
 
 MotionLayout::MotionLayout(Context*ctx):MotionLayout(ctx,nullptr){}
 

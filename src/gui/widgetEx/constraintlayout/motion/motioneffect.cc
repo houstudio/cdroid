@@ -31,10 +31,10 @@
 #include <widgetEx/constraintlayout/core/motion/motionkeyattributes.h>
 #include <widgetEx/constraintlayout/core/motion/motionkeyposition.h>
 
-DECLARE_WIDGET2(MotionEffect, "androidx.constraintlayout.helper.widget.MotionEffect");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(MotionEffect, "androidx.constraintlayout.helper.widget.MotionEffect");
 
 MotionEffect::MotionEffect(Context* ctx,const AttributeSet* attrs):MotionEffect(ctx,attrs,0){}
 

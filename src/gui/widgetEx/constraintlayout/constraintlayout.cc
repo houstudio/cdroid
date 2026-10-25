@@ -48,10 +48,10 @@
 #include <widgetEx/constraintlayout/helpers/layer.h>
 #include <widgetEx/constraintlayout/helpers/placeholder.h>
 
-DECLARE_WIDGET2(ConstraintLayout, "androidx.constraintlayout.widget.ConstraintLayout");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(ConstraintLayout, "androidx.constraintlayout.widget.ConstraintLayout");
 
 // out-of-line definition (PARENT_ID is odr-used as a map key)
 constexpr int ConstraintLayout::PARENT_ID;

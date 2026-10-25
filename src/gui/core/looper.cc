@@ -481,8 +481,18 @@ Done:
     //EventHandlers;
     doEventHandlers();
     //Invoke all response callbacks.
-    for (size_t i = 0; i < mResponses.size(); i++) {
-        Response& response = mResponses.at(i);//editItemAt(i);
+    // Iterate a SNAPSHOT of the collected responses: a callback is allowed
+    // to run a nested event loop (nested pollAll - modal dialogs, WebKit's
+    // sync-IPC pump), and the nested pollInner clears and rebuilds
+    // mResponses. Walking the live vector with held references then wrote
+    // through dangling entries after the nested poll returned - heap
+    // corruption that later surfaced as null-callback crashes from this
+    // very loop. Responses collected by the nested poll are dispatched by
+    // that poll's own iteration.
+    std::vector<Response> responses = std::move(mResponses);
+    mResponses.clear();
+    for (size_t i = 0; i < responses.size(); i++) {
+        Response& response = responses.at(i);
         if (response.request.ident == POLL_CALLBACK) {
             const int fd = response.request.fd;
             const int events = response.events;

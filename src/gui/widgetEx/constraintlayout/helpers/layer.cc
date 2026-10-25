@@ -29,10 +29,10 @@
 #include <widgetEx/constraintlayout/constraintlayout.h>
 #include <widgetEx/constraintlayout/core/widgets/constraintwidget.h>
 
-DECLARE_WIDGET2(Layer, "androidx.constraintlayout.widget.Layer");
 
 namespace cdroid {
 using namespace cdroid::internal;
+DECLARE_WIDGET2(Layer, "androidx.constraintlayout.widget.Layer");
 
 Layer::Layer(Context* ctx,const AttributeSet* attrs):Layer(ctx,attrs,0){}
 

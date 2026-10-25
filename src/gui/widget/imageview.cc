@@ -1119,6 +1119,8 @@ void ImageView::onDraw(Canvas& canvas) {
 
 }
 
+namespace cdroid {
 std::string ImageView::getAccessibilityClassName()const{  // AOSP ImageView.getAccessibilityClassName
     return "ImageView";
 }
+}/*endof namespace*/

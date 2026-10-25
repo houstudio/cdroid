@@ -618,7 +618,6 @@ void AdapterViewAnimator::advance() {
     showNext();
 }
 
-}//endof namespace
 
 AdapterViewAnimator::SavedState::SavedState(Parcelable& superState, int whichChild)
     : View::BaseSavedState(&superState) {
@@ -651,3 +650,4 @@ void AdapterViewAnimator::onRestoreInstanceState(Parcelable& state) {
 std::string AdapterViewAnimator::getAccessibilityClassName()const{
     return "AdapterViewAnimator";
 }
+}//endof namespace
