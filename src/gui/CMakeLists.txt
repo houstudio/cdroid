@@ -100,6 +100,10 @@ CreatePAK(cdroid ${PROJECT_SOURCE_DIR}/res  ${PROJECT_BINARY_DIR}/cdroid.pak ${P
 add_custom_target(widgetex)
 CreatePAK(widgetex ${PROJECT_SOURCE_DIR}/widgetEx  ${PROJECT_BINARY_DIR}/widgetex.pak ${PROJECT_BINARY_DIR}/widgetex_R.h EMIT_SHARED_APK)
 add_dependencies(cdroid widgetex_assets)
+# styleable tables follow the compiled framework arsc (widget/widget.cmake
+# explains the target-level chain; the Make generator survived the old
+# file-level DEPENDS only because the checked-in headers never triggered it).
+add_dependencies(cdroid framework_styleable_gen)
 # Deploy widgetex.apk (intermediate) to binary root so app aapt2 link can use -I.
 add_custom_command(TARGET widgetex_assets POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_BINARY_DIR}/widgetex.apk ${CMAKE_BINARY_DIR}/widgetex.apk

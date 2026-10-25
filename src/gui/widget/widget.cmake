@@ -43,10 +43,25 @@ add_custom_command(
             ${_FW_STYLEABLE_GEN}
             ${_FW_STYLEABLE_INCLUDE}
             ${_ATTRIDS_CHECK}
-            ${_FRAMEWORK_APK}
     COMMENT "Checking attr id tables, then generating widget/framework_styleable.{h,cc}"
     VERBATIM
 )
+
+# framework.apk is an OUTPUT of the cdroid_assets custom TARGET (built by
+# pakbuilder at build time). A file-level DEPENDS on a target's output is not
+# a real graph edge in CMake: the Make generator silently survived (the
+# checked-in headers are fresh, so the rule never fired and the missing
+# prerequisite was never probed), but Ninja validates the whole graph when
+# regenerating build.ninja and aborts with "framework.apk ... no known rule
+# to make it". Express the ordering the intended way instead: this utility
+# target depends on the generated headers, cdroid_assets builds the apk
+# first, and libcdroid waits on this target.
+add_custom_target(framework_styleable_gen
+    DEPENDS ${PROJECT_SOURCE_DIR}/widget/framework_styleable.h
+            ${PROJECT_SOURCE_DIR}/widget/framework_styleable.cc)
+add_dependencies(framework_styleable_gen cdroid_assets)
+# (cdroid waits on this target from src/gui/CMakeLists.txt — the library is
+#  defined after this file is included; add_dependencies needs it to exist.)
 
 
 list(APPEND WIDGET_SOURCES
