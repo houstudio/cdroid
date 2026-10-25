@@ -37,6 +37,8 @@
 #include <bluetoothadapter.h>
 #include <bluetoothdevice.h>
 
+using namespace cdroid;  // the app code uses bare framework names
+
 void showAutoDelete(cdroid::AlertDialog* dialog) {
     dialog->setOnDismissListener([dialog](cdroid::Dialog&) {
         cdroid::Handler* h = new cdroid::Handler();

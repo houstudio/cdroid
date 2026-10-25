@@ -29,6 +29,8 @@
 #include <cstdlib>
 #include <porting/cdlog.h>
 
+using namespace cdroid;  // the app code uses bare framework names
+
 using cdroid::PreferenceFragment;
 using cdroid::PreferenceScreen;
 using cdroid::FragmentActivity;

@@ -3,6 +3,8 @@
 #include <widget/progressbar.h>
 #include <R.h>
 
+using namespace cdroid;  // the app code uses bare framework names
+
 namespace preferencedemo {
 
 BluetoothProgressCategory::BluetoothProgressCategory(Context* context)

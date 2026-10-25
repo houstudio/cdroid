@@ -41,7 +41,7 @@ int screenXmlFor(const std::string& key);
 
 class SettingsActivity;
 
-class SettingsFragment : public PreferenceFragment,
+class SettingsFragment : public cdroid::PreferenceFragment,
                           public preferencedemo::DeviceListPreferenceFragment::Host {
 public:
    void onCreatePreferences(cdroid::Bundle* savedInstanceState, const std::string& rootKey) override;
@@ -133,7 +133,7 @@ public:
     cdroid::View* onCreateView(cdroid::LayoutInflater* inflater, cdroid::ViewGroup* container,
             cdroid::Bundle* savedInstanceState) override;
 
-    bool onPreferenceTreeClick(Preference& preference) override;
+    bool onPreferenceTreeClick(cdroid::Preference& preference) override;
 
     // Top-level entries (plain Preferences, the androidx app:fragment
     // equivalent) navigate via the host; defined after SettingsActivity
@@ -145,7 +145,7 @@ private:
 
     /** Pop via the host (defined after SettingsActivity — complete type). */
     void requestGoBack();
-    bool handleTreeClick(Preference& preference);
+    bool handleTreeClick(cdroid::Preference& preference);
 
 public:
     /** android:useSimpleSummaryProvider is a library-private attr — apply the

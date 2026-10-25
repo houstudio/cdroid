@@ -8,6 +8,8 @@
 #include <core/app.h>
 #include <core/handler.h>
 
+using namespace cdroid;  // the app code uses bare framework names
+
 
 // --- Bluetooth screens (AOSP Settings bluetooth; classes in bluetooth/) ------
 

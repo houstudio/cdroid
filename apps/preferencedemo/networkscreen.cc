@@ -19,6 +19,8 @@
 #include <porting/cdlog.h>
 #include <core/app.h>
 
+using namespace cdroid;  // the app code uses bare framework names
+
 // --- Network & internet screen (cdnet) --------------------------------------
 
 std::string SettingsFragment::ipToString(uint32_t ip) {
