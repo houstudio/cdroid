@@ -68,6 +68,9 @@ FragmentManager::~FragmentManager(){
     // mView (reclaimed by the effect-end path / the host window's view-tree teardown). Deleting
     // NavHostFragment runs ~NavHostFragment -> deletes NavController -> ~NavController deletes
     // mGraph, releasing the whole nav chain at exit.
+    mDestroyed = true;   // block re-entrant transaction execution while the
+                         // fragment destructors below run (TimerFragment's
+                         // setAdapter(null) re-enters executePendingTransactions)
     for(auto& kv : mStateManagers){
         delete kv.second;  // FragmentStateManager
         delete kv.first;   // Fragment
@@ -655,6 +658,8 @@ FragmentTransaction* FragmentManager::beginTransaction(){
 }
 
 bool FragmentManager::executePendingTransactions(){
+    if (mDestroyed) return false;   // androidx mDestroyed guard: no
+                                    // transaction executes once teardown began
     return execPendingActions(true);
 }
 
@@ -842,6 +847,7 @@ void FragmentManager::cleanupExec(){
 // mExecutingActions; a while-loop keeps draining records enqueued during execution (commits issued
 // inside lifecycle callbacks), the androidx non-recursive drain.
 bool FragmentManager::execPendingActions(bool allowStateLoss){
+    if (mDestroyed) return false;
     if(mExecutingActions) return false;
     ensureExecReady(allowStateLoss);
     bool didSomething = false;
