@@ -40,6 +40,19 @@
 #include <lifecycle/lifecycle.h>
 namespace cdroid{
 
+/* SparseArray<Parcelable*> stores raw pointers; a view-state array OWNS its
+ * values (View::onSaveInstanceState news each Parcelable straight into the
+ * container). Deleting the array alone leaks every view's SavedState
+ * (valgrind printerdemo: ProgressBar/Spinner/AbsListView families) — this
+ * is the single owning-delete point for that shape.
+ */
+inline void deleteViewStateArray(SparseArray<Parcelable*>*& arr){
+    if(arr == nullptr) return;
+    for(size_t i = 0; i < arr->size(); i++) delete arr->valueAt(i);
+    delete arr;
+    arr = nullptr;
+}
+
 struct FragmentState{
     // --- androidx FragmentState fields (FragmentState.java:29-43), exact port ---
     std::string className;
