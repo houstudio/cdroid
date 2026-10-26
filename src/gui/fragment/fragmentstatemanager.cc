@@ -140,7 +140,7 @@ void FragmentStateManager::saveViewState(){
     if(!mFragment->mView) return;
     SparseArray<Parcelable*>* stateArray = new SparseArray<Parcelable*>();
     mFragment->mView->saveHierarchyState(*stateArray);
-    delete mFragment->mSavedViewState;
+    deleteViewStateArray(mFragment->mSavedViewState);
     mFragment->mSavedViewState = stateArray;
 }
 
@@ -153,8 +153,12 @@ void FragmentStateManager::restoreState(const FragmentState& state){
         delete mFragment->mArguments;
         mFragment->mArguments = new Bundle(*state.arguments);
     }
-    delete mFragment->mSavedViewState;
-    mFragment->mSavedViewState = state.viewState ? new SparseArray<Parcelable*>(*state.viewState) : nullptr;
+    /* NOT a shallow copy: SparseArray holds raw Parcelable pointers, and the
+     * FragmentState::viewState array OWNS them (its dtor frees them) — a
+     * shared copy would double-free once both die. The restore-view wiring
+     * (Phase 2) will re-own here when it actually consumes the state; today
+     * nothing in-tree reads mSavedViewState after this point. */
+    deleteViewStateArray(mFragment->mSavedViewState);
 }
 
 int FragmentStateManager::computeExpectedState(){

@@ -384,7 +384,11 @@ void AlertController::setupCustomContent(ViewGroup* customPanel){
 
     if (hasCustomView) {
         FrameLayout* custom = (FrameLayout*) mWindow->findViewById(R::id::custom);
-        custom->addView(customView, new LayoutParams(LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT));
+        /* FrameLayout container: a plain LayoutParams would be converted
+         * (clone installed, this original left caller-owned = leaked 24B per
+         * dialog). Pass the accepted type — the params ride the view. */
+        custom->addView(customView, new FrameLayout::LayoutParams(
+                LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT));
 
         if (mViewSpacingSpecified) {
             custom->setPadding(mViewSpacingLeft, mViewSpacingTop, mViewSpacingRight, mViewSpacingBottom);

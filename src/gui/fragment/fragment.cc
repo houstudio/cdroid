@@ -92,7 +92,7 @@ Fragment::~Fragment(){
     // Owned saved-state members (header contract) — never freed before: the restore path's
     // SparseArray copy (fragmentstatemanager.cc restoreState) and the initial-saved-state
     // transfer both leaked at fragment death (valgrind: definite, 4+ blocks per restore).
-    delete mSavedViewState;
+    deleteViewStateArray(mSavedViewState);
     delete mSavedFragmentState;
     delete mLifecycleRegistry;
     delete mSavedStateRegistryController;

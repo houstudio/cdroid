@@ -67,7 +67,11 @@ struct FragmentState{
     Bundle* arguments = nullptr;                           // mArguments (owned copy)
 
     FragmentState() = default;
-    ~FragmentState(){ delete viewState; delete savedInstanceState; delete arguments; }
+    ~FragmentState(){
+        deleteViewStateArray(viewState);   // owns the SavedState values (see fragment.h)
+        delete savedInstanceState;
+        delete arguments;
+    }
     FragmentState(const FragmentState&) = delete;
     FragmentState& operator=(const FragmentState&) = delete;
 };

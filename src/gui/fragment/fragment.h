@@ -34,6 +34,7 @@
 #include <lifecycle/viewmodelstoreowner.h>
 #include <lifecycle/hasdefaultviewmodelproviderfactory.h>
 #include <lifecycle/viewmodelprovider.h>
+#include <core/sparsearray.h>
 #include <lifecycle/viewmodelstore.h>
 #include <lifecycle/lifecycleregistry.h>
 #include <savedstate/savedstateregistryowner.h>
@@ -46,6 +47,20 @@
 #include <fragment/sharedelementcallback.h>
 
 namespace cdroid{
+
+/* SparseArray<Parcelable*> stores raw pointers; the view-state arrays OWN
+ * their values (View::onSaveInstanceState news each Parcelable straight
+ * into the container). Deleting the array alone leaks every view's
+ * SavedState (valgrind printerdemo: ProgressBar/Spinner/AbsListView
+ * families, 133+ blocks per run) — this is the single delete point.
+ */
+inline void deleteViewStateArray(SparseArray<Parcelable*>*& arr){
+    if(arr == nullptr) return;
+    for(size_t i = 0; i < arr->size(); i++) delete arr->valueAt(i);
+    delete arr;
+    arr = nullptr;
+}
+
 struct FragmentState;
 class Context;
 class Bundle;
