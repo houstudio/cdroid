@@ -131,7 +131,7 @@ private:
     AnimatorSet* mPreviewAnimation;
 
     /** Whether the primary text is showing. */
-    bool mShowingPrimary;
+    bool mShowingPrimary = false;   // Java zero-init default
 
     /** Whether we're waiting for completion of scrollTo(). */
     bool mScrollCompleted;

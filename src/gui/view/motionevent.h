@@ -42,7 +42,7 @@ struct PointerCoords {
     bool isResampled;
     // Values of axes that are stored in this structure packed in order by axis id
     // for each axis that is present in the structure according to 'bits'.
-    float values[MAX_AXES];
+    float values[MAX_AXES] = {};   // Java zero-init: clear() only zeroes the bit set
 
     void clear();
     bool isEmpty() const;

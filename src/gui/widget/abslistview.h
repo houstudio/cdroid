@@ -296,7 +296,7 @@ protected:
     SparseBooleanArray* mCheckStates;
     LongSparseArray<int>* mCheckedIdStates;
     Drawable* mSelector;
-    int mMotionPosition;
+    int mMotionPosition = -1;   // INVALID_POSITION: getChildAt(-1 - mFirstPosition) bails
     int mMotionViewOriginalTop;
     int mMotionViewNewTop;
     int mMotionX,mMotionY;
