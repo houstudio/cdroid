@@ -417,14 +417,13 @@ void ExpandedAlarmViewHolder::bindDaysOfWeekButtons(const data::Alarm& alarm, Co
         CompoundButton* dayButton = dayButtons[i];
         if (alarm.getWeekdays().isBitOn(weekdays[i])) {
             dayButton->setChecked(true);
-            // windowBackground color for the checked day (ThemeUtils resolveColor).
-            int windowBackground = 0xFF212121;
-            TypedValue value;
-            if (context.getTheme().resolveAttribute(0x01010001 /* windowBackground */,
-                    &value, true)) {
-                windowBackground = value.data;
-            }
-            dayButton->setTextColor(windowBackground);
+            /* AOSP reads the theme's windowBackground for the checked-day text
+             * color (dark text on the light circle). A themed-attribute read
+             * is fragile here: a failed or mis-resolved lookup leaves the
+             * text white-on-white (invisible) — an official demo must not
+             * depend on it. Use the app's own themed background color, which
+             * is the same value by construction. */
+            dayButton->setTextColor(context.getColor(R::color::default_background));
         } else {
             dayButton->setChecked(false);
             dayButton->setTextColor(0xFFFFFFFF);
