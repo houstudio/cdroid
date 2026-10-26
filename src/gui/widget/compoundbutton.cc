@@ -42,8 +42,11 @@ CompoundButton::CompoundButton(Context*ctx,const AttributeSet* pAttrs,int defSty
     // AOSP CompoundButton ctor: obtainStyledAttributes(pAttrs, styleable, defStyleAttr, 0);
     // reads button, buttonTintMode, buttonTint, checked in that order, then applyButtonTint().
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CompoundButton, defStyleAttr, defStyleRes);
-    Drawable* d = ta->getDrawable(R::styleable::CompoundButton_button);
-    if (d) setButtonDrawable(d);
+    // Unconditional (AOSP CompoundButton ctor assigns the styled attribute's
+    // value, null included): android:button="@null" must CLEAR the styled
+    // default check drawable, not leave it in place — the day-of-week
+    // buttons in DeskClock rely on exactly that.
+    setButtonDrawable(ta->getDrawable(R::styleable::CompoundButton_button));
 
     if (ta->hasValue(R::styleable::CompoundButton_buttonTintMode)) {
         mButtonBlendMode = Drawable::parseTintMode(ta->getInt(
