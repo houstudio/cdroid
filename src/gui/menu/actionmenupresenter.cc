@@ -30,11 +30,25 @@ namespace cdroid{
 using namespace cdroid::internal;
 
 ActionMenuPresenter::~ActionMenuPresenter() {
-    // No GC: this presenter created the overflow button; if it never got
-    // attached (updateMenuView), the ActionMenuView's child sweep never sees
-    // it — free it here. While attached the container owns it (the sweep in
-    // ~ViewGroup runs after ~ActionMenuView's delete of this presenter, so
-    // deleting an attached button here would double-free in that sweep).
+    // No GC. Popups first: a showing overflow/submenu popup self-deletes only
+    // through its dismiss listener, so dismiss it here while the container
+    // and menu are still alive (both outlive this delete in ~ActionMenuView).
+    // A still-queued open-runnable means its popup was never shown — pull the
+    // post and free the popup the closure captured raw.
+    if (mPostedOpenRunnable != nullptr && mContainer != nullptr) {
+        mContainer->removeCallbacks(mPostedOpenRunnable);
+    }
+    mPostedOpenRunnable = nullptr;
+    delete mPendingPopup;
+    mPendingPopup = nullptr;
+    if (mOverflowPopup != nullptr) mOverflowPopup->dismiss();
+    if (mActionButtonPopup != nullptr) mActionButtonPopup->dismiss();
+
+    // The overflow button: if it never got attached (updateMenuView), the
+    // ActionMenuView's child sweep never sees it — free it here. While
+    // attached the container owns it (the sweep in ~ViewGroup runs after
+    // ~ActionMenuView's delete of this presenter, so deleting an attached
+    // button here would double-free in that sweep).
     if (mOverflowButton != nullptr && mOverflowButton->getParent() == nullptr) {
         delete mOverflowButton;
     }
@@ -473,6 +487,7 @@ bool ActionMenuPresenter::showOverflowMenu() {
     if (mReserveOverflow && !isOverflowMenuShowing() && (mMenu != nullptr) && (mMenuView != nullptr) &&
             (mPostedOpenRunnable == nullptr) && !mMenu->getNonActionItems().empty()) {
         OverflowPopup* popup = new OverflowPopup(mContext, mMenu, mOverflowButton, this,true);
+        mPendingPopup = popup;
         mPostedOpenRunnable = [this,popup](){//new OpenOverflowRunnable(popup);
             if (mMenu != nullptr) {
                 mMenu->changeMenuMode();
@@ -480,7 +495,12 @@ bool ActionMenuPresenter::showOverflowMenu() {
             View* menuView = (View*) mMenuView;
             if (menuView != nullptr && /*menuView->getWindowToken() != nullptr &&*/ popup->tryShow()) {
                 mOverflowPopup = popup;
+            } else {
+                // Never shown: this closure was its only owner (AOSP leans
+                // on GC) — free it instead of orphaning it.
+                delete popup;
             }
+            mPendingPopup = nullptr;
             mPostedOpenRunnable = nullptr;
         };
         // Post this for later; we might still need a layout for the anchor to be right.
@@ -504,6 +524,10 @@ bool ActionMenuPresenter::hideOverflowMenu() {
     if ((mPostedOpenRunnable != nullptr) && (mMenuView != nullptr)) {
         /*((View*) mMenuView)*/mContainer->removeCallbacks(mPostedOpenRunnable);
         mPostedOpenRunnable = nullptr;
+        // The queued closure was the popup's only owner (AOSP drops the
+        // runnable and lets GC take it).
+        delete mPendingPopup;
+        mPendingPopup = nullptr;
         return true;
     }
 

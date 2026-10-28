@@ -56,6 +56,10 @@ private:
 
     OverflowPopup* mOverflowPopup;
     ActionButtonSubmenu* mActionButtonPopup;
+    // The overflow popup while its open-runnable is still queued (androidx
+    // OpenOverflowRunnable.mPopup — the pointer must stay reachable so the
+    // drop points can free the popup the closure captured raw).
+    OverflowPopup* mPendingPopup = nullptr;
 
     Runnable mPostedOpenRunnable;
     //ActionMenuPopupCallback mPopupCallback;
