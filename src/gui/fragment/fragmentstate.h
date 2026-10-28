@@ -37,6 +37,7 @@
 #include <core/parcelable.h>
 #include <core/sparsearray.h>
 #include <savedstate/savedstate.h>
+#include <view/abssavedstate.h>
 #include <lifecycle/lifecycle.h>
 namespace cdroid{
 
@@ -48,7 +49,13 @@ namespace cdroid{
  */
 inline void deleteViewStateArray(SparseArray<Parcelable*>*& arr){
     if(arr == nullptr) return;
-    for(size_t i = 0; i < arr->size(); i++) delete arr->valueAt(i);
+    for(size_t i = 0; i < arr->size(); i++){
+        /* View::saveHierarchyState stores the static EMPTY_STATE sentinel for
+         * stateless views with ids (AOSP relies on GC) — the sentinel is never
+         * owned; deleting it is an invalid free on a data symbol. */
+        if (arr->valueAt(i) == &AbsSavedState::EMPTY_STATE) continue;
+        delete arr->valueAt(i);
+    }
     delete arr;
     arr = nullptr;
 }
