@@ -417,6 +417,10 @@ App::~App(){
     // The main Looper goes last: every other subsystem above still talks to it.
     delete Looper::getMainLooper();
     LOGD("~App %p",this);    destroyResourceState();
+    // Last statement: past this point peekInstance() reports null so late
+    // static-phase teardowns (window finishClose probing isQuitting) never
+    // touch freed memory.
+    mInst = nullptr;
 }
 
 void App::onInit(){
@@ -506,6 +510,10 @@ App& App::getInstance(){
     if(mInst == nullptr)
         mInst = new App;
     return *mInst;
+}
+
+App* App::peekInstance(){
+    return mInst.load();
 }
 
 const std::string App::getArg(const std::string&key,const std::string&fallback)const{

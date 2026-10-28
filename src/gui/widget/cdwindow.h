@@ -229,7 +229,7 @@ private:
      * full-offscreen formula (computeSlidePos at origin 0,0). from=true reads
      * the enter start (From); from=false the exit end (To). */
     void slideOffset(const ActivityTransition* t, bool from, int w, int h, int& dx, int& dy);
-    void finishClose(); // close()'s tail: post (onDestroy + delete) + removeWindow
+    void finishClose(); // close()'s tail: post (onDestroy + delete) + removeWindow; runs the tail inline when the app is quitting (nothing drains the looper then)
 protected:
     // The teardown callback handed to close(cb): invoked at finishClose time
     // (after the exit transition, view tree still intact). Stored as a member

@@ -324,6 +324,9 @@ InputMethodManager::~InputMethodManager(){
     mInst = nullptr;
     LOGD("InputMethodManager Destroied!");
     if(imeWindow){
+        // Plain close() suffices even here (~App teardown): finishClose
+        // self-detects the quit state and runs its (onDestroy + delete) tail
+        // inline once nothing polls the main looper anymore.
         imeWindow->close();
         imeWindow = nullptr;
     }

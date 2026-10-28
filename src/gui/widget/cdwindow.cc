@@ -1669,6 +1669,13 @@ void Window::finishClose(){
     //     re-postable during dispatchDetachedFromWindow), then `delete self` BEFORE
     //     `delete info` — the tree's destructor belts resolve their pinned observer
     //     while it is still alive.
+    // App-exit self-detection: once App::mQuitFlag is set nothing polls the main
+    // looper anymore, so the post below could never run — the whole window tree
+    // plus the teardown Handler would orphan (vg deskclock: 323KB IMEWindow
+    // cluster + 72B). Nothing above this frame touches the window again there,
+    // so run the same tail inline.
+    App* app = App::peekInstance();
+    const bool immediate = (app != nullptr && app->isQuitting());
     if (mTeardownCb) {
         std::function<void()> cb = mTeardownCb;
         mTeardownCb = nullptr;
@@ -1683,8 +1690,7 @@ void Window::finishClose(){
     auto* info = mAttachInfo ? mAttachInfo : mDetachedInfo;
     mDetachedInfo = nullptr;
     Window* self = this;
-    Handler* h = new Handler();
-    h->post([h, self, info](){
+    auto teardown = [self, info](){
         self->onDestroy();
         // Last safe point before the delete: purge by token again — onDestroy()
         // (app teardown code) may have re-posted a traversal on this still-alive
@@ -1701,6 +1707,18 @@ void Window::finishClose(){
         }
         delete self;   // before info: the tree's belts need the live observer
         delete info;
+    };
+    if (immediate) {
+        // Unlist BEFORE the deletes: the posted path relies on removeWindow
+        // running while `this` is still valid (last statement below); inline
+        // we must not touch members after teardown() deletes self.
+        WindowManager::getInstance().removeWindow(this);
+        teardown();
+        return;
+    }
+    Handler* h = new Handler();
+    h->post([h, teardown](){
+        teardown();
         delete h;
     });
     WindowManager::getInstance().removeWindow(this);

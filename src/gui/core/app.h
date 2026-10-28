@@ -114,6 +114,10 @@ public:
      App(int argc=0,const char*argv[]=NULL);
      ~App()override;
      static App&getInstance();
+     // Null once ~App has run (unlike getInstance, never constructs): for
+     // teardown code probing liveness/quit state without reviving the world.
+     static App*peekInstance();
+     bool isQuitting()const{ return mQuitFlag; }
      // Register application-specific command line options at static-init time
      // (before App is constructed): App's --help then lists them in their own
      // `group` beside the framework's. The application still reads the values
