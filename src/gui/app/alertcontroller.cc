@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/internal_R.h>
+#include <widget/linearlayout.h>
 #include <view/viewstub.h>
 #include <app/alertcontroller.h>
 #include <app/alertdialog.h>
@@ -477,8 +478,17 @@ void AlertController::setupContent(ViewGroup* contentPanel){
             scrollParent->removeViewAt(childIndex);
             delete mScrollView; // AOSP relies on GC; frees the detached subtree
             mScrollView = nullptr;
-            mListView->setMinimumHeight(200); 
-            scrollParent->addView(mListView, childIndex,new LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::MATCH_PARENT));
+            mListView->setMinimumHeight(200);
+            // The panel type is theme-dependent (material contentPanel is a
+            // FrameLayout, the classic variant a LinearLayout) — follow the
+            // setupTitle contract: if the host generated its own copy this lp
+            // is unreferenced, free it here (AOSP relies on GC).
+            LayoutParams* lp = new LayoutParams(LayoutParams::MATCH_PARENT,
+                                                LayoutParams::MATCH_PARENT);
+            scrollParent->addView(mListView, childIndex, lp);
+            if (mListView->getLayoutParams() != lp) {
+                delete lp;
+            }
             //scrollParent->requestLayout();
         } else {
             contentPanel->setVisibility(View::GONE);
