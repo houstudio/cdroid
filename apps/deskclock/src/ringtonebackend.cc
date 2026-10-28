@@ -134,7 +134,20 @@ bool RingtoneBackend::open(const std::string& path) {
 bool RingtoneBackend::play() {
     if (mPcm.empty()) return false;
     std::lock_guard<std::mutex> lock(mStreamMutex);
-    if (!mAudio) mAudio = std::make_shared<RtAudio>();
+    if (!mAudio) {
+        mAudio = std::make_shared<RtAudio>();
+        // Without a callback RtAudio prints every buffer-level error straight
+        // to stderr — a VMware/virtual-audio host underruns each period, so
+        // one alarm flooded the log. Log the first of each kind, stay quiet
+        // after that.
+        mAudio->setErrorCallback([](RtAudioErrorType type, const std::string& text){
+            static RtAudioErrorType last = RTAUDIO_NO_ERROR;
+            if (type != last) {
+                last = type;
+                LOGW("ringtone: RtAudio error %d: %s", (int)type, text.c_str());
+            }
+        });
+    }
     // No-output latch (leak case 8): a failed open already proved there is
     // no device; skip the re-probe storm. Headless hosts escalate the
     // window (see mNoOutputStrikes) — a flat one-minute latch still paid
@@ -174,7 +187,9 @@ bool RingtoneBackend::play() {
         params.deviceId = mDeviceId;
         params.nChannels = OUT_CHANNELS;
         params.firstChannel = 0;
-        unsigned int bufferFrames = 512;
+        // 1024 frames (~23ms @44.1k): enough slack for valgrind's feeder
+        // slowdown without inflating the ring latency.
+        unsigned int bufferFrames = 1024;
         mAudio->openStream(&params, nullptr, RTAUDIO_SINT16, mSampleRate,
                 &bufferFrames, &RingtoneBackend::audioCallback, this);
     }
