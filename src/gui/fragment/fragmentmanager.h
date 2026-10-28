@@ -72,6 +72,7 @@ public:
     void dispatchDestroyView();
     void dispatchDestroy();
     int getCurState() const { return mCurState; }
+    bool isDestroyed() const { return mDestroyed; } // androidx FragmentManager.isDestroyed()
 
     // --- options-menu dispatch (androidx FragmentManager.dispatch*OptionsMenu) ---
     bool isParentMenuVisible(Fragment* parent) const; // parent is @Nullable (host Activity)

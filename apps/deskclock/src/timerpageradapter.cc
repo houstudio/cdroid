@@ -78,6 +78,12 @@ void* TimerPagerAdapter::instantiateItem(ViewGroup* container, int position) {
 }
 
 void TimerPagerAdapter::destroyItem(ViewGroup* /*container*/, int /*position*/, void* object) {
+    // Port-tax guard (no GC): during the manager's destruction sweep the item
+    // fragments are freed before parent destructors run the pager teardown
+    // (~TimerFragment -> setAdapter(nullptr) -> here with a stale pointer), and
+    // the queued remove could never execute anyway (mDestroyed gate).
+    if (mFragmentManager->isDestroyed()) return;
+
     TimerItemFragment* fragment = (TimerItemFragment*) object;
 
     if (mCurrentTransaction == nullptr) {
