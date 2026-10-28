@@ -650,9 +650,13 @@ void setupMisc(View* page) {
             &App::getInstance(), dataset, renderer);
         if (chart) {
             ViewGroup* vg = (ViewGroup*)container;
-            vg->addView(chart, new LinearLayout::LayoutParams(
+            // The container may generate its own copy (params conversion
+            // contract) — free the caller-owned original in that case.
+            LinearLayout::LayoutParams* lp = new LinearLayout::LayoutParams(
                 LinearLayout::LayoutParams::MATCH_PARENT,
-                LinearLayout::LayoutParams::MATCH_PARENT));
+                LinearLayout::LayoutParams::MATCH_PARENT);
+            vg->addView(chart, lp);
+            if (chart->getLayoutParams() != lp) delete lp;
         }
     }
 

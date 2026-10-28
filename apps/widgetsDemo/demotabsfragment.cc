@@ -74,8 +74,12 @@ void DemoTabsFragment::onViewCreated(View* view, Bundle* savedInstanceState) {
     // FragmentPagerAdapter) instead of tearing pages down on every tab hop.
     pager->setOffscreenPageLimit(std::max(0, adapter->getCount() - 1));
     pager->setCurrentItem(mInitialPage, false);
-    host->addView(pager, new ViewGroup::LayoutParams(
-            ViewGroup::LayoutParams::MATCH_PARENT, ViewGroup::LayoutParams::MATCH_PARENT));
+    // The host may generate its own copy (params conversion contract) — free
+    // the caller-owned original when the view carries a different one.
+    ViewGroup::LayoutParams* lp = new ViewGroup::LayoutParams(
+            ViewGroup::LayoutParams::MATCH_PARENT, ViewGroup::LayoutParams::MATCH_PARENT);
+    host->addView(pager, lp);
+    if (pager->getLayoutParams() != lp) delete lp;
     tabs->setupWithViewPager(pager);
 
     // IME on page switch: with every page kept attached (high offscreen
