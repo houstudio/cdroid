@@ -48,92 +48,92 @@ Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int def
     // TypedArray; a==null (text XML / no arsc) leaves the toolbar at defaults.
     auto a = ctx->obtainStyledAttributes(pAttrs, R::styleable::Toolbar, defStyleAttr, defStyleRes);
     
-// AOSP reads these via getResourceId(@StyleRes int).
-mTitleTextAppearance = a->getResourceId(R::styleable::Toolbar_titleTextAppearance, 0);
-mSubtitleTextAppearance = a->getResourceId(R::styleable::Toolbar_subtitleTextAppearance, 0);
-// AOSP ensureNavButtonView passes R.attr.toolbarNavigationButtonStyle as the
-// ImageButton defStyleAttr; CDROID's res registers it as navigationButtonStyle.
-mNavButtonStyle = R::attr::navigationButtonStyle;
-// navigationButtonStyle is a private framework attr with no resource id
-// (skipped by gen_styleable) — not readable through the TypedArray.
-mGravity = a->getInteger(R::styleable::Toolbar_gravity, mGravity);
-mButtonGravity = a->getInteger(R::styleable::Toolbar_buttonGravity, Gravity::TOP);
-mTitleMarginStart = mTitleMarginEnd = mTitleMarginTop = mTitleMarginBottom =
-          a->getDimensionPixelOffset(R::styleable::Toolbar_titleMargin, 0);
-const int marginStart = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginStart, -1);
-if (marginStart >= 0) { mTitleMarginStart = marginStart; }
+    // AOSP reads these via getResourceId(@StyleRes int).
+    mTitleTextAppearance = a->getResourceId(R::styleable::Toolbar_titleTextAppearance, 0);
+    mSubtitleTextAppearance = a->getResourceId(R::styleable::Toolbar_subtitleTextAppearance, 0);
+    // AOSP ensureNavButtonView passes R.attr.toolbarNavigationButtonStyle as the
+    // ImageButton defStyleAttr; CDROID's res registers it as navigationButtonStyle.
+    mNavButtonStyle = R::attr::navigationButtonStyle;
+    // navigationButtonStyle is a private framework attr with no resource id
+    // (skipped by gen_styleable) — not readable through the TypedArray.
+    mGravity = a->getInteger(R::styleable::Toolbar_gravity, mGravity);
+    mButtonGravity = a->getInteger(R::styleable::Toolbar_buttonGravity, Gravity::TOP);
+    mTitleMarginStart = mTitleMarginEnd = mTitleMarginTop = mTitleMarginBottom =
+              a->getDimensionPixelOffset(R::styleable::Toolbar_titleMargin, 0);
+    const int marginStart = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginStart, -1);
+    if (marginStart >= 0) { mTitleMarginStart = marginStart; }
 
-const int marginEnd = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginEnd, -1);
-if (marginEnd >= 0) { mTitleMarginEnd = marginEnd; }
+    const int marginEnd = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginEnd, -1);
+    if (marginEnd >= 0) { mTitleMarginEnd = marginEnd; }
 
-const int marginTop = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginTop, -1);
-if (marginTop >= 0) { mTitleMarginTop = marginTop; }
+    const int marginTop = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginTop, -1);
+    if (marginTop >= 0) { mTitleMarginTop = marginTop; }
 
-const int marginBottom = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginBottom, -1);
-if (marginBottom >= 0) { mTitleMarginBottom = marginBottom; }
+    const int marginBottom = a->getDimensionPixelOffset(R::styleable::Toolbar_titleMarginBottom, -1);
+    if (marginBottom >= 0) { mTitleMarginBottom = marginBottom; }
 
-mMaxButtonHeight = a->getDimensionPixelSize(R::styleable::Toolbar_maxButtonHeight, -1);
+    mMaxButtonHeight = a->getDimensionPixelSize(R::styleable::Toolbar_maxButtonHeight, -1);
 
-const int contentInsetStart= a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStart,RtlSpacingHelper::UNDEFINED);
-const int contentInsetEnd  = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEnd, RtlSpacingHelper::UNDEFINED);
-const int contentInsetLeft = a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetLeft, 0);
-const int contentInsetRight= a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetRight, 0);
+    const int contentInsetStart= a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStart,RtlSpacingHelper::UNDEFINED);
+    const int contentInsetEnd  = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEnd, RtlSpacingHelper::UNDEFINED);
+    const int contentInsetLeft = a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetLeft, 0);
+    const int contentInsetRight= a->getDimensionPixelSize(R::styleable::Toolbar_contentInsetRight, 0);
 
-ensureContentInsets();
-mContentInsets->setAbsolute(contentInsetLeft, contentInsetRight);
+    ensureContentInsets();
+    mContentInsets->setAbsolute(contentInsetLeft, contentInsetRight);
 
-if (contentInsetStart != RtlSpacingHelper::UNDEFINED ||
-        contentInsetEnd != RtlSpacingHelper::UNDEFINED) {
-    mContentInsets->setRelative(contentInsetStart, contentInsetEnd);
-}
+    if (contentInsetStart != RtlSpacingHelper::UNDEFINED ||
+            contentInsetEnd != RtlSpacingHelper::UNDEFINED) {
+        mContentInsets->setRelative(contentInsetStart, contentInsetEnd);
+    }
 
-mContentInsetStartWithNavigation = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStartWithNavigation, RtlSpacingHelper::UNDEFINED);
-mContentInsetEndWithActions = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEndWithActions, RtlSpacingHelper::UNDEFINED);
+    mContentInsetStartWithNavigation = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetStartWithNavigation, RtlSpacingHelper::UNDEFINED);
+    mContentInsetEndWithActions = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEndWithActions, RtlSpacingHelper::UNDEFINED);
 
-mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
-mCollapseDescription = a->getText(R::styleable::Toolbar_collapseContentDescription);
+    mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
+    mCollapseDescription = a->getText(R::styleable::Toolbar_collapseContentDescription);
 
-std::string title = a->getText(R::styleable::Toolbar_title);
-if (!title.empty()){
-    setTitle(title);
-}
+    std::string title = a->getText(R::styleable::Toolbar_title);
+    if (!title.empty()){
+        setTitle(title);
+    }
 
-std::string subtitle = a->getText(R::styleable::Toolbar_subtitle);
-if (!subtitle.empty()) {
-    setSubtitle(subtitle);
-}
+    std::string subtitle = a->getText(R::styleable::Toolbar_subtitle);
+    if (!subtitle.empty()) {
+        setSubtitle(subtitle);
+    }
 
-// Set the default context, since setPopupTheme() may be a no-op.
-mPopupContext = mContext;
-setPopupTheme(a->getResourceId(R::styleable::Toolbar_popupTheme, 0));
+    // Set the default context, since setPopupTheme() may be a no-op.
+    mPopupContext = mContext;
+    setPopupTheme(a->getResourceId(R::styleable::Toolbar_popupTheme, 0));
 
-Drawable* navIcon = a->getDrawable(R::styleable::Toolbar_navigationIcon);
-if (navIcon != nullptr) {
-    setNavigationIcon(navIcon);
-}
+    Drawable* navIcon = a->getDrawable(R::styleable::Toolbar_navigationIcon);
+    if (navIcon != nullptr) {
+        setNavigationIcon(navIcon);
+    }
 
-std::string navDesc = a->getText(R::styleable::Toolbar_navigationContentDescription);
-if (!navDesc.empty()) {
-    setNavigationContentDescription(navDesc);
-}
+    std::string navDesc = a->getText(R::styleable::Toolbar_navigationContentDescription);
+    if (!navDesc.empty()) {
+        setNavigationContentDescription(navDesc);
+    }
 
-Drawable* logo = a->getDrawable(R::styleable::Toolbar_logo);
-if (logo != nullptr) {
-    setLogo(logo);
-}
+    Drawable* logo = a->getDrawable(R::styleable::Toolbar_logo);
+    if (logo != nullptr) {
+        setLogo(logo);
+    }
 
-std::string logoDesc = a->getText(R::styleable::Toolbar_logoDescription);
-if (!logoDesc.empty()) {
-    setLogoDescription(logoDesc);
-}
+    std::string logoDesc = a->getText(R::styleable::Toolbar_logoDescription);
+    if (!logoDesc.empty()) {
+        setLogoDescription(logoDesc);
+    }
 
-if (a->hasValue(R::styleable::Toolbar_titleTextColor)) {
-    setTitleTextColor(a->getColor(R::styleable::Toolbar_titleTextColor, 0xffffffff));
-}
+    if (a->hasValue(R::styleable::Toolbar_titleTextColor)) {
+        setTitleTextColor(a->getColor(R::styleable::Toolbar_titleTextColor, 0xffffffff));
+    }
 
-if (a->hasValue(R::styleable::Toolbar_subtitleTextColor)) {
-    setSubtitleTextColor(a->getColor(R::styleable::Toolbar_subtitleTextColor, 0xffffffff));
-}
+    if (a->hasValue(R::styleable::Toolbar_subtitleTextColor)) {
+        setSubtitleTextColor(a->getColor(R::styleable::Toolbar_subtitleTextColor, 0xffffffff));
+    }
 }
 
 void Toolbar::initToolbar(){

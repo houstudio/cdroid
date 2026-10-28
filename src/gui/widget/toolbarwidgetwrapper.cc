@@ -65,13 +65,24 @@ int ToolbarWidgetWrapper::detectDisplayOptions(){
     return opts;
 }
 
-ViewGroup* ToolbarWidgetWrapper::getViewGroup(){ return mToolbar; }
-Context* ToolbarWidgetWrapper::getContext(){ return mToolbar->getContext(); }
+ViewGroup* ToolbarWidgetWrapper::getViewGroup(){
+    return mToolbar;
+}
+Context* ToolbarWidgetWrapper::getContext(){
+    return mToolbar->getContext();
+}
 
-bool ToolbarWidgetWrapper::hasExpandedActionView(){ return mToolbar->hasExpandedActionView(); }
-void ToolbarWidgetWrapper::collapseActionView(){ mToolbar->collapseActionView(); }
+bool ToolbarWidgetWrapper::hasExpandedActionView(){
+    return mToolbar->hasExpandedActionView();
+}
 
-void ToolbarWidgetWrapper::setWindowCallback(WindowCallback* cb){ mWindowCallback = cb; }
+void ToolbarWidgetWrapper::collapseActionView(){
+    mToolbar->collapseActionView();
+}
+
+void ToolbarWidgetWrapper::setWindowCallback(WindowCallback* cb){
+    mWindowCallback = cb;
+}
 
 void ToolbarWidgetWrapper::setWindowTitle(const std::string& title){
     // "Real" title always trumps window title.
@@ -90,9 +101,13 @@ void ToolbarWidgetWrapper::setTitleInt(const std::string& title){
     }
 }
 
-std::string ToolbarWidgetWrapper::getTitle(){ return mToolbar->getTitle(); }
+std::string ToolbarWidgetWrapper::getTitle(){
+    return mToolbar->getTitle();
+}
 
-std::string ToolbarWidgetWrapper::getSubtitle(){ return mToolbar->getSubtitle(); }
+std::string ToolbarWidgetWrapper::getSubtitle(){
+    return mToolbar->getSubtitle();
+}
 
 void ToolbarWidgetWrapper::setSubtitle(const std::string& subtitle){
     mSubtitle = subtitle;
@@ -101,8 +116,14 @@ void ToolbarWidgetWrapper::setSubtitle(const std::string& subtitle){
     }
 }
 
-void ToolbarWidgetWrapper::setIcon(Drawable* d){ mIcon = d; updateToolbarLogo(); }
-void ToolbarWidgetWrapper::setLogo(Drawable* d){ mLogo = d; updateToolbarLogo(); }
+void ToolbarWidgetWrapper::setIcon(Drawable* d){
+    mIcon = d;
+    updateToolbarLogo();
+}
+void ToolbarWidgetWrapper::setLogo(Drawable* d){
+    mLogo = d;
+    updateToolbarLogo();
+}
 
 void ToolbarWidgetWrapper::updateToolbarLogo(){
     Drawable* logo = nullptr;
@@ -113,13 +134,29 @@ void ToolbarWidgetWrapper::updateToolbarLogo(){
     mToolbar->setLogo(logo);
 }
 
-bool ToolbarWidgetWrapper::canShowOverflowMenu(){ return mToolbar->canShowOverflowMenu(); }
-bool ToolbarWidgetWrapper::isOverflowMenuShowing(){ return mToolbar->isOverflowMenuShowing(); }
-bool ToolbarWidgetWrapper::isOverflowMenuShowPending(){ return mToolbar->isOverflowMenuShowPending(); }
-bool ToolbarWidgetWrapper::showOverflowMenu(){ return mToolbar->showOverflowMenu(); }
-bool ToolbarWidgetWrapper::hideOverflowMenu(){ return mToolbar->hideOverflowMenu(); }
+bool ToolbarWidgetWrapper::canShowOverflowMenu(){
+    return mToolbar->canShowOverflowMenu();
+}
 
-void ToolbarWidgetWrapper::setMenuPrepared(){ mMenuPrepared = true; }
+bool ToolbarWidgetWrapper::isOverflowMenuShowing(){
+    return mToolbar->isOverflowMenuShowing();
+}
+
+bool ToolbarWidgetWrapper::isOverflowMenuShowPending(){
+    return mToolbar->isOverflowMenuShowPending();
+}
+
+bool ToolbarWidgetWrapper::showOverflowMenu(){
+    return mToolbar->showOverflowMenu();
+}
+
+bool ToolbarWidgetWrapper::hideOverflowMenu(){
+    return mToolbar->hideOverflowMenu();
+}
+
+void ToolbarWidgetWrapper::setMenuPrepared(){
+    mMenuPrepared = true;
+}
 
 void ToolbarWidgetWrapper::setMenu(Menu* menu, const MenuPresenter::Callback& cb){
     // Dormant in the Toolbar-as-ActionBar path (ToolbarActionBar uses setMenuCallbacks + getMenu);
@@ -132,9 +169,13 @@ void ToolbarWidgetWrapper::setMenu(Menu* menu, const MenuPresenter::Callback& cb
     mToolbar->setMenu(dynamic_cast<MenuBuilder*>(menu), *mActionMenuPresenter);
 }
 
-void ToolbarWidgetWrapper::dismissPopupMenus(){ mToolbar->dismisssPopupMenus(); }
+void ToolbarWidgetWrapper::dismissPopupMenus(){
+    mToolbar->dismisssPopupMenus();
+}
 
-int ToolbarWidgetWrapper::getDisplayOptions(){ return mDisplayOpts; }
+int ToolbarWidgetWrapper::getDisplayOptions(){
+    return mDisplayOpts;
+}
 
 void ToolbarWidgetWrapper::setDisplayOptions(int newOpts){
     const int oldOpts = mDisplayOpts;
@@ -164,9 +205,17 @@ void ToolbarWidgetWrapper::setDisplayOptions(int newOpts){
     }
 }
 
-bool ToolbarWidgetWrapper::isTitleTruncated(){ return mToolbar->isTitleTruncated(); }
-void ToolbarWidgetWrapper::setCollapsible(bool collapsible){ mToolbar->setCollapsible(collapsible); }
-void ToolbarWidgetWrapper::setHomeButtonEnabled(bool /*enable*/){ /* ignore */ }
+bool ToolbarWidgetWrapper::isTitleTruncated(){
+    return mToolbar->isTitleTruncated();
+}
+
+void ToolbarWidgetWrapper::setCollapsible(bool collapsible){
+    mToolbar->setCollapsible(collapsible);
+}
+
+void ToolbarWidgetWrapper::setHomeButtonEnabled(bool /*enable*/){
+    /* ignore */
+}
 
 void ToolbarWidgetWrapper::setCustomView(View* view){
     if(mCustomView != nullptr && (mDisplayOpts & ActionBar::DISPLAY_SHOW_CUSTOM) != 0){
@@ -225,19 +274,35 @@ void ToolbarWidgetWrapper::setDefaultNavigationIcon(Drawable* icon){
     }
 }
 
-void ToolbarWidgetWrapper::setBackgroundDrawable(Drawable* d){ mToolbar->setBackground(d); }
-int  ToolbarWidgetWrapper::getHeight(){ return mToolbar->getHeight(); }
-void ToolbarWidgetWrapper::setVisibility(int visible){ mToolbar->setVisibility(visible); }
-int  ToolbarWidgetWrapper::getVisibility(){ return mToolbar->getVisibility(); }
+void ToolbarWidgetWrapper::setBackgroundDrawable(Drawable* d){
+    mToolbar->setBackground(d);
+}
+
+int  ToolbarWidgetWrapper::getHeight(){
+    return mToolbar->getHeight();
+}
+
+void ToolbarWidgetWrapper::setVisibility(int visible){
+    mToolbar->setVisibility(visible);
+}
+
+int  ToolbarWidgetWrapper::getVisibility(){
+    return mToolbar->getVisibility();
+}
 
 void ToolbarWidgetWrapper::setMenuCallbacks(const MenuPresenter::Callback& presenterCallback,
                                             const MenuBuilder::Callback& menuBuilderCallback){
     mToolbar->setMenuCallbacks(presenterCallback, menuBuilderCallback);
 }
 
-Menu* ToolbarWidgetWrapper::getMenu(){ return mToolbar->getMenu(); }
+Menu* ToolbarWidgetWrapper::getMenu(){
+    return mToolbar->getMenu();
+}
 
-int  ToolbarWidgetWrapper::getNavigationMode(){ return mNavigationMode; }
+int  ToolbarWidgetWrapper::getNavigationMode(){
+    return mNavigationMode;
+}
+
 void ToolbarWidgetWrapper::setNavigationMode(int mode){
     // Deprecated list navigation (Spinner/Tab views) is not ported; just remember the mode. The
     // throw-on-TABS guard lives in ActionBar/ToolbarActionBar::setNavigationMode.
