@@ -29,6 +29,17 @@
 namespace cdroid{
 using namespace cdroid::internal;
 
+ActionMenuPresenter::~ActionMenuPresenter() {
+    // No GC: this presenter created the overflow button; if it never got
+    // attached (updateMenuView), the ActionMenuView's child sweep never sees
+    // it — free it here. While attached the container owns it (the sweep in
+    // ~ViewGroup runs after ~ActionMenuView's delete of this presenter, so
+    // deleting an attached button here would double-free in that sweep).
+    if (mOverflowButton != nullptr && mOverflowButton->getParent() == nullptr) {
+        delete mOverflowButton;
+    }
+}
+
 ActionMenuPresenter::ActionMenuPresenter(Context* context)
     :BaseMenuPresenter(context, R::layout::action_menu_layout, R::layout::action_menu_item_layout){
     mMaxItemsSet = 0;
@@ -89,22 +100,21 @@ void ActionMenuPresenter::initForMenu(Context* context, MenuBuilder* menu) {
         }
         width -= mOverflowButton->getMeasuredWidth();
     } else {
-        mOverflowButton = nullptr;
+        // AOSP nulls the reference; without GC this presenter keeps owning
+        // the button it created — detach (the container's sweep stops
+        // covering it) and free it here.
+        if (mOverflowButton != nullptr) {
+            ViewGroup* parent = (ViewGroup*) mOverflowButton->getParent();
+            if (parent != nullptr) parent->removeView(mOverflowButton);
+            delete mOverflowButton;
+            mOverflowButton = nullptr;
+        }
     }
 
     mActionItemWidthLimit = width;
 
     mMinCellSize = (int) (ActionMenuView::MIN_CELL_SIZE * context->getDisplayMetrics().density);
 }
-
-/*void ActionMenuPresenter::onConfigurationChanged(Configuration newConfig) {
-    if (!mMaxItemsSet) {
-        mMaxItems = context->getDisplayMetrics().widthPixels/120;//ActionBarPolicy.get(mContext).getMaxActionButtons();
-    }
-    if (mMenu != nullptr) {
-        mMenu->onItemsChanged(true);
-    }
-}*/
 
 void ActionMenuPresenter::setWidthLimit(int width, bool strict) {
     mWidthLimit = width;

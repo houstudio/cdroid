@@ -79,6 +79,7 @@ private:
     View* findViewForItem(MenuItem* item);
 public:
     ActionMenuPresenter(Context* context);
+    ~ActionMenuPresenter() override;
     void initForMenu(Context* context, MenuBuilder* menu)override;
     // AOSP ActionMenuPresenter.onConfigurationChanged — not a View override
     // (MenuPresenter has no base here); driven by the owning ActionMenuView.
