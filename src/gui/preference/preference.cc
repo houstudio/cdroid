@@ -212,7 +212,11 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
                 mIcon = mContext.getDrawable(mIconResId);
             }
             if (mIcon != nullptr) {
-                imageView->setImageDrawable(mIcon);
+                // The row ImageView owns the drawable it displays (its dtor
+                // deletes it); hand it a copy so the preference's mIcon stays
+                // single-owned (androidx shares one instance — no GC here).
+                auto cs = mIcon->getConstantState();
+                imageView->setImageDrawable(cs ? cs->newDrawable() : nullptr);
             }
         }
         if (mIcon != nullptr) {
