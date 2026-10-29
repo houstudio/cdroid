@@ -1928,7 +1928,19 @@ Window::InvalidateOnAnimationRunnable::InvalidateOnAnimationRunnable(){
 }
 
 Window::InvalidateOnAnimationRunnable::~InvalidateOnAnimationRunnable(){
-    drain();
+    // Purge only — never dispatch. The runnable dies with its window, and by
+    // ~Window time the teardown cascade (finishClose's posted tail runs
+    // onDestroy — freeing the fragment trees — before `delete self`) has
+    // already destroyed the queued targets: drain() here calls invalidate()
+    // through dead View pointers (widgetsDemo 19h/24k-step crash, core
+    // 2111277: virtual call landing on 0xd4ffec0000 straight from the old
+    // drain line). AOSP's runnable has no finalizer flush at all; pending
+    // requests simply die with the window. Recycle the infos (pool hygiene,
+    // same as removeView) without touching their targets.
+    for (View::AttachInfo::InvalidateInfo* info : mInvalidateViews) {
+        info->recycle();
+    }
+    mInvalidateViews.clear();
 }
 
 void Window::InvalidateOnAnimationRunnable::setOwner(Window*w){

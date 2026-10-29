@@ -47,7 +47,7 @@ protected:
         void addViewRect(View*view,const Rect&,bool full=false);
         void removeView(View* view);
         void run();
-        void drain();   // shared flush loop (run + dtor)
+        void drain();   // flush loop (run() only; the dtor purges, never dispatches)
     };
 private:
     class SendWindowContentChangedAccessibilityEvent;
