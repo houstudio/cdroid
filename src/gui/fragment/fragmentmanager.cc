@@ -667,6 +667,10 @@ bool FragmentManager::popBackStackImmediate(){
     // Drain pending forward commits first so records added via addToBackStack have landed in
     // mBackStack before we pop the top (androidx popBackStackImmediate: execPendingActions first).
     execPendingActions(false);
+    // androidx mDestroyed guard: a pop driven from inside the destroy sweep
+    // (Fragment teardown callbacks) must not execute ops; gate BEFORE the
+    // pop so the record stays listed for the dtor's cleanup.
+    if (mDestroyed) return false;
     if(mBackStack.empty()) return false;
     BackStackRecord* record = mBackStack.back();
     mBackStack.pop_back();
@@ -864,6 +868,10 @@ bool FragmentManager::execPendingActions(bool allowStateLoss){
 // commitNow path): drain pending first, then run this record's ops + state convergence.
 void FragmentManager::execSingleAction(BackStackRecord* action, bool allowStateLoss){
     if(!action) return;
+    // androidx mDestroyed guard (FragmentManager.java:1952 neighborhood): a
+    // commitNow issued while the manager's destroy sweep already runs must
+    // not execute — execPendingActions' own gate does not stop THIS record.
+    if (mDestroyed) return;
     // Same id assignment as enqueueAction (androidx commitInternal runs for commitNow too, so
     // a back-stacked commitNow record is still id-addressable on the stack).
     if(action->isAddedToBackStack() && action->getIndex() < 0){
