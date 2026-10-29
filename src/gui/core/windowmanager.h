@@ -52,6 +52,12 @@ private:
     // activity whose FragmentManager is already gone crashes
     // FragmentStateManager::computeExpectedState on a dead Fragment.
     bool mTearingDown = false;
+    // Process-lifetime latch mirroring mTearingDown for Window::finishClose:
+    // an app-quitting close must take the POSTED tail during the dtor — the
+    // sweep holds raw copies of every window and an inline (delete self)
+    // there strands freed pointers in its list (UB at the next iteration);
+    // the drain brackets around the sweep run those posts safely instead.
+    static bool sTearingDown;
     std::vector< Display > mDisplays;
     /* adjustResize backups: window -> its pre-IME frame (restored on hide). */
     std::unordered_map<Window*, Rect> mSoftInputBackup;
@@ -124,6 +130,8 @@ public:
         std::string accessibilityTitle;
     };
 public:
+    static bool isTearingDown() { return sTearingDown; }
+
     virtual ~WindowManager();
     static WindowManager& getInstance();
 private:

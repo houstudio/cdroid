@@ -27,6 +27,8 @@
 #include <mutex>
 
 namespace cdroid {
+
+bool WindowManager::sTearingDown = false;
 // Initialize the instance of the singleton to nullptr
 
 /* GLOBAL rect -> the window's LOCAL pending region (clipped, translated). */
@@ -99,6 +101,7 @@ WindowManager::~WindowManager() {
     // FragmentManager is already gone crashed FragmentStateManager::
     // computeExpectedState on a dead Fragment.
     mTearingDown = true;
+    sTearingDown = true;   // process-lifetime latch (see the header note)
     // Run the still-queued due posts before sweeping. close()'s deferred
     // deletes (self/AttachInfo/Handler) ride the main-looper queue, and an
     // exit(0) that outruns them strands all three — the looper is torn down
@@ -117,6 +120,13 @@ WindowManager::~WindowManager() {
          * longer listed, but this same window may be swept mid-flight). */
         View::AttachInfo*info = w->mAttachInfo ? w->mAttachInfo : w->mDetachedInfo;
         const bool listed = std::find(mWindows.begin(),mWindows.end(),w) != mWindows.end();
+        if (!listed && w->mPendingTeardownPost) {
+            // A cascade during this sweep closed it: the posted tail owns
+            // (delete info + delete self) and — during teardown — the drain
+            // after this sweep RUNS it; deleting the shell here too would
+            // double-free. (The flag is cleared at the closure's entry.)
+            continue;
+        }
         if (listed) {
             // Full proper teardown: focus bookkeeping (suppressed parts aside),
             // erase, dispatchDetachedFromWindow. Windows already removed by a

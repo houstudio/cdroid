@@ -97,6 +97,12 @@ private:
     bool mPendingEnterAnim  = false; // run mEnterTransition after the first doTraversal (content drawn)
     bool mInTransition      = false; // enter-transition re-entrancy flag (runActivityTransition)
     bool mDestroyed         = false; // set in ~Window so the animator end-callback skips finishClose
+    /* The close-teardown tail is posted (not run inline) and the post still
+     * owns (delete info + delete self) — ~WindowManager's sweep must skip
+     * this shell: during teardown the posts are NOT dropped (the drain
+     * brackets around the sweep run them), so a sweep delete would race the
+     * post's own delete. Cleared at the teardown closure's entry. */
+    bool mPendingTeardownPost = false;
     bool mClosePending      = false; // close() idempotence: a second close must not post a second delete
     /* B-route (shared-element) stash: retireFromCompositor removes the window
      * BEFORE the flight-end finishClose runs, so dispatchDetachedFromWindow

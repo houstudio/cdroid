@@ -1673,9 +1673,14 @@ void Window::finishClose(){
     // looper anymore, so the post below could never run — the whole window tree
     // plus the teardown Handler would orphan (vg deskclock: 323KB IMEWindow
     // cluster + 72B). Nothing above this frame touches the window again there,
-    // so run the same tail inline.
+    // so run the same tail inline. EXCEPT while ~WindowManager sweeps: its raw
+    // copied list would strand this freed window for the next iteration (UB);
+    // during teardown the posted tail is safe instead — the drain brackets
+    // around the sweep (before it, and again after it) run those posts once
+    // the sweep has finished with its copies.
     App* app = App::peekInstance();
-    const bool immediate = (app != nullptr && app->isQuitting());
+    const bool immediate = (app != nullptr && app->isQuitting() &&
+                            !WindowManager::isTearingDown());
     if (mTeardownCb) {
         std::function<void()> cb = mTeardownCb;
         mTeardownCb = nullptr;
@@ -1691,6 +1696,7 @@ void Window::finishClose(){
     mDetachedInfo = nullptr;
     Window* self = this;
     auto teardown = [self, info](){
+        self->mPendingTeardownPost = false;
         self->onDestroy();
         // Last safe point before the delete: purge by token again — onDestroy()
         // (app teardown code) may have re-posted a traversal on this still-alive
@@ -1717,6 +1723,7 @@ void Window::finishClose(){
         return;
     }
     Handler* h = new Handler();
+    mPendingTeardownPost = true;   // the post owns the deletes; the WM sweep skips this shell
     h->post([h, teardown](){
         teardown();
         delete h;
