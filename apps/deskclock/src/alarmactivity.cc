@@ -445,6 +445,9 @@ Animator* AlarmActivity::getAlertAnimator(View& source, int titleResId,
     Animator::AnimatorListener fadeListener;
     fadeListener.onAnimationEnd = [containerView, revealView](Animator& a, bool isReverse) {
         containerView->removeView(revealView);
+        // removeView only detaches (AOSP relies on GC) — the reveal CircleView
+        // is owned by this animation and must be freed at its end.
+        delete revealView;
     };
     fadeAnimator->addListener(fadeListener);
 
