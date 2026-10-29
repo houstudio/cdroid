@@ -154,6 +154,13 @@ WindowManager::~WindowManager() {
     // Ghost layers (removed windows' exit snapshots) have no owner window left
     // to sweep them — free them here, with the looper already quitting.
     GraphDevice::getInstance().clearGhosts();
+    /* Third drain: teardown tails posted DURING the sweep and ghost cleanup
+     * (a DialogFragment's ~FM-sweep dismiss, an SEC hop, a late close) must
+     * not rot — during quit every post before the LAST drain runs, every post
+     * after it is silently dropped (vg VM arm: the TimePicker dialog's 72B
+     * teardown Handler + 11.1KB window tree). Run them HERE, while this
+     * manager and the GUI singletons are still alive. */
+    Looper::getMainLooper()->drainMessageQueue();
     LOGD("%p Destroied",this);
 }
 
