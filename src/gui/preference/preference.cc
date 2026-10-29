@@ -215,8 +215,16 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
                 // The row ImageView owns the drawable it displays (its dtor
                 // deletes it); hand it a copy so the preference's mIcon stays
                 // single-owned (androidx shares one instance — no GC here).
+                // No ConstantState (not a resource drawable): hand the single
+                // instance over and drop our member — a later bind lazily
+                // reloads from mIconResId instead of showing nothing.
                 auto cs = mIcon->getConstantState();
-                imageView->setImageDrawable(cs ? cs->newDrawable() : nullptr);
+                if (cs) {
+                    imageView->setImageDrawable(cs->newDrawable());
+                } else {
+                    imageView->setImageDrawable(mIcon);
+                    mIcon = nullptr;
+                }
             }
         }
         if (mIcon != nullptr) {
