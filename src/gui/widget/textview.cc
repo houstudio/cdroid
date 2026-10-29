@@ -22,6 +22,7 @@
 #include <widget/editorinfo.h>
 #include <widget/accessibilityiterators.h>
 #include <widget/textview.h>
+#include <core/app.h>
 #include <text/method/movementmethod.h>
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/linkmovementmethod.h>
@@ -2059,6 +2060,24 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
             delete p;
         }
     };
+
+    /* App-quit gate: once the app is tearing down nothing will ever draw this
+     * view again, yet data-driven listeners (deskclock's per-second timer
+     * update) keep calling setText into half-dismantled trees — the freshly
+     * built text (removeSuggestionSpans copy et al.) then orphans when the
+     * dying view's slot never settles (vg VM arms: the 50KB TimerItem text
+     * cluster). Drop the update and free the caller-transferred text per the
+     * contract instead; runtime behavior is untouched (the flag is only set
+     * during app teardown). */
+    App* quitApp = App::peekInstance();
+    if (quitApp != nullptr && quitApp->isQuitting()) {
+        static int sDroppedAtQuit = 0;
+        if (sDroppedAtQuit++ < 3) {
+            LOGI("setText dropped during quit (view=%p)", (void*)this);
+        }
+        freeOrphan(text);
+        return;
+    }
 
     mTextSetFromXmlOrResourceId = false;
     if (text == nullptr) {
