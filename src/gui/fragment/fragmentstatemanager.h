@@ -87,7 +87,9 @@ public:
     void saveViewState();
     // androidx FragmentStateManager.restoreState(): re-apply a saved state onto this fragment
     // (arguments + view state; the lifecycle callbacks consume the rest when re-created).
-    void restoreState(const FragmentState& state);
+    // Non-const: the view-state array is MOVED out (single ownership lands in
+    // the fragment's mSavedViewState; the FragmentState keeps its other slices).
+    void restoreState(FragmentState& state);
 private:
     FragmentManager* mFragmentManager;
     Fragment* mFragment;

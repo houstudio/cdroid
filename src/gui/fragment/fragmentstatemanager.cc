@@ -144,21 +144,23 @@ void FragmentStateManager::saveViewState(){
     mFragment->mSavedViewState = stateArray;
 }
 
-void FragmentStateManager::restoreState(const FragmentState& state){
+void FragmentStateManager::restoreState(FragmentState& state){
     // androidx FragmentStateManager.restoreState: re-apply the saved slices. arguments + view state
     // are re-applied directly; savedInstanceState/registryState are consumed by the fragment's
-    // lifecycle callbacks once it is re-created (the full slice wiring lands with the Phase 2
-    // restore path that sets mSavedFragmentState before re-running lifecycle).
+    // lifecycle callbacks once it is re-created (restoreBackStack hands the whole
+    // FragmentState over via mSavedFragmentState before re-running lifecycle).
     if(state.arguments){
         delete mFragment->mArguments;
         mFragment->mArguments = new Bundle(*state.arguments);
     }
-    /* NOT a shallow copy: SparseArray holds raw Parcelable pointers, and the
-     * FragmentState::viewState array OWNS them (its dtor frees them) — a
-     * shared copy would double-free once both die. The restore-view wiring
-     * (Phase 2) will re-own here when it actually consumes the state; today
-     * nothing in-tree reads mSavedViewState after this point. */
+    /* androidx hands the saved view state to the fragment
+     * (FragmentStateManager.java:448); stepUp's view-created case then feeds
+     * it to restoreHierarchyState. Single-ownership translation: MOVE the
+     * array out of the FragmentState (its dtor would also free the values —
+     * a shared pointer would double-free). */
     deleteViewStateArray(mFragment->mSavedViewState);
+    mFragment->mSavedViewState = state.viewState;
+    state.viewState = nullptr;
 }
 
 int FragmentStateManager::computeExpectedState(){
