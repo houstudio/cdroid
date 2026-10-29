@@ -387,6 +387,12 @@ std::atomic<App*>App::mInst;
 
 App::~App(){
     LOGD("~App %p",this);
+    // Set unconditionally and first: exec() can also end via a dead looper
+    // (loopOnce false) without App::quit() ever setting the flag, and
+    // Window::finishClose's quit-detect (inline teardown) consults it during
+    // every teardown below — a stale false there reverts to posting the
+    // (onDestroy + delete) tail to a looper nothing polls anymore.
+    mQuitFlag = true;
     // Connection threads must be gone before the GUI singletons below die:
     // a served request bridges onto this (now stopped) main looper and reads
     // WindowManager/GraphDevice. Bounded wait — see ArtemisHelper::stop().
