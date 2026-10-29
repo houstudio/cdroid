@@ -435,6 +435,11 @@ void AlertController::setupTitle(ViewGroup* topPanel) {
             if (mIconId != 0) {
                  mIconView->setImageResource(mIconId);
             } else if (mIcon) {
+                 // Ownership contract (AOSP shares via GC): the ImageView owns
+                 // what it displays — ~AlertController never frees mIcon, and
+                 // callers must not free a drawable after setIcon hands it
+                 // here. The install happens once (mIconView is created with
+                 // the dialog's window).
                  mIconView->setImageDrawable(mIcon);
             } else {
                 // Apply the padding from the icon to ensure the title is

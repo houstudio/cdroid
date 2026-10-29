@@ -129,14 +129,16 @@ private:
     // does not drain mEffects, so an Animation REMOVED op whose onAnimationEnd post is still pending
     // would be freed while that post still references it).
     void trimCompletedOperations();
-    // Exit views kept alive (GONE, still parented) because a sibling Transition clone still
-    // dereferences them in CALLBACK_ANIMATION after their own legacy anim ended. Freed by
-    // reclaimDeferredExitViews() at clone-end (TransitionEffect listener, alive-guarded). NOT freed
-    // at forceCompleteAll/destroy — the view stays GONE in the container and ~ViewGroup reclaims it,
-    // avoiding a free-while-clone-still-runs UAF. Each entry carries its owning fragment (+alive
-    // handle): performDestroyView is deferred on this path, so the fragment's mView slot may still
-    // point at the parked tree — the reclaim clears the slot or a later ~Fragment derefs freed
-    // memory (empirically: app-exit drain ordering, SubBFragment crash).
+    // Exit views kept alive (GONE, off-tree — the enqueue site detaches them from the
+    // container first, so ~ViewGroup can never reach them) because a sibling Transition
+    // clone still dereferences them in CALLBACK_ANIMATION after their own legacy anim
+    // ended. Freed by reclaimDeferredExitViews() at clone-end (TransitionEffect listener,
+    // alive-guarded) — that listener is the ONLY deleter: once the controller dies with
+    // its container (quit-time teardown) nobody flushes this queue. Each entry carries
+    // its owning fragment (+alive handle): performDestroyView is deferred on this path,
+    // so the fragment's mView slot may still point at the parked tree — the reclaim
+    // clears the slot or a later ~Fragment derefs freed memory (empirically: app-exit
+    // drain ordering, SubBFragment crash).
     struct DeferredExitView {
         View* view;
         Fragment* fragment;
