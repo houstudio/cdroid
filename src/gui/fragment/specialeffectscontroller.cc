@@ -37,6 +37,14 @@ static SpecialEffectsController::Operation::State visibilityToState(int vis){
 }
 
 SpecialEffectsController::~SpecialEffectsController(){
+    // Flush the parked exit views FIRST: off-tree at enqueue, this dtor is
+    // the last moment anything can free them (the clone-end listener was
+    // ctrlAlive-guarded and dies with this controller — at quit teardown
+    // nothing else ever runs it; vg deskclock 860-step arm: the 47.6KB
+    // TimerItem/AutoSizingTextView/InsetDrawable cluster). Freeing here is
+    // the safe case the forceCompleteAll note excludes: ctrlAlive expiring
+    // means no clone will ever dereference these views again.
+    reclaimDeferredExitViews();
     for(Operation* op : mPendingOperations) delete op;
     for(Operation* op : mRunningOperations) delete op;
     for(Operation* op : mCompletedOperations) delete op;
