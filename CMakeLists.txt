@@ -80,6 +80,23 @@ if (CMAKE_BUILD_TYPE STREQUAL Debug)
 endif()
 if(CMAKE_HOST_SYSTEM_NAME MATCHES "Linux")
    add_link_options("LINKER:-rpath-link,${CMAKE_SOURCE_DIR}/src/porting/${CDROID_CHIPSET}/lib")
+   # 64-bit atomics lower to libatomic calls on 32-bit MIPS (__atomic_fetch_add_8
+   # from e.g. printspooler.cc); the final exe link must list the DSO explicitly
+   # or ld rejects it as "DSO missing from command line" even though the
+   # sysroot ships it. No-op elsewhere (64-bit targets inline all atomics).
+   if(CMAKE_SYSTEM_PROCESSOR MATCHES "mips" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+      add_link_options(-latomic)
+   endif()
+   # vcpkg triplet roots arrive via CMAKE_PREFIX_PATH (build.sh DEPLIBS map).
+   # Linking executables must resolve the DT_NEEDED closure of the shared
+   # deps (png/jpeg/gif/webp/freetype behind libcdroid/libcairo); the
+   # build-tree -rpath is not consulted for indirect deps, only -rpath-link
+   # is, so every prefix that ships a lib/ needs an explicit entry.
+   foreach(_cdroid_prefix ${CMAKE_PREFIX_PATH})
+      if(EXISTS "${_cdroid_prefix}/lib")
+         add_link_options("LINKER:-rpath-link,${_cdroid_prefix}/lib")
+      endif()
+   endforeach()
 endif()
 # In-tree seed for find_package(CDROID): apps/tests resolve to the build
 # tree's exported public header face (<build>/include/gui, the auto-synced
