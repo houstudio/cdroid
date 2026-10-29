@@ -4664,7 +4664,12 @@ bool ViewGroup::requestLayoutDuringLayout(View* view){
 bool ViewGroup::requestFocus(int direction,Rect*previouslyFocusedRect){
     const int descendantFocusability = getDescendantFocusability();
 
-    bool result,took;
+    // AOSP throws a RuntimeException in the switch default (invalid
+    // descendantFocusability); the port logs and continues, which left
+    // `result` uninitialised through that branch — every caller then read
+    // garbage (vg: conditional jump at the result check). Deterministic
+    // "focus not taken" instead.
+    bool result = false, took;
     switch (descendantFocusability) {
     case FOCUS_BLOCK_DESCENDANTS:
         result = View::requestFocus(direction, previouslyFocusedRect);
