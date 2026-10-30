@@ -110,6 +110,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 endif()
 add_library(cdnet ${CDNET_SOURCES})
 target_include_directories(cdnet PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# cdnet rides on cdroid (network stack above the core, no cycle): the
+# WifiManager's default EventDispatcher posts listener notifications to the
+# main Looper — the AOSP executor default (app main thread). cdroid's own
+# include dirs are PRIVATE, so the gui root is added explicitly here; the
+# link is PUBLIC so consumers resolve the symbols once.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_include_directories(cdnet PRIVATE ${CMAKE_SOURCE_DIR}/src/gui)
+    target_link_libraries(cdnet PUBLIC cdroid)
+endif()
 # bionic's pthread lives in libc — there is no -lpthread stub in the NDK,
 # and the flag poisons every executable/payload link against cdnet
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")

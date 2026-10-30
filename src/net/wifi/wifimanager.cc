@@ -4,6 +4,10 @@
 
 #ifdef __ANDROID__
 #include <wifi/wifijni.h>   /* the transport seam's Android half */
+#else
+#include <core/looper.h>    /* default EventDispatcher: the main Looper */
+#include <core/handler.h>
+#include <wifi/nl80211radio.h>   /* rtnetlink IFF_UP behind setWifiEnabled */
 #endif
 
 #include <ifaddrs.h>
@@ -17,6 +21,7 @@
 #include <wifi/softapconfigstore.h>
 
 #include <algorithm>
+#include <thread>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -98,6 +103,17 @@ WifiManager::WifiManager() {
     /* radio data plane (nl80211 dump): scan source of record, like the
      * AOSP wifi HAL; on-demand, no thread. */
     mRadioData = WifiRadioData::create();
+#endif
+#ifndef __ANDROID__
+    /* AOSP delivers listener callbacks on the app's main thread by default;
+     * the Executor analog here defaults to the cdroid main Looper when the
+     * process has one (headless consumers keep the inline fallback until
+     * they install their own). */
+    if (Looper* looper = Looper::getMainLooper()) {
+        setEventDispatcher([looper](std::function<void()> runnable) {
+            Handler(looper).post(std::move(runnable));
+        });
+    }
 #endif
 }
 
@@ -246,10 +262,9 @@ bool WifiManager::isWifiEnabled() {
 }
 
 bool WifiManager::setWifiEnabled(bool enabled) {
-    /* TODO(porting): full enable/disable drives the interface and the
-     * supplicant lifecycle (platform-specific); the module phase only owns
-     * the supplicant client side: "enabled" means reaching the daemon,
-     * "disabled" detaches from the current network. */
+    /* AOSP setWifiEnabled drives the interface itself (WifiService -> netd);
+     * the rtnetlink IFF_UP hook below is that platform path on Linux. The
+     * supplicant daemon lifecycle stays with the platform integrator. */
 #ifdef __ANDROID__
     /* The framework owns the radio: T+ apps ride the Settings panel
      * consent (the settled state arrives through WIFI_STATE_CHANGED,
@@ -262,6 +277,10 @@ bool WifiManager::setWifiEnabled(bool enabled) {
             std::lock_guard<std::mutex> lock(mStateMutex);
             mUserDisabled = false;
         }
+        /* interface first: a cold-started station cannot reach the daemon
+         * until the link exists (the app-side watchdog may not have run). */
+        const std::string iface = interfaceName().empty() ? "wlan0" : interfaceName();
+        Nl80211Radio::setInterfaceUp(iface, true);
         const bool ok = initialize();
         /* AOSP re-associates the saved networks on enable; a supplicant
          * told to DISCONNECT stays idle until RECONNECT. */
@@ -275,8 +294,12 @@ bool WifiManager::setWifiEnabled(bool enabled) {
             std::lock_guard<std::mutex> lock(mStateMutex);
             mUserDisabled = true;
         }
-        /* The detach is synchronous here (no platform radio path yet):
-         * notify only the completed state, no phantom DISABLING. */
+        /* Take the station down (AOSP stops the interface); the supplicant
+         * daemon itself stays under the platform integrator's care. */
+        const std::string iface = interfaceName();
+        if (!iface.empty()) Nl80211Radio::setInterfaceUp(iface, false);
+        /* The detach is synchronous: notify only the completed state, no
+         * phantom DISABLING. */
         setWifiStateAndNotify(WIFI_STATE_DISABLED);
     }
     return ok;
@@ -442,58 +465,86 @@ bool WifiManager::saveConfiguration() {
 }
 
 /* --- async operations ----------------------------------------------------------- */
+/* AOSP shape: the caller returns immediately; the blocking ctrl work runs
+ * off-thread and the ActionListener is delivered through the EventDispatcher
+ * (the main Looper by default). The synchronous bodies below are the same
+ * code paths the old inline versions ran. */
+
+static void runAsyncOperation(std::function<void()> body) {
+    /* User-paced operations (connect/forget/save): a thread per hop keeps
+     * the executor trivially correct — no queue, no shutdown dance. */
+    std::thread(std::move(body)).detach();
+}
 
 void WifiManager::connect(int networkId, const ActionListener& listener) {
-    if (!enableNetwork(networkId, true)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        if (!enableNetwork(networkId, true)) {
+            runOnEventThread([listener] {
+                if (listener.onFailure)
+                    listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            });
+            return;
+        }
+        runOnEventThread([listener] {
+            if (listener.onSuccess) listener.onSuccess();
+        });
+    });
 }
 
 void WifiManager::connect(const WifiConfiguration& config, const ActionListener& listener) {
-    const int networkId = addOrUpdateNetwork(config);
-    if (networkId == -1) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (!requestOk("SELECT_NETWORK " + std::to_string(networkId))) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    saveConfiguration();
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, config, listener]() {
+        const int networkId = addOrUpdateNetwork(config);
+        const bool selected = networkId != -1
+                && requestOk("SELECT_NETWORK " + std::to_string(networkId));
+        if (selected) saveConfiguration();
+        runOnEventThread([listener, selected]() {
+            if (selected) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::forget(int networkId, const ActionListener& listener) {
-    if (!removeNetwork(networkId)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    saveConfiguration();
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        const bool ok = removeNetwork(networkId);
+        if (ok) saveConfiguration();
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::disable(int networkId, const ActionListener& listener) {
-    if (!disableNetwork(networkId)) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, networkId, listener]() {
+        const bool ok = disableNetwork(networkId);
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 void WifiManager::save(const ActionListener& listener) {
-    if (!saveConfiguration()) {
-        if (listener.onFailure)
-        listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
-        return;
-    }
-    if (listener.onSuccess) listener.onSuccess();
+    runAsyncOperation([this, listener]() {
+        const bool ok = saveConfiguration();
+        runOnEventThread([listener, ok]() {
+            if (ok) {
+                if (listener.onSuccess) listener.onSuccess();
+            } else if (listener.onFailure) {
+                listener.onFailure(ActionListener::FAILURE_INTERNAL_ERROR);
+            }
+        });
+    });
 }
 
 bool WifiManager::disconnect() {

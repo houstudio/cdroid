@@ -33,16 +33,21 @@ class DhcpServer;
  * integration — Context#getSystemService(WIFI_SERVICE) — lands when this
  * library graduates into src/gui/net/wifi).
  *
- * Synchronous methods issue ctrl_iface requests on the caller thread;
- * supplicant/hostapd event handling runs on their monitor threads (blocking
- * ctrl requests must stay off the UI thread) — every app-facing listener
- * notification is dispatched through the optional EventDispatcher
- * (setEventDispatcher), the Executor analog of AOSP WifiManager's
- * executor-taking callback registrations.
+ * Synchronous getters issue ctrl_iface requests on the caller thread;
+ * supplicant/hostapd event handling runs on their monitor threads. Every
+ * app-facing listener notification is dispatched through the EventDispatcher
+ * (the Executor analog of AOSP WifiManager's executor-taking callbacks);
+ * it defaults to the cdroid main Looper when the process has one (AOSP's
+ * "callbacks on the app main thread" default) and falls back to inline
+ * delivery for headless consumers until they install their own.
  *
- * Radio enable/disable (rfkill / interface control) needs a platform hook
- * that does not exist yet: setWifiEnabled is supplicant-client scoped, see
- * the TODO inside.
+ * The ActionListener operations (connect/forget/disable/save) follow the
+ * AOSP shape: they return immediately, the blocking ctrl work runs
+ * off-thread, and the listener fires through the dispatcher.
+ *
+ * setWifiEnabled drives the interface itself (rtnetlink IFF_UP — the Linux
+ * platform path behind AOSP's WifiService->netd call); the wpa_supplicant
+ * daemon lifecycle stays with the platform integrator.
  */
 class WifiManager : private NetworkEventMonitor::Events {
 public:

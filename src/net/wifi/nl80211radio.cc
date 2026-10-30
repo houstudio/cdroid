@@ -504,6 +504,56 @@ std::vector<ScanResult> Nl80211Radio::getScanResults(const std::string& iface) {
     return results;
 }
 
+bool Nl80211Radio::setInterfaceUp(const std::string& iface, bool up,
+        std::string* error) {
+    /* RTM_NEWLINK with the IFF_UP bit — the same request `ip link set
+     * DEV up/down` issues (ifinfomsg.ifi_change = IFF_UP). */
+    if (iface.empty()) {
+        if (error) *error = "empty interface name";
+        return false;
+    }
+    const int fd = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
+    if (fd < 0) {
+        if (error) *error = std::string("NETLINK_ROUTE socket: ") + strerror(errno);
+        return false;
+    }
+    struct {
+        nlmsghdr nl;
+        ifinfomsg ifi;
+        char pad[64];
+    } req{};
+    req.nl.nlmsg_len = NLMSG_LENGTH(sizeof(req.ifi));
+    req.nl.nlmsg_type = RTM_NEWLINK;
+    req.nl.nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK;
+    req.nl.nlmsg_seq = 1;
+    req.ifi.ifi_family = AF_UNSPEC;
+    req.ifi.ifi_index = static_cast<int>(if_nametoindex(iface.c_str()));
+    req.ifi.ifi_change = IFF_UP;
+    req.ifi.ifi_flags = up ? IFF_UP : 0;
+    bool ok = false;
+    if (req.ifi.ifi_index != 0
+            && ::send(fd, &req, req.nl.nlmsg_len, 0) == static_cast<ssize_t>(req.nl.nlmsg_len)) {
+        /* The ACK carries the verdict: 0 for success, an nlmsgerr with the
+         * kernel's errno otherwise. */
+        char buf[4096];
+        const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
+        if (n >= static_cast<ssize_t>(sizeof(nlmsghdr))) {
+            const nlmsghdr* nh = reinterpret_cast<const nlmsghdr*>(buf);
+            if (nh->nlmsg_type == NLMSG_ERROR) {
+                const nlmsgerr* err = reinterpret_cast<const nlmsgerr*>(NLMSG_DATA(nh));
+                ok = err->error == 0;
+                if (!ok && error) *error = std::string("RTM_NEWLINK: ") + strerror(-err->error);
+            }
+        }
+    } else if (error) {
+        *error = req.ifi.ifi_index == 0
+                ? "if_nametoindex: " + iface + ": no such interface"
+                : std::string("send: ") + strerror(errno);
+    }
+    ::close(fd);
+    return ok;
+}
+
 WifiRadioData* WifiRadioData::create() {
     return new Nl80211Radio();
 }

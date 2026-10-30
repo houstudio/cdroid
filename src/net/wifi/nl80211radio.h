@@ -35,6 +35,18 @@ public:
     static bool createApInterface(const std::string& radioInterface,
             const std::string& apInterface, std::string* error);
 
+    /*
+     * Take a station interface up/down over rtnetlink (RTM_NEWLINK,
+     * IFF_UP) — the Linux platform hook behind WifiManager's
+     * setWifiEnabled, which AOSP drives through WifiService into the
+     * interface itself. Same privilege class as the nl80211 socket above;
+     * a dedicated NETLINK_ROUTE socket so a failure here cannot disturb
+     * the scan instance.
+     * @return false with *error filled (kernel wording preserved).
+     */
+    static bool setInterfaceUp(const std::string& iface, bool up,
+            std::string* error = nullptr);
+
     /* ---- pure IE helpers (unit-testable) ---- */
     /* Split a beacon/probe IE stream (id, len, bytes...) into records. */
     static std::vector<ScanResult::InformationElement> parseIeStream(
