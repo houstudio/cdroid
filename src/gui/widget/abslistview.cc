@@ -2288,7 +2288,17 @@ void AbsListView::onDetachedFromWindow() {
 
     if (mTouchModeReset != nullptr) {
         removeCallbacks(mTouchModeReset);
-        mTouchModeReset();
+        // The lambda's first act is `mTouchModeReset = nullptr`. With the
+        // queue's ref already dropped, the member is the LAST owner and that
+        // self-null frees the functor WHILE it is executing — the capture
+        // reads below it then hit freed memory (vg: read inside a freed
+        // _Sp_counted_ptr_inplace<std::function> block; the SetItemChecked
+        // flake). Hold a local ref across the run: the member clear still
+        // happens (inside the lambda), the functor lives until the run
+        // returns. Same self-null from the LOOPER path is safe — the queue
+        // holds its own ref during dispatch.
+        Runnable reset = mTouchModeReset;
+        reset();
     }
     mIsDetaching = false;
 }
@@ -3407,10 +3417,23 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
                         if (mTouchModeReset != nullptr) {
                             removeCallbacks(mTouchModeReset);
                         }
-                        mTouchModeReset =[this,child]() {
+                        // AOSP captures the child strongly and the GC keeps it
+                        // alive across the 64ms window (and the detach-time
+                        // run). A raw View* can dangle: resetList() DELETES
+                        // the old children on a data change, and the posted
+                        // runnable firing afterwards touched the freed view
+                        // (setPressed on a corpse; SetItemChecked flake).
+                        // Capture the position only and re-resolve at run
+                        // time — the same pattern PerformClick below already
+                        // uses ("re-resolves the row by position").
+                        const int motionPosition = mMotionPosition;
+                        mTouchModeReset =[this,motionPosition]() {
                             mTouchModeReset = nullptr;
                             mTouchMode = TOUCH_MODE_REST;
-                            child->setPressed(false);
+                            View* child = getChildAt(motionPosition - mFirstPosition);
+                            if (child != nullptr) {
+                                child->setPressed(false);
+                            }
                             setPressed(false);
                             if (mDataChanged) {
                                 /* AOSP's vsync-aligned traversal always runs
