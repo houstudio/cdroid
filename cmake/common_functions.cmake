@@ -233,7 +233,11 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     file(GLOB _app_values_dirs LIST_DIRECTORIES TRUE RELATIVE "${ResourceDIR}"
             "${ResourceDIR}/values-*")
     foreach(_d ${_app_values_dirs})
-        if(_d MATCHES "^values-[a-zA-Z]{2,3}(-r?[a-zA-Z0-9]{2,3})?(-v[0-9]+)?$"
+        # NOTE: cmake's regex has NO {n,m} interval syntax — the old
+        # "[a-zA-Z]{2,3}" never matched, so _app_has_locales was always FALSE
+        # and the --auto-locales private framework pak never built for
+        # locale-only apps. Spell the bounds out with optional single chars.
+        if(_d MATCHES "^values-[a-zA-Z][a-zA-Z][a-zA-Z]?(-r?[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]?)?(-v[0-9]+)?$"
            AND NOT _d MATCHES "^values-(car|tv|ltr|vr)(-|$)")
             set(_app_has_locales TRUE)
         endif()
