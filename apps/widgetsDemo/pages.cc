@@ -1068,11 +1068,17 @@ void setupFlipper(View* page) {
         constexpr int kPhotoCount = (int)(sizeof(kPhotos) / sizeof(kPhotos[0]));
         auto which = std::make_shared<int>(0);
         auto iswAuto = std::make_shared<bool>(true);
-        auto showPhoto = [isw, ctx, which, iswStatus](int step) {
+        // Decode the five photos ONCE: the switcher repeats forever (2s
+        // cycle) and a per-tick getDrawable() re-decoded the PNG and re-scanned
+        // alpha every time — under valgrind each tick cost tens of seconds
+        // (the Misc-page crawl). Cache the protos; hand the view newDrawable
+        // copies from them.
+        auto protos = std::make_shared<std::vector<Drawable*>>();
+        for (int resId : kPhotos) protos->push_back(ctx->getDrawable(resId));
+        auto showPhoto = [isw, which, iswStatus, protos](int step) {
             *which = (*which + step + kPhotoCount) % kPhotoCount;
-            Drawable* proto = ctx->getDrawable(kPhotos[*which]);
+            Drawable* proto = (*protos)[*which];
             isw->setImageDrawable(proto->getConstantState()->newDrawable());
-            delete proto;
             if (iswStatus) {
                 iswStatus->setText(std::string("ImageSwitcher · 第 ") +
                         std::to_string(*which + 1) + " / " + std::to_string(kPhotoCount) +
@@ -1088,7 +1094,13 @@ void setupFlipper(View* page) {
         iswTick.onAnimationRepeat = [isw, showPhoto](Animator&) { showPhoto(1); };
         iswAnim->addListener(iswTick);
         View::OnAttachStateChangeListener iswTickerStop;
-        iswTickerStop.onViewDetachedFromWindow = [iswAnim](View&) { iswAnim->cancel(); };
+        // Free the cached protos with the page: the detach listener is the
+        // view's own teardown hook and outlives the animator cancel ordering.
+        iswTickerStop.onViewDetachedFromWindow = [iswAnim, protos](View&) {
+            iswAnim->cancel();
+            for (Drawable* d : *protos) delete d;
+            protos->clear();
+        };
         isw->addOnAttachStateChangeListener(iswTickerStop);
         isw->setInAnimation(AnimationUtils::loadAnimation(
                 ctx, cdroid::internal::R::anim::slide_in_right));
