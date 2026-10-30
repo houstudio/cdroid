@@ -464,6 +464,16 @@ NinePatchDrawable::NinePatchState::NinePatchState(const NinePatchState&orig){
     //mThemeAttrs = orig.mThemeAttrs;
 }
 
+uint64_t NinePatchDrawable::NinePatchState::estimateMemoryBytes()const{
+    if (mNinePatch) {
+        Cairo::RefPtr<Cairo::ImageSurface> bmp = mNinePatch->mImage;
+        if (bmp && bmp->get_data()) {
+            return (uint64_t)bmp->get_stride() * bmp->get_height();
+        }
+    }
+    return (uint64_t)sizeof(NinePatchState);
+}
+
 NinePatchDrawable*NinePatchDrawable::NinePatchState::newDrawable(){
     return new NinePatchDrawable(shared_from_this(), nullptr);
 }

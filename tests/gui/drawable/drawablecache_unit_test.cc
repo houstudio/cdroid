@@ -109,3 +109,63 @@ TEST_F(DrawableCacheTest, testBudgetEvictsAndKeepsBounded) {
 
     impl.setDrawableCacheBudgetForTest(prevBudget);   // restore for other suites
 }
+
+// Retired-theme-generation prune × LRU/byte books (review follow-up): when the
+// 64-entry prune gate opens, entries keyed under a dead theme's generation must
+// vanish AND the LRU node + byte accounting must go with them — pruning
+// mEntries alone would leave mLru/mBytes diverged (bytes stuck on the books,
+// later evictions unbalanced). Also pins the key layout: the generation lives
+// in the HIGH 16 bits, so a generation-0 (unthemed) entry must SURVIVE a prune
+// that kills the themed family.
+TEST_F(DrawableCacheTest, testRetiredGenerationPruneKeepsLruAndBytesConsistent) {
+    App& ctx = App::getInstance();
+    ResourcesImpl& impl = ctx.getResources().impl();
+
+    size_t countThemed;
+    uint64_t bytesThemed;
+    {
+        // One disposable theme; 70 fresh keys under its generation (one id × 70
+        // densities nothing else uses — real densities like 120/160 are fine,
+        // the theme generation makes every key unique).
+        Resources::Theme theme = ctx.getResources().newTheme();
+        for (int density = 91; density <= 160; ++density) {
+            Drawable* d = ctx.getResources().getDrawableForDensity(kDrawableA, density, &theme);
+            ASSERT_NE(nullptr, d);
+            delete d;
+        }
+        countThemed = impl.drawableCacheCountForTest();
+        bytesThemed = impl.drawableCacheBytesForTest();
+        ASSERT_GE(countThemed, 70u)
+                << "themed puts did not land in the cache (prune gate can't open)";
+    }   // ~Theme: the generation retires, registry version advances
+
+    // Lazy prune trigger: one more fresh PUT (unthemed, density 161 — a plain
+    // load of an already-cached id would hit and never reach put()).
+    Drawable* d = ctx.getResources().getDrawableForDensity(kDrawableA, 161, nullptr);
+    ASSERT_NE(nullptr, d);
+    delete d;
+
+    const size_t countAfter = impl.drawableCacheCountForTest();
+    // Slack 5: the mid-fill prune pass may coincidentally retire an earlier
+    // suite's dead-theme entry (shrinking countThemed), but OUR 70 must go.
+    EXPECT_LE(countAfter + 65, countThemed)
+            << "the retired theme's entries survived the prune";
+    // The books followed the entries out: ≥70 entries × ≥16B overhead each
+    // unwound. Stuck bytes here = LRU/byte accounting diverged from mEntries.
+    const uint64_t bytesAfter = impl.drawableCacheBytesForTest();
+    EXPECT_LT(bytesAfter + 70u * 16u, bytesThemed)
+            << "pruned entries' bytes stayed on the books";
+
+    // The just-put unthemed entry (generation 0) survived that same prune.
+    EXPECT_GE(impl.drawableCacheCountForTest(), 1u);
+
+    // Post-prune the cache must still behave: shrink the budget, put, and the
+    // eviction walk stays bounded — orphaned LRU nodes or unbalanced bytes
+    // would surface here as a stuck footprint.
+    const uint64_t prevBudget = impl.setDrawableCacheBudgetForTest(256);
+    Drawable* d2 = ctx.getResources().getDrawableForDensity(kDrawableB, 162, nullptr);
+    ASSERT_NE(nullptr, d2);
+    delete d2;
+    EXPECT_LE(impl.drawableCacheBytesForTest(), 4u << 10);
+    impl.setDrawableCacheBudgetForTest(prevBudget);   // restore for other suites
+}

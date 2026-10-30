@@ -51,6 +51,11 @@ private:
         ~AnimatedImageState();
         AnimatedImageDrawable* newDrawable()override;
         int getChangingConfigurations()const override;
+        // Pixel-heavy: every decoded frame is w*h*4 (ARGB32), the whole
+        // sequence rides the state — the DrawableCache byte budget must see
+        // it (a 50-frame WEBP is tens of MB; the 64B base default left the
+        // budget blind to it).
+        uint64_t estimateMemoryBytes()const override;
     };
     
     int mIntrinsicWidth;

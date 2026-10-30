@@ -590,6 +590,14 @@ AnimatedImageDrawable::AnimatedImageState::AnimatedImageState(const AnimatedImag
 AnimatedImageDrawable::AnimatedImageState::~AnimatedImageState(){
 }
 
+uint64_t AnimatedImageDrawable::AnimatedImageState::estimateMemoryBytes()const{
+    if (mFrameSequence) {
+        return (uint64_t)mFrameSequence->getWidth() * mFrameSequence->getHeight() * 4
+                * mFrameSequence->getFrameCount();
+    }
+    return (uint64_t)sizeof(AnimatedImageState);
+}
+
 AnimatedImageDrawable* AnimatedImageDrawable::AnimatedImageState::newDrawable(){
     return new AnimatedImageDrawable(std::dynamic_pointer_cast<AnimatedImageState>(shared_from_this()));
 }

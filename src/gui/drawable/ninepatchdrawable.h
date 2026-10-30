@@ -45,6 +45,10 @@ private:
         Cairo::RefPtr<NinePatchRenderer>mNinePatch;
         NinePatchState();
         NinePatchState(const NinePatchState&state);
+        // The source bitmap rides the state (NinePatchRenderer::mImage) —
+        // report its pixels so the DrawableCache byte budget sees .9.png
+        // sources (the 64B base default under-counted them).
+        uint64_t estimateMemoryBytes()const override;
         void setBitmap(Cairo::RefPtr<Cairo::ImageSurface>bitmap,const Rect*padding=nullptr,
                        const std::vector<uint8_t>*npTc=nullptr,
                        const std::vector<uint8_t>*npLb=nullptr,
