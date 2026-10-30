@@ -155,9 +155,17 @@ void RippleDrawable::jumpToCurrentState(){
 }
 
 void RippleDrawable::cancelExitingRipples(){
-    for (auto ripple:mExitingRipples) {
-        ripple->end();
-        delete ripple;
+    // AOSP ends EVERY exiting ripple first, then clears — the ripples stay
+    // alive (GC) and IN the list while any end() re-enters getDirtyBounds,
+    // which walks mExitingRipples. Deleting inside the loop dangled the
+    // earlier entries for the later end() calls to read (vg f300 stack:
+    // getBounds on a freed RippleForeground mid-loop).
+    const size_t count = mExitingRipples.size();
+    for (size_t i = 0; i < count; i++) {
+        mExitingRipples[i]->end();
+    }
+    for (size_t i = 0; i < count; i++) {
+        delete mExitingRipples[i];   // no GC here: reap only after all end()s returned
     }
     mExitingRipples.clear();
     // Always draw an additional "clean" frame after canceling animations.
