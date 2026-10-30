@@ -145,10 +145,18 @@ bool ExpiredTimersActivity::dispatchKeyEvent(KeyEvent& event) {
 void ExpiredTimersActivity::startUpdatingTime() {
     // Ensure only one copy of the runnable is ever scheduled by first stopping updates.
     stopUpdatingTime();
+    // The empty-expired-timers early close (onCreate) never inflates content,
+    // so this stays null on that path; onResume/onPause still dispatch on the
+    // way down (test-machine crash: pauseAndStop -> onPause -> stopUpdatingTime
+    // dereferenced the null view inside a posted activity-launch callback).
+    if (!mExpiredTimersView)
+        return;
     mExpiredTimersView->post(mTimeUpdateRunnable);
 }
 
 void ExpiredTimersActivity::stopUpdatingTime() {
+    if (!mExpiredTimersView)
+        return;
     mExpiredTimersView->removeCallbacks(mTimeUpdateRunnable);
 }
 
