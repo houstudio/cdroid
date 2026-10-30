@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <animation/property.h>
 #include <view/viewgroup.h>
+#include <widget/textview.h>
 #include <widget/internal_R.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -135,6 +136,27 @@ DEFINE_INTPROPERTY("scrollY",ScrollY,SCROLL_Y);
 
 namespace {
 
+class __TEXT_SIZE:public Property{
+public:
+    __TEXT_SIZE():Property("textSize",FLOAT_TYPE){}
+    AnimateValue get(void* object)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) {
+            return 0;
+        }
+        return tv->getTextSize();
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) return;
+        tv->setTextSize(GET_VARIANT(value,float));
+    }
+
+};
+const __TEXT_SIZE TEXT_SIZE;
+
+//////////////////////////////////////////////////////////////////////////////////////////
+
 class __BACKGROUND_COLOR:public Property{
 public:
     __BACKGROUND_COLOR():Property("backgroundColor",COLOR_TYPE){}
@@ -152,11 +174,9 @@ public:
         cd->mutate()->setColor(GET_VARIANT(value,int));
     }
 };
-static const __BACKGROUND_COLOR BACKGROUND_COLOR;
+const __BACKGROUND_COLOR BACKGROUND_COLOR;
 
-// android.transition.ChangeClipBounds (and ChangeBounds resizeClip mode) animate
-// "clipBounds" (Rect) by name via ObjectAnimator.ofObject(view,"clipBounds",RectEvaluator,...).
-// Registered here so Property::fromName("clipBounds") resolves to it.
+//////////////////////////////////////////////////////////////////////////////////////////
 class __CLIP_BOUNDS:public Property{
 public:
     __CLIP_BOUNDS():Property("clipBounds"){}
@@ -170,7 +190,7 @@ public:
         ((View*)object)->setClipBounds(&r);
     }
 };
-static const __CLIP_BOUNDS CLIP_BOUNDS;
+const __CLIP_BOUNDS CLIP_BOUNDS;
 
 }
 static std::unordered_map<std::string,const Property*>props={
@@ -182,6 +202,7 @@ static std::unordered_map<std::string,const Property*>props={
     {"left",&LEFT},
     {"pivotX",&PIVOT_X},
     {"pivotY",&PIVOT_Y},
+    {"textSize",&TEXT_SIZE},
     {"right" ,&RIGHT},
     {"rotation" ,View::ROTATION},
     {"rotationX",View::ROTATION_X},
