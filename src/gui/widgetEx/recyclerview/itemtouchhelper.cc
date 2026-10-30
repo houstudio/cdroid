@@ -107,15 +107,22 @@ bool ItemTouchHelper::onInterceptTouchEvent(RecyclerView& recyclerView,MotionEve
         if (mSelected == nullptr) {
             RecoverAnimation* animation = findAnimation(event);
             if (animation != nullptr) {
+                // androidx only removes the animation from the list here and
+                // lets the GC keep it alive for the reads below; our
+                // endRecoverAnimation DELETES it, so cache what the tail of
+                // this block needs BEFORE the call — every animation->...
+                // after it is a use-after-free (vg wdcrash-f400 stack).
+                RecyclerView::ViewHolder* viewHolder = animation->mViewHolder;
+                const int animationActionState = animation->mActionState;
                 mInitialTouchX -= animation->mX;
                 mInitialTouchY -= animation->mY;
-                endRecoverAnimation(*animation->mViewHolder, true);
-                auto it = std::find(mPendingCleanup.begin(),mPendingCleanup.end(),animation->mViewHolder->itemView);
+                endRecoverAnimation(*viewHolder, true);
+                auto it = std::find(mPendingCleanup.begin(),mPendingCleanup.end(),viewHolder->itemView);
                 if (it != mPendingCleanup.end()){//remove(animation->mViewHolder->itemView)) {
                     mPendingCleanup.erase(it);
-                    mCallback->clearView(*mRecyclerView, *animation->mViewHolder);
+                    mCallback->clearView(*mRecyclerView, *viewHolder);
                 }
-                select(animation->mViewHolder, animation->mActionState);
+                select(viewHolder, animationActionState);
                 updateDxDy(event, mSelectedFlags, 0);
             }
         }
