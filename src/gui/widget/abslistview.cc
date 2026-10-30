@@ -181,9 +181,21 @@ AbsListView::~AbsListView() {
 
 View* AbsListView::getAccessibilityFocusedChild(View* focusedView) {
     ViewGroup* viewParent = focusedView->getParent();
-    while (/*(viewParent instanceof View) && */(viewParent != this)) {
+    // AOSP guards the walk with (viewParent instanceof View): Java's tree top
+    // has a ViewRootImpl as parent, which is a ViewParent but not a View. Our
+    // getParent() returns null at the tree top instead, so instanceof becomes
+    // a null check. Without it the walk runs past the root and derefs null
+    // when the a11y focus host lives outside this list (concurrent a11y focus
+    // + real touch crashed here; vg hunt2-f200 stack).
+    while ((viewParent != nullptr) && (viewParent != this)) {
         focusedView = viewParent;
         viewParent = viewParent->getParent();
+    }
+
+    if (viewParent == nullptr) {
+        // Walked to the tree top without meeting this list: the host is not
+        // our descendant (AOSP: !(viewParent instanceof View) -> null).
+        return nullptr;
     }
 
     return focusedView;
