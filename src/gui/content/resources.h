@@ -58,6 +58,9 @@ public:
     // arsc (cdroid.pak).
     static Resources& getSystem();
 
+    // Test-only: reach the aggregated impl's drawable-cache hooks (see
+    // ResourcesImpl::setDrawableCacheBudgetForTest).
+    ResourcesImpl& impl() { return *mImpl; }
     // --- forwarded to the aggregated ResourcesImpl (AOSP Resources delegates) ---
     AssetManager*       getAssets() const;
     // AOSP Resources.getConfiguration(): the live Configuration.

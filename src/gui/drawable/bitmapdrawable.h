@@ -87,6 +87,9 @@ private:
         BitmapDrawable* newDrawable()override;
         Drawable* newDrawable(Resources* res)override;
         int getChangingConfigurations()const override;
+        // The decoded pixels are the memory face of this state (ARGB32:
+        // stride*height; fall back to w*h*4 when the surface is absent).
+        uint64_t estimateMemoryBytes()const override;
     };
     /* Source-space tinted bitmap, memoized in the state (see the members
      * there); replaces the per-draw tint group for this drawable. */

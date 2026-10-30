@@ -84,6 +84,10 @@ public:
         // AOSP ConstantState.canApplyTheme(): false unless a subclass holds
         // unresolved theme attrs.
         virtual bool canApplyTheme(){return false;}
+        /* Memory face for the byte-budgeted DrawableCache LRU: the decoded
+         * pixel payload of this state (base default = the struct itself;
+         * bitmap states override with width*height*4). Coarse on purpose. */
+        virtual uint64_t estimateMemoryBytes()const{ return 64; }
         virtual ~ConstantState();
     };
     enum{

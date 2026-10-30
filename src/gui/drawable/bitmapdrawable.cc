@@ -103,6 +103,13 @@ Drawable* BitmapDrawable::BitmapState::newDrawable(Resources* res){
     return new BitmapDrawable(shared_from_this(), res);
 }
 
+uint64_t BitmapDrawable::BitmapState::estimateMemoryBytes()const{
+    if (mBitmap && mBitmap->get_data()) {
+        return (uint64_t)mBitmap->get_stride() * mBitmap->get_height();
+    }
+    return (uint64_t)sizeof(BitmapState);
+}
+
 int BitmapDrawable::BitmapState::getChangingConfigurations()const{
     return mChangingConfigurations |(mTint ? mTint->getChangingConfigurations() : 0);
 }

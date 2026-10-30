@@ -148,6 +148,12 @@ public:
     virtual std::shared_ptr<ColorStateList> getColorStateList(int id, const void* themeEngine = nullptr) const;
     virtual std::shared_ptr<ComplexColor> loadComplexColor(int id, const void* themeEngine = nullptr) const;
     virtual Typeface*       getFont(int id) const;
+    // Test-only hooks into the drawable cache: shrink the byte budget so the
+    // LRU eviction path is observable on big hosts (the production budget is
+    // 1/16 RAM clamped [8,64]MB — framework drawables never fill it on x64).
+    uint64_t setDrawableCacheBudgetForTest(uint64_t bytes);
+    uint64_t drawableCacheBytesForTest() const;
+    size_t drawableCacheCountForTest() const;
     // AOSP ResourcesImpl.loadFont(Resources, TypedValue, id): the font
     // factory behind Resources::getFont — an .xml value is a <font-family>
     // document (FontResourcesParser -> Typeface.createFromResources), any

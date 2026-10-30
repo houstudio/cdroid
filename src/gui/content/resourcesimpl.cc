@@ -12,6 +12,9 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <list>
+#include <algorithm>
+#include <unistd.h>
 #include <unordered_set>
 #include <fstream>
 #include <sstream>
@@ -682,19 +685,92 @@ static void PruneRetiredThemedGenerations(EntryMap& entries, uint64_t& prunedVer
 
 class ResourcesImpl::DrawableCache {
 public:
-    void clear() { mEntries.clear(); }   // AOSP onConfigurationChange drops entries
+    DrawableCache() {
+        // 1/16 of physical RAM (Android's LruCache bitmap guidance); clamp to
+        // [8MB, 64MB] so tiny and huge boards both get a sane budget.
+        const long pages = sysconf(_SC_PHYS_PAGES);
+        const long pageSize = sysconf(_SC_PAGE_SIZE);
+        const uint64_t bytes = (pages > 0 && pageSize > 0)
+                ? (uint64_t)pages * (uint64_t)pageSize / 16 : 0;
+        mBudget = bytes ? std::min<uint64_t>(std::max<uint64_t>(bytes, 8u << 20), 64u << 20)
+                        : (16u << 20);
+    }
+
+    void clear() {   // AOSP onConfigurationChange drops entries
+        mEntries.clear();
+        mLru.clear();
+        mBytes = 0;
+    }
+
+    // Test hook: shrink the budget so the eviction path is observable on big
+    // hosts (the real budget is 1/16 RAM clamped [8,64]MB — x64 boards never
+    // fill it with framework drawables). Returns the previous budget.
+    uint64_t setBudgetForTest(uint64_t bytes) { const uint64_t old = mBudget; mBudget = bytes; return old; }
+    uint64_t cachedBytesForTest() const { return mBytes; }
+    size_t cachedCountForTest() const { return mEntries.size(); }
+
     std::shared_ptr<Drawable::ConstantState> get(uint64_t key) {
         auto it = mEntries.find(key);
         if (it == mEntries.end()) return nullptr;
-        if (it->second.expired()) { mEntries.erase(it); return nullptr; }
-        return it->second.lock();
+        // LRU bump: move to the back (most recently used).
+        it->second.lruIt->second = mLru.back().second + 1;   // monotonic stamp
+        mLru.splice(mLru.end(), mLru, it->second.lruIt);
+        it->second.lruIt = std::prev(mLru.end());
+        return it->second.cs;
     }
+
     void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
-        if (cs) mEntries[key] = cs;
+        if (!cs) return;
+        const uint64_t bytes = 16 + estimateBytes(cs);
+        auto it = mEntries.find(key);
+        if (it != mEntries.end()) {   // replace: drop the old entry's accounting
+            mBytes -= it->second.bytes;
+            mLru.erase(it->second.lruIt);
+            mEntries.erase(it);
+        }
+        mLru.emplace_back(key, mLru.empty() ? 1 : mLru.back().second + 1);
+        Entry e{cs, bytes, std::prev(mLru.end())};
+        mEntries.emplace(key, std::move(e));
+        mBytes += bytes;
+        evictIfNeeded();
         PruneRetiredThemedGenerations(mEntries, mPrunedVersion);
     }
+
 private:
-    std::unordered_map<uint64_t, std::weak_ptr<Drawable::ConstantState>> mEntries;
+    struct Entry {
+        std::shared_ptr<Drawable::ConstantState> cs;
+        uint64_t bytes;
+        std::list<std::pair<uint64_t, uint64_t>>::iterator lruIt;   // (key, stamp)
+    };
+
+    static uint64_t estimateBytes(const std::shared_ptr<Drawable::ConstantState>& cs) {
+        return cs->estimateMemoryBytes();
+    }
+
+    void evictIfNeeded() {
+        while (mBytes > mBudget && mLru.size() > 1) {   // never evict the just-put entry
+            const uint64_t victim = mLru.front().first;
+            auto it = mEntries.find(victim);
+            if (it == mEntries.end()) { mLru.pop_front(); continue; }
+            mBytes -= it->second.bytes;
+            mEntries.erase(it);
+            mLru.pop_front();
+        }
+    }
+
+    // Java's ThemedResourceCache holds WeakReferences that the GC keeps alive
+    // until memory pressure — a C++ weak_ptr dies the instant the caller's
+    // prototype goes away, so the "load → clone → delete" pattern
+    // (Context.getDrawable → newDrawable → delete proto) re-decoded the whole
+    // image on every lookup (PNG inflate + per-pixel transparency scan).
+    // The behavioral translation of GC-soft is strong refs + pressure
+    // eviction: a byte-budgeted LRU (Android's own LruCache bitmap guidance,
+    // 1/16 RAM clamped [8,64]MB). Configuration change clears the table;
+    // retired theme generations prune via PruneRetiredThemedGenerations.
+    std::unordered_map<uint64_t, Entry> mEntries;
+    std::list<std::pair<uint64_t, uint64_t>> mLru;   // front = least recent
+    uint64_t mBytes = 0;
+    uint64_t mBudget;
     uint64_t mPrunedVersion = 0;
 };
 
@@ -844,6 +920,16 @@ void ResourcesImpl::cacheStateListAnimator(int id, const void* themeEngine,
 }
 
 // AOSP Resources.getDrawable(id) → getDrawableForDensity(id, 0).
+uint64_t ResourcesImpl::setDrawableCacheBudgetForTest(uint64_t bytes) {
+    return mDrawableCache->setBudgetForTest(bytes);
+}
+uint64_t ResourcesImpl::drawableCacheBytesForTest() const {
+    return mDrawableCache->cachedBytesForTest();
+}
+size_t ResourcesImpl::drawableCacheCountForTest() const {
+    return mDrawableCache->cachedCountForTest();
+}
+
 cdroid::Drawable* ResourcesImpl::getDrawable(int id, int density, const void* themeEngine) const {
     return getDrawableForDensity(id, density, themeEngine);
 }
