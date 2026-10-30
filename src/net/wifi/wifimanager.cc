@@ -2,6 +2,10 @@
  * Linux, framework WifiManager through the JNI translator on Android. */
 #include <wifi/wifimanager.h>
 
+/* fprintf shim (SupplicantClient's own logging face): keeps the Linux
+ * backend free of a cdlog dependency for these two radio diagnostics. */
+#define WIFI_LOGI(...) do { fprintf(stdout, "WifiManager: " __VA_ARGS__); fprintf(stdout, "\n"); } while (0)
+
 #ifdef __ANDROID__
 #include <wifi/wifijni.h>   /* the transport seam's Android half */
 #else
@@ -67,6 +71,38 @@ WifiManager& WifiManager::getInstance() {
     return instance;
 }
 
+/* [AOSP executor default] Bind notifications to the cdroid main Looper via
+ * ONE persistent Handler. Persistence is load-bearing twice over:
+ *  - ~Handler purges the Handler's own queued messages, so a temporary
+ *    Handler(looper).post(...) would REMOVE the notification before the
+ *    looper drains it (every callback silently dropped);
+ *  - per-call Handler construction would also mutate Looper::mHandlers
+ *    (addHandler/removeHandler, unlocked) from the monitor/RSSI/DHCP/worker
+ *    threads while the main thread walks the list — the crash family.
+ * A persistent Handler additionally survives the exit window: ~Looper
+ * nulls its mLooper/mQueue via onLooperDestroyed, so the singleton's late
+ * destruction is a no-op.
+ * Called from the ctor (first touch is the main thread after App bootstrap
+ * in every consumer) and re-checked lazily by runOnEventThread for the
+ * pre-bootstrap first-touch case. */
+void WifiManager::installDefaultDispatcherIfNeeded() {
+#ifndef __ANDROID__
+    std::lock_guard<std::mutex> lock(mDispatcherMutex);
+    if (mEventDispatcher || !mDispatchLooperBound) {
+        if (mEventDispatcher) return;
+    }
+    if (Looper* looper = Looper::getMainLooper()) {
+        mDispatchLooperBound = true;
+        mEventDispatcher = [this, looper](std::function<void()> runnable) {
+            /* mDispatchHandler outlives any dispatch: created on the first
+             * bind, registered with the looper exactly once. */
+            if (!mDispatchHandler) mDispatchHandler.reset(new Handler(looper));
+            mDispatchHandler->post(std::move(runnable));
+        };
+    }
+#endif
+}
+
 WifiManager::WifiManager() {
     /* Transport event slots (EventSet + lambdas — value semantics, no
      * listener objects to own). */
@@ -104,20 +140,36 @@ WifiManager::WifiManager() {
      * AOSP wifi HAL; on-demand, no thread. */
     mRadioData = WifiRadioData::create();
 #endif
-#ifndef __ANDROID__
-    /* AOSP delivers listener callbacks on the app's main thread by default;
-     * the Executor analog here defaults to the cdroid main Looper when the
-     * process has one (headless consumers keep the inline fallback until
-     * they install their own). */
-    if (Looper* looper = Looper::getMainLooper()) {
-        setEventDispatcher([looper](std::function<void()> runnable) {
-            Handler(looper).post(std::move(runnable));
-        });
-    }
-#endif
+    installDefaultDispatcherIfNeeded();
+    mAsyncWorker = std::thread([this]() {
+        std::function<void()> body;
+        for (;;) {
+            {
+                std::unique_lock<std::mutex> lock(mAsyncQueueMutex);
+                mAsyncQueueCond.wait(lock, [this] {
+                    return mAsyncStop || !mAsyncQueue.empty();
+                });
+                if (mAsyncStop && mAsyncQueue.empty()) return;
+                body = std::move(mAsyncQueue.front());
+                mAsyncQueue.pop_front();
+            }
+            body();
+        }
+    });
 }
 
 WifiManager::~WifiManager() {
+#ifndef __ANDROID__
+    /* FIFO worker first: join before any member it may touch dies. Pending
+     * operations at shutdown are dropped (listeners of a dying process have
+     * no meaningful delivery target — AOSP drops the same way). */
+    {
+        std::lock_guard<std::mutex> lock(mAsyncQueueMutex);
+        mAsyncStop = true;
+    }
+    mAsyncQueueCond.notify_all();
+    if (mAsyncWorker.joinable()) mAsyncWorker.join();
+#endif
 #ifdef __ANDROID__
     WifiJniBackend::shutdown();   /* drop the receivers before anything dies */
 #endif
@@ -280,7 +332,13 @@ bool WifiManager::setWifiEnabled(bool enabled) {
         /* interface first: a cold-started station cannot reach the daemon
          * until the link exists (the app-side watchdog may not have run). */
         const std::string iface = interfaceName().empty() ? "wlan0" : interfaceName();
-        Nl80211Radio::setInterfaceUp(iface, true);
+#ifndef __ANDROID__
+        std::string ifErr;
+        if (!Nl80211Radio::setInterfaceUp(iface, true, &ifErr)) {
+            WIFI_LOGI("setWifiEnabled(true): interface up failed iface=%s: %s",
+                      iface.c_str(), ifErr.c_str());
+        }
+#endif
         const bool ok = initialize();
         /* AOSP re-associates the saved networks on enable; a supplicant
          * told to DISCONNECT stays idle until RECONNECT. */
@@ -297,7 +355,15 @@ bool WifiManager::setWifiEnabled(bool enabled) {
         /* Take the station down (AOSP stops the interface); the supplicant
          * daemon itself stays under the platform integrator's care. */
         const std::string iface = interfaceName();
-        if (!iface.empty()) Nl80211Radio::setInterfaceUp(iface, false);
+#ifndef __ANDROID__
+        if (!iface.empty()) {
+            std::string ifErr;
+            if (!Nl80211Radio::setInterfaceUp(iface, false, &ifErr)) {
+                WIFI_LOGI("setWifiEnabled(false): interface down failed iface=%s: %s",
+                          iface.c_str(), ifErr.c_str());
+            }
+        }
+#endif
         /* The detach is synchronous: notify only the completed state, no
          * phantom DISABLING. */
         setWifiStateAndNotify(WIFI_STATE_DISABLED);
@@ -470,13 +536,26 @@ bool WifiManager::saveConfiguration() {
  * (the main Looper by default). The synchronous bodies below are the same
  * code paths the old inline versions ran. */
 
-static void runAsyncOperation(std::function<void()> body) {
-    /* User-paced operations (connect/forget/save): a thread per hop keeps
-     * the executor trivially correct — no queue, no shutdown dance. */
-    std::thread(std::move(body)).detach();
+/* AOSP serializes these on the WifiService state machine thread; one FIFO
+ * worker gives the same ordering (rapid connect/connect or connect/forget
+ * run in submission order) and gives ~WifiManager a JOIN point so in-flight
+ * operations cannot touch a destroyed singleton in the exit window. */
+void WifiManager::runAsyncOperation(std::function<void()> body) {
+    {
+        std::lock_guard<std::mutex> lock(mAsyncQueueMutex);
+        mAsyncQueue.push_back(std::move(body));
+    }
+    mAsyncQueueCond.notify_one();
 }
 
 void WifiManager::connect(int networkId, const ActionListener& listener) {
+    if (networkId < 0) {   /* AOSP rejects INVALID_NETWORK_ID before dispatch */
+        runOnEventThread([listener] {
+            if (listener.onFailure)
+                listener.onFailure(ActionListener::FAILURE_INVALID_ARGS);
+        });
+        return;
+    }
     runAsyncOperation([this, networkId, listener]() {
         if (!enableNetwork(networkId, true)) {
             runOnEventThread([listener] {
@@ -508,6 +587,13 @@ void WifiManager::connect(const WifiConfiguration& config, const ActionListener&
 }
 
 void WifiManager::forget(int networkId, const ActionListener& listener) {
+    if (networkId < 0) {   /* AOSP rejects INVALID_NETWORK_ID before dispatch */
+        runOnEventThread([listener] {
+            if (listener.onFailure)
+                listener.onFailure(ActionListener::FAILURE_INVALID_ARGS);
+        });
+        return;
+    }
     runAsyncOperation([this, networkId, listener]() {
         const bool ok = removeNetwork(networkId);
         if (ok) saveConfiguration();
@@ -862,8 +948,15 @@ void WifiManager::runOnEventThread(std::function<void()> notification) {
         std::lock_guard<std::mutex> lock(mDispatcherMutex);
         dispatcher = mEventDispatcher;
     }
+    if (!dispatcher) {
+        /* First touch preceded App bootstrap (no main Looper at ctor): try
+         * again — one bind, then steady state. */
+        installDefaultDispatcherIfNeeded();
+        std::lock_guard<std::mutex> lock(mDispatcherMutex);
+        dispatcher = mEventDispatcher;
+    }
     if (dispatcher) dispatcher(std::move(notification));
-    else notification();
+    else notification();   /* headless: inline delivery is the design */
 }
 
 void WifiManager::notifyWifiStateListeners(int state) {

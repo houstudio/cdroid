@@ -39,7 +39,8 @@ public:
      * Take a station interface up/down over rtnetlink (RTM_NEWLINK,
      * IFF_UP) — the Linux platform hook behind WifiManager's
      * setWifiEnabled, which AOSP drives through WifiService into the
-     * interface itself. Same privilege class as the nl80211 socket above;
+     * interface itself. Needs CAP_NET_ADMIN (a WRITE-class rtnetlink request, unlike the
+     * read-only nl80211 scan socket above);
      * a dedicated NETLINK_ROUTE socket so a failure here cannot disturb
      * the scan instance.
      * @return false with *error filled (kernel wording preserved).

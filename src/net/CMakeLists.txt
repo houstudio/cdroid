@@ -72,7 +72,8 @@ target_compile_options(wpa_ctrl PUBLIC -Wall -Wextra -Wno-variadic-macros)
 #               shared android.net (NetworkInfo, IpConfiguration, ...)
 #   ethernet/   ethernet side (EthernetManager)
 #   wifi/       android.net.wifi (includes the wpa_ctrl backend)
-# Self-contained: does not link cdroid, so it can be consumed (and later
+# Rides on cdroid on Linux (see the cdnet block below); Android stays
+# standalone over the JNI backend.
 # graduated into src/gui/net) without touching other modules.
 set(CDNET_SOURCES
     wifi/supplicantclient.cc

@@ -3,6 +3,9 @@
 
 #include <atomic>
 #include <functional>
+#include <condition_variable>
+#include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -23,6 +26,8 @@
 #include <wifi/wifiinfo.h>
 
 namespace cdroid {
+
+class Handler;   /* main-Looper default EventDispatcher binding (see .cc) */
 
 class DhcpServer;
 
@@ -161,6 +166,8 @@ public:
      * time, so an unregister that ran first is never overridden. */
     using EventDispatcher = std::function<void(std::function<void()>)>;
     void setEventDispatcher(const EventDispatcher& dispatcher);
+    /* internal: bind the main-Looper default dispatcher (see the .cc) */
+    void installDefaultDispatcherIfNeeded();
     /* Transport handle for module-phase benches (hwsim). */
     SupplicantClient& getSupplicantClient() { return mClient; }
 
@@ -448,6 +455,18 @@ private:
     /* Optional dispatch seam (setEventDispatcher): installed from the app
      * thread, snapshotted from the monitor/poll/timer threads. */
     std::mutex mDispatcherMutex;
+#ifndef __ANDROID__
+    std::unique_ptr<Handler> mDispatchHandler;   /* persistent: see .cc */
+    bool mDispatchLooperBound = false;
+#endif
+    /* FIFO worker behind the async ActionListener ops (pure std: both
+     * platforms) */
+    std::thread mAsyncWorker;
+    std::mutex mAsyncQueueMutex;
+    std::condition_variable mAsyncQueueCond;
+    std::deque<std::function<void()>> mAsyncQueue;
+    bool mAsyncStop = false;
+    void runAsyncOperation(std::function<void()> body);
     EventDispatcher mEventDispatcher;
     std::mutex mListenersMutex;
     std::vector<WifiStateListener> mWifiStateListeners;

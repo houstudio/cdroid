@@ -536,14 +536,17 @@ bool Nl80211Radio::setInterfaceUp(const std::string& iface, bool up,
         /* The ACK carries the verdict: 0 for success, an nlmsgerr with the
          * kernel's errno otherwise. */
         char buf[4096];
-        const ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
-        if (n >= static_cast<ssize_t>(sizeof(nlmsghdr))) {
-            const nlmsghdr* nh = reinterpret_cast<const nlmsghdr*>(buf);
+        ssize_t len = ::recv(fd, buf, sizeof(buf), 0);
+        for (const nlmsghdr* nh = reinterpret_cast<const nlmsghdr*>(buf);
+                NLMSG_OK(nh, static_cast<unsigned>(len));
+                nh = NLMSG_NEXT(nh, len)) {
             if (nh->nlmsg_type == NLMSG_ERROR) {
                 const nlmsgerr* err = reinterpret_cast<const nlmsgerr*>(NLMSG_DATA(nh));
                 ok = err->error == 0;
                 if (!ok && error) *error = std::string("RTM_NEWLINK: ") + strerror(-err->error);
+                break;
             }
+            if (nh->nlmsg_type == NLMSG_DONE) break;
         }
     } else if (error) {
         *error = req.ifi.ifi_index == 0

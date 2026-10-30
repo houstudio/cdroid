@@ -1,6 +1,7 @@
 /*
  * wpatest — smoke/demo driver for the cdwifi stack (WifiManager over
- * wpa_supplicant ctrl iface). No cdroid dependency: plain stdio.
+ * wpa_supplicant ctrl iface). cdnet now rides on cdroid (the main-Looper default dispatcher);
+ * this tool stays headless: no Looper, inline listener delivery.
  *
  * usage: wpatest [--ctrl /var/run/wpa_supplicant/wlan0] <command> [args]
  *   ping | status | scan | list | save
