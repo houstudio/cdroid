@@ -178,6 +178,7 @@ AnimatedImageDrawable::~AnimatedImageDrawable(){
     Choreographer::getInstance().removeCallbacks(Choreographer::CALLBACK_ANIMATION,nullptr,this);
     if(mRunnable) unscheduleSelf(mRunnable);
     mRunnable = nullptr;
+    std::shared_future<void> running;
     {
         std::lock_guard<std::mutex> lock(sDecodeMutex);
         std::queue<DecodeTask> filteredQueue;
@@ -186,16 +187,21 @@ AnimatedImageDrawable::~AnimatedImageDrawable(){
             sDecodeQueue.pop();
             if(task.instance != this){
                 filteredQueue.push(task);
+            } else {
+                task.done->set_value();   // dropped here: satisfied, so no waiter hangs
             }
         }
         std::swap(sDecodeQueue, filteredQueue);
+        running = mRunningFuture;
     }
     /*If a decode for this instance is currently in flight, block (efficient wait, not a
-      busy spin) until the decode thread is done with `this`. Only the in-flight task
-      (mDecodeInProgress) still references this instance; the queued ones were removed
-      above, so we never wait on a future whose task was dropped and would never be set.*/
-    if(mDecodeInProgress.load() && mDecodeFuture.valid()){
-        mDecodeFuture.wait();
+      busy spin) until the decode thread is done with `this`. The worker clears
+      mRunningFuture BEFORE signaling, so a cleared slot means it no longer touches
+      this instance; a set slot is exactly the in-flight task's own future — the
+      queued ones were removed (and satisfied) above, so this never waits on a
+      task that was dropped and would never run.*/
+    if(running.valid()){
+        running.wait();
     }
     delete mFrameSequenceState;
     if(mImageHandler){
@@ -607,11 +613,23 @@ int AnimatedImageDrawable::AnimatedImageState::getChangingConfigurations()const{
 }
 
 void AnimatedImageDrawable::submitDecodeTask(int frameIndex, int prevFrame) {
-    mDecodePromise = std::promise<void>();
-    mDecodeFuture = mDecodePromise.get_future();
+    auto done = std::make_shared<std::promise<void>>();
+    const std::shared_future<void> ready = done->get_future().share();
+    mDecodeFuture = ready;
     {
         std::lock_guard<std::mutex> lock(sDecodeMutex);
-        sDecodeQueue.push({this, frameIndex, prevFrame});
+        // Drop stale queued tasks of this instance (start()/restart() may have
+        // invalidated their future without draining the queue): satisfy them
+        // on drop so a waiter never blocks on a task that will not run.
+        std::queue<DecodeTask> filteredQueue;
+        while (!sDecodeQueue.empty()) {
+            auto stale = sDecodeQueue.front();
+            sDecodeQueue.pop();
+            if (stale.instance != this) filteredQueue.push(stale);
+            else stale.done->set_value();
+        }
+        std::swap(sDecodeQueue, filteredQueue);
+        sDecodeQueue.push({this, frameIndex, prevFrame, done, ready});
     }
     sDecodeCV.notify_one();
 }
@@ -640,6 +658,7 @@ void AnimatedImageDrawable::decodeWorker() {
             task = sDecodeQueue.front();
             sDecodeQueue.pop();
             task.instance->mDecodeInProgress = true;
+            task.instance->mRunningFuture = task.ready;
         }
         AnimatedImageDrawable* instance = task.instance;
         const int frameIndex = task.frameIndex;
@@ -658,8 +677,18 @@ void AnimatedImageDrawable::decodeWorker() {
             instance->mDecodeImage->mark_dirty();
         }
         LOGV("%p decode frame %d completed cpuid=%d",instance,frameIndex,sched_getcpu());
-        instance->mDecodePromise.set_value();
-        instance->mDecodeInProgress = false;
+        /*Clear the in-flight slot BEFORE signaling: the detach path grabs
+          mRunningFuture under sDecodeMutex — once it observes it cleared, the
+          worker no longer touches the instance; if it observed it set, the
+          wait below returns only after this task's promise fires. Satisfying
+          the task's OWN promise is exactly-once by construction (worker vs
+          purge touch disjoint task sets).*/
+        {
+            std::lock_guard<std::mutex> lock(sDecodeMutex);
+            instance->mDecodeInProgress = false;
+            instance->mRunningFuture = std::shared_future<void>();
+        }
+        task.done->set_value();
     }
 }
 

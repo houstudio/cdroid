@@ -79,12 +79,27 @@ private:
     std::vector<Animatable2::AnimationCallback> mAnimationCallbacks;
     void* mImageHandler;
     std::shared_future<void> mDecodeFuture;
-    std::promise<void> mDecodePromise;
     std::shared_ptr<Cairo::ImageSurface> mRenderImage;
     std::shared_ptr<Cairo::ImageSurface> mDecodeImage;
     std::atomic<bool> mDecodeInProgress;
+    // The IN-FLIGHT task's future, stored by decodeWorker at pop time and
+    // cleared (under sDecodeMutex) BEFORE its promise is satisfied, so the
+    // detach path can wait for exactly the decode that still touches `this`.
+    std::shared_future<void> mRunningFuture;
     std::mutex mFrameSequenceMutex;
-    struct DecodeTask{ AnimatedImageDrawable* instance; int frameIndex; int prevFrame; };
+    // Completion travels WITH the task: start()/restart() invalidate
+    // mDecodeFuture without draining the queue, so a stale queued task must
+    // not satisfy (or double-satisfy, the VM future_error crash) a promise it
+    // was never submitted with. The worker sets each task's own promise
+    // exactly once; a task dropped by a purge is satisfied on drop so no
+    // waiter can hang.
+    struct DecodeTask{
+        AnimatedImageDrawable* instance;
+        int frameIndex;
+        int prevFrame;
+        std::shared_ptr<std::promise<void>> done;
+        std::shared_future<void> ready;   // done's future, taken once at submit
+    };
     static std::queue<DecodeTask> sDecodeQueue;
     static std::thread sDecodeThread;
     static std::once_flag sDecodeOnce;
