@@ -301,15 +301,23 @@ class PakBuilder:
                  aapt2_path=None, android_jar=None, sdk_res=None, sdk_filter=None,
                  widgetex_apk=None, framework_apk_out=None, overlay_dirs=None,
                  extra_bin_exts=None, shared_res_mode="link",
-                 emit_shared_apk=False, auto_locales=False):
-        # --auto-locales: the locales keep-list is DERIVED from this pak's own
-        # values-<locale> dirs (the tree is the statement of which languages it
-        # ships) instead of the filter json's "locales". Densities/orientations
-        # still follow the json when one is passed. Used for apps with no
-        # private res_filter.json so the app's own pak never loses translations
-        # it ships, and the private framework cdroid.pak trims to exactly the
+                 emit_shared_apk=False, auto_locales=False,
+                 auto_locales_from=None):
+        # --auto-locales: the locales keep-list is DERIVED from values-<locale>
+        # dirs (the tree is the statement of which languages it ships) instead
+        # of the filter json's "locales". Densities/orientations still follow
+        # the json when one is passed. Used for apps with no private
+        # res_filter.json so the app's own pak never loses translations it
+        # ships, and the private framework cdroid.pak trims to exactly the
         # app's language set.
+        # --auto-locales-from <dir>: derive that keep-list from ANOTHER tree
+        # than the one being packed. The private framework pak is packed from
+        # the full SDK res tree — deriving from it would "keep" all ~149
+        # framework locales and trim nothing; the requesting APP's res dir is
+        # the set that should trim it. Bare --auto-locales (dir=None) keeps
+        # the own-tree behavior for an app packing its own pak.
         self.auto_locales = auto_locales
+        self.auto_locales_from = auto_locales_from
         self.namespace = namespace
         self.res_dir = res_dir
         self.pak_path = pak_path
@@ -640,12 +648,16 @@ class PakBuilder:
         return self._filter_cache
 
     def _own_locale_dirs(self):
-        """values-<locale> qualifiers this pak's OWN res tree ships (dir names,
-        -vNN stripped, non-language qualifiers excluded — same recognizer as
-        _drop_unkept_locale_dirs). Sorted; [] when the tree is mono-locale."""
+        """values-<locale> qualifiers the auto-locales source tree ships (dir
+        names, -vNN stripped, non-language qualifiers excluded — same
+        recognizer as _drop_unkept_locale_dirs). Sorted; [] when the tree is
+        mono-locale. Normally the tree being packed (self.res_dir);
+        --auto-locales-from points it at the requesting app's res dir when
+        trimming a private framework pak."""
         quals = set()
-        res = self.res_dir if os.path.isdir(os.path.join(self.res_dir, "values")) \
-              else os.path.join(self.res_dir, "res")
+        root = self.auto_locales_from or self.res_dir
+        res = root if os.path.isdir(os.path.join(root, "values")) \
+              else os.path.join(root, "res")
         if not os.path.isdir(res):
             return []
         for entry in os.listdir(res):
@@ -1890,12 +1902,22 @@ if __name__ == "__main__":
             sys.exit("--shared-res-mode requires 'link' or 'merge'")
         srm = args[i + 1]
         args = args[:i] + args[i + 2:]
-    # --auto-locales: derive the locales keep-list from the pak's own
-    # values-<locale> dirs (see PakBuilder.__init__). Composable with
-    # --filter, whose densities/orientations axes still apply.
+    # --auto-locales: derive the locales keep-list from values-<locale> dirs
+    # (see PakBuilder.__init__). Composable with --filter, whose
+    # densities/orientations axes still apply. --auto-locales-from <dir>
+    # derives from that tree instead (the requesting app's res dir when
+    # trimming a private framework pak — implying --auto-locales).
     auto_locales = "--auto-locales" in args
     if auto_locales:
         args = [a for a in args if a != "--auto-locales"]
+    auto_locales_from = None
+    if "--auto-locales-from" in args:
+        i = args.index("--auto-locales-from")
+        if i + 1 >= len(args):
+            sys.exit("--auto-locales-from requires a res dir argument")
+        auto_locales_from = args[i + 1]
+        auto_locales = True
+        args = args[:i] + args[i + 2:]
     aapt2 = args[4] if len(args) > 4 else None
     if aapt2 and aapt2.endswith(".json"):
         sys.exit("argument 5 (%s) looks like a filter json but sits in the"
@@ -1910,5 +1932,5 @@ if __name__ == "__main__":
                     sdk_filter=nflt or sflt, widgetex_apk=wxapk, framework_apk_out=fwout,
                     overlay_dirs=overlays, extra_bin_exts=bin_exts,
                     shared_res_mode=srm, emit_shared_apk=emit_shared_apk,
-                    auto_locales=auto_locales)
+                    auto_locales=auto_locales, auto_locales_from=auto_locales_from)
     pb.build()

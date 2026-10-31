@@ -262,7 +262,10 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         endif()
         set(_fw_flags "")
         if(_fw_auto)
-            list(APPEND _fw_flags "--auto-locales")
+            # Derive the locales keep-list from the REQUESTING APP's res tree,
+            # not the SDK tree being packed (the SDK ships ~149 locales —
+            # deriving from it trims nothing; the app's set is the trim).
+            list(APPEND _fw_flags "--auto-locales-from" "${ResourceDIR}")
         endif()
         if(_fw_filter)
             list(APPEND _fw_flags "--filter" "${_fw_filter}")
