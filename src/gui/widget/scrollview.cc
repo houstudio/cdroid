@@ -1469,11 +1469,16 @@ float ScrollView::getOverscrollStretchOffset() {
     /* Only in stretch mode: glow mode draws arcs, stretch translates
      * content — never both simultaneously (the mode is system-wide). */
     if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
-    // AOSP 31+: EdgeEffect.getDistance() * view height (same formula)
+    /* AOSP 31+: EdgeEffect.draw() damps the normalized distance before
+     * applying it (dampStretchVector, EdgeEffect.java:646-659 + :831-838)
+     * with a full-view-size pixel budget, capping the pull at ~3.2% of the
+     * height. The raw getDistance()*height product exists in AOSP only in
+     * shouldAbsorb's velocity heuristic. Canvas translate stands in for
+     * RenderNode.stretch, so the damping lands here. */
     if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
-        return mEdgeGlowTop->getDistance() * getHeight();
+        return mEdgeGlowTop->dampStretchVector(mEdgeGlowTop->getDistance()) * getHeight();
     if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
-        return -mEdgeGlowBottom->getDistance() * getHeight();
+        return -mEdgeGlowBottom->dampStretchVector(mEdgeGlowBottom->getDistance()) * getHeight();
     return 0;
 }
 

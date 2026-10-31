@@ -3605,20 +3605,20 @@ void RecyclerView::markItemDecorInsetsDirty() {
 float RecyclerView::getOverscrollStretchOffsetY() {
     if (mTopGlow && !mTopGlow->isFinished() && mTopGlow->getDistance() > 0
             && mTopGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
-        return mTopGlow->getDistance() * getHeight();
+        return mTopGlow->dampStretchVector(mTopGlow->getDistance()) * getHeight();
     if (mBottomGlow && !mBottomGlow->isFinished() && mBottomGlow->getDistance() > 0
             && mBottomGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
-        return -mBottomGlow->getDistance() * getHeight();
+        return -mBottomGlow->dampStretchVector(mBottomGlow->getDistance()) * getHeight();
     return 0;
 }
 
 float RecyclerView::getOverscrollStretchOffsetX() {
     if (mLeftGlow && !mLeftGlow->isFinished() && mLeftGlow->getDistance() > 0
             && mLeftGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
-        return mLeftGlow->getDistance() * getWidth();
+        return mLeftGlow->dampStretchVector(mLeftGlow->getDistance()) * getWidth();
     if (mRightGlow && !mRightGlow->isFinished() && mRightGlow->getDistance() > 0
             && mRightGlow->getCurrentEdgeEffectBehavior() == EdgeEffect::TYPE_STRETCH)
-        return -mRightGlow->getDistance() * getWidth();
+        return -mRightGlow->dampStretchVector(mRightGlow->getDistance()) * getWidth();
     return 0;
 }
 

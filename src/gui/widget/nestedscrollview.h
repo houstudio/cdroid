@@ -215,6 +215,8 @@ public:
     void onAttachedToWindow()override;
     void fling(int velocityY);
     void scrollTo(int x, int y)override;
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     void draw(Canvas& canvas)override;
 };
 

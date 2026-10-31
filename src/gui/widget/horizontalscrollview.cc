@@ -1357,9 +1357,9 @@ float HorizontalScrollView::getOverscrollStretchOffset() {
     if (!shouldDisplayEdgeEffects()) return 0;
     if (mEdgeGlowLeft->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
     if (!mEdgeGlowLeft->isFinished() && mEdgeGlowLeft->getDistance() > 0)
-        return mEdgeGlowLeft->getDistance() * getWidth();
+        return mEdgeGlowLeft->dampStretchVector(mEdgeGlowLeft->getDistance()) * getWidth();
     if (!mEdgeGlowRight->isFinished() && mEdgeGlowRight->getDistance() > 0)
-        return -mEdgeGlowRight->getDistance() * getWidth();
+        return -mEdgeGlowRight->dampStretchVector(mEdgeGlowRight->getDistance()) * getWidth();
     return 0;
 }
 

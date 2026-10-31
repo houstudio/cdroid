@@ -55,6 +55,7 @@ void AbsListView::initAbsListView() {
     mIsChildViewEnabled= false;
     mHasPerformedLongPress = false;
     mVelocityScale = 1.0f;
+    mOverscrollMax = 0;
     mReportChildrenToContentCaptureOnNextUpdate = true;
     mLastScrollState = OnScrollListener::SCROLL_STATE_IDLE;
     mScrollConsumed[0]= mScrollConsumed[1] = 0;
@@ -2167,9 +2168,9 @@ float AbsListView::getOverscrollStretchOffset() {
     if (!shouldDisplayEdgeEffects()) return 0;
     if (mEdgeGlowTop->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
     if (!mEdgeGlowTop->isFinished() && mEdgeGlowTop->getDistance() > 0)
-        return mEdgeGlowTop->getDistance() * getHeight();
+        return mEdgeGlowTop->dampStretchVector(mEdgeGlowTop->getDistance()) * getHeight();
     if (!mEdgeGlowBottom->isFinished() && mEdgeGlowBottom->getDistance() > 0)
-        return -mEdgeGlowBottom->getDistance() * getHeight();
+        return -mEdgeGlowBottom->dampStretchVector(mEdgeGlowBottom->getDistance()) * getHeight();
     return 0;
 }
 
