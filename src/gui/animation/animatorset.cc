@@ -59,6 +59,9 @@ AnimatorSet::AnimatorSet(const AnimatorSet&other){
     mReversing = false;
     mShouldResetValuesAtStart = other.mShouldResetValuesAtStart;
     mShouldIgnoreEndWithoutStart = other.mShouldIgnoreEndWithoutStart;
+    // super.clone() carries the flag; without this every cloned set read an
+    // indeterminate bool in forceToEnd() (UB).
+    mEndCanBeCalled = other.mEndCanBeCalled;
     mDependencyDirty = true;
 
     mDummyListener.onAnimationEnd=[this](Animator&animation,bool isReverse){
@@ -373,7 +376,10 @@ int64_t AnimatorSet::getDuration()const{
 
 Animator& AnimatorSet::setDuration(int64_t duration) {
     if (duration < 0) {
-        std::logic_error("duration must be a value of zero or greater");
+        // The temporary was constructed but never thrown — a dead expression
+        // that silently accepted negative durations (AOSP throws
+        // IllegalArgumentException; sibling ValueAnimator::setDuration throws).
+        throw std::logic_error("duration must be a value of zero or greater");
     }
     mDependencyDirty = true;
     // Just record the value for now - it will be used later when the AnimatorSet starts
@@ -403,6 +409,11 @@ void AnimatorSet::pause() {
     Animator::pause();
     if (!previouslyPaused && mPaused) {
         mPauseTime = -1;
+        // android-36 callOnPlayingSet(Animator::pause): pause propagates to the
+        // playing children (their pause state + pause listeners).
+        for (Node* node : mPlayingSet) {
+            node->mAnimation->pause();
+        }
     }
 }
 
@@ -412,6 +423,10 @@ void AnimatorSet::resume() {
     if (previouslyPaused && !mPaused) {
         if (mPauseTime >= 0) {
             addAnimationCallback(0);
+        }
+        // android-36 callOnPlayingSet(Animator::resume)
+        for (Node* node : mPlayingSet) {
+            node->mAnimation->resume();
         }
     }
 }
@@ -463,9 +478,17 @@ void AnimatorSet::start(bool inReverse, bool selfPulse) {
         startAnimation();
     }
 
-    std::vector<AnimatorListener>tmpListeners = mListeners;
-    for (AnimatorListener&ls:tmpListeners) {
-        if(ls.onAnimationStart)ls.onAnimationStart(*this, inReverse);
+    // Animator.notifyStartListeners once-gate: a mid-run reverse() re-enters
+    // start(true, true) past the identical-restart early-return and must NOT
+    // re-fire onAnimationStart; the flag pairs with endAnimation()'s gate
+    // (fires onAnimationEnd only when start listeners were called).
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = true;
+    if (!mListeners.empty() && !startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = mListeners;
+        for (AnimatorListener&ls:tmpListeners) {
+            if(ls.onAnimationStart)ls.onAnimationStart(*this, inReverse);
+        }
     }
     if (IsEmptySet) {
         // In the case of empty AnimatorSet, or 0 duration scale, we will trigger the
@@ -505,12 +528,14 @@ void AnimatorSet::updateAnimatorsDuration() {
 }
 
 void AnimatorSet::skipToEndValue(bool inReverse) {
-    if (!isInitialized()) {
-        throw std::runtime_error("Children must be initialized.");
-    }
-
-    // This makes sure the animation events are sorted an up to date.
+    // android-35/36 replaced the android-12 "Children must be initialized"
+    // throw with lazy init: initChildren() self-guards via isInitialized()
+    // (mChildrenInitialized is set before the recursive skipToEndValue call,
+    // so the mutual recursion terminates exactly as in AOSP). The throw used
+    // to fire on running-set seeks because setCurrentPlayTime already has the
+    // 35/36 eager-seek shape — a hybrid no AOSP version ever had.
     initAnimation();
+    initChildren();
 
     // Calling skip to the end in the sequence that they would be called in a forward/reverse
     // run, such that the sequential animations modifying the same property would have
@@ -539,7 +564,9 @@ void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPl
         if (getTotalDuration() == DURATION_INFINITE) {
             throw std::logic_error("Cannot reverse AnimatorSet with infinite duration");
         }
-        int64_t duration = getTotalDuration() - mStartDelay;
+        // android-35/36/37.2 all use the plain total here; the "- mStartDelay"
+        // was an android-12 leftover that shifted every reverse seek position.
+        int64_t duration = getTotalDuration();
         currentPlayTime = std::min(currentPlayTime, duration);
         currentPlayTime = duration - currentPlayTime;
         lastPlayTime = duration - lastPlayTime;
@@ -875,6 +902,20 @@ void AnimatorSet::startAnimation() {
         }
         int toId = findLatestEventIdForTime(playTime);
         handleAnimationEvents(-1, toId, playTime);
+
+        if (mSeekState->isActive()) {
+            // Pump a frame to the on-going animators (android-36:1399-1406) —
+            // without it a seeked start/reset snaps mid-flight children back to
+            // their pulseFrame(node, 0) value for one frame. Must run before
+            // the mEnded sweep: pulsing to the seek position can finish a child
+            // whose seek position is at/past its end.
+            for (Node* node : mPlayingSet) {
+                if (!node->mEnded) {
+                    pulseFrame(node, getPlayTimeForNode(playTime, node));
+                }
+            }
+        }
+
         for (int i = int(mPlayingSet.size()-1);i>=0;i--){
             if (mPlayingSet.at(i)->mEnded) {
                 mPlayingSet.erase(mPlayingSet.begin()+i);
@@ -932,10 +973,16 @@ void AnimatorSet::endAnimation() {
 
     // No longer receive callbacks
     removeAnimationCallback();
-    // Call end listener
-    std::vector<AnimatorListener>tmpListeners = mListeners;
-    for (Animator::AnimatorListener& ls:tmpListeners){
-        if(ls.onAnimationEnd)ls.onAnimationEnd(*this, mReversing);
+    // Call end listener — Animator.notifyEndListeners once-gate: fires only
+    // when start listeners were called (no spurious end on end()-without-
+    // start, no double end on double end()); the flag is consumed here.
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = false;
+    if (!mListeners.empty() && startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = mListeners;
+        for (Animator::AnimatorListener& ls:tmpListeners){
+            if(ls.onAnimationEnd)ls.onAnimationEnd(*this, mReversing);
+        }
     }
     removeDummyListener();
     mSelfPulse = true;

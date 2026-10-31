@@ -43,7 +43,7 @@ private:
     bool mStarted = false;
     bool mShouldIgnoreEndWithoutStart;
     bool mShouldResetValuesAtStart;
-    bool mEndCanBeCalled;
+    bool mEndCanBeCalled = true;
     bool mReversing = false;
     bool mSelfPulse = true;
     bool mChildrenInitialized = false;

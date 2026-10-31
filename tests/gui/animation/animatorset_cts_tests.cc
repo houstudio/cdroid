@@ -43,24 +43,20 @@
 //  - Enabled (verified green against the port's android-12-lineage seek
 //    algorithm): seekSequentially, seekSequentiallyWithRepeats,
 //    seekForwardOrder, hugeDuration.
-//  - DISABLED_SeekNestedSets: runtime-verified framework gap — seeking an
-//    unstarted set that CONTAINS a nested AnimatorSet throws "Children must be
-//    initialized.": AnimatorSet::initChildren() force-sets only the outermost
-//    set's mChildrenInitialized, so the outer skipToEndValue walk recursing
-//    into the nested child set trips the child's own isInitialized() guard
-//    (animatorset.cc skipToEndValue). The DAG/value math itself is correct —
-//    only the lazy-init chain breaks on nesting. AOSP main reworked this
-//    (nested-set init during seek); re-enable when the port follows.
+//  - SeekNestedSets (re-enabled): skipToEndValue now lazily initializes via
+//    initAnimation()+initChildren() (android-35/36:801-804) instead of the
+//    android-12 "Children must be initialized" throw, which used to fire on
+//    running-set and nested-set seeks because setCurrentPlayTime already had
+//    the 35/36 eager-seek shape.
 //  - The paused-seek arm landed (162ad3565, android-35:1084-1098 shape):
 //    setCurrentPlayTime on a started+paused set now pulses the children,
 //    which un-blocked SeekAfterPause and SeekBackwardOrder (both enabled).
+//  - SeekReverse (re-enabled): animateBasedOnPlayTime's reverse conversion
+//    now uses plain getTotalDuration() (android-35/36/37.2) instead of the
+//    android-12 "getTotalDuration() - mStartDelay" leftover.
 //  - Still disabled on the reverse-seek path:
-//    DISABLED_SeekReverse / DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays
-//    need AOSP-main's reverse-seek mapping (reverse t => forward
-//    getTotalDuration() - t; the port converts to (totalDuration -
-//    startDelay) - t, animatorset.cc animateBasedOnPlayTime) — with the 10ms
-//    set delay SeekReverse's t=1 expectation (299/300) computes as 289/300
-//    on the port.
+//    DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays needs, beyond the
+//    reverse conversion above, the nested-child delay handling below.
 //  - DISABLED_SeekWithNestedAnimatorSetsAndDelays: animatorset.cc's unfinished
 //    loop does `playTime -= node->mAnimation->getStartDelay()` for every child,
 //    but a child AnimatorSet's internal event timeline already includes its own
@@ -794,6 +790,163 @@ TEST_F(AnimatorSetCts, CloneGraphOwnsItsNodes) {
     detachBall();
 }
 
+// android-36 AnimatorSet.java:633-641 throws on negative duration. The port
+// constructed the std::logic_error temporary and discarded it — a dead
+// expression that silently accepted the negative value.
+TEST_F(AnimatorSetCts, SetDurationNegativeThrows) {
+    AnimatorSet set;
+    ASSERT_THROW(set.setDuration(-1), std::logic_error);
+    ASSERT_EQ(-1, set.getDuration());  // port's "not set" sentinel, unmutated
+}
+
+// android-36 Animator.notifyStartListeners/notifyEndListeners once-gate
+// (Animator.java:653-667): onAnimationStart fires once per run cycle (a
+// mid-run reverse() re-enters start(true, true) past the identical-restart
+// guard), onAnimationEnd fires only when start listeners were called. The
+// port fired both unconditionally: double start on direction flip, spurious
+// end on end()-without-start, double end on double end().
+TEST_F(AnimatorSetCts, StartEndListenerOnceGate) {
+    View* ball = attachBall();
+    ObjectAnimator* xAnimator = makeXAnimator(ball);
+    xAnimator->setRepeatCount(0);
+    xAnimator->setDuration(400);
+    AnimatorSet* set = new AnimatorSet();
+    set->playTogether({xAnimator});
+
+    int starts = 0, ends = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { starts++; };
+    listener.onAnimationEnd = [&](Animator&, bool) { ends++; };
+    set->addListener(listener);
+
+    // end() without start(): the gate suppresses onAnimationEnd.
+    set->end();
+    ASSERT_EQ(0, starts);
+    ASSERT_EQ(0, ends);
+
+    set->start();
+    ASSERT_EQ(1, starts);
+    pumpFor(60);
+    ASSERT_TRUE(set->isRunning());
+
+    // Mid-run reverse(): no second onAnimationStart.
+    set->reverse();
+    ASSERT_EQ(1, starts);
+
+    set->end();
+    ASSERT_EQ(1, ends);
+    // Double end(): the gate was consumed by the first end.
+    set->end();
+    ASSERT_EQ(1, ends);
+
+    delete set;  // owns xAnimator
+    detachBall();
+}
+
+// android-36 replaces android-12's "Children must be initialized" throw in
+// skipToEndValue with lazy init (initAnimation() + initChildren()). The port
+// kept the throw while setCurrentPlayTime already had the 35/36 eager-seek
+// shape, so seeking a STARTED set threw — a hybrid no AOSP version had.
+TEST_F(AnimatorSetCts, SeekRunningSetDoesNotThrow) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    ObjectAnimator* b = ObjectAnimator::ofFloat(ball, "x", {100.f, 200.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    b->setDuration(100); b->setInterpolator(nullptr); b->setRepeatCount(0);
+
+    // Scenario A: seek while inside the started set's own start delay.
+    AnimatorSet* delayed = new AnimatorSet();
+    delayed->playSequentially({a, b});
+    delayed->setStartDelay(50);
+    delayed->start();
+    delayed->setCurrentPlayTime(30);  // used to throw "Children must be initialized."
+    ASSERT_NEAR(0.f, animatedFloat(*a), EPSILON);  // a has not begun
+
+    delayed->end();
+    delete delayed;  // owns a/b
+    detachBall();
+}
+
+// Mid-run seek of a sequential set before later children started — the
+// second scenario that used to throw.
+TEST_F(AnimatorSetCts, SeekMidRunSequentialSet) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    ObjectAnimator* b = ObjectAnimator::ofFloat(ball, "x", {100.f, 200.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    b->setDuration(100); b->setInterpolator(nullptr); b->setRepeatCount(0);
+
+    AnimatorSet* set = new AnimatorSet();
+    set->playSequentially({a, b});
+    set->start();
+    pumpFor(50);  // a mid-flight, b not yet started
+    set->setCurrentPlayTime(150);  // used to throw
+    ASSERT_NEAR(100.f, animatedFloat(*a), EPSILON);  // a finished
+    ASSERT_NEAR(150.f, animatedFloat(*b), EPSILON);  // b at half
+
+    set->end();
+    delete set;  // owns a/b
+    detachBall();
+}
+
+// android-36 startAnimation() (AnimatorSet.java:1399-1406) pumps mPlayingSet
+// to the seek position right after handleAnimationEvents. Without the pump a
+// seeked start snapped mid-flight children to pulseFrame(node, 0) — one frame
+// backwards (b: 150 -> 100) until the next Choreographer frame.
+TEST_F(AnimatorSetCts, SeekedStartPumpsOnGoingAnimators) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    ObjectAnimator* b = ObjectAnimator::ofFloat(ball, "x", {100.f, 200.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    b->setDuration(100); b->setInterpolator(nullptr); b->setRepeatCount(0);
+
+    AnimatorSet* set = new AnimatorSet();
+    set->playSequentially({a, b});
+    set->setCurrentPlayTime(150);
+    ASSERT_NEAR(150.f, animatedFloat(*b), EPSILON);
+
+    set->start();
+    // Synchronously after start(): b stays at the seek position (b writes x
+    // after a, so the view property carries b's value).
+    ASSERT_NEAR(150.f, ball->getX(), EPSILON);
+
+    // Flipping direction at the same seek position leaves b untouched (the
+    // reversed walk has not reached b's start event yet).
+    set->reverse();
+    ASSERT_NEAR(150.f, animatedFloat(*b), EPSILON);
+
+    set->end();
+    delete set;  // owns a/b
+    detachBall();
+}
+
+// android-36 pause()/resume() propagate to the playing children
+// (callOnPlayingSet, AnimatorSet.java:665-691). The port paused only the set.
+TEST_F(AnimatorSetCts, PausePropagatesToChildren) {
+    View* ball = attachBall();
+    ObjectAnimator* xAnimator = makeXAnimator(ball);
+    xAnimator->setRepeatCount(0);
+    xAnimator->setDuration(400);
+    AnimatorSet* set = new AnimatorSet();
+    set->playTogether({xAnimator});
+    set->start();
+    pumpFor(60);
+    ASSERT_TRUE(set->isRunning());
+    ASSERT_FALSE(xAnimator->isPaused());
+
+    set->pause();
+    ASSERT_TRUE(set->isPaused());
+    ASSERT_TRUE(xAnimator->isPaused());
+
+    set->resume();
+    ASSERT_FALSE(xAnimator->isPaused());
+    pumpFor(60);
+
+    set->end();
+    delete set;  // owns xAnimator
+    detachBall();
+}
+
 TEST_F(AnimatorSetCts, DISABLED_Clone) {
     // Framework gaps (fix centrally, then re-enable):
     //  1. AnimatorSet's copy ctor (clone()) does not copy the Animator base
@@ -1279,7 +1432,7 @@ TEST_F(AnimatorSetCts, SeekForwardOrder) {
 // child (animatorSet1->skipToEndValue), the child's own isInitialized() guard
 // still sees its ValueAnimator children uninitialized and throws. AOSP main
 // initializes nested child sets during seek; re-enable once the port does.
-TEST_F(AnimatorSetCts, DISABLED_SeekNestedSets) {
+TEST_F(AnimatorSetCts, SeekNestedSets) {
     View* ball = attachBall();  // TargetObj: ball->getX() == target.value
     ball->setX(20.f);
 
@@ -1342,7 +1495,7 @@ TEST_F(AnimatorSetCts, DISABLED_SeekNestedSets) {
 //     the t=1 expectation (299/300) computes as 289/300 on the port.
 // The first block (values right after reverse+pause) does hold on the port;
 // every assertion from the first seek on does not.
-TEST_F(AnimatorSetCts, DISABLED_SeekReverse) {
+TEST_F(AnimatorSetCts, SeekReverse) {
     AnimatorSet* animatorSet = new AnimatorSet();
     animatorSet->setStartDelay(10);
 
