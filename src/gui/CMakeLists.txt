@@ -72,9 +72,16 @@ else ()#(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         )
 endif()
 
+# BEFORE: the generated gui_features.h (${PROJECT_BINARY_DIR}) must win the
+# bare-name --include=gui_features.h lookup over any same-named stray that
+# lands in ${PROJECT_SOURCE_DIR} (an in-source cmake once dropped one there
+# and shadowed the generated header -- the whole lib went red).
 target_include_directories(
     cdroid
-    PRIVATE
+    BEFORE PRIVATE
+    ${PROJECT_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/include
+    ${CMAKE_BINARY_DIR}/include/gui
     ${PROJECT_SOURCE_DIR}/
     ${PROJECT_SOURCE_DIR}/content/i18n
     ${PROJECT_SOURCE_DIR}/private
@@ -85,9 +92,6 @@ target_include_directories(
     ${PROJECT_SOURCE_DIR}/../porting/include
     ${PROJECT_SOURCE_DIR}/text/minikin/include
     ${CMAKE_SOURCE_DIR}/src/3rdparty/pinyin/include
-    ${CMAKE_BINARY_DIR}/include
-    ${PROJECT_BINARY_DIR}
-    ${CMAKE_BINARY_DIR}/include/gui
     ${CMAKE_BINARY_DIR}/include/porting
     ${CMAKE_BINARY_DIR}/include/pinyin
     ${CDROID_DEPINCLUDES}
