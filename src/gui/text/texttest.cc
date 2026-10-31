@@ -3,6 +3,7 @@
 #include <widget/cdwindow.h>
 #include <text/boringlayout.h>
 #include <text/dynamiclayout.h>
+using namespace cdroid;
 class MyWindow:public cdroid::Window {
 private:
 public:
