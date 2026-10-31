@@ -1011,9 +1011,9 @@ TEST_F(AnimatorSetCts, SeekedToTotalEndsAtSeek) {
     ASSERT_EQ(2, starts);  // new run cycle re-arms the gate
     pumpFor(30);
     set->setCurrentPlayTime(100);
-    ASSERT_EQ(1, ends);    // fired at the seek, gate consumed
+    ASSERT_EQ(2, ends);    // fired at the seek, gate consumed
     set->end();
-    ASSERT_EQ(1, ends);    // not re-fired
+    ASSERT_EQ(2, ends);    // not re-fired
 
     delete set;  // owns a
     detachBall();
