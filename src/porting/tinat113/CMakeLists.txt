@@ -46,8 +46,12 @@ include_directories(./
 )
 set(PREFIX ${CMAKE_INSTALL_PREFIX})
 
+# input_linux.cc (in TINAT113_SRCS) needs pthread on every variant; without
+# it the shared objects leak pthread_create/pthread_join to final exes.
 add_library(tvhal-fb SHARED ${TINAT113_SRCS} ../common/graph_fb.c)
 add_library(tvhal-g2d SHARED ${TINAT113_SRCS} graph_g2d.c ion_alloc.c sunximem.c)
 add_library(tvhal SHARED ${TINAT113_SRCS} graph_g2d.c ion_alloc.c sunximem.c)
-target_link_libraries(tvhal ${TINAT113_LIBS} ${PIXMAN_LIBRARIES} dl)
+target_link_libraries(tvhal-fb ${TINAT113_LIBS} ${PIXMAN_LIBRARIES} dl pthread)
+target_link_libraries(tvhal-g2d ${TINAT113_LIBS} ${PIXMAN_LIBRARIES} pthread)
+target_link_libraries(tvhal ${TINAT113_LIBS} ${PIXMAN_LIBRARIES} dl pthread)
 install (TARGETS tvhal DESTINATION lib)
