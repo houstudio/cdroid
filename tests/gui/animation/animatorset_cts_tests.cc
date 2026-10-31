@@ -761,6 +761,39 @@ TEST_F(AnimatorSetCts, SetInterpolator) {
     detachBall();
 }
 
+// Regression (hauswirt_63343 SIGSEGV in createDependencyGraph): the copy
+// ctor's dependency remap push_back'ed the remapped pointers ON TOP of the
+// source pointers Node::clone() had copied, so every cloned node's
+// mChildNodes/mSiblings/mParents held BOTH sets' nodes. Once the source set
+// was deleted (ConfigurationBound animator-cache flush on configuration
+// change, e.g. a language switch), starting the clone walked the freed
+// siblings: mSiblings.at(j)->mParents read a garbage-sized vector and
+// addParents iterated it. AOSP remaps with List.set(j, ...) — in-place
+// replacement — so the clone references only its own nodes.
+TEST_F(AnimatorSetCts, CloneGraphOwnsItsNodes) {
+    View* ball = attachBall();
+    ObjectAnimator* xAnimator = makeXAnimator(ball);
+    ObjectAnimator* yAnimator = makeYAnimator(ball);
+    xAnimator->setRepeatCount(0);
+    yAnimator->setRepeatCount(0);
+    xAnimator->setDuration(50);
+    yAnimator->setDuration(50);
+
+    AnimatorSet* source = new AnimatorSet();
+    source->play(xAnimator)->with(yAnimator);  // sibling link x <-> y
+    source->start();  // createDependencyGraph fills siblings/parents
+    pumpFor(80);
+    source->end();
+
+    AnimatorSet* clone = source->clone();
+    delete source;   // animator-cache flush: the clone must stand alone
+    clone->start();  // walks the clone's dependency graph only
+    pumpFor(80);
+    clone->end();
+    delete clone;    // owns the cloned children
+    detachBall();
+}
+
 TEST_F(AnimatorSetCts, DISABLED_Clone) {
     // Framework gaps (fix centrally, then re-enable):
     //  1. AnimatorSet's copy ctor (clone()) does not copy the Animator base

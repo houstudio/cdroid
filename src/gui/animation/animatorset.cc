@@ -100,24 +100,26 @@ AnimatorSet::AnimatorSet(const AnimatorSet&other){
             auto parentIt = clonesMap.find(node->mLatestParent);
             if (parentIt != clonesMap.end()) nodeClone->mLatestParent = parentIt->second;
         }
+        // AOSP remaps with List.set(j, clone): in-place REPLACEMENT of the
+        // pointers Node::clone() copied from the source set. push_back would
+        // keep the source pointers and append the remapped ones, so every
+        // cloned node would still reference the source set's nodes — which
+        // dangle once the source AnimatorSet is deleted (e.g. the
+        // configuration-bound animator cache flush) and SIGSEGV
+        // createDependencyGraph. Vector entries always come from
+        // getNodeForAnimation, hence are in mNodes and in clonesMap; .at()
+        // fails loudly if that invariant ever breaks.
         int size = node->mChildNodes.size();
-        bool found=false;
         for (int j = 0; j < size; j++) {
-            auto it = clonesMap.find(node->mChildNodes.at(j));
-            found= it!=clonesMap.end();
-            if(found)nodeClone->mChildNodes.push_back(it->second);
+            nodeClone->mChildNodes.at(j) = clonesMap.at(node->mChildNodes.at(j));
         }
         size = node->mSiblings.size();
         for (int j = 0; j < size; j++) {
-            auto it = clonesMap.find(node->mSiblings.at(j));
-            found= it!=clonesMap.end();
-            if(found)nodeClone->mSiblings.push_back(it->second);
+            nodeClone->mSiblings.at(j) = clonesMap.at(node->mSiblings.at(j));
         }
         size = node->mParents.size();
         for (int j = 0; j < size; j++) {
-            auto it =clonesMap.find(node->mParents.at(j));
-            found= it!=clonesMap.end();
-            if(found)nodeClone->mParents.push_back(it->second);
+            nodeClone->mParents.at(j) = clonesMap.at(node->mParents.at(j));
         }
     }
 }
