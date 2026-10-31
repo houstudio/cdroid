@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <thread>
 #include <core/predicate.h>
+using namespace cdroid;
 
 int main(int argc,const char*argv[]){
 

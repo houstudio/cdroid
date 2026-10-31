@@ -1,4 +1,5 @@
 #include <cdroid.h>
+using namespace cdroid;
 
 void onClick(View&v){
    ViewGroup*root=v.getParent()->getParent();

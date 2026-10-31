@@ -4,6 +4,7 @@
 #include <widgetEx/recyclerview/divideritemdecoration.h>
 #include <widgetEx/recyclerview/itemtouchhelper.h>
 #include <widgetEx/recyclerview/defaultitemanimator.h>
+using namespace cdroid;
 
 class MyAdapter:public RecyclerView::Adapter{
 private:

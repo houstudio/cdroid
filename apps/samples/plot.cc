@@ -2,6 +2,7 @@
 #include<widget/plotview.h>
 #include<cdlog.h>
 #include<plstream.h>
+using namespace cdroid;
 
 static void plot0(plstream*pls);
 static void plot1(plstream*pls);

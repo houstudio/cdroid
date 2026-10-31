@@ -3,6 +3,7 @@
 #include <text/inputtype.h>
 #include <widget/editorinfo.h>
 #include <widget/scrollview.h>
+using namespace cdroid;
 struct TestString{
     const char*text;
     bool singleline;

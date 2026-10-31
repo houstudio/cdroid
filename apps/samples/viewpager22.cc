@@ -8,6 +8,7 @@
 #include<widgetEx/viewpager2.h>
 #include<animation/animations.h>
 #include<cdlog.h>
+using namespace cdroid;
 
 class MyPagerAdapter:public RecyclerView::Adapter{
 private:

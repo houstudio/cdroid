@@ -3,6 +3,7 @@
 #include <core/pathmeasure.h>
 #include <view/gesturedetector.h>
 #include <view/scalegesturedetector.h>
+using namespace cdroid;
 class MyWindow:public Window {
 private:
     GestureDetector*mDetector;

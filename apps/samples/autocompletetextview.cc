@@ -8,6 +8,7 @@
 #include <widget/autocompletetextview.h>
 #include <widget/adapter.h>
 #include <widget/internal_R.h>
+using namespace cdroid;
 
 class CountryValidator : public AutoCompleteTextView::Validator {
 public:

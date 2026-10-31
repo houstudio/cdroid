@@ -23,6 +23,7 @@
 #include <menu/menuitem.h>
 #include <core/attributeset.h>
 #include <porting/cdlog.h>
+using namespace cdroid;
 
 using cdroid::Fragment;
 using cdroid::FragmentActivity;

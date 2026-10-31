@@ -19,6 +19,7 @@
 #include <memory>
 #include <vector>
 #include <string>
+using namespace cdroid;
 static const int PALETTE[] = {
     (int) 0xFFE57373, (int) 0xFFBA68C8, (int) 0xFF64B5F6,
     (int) 0xFF4DB6AC, (int) 0xFFFFB74D, (int) 0xFFAED581

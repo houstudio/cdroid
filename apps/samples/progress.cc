@@ -2,6 +2,7 @@
 #include <cdlog.h>
 #include <fstream>
 #include <widget/R.h>   // public cdroid::R (android.R role)
+using namespace cdroid;
 int main(int argc,const char*argv[]){
     App app(argc,argv);
 

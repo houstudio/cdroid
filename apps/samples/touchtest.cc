@@ -4,6 +4,7 @@
 //#include <linux/input.h>
 #include <core/inputeventsource.h>
 #include <sstream>
+using namespace cdroid;
 class TouchWindow:public Window{
 private:
     typedef struct{int x;int y;int pressure;}TOUCHPOINT;

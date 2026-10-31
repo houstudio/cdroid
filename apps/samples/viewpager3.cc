@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <pagetransformers.h>
 #include <cdlog.h>
+using namespace cdroid;
 using namespace Cairo;
 class MyPageAdapter:public PagerAdapter{
     std::vector<std::string>urls;

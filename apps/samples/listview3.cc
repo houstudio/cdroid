@@ -5,6 +5,7 @@
 #include <widget/listview.h>
 #include <core/app.h>
 #include <porting/cdlog.h>
+using namespace cdroid;
 
 class DataView:public LinearLayout,public Checkable{
 private:

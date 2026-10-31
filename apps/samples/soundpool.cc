@@ -4,6 +4,7 @@
 #include <gui_features.h>
 #include <cdroid.h>
 #include <unistd.h>
+using namespace cdroid;
 int main(int argc,const char*argv[]){
 #if ENABLE(AUDIO)
     if(argc<2){

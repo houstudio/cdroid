@@ -4,6 +4,7 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <sstream>
+using namespace cdroid;
 
 namespace newglee{
 

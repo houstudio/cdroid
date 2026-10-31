@@ -31,6 +31,7 @@
 #include <ctime>
 #include <string>
 #include <vector>
+using namespace cdroid;
 
 using cdroid::TimeZone;
 using cdroid::Locale;

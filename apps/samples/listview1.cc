@@ -4,6 +4,7 @@
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <algorithm>
+using namespace cdroid;
 class MyAdapter:public ArrayAdapter<std::string>{
 private:
     int itemType;

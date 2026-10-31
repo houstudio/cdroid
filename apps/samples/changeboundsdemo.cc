@@ -13,6 +13,7 @@
 #include <cdlog.h>
 #include <transition/transitionmanager.h>
 #include <transition/changebounds.h>
+using namespace cdroid;
 
 int main(int argc, const char* argv[]){
     App app(argc, argv);

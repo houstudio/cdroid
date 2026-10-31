@@ -42,6 +42,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
+using namespace cdroid;
 
 namespace {
 struct Family {

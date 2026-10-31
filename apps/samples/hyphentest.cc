@@ -4,6 +4,7 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <widget/textview.h>
+using namespace cdroid;
 
 static void dumpLayout(TextView* tv, const char* tag) {
     Layout* layout = tv->getLayout();

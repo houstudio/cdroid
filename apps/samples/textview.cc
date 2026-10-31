@@ -10,6 +10,7 @@
 #include<content/LocaleList.h>
 #include<widget/edittext.h>
 #include<core/app.h>
+using namespace cdroid;
 struct TestString{
     const char*text;
     bool singleline;

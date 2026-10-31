@@ -1,5 +1,6 @@
 #include<cdroid.h>
 #include<cdlog.h>
+using namespace cdroid;
 
 /*watch's picture got from https://amazfitwatchfaces.com*/
 

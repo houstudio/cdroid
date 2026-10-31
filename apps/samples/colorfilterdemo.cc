@@ -16,6 +16,7 @@
 #include <drawable/colormatrix.h>
 #include <drawable/gradientdrawable.h>
 #include <functional>
+using namespace cdroid;
 
 struct Filt{ const char* name; std::function<void(Drawable*)> apply; };
 
