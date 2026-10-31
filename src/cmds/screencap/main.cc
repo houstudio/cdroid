@@ -60,11 +60,16 @@ static void usage() {
         "capture: cdgraph (fb backends) / DRM scanout / $DISPLAY root\n");
 }
 
-// PNG sink — cairo C API, closure carries the FILE*.
+// PNG sink — cairo C API, closure carries the FILE*. Only compiled when the
+// deployed cairo actually exports the PNG functions (CAIRO_HAS_PNG_FUNCTIONS,
+// cairo-features.h): PNG-less cairo builds would fail at link time on the
+// write_to_png_stream reference.
+#if CAIRO_HAS_PNG_FUNCTIONS
 static cairo_status_t pngToFile(void* closure, const unsigned char* data, unsigned int length) {
     return fwrite(data, 1, length, (FILE*)closure) == length
         ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
 }
+#endif  // CAIRO_HAS_PNG_FUNCTIONS
 
 // ------------------------------------------------------------ cdgraph path
 
@@ -254,6 +259,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+#if CAIRO_HAS_PNG_FUNCTIONS
     cairo_surface_t* surface = cairo_image_surface_create_for_data(
             (unsigned char*)pixels.data(), CAIRO_FORMAT_ARGB32, w, h, w * 4);
     const cairo_status_t status = cairo_surface_write_to_png_stream(surface, pngToFile, out);
@@ -264,4 +270,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     return 0;
+#else
+    // Capture worked but this cairo cannot encode PNG (no libpng backend):
+    // keep the tool buildable and say so instead of failing at link time.
+    if (file != nullptr) fclose(out);
+    fprintf(stderr, "Error: cairo was built without PNG support\n");
+    return 1;
+#endif
 }
