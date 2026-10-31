@@ -6,9 +6,10 @@
 #include <widget/textview.h>
 #include <widget/checkbox.h>
 #include <widget/listview.h>
+#include <widget/edittext.h>
 #include <widget/adapter.h>
 #include <drawable/colordrawable.h>
-
+using namespace cdroid;
 class MyAdapter:public ArrayAdapter<std::string>{
    private:
        int itemType;
