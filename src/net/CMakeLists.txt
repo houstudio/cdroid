@@ -58,7 +58,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 else()
     add_library(wpa_ctrl wifi/wpa_ctrl.c wifi/utils/os_unix.c wifi/utils/wpabuf.c)
 endif()
-include_directories(wpa_ctrl PUBLIC
+target_include_directories(wpa_ctrl PUBLIC
    "wifi/utils"   "wifi"
    ${CDROID_INCLUDE_DIRS}
    ${CDROID_DEPINCLUDES}
