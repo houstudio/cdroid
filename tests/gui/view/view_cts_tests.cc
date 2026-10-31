@@ -660,6 +660,26 @@ TEST_F(ViewCtsTest, removeCallbacks) {
     host->removeView(&v);
 }
 
+// Regression: removeCallbacks once freed the tail slots AFTER the in-place
+// compaction, which deleted survivors moved down by "mActions[j]=mActions[i]"
+// and left their dangling pointers in the queue (later double free / SEGV).
+// [A(matched), B(kept)] -> removing A must leave B runnable.
+TEST_F(ViewCtsTest, removeCallbacksKeepsLaterQueuedActions) {
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View v(mCtx);                 // detached: post() lands in the run queue
+    int ranA = 0, ranB = 0;
+    Runnable a = [&ranA]() { ranA++; };
+    Runnable b = [&ranB]() { ranB++; };
+    v.post(a);
+    v.post(b);
+    v.removeCallbacks(a);
+    host->addView(&v);            // attach flushes the run queue
+    pumpUntilIdle(200);
+    EXPECT_EQ(0, ranA);
+    EXPECT_EQ(1, ranB);
+    host->removeView(&v);
+}
+
 // CTS testGetViewTreeObserver/testGetHandler (attached).
 TEST_F(ViewCtsTest, observersAttached) {
     Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
