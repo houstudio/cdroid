@@ -6,6 +6,7 @@
 #include <view/inputevent.h>
 #include <porting/cdlog.h>
 #include <guienvironment.h>
+#include <widget/internal_R.h>
 
 using namespace cdroid;
 
@@ -27,6 +28,21 @@ TEST_F(APP,EmptyArgs){
 
 TEST_F(APP,exec){
    pumpFor(50);
+}
+
+/* Variadic Context::getString(int, Args&&...) regression: the delegation used
+   to resolve back into the variadic template itself (rvalue vector bound to
+   Args&& beats the non-template const& overload), so getString(id, 42) failed
+   to compile. Compile + format check against a placeholder-bearing framework
+   string (fingerprint_name_template = "Finger %d"). */
+TEST_F(APP,getStringVariadic){
+   App& app = App::getInstance();
+   const std::string one = app.getString(cdroid::internal::R::string::fingerprint_name_template, 7);
+   ASSERT_NE(one.find("7"), std::string::npos) << "formatted: " << one;
+   ASSERT_NE(one.find("Finger"), std::string::npos) << "template: " << one;
+   const std::string two = app.getString(cdroid::internal::R::string::fingerprint_name_template,
+           42, std::string("x"));
+   ASSERT_NE(two.find("42"), std::string::npos) << two;
 }
 TEST_F(APP,add){
    ViewGroup*w=GUIEnvironment::content();

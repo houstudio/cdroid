@@ -194,12 +194,21 @@ public:
     // the call site.
     template<typename... Args>
     std::string getString(int id, Args&&... args) {
-        return getString(id, std::vector<std::string>{fmtArg(std::forward<Args>(args))...});
+        /* Delegation must land on the NON-template overload. g++ ranks the
+           template's T& binding (identity) above the non-template's const T&
+           (qualification), so a plain vector argument resolves back into the
+           variadic itself -> fmtArg(vector) has no overload -> compile error
+           (getString(id, 42) never compiled). The const& cast makes both
+           candidates' binding identical -> tie -> the language's tie-break
+           prefers the non-template. Verified on g++ 11.4 / C++14. */
+        std::vector<std::string> fmt{fmtArg(std::forward<Args>(args))...};
+        return getString(id, static_cast<const std::vector<std::string>&>(fmt));
     }
     template<typename... Args>
     std::string getQuantityString(int id, int quantity, Args&&... args) {
+        std::vector<std::string> fmt{fmtArg(std::forward<Args>(args))...};
         return getQuantityString(id, quantity,
-                std::vector<std::string>{fmtArg(std::forward<Args>(args))...});
+                static_cast<const std::vector<std::string>&>(fmt));
     }
     virtual int            getColor(int id);
     virtual bool           getBoolean(int id);
