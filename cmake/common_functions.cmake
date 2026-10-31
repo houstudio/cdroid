@@ -415,7 +415,11 @@ endfunction()
 function(add_cdroid_executable target)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
         add_executable(${target} ${ARGN})
-        target_link_libraries(${target} PRIVATE cdroid)
+        # pthread at the final-executable level: the hal chain (cdroid ->
+        # tvhal's evdev reader thread) and app-side threads alike resolve
+        # here on pre-2.34 glibc hosts where pthread is a separate library;
+        # on newer hosts -lpthread is a no-op.
+        target_link_libraries(${target} PRIVATE cdroid pthread)
         return()
     endif()
 
