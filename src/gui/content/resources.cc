@@ -108,15 +108,20 @@ bool Resources::getValueForDensity(int id, int density, TypedValue* o, bool r) c
 }
 
 std::string Resources::getString(int id) const {
-    /* AOSP Resources.getString throws NotFoundException when the id does not
-     * resolve (TextView.setText(-1), Toast.setText(-1), ... rely on it).
-     * The impl stays lenient for internal lookups. */
-    std::string result = mImpl->getString(id);
-    if (id != 0 && result.empty()) {
+    /* AOSP Resources.getString throws NotFoundException only when the id does
+     * not RESOLVE (TextView.setText(-1), Toast.setText(-1), ... rely on it);
+     * a string that exists with an empty value returns "" (AOSP keeps
+     * legitimately empty strings, e.g. anr_title/etws_primary_*). */
+    TypedValue tv;
+    const bool found = mImpl->getValue(id, &tv, true)
+            && tv.type == TypedValue::TYPE_STRING;
+    if (id != 0 && !found) {
         throw std::runtime_error("Resources.getString(id): resource not found 0x"
                 + std::to_string(id));
     }
-    return result;
+    if (!found) return std::string();
+    return TextUtils::utf16_utf8(reinterpret_cast<const uint16_t*>(tv.string),
+            tv.stringLen);
 }
 
 std::u16string Resources::getText(int id) const {

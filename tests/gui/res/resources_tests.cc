@@ -89,6 +89,15 @@ TEST_F(RESOURCES_CTS, getString) {
     EXPECT_EQ("Go", mResources.getString(gui_test::R::string::go, {"12"}));
 }
 
+// Regression: AOSP throws NotFoundException only when the id does not RESOLVE;
+// a string that exists with an empty value (AOSP keeps some, e.g.
+// etws_primary_default_message_others) must return "" without throwing — the
+// old impl conflated the two and crashed callers on legitimately empty labels.
+TEST_F(RESOURCES_CTS, getStringEmptyValueResolves) {
+    EXPECT_EQ("", mResources.getString(internal::R::string::etws_primary_default_message_others));
+    EXPECT_THROW(mResources.getString(0x7f123456), std::runtime_error);
+}
+
 // CTS testObtainAttributes: theme-less obtainAttributes over a binary-AXML
 // AttributeSet; unset styleable attributes fall back to the given defaults.
 TEST_F(RESOURCES_CTS, obtainAttributes) {
