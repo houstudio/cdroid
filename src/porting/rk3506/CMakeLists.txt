@@ -35,6 +35,11 @@ if(EXECINFO_LIBRARY)
     list(APPEND RK3506_LIBS ${EXECINFO_LIBRARY})
 endif()
 
+# input_linux.cc spawns the evdev reader thread: without pthread the shared
+# object leaks pthread_create/pthread_join to whoever links it (final exes
+# fail on pre-2.34 glibc where pthread is not folded into libc).
+list(APPEND RK3506_LIBS pthread)
+
 include_directories(./
     ../common
     ../include
@@ -48,8 +53,10 @@ include_directories(./
 set(PREFIX ${CMAKE_INSTALL_PREFIX})
 
 add_library(tvhal-fb SHARED ${RK3506_SRCS} ../common/graph_fb.c)
+target_link_libraries(tvhal-fb ${RK3506_LIBS} dl)
 if(HAVE_DRM_H AND DRM_FOUND)
    add_library(tvhal-drm SHARED ${RK3506_SRCS} ../common/graph_drm.cc)
+   target_link_libraries(tvhal-drm ${RK3506_LIBS} dl)
 endif()
 add_library(tvhal SHARED ${RK3506_SRCS} ../common/graph_fb.c)
 target_link_libraries(tvhal ${RK3506_LIBS} dl)
