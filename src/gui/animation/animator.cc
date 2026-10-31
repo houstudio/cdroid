@@ -41,7 +41,10 @@ void Animator::end() {
 }
 
 void Animator::pause() {
-    if (isStarted() && !mPaused) {
+    // Only started animators, or animators setCurrentPlayTime() has been
+    // called on, can be paused — mStartListenersCalled will be true if a
+    // seek has happened (Animator.java:206-213).
+    if ((isStarted() || mStartListenersCalled) && !mPaused) {
         mPaused = true;
         for (auto l:mPauseListeners) {
             if(l.onAnimationPause)l.onAnimationPause(*this);

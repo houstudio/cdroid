@@ -482,14 +482,7 @@ void AnimatorSet::start(bool inReverse, bool selfPulse) {
     // start(true, true) past the identical-restart early-return and must NOT
     // re-fire onAnimationStart; the flag pairs with endAnimation()'s gate
     // (fires onAnimationEnd only when start listeners were called).
-    const bool startListenersCalled = mStartListenersCalled;
-    mStartListenersCalled = true;
-    if (!mListeners.empty() && !startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
-        for (AnimatorListener&ls:tmpListeners) {
-            if(ls.onAnimationStart)ls.onAnimationStart(*this, inReverse);
-        }
-    }
+    notifyStartListeners(inReverse);
     if (IsEmptySet) {
         // In the case of empty AnimatorSet, or 0 duration scale, we will trigger the
         // onAnimationEnd() right away.
@@ -572,6 +565,18 @@ void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPl
         lastPlayTime = duration - lastPlayTime;
         inReverse = false;
     }
+    // android-36 feeds the start/end once-gate from the seek path
+    // (animateValuesInRange:981-992, animateSkipToEnds:942/975): a first seek
+    // virtually starts the set, and a boundary seek virtually ends it.
+    // Without this the gate would silence seek->end()/seek->cancel(), which
+    // AOSP documents as start+end / cancel+end (AnimatorSet.java:1069-1073),
+    // and Animator::pause() on a seeked-but-unstarted set would no-op
+    // (Animator.java:206 consults mStartListenersCalled for exactly this).
+    // Both gates below consult the PRE-SEEK flag: AOSP's per-boundary
+    // stepping walks lastPlayTime forward, so its final-step start gate never
+    // re-arms after the same seek's end gate consumed the flag — this
+    // single-pass port must not re-arm either.
+    const bool startedBeforeSeek = mStartListenersCalled;
     // Skip all values to start, and iterate mEvents to get animations to the right fraction.
     skipToStartValue(false);
 
@@ -605,6 +610,27 @@ void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPl
             playTime -= node->mAnimation->getStartDelay();
         }
         node->mAnimation->animateBasedOnPlayTime(playTime, lastPlayTime, inReverse);
+    }
+
+    // Boundary ends (animateSkipToEnds' trailing notifyEndListeners), then
+    // the start gate (animateValuesInRange's leading notifyStartListeners),
+    // both gated on the pre-seek flag captured above.
+    const int64_t totalDuration = getTotalDuration();
+    const bool endsAtSeek = (lastPlayTime > currentPlayTime && currentPlayTime <= 0)
+            || (lastPlayTime <= currentPlayTime && totalDuration != DURATION_INFINITE
+                    && currentPlayTime >= totalDuration);
+    const bool startsAtSeek = lastPlayTime < 0
+            || (lastPlayTime == 0 && currentPlayTime > 0)
+            || (totalDuration != DURATION_INFINITE
+                    && (lastPlayTime > totalDuration
+                            || (lastPlayTime == totalDuration
+                                    && currentPlayTime < totalDuration)));
+    if (startedBeforeSeek) {
+        if (endsAtSeek) {
+            notifyEndListeners(lastPlayTime > currentPlayTime);
+        }
+    } else if (startsAtSeek) {
+        notifyStartListeners(lastPlayTime >= 0 && lastPlayTime > currentPlayTime);
     }
 }
 
@@ -857,6 +883,28 @@ int64_t AnimatorSet::getPlayTimeForNode(int64_t overallPlayTime, AnimatorSet::No
     }
 }
 
+void AnimatorSet::notifyStartListeners(bool isReversing) {
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = true;
+    if (!mListeners.empty() && !startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = mListeners;
+        for (AnimatorListener&ls:tmpListeners) {
+            if(ls.onAnimationStart)ls.onAnimationStart(*this, isReversing);
+        }
+    }
+}
+
+void AnimatorSet::notifyEndListeners(bool isReversing) {
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = false;
+    if (!mListeners.empty() && startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = mListeners;
+        for (Animator::AnimatorListener& ls:tmpListeners){
+            if(ls.onAnimationEnd)ls.onAnimationEnd(*this, isReversing);
+        }
+    }
+}
+
 void AnimatorSet::startAnimation() {
     addDummyListener();
 
@@ -908,8 +956,11 @@ void AnimatorSet::startAnimation() {
             // without it a seeked start/reset snaps mid-flight children back to
             // their pulseFrame(node, 0) value for one frame. Must run before
             // the mEnded sweep: pulsing to the seek position can finish a child
-            // whose seek position is at/past its end.
-            for (Node* node : mPlayingSet) {
+            // whose seek position is at/past its end. Index loop (AOSP shape):
+            // a child listener firing inside pulseFrame may mutate
+            // mPlayingSet, which would invalidate range-for iterators.
+            for (size_t i = 0; i < mPlayingSet.size(); i++) {
+                Node* node = mPlayingSet.at(i);
                 if (!node->mEnded) {
                     pulseFrame(node, getPlayTimeForNode(playTime, node));
                 }
@@ -976,14 +1027,7 @@ void AnimatorSet::endAnimation() {
     // Call end listener — Animator.notifyEndListeners once-gate: fires only
     // when start listeners were called (no spurious end on end()-without-
     // start, no double end on double end()); the flag is consumed here.
-    const bool startListenersCalled = mStartListenersCalled;
-    mStartListenersCalled = false;
-    if (!mListeners.empty() && startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
-        for (Animator::AnimatorListener& ls:tmpListeners){
-            if(ls.onAnimationEnd)ls.onAnimationEnd(*this, mReversing);
-        }
-    }
+    notifyEndListeners(mReversing);
     removeDummyListener();
     mSelfPulse = true;
     mReversing = false;

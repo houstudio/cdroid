@@ -813,10 +813,11 @@ TEST_F(AnimatorSetCts, StartEndListenerOnceGate) {
     AnimatorSet* set = new AnimatorSet();
     set->playTogether({xAnimator});
 
-    int starts = 0, ends = 0;
+    int starts = 0, ends = 0, cancels = 0;
     Animator::AnimatorListener listener;
     listener.onAnimationStart = [&](Animator&, bool) { starts++; };
     listener.onAnimationEnd = [&](Animator&, bool) { ends++; };
+    listener.onAnimationCancel = [&](Animator&) { cancels++; };
     set->addListener(listener);
 
     // end() without start(): the gate suppresses onAnimationEnd.
@@ -832,8 +833,12 @@ TEST_F(AnimatorSetCts, StartEndListenerOnceGate) {
     // Mid-run reverse(): no second onAnimationStart.
     set->reverse();
     ASSERT_EQ(1, starts);
+    pumpFor(30);
 
-    set->end();
+    // cancel() on a running set: onAnimationCancel then exactly one end.
+    set->cancel();
+    ASSERT_EQ(1, cancels);
+    ASSERT_EQ(1, starts);
     ASSERT_EQ(1, ends);
     // Double end(): the gate was consumed by the first end.
     set->end();
@@ -944,6 +949,123 @@ TEST_F(AnimatorSetCts, PausePropagatesToChildren) {
 
     set->end();
     delete set;  // owns xAnimator
+    detachBall();
+}
+
+// android-36 documents (AnimatorSet.java:1069-1073) that a set that was
+// seeked but never start()ed still issues onAnimationStart (at the seek,
+// via animateValuesInRange) and onAnimationEnd (at end()). The once-gate
+// alone silenced both; the seek path now feeds the gate.
+TEST_F(AnimatorSetCts, SeekedThenEndFiresStartAndEnd) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    ObjectAnimator* b = ObjectAnimator::ofFloat(ball, "x", {100.f, 200.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    b->setDuration(100); b->setInterpolator(nullptr); b->setRepeatCount(0);
+    AnimatorSet* set = new AnimatorSet();
+    set->playSequentially({a, b});
+
+    int starts = 0, ends = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { starts++; };
+    listener.onAnimationEnd = [&](Animator&, bool) { ends++; };
+    set->addListener(listener);
+
+    set->setCurrentPlayTime(150);  // first seek virtually starts the set
+    ASSERT_EQ(1, starts);
+    ASSERT_EQ(0, ends);
+
+    set->end();
+    ASSERT_EQ(1, starts);
+    ASSERT_EQ(1, ends);
+
+    delete set;  // owns a/b
+    detachBall();
+}
+
+// Boundary seeks virtually end a STARTED set at the seek itself
+// (animateSkipToEnds' trailing notifyEndListeners); a fresh set's end still
+// waits for end() (the end gate consults the pre-seek flag).
+TEST_F(AnimatorSetCts, SeekedToTotalEndsAtSeek) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    AnimatorSet* set = new AnimatorSet();
+    set->play(a);
+
+    int starts = 0, ends = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { starts++; };
+    listener.onAnimationEnd = [&](Animator&, bool) { ends++; };
+    set->addListener(listener);
+
+    // Fresh set: seek to the end fires start at the seek, end only at end().
+    set->setCurrentPlayTime(100);
+    ASSERT_EQ(1, starts);
+    ASSERT_EQ(0, ends);
+    set->end();
+    ASSERT_EQ(1, ends);
+
+    // Running set: seek to the end fires end at the seek itself.
+    set->start();
+    ASSERT_EQ(2, starts);  // new run cycle re-arms the gate
+    pumpFor(30);
+    set->setCurrentPlayTime(100);
+    ASSERT_EQ(1, ends);    // fired at the seek, gate consumed
+    set->end();
+    ASSERT_EQ(1, ends);    // not re-fired
+
+    delete set;  // owns a
+    detachBall();
+}
+
+// cancel() on a seeked-but-unstarted set fires cancel+end in android-36
+// (the cancel gate is satisfied by the seek); it was a silent no-op.
+TEST_F(AnimatorSetCts, SeekedThenCancelFiresCancelAndEnd) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    AnimatorSet* set = new AnimatorSet();
+    set->play(a);
+
+    int starts = 0, ends = 0, cancels = 0;
+    Animator::AnimatorListener listener;
+    listener.onAnimationStart = [&](Animator&, bool) { starts++; };
+    listener.onAnimationEnd = [&](Animator&, bool) { ends++; };
+    listener.onAnimationCancel = [&](Animator&) { cancels++; };
+    set->addListener(listener);
+
+    set->setCurrentPlayTime(50);
+    set->cancel();
+    ASSERT_EQ(1, starts);
+    ASSERT_EQ(1, cancels);
+    ASSERT_EQ(1, ends);
+
+    delete set;  // owns a
+    detachBall();
+}
+
+// android-36 Animator.pause() (Animator.java:206-213) pauses animators that
+// were seeked even if never start()ed (mStartListenersCalled is the seek
+// witness). The port's gate lacked the seek disjunct.
+TEST_F(AnimatorSetCts, PauseOnSeekedNotStartedSet) {
+    View* ball = attachBall();
+    ObjectAnimator* a = ObjectAnimator::ofFloat(ball, "x", {0.f, 100.f});
+    a->setDuration(100); a->setInterpolator(nullptr); a->setRepeatCount(0);
+    AnimatorSet* set = new AnimatorSet();
+    set->play(a);
+
+    ASSERT_FALSE(set->isPaused());
+    set->pause();              // never seeked/started: stays unpaused
+    ASSERT_FALSE(set->isPaused());
+
+    set->setCurrentPlayTime(50);
+    set->pause();
+    ASSERT_TRUE(set->isPaused());
+    set->resume();
+    ASSERT_FALSE(set->isPaused());
+
+    delete set;  // owns a
     detachBall();
 }
 

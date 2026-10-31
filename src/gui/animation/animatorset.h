@@ -77,6 +77,12 @@ private:
     static bool AnimationEventCompare(const AnimationEvent* e1,const AnimationEvent* e2);
     void updateAnimatorsDuration();
     void skipToStartValue(bool inReverse);
+    // Animator.notifyStartListeners/notifyEndListeners once-gates
+    // (Animator.java:653-667): fire start/end exactly once per run cycle;
+    // called from start()/endAnimation() and fed from the seek path
+    // (animateBasedOnPlayTime) as in android-36.
+    void notifyStartListeners(bool isReversing);
+    void notifyEndListeners(bool isReversing);
     void initChildren();
     void handleAnimationEvents(int startId, int latestId, int64_t playTime);
     void pulseFrame(Node* node, int64_t animPlayTime);
