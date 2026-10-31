@@ -34,8 +34,9 @@ foreach(tool settings svc wm getprop)
 endforeach()
 
 # screencap/input — the argv fallback pair (the ARTEMIS degraded path).
-# screencap encodes PNG through cairo (same pkg-config discovery the gui
-# tree uses); input compiles the framework's own uinput writer in.
+# screencap encodes PNG with its own zlib-based writer (cairo's libpng
+# backend is optional in deployed cairos and must not be a link
+# requirement); input compiles the framework's own uinput writer in.
 # Embedded capture order: /dev/fb0 first, then DRM dumb-buffer planes
 # (libdrm when found); X11 is the desktop/dev fallback.
 find_package(PkgConfig QUIET)
@@ -44,8 +45,11 @@ if(PKG_CONFIG_FOUND)
     pkg_check_modules(CMDS_DRM libdrm)
 endif()
 find_package(X11 QUIET)
+find_package(ZLIB REQUIRED)
 add_executable(screencap screencap/main.cc)
 target_link_libraries(screencap PRIVATE cdroid)
+target_include_directories(screencap PRIVATE ${ZLIB_INCLUDE_DIRS})
+target_link_libraries(screencap PRIVATE ${ZLIB_LIBRARIES})
 if(CMDS_CAIRO_FOUND)
     target_include_directories(screencap PRIVATE ${CMDS_CAIRO_INCLUDE_DIRS})
     target_link_libraries(screencap PRIVATE ${CMDS_CAIRO_LIBRARIES})

@@ -25,11 +25,12 @@
 // Order: /dev/fb0 present -> cdgraph; else DRM planes; else X11; else a
 // best-effort cdgraph attempt (directfb/sdl and friends).
 //
-// PNG encoding goes through cairo's C API directly (ImageSurface over the
-// converted ARGB32 rows) — vendored cairomm's write_to_png_stream slot
-// machinery passes a dangling closure and crashes, so it is not used.
+// PNG encoding is done by our own minimal writer on top of zlib — cairo's
+// write_to_png_stream only exists when the deployed cairo was built with
+// the libpng backend, and zlib is a hard cairo dependency, so it is the
+// one encoder guaranteed present everywhere the tool can run at all.
 #include <cdgraph.h>
-#include <cairo.h>
+#include <zlib.h>
 
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -60,16 +61,65 @@ static void usage() {
         "capture: cdgraph (fb backends) / DRM scanout / $DISPLAY root\n");
 }
 
-// PNG sink — cairo C API, closure carries the FILE*. Only compiled when the
-// deployed cairo actually exports the PNG functions (CAIRO_HAS_PNG_FUNCTIONS,
-// cairo-features.h): PNG-less cairo builds would fail at link time on the
-// write_to_png_stream reference.
-#if CAIRO_HAS_PNG_FUNCTIONS
-static cairo_status_t pngToFile(void* closure, const unsigned char* data, unsigned int length) {
-    return fwrite(data, 1, length, (FILE*)closure) == length
-        ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
+// ------------------------------------------------------------- PNG writer
+// Emits 8-bit RGBA, one zlib IDAT, filter type 0 rows — a valid PNG without
+// a libpng link. Chunk layout: len(BE32) + type + data + CRC32(type+data).
+static void pngPutBE32(std::vector<unsigned char>& out, uint32_t v) {
+    out.push_back((unsigned char)(v >> 24));
+    out.push_back((unsigned char)(v >> 16));
+    out.push_back((unsigned char)(v >> 8));
+    out.push_back((unsigned char)v);
 }
-#endif  // CAIRO_HAS_PNG_FUNCTIONS
+
+static void pngPutChunk(std::vector<unsigned char>& out, const char type[5],
+        const unsigned char* data, size_t len) {
+    pngPutBE32(out, (uint32_t)len);
+    out.insert(out.end(), type, type + 4);
+    if (len != 0) out.insert(out.end(), data, data + len);
+    uint32_t crc = (uint32_t)crc32(0, Z_NULL, 0);
+    crc = (uint32_t)crc32(crc, (const Bytef*)type, 4);
+    if (len != 0) crc = (uint32_t)crc32(crc, data, len);
+    pngPutBE32(out, crc);
+}
+
+static bool writePng(FILE* out, const std::vector<uint32_t>& pixels, int w, int h) {
+    // Raw scanlines for deflate: filter byte 0 (None) + RGBA per pixel.
+    // pixels hold 0xAARRGGBB words; the shifts are endian-independent.
+    std::vector<unsigned char> raw((size_t)h * (1 + (size_t)w * 4));
+    size_t o = 0;
+    for (int y = 0; y < h; y++) {
+        raw[o++] = 0;
+        const uint32_t* row = &pixels[(size_t)y * w];
+        for (int x = 0; x < w; x++) {
+            raw[o++] = (row[x] >> 16) & 0xff;  // R
+            raw[o++] = (row[x] >> 8) & 0xff;   // G
+            raw[o++] = row[x] & 0xff;          // B
+            raw[o++] = (row[x] >> 24) & 0xff;  // A
+        }
+    }
+    uLongf zlen = compressBound(raw.size());
+    std::vector<unsigned char> idat(zlen);
+    if (compress2(idat.data(), &zlen, raw.data(), raw.size(), 6) != Z_OK) return false;
+    idat.resize(zlen);
+
+    std::vector<unsigned char> png;
+    static const unsigned char SIG[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    png.insert(png.end(), SIG, SIG + sizeof(SIG));
+    unsigned char ihdr[13] = {0};
+    ihdr[0] = (unsigned char)(w >> 24); ihdr[1] = (unsigned char)(w >> 16);
+    ihdr[2] = (unsigned char)(w >> 8);  ihdr[3] = (unsigned char)w;
+    ihdr[4] = (unsigned char)(h >> 24); ihdr[5] = (unsigned char)(h >> 16);
+    ihdr[6] = (unsigned char)(h >> 8);  ihdr[7] = (unsigned char)h;
+    ihdr[8] = 8;   // bit depth
+    ihdr[9] = 6;   // color type: RGBA
+    ihdr[10] = 0;  // compression: deflate
+    ihdr[11] = 0;  // filter method
+    ihdr[12] = 0;  // interlace: none
+    pngPutChunk(png, "IHDR", ihdr, sizeof(ihdr));
+    pngPutChunk(png, "IDAT", idat.data(), idat.size());
+    pngPutChunk(png, "IEND", nullptr, 0);
+    return fwrite(png.data(), 1, png.size(), out) == png.size();
+}
 
 // ------------------------------------------------------------ cdgraph path
 
@@ -259,22 +309,11 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-#if CAIRO_HAS_PNG_FUNCTIONS
-    cairo_surface_t* surface = cairo_image_surface_create_for_data(
-            (unsigned char*)pixels.data(), CAIRO_FORMAT_ARGB32, w, h, w * 4);
-    const cairo_status_t status = cairo_surface_write_to_png_stream(surface, pngToFile, out);
-    cairo_surface_destroy(surface);
-    if (file != nullptr) fclose(out);
-    if (status != CAIRO_STATUS_SUCCESS) {
+    if (!writePng(out, pixels, w, h)) {
+        if (file != nullptr) fclose(out);
         fprintf(stderr, "Error: png encode failed\n");
         return 1;
     }
-    return 0;
-#else
-    // Capture worked but this cairo cannot encode PNG (no libpng backend):
-    // keep the tool buildable and say so instead of failing at link time.
     if (file != nullptr) fclose(out);
-    fprintf(stderr, "Error: cairo was built without PNG support\n");
-    return 1;
-#endif
+    return 0;
 }
