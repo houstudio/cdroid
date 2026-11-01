@@ -337,6 +337,13 @@ private:
      * the control socket is absent but the wireless interface exists.
      * Called from setWifiEnabled(true) only — the read path never spawns. */
     bool launchSupplicantIfNeeded(const std::string& iface);
+
+    /* WifiConfigManager half: the durable store is the source of truth and
+     * programs the LIVE daemon (ADD/SET/ENABLE_NETWORK) at initialize()
+     * when the daemon knows no networks — boards whose boot starts
+     * wpa_supplicant with a read-only empty /etc conf never see saved
+     * networks otherwise. Never clobbers a configured daemon. */
+    void syncConfiguredNetworksFromStore();
 #endif
 
     /* HostapdClient event slot — monitor thread (or dispatcher). */

@@ -220,7 +220,12 @@ bool WifiManager::initialize(const std::string& ctrlPath) {
     if (mClient.isConnected()) {
         /* Re-bind path (fragment recreation): the cached state is only as
          * fresh as the last event — re-seed once so the caller's first
-         * getWifiState()/isWifiEnabled() is not a stale UNKNOWN. */
+         * getWifiState()/isWifiEnabled() is not a stale UNKNOWN. The store
+         * sync also re-runs: it no-ops once the daemon holds networks, and
+         * setWifiEnabled()'s toggle path arrives HERE (the client connected
+         * at app start) — the boot-started daemon with its empty read-only
+         * /etc conf gets its networks exactly here. */
+        syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         return true;
     }
@@ -257,10 +262,117 @@ bool WifiManager::initialize(const std::string& ctrlPath) {
             std::lock_guard<std::mutex> lock(mStateMutex);
             mIfaceName = iface;
         }
+        syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         seedDhcpFromCurrentState();
     }
     return ok;
+}
+
+void WifiManager::syncConfiguredNetworksFromStore() {
+    /* AOSP's WifiConfigManager: the framework store in /data is the source
+     * of truth and it PROGRAMS the supplicant over the HAL at every boot —
+     * the daemon's own -c file is not authoritative (on the SSD2351 image
+     * a boot script starts wpa_supplicant with the read-only empty
+     * /etc/wpa_supplicant/wpa_supplicant.conf, so saved networks would
+     * never come back unless the framework pushes them). When the live
+     * daemon knows no networks but our durable store has some, add them. */
+    const char* dataDir = getenv("CDROID_DATA_DIR");
+    if (dataDir == nullptr || *dataDir == '\0') return;
+    const std::string iface = interfaceName();
+    if (iface.empty()) return;
+    const std::string conf = std::string(dataDir) + "/wpa/wpa_supplicant-"
+            + iface + ".conf";
+
+    /* Parse the network blocks of our wpa-conf-format store. */
+    struct SavedNetwork { std::string ssid, psk; };
+    std::vector<SavedNetwork> saved;
+    {
+        FILE* f = fopen(conf.c_str(), "r");
+        if (f == nullptr) return;
+        char line[512];
+        SavedNetwork cur;
+        bool inBlock = false;
+        while (fgets(line, sizeof(line), f) != nullptr) {
+            std::string s(line);
+            /* Trim BOTH ends: wpa-conf network blocks are conventionally
+             * indented ("  ssid=...") and the leading spaces broke the key
+             * match here (field-found on the board). */
+            const char* ws = " \t\r\n";
+            const size_t start = s.find_first_not_of(ws);
+            if (start == std::string::npos) continue;
+            const size_t end = s.find_last_not_of(ws);
+            s = s.substr(start, end - start + 1);
+            if (s.rfind("network={", 0) == 0) {
+                inBlock = true;
+                cur = SavedNetwork();
+                continue;
+            }
+            if (inBlock && s.find('}') != std::string::npos) {
+                if (!cur.ssid.empty()) saved.push_back(cur);
+                inBlock = false;
+                continue;
+            }
+            if (!inBlock) continue;
+            const size_t eq = s.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string key = s.substr(0, eq);
+            std::string val = s.substr(eq + 1);
+            if (!val.empty() && val.front() == '"' && val.back() == '"')
+                val = val.substr(1, val.size() - 2);
+            if (key == "ssid") cur.ssid = val;
+            else if (key == "psk") cur.psk = val;
+        }
+        fclose(f);
+    }
+    if (saved.empty()) return;
+
+    /* LIST_NETWORKS: only program an empty daemon — a configured one is
+     * either already managed or freshly user-set; never clobber it. The
+     * reply prints its "network id / ssid / ..." HEADER even when zero
+     * networks exist (exactly the boot daemon's state on the board), so
+     * the test is the presence of a DATA row: a line starting with a
+     * digit. */
+    const std::string listed = transportRequest("LIST_NETWORKS");
+    {
+        size_t pos = 0;
+        while (pos < listed.size()) {
+            const size_t nl = listed.find('\n', pos);
+            std::string row = listed.substr(pos, nl == std::string::npos
+                    ? std::string::npos : nl - pos);
+            const size_t first = row.find_first_not_of(" \t\r");
+            if (first != std::string::npos && isdigit((unsigned char)row[first])) {
+                return;   /* data row present: the daemon is configured */
+            }
+            if (nl == std::string::npos) break;
+            pos = nl + 1;
+        }
+    }
+
+    for (const SavedNetwork& n : saved) {
+        /* ADD_NETWORK replies with the allocated id ("0", "1", ...). */
+        const std::string reply = transportRequest("ADD_NETWORK");
+        std::string id = reply;
+        while (!id.empty() && (id.back() == '\n' || id.back() == '\r')) id.pop_back();
+        if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos) {
+            WIFI_LOGI("sync networks: ADD_NETWORK rejected: '%s'", reply.c_str());
+            break;
+        }
+        const bool ssidOk = requestOk(("SET_NETWORK " + id + " ssid \""
+                + n.ssid + "\"").c_str());
+        const bool pskOk = n.psk.empty()
+                || requestOk(("SET_NETWORK " + id + " psk \"" + n.psk + "\"").c_str());
+        if (ssidOk && pskOk) {
+            requestOk(("ENABLE_NETWORK " + id).c_str());
+            WIFI_LOGI("sync networks: programmed id %s ssid %.32s",
+                      id.c_str(), n.ssid.c_str());
+        } else {
+            requestOk(("REMOVE_NETWORK " + id).c_str());
+        }
+    }
+    /* Persist into the daemon's own config as well: a no-op FAIL when its
+     * conf is the read-only /etc one, a real save when it runs our store. */
+    requestOk("SAVE_CONFIG");
 }
 
 std::string WifiManager::interfaceName() const {
