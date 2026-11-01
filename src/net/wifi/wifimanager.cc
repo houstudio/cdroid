@@ -313,10 +313,106 @@ bool WifiManager::isWifiEnabled() {
     return getWifiState() == WIFI_STATE_ENABLED;
 }
 
+#ifndef __ANDROID__
+/* AOSP splits supplicant startup in two: init.rc declares the service and
+ * WifiService requests it when Wi-Fi is enabled (ctl.start wpa_supplicant).
+ * CDROID boards ship no init half, so this is the WifiService half carrying
+ * the whole job: when the control socket is absent but the wireless
+ * interface exists, launch the daemon and wait for its socket. Desktop
+ * hosts without a wireless interface skip this entirely. */
+bool WifiManager::launchSupplicantIfNeeded(const std::string& iface) {
+    const std::string& ctrlPath = mClient.ctrlPath();
+    if (iface.empty()) return false;
+    if (access(("/sys/class/net/" + iface).c_str(), F_OK) != 0) {
+        WIFI_LOGI("supplicant launch skipped: no interface %s", iface.c_str());
+        return false;
+    }
+    if (access(ctrlPath.c_str(), F_OK) == 0) return true; /* already served */
+
+    const size_t slash = ctrlPath.find_last_of('/');
+    const std::string ctrlDir = (slash == std::string::npos)
+            ? std::string("/var/run/wpa_supplicant") : ctrlPath.substr(0, slash);
+    /* AOSP's WifiConfigStore owns its networks in the framework's persistent
+     * /data — the integrator's /etc file is at most a seed. Same shape here:
+     * prefer our own durable store under CDROID_DATA_DIR (on images where
+     * /etc is read-only and /tmp is tmpfs — the SSD2351 layout — an /etc or
+     * /tmp conf would forget every saved network at reboot); seed it from the
+     * integrator's file when present so shipped networks carry over. */
+    const char* dataDir = getenv("CDROID_DATA_DIR");
+    std::string conf;
+    std::string seed;
+    for (const char* candidate :
+            {"/etc/wpa_supplicant.conf", "/etc/wpa_supplicant/wpa_supplicant.conf"}) {
+        if (access(candidate, F_OK) == 0) { seed = candidate; break; }
+    }
+    if (dataDir != nullptr && *dataDir != '\0') {
+        conf = std::string(dataDir) + "/wpa/wpa_supplicant-" + iface + ".conf";
+    } else if (!seed.empty() && access(seed.c_str(), W_OK) == 0) {
+        /* No framework data dir: a writable integrator config wins — it can
+         * persist across reboots itself. */
+        conf = seed;
+    } else {
+        conf = "/tmp/cdnet-wpa-" + iface + ".conf";  /* volatile last resort */
+    }
+    if (access(conf.c_str(), F_OK) != 0) {
+        /* Bootstrap the store (first launch): copy the integrator's seed
+         * verbatim — shipped networks and its ctrl_interface survive — and
+         * make sure SAVE_CONFIG is allowed to write the copy back. */
+        char mkdirCmd[512];
+        const size_t confSlash = conf.find_last_of('/');
+        if (confSlash != std::string::npos) {
+            snprintf(mkdirCmd, sizeof(mkdirCmd), "mkdir -p %.*s",
+                     (int)confSlash, conf.c_str());
+            if (system(mkdirCmd) != 0) {
+                WIFI_LOGI("supplicant bootstrap: mkdir failed: %s", mkdirCmd);
+            }
+        }
+        FILE* out = fopen(conf.c_str(), "w");
+        if (out == nullptr) {
+            WIFI_LOGI("supplicant bootstrap: cannot write %s", conf.c_str());
+            return false;
+        }
+        bool hasUpdateConfig = false;
+        if (!seed.empty()) {
+            FILE* in = fopen(seed.c_str(), "r");
+            if (in != nullptr) {
+                char line[256];
+                while (fgets(line, sizeof(line), in) != nullptr) {
+                    if (strncmp(line, "update_config=", 14) == 0) {
+                        hasUpdateConfig = true;
+                    }
+                    fputs(line, out);
+                }
+                fclose(in);
+            }
+        } else {
+            fprintf(out, "ctrl_interface=%s\n", ctrlDir.c_str());
+        }
+        if (!hasUpdateConfig) {
+            fprintf(out, "\nupdate_config=1\n");
+        }
+        fclose(out);
+    }
+    const std::string cmd = "wpa_supplicant -B -i " + iface + " -c " + conf;
+    const int rc = system(cmd.c_str());
+    if (rc != 0) {
+        WIFI_LOGI("supplicant launch failed rc=%d: %s", rc, cmd.c_str());
+        return false;
+    }
+    /* -B daemonizes quickly; the socket lands within a moment. */
+    for (int i = 0; i < 20 && access(ctrlPath.c_str(), F_OK) != 0; i++) {
+        usleep(100 * 1000);
+    }
+    return access(ctrlPath.c_str(), F_OK) == 0;
+}
+#endif
+
 bool WifiManager::setWifiEnabled(bool enabled) {
-    /* AOSP setWifiEnabled drives the interface itself (WifiService -> netd);
-     * the rtnetlink IFF_UP hook below is that platform path on Linux. The
-     * supplicant daemon lifecycle stays with the platform integrator. */
+    /* AOSP setWifiEnabled drives the whole platform enable chain itself
+     * (WifiService -> driver/HAL, interface IFF_UP via netd/wificond, and
+     * the supplicant start request to init). The rtnetlink IFF_UP hook and
+     * the supplicant launcher below are that chain on Linux; without an
+     * init.rc half on CDROID boards, this library IS the platform side. */
 #ifdef __ANDROID__
     /* The framework owns the radio: T+ apps ride the Settings panel
      * consent (the settled state arrives through WIFI_STATE_CHANGED,
@@ -338,6 +434,10 @@ bool WifiManager::setWifiEnabled(bool enabled) {
             WIFI_LOGI("setWifiEnabled(true): interface up failed iface=%s: %s",
                       iface.c_str(), ifErr.c_str());
         }
+        /* WifiService's start request (ctl.start analog): bring the daemon
+         * up when the platform's init never did, then let initialize()
+         * connect through it. */
+        launchSupplicantIfNeeded(iface);
 #endif
         const bool ok = initialize();
         /* AOSP re-associates the saved networks on enable; a supplicant
@@ -391,14 +491,18 @@ std::vector<ScanResult> WifiManager::getScanResults() {
         std::lock_guard<std::mutex> lock(mStateMutex);
         if (!mScanResultsCache.empty()) return mScanResultsCache;
     }
-    /* AOSP pulls scans from the radio HAL (wificond), not the supplicant:
-     * the nl80211 dump is that source — IEs / TSF / channel width — with
-     * the ctrl_iface SCAN_RESULTS list as fallback. */
+    /* The supplicant's SCAN_RESULTS list is the authoritative source here,
+     * not the nl80211 dump: wpa_supplicant performs the scans, and the
+     * kernel strips NL80211_BSS_INFORMATION_ELEMENTS from scan dumps for
+     * unprivileged callers — field probe on SSD2351: nl=15 usable=1 (only
+     * the associated BSS kept its IE), so the app-side dump cannot carry
+     * usable SSIDs however healthy the radio is. The nl80211 source stays
+     * as the fallback for supplicant-less environments. */
     std::vector<ScanResult> results;
-    if (mRadioData)
-        results = mRadioData->getScanResults(interfaceName());
-    if (results.empty())
+    if (mClient.isConnected())
         results = WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS"));
+    if (results.empty() && mRadioData)
+        results = mRadioData->getScanResults(interfaceName());
     std::lock_guard<std::mutex> lock(mStateMutex);
     mScanResultsCache = std::move(results);
     return mScanResultsCache;

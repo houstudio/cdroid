@@ -331,6 +331,14 @@ private:
     void onSupplicantDisconnected();
     void onSupplicantReconnected();
 
+#ifndef __ANDROID__
+    /* The WifiService half of AOSP's supplicant split (init declares the
+     * service, WifiService requests the start): launch wpa_supplicant when
+     * the control socket is absent but the wireless interface exists.
+     * Called from setWifiEnabled(true) only — the read path never spawns. */
+    bool launchSupplicantIfNeeded(const std::string& iface);
+#endif
+
     /* HostapdClient event slot — monitor thread (or dispatcher). */
     void onHostapdEvent(const HostapdClient::HostapdEvent& event);
     void onHostapdDisconnected();

@@ -71,6 +71,9 @@ public:
     /* Open both connections, ATTACH the monitor, start the monitor thread. */
     bool connect();
     bool isConnected() const { return mConnected; }
+    /* Path of the control socket connect() targets — the supplicant
+     * launcher below needs it to test "already served" and to wait for it. */
+    const std::string& ctrlPath() const { return mCtrlPath; }
     void close();
     /* Rebind the control socket path — honored only while not connected
      * (a running client keeps its socket until close()). */
