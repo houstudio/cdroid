@@ -596,6 +596,15 @@ DhcpInfo WifiManager::getDhcpInfo() {
 }
 
 std::vector<ScanResult> WifiManager::getScanResults() {
+    /* AOSP: no scan results with the radio off. The boot-started daemon
+     * keeps its last scan cache alive past a user DISABLE (we disconnect
+     * and take the interface down but never stop the daemon), so without
+     * this gate the picker would serve a stale menu with Wi-Fi off. */
+    if (getWifiState() != WIFI_STATE_ENABLED) {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache.clear();
+        return mScanResultsCache;
+    }
     /* Cached per scan generation: WPA_EVENT_SCAN_RESULTS invalidates. The
      * dump is the most expensive parse in the library and UI refreshes run
      * several times per scan. */
