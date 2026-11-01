@@ -26,8 +26,7 @@
 
     <Preference
         android:key="wifi_pick"
-        android:title="@string/prefdemo_"
-        android:summary="@string/prefdemo_"
+        android:title="@string/prefdemo_select_network"
         android:dependency="wifi_enabled" />
 
     <ListPreference

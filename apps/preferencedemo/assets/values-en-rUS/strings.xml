@@ -93,6 +93,7 @@
     <string name="power_camera">Camera</string>
     <string name="power_usage_summary_title">Battery</string>
     <string name="prefdemo_">…</string>
+    <string name="prefdemo_select_network">Select network</string>
     <string name="prefdemo_12_00">12:00</string>
     <string name="prefdemo_12_cdroid_port">12 (CDROID port)</string>
     <string name="prefdemo_18_2_gb_used_of_64_gb">18.2 GB used of 64 GB</string>

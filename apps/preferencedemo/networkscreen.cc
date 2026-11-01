@@ -7,6 +7,7 @@
 #include <ethernet/ethernetmanager.h>
 #include <dhcpinfo.h>
 #include <ipconfiguration.h>
+#include <widget/internal_R.h>  // internal::R::attr::textColorPrimary (themed row text)
 #include <wifi/scanresult.h>
 #include <wifi/wifiinfo.h>
 #include <wifi/wificonfiguration.h>
@@ -173,7 +174,7 @@ void SettingsFragment::setupNetworkScreen() {
              * idle (wpa does not auto-reconnect), so drive the network
              * selection ourselves — the AOSP framework does this in
              * ClientModeImpl when the radio comes back up. */
-            if (on) wifi.reconnect();
+            if (on) { wifi.reconnect(); wifi.startScan(); }
             refreshWifiStatus();
             refreshIpSummary();
             return true;
@@ -266,17 +267,33 @@ void SettingsFragment::showWifiPicker() {
         .setView(list)
         .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
         .create();
-    // Owner-managed dialog: EVERY exit frees it (row pick, 取消 button, BACK
-    // auto-dismiss) — the row listener below used to delete manually, which
-    // leaked on the cancel/BACK edges.
-    showAutoDelete(dialog);
+    // OWNER-MANAGED DIALOG, shown only AFTER all rows are attached: the
+    // CDROID dialog window sizes to the content at show() and does not grow
+    // when children land later — rows added post-show measured with a
+    // one-row budget (row#1 48px, rows #2..#7 AT_MOST(0) = 0px), the
+    // "single empty row" picker. (AOSP relayouts grown content; that
+    // framework gap is tracked separately.)
+    /* Rows must carry the DIALOG's theme, not the fragment's: on a dark app
+     * theme the fragment-context textColorPrimary is white, while this
+     * AlertDialog resolves the light dialogTheme — rows built with the
+     * fragment ctx rendered white-on-white (the "blank picker"). */
+    cdroid::Context* dctx = dialog->getContext();
     for (const cdroid::ScanResult& r : kept) {
         const bool secured = r.capabilities.find("WPA") != std::string::npos
                           || r.capabilities.find("WEP") != std::string::npos
                           || r.capabilities.find("SAE") != std::string::npos;
-        auto* row = new cdroid::TextView(ctx);
+        auto* row = new cdroid::TextView(dctx);
         row->setText(r.SSID + (secured ? "  🔒" : "") + "   "
                      + std::to_string(r.level) + " dBm");
+        /* Code-built TextViews carry no textAppearance, and the theme chain
+         * is of no help here either: Theme.Dialog inherits the dark base,
+         * so textColorPrimary resolves WHITE while the panel paints light
+         * (invisible rows), and on this tree textColorPrimaryInverse ALSO
+         * resolves 0xFFFFFFFF (field-probed). The dialog-context TextView
+         * DEFAULT color renders dark on the light panel (bisected on the
+         * x64 repro: rows without setTextColor painted, themed ones did
+         * not) — so set nothing. Framework fix (Theme.Dialog text attrs)
+         * stays on the theming backlog. */
         row->setTextSize(15);
         row->setPadding(48, 28, 48, 28);
         row->setClickable(true);
@@ -315,23 +332,31 @@ void SettingsFragment::showWifiPicker() {
         });
         list->addView(row);
     }
-    dialog->show();
+    showAutoDelete(dialog);   // shows the fully-populated dialog (frees on dismiss)
 }
 
 void SettingsFragment::showNetworkDetails() {
     cdroid::Context* ctx = requireContext();
     if (ctx == nullptr) return;
-    auto* body = new cdroid::TextView(ctx);
+    auto* dialog = cdroid::AlertDialog::Builder(ctx)
+        .setTitle("网络详情")
+        .setPositiveButton("确定", [](cdroid::DialogInterface&, int) {})
+        .create();
+    /* Same dialog-theme rule as the Wi-Fi picker rows: build the body with
+     * the dialog's themed context or the text renders invisible on the
+     * light dialog surface under a dark app theme. */
+    cdroid::Context* dctx = dialog->getContext();
+    auto* body = new cdroid::TextView(dctx);
     body->setText(networkDetailsText());
     body->setTextSize(13);
     body->setPadding(48, 36, 48, 8);
-    auto* scroll = new cdroid::ScrollView(ctx);
+    /* Same as the picker rows: both textColorPrimary and
+     * textColorPrimaryInverse resolve white in this theme chain — the
+     * TextView default color is the only dark-on-light choice that works. */
+    auto* scroll = new cdroid::ScrollView(dctx);
     scroll->addView(body);
-    showAutoDelete(cdroid::AlertDialog::Builder(ctx)
-        .setTitle("网络详情")
-        .setView(scroll)
-        .setPositiveButton("确定", [](cdroid::DialogInterface&, int) {})
-        .create());
+    dialog->setView(scroll);
+    showAutoDelete(dialog);
 }
 
 void SettingsFragment::buildEthernetSection() {
