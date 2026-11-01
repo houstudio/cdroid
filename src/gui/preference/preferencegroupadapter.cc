@@ -247,11 +247,18 @@ long PreferenceGroupAdapter::getItemId(int position) {
 
 void PreferenceGroupAdapter::onPreferenceChange(Preference& preference) {
     auto it = std::find(mVisiblePreferences.begin(), mVisiblePreferences.end(), &preference);
-    const int index = (int)(it - mVisiblePreferences.begin());
-    // If we don't find the preference, we don't need to notify anyone
-    if (index != -1) {
-        // Send the preference as a placeholder to ensure the view holder is recycled in place
-        notifyItemChanged(index, reinterpret_cast<Object*>(&preference));
+    // androidx indexOf(preference) != -1. std::find's miss returns end(),
+    // for which (it - begin()) == size(), never -1 — the old guard never
+    // fired and notified an out-of-range position.
+    if (it != mVisiblePreferences.end()) {
+        const int index = (int)(it - mVisiblePreferences.begin());
+        // No payload: androidx passes the preference so the default animator
+        // reuses the holder without the change cross-fade; the port's payload
+        // arm blanks the row instead (dependency flips rendered empty rows —
+        // field-probed on the x64 repro harness). A full rebind is the same
+        // end state; DefaultItemAnimator's payload arm is a porting backlog
+        // item.
+        notifyItemChanged(index);
     }
 }
 
