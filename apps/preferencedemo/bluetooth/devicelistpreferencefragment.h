@@ -41,6 +41,7 @@ public:
     };
 
     explicit DeviceListPreferenceFragment(Host* host);
+    ~DeviceListPreferenceFragment();
 
     /** AOSP onStart: register the callback. */
     void onStart();
@@ -100,6 +101,10 @@ private:
     /* AOSP mDevicePreferenceMap, keyed by address (the CachedBluetoothDevice
      * pointer identity is unstable across cache rebuilds). */
     std::map<std::string, BluetoothDevicePreference*> mDevicePreferenceMap;
+    /* Rows removed in onDeviceDeleted: retired (not freed) until the
+     * destructor — the attached adapter caches row pointers across its
+     * posted syncs (same lifetime contract as the map above). */
+    std::vector<BluetoothDevicePreference*> mRemovedRows;
     Filter mFilter = FILTER_ALL;   // AOSP mFilter
 };
 

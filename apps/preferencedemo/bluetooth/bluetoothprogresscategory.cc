@@ -33,8 +33,10 @@ void BluetoothProgressCategory::setProgress(bool progress) {
             || (getPreferenceCount() == 1 && mNoDeviceFoundPreference != nullptr);
     if (mProgress || !noDeviceFound) {
         if (mNoDeviceFoundPreference != nullptr) {
+            // Retire, never free here: the attached adapter still caches this
+            // row's pointer in its posted sync path (see header note).
             removePreference(mNoDeviceFoundPreference);
-            delete mNoDeviceFoundPreference;
+            mRetiredRows.push_back(mNoDeviceFoundPreference);
             mNoDeviceFoundPreference = nullptr;
         }
     } else if (mNoDeviceFoundPreference == nullptr && !mEmptyText.empty()) {
@@ -46,6 +48,13 @@ void BluetoothProgressCategory::setProgress(bool progress) {
         addPreference(mNoDeviceFoundPreference);
     }
     notifyChanged();
+}
+
+BluetoothProgressCategory::~BluetoothProgressCategory() {
+    // Freed only after the adapter that cached these pointers is gone.
+    for (Preference* p : mRetiredRows) {
+        delete p;
+    }
 }
 
 } // namespace preferencedemo
