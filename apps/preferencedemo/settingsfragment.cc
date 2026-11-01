@@ -55,8 +55,14 @@ int themeColor(cdroid::Context& ctx, int attr, int fallback) {
     if (v.resourceId != 0) {
         auto csl = ctx.getColorStateList((int)v.resourceId);
         if (csl != nullptr) return csl->getDefaultColor();
+        /* The reference resolves but the color resource is absent from the
+         * loaded paks: v.data for a reference holds the RESOURCE ID, which
+         * as a color is ~fully transparent (0x01xxxxxx). That is how a
+         * stale framework pak on the board rendered every "themed" label
+         * invisible — fall through to the fallback instead. */
     }
-    return v.data;
+    return v.type == cdroid::TypedValue::TYPE_INT_COLOR_ARGB8
+            ? (int)v.data : fallback;
 }
 
 int screenXmlFor(const std::string& key) {
