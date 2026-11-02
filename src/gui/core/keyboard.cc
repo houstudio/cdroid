@@ -250,7 +250,8 @@ Keyboard* Keyboard::createMiniKeyboard(Context* context,const std::string& chara
     /* computeNearestNeighbors (a Keyboard method) uses Keyboard::mProximityThreshold,
      * which the no-XML ctor leaves 0 -- without this the grid ends up empty and no
      * mini key is ever hit. Match the XML-load formula at line 545. */
-    k->mProximityThreshold = (int)(keyWidth * 0.6f);
+    /* Match the XML-load SEARCH_DISTANCE (1.8f) — see parseKeyboardAttributes. */
+    k->mProximityThreshold = (int)(keyWidth * 1.8f);
     k->mProximityThreshold *= k->mProximityThreshold;
     /* Each visual row is its own Row object, so Keyboard::resize() lays each
      * row out independently (keys start at x=0) instead of treating all keys
@@ -598,7 +599,14 @@ void Keyboard::parseKeyboardAttributes(Context*context, XmlPullParser& parser,co
     mDefaultHeight = getDimensionOrFraction(*a, R::styleable::Keyboard_keyHeight,     mDisplayHeight, 50);
     mDefaultHorizontalGap = getDimensionOrFraction(*a, R::styleable::Keyboard_horizontalGap, mDisplayWidth, 0);
     mDefaultVerticalGap   = getDimensionOrFraction(*a, R::styleable::Keyboard_verticalGap,   mDisplayHeight, 0);
-    mProximityThreshold = (int) (mDefaultWidth * 0.6f);//SEARCH_DISTANCE);
+    /* AOSP Keyboard.java:156 SEARCH_DISTANCE = 1.8f — the grid's neighbor
+     * radius. 0.6f (a hand-edit) left only half a key-width of tolerance;
+     * mixed-width keys (function keys wider than letters) had their centers
+     * farther than that from the cell corners and fell out of the candidate
+     * list (the board's first-row dead keys). 1.8f gives the same generous
+     * margin AOSP ships. */
+    static constexpr float SEARCH_DISTANCE = 1.8f;
+    mProximityThreshold = (int) (mDefaultWidth * SEARCH_DISTANCE);
     mProximityThreshold*= mProximityThreshold; // Square it for comparison
 }
 
