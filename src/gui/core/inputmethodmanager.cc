@@ -842,10 +842,19 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
 }
 
 bool InputMethodManager::evaluateFullscreenExtract(){
-    /* AOSP onEvaluateFullscreenMode: no hard keyboard AND (landscape OR
-     * narrow screen). Single display, portrait-or-landscape agnostic: the
-     * shortest side in dp decides (phones extract by default, tablets do
-     * not — the same cutoff family InputMethodService uses). */
+    /* AOSP InputMethodService.onEvaluateFullscreenMode first line: the
+     * editor's IME_FLAG_NO_FULLSCREEN veto wins over every heuristic —
+     * framework layouts like slice_remote_input and webview_find declare
+     * it and must never go fullscreen on narrow boards. */
+    TextView* served = dynamic_cast<TextView*>(mServedView);
+    if (served != nullptr
+            && (served->getImeOptions() & EditorInfo::IME_FLAG_NO_FULLSCREEN) != 0) {
+        return false;
+    }
+    /* Then the geometric gate: no hard keyboard AND (landscape OR narrow
+     * screen). Single display, portrait-or-landscape agnostic: the shortest
+     * side in dp decides (phones extract by default, tablets do not — the
+     * same cutoff family InputMethodService uses). */
     Point ds;
     WindowManager::getInstance().getDefaultDisplay().getRealSize(ds);
     const int shortSide = std::min(ds.x, ds.y);
