@@ -70,6 +70,11 @@ public:
     std::shared_ptr<std::atomic<bool>> mNetAlive =
             std::make_shared<std::atomic<bool>>(false);
     cdroid::WifiManager::NetworkStateListener mWifiNetworkListener;
+    /* AOSP Wi-Fi Settings: periodic scan while the network screen is
+     * visible (5s) keeps the scan cache fresh; stopped in onPause. */
+    cdroid::Handler* mScanPulse = nullptr;
+    void onResume() override;
+    void onPause() override;
 
     // --- Bluetooth screens (AOSP Settings bluetooth, see bluetooth/) ------
     void setupConnectedScreen();          // BluetoothSettings-shaped

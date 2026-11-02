@@ -89,6 +89,35 @@ void SettingsFragment::onNetworkStateChanged(const cdroid::WifiInfo&) {
     });
 }
 
+void SettingsFragment::onResume() {
+    PreferenceFragment::onResume();
+    /* Start the scan pulse only on the network screen (the key guard mirrors
+     * setupNetworkScreen's). AOSP Settings does the same: scan while the
+     * Wi-Fi page shows, stop when it doesn't. */
+    if (findPreference("wifi_enabled") != nullptr && mScanPulse == nullptr) {
+        mScanPulse = new cdroid::Handler(cdroid::Looper::getMainLooper());
+        /* Self-rescheduling loop: the token null drops every pending post
+         * (the family token pattern, handler.h:119) so onPause's
+         * removeCallbacksAndMessages stops the pulse cleanly. */
+        std::function<void()> pulse;
+        pulse = [this, &pulse]() {
+            if (mNetAlive && !mNetAlive->load()) return;
+            cdroid::WifiManager::getInstance().startScan();
+            if (mScanPulse) mScanPulse->postDelayed(pulse, 15000);
+        };
+        mScanPulse->postDelayed(pulse, 15000);
+    }
+}
+
+void SettingsFragment::onPause() {
+    PreferenceFragment::onPause();
+    if (mScanPulse != nullptr) {
+        mScanPulse->removeCallbacksAndMessages(nullptr);
+        delete mScanPulse;
+        mScanPulse = nullptr;
+    }
+}
+
 void SettingsFragment::setupNetworkScreen() {
     mNetAlive->store(true);
     // Bluetooth tethering row (AOSP BluetoothTetherPreferenceController):
