@@ -252,10 +252,19 @@ inline bool ObexSession::handleAuthResp(const std::vector<uint8_t>& authResp) {
         return false;
     }
 
-    std::vector<uint8_t> temp(correctPassword->size() + 16);
+    /* Deliberate divergence from AOSP: handleAuthResp there omits the ':'
+     * separator its own handleAuthChall inserts (0x3A) before hashing, so
+     * stock MD5 digest auth rejects correct credentials — verified both in
+     * the frozen android-12 reference (frameworks/base/obex,
+     * ObexSession.java:207-209) and in today's maintained successor
+     * (external/obex, com.android.obex, AOSP main checked 2026-11; never
+     * fixed upstream). The client formula is the IrOBEX spec one; match it
+     * here so correct credentials pass. */
+    std::vector<uint8_t> temp(correctPassword->size() + 17);
 
     arraycopy(mChallengeDigest, 0, temp, 0, 16);
-    arraycopy(*correctPassword, 0, temp, 16, (int)correctPassword->size());
+    temp[16] = (uint8_t)0x3A;
+    arraycopy(*correctPassword, 0, temp, 17, (int)correctPassword->size());
 
     std::vector<uint8_t> correctResponse = ObexHelper::computeMd5Hash(temp);
     std::vector<uint8_t> actualResponse =

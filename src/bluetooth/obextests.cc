@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <mutex>
 #include <string>
+#include <map>
 #include <unistd.h>
 #include <vector>
 
@@ -325,6 +326,36 @@ public:
         mClosed.store(true);
     }
 
+    /* GET service: the named object is served from mStore; "denied.txt" is
+     * refused so the error arm has a case too. */
+    int onGet(cdroid::Operation& operation) override {
+        std::string name;
+        HeaderSet received = operation.getReceivedHeader();
+        received.getHeader(HeaderSet::NAME, name);
+        {
+            std::lock_guard<std::mutex> lock(mMu);
+            mGetCalls++;
+            mGetName = name;
+        }
+        const auto it = mStore.find(name);
+        if (it == mStore.end()) {
+            return ResponseCodes::OBEX_HTTP_NOT_FOUND;
+        }
+        if (name == "denied.txt") {
+            return ResponseCodes::OBEX_HTTP_FORBIDDEN;
+        }
+        cdroid::OutputStream* out = operation.openOutputStream();
+        out->write(it->second);
+        out->close();
+        return ResponseCodes::OBEX_HTTP_OK;
+    }
+
+    void store(const std::string& name, const std::vector<uint8_t>& body) {
+        mStore[name] = body;
+    }
+    int getCalls() { std::lock_guard<std::mutex> lock(mMu); return mGetCalls; }
+    std::string getName() { std::lock_guard<std::mutex> lock(mMu); return mGetName; }
+
     /* snapshot accessors for the main thread */
     int putCalls() { std::lock_guard<std::mutex> lock(mMu); return mPutCalls; }
     std::string putName() { std::lock_guard<std::mutex> lock(mMu); return mPutName; }
@@ -351,6 +382,9 @@ private:
     std::vector<uint8_t> mConnectTarget;
     bool mConnectCalled = false;
     bool mDisconnectCalled = false;
+    int mGetCalls = 0;
+    std::string mGetName;
+    std::map<std::string, std::vector<uint8_t>> mStore;
 };
 
 /* One client PUT of payload under fileName, returning the response code
@@ -484,6 +518,224 @@ static void testSessionLoopback() {
 
 /* ------------------------------------------------------------------ */
 
+/* GET direction (the review's coverage gap #1): client.get drives
+ * ClientOperation's GET arms — startProcessing loop, BODY chunking from
+ * the server side, GET_FINAL on stream end. Small, 70 KB chunked, refused
+ * and missing objects. */
+static void testSessionGet() {
+    std::pair<cdroid::PipeTransport*, cdroid::PipeTransport*> pair =
+            cdroid::PipeTransport::createPair();
+    cdroid::PipeTransport* const serverEnd = pair.first;
+    cdroid::PipeTransport* const clientEnd = pair.second;
+
+    LoopbackHandler handler;
+    cdroid::ServerSession server(*serverEnd, handler, nullptr);
+    cdroid::ClientSession client(*clientEnd);
+
+    HeaderSet connectResult = client.connect(nullptr);
+    CHECK(connectResult.getResponseCode() == ResponseCodes::OBEX_HTTP_OK);
+
+    const std::vector<uint8_t> small = VOfStr("served over OBEX GET");
+    std::vector<uint8_t> big(70000);
+    for (size_t i = 0; i < big.size(); i++) big[i] = (uint8_t)(i * 13 + 5);
+    handler.store("hello.txt", small);
+    handler.store("big.bin", big);
+    handler.store("denied.txt", VOfStr("no way"));
+
+    const auto clientGet = [&client](const std::string& name,
+                                     std::vector<uint8_t>* bodyOut) {
+        HeaderSet headers;
+        headers.setHeader(HeaderSet::NAME, name);
+        cdroid::Operation* op = client.get(&headers);
+        cdroid::InputStream* in = op->openInputStream();
+        if (bodyOut != nullptr) {
+            bodyOut->clear();
+            std::vector<uint8_t> buf(512);
+            int n;
+            while ((n = in->read(buf)) != -1) {
+                if (n > 0) bodyOut->insert(bodyOut->end(), buf.begin(), buf.begin() + n);
+            }
+        }
+        const int code = op->getResponseCode();
+        op->close();
+        delete op;
+        return code;
+    };
+
+    std::vector<uint8_t> body;
+    CHECK(clientGet("hello.txt", &body) == ResponseCodes::OBEX_HTTP_OK);
+    CHECK(handler.getCalls() == 1);
+    CHECK(handler.getName() == "hello.txt");
+    CHECK(body == small);
+
+    /* 70 KB from the server: chunked BODY + GET_FINAL reassembly. */
+    CHECK(clientGet("big.bin", &body) == ResponseCodes::OBEX_HTTP_OK);
+    CHECK(handler.getCalls() == 2);
+    CHECK(body == big);
+
+    /* Refused: the handler's error code must surface on the client. */
+    CHECK(clientGet("denied.txt", nullptr) == ResponseCodes::OBEX_HTTP_FORBIDDEN);
+    /* Unknown object: NOT_FOUND. */
+    CHECK(clientGet("absent.bin", nullptr)
+          == ResponseCodes::OBEX_HTTP_NOT_FOUND);
+
+    client.disconnect(nullptr);
+    client.close();
+    clientEnd->close();
+    bool exited = false;
+    for (int i = 0; i < 1000 && !exited; i++) {
+        exited = handler.mClosed.load();
+        if (!exited) usleep(10000);
+    }
+    CHECK(exited);
+    usleep(100000);
+    delete serverEnd;
+    delete clientEnd;
+}
+
+/* Authentication end-to-end (coverage gap #2): a server with an
+ * authenticator challenges the CONNECT; the client's authenticator answers
+ * and the digest round trip completes the session. A client with the wrong
+ * password must land on OBEX_HTTP_UNAUTHORIZED. */
+class FixedAuthenticator : public cdroid::Authenticator {
+public:
+    /* client side: answer the challenge with the configured credentials */
+    cdroid::PasswordAuthentication* onAuthenticationChallenge(
+            const std::string& description, bool isUserIdRequired,
+            bool isFullAccess) override {
+        (void)description; (void)isUserIdRequired; (void)isFullAccess;
+        mChallenges++;
+        return new cdroid::PasswordAuthentication(&mUser, mPassword);
+    }
+    /* server side: hand back the password the digest is verified against */
+    std::vector<uint8_t>* onAuthenticationResponse(
+            const std::vector<uint8_t>* userName) override {
+        mResponses++;
+        if (userName != nullptr && *userName == mUser) {
+            return new std::vector<uint8_t>(mPassword);
+        }
+        return new std::vector<uint8_t>(mPassword);   /* same realm for all */
+    }
+    void setCredentials(const std::vector<uint8_t>& user,
+                        const std::vector<uint8_t>& password) {
+        mUser = user;
+        mPassword = password;
+    }
+    int challenges() const { return mChallenges; }
+    int responses() const { return mResponses; }
+private:
+    std::vector<uint8_t> mUser;
+    std::vector<uint8_t> mPassword;
+    std::atomic<int> mChallenges{0};
+    std::atomic<int> mResponses{0};
+};
+
+/* Server handler that DEMANDS authentication (the AOSP shape: the app's
+ * onConnect issues the challenge — a 401 with a nonce on the reply — and
+ * accepts once the server authenticator has validated a response). */
+class AuthRequiredHandler : public cdroid::ServerRequestHandler {
+public:
+    explicit AuthRequiredHandler(FixedAuthenticator* serverAuth)
+        : mServerAuth(serverAuth) {}
+
+    int onConnect(HeaderSet& request, HeaderSet& reply) override {
+        if (mServerAuth->responses() == 0) {
+            /* First contact: challenge (nonce -> WWW-Authenticate). */
+            static const std::string kRealm = "obextests";
+            reply.createAuthenticationChallenge(&kRealm, true, true);
+            return ResponseCodes::OBEX_HTTP_UNAUTHORIZED;
+        }
+        mAccepted = true;
+        return ResponseCodes::OBEX_HTTP_OK;
+    }
+    void onDisconnect(HeaderSet&, HeaderSet&) override {}
+    int onPut(cdroid::Operation& operation) override {
+        cdroid::InputStream* in = operation.openInputStream();
+        mPutBody.clear();
+        std::vector<uint8_t> buf(512);
+        int n;
+        while ((n = in->read(buf)) != -1) {
+            if (n > 0) mPutBody.insert(mPutBody.end(), buf.begin(), buf.begin() + n);
+        }
+        return ResponseCodes::OBEX_HTTP_OK;
+    }
+    void onClose() override { mClosed.store(true); }
+    bool accepted() const { return mAccepted; }
+    const std::vector<uint8_t>& putBody() const { return mPutBody; }
+    std::atomic<bool> mClosed{false};
+private:
+    FixedAuthenticator* mServerAuth;
+    bool mAccepted = false;
+    std::vector<uint8_t> mPutBody;
+};
+
+static void testSessionAuthentication() {
+    const std::vector<uint8_t> user = VOfStr("cdroid");
+    const std::vector<uint8_t> good = VOfStr("hunter2");
+    const std::vector<uint8_t> bad = VOfStr("hunter3");
+
+    /* Correct credentials: CONNECT completes after the challenge. */
+    {
+        std::pair<cdroid::PipeTransport*, cdroid::PipeTransport*> pair =
+                cdroid::PipeTransport::createPair();
+        FixedAuthenticator serverAuth;
+        serverAuth.setCredentials(user, good);
+        AuthRequiredHandler handler(&serverAuth);
+        cdroid::ServerSession server(*pair.first, handler, &serverAuth);
+        cdroid::ClientSession client(*pair.second);
+        FixedAuthenticator clientAuth;
+        clientAuth.setCredentials(user, good);
+        client.setAuthenticator(&clientAuth);
+
+        HeaderSet result = client.connect(nullptr);
+        CHECK(result.getResponseCode() == ResponseCodes::OBEX_HTTP_OK);
+        CHECK(handler.accepted());
+        CHECK(clientAuth.challenges() >= 1);   /* the client answered a 401 */
+        CHECK(serverAuth.responses() >= 1);    /* the server validated it */
+
+        /* The authenticated session must still carry a working PUT. */
+        CHECK(clientPut(client, "after-auth.txt", "", VOfStr("payload"))
+              == ResponseCodes::OBEX_HTTP_OK);
+        CHECK(handler.putBody() == VOfStr("payload"));
+
+        client.disconnect(nullptr);
+        client.close();
+        pair.second->close();
+        for (int i = 0; i < 1000 && !handler.mClosed.load(); i++) usleep(10000);
+        CHECK(handler.mClosed.load());
+        usleep(100000);
+        delete pair.first;
+        delete pair.second;
+    }
+
+    /* Wrong password: the digest mismatches; the retry carries no new
+     * challenge and the client surfaces OBEX_HTTP_UNAUTHORIZED. */
+    {
+        std::pair<cdroid::PipeTransport*, cdroid::PipeTransport*> pair =
+                cdroid::PipeTransport::createPair();
+        FixedAuthenticator serverAuth;
+        serverAuth.setCredentials(user, good);
+        AuthRequiredHandler handler(&serverAuth);
+        cdroid::ServerSession server(*pair.first, handler, &serverAuth);
+        cdroid::ClientSession client(*pair.second);
+        FixedAuthenticator clientAuth;
+        clientAuth.setCredentials(user, bad);
+        client.setAuthenticator(&clientAuth);
+
+        HeaderSet result = client.connect(nullptr);
+        CHECK(result.getResponseCode()
+              == ResponseCodes::OBEX_HTTP_UNAUTHORIZED);
+        CHECK(!handler.accepted());
+        client.close();
+        pair.second->close();
+        for (int i = 0; i < 1000 && !handler.mClosed.load(); i++) usleep(10000);
+        usleep(100000);
+        delete pair.first;
+        delete pair.second;
+    }
+}
+
+
 /* A deadlock in the blocking session exchange would hang the suite; bail
  * out loudly instead of parking the test run. */
 static void hangGuard(int) {
@@ -495,10 +747,18 @@ int main() {
     std::signal(SIGALRM, hangGuard);
     alarm(120);
 
+    fprintf(stderr, "== testHeaderSetCodecRoundTrip\n");
     testHeaderSetCodecRoundTrip();
+    fprintf(stderr, "== testHeaderSetTimeAndSpecialHeaders\n");
     testHeaderSetTimeAndSpecialHeaders();
+    fprintf(stderr, "== testObexHelperPrimitives\n");
     testObexHelperPrimitives();
+    fprintf(stderr, "== testSessionLoopback\n");
     testSessionLoopback();
+    fprintf(stderr, "== testSessionGet\n");
+    testSessionGet();
+    fprintf(stderr, "== testSessionAuthentication\n");
+    testSessionAuthentication();
 
     alarm(0);
     printf(gFailures == 0 ? "ALL PASS\n" : "%d FAILURES\n", gFailures);
