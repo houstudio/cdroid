@@ -1490,7 +1490,17 @@ void Window::doLayout(){
     const int widthSpec  = MeasureSpec::makeMeasureSpec(getWidth(),MeasureSpec::EXACTLY);
     const int heightSpec = MeasureSpec::makeMeasureSpec(getHeight(),MeasureSpec::EXACTLY);
     FrameLayout::measure(widthSpec,heightSpec);
-    FrameLayout::layout(getLeft(),getTop(),getMeasuredWidth(),getMeasuredHeight());
+    /* AOSP ViewRootImpl.performLayout (ViewRootImpl.java:5061): the root is
+     * laid out at (0,0) in WINDOW space — its screen position lives on the
+     * frame, not on the layout origin. Laying out at getLeft()/getTop()
+     * double-counted the position for every non-(0,0) window (dialogs,
+     * popups, the IME): content was placed at screen coordinates inside the
+     * window, so hit-test bounds (AttachInfo origin + layout position) and
+     * the painted content diverged by the window's own offset — a password
+     * dialog drew its field at y~188 while hit-testing saw it at y~613
+     * (field-verified on the SSD2351 board), which silently swallowed every
+     * tap on the visual field. */
+    FrameLayout::layout(0,0,getMeasuredWidth(),getMeasuredHeight());
     getViewTreeObserver()->dispatchOnGlobalLayout();
     mPrivateFlags&=~PFLAG_FORCE_LAYOUT;
     mInLayout = false;
