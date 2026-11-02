@@ -147,8 +147,11 @@ private:
                 throw std::runtime_error("PipeTransport write failed,"
                         " errno: " + std::to_string(EBADF));
             }
-            const ssize_t rc = ::write(fd, buffer + written,
-                                       (size_t)(count - written));
+            /* MSG_NOSIGNAL: EPIPE returns as errno (Java IOException
+             * semantics) instead of SIGPIPE killing the process — the same
+             * guard the RFCOMM transport carries. */
+            const ssize_t rc = ::send(fd, buffer + written,
+                                      (size_t)(count - written), MSG_NOSIGNAL);
             if (rc < 0) {
                 throw std::runtime_error("PipeTransport write failed,"
                         " errno: " + std::to_string(errno));
