@@ -2,6 +2,7 @@
 #define __WIFI_MANAGER_H__
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <condition_variable>
 #include <deque>
@@ -481,6 +482,23 @@ private:
     std::vector<ScanResult> mScanResultsCache;
     std::vector<WifiConfiguration> mConfiguredNetworksCache;
     bool mConfigsDirty = true;
+
+    /* --- empty-scan watchdog (AIC half-dead radio recovery) -----------------
+     * Field-proven on SSD2351/AIC8800 (1102): after a network switch or
+     * radio stress the driver half-dies — SCAN_RESULTS empty at BOTH the
+     * supplicant and the nl80211 level while Wi-Fi is enabled, and an
+     * interface down/up bounce cures it in seconds. The watchdog arms in
+     * getScanResults() after two consecutive fully-empty reads and runs an
+     * ASYNC chain (re-ignite SCAN, then bounce + re-scan) that never blocks
+     * the caller. A connected station with a usable RSSI only ever gets the
+     * cheap re-ignite — never a bounce that would break a working link. */
+    int mEmptyScanStreak = 0;                     /* mStateMutex */
+    std::thread mScanRecoveryWorker;              /* single slot, latched below */
+    std::atomic<bool> mScanRecoveryInFlight{false};
+    std::atomic<bool> mScanRecoveryStop{false};   /* set by the destructor */
+    std::chrono::steady_clock::time_point mLastRadioBounce{};   /* mStateMutex */
+    void maybeRecoverFromEmptyScan();
+    void runScanRecoveryChain();
 
     /* Optional dispatch seam (setEventDispatcher): installed from the app
      * thread, snapshotted from the monitor/poll/timer threads. */

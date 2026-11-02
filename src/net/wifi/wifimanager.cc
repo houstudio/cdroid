@@ -185,6 +185,11 @@ WifiManager::~WifiManager() {
     }
     mAsyncQueueCond.notify_all();
     if (mAsyncWorker.joinable()) mAsyncWorker.join();
+    /* The empty-scan recovery chain (single slot): abort + join before any
+     * member it touches dies. The latch release is the chain's last act, so
+     * a joinable worker here always terminates within one 50 ms slice. */
+    mScanRecoveryStop.store(true);
+    if (mScanRecoveryWorker.joinable()) mScanRecoveryWorker.join();
 #endif
 #ifdef __ANDROID__
     WifiJniBackend::shutdown();   /* drop the receivers before anything dies */
@@ -630,11 +635,14 @@ std::vector<ScanResult> WifiManager::getScanResults() {
         return mScanResultsCache;
     }
     /* Cached per scan generation: WPA_EVENT_SCAN_RESULTS invalidates. The
-     * dump is the most expensive parse in the library and UI refreshes run
+     * dump is the most expensive parse in the library and UI refreshs run
      * several times per scan. */
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
-        if (!mScanResultsCache.empty()) return mScanResultsCache;
+        if (!mScanResultsCache.empty()) {
+            mEmptyScanStreak = 0;
+            return mScanResultsCache;
+        }
     }
     /* The supplicant's SCAN_RESULTS list is the authoritative source here,
      * not the nl80211 dump: wpa_supplicant performs the scans, and the
@@ -648,9 +656,116 @@ std::vector<ScanResult> WifiManager::getScanResults() {
         results = WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS"));
     if (results.empty() && mRadioData)
         results = mRadioData->getScanResults(interfaceName());
-    std::lock_guard<std::mutex> lock(mStateMutex);
-    mScanResultsCache = std::move(results);
-    return mScanResultsCache;
+    bool armWatchdog = false;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mScanResultsCache = std::move(results);
+        if (mScanResultsCache.empty()) {
+            /* Empty at BOTH sources while ENABLED (the radio-off gate
+             * returned above): arm the half-dead-radio watchdog — a UI that
+             * refreshes twice over a dead radio triggers the async chain.
+             * Configured-store gate: with zero known networks an empty list
+             * is the LEGITIMATE answer (no APs around — AOSP treats it
+             * exactly that way), so the watchdog stays silent; counting
+             * would bounce the radio for nothing in an empty environment.
+             * The ARM runs outside the lock (maybeRecover reads connection
+             * state, which takes mStateMutex — non-recursive). */
+            armWatchdog = !mConfiguredNetworksCache.empty()
+                    && (++mEmptyScanStreak == 2);
+        } else {
+            mEmptyScanStreak = 0;
+        }
+        results = mScanResultsCache;
+    }
+    if (armWatchdog) maybeRecoverFromEmptyScan();
+    return results;
+}
+
+void WifiManager::maybeRecoverFromEmptyScan() {
+    /* Healthy-association guard: a connected station with a usable RSSI
+     * (field threshold -70 dBm) only gets the cheap re-ignite — the bounce
+     * half of the chain would break a working link for a 3 s disconnect to
+     * fix a menu it isn't even using. */
+    const WifiInfo info = getConnectionInfo();
+    if (!info.getBSSID().empty() && info.getRssi() > -70) {
+        WIFI_LOGI("empty scan while associated (rssi %d): re-igniting SCAN only",
+                  info.getRssi());
+        runAsyncOperation([this] {
+            if (mClient.isConnected()) transportRequest("SCAN");
+        });
+        return;
+    }
+    /* One chain at a time: the latch is cleared as the chain's LAST act. */
+    if (mScanRecoveryInFlight.exchange(true)) return;
+    if (mScanRecoveryWorker.joinable()) mScanRecoveryWorker.join();
+    mScanRecoveryWorker = std::thread([this] { runScanRecoveryChain(); });
+}
+
+void WifiManager::runScanRecoveryChain() {
+    const std::string iface = interfaceName();
+    auto aborted = [this] {
+        return mScanRecoveryStop.load() || getWifiState() != WIFI_STATE_ENABLED;
+    };
+    /* Slice sleeps so shutdown/abort is honored within 50 ms. */
+    auto waitOrAbort = [&](int totalMs) {
+        for (int t = 0; t < totalMs; t += 50) {
+            if (aborted()) return true;
+            usleep(50000);
+        }
+        return aborted();
+    };
+    auto scanOnce = [&]() -> size_t {
+        if (!mClient.isConnected()) return 0;
+        transportRequest("SCAN");
+        if (waitOrAbort(3000)) return 0;
+        if (!mClient.isConnected()) return 0;
+        return WpaResponseParser::parseScanResults(transportRequest("SCAN_RESULTS")).size();
+    };
+    auto finish = [&](bool recovered) {
+        {
+            std::lock_guard<std::mutex> lock(mStateMutex);
+            mEmptyScanStreak = 0;
+        }
+        WIFI_LOGI("empty-scan watchdog: chain done (%s)",
+                  recovered ? "recovered" : "still empty");
+        mScanRecoveryInFlight.store(false);
+    };
+
+    /* Rate limit: one bounce per minute — a truly dead radio must not turn
+     * the watchdog into a bounce loop. The stderr probe (Release-visible,
+     * fprintf per the board rule) lets the field tell "driver dead" from
+     * "watchdog dead" at a glance. */
+    bool bounceAllowed;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        bounceAllowed = mLastRadioBounce.time_since_epoch().count() == 0
+                || std::chrono::duration_cast<std::chrono::seconds>(
+                        std::chrono::steady_clock::now() - mLastRadioBounce).count() >= 60;
+    }
+    if (!bounceAllowed)
+        fprintf(stderr, "WifiManager: empty-scan watchdog: radio bounce"
+                        " rate-limited (driver still dead?)\n");
+
+    WIFI_LOGI("empty-scan watchdog: chain start (iface %s, bounce %s)",
+              iface.c_str(), bounceAllowed ? "armed" : "rate-limited");
+    if (scanOnce() > 0) { finish(true); return; }
+    if (aborted() || !bounceAllowed) { finish(false); return; }
+
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        mLastRadioBounce = std::chrono::steady_clock::now();
+    }
+    /* The field-proven cure (1102, two cases): bounce the interface. */
+    WIFI_LOGI("empty-scan watchdog: bouncing %s down/up", iface.c_str());
+    bringInterfaceUp(iface, false);
+    usleep(200000);
+    bringInterfaceUp(iface, true);
+    if (waitOrAbort(1000)) { finish(false); return; }
+    const bool ok = scanOnce() > 0;
+    if (!ok)
+        fprintf(stderr, "WifiManager: empty-scan watchdog: still empty after"
+                        " bounce — driver-level failure\n");
+    finish(ok);
 }
 
 /* --- connection info ------------------------------------------------------------ */
