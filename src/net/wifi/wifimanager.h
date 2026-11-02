@@ -437,11 +437,26 @@ private:
     /* start DHCP when the live state is already COMPLETED (the connect
      * event predates the process — auto-reconnected supplicant) */
     void seedDhcpFromCurrentState();
+    /* INTERFACES round trip -> mIfaceName (shared by the first-connect and
+     * already-connected initialize paths; see the .cc for why the fast path
+     * needs it too). */
+    void resolveInterfaceName(const std::string& ctrlPath);
     struct WifiDhcpSession {
         std::thread thread;
         std::atomic<bool> stop{false};
     };
+    /* Active slot: occupied only while a session thread RUNS. A finished
+     * thread retires itself (pointer-compare swap below) so a later
+     * CONNECTED can start a fresh attempt; the objects wait here for the
+     * single deletion point. */
     WifiDhcpSession* mDhcpSession = nullptr;
+    std::vector<WifiDhcpSession*> mRetiredDhcpSessions;
+    /* Serializes every join/delete of a session object across
+     * stopDhcpAndRelease and sweepRetiredDhcpSessions (concurrent join on
+     * one std::thread is UB; see the .cc). Never held with mStateMutex. */
+    std::mutex mDhcpJoinMutex;
+    /* Join+delete every retired session (the only place they are freed). */
+    void sweepRetiredDhcpSessions();
     DhcpClient::Lease mLease;
 
     SupplicantClient mClient;

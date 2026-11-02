@@ -1,6 +1,7 @@
 #ifndef __DHCP_CLIENT_H__
 #define __DHCP_CLIENT_H__
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -54,12 +55,17 @@ public:
 
     virtual ~DhcpClient() = default;
 
-    /* One-shot DISCOVER -> OFFER -> REQUEST -> ACK. False on timeout/NAK. */
-    virtual bool requestLease(Lease& lease, int timeoutMs = 20000) = 0;
+    /* One-shot DISCOVER -> OFFER -> REQUEST -> ACK. False on timeout/NAK.
+     * `stop` (optional): polled inside every wait — the call returns
+     * promptly when it flips, so a caller-side join never has to outwait
+     * the whole acquisition window. */
+    virtual bool requestLease(Lease& lease, int timeoutMs = 20000,
+                              const std::atomic<bool>* stop = nullptr) = 0;
     /* Renewal REQUEST carrying ciaddr (bound lease). NOTE: sent broadcast
      * (REBIND-style) to avoid an ARP dependency on the server MAC —
-     * documented divergence, servers accept it. */
-    virtual bool renewLease(const Lease& lease, Lease& renewed, int timeoutMs = 5000) = 0;
+     * documented divergence, servers accept it. Same `stop` contract. */
+    virtual bool renewLease(const Lease& lease, Lease& renewed, int timeoutMs = 5000,
+                            const std::atomic<bool>* stop = nullptr) = 0;
     /* Best-effort RELEASE back to the server. */
     virtual bool releaseLease(const Lease& lease) = 0;
 

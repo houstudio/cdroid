@@ -93,10 +93,13 @@ void WifiManager::installDefaultDispatcherIfNeeded() {
     }
     if (Looper* looper = Looper::getMainLooper()) {
         mDispatchLooperBound = true;
-        mEventDispatcher = [this, looper](std::function<void()> runnable) {
-            /* mDispatchHandler outlives any dispatch: created on the first
-             * bind, registered with the looper exactly once. */
-            if (!mDispatchHandler) mDispatchHandler.reset(new Handler(looper));
+        /* Create the Handler HERE, under the dispatcher mutex and exactly
+         * once: the lambda runs on arbitrary transport threads, and its
+         * old lazy `if (!mDispatchHandler) reset(...)` was an unsynchronized
+         * two-thread first-event race. After this point the pointer is
+         * immutable, so the lockless post below is safe. */
+        mDispatchHandler.reset(new Handler(looper));
+        mEventDispatcher = [this](std::function<void()> runnable) {
             mDispatchHandler->post(std::move(runnable));
         };
     }
@@ -122,6 +125,19 @@ WifiManager::WifiManager() {
     hostapdEvents.onHostapdDisconnected = [this]() { onHostapdDisconnected(); };
     hostapdEvents.onHostapdReconnected = [this]() { onHostapdReconnected(); };
     mHostapd.setEventCallback(hostapdEvents);
+
+    /* Route BOTH transports' raw events through the manager's event seam
+     * (runOnEventThread). Without this forward the clients dispatch inline
+     * on their monitor threads: a handler that stops/joins (e.g. DHCP
+     * teardown on DISCONNECTED) stalls the event pump, and a busy DGRAM
+     * queue can drop a CONNECTED — the very event that arms DHCP. The
+     * seam resolves the app dispatcher at call time, so a later
+     * setEventDispatcher() needs no re-forward. */
+    auto viaEventSeam = [this](std::function<void()> runnable) {
+        runOnEventThread(std::move(runnable));
+    };
+    mClient.setDispatcher(viaEventSeam);
+    mHostapd.setDispatcher(viaEventSeam);
 #ifdef __ANDROID__
     /* No rtnetlink/nl80211 from the app sandbox: a "successful" monitor
      * socket would churn JNI refreshes on every interface flap with no
@@ -225,6 +241,7 @@ bool WifiManager::initialize(const std::string& ctrlPath) {
          * setWifiEnabled()'s toggle path arrives HERE (the client connected
          * at app start) — the boot-started daemon with its empty read-only
          * /etc conf gets its networks exactly here. */
+        if (interfaceName().empty()) resolveInterfaceName(mClient.ctrlPath());
         syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         return true;
@@ -232,41 +249,48 @@ bool WifiManager::initialize(const std::string& ctrlPath) {
     mClient.setCtrlPath(ctrlPath);
     const bool ok = mClient.connect();
     if (ok) {
-        /* "/var/run/wpa_supplicant/wlan0" -> "wlan0" normally, but the
-         * global socket ("/var/run/wpa_supplicant") would yield the daemon
-         * directory name: ask INTERFACES what the daemon actually serves
-         * and fall back to the path basename. */
-        const size_t slash = ctrlPath.find_last_of('/');
-        const std::string base = (slash == std::string::npos)
-                ? ctrlPath : ctrlPath.substr(slash + 1);
-        std::string iface = base;
-        const std::string listed = transportRequest("INTERFACES");
-        std::vector<std::string> names;
-        size_t pos = 0;
-        while (pos < listed.size()) {
-            const size_t nl = listed.find('\n', pos);
-            std::string name = listed.substr(pos, nl == std::string::npos
-                    ? std::string::npos : nl - pos);
-            while (!name.empty() && (name.back() == '\r' || name.back() == ' '))
-                name.pop_back();
-            if (!name.empty()) names.push_back(name);
-            if (nl == std::string::npos) break;
-            pos = nl + 1;
-        }
-        if (!names.empty()) {
-            iface = names[0];
-            for (const std::string& n : names)   /* a per-if socket keeps its own name */
-                if (n == base) { iface = base; break; }
-        }
-        {
-            std::lock_guard<std::mutex> lock(mStateMutex);
-            mIfaceName = iface;
-        }
+        resolveInterfaceName(ctrlPath);
         syncConfiguredNetworksFromStore();
         refreshWifiStateFromSupplicant();
         seedDhcpFromCurrentState();
     }
     return ok;
+}
+
+void WifiManager::resolveInterfaceName(const std::string& ctrlPath) {
+    /* "/var/run/wpa_supplicant/wlan0" -> "wlan0" normally, but the global
+     * socket ("/var/run/wpa_supplicant") would yield the daemon directory
+     * name: ask INTERFACES what the daemon actually serves and fall back to
+     * the path basename. Extracted from the first-connect path so the
+     * already-connected fast path can resolve too — a process whose FIRST
+     * connect failed (daemon absent at startup, later revived by the
+     * monitor's backoff) used to keep mIfaceName empty forever, and every
+     * iface-keyed operation (setWifiEnabled fallback aside: DHCP arming,
+     * interface-down) silently no-opped. */
+    const size_t slash = ctrlPath.find_last_of('/');
+    const std::string base = (slash == std::string::npos)
+            ? ctrlPath : ctrlPath.substr(slash + 1);
+    std::string iface = base;
+    const std::string listed = transportRequest("INTERFACES");
+    std::vector<std::string> names;
+    size_t pos = 0;
+    while (pos < listed.size()) {
+        const size_t nl = listed.find('\n', pos);
+        std::string name = listed.substr(pos, nl == std::string::npos
+                ? std::string::npos : nl - pos);
+        while (!name.empty() && (name.back() == '\r' || name.back() == ' '))
+            name.pop_back();
+        if (!name.empty()) names.push_back(name);
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    if (!names.empty()) {
+        iface = names[0];
+        for (const std::string& n : names)   /* a per-if socket keeps its own name */
+            if (n == base) { iface = base; break; }
+    }
+    std::lock_guard<std::mutex> lock(mStateMutex);
+    mIfaceName = iface;
 }
 
 void WifiManager::syncConfiguredNetworksFromStore() {
@@ -1323,7 +1347,9 @@ void WifiManager::startDhcpIfNeeded() {
             DhcpClient::Lease lease;
             fprintf(stdout, "WifiManager: dhcp request on %s\n", iface.c_str());
             fflush(stdout);
-            if (client->requestLease(lease)) {
+            /* &session->stop: a DISCONNECTED teardown joins this thread —
+             * the engine must yield promptly, not after the 20s window. */
+            if (client->requestLease(lease, 20000, &session->stop)) {
                 fprintf(stdout, "WifiManager: lease on %s: %s gw %s (%us)\n", iface.c_str(),
                         lease.ipAddress.c_str(), lease.gateway.c_str(), lease.leaseDurationSec);
                 fflush(stdout);
@@ -1341,24 +1367,67 @@ void WifiManager::startDhcpIfNeeded() {
                         iface.c_str());
             }
             delete client;
+            /* Retire self — but only if we still own the active slot: a
+             * stopDhcpAndRelease that already swapped us out has taken
+             * ownership and deletes us itself after its join. Ownership
+             * rule: whoever vacates the slot owns the deletion. Without
+             * the vacate, the next CONNECTED would find mDhcpSession
+             * non-null forever — ONE failed DHCP used to disable
+             * triggering permanently. */
+            {
+                std::lock_guard<std::mutex> lock(mStateMutex);
+                if (mDhcpSession == session) {
+                    mDhcpSession = nullptr;
+                    mRetiredDhcpSessions.push_back(session);
+                }
+            }
         });
+    }
+}
+
+void WifiManager::sweepRetiredDhcpSessions() {
+    /* Single place where session objects die: join (instant for finished
+     * threads) then delete. stopDhcpAndRelease and the destructor drain the
+     * graveyard so a burst of failed attempts cannot grow it unbounded.
+     * mDhcpJoinMutex serializes EVERY join/delete of a session object: a
+     * session sitting in the graveyard while stopDhcpAndRelease is still
+     * inside its own join() would otherwise be joined a second time here
+     * (concurrent join on one std::thread is UB), and the sweeper's delete
+     * could race the stopper's find-or-push into re-inserting a dangling
+     * pointer. */
+    std::vector<WifiDhcpSession*> retired;
+    {
+        std::lock_guard<std::mutex> lock(mStateMutex);
+        retired.swap(mRetiredDhcpSessions);
+    }
+    std::lock_guard<std::mutex> joinLock(mDhcpJoinMutex);
+    for (WifiDhcpSession* s : retired) {
+        if (s->thread.joinable()) s->thread.join();
+        delete s;
     }
 }
 
 void WifiManager::stopDhcpAndRelease() {
     /* Take sole ownership under the lock (initializer swap): concurrent
      * stops (monitor DISCONNECTED vs destructor) must not double-join or
-     * double-delete the same session. */
+     * double-delete the same session. Deletion goes through the retirement
+     * graveyard: a session whose thread just self-retired may already sit
+     * there, and sweeping after the join is what frees it exactly once. */
     WifiDhcpSession* session = nullptr;
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
         session = mDhcpSession;
         mDhcpSession = nullptr;
     }
-    if (!session) return;
-    session->stop.store(true);
-    if (session->thread.joinable()) session->thread.join();
-    delete session;
+    if (session) {
+        session->stop.store(true);
+        /* Join under the same mutex the sweeper takes: no second joiner,
+         * no delete-under-join (see sweepRetiredDhcpSessions). */
+        std::lock_guard<std::mutex> joinLock(mDhcpJoinMutex);
+        if (session->thread.joinable()) session->thread.join();
+        delete session;   /* sole owner here; not in the graveyard yet */
+    }
+    sweepRetiredDhcpSessions();
     DhcpClient::Lease lease;
     {
         std::lock_guard<std::mutex> lock(mStateMutex);
