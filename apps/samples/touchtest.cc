@@ -42,6 +42,10 @@ public:
             if(mClear)invalidate();
             break;
         case MotionEvent::ACTION_DOWN:
+            {
+                LOGI("%d,%d",(int)event.getX(),(int)event.getY());
+                break;
+            }
         case MotionEvent::ACTION_POINTER_DOWN:
         case MotionEvent::ACTION_MOVE:
             for(int i=0;i<event.getPointerCount();i++){
