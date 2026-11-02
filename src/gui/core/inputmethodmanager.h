@@ -41,6 +41,9 @@ private:
     friend class IMEWindow;
     bool mSuppressed = false;
     int mInputType;
+    /* The keyboard layout setInputType last installed — re-applied after an
+     * extract-mode swap (kbdView then points into the other chrome tree). */
+    int mActiveKbdLayout = 0;
     std::vector<ImMethod>imeMethods;
     /* AOSP InputMethodManager.mServedView analog: the view the IMM is serving
      * (isActive(view) = served-view match, AOSP
@@ -51,6 +54,9 @@ private:
     View* mServedView = nullptr;
     int setInputMethod(InputMethod*,const std::string&name);
     void ensureIMEWindow();   // lazily create the on-screen IMEWindow
+    /* AOSP InputMethodService.onEvaluateFullscreenMode: extract on
+     * soft-keyboard-only narrow screens. */
+    bool evaluateFullscreenExtract();
     void positionIMEWindow(); // place it docked to the bottom of the screen (undo any off-screen hide)
     /* Wrap-measure the IME content (candidate strip + the installed keyboard)
      * and resize/re-dock the window to fit it exactly — the adaptive size, the

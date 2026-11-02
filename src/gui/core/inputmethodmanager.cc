@@ -27,6 +27,7 @@
 #include <widget/candidateview.h>
 #include <widget/editorinfo.h>
 #include <widget/textview.h>
+#include <widget/edittext.h>
 #include <widget/internal_R.h>
 #include <core/app.h>
 #include <core/englishinputmethod.h>
@@ -45,6 +46,18 @@ protected:
    View* mBuddy=nullptr;
    KeyboardView* kbdView;
    CandidateView* candidateView=nullptr;
+   /* AOSP InputMethodService fullscreen extract (the small-screen standard):
+    * the IME window goes full-screen with a mirror editor on top so text
+    * entry never depends on the host dialog's placement. While extracting,
+    * the MIRROR is the keyboard's commit target (mBuddy) and the original
+    * editor is kept in mExtractSource; commit/close copies the text back. */
+   View* mNormalContent = nullptr;
+   View* mExtractContent = nullptr;
+   EditText* mExtractEdit = nullptr;
+   TextView* mExtractSource = nullptr;
+   bool mExtracting = false;
+   ImeSelectionController* mSavedController = nullptr;   /* parked while extracting */
+
    /* Owns all the 1/2-level selection logic (search/choose/predict/backspace),
     * decoupled from this window so other keyboards can reuse it. */
    ImeSelectionController* mController = nullptr;
@@ -137,6 +150,99 @@ public:
            else if(visibility==View::INVISIBLE) wms.onSoftInputHidden(this);
        }
    }
+   /* Key-action wiring for the CURRENT kbdView (the ctor built it for the
+    * docked chrome): the extract swap re-points kbdView at a freshly
+    * inflated KeyboardView that carries no listener — keys that render but
+    * never fire (chars dead, 123 no-ops) is the skipped-this symptom. */
+   void installKeyboardCallbacks();
+
+   /* Lazily inflate the extract chrome (mirror editor + action + keyboard).
+    * Same contract as the ctor's normal inflate: @id/keyboardview required,
+    * everything else optional; degrade to no-extract on a broken layout. */
+   void ensureExtractContent(){
+      if(mExtractContent != nullptr) return;
+      View* vg = nullptr;
+      try {
+         vg = LayoutInflater::from(mContext)->inflate(R::layout::ime_extract_keyboard,this,false);
+      } catch (std::exception& e) {
+         LOGE("extract layout inflate failed: %s", e.what());
+         return;
+      }
+      KeyboardView* const kv = (KeyboardView*)vg->findViewById(R::id::keyboardview);
+      EditText* const ed = (EditText*)vg->findViewById(R::id::extract_edit);
+      if(kv == nullptr || ed == nullptr){
+         LOGE("extract layout missing keyboardview/extract_edit - extract disabled");
+         delete vg;
+         return;
+      }
+      mExtractContent = vg;
+      mExtractEdit = ed;
+      View* act = vg->findViewById(R::id::extract_action);
+      if(act) act->setOnClickListener([this](View&){ commitExtract(); });
+      View* closeKbd = vg->findViewById(R::id::closekeyboard);
+      if(closeKbd) closeKbd->setOnClickListener(std::bind(&IMEWindow::onCloseKeyboard,this,std::placeholders::_1));
+   }
+   /* Swap the window between the docked chrome and the fullscreen extract
+    * chrome. The keyboard is re-installed by the caller (applyKeyboard)
+    * because kbdView now points into the other tree. */
+   void setExtract(TextView* source, bool on){
+      if(on == mExtracting) return;
+      ensureExtractContent();
+      if(on && (mExtractContent == nullptr || source == nullptr)) return;
+      if(on){
+         if(!mExtracting){
+            mNormalContent = getChildAt(0);
+            if(mNormalContent != nullptr) removeView(mNormalContent);
+         }
+         /* Mirror the source editor: text, hint and the input class (the
+          * password transformation rides setInputType). */
+         /* COPY, never hand the source's CharSequence* to setText(CharSequence*)
+          * — that overload TAKES OWNERSHIP (the pitfalls seam): the mirror
+          * would steal the dialog editor's text object and the source would
+          * use-after-free on its next draw (board crash, verbatim). */
+         /* toString() mints a FRESH owned String* — transferring that to the
+          * CharSequence* overload is safe (nobody else holds it), unlike the
+          * source's own CharSequence which setText would steal. */
+         /* via the TextView* base: EditText's own setText(const std::string&)
+          * hides the CharSequence* overload (C++ name hiding) */
+         ((TextView*)mExtractEdit)->setText((CharSequence*)source->getText().toString());
+         if(source->getHint() != nullptr)
+             ((TextView*)mExtractEdit)->setHint((CharSequence*)source->getHint()->toString());
+         mExtractEdit->setInputType(source->getInputType());
+         mExtractSource = source;
+         addView(mExtractContent);
+         kbdView = (KeyboardView*)mExtractContent->findViewById(R::id::keyboardview);
+         installKeyboardCallbacks();   /* the fresh KeyboardView has no listener */
+         /* The extract chrome has no CandidateView; the controller wired to
+          * the docked chrome's strip would eat every letter into the
+          * composition engine and never commit it. Null it so onKey takes
+          * the literal-commit fallback (the "no candidate strip in this
+          * chrome: letters are literal" arm); restored on swap-back. */
+         mSavedController = mController;
+         mController = nullptr;
+         mBuddy = mExtractEdit;   /* keys now type into the mirror */
+         mExtracting = true;
+      } else {
+         commitExtract();
+         if(mExtractContent != nullptr) removeView(mExtractContent);
+         if(mNormalContent != nullptr){
+            addView(mNormalContent);
+            kbdView = (KeyboardView*)mNormalContent->findViewById(R::id::keyboardview);
+            candidateView = (CandidateView*)mNormalContent->findViewById(R::id::predict2);
+            installKeyboardCallbacks();
+         }
+         mController = mSavedController;   /* re-arm the composition engine */
+         mExtracting = false;
+      }
+      requestLayout();
+   }
+   /* Copy the mirror text back to the original editor. AOSP keeps typed text
+    * on BACK/close; the explicit action button additionally fires the
+    * editor's ime action when it declared one. */
+   void commitExtract(){
+      if(!mExtracting || mExtractSource == nullptr || mExtractEdit == nullptr) return;
+      mExtractSource->setText((CharSequence*)mExtractEdit->getText().toString()); /* base overload — see setExtract */
+   }
    void onCloseKeyboard(View&v){
        LOGD("close IME'sKeyboard");
        // Just hide. setVisibility(INVISIBLE) triggers Window::onVisibilityChanged,
@@ -159,7 +265,6 @@ IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WIN
     // which is exactly NOT_TOUCH_MODAL's contract.
     setFlags(WindowManager::LayoutParams::FLAG_NOT_TOUCH_MODAL,
              WindowManager::LayoutParams::FLAG_NOT_TOUCH_MODAL);
-    KeyboardView::OnKeyboardActionListener listener;
     InputMethodManager&imm = InputMethodManager::getInstance();
     // The container layout: the built-in pinyin chrome by default, or the
     // active method's custom one (InputMethod::getIMEWindowLayout — the
@@ -208,6 +313,11 @@ IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WIN
     vg->requestLayout();
     setId(123);
     setVisibility(INVISIBLE);
+    installKeyboardCallbacks();
+}
+
+void IMEWindow::installKeyboardCallbacks(){
+    KeyboardView::OnKeyboardActionListener listener;
     listener.onPress=[this](int primaryCode){
         LOGD("primaryCode=%d %x",primaryCode,primaryCode);
         // Chars are committed on RELEASE via onKey (not here on press), so that
@@ -532,6 +642,7 @@ void InputMethodManager::setInputType(int inputType){
         if(imeWindow) imeWindow->setActiveMethod(im);
         break;
     }
+    mActiveKbdLayout = layout;
     applyKeyboard(layout);
     imeWindow->setDirectCommit(directCommit);
     // Note: do NOT clear imeWindow->mBuddy here. Switching the keyboard layout is
@@ -705,10 +816,43 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
     if(imeWindow->kbdView == nullptr) return; // degraded chrome: nothing to show
     imeWindow->mBuddy = v;
     mServedView = v;   // showing for a view serves it
+    /* AOSP InputMethodService.onEvaluateFullscreenMode: a soft-keyboard-only
+     * device in landscape OR on a narrow screen (<~500dp) takes the
+     * fullscreen EXTRACT UI — the IME covers the screen with a mirror editor
+     * on top, so text entry never depends on the host dialog's placement
+     * (the SSD2351 dialog-over-keyboard overlap) and the user always sees
+     * what they type. The swap re-points kbdView into the extract chrome, so
+     * the keyboard must be re-installed afterwards. */
+    TextView* tv = dynamic_cast<TextView*>(v);
+    if(tv != nullptr && evaluateFullscreenExtract()){
+        imeWindow->setExtract(tv, true);
+        if(mActiveKbdLayout != 0) applyKeyboard(mActiveKbdLayout);
+        /* NOT forced fullscreen: the extract chrome mirrors the normal IME's
+         * proven sizing (wrap_content children, fitIMEWindow wraps the
+         * window). A MATCH_PARENT child height under the wrap measure chain
+         * produced degenerate fills that crashed the board's cairo blitter
+         * (core: _fill_xrgb32_lerp_opaque_spans). The mirror+keyboard still
+         * cover the field area; full-cover rides the P1 frame work. */
+    }
     positionIMEWindow();             // undo any off-screen hide from the close button
     imeWindow->setVisibility(View::VISIBLE);
     imeWindow->requestLayout(); // make sure the freshly-shown subtree is measured/laid out
-    LOGD("showSoftInput view=%p type=%d imeWindow=%p",v,mInputType,imeWindow);
+    LOGD("showSoftInput view=%p type=%d imeWindow=%p extract=%d",v,mInputType,imeWindow,
+         (int)imeWindow->mExtracting);
+}
+
+bool InputMethodManager::evaluateFullscreenExtract(){
+    /* AOSP onEvaluateFullscreenMode: no hard keyboard AND (landscape OR
+     * narrow screen). Single display, portrait-or-landscape agnostic: the
+     * shortest side in dp decides (phones extract by default, tablets do
+     * not — the same cutoff family InputMethodService uses). */
+    Point ds;
+    WindowManager::getInstance().getDefaultDisplay().getRealSize(ds);
+    const int shortSide = std::min(ds.x, ds.y);
+    const float density = (imeWindow != nullptr)
+            ? imeWindow->getContext()->getResources().getDisplayMetrics().density : 1.f;
+    const int shortDp = (int)(shortSide / (density > 0 ? density : 1.f));
+    return shortDp < 500;
 }
 
 void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
@@ -717,6 +861,7 @@ void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
     // setVisibility(INVISIBLE) -> onVisibilityChanged -> WindowManager::hideWindow
     // repaints the uncovered area.
     if(imeWindow && imeWindow->mBuddy == v){
+        imeWindow->setExtract(nullptr, false);   // copy text back, dock the chrome
         imeWindow->setVisibility(View::INVISIBLE);
     }
     LOGD("hideSoftInputFromView view=%p",v);

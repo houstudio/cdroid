@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IME extract layout (AOSP InputMethodService fullscreen extract, the small-
+  screen standard): a mirror editor + IME action button on top, the soft
+  keyboard filling the rest. The IME window goes full-screen in this mode, so
+  text entry no longer depends on the host dialog's placement (the SSD2351
+  dialog-over-keyboard overlap) and the user always sees what they type
+  (password fields keep their dot transformation in the mirror).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <!-- Extract row: mirror editor + action (commit + hide) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <EditText
+            android:id="@+id/extract_edit"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:inputType="textPassword"
+            android:hint="密码"/>
+        <Button
+            android:id="@+id/extract_action"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="确定"/>
+        <ImageButton
+            android:id="@+id/closekeyboard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/key_background_material"
+            android:padding="8dp"
+            android:src="@drawable/ic_close"
+            android:tint="#ffffff"
+            android:contentDescription="Close"/>
+    </LinearLayout>
+
+    <!-- The keyboard. Same @+id/keyboardview as the normal IME layout so
+         applyKeyboard/fitIMEWindow need no changes. -->
+    <android.inputmethodservice.KeyboardView
+        android:id="@+id/keyboardview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"/>
+</LinearLayout>
