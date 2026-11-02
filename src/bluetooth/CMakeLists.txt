@@ -24,6 +24,18 @@ set(CDBLUE_PUBLIC_SOURCES
     bluetoothle.cc
     bluetoothprofile.cc
     bluetoothpan.cc
+    bluetoothopp.cc
+    obex/obexpacket.cc
+    obex/applicationparameter.cc
+    obex/headerset.cc
+    obex/obexhelper.cc
+    obex/clientsession.cc
+    obex/clientoperation.cc
+    obex/privateinputstream.cc
+    obex/privateoutputstream.cc
+    obex/serveroperation.cc
+    obex/serversession.cc
+    obex/pipetransport.cc
     internal/sdppdu.cc
     internal/sdpclient.cc)
 
@@ -86,3 +98,8 @@ target_include_directories(btmock PRIVATE ${SDBUS_INCLUDE_DIR})
 # Pure-logic suite (no daemon / privileges required) — the wifitests analog.
 add_executable(bluetoothtests bluetoothtests.cc)
 target_link_libraries(bluetoothtests cdblue)
+
+# The javax.obex port suite: the ObexHelper wire codec round trips plus a
+# full ClientSession <-> ServerSession loopback over obex/pipetransport.h.
+add_executable(obextests obextests.cc)
+target_link_libraries(obextests cdblue)
