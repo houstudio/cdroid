@@ -32,6 +32,14 @@ namespace {
 struct HyphenationRegistry {
     std::vector<Asset*> assets;
     std::vector<minikin::Hyphenator*> hyphenators;
+    /* Locales whose registration SUCCEEDED (data present in the pak). Trimmed
+     * paks legitimately carry a locale subset (pakbuilder's locale filter
+     * deletes the other hyph-*.hyb), and addHyphenatorAlias below consults
+     * this set so a packaging-driven no-data locale never reaches minikin's
+     * alias table — where it would ALOGE "Target Hyphenator not found." on
+     * every startup (ALOGE survives Release; the trimmed case is not an
+     * error, the locale falls back to the soft-hyphen-only hyphenator). */
+    std::vector<std::string> registered;
     ~HyphenationRegistry() {
         for (minikin::Hyphenator* h : hyphenators) delete h;
         for (Asset* a : assets) delete a;
@@ -96,6 +104,7 @@ void addHyphenatorWithoutPatternFile(const std::string& locale, int minPrefix,
     minikin::Hyphenator* h = minikin::Hyphenator::loadBinary(
             nullptr, minPrefix, minSuffix, locale);
     registry().hyphenators.push_back(h);
+    registry().registered.push_back(locale);
     minikin::addHyphenator(locale, h);
 }
 
@@ -103,17 +112,33 @@ void addHyphenator(const std::string& locale, int minPrefix, int minSuffix) {
     registry();   // touched even on the failure path: stays ahead of the map
     const uint8_t* data = loadPatternData(locale);
     if (data == nullptr) {
-        LOGE("Unable to find pattern file or unable to map it for %s", locale.c_str());
+        /* A missing pattern file is the EXPECTED state on a locale-trimmed
+         * pak (the filter drops hyph-*.hyb outside the kept languages) —
+         * debug-level, not an error; the corrupt-data case inside
+         * loadPatternData stays loud. */
+        LOGD("hyphenation pattern data not in pak for %s (trimmed locale?)",
+             locale.c_str());
         return;
     }
     minikin::Hyphenator* h = minikin::Hyphenator::loadBinary(
             data, minPrefix, minSuffix, locale);
     registry().hyphenators.push_back(h);
+    registry().registered.push_back(locale);
     minikin::addHyphenator(locale, h);
 }
 
 void addHyphenatorAlias(const std::string& from, const std::string& to) {
-    minikin::addHyphenatorAlias(from, to);
+    /* Alias targets are data-backed locales (see HyphenationRegistry): with
+     * the target trimmed out of the pak, forwarding the alias would only
+     * make minikin log "Target Hyphenator not found." per startup — the
+     * from-locale takes the same soft-hyphen-only fallback either way. */
+    for (const std::string& have : registry().registered)
+        if (have == to) {
+            minikin::addHyphenatorAlias(from, to);
+            return;
+        }
+    LOGD("hyphenation alias %s->%s skipped (target %s not in pak)",
+         from.c_str(), to.c_str(), to.c_str());
 }
 
 }  // namespace
