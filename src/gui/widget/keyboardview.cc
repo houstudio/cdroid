@@ -290,11 +290,18 @@ void KeyboardView::onSizeChanged(int w, int h, int oldw, int oldh) {
 }
 
 static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&paint) {
+    /* AOSP KeyboardView.onBufferDraw (KeyboardView.java:730-737):
+     * canvas.drawText(label, key.width/2 + padding.left, ..., paint) —
+     * the paint's Align.CENTER (set at :355) anchors the text at the
+     * CENTER of the key. Paint::drawTextRun honors Align the same way
+     * (paint.cc: drawTextRun shifts x by -runAdvance/2 for CENTER), so
+     * passing the CENTER x here lets the align do its job. The old code
+     * passed the computed LEFT edge — drawTextRun then centered on THAT,
+     * shifting every label left by half its text width. */
     std::u16string u16s=TextUtils::utf8_utf16(text);
     auto fm = paint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
-    auto textWidth = paint.measureText(text,0,text.length());
-    int x = r.left + (r.width - textWidth)/2;
+    const int x = r.left + r.width / 2;
     int y = r.top + (r.height - textHeight)/2;
     y-=fm.ascent;
     paint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
