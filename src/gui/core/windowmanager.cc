@@ -41,7 +41,7 @@ void WindowManager::damageWindow(Window*w,const Rect&grc){
      * consumption point (GraphDevice::propagateToTranslucentAbove), which
      * sees every producer. */
     Rect rc = grc;
-    Rect eff = w->getBound();
+    Rect eff = w->mWindowFrame;
     eff.offset(w->mSurfaceDx, w->mSurfaceDy);
     rc.intersect(eff);
     rc.offset(-eff.left, -eff.top);
@@ -64,7 +64,7 @@ void WindowManager::pauseAndStop(Window*w,bool stop){
 static void dispatchSyntheticMotion(MotionEvent&ev,int action,Window*w){
     MotionEvent*copy = MotionEvent::obtain(ev);
     copy->setAction(action);
-    copy->offsetLocation(-w->getLeft(),-w->getTop());
+    copy->offsetLocation(-w->mWindowFrame.left,-w->mWindowFrame.top);
     w->dispatchPointerEvent(*copy);
     copy->recycle();
 }
@@ -302,7 +302,7 @@ void WindowManager::addWindow(Window*win){
                      * its fragment registered (the preference-dialog
                      * "opens once, then never again" syndrome). */
                     && !win->isFloating()
-                    && win->getBound().contains(deactWin->getBound());
+                    && win->mWindowFrame.contains(deactWin->mWindowFrame);
             pauseAndStop(deactWin, occludes);
             /* AOSP order: onPause BEFORE the window-focus loss (the
              * focusability/layer gate is the enclosing if). */
@@ -377,7 +377,7 @@ bool WindowManager::removeWindowCore(Window*w){
         pauseAndStop(w);
         w->dispatchWindowFocusChanged(false);
     }
-    const Rect wrect = w->getBound();
+    const Rect wrect = w->mWindowFrame;
     mWindows.erase(itw);
     for(auto w1:mWindows){
         damageWindow(w1,wrect);
@@ -527,18 +527,26 @@ void WindowManager::damageRegion(const Rect&grc){
 
 
 void WindowManager::moveWindow(Window*w,int x,int y,int width,int height){
-    Rect rcw = w->getBound();
+    Rect rcw = w->mWindowFrame;
     Rect rcw2 =rcw;
     rcw2.left = x;
     rcw2.top = y;
     rcw2.width = ((width<0||width==INT_MAX)?rcw.width:width);
     rcw2.height= ((height<0||height==INT_MAX)?rcw.height:height);
-    w->setFrame(x, y, rcw2.width,rcw2.height);
-    /* Window placement lives on the decor's frame; getLocationOnScreen adds
-     * it back through AttachInfo (Window::move does the same on its path).
-     * Without this sync, views in a WM-moved window (every popup via
-     * invokePopup) reported window-local coordinates as their screen
-     * position (the CTS position-family LIVE REDs). */
+    /* Single-writer contract (AOSP WindowState.computeFrame is the only frame
+     * producer): the FRAME record carries the on-screen rect; the root View
+     * rect stays window-local (0,0,w,h) — ViewRootImpl.performLayout lays the
+     * host out at the origin, and Window::doLayout rewrites the View rect to
+     * (0,0,w,h) on every traversal, so the screen origin must NOT live there
+     * (pre-P1 it did, and the next layout pass clobbered every positioned
+     * window back to the top-left while the compositor kept blitting the
+     * stale pixels — the three-coordinate-system bug). */
+    w->mWindowFrame = rcw2;
+    w->setFrame(0, 0, rcw2.width, rcw2.height);
+    /* Window placement lives on the frame; getLocationOnScreen adds it back
+     * through AttachInfo. Without this sync, views in a WM-moved window
+     * (every popup via invokePopup) reported window-local coordinates as
+     * their screen position (the CTS position-family LIVE REDs). */
     if (w->mAttachInfo != nullptr) {
         w->mAttachInfo->mWindowLeft = x;
         w->mAttachInfo->mWindowTop = y;
@@ -567,23 +575,28 @@ void WindowManager::onSoftInputShown(Window* ime){
     // inside the remaining screen area. The IME docks at the screen bottom, so
     // the new bottom edge is the IME's top.
     if(ime==nullptr) return;
-    const int imeTop = ime->getTop();
+    const int imeTop = ime->mWindowFrame.top;
     for(Window* w : mWindows){
         if(w==ime || w->getVisibility()!=View::VISIBLE) continue;
         if(w->getAttributes().type >= Window::TYPE_SYSTEM_WINDOW) continue; // IME/popups: no adjust
         const int adjust = w->getAttributes().softInputMode & LayoutParams::SOFT_INPUT_MASK_ADJUST;
         if(adjust == LayoutParams::SOFT_INPUT_ADJUST_NOTHING) continue;
-        if(w->getBottom() <= imeTop) continue; // already clear of the IME
+        if(w->mWindowFrame.bottom() <= imeTop) continue; // already clear of the IME
         // Record the backup only on the FIRST shrink: a re-run (the IME resized
         // itself while visible) would otherwise snapshot the already-shrunk frame
         // and the later restore would un-shrink to the previous IME top instead
         // of the full window.
         if(mSoftInputBackup.find(w)==mSoftInputBackup.end())
-            mSoftInputBackup[w] = w->getBound();
-        // View::layout takes (x, y, width, height): shrink the height to end at
-        // the IME's top edge.
-        w->layout(w->getLeft(), w->getTop(), w->getWidth(), imeTop - w->getTop());
-        LOGV("softinput resize win=%p %d->%d",w,w->getHeight(),imeTop-w->getTop());
+            mSoftInputBackup[w] = w->mWindowFrame;
+        /* Relayout the tree in the shrunken size, then moveWindow — the
+         * frame's single writer — records the new frame, syncs AttachInfo and
+         * damages the vacated band (the old direct View::layout frame write
+         * was a bypass: mWindowFrame went stale and a11y diverged from the
+         * compositor after every IME resize). */
+        const int newH = imeTop - w->mWindowFrame.top;
+        w->layout(0, 0, w->getWidth(), newH);
+        moveWindow(w, w->mWindowFrame.left, w->mWindowFrame.top, w->getWidth(), newH);
+        LOGV("softinput resize win=%p %d->%d",w,w->getHeight(),newH);
     }
 }
 
@@ -599,13 +612,14 @@ void WindowManager::onSoftInputHidden(Window* ime){
     for(auto& kv : backup){
         Window* w = kv.first;
         const Rect& r = kv.second;
-        w->layout(r.left, r.top, r.width, r.height);
+        w->layout(0, 0, r.width, r.height);
+        moveWindow(w, r.left, r.top, r.width, r.height);
     }
 }
 
 void WindowManager::hideWindow(Window*w){
     if(w==nullptr) return;
-    const Rect wrect = w->getBound();
+    const Rect wrect = w->mWindowFrame;
     // w has just been hidden (INVISIBLE/GONE) by its caller's setVisibility,
     // which is what triggered the onVisibilityChanged that calls us. Propagate
     // the now-exposed screen area as dirty (in each window's local coords) to
@@ -755,7 +769,7 @@ void WindowManager::onMotion(MotionEvent&event) {
            const bool touchModal = !(wflags & WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE)
                                 && !(wflags & WindowManager::LayoutParams::FLAG_NOT_TOUCH_MODAL);
            if ((w->getVisibility() == View::VISIBLE) && touchable
-                        && (touchModal || w->getBound().contains(x, y))) {
+                        && (touchModal || w->mWindowFrame.contains(x, y))) {
                hitTarget = w;
                /* Touch-mode entry on ACTION_DOWN moved INTO the window
                   (Window::dispatchPointerEvent, the ViewRootImpl.processPointerEvent
@@ -765,9 +779,9 @@ void WindowManager::onMotion(MotionEvent&event) {
                   upper windows, and its focus callbacks could re-enter addWindow
                   mid-iteration. ACTION_UP never exits touch mode — only
                   non-touch input or requestFocusFromTouch() does. */
-               event.offsetLocation(-w->getLeft(), -w->getTop());
+               event.offsetLocation(-w->mWindowFrame.left, -w->mWindowFrame.top);
                w->dispatchPointerEvent(event);
-               event.offsetLocation(w->getLeft(), w->getTop());
+               event.offsetLocation(w->mWindowFrame.left, w->mWindowFrame.top);
                break;
            }
            if ((action == MotionEvent::ACTION_DOWN)
@@ -795,7 +809,7 @@ void WindowManager::onMotion(MotionEvent&event) {
    Window* target = nullptr;
    for (auto itr = mWindows.rbegin(); itr != mWindows.rend(); itr++) {
        auto w = (*itr);
-       if ((w->getVisibility() == View::VISIBLE) && w->getBound().contains(x, y)) {
+       if ((w->getVisibility() == View::VISIBLE) && w->mWindowFrame.contains(x, y)) {
            target = w;
            break;
        }
@@ -815,7 +829,7 @@ void WindowManager::onMotion(MotionEvent&event) {
        }
 
        // Dispatch the original event to target window (offset to its coords)
-       event.offsetLocation(-target->getLeft(), -target->getTop());
+       event.offsetLocation(-target->mWindowFrame.left, -target->mWindowFrame.top);
 
        // If this is a button press, bring window to front / activate it.
        // Focus BEFORE the touch stream (the AOSP invariant): the tapped
@@ -834,7 +848,7 @@ void WindowManager::onMotion(MotionEvent&event) {
        }
 
        target->dispatchPointerEvent(event);
-       event.offsetLocation(target->getLeft(), target->getTop());
+       event.offsetLocation(target->mWindowFrame.left, target->mWindowFrame.top);
        return;
    }
 

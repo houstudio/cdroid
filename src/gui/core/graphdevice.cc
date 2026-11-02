@@ -319,14 +319,14 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
          * resting frame (and occludes what its surface actually covers).
          * The region lands in SURFACE-local space via the translated
          * origin, matching pendingRgn's local coordinates. */
-        Rect rcw = (*w)->getBound();
+        Rect rcw = (*w)->mWindowFrame;
         rcw.offset((*w)->mSurfaceDx, (*w)->mSurfaceDy);
         RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
-            Rect r=(*w1)->getBound();
+            Rect r=(*w1)->mWindowFrame;
             r.offset((*w1)->mSurfaceDx, (*w1)->mSurfaceDy);
             newrgn->subtract((const RectangleInt&)r);
         }
@@ -401,7 +401,7 @@ void GraphDevice::composeSurfaces(){
     WindowManager::getInstance().enumWindows([this](Window*w){
         if( (w->getVisibility()==View::VISIBLE) && w->mAttachInfo && w->mAttachInfo->mCanvas){
             mComposeSurfaces.push_back(w->mAttachInfo->mCanvas);
-            mComposeBounds.push_back(w->getBound());
+            mComposeBounds.push_back(w->mWindowFrame);
             mComposeWins.push_back(w);
             return true;
         }

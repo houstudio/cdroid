@@ -89,7 +89,7 @@ private:
     MenuDialogHelper* mContextMenuHelper = nullptr;  // self-owned; dismiss() is idempotent
     // Compose-time visual translation — CDROID's SurfaceControl::setPosition. The SLIDE activity
     // transition animates ONLY this offset (composeSurfaces adds it to the blit); the real frame
-    // (getBound/mLeft/mTop) stays at the resting position, so a11y bounds, input hit-testing and
+    // (mWindowFrame below) stays at the resting position, so a11y bounds, input hit-testing and
     // WMS placement are stable mid-animation — AOSP semantics (window animations are surface-side
     // transforms; WindowState's frame never moves).
     int  mSurfaceDx = 0;
@@ -300,6 +300,17 @@ protected:
     Cairo::RefPtr<Canvas>getCanvas();
     void setAccessibilityFocus(View* view, AccessibilityNodeInfo* node);
 public:
+    /* AOSP WindowState.mWindowFrames.mFrame analog: the window's ON-SCREEN frame.
+     * Single producer: WindowManager::moveWindow (relayoutWindow is the gravity
+     * math; onSoftInputShown/Hidden resize through it; the ctor seeds it). The
+     * View rect inherited from FrameLayout is the ROOT VIEW's rect — always
+     * (0,0,width,height) in window space (ViewRootImpl.performLayout lays the
+     * host out at the origin; Window::doLayout does the same on every pass) and
+     * must NEVER carry the screen origin. Compositor blit origin, WM
+     * hit-test/occlusion/damage, and the AttachInfo screen sync all read THIS
+     * record instead. */
+    Rect mWindowFrame;
+
     /* The ViewRootImpl key entry (pre-IME stage -> leave-touch-mode gate ->
      * dispatch). Public for the test harness: instrumentation's
      * sendKeyDownUpSync feeds the REAL window pipeline, not a bare

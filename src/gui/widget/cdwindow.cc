@@ -159,7 +159,11 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     // every ctor (the compositor layers on it) — no second write needed here.
     mWindowAttributes.width  = width;
     mWindowAttributes.height = height;
-    setFrame(x, y, width, height);
+    /* Seed both records: the frame carries the ctor position (first writer
+     * is the ctor seed, every later one is WindowManager::moveWindow); the
+     * View rect is the root view's own, window-local (0,0,w,h). */
+    mWindowFrame.set(x, y, width, height);
+    setFrame(0, 0, width, height);
     mPendingRgn->do_union({0,0,width,height});
     WindowManager::getInstance().addWindow(this);
     mAttachInfo->mPlaySoundEffect = std::bind(&Window::playSoundImpl,this,std::placeholders::_1);
@@ -801,16 +805,16 @@ void Window::draw(){
 }
 
 void Window::setPos(int x,int y){
-    const bool changed =(x!=mLeft)||(mTop!=y);
+    const bool changed =(x!=mWindowFrame.left)||(mWindowFrame.top!=y);
     if( changed && isAttachedToWindow()){
         // Keep LayoutParams in sync (AOSP: the window frame lives in
         // WindowManager.LayoutParams; relayout writes it back).
         mWindowAttributes.x = x;
         mWindowAttributes.y = y;
+        /* moveWindow is the frame's single writer: it also lays the root out
+         * at (0,0,w,h) and syncs AttachInfo->mWindowLeft/Top. */
         WindowManager::getInstance().moveWindow(this,x,y);
-        FrameLayout::layout(x,y,getWidth(),getHeight());
-        mAttachInfo->mWindowLeft= x;
-        mAttachInfo->mWindowTop = y;
+        FrameLayout::layout(0,0,getWidth(),getHeight());
     }
     GraphDevice::getInstance().flip();
 }
@@ -818,7 +822,7 @@ void Window::setPos(int x,int y){
 void Window::resize(int width,int height){
     if(width<=0||height<=0) return;
     if(width==getWidth()&&height==getHeight()) return;
-    LOGD("Window::resize %dx%d -> %dx%d pos=(%d,%d)",getWidth(),getHeight(),width,height,mLeft,mTop);
+    LOGD("Window::resize %dx%d -> %dx%d pos=(%d,%d)",getWidth(),getHeight(),width,height,mWindowFrame.left,mWindowFrame.top);
     // Keep LayoutParams in sync (see setPos: the frame lives in the attributes;
     // AOSP relayout writes the new size back into WindowManager.LayoutParams).
     mWindowAttributes.width = width;
@@ -826,7 +830,7 @@ void Window::resize(int width,int height){
     if(isAttachedToWindow()){
         // moveWindow applies the new frame (setFrame invalidates this window
         // and damages the vacated band into the windows below), exactly like a move.
-        WindowManager::getInstance().moveWindow(this,mLeft,mTop,width,height);
+        WindowManager::getInstance().moveWindow(this,mWindowFrame.left,mWindowFrame.top,width,height);
         if(mAttachInfo && getVisibility()==View::VISIBLE){
             // Realloc the content canvas and repaint into it SYNCHRONOUSLY, before
             // any compose can run: compose reads mAttachInfo->mCanvas per pass and
@@ -845,7 +849,7 @@ void Window::resize(int width,int height){
                                // traversal refines the layout the draw above used)
         GraphDevice::getInstance().flip();
     } else {
-        FrameLayout::layout(mLeft,mTop,width,height);
+        FrameLayout::layout(0,0,width,height);
     }
 }
 
@@ -854,7 +858,7 @@ void Window::setSurfaceTranslation(int dx,int dy){
     // Damage model for a moving surface (AOSP's SurfaceFlinger recomposites everything; CDROID's
     // damage-region compositor must be told): the area the surface VACATES at the old offset is
     // repainted from the windows below, and this window's full extent re-blits at the new offset.
-    const Rect vacated = Rect::Make(getLeft() + mSurfaceDx, getTop() + mSurfaceDy, getWidth(), getHeight());
+    const Rect vacated = Rect::Make(mWindowFrame.left + mSurfaceDx, mWindowFrame.top + mSurfaceDy, getWidth(), getHeight());
     mSurfaceDx = dx;
     mSurfaceDy = dy;
     if (isAttachedToWindow())
@@ -1062,7 +1066,7 @@ void Window::setAlpha(float alpha){
              * non-empty (last-compose) visible region: blitting a window
              * nothing can see through is pure render burn. */
             WindowManager::getInstance().exposeRegionBelow(this,
-                    Rect::Make(getLeft() + mSurfaceDx, getTop() + mSurfaceDy, getWidth(), getHeight()),
+                    Rect::Make(mWindowFrame.left + mSurfaceDx, mWindowFrame.top + mSurfaceDy, getWidth(), getHeight()),
                     /*onlyVisible=*/true);
         }
         // The fade animator drives this from the Choreographer's ANIMATION

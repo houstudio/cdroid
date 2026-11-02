@@ -434,7 +434,7 @@ GraphDevice::GhostLayer* Window::captureGhost() {
     ctx->set_source(mAttachInfo->mCanvas->get_target(), 0, 0);
     ctx->set_operator(Cairo::Context::Operator::SOURCE);
     ctx->paint();
-    GraphDevice::GhostLayer* g = GraphDevice::getInstance().addGhost(snap, getBound());
+    GraphDevice::GhostLayer* g = GraphDevice::getInstance().addGhost(snap, mWindowFrame);
     g->mmapBuffer = buf;
     g->mmapBytes = buf != nullptr ? bytes : 0;
     g->dx = mSurfaceDx;
@@ -446,7 +446,7 @@ GraphDevice::GhostLayer* Window::captureGhost() {
     // would pop the frame bright before fading out.
     g->alpha = getAlpha();
     if (mSurfaceDx != 0 || mSurfaceDy != 0) {
-        g->lastRect = getBound();
+        g->lastRect = mWindowFrame;
         g->lastRect.offset(mSurfaceDx, mSurfaceDy);
     }
     return g;
