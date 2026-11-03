@@ -65,7 +65,12 @@ public:
         // Upstream seeds from android.R.attr.windowBackground — NOT colorAccent —
         // so the band blends the laps list back into the window background.
         // (Same obtainStyledAttributes rationale as the time text colors above.)
-        const uint32_t attrs[] = {0x01010034 /* android:windowBackground */, 0};
+        // Symbolic id, not a hand-typed constant: 0x01010034 is textAppearance
+        // (theme value = @style/TextAppearance.Material, a bag) — getColor on it
+        // logged "Resource 010301ed is a complex map type" and never followed
+        // the real window background.
+        const uint32_t attrs[] = {
+                (uint32_t) internal::R::attr::windowBackground /* 0x01010054 */, 0};
         auto ta = context.obtainStyledAttributes(attrs);
         int windowBackground = ta ? (int) ta->getColor(0, 0xFF303030u) : 0xFF303030;
         updateGradientColors(windowBackground);

@@ -11,7 +11,7 @@ The whole tree lives under `src/gui/` (mirrors `android.*` packages) plus `src/p
 ## Build / run
 
 - Configure once per platform: `bash build.sh -p x64 -b Debug` (creates `outX64-Debug/`). Cross builds use `build.sh --product=<chipset>`; per-platform `.kl`/`.kcm` keymaps + glue live in `src/porting/<chipset>/`.
-- Incremental build (the common case): `cd outX64-Debug && make cdroid -j44`. **Always `-j44`** — single-threaded `make cdroid` can exceed tool timeouts.
+- Incremental build (the common case): `cd outX64-Debug && make cdroid -j44`. **Always `-j44`** — single-threaded `make cdroid` can exceed tool timeouts. Some build trees are Ninja instead (`build.ninja` present, no `Makefile` — e.g. the current outX64-Debug/outSSD2351-Release): there use `ninja <target>` (e.g. `ninja preferencedemo`); `make` has no rules in those trees.
 - A single sample/app is its own target: `make <name> -j44` (e.g. `make edittext`; source at `apps/samples/<name>.cc`).
 - `make` alone reconfigures CMake when a `CMakeLists.txt` changes (auto-reconfigure). Note `src/gui/text/CMakeLists.txt` is an **explicit source list** (not a glob) — new `text/method/*.cc` must be added there.
 - Don't pipe make through `tail`/`grep` if you need the real exit code (it masks `$?`).
