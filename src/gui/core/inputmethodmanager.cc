@@ -55,6 +55,15 @@ protected:
    View* mExtractContent = nullptr;
    EditText* mExtractEdit = nullptr;
    TextView* mExtractSource = nullptr;
+   /* AOSP unbinds the IME target on view detach (ViewRootImpl →
+    * onViewDetachedFromWindow → IMM.startInput(null)) — the extract never
+    * writes a dead editor. The raw mExtractSource needs the same guard: a
+    * fragment teardown between arm and hide left it dangling and the next
+    * hide's commitExtract wrote through it (deskclock auto-test crash:
+    * unFocus → onFocusChanged → hideSoftInputFromView → commitExtract).
+    * The listener only nulls the binding — no commit, no layout surgery
+    * during teardown; the off-branch null guard then skips the write. */
+   View::OnAttachStateChangeListener mExtractSourceDetach;
    bool mExtracting = false;
    ImeSelectionController* mSavedController = nullptr;   /* parked while extracting */
 
@@ -209,7 +218,13 @@ public:
          if(source->getHint() != nullptr)
              ((TextView*)mExtractEdit)->setHint((CharSequence*)source->getHint()->toString());
          mExtractEdit->setInputType(source->getInputType());
+         if (mExtractSource != nullptr)
+            mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
          mExtractSource = source;
+         mExtractSourceDetach.onViewDetachedFromWindow = [this](View&) {
+            mExtractSource = nullptr;   /* the editor is going away: unbind */
+         };
+         source->addOnAttachStateChangeListener(mExtractSourceDetach);
          addView(mExtractContent);
          kbdView = (KeyboardView*)mExtractContent->findViewById(R::id::keyboardview);
          installKeyboardCallbacks();   /* the fresh KeyboardView has no listener */
@@ -224,6 +239,10 @@ public:
          mExtracting = true;
       } else {
          commitExtract();
+         if (mExtractSource != nullptr) {
+            mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
+            mExtractSource = nullptr;
+         }
          if(mExtractContent != nullptr) removeView(mExtractContent);
          if(mNormalContent != nullptr){
             addView(mNormalContent);
