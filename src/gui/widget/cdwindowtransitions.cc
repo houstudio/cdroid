@@ -23,6 +23,7 @@
 #include <widget/cdwindow.h>
 #include <widget/activitytransitioncoordinator.h>
 #include <widget/internal_R.h>
+#include <cmath>   // lroundf (sub-pixel surface translation)
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
 #include <core/windowmanager.h>
@@ -447,7 +448,7 @@ GraphDevice::GhostLayer* Window::captureGhost() {
     g->alpha = getAlpha();
     if (mSurfaceDx != 0 || mSurfaceDy != 0) {
         g->lastRect = mWindowFrame;
-        g->lastRect.offset(mSurfaceDx, mSurfaceDy);
+        g->lastRect.offset((int)lroundf(mSurfaceDx), (int)lroundf(mSurfaceDy));
     }
     return g;
 }
@@ -489,7 +490,7 @@ void Window::startGhostExit(ActivityTransition* t) {
     } else {  // SLIDE — translate the snapshot out toward the exit edge.
         int endX, endY;
         slideOffset(t, false, ghost->bounds.width, ghost->bounds.height, endX, endY);
-        const int startX = ghost->dx, startY = ghost->dy;
+        const float startX = ghost->dx, startY = ghost->dy;
         // Mid-fade continuity for the resource's paired alpha (popup_exit_
         // material fades out while it sinks): the ghost starts from whatever
         // alpha an interrupted fade left and eases to 0 with the slide.
@@ -499,8 +500,8 @@ void Window::startGhostExit(ActivityTransition* t) {
         wireTransitionAnimator(anim, t, endListener);
         anim->addUpdateListener([ghost, startX, startY, endX, endY, startAlpha, fades](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            ghost->dx = (int)(startX + (endX - startX) * f);
-            ghost->dy = (int)(startY + (endY - startY) * f);
+            ghost->dx = startX + (endX - startX) * f;   // sub-pixel (see mSurfaceDx)
+            ghost->dy = startY + (endY - startY) * f;
             if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
         });
@@ -620,8 +621,10 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
         const bool fades = t->fadesAlong();
         anim->addUpdateListener([this, startX, startY, endX, endY, fades, enter](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            setSurfaceTranslation((int)(startX + (endX - startX) * f),
-                                  (int)(startY + (endY - startY) * f));
+            // No int truncation: the blit path carries sub-pixel (the dialog
+            // "jitter" was the truncated tail sticking then jumping 1px).
+            setSurfaceTranslation(startX + (endX - startX) * f,
+                                  startY + (endY - startY) * f);
             if (fades) setAlpha(enter ? f : 1.f - f);   // the resource's alpha child, in parallel
         });
         mCurrentTransitionAnimator = anim;

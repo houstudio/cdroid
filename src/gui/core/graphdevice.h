@@ -44,7 +44,7 @@ public:
         Cairo::RefPtr<Cairo::ImageSurface> snapshot; // window content at removal
         Rect bounds;         // resting bounds at removal (screen space)
         float alpha = 1.f;   // whole-surface fade (FADE exit)
-        int dx = 0, dy = 0;  // compose-time translation (SLIDE exit)
+        float dx = 0, dy = 0;  // compose-time translation (SLIDE exit, sub-pixel)
         Rect lastRect;       // bounds at the previous compose (swept damage)
         Animator* animator = nullptr; // drives alpha/dx/dy; freed by removeGhost
         // When captureGhost backed the snapshot with an mmap'd buffer (arena

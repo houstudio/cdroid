@@ -21,6 +21,7 @@
 #include <porting/cdtypes.h>
 #include <porting/cdgraph.h>
 #include <porting/cdlog.h>
+#include <cmath>   // lroundf (sub-pixel surface translation)
 #include <vector>
 #include <cairomm/context.h>
 #include <cairomm/region.h>
@@ -320,14 +321,14 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
          * The region lands in SURFACE-local space via the translated
          * origin, matching pendingRgn's local coordinates. */
         Rect rcw = (*w)->mWindowFrame;
-        rcw.offset((*w)->mSurfaceDx, (*w)->mSurfaceDy);
+        rcw.offset((int)lroundf((*w)->mSurfaceDx), (int)lroundf((*w)->mSurfaceDy));
         RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             Rect r=(*w1)->mWindowFrame;
-            r.offset((*w1)->mSurfaceDx, (*w1)->mSurfaceDy);
+            r.offset((int)lroundf((*w1)->mSurfaceDx), (int)lroundf((*w1)->mSurfaceDy));
             newrgn->subtract((const RectangleInt&)r);
         }
         newrgn->translate(-rcw.left,-rcw.top);
@@ -418,9 +419,14 @@ void GraphDevice::composeSurfaces(){
         // Compose-time visual translation (the SLIDE activity transition's only output —
         // CDROID's SurfaceControl::setPosition): blit the surface at the translated position
         // while the window's real frame stays at rest, so a11y/input/WMS see the resting
-        // geometry mid-animation (AOSP semantics).
-        rcw.left += wins[i]->mSurfaceDx;
-        rcw.top  += wins[i]->mSurfaceDy;
+        // geometry mid-animation (AOSP semantics). rcw stays INTEGRAL (region/damage
+        // consumers, the GFXBlit fast path); the cairo fade path below blits at the
+        // exact double blitX/blitY — sub-pixel motion is what the int rounding used
+        // to quantize into the dialog "jitter".
+        rcw.left += (int)lroundf(wins[i]->mSurfaceDx);
+        rcw.top  += (int)lroundf(wins[i]->mSurfaceDy);
+        const double blitX = (double)wBounds[i].left + wins[i]->mSurfaceDx;
+        const double blitY = (double)wBounds[i].top  + wins[i]->mSurfaceDy;
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
         Cairo::RefPtr<Cairo::Region> rgn = wins[i]->mPendingRgn;
         if(rgn->empty())continue;
@@ -449,7 +455,7 @@ void GraphDevice::composeSurfaces(){
                 for (int j = 0; j < i; j++) {
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
                     Rect lb = wBounds[j];
-                    lb.offset(wins[j]->mSurfaceDx, wins[j]->mSurfaceDy);
+                    lb.offset((int)lroundf(wins[j]->mSurfaceDx), (int)lroundf(wins[j]->mSurfaceDy));
                     lowerRgn->do_union((Cairo::RectangleInt&)lb);
                 }
                 bool anyClear = false;
@@ -477,11 +483,11 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->reset_clip();
             for(int j = 0; j < rgn->get_num_rectangles(); j++){
                 const RectangleInt rc = rgn->get_rectangle(j);
-                mPrimaryContext->rectangle(rcw.left + rc.x, rcw.top + rc.y, rc.width, rc.height);
+                mPrimaryContext->rectangle(blitX + rc.x, blitY + rc.y, rc.width, rc.height);
             }
             mPrimaryContext->clip();
             mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-            mPrimaryContext->set_source(wSurfaces[i]->get_target(), rcw.left, rcw.top);
+            mPrimaryContext->set_source(wSurfaces[i]->get_target(), blitX, blitY);
             mPrimaryContext->paint_with_alpha(walpha);
             mPrimaryContext->restore();
             commitedRects += rgn->get_num_rectangles();
@@ -580,14 +586,14 @@ GraphDevice::GhostLayer* GraphDevice::addGhost(
 }
 
 void GraphDevice::removeGhost(GhostLayer* g) {
-    LOGD("ghost remove alpha=%.2f dx=%d dy=%d", g->alpha, g->dx, g->dy);
+    LOGD("ghost remove alpha=%.2f dx=%.1f dy=%.1f", g->alpha, g->dx, g->dy);
     const auto it = std::find(mGhosts.begin(), mGhosts.end(), g);
     if (it == mGhosts.end()) return;  // idempotent: animator cancel() re-fires end
     mGhosts.erase(it);
     // Clear the ghost's last frame: repaint its swept region from the windows
     // below (the frame still sits on the primary), then compose once without it.
     Rect cur = g->bounds;
-    cur.offset(g->dx, g->dy);
+    cur.offset((int)lroundf(g->dx), (int)lroundf(g->dy));
     WindowManager::getInstance().damageRegion(unionRect(g->lastRect, cur));
     if (g->animator != nullptr) {
         Animator* a = g->animator;
@@ -638,7 +644,7 @@ void GraphDevice::composeGhosts() {
     // (composeSurfaces loops mGhosts).
     for (GhostLayer* g : mGhosts) {
         Rect cur = g->bounds;
-        cur.offset(g->dx, g->dy);
+        cur.offset((int)lroundf(g->dx), (int)lroundf(g->dy));
         WindowManager::getInstance().damageRegion(unionRect(g->lastRect, cur));
         g->lastRect = cur;
     }

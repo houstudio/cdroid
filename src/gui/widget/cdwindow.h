@@ -92,8 +92,12 @@ private:
     // (mWindowFrame below) stays at the resting position, so a11y bounds, input hit-testing and
     // WMS placement are stable mid-animation — AOSP semantics (window animations are surface-side
     // transforms; WindowState's frame never moves).
-    int  mSurfaceDx = 0;
-    int  mSurfaceDy = 0;
+    /* FLOAT: window-animation blits go through the cairo compose path
+     * (set_source takes doubles), and a 20dp popup rise over the standard
+     * curve quantized to ints stuck several frames at the tail then jumped
+     * 1px — the dialog enter/exit "jitter". Damage/region consumers round. */
+    float mSurfaceDx = 0;
+    float mSurfaceDy = 0;
     bool mPendingEnterAnim  = false; // run mEnterTransition after the first doTraversal (content drawn)
     bool mInTransition      = false; // enter-transition re-entrancy flag (runActivityTransition)
     bool mDestroyed         = false; // set in ~Window so the animator end-callback skips finishClose
@@ -364,7 +368,7 @@ public:
      * of setPos — the IME window resizes itself to its keyboard content. */
     void resize(int width,int height);
     /* Visual-only surface translation (see mSurfaceDx). Real moves go through setPos. */
-    void setSurfaceTranslation(int dx,int dy);
+    void setSurfaceTranslation(float dx, float dy);
     // AOSP Window.getAttributes/setAttributes. getAttributes returns the LIVE
     // object — mutate fields on it and call WindowManager::relayoutWindow,
     // exactly how AOSP dialogs tune their window before showing.

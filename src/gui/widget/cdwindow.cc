@@ -35,6 +35,7 @@
 #include <core/windowmanager.h>
 #include <animation/animator.h>
 #include <porting/cdlog.h>
+#include <cmath>   // lroundf (sub-pixel surface translation)
 #include <porting/cdgraph.h>
 
 using namespace Cairo;
@@ -853,12 +854,16 @@ void Window::resize(int width,int height){
     }
 }
 
-void Window::setSurfaceTranslation(int dx,int dy){
+void Window::setSurfaceTranslation(float dx,float dy){
     if (dx == mSurfaceDx && dy == mSurfaceDy) return;
     // Damage model for a moving surface (AOSP's SurfaceFlinger recomposites everything; CDROID's
     // damage-region compositor must be told): the area the surface VACATES at the old offset is
     // repainted from the windows below, and this window's full extent re-blits at the new offset.
-    const Rect vacated = Rect::Make(mWindowFrame.left + mSurfaceDx, mWindowFrame.top + mSurfaceDy, getWidth(), getHeight());
+    // Damage regions stay integral (Cairo::Region is int-based) — round the
+    // vacated origin; the VISUAL blit keeps sub-pixel precision (see
+    // composeSurfaces' blitX/blitY).
+    const Rect vacated = Rect::Make(mWindowFrame.left + (int)lroundf(mSurfaceDx),
+            mWindowFrame.top + (int)lroundf(mSurfaceDy), getWidth(), getHeight());
     mSurfaceDx = dx;
     mSurfaceDy = dy;
     if (isAttachedToWindow())
@@ -1903,11 +1908,11 @@ void Window::springBackSurface(){
         prev->cancel();
         delete prev;
     }
-    const int from = mSurfaceDx;
+    const float from = mSurfaceDx;
     ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{0.f, 1.f});
     anim->setDuration(200);
     anim->addUpdateListener([this, from](ValueAnimator& a) {
-        setSurfaceTranslation((int)(from * (1.f - a.getAnimatedFraction())), 0);
+        setSurfaceTranslation(from * (1.f - a.getAnimatedFraction()), 0.f);
     });
     mSwipeBackAnimator = anim;
     anim->start();
