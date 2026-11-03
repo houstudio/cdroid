@@ -13,7 +13,10 @@
 #include <view/view.h>
 #include <view/viewoutlineprovider.h>
 #include <core/outline.h>
+#include <core/path.h>
 #include <drawable/colordrawable.h>
+#include <drawable/gradientdrawable.h>
+#include <widget/internal_R.h>
 #include <guienvironment.h>
 
 using namespace cdroid;
@@ -109,6 +112,57 @@ TEST_F(ViewOutlineProviderCts, PaddedBounds) {
     // Inset by the 5px padding on every side: (5,5) origin, 10x10.
     ASSERT_EQ(rectOf(5, 5, 10, 10), queryRect);
     ASSERT_NEAR(0.123f, outline.getAlpha(), 1e-3f);
+}
+
+// setConvexPath AOSP-36 alignment (the long-standing "path must be convex"
+// error): setConvexPath now forwards to setPath — the convexity check is
+// gone from AOSP (Path.isConvex is curve-blind and misjudged legitimate
+// rounded shapes). The fastscroll preview label drawable
+// (inset + asymmetric-corner rounded rectangle, three corners 44dp and one
+// square) logged on EVERY outline rebuild before the alignment.
+TEST_F(ViewOutlineProviderCts, ConvexPathRoundedBackgroundNoConvexityCheck) {
+    // The exact geometry class that used to trip it: per-corner radii array
+    // (asymmetric) on a rectangle.
+    GradientDrawable gd(GradientDrawable::Orientation::TOP_BOTTOM, {});
+    gd.setCornerRadii({44, 44, 44, 44, 44, 0, 0, 0});
+    gd.setBounds(0, 0, 200, 100);
+
+    Outline outline;
+    gd.getOutline(outline);
+    // Path mode: no rect, radius undefined, outline live.
+    Rect queryRect;
+    ASSERT_FALSE(outline.getRect(queryRect));
+    ASSERT_TRUE(outline.getRadius() < 0.f);
+    ASSERT_FALSE(outline.isEmpty());
+}
+
+// AOSP setPath early-out: an empty path empties the outline (the old
+// setConvexPath appended the empty path and still set path mode).
+TEST_F(ViewOutlineProviderCts, ConvexPathEmptyPathEmptiesOutline) {
+    Outline outline;
+    outline.setRoundRect(0, 0, 10, 10, 2.f);
+    ASSERT_FALSE(outline.isEmpty());
+
+    Path empty;
+    outline.setConvexPath(empty);
+    ASSERT_TRUE(outline.isEmpty());
+}
+
+// End-to-end with the production drawable that carried the report: the
+// framework fastscroll preview label (inset drawable wrapping the rounded
+// shape). Asserts the whole inflation -> outline chain stays sane.
+TEST_F(ViewOutlineProviderCts, FastScrollLabelDrawableOutline) {
+    Drawable* label = App::getInstance().getDrawable(
+            (int) internal::R::drawable::fastscroll_label_right_material);
+    ASSERT_NE(nullptr, label);
+    label->setBounds(0, 0, 320, 160);
+
+    Outline outline;
+    label->getOutline(outline);
+    Rect queryRect;
+    ASSERT_FALSE(outline.getRect(queryRect));
+    ASSERT_TRUE(outline.getRadius() < 0.f);
+    ASSERT_FALSE(outline.isEmpty());
 }
 
 }  // namespace

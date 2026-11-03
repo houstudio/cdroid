@@ -227,23 +227,12 @@ void Outline::setOval(const Rect& rect) {
  * {@link android.graphics.Path#isConvex() convex path}.
  */
 void Outline::setConvexPath(const Path& convexPath) {
-    /*if (convexPath.isEmpty()) {
-        setEmpty();
-        return;
-    }*/
-
-    if (!convexPath.isConvex()) {
-        LOGE("path must be convex");
-    }
-
-    if (mPath == nullptr) {
-        mPath = new Path();
-    }
-
-    mMode = MODE_CONVEX_PATH;
-    mPath->addPath(convexPath);
-    mRect.setEmpty();
-    mRadius = RADIUS_UNDEFINED;
+    /* android-36 Outline.setConvexPath: deprecated, forwards to setPath.
+     * The convexity check (and its "path must be convex" error) is gone in
+     * AOSP — Path.isConvex is curve-blind and misjudged legitimate shapes
+     * (the long-standing LOGE on every asymmetric-corner rounded background,
+     * e.g. the fastscroll preview label drawable). */
+    setPath(convexPath);
 }
 
 /**
