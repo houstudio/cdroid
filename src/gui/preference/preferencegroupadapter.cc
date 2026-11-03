@@ -74,9 +74,26 @@ PreferenceGroupAdapter::PreferenceGroupAdapter(PreferenceGroup& preferenceGroup)
 }
 
 PreferenceGroupAdapter::~PreferenceGroupAdapter() {
-    // Adapter-owned ephemerals in the last visible list (androidx: GC);
-    // real preferences are owned by the PreferenceGroup tree and survive.
+    /* androidx relies on GC here: the group and every flattened preference
+     * keep a COPY of this adapter's internal listener, and in Java the
+     * adapter outlives any dispatch (GC keeps it reachable). The port
+     * deletes the adapter in onDestroyView while the group outlives it, so
+     * any late hierarchy change dispatched into the freed adapter was a
+     * UAF (board auto-test crash: onPreferenceHierarchyChange posting
+     * mSyncRunnable read a heap-reused control block and SEGV'd inside
+     * Handler::getPostMessage). Detach everything this adapter wired —
+     * setOnPreferenceChangeInternalListener(null) is androidx's own detach
+     * API — and drop the queued sync posts via ~Handler (the adapter owns
+     * mHandler, whose dtor removes its messages). A re-created adapter
+     * re-wires all of this in its constructor/updatePreferences. */
+    mPreferenceGroup.setOnPreferenceChangeInternalListener(nullptr);
+    for (Preference* preference : mPreferences) {
+        preference->setOnPreferenceChangeInternalListener(nullptr);
+    }
     for (Preference* p : mVisiblePreferences) {
+        p->setOnPreferenceChangeInternalListener(nullptr);
+        // Adapter-owned ephemerals in the last visible list (androidx: GC);
+        // real preferences are owned by the PreferenceGroup tree and survive.
         if (dynamic_cast<ExpandButton*>(p) != nullptr) delete p;
     }
 }
