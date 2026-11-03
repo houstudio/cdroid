@@ -43,14 +43,13 @@ using namespace cdroid::internal;
 class IMEWindow:public Window{
 protected:
    friend InputMethodManager;
-   View* mBuddy=nullptr;
    KeyboardView* kbdView;
    CandidateView* candidateView=nullptr;
    /* AOSP InputMethodService fullscreen extract (the small-screen standard):
     * the IME window goes full-screen with a mirror editor on top so text
     * entry never depends on the host dialog's placement. While extracting,
-    * the MIRROR is the keyboard's commit target (mBuddy) and the original
-    * editor is kept in mExtractSource; commit/close copies the text back. */
+    * commitTarget() returns the MIRROR and the original editor is kept in
+    * mExtractSource; commit/close copies the text back. */
    View* mNormalContent = nullptr;
    View* mExtractContent = nullptr;
    EditText* mExtractEdit = nullptr;
@@ -119,11 +118,21 @@ public:
        default: return Window::onKeyUp(keyCode,evt);
        }
    }
+   /* The commit target for keyboard input: while extracting, the mirror
+    * (keys type into the extract chrome); otherwise IMM's served view.
+    * DERIVED, never stored: the old stored mBuddy had to be re-pointed on
+    * every serve and restored on extract end, and a missed path dangled it
+    * (board auto-test crash: onKey committed into a freed dialog editor). */
+   View* commitTarget() const {
+       if (mExtracting && mExtractEdit != nullptr) return mExtractEdit;
+       InputMethodManager* const imm = InputMethodManager::peekInstance();
+       return imm != nullptr ? imm->servedView() : nullptr;
+   }
    /* Deliver a committed UTF-8 string to the editor (the controller's committer
     * target). */
    void commitText(const std::string&txt){
        const std::wstring uniTxt = TextUtils::utf8tounicode(txt);
-       if(mBuddy)mBuddy->commitText(uniTxt);
+       if(View*const target = commitTarget()) target->commitText(uniTxt);
    }
    /* AOSP: an IME that finds an action in the editor's EditorInfo calls
     * performEditorAction(actionId) instead of delivering a plain enter. This
@@ -131,7 +140,7 @@ public:
     * action. Returns false when the editor has no explicit action (< GO), so
     * the caller keeps the legacy behavior (hide on DONE, newline on enter). */
    bool deliverEditorAction(){
-       TextView* tv = dynamic_cast<TextView*>(mBuddy);
+       TextView* tv = dynamic_cast<TextView*>(commitTarget());
        if(tv == nullptr) return false;
        const int actionId = tv->getImeOptions() & EditorInfo::IME_MASK_ACTION;
        if(actionId < EditorInfo::IME_ACTION_GO) return false;
@@ -235,8 +244,7 @@ public:
           * chrome: letters are literal" arm); restored on swap-back. */
          mSavedController = mController;
          mController = nullptr;
-         mBuddy = mExtractEdit;   /* keys now type into the mirror */
-         mExtracting = true;
+         mExtracting = true;   /* commitTarget() now returns the mirror */
       } else {
          commitExtract();
          if (mExtractSource != nullptr) {
@@ -496,13 +504,11 @@ InputMethodManager* InputMethodManager::peekInstance(){
 }
 
 void InputMethodManager::viewClicked(View*view){
-    if(imeWindow)imeWindow->mBuddy = view;
-    mServedView = view;   // tapping an editor serves it (AOSP viewClicked -> checkFocus)
+    bindServedView(view);   // tapping an editor serves it (AOSP viewClicked -> checkFocus)
 }
 
 void InputMethodManager::focusIn(View*view){
-    mServedView = view;   // AOSP focusIn: the focused view becomes the served view
-    if(imeWindow)imeWindow->mBuddy = view;
+    bindServedView(view);   // AOSP focusIn: the focused view becomes the served view
     refreshImeAction();
     /* Cross-window editor switch (AOSP InputMethodManagerService keeps the
      * IME serving the newly focused editor): the previous window's
@@ -541,7 +547,9 @@ void InputMethodManager::showIme(){
 }
 
 void InputMethodManager::sendKeyEvent(KeyEvent&k){
-    if(imeWindow&&imeWindow->mBuddy)imeWindow->mBuddy->onKeyDown(k.getKeyCode(),k);
+    if(imeWindow)
+        if(View*const target = imeWindow->commitTarget())
+            target->onKeyDown(k.getKeyCode(),k);
     LOGD("%s",KeyEvent::keyCodeToString(k.getKeyCode()).c_str());
 }
 
@@ -664,10 +672,9 @@ void InputMethodManager::setInputType(int inputType){
     mActiveKbdLayout = layout;
     applyKeyboard(layout);
     imeWindow->setDirectCommit(directCommit);
-    // Note: do NOT clear imeWindow->mBuddy here. Switching the keyboard layout is
-    // independent of the commit target, and nulling the buddy would detach an
-    // editor that is focused while its input type changes. The buddy is owned by
-    // the focus/touch flow (viewClicked/focusIn/showSoftInput).
+    // Note: switching the keyboard layout is independent of the commit target
+    // (commitTarget() derives from IMM's served view / the extract mirror, so
+    // a focused editor survives its input type changing).
 }
 
 void InputMethodManager::applyKeyboard(int xmlLayoutResId){
@@ -714,7 +721,7 @@ void InputMethodManager::applyKeyboard(int xmlLayoutResId){
 
 void InputMethodManager::refreshImeAction(){
     if(imeWindow==nullptr || imeWindow->kbdView==nullptr) return;
-    TextView* tv = dynamic_cast<TextView*>(imeWindow->mBuddy);
+    TextView* tv = dynamic_cast<TextView*>(imeWindow->commitTarget());
     imeWindow->kbdView->setImeAction(
             tv ? (tv->getImeOptions() & EditorInfo::IME_MASK_ACTION) : 0);
 }
@@ -759,20 +766,35 @@ int InputMethodManager::setInputMethod(const std::string&name){
     return -1;
 }
 
-void InputMethodManager::onViewDetachedFromWindow(View*view){
-    /* AOSP's IMM only drops its served-view state when the served view itself
-     * (or an ancestor) detaches. CDROID collapses that to the single mBuddy
-     * pointer, so mirror the guard: null mBuddy ONLY when this view is the
-     * buddy. Otherwise a transient popup dismissing (its contentView subtree
-     * detaches) would wrongly clear the editor target, and the next popup
-     * accent pick would commit to nothing until the editor is tapped again. */
-    if(imeWindow && imeWindow->mBuddy == view)
-        imeWindow->mBuddy = nullptr;
-    // Same guard for the served view (AOSP: the served view lapses when it
-    // detaches; here it must also not dangle).
-    if (mServedView == view)
-        mServedView = nullptr;
-    LOGV("view=%p  %d",view,view?view->getId():-1);
+/* The ONE authority for mServedView: every serve path funnels here. Binds
+ * the view and arms a detach listener on it, so a served editor that dies
+ * (dialog dismiss, fragment teardown) unbinds itself — no second stored
+ * pointer anywhere else to forget. Same-view rebind is a no-op (taps and
+ * focus churn must not detach/re-attach the listener). */
+void InputMethodManager::bindServedView(View* view){
+    if (view == mServedView) return;
+    if (mServedView != nullptr)
+        mServedView->removeOnAttachStateChangeListener(mServedDetach);
+    mServedView = view;
+    if (view != nullptr) {
+        mServedDetach.onViewAttachedToWindow = [](View&){};
+        mServedDetach.onViewDetachedFromWindow = [this](View&){
+            /* The served editor is going away: unbind (AOSP: the served view
+             * lapses when it detaches — the listener IS the guard, fired only
+             * for the bound view, so a transient popup's subtree detaching
+             * cannot clear an unrelated editor target). */
+            mServedView = nullptr;
+        };
+        view->addOnAttachStateChangeListener(mServedDetach);
+    }
+}
+
+void InputMethodManager::onViewDetachedFromWindow(View*){
+    /* Retired: served-view unbinding is the detach listener armed by
+     * bindServedView (one lifecycle action, one authority). The hook stays
+     * for the View-dispatch seam (view.cc calls it for every detaching view)
+     * and any future AOSP-parity state. */
+    LOGV("%s", __func__);
 }
 
 
@@ -810,11 +832,8 @@ bool InputMethodManager::isActive(View*v){
     // AOSP InputMethodManager.isActive(view) = hasServedByInputMethodLocked(view)
     // && mCurrentEditorInfo != null: the view is the one the IMM is serving.
     // In-process mapping: the served view (tracked on focus, AOSP
-    // focusIn/startInput). The legacy imeWindow-buddy leg keeps every
-    // showSoftInput/viewClicked commit target active even without a window
-    // focus pass.
-    return v != nullptr && (mServedView == v
-            || (imeWindow != nullptr && imeWindow->mBuddy == v));
+    // focusIn/startInput).
+    return v != nullptr && mServedView == v;
 }
 
 void InputMethodManager::showSoftInput(View*v,int /*flags*/){
@@ -833,8 +852,7 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
     ensureIMEWindow();
     if(imeWindow == nullptr) return; // only if creation failed
     if(imeWindow->kbdView == nullptr) return; // degraded chrome: nothing to show
-    imeWindow->mBuddy = v;
-    mServedView = v;   // showing for a view serves it
+    bindServedView(v);   // showing for a view serves it
     /* AOSP InputMethodService.onEvaluateFullscreenMode: a soft-keyboard-only
      * device in landscape OR on a narrow screen (<~500dp) takes the
      * fullscreen EXTRACT UI — the IME covers the screen with a mirror editor
@@ -884,11 +902,12 @@ bool InputMethodManager::evaluateFullscreenExtract(){
 }
 
 void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
-    // Hide the keyboard only when it is currently attached to v (matching
-    // Android's "from this view" semantics).
+    // Hide the keyboard only when it is currently serving v (matching
+    // Android's "from this view" semantics; extract mode serves the MIRROR,
+    // so a hide from the source editor still swaps the chrome back first).
     // setVisibility(INVISIBLE) -> onVisibilityChanged -> WindowManager::hideWindow
     // repaints the uncovered area.
-    if(imeWindow && imeWindow->mBuddy == v){
+    if(imeWindow && isActive(v)){
         imeWindow->setExtract(nullptr, false);   // copy text back, dock the chrome
         imeWindow->setVisibility(View::INVISIBLE);
     }

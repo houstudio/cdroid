@@ -47,11 +47,15 @@ private:
     std::vector<ImMethod>imeMethods;
     /* AOSP InputMethodManager.mServedView analog: the view the IMM is serving
      * (isActive(view) = served-view match, AOSP
-     * hasServedByInputMethodLocked). Tracked on focusIn (AOSP: focused view
-     * becomes mNextServedView/mServedView at startInput) and on the buddy
-     * swap paths (viewClicked / showSoftInput); cleared by focusOut/detach
-     * when THIS view is the served one (AOSP clears mNextServedView). */
+     * hasServedByInputMethodLocked). THE single authoritative editor pointer
+     * (the consolidation of the former IMEWindow::mBuddy + this field):
+     * every serve path funnels through bindServedView, which arms a detach
+     * listener on the bound view so a served editor that dies (dialog
+     * dismiss, fragment teardown) unbinds itself; focusOut also clears it
+     * (AOSP parity). IMEWindow::commitTarget() derives from it. */
     View* mServedView = nullptr;
+    View::OnAttachStateChangeListener mServedDetach;
+    void bindServedView(View* view);
     int setInputMethod(InputMethod*,const std::string&name);
     void ensureIMEWindow();   // lazily create the on-screen IMEWindow
     /* AOSP InputMethodService.onEvaluateFullscreenMode: extract on
@@ -104,6 +108,8 @@ public:
     void focusOut(View*);
     void sendKeyEvent(KeyEvent&k);
     void onViewDetachedFromWindow(View*);
+    /* IMEWindow::commitTarget()'s non-extract leg: the served editor. */
+    View* servedView() const { return mServedView; }
     void setInputType(int inputType);
     int setInputMethod(const std::string&name);
     /**
