@@ -7581,9 +7581,12 @@ void View::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info
         }
         if ((mAttachInfo->mAccessibilityFetchFlags
                & AccessibilityNodeInfo::FLAG_REPORT_VIEW_IDS) != 0
-               /*&& Resources.resourceHasPackage(mID)*/) {
+               && Resources::resourceHasPackage(mID)) {
             // AOSP Resources.getResourceName(mID) — the same string
-            // findAccessibilityNodeInfosByViewId matches on.
+            // findAccessibilityNodeInfosByViewId matches on. The package
+            // guard is AOSP's too: programmatic setId(n) ids (n < 0x1000000)
+            // are not resource ids and must not reach FindEntry (the
+            // "Invalid ID 0x0000000n" auto-test spam).
             std::string viewId;
             if (getResources().getResourceName(mID, &viewId)) {
                 info.setViewIdResourceName(viewId);

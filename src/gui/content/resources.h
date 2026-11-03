@@ -75,6 +75,11 @@ public:
 
     int  getIdentifier(const std::string& name, const std::string& type,
                        const std::string& pkg) const;
+    // AOSP Resources.resourceHasPackage(@AnyRes), Resources.java:2332 —
+    // "Return true if given resource identifier includes a package."
+    static bool resourceHasPackage(int resid) {
+        return ((uint32_t)resid >> 24) != 0;
+    }
     bool getResourceName(int id, std::string* out) const;
     bool getResourceEntryName(int id, std::string* out) const;
     bool getResourceTypeName(int id, std::string* out) const;

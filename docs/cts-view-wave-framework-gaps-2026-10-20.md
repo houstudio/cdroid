@@ -118,3 +118,12 @@ DisplayRefreshRate(1)、InputQueue(1)。
 - **候选修法(AOSP PhoneWindow.generateLayout 等价)**:cdwindow 构造器 loadTheme* 块 + setTheme 重应用处(cdwindow.cc:172-177/:316-330)加 loadThemeActionBar —— 门=window_type 应用窗 + !mIsFloating + windowActionBar&&!windowNoTitle;代码造带主题的 Toolbar(style 走 toolbarStyle)包 ToolbarActionBar 装内容上方;显式 setActionBar 必须优先(防双栏);内容让位需设计(Window 是 FrameLayout 无 setContentView 缝:包一层/插首位+inset/overlay-only 三选)。
 - **影响面**:框架 cdwindow 族(增面暂停令辖)——全 app 所有 windowActionBar=true 主题的窗行为改变(music 五死菜单 activity 复活、remusic 显式 false 不受扰);候用户裁定后再动。
 - **当前处置**:app 侧已按主屏正典(setActionBar 显式采纳,appcompat 等价路径)全量补齐(cities/settings/ringtone/screensaver 四屏),主题旗继续挂空,等框架路线授权。
+
+## J. View a11y viewIdResourceName 的 package 守卫(2026-11-03 夜,auto-test Invalid ID 洪流案)
+- **症状**:板上/x64 auto-test 全量扫,"Invalid ID 0x00000002..0x0000000f" 连续小整数洪流(全量一轮 143 条)。
+- **根因**:View::onInitializeAccessibilityNodeInfoInternal(view.cc:7582)激活 AOSP 注释块时丢了 `Resources.resourceHasPackage(mID)` 守卫(当时 CDROID 无此 API 故注释);程序化 `setId(n)`(samples/preference 行内建视图,n<0x1000000 无包位)全数灌进 Resources::getResourceName→FindEntry。
+- **修法(AOSP 对齐,已落树候审)**:补 `Resources::resourceHasPackage(int)`(Resources.java:2332,`(resid>>>24)!=0`,resources.h)并在 view.cc:7584 恢复守卫;CDROID getResourceName 返 bool 已当 AOSP try/catch 用。守卫后 x64 全量扫 Invalid ID=0(同窗口旧二进制 109/30s)。真实资源 id(0x7f...)高字节非零不受扰,findAccessibilityNodeInfosByViewId 匹配语义不变。
+- **伴案(同夜同屏,app 侧)**:15s 扫描脉冲 lambda `&pulse` 按引用自捕获 → re-arm 从 onResume 死栈帧拷 std::function 的 _M_manager/_M_invoker → 野 PC(LR=_M_invoke,PC=栈垃圾,core 实锤)。
+  - 第一刀 shared_ptr<function> 自持:除掉 UAF 但留引用环 —— 隔壁审核 + 对抗工作流双独立定罪,同构代码 vg 实跑 = 48B definite+闭包 indirect **每链终一漏**,破 definite=0 门。
+  - 终刀(隔壁背书+A/B vg 实证 0 残留):成员 `cdroid::Runnable mScanPulseFn` 只捕 [this,alive],re-arm 重贴同一 Runnable(CallbackBase 拷贝**共享** Functor,零环零每跳分配);`stopScanPulse()` 幂等 helper,onPause+~SettingsFragment 双点调用(顺治 purge 路径 Handler ~72B 漏+Looper 注册残留)。deskclock PeriodicRunnable 同所有权形状(uidata.h:116)。
+- **同族新雷(审核加礼,未动候裁)**:artemishelper.cc postToUi 桥(:721-739)超时 5s 弃单不撤,:757/:871-882/:903-906/:974-988 四调用点捕栈局部(&/局部值)→ UI 停顿>5s 恢复后悬垂写;hisense_62919 page_home.cc:2200/2205 postDelayed([&v]) 死帧读;printerdemo printerportal.cc:706 跨线程 &vm 同款;samples 4 处同 idiom(main 不死帧保命,info 级)。
