@@ -396,7 +396,13 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
             memset(surf->buffer,0,surf->msize);
         }
     }
-    if(surf->kbuffer&&(surf->hasLogo==0)) MI_SYS_MemsetPa(surf->kbuffer,0xFF000000,surf->msize);
+    /* Birth fill must be TRANSPARENT (0x00000000), not opaque black: with
+     * premultiplied-OVER compositing the unpainted surround of a window
+     * (the 16dp inset ring around a dialog panel, the toast margin bands)
+     * must be alpha=0 to let the windows below show through. The old
+     * 0xFF000000 fill made the ring opaque black and no blend mode could
+     * save it (OVER with src.a=255 == copy). */
+    if(surf->kbuffer&&(surf->hasLogo==0)) MI_SYS_MemsetPa(surf->kbuffer,0x00000000,surf->msize);
     surf->orig_buffer = surf->buffer;
     if(hwsurface) setfbinfo(surf);
     surf->ishw = hwsurface;
@@ -447,9 +453,17 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
 
     opt.u32GlobalSrcConstColor = nsrc->alpha<<24;
     opt.u32GlobalDstConstColor = 0xFF000000;
+    /* Premultiplied source-over (cairo CAIRO_OPERATOR_OVER): out = src +
+     * dst*(1 - src.a), per-pixel alpha, source already premultiplied
+     * (cairo ARGB32). Identity for fully opaque pixels, so every window
+     * can ride it; alpha=0 areas (the 16dp inset ring around a dialog
+     * panel, the toast margin bands) keep the destination instead of
+     * stamping their premultiplied black (0x00000000) over it - the old
+     * ONE/ZERO/NOFX pure copy painted those as black rims. */
     opt.eSrcDfbBldOp = E_MI_GFX_DFB_BLD_ONE;
-    opt.eDstDfbBldOp = E_MI_GFX_DFB_BLD_ZERO;
-    opt.eDFBBlendFlag= E_MI_GFX_DFB_BLEND_NOFX;
+    opt.eDstDfbBldOp = E_MI_GFX_DFB_BLD_INVSRCALPHA;
+    opt.eDFBBlendFlag= E_MI_GFX_DFB_BLEND_ALPHACHANNEL
+                     | E_MI_GFX_DFB_BLEND_SRC_PREMULTIPLY;
     opt.stClipRect.s32Xpos = dx+screenMargin.x*(ndst->ishw?1:0);
     opt.stClipRect.s32Ypos = dy+screenMargin.y*(ndst->ishw?1:0);
     opt.stClipRect.u32Width= rs.w;
@@ -490,11 +504,24 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
         ret = MI_GFX_BitBlit(&gfxsrc,&stSrcRect,&gfxdst, &stDstRect,&opt,&fence);
         MI_GFX_WaitAllDone(TRUE,fence);
     }else{
+        /* Software premultiplied source-over (the same math as the GE
+         * config above), for user-memory surfaces without kbuffer. */
         pbs+=rs.y*nsrc->pitch+rs.x*4;
         pbd+=dy*ndst->pitch+dx*4;
-        const int cpw=rs.w*4;
         for(y=0; y<rs.h; y++) {
-            memcpy(pbd,pbs,cpw);
+            const uint32_t* ps=(const uint32_t*)pbs;
+            uint32_t* pd=(uint32_t*)pbd;
+            for(x=0; x<rs.w; x++) {
+                const uint32_t sa=ps[x]>>24;
+                if(sa==255) { pd[x]=ps[x]; continue; }
+                if(sa==0) continue;               /* keep destination */
+                const uint32_t ia=255-sa, sb=ps[x], db=pd[x];
+                const uint32_t out=0xFF000000u
+                    | (((sb&0xFF)   + ((db&0xFF)   *ia+127)/255))
+                    | ((((sb>>8)&0xFF) + (((db>>8)&0xFF)*ia+127)/255)<<8)
+                    | ((((sb>>16)&0xFF) + (((db>>16)&0xFF)*ia+127)/255)<<16);
+                pd[x]=out;
+            }
             pbs += nsrc->pitch;
             pbd += ndst->pitch;
         }
