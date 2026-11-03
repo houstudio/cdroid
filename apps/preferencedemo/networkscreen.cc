@@ -96,26 +96,31 @@ void SettingsFragment::onResume() {
      * Wi-Fi page shows, stop when it doesn't. */
     if (findPreference("wifi_enabled") != nullptr && mScanPulse == nullptr) {
         mScanPulse = new cdroid::Handler(cdroid::Looper::getMainLooper());
-        /* Self-rescheduling loop: the token null drops every pending post
-         * (the family token pattern, handler.h:119) so onPause's
-         * removeCallbacksAndMessages stops the pulse cleanly. */
-        std::function<void()> pulse;
-        pulse = [this, &pulse]() {
-            if (mNetAlive && !mNetAlive->load()) return;
+        /* Self-rescheduling via the MEMBER Runnable: the closure captures
+         * only this + the alive token (by value, the file's closure idiom),
+         * and re-arms by re-posting mScanPulseFn — never a local. (The
+         * original captured a resume-frame local by reference and copied
+         * the std::function out of the dead frame on every re-arm: wild
+         * _M_manager call ~15s later, the board auto-test crash.) */
+        mScanPulseFn = [this, alive = mNetAlive]() {
+            if (!alive->load()) return;
             cdroid::WifiManager::getInstance().startScan();
-            if (mScanPulse) mScanPulse->postDelayed(pulse, 15000);
+            if (mScanPulse != nullptr) mScanPulse->postDelayed(mScanPulseFn, 15000);
         };
-        mScanPulse->postDelayed(pulse, 15000);
+        mScanPulse->postDelayed(mScanPulseFn, 15000);
     }
+}
+
+void SettingsFragment::stopScanPulse() {
+    if (mScanPulse == nullptr) return;   // idempotent: onPause + dtor both call
+    mScanPulse->removeCallbacksAndMessages(nullptr);
+    delete mScanPulse;
+    mScanPulse = nullptr;
 }
 
 void SettingsFragment::onPause() {
     PreferenceFragment::onPause();
-    if (mScanPulse != nullptr) {
-        mScanPulse->removeCallbacksAndMessages(nullptr);
-        delete mScanPulse;
-        mScanPulse = nullptr;
-    }
+    stopScanPulse();
 }
 
 void SettingsFragment::setupNetworkScreen() {

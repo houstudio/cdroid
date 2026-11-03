@@ -259,6 +259,7 @@ SettingsFragment::~SettingsFragment() {
      * it — the destructor always runs and members are still valid:
      * REMOVE the registrations (root fix), flip the tokens (belt for
      * closures borrowed before the removal drained). */
+    stopScanPulse();   // the purge path skips onPause (Handler leak belt)
     mNetAlive->store(false);
     mBtAlive->store(false);
     cdroid::WifiManager::getInstance().removeNetworkStateListener(

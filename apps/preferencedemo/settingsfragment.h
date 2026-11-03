@@ -13,6 +13,7 @@
  * screen-domain .cc files. */
 #include <memory>
 #include <string>
+#include <core/callbackbase.h>            // Runnable value member (scan pulse)
 #include <preference/preferencefragment.h>
 #include <preference/preferencescreen.h>
 #include <preference/preference.h>
@@ -71,8 +72,17 @@ public:
             std::make_shared<std::atomic<bool>>(false);
     cdroid::WifiManager::NetworkStateListener mWifiNetworkListener;
     /* AOSP Wi-Fi Settings: periodic scan while the network screen is
-     * visible (5s) keeps the scan cache fresh; stopped in onPause. */
+     * visible (15s) keeps the scan cache fresh; stopped in onPause.
+     * The tick is a member Runnable (captures only this + the alive
+     * token): the fragment owns the functor, postDelayed copies SHARE
+     * it (CallbackBase), so no closure ever holds the function object
+     * that contains it — a self-holding shape leaks one functor per
+     * screen visit (valgrind definite). stopScanPulse() is idempotent
+     * and called from onPause AND ~SettingsFragment (the purge path
+     * skips onPause and would otherwise leak the Handler). */
     cdroid::Handler* mScanPulse = nullptr;
+    cdroid::Runnable mScanPulseFn;
+    void stopScanPulse();
     void onResume() override;
     void onPause() override;
 
