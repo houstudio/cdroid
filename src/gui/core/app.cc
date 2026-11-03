@@ -193,6 +193,23 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     GetModuleFileNameA(nullptr,progName,sizeof(progName));
     mName = progName;
 #endif
+    /* Absolutize the executable path once, here, while the process is still
+     * in its LAUNCH cwd: AT_EXECFN / argv[0] can be relative
+     * ("./tests/gui/gui_test"), and every consumer that joins a sibling
+     * path onto it later (the app pak below, getDataPath's prefs/files)
+     * resolves against whatever directory the process is in BY THEN — a
+     * wrapper or harness that chdirs between exec and App() sent the
+     * app-pak lookup to a nonexistent path and the app silently loaded
+     * 0 files (gui_test's 0x7f package: whole CTS suites red with
+     * "resource not found"). Bare payload names (Android argv[0]
+     * "deskclock") carry no separator: leave them — realpath would
+     * misresolve them against the cwd. This is exe-relative resolution,
+     * not cwd probing: a different launch directory still picks up only
+     * the binary's own directory. */
+    if (mName.find(PATH_SEP) != std::string::npos) {
+        char resolved[PATH_MAX] = {0};
+        if (realpath(mName.c_str(), resolved) != nullptr) mName = resolved;
+    }
     // Replay the application's registered options (App::addAppOptions) into
     // the same table before parsing, so --help shows them too.
     for (const auto& entry : appOptionRegistry()) {

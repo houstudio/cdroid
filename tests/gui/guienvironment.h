@@ -60,6 +60,25 @@ public:
     /* AOSP parity: every test gets a FRESH window (Activity) - recycleStage()
        below rebuilds it between cases in pure mode. */
     void buildStage(){
+        /* ONE App per process: App(argc,argv) re-adds every pak (6 paks x
+           27MB mmap each). This used to run once because only SetUp called
+           buildStage; the per-case recycle made it construct a NEW App per
+           case - the old App (with its whole AssetManager/table set) leaked,
+           ~68MB/case, 40GB over a battery (server-killer). Construct once.
+           ORDER: the App ctor absolutizes its executable path (AT_EXECFN /
+           argv[0] can be relative) against the CURRENT cwd, and then joins
+           <exe>.pak onto it — so the ctor MUST still see the LAUNCH cwd.
+           The chdir below (which only serves loose test files the cases
+           open by bare name: img0.png, *.pref, tzdata.dat) therefore runs
+           AFTER the construction, not before; chdir'ing first used to send
+           "./tests/gui/gui_test.pak" to a nonexistent path and silently
+           dropped the gui_test 0x7f package (whole CTS suites red with
+           "resource not found"). */
+        static bool sAppBooted = false;
+        if (!sAppBooted) {
+            new cdroid::App(argc, argv);
+            sAppBooted = true;
+        }
         /* Ensure cdroid.pak is loaded from the test output root when the
            binary is run from a different working directory. */
         if(argc > 0 && argv[0]){
@@ -79,16 +98,6 @@ public:
                     path = path.substr(0, pos);
                 }
             }
-        }
-        /* ONE App per process: App(argc,argv) re-adds every pak (6 paks x
-           27MB mmap each). This used to run once because only SetUp called
-           buildStage; the per-case recycle made it construct a NEW App per
-           case - the old App (with its whole AssetManager/table set) leaked,
-           ~68MB/case, 40GB over a battery (server-killer). Construct once. */
-        static bool sAppBooted = false;
-        if (!sAppBooted) {
-            new cdroid::App(argc, argv);
-            sAppBooted = true;
         }
         /* The single shared Window ("stage"). Tests add their views to its
            content area (see content()), not to the Window directly. -1/-1 =
