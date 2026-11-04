@@ -321,14 +321,14 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
          * The region lands in SURFACE-local space via the translated
          * origin, matching pendingRgn's local coordinates. */
         Rect rcw = (*w)->mWindowFrame;
-        rcw.offset((int)lroundf((*w)->mSurfaceDx), (int)lroundf((*w)->mSurfaceDy));
+        rcw.offset((int)lroundf((*w)->getTranslationX()), (int)lroundf((*w)->getTranslationY()));
         RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             Rect r=(*w1)->mWindowFrame;
-            r.offset((int)lroundf((*w1)->mSurfaceDx), (int)lroundf((*w1)->mSurfaceDy));
+            r.offset((int)lroundf((*w1)->getTranslationX()), (int)lroundf((*w1)->getTranslationY()));
             newrgn->subtract((const RectangleInt&)r);
         }
         newrgn->translate(-rcw.left,-rcw.top);
@@ -423,14 +423,14 @@ void GraphDevice::composeSurfaces(){
         // consumers, the GFXBlit fast path); the cairo fade path below blits at the
         // exact double blitX/blitY — sub-pixel motion is what the int rounding used
         // to quantize into the dialog "jitter".
-        rcw.left += (int)lroundf(wins[i]->mSurfaceDx);
-        rcw.top  += (int)lroundf(wins[i]->mSurfaceDy);
+        rcw.left += (int)lroundf(wins[i]->getTranslationX());
+        rcw.top  += (int)lroundf(wins[i]->getTranslationY());
         /* Sub-pixel blit (a133fd14f): the cairo path composites at the exact
          * float position — the integer-blit experiment (quantized to rcw.left)
          * re-introduced ±1px positional judder on translated windows and is
          * retired: user-visible as the IME slide's lateral wobble. */
-        const double blitX = wBounds[i].left   + wins[i]->mSurfaceDx;
-        const double blitY = wBounds[i].top    + wins[i]->mSurfaceDy;
+        const double blitX = wBounds[i].left   + wins[i]->getTranslationX();
+        const double blitY = wBounds[i].top    + wins[i]->getTranslationY();
         const GFXBlitOpt copyOpt = { GFX_OP_COPY, 255 };   /* see Window::isOpaqueWindow */
         const GFXBlitOpt* winOpt =
                 (wins[i]->getAlpha() >= 1.0f && wins[i]->isOpaqueWindow()) ? &copyOpt : nullptr;
@@ -476,7 +476,7 @@ void GraphDevice::composeSurfaces(){
                 for (int j = 0; j < i; j++) {
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
                     Rect lb = wBounds[j];
-                    lb.offset((int)lroundf(wins[j]->mSurfaceDx), (int)lroundf(wins[j]->mSurfaceDy));
+                    lb.offset((int)lroundf(wins[j]->getTranslationX()), (int)lroundf(wins[j]->getTranslationY())); /* lower-window compose translation */
                     lowerRgn->do_union((Cairo::RectangleInt&)lb);
                 }
                 bool anyClear = false;

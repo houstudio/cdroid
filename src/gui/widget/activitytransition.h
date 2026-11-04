@@ -8,13 +8,13 @@ namespace cdroid {
 class TimeInterpolator;
 
 // Window-level Activity transition descriptor. This is NOT android.transition.Transition — it is a
-// lightweight description of a whole-Window animation. CDROID's Window is the composition root, so
-// only moving the Window itself (setPos) or setting its surface opacity (setAlpha) produces a
-// visible transition; a content view's translationX cannot move the surface (composeSurfaces blits
-// by getBound() and bypasses the View transform). Window owns instances set via setEnterTransition.
+// lightweight description of a whole-Window animation. The window's decor RenderNode is the single
+// transform state: compose reads translationX/Y (and scale, wave 2) from it, the frame/WMS/touch
+// geometry stays at rest (AOSP SurfaceControl-leash semantics; the view-space walkers exempt the
+// root node's matrix for exactly this reason). Window owns instances set via setEnterTransition.
 //   FADE  -> Window::setAlpha         (compose-side paint_with_alpha; virtual so the
 //                                      ObjectAnimator("alpha") property dispatch reaches it)
-//   SLIDE -> Window::setPos           (WindowManager::moveWindow, translates the whole window)
+//   SLIDE -> Window::setSurfaceTranslation (RenderNode translation; compose-side sub-pixel blit)
 class ActivityTransition {
 public:
     enum class Type { NONE, FADE, SLIDE };

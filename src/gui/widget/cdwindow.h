@@ -87,17 +87,13 @@ private:
     // afterwards), tracked only so closeContextMenu/~Window can dismiss it.
     ContextMenuBuilder* mContextMenu = nullptr;      // owned
     MenuDialogHelper* mContextMenuHelper = nullptr;  // self-owned; dismiss() is idempotent
-    // Compose-time visual translation — CDROID's SurfaceControl::setPosition. The SLIDE activity
-    // transition animates ONLY this offset (composeSurfaces adds it to the blit); the real frame
-    // (mWindowFrame below) stays at the resting position, so a11y bounds, input hit-testing and
-    // WMS placement are stable mid-animation — AOSP semantics (window animations are surface-side
-    // transforms; WindowState's frame never moves).
-    /* FLOAT: window-animation blits go through the cairo compose path
-     * (set_source takes doubles), and a 20dp popup rise over the standard
-     * curve quantized to ints stuck several frames at the tail then jumped
-     * 1px — the dialog enter/exit "jitter". Damage/region consumers round. */
-    float mSurfaceDx = 0;
-    float mSurfaceDy = 0;
+    /* Compose-time visual translation lives in the decor RenderNode
+     * (translationX/Y — the single transform state): the SLIDE activity
+     * transition animates it via setSurfaceTranslation; the real frame
+     * (mWindowFrame) stays at rest, so a11y bounds, input hit-testing and
+     * WMS placement are stable mid-animation (AOSP SurfaceControl
+     * semantics). FLOAT end to end: compose blits sub-pixel; damage/region
+     * consumers round. */
     bool mPendingEnterAnim  = false; // run mEnterTransition after the first doTraversal (content drawn)
     bool mInTransition      = false; // enter-transition re-entrancy flag (runActivityTransition)
     bool mDestroyed         = false; // set in ~Window so the animator end-callback skips finishClose
@@ -367,8 +363,14 @@ public:
      * vacated band repaints from the windows below). The size-driven counterpart
      * of setPos — the IME window resizes itself to its keyboard content. */
     void resize(int width,int height);
-    /* Visual-only surface translation (see mSurfaceDx). Real moves go through setPos. */
+    /* Visual-only surface translation (decor RenderNode translationX/Y). Real moves go through setPos. */
     void setSurfaceTranslation(float dx, float dy);
+    /* Compose-only discipline interception: View::setTranslationX/Y would
+     * write the SAME RenderNode but drag the whole invalidation pipeline
+     * (root repaint every frame mid-animation). The virtual override
+     * catches View*-typed calls too — a private using-shadow cannot. */
+    void setTranslationX(float x) override;
+    void setTranslationY(float y) override;
     // AOSP Window.getAttributes/setAttributes. getAttributes returns the LIVE
     // object — mutate fields on it and call WindowManager::relayoutWindow,
     // exactly how AOSP dialogs tune their window before showing.

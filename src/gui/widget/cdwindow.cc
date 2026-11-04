@@ -864,18 +864,27 @@ void Window::resize(int width,int height){
     }
 }
 
+void Window::setTranslationX(float x){ setSurfaceTranslation(x, getTranslationY()); }
+void Window::setTranslationY(float y){ setSurfaceTranslation(getTranslationX(), y); }
+
 void Window::setSurfaceTranslation(float dx,float dy){
-    if (dx == mSurfaceDx && dy == mSurfaceDy) return;
+    /* RenderNode-backed single transform state; direct node writes - the
+     * View setter invalidation pipeline is wasted for a compose-only
+     * property (setAlphaNoInvalidation discipline). */
+    if (dx == getTranslationX() && dy == getTranslationY()) return;
     // Damage model for a moving surface (AOSP's SurfaceFlinger recomposites everything; CDROID's
     // damage-region compositor must be told): the area the surface VACATES at the old offset is
     // repainted from the windows below, and this window's full extent re-blits at the new offset.
     // Damage regions stay integral (Cairo::Region is int-based) — round the
     // vacated origin; the VISUAL blit keeps sub-pixel precision (see
     // composeSurfaces' blitX/blitY).
-    const Rect vacated = Rect::Make(mWindowFrame.left + (int)lroundf(mSurfaceDx),
-            mWindowFrame.top + (int)lroundf(mSurfaceDy), getWidth(), getHeight());
-    mSurfaceDx = dx;
-    mSurfaceDy = dy;
+    const Rect vacated = Rect::Make(mWindowFrame.left + (int)lroundf(getTranslationX()),
+            mWindowFrame.top + (int)lroundf(getTranslationY()), getWidth(), getHeight());
+    /* Direct RenderNode writes ONLY: never View::setTranslationX on a
+     * Window — its invalidation pipeline repaints the whole tree for a
+     * compose-only property (see the alpha twin, setAlphaNoInvalidation). */
+    mRenderNode->setTranslationX(dx);
+    mRenderNode->setTranslationY(dy);
     if (isAttachedToWindow())
         WindowManager::getInstance().exposeRegionBelow(this, vacated);
     const Rect selfLocal = Rect::Make(0, 0, getWidth(), getHeight());
@@ -1081,7 +1090,7 @@ void Window::setAlpha(float alpha){
              * non-empty (last-compose) visible region: blitting a window
              * nothing can see through is pure render burn. */
             WindowManager::getInstance().exposeRegionBelow(this,
-                    Rect::Make(mWindowFrame.left + mSurfaceDx, mWindowFrame.top + mSurfaceDy, getWidth(), getHeight()),
+                    Rect::Make(mWindowFrame.left + getTranslationX(), mWindowFrame.top + getTranslationY(), getWidth(), getHeight()),
                     /*onlyVisible=*/true);
         }
         // The fade animator drives this from the Choreographer's ANIMATION
@@ -1888,8 +1897,8 @@ void Window::handleSwipeDismissTouch(MotionEvent& event){
         break;
     }
     case MotionEvent::ACTION_UP: {
-        const bool dismiss = (mSurfaceDx > getWidth() * DEFAULT_SWIPE_DISMISS_DRAG_WIDTH_RATIO)
-                || (mSurfaceDx > 0 && mSwipeDismissVelocity
+        const bool dismiss = (getTranslationX() > getWidth() * DEFAULT_SWIPE_DISMISS_DRAG_WIDTH_RATIO)
+                || (getTranslationX() > 0 && mSwipeDismissVelocity
                         > ViewConfiguration::get(getContext()).getScaledMinimumFlingVelocity());
         mSwipeDismissDragging = false;
         if (dismiss) {
@@ -1907,7 +1916,7 @@ void Window::handleSwipeDismissTouch(MotionEvent& event){
 }
 
 void Window::springBackSurface(){
-    if (mSurfaceDx == 0 && mSurfaceDy == 0) return;
+    if (getTranslationX() == 0 && getTranslationY() == 0) return;
     /* Replace any in-flight spring (a new drag interrupting the previous
      * spring-back): the plain `mSwipeBackAnimator = anim` overwrite leaked
      * the previous animator — same null-cancel-delete discipline as the
@@ -1918,7 +1927,7 @@ void Window::springBackSurface(){
         prev->cancel();
         delete prev;
     }
-    const float from = mSurfaceDx;
+    const float from = getTranslationX();
     ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{0.f, 1.f});
     anim->setDuration(200);
     anim->addUpdateListener([this, from](ValueAnimator& a) {

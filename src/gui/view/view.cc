@@ -1854,7 +1854,10 @@ void View::transformFromViewToWindowSpace(int*inOutLocation){
         inOutLocation[0] = inOutLocation[1] = 0;
         return;
     }
-    if(!hasIdentityMatrix()){
+    /* Root (window) start site: same compose-only matrix exemption as the
+     * ancestor loop below — the starting view IS the window when called on
+     * the decor itself (getLocationInWindow on the root). */
+    if(mParent != nullptr && !hasIdentityMatrix()){
         getMatrix().transform_point(position[0],position[1]);
     }
     position[0] += mLeft;
@@ -1863,7 +1866,14 @@ void View::transformFromViewToWindowSpace(int*inOutLocation){
     while (view) {
         position[0] -= view->mScrollX;
         position[1] -= view->mScrollY;
-        if (!view->hasIdentityMatrix()) {
+        /* ...and its MATRIX is compose-only: the root view IS the window,
+         * whose RenderNode translation (surface slide) / scale live in the
+         * compositor, not in view geometry (AOSP window animations ride the
+         * SurfaceControl, never the decor matrix). Applying it here made
+         * every in-window coordinate see the mid-animation offset. Same
+         * exemption shape as the left/top rule below; scale (wave 2) rides
+         * this same gate. */
+        if (view->mParent != nullptr && !view->hasIdentityMatrix()) {
             view->getMatrix().transform_point(position[0],position[1]);
         }
         /* The ROOT view (no parent) IS the window: its left/top carry the
@@ -1888,7 +1898,7 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
     // every transformed view reported garbage bounds (a11y dumps showed the
     // scaled SLA tab at INT_MIN). Same trap and pattern as getHitRect below.
     Rectangle tmp;
-    if (!hasIdentityMatrix()) {
+    if (mParent != nullptr && !hasIdentityMatrix()) {   /* root = compose-only matrix (see the walker note) */
         tmp.x = rect.left; tmp.y = rect.top; tmp.width = rect.width; tmp.height = rect.height;
         getMatrix().transform_rectangle(tmp);
         rect.set((float)tmp.x, (float)tmp.y, (float)tmp.width, (float)tmp.height);
@@ -1906,7 +1916,9 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
             rect.width= std::min(rect.width,(float)parentView->getWidth());//rect.right = std::min(rect.right, parentView->getWidth());
             rect.height=std::min(rect.height,(float)parentView->getHeight());//rect.bottom = std::min(rect.bottom, parentView->getHeight());
         }
-        if (!parentView->hasIdentityMatrix()) {
+        /* Root matrix = compose-only (window RenderNode translation/scale
+         * live in the compositor — see transformFromViewToWindowSpace). */
+        if (parentView->mParent != nullptr && !parentView->hasIdentityMatrix()) {
             tmp.x = rect.left; tmp.y = rect.top; tmp.width = rect.width; tmp.height = rect.height;
             parentView->getMatrix().transform_rectangle(tmp);
             rect.set((float)tmp.x, (float)tmp.y, (float)tmp.width, (float)tmp.height);
@@ -7288,7 +7300,11 @@ void View::transformMatrixToGlobal(Matrix& matrix){
         matrix.translate(-vp->mScrollX, -vp->mScrollY);
     }
     matrix.translate(mLeft, mTop);
-    if (!hasIdentityMatrix()) {
+    /* Root (window) matrix is compose-only: translation/scale ride the
+     * compositor, NOT view geometry (cross-window forwarding and transition
+     * alignment must not see the mid-animation offset). left/top stay — the
+     * window origin is part of this matrix's screen-space semantics. */
+    if (mParent != nullptr && !hasIdentityMatrix()) {
         Matrix mtx=getMatrix();
         matrix.multiply(matrix,mtx);
     }
@@ -7301,7 +7317,7 @@ void View::transformMatrixToLocal(Matrix& matrix){
         matrix.translate(vp->mScrollX, vp->mScrollY);
     }
     matrix.translate(-mLeft, -mTop);
-    if (!hasIdentityMatrix()) {
+    if (mParent != nullptr && !hasIdentityMatrix()) {   /* root = compose-only matrix */
         Matrix inv=getInverseMatrix();
         matrix.multiply(matrix,inv);
     }

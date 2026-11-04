@@ -42,7 +42,7 @@ void WindowManager::damageWindow(Window*w,const Rect&grc){
      * sees every producer. */
     Rect rc = grc;
     Rect eff = w->mWindowFrame;
-    eff.offset(w->mSurfaceDx, w->mSurfaceDy);
+    eff.offset((int)lroundf(w->getTranslationX()), (int)lroundf(w->getTranslationY())); /* rendernode compose translation; damage rects are integral */
     rc.intersect(eff);
     rc.offset(-eff.left, -eff.top);
     if (!rc.empty()) w->mPendingRgn->do_union((const Cairo::RectangleInt&)rc);

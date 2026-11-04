@@ -45,12 +45,13 @@ namespace cdroid {
 using namespace cdroid::internal;
 
 // =====================================================================================
-//  Activity transitions (Window-level: setAlpha for Fade, setPos for Slide)
-//  CDROID's Window is the composition root, so only moving the Window itself (setPos) or setting
-//  its surface opacity (setAlpha) produces a visible whole-window transition; a content view's
-//  translationX cannot move the surface (composeSurfaces blits by getBound(), bypassing the View
-//  transform). Mirrors android.app.Activity transition API names; the implementation is NOT
-//  android.transition.Transition (content-level).
+//  Activity transitions (Window-level: setAlpha for Fade, setSurfaceTranslation for Slide)
+//  The window's decor RenderNode is the single transform state: compose reads
+//  translationX/Y from it and blits the surface at the resting frame + offset, so a
+//  WINDOW-level translation moves the whole surface while frame/a11y/input stay at rest
+//  (AOSP SurfaceControl semantics). Content-view translations are a different thing
+//  (view geometry). Mirrors android.app.Activity transition API names; the implementation
+//  is NOT android.transition.Transition (content-level).
 // =====================================================================================
 void Window::setEnterTransition(ActivityTransition* t) {
     delete mEnterTransition;
@@ -414,17 +415,17 @@ GraphDevice::GhostLayer* Window::captureGhost() {
     GraphDevice::GhostLayer* g = GraphDevice::getInstance().adoptGhost(
             mAttachInfo->mCanvas->detachSurface(), mWindowFrame);
     if (g == nullptr) return nullptr;
-    g->dx = mSurfaceDx;
-    g->dy = mSurfaceDy;
+    g->dx = getTranslationX();
+    g->dy = getTranslationY();
     // Carry the in-flight enter fade too: dismiss during a FADE enter leaves the
     // window's alpha mid-flight (the canceled animator's end listener only resets
     // the surface translation), so the ghost must CONTINUE from the on-screen
     // opacity — its pixels hold full content, a fresh alpha=1 ghost would pop
     // the frame bright before fading out.
     g->alpha = getAlpha();
-    if (mSurfaceDx != 0 || mSurfaceDy != 0) {
+    if (getTranslationX() != 0 || getTranslationY() != 0) {
         g->lastRect = mWindowFrame;
-        g->lastRect.offset((int)lroundf(mSurfaceDx), (int)lroundf(mSurfaceDy));
+        g->lastRect.offset((int)lroundf(getTranslationX()), (int)lroundf(getTranslationY()));
     }
     return g;
 }
@@ -476,7 +477,7 @@ void Window::startGhostExit(ActivityTransition* t) {
         wireTransitionAnimator(anim, t, endListener);
         anim->addUpdateListener([ghost, startX, startY, endX, endY, startAlpha, fades](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            ghost->dx = startX + (endX - startX) * f;   // sub-pixel (see mSurfaceDx)
+            ghost->dx = startX + (endX - startX) * f;   // sub-pixel (window RenderNode translationX)
             ghost->dy = startY + (endY - startY) * f;
             if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
