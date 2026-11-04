@@ -151,12 +151,7 @@ int32_t GFXSetSurfaceColorKey(GFXHANDLE surface,uint32_t color) {
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
     int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
     int dy = dstrect ? dstrect->y : 0;
-    if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
-        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
-        if (dstrect->w != sw || dstrect->h != sh)
-            return E_ERROR;   /* scaling needs a scaler - not on this backend */
-    }
+    /* Scaling: IDirectFBSurface::StretchBlit handles it natively. */
 
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
@@ -197,7 +192,12 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     rd = rs;
     dx += screenMargin.x;
     dy += screenMargin.y;
-    dfbdst->Blit(dfbdst,dfbsrc,&rs,dx,dy);
+    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h)) {
+        DFBRectangle dstr = { .x=dx, .y=dy, .w=dstrect->w, .h=dstrect->h };
+        dfbdst->StretchBlit(dfbdst,dfbsrc,&rs,&dstr);
+    } else {
+        dfbdst->Blit(dfbdst,dfbsrc,&rs,dx,dy);
+    }
     region.x1= dx;
     region.y1= dy;
     region.x2= dx + rd.w;

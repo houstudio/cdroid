@@ -155,12 +155,7 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
     int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
     int dy = dstrect ? dstrect->y : 0;
-    if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
-        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
-        if (dstrect->w != sw || dstrect->h != sh)
-            return E_ERROR;   /* scaling needs a scaler - not on this backend */
-    }
+    /* Scaling: SDL_BlitScaled handles it natively (SDL2). */
 
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
@@ -199,7 +194,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     GFXRect rd=rs;
     rd.x = dx;
     rd.y = dy;
-    SDL_BlitSurface(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h)) {
+        rd.w = dstrect->w;
+        rd.h = dstrect->h;
+        SDL_BlitScaled(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    } else {
+        SDL_BlitSurface(nsrc->surface,(const SDL_Rect *)&rs,ndst->surface,(const SDL_Rect *)&rd);
+    }
     if(ndst->ishw)
         SDL_UpdateWindowSurface(sdlWindow);
     return 0;
