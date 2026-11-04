@@ -45,6 +45,7 @@ public:
         Rect bounds;         // resting bounds at removal (screen space)
         float alpha = 1.f;   // whole-surface fade (FADE exit)
         float dx = 0, dy = 0;  // compose-time translation (SLIDE exit, sub-pixel)
+        float sx = 1.f, sy = 1.f;  // inherited compose-only scale (SCALE exit)
         Rect lastRect;       // bounds at the previous compose (swept damage)
         Animator* animator = nullptr; // drives alpha/dx/dy; freed by removeGhost
         // The REMOVED window's own GFX surface, ADOPTED zero-copy at exit

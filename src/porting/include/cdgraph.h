@@ -127,8 +127,12 @@ typedef enum {
                             historical GFXBlit behavior */
 } GFXOp;
 
-/**Blit options; extend this struct (never the signature) for future ops.
-    Pass NULL for the default (GFX_OP_OVER, opaque). A non-NULL opt sets
+/**Blit options; behavior modifiers only (operator + alpha). GEOMETRY
+    (the dst rect) is a first-class signature parameter, not an opt field —
+    a silently-ignored geometry modifier is a wrong-output bug. Behavior
+    additions extend this struct; geometry evolution may change the
+    signature (tree-locked, no external consumers). Pass NULL for the
+    default (GFX_OP_OVER, opaque). A non-NULL opt sets
     fields: op as given, and alpha as the whole-source multiplier
     (255 = no fade) — no surface state is consulted or restored.*/
 typedef struct {
@@ -138,8 +142,13 @@ typedef struct {
 
 /**This function Blit source surface to dest surface .
     @param [in]dstsurface                     The dest surface which used to blit to.
-    @param [in]dx                             The position x which source surface blit to
-    @param [in]dy                             The position y which source surface blit to
+    @param [in]dstrect                        Destination rect: position AND size.
+                                               Size different from srcrect (or from
+                                               the source surface when srcrect is
+                                               NULL) means SCALE to fit (hardware
+                                               scaler where available; backends
+                                               without one return E_ERROR). NULL =
+                                               whole dst surface at 1:1.
     @param [in]srcsurface                     The source surface
     @param [in]srcrect                        The rectange(area) in source surface we want to blit
     @param [in]opt                            Blit options (operator + alpha), NULL = defaults
@@ -147,7 +156,7 @@ typedef struct {
     @retval E_ERROR
     For more information refer to @ref nglCreateSurface .
 */
-int32_t GFXBlit(GFXHANDLE dstsurface, int dx, int dy, GFXHANDLE srcsurface, const GFXRect* srcrect, const GFXBlitOpt* opt);
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface, const GFXRect* srcrect, const GFXBlitOpt* opt);
 int32_t GFXBatchBlit(GFXHANDLE dstsurface, const GFXPoint* dest_point, GFXHANDLE srcsurface, const GFXRect* srcrects);
 int32_t GFXFlip(GFXHANDLE dstsurface);
 

@@ -371,6 +371,15 @@ public:
      * catches View*-typed calls too — a private using-shadow cannot. */
     void setTranslationX(float x) override;
     void setTranslationY(float y) override;
+    /* Compose-only surface scale about the window center (RenderNode
+     * scaleX/Y); swept damage = previous scaled rect (see setSurfaceTranslation).
+     * Backends without a scaler fall back to a cairo scaled blit. */
+    void setSurfaceScale(float sx, float sy);
+    void setScaleX(float sx) override;
+    void setScaleY(float sy) override;
+    /* The screen-space rect this window currently covers: the frame scaled
+     * by the RenderNode scale about its center, then translated. */
+    Rect scaledFrameRect() const;
     // AOSP Window.getAttributes/setAttributes. getAttributes returns the LIVE
     // object — mutate fields on it and call WindowManager::relayoutWindow,
     // exactly how AOSP dialogs tune their window before showing.

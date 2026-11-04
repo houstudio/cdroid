@@ -686,11 +686,22 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     return E_OK;
 }
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect* srcrect, const GFXBlitOpt* opt) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect* srcrect, const GFXBlitOpt* opt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+
     /* Effective op/alpha: a non-NULL opt overrides BOTH (stateless); NULL
      * keeps GFX_OP_OVER at full opacity (the historic behavior). */
     const GFXOp effOp = opt ? opt->op : GFX_OP_OVER;
     const uint8_t effAlpha = opt ? opt->alpha : 255;
+    /* Scaling rides the XRender route only; the classic XPutImage path is
+     * strictly 1:1 - reject a size-mismatched dstrect rather than silently
+     * blit the wrong size. A 1:1 dstrect is fine (same size, just placed). */
+    if (dstrect && !xrAvailable && srcsurface != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : ((XImage*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((XImage*)srcsurface)->height;
+        if (dstrect->w != sw || dstrect->h != sh) return E_ERROR;
+    }
     XImage *ndst=(XImage*)dstsurface;
     XImage *nsrc=(XImage*)srcsurface;
     GFXRect rs = {0,0};
@@ -741,11 +752,34 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
             Picture mask = None;
             if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
             const int xrop = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
+            /* Scaled blit (dstrect size != srcrect size): server-side scale via a
+             * src-picture transform — the matrix carries the SAMPLING RATIO
+             * src/dst (inverted vs the geometry ratio); bilinear filter or
+             * a scale-up of a UI surface shows hard stair steps. The
+             * transform is reset right after (per-picture server state). */
+            const int dstW2 = dstrect ? (dstrect->w > 0 ? dstrect->w : 1) : rs.w;
+            const int dstH2 = dstrect ? (dstrect->h > 0 ? dstrect->h : 1) : rs.h;
+            const int scaled = (dstW2 != rs.w) || (dstH2 != rs.h);
+            if (scaled) {
+                XTransform xf = {{
+                    {XDoubleToFixed((double)rs.w / dstW2), 0, 0},
+                    {0, XDoubleToFixed((double)rs.h / dstH2), 0},
+                    {0, 0, XDoubleToFixed(1)}}};
+                XRenderSetPictureTransform(x11Display, s->pic, &xf);
+                XRenderSetPictureFilter(x11Display, s->pic, "bilinear", NULL, 0);
+            }
             XRenderComposite(x11Display, xrop, s->pic, mask, xrMainPic,
                     rs.x, rs.y, 0, 0,
-                    dx + screenMargin.x, dy + screenMargin.y, rs.w, rs.h);
+                    dx + screenMargin.x, dy + screenMargin.y, dstW2, dstH2);
+            if (scaled) {
+                XTransform id = {{
+                    {XDoubleToFixed(1), 0, 0},
+                    {0, XDoubleToFixed(1), 0},
+                    {0, 0, XDoubleToFixed(1)}}};
+                XRenderSetPictureTransform(x11Display, s->pic, &id);
+            }
             XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,
-                      dx + screenMargin.x, dy + screenMargin.y, rs.w, rs.h,
+                      dx + screenMargin.x, dy + screenMargin.y, dstW2, dstH2,
                       dx + screenMargin.x, dy + screenMargin.y);
             presented = 1;
         }

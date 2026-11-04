@@ -471,7 +471,10 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 }
 
 #define MIN(x,y) ((x)>(y)?(y):(x))
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect*srcrect,const GFXBlitOpt* blitopt) {
+int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect,const GFXBlitOpt* blitopt) {
+    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dy = dstrect ? dstrect->y : 0;
+
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;
@@ -571,8 +574,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
 
     stDstRect.s32Xpos = dx+screenMargin.x*(ndst->ishw?1:0);
     stDstRect.s32Ypos = dy+screenMargin.y*(ndst->ishw?1:0);
-    stDstRect.u32Width = rs.w;
-    stDstRect.u32Height= rs.h;
+    stDstRect.u32Width = dstrect ? dstrect->w : rs.w;
+    stDstRect.u32Height= dstrect ? dstrect->h : rs.h;
     LOGV("*Blit %p(%d,%d,%d,%d)->%p(%d,%d,%d,%d) gfx.src=%dx%dx%d/%d@%llx gfx.dst=%dx%dx%d/%d@%llx",
         nsrc,stSrcRect.s32Xpos,stSrcRect.s32Ypos, stSrcRect.u32Width, stSrcRect.u32Height,
         ndst,stDstRect.s32Xpos,stDstRect.s32Ypos, stDstRect.u32Width,stDstRect.u32Height,

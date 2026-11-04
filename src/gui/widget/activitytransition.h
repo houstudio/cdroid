@@ -17,7 +17,7 @@ class TimeInterpolator;
 //   SLIDE -> Window::setSurfaceTranslation (RenderNode translation; compose-side sub-pixel blit)
 class ActivityTransition {
 public:
-    enum class Type { NONE, FADE, SLIDE };
+    enum class Type { NONE, FADE, SLIDE, SCALE };
 
     /* An authored translate delta carried over from the window-animation
      * resource (android.view.animation.TranslateAnimation units). AOSP's WMS
@@ -66,6 +66,24 @@ public:
         t->mStartOffset = startOffset;
         return t;
     }
+    // Scale-up enter / scale-down exit about the window center (AOSP
+    // ActivityOptions.makeScaleUpAnimation semantics), driven through the
+    // compose-only RenderNode scale (hardware scaler where available).
+    static ActivityTransition* scale(int64_t durationMs = 300,
+            const TimeInterpolator* interpolator = nullptr, int64_t startOffset = 0,
+            float from = 0.8f, float to = 1.f, bool fadeAlong = true) {
+        ActivityTransition* t = new ActivityTransition();
+        t->mType = Type::SCALE;
+        t->mDuration = durationMs;
+        t->mInterpolator = interpolator;
+        t->mStartOffset = startOffset;
+        t->mScaleFrom = from;
+        t->mScaleTo = to;
+        t->mFadeAlong = fadeAlong;
+        return t;
+    }
+    float scaleFrom() const { return mScaleFrom; }
+    float scaleTo() const { return mScaleTo; }
     // Legacy edge-only slide (programmatic transitions; no authored deltas —
     // the edge's full-offscreen formula drives the motion).
     static ActivityTransition* slide(int edge, int64_t durationMs = 300,
@@ -91,6 +109,7 @@ public:
 private:
     ActivityTransition() = default;
     Type    mType = Type::NONE;
+    float   mScaleFrom = 0.8f, mScaleTo = 1.f;
     int     mSlideEdge = 0;
     int64_t mDuration = 300;
     const TimeInterpolator* mInterpolator = nullptr;  // borrowed (style cache)

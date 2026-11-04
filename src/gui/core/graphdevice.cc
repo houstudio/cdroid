@@ -54,6 +54,23 @@ Rect unionRect(const Rect& a, const Rect& b) {
     const int bo = std::max(a.top + a.height, b.top + b.height);
     return Rect::MakeLTRB(l, t, r, bo);
 }
+
+/* The ghost's current screen rect: bounds scaled (center-anchored) by the
+ * inherited compose-only scale, then translated. */
+static Rect ghostRect(const GraphDevice::GhostLayer* g) {
+    Rect r = g->bounds;
+    if (g->sx != 1.f || g->sy != 1.f) {
+        const float cx = r.left + r.width * 0.5f;
+        const float cy = r.top + r.height * 0.5f;
+        const int nw = (int)lroundf(r.width * g->sx);
+        const int nh = (int)lroundf(r.height * g->sy);
+        r.left = (int)lroundf(cx - nw * 0.5f);
+        r.top  = (int)lroundf(cy - nh * 0.5f);
+        r.width = nw; r.height = nh;
+    }
+    r.offset((int)lroundf(g->dx), (int)lroundf(g->dy));
+    return r;
+}
 } // namespace
 
 GraphDevice&GraphDevice::getInstance(){
@@ -114,7 +131,7 @@ int GraphDevice::init(){
         RefPtr<Surface>logoSurf = ImageSurface::create(logoBuffer,Surface::Format::ARGB32,mScreenWidth,mScreenHeight,pitch);
         RefPtr<Cairo::Context>logoContext=Cairo::Context::create(logoSurf);
         showLogo(logoContext.get(),img);
-        GFXBlit(mPrimarySurface,0,0,logoSurface,nullptr,nullptr);
+        GFXBlit(mPrimarySurface,nullptr,logoSurface,nullptr,nullptr);
         GFXDestroySurface(logoSurface);
     }else{
         showLogo(mPrimaryContext,img);
@@ -321,14 +338,14 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
          * The region lands in SURFACE-local space via the translated
          * origin, matching pendingRgn's local coordinates. */
         Rect rcw = (*w)->mWindowFrame;
-        rcw.offset((int)lroundf((*w)->getTranslationX()), (int)lroundf((*w)->getTranslationY()));
+        rcw = (*w)->scaledFrameRect();   /* scale + translation, center-anchored */
         RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             Rect r=(*w1)->mWindowFrame;
-            r.offset((int)lroundf((*w1)->getTranslationX()), (int)lroundf((*w1)->getTranslationY()));
+            r = (*w1)->scaledFrameRect();
             newrgn->subtract((const RectangleInt&)r);
         }
         newrgn->translate(-rcw.left,-rcw.top);
@@ -425,13 +442,30 @@ void GraphDevice::composeSurfaces(){
         // to quantize into the dialog "jitter".
         rcw.left += (int)lroundf(wins[i]->getTranslationX());
         rcw.top  += (int)lroundf(wins[i]->getTranslationY());
-        /* Sub-pixel blit (a133fd14f): the cairo path composites at the exact
-         * float position — the integer-blit experiment (quantized to rcw.left)
-         * re-introduced ±1px positional judder on translated windows and is
-         * retired: user-visible as the IME slide's lateral wobble. */
         const double blitX = wBounds[i].left   + wins[i]->getTranslationX();
         const double blitY = wBounds[i].top    + wins[i]->getTranslationY();
-        const GFXBlitOpt copyOpt = { GFX_OP_COPY, 255 };   /* see Window::isOpaqueWindow */
+        /* Compose-only window SCALE (RenderNode scaleX/Y about the frame
+         * center): the blit target is the center-anchored scaled rect.
+         * Rotation is explicitly out of scope (per the chip survey - the
+         * targets cannot rotate well anyway), so frame space == buffer
+         * space and the scale basis needs no dual-space math. */
+        float wsx = wins[i]->getScaleX(), wsy = wins[i]->getScaleY();
+        /* rotation != 0: screen-space vs buffer-space scale basis
+         * (896f5185b family, third hit) — degrade to 1:1 until the
+         * dual-space math lands; 1:1 is safe. */
+        if (rotation != 0) { wsx = 1.f; wsy = 1.f; }
+        const bool scaled = (wsx != 1.f || wsy != 1.f);
+        int dstW = rcw.width, dstH = rcw.height;
+        double sBlitX = blitX, sBlitY = blitY;
+        if (scaled) {
+            dstW = (int)lroundf(rcw.width * wsx);
+            dstH = (int)lroundf(rcw.height * wsy);
+            if (dstW < 1) dstW = 1;   /* a scale-down frame may round to 0 */
+            if (dstH < 1) dstH = 1;
+            sBlitX = blitX + (rcw.width  - dstW) * 0.5;
+            sBlitY = blitY + (rcw.height - dstH) * 0.5;
+        }
+        const GFXBlitOpt copyOpt = { GFX_OP_COPY, 255 };
         const GFXBlitOpt* winOpt =
                 (wins[i]->getAlpha() >= 1.0f && wins[i]->isOpaqueWindow()) ? &copyOpt : nullptr;
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
@@ -460,10 +494,31 @@ void GraphDevice::composeSurfaces(){
              * that cannot composite (capability gate) return an error and
              * we take the cairo route below. */
             const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
+            const GFXRect fadeDst = { (int)lroundf(sBlitX), (int)lroundf(sBlitY),
+                    (uint32_t)dstW, (uint32_t)dstH };
             if (hdlSurface != nullptr && mPrimarySurface != nullptr
-                    && GFXBlit(mPrimarySurface, rcw.left, rcw.top, hdlSurface,
-                               nullptr, &fadeOpt) == E_OK) {
-                /* GE fade committed */
+                    && GFXBlit(mPrimarySurface, &fadeDst,
+                               hdlSurface, nullptr, &fadeOpt) == E_OK) {
+                /* GE fade committed (scaled when the window is mid-scale) */
+            } else if (scaled) {
+                /* Scaled cairo fade: pattern matrix + PAD, clipped to the
+                 * scaled rect (PAD without a clip paints the edge pixels
+                 * across the whole screen). */
+                mPrimaryContext->save();
+                mPrimaryContext->reset_clip();
+                mPrimaryContext->rectangle(sBlitX, sBlitY, dstW, dstH);
+                mPrimaryContext->clip();
+                mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
+                mPrimaryContext->set_source(wSurfaces[i]->get_target(), 0, 0);
+                Cairo::RefPtr<Cairo::Pattern> pat = mPrimaryContext->get_source();
+                Cairo::Matrix m;
+                m.xx = (double)dstW / rcw.width;  m.yx = 0;
+                m.xy = 0;                         m.yy = (double)dstH / rcw.height;
+                m.x0 = sBlitX;                    m.y0 = sBlitY;
+                pat->set_matrix(m);
+                pat->set_extend(Cairo::Pattern::Extend::PAD);
+                mPrimaryContext->paint_with_alpha(walpha);
+                mPrimaryContext->restore();
             } else {
                 /* No-backdrop part of the fade: where nothing sits below this
                  * window, the primary still holds the PREVIOUS frame's composite
@@ -524,7 +579,36 @@ void GraphDevice::composeSurfaces(){
         RectangleInt rs={0,0,rcw.width,rcw.height};
         RectangleInt rd={0,0,rcw.width,rcw.height};
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
-        GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd,winOpt);
+        if (scaled) { dx = (int)lroundf(sBlitX); dy = (int)lroundf(sBlitY); }
+        const GFXRect blitDst = { dx, dy, (uint32_t)rd.width, (uint32_t)rd.height };
+        if (scaled && hdlSurface != nullptr) {
+            /* B1: the SOURCE rect stays unscaled (rd = the window surface's
+             * own extent); the DST rect alone carries the scaled geometry. */
+            const GFXRect srcRect = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
+            if (GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &srcRect, winOpt) != E_OK) {
+            /* scaler rejected (capability gate): cairo scaled paint,
+             * clipped to the scaled rect (PAD without clip = screen flood) */
+            mPrimaryContext->save();
+            mPrimaryContext->reset_clip();
+            mPrimaryContext->rectangle(sBlitX, sBlitY, dstW, dstH);
+            mPrimaryContext->clip();
+            mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
+            mPrimaryContext->set_source(wSurfaces[i]->get_target(), 0, 0);
+            Cairo::RefPtr<Cairo::Pattern> pat = mPrimaryContext->get_source();
+            Cairo::Matrix m;
+            m.xx = (double)dstW / rcw.width;  m.yx = 0;
+            m.xy = 0;                         m.yy = (double)dstH / rcw.height;
+            m.x0 = sBlitX;                    m.y0 = sBlitY;
+            pat->set_matrix(m);
+            pat->set_extend(Cairo::Pattern::Extend::PAD);
+            mPrimaryContext->paint();
+            mPrimaryContext->restore();
+            } else {
+                GFXBlit(mPrimarySurface, &blitDst, hdlSurface, (const GFXRect*)&rd, winOpt);
+            }
+        } else {
+            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, (const GFXRect*)&rd, winOpt);
+        }
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
         if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
@@ -537,7 +621,8 @@ void GraphDevice::composeSurfaces(){
             trackFPS(*wSurfaces[i]);
             LOGV("FPS=%s fpsrect=(%d,%d,%d,%d)->(%d,%d)",mFPSText.c_str(),recFPS.left,recFPS.top,recFPS.width,recFPS.height,dx,dy);
             rotateRectInWindow(rcw,mRectBanner,recFPS,dx,dy,rotation);
-            if( hdlSurface)GFXBlit(mPrimarySurface , dx,dy, hdlSurface,(const GFXRect*)&recFPS,nullptr);
+            if( hdlSurface){ const GFXRect fpsDst = { dx, dy, (uint32_t)recFPS.width, (uint32_t)recFPS.height };
+              GFXBlit(mPrimarySurface, &fpsDst, hdlSurface, (const GFXRect*)&recFPS, nullptr); }
         }
         if(hdlSurface==nullptr){
             mPrimaryContext->set_source(wSurfaces[i]->get_target(),rcw.left,rcw.top);
@@ -559,12 +644,14 @@ void GraphDevice::composeSurfaces(){
              * paint_with_alpha over the uncached fb — same treatment as the
              * window fade path above. Stateless GFXBlitOpt form;
              * capability-gated backends fall through to the wrapper. */
+            const Rect gr = ghostRect(g);
+            const bool gscaled = (g->sx != 1.f || g->sy != 1.f);
             const GFXBlitOpt ghostFade = { GFX_OP_OVER,
                     (uint8_t)(g->alpha * 255.f + 0.5f) };
+            const GFXRect ghostDst = { gr.left, gr.top,
+                    (uint32_t)gr.width, (uint32_t)gr.height };
             if (g->adopted != nullptr && mPrimarySurface != nullptr
-                    && GFXBlit(mPrimarySurface,
-                            g->bounds.left + (int)lroundf(g->dx),
-                            g->bounds.top  + (int)lroundf(g->dy),
+                    && GFXBlit(mPrimarySurface, &ghostDst,
                             (GFXHANDLE)g->adopted, nullptr, &ghostFade) == E_OK) {
                 commitedRects++;
                 continue;
@@ -572,8 +659,22 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->save();
             mPrimaryContext->reset_clip();
             mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-            mPrimaryContext->set_source(g->snapshot,
-                    g->bounds.left + g->dx, g->bounds.top + g->dy);
+            if (gscaled) {
+                /* cairo scaled ghost: pattern matrix + PAD, clipped */
+                mPrimaryContext->rectangle(gr.left, gr.top, gr.width, gr.height);
+                mPrimaryContext->clip();
+                mPrimaryContext->set_source(g->snapshot, 0, 0);
+                Cairo::RefPtr<Cairo::Pattern> pat = mPrimaryContext->get_source();
+                Cairo::Matrix m;
+                m.xx = (double)gr.width / g->bounds.width;   m.yx = 0;
+                m.xy = 0;  m.yy = (double)gr.height / g->bounds.height;
+                m.x0 = gr.left;  m.y0 = gr.top;
+                pat->set_matrix(m);
+                pat->set_extend(Cairo::Pattern::Extend::PAD);
+            } else {
+                mPrimaryContext->set_source(g->snapshot,
+                        g->bounds.left + g->dx, g->bounds.top + g->dy);
+            }
             if (g->alpha < 1.f) {
                 mPrimaryContext->paint_with_alpha(g->alpha);
             } else {
@@ -671,6 +772,7 @@ void GraphDevice::clearGhosts() {
     }
 }
 
+
 void GraphDevice::composeGhosts() {
     if (mGhosts.empty()) return;
     // A ghost frame: repaint the swept region (previous ∪ current placement)
@@ -689,8 +791,7 @@ void GraphDevice::composeGhosts() {
     // (851947fe3); the posted compose paints ghosts the same way
     // (composeSurfaces loops mGhosts).
     for (GhostLayer* g : mGhosts) {
-        Rect cur = g->bounds;
-        cur.offset((int)lroundf(g->dx), (int)lroundf(g->dy));
+        Rect cur = ghostRect(g);
         WindowManager::getInstance().damageRegion(unionRect(g->lastRect, cur));
         g->lastRect = cur;
     }

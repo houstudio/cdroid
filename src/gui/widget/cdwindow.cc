@@ -867,6 +867,41 @@ void Window::resize(int width,int height){
 void Window::setTranslationX(float x){ setSurfaceTranslation(x, getTranslationY()); }
 void Window::setTranslationY(float y){ setSurfaceTranslation(getTranslationX(), y); }
 
+Rect Window::scaledFrameRect() const {
+    const float sx = getScaleX(), sy = getScaleY();
+    Rect r = mWindowFrame;
+    if (sx != 1.f || sy != 1.f) {
+        const float cx = r.left + r.width  * 0.5f;
+        const float cy = r.top  + r.height * 0.5f;
+        const int nw = (int)lroundf(r.width * sx);
+        const int nh = (int)lroundf(r.height * sy);
+        r.left   = (int)lroundf(cx - nw * 0.5f);
+        r.top    = (int)lroundf(cy - nh * 0.5f);
+        r.width  = nw;
+        r.height = nh;
+    }
+    r.offset((int)lroundf(getTranslationX()), (int)lroundf(getTranslationY()));
+    return r;
+}
+
+void Window::setSurfaceScale(float sx, float sy){
+    if (sx == getScaleX() && sy == getScaleY()) return;
+    /* Swept damage (scale = size-varying rect): vacate the PREVIOUS scaled
+     * rect below us, re-blit our full extent at the new scale. Same
+     * discipline as setSurfaceTranslation. */
+    const Rect vacated = scaledFrameRect();
+    mRenderNode->setScaleX(sx);   /* compose-only: direct node writes */
+    mRenderNode->setScaleY(sy);
+    if (isAttachedToWindow())
+        WindowManager::getInstance().exposeRegionBelow(this, vacated);
+    const Rect selfLocal = Rect::Make(0, 0, getWidth(), getHeight());
+    mPendingRgn->do_union((Cairo::RectangleInt&)selfLocal);
+    GraphDevice::getInstance().requestCompose();
+}
+
+void Window::setScaleX(float sx){ setSurfaceScale(sx, getScaleY()); }
+void Window::setScaleY(float sy){ setSurfaceScale(getScaleX(), sy); }
+
 void Window::setSurfaceTranslation(float dx,float dy){
     /* RenderNode-backed single transform state; direct node writes - the
      * View setter invalidation pipeline is wasted for a compose-only

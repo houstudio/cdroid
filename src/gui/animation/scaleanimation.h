@@ -53,6 +53,12 @@ protected:
     float resolveScale(float scale, int type, int data, int size, int psize);
 public:
     ScaleAnimation(Context* context,const AttributeSet& attrs);
+    // Extraction accessors (window-animation spec mining in cdwindowtransitions;
+    // AOSP keeps these private because WMS reads the resource XML directly).
+    float getFromX() const { return mFromX; }
+    float getFromY() const { return mFromY; }
+    float getToX() const { return mToX; }
+    float getToY() const { return mToY; }
     ScaleAnimation(float fromX, float toX, float fromY, float toY);
     ScaleAnimation(float fromX, float toX, float fromY, float toY,
             float pivotX, float pivotY);

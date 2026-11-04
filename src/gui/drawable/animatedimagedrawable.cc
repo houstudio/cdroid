@@ -377,7 +377,7 @@ void AnimatedImageDrawable::draw(Canvas& canvas){
         Cairo::Matrix mtx = canvas.get_matrix();
         double angle = std::atan2(mtx.xx,-mtx.xy)*180.0/M_PI;
         LOGD("canvas.angle = %d",(int(angle) - 90) % 360);
-        GFXBlit(handler,0,0,mImageHandler,nullptr,nullptr);
+        GFXBlit(handler,nullptr,mImageHandler,nullptr,nullptr);
 #endif
     }
     canvas.restore();

@@ -144,6 +144,7 @@ void Window::retireFromCompositor() {
 struct AnimSpec {
     ActivityTransition::Type type = ActivityTransition::Type::NONE;
     int slideEdge = 0;      // Gravity::LEFT/RIGHT/TOP/BOTTOM (SLIDE only)
+    float scaleFrom = 0.8f, scaleTo = 1.f;   // (SCALE only)
     // The translate child's own deltas+units: AOSP plays the resource's real
     // motion (popup_enter_material rises 20dp), never a full-offscreen edge
     // fly-in. Empty (authored=false) when the resource names no translate.
@@ -203,12 +204,14 @@ static AnimSpec extractAnimSpec(Animation* anim, bool enter) {
     int64_t duration = 0;
     TranslateAnimation* slide = nullptr;
     AlphaAnimation* fade = nullptr;
+    ScaleAnimation* scaleAnim = nullptr;
     for (Animation* a : parts) {
         if (a == nullptr) continue;
         duration = std::max<int64_t>(duration, a->getDuration());
         if (slide == nullptr) slide = dynamic_cast<TranslateAnimation*>(a);
         if (fade == nullptr && dynamic_cast<AlphaAnimation*>(a) != nullptr)
             fade = static_cast<AlphaAnimation*>(a);
+        if (scaleAnim == nullptr) scaleAnim = dynamic_cast<ScaleAnimation*>(a);
     }
     // The DOMINANT child (the translate that drives a SLIDE, the alpha that
     // drives a FADE) also lends its interpolator and startOffset — a
@@ -247,11 +250,19 @@ static AnimSpec extractAnimSpec(Animation* anim, bool enter) {
         spec.toX = {slide->toXType(), slide->toXValue(), true};
         spec.toY = {slide->toYType(), slide->toYValue(), true};
         spec.duration = duration > 0 ? duration : 300;
+    } else if (scaleAnim != nullptr) {
+        // Window-level scale is now expressible (compose-only RenderNode
+        // scale): the scale child drives a SCALE transition, with the paired
+        // alpha riding along — the classic grow_fade_in shape restored.
+        spec.type = ActivityTransition::Type::SCALE;
+        spec.scaleFrom = scaleAnim->getFromX();
+        spec.scaleTo   = scaleAnim->getToX();
+        spec.fadeAlong = fade != nullptr;
+        spec.duration = duration > 0 ? duration : 300;
     } else if (fade != nullptr) {
-        // A bare whole-surface fade is nearly imperceptible at the resource's own
-        // 150-220ms — the scale component it normally pairs with (the visible part of
-        // grow_fade_in) is not expressible window-level, so hold the fade long enough
-        // to read (window scaling is unsupported).
+        // A bare whole-surface fade is nearly imperceptible at the resource's
+        // own 150-220ms (the scale it normally pairs with is absent), so hold
+        // the fade long enough to read.
         constexpr int64_t MIN_FADE_DURATION_MS = 350;
         spec.type = ActivityTransition::Type::FADE;
         spec.duration = std::max<int64_t>(duration, MIN_FADE_DURATION_MS);
@@ -269,6 +280,11 @@ static ActivityTransition* transitionFromSpec(const AnimSpec& spec) {
         ActivityTransition* t = ActivityTransition::slide(spec.slideEdge, spec.duration,
                 spec.interpolator, spec.startOffset, spec.fromX, spec.fromY, spec.toX, spec.toY);
         t->setFadeAlong(spec.fadeAlong);
+        return t;
+    }
+    if (spec.type == ActivityTransition::Type::SCALE) {
+        ActivityTransition* t = ActivityTransition::scale(spec.duration, spec.interpolator,
+                spec.startOffset, spec.scaleFrom, spec.scaleTo, spec.fadeAlong);
         return t;
     }
     return nullptr;
@@ -417,6 +433,8 @@ GraphDevice::GhostLayer* Window::captureGhost() {
     if (g == nullptr) return nullptr;
     g->dx = getTranslationX();
     g->dy = getTranslationY();
+    g->sx = getScaleX();
+    g->sy = getScaleY();
     // Carry the in-flight enter fade too: dismiss during a FADE enter leaves the
     // window's alpha mid-flight (the canceled animator's end listener only resets
     // the surface translation), so the ghost must CONTINUE from the on-screen
@@ -460,6 +478,24 @@ void Window::startGhostExit(ActivityTransition* t) {
         wireTransitionAnimator(anim, t, endListener);
         anim->addUpdateListener([ghost](ValueAnimator& a) {
             ghost->alpha = 1.f - a.getAnimatedFraction();
+            GraphDevice::getInstance().composeGhosts();
+        });
+        ghost->animator = anim;
+        anim->start();
+    } else if (t->getType() == ActivityTransition::Type::SCALE) {
+        // Scale the snapshot down toward the window center (AOSP recents
+        // close flavor); starts from the inherited scale for mid-scale
+        // dismiss continuity, fadesAlong eases the paired alpha to 0.
+        const float from = ghost->sx;
+        const float startAlpha = ghost->alpha;
+        const bool fades = t->fadesAlong();
+        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, t->scaleTo()});
+        wireTransitionAnimator(anim, t, endListener);
+        anim->addUpdateListener([ghost, from, t, startAlpha, fades](ValueAnimator& a) {
+            const float f = a.getAnimatedFraction();
+            const float s = from + (t->scaleTo() - from) * f;
+            ghost->sx = ghost->sy = s;
+            if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
         });
         ghost->animator = anim;
@@ -562,6 +598,7 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
         // is removed/hidden right after, and an interrupted exit's re-enter lands here anyway.
         if (enter) {
             setSurfaceTranslation(0, 0);
+            setSurfaceScale(1.f, 1.f);
             if (endFades) setAlpha(1.f);
         }
         if (onEnd) onEnd();
@@ -577,6 +614,25 @@ void Window::runActivityTransition(ActivityTransition* t, bool enter, const std:
             std::vector<float>{enter ? 0.f : 1.f, enter ? 1.f : 0.f});
         wireTransitionAnimator(anim, t, endListener);
         mCurrentTransitionAnimator = anim;
+        anim->start();
+    } else if (t->getType() == ActivityTransition::Type::SCALE) {
+        // Compose-only scale about the window center (RenderNode scaleX/Y):
+        // enter ramps from->1 (AOSP scale-up), exit 1->to. fadesAlong runs
+        // the resource's alpha child in parallel (the classic grow_fade_in
+        // pairing that extractAnimSpec used to drop).
+        const float from = enter ? t->scaleFrom() : 1.f;
+        const float to   = enter ? 1.f : t->scaleTo();
+        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, to});
+        wireTransitionAnimator(anim, t, endListener);
+        const bool fades = t->fadesAlong();
+        anim->addUpdateListener([this, from, to, fades, enter](ValueAnimator& a) {
+            const float f = a.getAnimatedFraction();
+            const float s = from + (to - from) * f;
+            setSurfaceScale(s, s);
+            if (fades) setAlpha(enter ? f : 1.f - f);
+        });
+        mCurrentTransitionAnimator = anim;
+        if (enter) setSurfaceScale(t->scaleFrom(), t->scaleFrom());
         anim->start();
     } else { // SLIDE — animate the compose-time visual translation only. The real frame stays
              // at the resting position (getLeft()/getTop() are ALWAYS the rest — no capture),
