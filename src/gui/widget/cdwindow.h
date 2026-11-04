@@ -402,6 +402,9 @@ public:
      * Translucent/floating windows keep premultiplied OVER so their
      * transparent margins show the windows below. Computed on demand —
      * app background swaps are always reflected. */
+    /* Override contract: the overrider must guarantee the window's pixels
+     * are opaque edge to edge (including rounded corners / shadow drawables)
+     * — COPY stamps alpha raw, any translucent edge hard-cuts through. */
     virtual bool isOpaqueWindow() const;
     bool shouldCloseOnTouch(Context* context, MotionEvent& event);
     bool isOutOfBounds(Context* context, const MotionEvent& event);
