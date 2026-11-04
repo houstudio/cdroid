@@ -24,6 +24,9 @@
 #endif
 #include <time.h>
 #include <pixman.h>
+#ifdef HAVE_XRENDER_H
+#include <X11/extensions/Xrender.h>
+#endif
 static Display*x11Display= NULL;       /*drawing connection — main thread only*/
 static Display*x11EventDisplay= NULL;  /*dedicated event connection — X11EventProc only*/
 static pthread_t xEventThreadId = 0;      // X11EventProc thread; joined in onExit()
@@ -36,6 +39,122 @@ static GC eventGC = 0;                   /*on x11EventDisplay (Expose restores)*
 static volatile int x11RefreshPending = 0; /*latched by ConfigureNotify (event thread), consumed by GFXFlip (main)*/
 static XImage*mainSurface = NULL;
 static Pixmap x11Pixmap;
+
+/* ---- XRender server-side compositing (remote-X friendly) ----
+ * With Render present, GFXBlit into the main surface uploads only the
+ * SOURCE's changed rect into that source's own server pixmap and blends
+ * server-side (XRenderComposite): static lower windows never re-ship their
+ * pixels during an animation above them, and a whole-window fade costs one
+ * 4-byte mask refill + a Composite request instead of the full rect every
+ * frame. Without Render the classic path (client composite + XPutImage)
+ * runs unchanged. Premultiplied matches: CDROID ARGB32 is premultiplied,
+ * Render expects the same; GFX_OP_COPY -> PictOpSrc, GFX_OP_OVER ->
+ * PictOpOver. Coordinates are ints, same as the classic path. */
+#ifdef HAVE_XRENDER_H
+static int xrAvailable = 0;
+static Picture xrMainPic = 0;            /* Picture over x11Pixmap (the frame) */
+static XRenderPictFormat* xrSrcFmt = NULL; /* standard ARGB32 for sources   */
+static Picture xrMaskPic = 0;            /* 1x1 A8 mask, process-lifetime    */
+static Pixmap  xrMaskPixmap = 0;
+static uint8_t xrMaskAlpha = 0;          /* what the mask currently holds    */
+static GC xrGC = 0;                      /* for 32-deep slot pixmaps (a GC is
+                                            depth-bound to its creation drawable;
+                                            mainGC belongs to the 24-deep window
+                                            and BadMatch'es on 32-deep targets) */
+
+typedef struct { XImage*img; Pixmap pm; Picture pic; XImage*up;
+                 /* last uploaded rect + its sample hash: a fade blits the
+                  * same STATIC rect every frame — skip the pixel upload and
+                  * ship only the 4-byte mask fill + Composite request. */
+                 int lx,ly,lw,lh; unsigned long lhash; } XRSlot;
+#define XR_SLOTS 24
+static XRSlot xrSlots[XR_SLOTS];
+
+/* Sampled content hash (every 64th byte): cheap change detection for the
+ * upload-skip. A missed change costs one stale frame; a false hit costs a
+ * redundant upload — both benign for UI traffic. */
+static unsigned long xrSampleHash(XImage*img, const GFXRect*rs) {
+    unsigned long h = 1469598103934665603UL;
+    const uint8_t* base = (const uint8_t*)img->data;
+    for (int y = 0; y < rs->h; y++) {
+        const uint8_t* row = base + (size_t)(rs->y + y) * img->bytes_per_line + (size_t)rs->x * 4;
+        const int nbytes = rs->w * 4;
+        for (int x = 0; x < nbytes; x += 64) {
+            h ^= row[x];
+            h *= 1099511628211UL;
+        }
+    }
+    return h;
+}
+
+static XRSlot* xrSlot(XImage*img) {
+    for (int i = 0; i < XR_SLOTS; i++) if (xrSlots[i].img == img) return &xrSlots[i];
+    for (int i = 0; i < XR_SLOTS; i++) {
+        if (xrSlots[i].img == NULL) {
+            xrSlots[i].img = img;
+            xrSlots[i].pm = XCreatePixmap(x11Display, x11Window, img->width, img->height, 32);
+            xrSlots[i].pic = XRenderCreatePicture(x11Display, xrSlots[i].pm, xrSrcFmt, 0, NULL);
+            /* 32-deep upload shell over the SAME client buffer: the surface
+             * XImage carries DefaultDepth (24) but the slot pixmap is 32 —
+             * XPutImage demands matching depths (BadMatch otherwise). A hand
+             * rolled shell (the no-display GFXCreateSurface pattern) shares
+             * the pixels, owns nothing, frees with free(). */
+            XImage* up = (XImage*)calloc(1, sizeof(XImage));
+            up->width = img->width;
+            up->height = img->height;
+            up->depth = 32;
+            up->bits_per_pixel = 32;
+            up->format = ZPixmap;
+            up->byte_order = img->byte_order;
+            up->bitmap_unit = img->bitmap_unit;
+            up->bitmap_bit_order = img->bitmap_bit_order;
+            up->bitmap_pad = 32;
+            up->bytes_per_line = img->bytes_per_line;
+            up->data = img->data;
+            xrSlots[i].up = up;
+            xrSlots[i].lhash = 0;   /* force first upload */
+            return &xrSlots[i];
+        }
+    }
+    return NULL;   /* table full: caller falls back to the classic path */
+}
+static void xrSlotFree(XImage*img) {
+    for (int i = 0; i < XR_SLOTS; i++) {
+        if (xrSlots[i].img == img) {
+            XRenderFreePicture(x11Display, xrSlots[i].pic);
+            XFreePixmap(x11Display, xrSlots[i].pm);
+            free(xrSlots[i].up);   /* shell only; pixels belong to the surface */
+            xrSlots[i].img = NULL;
+        }
+    }
+}
+static void xrInit() {
+    int ev, er;
+    if (!XRenderQueryExtension(x11Display, &ev, &er)) return;
+    xrSrcFmt = XRenderFindStandardFormat(x11Display, PictStandardARGB32);
+    XRenderPictFormat* dstFmt = XRenderFindVisualFormat(x11Display, x11Visual);
+    if (xrSrcFmt == NULL || dstFmt == NULL) return;
+    xrMainPic = XRenderCreatePicture(x11Display, x11Pixmap, dstFmt, 0, NULL);
+    XRenderPictFormat* a8 = XRenderFindStandardFormat(x11Display, PictStandardA8);
+    xrMaskPixmap = XCreatePixmap(x11Display, x11Window, 1, 1, 8);
+    XRenderPictureAttributes pa;
+    pa.repeat = True;   /* a 1x1 mask without CPRepeat samples as 0 outside its single pixel */
+    xrMaskPic = XRenderCreatePicture(x11Display, xrMaskPixmap, a8, CPRepeat, &pa);
+    xrAvailable = (xrMainPic != 0 && xrMaskPic != 0);
+    if (xrAvailable) {
+        Pixmap tmp = XCreatePixmap(x11Display, x11Window, 1, 1, 32);
+        xrGC = XCreateGC(x11Display, tmp, 0, NULL);
+        XFreePixmap(x11Display, tmp);
+    }
+    LOGI("XRender server-side compositing %s", xrAvailable ? "ON" : "OFF (fallback)");
+}
+static void xrSetMask(uint8_t alpha) {
+    if (alpha == xrMaskAlpha) return;
+    XRenderColor c = {.alpha = (uint16_t)alpha << 8};
+    XRenderFillRectangle(x11Display, PictOpSrc, xrMaskPic, &c, 0, 0, 1, 1);
+    xrMaskAlpha = alpha;
+}
+#endif /* HAVE_XRENDER_H */
 static void* X11EventProc(void*p);
 static GFXRect screenMargin= {0}; //{60,0,60,0};
 
@@ -288,6 +407,9 @@ int32_t GFXInit() {
           one init-time round trip buys that (a flush is not enough).*/
         XSync(evd, False);
         x11Pixmap = XCreatePixmap(x11Display, x11Window, width, height,DefaultDepth(x11Display, screen));
+#ifdef HAVE_XRENDER_H
+        xrInit();
+#endif
         WM_DELETE_WINDOW = XInternAtom(x11Display, "WM_DELETE_WINDOW", False);
         XSetWMProtocols(evd,x11Window, &WM_DELETE_WINDOW, 1);
         mainGC = XCreateGC(x11Display,x11Window,0, &values);
@@ -571,12 +693,10 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 }
 
 int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect* srcrect, const GFXBlitOpt* opt) {
-    /* Capability gate: this backend ignores compositing ops - reject
-     * non-default requests so the caller falls back to its software route
-     * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255))
-        return E_ERROR;
-    (void)opt;
+    /* Effective op/alpha: a non-NULL opt overrides BOTH (stateless); NULL
+     * keeps GFX_OP_OVER at full opacity (the historic behavior). */
+    const GFXOp effOp = opt ? opt->op : GFX_OP_OVER;
+    const uint8_t effAlpha = opt ? opt->alpha : 255;
     XImage *ndst=(XImage*)dstsurface;
     XImage *nsrc=(XImage*)srcsurface;
     GFXRect rs = {0,0};
@@ -603,6 +723,46 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
     if(dx + rs.w > ndst->width -screenMargin.x - screenMargin.w) rs.w = ndst->width -screenMargin.x - screenMargin.w -dx;
     if(dy + rs.h > ndst->height-screenMargin.y - screenMargin.h) rs.h = ndst->height-screenMargin.y - screenMargin.h -dy;
 
+    int presented = 0;
+#ifdef HAVE_XRENDER_H
+    /* Server-side composite: upload the source's rect once into ITS server
+     * pixmap, then blend on the server. Static lower windows ride their
+     * already-resident pixels; a fade frame costs a 4-byte mask fill. The
+     * client buffer copy below still runs so refresh/fallback paths see
+     * current pixels. */
+    if (xrAvailable && ndst == mainSurface && x11Display) {
+        XRSlot* s = xrSlot(nsrc);
+        if (s != NULL) {
+            /* Upload only when this rect's content changed since the last
+             * upload (sampled hash): fade frames blit a STATIC window —
+             * after the first upload they ship only the mask fill + the
+             * Composite request, never the pixels again. */
+            const unsigned long h = xrSampleHash(nsrc, &rs);
+            if (h != s->lhash || rs.x != s->lx || rs.y != s->ly
+                    || rs.w != s->lw || rs.h != s->lh) {
+                XPutImage(x11Display, s->pm, xrGC, s->up,
+                          rs.x, rs.y, rs.x, rs.y, rs.w, rs.h);
+                s->lhash = h; s->lx = rs.x; s->ly = rs.y; s->lw = rs.w; s->lh = rs.h;
+            }
+            Picture mask = None;
+            if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
+            const int xrop = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
+            XRenderComposite(x11Display, xrop, s->pic, mask, xrMainPic,
+                    rs.x, rs.y, 0, 0,
+                    dx + screenMargin.x, dy + screenMargin.y, rs.w, rs.h);
+            XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,
+                      dx + screenMargin.x, dy + screenMargin.y, rs.w, rs.h,
+                      dx + screenMargin.x, dy + screenMargin.y);
+            presented = 1;
+        }
+    }
+#endif
+    /* Classic ship: XPutImage into the pixmap + server-side copy to the
+     * window. Runs whenever the XRender path did not (no extension, slot
+     * table full, or non-XRender builds). */
+    if (!presented && (ndst == mainSurface) && x11Display) {
+        X11Present(dx, dy, rs.w, rs.h);
+    }
     //LOGV_IF(ndst==mainSurface,"Blit %p %d,%d-%d,%d -> %p %d,%d buffer=%p->%p",nsrc,rs.x,rs.y,rs.w,rs.h,ndst,dx,dy,pbs,pbd);
 #ifndef USE_PIXMAN
     pbs += rs.y*nsrc->bytes_per_line+rs.x*4;
@@ -618,18 +778,18 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
     pixman_image_composite(PIXMAN_OP_SRC, src_image,NULL/*mask*/, dst_image,
                        rs.x, rs.y, 0, 0, dx, dy, rs.w, rs.h);
     pixman_image_unref(src_image);
-    pixman_image_unref(dst_image);    
+    pixman_image_unref(dst_image);
 #endif
     LOGV("src (%d,%d,%d,%d) dst (%d,%d,%d,%d)",rs.x,rs.y,rs.w,rs.h,dx,dy,rs.w,rs.h);
-    if((ndst==mainSurface)&&x11Display) {
-        X11Present(dx,dy,rs.w,rs.h);
-    }
     return 0;
 }
 
 int32_t GFXDestroySurface(GFXHANDLE surface) {
     XImage* img = (XImage*)surface;
     if (img == NULL) return 0;
+#ifdef HAVE_XRENDER_H
+    if (xrAvailable) xrSlotFree(img);   /* server pixmap+picture of this surface */
+#endif
     if (img->f.destroy_image) {
         // Created via XCreateImage: XDestroyImage frees data + the image.
         XDestroyImage(img);

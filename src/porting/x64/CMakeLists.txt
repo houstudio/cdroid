@@ -71,11 +71,22 @@ endif()
 
 if(X11_FOUND)
     include_directories(${X11_INCLUDE_DIR})
+    # XRender for server-side compositing in graph_xlib.c (optional at
+    # runtime: the backend probes the extension and falls back to plain
+    # XPutImage when absent). The check needs X11's include path (Xrender.h
+    # pulls in Xlib.h), hence CMAKE_REQUIRED_INCLUDES.
+    set(CMAKE_REQUIRED_INCLUDES ${X11_INCLUDE_DIR})
+    check_include_file(X11/extensions/Xrender.h HAVE_XRENDER_H)
+    unset(CMAKE_REQUIRED_INCLUDES)
+    if(HAVE_XRENDER_H)
+        add_definitions(-D HAVE_XRENDER_H=1)
+    endif()
+    find_library(XRENDER_LIB Xrender)
     add_library(tvhal-x11 SHARED ${X64_SRCS} ../common/graph_xlib.c)
-    target_link_libraries(tvhal-x11 PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread)
+    target_link_libraries(tvhal-x11 PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread ${XRENDER_LIB})
     list(APPEND X64PORTS tvhal-x11)
     add_library(tvhal SHARED ${X64_SRCS} ../common/graph_xlib.c)
-    target_link_libraries(tvhal PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread)
+    target_link_libraries(tvhal PRIVATE ${X11_LIBRARIES} ${PIXMAN_LIBRARIES} ${X11_Xcursor_LIB} pthread ${XRENDER_LIB})
     list(APPEND X64PORTS tvhal)
 endif()
 
