@@ -472,8 +472,17 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 
 #define MIN(x,y) ((x)>(y)?(y):(x))
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect,const GFXBlitOpt* blitopt) {
-    int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
+    int dx = dstrect ? dstrect->x : 0;
     int dy = dstrect ? dstrect->y : 0;
+    /* sigma GE: no confirmed hardware scaler (user: 好像没有) — reject a
+     * size-mismatched dstrect so the caller takes its cairo fallback,
+     * rather than the GE failing mid-blit or the software loop doing a
+     * silent 1:1 wrong-size copy. Revisit on a real sigma board. */
+    if (dstrect != NULL) {
+        const uint32_t sw = srcrect ? srcrect->w : nsrc->width;
+        const uint32_t sh = srcrect ? srcrect->h : nsrc->height;
+        if (dstrect->w != sw || dstrect->h != sh) return E_ERROR;
+    }
 
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
@@ -574,8 +583,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
 
     stDstRect.s32Xpos = dx+screenMargin.x*(ndst->ishw?1:0);
     stDstRect.s32Ypos = dy+screenMargin.y*(ndst->ishw?1:0);
-    stDstRect.u32Width = dstrect ? dstrect->w : rs.w;
-    stDstRect.u32Height= dstrect ? dstrect->h : rs.h;
+    stDstRect.u32Width = rs.w;
+    stDstRect.u32Height= rs.h;
     LOGV("*Blit %p(%d,%d,%d,%d)->%p(%d,%d,%d,%d) gfx.src=%dx%dx%d/%d@%llx gfx.dst=%dx%dx%d/%d@%llx",
         nsrc,stSrcRect.s32Xpos,stSrcRect.s32Ypos, stSrcRect.u32Width, stSrcRect.u32Height,
         ndst,stDstRect.s32Xpos,stDstRect.s32Ypos, stDstRect.u32Width,stDstRect.u32Height,
