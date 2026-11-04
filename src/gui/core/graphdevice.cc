@@ -465,9 +465,11 @@ void GraphDevice::composeSurfaces(){
             sBlitX = blitX + (rcw.width  - dstW) * 0.5;
             sBlitY = blitY + (rcw.height - dstH) * 0.5;
         }
-        const GFXBlitOpt copyOpt = { GFX_OP_COPY, 255 };
-        const GFXBlitOpt* winOpt =
-                (wins[i]->getAlpha() >= 1.0f && wins[i]->isOpaqueWindow()) ? &copyOpt : nullptr;
+        /* COPY for opaque windows DISABLED: the transparent birth fill
+         * (0x00000000) in un-drawn surface areas (FPS banner zone, margins)
+         * gets stamped as black by COPY (no blend). Re-enable when the birth
+         * fill is type-aware (opaque windows get an opaque fill). */
+        const GFXBlitOpt* winOpt = nullptr;   /* always OVER for now */
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
         Cairo::RefPtr<Cairo::Region> rgn = wins[i]->mPendingRgn;
         if(rgn->empty())continue;
