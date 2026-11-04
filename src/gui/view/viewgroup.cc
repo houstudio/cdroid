@@ -2797,7 +2797,12 @@ void ViewGroup::invalidateChild(View*child,Rect&dirty){
         }
 
         parent = parent->invalidateChildInParent(location, dirty);
-        if ( view && !view->hasIdentityMatrix() ) { // Account for transform on current parent
+        /* Root (window) matrix is compose-only (walker/draw family
+         * invariant): child invalidations during a compose animation were
+         * measured shifted by the translation (52 hits/5s, +20px), the
+         * wrong surface band repainted while the real dirty area kept
+         * stale content. */
+        if ( view && view->getParent() != nullptr && !view->hasIdentityMatrix() ) {
             Matrix m = view->getMatrix();
             m.transform_rectangle((RectangleInt&)dirty);
         }
