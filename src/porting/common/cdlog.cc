@@ -130,10 +130,23 @@ void LogPrintf(int level,const char*file,const char*func,int line,const char*for
     clock_gettime(CLOCK_MONOTONIC,&ts);
     int len1=snprintf(msgBoddy,kMaxMessageSize,"%010ld.%06ld \033[0;32m[%s]\033[0;34m \%s:%d %s",
                       ts.tv_sec,ts.tv_nsec/1000, tag.c_str(),func,line, colors[level]);
+    /* snprintf family returns the WOULD-BE length on truncation: an
+     * unclamped len1 makes the vsnprintf below write past msgBoddy with a
+     * negative (as size_t: huge) bound, and the strcat after it lands in
+     * whatever follows msgBoddy in BSS. On this build that is devs/
+     * screenMargin/devSurfaces (nm-verified, 96 bytes away) — the "%.2f"-ish
+     * garbage that corrupted pool kbuffers and killed processes at window
+     * birth came through here. Clamp after EVERY call; skip the suffix
+     * entirely when there is no room for it. */
+    if(len1<0) len1=0;
+    else if(len1>=kMaxMessageSize) len1=kMaxMessageSize-1;
     va_start(args, format);
-    len1+=vsnprintf(msgBoddy+len1,kMaxMessageSize-len1,format, args);
+    int len2=vsnprintf(msgBoddy+len1,kMaxMessageSize-len1,format, args);
     va_end(args);
-    strcat(msgBoddy+len1,"\033[0m\r\n");
+    if(len2<0) len2=0;
+    else if(len2>=kMaxMessageSize-len1) len2=kMaxMessageSize-len1-1;
+    if(len1+len2 < kMaxMessageSize-8)
+        strcat(msgBoddy+len1+len2,"\033[0m\r\n");
 #if defined(ASYNC_LOG )&&ASYNC_LOG
     dbgMessages.push(msgBoddy);
 #else
