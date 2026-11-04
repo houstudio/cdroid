@@ -516,28 +516,15 @@ void GraphDevice::composeSurfaces(){
             rgn->subtract(rgn);
             continue;
         }
-#if defined(__x86_64__) ||defined(__x86_64) ||defined(__amd64__)||defined(__amd64)
-        for(int j = 0; j < rgn->get_num_rectangles(); j++){
-            const RectangleInt rc = rgn->get_rectangle(j);
-            int dx = rcw.left+ rc.x;
-            int dy = rcw.top + rc.y;
-            const int ox = dx,oy = dy;
-            RectangleInt rd = rc;
-            const RectangleInt &rs= rc;
-            rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
-            LOGV("blit surface[%d:%d](%d,%d,%d,%d)/(%d,%d,%d,%d) to (%d,%d)/(%d,%d) rotation=%d",i,j,
-                 rc.x,rc.y,rc.width,rc.height,rd.x,rd.y,rd.width,rd.height,ox,oy,dx,dy,rotation);
-            if(hdlSurface)GFXBlit(mPrimarySurface , dx , dy , hdlSurface,(const GFXRect*)&rd,winOpt);
-            else mPrimaryContext->rectangle(rcw.left + rc.x , rcw.top + rc.y , rc.width , rc.height);
-        }
-#else
+        /* Whole-window blit (the per-rect x86 twin retired with XRender: upload
+         * granularity is the backend's business - sampled-hash dedup ships
+         * only changed pixels). */
         int dx = rcw.left;
         int dy = rcw.top;
         RectangleInt rs={0,0,rcw.width,rcw.height};
         RectangleInt rd={0,0,rcw.width,rcw.height};
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
         GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd,winOpt);
-#endif
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
         if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
