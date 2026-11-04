@@ -448,20 +448,27 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
+    /* Compositing opacity is NOT implemented on this backend (GFXBlit here
+     * ignores surface alpha) - return an error so GraphDevice's fade path
+     * falls back to its cairo route instead of silently hard-cutting. */
+    return E_ERROR;
 }
 
 /*Present a LOGICAL-screen rect of the main surface. The main-surface buffer
   holds the logical screen at origin (0,0) — the core wraps it as a w*h
   ImageSurface with no margins — while the X window/pixmap embed it at the
-  margin offset. Both targets must stay current: the Expose handler restores
-  the window from the pixmap (XCopyArea), so both use window coordinates.*/
+  margin offset. Pixels cross the wire ONCE (PutImage into the pixmap); the
+  window is brought current with XCopyArea — a server-side copy, free over
+  remote/forwarded X. (The historical second XPutImage into the window
+  shipped every rect's pixels twice: on a 2-6MB/s SSH link one 2.4MB frame
+  stalled the UI thread for seconds — "slower than a slideshow".)*/
 static void X11Present(int x,int y,int w,int h) {
     if(x11Display==NULL || mainSurface==NULL) return;
     XPutImage(x11Display,x11Pixmap,mainGC,mainSurface,x,y,
               x+screenMargin.x,y+screenMargin.y,w,h);
-    XPutImage(x11Display,x11Window,mainGC,mainSurface,x,y,
-              x+screenMargin.x,y+screenMargin.y,w,h);
+    XCopyArea(x11Display,x11Pixmap,x11Window,mainGC,
+              x+screenMargin.x,y+screenMargin.y,w,h,
+              x+screenMargin.x,y+screenMargin.y);
 }
 
 static pixman_color_t argb32_to_pixman_color(uint32_t argb) {
@@ -515,6 +522,10 @@ int32_t GFXFlip(GFXHANDLE surface) {
             X11Present(0,0,img->width -screenMargin.x - screenMargin.w,
                            img->height-screenMargin.y - screenMargin.h);
         }
+        /* Frame boundary: force the queued PutImage/CopyArea out. Without
+         * this, small frames sit in libX11's output buffer until it fills —
+         * on a remote/forwarded display that reads as a half-beat stutter. */
+        XFlush(x11Display);
     }
     return 0;
 }
@@ -559,7 +570,13 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
     return E_OK;
 }
 
-int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect* srcrect) {
+int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GFXRect* srcrect, const GFXBlitOpt* opt) {
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255))
+        return E_ERROR;
+    (void)opt;
     XImage *ndst=(XImage*)dstsurface;
     XImage *nsrc=(XImage*)srcsurface;
     GFXRect rs = {0,0};

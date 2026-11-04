@@ -200,7 +200,10 @@ int32_t GFXUnlockSurface(HANDLE surface){
 }
 
 int32_t GFXSurfaceSetOpacity(HANDLE surface,uint8_t alpha){
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
+    /* Compositing opacity is NOT implemented on this backend (GFXBlit here
+     * ignores surface alpha) - return an error so GraphDevice's fade path
+     * falls back to its cairo route instead of silently hard-cutting. */
+    return E_ERROR;
 }
 
 int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color){
@@ -332,7 +335,14 @@ int32_t GFXCreateSurface(HANDLE*surface,uint32_t width,uint32_t height,INT forma
     return E_OK;
 }
 
-int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect){
+int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt){
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255))
+        return E_ERROR;
+    (void)opt;
+
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;

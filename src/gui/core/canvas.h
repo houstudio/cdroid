@@ -38,6 +38,7 @@ public:
     Canvas(unsigned int width,unsigned int height);
     ~Canvas();
     void*getHandler()const;
+    void*detachSurface();
     void get_text_size(const std::string&txt,int*w,int*h); 
     void draw_text(const Rect&rect,const std::string&text,int text_alignment=0);
     void set_color(uint8_t r,uint8_t g, uint8_t b,uint8_t a=255);

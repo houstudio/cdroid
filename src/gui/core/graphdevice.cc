@@ -114,7 +114,7 @@ int GraphDevice::init(){
         RefPtr<Surface>logoSurf = ImageSurface::create(logoBuffer,Surface::Format::ARGB32,mScreenWidth,mScreenHeight,pitch);
         RefPtr<Cairo::Context>logoContext=Cairo::Context::create(logoSurf);
         showLogo(logoContext.get(),img);
-        GFXBlit(mPrimarySurface,0,0,logoSurface,nullptr);
+        GFXBlit(mPrimarySurface,0,0,logoSurface,nullptr,nullptr);
         GFXDestroySurface(logoSurface);
     }else{
         showLogo(mPrimaryContext,img);
@@ -425,32 +425,50 @@ void GraphDevice::composeSurfaces(){
         // to quantize into the dialog "jitter".
         rcw.left += (int)lroundf(wins[i]->mSurfaceDx);
         rcw.top  += (int)lroundf(wins[i]->mSurfaceDy);
-        const double blitX = (double)wBounds[i].left + wins[i]->mSurfaceDx;
-        const double blitY = (double)wBounds[i].top  + wins[i]->mSurfaceDy;
+        /* Sub-pixel blit (a133fd14f): the cairo path composites at the exact
+         * float position — the integer-blit experiment (quantized to rcw.left)
+         * re-introduced ±1px positional judder on translated windows and is
+         * retired: user-visible as the IME slide's lateral wobble. */
+        const double blitX = wBounds[i].left   + wins[i]->mSurfaceDx;
+        const double blitY = wBounds[i].top    + wins[i]->mSurfaceDy;
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
         Cairo::RefPtr<Cairo::Region> rgn = wins[i]->mPendingRgn;
         if(rgn->empty())continue;
         rgn->intersect(wins[i]->mVisibleRgn);/*it is already empty*/
         LOGV_IF(!rgn->empty(),"surface[%d] has %d rects to compose",i,rgn->get_num_rectangles());
         if (!rgn->empty() && wins[i]->getAlpha() < 1.0f) {
-            // Whole-surface fade (window ActivityTransition FADE): the X11-style backends
-            // have no per-surface opacity, and the blit path bypasses View-level alpha —
-            // apply it HERE, compositing through cairo with paint_with_alpha (OVER, so the
-            // windows below show through). NB: ignores display rotation (fades on rotated
-            // displays fall back to this un-rotated blit).
+            // Whole-surface fade (window ActivityTransition FADE). Two routes:
+            //  1. GE backends: a PURE whole-window blit — set the surface
+            //     opacity (GFXSurfaceSetOpacity) and let GFXBlit constant-
+            //     alpha-blend the ENTIRE surface in one GE pass (~5ms). No
+            //     rgn iteration, no lower-window subtraction, no EMA clear:
+            //     the fade re-blends over the live primary, which already
+            //     holds the lower windows' pixels wherever they exist.
+            //     (No-backdrop fades — nothing below this window — do not
+            //     self-clear on this route; on the GE path the fade is
+            //     short enough that the EMA tail is the accepted tradeoff.)
+            //  2. Software backends: the original cairo path — clip to the
+            //     pending rgn, clear the no-backdrop part, paint_with_alpha.
+            //     Unchanged behavior for X11-style backends.
             const float walpha = wins[i]->getAlpha();
-            /* No-backdrop part of the fade: where nothing sits below this
-             * window, the primary still holds the PREVIOUS frame's composite
-             * (including this window's own last fade pixels) — OVER onto
-             * that is an EMA, not a linear fade (SurfaceFlinger composites
-             * onto a cleared target every frame). Erase that part first;
-             * rects already covered by lower windows were just re-blitted
-             * fresh by their own SOURCE-operator pass. Known one-frame
-             * artifact: a lower window whose stale visible region was empty
-             * (fully occluded last pass) is skipped by the fade's gated
-             * below-damage yet counted here — frame 1 stays EMA over it and
-             * self-heals on frame 2 when its region recomputes non-empty. */
-            {
+            const uint8_t salpha = (uint8_t)(walpha * 255.f + 0.5f);
+            /* Stateless route: the whole fade rides one GFXBlitOpt
+             * {OVER, salpha} — no surface state to set or restore. Backends
+             * that cannot composite (capability gate) return an error and
+             * we take the cairo route below. */
+            const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
+            if (hdlSurface != nullptr && mPrimarySurface != nullptr
+                    && GFXBlit(mPrimarySurface, rcw.left, rcw.top, hdlSurface,
+                               nullptr, &fadeOpt) == E_OK) {
+                /* GE fade committed */
+            } else {
+                /* No-backdrop part of the fade: where nothing sits below this
+                 * window, the primary still holds the PREVIOUS frame's composite
+                 * (including this window's own last fade pixels) — OVER onto
+                 * that is an EMA, not a linear fade (SurfaceFlinger composites
+                 * onto a cleared target every frame). Erase that part first;
+                 * rects already covered by lower windows were just re-blitted
+                 * fresh by their own SOURCE-operator pass. */
                 Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
                 for (int j = 0; j < i; j++) {
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
@@ -463,7 +481,7 @@ void GraphDevice::composeSurfaces(){
                 mPrimaryContext->reset_clip();
                 for (int j = 0; j < rgn->get_num_rectangles(); j++) {
                     RectangleInt rc = rgn->get_rectangle(j);
-                    rc.x += rcw.left; rc.y += rcw.top;   // surface-local -> screen
+                    rc.x += rcw.left; rc.y += rcw.top;
                     Cairo::RefPtr<Cairo::Region> part = Cairo::Region::create(rc);
                     part->subtract(lowerRgn);
                     for (int k = 0; k < part->get_num_rectangles(); k++) {
@@ -478,19 +496,19 @@ void GraphDevice::composeSurfaces(){
                     mPrimaryContext->paint();
                 }
                 mPrimaryContext->restore();
+                mPrimaryContext->save();
+                mPrimaryContext->reset_clip();
+                for(int j = 0; j < rgn->get_num_rectangles(); j++){
+                    const RectangleInt rc = rgn->get_rectangle(j);
+                    mPrimaryContext->rectangle(blitX + rc.x, blitY + rc.y, rc.width, rc.height);
+                }
+                mPrimaryContext->clip();
+                mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
+                mPrimaryContext->set_source(wSurfaces[i]->get_target(), blitX, blitY);
+                mPrimaryContext->paint_with_alpha(walpha);
+                mPrimaryContext->restore();
             }
-            mPrimaryContext->save();
-            mPrimaryContext->reset_clip();
-            for(int j = 0; j < rgn->get_num_rectangles(); j++){
-                const RectangleInt rc = rgn->get_rectangle(j);
-                mPrimaryContext->rectangle(blitX + rc.x, blitY + rc.y, rc.width, rc.height);
-            }
-            mPrimaryContext->clip();
-            mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-            mPrimaryContext->set_source(wSurfaces[i]->get_target(), blitX, blitY);
-            mPrimaryContext->paint_with_alpha(walpha);
-            mPrimaryContext->restore();
-            commitedRects += rgn->get_num_rectangles();
+            commitedRects++;
             propagateToTranslucentAbove(wins, i, rgn, rcw);
             rgn->subtract(rgn);
             continue;
@@ -506,7 +524,7 @@ void GraphDevice::composeSurfaces(){
             rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
             LOGV("blit surface[%d:%d](%d,%d,%d,%d)/(%d,%d,%d,%d) to (%d,%d)/(%d,%d) rotation=%d",i,j,
                  rc.x,rc.y,rc.width,rc.height,rd.x,rd.y,rd.width,rd.height,ox,oy,dx,dy,rotation);
-            if(hdlSurface)GFXBlit(mPrimarySurface , dx , dy , hdlSurface,(const GFXRect*)&rd);
+            if(hdlSurface)GFXBlit(mPrimarySurface , dx , dy , hdlSurface,(const GFXRect*)&rd,nullptr);
             else mPrimaryContext->rectangle(rcw.left + rc.x , rcw.top + rc.y , rc.width , rc.height);
         }
 #else
@@ -515,7 +533,7 @@ void GraphDevice::composeSurfaces(){
         RectangleInt rs={0,0,rcw.width,rcw.height};
         RectangleInt rd={0,0,rcw.width,rcw.height};
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
-        GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd);
+        GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd,nullptr);
 #endif
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
@@ -529,7 +547,7 @@ void GraphDevice::composeSurfaces(){
             trackFPS(*wSurfaces[i]);
             LOGV("FPS=%s fpsrect=(%d,%d,%d,%d)->(%d,%d)",mFPSText.c_str(),recFPS.left,recFPS.top,recFPS.width,recFPS.height,dx,dy);
             rotateRectInWindow(rcw,mRectBanner,recFPS,dx,dy,rotation);
-            if( hdlSurface)GFXBlit(mPrimarySurface , dx,dy, hdlSurface,(const GFXRect*)&recFPS);
+            if( hdlSurface)GFXBlit(mPrimarySurface , dx,dy, hdlSurface,(const GFXRect*)&recFPS,nullptr);
         }
         if(hdlSurface==nullptr){
             mPrimaryContext->set_source(wSurfaces[i]->get_target(),rcw.left,rcw.top);
@@ -546,6 +564,21 @@ void GraphDevice::composeSurfaces(){
     if (mPrimaryContext != nullptr) {
         for (GhostLayer* g : mGhosts) {
             if (!g->snapshot) continue;
+            /* Exit fade via the backend route on the ADOPTED surface (see
+             * adoptGhost): constant-alpha GE blit, ~5ms vs the ~25ms cairo
+             * paint_with_alpha over the uncached fb — same treatment as the
+             * window fade path above. Stateless GFXBlitOpt form;
+             * capability-gated backends fall through to the wrapper. */
+            const GFXBlitOpt ghostFade = { GFX_OP_OVER,
+                    (uint8_t)(g->alpha * 255.f + 0.5f) };
+            if (g->adopted != nullptr && mPrimarySurface != nullptr
+                    && GFXBlit(mPrimarySurface,
+                            g->bounds.left + (int)lroundf(g->dx),
+                            g->bounds.top  + (int)lroundf(g->dy),
+                            (GFXHANDLE)g->adopted, nullptr, &ghostFade) == E_OK) {
+                commitedRects++;
+                continue;
+            }
             mPrimaryContext->save();
             mPrimaryContext->reset_clip();
             mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
@@ -566,19 +599,34 @@ void GraphDevice::composeSurfaces(){
 }
 
 GraphDevice::GhostLayer::~GhostLayer() {
-    // Drop the cairo surface BEFORE unmapping its pixels: the RefPtr release
-    // destroys the (for_data) image surface, which never touches the buffer,
-    // and any later user of a dangling snapshot is already a bug. Freeing in
-    // this order keeps the mapping valid for the surface's whole lifetime.
+    // Drop the cairo wrapper BEFORE its pixels: the RefPtr release destroys
+    // the (for_data) image surface, which never touches the buffer, and any
+    // later user of a dangling snapshot is already a bug. Then release the
+    // ADOPTED surface — the dying window's own slot returns to the pool here,
+    // exactly when the historical snapshot copy would have been freed.
     snapshot.reset();
-    if (mmapBuffer != nullptr) ::munmap(mmapBuffer, mmapBytes);
+    if (adopted != nullptr) GFXDestroySurface((GFXHANDLE)adopted);
 }
 
-GraphDevice::GhostLayer* GraphDevice::addGhost(
-        const Cairo::RefPtr<Cairo::ImageSurface>& snap, const Rect& bounds) {
-    LOGD("ghost add %dx%d at (%d,%d)", bounds.width, bounds.height, bounds.left, bounds.top);
+GraphDevice::GhostLayer* GraphDevice::adoptGhost(void* surfaceHandle, const Rect& bounds) {
+    GFXHANDLE surface = (GFXHANDLE)surfaceHandle;
+    /* Zero-copy ghost: ADOPT the removed window's own GFX surface (its
+     * pixels are final, its pool kbuffer is what the GE fade blit needs)
+     * instead of snapshotting. The cairo `snapshot` becomes a for_data
+     * wrapper over the SAME buffer (software-fallback route, still no copy).
+     * Embedded memory math: the old path copied up to 2x2.4MB per exit. */
+    LOGD("ghost adopt %p %dx%d at (%d,%d)", surface, bounds.width, bounds.height,
+         bounds.left, bounds.top);
+    if (surface == nullptr) return nullptr;
+    void* buffer = nullptr; uint32_t pitch = 0;
+    if (GFXLockSurface(surface, &buffer, &pitch) != E_OK || buffer == nullptr)
+        return nullptr;
     GhostLayer* g = new GhostLayer();
-    g->snapshot = snap;
+    g->adopted = surface;
+    g->adoptedBuffer = buffer;
+    g->adoptedPitch = pitch;
+    g->snapshot = Cairo::ImageSurface::create(static_cast<unsigned char*>(buffer),
+            Cairo::Surface::Format::ARGB32, bounds.width, bounds.height, pitch);
     g->bounds = bounds;
     g->lastRect = bounds;   // the first compose damages from the resting bounds
     mGhosts.push_back(g);

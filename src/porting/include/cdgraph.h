@@ -120,17 +120,36 @@ int32_t GFXSurfaceSetOpacity(GFXHANDLE surface, uint8_t alpha);
 */
 int32_t GFXFillRect(GFXHANDLE dstsurface, const GFXRect* rect, uint32_t color);
 
+/**Compositing operator for @ref GFXBlit (cairo-semantics subset).*/
+typedef enum {
+    GFX_OP_COPY = 0,   /**< pure copy, no blending (opaque sources; stamps
+                            alpha edges raw — caller must know the source) */
+    GFX_OP_OVER = 1,   /**< premultiplied source-over (cairo OVER); the
+                            historical GFXBlit behavior */
+} GFXOp;
+
+/**Blit options; extend this struct (never the signature) for future ops.
+    Pass NULL for the historical behavior (GFX_OP_OVER, alpha from the
+    surface's GFXSurfaceSetOpacity state). A non-NULL opt overrides BOTH
+    fields: op as given, and alpha as the whole-source multiplier
+    (255 = no fade) — no surface state is consulted or restored.*/
+typedef struct {
+    GFXOp op;
+    uint8_t alpha;    /**< whole-source fade multiplier, 255 = opaque */
+} GFXBlitOpt;
+
 /**This function Blit source surface to dest surface .
     @param [in]dstsurface                     The dest surface which used to blit to.
     @param [in]dx                             The position x which source surface blit to
     @param [in]dy                             The position y which source surface blit to
     @param [in]srcsurface                     The source surface
     @param [in]srcrect                        The rectange(area) in source surface we want to blit
+    @param [in]opt                            Blit options (operator + alpha), NULL = defaults
     @retval E_OK
     @retval E_ERROR
     For more information refer to @ref nglCreateSurface .
 */
-int32_t GFXBlit(GFXHANDLE dstsurface, int dx, int dy, GFXHANDLE srcsurface, const GFXRect* srcrect);
+int32_t GFXBlit(GFXHANDLE dstsurface, int dx, int dy, GFXHANDLE srcsurface, const GFXRect* srcrect, const GFXBlitOpt* opt);
 int32_t GFXBatchBlit(GFXHANDLE dstsurface, const GFXPoint* dest_point, GFXHANDLE srcsurface, const GFXRect* srcrects);
 int32_t GFXFlip(GFXHANDLE dstsurface);
 

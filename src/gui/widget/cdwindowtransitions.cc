@@ -402,49 +402,25 @@ void Window::startEnterAnimation() {
 }
 
 GraphDevice::GhostLayer* Window::captureGhost() {
-    // Snapshot the window's own surface — the same ImageSurface composeSurfaces
-    // blits from. The compose-time translation is NOT baked into the pixels
-    // (it is compose-side), so the ghost carries dx/dy separately, starting
-    // from any in-flight enter offset to continue from what is on screen now.
+    // ZERO-COPY ghost: adopt the window's own GFX surface (the same pixels
+    // composeSurfaces blits from — final, pool-backed, GE-reachable) instead
+    // of snapshotting. The compose-time translation is NOT baked into the
+    // pixels (it is compose-side), so the ghost carries dx/dy separately,
+    // starting from any in-flight enter offset to continue from what is on
+    // screen now. Embedded memory math: the old snapshot path copied up to
+    // 2x2.4MB per exit (cairo twin + hw twin); adoption copies NOTHING and
+    // the pool slot returns to the pool at animation end.
     if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) return nullptr;
-    const int w = getWidth();
-    const int h = getHeight();
-    const size_t bytes = (size_t)w * h * 4;
-    // Multi-MB snapshots (one per window exit) stay off the malloc arena:
-    // cairo's own image-surface buffers churn through it and freed arena
-    // holes of interleaved sizes never return to the OS. Same policy as
-    // GFXCreateSurface's surface_buffer_alloc; smaller popups ride cairo.
-    static constexpr size_t GHOST_SNAPSHOT_MMAP_MIN = 512 * 1024;
-    void* buf = nullptr;
-    if (bytes >= GHOST_SNAPSHOT_MMAP_MIN) {
-        buf = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (buf == MAP_FAILED) buf = nullptr;
-    }
-    Cairo::RefPtr<Cairo::ImageSurface> snap;
-    if (buf != nullptr) {
-        // for_data: the surface borrows the mapping; GhostLayer owns it.
-        // Pre-zeroed pages match cairo's cleared-surface contract, and the
-        // SOURCE paint below covers the whole snapshot anyway.
-        snap = Cairo::ImageSurface::create(static_cast<unsigned char*>(buf),
-                Cairo::Surface::Format::ARGB32, w, h, w * 4);
-    } else {
-        snap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, w, h);
-    }
-    Cairo::RefPtr<Cairo::Context> ctx = Cairo::Context::create(snap);
-    ctx->set_source(mAttachInfo->mCanvas->get_target(), 0, 0);
-    ctx->set_operator(Cairo::Context::Operator::SOURCE);
-    ctx->paint();
-    GraphDevice::GhostLayer* g = GraphDevice::getInstance().addGhost(snap, mWindowFrame);
-    g->mmapBuffer = buf;
-    g->mmapBytes = buf != nullptr ? bytes : 0;
+    GraphDevice::GhostLayer* g = GraphDevice::getInstance().adoptGhost(
+            mAttachInfo->mCanvas->detachSurface(), mWindowFrame);
+    if (g == nullptr) return nullptr;
     g->dx = mSurfaceDx;
     g->dy = mSurfaceDy;
     // Carry the in-flight enter fade too: dismiss during a FADE enter leaves the
     // window's alpha mid-flight (the canceled animator's end listener only resets
     // the surface translation), so the ghost must CONTINUE from the on-screen
-    // opacity — its snapshot holds full-content pixels, a fresh alpha=1 ghost
-    // would pop the frame bright before fading out.
+    // opacity — its pixels hold full content, a fresh alpha=1 ghost would pop
+    // the frame bright before fading out.
     g->alpha = getAlpha();
     if (mSurfaceDx != 0 || mSurfaceDy != 0) {
         g->lastRect = mWindowFrame;

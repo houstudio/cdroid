@@ -117,20 +117,10 @@ int32_t GFXUnlockSurface(HANDLE surface){
 }
 
 int32_t GFXSurfaceSetOpacity(HANDLE surface,uint8_t alpha){
-    LOGD("==setopacity=%x",alpha);
-#ifdef USE_DIRECTFB
-    IDirectFBSurface*surf=(IDirectFBSurface*)surface;
-    IDirectFBDisplayLayer *dispLayer;
-    directfb->GetDisplayLayer( directfb, DLID_PRIMARY, &dispLayer );
-    if ((g_hw_layer==NULL) && aui_find_dev_by_idx(AUI_MODULE_GFX, AUI_OSD_LAYER_GMA0, &g_hw_layer))
-        aui_gfx_layer_open(AUI_OSD_LAYER_GMA0, (aui_hdl*)(&g_hw_layer));
-    if(g_hw_layer!=NULL)
-       aui_gfx_layer_alpha_set(g_hw_layer,alpha);
-    LOGE_IF(NULL==g_hw_layer,"g_hw_layer is null,global alpha setting failed");
-    return dispLayer->SetOpacity(dispLayer,alpha);
-#else
-    return aui_gfx_layer_alpha_set(g_hw_layer,alpha);
-#endif
+    /* Compositing opacity is NOT implemented on this backend (GFXBlit here
+     * ignores surface alpha) - return an error so GraphDevice's fade path
+     * falls back to its cairo route instead of silently hard-cutting. */
+    return E_ERROR;
 }
 
 int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color){
@@ -236,8 +226,15 @@ int32_t GFXSetSurfaceColorKey(HANDLE surface,uint32_t color){
 }
 
 #define MIN(x,y) ((x)>(y)?(y):(x))
-int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect)
+int32_t GFXBlit(HANDLE dstsurface,int dx,int dy,HANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt)
 {
+    /* Capability gate: this backend ignores compositing ops - reject
+     * non-default requests so the caller falls back to its software route
+     * instead of silently hard-cutting. NULL/historic requests pass. */
+    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255))
+        return E_ERROR;
+    (void)opt;
+
 #ifdef USE_DIRECTFB
      int ret,dw,dh;
      GFXRect rs={0,0};

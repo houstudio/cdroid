@@ -47,12 +47,16 @@ public:
         float dx = 0, dy = 0;  // compose-time translation (SLIDE exit, sub-pixel)
         Rect lastRect;       // bounds at the previous compose (swept damage)
         Animator* animator = nullptr; // drives alpha/dx/dy; freed by removeGhost
-        // When captureGhost backed the snapshot with an mmap'd buffer (arena
-        // bypass for multi-MB snapshots), its ownership lives here: cairo
-        // never frees for_data pixel buffers, and the surface must not
-        // outlive the mapping — ~GhostLayer releases both, in order.
-        void* mmapBuffer = nullptr;
-        size_t mmapBytes = 0;
+        // The REMOVED window's own GFX surface, ADOPTED zero-copy at exit
+        // (Window::captureGhost detaches it from the dying Canvas): its
+        // pixels are already final, it already has the pool kbuffer the GE
+        // blit needs, and releasing it at animation end returns the slot to
+        // the pool exactly when the historical snapshot copy would have been
+        // freed. The cairo `snapshot` below is a for_data WRAPPER over this
+        // same buffer (no second copy) for the software-fallback route.
+        void* adopted = nullptr;
+        void* adoptedBuffer = nullptr;   // GFXLockSurface result, valid until destroy
+        uint32_t adoptedPitch = 0;
         ~GhostLayer();
     };
 private:
@@ -111,7 +115,7 @@ public:
     void unlock();
     void composeSurfaces();
     bool needCompose()const;
-    GhostLayer* addGhost(const Cairo::RefPtr<Cairo::ImageSurface>& snap, const Rect& bounds);
+    GhostLayer* adoptGhost(void* surface, const Rect& bounds);
     void removeGhost(GhostLayer* ghost);
     void clearGhosts();
     void composeGhosts();
