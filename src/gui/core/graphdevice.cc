@@ -409,6 +409,35 @@ void GraphDevice::propagateToTranslucentAbove(std::vector<Window*>& wins, size_t
     }
 }
 
+/* Clip a blit to the destination surface: when a window slides in from
+ * off-screen, the dstrect extends past the screen bounds. Reduce BOTH
+ * rects proportionally (src and dst by the same fraction), preserving the
+ * scale ratio, so backends always receive valid in-bounds rects — one
+ * place instead of per-chip clamping. Returns false if fully off-screen. */
+static bool clipBlitToSurface(GFXRect& dst, GFXRect& src, int surfW, int surfH) {
+    /* All arithmetic in signed ints — dst.w/h are uint32_t and the naive
+     * subtraction wraps to a huge positive on fully-offscreen (crash). */
+    int dW = (int)dst.w, dH = (int)dst.h;
+    int sW = (int)src.w, sH = (int)src.h;
+    const int clipL = std::max(0, -dst.x);
+    const int clipT = std::max(0, -dst.y);
+    const int clipR = std::max(0, dst.x + dW - surfW);
+    const int clipB = std::max(0, dst.y + dH - surfH);
+    if (clipL + clipR >= dW || clipT + clipB >= dH) return false;   /* fully off */
+    if (dW <= 0 || dH <= 0) return false;
+    const double fx = (double)sW / dW;
+    const double fy = (double)sH / dH;
+    if (clipL > 0) { dst.x = 0; dW -= clipL; src.x += (int)(clipL * fx); sW -= (int)(clipL * fx); }
+    if (clipT > 0) { dst.y = 0; dH -= clipT; src.y += (int)(clipT * fy); sH -= (int)(clipT * fy); }
+    if (clipR > 0) { dW -= clipR; sW -= (int)(clipR * fx); }
+    if (clipB > 0) { dH -= clipB; sH -= (int)(clipB * fy); }
+    dst.w = (uint32_t)std::max(0, dW);
+    dst.h = (uint32_t)std::max(0, dH);
+    src.w = (uint32_t)std::max(0, sW);
+    src.h = (uint32_t)std::max(0, sH);
+    return dW > 0 && dH > 0;
+}
+
 void GraphDevice::composeSurfaces(){
     const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
     mComposeBounds.clear();
@@ -496,11 +525,14 @@ void GraphDevice::composeSurfaces(){
              * that cannot composite (capability gate) return an error and
              * we take the cairo route below. */
             const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
-            const GFXRect fadeDst = { (int)lroundf(sBlitX), (int)lroundf(sBlitY),
+            GFXRect fadeDst = { (int)lroundf(sBlitX), (int)lroundf(sBlitY),
                     (uint32_t)dstW, (uint32_t)dstH };
-            if (hdlSurface != nullptr && mPrimarySurface != nullptr
+            GFXRect fadeSrc = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
+            const bool fadeOnScreen = clipBlitToSurface(fadeDst, fadeSrc,
+                    mScreenWidth, mScreenHeight);
+            if (fadeOnScreen && hdlSurface != nullptr && mPrimarySurface != nullptr
                     && GFXBlit(mPrimarySurface, &fadeDst,
-                               hdlSurface, nullptr, &fadeOpt) == E_OK) {
+                               hdlSurface, &fadeSrc, &fadeOpt) == E_OK) {
                 /* GE fade committed (scaled when the window is mid-scale) */
             } else if (scaled) {
                 /* Scaled cairo fade: pattern matrix + PAD, clipped to the
@@ -582,12 +614,12 @@ void GraphDevice::composeSurfaces(){
         RectangleInt rd={0,0,rcw.width,rcw.height};
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
         if (scaled) { dx = (int)lroundf(sBlitX); dy = (int)lroundf(sBlitY); }
-        const GFXRect blitDst = { dx, dy, (uint32_t)rd.width, (uint32_t)rd.height };
+        GFXRect blitDst = { dx, dy, (uint32_t)rd.width, (uint32_t)rd.height };
+        GFXRect blitSrc = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
+        const bool onScreen = clipBlitToSurface(blitDst, blitSrc, mScreenWidth, mScreenHeight);
+        if (!onScreen) { rgn->subtract(rgn); continue; }   /* fully off-screen: skip */
         if (scaled && hdlSurface != nullptr) {
-            /* B1: the SOURCE rect stays unscaled (rd = the window surface's
-             * own extent); the DST rect alone carries the scaled geometry. */
-            const GFXRect srcRect = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
-            if (GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &srcRect, winOpt) != E_OK) {
+            if (GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt) != E_OK) {
             /* scaler rejected (capability gate): cairo scaled paint,
              * clipped to the scaled rect (PAD without clip = screen flood) */
             mPrimaryContext->save();
@@ -606,10 +638,10 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->paint();
             mPrimaryContext->restore();
             } else {
-                GFXBlit(mPrimarySurface, &blitDst, hdlSurface, (const GFXRect*)&rd, winOpt);
+                GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
             }
         } else {
-            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, (const GFXRect*)&rd, winOpt);
+            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
         }
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
@@ -650,11 +682,14 @@ void GraphDevice::composeSurfaces(){
             const bool gscaled = (g->sx != 1.f || g->sy != 1.f);
             const GFXBlitOpt ghostFade = { GFX_OP_OVER,
                     (uint8_t)(g->alpha * 255.f + 0.5f) };
-            const GFXRect ghostDst = { gr.left, gr.top,
+            GFXRect ghostDst = { gr.left, gr.top,
                     (uint32_t)gr.width, (uint32_t)gr.height };
-            if (g->adopted != nullptr && mPrimarySurface != nullptr
+            GFXRect ghostSrc = { 0, 0, (uint32_t)g->bounds.width, (uint32_t)g->bounds.height };
+            const bool ghostOnScreen = clipBlitToSurface(ghostDst, ghostSrc,
+                    mScreenWidth, mScreenHeight);
+            if (ghostOnScreen && g->adopted != nullptr && mPrimarySurface != nullptr
                     && GFXBlit(mPrimarySurface, &ghostDst,
-                            (GFXHANDLE)g->adopted, nullptr, &ghostFade) == E_OK) {
+                            (GFXHANDLE)g->adopted, &ghostSrc, &ghostFade) == E_OK) {
                 commitedRects++;
                 continue;
             }
