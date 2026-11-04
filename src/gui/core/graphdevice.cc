@@ -431,6 +431,9 @@ void GraphDevice::composeSurfaces(){
          * retired: user-visible as the IME slide's lateral wobble. */
         const double blitX = wBounds[i].left   + wins[i]->mSurfaceDx;
         const double blitY = wBounds[i].top    + wins[i]->mSurfaceDy;
+        const GFXBlitOpt copyOpt = { GFX_OP_COPY, 255 };   /* see Window::isOpaqueWindow */
+        const GFXBlitOpt* winOpt =
+                (wins[i]->getAlpha() >= 1.0f && wins[i]->isOpaqueWindow()) ? &copyOpt : nullptr;
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
         Cairo::RefPtr<Cairo::Region> rgn = wins[i]->mPendingRgn;
         if(rgn->empty())continue;
@@ -524,7 +527,7 @@ void GraphDevice::composeSurfaces(){
             rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
             LOGV("blit surface[%d:%d](%d,%d,%d,%d)/(%d,%d,%d,%d) to (%d,%d)/(%d,%d) rotation=%d",i,j,
                  rc.x,rc.y,rc.width,rc.height,rd.x,rd.y,rd.width,rd.height,ox,oy,dx,dy,rotation);
-            if(hdlSurface)GFXBlit(mPrimarySurface , dx , dy , hdlSurface,(const GFXRect*)&rd,nullptr);
+            if(hdlSurface)GFXBlit(mPrimarySurface , dx , dy , hdlSurface,(const GFXRect*)&rd,winOpt);
             else mPrimaryContext->rectangle(rcw.left + rc.x , rcw.top + rc.y , rc.width , rc.height);
         }
 #else
@@ -533,7 +536,7 @@ void GraphDevice::composeSurfaces(){
         RectangleInt rs={0,0,rcw.width,rcw.height};
         RectangleInt rd={0,0,rcw.width,rcw.height};
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
-        GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd,nullptr);
+        GFXBlit(mPrimarySurface ,dx,dy,hdlSurface,(const GFXRect*)&rd,winOpt);
 #endif
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);

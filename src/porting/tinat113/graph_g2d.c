@@ -159,12 +159,6 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    /* Compositing opacity is NOT implemented on this backend (GFXBlit here
-     * ignores surface alpha) - return an error so GraphDevice's fade path
-     * falls back to its cairo route instead of silently hard-cutting. */
-    return E_ERROR;
-}
 
 int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
     FBSURFACE*ngs=(FBSURFACE*)surface;

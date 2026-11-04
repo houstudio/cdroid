@@ -229,9 +229,6 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
 int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
     FBSURFACE*ngs=(FBSURFACE*)surface;

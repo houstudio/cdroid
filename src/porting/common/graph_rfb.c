@@ -74,9 +74,6 @@ DWORD GFXUnlockSurface(HANDLE surface) {
     return 0;
 }
 
-DWORD GFXSurfaceSetOpacity(HANDLE surface,BYTE alpha) {
-    return 0;//dispLayer->SetOpacity(dispLayer,alpha);
-}
 
 DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color) {
     NGLSURFACE*ngs=(NGLSURFACE*)surface;

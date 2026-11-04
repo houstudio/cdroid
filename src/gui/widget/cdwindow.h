@@ -392,6 +392,17 @@ public:
     void setCloseOnTouchOutsideIfNotSet(bool close);
     bool shouldCloseOnTouchOutside() const;
     bool isFloating() const { return mIsFloating; } /* themed windowIsFloating */
+    /* Compositing mode selector (AOSP SurfaceFlinger semantics: opaque
+     * windows take the non-blended fast path). Opaque = full-bleed window
+     * (not floating — floating geometry leaves uncovered margins) with an
+     * OPAQUE background drawable. For such windows the compose blit runs
+     * GFX_OP_COPY: no destination read (faster on bandwidth-starved GE
+     * buses) AND zero pixels punch through to the fb — the legacy
+     * video-hole pattern (a View clearing its region) keeps working.
+     * Translucent/floating windows keep premultiplied OVER so their
+     * transparent margins show the windows below. Computed on demand —
+     * app background swaps are always reflected. */
+    virtual bool isOpaqueWindow() const;
     bool shouldCloseOnTouch(Context* context, MotionEvent& event);
     bool isOutOfBounds(Context* context, const MotionEvent& event);
     // AOSP Window.setCallback / getCallback (Window.java:781-789): installs the

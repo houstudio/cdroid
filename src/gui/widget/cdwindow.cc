@@ -96,6 +96,16 @@ void Window::loadThemeCloseOnTouchOutside() {
     setCloseOnTouchOutsideIfNotSet(ta->getBoolean(0, false));
 }
 
+bool Window::isOpaqueWindow() const {
+    /* See the header note: the honesty of Drawable::getOpacity() is the
+     * foundation (user-verified); floating windows are excluded because
+     * their wrap-content frame has uncovered (transparent) margins by
+     * construction. */
+    if (mIsFloating) return false;
+    const Drawable* bg = getBackground();
+    return bg != nullptr && bg->getOpacity() == OPAQUE;   /* PixelFormat, cdroid namespace */
+}
+
 void Window::loadThemeFloating() {
     // AOSP PhoneWindow.generateLayout (PhoneWindow.java:2705-2710): themed
     // windowIsFloating=true marks a floating window (dialogs). The WMS never

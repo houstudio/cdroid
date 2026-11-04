@@ -128,7 +128,6 @@ public:
      // executable" resource dir (own <app>.pak lives there; --data overrides).
      // App data lives under Context::getDataDir() instead.
      const std::string getDataPath()const;
-     virtual void setOpacity(unsigned char alpha);
      virtual const std::string getName()const;
      bool hasArg(const std::string&key)const;
      bool hasSwitch(const std::string&key)const;

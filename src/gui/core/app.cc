@@ -112,7 +112,7 @@ bool App::addAppOptions(const std::string& group,
 }
 
 App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
-    int alpha = 255, rotation = 0, density = 0, frameDelay = 0;
+    int rotation = 0, density = 0, frameDelay = 0;
     float animatorScale = 1.0f;
     bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false, inputConsistency = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
@@ -125,7 +125,6 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("d,debug","enable debug mode",cxxopts::value<bool>(debug))
         ("h,help","print this help, then exit",cxxopts::value<bool>(help))
         ("fps", "show fps info",cxxopts::value<bool>(showFPS))
-        ("a,alpha","UI layer global alpha[0,255]",cxxopts::value<int>(alpha)->default_value("255"))
         ("f,framedelay","animation frame delay",cxxopts::value<int>(frameDelay))
         ("animator-scale","global animator duration scale (1.0 = normal; 0 disables "
          "animations — the adb settings global animator_duration_scale semantics)",
@@ -356,7 +355,6 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     if(!logo.empty()) graph.setLogo(logo);
     graph.showFPS(showFPS).init();
     View::VIEW_DEBUG = debug;
-    if(alpha!=255) setOpacity(alpha);
     if(frameDelay) Choreographer::setFrameDelay(frameDelay);
     // --animator-scale: ValueAnimator scales every animation's duration by it
     // (0 disables — ValueAnimator's scaled-duration disable branch).
@@ -588,13 +586,6 @@ std::string App::getParam(int idx,const std::string&def)const{
     return def;
 }
 
-void App::setOpacity(unsigned char alpha){
-    auto primarySurface = GraphDevice::getInstance().getPrimarySurface();
-    if(primarySurface){
-        GFXSurfaceSetOpacity(primarySurface,alpha);
-        LOGD("alpha=%d",alpha);
-    }
-}
 
 void App::addEventHandler(const EventHandler*handler){
     Looper::getMainLooper()->addEventHandler(handler);

@@ -258,16 +258,6 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
     return E_OK;
 }
 
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface,uint8_t alpha) {
-    /* Store per-surface opacity; GFXBlit reads it and switches its GE config
-     * to constant-alpha blending (COLORALPHA multiplies the per-pixel alpha
-     * by u32GlobalSrcConstColor's A byte, which we seed from this value) —
-     * the whole-surface fade without any CPU compositing. Set it back to 255
-     * when the fade ends. */
-    FBSURFACE*ngs=(FBSURFACE*)surface;
-    if(ngs) ngs->alpha=alpha;
-    return E_OK;
-}
 
 static void toMIGFX(const FBSURFACE*fb,MI_GFX_Surface_t*gfx) {
     gfx->eColorFmt= E_MI_GFX_FMT_ARGB8888;
@@ -521,8 +511,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface,int dx,int dy,GFXHANDLE srcsurface,const GF
 
     /* Effective compositing parameters: a non-NULL opt overrides BOTH the
      * operator and the alpha (stateless call-site form); NULL keeps the
-     * historical behavior (OVER + the surface's GFXSurfaceSetOpacity). */
-    const uint8_t effAlpha = blitopt ? blitopt->alpha : nsrc->alpha;
+     * default (OVER, opaque). */
+    const uint8_t effAlpha = blitopt ? blitopt->alpha : 255;
     const GFXOp effOp = blitopt ? blitopt->op : GFX_OP_OVER;
     opt.u32GlobalSrcConstColor = effAlpha<<24;
     opt.u32GlobalDstConstColor = 0xFF000000;

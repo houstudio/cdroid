@@ -110,7 +110,6 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
 int32_t GFXGetSurfaceInfo(GFXHANDLE surface, uint32_t* width, uint32_t* height, int32_t* format);
 int32_t GFXLockSurface(GFXHANDLE surface, void** buffer, uint32_t* pitch);
 int32_t GFXUnlockSurface(GFXHANDLE surface);
-int32_t GFXSurfaceSetOpacity(GFXHANDLE surface, uint8_t alpha);
 /**Thie function fill the surface area with color
   @param [in]surface
   @param [in]rect            if rect is NULL fill whole surface area
@@ -129,8 +128,7 @@ typedef enum {
 } GFXOp;
 
 /**Blit options; extend this struct (never the signature) for future ops.
-    Pass NULL for the historical behavior (GFX_OP_OVER, alpha from the
-    surface's GFXSurfaceSetOpacity state). A non-NULL opt overrides BOTH
+    Pass NULL for the default (GFX_OP_OVER, opaque). A non-NULL opt sets
     fields: op as given, and alpha as the whole-source multiplier
     (255 = no fade) — no surface state is consulted or restored.*/
 typedef struct {
