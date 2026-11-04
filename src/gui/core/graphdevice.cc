@@ -673,6 +673,13 @@ void GraphDevice::composeSurfaces(){
     if (mPrimaryContext != nullptr) {
         for (GhostLayer* g : mGhosts) {
             if (!g->snapshot) continue;
+            /* A ghost whose rect collapsed to 0x0 (window teardown mid-flight,
+             * surface shrunk before removeGhost) paints nothing — skip it
+             * before the scaled path divides by its dimensions (singular
+             * matrix → cairo throws → abort; three cores: printerdemo,
+             * deskclock, preferencedemo, frame 10 gdb: ghostDst={w=0,h=0}). */
+            const Rect gr0 = ghostRect(g);
+            if (gr0.width <= 0 || gr0.height <= 0) continue;
             /* Exit fade via the backend route on the ADOPTED surface (see
              * adoptGhost): constant-alpha GE blit, ~5ms vs the ~25ms cairo
              * paint_with_alpha over the uncached fb — same treatment as the
@@ -696,8 +703,10 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->save();
             mPrimaryContext->reset_clip();
             mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-            if (gscaled) {
-                /* cairo scaled ghost: pattern matrix + PAD, clipped */
+            if (gscaled && gr.width > 0 && gr.height > 0
+                    && g->bounds.width > 0 && g->bounds.height > 0) {
+                /* cairo scaled ghost: pattern matrix + PAD, clipped;
+                 * guarded against singular (0-size) rects */
                 mPrimaryContext->rectangle(gr.left, gr.top, gr.width, gr.height);
                 mPrimaryContext->clip();
                 mPrimaryContext->set_source(g->snapshot, 0, 0);
