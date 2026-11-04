@@ -611,12 +611,20 @@ GraphDevice::GhostLayer* GraphDevice::adoptGhost(void* surfaceHandle, const Rect
     void* buffer = nullptr; uint32_t pitch = 0;
     if (GFXLockSurface(surface, &buffer, &pitch) != E_OK || buffer == nullptr)
         return nullptr;
+    /* Wrapper dims from the SURFACE (buffer space), never from `bounds`
+     * (rotated screen space): under --rotate=90 a 238x720 surface has a
+     * 720x238 frame, and a 720-wide for_data wrapper over a 238-wide pitch
+     * throws Cairo::logic_error "invalid value for stride" — any window
+     * exit crashed the process. Compose still positions by `bounds`. */
+    uint32_t sw = 0, sh = 0; int32_t sfmt = 0;
+    if (GFXGetSurfaceInfo(surface, &sw, &sh, &sfmt) != E_OK || sw == 0 || sh == 0)
+        return nullptr;
     GhostLayer* g = new GhostLayer();
     g->adopted = surface;
     g->adoptedBuffer = buffer;
     g->adoptedPitch = pitch;
     g->snapshot = Cairo::ImageSurface::create(static_cast<unsigned char*>(buffer),
-            Cairo::Surface::Format::ARGB32, bounds.width, bounds.height, pitch);
+            Cairo::Surface::Format::ARGB32, sw, sh, pitch);
     g->bounds = bounds;
     g->lastRect = bounds;   // the first compose damages from the resting bounds
     mGhosts.push_back(g);
