@@ -3769,18 +3769,10 @@ void View::draw(Canvas&canvas){
 }
 
 bool View::draw(Canvas&canvas,ViewGroup*parent,int64_t drawingTime){
-    if (mParent == nullptr) LOGE("PROBE3782: ROOT entered 3-arg draw this=%p cls-draw", (void*)this);
     const bool hardwareAcceleratedCanvas = false;
     bool drawingWithRenderNode = mAttachInfo && mAttachInfo->mHardwareAccelerated  && hardwareAcceleratedCanvas;
     bool more = false;
-    /* Root (window) matrix is compose-only: its RenderNode translation/
-     * scale ride the compositor, never the canvas. Before the RenderNode
-     * unification, window translation lived in mSurfaceDx (invisible here);
-     * now it is on the node and MUST NOT enter the canvas transform —
-     * snapEnterStart sets it before the first draw, the shifted content
-     * stays in the surface for the animation's whole duration, and the
-     * resting compose shows an offset window with an empty top-left band. */
-    const bool childHasIdentityMatrix = (mParent == nullptr) || hasIdentityMatrix();
+    const bool childHasIdentityMatrix = hasIdentityMatrix();
     const int parentFlags = parent->mGroupFlags;
 
     if ((parentFlags & ViewGroup::FLAG_CLEAR_TRANSFORMATION) != 0) {
