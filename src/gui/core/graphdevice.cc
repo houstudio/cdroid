@@ -328,27 +328,36 @@ void GraphDevice::unlock(){
 }
 
 void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
-    /*visibleregion is windowbased*/
+    /* visibleregion is windowbased — in the window's BUFFER space (matching
+     * mPendingRgn), not the scaled screen space. Occluders are computed in
+     * screen space (scaledFrameRect) and mapped back through the inverse
+     * transform (screen → buffer via scale division). */
     for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
-        /* Effective on-screen extent = the resting frame offset by the
-         * compose-time surface translation: the surface actually blits
-         * there, so a window mid-SLIDE/swipe-drag is visible beyond its
-         * resting frame (and occludes what its surface actually covers).
-         * The region lands in SURFACE-local space via the translated
-         * origin, matching pendingRgn's local coordinates. */
-        Rect rcw = (*w)->mWindowFrame;
-        rcw = (*w)->scaledFrameRect();   /* scale + translation, center-anchored */
-        RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)rcw);
+        const Rect bufFrame = (*w)->mWindowFrame;           /* buffer dims */
+        const Rect screenRect = (*w)->scaledFrameRect();    /* screen extent */
+        /* Region starts as the full buffer extent */
+        RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)bufFrame);
+
+        /* Inverse transform: screen → buffer */
+        const float sx = screenRect.width  > 0 ? (float)bufFrame.width  / screenRect.width  : 1.f;
+        const float sy = screenRect.height > 0 ? (float)bufFrame.height / screenRect.height : 1.f;
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
-            Rect r=(*w1)->mWindowFrame;
-            r = (*w1)->scaledFrameRect();
-            newrgn->subtract((const RectangleInt&)r);
+            const Rect occ = (*w1)->scaledFrameRect();   /* screen space */
+            /* Map the occluder from screen to this window's buffer space */
+            const int bx = (int)std::floor((occ.left   - screenRect.left) * sx);
+            const int by = (int)std::floor((occ.top    - screenRect.top)  * sy);
+            const int br = (int)std::ceil ((occ.left + occ.width ) * sx) - (int)(screenRect.left * sx);
+            const int bb = (int)std::ceil ((occ.top  + occ.height) * sy) - (int)(screenRect.top  * sy);
+            RectangleInt bo = {};
+            bo.x = bx; bo.y = by;
+            bo.width = (uint32_t)std::max(0, br - bx);
+            bo.height = (uint32_t)std::max(0, bb - by);
+            newrgn->subtract(bo);
         }
-        newrgn->translate(-rcw.left,-rcw.top);
         (*w)->mVisibleRgn = newrgn;
     }
 }
@@ -527,7 +536,11 @@ void GraphDevice::composeSurfaces(){
             const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
             GFXRect fadeDst = { (int)lroundf(sBlitX), (int)lroundf(sBlitY),
                     (uint32_t)dstW, (uint32_t)dstH };
-            GFXRect fadeSrc = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
+            /* fadeSrc in BUFFER space (the surface's own dims), not the
+             * scaled screen space — rotated displays have axis-swapped
+             * buffers (238x720 surface vs 720x238 frame). */
+            GFXRect fadeSrc = { 0, 0, (uint32_t)wins[i]->getWidth(),
+                                       (uint32_t)wins[i]->getHeight() };
             const bool fadeOnScreen = clipBlitToSurface(fadeDst, fadeSrc,
                     mScreenWidth, mScreenHeight);
             if (fadeOnScreen && hdlSurface != nullptr && mPrimarySurface != nullptr
@@ -535,6 +548,41 @@ void GraphDevice::composeSurfaces(){
                                hdlSurface, &fadeSrc, &fadeOpt) == E_OK) {
                 /* GE fade committed (scaled when the window is mid-scale) */
             } else if (scaled) {
+                /* M4: no-backdrop EMA clear (same as the unscaled branch
+                 * below) — where nothing sits below this window, the primary
+                 * holds the PREVIOUS fade frame; OVER onto that compounds
+                 * exponentially instead of fading linearly. Clear first. */
+                {
+                    Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
+                    for (int j = 0; j < i; j++) {
+                        if (wins[j]->getVisibility() != View::VISIBLE) continue;
+                        Rect lb = wBounds[j];
+                        lb.offset((int)lroundf(wins[j]->getTranslationX()),
+                                  (int)lroundf(wins[j]->getTranslationY()));
+                        lowerRgn->do_union((Cairo::RectangleInt&)lb);
+                    }
+                    mPrimaryContext->save();
+                    mPrimaryContext->reset_clip();
+                    bool anyClear = false;
+                    /* clear the scaled dst minus the lower-window backdrop */
+                    RectangleInt sr2 = {};
+                    sr2.x = (int)lroundf(sBlitX); sr2.y = (int)lroundf(sBlitY);
+                    sr2.width = (uint32_t)dstW; sr2.height = (uint32_t)dstH;
+                    Cairo::RefPtr<Cairo::Region> scaledRgn =
+                        Cairo::Region::create(sr2);
+                    scaledRgn->subtract(lowerRgn);
+                    for (int j = 0; j < scaledRgn->get_num_rectangles(); j++) {
+                        const RectangleInt cr = scaledRgn->get_rectangle(j);
+                        mPrimaryContext->rectangle(cr.x, cr.y, cr.width, cr.height);
+                        anyClear = true;
+                    }
+                    if (anyClear) {
+                        mPrimaryContext->clip();
+                        mPrimaryContext->set_operator(Cairo::Context::Operator::CLEAR);
+                        mPrimaryContext->paint();
+                    }
+                    mPrimaryContext->restore();
+                }
                 /* Scaled cairo fade: pattern matrix + PAD, clipped to the
                  * scaled rect (PAD without a clip paints the edge pixels
                  * across the whole screen). */

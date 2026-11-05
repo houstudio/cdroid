@@ -41,10 +41,20 @@ void WindowManager::damageWindow(Window*w,const Rect&grc){
      * consumption point (GraphDevice::propagateToTranslucentAbove), which
      * sees every producer. */
     Rect rc = grc;
-    Rect eff = w->mWindowFrame;
-    eff.offset((int)lroundf(w->getTranslationX()), (int)lroundf(w->getTranslationY())); /* rendernode compose translation; damage rects are integral */
+    /* M6: use the scaled+translated extent (not just translation), then
+     * inverse-map to buffer space (scale division) so the damage rect
+     * lands in the same space as mPendingRgn. */
+    const Rect eff = w->scaledFrameRect();   /* scale + translation */
     rc.intersect(eff);
-    rc.offset(-eff.left, -eff.top);
+    if (rc.width <= 0 || rc.height <= 0) return;
+    /* Map from screen-space to buffer-space through the inverse scale */
+    const float sx = eff.width  > 0 ? (float)w->mWindowFrame.width  / eff.width  : 1.f;
+    const float sy = eff.height > 0 ? (float)w->mWindowFrame.height / eff.height : 1.f;
+    const int bx = (int)((rc.left  - eff.left) * sx);
+    const int by = (int)((rc.top   - eff.top ) * sy);
+    const int bw = (int)(rc.width  * sx + 0.5f);
+    const int bh = (int)(rc.height * sy + 0.5f);
+    rc = Rect::Make(bx, by, bw, bh);
     if (!rc.empty()) w->mPendingRgn->do_union((const Cairo::RectangleInt&)rc);
 }
 
