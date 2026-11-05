@@ -412,8 +412,14 @@ int32_t GFXInit() {
 #endif
         WM_DELETE_WINDOW = XInternAtom(x11Display, "WM_DELETE_WINDOW", False);
         XSetWMProtocols(evd,x11Window, &WM_DELETE_WINDOW, 1);
-        mainGC = XCreateGC(x11Display,x11Window,0, &values);
-        eventGC = XCreateGC(x11EventDisplay,x11Window,0, &values);
+        /* graphics_exposures off: XCopyArea ship-once/XRender compositing runs
+         * per frame, and the drawing connection's queue has no reader since
+         * X11EventProc got its own Display (01e7123b3) — each default-on
+         * NoExpose event XEnq'd on x11Display leaked ~200B forever (the
+         * 11-05 5-app leak: +620KB/min measured). */
+        values.graphics_exposures = False;
+        mainGC = XCreateGC(x11Display,x11Window,GCGraphicsExposures, &values);
+        eventGC = XCreateGC(x11EventDisplay,x11Window,GCGraphicsExposures, &values);
         XSelectInput(evd, x11Window, ExposureMask | KeyPressMask|KeyReleaseMask |ResizeRedirectMask|
                      ButtonPressMask | ButtonReleaseMask | PointerMotionMask | Button1MotionMask | Button2MotionMask );
         XMapWindow(evd,x11Window);
