@@ -478,9 +478,10 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
      * size-mismatched dstrect so the caller takes its cairo fallback,
      * rather than the GE failing mid-blit or the software loop doing a
      * silent 1:1 wrong-size copy. Revisit on a real sigma board. */
+    FBSURFACE*nsrc_early=(FBSURFACE*)srcsurface;
     if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : nsrc->width;
-        const uint32_t sh = srcrect ? srcrect->h : nsrc->height;
+        const uint32_t sw = srcrect ? srcrect->w : nsrc_early->width;
+        const uint32_t sh = srcrect ? srcrect->h : nsrc_early->height;
         if (dstrect->w != sw || dstrect->h != sh) return E_ERROR;
     }
 
