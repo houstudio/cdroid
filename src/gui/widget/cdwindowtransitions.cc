@@ -489,11 +489,16 @@ void Window::startGhostExit(ActivityTransition* t) {
         const float from = ghost->sx;
         const float startAlpha = ghost->alpha;
         const bool fades = t->fadesAlong();
-        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, t->scaleTo()});
+        /* Copy scaleTo BEFORE the lambda: the ghost animator outlives the
+         * window (by design), but t (ActivityTransition) dies with it —
+         * a raw t capture reads freed memory every frame (vg: UAF, 8 bytes
+         * into a 96B freed block). Same discipline as from/startAlpha/fades. */
+        const float to = t->scaleTo();
+        ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, to});
         wireTransitionAnimator(anim, t, endListener);
-        anim->addUpdateListener([ghost, from, t, startAlpha, fades](ValueAnimator& a) {
+        anim->addUpdateListener([ghost, from, to, startAlpha, fades](ValueAnimator& a) {
             const float f = a.getAnimatedFraction();
-            const float s = from + (t->scaleTo() - from) * f;
+            const float s = from + (to - from) * f;
             ghost->sx = ghost->sy = s;
             if (fades) ghost->alpha = startAlpha * (1.f - f);
             GraphDevice::getInstance().composeGhosts();
