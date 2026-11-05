@@ -129,13 +129,29 @@ void CollapsingToolbarLayout::onAttachedToWindow() {
     while (parent != nullptr) {
         AppBarLayout* appBar = dynamic_cast<AppBarLayout*>(parent);
         if (appBar != nullptr) {
-            appBar->addOnOffsetChangedListener([this](AppBarLayout& bar, int offset) {
-                onOffsetChanged(bar, offset);
-            });
+            if (!mOffsetListener) {
+                mOffsetListener = [this](AppBarLayout& bar, int offset) {
+                    onOffsetChanged(bar, offset);
+                };
+            }
+            appBar->addOnOffsetChangedListener(mOffsetListener);
             break;
         }
         parent = parent->getParent();
     }
+}
+
+void CollapsingToolbarLayout::onDetachedFromWindow() {
+    ViewGroup* parent = getParent();
+    while (parent != nullptr) {
+        AppBarLayout* appBar = dynamic_cast<AppBarLayout*>(parent);
+        if (appBar != nullptr) {
+            appBar->removeOnOffsetChangedListener(mOffsetListener);
+            break;
+        }
+        parent = parent->getParent();
+    }
+    FrameLayout::onDetachedFromWindow();
 }
 
 void CollapsingToolbarLayout::updateTitleBounds() {

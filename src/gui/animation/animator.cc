@@ -94,6 +94,9 @@ std::shared_ptr<Animator::AnimatorConstantState> Animator::createConstantState()
 }
 
 void Animator::addListener(const AnimatorListener& listener) {
+    // Same-identity dedup: remove is single-entry, a duplicate registration
+    // strands one copy (the 11-05 attach-listener creep class).
+    if (std::find(mListeners.begin(), mListeners.end(), listener) != mListeners.end()) return;
     mListeners.push_back(listener);
 }
 
@@ -107,6 +110,7 @@ std::vector<Animator::AnimatorListener> Animator::getListeners() {
 }
 
 void Animator::addPauseListener(const AnimatorPauseListener& listener) {
+    if (std::find(mPauseListeners.begin(), mPauseListeners.end(), listener) != mPauseListeners.end()) return;
     mPauseListeners.push_back(listener);
 }
 

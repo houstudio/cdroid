@@ -31,7 +31,7 @@ namespace cdroid{
 class AppBarLayout : public LinearLayout, public CoordinatorLayout::AttachedBehavior {
 public:
     /** Callback on vertical offset change. */
-    using OnOffsetChangedListener = std::function<void(AppBarLayout&, int)>;
+    using OnOffsetChangedListener = CallbackBase<void, AppBarLayout&, int>;
 
     class LayoutParams : public LinearLayout::LayoutParams {
     public:
@@ -127,6 +127,7 @@ public:
     ~AppBarLayout() override;
 
     void addOnOffsetChangedListener(const OnOffsetChangedListener& listener);
+    void removeOnOffsetChangedListener(const OnOffsetChangedListener& listener);
     // androidx AppBarLayout.generateLayoutParams(AttributeSet): children of the
     // bar inflate with AppBarLayout.LayoutParams so scrollFlags live where the
     // (LayoutParams*) casts in getTotalScrollRange() expect them (base-class

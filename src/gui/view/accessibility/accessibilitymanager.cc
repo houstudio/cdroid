@@ -270,6 +270,9 @@ List<AccessibilityServiceInfo> AccessibilityManager::getEnabledAccessibilityServ
 #endif
 
 void AccessibilityManager::addAccessibilityStateChangeListener(const AccessibilityStateChangeListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mAccessibilityStateChangeListeners.begin(), mAccessibilityStateChangeListeners.end(), listener) != mAccessibilityStateChangeListeners.end()) return;
     mAccessibilityStateChangeListeners.push_back(listener);
 }
 
@@ -282,6 +285,9 @@ void AccessibilityManager::removeAccessibilityStateChangeListener(const Accessib
 }
 
 void AccessibilityManager::addTouchExplorationStateChangeListener(const TouchExplorationStateChangeListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mTouchExplorationStateChangeListeners.begin(), mTouchExplorationStateChangeListeners.end(), listener) != mTouchExplorationStateChangeListeners.end()) return;
     mTouchExplorationStateChangeListeners.push_back(listener);
 }
 
@@ -294,6 +300,9 @@ void AccessibilityManager::removeTouchExplorationStateChangeListener(const Touch
 }
 #if 0
 void AccessibilityManager::addAccessibilityServicesStateChangeListener(const AccessibilityServicesStateChangeListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mServicesStateChangeListeners.begin(), mServicesStateChangeListeners.end(), listener) != mServicesStateChangeListeners.end()) return;
     mServicesStateChangeListeners.put_back(listener);
 }
 

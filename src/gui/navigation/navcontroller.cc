@@ -572,7 +572,12 @@ bool NavController::navigateUp(){
 }
 
 void NavController::addOnDestinationChangedListener(const OnDestinationChangedListener& listener){
-    mOnDestinationChangedListeners.push_back(listener);
+    // Dedup only the vector; the dispatch below stays unconditional
+    // (androidx informs the listener on every add, duplicate or not).
+    if (std::find(mOnDestinationChangedListeners.begin(), mOnDestinationChangedListeners.end(), listener)
+            == mOnDestinationChangedListeners.end()) {
+        mOnDestinationChangedListeners.push_back(listener);
+    }
     // Inform the new listener of the current destination, if any (androidx NavControllerImpl:
     // on add, dispatch the current top entry to just this listener). Dispatch via the just-stored
     // copy: CallbackBase::operator() is non-const, and the stored element is a mutable value.

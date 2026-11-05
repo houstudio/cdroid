@@ -321,6 +321,9 @@ bool TabLayout::onTouchEvent(MotionEvent& event) {
 }
 
 void TabLayout::addOnTabSelectedListener(const OnTabSelectedListener& listener){
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mSelectedListeners.begin(), mSelectedListeners.end(), listener) != mSelectedListeners.end()) return;
     mSelectedListeners.push_back(listener);
 }
 

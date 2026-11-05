@@ -1081,6 +1081,8 @@ void Transition::cancel() {
 }
 
 Transition& Transition::addListener(const TransitionListener& listener) {
+    // Same-identity dedup (single-entry remove; 11-05 creep class).
+    if (std::find(mListeners.begin(), mListeners.end(), listener) != mListeners.end()) return *this;
     mListeners.push_back(listener);
     return *this;
 }

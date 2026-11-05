@@ -18,6 +18,7 @@
 #include <animation/valueanimator.h>
 #include <animation/interpolators.h>
 #include <animation/animationutils.h>
+#include <algorithm>
 #include <systemclock.h>
 #include <cmath>
 #include <stdarg.h>
@@ -401,15 +402,15 @@ int ValueAnimator::getRepeatMode()const{
 }
 
 void ValueAnimator::addUpdateListener(const AnimatorUpdateListener& listener){
+    // Same-identity dedup (remove is single-entry; 11-05 creep class).
+    if (std::find(mUpdateListeners.begin(), mUpdateListeners.end(), listener) != mUpdateListeners.end()) return;
     mUpdateListeners.push_back(listener);
 }
 
 void ValueAnimator::removeUpdateListener(const AnimatorUpdateListener& listener){
-    for(auto it = mUpdateListeners.begin();it!=mUpdateListeners.end();it++){
-        if( (*it) == listener){
-             mUpdateListeners.erase(it);
-             break;
-        }
+    auto it = std::find(mUpdateListeners.begin(), mUpdateListeners.end(), listener);
+    if (it != mUpdateListeners.end()) {
+        mUpdateListeners.erase(it);
     }
 }
 

@@ -685,6 +685,7 @@ void RecyclerView::setRecyclerListener(const RecyclerListener& listener) {
 }
 
 void RecyclerView::addRecyclerListener(const RecyclerListener& listener) {
+    if (std::find(mRecyclerListeners.begin(), mRecyclerListeners.end(), listener) != mRecyclerListeners.end()) return;
     mRecyclerListeners.push_back(listener);
 }
 
@@ -709,6 +710,8 @@ int RecyclerView::getBaseline() {
 }
 
 void RecyclerView::addOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener) {
+    // Same-identity dedup (single-entry remove; 11-05 creep class).
+    if (std::find(mOnChildAttachStateListeners.begin(), mOnChildAttachStateListeners.end(), listener) != mOnChildAttachStateListeners.end()) return;
     mOnChildAttachStateListeners.push_back(listener);
 }
 

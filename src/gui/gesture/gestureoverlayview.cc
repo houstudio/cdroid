@@ -218,6 +218,9 @@ void GestureOverlayView::setFadeOffset(long fadeOffset) {
 }
 
 void GestureOverlayView::addOnGestureListener(const OnGestureListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mOnGestureListeners.begin(), mOnGestureListeners.end(), listener) != mOnGestureListeners.end()) return;
     mOnGestureListeners.push_back(listener);
 }
 
@@ -232,6 +235,9 @@ void GestureOverlayView::removeAllOnGestureListeners() {
 }
 
 void GestureOverlayView::addOnGesturePerformedListener(const OnGesturePerformedListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mOnGesturePerformedListeners.begin(), mOnGesturePerformedListeners.end(), listener) != mOnGesturePerformedListeners.end()) return;
     mOnGesturePerformedListeners.push_back(listener);
     if (mOnGesturePerformedListeners.size() > 0) {
         mHandleGestureActions = true;
@@ -253,6 +259,9 @@ void GestureOverlayView::removeAllOnGesturePerformedListeners() {
 }
 
 void GestureOverlayView::addOnGesturingListener(const OnGesturingListener& listener) {
+    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
+    // +133/h creep class).
+    if (std::find(mOnGesturingListeners.begin(), mOnGesturingListeners.end(), listener) != mOnGesturingListeners.end()) return;
     mOnGesturingListeners.push_back(listener);
 }
 

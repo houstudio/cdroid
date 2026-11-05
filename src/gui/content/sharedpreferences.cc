@@ -18,6 +18,7 @@
 #include <content/sharedpreferences.h>
 #include <core/queuedwork.h>
 #include <core/xmlpullparser.h>
+#include <algorithm>
 
 #include <porting/cdlog.h>
 
@@ -1010,12 +1011,11 @@ void SharedPreferencesImpl::registerOnSharedPreferenceChangeListener(
 void SharedPreferencesImpl::unregisterOnSharedPreferenceChangeListener(
         const OnSharedPreferenceChangeListener& listener) {
     std::lock_guard<std::mutex> lk(mP->mLock);
-    for (auto it = mP->mListeners.begin(); it != mP->mListeners.end(); ++it) {
-        // CallbackBase shared-functor identity (the WeakHashMap#remove role).
-        if (*it && listener && *it == listener) {
-            mP->mListeners.erase(it);
-            return;
-        }
+    // CallbackBase shared-functor identity (the WeakHashMap#remove role);
+    // std::find on the first match, same pattern as every other removeXXX.
+    auto it = std::find(mP->mListeners.begin(), mP->mListeners.end(), listener);
+    if (it != mP->mListeners.end()) {
+        mP->mListeners.erase(it);
     }
 }
 

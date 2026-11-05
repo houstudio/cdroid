@@ -1,6 +1,7 @@
 #ifndef __COLLAPSING_TOOLBAR_LAYOUT_H__
 #define __COLLAPSING_TOOLBAR_LAYOUT_H__
 #include <widget/framelayout.h>
+#include <widgetEx/appbar/appbarlayout.h>
 #include <widgetEx/appbar/collapsingtexthelper.h>
 
 namespace cdroid {
@@ -26,6 +27,11 @@ public:
 private:
     CollapsingTextHelper mCollapsingTextHelper;
     std::u16string mTitle;
+    // AOSP registers `this` (the view implements OnOffsetChangedListener);
+    // the member keeps a stable, removable identity instead of a fresh
+    // [this] lambda per attach (which stranded one copy per re-attach and
+    // dangled when this view outlived the registration).
+    AppBarLayout::OnOffsetChangedListener mOffsetListener;
     Drawable* mContentScrim = nullptr;
     Drawable* mStatusBarScrim = nullptr;
     View* mToolbar = nullptr;
@@ -45,6 +51,7 @@ private:
     void updateScrimVisibility();
 protected:
     void onAttachedToWindow() override;
+    void onDetachedFromWindow() override;
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec) override;
     void onLayout(bool changed, int left, int top, int right, int bottom) override;
     void onDraw(Canvas& canvas) override;

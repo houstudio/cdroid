@@ -334,7 +334,13 @@ LinearLayout::LayoutParams* AppBarLayout::generateDefaultLayoutParams() const {
 }
 
 void AppBarLayout::addOnOffsetChangedListener(const OnOffsetChangedListener& listener) {
+    if (std::find(mListeners.begin(), mListeners.end(), listener) != mListeners.end()) return;
     mListeners.push_back(listener);
+}
+
+void AppBarLayout::removeOnOffsetChangedListener(const OnOffsetChangedListener& listener) {
+    auto it = std::find(mListeners.begin(), mListeners.end(), listener);
+    if (it != mListeners.end()) mListeners.erase(it);
 }
 
 void AppBarLayout::onOffsetChanged(int offset) {

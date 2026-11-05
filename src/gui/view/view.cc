@@ -3305,7 +3305,9 @@ void View::setOnFocusChangeListener(const OnFocusChangeListener& listtener){
 }
 
 void View::addOnLayoutChangeListener(const OnLayoutChangeListener& listener){
-    getListenerInfo()->mOnLayoutChangeListeners.push_back(listener);
+    auto& listeners = getListenerInfo()->mOnLayoutChangeListeners;
+    if (std::find(listeners.begin(), listeners.end(), listener) != listeners.end()) return;
+    listeners.push_back(listener);
 }
 
 void View::removeOnLayoutChangeListener(const OnLayoutChangeListener& listener){
@@ -3320,9 +3322,6 @@ void View::addOnAttachStateChangeListener(const OnAttachStateChangeListener& lis
     ListenerInfo* li = getListenerInfo();
     if (li) {
         std::vector<OnAttachStateChangeListener>&ls = li->mOnAttachStateChangeListeners;
-        // Same-identity dedup (EventSet mID): a listener already registered on
-        // this view is never added twice. AOSP tolerates duplicates (GC pairs
-        // the add/remove); this port's remove is single-entry (find + erase
         // first match), so an unnoticed duplicate would strand one copy on a
         // long-lived view (11-05 +133/h creep). Deliberate robustness delta.
         if (std::find(ls.begin(), ls.end(), listener) != ls.end()) {
@@ -8718,6 +8717,8 @@ bool View::hasUnhandledKeyListener()const{
 
 void View::addOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener) {
     std::vector<OnUnhandledKeyEventListener>& listeners = getListenerInfo()->mUnhandledKeyListeners;
+    // Same-identity dedup (single-entry remove; see addOnLayoutChangeListener).
+    if (std::find(listeners.begin(), listeners.end(), listener) != listeners.end()) return;
     listeners.push_back(listener);
     if (listeners.size() == 1 && mParent) {
         mParent->incrementChildUnhandledKeyListeners();
