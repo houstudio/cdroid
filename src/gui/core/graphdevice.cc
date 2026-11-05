@@ -132,6 +132,7 @@ int GraphDevice::init(){
         RefPtr<Cairo::Context>logoContext=Cairo::Context::create(logoSurf);
         showLogo(logoContext.get(),img);
         GFXBlit(mPrimarySurface,nullptr,logoSurface,nullptr,nullptr);
+        GFXFlip(mPrimarySurface); /*batched-present backends ship at the flip*/
         GFXDestroySurface(logoSurface);
     }else{
         showLogo(mPrimaryContext,img);

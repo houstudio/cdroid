@@ -40,6 +40,38 @@ static volatile int x11RefreshPending = 0; /*latched by ConfigureNotify (event t
 static XImage*mainSurface = NULL;
 static Pixmap x11Pixmap;
 
+/* ---- frame-batched present (flicker fix) ----
+ * A multi-window compose (activity transition: lower window + fading window
+ * / exit ghost) used to CopyArea pixmap->window after EACH window's blit.
+ * The server applies requests as they arrive, so every animation frame had
+ * an intermediate on-screen state with the entering window absent — invisible
+ * on a local socket where the copies land in one write, but on a forwarded
+ * (SSH -X) display the interleaved mask/composite requests stretch that
+ * intermediate state to real milliseconds: the window visibly blinks off
+ * and on every frame. Blits now write the pixmap and only ACCUMULATE the
+ * dirty rect; GFXFlip (the frame boundary, after all windows are composited)
+ * issues the single CopyArea. Main thread only, like the rest of the
+ * drawing connection. The event connection's Expose restores keep their own
+ * immediate copy — never route them here: cross-thread + unlocked statics
+ * would be a data race, and a stale restore frame self-heals at the flip. */
+static int frameDirtyAny = 0;
+static int frameDirtyX, frameDirtyY, frameDirtyW, frameDirtyH; /* union bbox, window coords */
+
+static void frameMarkDirty(int wx, int wy, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    if (!frameDirtyAny) {
+        frameDirtyX = wx; frameDirtyY = wy; frameDirtyW = w; frameDirtyH = h;
+        frameDirtyAny = 1;
+        return;
+    }
+    const int x2 = wx + w, y2 = wy + h;
+    const int ox2 = frameDirtyX + frameDirtyW, oy2 = frameDirtyY + frameDirtyH;
+    if (wx < frameDirtyX) frameDirtyX = wx;
+    if (wy < frameDirtyY) frameDirtyY = wy;
+    if (x2 > ox2) frameDirtyW = x2 - frameDirtyX; else frameDirtyW = ox2 - frameDirtyX;
+    if (y2 > oy2) frameDirtyH = y2 - frameDirtyY; else frameDirtyH = oy2 - frameDirtyY;
+}
+
 /* ---- XRender server-side compositing (remote-X friendly) ----
  * With Render present, GFXBlit into the main surface uploads only the
  * SOURCE's changed rect into that source's own server pixmap and blends
@@ -588,9 +620,7 @@ static void X11Present(int x,int y,int w,int h) {
     if(x11Display==NULL || mainSurface==NULL) return;
     XPutImage(x11Display,x11Pixmap,mainGC,mainSurface,x,y,
               x+screenMargin.x,y+screenMargin.y,w,h);
-    XCopyArea(x11Display,x11Pixmap,x11Window,mainGC,
-              x+screenMargin.x,y+screenMargin.y,w,h,
-              x+screenMargin.x,y+screenMargin.y);
+    frameMarkDirty(x+screenMargin.x,y+screenMargin.y,w,h); /*presented at GFXFlip*/
 }
 
 static pixman_color_t argb32_to_pixman_color(uint32_t argb) {
@@ -643,6 +673,16 @@ int32_t GFXFlip(GFXHANDLE surface) {
             x11RefreshPending = 0;
             X11Present(0,0,img->width -screenMargin.x - screenMargin.w,
                            img->height-screenMargin.y - screenMargin.h);
+        }
+        /* Frame boundary present: every blit of this frame already wrote the
+         * server pixmap; this ONE copy ships the finished composite to the
+         * window (no intermediate per-window states on the wire). All writes
+         * and this present share one connection, so the server orders them. */
+        if (frameDirtyAny) {
+            frameDirtyAny = 0;
+            XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,
+                      frameDirtyX, frameDirtyY, frameDirtyW, frameDirtyH,
+                      frameDirtyX, frameDirtyY);
         }
         /* Frame boundary: force the queued PutImage/CopyArea out. Without
          * this, small frames sit in libX11's output buffer until it fills —
@@ -784,9 +824,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                     {0, 0, XDoubleToFixed(1)}}};
                 XRenderSetPictureTransform(x11Display, s->pic, &id);
             }
-            XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,
-                      dx + screenMargin.x, dy + screenMargin.y, dstW2, dstH2,
-                      dx + screenMargin.x, dy + screenMargin.y);
+            frameMarkDirty(dx + screenMargin.x, dy + screenMargin.y, dstW2, dstH2); /*presented at GFXFlip*/
             presented = 1;
         }
     }
