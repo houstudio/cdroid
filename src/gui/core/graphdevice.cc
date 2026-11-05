@@ -685,12 +685,12 @@ void GraphDevice::composeSurfaces(){
             pat->set_extend(Cairo::Pattern::Extend::PAD);
             mPrimaryContext->paint();
             mPrimaryContext->restore();
-            } else {
-                GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
             }
-        } else {
-            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
+            /* single blit: the scaled GE attempt succeeded above, or this is
+             * a 1:1 window — the old else-branch blit was a duplicate */
         }
+        if (!scaled && hdlSurface != nullptr)
+            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
         if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
