@@ -780,6 +780,16 @@ void GraphDevice::composeSurfaces(){
     }
     if(commitedRects)GFXFlip(mPrimarySurface);
     mLastComposeTime = SystemClock::uptimeMillis();
+    /* DIAG: ghost count + window count + pending rect count every 3000 composes */
+    static int s_diag = 0;
+    if (++s_diag % 3000 == 0) {
+        size_t total_pending = 0;
+        for (auto* w : mComposeWins) {
+            if (w->mPendingRgn) total_pending += w->mPendingRgn->get_num_rectangles();
+        }
+        fprintf(stderr, "DIAG compose=%d ghosts=%zu wins=%zu pending_rects=%zu\n",
+                s_diag, mGhosts.size(), mComposeWins.size(), total_pending);
+    }
     mPendingCompose = 0;
 }
 
@@ -804,16 +814,20 @@ GraphDevice::GhostLayer* GraphDevice::adoptGhost(void* surfaceHandle, const Rect
          bounds.left, bounds.top);
     if (surface == nullptr) return nullptr;
     void* buffer = nullptr; uint32_t pitch = 0;
-    if (GFXLockSurface(surface, &buffer, &pitch) != E_OK || buffer == nullptr)
+    if (GFXLockSurface(surface, &buffer, &pitch) != E_OK || buffer == nullptr) {
+        GFXDestroySurface(surface);   /* the window is gone: release its surface */
         return nullptr;
+    }
     /* Wrapper dims from the SURFACE (buffer space), never from `bounds`
      * (rotated screen space): under --rotate=90 a 238x720 surface has a
      * 720x238 frame, and a 720-wide for_data wrapper over a 238-wide pitch
      * throws Cairo::logic_error "invalid value for stride" — any window
      * exit crashed the process. Compose still positions by `bounds`. */
     uint32_t sw = 0, sh = 0; int32_t sfmt = 0;
-    if (GFXGetSurfaceInfo(surface, &sw, &sh, &sfmt) != E_OK || sw == 0 || sh == 0)
+    if (GFXGetSurfaceInfo(surface, &sw, &sh, &sfmt) != E_OK || sw == 0 || sh == 0) {
+        GFXDestroySurface(surface);   /* ditto: don't strand the adopted surface */
         return nullptr;
+    }
     GhostLayer* g = new GhostLayer();
     g->adopted = surface;
     g->adoptedBuffer = buffer;
