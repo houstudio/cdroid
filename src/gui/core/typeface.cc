@@ -1183,8 +1183,18 @@ void Typeface::loadPreinstalledSystemFontMap() {
             DEFAULT_BOLD = DEFAULT;
         }
     } else {
-        DEFAULT = create("", NORMAL);
-        DEFAULT_BOLD = create("", BOLD);
+        /* Fail fast: with no usable fonts.xml anywhere the typeface chain
+         * has no valid face to stand on — create() would dereference the
+         * still-unassigned sDefaultTypeface here, and every text
+         * measurement later dereferences a faceless default; both surface
+         * as random far-away UB (11-05: /tmp deployments with a bad
+         * CDROID_FONTS_XML crashed in Typeface, inflate-garbage and
+         * ViewFlinger forms). One clear startup error beats any of that. */
+        LOGE("FATAL: no usable fonts.xml (tried CDROID_FONTS_XML=%s, "
+             "next to the executable, and the system locations). "
+             "Fix the env var or run build.sh/genfontsxml.sh to snapshot "
+             "the host fonts.", getenv("CDROID_FONTS_XML") ? : "");
+        abort();
     }
     
     SANS_SERIF   = create("sans-serif",NORMAL);

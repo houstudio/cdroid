@@ -531,6 +531,12 @@ void InputMethodManager::focusOut(View*view){
     // view); the in-process model has no deferred startInput, so the served
     // view lapses here when it matches.
     if (mServedView == view) {
+        // The lapsed view keeps its detach listener armed unless we take it
+        // off here: bindServedView removes from the CURRENT mServedView only,
+        // so a focus-lapse that only nulls the pointer strands one copy on
+        // the outgoing view (+133/h OnAttachStateChangeListener creep,
+        // 11-05 ledger: bindServedView add 68 / rm 15).
+        view->removeOnAttachStateChangeListener(mServedDetach);
         mServedView = nullptr;
     }
     // setVisibility(INVISIBLE) -> onVisibilityChanged -> WindowManager::hideWindow
@@ -778,11 +784,18 @@ void InputMethodManager::bindServedView(View* view){
     mServedView = view;
     if (view != nullptr) {
         mServedDetach.onViewAttachedToWindow = [](View&){};
-        mServedDetach.onViewDetachedFromWindow = [this](View&){
+        mServedDetach.onViewDetachedFromWindow = [this](View& v){
             /* The served editor is going away: unbind (AOSP: the served view
              * lapses when it detaches — the listener IS the guard, fired only
              * for the bound view, so a transient popup's subtree detaching
-             * cannot clear an unrelated editor target). */
+             * cannot clear an unrelated editor target). Detach is not destroy:
+             * recycled/cached views detach and later re-attach, so the
+             * listener must remove ITSELF from the view (the detach dispatch
+             * iterates a snapshot — self-removal is safe) or every
+             * detach/re-serve cycle of the same view strands one copy on it
+             * (+133/h OnAttachStateChangeListener creep, 11-05 test-machine
+             * census). */
+            v.removeOnAttachStateChangeListener(mServedDetach);
             mServedView = nullptr;
         };
         view->addOnAttachStateChangeListener(mServedDetach);

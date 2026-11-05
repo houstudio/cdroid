@@ -3320,6 +3320,14 @@ void View::addOnAttachStateChangeListener(const OnAttachStateChangeListener& lis
     ListenerInfo* li = getListenerInfo();
     if (li) {
         std::vector<OnAttachStateChangeListener>&ls = li->mOnAttachStateChangeListeners;
+        // Same-identity dedup (EventSet mID): a listener already registered on
+        // this view is never added twice. AOSP tolerates duplicates (GC pairs
+        // the add/remove); this port's remove is single-entry (find + erase
+        // first match), so an unnoticed duplicate would strand one copy on a
+        // long-lived view (11-05 +133/h creep). Deliberate robustness delta.
+        if (std::find(ls.begin(), ls.end(), listener) != ls.end()) {
+            return;
+        }
         ls.push_back(listener);
     }
 }

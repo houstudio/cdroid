@@ -24,10 +24,15 @@ ForwardingListener::ForwardingListener(View* src){
     mSrc = src;
     mForwarding = false;
     src->setLongClickable(true);
-    View::OnAttachStateChangeListener scl;
-    scl.onViewAttachedToWindow  = [this](View&v){onViewAttachedToWindow(v);};
-    scl.onViewDetachedFromWindow= [this](View&v){onViewDetachedFromWindow(v);};
-    src->addOnAttachStateChangeListener(scl);
+    /* AOSP's ForwardingListener implements OnAttachStateChangeListener
+     * itself (this IS the listener, removed in onViewDetachedFromWindow).
+     * The port wraps the callbacks — they must live in a MEMBER so the
+     * registration keeps a matchable identity: the previous local
+     * temporary carried a one-shot mID nobody could ever remove
+     * (+93 stranded copies per sweep, 11-05 attach13 ledger). */
+    mAttachStateListener.onViewAttachedToWindow  = [this](View&v){onViewAttachedToWindow(v);};
+    mAttachStateListener.onViewDetachedFromWindow= [this](View&v){onViewDetachedFromWindow(v);};
+    src->addOnAttachStateChangeListener(mAttachStateListener);
 
     mScaledTouchSlop = ViewConfiguration::get(src->getContext()).getScaledTouchSlop();
     mTapTimeout = ViewConfiguration::getTapTimeout();
@@ -42,6 +47,14 @@ ForwardingListener::ForwardingListener(View* src){
     };
     // Use a medium-press timeout. Halfway between tap and long-press.
     mLongPressTimeout = (mTapTimeout + ViewConfiguration::getLongPressTimeout()) / 2;
+}
+
+ForwardingListener::~ForwardingListener() {
+    // The registration on mSrc outlives nobody: drop it so the view never
+    // holds lambdas capturing a dead this.
+    if (mSrc != nullptr) {
+        mSrc->removeOnAttachStateChangeListener(mAttachStateListener);
+    }
 }
 
 bool ForwardingListener::onTouch(View& v, MotionEvent& event){
@@ -69,6 +82,9 @@ void ForwardingListener::onViewAttachedToWindow(View& v){
 void ForwardingListener::onViewDetachedFromWindow(View&v){
     mForwarding = false;
     mActivePointerId = MotionEvent::INVALID_POINTER_ID;
+    // AOSP: the listener (this) is removed when the source detaches. The
+    // detach dispatch iterates a snapshot — self-removal is safe.
+    v.removeOnAttachStateChangeListener(mAttachStateListener);
 
     if (mDisallowIntercept != nullptr) {
         mSrc->removeCallbacks(mDisallowIntercept);

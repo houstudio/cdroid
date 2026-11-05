@@ -38,6 +38,12 @@ ActionMenuPresenter::~ActionMenuPresenter() {
     if (mPostedOpenRunnable != nullptr && mContainer != nullptr) {
         mContainer->removeCallbacks(mPostedOpenRunnable);
     }
+    // The last setMenuView registration: setMenuView only removes when a NEW
+    // view replaces the old one, so the presenter dying with a live menu view
+    // stranded one copy on it (+68 attach13 ledger, 11-05).
+    if (mContainer != nullptr) {
+        mContainer->removeOnAttachStateChangeListener(mAttachStateChangeListener);
+    }
     mPostedOpenRunnable = nullptr;
     delete mPendingPopup;
     mPendingPopup = nullptr;

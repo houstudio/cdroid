@@ -200,7 +200,12 @@ void ListMenuItemView::setShortcut(bool showShortcut, int shortcutKey) {
      * (measureIndividualMenuWidth -> getView -> initialize); a null
      * mItemData here reads address 0x0 (vg: invalid read 8B, every
      * overflow-menu open). */
-    if (mItemData == nullptr) return;
+    /* Second null (11-05, neighbor sampfull leg died here): layout variants
+     * without the shortcut slot leave findViewById null — AOSP's setShortcut
+     * guards the same way (ListMenuItemView.java setShortcut: "shortcutView
+     * can be null"). A virtual call on it jumps to 0x0. */
+    if ((mItemData == nullptr)||(mShortcutView == nullptr)) return;
+    if (mShortcutView == nullptr) return;
     const int newVisibility = (showShortcut && mItemData->shouldShowShortcut())
             ? VISIBLE : GONE;
 
