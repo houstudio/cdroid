@@ -196,6 +196,11 @@ void ListMenuItemView::setSubMenuArrowVisible(bool hasSubmenu) {
 }
 
 void ListMenuItemView::setShortcut(bool showShortcut, int shortcutKey) {
+    /* initialize() runs before the adapter binds itemData on some paths
+     * (measureIndividualMenuWidth -> getView -> initialize); a null
+     * mItemData here reads address 0x0 (vg: invalid read 8B, every
+     * overflow-menu open). */
+    if (mItemData == nullptr) return;
     const int newVisibility = (showShortcut && mItemData->shouldShowShortcut())
             ? VISIBLE : GONE;
 
