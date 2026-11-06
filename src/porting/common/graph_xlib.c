@@ -816,11 +816,20 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                  * window for the whole transfer. Small blits keep the
                  * single-shot path (the frame presents at GFXFlip). */
                 const int stripBytes = 192 * 1024;   /* ~2s of a 100KB/s link */
+                /* Strips only for screen-sized window surfaces (the startup
+                 * full-screen first fill - the black-window case): a popup/
+                 * menu/dialog surface must land ATOMICALLY or its enter
+                 * animation shows the top-down fill fighting the fade
+                 * (visible flicker, printerdemo's overflow menu). Sub-screen
+                 * windows keep the single-shot upload presented at GFXFlip. */
+                const int screenSized = mainSurface != NULL
+                        && (nsrc->width * nsrc->height)
+                           >= (int)((long long)mainSurface->width * mainSurface->height * 9 / 10);
                 const int needBytes = rs.w * rs.h * 4;
                 Picture mask = None;
                 if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
                 const int xrop0 = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
-                if (needBytes > stripBytes && !scaled) {
+                if (needBytes > stripBytes && !scaled && screenSized) {
                     const int stripH = (rs.w > 0) ? (stripBytes / (rs.w * 4)) : 1;
                     for (int yy = rs.y; yy < rs.y + rs.h; yy += stripH) {
                         const int hh = (yy + stripH <= rs.y + rs.h) ? stripH : (rs.y + rs.h - yy);
