@@ -690,8 +690,36 @@ void GraphDevice::composeSurfaces(){
             /* single blit: the scaled GE attempt succeeded above, or this is
              * a 1:1 window — the old else-branch blit was a duplicate */
         }
-        if (!scaled && hdlSurface != nullptr)
-            GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
+        if (!scaled && hdlSurface != nullptr) {
+            /* Per-rect blit: the PRESENT damage must follow the changed
+             * rects, not the whole window. A whole-window blit marks the
+             * full frame dirty and backends that forward damage per copy
+             * (Xwayland -> mutter/vmwgfx texture updates) re-ship the full
+             * screen every animation frame — a small popup sliding over the
+             * main window measured 45ms/frame of pure over-damage (visible
+             * enter-animation stutter). One rect covering the window keeps
+             * the single whole-window blit (the XRender route's sampled-hash
+             * upload dedup rides on it); a partial damage region blits per
+             * rect so each present ships only what moved. */
+            const int nrect = rgn->get_num_rectangles();
+            bool whole = (nrect == 1);
+            if (whole) {
+                const RectangleInt r1 = rgn->get_rectangle(0);
+                whole = (r1.width >= (uint32_t)rcw.width && r1.height >= (uint32_t)rcw.height);
+            }
+            if (whole) {
+                GFXBlit(mPrimarySurface, &blitDst, hdlSurface, &blitSrc, winOpt);
+            } else {
+                for (int rr = 0; rr < nrect; rr++) {
+                    const RectangleInt rc = rgn->get_rectangle(rr);
+                    GFXRect d2 = { dx + (int)rc.x, dy + (int)rc.y,
+                            (uint32_t)rc.width, (uint32_t)rc.height };
+                    GFXRect s2 = { (int)rc.x, (int)rc.y,
+                            (uint32_t)rc.width, (uint32_t)rc.height };
+                    GFXBlit(mPrimarySurface, &d2, hdlSurface, &s2, winOpt);
+                }
+            }
+        }
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
         if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
