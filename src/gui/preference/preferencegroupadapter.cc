@@ -269,13 +269,18 @@ void PreferenceGroupAdapter::onPreferenceChange(Preference& preference) {
     // fired and notified an out-of-range position.
     if (it != mVisiblePreferences.end()) {
         const int index = (int)(it - mVisiblePreferences.begin());
-        // No payload: androidx passes the preference so the default animator
-        // reuses the holder without the change cross-fade; the port's payload
-        // arm blanks the row instead (dependency flips rendered empty rows —
-        // field-probed on the x64 repro harness). A full rebind is the same
-        // end state; DefaultItemAnimator's payload arm is a porting backlog
-        // item.
-        notifyItemChanged(index);
+        // androidx passes the preference as the payload:
+        // notifyItemChanged(index, preference). DefaultItemAnimator then
+        // reuses the updated holder in place (canReuseUpdatedViewHolder with
+        // non-empty payloads) instead of cross-fading old/new holders. The
+        // no-payload change animation attaches BOTH holder views at their
+        // pre/post bounds — on the 480-wide board the two views of one row
+        // (80px summary row vs 58px single-line row) stayed attached together
+        // and overlapping: taps in the overlap hit the stale view and the
+        // ListPreference dialog never opened on the first tap. The earlier
+        // "payload blanks the row" repro no longer reproduces (the default
+        // payloads onBindViewHolder forwards to the full rebind).
+        notifyItemChanged(index, &preference);
     }
 }
 
