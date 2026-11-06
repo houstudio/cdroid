@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <widget/internal_R.h>
 #include <widget/popupwindow.h>
+#include <core/systemclock.h>
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
 #include <transition/transitionmanager.h>
@@ -513,6 +514,7 @@ void PopupWindow::preparePopup(WindowManager::LayoutParams*p){
     // AOSP preparePopup: ensure any ongoing or pending transitions on a
     // leftover decor are canceled before a new one is built.
     if (mDecorView)  mDecorView->cancelTransitions();
+    mShownUptimeMs = (uint64_t)SystemClock::uptimeMillis();
 
     // When a background is available, we embed the content view within
     // another view that owns the background drawable.
@@ -1547,6 +1549,32 @@ bool PopupWindow::PopupDecorView::dispatchKeyEvent(KeyEvent& event){
 }
 
 bool PopupWindow::PopupDecorView::dispatchTouchEvent(MotionEvent& ev){
+    /* Anchor-echo swallow: the same doubled host stream that the out-of-
+     * bounds grace in onTouchEvent covers also lands INSIDE the frame when
+     * the themed popup overlaps its anchor (Material overlapAnchor: the
+     * first menu item covers the anchor view). The echo's second DOWN hits
+     * the anchor spot = menu item 0 = "the menu clicks itself shut the
+     * instant it opens". A DOWN this soon after show, this close to the
+     * anchor, is that echo - a human reaching a menu item takes longer than
+     * the grace. Swallow the whole gesture start (the orphan UP is ignored
+     * by the list's click machinery). */
+    if (mPop != nullptr && ev.getAction() == MotionEvent::ACTION_DOWN) {
+        static const uint64_t ANCHOR_ECHO_GRACE_MS = 150;
+        if ((uint64_t)SystemClock::uptimeMillis() - mPop->mShownUptimeMs
+                    < ANCHOR_ECHO_GRACE_MS
+                && mPop->mAnchor != nullptr && mPop->mAnchor->isAttachedToWindow()) {
+            int as[2] = {0, 0}, ds[2] = {0, 0};
+            mPop->mAnchor->getLocationOnScreen(as);
+            getLocationOnScreen(ds);
+            const int sx = ds[0] + (int) ev.getX();
+            const int sy = ds[1] + (int) ev.getY();
+            const int slop = 48;
+            if (sx >= as[0] - slop && sx <= as[0] + mPop->mAnchor->getWidth() + slop
+                    && sy >= as[1] - slop && sy <= as[1] + mPop->mAnchor->getHeight() + slop) {
+                return true;
+            }
+        }
+    }
     if (mPop && mPop->mTouchInterceptor && mPop->mTouchInterceptor(*this, ev)) {
         return true;
     }
@@ -1580,10 +1608,38 @@ bool PopupWindow::PopupDecorView::onTouchEvent(MotionEvent& event){
 
     if ((event.getAction() == MotionEvent::ACTION_DOWN)
            && ((x < 0) || (x >= getWidth()) || (y < 0) || (y >= getHeight()))) {
+        /* Show-echo grace: some host stacks deliver one physical tap as TWO
+         * down/up pairs a few tens of ms apart (VM pointer passthrough that
+         * feeds both the tablet and mouse devices, X touch emulation, ...).
+         * The second pair lands right after the popup's window appears; with
+         * the themed overlapAnchor the anchor point sits INSIDE the popup
+         * rect, so the echo clicks the first menu item, and on any popup
+         * without overlap it is an out-of-bounds DOWN reaching here and
+         * killing the popup the same instant it opened - "menu flashes and
+         * can never be clicked". An outside DOWN this soon after show is far
+         * more likely that echo than a user changing their mind (human
+         * reaction to a just-shown popup is >150ms), so consume it silently.
+         * AOSP has no counterpart: Android never sees doubled streams (one
+         * InputReader). */
+        static const uint64_t POPUP_SHOW_ECHO_GRACE_MS = 150;
+        if (mPop != nullptr
+                && (uint64_t)SystemClock::uptimeMillis() - mPop->mShownUptimeMs
+                        < POPUP_SHOW_ECHO_GRACE_MS) {
+            return true;
+        }
         // mPop may be detached (owner destroyed; our delete is posted).
         if (mPop != nullptr) mPop->dismiss();
         return true;
     } else if (event.getAction() == MotionEvent::ACTION_OUTSIDE) {
+        /* Same echo grace as the out-of-bounds branch above: a non-modal
+         * outside-touchable popup is killed through this notification by the
+         * same doubled host stream. */
+        static const uint64_t POPUP_SHOW_ECHO_GRACE_MS_OUT = 150;
+        if (mPop != nullptr
+                && (uint64_t)SystemClock::uptimeMillis() - mPop->mShownUptimeMs
+                        < POPUP_SHOW_ECHO_GRACE_MS_OUT) {
+            return true;
+        }
         if (mPop != nullptr) mPop->dismiss();
         return true;
     } else {

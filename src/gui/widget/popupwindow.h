@@ -92,6 +92,9 @@ private:
     View* mParentRootView;
     bool mIsShowing;
     bool mIsDropdown;
+    /* Show-time stamp (uptimeMillis) for the echo grace in PopupDecorView::
+     * onTouchEvent — see POPUP_SHOW_ECHO_GRACE_MS there. */
+    uint64_t mShownUptimeMs = 0;
     /* The decor died out-of-band (closed directly, not via dismiss()): drop
      * the stale pointer and the anchor listeners so alignToAnchor stops
      * passing its guards on freed memory. Idempotent after a normal
