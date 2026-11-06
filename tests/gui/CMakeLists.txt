@@ -1,6 +1,6 @@
 project(gui_test C CXX)
 # Root-level test sources (non-recursive).
-file(GLOB SRCS_GUI_TESTS CONFIGURE_DEPENDS *.cc *.cpp)
+file(GLOB SRCS_GUI_TESTS *.cc *.cpp)  # no CONFIGURE_DEPENDS: per-build glob re-checks cost more than they save; a NEW test file needs one manual cmake re-config
 # Android CTS-style grouping: widget/ (android.widget suites), text/,
 # animation/, view/, core/ (app/os/util level), res/ (resources/pak system),
 # graphics/, navigation/ (androidx.navigation), keynav/ (AOSP framework
@@ -8,7 +8,7 @@ file(GLOB SRCS_GUI_TESTS CONFIGURE_DEPENDS *.cc *.cpp)
 # constraintlayout/ (androidx.constraintlayout.core; motion_tests.cc here is
 # its motion math oracle). NB: the ROOT GLOB below is non-recursive — a new
 # top-level test directory needs its own line in GLOB_RECURSE.
-file(GLOB_RECURSE SRCS_GUI_TESTS_SUB CONFIGURE_DEPENDS
+file(GLOB_RECURSE SRCS_GUI_TESTS_SUB  # no CONFIGURE_DEPENDS (build-time recheck retired; new file = re-config once)
     ${CMAKE_CURRENT_SOURCE_DIR}/animation/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/res/*.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/constraintlayout/*.cc

@@ -122,7 +122,6 @@ file(GLOB_RECURSE allfiles RELATIVE "${PROJECT_SOURCE_DIR}/" "*.h")
 # ImageDecoder::decodeDrawable.
 SET(exclude_dirs private codecs content/i18n)
 set(filtered_files "")
-set(filtered_files "")
 
 foreach(file ${allfiles})
     set(abs_file "${PROJECT_SOURCE_DIR}/${file}")
@@ -140,23 +139,32 @@ endforeach()
 # Public-SDK exception: ImageDecoder is the app-facing decode entry
 # (decodeDrawable); the rest of codecs stays private.
 list(APPEND filtered_files "codecs/imagedecoder.h")
-# Re-run the header copy below whenever any tracked header changes. file(COPY) only runs at
-# configure time; without this, editing a src header leaves the ${CMAKE_BINARY_DIR}/include/gui
-# copy stale (apps include the copy) until you touch CMakeLists / re-run cmake by hand.
-set(filtered_files_abs "")
-foreach(f ${filtered_files})
-    list(APPEND filtered_files_abs "${PROJECT_SOURCE_DIR}/${f}")
-endforeach()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${filtered_files_abs}")
-foreach( each_file ${filtered_files} )
-  STRING(REGEX REPLACE ".*/\(.*\)" "\\1" FILE_PATH ${each_file})
+# Build-time header copies: one copy_if_different per header, DEPENDS on the
+# source file. This replaces configure-time file(COPY) plus the all-tree
+# CMAKE_CONFIGURE_DEPENDS: any header mtime bump used to re-run CMake, which
+# rewrote build.ninja and force-recompiled every command-drifted object (a
+# one-line .cc edit measured a 13-object rebuild with three pak rounds and a
+# ~35s serial floor). Editing a header now updates exactly its own copy;
+# ADDING a new header still needs a reconfigure (the glob snapshots at
+# configure time) — rare enough to pay on purpose.
+set(_public_header_outputs "")
+foreach(each_file ${filtered_files})
+  STRING(REGEX REPLACE ".*/\(.*\)" "\\1" FILE_NAME ${each_file})
   STRING(LENGTH ${each_file} LEN0)
-  STRING(LENGTH ${FILE_PATH} LEN1)
+  STRING(LENGTH ${FILE_NAME} LEN1)
   MATH(EXPR LEN0 "${LEN0}-${LEN1}")
   STRING(SUBSTRING ${each_file} 0 ${LEN0} FILE_PATH)
-  file(COPY ${PROJECT_SOURCE_DIR}/${each_file} DESTINATION "${CMAKE_BINARY_DIR}/include/gui/${FILE_PATH}")
+  set(_hdr_dst "${CMAKE_BINARY_DIR}/include/gui/${FILE_PATH}${FILE_NAME}")
+  add_custom_command(OUTPUT "${_hdr_dst}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              "${PROJECT_SOURCE_DIR}/${each_file}" "${_hdr_dst}"
+      DEPENDS "${PROJECT_SOURCE_DIR}/${each_file}"
+      COMMENT "Public header ${each_file}")
+  list(APPEND _public_header_outputs "${_hdr_dst}")
   install(FILES  ${PROJECT_SOURCE_DIR}/${each_file} DESTINATION "${CMAKE_BINARY_DIR}/include/gui/${FILE_PATH}")
 endforeach(each_file)
+add_custom_target(cdroid_public_headers DEPENDS ${_public_header_outputs})
+add_dependencies(cdroid cdroid_public_headers)
 
 # --- pkg-config (cdroid.pc) public/private link split ---
 # cairo/cairomm is PUBLIC: cdroid public headers expose Cairo::Context / ImageSurface / RefPtr

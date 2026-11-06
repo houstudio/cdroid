@@ -1267,6 +1267,13 @@ class PakBuilder:
         if self.emit_shared_apk:
             _atomic_copy(out_apk,
                          os.path.join(os.path.dirname(self.pak_path), "widgetex.apk"))
+        # Write the R.h at the caller-declared rh_path: build()'s up-to-date
+        # skip REQUIRES rh_path to exist, and this shared-lib arm never wrote
+        # it — the pak rebuilt on every invocation (masked while CMake ran
+        # the packer unconditionally; an OUTPUT-based rule exposes it as a
+        # permanent-dirty edge).
+        _gen_rh(out_apk, self.aapt2_path, self.namespace, self.rh_path,
+                what="widgetex R.h")
         sys.stderr.write("widgetex.pak: built (%d bytes arsc)\n" % len(arsc))
         # No cleanup: the work dir stays in the out tree for inspection.
 

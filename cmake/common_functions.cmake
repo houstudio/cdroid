@@ -80,14 +80,24 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         if(NOT PAK_PACKAGE_ID)
             set(PAK_PACKAGE_ID 0x03)
         endif()
-        add_custom_target(${project}_assets
+        # OUTPUT-based rule: rerun only when the res tree, the builder script
+        # or the framework link input changes (the old always-run custom
+        # target repacked on every build — and repacked AGAIN each time CMake
+        # restarted ninja). New res files require a reconfigure (glob
+        # snapshots at configure time).
+        file(GLOB_RECURSE _pak_res_files LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
+        add_custom_command(
+            OUTPUT "${PakPath}"
             COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py --shared-lib
                     ${ResourceDIR} ${PakPath} ${rhpath}
                     --namespace ${PAK_NAMESPACE} --package-id ${PAK_PACKAGE_ID}
                     --aapt2 ${CDROID_AAPT2} -I ${CMAKE_BINARY_DIR}/framework.apk
-            COMMAND ${CMAKE_COMMAND} -E copy ${PakPath} ${CMAKE_BINARY_DIR}
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PakPath} ${CMAKE_BINARY_DIR}
+            DEPENDS ${_pak_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
+                    ${CMAKE_BINARY_DIR}/framework.apk
             WORKING_DIRECTORY ${ResourceDIR}
             COMMENT "Package ${project} assets (shared-lib package-id ${PAK_PACKAGE_ID})")
+        add_custom_target(${project}_assets DEPENDS "${PakPath}")
         if(TARGET ${project})
             add_dependencies(${project} ${project}_assets)
         endif()
@@ -163,6 +173,45 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             message(STATUS "CreatePAK(${project}): app binary AXML mode (own res only)")
         endif()
     endif()
+    # Build the dependency set for the OUTPUT rule below: the app's res tree,
+    # the builder script, plus every input the branch above baked into
+    # extra_args (aapt2 jars, the framework/widgetex link apks, filter jsons,
+    # overlays). Editing any of them repacks exactly this pak; nothing else.
+    file(GLOB_RECURSE _pak_res_files LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
+    set(_pak_dep_extra "")
+    set(_pak_byproducts "")
+    if(EXISTS "${CDROID_SDK_RES}")
+        list(APPEND _pak_dep_extra "${CDROID_AAPT2}" "${CDROID_ANDROID_JAR}")
+        if("${project}" STREQUAL "cdroid")
+            file(GLOB_RECURSE _sdk_res_files LIST_DIRECTORIES FALSE "${CDROID_SDK_RES}/*")
+            list(APPEND _pak_dep_extra ${_sdk_res_files})
+            if(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
+                list(APPEND _pak_dep_extra "${CDROID_SDK_RES_FILTER}")
+            endif()
+            if(CDROID_OVERLAY)
+                if(IS_DIRECTORY "${CDROID_OVERLAY}")
+                    file(GLOB_RECURSE _ovl_files LIST_DIRECTORIES FALSE "${CDROID_OVERLAY}/*")
+                    list(APPEND _pak_dep_extra ${_ovl_files})
+                else()
+                    list(APPEND _pak_dep_extra "${CDROID_OVERLAY}")
+                endif()
+            endif()
+            # --framework-apk-out artifact (root framework.apk): a byproduct,
+            # not an OUTPUT — app pak rules depend on the cdroid_assets target
+            # for ordering and on the file itself for change detection.
+            list(APPEND _pak_byproducts "${_framework_apk}")
+        else()
+            list(APPEND _pak_dep_extra "${_framework_apk}" "${CMAKE_BINARY_DIR}/widgetex.apk")
+            if(PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")
+                list(APPEND _pak_dep_extra "${PAK_RES_FILTER}")
+            endif()
+        endif()
+    endif()
+    if(PAK_EMIT_SHARED_APK)
+        # the shared widgetex apk written beside the pak (root copy deployed
+        # by the widgetex_assets POST_BUILD)
+        list(APPEND _pak_byproducts "${PROJECT_BINARY_DIR}/${project}.apk")
+    endif()
     # EMIT_SHARED_APK: this pak IS the shared widgetex build — pakbuilder keeps
     # the aapt2 intermediate apk beside the pak (deployed to the out root for
     # app -I linking). Never set on per-app private copies.
@@ -184,13 +233,21 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                 --dir "${_app_fonts_dir}" "${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
         message(STATUS "CreatePAK(${project}): app fonts -> ${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
     endif()
-    add_custom_target(${project}_assets
+    # OUTPUT-based rule (was an always-run custom target + unconditional cp):
+    # rerun only when inputs change; the root copy is copy_if_different so an
+    # unchanged pak stops bumping the root file's mtime (that churn relinked
+    # every app on each build). New res files require a reconfigure.
+    add_custom_command(
+        OUTPUT "${PakPath}"
         COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
                 ${project} ${ResourceDIR} ${PakPath} ${rhpath} ${extra_args}
         ${_app_fonts_cmd}
-        COMMAND cp ${PakPath} ${CMAKE_BINARY_DIR}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PakPath} ${CMAKE_BINARY_DIR}
+        DEPENDS ${_pak_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py ${_pak_dep_extra}
+        BYPRODUCTS ${_pak_byproducts} "${rhpath}"
         WORKING_DIRECTORY ${ResourceDIR}
         COMMENT "Package Assets from ${ResourceDIR} to:${PakPath}")
+    add_custom_target(${project}_assets DEPENDS "${PakPath}")
     # Pak-only projects (no executable named ${project}) skip this link.
     if(TARGET ${project})
         add_dependencies(${project} ${project}_assets)
@@ -279,14 +336,33 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             list(APPEND _fw_flags "--overlay" "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
             set(_fw_overlay "${CMAKE_CURRENT_SOURCE_DIR}/overlay")
         endif()
-        add_custom_target(${project}_framework_assets
+        file(GLOB_RECURSE _fw_res_files LIST_DIRECTORIES FALSE "${CDROID_SDK_RES}/*")
+        set(_fw_dep_extra "${CDROID_AAPT2}" "${CDROID_ANDROID_JAR}")
+        if(_fw_filter)
+            list(APPEND _fw_dep_extra "${_fw_filter}")
+        endif()
+        if(_fw_overlay)
+            if(IS_DIRECTORY "${_fw_overlay}")
+                file(GLOB_RECURSE _fw_ovl_files LIST_DIRECTORIES FALSE "${_fw_overlay}/*")
+                list(APPEND _fw_dep_extra ${_fw_ovl_files})
+            else()
+                list(APPEND _fw_dep_extra "${_fw_overlay}")
+            endif()
+        endif()
+        # OUTPUT-based rule (was always-run): the private framework pak
+        # repacks only when the SDK res tree / filter / overlay changes.
+        add_custom_command(
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak"
             COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py cdroid
                     ${CDROID_SDK_RES} ${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak
                     ${CMAKE_CURRENT_BINARY_DIR}/cdroid_pakbuild/R.h
                     ${CDROID_AAPT2} ${CDROID_ANDROID_JAR} ${CDROID_SDK_RES}
                     ${_fw_flags}
+            DEPENDS ${_fw_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py ${_fw_dep_extra}
+            BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/cdroid_pakbuild/R.h"
             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
             COMMENT "Framework pak for ${project} (filter:${_fw_filter} overlay:${_fw_overlay})")
+        add_custom_target(${project}_framework_assets DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak")
         add_custom_command(TARGET ${project} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     ${CMAKE_CURRENT_BINARY_DIR}/cdroid.pak
@@ -302,7 +378,12 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         # ids compiled into libcdroid under any filter. Overlays are framework
         # values only — the widgetex copy exists only when a FILTER is set.
         if(_fw_filter AND TARGET widgetex_assets)
-            add_custom_target(${project}_widgetex_assets
+            file(GLOB_RECURSE _pwx_res_files LIST_DIRECTORIES FALSE
+                    "${CMAKE_SOURCE_DIR}/src/gui/widgetEx/*")
+            # OUTPUT-based rule (was always-run): repacks only when the
+            # widgetEx res tree, link apks or the filter change.
+            add_custom_command(
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak"
                 COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py widgetex
                         ${CMAKE_SOURCE_DIR}/src/gui/widgetEx
                         ${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak
@@ -310,8 +391,13 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                         ${CDROID_AAPT2} ${CMAKE_BINARY_DIR}/framework.apk
                         --widgetex-apk ${CMAKE_BINARY_DIR}/widgetex.apk
                         --filter ${_fw_filter}
+                DEPENDS ${_pwx_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
+                        ${CDROID_AAPT2} ${CMAKE_BINARY_DIR}/framework.apk
+                        ${CMAKE_BINARY_DIR}/widgetex.apk ${_fw_filter}
+                BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/widgetex_pakbuild/widgetex_R.h"
                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
                 COMMENT "widgetex pak for ${project} (filter:${_fw_filter})")
+            add_custom_target(${project}_widgetex_assets DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak")
             add_custom_command(TARGET ${project} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                         ${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak
