@@ -1553,6 +1553,27 @@ bool PopupWindow::PopupDecorView::dispatchTouchEvent(MotionEvent& ev){
     return Window::dispatchTouchEvent(ev);
 }
 
+void PopupWindow::PopupDecorView::onBackPressed(){
+    // See the header: AOSP routes back through PopupWindow.dismiss, which
+    // detaches the anchor listeners and fires the dismiss chain. Only a decor
+    // whose owner is already gone falls back to closing itself.
+    if (mPop != nullptr) {
+        mPop->dismiss();
+        return;
+    }
+    Window::onBackPressed();
+}
+
+PopupWindow::PopupDecorView::~PopupDecorView() {
+    // Out-of-band decor close (Window::close from any path PopupWindow never
+    // saw): tell the owner its decor pointer is dead so alignToAnchor's
+    // hasDecorView() guard stops passing on freed memory. detachOwner() was
+    // NOT called => the owner is still alive (it nulls us before it dies).
+    if (mPop != nullptr) {
+        mPop->onDecorDestroyed(this);
+    }
+}
+
 bool PopupWindow::PopupDecorView::onTouchEvent(MotionEvent& event){
     const int x = (int) event.getX();
     const int y = (int) event.getY();

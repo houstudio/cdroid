@@ -52,6 +52,17 @@ private:
         // already be freed when the owner dies - the callback self-guards on
         // the owner's alive-flag instead. Only call this on a live decor.)
         void detachOwner(){ mPop = nullptr; }
+        /* AOSP: back on a popup dismisses THE POPUP (OnBackInvokedDispatcher
+         * callback -> PopupWindow.dismiss). Window::onBackPressed would close
+         * the decor window directly - bypassing PopupWindow::dismiss entirely
+         * (no detachFromAnchor, mDecorView left dangling at the freed decor,
+         * no onDismiss into the menu chain); the next anchor-root layout then
+         * walks the stale decor from alignToAnchor and segfaults. CDROID maps
+         * ESC to this path too (Window::onKeyDown's ESC case calls
+         * onBackPressed directly), so the override is load-bearing for both
+         * keys. */
+        void onBackPressed()override;
+        ~PopupDecorView() override;
         bool dispatchKeyEvent(KeyEvent& event)override;
         bool dispatchTouchEvent(MotionEvent& ev)override;
         bool onTouchEvent(MotionEvent& event)override;
@@ -81,6 +92,19 @@ private:
     View* mParentRootView;
     bool mIsShowing;
     bool mIsDropdown;
+    /* The decor died out-of-band (closed directly, not via dismiss()): drop
+     * the stale pointer and the anchor listeners so alignToAnchor stops
+     * passing its guards on freed memory. Idempotent after a normal
+     * dismissImmediate (mDecorView already null). */
+    void onDecorDestroyed(PopupDecorView* decor) {
+        if (mDecorView == decor) {
+            mDecorView = nullptr;
+            mBackgroundView = nullptr;
+            mIsShowing = false;
+            mIsTransitioningToDismiss = false;
+            detachFromAnchor();
+        }
+    }
 
     /** View that handles event dispatch and content transitions. maby we can use it as Window??*/
     PopupDecorView* mDecorView;
