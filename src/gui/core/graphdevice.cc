@@ -333,12 +333,30 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
      * mPendingRgn), not the scaled screen space. Occluders are computed in
      * screen space (scaledFrameRect) and mapped back through the inverse
      * transform (screen → buffer via scale division). */
+    const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
     for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
-        const Rect bufFrame = (*w)->mWindowFrame;           /* buffer dims */
+        const Rect bufFrame = (*w)->mWindowFrame;           /* frame dims */
         const Rect screenRect = (*w)->scaledFrameRect();    /* screen extent */
-        /* Region starts as the full buffer extent */
-        RefPtr<Cairo::Region>newrgn = Cairo::Region::create((RectangleInt&)bufFrame);
+        /* Region starts as the full buffer extent — (0,0,w,h), NOT the
+         * screen-absolute mWindowFrame: this region is in the window's
+         * BUFFER space (mPendingRgn is buffer-local: cdwindow.cc unions
+         * {0,0,width,height}). A window not at the origin (a centered
+         * dialog at y=519 on a 1280 screen) built its visible region at
+         * (0,519,480,242); intersected with the buffer-local pending
+         * damage that is EMPTY — the dialog composed zero rects and its
+         * pending damage was consumed unseen. Only the whole-window blit
+         * of the pre-per-rect compose happened to mask this.
+         * Seed dims from the BUFFER's true source: under ROTATION_90/270
+         * the canvas axes swap (cdwindow.cc getCanvas: swapeWH), so the
+         * screen-space frame w/h would seed the wrong extent — the same
+         * screen-size-vs-buffer-size trap as the 896f5185b ghost wrapper. */
+        const bool swapWH = (rotation == Display::ROTATION_90)
+                         || (rotation == Display::ROTATION_270);
+        const int bufW = swapWH ? (*w)->getHeight() : (*w)->getWidth();
+        const int bufH = swapWH ? (*w)->getWidth()  : (*w)->getHeight();
+        RectangleInt fullBuf = {0, 0, bufW, bufH};
+        RefPtr<Cairo::Region>newrgn = Cairo::Region::create(fullBuf);
 
         /* Inverse transform: screen → buffer */
         const float sx = screenRect.width  > 0 ? (float)bufFrame.width  / screenRect.width  : 1.f;
@@ -348,11 +366,16 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             const Rect occ = (*w1)->scaledFrameRect();   /* screen space */
-            /* Map the occluder from screen to this window's buffer space */
-            const int bx = (int)std::floor((occ.left   - screenRect.left) * sx);
-            const int by = (int)std::floor((occ.top    - screenRect.top)  * sy);
-            const int br = (int)std::ceil ((occ.left + occ.width ) * sx) - (int)(screenRect.left * sx);
-            const int bb = (int)std::ceil ((occ.top  + occ.height) * sy) - (int)(screenRect.top  * sy);
+            /* Map the occluder from screen to this window's buffer space.
+             * Difference-based on both edges (one rounding regime — the old
+             * right edge mixed ceil-of-absolute minus truncated-absolute),
+             * and round-IN: an occluder that errs large over-subtracts the
+             * visible region and compositing skips stale pixels; damage
+             * rects are the ones that may err outward. */
+            const int bx = (int)std::ceil (((occ.left            ) - screenRect.left) * sx);
+            const int by = (int)std::ceil (((occ.top             ) - screenRect.top ) * sy);
+            const int br = (int)std::floor((((occ.left + occ.width )) - screenRect.left) * sx);
+            const int bb = (int)std::floor((((occ.top  + occ.height)) - screenRect.top ) * sy);
             RectangleInt bo = {};
             bo.x = bx; bo.y = by;
             bo.width = (uint32_t)std::max(0, br - bx);
