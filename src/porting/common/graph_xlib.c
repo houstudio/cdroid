@@ -95,26 +95,31 @@ static GC xrGC = 0;                      /* for 32-deep slot pixmaps (a GC is
                                             and BadMatch'es on 32-deep targets) */
 
 typedef struct { XImage*img; Pixmap pm; Picture pic; XImage*up;
-                 /* last uploaded rect + its sample hash: a fade blits the
-                  * same STATIC rect every frame — skip the pixel upload and
-                  * ship only the 4-byte mask fill + Composite request. */
-                 int lx,ly,lw,lh; unsigned long lhash; } XRSlot;
+                 /* Content-dirty model (damage tracking, not pixel sniffing
+                  * on the blit rect): fp is an EXACT full-surface content
+                  * fingerprint; upRgn is the region whose pixels are already
+                  * resident in the server pixmap. Upload the blit rect only
+                  * when the fingerprint changed (the surface was drawn into)
+                  * or the rect is not fully resident yet. The old sampled
+                  * hash + last-rect-equality combo broke on multi-rect
+                  * damage: per-rect blits alternate rects, the stored rect
+                  * never matched, and every blit re-uploaded — a navigation
+                  * queued ~1MB per screen on a 100KB/s link (minutes of
+                  * black screen), and the 1/64 sampling could miss sparse
+                  * changes entirely. */
+                 unsigned long fp; Region upRgn; } XRSlot;
 #define XR_SLOTS 24
 static XRSlot xrSlots[XR_SLOTS];
 
-/* Sampled content hash (every 64th byte): cheap change detection for the
- * upload-skip. A missed change costs one stale frame; a false hit costs a
- * redundant upload — both benign for UI traffic. */
-static unsigned long xrSampleHash(XImage*img, const GFXRect*rs) {
+/* Exact full-content FNV-1a over the surface (~0.5ms for a 2.4MB surface,
+ * only paid by windows that actually blit this frame). */
+static unsigned long xrFingerprint(XImage*img) {
     unsigned long h = 1469598103934665603UL;
     const uint8_t* base = (const uint8_t*)img->data;
-    for (int y = 0; y < rs->h; y++) {
-        const uint8_t* row = base + (size_t)(rs->y + y) * img->bytes_per_line + (size_t)rs->x * 4;
-        const int nbytes = rs->w * 4;
-        for (int x = 0; x < nbytes; x += 64) {
-            h ^= row[x];
-            h *= 1099511628211UL;
-        }
+    const uint8_t* end = base + (size_t)img->height * img->bytes_per_line;
+    for (const uint8_t* p = base; p < end; p++) {
+        h ^= *p;
+        h *= 1099511628211UL;
     }
     return h;
 }
@@ -144,7 +149,8 @@ static XRSlot* xrSlot(XImage*img) {
             up->bytes_per_line = img->bytes_per_line;
             up->data = img->data;
             xrSlots[i].up = up;
-            xrSlots[i].lhash = 0;   /* force first upload */
+            xrSlots[i].fp = 0;          /* force first upload */
+            xrSlots[i].upRgn = XCreateRegion();
             return &xrSlots[i];
         }
     }
@@ -156,6 +162,8 @@ static void xrSlotFree(XImage*img) {
             XRenderFreePicture(x11Display, xrSlots[i].pic);
             XFreePixmap(x11Display, xrSlots[i].pm);
             free(xrSlots[i].up);   /* shell only; pixels belong to the surface */
+            if (xrSlots[i].upRgn) XDestroyRegion(xrSlots[i].upRgn);
+            xrSlots[i].upRgn = NULL;
             xrSlots[i].img = NULL;
         }
     }
@@ -784,17 +792,62 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     if (xrAvailable && ndst == mainSurface && x11Display) {
         XRSlot* s = xrSlot(nsrc);
         if (s != NULL) {
-            /* Upload only when this rect's content changed since the last
-             * upload (sampled hash): fade frames blit a STATIC window —
-             * after the first upload they ship only the mask fill + the
-             * Composite request, never the pixels again. */
-            const unsigned long h = xrSampleHash(nsrc, &rs);
-            if (h != s->lhash || rs.x != s->lx || rs.y != s->ly
-                    || rs.w != s->lw || rs.h != s->lh) {
-                XPutImage(x11Display, s->pm, xrGC, s->up,
-                          rs.x, rs.y, rs.x, rs.y, rs.w, rs.h);
-                s->lhash = h; s->lx = rs.x; s->ly = rs.y; s->lw = rs.w; s->lh = rs.h;
+            /* Content-dirty upload gate (see XRSlot): a fade blits a STATIC
+             * window every frame — after the first upload those frames ship
+             * only the mask fill + the Composite request, never pixels. */
+            const unsigned long fp = xrFingerprint(nsrc);
+            XRectangle rr = {(short)rs.x, (short)rs.y,
+                             (unsigned short)rs.w, (unsigned short)rs.h};
+            /* Upload only when the surface content changed since the last
+             * upload, or part of this rect is not resident server-side yet.
+             * A moved/alternating blit rect with unchanged content ships
+             * only the mask fill + Composite request. */
+            const int dstW2 = dstrect ? (dstrect->w > 0 ? dstrect->w : 1) : rs.w;
+            const int dstH2 = dstrect ? (dstrect->h > 0 ? dstrect->h : 1) : rs.h;
+            const int scaled = (dstW2 != rs.w) || (dstH2 != rs.h);
+            Region notResident = XCreateRegion();
+            Region rrRgn = XCreateRegion();
+            XUnionRectWithRegion(&rr, rrRgn, rrRgn);
+            XSubtractRegion(rrRgn, s->upRgn, notResident);
+            if (fp != s->fp || !XEmptyRegion(notResident)) {
+                /* Large first-fill (or re-fill) of a slot: ship in strips,
+                 * each strip composited AND copied to the window inline, so
+                 * a slow link shows progressive fill instead of a black
+                 * window for the whole transfer. Small blits keep the
+                 * single-shot path (the frame presents at GFXFlip). */
+                const int stripBytes = 192 * 1024;   /* ~2s of a 100KB/s link */
+                const int needBytes = rs.w * rs.h * 4;
+                Picture mask = None;
+                if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
+                const int xrop0 = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
+                if (needBytes > stripBytes && !scaled) {
+                    const int stripH = (rs.w > 0) ? (stripBytes / (rs.w * 4)) : 1;
+                    for (int yy = rs.y; yy < rs.y + rs.h; yy += stripH) {
+                        const int hh = (yy + stripH <= rs.y + rs.h) ? stripH : (rs.y + rs.h - yy);
+                        if (hh <= 0) break;
+                        XPutImage(x11Display, s->pm, xrGC, s->up,
+                                  rs.x, yy, rs.x, yy, rs.w, hh);
+                        XRenderComposite(x11Display, xrop0, s->pic, mask, xrMainPic,
+                                rs.x, yy, 0, 0,
+                                dx + screenMargin.x, dy + screenMargin.y + (yy - rs.y),
+                                dstW2, hh);
+                        XCopyArea(x11Display, x11Pixmap, x11Window, mainGC,
+                                  dx + screenMargin.x,
+                                  dy + screenMargin.y + (yy - rs.y),
+                                  dstW2, hh,
+                                  dx + screenMargin.x,
+                                  dy + screenMargin.y + (yy - rs.y));
+                        XFlush(x11Display);   /* push the strip out now */
+                    }
+                } else {
+                    XPutImage(x11Display, s->pm, xrGC, s->up,
+                              rs.x, rs.y, rs.x, rs.y, rs.w, rs.h);
+                }
+                XUnionRectWithRegion(&rr, s->upRgn, s->upRgn);
+                s->fp = fp;
             }
+            XDestroyRegion(notResident);
+            XDestroyRegion(rrRgn);
             Picture mask = None;
             if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
             const int xrop = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
@@ -803,9 +856,6 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
              * src/dst (inverted vs the geometry ratio); bilinear filter or
              * a scale-up of a UI surface shows hard stair steps. The
              * transform is reset right after (per-picture server state). */
-            const int dstW2 = dstrect ? (dstrect->w > 0 ? dstrect->w : 1) : rs.w;
-            const int dstH2 = dstrect ? (dstrect->h > 0 ? dstrect->h : 1) : rs.h;
-            const int scaled = (dstW2 != rs.w) || (dstH2 != rs.h);
             if (scaled) {
                 XTransform xf = {{
                     {XDoubleToFixed((double)rs.w / dstW2), 0, 0},
