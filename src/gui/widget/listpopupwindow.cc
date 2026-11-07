@@ -859,18 +859,23 @@ int ListPopupWindow::buildDropDown() {
         return maxHeight + padding;
     }
 
+    /* Logical screen width (the app's rotated view), not the physical
+     * DisplayMetrics width — see View::getWindowVisibleDisplayFrame. */
+    View* anchorView = getAnchorView();
+    View* anchorRoot = (anchorView != nullptr) ? anchorView->getRootView() : nullptr;
+    const int logicalW = (anchorRoot && anchorRoot->getWidth() > 0)
+            ? anchorRoot->getWidth()
+            : mContext->getDisplayMetrics().widthPixels;
     int childWidthSpec;
     switch (mDropDownWidth) {
     case LayoutParams::WRAP_CONTENT:
         childWidthSpec = MeasureSpec::makeMeasureSpec(
-                mContext->getDisplayMetrics().widthPixels
-                       - (mTempRect.left + mTempRect.width),
+                logicalW - (mTempRect.left + mTempRect.width),
                 MeasureSpec::AT_MOST);
         break;
     case LayoutParams::MATCH_PARENT:
         childWidthSpec = MeasureSpec::makeMeasureSpec(
-                mContext->getDisplayMetrics().widthPixels
-                        - (mTempRect.left + mTempRect.width),
+                logicalW - (mTempRect.left + mTempRect.width),
                 MeasureSpec::EXACTLY);
         break;
     default:

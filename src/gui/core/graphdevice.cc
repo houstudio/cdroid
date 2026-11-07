@@ -541,13 +541,30 @@ void GraphDevice::composeSurfaces(){
              * that cannot composite (capability gate) return an error and
              * we take the cairo route below. */
             const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
-            GFXRect fadeDst = { (int)lroundf(sBlitX), (int)lroundf(sBlitY),
-                    (uint32_t)dstW, (uint32_t)dstH };
+            /* Rotated displays: fade the window's ROTATED screen footprint
+             * with the canvas as a 1:1 source (the canvas holds the fully
+             * rotated image; window scale is pinned to 1 under rotation).
+             * The view-space sBlitX/dstW placement painted the popup
+             * UNROTATED — at 180 the menu showed double (correct bottom-left
+             * plus stale top-right); at 90/270 the unrotated coords fell
+             * past the screen edge and clipped. */
+            int fdx = (int)lroundf(sBlitX), fdy = (int)lroundf(sBlitY);
+            int fdw = dstW, fdh = dstH;
+            if (rotation != Display::ROTATION_0) {
+                Rect rsF = { 0, 0, rcw.width, rcw.height };
+                Rect rdF = rsF;
+                fdx = rcw.left; fdy = rcw.top;
+                rotateRectInWindow(rcw, rsF, rdF, fdx, fdy, rotation);
+                fdw = rdF.width; fdh = rdF.height;
+            }
+            GFXRect fadeDst = { fdx, fdy, (uint32_t)fdw, (uint32_t)fdh };
             /* fadeSrc in BUFFER space (the surface's own dims), not the
              * scaled screen space — rotated displays have axis-swapped
              * buffers (238x720 surface vs 720x238 frame). */
-            GFXRect fadeSrc = { 0, 0, (uint32_t)wins[i]->getWidth(),
-                                       (uint32_t)wins[i]->getHeight() };
+            GFXRect fadeSrc = (rotation == Display::ROTATION_0)
+                    ? GFXRect{ 0, 0, (uint32_t)wins[i]->getWidth(),
+                                      (uint32_t)wins[i]->getHeight() }
+                    : GFXRect{ 0, 0, (uint32_t)fdw, (uint32_t)fdh };
             const bool fadeOnScreen = clipBlitToSurface(fadeDst, fadeSrc,
                     mScreenWidth, mScreenHeight);
             if (fadeOnScreen && hdlSurface != nullptr && mPrimarySurface != nullptr
@@ -566,15 +583,20 @@ void GraphDevice::composeSurfaces(){
                         Rect lb = wBounds[j];
                         lb.offset((int)lroundf(wins[j]->getTranslationX()),
                                   (int)lroundf(wins[j]->getTranslationY()));
+                        if (rotation != Display::ROTATION_0) {
+                            Rect lbr = lb; int lx = lb.left, ly = lb.top;
+                            rotateRectInWindow(wBounds[j], lb, lbr, lx, ly, rotation);
+                            lb = lbr;
+                        }
                         lowerRgn->do_union((Cairo::RectangleInt&)lb);
                     }
                     mPrimaryContext->save();
                     mPrimaryContext->reset_clip();
                     bool anyClear = false;
-                    /* clear the scaled dst minus the lower-window backdrop */
+                    /* clear the fade footprint minus the lower-window backdrop */
                     RectangleInt sr2 = {};
-                    sr2.x = (int)lroundf(sBlitX); sr2.y = (int)lroundf(sBlitY);
-                    sr2.width = (uint32_t)dstW; sr2.height = (uint32_t)dstH;
+                    sr2.x = fdx; sr2.y = fdy;
+                    sr2.width = (uint32_t)fdw; sr2.height = (uint32_t)fdh;
                     Cairo::RefPtr<Cairo::Region> scaledRgn =
                         Cairo::Region::create(sr2);
                     scaledRgn->subtract(lowerRgn);
@@ -595,15 +617,21 @@ void GraphDevice::composeSurfaces(){
                  * across the whole screen). */
                 mPrimaryContext->save();
                 mPrimaryContext->reset_clip();
-                mPrimaryContext->rectangle(sBlitX, sBlitY, dstW, dstH);
+                mPrimaryContext->rectangle(fdx, fdy, fdw, fdh);
                 mPrimaryContext->clip();
                 mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
                 mPrimaryContext->set_source(wSurfaces[i]->get_target(), 0, 0);
                 Cairo::RefPtr<Cairo::Pattern> pat = mPrimaryContext->get_source();
                 Cairo::Matrix m;
-                m.xx = (double)dstW / rcw.width;  m.yx = 0;
-                m.xy = 0;                         m.yy = (double)dstH / rcw.height;
-                m.x0 = sBlitX;                    m.y0 = sBlitY;
+                if (rotation == Display::ROTATION_0) {
+                    m.xx = (double)dstW / rcw.width;  m.yx = 0;
+                    m.xy = 0;                         m.yy = (double)dstH / rcw.height;
+                    m.x0 = sBlitX;                    m.y0 = sBlitY;
+                } else {   /* canvas already rotated: place it 1:1 at the footprint */
+                    m.xx = 1;  m.yx = 0;
+                    m.xy = 0;  m.yy = 1;
+                    m.x0 = fdx; m.y0 = fdy;
+                }
                 pat->set_matrix(m);
                 pat->set_extend(Cairo::Pattern::Extend::PAD);
                 mPrimaryContext->paint_with_alpha(walpha);
@@ -621,6 +649,11 @@ void GraphDevice::composeSurfaces(){
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
                     Rect lb = wBounds[j];
                     lb.offset((int)lroundf(wins[j]->getTranslationX()), (int)lroundf(wins[j]->getTranslationY())); /* lower-window compose translation */
+                    if (rotation != Display::ROTATION_0) {
+                        Rect lbr = lb; int lx = lb.left, ly = lb.top;
+                        rotateRectInWindow(wBounds[j], lb, lbr, lx, ly, rotation);
+                        lb = lbr;
+                    }
                     lowerRgn->do_union((Cairo::RectangleInt&)lb);
                 }
                 bool anyClear = false;
@@ -645,13 +678,20 @@ void GraphDevice::composeSurfaces(){
                 mPrimaryContext->restore();
                 mPrimaryContext->save();
                 mPrimaryContext->reset_clip();
-                for(int j = 0; j < rgn->get_num_rectangles(); j++){
-                    const RectangleInt rc = rgn->get_rectangle(j);
-                    mPrimaryContext->rectangle(blitX + rc.x, blitY + rc.y, rc.width, rc.height);
+                if (rotation == Display::ROTATION_0) {
+                    for(int j = 0; j < rgn->get_num_rectangles(); j++){
+                        const RectangleInt rc = rgn->get_rectangle(j);
+                        mPrimaryContext->rectangle(blitX + rc.x, blitY + rc.y, rc.width, rc.height);
+                    }
+                } else {   /* canvas already rotated: fade the whole footprint */
+                    mPrimaryContext->rectangle(fdx, fdy, fdw, fdh);
                 }
                 mPrimaryContext->clip();
                 mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-                mPrimaryContext->set_source(wSurfaces[i]->get_target(), blitX, blitY);
+                if (rotation == Display::ROTATION_0)
+                    mPrimaryContext->set_source(wSurfaces[i]->get_target(), blitX, blitY);
+                else
+                    mPrimaryContext->set_source(wSurfaces[i]->get_target(), fdx, fdy);
                 mPrimaryContext->paint_with_alpha(walpha);
                 mPrimaryContext->restore();
             }

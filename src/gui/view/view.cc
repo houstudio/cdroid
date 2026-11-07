@@ -6673,8 +6673,15 @@ void View::getWindowVisibleDisplayFrame(Rect& outRect){
         // XXX This is really broken, and probably all needs to be done
         // in the window manager, and we need to know more about whether
         // we want the area behind or in front of the IME.
-        const DisplayMetrics& metrics= mContext->getDisplayMetrics();
-        outRect.set(0,0,metrics.widthPixels,metrics.heightPixels);
+        /* Popup display frames are the app's LOGICAL screen: Display::getSize
+         * is rotation-aware (swapped under 90/270), DisplayMetrics is not
+         * (deliberately physical). Feeding metrics here clamped popup
+         * placement against the unrotated width — a right-anchored overflow
+         * menu landed mid-screen under rotation (invokePopup(317,...) =
+         * 480-163 on a 720-wide view). */
+        Point sz;
+        WindowManager::getInstance().getDefaultDisplay().getSize(sz);
+        outRect.set(0,0,sz.x,sz.y);
         const Rect& insets = mAttachInfo->mVisibleInsets;
         outRect.left += insets.left;
         outRect.top += insets.top;

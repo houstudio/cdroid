@@ -708,7 +708,13 @@ void Spinner::DropdownPopup::computeContentWidth() {
 
     if (mSpinner->mDropDownWidth  == LayoutParams::WRAP_CONTENT) {
         int contentWidth =  mSpinner->measureContentWidth(mSpinner->getAdapter(), mSpinner->getBackground());
-        int contentWidthLimit = mSpinner->getContext()->getDisplayMetrics().widthPixels - mTempRect.width;
+        /* Logical screen width (the app's rotated view), not the physical
+         * DisplayMetrics width — see View::getWindowVisibleDisplayFrame. */
+        View* spinnerRoot = mSpinner->getRootView();
+        const int logicalW = (spinnerRoot && spinnerRoot->getWidth() > 0)
+                ? spinnerRoot->getWidth()
+                : mSpinner->getContext()->getDisplayMetrics().widthPixels;
+        int contentWidthLimit = logicalW - mTempRect.width;
         if (contentWidth > contentWidthLimit) {
             contentWidth = contentWidthLimit;
         }
