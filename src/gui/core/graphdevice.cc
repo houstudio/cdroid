@@ -328,59 +328,53 @@ void GraphDevice::unlock(){
     mMutex.unlock();
 }
 
+/* Map a screen-space rect into a window's VIEW space (the inverse of
+ * rotateRectInWindow's forward map). ROTATION_0 divides by the window's
+ * screen scale; rotation pins scale to 1 (compose forces wsx/wsy 1 when
+ * rotation != 0), so the rotated cases are pure axis maps. Round IN on
+ * every edge: an occluder that errs large over-subtracts visible pixels. */
+static RectangleInt screenRectToView(const Rect& occ, const Rect& screenRect,
+                                     const Rect& frame, int rotation) {
+    const float l = occ.left - screenRect.left, r = l + occ.width;
+    const float t = occ.top  - screenRect.top,  b = t + occ.height;
+    int x0, y0, x1, y1;
+    if (rotation == Display::ROTATION_0) {
+        const float sx = screenRect.width  > 0 ? (float)frame.width  / screenRect.width  : 1.f;
+        const float sy = screenRect.height > 0 ? (float)frame.height / screenRect.height : 1.f;
+        x0 = (int)std::ceil(l * sx); x1 = (int)std::floor(r * sx);
+        y0 = (int)std::ceil(t * sy); y1 = (int)std::floor(b * sy);
+    } else if (rotation == Display::ROTATION_90) {          /* screen x = view y, screen y mirrored */
+        x0 = (int)std::ceil(frame.width - b); x1 = (int)std::floor(frame.width - t);
+        y0 = (int)std::ceil(l);               y1 = (int)std::floor(r);
+    } else if (rotation == Display::ROTATION_270) {         /* screen y = view x, screen x mirrored */
+        x0 = (int)std::ceil(t);               x1 = (int)std::floor(b);
+        y0 = (int)std::ceil(frame.height - r); y1 = (int)std::floor(frame.height - l);
+    } else {                                                /* ROTATION_180: mirror both axes */
+        x0 = (int)std::ceil(frame.width - r); x1 = (int)std::floor(frame.width - l);
+        y0 = (int)std::ceil(frame.height - b); y1 = (int)std::floor(frame.height - t);
+    }
+    return RectangleInt{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+}
+
 void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
-    /* visibleregion is windowbased — in the window's BUFFER space (matching
-     * mPendingRgn), not the scaled screen space. Occluders are computed in
-     * screen space (scaledFrameRect) and mapped back through the inverse
-     * transform (screen → buffer via scale division). */
+    /* The visible region lives in the window's VIEW space — mPendingRgn
+     * producers (getCanvas invalidations, setAlpha, WM damage) and compose's
+     * rotateRectInWindow inputs are all view-space; only the canvas surface
+     * is axis-swapped under 90/270, and that is a different space. */
     const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
     for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
-        const Rect bufFrame = (*w)->mWindowFrame;           /* frame dims */
-        const Rect screenRect = (*w)->scaledFrameRect();    /* screen extent */
-        /* Region starts as the full buffer extent — (0,0,w,h), NOT the
-         * screen-absolute mWindowFrame: this region is in the window's
-         * BUFFER space (mPendingRgn is buffer-local: cdwindow.cc unions
-         * {0,0,width,height}). A window not at the origin (a centered
-         * dialog at y=519 on a 1280 screen) built its visible region at
-         * (0,519,480,242); intersected with the buffer-local pending
-         * damage that is EMPTY — the dialog composed zero rects and its
-         * pending damage was consumed unseen. Only the whole-window blit
-         * of the pre-per-rect compose happened to mask this.
-         * Seed dims from the BUFFER's true source: under ROTATION_90/270
-         * the canvas axes swap (cdwindow.cc getCanvas: swapeWH), so the
-         * screen-space frame w/h would seed the wrong extent — the same
-         * screen-size-vs-buffer-size trap as the 896f5185b ghost wrapper. */
-        const bool swapWH = (rotation == Display::ROTATION_90)
-                         || (rotation == Display::ROTATION_270);
-        const int bufW = swapWH ? (*w)->getHeight() : (*w)->getWidth();
-        const int bufH = swapWH ? (*w)->getWidth()  : (*w)->getHeight();
-        RectangleInt fullBuf = {0, 0, bufW, bufH};
-        RefPtr<Cairo::Region>newrgn = Cairo::Region::create(fullBuf);
-
-        /* Inverse transform: screen → buffer */
-        const float sx = screenRect.width  > 0 ? (float)bufFrame.width  / screenRect.width  : 1.f;
-        const float sy = screenRect.height > 0 ? (float)bufFrame.height / screenRect.height : 1.f;
+        /* Seed the view extent (0,0,w,h), NOT the screen-absolute frame: an
+         * off-origin window (centered dialog) would intersect view-space
+         * pending damage to EMPTY and compose zero rects. */
+        RectangleInt fullView = {0, 0, (int)(*w)->getWidth(), (int)(*w)->getHeight()};
+        RefPtr<Cairo::Region>newrgn = Cairo::Region::create(fullView);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
-            const Rect occ = (*w1)->scaledFrameRect();   /* screen space */
-            /* Map the occluder from screen to this window's buffer space.
-             * Difference-based on both edges (one rounding regime — the old
-             * right edge mixed ceil-of-absolute minus truncated-absolute),
-             * and round-IN: an occluder that errs large over-subtracts the
-             * visible region and compositing skips stale pixels; damage
-             * rects are the ones that may err outward. */
-            const int bx = (int)std::ceil (((occ.left            ) - screenRect.left) * sx);
-            const int by = (int)std::ceil (((occ.top             ) - screenRect.top ) * sy);
-            const int br = (int)std::floor((((occ.left + occ.width )) - screenRect.left) * sx);
-            const int bb = (int)std::floor((((occ.top  + occ.height)) - screenRect.top ) * sy);
-            RectangleInt bo = {};
-            bo.x = bx; bo.y = by;
-            bo.width = (uint32_t)std::max(0, br - bx);
-            bo.height = (uint32_t)std::max(0, bb - by);
-            newrgn->subtract(bo);
+            newrgn->subtract(screenRectToView((*w1)->scaledFrameRect(),
+                    (*w)->scaledFrameRect(), (*w)->mWindowFrame, rotation));
         }
         (*w)->mVisibleRgn = newrgn;
     }
@@ -687,7 +681,12 @@ void GraphDevice::composeSurfaces(){
         rotateRectInWindow(rcw,(const Rect&)rs,(Rect&)rd,dx,dy,rotation);
         if (scaled) { dx = (int)lroundf(sBlitX); dy = (int)lroundf(sBlitY); }
         GFXRect blitDst = { dx, dy, (uint32_t)rd.width, (uint32_t)rd.height };
-        GFXRect blitSrc = { 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height };
+        /* Under rotation the surface holds the fully-rotated (axis-swapped
+         * canvas) image — blit it 1:1; the view-dims src read a too-wide
+         * rect off the narrower canvas and got clamped to its top rows. */
+        GFXRect blitSrc = (rotation == Display::ROTATION_0)
+                ? GFXRect{ 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height }
+                : GFXRect{ 0, 0, (uint32_t)rd.width, (uint32_t)rd.height };
         const bool onScreen = clipBlitToSurface(blitDst, blitSrc, mScreenWidth, mScreenHeight);
         if (!onScreen) { rgn->subtract(rgn); continue; }   /* fully off-screen: skip */
         if (scaled && hdlSurface != nullptr) {
@@ -735,10 +734,26 @@ void GraphDevice::composeSurfaces(){
             } else {
                 for (int rr = 0; rr < nrect; rr++) {
                     const RectangleInt rc = rgn->get_rectangle(rr);
-                    GFXRect d2 = { dx + (int)rc.x, dy + (int)rc.y,
-                            (uint32_t)rc.width, (uint32_t)rc.height };
-                    GFXRect s2 = { (int)rc.x, (int)rc.y,
-                            (uint32_t)rc.width, (uint32_t)rc.height };
+                    /* Under rotation the rect's content lives in the canvas
+                     * at the ROTATED coords (rotateRectInWindow); a plain
+                     * (dx+x, dy+y) offset put view-space rects past the
+                     * narrower rotated screen and they were silently
+                     * clipped away. dst is src offset by the window's
+                     * transformed screen origin in both cases. */
+                    GFXRect s2;
+                    if (rotation == Display::ROTATION_0) {
+                        s2 = { (int)rc.x, (int)rc.y,
+                                (uint32_t)rc.width, (uint32_t)rc.height };
+                    } else {
+                        Rect rs4 = { (int)rc.x, (int)rc.y,
+                                     (int)rc.width, (int)rc.height };
+                        Rect rd4 = rs4;
+                        int bx = 0, by = 0;   /* rd does not depend on the base */
+                        rotateRectInWindow(rcw, rs4, rd4, bx, by, rotation);
+                        s2 = { rd4.left, rd4.top,
+                                (uint32_t)rd4.width, (uint32_t)rd4.height };
+                    }
+                    GFXRect d2 = { dx + s2.x, dy + s2.y, s2.w, s2.h };
                     GFXBlit(mPrimarySurface, &d2, hdlSurface, &s2, winOpt);
                 }
             }
