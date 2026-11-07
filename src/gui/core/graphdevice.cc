@@ -328,31 +328,20 @@ void GraphDevice::unlock(){
     mMutex.unlock();
 }
 
-/* Map a screen-space rect into a window's VIEW space (the inverse of
- * rotateRectInWindow's forward map). ROTATION_0 divides by the window's
- * screen scale; rotation pins scale to 1 (compose forces wsx/wsy 1 when
- * rotation != 0), so the rotated cases are pure axis maps. Round IN on
- * every edge: an occluder that errs large over-subtracts visible pixels. */
+/* Map an occluder's scaled frame rect into this window's VIEW space by
+ * inverting the scale. scaledFrameRect() applies scale/translation only —
+ * NEVER rotation: rotation is a uniform bijection every window gets at the
+ * final blit, so view-space overlap IS screen overlap and no inverse
+ * rotation belongs here. Round IN on every edge: an occluder that errs
+ * large over-subtracts visible pixels. */
 static RectangleInt screenRectToView(const Rect& occ, const Rect& screenRect,
-                                     const Rect& frame, int rotation) {
-    const float l = occ.left - screenRect.left, r = l + occ.width;
-    const float t = occ.top  - screenRect.top,  b = t + occ.height;
-    int x0, y0, x1, y1;
-    if (rotation == Display::ROTATION_0) {
-        const float sx = screenRect.width  > 0 ? (float)frame.width  / screenRect.width  : 1.f;
-        const float sy = screenRect.height > 0 ? (float)frame.height / screenRect.height : 1.f;
-        x0 = (int)std::ceil(l * sx); x1 = (int)std::floor(r * sx);
-        y0 = (int)std::ceil(t * sy); y1 = (int)std::floor(b * sy);
-    } else if (rotation == Display::ROTATION_90) {          /* screen x = view y, screen y mirrored */
-        x0 = (int)std::ceil(frame.width - b); x1 = (int)std::floor(frame.width - t);
-        y0 = (int)std::ceil(l);               y1 = (int)std::floor(r);
-    } else if (rotation == Display::ROTATION_270) {         /* screen y = view x, screen x mirrored */
-        x0 = (int)std::ceil(t);               x1 = (int)std::floor(b);
-        y0 = (int)std::ceil(frame.height - r); y1 = (int)std::floor(frame.height - l);
-    } else {                                                /* ROTATION_180: mirror both axes */
-        x0 = (int)std::ceil(frame.width - r); x1 = (int)std::floor(frame.width - l);
-        y0 = (int)std::ceil(frame.height - b); y1 = (int)std::floor(frame.height - t);
-    }
+                                     const Rect& frame) {
+    const float sx = screenRect.width  > 0 ? (float)frame.width  / screenRect.width  : 1.f;
+    const float sy = screenRect.height > 0 ? (float)frame.height / screenRect.height : 1.f;
+    const int x0 = (int)std::ceil (( occ.left               - screenRect.left) * sx);
+    const int y0 = (int)std::ceil (( occ.top                - screenRect.top ) * sy);
+    const int x1 = (int)std::floor(((occ.left + occ.width ) - screenRect.left) * sx);
+    const int y1 = (int)std::floor(((occ.top  + occ.height) - screenRect.top ) * sy);
     return RectangleInt{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
 }
 
@@ -374,7 +363,7 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
             if((*w1)->getAlpha() < 1.0f)continue;   /* translucent surfaces do not occlude */
             newrgn->subtract(screenRectToView((*w1)->scaledFrameRect(),
-                    (*w)->scaledFrameRect(), (*w)->mWindowFrame, rotation));
+                    (*w)->scaledFrameRect(), (*w)->mWindowFrame));
         }
         (*w)->mVisibleRgn = newrgn;
     }
