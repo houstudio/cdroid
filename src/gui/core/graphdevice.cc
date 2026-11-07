@@ -333,7 +333,10 @@ void GraphDevice::unlock(){
  * NEVER rotation: rotation is a uniform bijection every window gets at the
  * final blit, so view-space overlap IS screen overlap and no inverse
  * rotation belongs here. Round IN on every edge: an occluder that errs
- * large over-subtracts visible pixels. */
+ * large over-subtracts visible pixels.
+ * NB the sx/sy here only see COMPOSE-pinned window scale (wsx/wsy forced
+ * to 1 under rotation); the node-level scale is not pinned, but its error
+ * direction under-subtracts (a smaller occluder), which is harmless. */
 static RectangleInt screenRectToView(const Rect& occ, const Rect& screenRect,
                                      const Rect& frame) {
     const float sx = screenRect.width  > 0 ? (float)frame.width  / screenRect.width  : 1.f;
@@ -350,7 +353,6 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
      * producers (getCanvas invalidations, setAlpha, WM damage) and compose's
      * rotateRectInWindow inputs are all view-space; only the canvas surface
      * is axis-swapped under 90/270, and that is a different space. */
-    const int rotation = WindowManager::getInstance().getDefaultDisplay().getRotation();
     for (auto w=windows.begin() ;w!=windows.end();w++){
         if((*w)->getVisibility()!=View::VISIBLE||(*w)->isAttachedToWindow()==false)continue;
         /* Seed the view extent (0,0,w,h), NOT the screen-absolute frame: an

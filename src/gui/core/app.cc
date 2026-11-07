@@ -351,6 +351,11 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         rotation = (rotation/90)%4;
         WindowManager::getInstance().setDisplayRotation(0,rotation);
         graph.setRotation(rotation);
+        /* AOSP: the app metrics follow the display. getMetrics is
+         * rotation-aware (read-time derivation) and density re-derivation
+         * is idempotent (setToDefaults seeds from DENSITY_DEVICE), so a
+         * re-read here is the whole migration — no manual field swaps. */
+        WindowManager::getInstance().getDefaultDisplay().getMetrics(mDisplayMetrics);
     }
     if(!logo.empty()) graph.setLogo(logo);
     graph.showFPS(showFPS).init();

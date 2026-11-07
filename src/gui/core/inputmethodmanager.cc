@@ -579,9 +579,8 @@ void InputMethodManager::positionIMEWindow(){
     if(imeWindow == nullptr) return;
     Point dspSize;
     Display& dp = WindowManager::getInstance().getDefaultDisplay();
-    const int rotation = dp.getRotation();
-    dp.getRealSize(dspSize);
-    const int screenHeight=((rotation==Display::ROTATION_90)||(rotation==Display::ROTATION_270))?dspSize.x:dspSize.y;
+    dp.getRealSize(dspSize);   /* rotation-aware (Display derives at read time) */
+    const int screenHeight = dspSize.y;
     imeWindow->setPos(0,screenHeight-imeWindow->getHeight());
 }
 
@@ -592,10 +591,9 @@ void InputMethodManager::fitIMEWindow(){
     if(content==nullptr) return;
     Point dspSize;
     Display& dp = WindowManager::getInstance().getDefaultDisplay();
-    const int rot = dp.getRotation();
-    dp.getRealSize(dspSize);
-    const int screenW = (rot==Display::ROTATION_90||rot==Display::ROTATION_270) ? dspSize.y : dspSize.x;
-    const int screenH = (rot==Display::ROTATION_90||rot==Display::ROTATION_270) ? dspSize.x : dspSize.y;
+    dp.getRealSize(dspSize);   /* rotation-aware (Display derives at read time) */
+    const int screenW = dspSize.x;
+    const int screenH = dspSize.y;
     // Wrap-measure the content: the candidate strip is wrap_content and the
     // KeyboardView reports the installed keyboard's natural height, so this is
     // the exact height the IME needs (the keyboard layout itself is the height
@@ -693,16 +691,15 @@ void InputMethodManager::applyKeyboard(int xmlLayoutResId){
     // stable across every (re)show.
     Point dspSize;
     Display& dp = WindowManager::getInstance().getDefaultDisplay();
-    const int rot = dp.getRotation();
-    dp.getRealSize(dspSize);
-    const int screenW = (rot==Display::ROTATION_90||rot==Display::ROTATION_270) ? dspSize.y : dspSize.x;
+    dp.getRealSize(dspSize);   /* rotation-aware (Display derives at read time) */
+    const int screenW = dspSize.x;
     // AOSP Keyboard resolves height fractions (%p) against the ctor's height
     // param (Keyboard.java fills it from the display metrics). The old magic
     // 240 was hand-tuned so 21%p rows fit the old fixed-height window; the
     // base is now the real display height and the stock layouts use absolute
     // dimens (the AOSP convention), so a height-%p written against AOSP
     // semantics behaves identically here.
-    const int screenH = (rot==Display::ROTATION_90||rot==Display::ROTATION_270) ? dspSize.x : dspSize.y;
+    const int screenH = dspSize.y;
     Keyboard*kbd = new Keyboard(imeWindow->getContext(), xmlLayoutResId, screenW, screenH);
     if(imeWindow->kbdView == nullptr){ // degraded chrome (no @id/keyboardview)
         delete kbd;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <porting/cdinput.h>
 #include <porting/cdlog.h>
+#include <porting/cdgraph.h>   /* GFXGetDisplaySize: physical axes for input */
 #include <chrono>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -114,8 +115,12 @@ InputDevice::InputDevice(int32_t fdev){
     di.uniqueId= (char*)devInfos.uniqueId;
     mDeviceInfo.initialize(fdev,0,0,di,devInfos.name,0,0);
 
+    /* evdev ranges speak PHYSICAL axes: take the unrotated size straight
+     * from the backend (AOSP keeps InputReader on physical axes too);
+     * Display::getRealSize is rotation-aware and must not feed the touch
+     * matrix. */
     Display display =  WindowManager::getInstance().getDefaultDisplay();
-    display.getRealSize(displaySize);
+    GFXGetDisplaySize(0,(uint32_t*)&displaySize.x,(uint32_t*)&displaySize.y);
     mScreenWidth  = displaySize.x;
     mScreenHeight = displaySize.y;//ScreenSize is screen size in no roration
     if(mPrefs.getSectionCount()==0){
@@ -305,8 +310,8 @@ KeyCharacterMap* InputDevice::getKeyCharacterMap()const{
 
 void InputDevice::bindDisplay(int32_t id){
     Point displaySize;
-    Display display =  WindowManager::getInstance().getDefaultDisplay();
-    display.getRealSize(displaySize);
+    /* physical axes only — see the ctor note above */
+    GFXGetDisplaySize(0,(uint32_t*)&displaySize.x,(uint32_t*)&displaySize.y);
     mScreenWidth  = displaySize.x;
     mScreenHeight = displaySize.y;//ScreenSize is screen size in no roration
 }
