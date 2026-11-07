@@ -831,11 +831,29 @@ void GraphDevice::composeSurfaces(){
              * capability-gated backends fall through to the wrapper. */
             const Rect gr = ghostRect(g);
             const bool gscaled = (g->sx != 1.f || g->sy != 1.f);
+            /* Rotated displays: the ghost rides the SAME window rotation —
+             * its snapshot holds the (already rotated, axis-swapped) canvas.
+             * The un-rotated view-space placement painted exit ghosts
+             * SIDEWAYS: dismissing a menu re-showed its exit animation
+             * rotated 90 degrees. Rotation takes priority over ghost scale
+             * (same policy as windows: rotation pins scale to 1). */
+            int gbx = gr.left, gby = gr.top;   /* base: animated view pos, or rotated frame origin */
+            Rect grRot = gr;
+            const bool grot = (rotation != Display::ROTATION_0);
+            if (grot) {
+                gbx = g->bounds.left; gby = g->bounds.top;
+                rotateRectInWindow(g->bounds, gr, grRot, gbx, gby, rotation);
+            }
             const GFXBlitOpt ghostFade = { GFX_OP_OVER,
                     (uint8_t)(g->alpha * 255.f + 0.5f) };
-            GFXRect ghostDst = { gr.left, gr.top,
-                    (uint32_t)gr.width, (uint32_t)gr.height };
-            GFXRect ghostSrc = { 0, 0, (uint32_t)g->bounds.width, (uint32_t)g->bounds.height };
+            GFXRect ghostDst = grot
+                ? GFXRect{ gbx + grRot.left, gby + grRot.top,
+                           (uint32_t)grRot.width, (uint32_t)grRot.height }
+                : GFXRect{ gr.left, gr.top,
+                           (uint32_t)gr.width, (uint32_t)gr.height };
+            GFXRect ghostSrc = grot
+                ? GFXRect{ 0, 0, (uint32_t)grRot.width, (uint32_t)grRot.height }
+                : GFXRect{ 0, 0, (uint32_t)g->bounds.width, (uint32_t)g->bounds.height };
             const bool ghostOnScreen = clipBlitToSurface(ghostDst, ghostSrc,
                     mScreenWidth, mScreenHeight);
             if (ghostOnScreen && g->adopted != nullptr && mPrimarySurface != nullptr
@@ -847,7 +865,7 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->save();
             mPrimaryContext->reset_clip();
             mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
-            if (gscaled && gr.width > 0 && gr.height > 0
+            if (!grot && gscaled && gr.width > 0 && gr.height > 0
                     && g->bounds.width > 0 && g->bounds.height > 0) {
                 /* cairo scaled ghost: pattern matrix + PAD, clipped;
                  * guarded against singular (0-size) rects */
@@ -861,6 +879,10 @@ void GraphDevice::composeSurfaces(){
                 m.x0 = gr.left;  m.y0 = gr.top;
                 pat->set_matrix(m);
                 pat->set_extend(Cairo::Pattern::Extend::PAD);
+            } else if (grot) {
+                /* canvas already rotated: place the snapshot 1:1 at the
+                 * rotated frame origin */
+                mPrimaryContext->set_source(g->snapshot, gbx, gby);
             } else {
                 mPrimaryContext->set_source(g->snapshot,
                         g->bounds.left + g->dx, g->bounds.top + g->dy);
