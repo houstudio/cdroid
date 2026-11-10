@@ -68,6 +68,13 @@ add_library(cdblue
     bluezclient.cc)
 target_include_directories(cdblue PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    # FIRST, ahead of the vcpkg include dirs below: platforms whose vcpkg
+    # tree still carries the libsystemd port would otherwise win the
+    # <systemd/sd-bus.h> resolution with the wrong (255) headers — SIGMA
+    # linked sd_bus_object_vtable_format from them while linking basu.
+    # The embedded sd-bus headers are the only ones cdblue may compile
+    # against on every platform.
+    ${CMAKE_CURRENT_SOURCE_DIR}/sd-bus/include
     ${CDROID_INCLUDE_DIRS}
     ${CDROID_DEPINCLUDES}
     ${CMAKE_BINARY_DIR}/include
