@@ -62,5 +62,5 @@ endif()
 add_library(codecs STATIC ${DECODER_SRCS})
 target_link_libraries(codecs ${IMAGE_DEPLIBS})
 
-add_executable(imagetest image-test.cc)
-target_link_libraries(imagetest tvhal cdroid ${IMAGE_DEPLIBS} ${JPEG_LIBRARIES} codecs)
+#add_executable(imagetest image-test.cc)
+#target_link_libraries(imagetest tvhal cdroid ${IMAGE_DEPLIBS} ${JPEG_LIBRARIES} codecs)

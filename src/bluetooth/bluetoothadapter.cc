@@ -12,8 +12,10 @@
 #include <bluetoothclient.h>
 #ifdef __ANDROID__
 #include <jniclient.h>      /* framework android.bluetooth over JNI */
-#else
+#elif defined(CDROID_HAVE_BLUEZ)
 #include <bluezclient.h>    /* BlueZ over sd-bus (libsystemd) */
+#else
+#include "stubbluetoothclient.h" /* no BlueZ/sd-bus platform: no radio */
 #endif
 #include <bluetoothsocket.h>
 #include <bluetoothgatt.h>
@@ -90,11 +92,16 @@ BluetoothClient* BluetoothAdapter::makeClient(BluetoothAdapter* adapter) {
             };
     events.onPairingCancelled = [adapter] { adapter->onPairingCancelled(); };
     /* The single platform seam: Linux binds BlueZ over sd-bus, Android
-     * binds the framework's own android.bluetooth stack over JNI. */
+     * binds the framework's own android.bluetooth stack over JNI, and a
+     * Linux build with no sd-bus (musl toolchains without libsystemd,
+     * e.g. tinat113) binds the no-radio stub: every operation reports
+     * failure, the UI degrades like a machine without a radio. */
 #ifdef __ANDROID__
     return new JniBluetoothClient(events);
-#else
+#elif defined(CDROID_HAVE_BLUEZ)
     return new BluezClient(events);
+#else
+    return new StubBluetoothClient(events);
 #endif
 }
 

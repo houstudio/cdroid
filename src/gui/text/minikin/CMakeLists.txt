@@ -7,6 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 add_library(minikin)
 
+# SparseBitSet.h uses offsetof without including <cstddef>: newer toolchains
+# leak the macro in transitively, gcc 6.4 (tinat113 musl SDK) does not and
+# the build dies with "'offsetof' was not declared". Force-include it here —
+# the vendored minikin sources are third-party and stay untouched.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 7)
+    target_compile_options(minikin PRIVATE -include cstddef)
+endif()
+
 set(MYICU_SOURCES
        libs/unicode/uchar.cpp
        libs/unicode/ubidi.cpp

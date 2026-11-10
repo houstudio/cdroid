@@ -16,7 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA.
  *********************************************************************************/
 #include <transition/changebounds.h>
-#include <variant>
+#include <core/variant.h>
 
 #include <algorithm>
 #include <cmath>
