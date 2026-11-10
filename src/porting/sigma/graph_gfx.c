@@ -474,17 +474,6 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect,const GFXBlitOpt* blitopt) {
     int dx = dstrect ? dstrect->x : 0;
     int dy = dstrect ? dstrect->y : 0;
-    /* sigma GE: no confirmed hardware scaler (user: 好像没有) — reject a
-     * size-mismatched dstrect so the caller takes its cairo fallback,
-     * rather than the GE failing mid-blit or the software loop doing a
-     * silent 1:1 wrong-size copy. Revisit on a real sigma board. */
-    FBSURFACE*nsrc_early=(FBSURFACE*)srcsurface;
-    if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : nsrc_early->width;
-        const uint32_t sh = srcrect ? srcrect->h : nsrc_early->height;
-        if (dstrect->w != sw || dstrect->h != sh) return E_ERROR;
-    }
-
     unsigned int x,y,sw,sh;
     FBSURFACE*ndst=(FBSURFACE*)dstsurface;
     FBSURFACE*nsrc=(FBSURFACE*)srcsurface;
@@ -576,6 +565,11 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }*/
     opt.eMirror = E_MI_GFX_MIRROR_NONE;
     opt.eRotate = E_MI_GFX_ROTATE_0;
+    /* ssd202 GE has no BitBlt-mode knob: MI_GFX_Opt_t.eMode /
+     * E_MI_GFX_BITBLT_MODE_* exist only in newer SDKs (ssd2351 has them).
+     * Scaled blits take the engine's fixed sampling here, which is fine for
+     * transient window-scale animation (see the ssd2351 port for the
+     * NEAREST-vs-BILINEAR rationale). */
 
     stSrcRect.s32Xpos = rs.x;
     stSrcRect.s32Ypos = rs.y;
@@ -584,8 +578,11 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
 
     stDstRect.s32Xpos = dx+screenMargin.x*(ndst->ishw?1:0);
     stDstRect.s32Ypos = dy+screenMargin.y*(ndst->ishw?1:0);
-    stDstRect.u32Width = rs.w;
-    stDstRect.u32Height= rs.h;
+    /* A dst rect whose size differs from the src means SCALE to fit: the GE
+     * scales the src rect to the dst rect proportionally (MI GFX doc 2.7),
+     * so pass the caller's dims through instead of rejecting them. */
+    stDstRect.u32Width = dstrect ? dstrect->w : rs.w;
+    stDstRect.u32Height= dstrect ? dstrect->h : rs.h;
     LOGV("*Blit %p(%d,%d,%d,%d)->%p(%d,%d,%d,%d) gfx.src=%dx%dx%d/%d@%llx gfx.dst=%dx%dx%d/%d@%llx",
         nsrc,stSrcRect.s32Xpos,stSrcRect.s32Ypos, stSrcRect.u32Width, stSrcRect.u32Height,
         ndst,stDstRect.s32Xpos,stDstRect.s32Ypos, stDstRect.u32Width,stDstRect.u32Height,

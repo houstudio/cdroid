@@ -96,9 +96,6 @@ CDroid is a large port — there is always more to translate from AOSP, and we'd
 # **Building CDROID:**
 ### 1.install dependencies(Ubuntu 22+):
 sudo apt install autoconf libtool build-essential aapt cmake gdb pkg-config zip curl unzip gettext libx11-dev libxcursor-dev libxcb1-dev libxcb-image0-dev libxcb-cursor-dev bison python3 python3-pip python3-lxml python3-pil meson
-# notes: the "aapt" package ships /usr/bin/aapt2; all Python deps of the build
-# scripts (lxml + Pillow) come from python3-lxml / python3-pil above -- no pip
-# install is needed (and bare "pip install" is refused on Ubuntu 23.04+).
 ### 2.install vcpkg:
 * git clone https://www.github.com/microsoft/vcpkg.git
 * cd vcpkg

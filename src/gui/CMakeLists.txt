@@ -108,10 +108,11 @@ add_dependencies(cdroid widgetex_assets)
 # explains the target-level chain; the Make generator survived the old
 # file-level DEPENDS only because the checked-in headers never triggered it).
 add_dependencies(cdroid framework_styleable_gen)
-# Deploy widgetex.apk (intermediate) to binary root so app aapt2 link can use -I.
-add_custom_command(TARGET widgetex_assets POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_BINARY_DIR}/widgetex.apk ${CMAKE_BINARY_DIR}/widgetex.apk
-    COMMENT "Deploy widgetex.apk to binary root for app linking")
+# NOTE: the root widgetex.apk deploy is NOT a POST_BUILD copy anymore —
+# CreatePAK(EMIT_SHARED_APK) copies it inside the pak rule and declares the
+# root path as a BYPRODUCT. App pak rules file-depend on that root copy, and a
+# POST_BUILD side-effect copy left ninja with an input no rule produces
+# (fresh tree: "widgetex.apk ... missing and no known rule to make it").
 
 file(GLOB_RECURSE allfiles RELATIVE "${PROJECT_SOURCE_DIR}/" "*.h")
 

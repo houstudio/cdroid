@@ -180,6 +180,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     file(GLOB_RECURSE _pak_res_files LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
     set(_pak_dep_extra "")
     set(_pak_byproducts "")
+    set(_pak_extra_outputs "")
     if(EXISTS "${CDROID_SDK_RES}")
         list(APPEND _pak_dep_extra "${CDROID_AAPT2}" "${CDROID_ANDROID_JAR}")
         if("${project}" STREQUAL "cdroid")
@@ -196,21 +197,42 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                     list(APPEND _pak_dep_extra "${CDROID_OVERLAY}")
                 endif()
             endif()
-            # --framework-apk-out artifact (root framework.apk): a byproduct,
-            # not an OUTPUT — app pak rules depend on the cdroid_assets target
-            # for ordering and on the file itself for change detection.
-            list(APPEND _pak_byproducts "${_framework_apk}")
+            # --framework-apk-out artifact (root framework.apk): a real OUTPUT.
+            # Rules elsewhere file-depend on it (app paks -I it, the styleable
+            # check dumps it) and BYPRODUCTS give the Make generator no rule —
+            # a fresh Make tree died with "No rule to make target
+            # 'framework.apk'". pakbuilder writes it on every run, so
+            # declaring it as an OUTPUT is honest for both generators.
+            list(APPEND _pak_extra_outputs "${_framework_apk}")
         else()
-            list(APPEND _pak_dep_extra "${_framework_apk}" "${CMAKE_BINARY_DIR}/widgetex.apk")
+            list(APPEND _pak_dep_extra "${_framework_apk}")
+            # App paks -I the root widgetex.apk, so they file-depend on it.
+            # The shared widgetex build itself PRODUCES that root copy (see
+            # the EMIT_SHARED_APK byproduct below) — adding it as its own
+            # input would be a dependency cycle (ninja: cycle widgetex.apk ->
+            # widgetex.apk), matching the target-level guard further down.
+            if(NOT "${project}" STREQUAL "widgetex")
+                list(APPEND _pak_dep_extra "${CMAKE_BINARY_DIR}/widgetex.apk")
+            endif()
             if(PAK_RES_FILTER AND EXISTS "${PAK_RES_FILTER}")
                 list(APPEND _pak_dep_extra "${PAK_RES_FILTER}")
             endif()
         endif()
     endif()
+    set(_pak_shared_apk_cmd "")
     if(PAK_EMIT_SHARED_APK)
-        # the shared widgetex apk written beside the pak (root copy deployed
-        # by the widgetex_assets POST_BUILD)
-        list(APPEND _pak_byproducts "${PROJECT_BINARY_DIR}/${project}.apk")
+        # The shared widgetex apk is written beside the pak AND deployed to the
+        # out root by this same rule: app pak rules file-depend on the root
+        # copy (see _pak_dep_extra), and a POST_BUILD side-effect copy gives
+        # ninja no producing rule — on a fresh tree ninja aborted with
+        # "widgetex.apk ... missing and no known rule to make it" before any
+        # command could run. Both copies are real OUTPUTs (produced on every
+        # run) so BOTH generators get a rule; Make fresh trees need it just as
+        # ninja fresh trees do.
+        list(APPEND _pak_extra_outputs "${PROJECT_BINARY_DIR}/${project}.apk"
+                                  "${CMAKE_BINARY_DIR}/${project}.apk")
+        set(_pak_shared_apk_cmd COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${PROJECT_BINARY_DIR}/${project}.apk" "${CMAKE_BINARY_DIR}/${project}.apk")
     endif()
     # EMIT_SHARED_APK: this pak IS the shared widgetex build — pakbuilder keeps
     # the aapt2 intermediate apk beside the pak (deployed to the out root for
@@ -238,10 +260,11 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # unchanged pak stops bumping the root file's mtime (that churn relinked
     # every app on each build). New res files require a reconfigure.
     add_custom_command(
-        OUTPUT "${PakPath}"
+        OUTPUT "${PakPath}" ${_pak_extra_outputs}
         COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
                 ${project} ${ResourceDIR} ${PakPath} ${rhpath} ${extra_args}
         ${_app_fonts_cmd}
+        ${_pak_shared_apk_cmd}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PakPath} ${CMAKE_BINARY_DIR}
         DEPENDS ${_pak_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py ${_pak_dep_extra}
         BYPRODUCTS ${_pak_byproducts} "${rhpath}"

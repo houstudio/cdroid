@@ -43,19 +43,20 @@ add_custom_command(
             ${_FW_STYLEABLE_GEN}
             ${_FW_STYLEABLE_INCLUDE}
             ${_ATTRIDS_CHECK}
+            ${_FRAMEWORK_APK}
     COMMENT "Checking attr id tables, then generating widget/framework_styleable.{h,cc}"
     VERBATIM
 )
 
-# framework.apk is an OUTPUT of the cdroid_assets custom TARGET (built by
-# pakbuilder at build time). A file-level DEPENDS on a target's output is not
-# a real graph edge in CMake: the Make generator silently survived (the
-# checked-in headers are fresh, so the rule never fired and the missing
-# prerequisite was never probed), but Ninja validates the whole graph when
-# regenerating build.ninja and aborts with "framework.apk ... no known rule
-# to make it". Express the ordering the intended way instead: this utility
-# target depends on the generated headers, cdroid_assets builds the apk
-# first, and libcdroid waits on this target.
+# framework.apk needs a file-level DEPENDS in the rule above (the check dump
+# reads it). That is now a real graph edge: since the pak rules became OUTPUT
+# rules, framework.apk is a declared BYPRODUCT of the cdroid pak build, so
+# both generators can order it. Without the DEPENDS the rule only survived on
+# WARM trees — the generated headers are checked in, so the rule never fired
+# and the missing prerequisite was never probed; a fresh tree (all checkout
+# mtimes equal) fired it at [6] before the pak rule [38] and aapt2 dump died
+# on the not-yet-existing apk. The target chain below still carries the Make
+# generator's ordering.
 add_custom_target(framework_styleable_gen
     DEPENDS ${PROJECT_SOURCE_DIR}/widget/framework_styleable.h
             ${PROJECT_SOURCE_DIR}/widget/framework_styleable.cc)

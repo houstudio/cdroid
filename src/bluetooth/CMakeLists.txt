@@ -86,6 +86,12 @@ target_include_directories(cdblue PUBLIC
     ${CMAKE_BINARY_DIR}/include/gui
     ${CMAKE_BINARY_DIR}/include/porting)
 target_link_libraries(cdblue PUBLIC pthread ${SDBUS_LIBRARY})
+# cdblue is self-contained (does not link cdroid) but its public headers
+# include <core/callbackbase.h> & co. from the copied public header tree —
+# cdroid_public_headers produces include/gui at BUILD time. Without this
+# edge a fresh tree raced: cdblue objects compiled before the header copies
+# and died on "core/callbackbase.h: No such file or directory".
+add_dependencies(cdblue cdroid_public_headers)
 
 add_executable(bttest bttest.cc)
 target_link_libraries(bttest cdblue)

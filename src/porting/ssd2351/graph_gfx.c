@@ -581,6 +581,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     opt.eRotate = E_MI_GFX_ROTATE_0;
     if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h))
         opt.eMode = E_MI_GFX_BITBLT_MODE_BILINEAR;   /* explicit when scaling */
+    /* Window-scale blits don't need BILINEAR precision - NEAREST (the sigma
+     * twin's choice) is the cheaper sampler if speed is ever traded here. */
 
     stSrcRect.s32Xpos = rs.x;
     stSrcRect.s32Ypos = rs.y;
