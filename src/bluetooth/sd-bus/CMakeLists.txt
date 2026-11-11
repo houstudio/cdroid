@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.10)
 project(cdsdbus C)
 
+# The root CMakeLists adds -DDEBUG on Debug builds; the vendored systemd
+# sources treat DEBUG as "turn on internal printf instrumentation"
+# (siphash24.c dumps the hash state per D-Bus hashmap key). Silence it for
+# this subtree only - sources are a snapshot, so flags not edits.
+remove_definitions(-DDEBUG)
+
 # Embedded sd-bus — basu, emersion's standalone extraction of libsystemd's
 # sd-bus (+ sd-id128 + sd-daemon and the already-trimmed basic/ closure).
 # Vendored so cdblue needs NO external libsystemd on ANY platform, including
