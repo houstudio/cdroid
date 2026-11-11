@@ -398,6 +398,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     const bool scaled = (dw != rs.w || dh != rs.h);
     const GFXOp op = opt ? opt->op : GFX_OP_OVER;
     const uint8_t fade = opt ? opt->alpha : 255;
+    /* Constant fade (GFXBlitOpt.alpha < 255) rides the RGA source channel's
+     * global_alpha - the whole-surface opacity - together with the
+     * SRC_OVER|PRE_MUL blend (and the drect-driven scaler when scaled),
+     * all in one improcess. The per-pixel software blend below stays as
+     * the fallback for a declined/failing hardware call. */
+    if (op == GFX_OP_COPY && fade != 255)
+        return E_ERROR;   /* COPY assumes an opaque source */
 
     if(((int)rs.w+dx<=0)||((int)rs.h+dy<=0)||(dx>=(int)ndst->width)||(dy>=(int)ndst->height)||(rs.x<0)||(rs.y<0)) {
         LOGV("dx=%d,dy=%d rs=(%d,%d-%d,%d)",dx,dy,rs.x,rs.y,rs.w,rs.h);
@@ -416,10 +423,9 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
         rga_buffer_t dst = rgaWrapSurface(ndst, rgaFmt);
         rga_buffer_t pat;
         memset(&pat,0,sizeof(pat));
-        /* Whole-surface fade (GFXBlitOpt.alpha < 255): the RGA2 global alpha
-         * multiplies the per-pixel alpha of the source channel - the engine
-         * equivalent of cairo paint_with_alpha on premultiplied content:
-         * out = src*g + dst*(1 - src.a*g). */
+        /* Whole-surface fade (GFXBlitOpt.alpha < 255): the source channel's
+         * global opacity - out = src*g + dst*(1 - a*g) on the premultiplied
+         * content, scaling (drect) included in the same pass. */
         if(fade!=255)
             src.global_alpha = fade;
         im_rect srect = { rs.x, rs.y, (int)rs.w, (int)rs.h };
@@ -433,7 +439,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
          * Everything else composites: cairo OVER = SRC_OVER over a
          * premultiplied source (ARGB32 surfaces are born premultiplied). */
         int usage = IM_SYNC;
-        usage |= (op == GFX_OP_COPY && fade == 255)
+        usage |= (op == GFX_OP_COPY)
                ? IM_ALPHA_BLEND_SRC
                : (IM_ALPHA_BLEND_SRC_OVER | IM_ALPHA_BLEND_PRE_MUL);
         /* A tiny 1:1 copy is cheaper on the CPU than one driver roundtrip. */
@@ -444,10 +450,9 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                 return E_OK;
             LOGE("RGA improcess=%d (%s %d,%d-%dx%d -> %d,%d %dx%d) - software fallback",
                  (int)st, op==GFX_OP_COPY?"COPY":"OVER", rs.x,rs.y,rs.w,rs.h, dx,dy,dw,dh);
-            /* Fades and scaled blits have no software equivalent here (no SW
-             * scaler / the framework's cairo route also fixes the
-             * no-backdrop fade EMA) - hand them back to the caller. */
-            if(fade!=255 || scaled)
+            /* A scaled blit has no software equivalent here (no SW scaler) -
+             * hand it back to the caller. */
+            if(scaled)
                 return E_ERROR;
         }
     } else if (scaled) {
@@ -456,17 +461,11 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }
 #else
     if(scaled)return E_ERROR;   /* software-only build has no scaler */
-    if(op!=GFX_OP_OVER || fade!=255)
-        return E_ERROR;         /* and no per-pixel compositing either */
 #endif
 
-    /* Software path (RGA off / ineligible / failed on a 1:1 opaque blit).
-     * Fades never land here: the framework's contract (graphdevice.cc) is
-     * that a backend which cannot composite returns an error and the caller
-     * takes its cairo route - which also handles the no-backdrop EMA clear
-     * a raw software blend would get wrong. */
-    if(fade!=255)
-        return E_ERROR;
+    /* Software path (RGA off / ineligible / failed - including 1:1 fades it
+     * declined; the fade multiplier g is applied per-pixel here, the same
+     * math the global_alpha hardware route asks for). */
     uint8_t*pbs=(uint8_t*)nsrc->buffer;
     uint8_t*pbd=(uint8_t*)ndst->buffer;
     LOGV("Blit %p %d,%d-%d,%d -> %p %d,%d buffer=%p->%p",nsrc,rs.x,rs.y,rs.w,rs.h,ndst,dx,dy,pbs,pbd);
@@ -474,7 +473,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     if(ndst->ishw==0)pbd+=dy*ndst->pitch+dx*4;
     else pbd+=(dy+screenMargin.y)*ndst->pitch+(dx+screenMargin.x)*4;
     const int cpw=rs.w*4;
-    if(op==GFX_OP_COPY && fade==255){
+    if(op==GFX_OP_COPY){
         for(uint32_t y=0; y<rs.h; y++) {
             memcpy(pbd,pbs,cpw);
             pbs+=nsrc->pitch;
@@ -482,21 +481,22 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
         }
         return E_OK;
     }
-    /* Software premultiplied source-over (the same math the RGA config
-     * above asks the hardware for), for blits the RGA declined. */
+    /* Software premultiplied source-over with whole-source fade g
+     * (effAlpha, 255 = no fade) - the same math ssd2351's fallback uses. */
+    const uint32_t g = fade;
     for(uint32_t y=0; y<rs.h; y++) {
         const uint32_t* ps=(const uint32_t*)pbs;
         uint32_t* pd=(uint32_t*)pbd;
         for(uint32_t x=0; x<rs.w; x++) {
-            const uint32_t sa=ps[x]>>24;
-            if(sa==255) { pd[x]=ps[x]; continue; }
+            const uint32_t sa=((ps[x]>>24)*g+127)/255;
+            if(sa==255 && g==255) { pd[x]=ps[x]; continue; }
             if(sa==0) continue;               /* keep destination */
             const uint32_t ia=255-sa, sb=ps[x], db=pd[x];
-            /* out.rgb = (src.rgb*255 + dst.rgb*ia + 127)/255 - premultiplied
-             * src-over, g pinned at 255 (fades never take this path). */
-            const uint32_t ob=(((sb    &0xFF)*255u + (db    &0xFF)*ia + 127)/255);
-            const uint32_t og=(((sb>> 8)&0xFF)*255u + ((db>> 8)&0xFF)*ia + 127)/255;
-            const uint32_t orr=(((sb>>16)&0xFF)*255u + ((db>>16)&0xFF)*ia + 127)/255;
+            /* out.rgb = (src.rgb*g + dst.rgb*ia + 127)/255 with sa = a*g/255
+             * - premultiplied source-over under whole-source fade g */
+            const uint32_t ob=(((sb    &0xFF)*g + (db    &0xFF)*ia + 127)/255);
+            const uint32_t og=(((sb>> 8)&0xFF)*g + ((db>> 8)&0xFF)*ia + 127)/255;
+            const uint32_t orr=(((sb>>16)&0xFF)*g + ((db>>16)&0xFF)*ia + 127)/255;
             const uint32_t out=0xFF000000u | ob | (og<<8) | (orr<<16);
             pd[x]=out;
         }
