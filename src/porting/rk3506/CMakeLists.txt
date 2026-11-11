@@ -60,4 +60,21 @@ if(HAVE_DRM_H AND DRM_FOUND)
 endif()
 add_library(tvhal SHARED ${RK3506_SRCS} ../common/graph_fb.c)
 target_link_libraries(tvhal ${RK3506_LIBS} dl)
+
+# RGA2-Lite2-accelerated fbdev backend (librga im2d): same display path as
+# tvhal, hardware blit/fill/scale via improcess(). Builds software-only
+# (HAVE_RGA undefined) when librga is absent from the sysroot.
+find_path(RGA_INCLUDE_DIR rga/im2d.h)
+find_library(RGA_LIBRARY NAMES rga)
+if(RGA_INCLUDE_DIR AND RGA_LIBRARY)
+    message(STATUS "rk3506: librga found (${RGA_LIBRARY}) - building tvhal-rga")
+    add_library(tvhal-rga SHARED ${RK3506_SRCS} graph_rga.cc)
+    target_compile_definitions(tvhal-rga PRIVATE HAVE_RGA=1)
+    target_include_directories(tvhal-rga PRIVATE ${RGA_INCLUDE_DIR})
+    target_link_libraries(tvhal-rga ${RK3506_LIBS} ${RGA_LIBRARY} dl)
+    install (TARGETS tvhal-rga DESTINATION lib)
+else()
+    message(STATUS "rk3506: librga not found - tvhal-rga skipped")
+endif()
+
 install (TARGETS tvhal DESTINATION lib)
