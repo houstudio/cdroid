@@ -1023,26 +1023,37 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
 }
 
 bool InputMethodManager::evaluateFullscreenExtract(){
-    /* AOSP InputMethodService.onEvaluateFullscreenMode first line: the
-     * editor's IME_FLAG_NO_FULLSCREEN veto wins over every heuristic —
-     * framework layouts like slice_remote_input and webview_find declare
-     * it and must never go fullscreen on narrow boards. */
+    /* AOSP two-layer verdict, verbatim anchors:
+     * onEvaluateFullscreenMode (InputMethodService.java:2312): the editor's
+     * IME_FLAG_NO_FULLSCREEN veto wins first (framework layouts like
+     * slice_remote_input and webview_find declare it), then fullscreen
+     * extract is a LANDSCAPE-only feature - portrait never: the docked
+     * keyboard leaves the field visible above it. AOSP has NO width
+     * threshold; the old shortest-side-in-dp heuristic here fired on
+     * portrait narrow panels (480x1280) where AOSP stays docked.
+     * onUpdateExtractingVisibility (:4314): a TYPE_NULL editor or
+     * IME_FLAG_NO_EXTRACT_UI shows no extract UI even in landscape. */
     TextView* served = dynamic_cast<TextView*>(mServedView);
     if (served != nullptr
             && (served->getImeOptions() & EditorInfo::IME_FLAG_NO_FULLSCREEN) != 0) {
         return false;
     }
-    /* Then the geometric gate: no hard keyboard AND (landscape OR narrow
-     * screen). Single display, portrait-or-landscape agnostic: the shortest
-     * side in dp decides (phones extract by default, tablets do not — the
-     * same cutoff family InputMethodService uses). */
+    /* Landscape = logical width > height (AOSP derives config.orientation
+     * from the window size, not from the rotation value - a native-landscape
+     * panel at rotation 0 and a rotated portrait panel at 90 are both
+     * landscape). getRealSize is rotation-aware, so this classifies every
+     * panel geometry and arbitrary x64 window sizes correctly. */
     Point ds;
     WindowManager::getInstance().getDefaultDisplay().getRealSize(ds);
-    const int shortSide = std::min(ds.x, ds.y);
-    const float density = (imeWindow != nullptr)
-            ? imeWindow->getContext()->getResources().getDisplayMetrics().density : 1.f;
-    const int shortDp = (int)(shortSide / (density > 0 ? density : 1.f));
-    return shortDp < 500;
+    if (ds.x <= ds.y) {
+        return false;   // portrait (and square) never fullscreens
+    }
+    if (served != nullptr
+            && (served->getInputType() == InputType::TYPE_NULL
+                || (served->getImeOptions() & EditorInfo::IME_FLAG_NO_EXTRACT_UI) != 0)) {
+        return false;
+    }
+    return true;
 }
 
 void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
