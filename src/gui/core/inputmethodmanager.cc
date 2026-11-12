@@ -517,9 +517,9 @@ void IMEWindow::installKeyboardCallbacks(){
 
 InputMethodManager*InputMethodManager::mInst=nullptr;
 
-int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId){
-    imeMethods.push_back({name,method,layoutResId});
-    LOGD("registeInputMethod(%s)%p layout=0x%08x",name.c_str(),method,layoutResId);
+int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId,const std::string&locales){
+    imeMethods.push_back({name,method,layoutResId,locales});
+    LOGD("registeInputMethod(%s)%p layout=0x%08x locales=%s",name.c_str(),method,layoutResId,locales.c_str());
     return 0;
 }
 
@@ -583,11 +583,11 @@ InputMethodManager& InputMethodManager::getInstance(){
         // override file is absent it simply keeps the built-in list.
         InputMethod*m = new EnglishInputMethod();
         m->loadDicts(App::getInstance().getDataPath() + "english_words.txt", "");
-        mInst->registeMethod("English",m,cdroid::internal::R::xml::qwerty);
+        mInst->registeMethod("English",m,cdroid::internal::R::xml::qwerty,"en");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
-        mInst->registeMethod("GooglePinyin26",m,cdroid::internal::R::xml::qwerty);
+        mInst->registeMethod("GooglePinyin26",m,cdroid::internal::R::xml::qwerty,"zh");
 #endif
         // Default the active method to the first registered one so the
         // composition controller always has an engine before any explicit
@@ -961,6 +961,42 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
     if(imeWindow == nullptr) return; // only if creation failed
     if(imeWindow->kbdView == nullptr) return; // degraded chrome: nothing to show
     bindServedView(v);   // showing for a view serves it
+    /* imeHintLocales (AOSP hint semantics - TextView.java:10091 routes the
+     * same list to the IME via EditorInfo.hintLocales): a served editor
+     * hinting a locale switches to a registered method that DECLARES it
+     * (language-level granularity); no declared match leaves the user's
+     * current method untouched. A hint, never a force. */
+    if (TextView* tvHint = dynamic_cast<TextView*>(v)) {
+        const LocaleList hints = tvHint->getImeHintLocales();
+        if (!hints.isEmpty()) {
+            /* Language-level, case-insensitive (BCP tags are): a token's
+             * language segment is the part before the first '_'/'-' - "zh_CN"
+             * and "ZH-CN" both declare "zh", matching a "zh" hint. Exact-token
+             * comparison would strand every region-tagged declaration. */
+            const std::string lang = hints.get(0).getLanguage();   // ISO-639, lower-case
+            auto langSegment = [](std::string tok) {
+                const size_t cut = tok.find_first_of("_-");
+                if (cut != std::string::npos) tok.resize(cut);
+                std::transform(tok.begin(), tok.end(), tok.begin(),
+                               [](unsigned char c) { return (char)tolower(c); });
+                return tok;
+            };
+            for (const auto& mthd : imeMethods) {
+                if (mthd.locales.empty()) continue;
+                size_t pos = 0;
+                bool declared = false;
+                while (pos <= mthd.locales.size()) {
+                    const size_t comma = mthd.locales.find(',', pos);
+                    const size_t len = (comma == std::string::npos)
+                            ? mthd.locales.size() - pos : comma - pos;
+                    if (langSegment(mthd.locales.substr(pos, len)) == lang) { declared = true; break; }
+                    if (comma == std::string::npos) break;
+                    pos = comma + 1;
+                }
+                if (declared) { setInputMethod(mthd.name); break; }
+            }
+        }
+    }
     /* AOSP InputMethodService.onEvaluateFullscreenMode: a soft-keyboard-only
      * device in landscape OR on a narrow screen (<~500dp) takes the
      * fullscreen EXTRACT UI — the IME covers the screen with a mirror editor

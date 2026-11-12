@@ -36,6 +36,13 @@ public:
         std::string name;
         InputMethod* method;
         int layout;
+        /* BCP-ish language tags this method serves ("en", "zh_CN", "ZH-CN"
+         * - region subtags allowed), comma separated; "" = none declared.
+         * The served editor's imeHintLocales matches at LANGUAGE level,
+         * case-insensitive (the segment before the first '_'/'-' vs the
+         * hint's ISO-639); AOSP hint semantics - match switches, no match
+         * is ignored. */
+        std::string locales;
     };
 private:
     friend class IMEWindow;
@@ -97,7 +104,7 @@ protected:
 public:
     static InputMethodManager&getInstance();
     static InputMethodManager*peekInstance();
-    int registeMethod(const std::string&name,InputMethod*,int layoutResId);
+    int registeMethod(const std::string&name,InputMethod*,int layoutResId,const std::string&locales="");
     std::vector<std::string>getInputMethods(std::vector<InputMethod*>*methods);
     int getInputMethodCount()const;
     InputMethod*getInputMethod(int idx);
