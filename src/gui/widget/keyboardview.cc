@@ -5,6 +5,7 @@
 #include <widget/editorinfo.h>
 #include <widget/framework_styleable.h>
 #include <text/textutils.h>
+#include <text/character.h>
 #include <porting/cdlog.h>
 #include <widget/popupwindow.h>
 #include <view/layoutinflater.h>
@@ -247,14 +248,21 @@ void KeyboardView::onClick(View&v){
 }
 
 std::string KeyboardView::adjustCase(const std::string& label){
-    if( mKeyboard->isShifted() && (label.size()<3) && islower(label[0]) ){
-        std::string ups=label;
-#if (__cplusplus >= 201703L)&&__has_include(<execution>)
-        std::transform(std::execution::par, ups.begin(), ups.end(), ups.begin(), tolower);
-#else
-        std::transform(ups.begin(),ups.end(),ups.begin(),tolower);
-#endif
-        return ups;
+    /* AOSP KeyboardView.adjustCase (android-36 :599): a shifted keyboard
+     * uppercases short lowercase labels - Character.isLowerCase on the
+     * first UTF-16 unit, then Character.toUpperCase per unit (the repo's
+     * Character wraps myicu, so Cyrillic/Greek/extended-Latin keyboards
+     * case-flip too). The old port code was byte-wise tolower/islower: a
+     * no-op on ASCII (it checked islower, then LOWER-cased) and unable to
+     * match a UTF-8 lead byte for any non-ASCII label. */
+    if( mKeyboard->isShifted() ){
+        const std::u16string u16 = TextUtils::utf8_utf16(label);
+        if( !u16.empty() && (u16.size()<3) && Character::isLowerCase(u16[0]) ){
+            std::u16string ups(u16.size(), u'\0');
+            for(size_t i=0;i<u16.size();i++)
+                ups[i] = Character::toUpperCase(u16[i]);
+            return TextUtils::utf16_utf8(ups);
+        }
     }
     return label;
 }

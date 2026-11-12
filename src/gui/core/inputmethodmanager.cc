@@ -415,7 +415,14 @@ void IMEWindow::installKeyboardCallbacks(){
         LOGD("primaryCode=%x %d keys",primaryCode,keyCodes.size());
         switch(primaryCode){
         case Keyboard::KEYCODE_MODE_CHANGE: imm.toggleSymbolMode(); break;
-        case Keyboard::KEYCODE_SHIFT    :  changeCapital();break;
+        /* Shift flips the OUTPUT case (changeCapital: the letter keys'
+         * codes) AND the display state (setShifted: the sticky key's
+         * checkable/checked background + adjustCase uppercasing the
+         * labels). Without the second half the key works but shows no
+         * state - "not user-friendly". AOSP pairs them the same way. */
+        case Keyboard::KEYCODE_SHIFT    :  changeCapital();
+            if (kbdView) kbdView->setShifted(!kbdView->isShifted());
+            break;
         case Keyboard::KEYCODE_DONE     :
              // The keyboard's done key: deliver the editor's ime action when it
              // declared one (AOSP: performEditorAction); otherwise same as
