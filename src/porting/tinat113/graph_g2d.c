@@ -294,12 +294,6 @@ int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t he
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
     int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
     int dy = dstrect ? dstrect->y : 0;
-    if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
-        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
-        if (dstrect->w != sw || dstrect->h != sh)
-            return E_ERROR;   /* scaling needs a scaler - not on this backend */
-    }
 
     /* Capability gate: this backend ignores compositing ops — reject
      * non-default requests so the caller falls back to its software route
@@ -308,7 +302,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;
-    unsigned int x,y,sw,sh;
+    unsigned int x,y;
     FBSURFACE*ndst = (FBSURFACE*)dstsurface;
     FBSURFACE*nsrc = (FBSURFACE*)srcsurface;
     FBDEVICE*dev = devs+ndst->dispid;
@@ -318,27 +312,38 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     rs.w = nsrc->width;
     rs.h = nsrc->height;
     if(srcrect)rs =*srcrect;
-    if(((int)rs.w+dx<=0)||((int)rs.h+dy<=0)||(dx>=(int)ndst->width)||(dy>=(int)ndst->height)||(rs.x<0)||(rs.y<0)) {
-        LOGV("dx=%d,dy=%d rs=(%d,%d-%d,%d)",dx,dy,rs.x,rs.y,rs.w,rs.h);
+    /* Dst dims from the caller mean SCALE to fit when they differ from the
+     * src rect (cdgraph.h contract). Scaled blits take the G2D mixer route
+     * (flag_h == G2D_BLT_NONE_H), where the VSU hardware scaler engages on
+     * src/dst clip-size mismatch; 1:1 blits keep the legacy rot route. */
+    int dw = dstrect ? (int)dstrect->w : (int)rs.w;
+    int dh = dstrect ? (int)dstrect->h : (int)rs.h;
+    const int scaling = (dw != (int)rs.w) || (dh != (int)rs.h);
+    if((dw+dx<=0)||(dh+dy<=0)||(dx>=(int)ndst->width)||(dy>=(int)ndst->height)||(rs.x<0)||(rs.y<0)) {
+        LOGV("dx=%d,dy=%d rs=(%d,%d-%d,%d) dst=%dx%d",dx,dy,rs.x,rs.y,rs.w,rs.h,dw,dh);
         return E_INVALID_PARA;
     }
 
     LOGV("Blit %p[%dx%d] %d,%d-%d,%d -> %p[%dx%d] %d,%d",nsrc,nsrc->width,nsrc->height,
          rs.x,rs.y,rs.w,rs.h,ndst,ndst->width,ndst->height,dx,dy);
-    if(dx<0) {
-        rs.x-=dx;
-        rs.w=(int)rs.w+dx;
-        dx=0;
+    if(dx<0) {   /* clip the off-screen edge, proportionally when scaling */
+        const int cut = (int)(rs.w * (int64_t)(-dx) / dw);
+        rs.x += cut; rs.w -= cut; dw += dx; dx = 0;
     }
     if(dy<0) {
-        rs.y-=dy;
-        rs.h=(int)rs.h+dy;
-        dy=0;
+        const int cut = (int)(rs.h * (int64_t)(-dy) / dh);
+        rs.y += cut; rs.h -= cut; dh += dy; dy = 0;
     }
-    if(dx+rs.w>ndst->width - screenMargin.x - screenMargin.w)
-        rs.w = ndst->width - screenMargin.x - screenMargin.w-dx;
-    if(dy+rs.h>ndst->height- screenMargin.y- screenMargin.h)
-        rs.h = ndst->height- screenMargin.y- screenMargin.h -dy;
+    if(dx+dw>(int)ndst->width - screenMargin.x - screenMargin.w) {
+        const int ndw = (int)ndst->width - screenMargin.x - screenMargin.w-dx;
+        if (ndw <= 0) return E_INVALID_PARA;   /* was UB: negative rs.w */
+        rs.w = (int)(rs.w * (int64_t)ndw / dw); dw = ndw;
+    }
+    if(dy+dh>(int)ndst->height- screenMargin.y- screenMargin.h) {
+        const int ndh = (int)ndst->height- screenMargin.y- screenMargin.h -dy;
+        if (ndh <= 0) return E_INVALID_PARA;
+        rs.h = (int)(rs.h * (int64_t)ndh / dh); dh = ndh;
+    }
 
     LOGV("Blit %p %d,%d-%d,%d -> %p %d,%d buffer=%p->%p",nsrc,rs.x,rs.y,rs.w,rs.h,ndst,dx,dy,pbs,pbd);
     pbs+=rs.y*nsrc->pitch+rs.x*4;
@@ -346,6 +351,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     else pbd+=(dy+screenMargin.y)*ndst->pitch+(dx+screenMargin.x)*4;
     const int cpw=rs.w*4;
     if((dev->g2d<0)||((nsrc->ishw==0)&&(nsrc->kbuffer==NULL))){
+        if (scaling)
+            return E_ERROR;   /* memcpy route has no scaler - caller falls back */
 #ifndef USE_PIXMAN
         for(y=0; y<rs.h; y++) {
             memcpy(pbd,pbs,cpw);
@@ -362,7 +369,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }else{
         g2d_blt_h blt;
         bzero(&blt,sizeof(blt));
-        blt.flag_h = G2D_BLT_NONE|G2D_ROT_0;
+        /* flag_h is a route switch, not just rotation bits: any 0xff00 bit
+         * (G2D_ROT_0 included) selects the legacy rot path, which has no
+         * scaler. Scaled blits must stay at G2D_BLT_NONE_H (0) so the kernel
+         * dispatches to the mixer, whose VSU scales src clip -> dst clip.
+         * The framework never asks for rotation here (it pre-rotates window
+         * canvases), so only the scale/1:1 distinction matters. */
+        blt.flag_h = scaling ? G2D_BLT_NONE_H : (G2D_BLT_NONE|G2D_ROT_0);
         blt.src_image_h.width = nsrc->width;
         blt.src_image_h.height = nsrc->height;
         blt.src_image_h.laddr[0]=(uintptr_t)((nsrc->kbuffer||nsrc->ishw)?nsrc->kbuffer:nsrc->buffer);
@@ -379,8 +392,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
         //blit dest info
         blt.dst_image_h.clip_rect.x = dx;
         blt.dst_image_h.clip_rect.y = dy;
-        blt.dst_image_h.clip_rect.w= rs.w;
-        blt.dst_image_h.clip_rect.h = rs.h;
+        blt.dst_image_h.clip_rect.w= dw;
+        blt.dst_image_h.clip_rect.h = dh;
         blt.dst_image_h.width = ndst->width;
         blt.dst_image_h.height = ndst->height;
         blt.dst_image_h.mode = G2D_GLOBAL_ALPHA;
@@ -395,6 +408,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
 
         if (ioctl(dev->g2d, G2D_CMD_BITBLT_H, &blt)< 0){
             LOGE("Error: G2D CMD BITBLT H failed");
+            if (scaling) return E_ERROR;   /* e.g. VSU rejected the ratio - caller falls back */
         }
     }
     return 0;
