@@ -104,7 +104,7 @@ private:
             Intent intent;
             intent.setClassName("cdroid.remusic", "PlaylistActivity")
                   .setAction("com.wm.remusic.action.ADD_TO")
-                  .putExtra("songId", (long)s.songId);
+                  .putExtra("songId", (int64_t)s.songId);
             App::getInstance().startActivity(intent);
         });
         add("查看歌手", [](const MusicInfo& s) {
