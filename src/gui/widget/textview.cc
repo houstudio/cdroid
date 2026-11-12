@@ -4598,12 +4598,18 @@ bool TextView::onTouchEvent(MotionEvent& event) {
         }
 
         if (touchIsFinished && isFocusable() && isEnabled() && mEditor != nullptr) {
-            // The IME is shown on focus gain (onFocusChanged), NOT on every touch-up.
-            // Repeatedly tapping the same already-focused editor — e.g. after
-            // dismissing the keyboard — is just cursor positioning and must not pop
-            // the keyboard again. Keep viewClicked so the IMM still tracks the target.
+            // AOSP TextView.onTouchEvent (TextView.java:13279-13292): a finished
+            // tap on a focused editable (re)opens the IME — THE no-focus-switch
+            // reopen path: hiding the keyboard never unbinds the served view,
+            // so tapping the field again after dismissing brings it back.
+            // mShowSoftInputOnFocus is the per-view veto. While the keyboard is
+            // already up the show is a no-op (showSoftInput short-circuits) and
+            // the tap stays pure caret positioning (onTouchUpEvent).
             InputMethodManager* imm = InputMethodManager::peekInstance();
             viewClicked(imm);
+            if (isTextEditable() && mEditor->mShowSoftInputOnFocus && imm != nullptr) {
+                imm->showSoftInput(this, 0);
+            }
             mEditor->onTouchUpEvent(event);
             handled = true;
         }

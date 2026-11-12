@@ -952,6 +952,17 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
         LOGD("showSoftInput suppressed (--no-ime)");
         return;
     }
+    /* AOSP parity: showing an already-visible IME for its served editor is a
+     * visual no-op (IMMS just re-delivers the show request to a method that
+     * is already shown). Short-circuit: a finished tap on a focused editor
+     * while the keyboard is up is pure caret positioning — re-running the
+     * show path would re-mirror the extract bar and re-install the keyboard
+     * (shift/symbol-page churn). The hidden case (INVISIBLE from the close
+     * button or focusOut) falls through to the full reopen below. */
+    if (imeWindow != nullptr && mServedView == v
+            && imeWindow->getVisibility() == View::VISIBLE) {
+        return;
+    }
     // Android: request the IME to show for this view. In the in-process model
     // that is: designate v as the commit target and make the keyboard visible.
     // Never silently no-op: ensure the keyboard window exists first (it used to
