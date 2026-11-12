@@ -26,6 +26,11 @@ protected:
     bool getDefaultEditable()const override;
     int commitText(const std::wstring&ws)override;
 public:
+    /* Inline composing (InputConnection.setComposingText family) - Editor
+     * owns the region. NOT View virtuals: composing is an editor-only
+     * concept, the IME dispatch site casts to EditText. */
+    void setComposingText(const std::wstring&ws);
+    void finishComposingText();
     EditText(Context*ctx);
     EditText(Context*ctx,const AttributeSet*attrs);
     EditText(Context*ctx,const AttributeSet* attrs,int defStyleAttr);

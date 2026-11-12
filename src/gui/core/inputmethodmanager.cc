@@ -150,6 +150,17 @@ public:
        const std::wstring uniTxt = TextUtils::utf8tounicode(txt);
        if(View*const target = commitTarget()) target->commitText(uniTxt);
    }
+   /* Inline-composing dispatch (InputConnection.setComposingText family).
+   * Composing is an editor-only concept - cast to EditText, non-editors
+   * (plain TextViews, other views) simply never compose. */
+   void pushComposing(const std::string&txt){
+       if(auto*const ed = dynamic_cast<EditText*>(commitTarget()))
+           ed->setComposingText(TextUtils::utf8tounicode(txt));
+   }
+   void finishComposing(){
+       if(auto*const ed = dynamic_cast<EditText*>(commitTarget()))
+           ed->finishComposingText();
+   }
    /* AOSP: an IME that finds an action in the editor's EditorInfo calls
     * performEditorAction(actionId) instead of delivering a plain enter. This
     * is the in-process equivalent: hand the focused editor its explicit ime
@@ -267,6 +278,22 @@ public:
              ((TextView*)mExtractEdit)->setHint(source->getHint()->toUTF8());
          mExtractEdit->setInputType(source->getInputType());
          mExtractDirty = false;   /* the mirror setText above armed the watcher */
+         /* AOSP onUpdateExtractingViews: the action button's label follows
+          * the served editor's ime action (framework ime_action_* strings);
+          * fields without an explicit action keep the layout's default. */
+         if (TextView* act = dynamic_cast<TextView*>(mExtractContent->findViewById(R::id::extract_action))) {
+             int labelRes = 0;
+             switch (source->getImeOptions() & EditorInfo::IME_MASK_ACTION) {
+             case EditorInfo::IME_ACTION_GO:       labelRes = R::string::ime_action_go;       break;
+             case EditorInfo::IME_ACTION_SEARCH:   labelRes = R::string::ime_action_search;   break;
+             case EditorInfo::IME_ACTION_SEND:     labelRes = R::string::ime_action_send;     break;
+             case EditorInfo::IME_ACTION_NEXT:     labelRes = R::string::ime_action_next;     break;
+             case EditorInfo::IME_ACTION_DONE:     labelRes = R::string::ime_action_done;     break;
+             case EditorInfo::IME_ACTION_PREVIOUS: labelRes = R::string::ime_action_previous; break;
+             default: break;
+             }
+             if (labelRes) act->setText(mContext->getString(labelRes));
+         }
          if (mExtractSource != nullptr) {
             mExtractSource->removeTextChangedListener(mExtractMirrorWatcher);
             mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
@@ -381,6 +408,11 @@ IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WIN
         // each committed phrase/word to the focused editor via this->commitText.
         mController = new ImeSelectionController(candidateView,
             [this](const std::string& s){ commitText(s); });
+        /* Inline composing: the editor's underlined region follows the
+         * keystrokes; word commits ride commitText's replace-region rule. */
+        mController->setComposingHooks(
+            [this](const std::string& s){ pushComposing(s); },
+            [this](){ finishComposing(); });
         candidateView->setPredictListener([this](CandidateView&,const std::string&s,int id){
             mController->onCandidateSelected(s,id);
         });
@@ -470,6 +502,13 @@ void IMEWindow::installKeyboardCallbacks(){
                  else
                      // No candidate strip in this chrome: letters are literal.
                      commitText(std::string(1,(char)primaryCode));
+                 /* AOSP one-shot caps: a delivered printable consumed the
+                  * shift (the enter/action paths that `break` above delivered
+                  * nothing and keep it). */
+                 if (kbdView && kbdView->isShifted() && !kbdView->isMiniKeyboardOnScreen()) {
+                     changeCapital();
+                     kbdView->setShifted(false);
+                 }
              }break;
         }
     };
@@ -978,6 +1017,9 @@ void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
     // repaints the uncovered area.
     if(imeWindow && isActive(v)){
         imeWindow->setExtract(nullptr, false);   // copy text back, dock the chrome
+        /* AOSP hides finalize composing: the region's text stays as normal
+         * text, the underline and the engine workspace go. */
+        if (imeWindow->mController) imeWindow->mController->reset();
         imeWindow->setVisibility(View::INVISIBLE);
     } else if(imeWindow && imeWindow->mExtracting){
         /* Zombie-extract dock: the served editor already moved on (dialog

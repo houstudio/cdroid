@@ -106,6 +106,14 @@ int EditText::commitText(const std::wstring&ws){
     return 0;
 }
 
+void EditText::setComposingText(const std::wstring&ws){
+    if (getEditor()) getEditor()->setComposingText(ws);
+}
+
+void EditText::finishComposingText(){
+    if (getEditor()) getEditor()->finishComposingText();
+}
+
 void EditText::setSelection(int start, int stop) {
     // Android EditText.setSelection:Selection::setSelection(&getText(), start, stop).
     if (Spannable* e = getEditableText()) Selection::setSelection(e, start, stop);

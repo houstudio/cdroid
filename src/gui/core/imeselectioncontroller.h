@@ -76,11 +76,23 @@ public:
     /* Abandon the current composition and clear the strip (hide/switch). */
     void reset();
 
+    /* Inline-composing hooks (optional; unset = the legacy strip-only mode
+     * where the editor never sees the letters until commit). setComposing is
+     * called with the CURRENT raw composing text on every keystroke/backspace
+     * ("" = the region collapsed - the last char was backspaced away);
+     * finishComposing finalizes the region keeping its text (hide/switch -
+     * AOSP finishComposingText). Word commits (flush/candidate pick/space
+     * finalize) need no hook: the Committer's commitText replaces an open
+     * composing region (AOSP commitText semantics). */
+    void setComposingHooks(Committer setComposing, std::function<void()> finishComposing);
+
     bool isComposing() const { return !mComposing.empty(); }
 private:
     CandidateView* mCandidates;
     InputMethod*   mIm;
     Committer      mCommit;
+    Committer      mSetComposing;            // inline composing push (optional)
+    std::function<void()> mFinishComposing;  // region finalize (optional)
     std::wstring   mComposing;   // raw letters typed (pinyin or english prefix)
     /* Last candidate list shown in the strip; a conversion method's
      * space-while-composing finalizes the best (front) one. */

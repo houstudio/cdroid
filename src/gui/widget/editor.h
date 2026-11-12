@@ -45,6 +45,8 @@ class Path;
  * key editing. Deferred: drag handles, floating action mode, suggestions /
  * spell-check, undo/redo, magnifier, text classification.
  */
+class UnderlineSpan;
+
 class Editor {
 protected:
     friend class TextView;
@@ -91,6 +93,13 @@ private:
     int64_t mLastUpTime = 0;
     float mLastUpX = -1.f;
     float mLastUpY = -1.f;
+    /* Inline composing region (InputConnection.setComposingText): [start,end)
+     * into the Editable, -1 = none. The span underlines the region; it is
+     * OWNED by the Editable (never NoCopySpan) so removeSpan frees it - the
+     * raw pointer is never dereferenced after removal. */
+    int mComposingStart = -1;
+    int mComposingEnd = -1;
+    UnderlineSpan* mComposingSpan = nullptr;
 private:
     Spannable* editable() const;
     int insertPosition();
@@ -165,6 +174,16 @@ public:
     bool onTouchEvent(MotionEvent& event);
     void onTouchUpEvent(MotionEvent& event);
     int  commitText(const std::wstring& text);
+    /* InputConnection.setComposingText equivalent: the composing region
+     * (underlined via UnderlineSpan + SPAN_COMPOSING) follows the keystrokes;
+     * a region that doesn't exist yet starts at the caret/selection. Empty
+     * text collapses the region (AOSP: backspacing the last composing char
+     * removes it from the field) and finalizes. */
+    void setComposingText(const std::wstring& text);
+    /* InputConnection.finishComposingText: the region's text stays as normal
+     * text; the underline span and the bookkeeping go away. */
+    void finishComposingText();
+    bool hasComposingRegion() const { return mComposingStart >= 0; }
     bool selectCurrentWord();
     bool performLongClick(bool handled);
 

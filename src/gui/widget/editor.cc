@@ -28,6 +28,7 @@
 #include <text/layout.h>
 #include <text/inputtype.h>
 #include <text/parcelablespan.h>
+#include <text/style/characterstyles.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
 #include <view/view.h>
@@ -722,21 +723,77 @@ bool Editor::onKeyDown(int keyCode, KeyEvent& event) {
 int Editor::commitText(const std::wstring& text) {
     Editable* editable = mTextView->getEditableText();
     if (editable == nullptr) return 0;
-    // Insert at the caret (replacing any active selection) and advance the caret
-    // past the inserted text.
     std::u16string u16;
     for (wchar_t ch : text) u16.push_back((char16_t)ch);
-    const int where = insertPosition();
+    /* AOSP InputConnection.commitText: "the composing text is removed and the
+     * given text committed in its place" - a commit while a composing region
+     * is open REPLACES the region (the IME's word/pick commits ride this);
+     * otherwise insert at the caret (replacing any active selection). */
+    int where;
+    int composingLen = 0;
+    if (mComposingStart >= 0) {
+        composingLen = mComposingEnd - mComposingStart;
+        if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
+        if (composingLen > 0) editable->Delete(mComposingStart, mComposingEnd);
+        where = mComposingStart;
+        mComposingStart = mComposingEnd = -1;
+    } else {
+        where = insertPosition();
+    }
     const int lengthBeforeCommit = (int)editable->length();
     editable->insert(where, SpannableStringBuilder(u16));
     const int lengthAfterCommit = (int)editable->length();
-    // InputFilters may reject or truncate the IME text; only advance over what survived.
-    const int acceptedLength = std::max(0, lengthAfterCommit - lengthBeforeCommit);
+    // InputFilters may reject or truncate the IME text; only advance over what
+    // survived (a composing replace also removed composingLen chars first).
+    const int acceptedLength = std::max(0, lengthAfterCommit - lengthBeforeCommit + composingLen);
     const int cursorPosition = std::min(where + acceptedLength, lengthAfterCommit);
     Selection::setSelection(editable, cursorPosition);
     makeBlink();
     mTextView->invalidate(true);
     return (int)u16.size();
+}
+
+void Editor::setComposingText(const std::wstring& text) {
+    Editable* editable = mTextView->getEditableText();
+    if (editable == nullptr) return;
+    std::u16string u16;
+    for (wchar_t ch : text) u16.push_back((char16_t)ch);
+    /* Drop the previous span BEFORE any Delete: an owned span intersecting a
+     * deleted range is freed by the container, and a dangling pointer here
+     * would UAF on the next removeSpan. */
+    if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
+    if (mComposingStart < 0) {
+        /* A region that doesn't exist yet replaces the current selection
+         * (insertPosition deletes a real selection - same rule as typing). */
+        mComposingStart = insertPosition();
+        mComposingEnd = mComposingStart;
+    }
+    if (mComposingEnd > mComposingStart)
+        editable->Delete(mComposingStart, mComposingEnd);
+    if (!u16.empty())
+        editable->insert(mComposingStart, SpannableStringBuilder(u16));
+    mComposingEnd = mComposingStart + (int)u16.size();
+    if (u16.empty()) {
+        /* Backspacing the last composing char: the region is gone from the
+         * field - finalize (bookkeeping only; text was already removed). */
+        mComposingStart = mComposingEnd = -1;
+        return;
+    }
+    mComposingSpan = new UnderlineSpan();
+    editable->setSpan(mComposingSpan, mComposingStart, mComposingEnd,
+                      Spanned::SPAN_EXCLUSIVE_EXCLUSIVE | Spanned::SPAN_COMPOSING);
+    Selection::setSelection(editable, mComposingEnd);
+    makeBlink();
+    mTextView->invalidate(true);
+}
+
+void Editor::finishComposingText() {
+    if (mComposingStart < 0) return;
+    Editable* editable = mTextView->getEditableText();
+    if (editable && mComposingSpan) editable->removeSpan(mComposingSpan);
+    mComposingSpan = nullptr;
+    mComposingStart = mComposingEnd = -1;
+    mTextView->invalidate(true);
 }
 
 bool Editor::onTouchEvent(MotionEvent& event) {
