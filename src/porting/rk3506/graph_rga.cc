@@ -72,16 +72,18 @@
 #define RGA_MIN_BLIT_PIXELS 4096
 
 typedef struct {
-    uint32_t width;
+    uint32_t width;    /* claimed surface geometry (mutable per pool claim) */
     uint32_t height;
-    uint32_t pitch;
+    uint32_t pitch;    /* width*4 of the CLAIM - tighter than the slot stride; */
+                       /* every access (cairo + RGA + software) goes through it */
     int32_t  format;   /* GPF_* (cdroid hands GPF_ARGB = cairo ARGB32) */
-    uint32_t size;
+    uint32_t size;     /* dumb buffer byte size (slot capacity, not the claim) */
     uint32_t handle;   /* GEM handle of the dumb buffer */
     int      primeFd;  /* dma-buf export for RGA, -1 when unavailable */
     uint32_t fbId;     /* KMS framebuffer object (page-flippable) */
     char*    buffer;   /* mmap for cairo / the software fallback */
     int      ishw;     /* the CRTC-scanned primary surface */
+    int      used;     /* pool slot claim flag */
 } SURFACE;
 
 static int drmFD = -1;
@@ -90,6 +92,26 @@ static drmModeConnector* drmConn;
 static uint32_t connId;
 static uint32_t crtcId;
 static SURFACE* primary;
+static int liveSurfaces = 0;   /* leak canary: each live surface pins ~2.4MB CMA + a prime fd */
+static uint32_t screenW, screenH;
+
+/* Surface budget - fb parity. The fbdev backend drew its whole budget from a
+ * fixed 16-slot aperture: leaks and churn were contained by construction.
+ * Per-surface dumb buffers under DRM instead demand unbounded CMA - every
+ * offscreen Canvas (canvas.cc), window canvas and animated-image frame
+ * buffer is a GFX surface - so one leaked Canvas bleeds CMA until kernel
+ * DMA stalls system-wide (the "runs a while, the board dies, adb drops"
+ * family). Pool slots are screen-sized dumb buffers allocated lazily up to
+ * MAX_POOL_SURFACES, claimed by any surface that fits and NEVER destroyed
+ * until process exit: no GEM churn, no bleed, a hard ceiling. Oversized
+ * requests (> screen) take the dedicated (create/destroy) path. */
+#define MAX_POOL_SURFACES 16
+static SURFACE poolSurfaces[MAX_POOL_SURFACES];
+static int poolCount = 0;
+
+static bool isPoolSlot(const SURFACE* s) {
+    return s >= &poolSurfaces[0] && s < &poolSurfaces[MAX_POOL_SURFACES];
+}
 
 #ifdef HAVE_RGA
 static bool rgaAvailable = false;
@@ -181,8 +203,9 @@ int32_t GFXInit() {
     crtcId  = drmRes->crtcs[0];
     connId  = drmRes->connectors[0];
     drmConn = drmModeGetConnector(drmFD, connId);
-    LOGI("drm fd=%d crtc=%u conn=%u mode=%ux%u", drmFD, crtcId, connId,
-         drmConn->modes[0].hdisplay, drmConn->modes[0].vdisplay);
+    screenW = drmConn->modes[0].hdisplay;
+    screenH = drmConn->modes[0].vdisplay;
+    LOGI("drm fd=%d crtc=%u conn=%u mode=%ux%u", drmFD, crtcId, connId, screenW, screenH);
 
 #ifdef HAVE_RGA
     /* Probe the accelerator once; a missing driver (no /dev/rga, no
@@ -230,17 +253,70 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 
 int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_t height,
                          int32_t format, bool hwsurface) {
-    SURFACE* gfx = (SURFACE*)calloc(1, sizeof(SURFACE));
-    gfx->width  = width;
-    gfx->height = height;
+    SURFACE* gfx = NULL;
+
+    if (!hwsurface && width <= screenW && height <= screenH) {
+        /* Window canvases / offscreen snapshots / animated-image frames: serve
+         * from the pool. A claimed slot keeps the requested geometry - the
+         * tight pitch is consistent for every accessor (cairo, RGA, software),
+         * the pixels live inside the screen-sized slot allocation. */
+        for (int i = 0; i < poolCount; i++) {
+            if (!poolSurfaces[i].used) { gfx = &poolSurfaces[i]; break; }
+        }
+        if (gfx == NULL && poolCount < MAX_POOL_SURFACES) {
+            gfx = &poolSurfaces[poolCount++];
+            gfx->width  = screenW;          /* slot capacity; the claim below */
+            gfx->height = screenH;          /* overwrites width/height/pitch  */
+            if (modeset_create_fb(drmFD, gfx) != 0) {
+                LOGE("pool slot alloc failed %ux%u (CMA full?) - live=%d",
+                     width, height, liveSurfaces);
+                poolCount--;
+                *surface = NULL;
+                return E_ERROR;
+            }
+        }
+        if (gfx) {
+            gfx->used   = 1;
+            gfx->width  = width;
+            gfx->height = height;
+            gfx->pitch  = width * 4;
+            gfx->format = format;
+            gfx->ishw   = 0;
+            *surface = gfx;
+            LOGI("surface %p (pool slot %d) size=%ux%u fd=%d live=%d",
+                 gfx, (int)(gfx - &poolSurfaces[0]), width, height, gfx->primeFd, ++liveSurfaces);
+            return E_OK;
+        }
+        /* Pool exhausted: fb parity - loud failure beats unbounded CMA. */
+        LOGE("surface pool exhausted (%d slots) %ux%u - live=%d",
+             poolCount, width, height, liveSurfaces);
+        *surface = NULL;
+        return E_ERROR;
+    }
+
+    /* Primary (hwsurface) or an oversized offscreen request: dedicated dumb
+     * buffer, create/destroy lifecycle. */
+    gfx = (SURFACE*)calloc(1, sizeof(SURFACE));
+    gfx->width  = hwsurface ? screenW : width;
+    gfx->height = hwsurface ? screenH : height;
+    gfx->pitch  = gfx->width * 4;
     gfx->format = format;
     gfx->ishw   = hwsurface;
-    modeset_create_fb(drmFD, gfx);
-    LOGD("surface %p size=%ux%u buffer=%p fb=%u fd=%d hw=%d",
-         gfx, width, height, gfx->buffer, gfx->fbId, gfx->primeFd, hwsurface);
+    if (modeset_create_fb(drmFD, gfx) != 0) {
+        /* CMA exhausted / dumb alloc failed: fail loud and clean, never hand
+         * out a half-initialized surface (its later mmap/MAP_FAILED writes
+         * are a guaranteed SIGSEGV, and leaked GEM objects starve the whole
+         * system - the "runs a while, then the board dies" family). */
+        LOGE("surface create failed %ux%u (CMA full?) - live=%d", width, height, liveSurfaces);
+        free(gfx);
+        *surface = NULL;
+        return E_ERROR;
+    }
+    LOGI("surface %p size=%ux%u buffer=%p fb=%u fd=%d hw=%d live=%d",
+         gfx, width, height, gfx->buffer, gfx->fbId, gfx->primeFd, hwsurface, ++liveSurfaces);
     if (hwsurface) {
         int ret  = drmModeSetCrtc(drmFD, crtcId, gfx->fbId, 0, 0, &connId, 1, &drmConn->modes[0]);
-        int ret1 = drmModePageFlip(drmFD, crtcId, gfx->fbId, DRM_MODE_PAGE_FLIP_EVENT, &crtcId);
+        int ret1 = drmModePageFlip(drmFD, crtcId, gfx->fbId, 0, NULL);
         primary = gfx;
         LOGD("drmModeSetCrtc=%d flip=%d crtc=%u", ret, ret1, crtcId);
     }
@@ -251,8 +327,9 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
 int32_t GFXFlip(GFXHANDLE surface) {
     SURFACE* gfx = (SURFACE*)surface;
     if (!gfx->ishw) return 0;   /* only the CRTC-scanned primary flips */
-    const int ret = drmModePageFlip(drmFD, crtcId, gfx->fbId,
-                                    DRM_MODE_PAGE_FLIP_EVENT, &crtcId);
+    /* No DRM_MODE_PAGE_FLIP_EVENT: nobody drains drmHandleEvent in this
+     * process, so queued events would only pile up unread on the fd. */
+    const int ret = drmModePageFlip(drmFD, crtcId, gfx->fbId, 0, NULL);
     LOGD_IF(ret < 0, "drmModePageFlip=%d crtc=%u", ret, crtcId);
     return 0;
 }
@@ -456,7 +533,16 @@ int32_t GFXBatchBlit(GFXHANDLE dstsurface, const GFXPoint* dest_point,
 int32_t GFXDestroySurface(GFXHANDLE surface) {
     SURFACE* gfx = (SURFACE*)surface;
     if (primary == gfx) primary = nullptr;
+    if (isPoolSlot(gfx)) {
+        /* Recycle: the dumb buffer, its mmap and its prime fd stay alive -
+         * no kernel GEM churn, and the fd librga wrapped is stable. */
+        gfx->used = 0;
+        LOGI("surface %p (pool slot %d) recycled live=%d",
+             gfx, (int)(gfx - &poolSurfaces[0]), --liveSurfaces);
+        return E_OK;
+    }
     modeset_destroy_fb(drmFD, gfx);
     free(gfx);
+    LOGI("surface %p destroyed live=%d", gfx, --liveSurfaces);
     return E_OK;
 }
