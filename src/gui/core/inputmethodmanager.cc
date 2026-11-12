@@ -24,6 +24,7 @@
 #include <fstream>
 #include <keycharactermap.h>
 #include <text/textutils.h>
+#include <text/textwatcher.h>
 #include <widget/candidateview.h>
 #include <widget/editorinfo.h>
 #include <widget/textview.h>
@@ -45,11 +46,12 @@ protected:
    friend InputMethodManager;
    KeyboardView* kbdView;
    CandidateView* candidateView=nullptr;
-   /* AOSP InputMethodService fullscreen extract (the small-screen standard):
-    * the IME window goes full-screen with a mirror editor on top so text
-    * entry never depends on the host dialog's placement. While extracting,
-    * commitTarget() returns the MIRROR and the original editor is kept in
-    * mExtractSource; commit/close copies the text back. */
+   /* AOSP InputMethodService fullscreen extract (the small-screen standard),
+    * adapted to CDROID's non-fullscreen chrome: the extract bar is a
+    * DISPLAY-ONLY mirror of the served editor (mExtractSource) - editing
+    * always stays in the real field (commitTarget() returns the source),
+    * the bar live-follows via a TextWatcher, and the action button fires
+    * the editor's ime action (performEditorAction). */
    View* mNormalContent = nullptr;
    View* mExtractContent = nullptr;
    EditText* mExtractEdit = nullptr;
@@ -64,6 +66,15 @@ protected:
     * during teardown; the off-branch null guard then skips the write. */
    View::OnAttachStateChangeListener mExtractSourceDetach;
    bool mExtracting = false;
+   /* True once a keystroke changed the mirror since it was (re)mirrored:
+    * commitExtract must never push a never-typed snapshot back over the
+    * editor - that would revert live-typed text to the open-time copy. */
+   bool mExtractDirty = false;
+   TextWatcher mExtractDirtyWatcher;
+   /* One-way live sync SOURCE -> mirror (registered on the bound editor in
+    * setExtract): letters land in the focused field, the extract bar is the
+    * display surface and must always show what the field holds. */
+   TextWatcher mExtractMirrorWatcher;
    ImeSelectionController* mSavedController = nullptr;   /* parked while extracting */
 
    /* Owns all the 1/2-level selection logic (search/choose/predict/backspace),
@@ -118,13 +129,18 @@ public:
        default: return Window::onKeyUp(keyCode,evt);
        }
    }
-   /* The commit target for keyboard input: while extracting, the mirror
-    * (keys type into the extract chrome); otherwise IMM's served view.
+   /* The commit target for keyboard input. While extracting, the extract
+    * chrome is a DISPLAY MIRROR of the served editor (this chrome is not
+    * fullscreen - the real field stays visible), so editing stays in the
+    * SOURCE field: both input channels (soft keys through commitText and
+    * focused-view key dispatch) converge there, and the mirror live-follows
+    * via a TextWatcher. Splitting them (keys into the mirror, hardware keys
+    * into the field) was the "two boxes never agree" bug.
     * DERIVED, never stored: the old stored mBuddy had to be re-pointed on
     * every serve and restored on extract end, and a missed path dangled it
     * (board auto-test crash: onKey committed into a freed dialog editor). */
    View* commitTarget() const {
-       if (mExtracting && mExtractEdit != nullptr) return mExtractEdit;
+       if (mExtracting && mExtractSource != nullptr) return mExtractSource;
        InputMethodManager* const imm = InputMethodManager::peekInstance();
        return imm != nullptr ? imm->servedView() : nullptr;
    }
@@ -195,8 +211,29 @@ public:
       }
       mExtractContent = vg;
       mExtractEdit = ed;
+      /* Any text change in the mirror marks it dirty. The programmatic
+       * mirror setText in setExtract fires this too - the flag is reset
+       * right after mirroring, so only real keystrokes keep it set. */
+      mExtractDirtyWatcher.afterTextChanged = [this](Editable&) { mExtractDirty = true; };
+      ed->addTextChangedListener(mExtractDirtyWatcher);
+      /* Live one-way sync SOURCE -> mirror: editing stays in the real field,
+       * the bar just displays what the field holds. Programmatic sync must
+       * not count as mirror typing - reset the dirty flag. */
+      mExtractMirrorWatcher.afterTextChanged = [this](Editable&) {
+          if (mExtracting && mExtractSource != nullptr && mExtractEdit != nullptr) {
+              ((TextView*)mExtractEdit)->setText(mExtractSource->getText().toUTF8());
+              mExtractDirty = false;
+          }
+      };
+      /* Display-only mirror: never focusable, so taps/key dispatch can never
+       * move editing into it and diverge from the real field. */
+      ed->setFocusable(false);
       View* act = vg->findViewById(R::id::extract_action);
-      if(act) act->setOnClickListener([this](View&){ commitExtract(); });
+      /* The action button is AOSP performEditorAction: write-back first,
+       * then fire the editor's ime action. The action fires ONLY here -
+       * commitExtract alone (also called from every dock path: hide, dialog
+       * close) must never perform actions as a hide side effect. */
+      if(act) act->setOnClickListener([this](View&){ commitExtract(); deliverEditorAction(); });
       View* closeKbd = vg->findViewById(R::id::closekeyboard);
       if(closeKbd) closeKbd->setOnClickListener(std::bind(&IMEWindow::onCloseKeyboard,this,std::placeholders::_1));
    }
@@ -204,7 +241,7 @@ public:
     * chrome. The keyboard is re-installed by the caller (applyKeyboard)
     * because kbdView now points into the other tree. */
    void setExtract(TextView* source, bool on){
-      if(on == mExtracting) return;
+      if(!on && !mExtracting) return;
       ensureExtractContent();
       if(on && (mExtractContent == nullptr || source == nullptr)) return;
       if(on){
@@ -212,42 +249,51 @@ public:
             mNormalContent = getChildAt(0);
             if(mNormalContent != nullptr) removeView(mNormalContent);
          }
-         /* Mirror the source editor: text, hint and the input class (the
-          * password transformation rides setInputType). */
-         /* COPY, never hand the source's CharSequence* to setText(CharSequence*)
-          * — that overload TAKES OWNERSHIP (the pitfalls seam): the mirror
-          * would steal the dialog editor's text object and the source would
-          * use-after-free on its next draw (board crash, verbatim). */
-         /* toString() mints a FRESH owned String* — transferring that to the
-          * CharSequence* overload is safe (nobody else holds it), unlike the
-          * source's own CharSequence which setText would steal. */
+         /* (Re)mirror and (Re)bind on EVERY open, not just the first swap:
+          * the chrome can still be installed from a session whose teardown
+          * was skipped (hideSoftInputFromView docks only while the served
+          * view still matches - a closing dialog moves mServedView first),
+          * and AOSP re-extracts on every onStartInput. Without this, a
+          * second session early-returned on mExtracting, kept the first
+          * session's mirror text and committed into a dead editor
+          * ("edit works once, then never again"). */
+         /* toUTF8() (by value) + the std::string setText overload: no owned
+          * String* crossing the seam and no toString() flavor dependence -
+          * the CharSequence* overload TAKES OWNERSHIP (the pitfalls seam). */
          /* via the TextView* base: EditText's own setText(const std::string&)
-          * hides the CharSequence* overload (C++ name hiding) */
-         ((TextView*)mExtractEdit)->setText((CharSequence*)source->getText().toString());
+          * hides the base overloads (C++ name hiding) */
+         ((TextView*)mExtractEdit)->setText(source->getText().toUTF8());
          if(source->getHint() != nullptr)
-             ((TextView*)mExtractEdit)->setHint((CharSequence*)source->getHint()->toString());
+             ((TextView*)mExtractEdit)->setHint(source->getHint()->toUTF8());
          mExtractEdit->setInputType(source->getInputType());
-         if (mExtractSource != nullptr)
+         mExtractDirty = false;   /* the mirror setText above armed the watcher */
+         if (mExtractSource != nullptr) {
+            mExtractSource->removeTextChangedListener(mExtractMirrorWatcher);
             mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
+         }
          mExtractSource = source;
+         source->addTextChangedListener(mExtractMirrorWatcher);
          mExtractSourceDetach.onViewDetachedFromWindow = [this](View&) {
             mExtractSource = nullptr;   /* the editor is going away: unbind */
          };
          source->addOnAttachStateChangeListener(mExtractSourceDetach);
-         addView(mExtractContent);
-         kbdView = (KeyboardView*)mExtractContent->findViewById(R::id::keyboardview);
-         installKeyboardCallbacks();   /* the fresh KeyboardView has no listener */
-         /* The extract chrome has no CandidateView; the controller wired to
-          * the docked chrome's strip would eat every letter into the
-          * composition engine and never commit it. Null it so onKey takes
-          * the literal-commit fallback (the "no candidate strip in this
-          * chrome: letters are literal" arm); restored on swap-back. */
-         mSavedController = mController;
-         mController = nullptr;
-         mExtracting = true;   /* commitTarget() now returns the mirror */
+         if(!mExtracting){
+            addView(mExtractContent);
+            kbdView = (KeyboardView*)mExtractContent->findViewById(R::id::keyboardview);
+            installKeyboardCallbacks();   /* the fresh KeyboardView has no listener */
+            /* The extract chrome has no CandidateView; the controller wired to
+             * the docked chrome's strip would eat every letter into the
+             * composition engine and never commit it. Null it so onKey takes
+             * the literal-commit fallback (the "no candidate strip in this
+             * chrome: letters are literal" arm); restored on swap-back. */
+            mSavedController = mController;
+            mController = nullptr;
+            mExtracting = true;   /* commitTarget() now returns the source */
+         }
       } else {
          commitExtract();
          if (mExtractSource != nullptr) {
+            mExtractSource->removeTextChangedListener(mExtractMirrorWatcher);
             mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
             mExtractSource = nullptr;
          }
@@ -268,7 +314,13 @@ public:
     * editor's ime action when it declared one. */
    void commitExtract(){
       if(!mExtracting || mExtractSource == nullptr || mExtractEdit == nullptr) return;
-      mExtractSource->setText((CharSequence*)mExtractEdit->getText().toString()); /* base overload — see setExtract */
+      /* Write back only when the mirror itself was typed into (display-only
+       * today, so this is belt-and-braces); never push a never-typed
+       * snapshot back - that would revert live-typed field text. */
+      if(mExtractDirty) {
+          mExtractSource->setText(mExtractEdit->getText().toUTF8());
+          mExtractDirty = false;
+      }
    }
    void onCloseKeyboard(View&v){
        LOGD("close IME'sKeyboard");
@@ -920,6 +972,13 @@ void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){
     if(imeWindow && isActive(v)){
         imeWindow->setExtract(nullptr, false);   // copy text back, dock the chrome
         imeWindow->setVisibility(View::INVISIBLE);
+    } else if(imeWindow && imeWindow->mExtracting){
+        /* Zombie-extract dock: the served editor already moved on (dialog
+         * closed, focus changed) so the swap-back above was skipped - dock
+         * the chrome anyway, or the next setExtract(true) finds mExtracting
+         * still set and keeps this session's mirror/source forever.
+         * commitExtract inside is a no-op (the source is null). */
+        imeWindow->setExtract(nullptr, false);
     }
     LOGD("hideSoftInputFromView view=%p",v);
 }
