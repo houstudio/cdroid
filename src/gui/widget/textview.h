@@ -186,6 +186,11 @@ private:
     Marquee* mMarquee;
     CharWrapper* mCharWrapper;
     mutable Drawable* mCursorDrawable;
+    // AOSP TextView.mCursorDrawableRes (TextView.java:1017): the
+    // textCursorDrawable resource id read from XML/theme in the ctor
+    // (TextView.java:1543); inflated lazily by getTextCursorDrawable() so the
+    // theme tint (?attr/colorControlActivated) resolves against the live theme.
+    int mCursorDrawableRes = 0;
     Editor* mEditor = nullptr;
     MovementMethod* mMovement = nullptr;
     TextUtils::TruncateAt mEllipsize;
@@ -424,6 +429,7 @@ public:
     void setMovementMethod(MovementMethod* movement);
     MovementMethod* getMovementMethod() const { return mMovement; }
     void setTextCursorDrawable(Drawable*);
+    void setTextCursorDrawable(int drawableResId);
     Drawable* getTextCursorDrawable()const;
     void setTextAppearance(int resId);
     void setTextAppearance(Context*,int resId);

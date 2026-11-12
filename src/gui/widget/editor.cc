@@ -527,10 +527,11 @@ void Editor::adjustInputType(bool password, bool passwordInputType,
 }
 
 void Editor::loadCursorDrawable() {
-    // Android.loadCursorDrawable: lazily fetch the host's cursor drawable once.
-    if (mDrawableForCursor == nullptr) {
-        mDrawableForCursor = mTextView->getTextCursorDrawable();
-    }
+    // Android.loadCursorDrawable: (re)fetch the host's cursor drawable.
+    // Unconditional on purpose: TextView::setTextCursorDrawable frees the
+    // replaced drawable (Java's GC only detaches it), so a null-guarded
+    // cache would alias freed memory; always re-bind the live drawable.
+    mDrawableForCursor = mTextView->getTextCursorDrawable();
 }
 
 Drawable* Editor::getCursorDrawable() const {

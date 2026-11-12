@@ -23,7 +23,7 @@
             android:layout_alignTop="@+id/closekeyboard"
             android:layout_alignBottom="@id/closekeyboard"
             android:background="@drawable/key_background_material"
-            android:candidate_recommand="#FF0000"/>
+            android:candidate_recommand="?attr/colorControlActivated"/>
         <ImageButton
             android:id="@+id/closekeyboard"
             android:layout_width="wrap_content"

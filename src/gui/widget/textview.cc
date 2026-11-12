@@ -384,6 +384,11 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_includeFontPadding:
             includeFontPadding = ta->getBoolean(i, true);
             break;
+        // AOSP TextView ctor (TextView.java:1542): store the resource id only;
+        // the drawable inflates lazily in getTextCursorDrawable().
+        case R::styleable::TextView_textCursorDrawable:
+            mCursorDrawableRes = ta->getResourceId(i, 0);
+            break;
         case R::styleable::TextView_cursorVisible:
             cursorVisible = ta->getBoolean(i, true);
             break;
@@ -1709,11 +1714,31 @@ void TextView::setTextCursorDrawable(Drawable*d) {
         delete mCursorDrawable;
     }
     mCursorDrawable = d;
+    // AOSP TextView.setTextCursorDrawable (TextView.java:4113-4118): the
+    // explicit drawable replaces the resource form, then the Editor's cached
+    // alias is reloaded. The reload is not optional in C++: the delete above
+    // freed what Editor::mDrawableForCursor may alias (Java GC merely
+    // detaches the old object; here it must never sit on the freed one).
+    mCursorDrawableRes = 0;
+    if (mEditor != nullptr) {
+        mEditor->loadCursorDrawable();
+    }
+}
+
+void TextView::setTextCursorDrawable(int drawableResId) {
+    // AOSP TextView.setTextCursorDrawable(int) (TextView.java:4130).
+    setTextCursorDrawable(drawableResId != 0 ? mContext->getDrawable(drawableResId) : nullptr);
 }
 
 Drawable* TextView::getTextCursorDrawable()const {
-    if(mCursorDrawable==nullptr) {
-        mCursorDrawable=new ColorDrawable(0xFFFF0000);
+    // AOSP TextView.getTextCursorDrawable (TextView.java:4146-4150): lazy
+    // inflation from mCursorDrawableRes. The theme supplies the default
+    // (Material themes: textCursorDrawable=@drawable/text_cursor_material,
+    // a 2dp shape tinted ?attr/colorControlActivated - the caret follows the
+    // theme accent). Null is a valid result (legacy Theme declares @null):
+    // the caret is simply not drawn. Replaces the old hardcoded-red fallback.
+    if (mCursorDrawable == nullptr && mCursorDrawableRes != 0) {
+        mCursorDrawable = mContext->getDrawable(mCursorDrawableRes);
     }
     return mCursorDrawable;
 }

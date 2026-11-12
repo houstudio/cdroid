@@ -31,50 +31,50 @@ CandidateView::CandidateView(Context*ctx,const AttributeSet* atts):CandidateView
 
 CandidateView::CandidateView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):View(ctx,pAttrs, defStyleAttr){
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CandidateView);
-     mSelectionHighlight = mContext->getDrawable(R::drawable::list_selector_background);
-     setBackgroundColor(ta->getColor(R::styleable::CandidateView_candidate_background, 0));
-     mColorNormal = ta->getColor(R::styleable::CandidateView_candidate_normal, 0);
-     mColorRecommended = ta->getColor(R::styleable::CandidateView_candidate_recommand, 0);
-     mColorOther = ta->getColor(R::styleable::CandidateView_candidate_other, 0);
-     // candidate_vertical_padding/candidate_font_height are not registered attr
-     // ids (the string reads always fell through) — keep the fallback values.
-     mVerticalPadding = 0;
-     const int textSize = 20;
-     setHorizontalFadingEdgeEnabled(true);
-     setWillNotDraw(false);
-     setHorizontalScrollBarEnabled(false);
-     setVerticalScrollBarEnabled(false);
-     setMaxSuggestion(MAX_SUGGESTION);
-     mPaint.setTextSize(textSize);
-     initView();
+    mSelectionHighlight = mContext->getDrawable(R::drawable::list_selector_background);
+    setBackgroundColor(ta->getColor(R::styleable::CandidateView_candidate_background, 0));
+    mColorNormal = ta->getColor(R::styleable::CandidateView_candidate_normal, 0);
+    mColorRecommended = ta->getColor(R::styleable::CandidateView_candidate_recommand, 0);
+    mColorOther = ta->getColor(R::styleable::CandidateView_candidate_other, 0);
+    // candidate_vertical_padding/candidate_font_height are not registered attr
+    // ids (the string reads always fell through) — keep the fallback values.
+    mVerticalPadding = 0;
+    const int textSize = 20;
+    setHorizontalFadingEdgeEnabled(true);
+    setWillNotDraw(false);
+    setHorizontalScrollBarEnabled(false);
+    setVerticalScrollBarEnabled(false);
+    setMaxSuggestion(MAX_SUGGESTION);
+    mPaint.setTextSize(textSize);
+    initView();
 }
 
 void CandidateView::initView(){
-     mOnPredict = nullptr;
-     GestureDetector::OnGestureListener gl;
-     gl.onScroll=[this](MotionEvent* e1, MotionEvent& e2, float distanceX, float distanceY){
-         mScrolled = true;
-         int sx = getScrollX();
-         sx += distanceX;
-         if (sx < 0) {
-             sx = 0;
-         }
-         if (sx + getWidth() > mTotalWidth) {
-             sx -= distanceX;
-         }
-         mTargetScrollX = sx;
-         scrollTo(sx, getScrollY());
-         invalidate();
-         return true;
-     };
-     mGestureDetector = new GestureDetector(mContext,gl);
-     mPaint.setColor(mColorNormal);
-     setMinimumHeight(mPaint.getTextSize()+8);
+    mOnPredict = nullptr;
+    GestureDetector::OnGestureListener gl;
+    gl.onScroll=[this](MotionEvent* e1, MotionEvent& e2, float distanceX, float distanceY){
+        mScrolled = true;
+        int sx = getScrollX();
+        sx += distanceX;
+        if (sx < 0) {
+            sx = 0;
+        }
+        if (sx + getWidth() > mTotalWidth) {
+            sx -= distanceX;
+        }
+        mTargetScrollX = sx;
+        scrollTo(sx, getScrollY());
+        invalidate();
+        return true;
+    };
+    mGestureDetector = new GestureDetector(mContext,gl);
+    mPaint.setColor(mColorNormal);
+    setMinimumHeight(mPaint.getTextSize()+8);
 
-     setWillNotDraw(false);
-     setHorizontalFadingEdgeEnabled(true);
-     setHorizontalScrollBarEnabled(false);
-     setVerticalScrollBarEnabled(false);
+    setWillNotDraw(false);
+    setHorizontalFadingEdgeEnabled(true);
+    setHorizontalScrollBarEnabled(false);
+    setVerticalScrollBarEnabled(false);
 }
 
 CandidateView::~CandidateView(){
