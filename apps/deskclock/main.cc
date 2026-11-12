@@ -17,7 +17,9 @@
 
 #include <csignal>
 #include <cdlog.h>
-#ifndef __ANDROID__ /* bionic has no backtrace(3) */
+/* Only glibc provides backtrace(3); bionic and musl (OpenWrt toolchains,
+ * e.g. tinat113) do not - unwind by hand there instead. */
+#if !defined(__ANDROID__) && defined(__GLIBC__)
 #include <execinfo.h>
 #else
 #include <unwind.h>
@@ -25,7 +27,7 @@
 #endif
 #include <unistd.h>
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || !defined(__GLIBC__)
 /* bionic has no backtrace(3), and some crashes here leave no tombstone —
  * unwind by hand and log module+offset per frame (addr2line offline). */
 static _Unwind_Reason_Code unwindFrame(struct _Unwind_Context *ctx, void *data) {
@@ -46,7 +48,7 @@ static _Unwind_Reason_Code unwindFrame(struct _Unwind_Context *ctx, void *data) 
 // TEMP INSTRUMENTATION: apport eats the core dumps; print the crash backtrace
 // straight to stderr instead.
 static void segvTrace(int sig) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || !defined(__GLIBC__)
     int n = 0;
     _Unwind_Backtrace(unwindFrame, &n);
 #else
