@@ -97,6 +97,16 @@ target_include_directories(
     ${CDROID_DEPINCLUDES}
 )
 
+# The public header face exposes vendored cairomm's font headers, which include
+# <cairo-ft.h> under CAIRO_HAS_FT_FONT and put FT_Face/FtSynthesize in their
+# API (FtFontFace::create, FtScaledFont::lock_face). Every cdroid consumer
+# therefore compiles against freetype headers too — the pkg-config face already
+# says so (cdroid.pc Requires.private: freetype2 propagates Cflags); this is
+# the CMake-face counterpart. On native hosts /usr/include hides the leak; on
+# vcpkg cross trees (rk3506 etc.) app targets only carry CAIRO_INCLUDE_DIRS
+# and die with "ft2build.h: No such file or directory".
+target_include_directories(cdroid SYSTEM PUBLIC ${FREETYPE_INCLUDE_DIRS})
+
 CreatePAK(cdroid ${PROJECT_SOURCE_DIR}/res  ${PROJECT_BINARY_DIR}/cdroid.pak ${PROJECT_SOURCE_DIR}/widget/R.h)
 
 # widgetEx shared resource pak (package-id 0x02; attrs + compiled res files; built once, loaded by all apps).
