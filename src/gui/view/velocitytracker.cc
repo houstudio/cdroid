@@ -149,10 +149,11 @@ void VelocityTrackerImpl::configureStrategy(int32_t axis) {
     const bool isDifferentialAxis = DIFFERENTIAL_AXES.find(axis) != DIFFERENTIAL_AXES.end();
 
     std::unique_ptr<VelocityTrackerStrategy> createdStrategy;
-    if (mOverrideStrategy != VelocityTracker::VELOCITY_TRACKER_STRATEGY_DEFAULT) {
-        createdStrategy = createStrategy(mOverrideStrategy, /*deltaValues=*/isDifferentialAxis);
-    } else {
+    if (isDifferentialAxis || mOverrideStrategy == VelocityTracker::VELOCITY_TRACKER_STRATEGY_DEFAULT) {
+        // Do not allow overrides of strategies for differential axes, for now.
         createdStrategy = createStrategy(DEFAULT_STRATEGY_BY_AXIS.at(axis),/*deltaValues=*/isDifferentialAxis);
+    } else {
+        createdStrategy = createStrategy(mOverrideStrategy, /*deltaValues=*/false);
     }
 
     FATAL_IF(createdStrategy == nullptr,"Could not create velocity tracker strategy for axis %lld!", axis);
@@ -224,6 +225,7 @@ void VelocityTrackerImpl::clearPointer(int32_t pointerId) {
 
 void VelocityTrackerImpl::addMovement(nsecs_t eventTime, int32_t pointerId, int32_t axis,
                         float position) {
+    FATAL_IF(pointerId < 0 || pointerId > MAX_POINTER_ID, "Invalid pointer ID %d for axis %d", pointerId, axis);
     if (mCurrentPointerIdBits.hasBit(pointerId) && ((eventTime - mLastEventTime) > ASSUME_POINTER_STOPPED_TIME) ) {
         LOGD_IF(DEBUG_VELOCITY, "VelocityTracker: stopped for %d, clearing state.",int(eventTime - mLastEventTime));
 
@@ -282,6 +284,11 @@ void VelocityTrackerImpl::addMovement(const MotionEvent& event) {
         axesToProcess.insert(PLANAR_AXES.begin(), PLANAR_AXES.end());
         break;
     case MotionEvent::ACTION_POINTER_UP:
+        if (event.getFlags() & MotionEvent::FLAG_CANCELED) {
+            clearPointer(event.getPointerId(event.getActionIndex()));
+            return;
+        }
+        // fall through
     case MotionEvent::ACTION_UP: {
         // getEventTime() is ms (CDROID base unit); mLastEventTime is ns (set
         // from getHistoricalEventTime*NANOS_PER_MS). Convert ms->ns so the
