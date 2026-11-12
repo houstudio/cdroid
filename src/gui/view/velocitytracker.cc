@@ -1174,7 +1174,7 @@ float LeastSquaresVelocityTrackerStrategy::chooseWeight(int32_t pointerId,uint32
         //   age 10ms: 1.0
         //   age 50ms: 1.0
         //   age 60ms: 0.5
-        float ageMillis = (movements[mIndex.at(pointerId)].eventTime - movements[index].eventTime) * 0.001f;/*android us ns 0.000001f*/;
+        float ageMillis = (movements[mIndex.at(pointerId)].eventTime - movements[index].eventTime) * 0.000001f;
         if (ageMillis < 0 ) return 0.5f;
         if (ageMillis < 10) return 0.5f + ageMillis * 0.05f;
         if (ageMillis < 50) return 1.0f;
