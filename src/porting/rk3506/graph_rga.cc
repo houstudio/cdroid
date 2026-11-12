@@ -116,6 +116,19 @@ static bool isPoolSlot(const SURFACE* s) {
 #ifdef HAVE_RGA
 static bool rgaAvailable = false;
 
+/* OVER-blend routing - the RGA2-Lite2 per-pixel blend semantics are
+ * unverified on silicon (paper ruling says SRC_OVER|PRE_MUL == cairo
+ * source-over; the on-board dialog renders semi-transparent, which says
+ * otherwise). CDROID_RGA_OVER selects the route at runtime:
+ *   premul (default) - SRC_OVER|PRE_MUL, the paper ruling
+ *   raw              - SRC_OVER alone (RGA premultiplies the source itself)
+ *   sw               - software OVER, the cairo-exact reference
+ * One build flips between all three; the mode that renders the dialog
+ * opaque wins, and querystring(RGA_ALL) in GFXInit dumps the chip's
+ * actual feature bits next to it. */
+enum RgaOverMode { RGA_OVER_PREMUL, RGA_OVER_RAW, RGA_OVER_SW };
+static RgaOverMode rgaOverMode = RGA_OVER_PREMUL;
+
 /* Map a CDROID pixel format to its RGA counterpart, -1 when unsupported.
  * cairo ARGB32 (GPF_ARGB) is the u32 0xAARRGGBB, i.e. B,G,R,A bytes in
  * little-endian memory - that memory layout is what RK_FORMAT_BGRA_8888
@@ -213,6 +226,17 @@ int32_t GFXInit() {
     const char* rgaVer = querystring(RGA_VERSION);
     rgaAvailable = (rgaVer != nullptr);
     LOGI("RGA %s", rgaVer ? rgaVer : "unavailable - software blits only");
+    if (rgaAvailable) {
+        const char* feat = querystring(RGA_ALL);
+        LOGI("RGA features:\n%s", feat ? feat : "(query failed)");
+    }
+    const char* over = getenv("CDROID_RGA_OVER");
+    if (over) {
+        if (!strcmp(over, "raw"))       rgaOverMode = RGA_OVER_RAW;
+        else if (!strcmp(over, "sw"))   rgaOverMode = RGA_OVER_SW;
+        else                            rgaOverMode = RGA_OVER_PREMUL;
+        LOGI("RGA over-mode: %s (CDROID_RGA_OVER)", over);
+    }
 #endif
     return E_OK;
 }
@@ -435,7 +459,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
         return E_INVALID_PARA;   /* fully clipped away */
 
 #ifdef HAVE_RGA
-    const bool hw = rgaAvailable && rgaEligible(nsrc, ndst);
+    /* The software reference route wins over the hardware whenever the
+     * runtime override says so; a scaled OVER then has no software
+     * equivalent here either - hand it to the framework's cairo scaler. */
+    const bool swForced = (op != GFX_OP_COPY) && (rgaOverMode == RGA_OVER_SW);
+    const bool hw = rgaAvailable && rgaEligible(nsrc, ndst) && !swForced;
+    if (swForced && scaled)
+        return E_ERROR;
     if (hw) {
         const int rgaFmt = rgaFormatOf(nsrc->format);
         rga_buffer_t src = rgaWrapSurface(nsrc, rgaFmt);
@@ -451,12 +481,16 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
         im_rect drect = { dx, dy, (int)dw, (int)dh };
         im_rect prect = {0, 0, 0, 0};
         /* COPY stamps the source raw - Porter-Duff SRC, no dst consult.
-         * Everything else composites: cairo OVER = SRC_OVER over a
-         * premultiplied source (ARGB32 surfaces are born premultiplied). */
+         * Everything else composites; the flag set is routed by
+         * rgaOverMode (see its comment): premul = the cairo-faithful
+         * paper ruling, raw = let the RGA premultiply the source itself. */
         int usage = IM_SYNC;
-        usage |= (op == GFX_OP_COPY)
-               ? IM_ALPHA_BLEND_SRC
-               : (IM_ALPHA_BLEND_SRC_OVER | IM_ALPHA_BLEND_PRE_MUL);
+        if (op == GFX_OP_COPY)
+            usage |= IM_ALPHA_BLEND_SRC;
+        else if (rgaOverMode == RGA_OVER_RAW)
+            usage |= IM_ALPHA_BLEND_SRC_OVER;
+        else
+            usage |= IM_ALPHA_BLEND_SRC_OVER | IM_ALPHA_BLEND_PRE_MUL;
         /* A tiny 1:1 copy is cheaper on the CPU than one driver roundtrip. */
         const bool trivial = (op == GFX_OP_COPY) && !scaled && (rs.w * rs.h) < RGA_MIN_BLIT_PIXELS;
         if (!trivial) {
@@ -467,8 +501,17 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
              * re-runs the blit in software (correct output, zero gain). */
             if (st == IM_STATUS_NOERROR || st == IM_STATUS_SUCCESS)
                 return E_OK;
-            LOGE("RGA improcess=%d (%s %d,%d-%dx%d -> %d,%d %ux%u) - software fallback",
-                 (int)st, op == GFX_OP_COPY ? "COPY" : "OVER", rs.x, rs.y, rs.w, rs.h, dx, dy, dw, dh);
+            /* Autopsy: imcheck_t gives the userspace validation verdict and
+             * imStrError_t the human reason; the geometry dump next to it
+             * pins which channel/rect the complaint is about. */
+            IM_STATUS chk = imcheck_t(src, dst, pat, srect, drect, prect, usage);
+            LOGE("RGA improcess=%d(%s) imcheck=%d(%s) %s %d,%d-%dx%d -> %d,%d %ux%u "
+                 "src=%ux%u pitch=%u fd=%d dst=%ux%u pitch=%u fd=%d - software fallback",
+                 (int)st, imStrError_t(st), (int)chk, imStrError_t(chk),
+                 op == GFX_OP_COPY ? "COPY" : "OVER",
+                 rs.x, rs.y, rs.w, rs.h, dx, dy, dw, dh,
+                 nsrc->width, nsrc->height, nsrc->pitch, nsrc->primeFd,
+                 ndst->width, ndst->height, ndst->pitch, ndst->primeFd);
             /* A scaled blit has no software equivalent here (no SW scaler) -
              * hand it back to the caller. */
             if (scaled)
