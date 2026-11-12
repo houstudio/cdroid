@@ -865,7 +865,7 @@ please see styles_device_defaults.xml.
         <item name="popupExitTransition">@transition/popup_window_exit</item>
         <item name="dropDownVerticalOffset">0dip</item>
         <item name="dropDownHorizontalOffset">0dip</item>
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
         <item name="dropDownWidth">wrap_content</item>
         <item name="popupPromptView">@layout/simple_dropdown_hint</item>
         <item name="gravity">start|center_vertical</item>
@@ -954,12 +954,12 @@ please see styles_device_defaults.xml.
     <style name="Widget.Material.PopupMenu" parent="Widget.Material.ListPopupWindow"/>
 
     <style name="Widget.Material.PopupMenu.Overflow">
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
         <item name="dropDownHorizontalOffset">-4dip</item>
     </style>
 
     <style name="Widget.Material.ContextPopupMenu" parent="Widget.Material.ListPopupWindow">
-        <item name="overlapAnchor">true</item>
+        <item name="overlapAnchor">false</item>
     </style>
 
     <style name="Widget.Material.ActionButton">
