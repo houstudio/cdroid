@@ -376,6 +376,13 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
             gfx->pitch  = width * 4;
             gfx->format = format;
             gfx->ishw   = 0;
+            /* Recycled slots keep the PREVIOUS window's pixels, and CMA does
+             * not re-zero reused pages - a claim that leaves any region
+             * unpainted (a dialog's transparent inset band) would composite
+             * stale glyphs OVER the page below (board-verified: mangled text
+             * fragments above the 'Interruptive channels' title). Zero the
+             * claim region so un-drawn means transparent, always. */
+            memset(gfx->buffer, 0, gfx->pitch * gfx->height);
 #ifdef HAVE_RGA
             rgaRegisterSurface(gfx);   /* registration rides the claim */
 #endif
@@ -409,6 +416,9 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
         *surface = NULL;
         return E_ERROR;
     }
+    /* Same zero guarantee as the pool claim above: CMA does not promise
+     * zeroed pages (only first-use pages arrive zero). */
+    memset(gfx->buffer, 0, gfx->pitch * gfx->height);
 #ifdef HAVE_RGA
     rgaRegisterSurface(gfx);
 #endif
