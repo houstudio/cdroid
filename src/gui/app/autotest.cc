@@ -610,8 +610,13 @@ void UiAutoTest::step() {
         bool cursorHit = false;
         auto cursorIt = mPageCursor.find(pageSig);
         if (cursorIt != mPageCursor.end()) {
-            idx = advancePastIdentity(mClickables, cursorIt->second);
-            cursorHit = (idx != SIZE_MAX);
+            const size_t advanced = advancePastIdentity(mClickables, cursorIt->second);
+            cursorHit = (advanced != SIZE_MAX);
+            if (cursorHit) idx = advanced;
+            // On a miss idx stays 0-based and the resume logic below (or the
+            // top) takes over — assigning SIZE_MAX through would reach
+            // mClickables.at(SIZE_MAX) and throw out_of_range, killing the
+            // posted step chain silently.
         }
         // Page fully swept (known page, cursor wrapped to the top) — leave it
         // (swipe/BACK, see exitCurrentPage) unless it is the app's root

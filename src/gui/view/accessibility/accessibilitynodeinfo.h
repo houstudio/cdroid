@@ -228,7 +228,11 @@ private:
     std::string mViewIdResourceName;
     std::vector<std::string> mExtraDataKeys;
 
-    std::vector<long> mChildNodeIds;
+    /* AOSP long (always 64-bit in Java); C++ long is 32-bit on ILP32 boards
+     * (rk3506 armhf), where it truncated makeNodeId's viewId|virtualId pair
+     * to the low word — every getChild/getParent resolution then read
+     * virtualId==0 != HOST_VIEW_ID and returned null (auto-test dead). */
+    std::vector<int64_t> mChildNodeIds;
     std::vector<AccessibilityAction*> mActions;
 
     int mMaxTextLength = -1;
@@ -273,16 +277,16 @@ private:
 
     static std::string getMovementGranularitySymbolicName(int granularity);
 
-    bool canPerformRequestOverConnection(long accessibilityNodeId);
-    AccessibilityNodeInfo* getNodeForAccessibilityId(long accessibilityId);
+    bool canPerformRequestOverConnection(int64_t accessibilityNodeId);
+    AccessibilityNodeInfo* getNodeForAccessibilityId(int64_t accessibilityId);
     static std::string idItemToString(int item);
 
 protected:
     void enforceSealed();
     void enforceNotSealed();
 public:
-    static int getAccessibilityViewId(long accessibilityNodeId);
-    static int getVirtualDescendantId(long accessibilityNodeId);
+    static int getAccessibilityViewId(int64_t accessibilityNodeId);
+    static int getVirtualDescendantId(int64_t accessibilityNodeId);
     static int64_t makeNodeId(int accessibilityViewId, int virtualDescendantId);
 
     void setSource(View* source);
@@ -301,9 +305,9 @@ public:
 
     bool refreshWithExtraData(const std::string& extraDataKey, Bundle* args);
 
-    std::vector<long> getChildNodeIds() const;
+    std::vector<int64_t> getChildNodeIds() const;
 
-    long getChildId(int index)const;
+    int64_t getChildId(int index)const;
 
     int getChildCount() const;
 
@@ -369,7 +373,7 @@ public:
 
     AccessibilityNodeInfo* getParent();
 
-    long getParentNodeId() const;
+    int64_t getParentNodeId() const;
 
     void setParent(View* parent);
 
@@ -566,9 +570,9 @@ public:
 
     int describeContents();
 
-    void setSourceNodeId(long sourceId, int windowId);
+    void setSourceNodeId(int64_t sourceId, int windowId);
 
-    long getSourceNodeId()const;
+    int64_t getSourceNodeId()const;
 
     void setSealed(bool sealed);
 
@@ -596,7 +600,7 @@ public:
 
     std::string toString();
 
-    static std::string idToString(long accessibilityId);
+    static std::string idToString(int64_t accessibilityId);
 
 };/*endof AccessibilityNodeInfo*/
   

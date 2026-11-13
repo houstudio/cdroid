@@ -95,7 +95,7 @@ public:
      * @param sourceNodeId The source node Id
      * @hide
      */
-    void setSourceNodeId(long sourceNodeId);
+    void setSourceNodeId(int64_t sourceNodeId);
 
     /**
      * Gets the {@link AccessibilityNodeInfo} of the event source.
@@ -498,7 +498,7 @@ public:
      *
      * @hide
      */
-    long getSourceNodeId()const;
+    int64_t getSourceNodeId()const;
 
     /**
      * Sets the unique id of the IAccessibilityServiceConnection over which

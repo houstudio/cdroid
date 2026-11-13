@@ -16,11 +16,11 @@ Pools::SimplePool<AccessibilityNodeInfo> AccessibilityNodeInfo::sPool(MAX_POOL_S
 int AccessibilityNodeInfo::sNumInstancesInUse = 0;
 const AccessibilityNodeInfo AccessibilityNodeInfo::DEFAULT;
 
-int AccessibilityNodeInfo::getAccessibilityViewId(long accessibilityNodeId){
+int AccessibilityNodeInfo::getAccessibilityViewId(int64_t accessibilityNodeId){
     return (int) accessibilityNodeId;
 }
 
-int AccessibilityNodeInfo::getVirtualDescendantId(long accessibilityNodeId){
+int AccessibilityNodeInfo::getVirtualDescendantId(int64_t accessibilityNodeId){
     return (int) ((accessibilityNodeId & VIRTUAL_DESCENDANT_ID_MASK) >> VIRTUAL_DESCENDANT_ID_SHIFT);
 }
 
@@ -120,11 +120,11 @@ bool AccessibilityNodeInfo::refreshWithExtraData(const std::string& extraDataKey
     return refresh(args, true);
 }
 
-std::vector<long> AccessibilityNodeInfo::getChildNodeIds() const{
+std::vector<int64_t> AccessibilityNodeInfo::getChildNodeIds() const{
     return mChildNodeIds;
 }
 
-long AccessibilityNodeInfo::getChildId(int index) const{
+int64_t AccessibilityNodeInfo::getChildId(int index) const{
     if (mChildNodeIds.empty()) {
         throw std::out_of_range("IndexOutOfBoundsException");
     }
@@ -143,7 +143,7 @@ AccessibilityNodeInfo* AccessibilityNodeInfo::getChild(int index) {
     // No canPerformRequestOverConnection gate: that check demands a live binder
     // connection id, which in-process nodes never carry — resolution itself is
     // the connection (see findHostViewAcrossWindows).
-    const long childId = mChildNodeIds.at(index);
+    const int64_t childId = mChildNodeIds.at(index);
     return getNodeForAccessibilityId(childId);
 }
 
@@ -166,7 +166,10 @@ void AccessibilityNodeInfo::addChild(View* root, int virtualDescendantId) {
 void AccessibilityNodeInfo::addChildInternal(View* root, int virtualDescendantId, bool checked) {
     enforceNotSealed();
     const int rootAccessibilityViewId =root? root->getAccessibilityViewId() : UNDEFINED_ITEM_ID;
-    const long childNodeId = makeNodeId(rootAccessibilityViewId, virtualDescendantId);
+    /* int64_t through and through: a C++ long local truncated the packed id
+     * to its low word on ILP32 (armhf) before it ever reached the (already
+     * int64_t) child vector — the auto-test zero-clickables survivor. */
+    const int64_t childNodeId = makeNodeId(rootAccessibilityViewId, virtualDescendantId);
     // If we're checking uniqueness and the ID already exists, abort.
     auto it = std::find(mChildNodeIds.begin(),mChildNodeIds.end(),childNodeId);
     if (checked && (it!=mChildNodeIds.end())) {
@@ -181,7 +184,7 @@ bool AccessibilityNodeInfo::removeChild(View* root, int virtualDescendantId) {
         return false;
     }
     const int rootAccessibilityViewId =root ? root->getAccessibilityViewId() : UNDEFINED_ITEM_ID;
-    const long childNodeId = makeNodeId(rootAccessibilityViewId, virtualDescendantId);
+    const int64_t childNodeId = makeNodeId(rootAccessibilityViewId, virtualDescendantId);
     auto it = std::find(mChildNodeIds.begin(),mChildNodeIds.end(),childNodeId);
     if (it==mChildNodeIds.end()) {
         return false;
@@ -426,7 +429,7 @@ AccessibilityNodeInfo* AccessibilityNodeInfo::getParent() {
     return getNodeForAccessibilityId(mParentNodeId);
 }
 
-long AccessibilityNodeInfo::getParentNodeId() const{
+int64_t AccessibilityNodeInfo::getParentNodeId() const{
     return mParentNodeId;
 }
 
@@ -916,13 +919,13 @@ int AccessibilityNodeInfo::describeContents() {
     return 0;
 }
 
-void AccessibilityNodeInfo::setSourceNodeId(long sourceId, int windowId) {
+void AccessibilityNodeInfo::setSourceNodeId(int64_t sourceId, int windowId) {
     enforceNotSealed();
     mSourceNodeId = sourceId;
     mWindowId = windowId;
 }
 
-long AccessibilityNodeInfo::getSourceNodeId() const{
+int64_t AccessibilityNodeInfo::getSourceNodeId() const{
     return mSourceNodeId;
 }
 
@@ -1559,7 +1562,7 @@ std::string AccessibilityNodeInfo::getMovementGranularitySymbolicName(int granul
     }
 }
 
-bool AccessibilityNodeInfo::canPerformRequestOverConnection(long accessibilityNodeId) {
+bool AccessibilityNodeInfo::canPerformRequestOverConnection(int64_t accessibilityNodeId) {
     return ((mWindowId != AccessibilityWindowInfo::UNDEFINED_WINDOW_ID)
             && (getAccessibilityViewId(accessibilityNodeId) != UNDEFINED_ITEM_ID)
             && (mConnectionId != UNDEFINED_CONNECTION_ID));
@@ -1658,7 +1661,7 @@ std::string AccessibilityNodeInfo::toString() {
     return builder.str();
 }
 
-AccessibilityNodeInfo* AccessibilityNodeInfo::getNodeForAccessibilityId(long accessibilityId) {
+AccessibilityNodeInfo* AccessibilityNodeInfo::getNodeForAccessibilityId(int64_t accessibilityId) {
     View* host = findHostViewAcrossWindows(getAccessibilityViewId(accessibilityId));
     if (host == nullptr) {
         return nullptr;
@@ -1679,7 +1682,7 @@ AccessibilityNodeInfo* AccessibilityNodeInfo::getNodeForAccessibilityId(long acc
     return node;
 }
 
-std::string AccessibilityNodeInfo::idToString(long accessibilityId) {
+std::string AccessibilityNodeInfo::idToString(int64_t accessibilityId) {
     int accessibilityViewId = getAccessibilityViewId(accessibilityId);
     int virtualDescendantId = getVirtualDescendantId(accessibilityId);
     return virtualDescendantId == AccessibilityNodeProvider::HOST_VIEW_ID

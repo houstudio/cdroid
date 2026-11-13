@@ -500,7 +500,7 @@ void Window::handleWindowContentChangedEvent(AccessibilityEvent& event){
         return;
     }
 
-    const long eventSourceNodeId = event.getSourceNodeId();
+    const int64_t eventSourceNodeId = event.getSourceNodeId();
     const int changedViewId = AccessibilityNodeInfo::getAccessibilityViewId(eventSourceNodeId);
 
     // Search up the tree for subtree containment.
@@ -520,7 +520,7 @@ void Window::handleWindowContentChangedEvent(AccessibilityEvent& event){
         return;
     }
 
-    const long focusedSourceNodeId = mAccessibilityFocusedVirtualView->getSourceNodeId();
+    const int64_t focusedSourceNodeId = mAccessibilityFocusedVirtualView->getSourceNodeId();
     int focusedChildId = AccessibilityNodeInfo::getVirtualDescendantId(focusedSourceNodeId);
 
     // Refresh the node for the focused virtual view.
@@ -554,7 +554,7 @@ bool Window::requestSendAccessibilityEvent(View* child, AccessibilityEvent& even
     // Intercept accessibility focus events fired by virtual nodes to keep
     // track of accessibility focus position in such nodes.
     const int eventType = event.getEventType();
-    long sourceNodeId =-1;
+    int64_t sourceNodeId =-1;
     int accessibilityViewId =-1;
     View*source = nullptr;
     switch (eventType) {
