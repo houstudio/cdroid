@@ -95,6 +95,18 @@ public:
    IMEWindow(int w,int h,int layoutResId=0);
    ~IMEWindow(){
        LOGD("delete IMEWindow %p",this);
+       /* Unbind the extract seam before the object dies: the watcher and
+        * detach copies installed on the app-owned source capture `this`.
+        * The window can be deleted mid-extract without ever running
+        * setExtract(off) - InputMethodManager::setInputMethod rebuilds the
+        * window when the method chrome differs, and IMM teardown closes it -
+        * so surviving copies would fire into freed memory on the source's
+        * next text change (UAF). */
+       if (mExtractSource != nullptr) {
+           mExtractSource->removeTextChangedListener(mExtractMirrorWatcher);
+           mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
+           mExtractSource = nullptr;
+       }
        delete mController;
        // Null the IMM's pointer only if it still points at US: a replacement
        // window may already be assigned (method switch rebuilding the chrome —
@@ -232,7 +244,21 @@ public:
        * not count as mirror typing - reset the dirty flag. */
       mExtractMirrorWatcher.afterTextChanged = [this](Editable&) {
           if (mExtracting && mExtractSource != nullptr && mExtractEdit != nullptr) {
-              ((TextView*)mExtractEdit)->setText(mExtractSource->getText().toUTF8());
+              /* Recursion breakers (run-20261112-r1 stack overflow, case 12).
+               * setText fires afterTextChanged even when the content is
+               * identical, so a self-bound bar (source == mirror, a tap on
+               * the extract bar re-serving it) re-fired this watcher on
+               * itself forever - 44+ rings x ~2KB/frame through a full
+               * relayout blew the 8MB main stack. AOSP's extract cannot loop
+               * structurally: ExtractEditText redirects every edit of its own
+               * to the SOURCE editor (one-way write topology, android-35
+               * ExtractEditText.java:185) plus internal-changes suppression
+               * (:58); in this in-process display-only model the identity +
+               * equality guards below are the equivalent barrier. */
+              if (mExtractSource == mExtractEdit) return;
+              const std::string next = mExtractSource->getText().toUTF8();
+              if (((TextView*)mExtractEdit)->getText().toUTF8() == next) return;
+              ((TextView*)mExtractEdit)->setText(next);
               mExtractDirty = false;
           }
       };
@@ -255,6 +281,16 @@ public:
       if(!on && !mExtracting) return;
       ensureExtractContent();
       if(on && (mExtractContent == nullptr || source == nullptr)) return;
+      /* Self-extract refuse: the display-only bar must never be its own
+       * extract source. Binding the mirror as source installs the mirror
+       * watcher ON the mirror, and every mirror setText re-fires it on
+       * itself (the run-20261112-r1 infinite-recursion stack overflow).
+       * AOSP makes self-extract structurally impossible (ExtractEditText
+       * routes viewClicked to the IMS and redirects its edits to the source
+       * editor, so the mirror is never a serve target); keep the current
+       * chrome/binding - a tap on the bar is caret positioning, not a
+       * serve switch. */
+      if(on && source == (TextView*)mExtractEdit) return;
       if(on){
          if(!mExtracting){
             mNormalContent = getChildAt(0);
@@ -273,7 +309,14 @@ public:
           * the CharSequence* overload TAKES OWNERSHIP (the pitfalls seam). */
          /* via the TextView* base: EditText's own setText(const std::string&)
           * hides the base overloads (C++ name hiding) */
-         ((TextView*)mExtractEdit)->setText(source->getText().toUTF8());
+         /* Skip the write when the text is unchanged: an equal setText still
+          * fires afterTextChanged (re-arming the dirty watcher) and pays a
+          * full relayout for a visual no-op. (AOSP's extract edit is fed via
+          * setExtractedText under internal-change suppression, not an
+          * equality check - this skip is the in-process equivalent.) */
+         const std::string mirrored = source->getText().toUTF8();
+         if (((TextView*)mExtractEdit)->getText().toUTF8() != mirrored)
+             ((TextView*)mExtractEdit)->setText(mirrored);
          if(source->getHint() != nullptr)
              ((TextView*)mExtractEdit)->setHint(source->getHint()->toUTF8());
          mExtractEdit->setInputType(source->getInputType());
@@ -300,7 +343,24 @@ public:
          }
          mExtractSource = source;
          source->addTextChangedListener(mExtractMirrorWatcher);
-         mExtractSourceDetach.onViewDetachedFromWindow = [this](View&) {
+         mExtractSourceDetach.onViewDetachedFromWindow = [this](View& v) {
+            /* Unbind AND remove BOTH copies this binding installed on the
+             * view, or they strand: nulling the binding alone leaves the
+             * mirror watcher firing a stale mirror into a live session from
+             * a recycled/re-attached view (the next setExtract skips the
+             * remove because mExtractSource is already null), and a detach
+             * copy left behind re-fires on the view's NEXT detach, nulling a
+             * since-REBOUND mExtractSource (zombie extract) - the 11-05
+             * listener-strand class, mServedDetach's recipe one screen up.
+             * TextWatcher copies compare by identity (shared mID,
+             * textwatcher.h:36), so removal matches regardless of lambda
+             * content; removing listeners of OTHER lists from inside the
+             * DETACH dispatch never touches the list being iterated. */
+            /* TextWatcher list lives on TextView (AOSP parity); the detach
+             * callback hands us the View base. Cast back - the only install
+             * site (setExtract, TextView* source) guarantees the type. */
+            static_cast<TextView&>(v).removeTextChangedListener(mExtractMirrorWatcher);
+            v.removeOnAttachStateChangeListener(mExtractSourceDetach);
             mExtractSource = nullptr;   /* the editor is going away: unbind */
          };
          source->addOnAttachStateChangeListener(mExtractSourceDetach);
