@@ -542,6 +542,26 @@ static void swBlendColumn(const SURFACE* nsrc, SURFACE* ndst, int sx, int dxp,
     }
 }
 
+/* One pixel-high row, CPU premultiplied source-over (COPY = raw stamp) -
+ * the Y-axis sibling of swBlendColumn: this core rejects odd src/dst Y and
+ * odd height as well, so those edge cases peel a 1px row off to software. */
+static void swBlendRow(const SURFACE* nsrc, SURFACE* ndst, int sx, int sy,
+                       int dxp, int dyp, uint32_t cols, GFXOp op) {
+    const uint32_t* ps = (const uint32_t*)(nsrc->buffer + sy * nsrc->pitch + sx * 4);
+    uint32_t* pd = (uint32_t*)(ndst->buffer + dyp * ndst->pitch + dxp * 4);
+    for (uint32_t x = 0; x < cols; x++) {
+        if (op == GFX_OP_COPY || (ps[x] >> 24) == 255) pd[x] = ps[x];
+        else if ((ps[x] >> 24) == 0) { /* keep destination */ }
+        else {
+            const uint32_t sa = ps[x] >> 24, ia = 255 - sa;
+            const uint32_t ob  = (( ps[x]        & 0xFF) + (( pd[x]        & 0xFF) * ia + 127) / 255);
+            const uint32_t og  = (((ps[x] >>  8) & 0xFF) + (((pd[x] >>  8) & 0xFF) * ia + 127) / 255);
+            const uint32_t orr = (((ps[x] >> 16) & 0xFF) + (((pd[x] >> 16) & 0xFF) * ia + 127) / 255);
+            pd[x] = 0xFF000000u | ob | (og << 8) | (orr << 16);
+        }
+    }
+}
+
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,
                 const GFXRect* srcrect, const GFXBlitOpt* opt) {
     SURFACE* ndst = (SURFACE*)dstsurface;
@@ -580,22 +600,38 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
      * runtime override says so; a scaled OVER then has no software
      * equivalent here either - hand it to the framework's cairo scaler. */
     const bool swForced = (op != GFX_OP_COPY) && (rgaOverMode == RGA_OVER_SW);
-    const bool hw = rgaAvailable && rgaEligible(nsrc, ndst) && !swForced;
+    /* Parity gate, board-proven 1113 (rotate-270 popup logs): this core
+     * rejects odd dst X AND odd src X ("(1,0,90x208)->(352,966...)" = -3
+     * with every other field even - and the dx-peel below manufactures
+     * exactly that shape out of an even-src blit). Peeling a column flips
+     * BOTH parities at once, so only blits whose dx and rs.x parities
+     * MATCH can be evened: both odd -> one leading column to software,
+     * even remainder on hardware. A MISMATCH (one odd, one even) can
+     * never be split even - skip the hardware attempt entirely: silent
+     * software route, no imcheck roundtrip, no -3 log every frame. */
+    const bool hw = rgaAvailable && rgaEligible(nsrc, ndst) && !swForced
+                    && (((dx ^ rs.x) & 1) == 0)
+                    && (((dy ^ rs.y) & 1) == 0);   /* Y axis: same rule family
+                        * (board: "(0,1,480x1279)->(0,0)" rejects with every
+                        * X-side field even) - mismatched dy/rs.y parity can
+                        * not be split even, straight to software */
     if (swForced && scaled)
         return E_ERROR;
     if (hw) {
-        /* This core rejects ODD dst X too (board log: "OVER 478x1280 -> 1,0"
-         * = -3 at even width - a centered-scale enter frame, (480-478)/2 = 1).
-         * Split the leading pixel column to software - same discipline as the
-         * trailing odd-width column below - so the remainder starts at an
-         * even X and the RGA takes everything but the 1px edge. Scaled blits
-         * snap the X even (-1px, invisible mid-animation, same tradeoff as
-         * the width snap). */
+        /* Parity gate above guarantees dx and rs.x share parity here; with
+         * both odd, peel the leading pixel column to software (same
+         * discipline as the trailing odd-width column below) - the remainder
+         * comes out even on BOTH channels and rides the RGA. Scaled blits
+         * snap dx even instead (dx odd -> dx-1 leaves rs.x odd under the
+         * gate only when the snap broke parity - mid-animation 1px, the
+         * established tradeoff). */
         if ((dx & 1) && !scaled && dw >= 2 && rs.w >= 2) {
             swBlendColumn(nsrc, ndst, rs.x, dx, rs.y, rs.h, op);
             dx++; rs.x++; rs.w--; dw--;
-        } else if (dx & 1) {   /* scaled odd-x: snap even */
+        } else if (dx & 1) {   /* scaled odd-x: snap BOTH even (keeps the
+                                * parity match, mid-animation 1px tradeoff) */
             dx--;
+            if (rs.x > 0) rs.x--;
         }
         /* This core rejects ODD-WIDTH rects as well (board-proven: 384/480
          * succeed, 479 fails imcheck -3, despite the "no alignment" doc claim
@@ -610,6 +646,27 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
             dw += (dx + dw < (int)ndst->width) ? 1 : -1;
             rs.w = (uint32_t)(((uint64_t)rs.w * dw) / dw0) & ~1u;
             if (rs.w < 2) rs.w = 2;
+        }
+        /* Y axis - the same rule family on rows (odd src/dst Y and odd
+         * height reject; see the gate above). Row peels run AFTER the column
+         * peels so the corners stay single-blended: the columns already
+         * covered their x-strips for the full (pre-peel) height, and each
+         * row below spans only the post-peel width. */
+        if ((dy & 1) && !scaled && dh >= 2 && rs.h >= 2) {
+            swBlendRow(nsrc, ndst, rs.x, rs.y, dx, dy, rs.w, op);
+            dy++; rs.y++; rs.h--; dh--;
+        } else if (dy & 1) {   /* scaled both-odd Y: snap both even */
+            dy--;
+            if (rs.y > 0) rs.y--;
+        }
+        if ((dh & 1) && !scaled && dh >= 2 && rs.h >= 2) {
+            swBlendRow(nsrc, ndst, rs.x, rs.y + rs.h - 1, dx, dy + dh - 1, rs.w, op);
+            dh--; rs.h--;   /* the even remainder rides the RGA */
+        } else if (dh & 1) {   /* scaled odd height: snap even, remap src h */
+            const uint32_t dh0 = dh;
+            dh += (dy + dh < (int)ndst->height) ? 1 : -1;
+            rs.h = (uint32_t)(((uint64_t)rs.h * dh) / dh0) & ~1u;
+            if (rs.h < 2) rs.h = 2;
         }
         const int rgaFmt = rgaFormatOf(nsrc->format);
         rga_buffer_t src = rgaWrapSurface(nsrc, rgaFmt);
