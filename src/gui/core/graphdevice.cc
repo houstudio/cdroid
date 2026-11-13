@@ -844,7 +844,16 @@ void GraphDevice::composeSurfaces(){
             const bool grot = (rotation != Display::ROTATION_0);
             if (grot) {
                 gbx = g->bounds.left; gby = g->bounds.top;
-                rotateRectInWindow(g->bounds, gr, grRot, gbx, gby, rotation);
+                /* rs must be WINDOW-LOCAL - rotateRectInWindow's contract
+                 * (the window blit route feeds local damage rects, cf. the
+                 * bx=by=0 call below). gr is bounds-based ABSOLUTE; feeding
+                 * it raw double-counted the window origin and landed the
+                 * ghost off by (-bounds.top, +bounds.left): menus anchored
+                 * near the view origin hid the error, a centered Spinner
+                 * list jumped right-to-left (bounds 600,200 -> dst.x -16). */
+                Rect grLocal = gr;
+                grLocal.offset(-g->bounds.left, -g->bounds.top);
+                rotateRectInWindow(g->bounds, grLocal, grRot, gbx, gby, rotation);
             }
             const GFXBlitOpt ghostFade = { GFX_OP_OVER,
                     (uint8_t)(g->alpha * 255.f + 0.5f) };
@@ -882,9 +891,30 @@ void GraphDevice::composeSurfaces(){
                 pat->set_matrix(m);
                 pat->set_extend(Cairo::Pattern::Extend::PAD);
             } else if (grot) {
-                /* canvas already rotated: place the snapshot 1:1 at the
-                 * rotated frame origin */
-                mPrimaryContext->set_source(g->snapshot, gbx, gby);
+                /* Rotated cairo fallback: clip to the SAME rotated footprint
+                 * the backend route blits (ghostDst, from rotateRectInWindow)
+                 * and pattern-map the snapshot's ghostSrc region into it -
+                 * same discipline as the !grot scaled branch above. The old
+                 * 1:1 paint at (gbx, gby) used the UNROTATED bounds origin
+                 * with no clip: any backend that declines the ghost blit
+                 * (rk3506 RGA rejects scaled shrinks with odd ramp geometry,
+                 * returns E_ERROR, lands here) flashed its exit ghosts at
+                 * the pre-rotation position. Under rotation scale is pinned
+                 * to 1, so the matrix is a pure placement in practice; the
+                 * scale-capable form keeps it correct if that pin ever
+                 * lifts. */
+                mPrimaryContext->rectangle(ghostDst.x, ghostDst.y,
+                                           ghostDst.w, ghostDst.h);
+                mPrimaryContext->clip();
+                mPrimaryContext->set_source(g->snapshot, 0, 0);
+                Cairo::RefPtr<Cairo::Pattern> pat = mPrimaryContext->get_source();
+                Cairo::Matrix m;
+                m.xx = ghostSrc.w ? (double)ghostDst.w / ghostSrc.w : 1.0;
+                m.yx = 0; m.xy = 0;
+                m.yy = ghostSrc.h ? (double)ghostDst.h / ghostSrc.h : 1.0;
+                m.x0 = ghostDst.x;  m.y0 = ghostDst.y;
+                pat->set_matrix(m);
+                pat->set_extend(Cairo::Pattern::Extend::PAD);
             } else {
                 mPrimaryContext->set_source(g->snapshot,
                         g->bounds.left + g->dx, g->bounds.top + g->dy);
