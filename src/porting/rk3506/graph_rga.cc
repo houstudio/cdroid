@@ -90,6 +90,11 @@ typedef struct {
     char*    buffer;   /* mmap for cairo / the software fallback */
     int      ishw;     /* the CRTC-scanned primary surface */
     int      used;     /* pool slot claim flag */
+    int      rgaRejected; /* imcheck declined a blit touching this surface once
+                           * (an unmodeled geometry rule - e.g. the odd-wstride
+                           * 109px canvas): stop retrying the hw path for it so a
+                           * 30fps redraw does not spam -3 lines every frame.
+                           * Reset on pool re-claim (new geometry, new chance). */
 } SURFACE;
 
 static int drmFD = -1;
@@ -206,6 +211,7 @@ static rga_buffer_t rgaWrapSurface(const SURFACE* s, int rgaFmt) {
  * a usable buffer binding (dma-buf export on the fd route, mmap on the va
  * route) and channel geometry inside the RGA2-Lite2 limits. */
 static bool rgaEligible(const SURFACE* src, const SURFACE* dst) {
+    if (src->rgaRejected) return false;   /* latched imcheck refusal */
     const int fmt = rgaFormatOf(src->format);
     if (fmt < 0 || dst->format != src->format)
         return false;
@@ -371,6 +377,7 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
         }
         if (gfx) {
             gfx->used   = 1;
+            gfx->rgaRejected = 0;   /* fresh claim = fresh geometry, retry hw */
             gfx->width  = width;
             gfx->height = height;
             gfx->pitch  = width * 4;
@@ -651,7 +658,11 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
             }
             /* Autopsy: imcheck_t gives the userspace validation verdict and
              * imStrError_t the human reason; the geometry dump next to it
-             * pins which channel/rect the complaint is about. */
+             * pins which channel/rect the complaint is about. Latch the
+             * refusal on the SOURCE surface: an unmodeled rule (odd src-x,
+             * odd wstride...) would otherwise re-log every frame a small
+             * canvas keeps redrawing - one autopsy per claim, then silent. */
+            nsrc->rgaRejected = 1;
             IM_STATUS chk = imcheck_t(src, dst, pat, srect, drect, prect, usage);
             LOGE("RGA improcess=%d(%s) imcheck=%d(%s) %s %d,%d-%dx%d -> %d,%d %ux%u "
                  "src=%ux%u pitch=%u fd=%d dst=%ux%u pitch=%u fd=%d - software fallback",
