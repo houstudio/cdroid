@@ -193,19 +193,26 @@ TEST_F(GRAPH,CreateSurface_2){
 }
 
 TEST_F(GRAPH,Alpha){
-    GFXHANDLE surface=0;
+    GFXHANDLE mainsurface=0,surface=0;
     uint32_t width,height,pitch;
     uint32_t *buffer;
     ASSERT_EQ(0,GFXGetDisplaySize(0,&width,&height));
-    ASSERT_EQ(0,GFXCreateSurface(0,&surface,width,height,GPF_ARGB,1));
+    ASSERT_EQ(0,GFXCreateSurface(0,&mainsurface,width,height,GPF_ARGB,1));
+    ASSERT_EQ(0,GFXCreateSurface(0,&surface,width,height,GPF_ARGB,0));
     GFXLockSurface(surface,(void**)&buffer,&pitch);
     GFXFillRect(surface,NULL,0xFFFFFFFF);
+    GFXRect dstr={0,0,width,height};   /* natural size at (0,0): no scale */
     for(int i=0;i<256;i++){
-        GFXSurfaceSetOpacity(surface,i);
+        /* The old GFXSurfaceSetOpacity(surface,i) invariant, carried over to the
+           blit-side alpha: opt.alpha is a blit-time whole-source multiplier and
+           must never rewrite the SOURCE surface's own pixels. */
+        GFXBlitOpt opt={GFX_OP_OVER,(uint8_t)i};
+        ASSERT_EQ(0,GFXBlit(mainsurface,&dstr,surface,NULL,&opt));
         for(int j=0;j<1000;j++)
             ASSERT_EQ(buffer[j],0xFFFFFFFF);
     }
-    ASSERT_EQ(0,GFXDestroySurface(surface));     
+    ASSERT_EQ(0,GFXDestroySurface(surface));
+    ASSERT_EQ(0,GFXDestroySurface(mainsurface));
 }
 
 TEST_F(GRAPH,Colors){
@@ -245,7 +252,8 @@ TEST_F(GRAPH,Blit){
     GFXFillRect(surface,&r,0xFF0000FF);
     r.x=0;
     GFXFillRect(surface,&r,0xFFFFFFFF);
-    GFXBlit(mainsurface,0,0,surface,NULL);
+    GFXRect dstr={0,0,width,height};   /* natural size at (0,0): no scale */
+    GFXBlit(mainsurface,&dstr,surface,NULL,NULL);
     sleep(2);
     ASSERT_EQ(0,GFXDestroySurface(surface));
     ASSERT_EQ(0,GFXDestroySurface(mainsurface));
@@ -276,10 +284,12 @@ TEST_F(GRAPH,Multilayer){
                int x=k-500+rand()%width;
                int y=k-500+rand()%height;
                GFXGetSurfaceInfo(layers[i],(uint32_t*)&sw,(uint32_t*)&sh,&fmt);
-               if((x+sw>0) && (y+sh>0) && (x<(int)width) && (y<(int)height)) 
-                   ASSERT_EQ(0,GFXBlit(hwsurface,x,y,layers[i],NULL));
+               /* place at (x,y) at the layer's natural size: no scaling */
+               GFXRect dst={(int32_t)x,(int32_t)y,(uint32_t)sw,(uint32_t)sh};
+               if((x+sw>0) && (y+sh>0) && (x<(int)width) && (y<(int)height))
+                   ASSERT_EQ(0,GFXBlit(hwsurface,&dst,layers[i],NULL,NULL));
                else
-                   ASSERT_NE(0,GFXBlit(hwsurface,x,y,layers[i],NULL));
+                   ASSERT_NE(0,GFXBlit(hwsurface,&dst,layers[i],NULL,NULL));
            }
         }
         GFXFlip(hwsurface); 
@@ -347,8 +357,9 @@ TEST_F(GRAPH,Benchmark_Blit){
 
    GFXFillRect(surface2,NULL,0xFFFF0000);
    gettimeofday(&t1,NULL);
+   GFXRect dstr={0,0,width,height};   /* natural size at (0,0): no scale */
    for(int i=0;i<TEST_TIMES;i++)
-      GFXBlit(mainsurface,0,0,surface2,NULL);
+      GFXBlit(mainsurface,&dstr,surface2,NULL,NULL);
    gettimeofday(&t2,NULL);
    int usedtime=(t2.tv_sec*1000+t2.tv_usec/1000-t1.tv_sec*1000+t1.tv_usec/1000);
    printf("BlitSpeed=%fms/frame\r\n",usedtime/(float)TEST_TIMES);
@@ -410,10 +421,12 @@ TEST_F(GRAPH,Blit_Normal){
     GFXCreateSurface(0,&swsurface,800,600,GPF_ARGB,0);
     GFXRect r={0,0,800,600};
     GFXFillRect(swsurface,&r,0xFFFF0000);
-    GFXBlit(hwsurface,0,0,swsurface,NULL);
+    GFXRect dstr={0,0,800,600};   /* natural size at (0,0): no scale */
+    GFXBlit(hwsurface,&dstr,swsurface,NULL,NULL);
 
-    GFXFillRect(swsurface,&r,0xFF00FF00);   
-    GFXBlit(hwsurface,100,100,swsurface,NULL);
+    GFXFillRect(swsurface,&r,0xFF00FF00);
+    dstr.x=100;dstr.y=100;
+    GFXBlit(hwsurface,&dstr,swsurface,NULL,NULL);
 
     GFXFlip(hwsurface);
     sleep(2);  
@@ -434,22 +447,24 @@ TEST_F(GRAPH,Blit_CheckColor){
     GFXFillRect(hwsurface,NULL,0);
     GFXFillRect(swsurface,NULL,FILLCOLOR);
     
-    GFXBlit(hwsurface,r.x,r.y,swsurface,NULL);
+    GFXBlit(hwsurface,&r,swsurface,NULL,NULL);   /* r already the 200x200 dst */
     ASSERT_EQ(0xFFFF,CheckColor(hwsurface,&r,FILLCOLOR));
 
     GFXFillRect(hwsurface,NULL,0);r.x+=100;r.y+=100;
-    GFXBlit(hwsurface,r.x,r.y,swsurface,NULL);
+    GFXBlit(hwsurface,&r,swsurface,NULL,NULL);
     ASSERT_EQ(0xFFFF,CheckColor(hwsurface,&r,FILLCOLOR));
 
     GFXFillRect(hwsurface,NULL,0);
     setRect(r,0,0,200,200);
-    GFXBlit(hwsurface,-100,-100,swsurface,NULL);
+    r.x=-100;r.y=-100;   /* partially offscreen: place at (-100,-100) */
+    GFXBlit(hwsurface,&r,swsurface,NULL,NULL);
     setRect(r,0,0,100,100);
     ASSERT_EQ(0xFFFF,CheckColor(hwsurface,&r,FILLCOLOR));
 
     GFXFillRect(hwsurface,NULL,0);
     setRect(r,0,0,200,200);
-    GFXBlit(hwsurface,width-100,height-100,swsurface,NULL);
+    r.x=(int32_t)width-100;r.y=(int32_t)height-100;   /* partially offscreen bottom-right */
+    GFXBlit(hwsurface,&r,swsurface,NULL,NULL);
     setRect(r,width-100,height-100,100,100);
     ASSERT_EQ(0xFFFF,CheckColor(hwsurface,&r,FILLCOLOR));
 
@@ -472,7 +487,7 @@ TEST_F(GRAPH,Blit_Range){
         uint32_t color=0xFF000000|(((255-x)&0xFF)<<16)|((x&0xFF)<<8)|((128+x)&0xFF);
         r.x=x;r.y=x;
         GFXFillRect(swsurface,NULL,color);
-        GFXBlit(hwsurface,x,x,swsurface,NULL);
+        GFXBlit(hwsurface,&r,swsurface,NULL,NULL);   /* r = (x,x) at 320x240 natural size */
         CheckColor(hwsurface,&r,color);
         usleep(50000);
     } 
