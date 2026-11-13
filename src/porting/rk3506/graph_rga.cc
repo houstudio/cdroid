@@ -17,10 +17,14 @@
  *
  * Pixel formats: dumb/AddFB2 uses DRM_FORMAT_XRGB8888 = u32 0xXXRRGGBB in
  * little-endian memory - byte-identical to cairo ARGB32 (GPF_ARGB), alpha
- * byte ignored by the VOP. RGA keeps the mapping GPF_ARGB ->
- * RK_FORMAT_BGRA_8888 (cairo ARGB32 memory layout IS what RK_FORMAT_BGRA_8888
- * names); the alpha the RGA composites into the X byte is simply not scanned
- * out.
+ * byte ignored by the VOP. RGA mapping: GPF_ARGB -> RK_FORMAT_RGBA_8888.
+ * NOTE the naming inversion: librga's 8888 names are swapped relative to
+ * common usage - this core's caps list has only "RGBA/ARGB_8888" (the
+ * BGRA_8888 constant is rejected by imcheck - the 1113 "-3 on everything"
+ * case), and Rockchip's production rkadk stack feeds its BGRA8888 frames
+ * to RGA as RK_FORMAT_RGBA_8888 with correct colors (see graph_im2d.c).
+ * Verify once on the board with a red/blue pattern; if channels swap, the
+ * constant flips back - and THAT would mean the caps table lies instead.
  *
  * Hardware (RK3506 = RGA2-Lite2 per the librga design index):
  *   - src max 1280x8192, dst max 1280x4096, min 2x2
@@ -80,6 +84,8 @@ typedef struct {
     uint32_t size;     /* dumb buffer byte size (slot capacity, not the claim) */
     uint32_t handle;   /* GEM handle of the dumb buffer */
     int      primeFd;  /* dma-buf export for RGA, -1 when unavailable */
+    int      rgaHandle; /* cached importbuffer_fd registration (librga),
+                         * 0 = none; rga_buffer_handle_t is a plain int */
     uint32_t fbId;     /* KMS framebuffer object (page-flippable) */
     char*    buffer;   /* mmap for cairo / the software fallback */
     int      ishw;     /* the CRTC-scanned primary surface */
@@ -129,32 +135,86 @@ static bool rgaAvailable = false;
 enum RgaOverMode { RGA_OVER_PREMUL, RGA_OVER_RAW, RGA_OVER_SW };
 static RgaOverMode rgaOverMode = RGA_OVER_PREMUL;
 
+/* Buffer binding for the RGA channels - runtime A/B for the "-3 Invalid
+ * parameters on every improcess" case where the library's own imcheck
+ * rejects the geometry (fd dma-buf import needs the multi-core RGA driver
+ * >= v1.2.0; the legacy RGA2 driver only takes physical/virtual addresses):
+ *   fd (default) - wrapbuffer_fd_t on the prime export, the fast path
+ *   va           - wrapbuffer_virtualaddr_t on the mmap - works with every
+ *                  RGA2 driver generation (the driver pins the user pages
+ *                  through its MMU per call), slightly slower per blit */
+enum RgaBufMode { RGA_BUF_FD, RGA_BUF_VA };
+static RgaBufMode rgaBufMode = RGA_BUF_FD;
+
 /* Map a CDROID pixel format to its RGA counterpart, -1 when unsupported.
  * cairo ARGB32 (GPF_ARGB) is the u32 0xAARRGGBB, i.e. B,G,R,A bytes in
  * little-endian memory - that memory layout is what RK_FORMAT_BGRA_8888
  * names. GPF_ABGR (u32 0xAABBGGRR = R,G,B,A bytes) is RK_FORMAT_RGBA_8888. */
 static int rgaFormatOf(int format) {
     switch (format) {
-    case GPF_ARGB: return RK_FORMAT_BGRA_8888;
-    case GPF_ABGR: return RK_FORMAT_RGBA_8888;
+    case GPF_ARGB: return RK_FORMAT_RGBA_8888;  /* naming inversion - see
+                                                  * the header note + the
+                                                  * board red/blue check */
+    case GPF_ABGR: return RK_FORMAT_BGRA_8888;
     default:       return -1;
     }
 }
 
-/* The RGA takes pixels for wstride/hstride; pitch is bytes. */
+/* One importbuffer_fd registration per surface LIFETIME-of-claim (the rkadk
+ * production recipe): the pool slot's dma-buf fd stays valid across
+ * recycles, so the registration rides the claim - registered at
+ * GFXCreateSurface with the claim geometry, released at recycle/destroy.
+ * wrapbuffer_handle_t below is a plain struct filler (no ioctl), safe to
+ * rebuild per blit. */
+static void rgaRegisterSurface(SURFACE* s) {
+    if (!rgaAvailable || s->primeFd < 0) return;
+    if (s->rgaHandle > 0) releasebuffer_handle(s->rgaHandle);
+    im_handle_param_t p;   /* this lib version names them width/height
+                            * (pixels), NOT width_stride/height_stride */
+    memset(&p, 0, sizeof(p));
+    p.width  = s->pitch >> 2;
+    p.height = s->height;
+    p.format = rgaFormatOf(s->format);
+    if (p.format < 0) return;
+    s->rgaHandle = importbuffer_fd(s->primeFd, &p);
+    if (s->rgaHandle <= 0)
+        LOGW("importbuffer_fd failed - per-call fd wrap fallback");
+}
+
+static void rgaUnregisterSurface(SURFACE* s) {
+    if (s->rgaHandle > 0) {
+        releasebuffer_handle(s->rgaHandle);
+        s->rgaHandle = 0;
+    }
+}
+
+/* The RGA takes pixels for wstride/hstride; pitch is bytes. Registered
+ * surfaces take the cached-handle route (the production pattern), anything
+ * else falls back to the per-call fd/va wrapping. */
 static rga_buffer_t rgaWrapSurface(const SURFACE* s, int rgaFmt) {
+    if (s->rgaHandle > 0)
+        return wrapbuffer_handle_t(s->rgaHandle, s->width, s->height,
+                                   s->pitch >> 2, s->height, rgaFmt);
+    if (rgaBufMode == RGA_BUF_VA)
+        return wrapbuffer_virtualaddr_t(s->buffer, s->width, s->height,
+                                        s->pitch >> 2, s->height, rgaFmt);
     return wrapbuffer_fd_t(s->primeFd, s->width, s->height,
                            s->pitch >> 2, s->height, rgaFmt);
 }
 
 /* Hardware eligibility: known format on both sides, uniform pixel pitch,
- * a live dma-buf export and channel geometry inside the RGA2-Lite2 limits. */
+ * a usable buffer binding (dma-buf export on the fd route, mmap on the va
+ * route) and channel geometry inside the RGA2-Lite2 limits. */
 static bool rgaEligible(const SURFACE* src, const SURFACE* dst) {
     const int fmt = rgaFormatOf(src->format);
     if (fmt < 0 || dst->format != src->format)
         return false;
-    if (src->primeFd < 0 || dst->primeFd < 0)
+    if (rgaBufMode == RGA_BUF_FD) {
+        if (src->primeFd < 0 || dst->primeFd < 0)
+            return false;
+    } else if (!src->buffer || !dst->buffer) {
         return false;
+    }
     if ((src->pitch | dst->pitch) & 3)
         return false;
     if ((src->pitch >> 2) > RGA_MAX_WIDTH || src->height > RGA_MAX_SRC_HEIGHT)
@@ -197,6 +257,9 @@ static int modeset_create_fb(int fd, SURFACE* bo) {
 }
 
 static void modeset_destroy_fb(int fd, SURFACE* bo) {
+#ifdef HAVE_RGA
+    rgaUnregisterSurface(bo);
+#endif
     if (bo->primeFd >= 0) { close(bo->primeFd); bo->primeFd = -1; }
     drmModeRmFB(fd, bo->fbId);
     munmap(bo->buffer, bo->size);
@@ -236,6 +299,13 @@ int32_t GFXInit() {
         else if (!strcmp(over, "sw"))   rgaOverMode = RGA_OVER_SW;
         else                            rgaOverMode = RGA_OVER_PREMUL;
         LOGI("RGA over-mode: %s (CDROID_RGA_OVER)", over);
+    }
+    const char* buf = getenv("CDROID_RGA_BUF");
+    if (buf) {
+        if (!strcmp(buf, "va"))         rgaBufMode = RGA_BUF_VA;
+        else                            rgaBufMode = RGA_BUF_FD;
+        LOGI("RGA buffer binding: %s (CDROID_RGA_BUF)",
+             rgaBufMode == RGA_BUF_VA ? "virtualaddr" : "fd");
     }
 #endif
     return E_OK;
@@ -306,6 +376,9 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
             gfx->pitch  = width * 4;
             gfx->format = format;
             gfx->ishw   = 0;
+#ifdef HAVE_RGA
+            rgaRegisterSurface(gfx);   /* registration rides the claim */
+#endif
             *surface = gfx;
             LOGI("surface %p (pool slot %d) size=%ux%u fd=%d live=%d",
                  gfx, (int)(gfx - &poolSurfaces[0]), width, height, gfx->primeFd, ++liveSurfaces);
@@ -336,6 +409,9 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
         *surface = NULL;
         return E_ERROR;
     }
+#ifdef HAVE_RGA
+    rgaRegisterSurface(gfx);
+#endif
     LOGI("surface %p size=%ux%u buffer=%p fb=%u fd=%d hw=%d live=%d",
          gfx, width, height, gfx->buffer, gfx->fbId, gfx->primeFd, hwsurface, ++liveSurfaces);
     if (hwsurface) {
@@ -425,6 +501,30 @@ static bool clipBlit(SURFACE* ndst, int* dx, int* dy, GFXRect* rs, uint32_t* dw,
     return rs->w > 0 && rs->h > 0 && *dw > 0 && *dh > 0;
 }
 
+/* One pixel-wide column, CPU premultiplied source-over (COPY = raw stamp) -
+ * the even-x / even-width REMAINDER rides the RGA: this core rejects odd dst
+ * X and odd width, so both edge cases peel a 1px column off to software. */
+static void swBlendColumn(const SURFACE* nsrc, SURFACE* ndst, int sx, int dxp,
+                          uint32_t y0, uint32_t rows, GFXOp op) {
+    uint8_t* pcs = (uint8_t*)(nsrc->buffer + y0 * nsrc->pitch + sx * 4);
+    uint8_t* pcd = (uint8_t*)(ndst->buffer + y0 * ndst->pitch + dxp * 4);
+    for (uint32_t y = 0; y < rows; y++) {
+        uint32_t* ps = (uint32_t*)pcs;
+        uint32_t* pd = (uint32_t*)pcd;
+        if (op == GFX_OP_COPY || (*ps >> 24) == 255) *pd = *ps;
+        else if ((*ps >> 24) == 0) { /* keep destination */ }
+        else {
+            const uint32_t sa = *ps >> 24, ia = 255 - sa;
+            const uint32_t ob  = (( *ps        & 0xFF) + (( *pd        & 0xFF) * ia + 127) / 255);
+            const uint32_t og  = (((*ps >>  8) & 0xFF) + (((*pd >>  8) & 0xFF) * ia + 127) / 255);
+            const uint32_t orr = (((*ps >> 16) & 0xFF) + (((*pd >> 16) & 0xFF) * ia + 127) / 255);
+            *pd = 0xFF000000u | ob | (og << 8) | (orr << 16);
+        }
+        pcs += nsrc->pitch;
+        pcd += ndst->pitch;
+    }
+}
+
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,
                 const GFXRect* srcrect, const GFXBlitOpt* opt) {
     SURFACE* ndst = (SURFACE*)dstsurface;
@@ -467,6 +567,33 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     if (swForced && scaled)
         return E_ERROR;
     if (hw) {
+        /* This core rejects ODD dst X too (board log: "OVER 478x1280 -> 1,0"
+         * = -3 at even width - a centered-scale enter frame, (480-478)/2 = 1).
+         * Split the leading pixel column to software - same discipline as the
+         * trailing odd-width column below - so the remainder starts at an
+         * even X and the RGA takes everything but the 1px edge. Scaled blits
+         * snap the X even (-1px, invisible mid-animation, same tradeoff as
+         * the width snap). */
+        if ((dx & 1) && !scaled && dw >= 2 && rs.w >= 2) {
+            swBlendColumn(nsrc, ndst, rs.x, dx, rs.y, rs.h, op);
+            dx++; rs.x++; rs.w--; dw--;
+        } else if (dx & 1) {   /* scaled odd-x: snap even */
+            dx--;
+        }
+        /* This core rejects ODD-WIDTH rects as well (board-proven: 384/480
+         * succeed, 479 fails imcheck -3, despite the "no alignment" doc claim
+         * for 8888). Split the trailing odd column off to software and let
+         * the RGA take the even remainder. Scaled blits snap the dst width
+         * even (+/-1px, invisible mid-animation) and remap the src width. */
+        if ((dw & 1) && !scaled && dw >= 2 && rs.w >= 2) {
+            swBlendColumn(nsrc, ndst, rs.x + rs.w - 1, dx + dw - 1, rs.y, rs.h, op);
+            dw--; rs.w--;   /* the even remainder rides the RGA */
+        } else if (dw & 1) {   /* scaled odd: snap even, remap src width */
+            const uint32_t dw0 = dw;
+            dw += (dx + dw < (int)ndst->width) ? 1 : -1;
+            rs.w = (uint32_t)(((uint64_t)rs.w * dw) / dw0) & ~1u;
+            if (rs.w < 2) rs.w = 2;
+        }
         const int rgaFmt = rgaFormatOf(nsrc->format);
         rga_buffer_t src = rgaWrapSurface(nsrc, rgaFmt);
         rga_buffer_t dst = rgaWrapSurface(ndst, rgaFmt);
@@ -499,8 +626,19 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
              * NOERROR(2) alias some versions use is accepted too. Checking
              * only NOERROR misreads every real success as a failure and
              * re-runs the blit in software (correct output, zero gain). */
-            if (st == IM_STATUS_NOERROR || st == IM_STATUS_SUCCESS)
+            if (st == IM_STATUS_NOERROR || st == IM_STATUS_SUCCESS) {
+                /* successes are silent by design - log the FIRST one so a
+                 * board run proves the hardware path went live (the log
+                 * otherwise only ever shows failures). */
+                static bool hwFirstSuccess = false;
+                if (!hwFirstSuccess) {
+                    hwFirstSuccess = true;
+                    LOGI("RGA hw blit FIRST SUCCESS: %s %d,%d-%ux%u -> %d,%d %ux%u",
+                         op == GFX_OP_COPY ? "COPY" : "OVER",
+                         rs.x, rs.y, rs.w, rs.h, dx, dy, dw, dh);
+                }
                 return E_OK;
+            }
             /* Autopsy: imcheck_t gives the userspace validation verdict and
              * imStrError_t the human reason; the geometry dump next to it
              * pins which channel/rect the complaint is about. */
@@ -578,7 +716,11 @@ int32_t GFXDestroySurface(GFXHANDLE surface) {
     if (primary == gfx) primary = nullptr;
     if (isPoolSlot(gfx)) {
         /* Recycle: the dumb buffer, its mmap and its prime fd stay alive -
-         * no kernel GEM churn, and the fd librga wrapped is stable. */
+         * no kernel GEM churn. The RGA registration is claim-scoped: the
+         * next claim re-registers with its own geometry. */
+#ifdef HAVE_RGA
+        rgaUnregisterSurface(gfx);
+#endif
         gfx->used = 0;
         LOGI("surface %p (pool slot %d) recycled live=%d",
              gfx, (int)(gfx - &poolSurfaces[0]), --liveSurfaces);
