@@ -57,6 +57,85 @@ std::string WpaResponseParser::unquote(const std::string& value) {
     return value;
 }
 
+/* hostap printf_decode (wpa_supplicant src/utils/common.c), the decoder for
+ * every SSID the ctrl_iface hands out in text form: wpa_ssid_txt escapes
+ * each non-printable byte as \xHH (SCAN_RESULTS, STATUS, LIST_NETWORKS,
+ * event ssid= args), printf_encode additionally escapes \\ \" \e \n \r \t
+ * (GET_NETWORK values, the daemon-saved conf). Rules, as the original:
+ *   \xHH  -> byte (two hex digits; one valid digit takes one byte)
+ *   \\ \" \n \r \t \e       -> the corresponding byte
+ *   \NNN  -> up to three octal digits, truncated to a byte
+ *   \x with no hex digit   -> dropped (the char after x emits normally)
+ *   any other escape       -> backslash dropped, the char emits on its own pass
+ *   trailing backslash     -> dropped
+ * Plain ASCII without backslashes round-trips unchanged. */
+std::string WpaResponseParser::decodeEscaped(const std::string& text) {
+    auto hexVal = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    std::string out;
+    out.reserve(text.size());
+    size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i++];
+        if (c != '\\') {
+            out.push_back(c);
+            continue;
+        }
+        if (i >= text.size()) break;   /* trailing backslash: nothing follows */
+        const char esc = text[i];
+        if (esc == 'x') {
+            i++;
+            const int hi = (i < text.size()) ? hexVal(text[i]) : -1;
+            if (hi >= 0) {
+                const int lo = (i + 1 < text.size()) ? hexVal(text[i + 1]) : -1;
+                if (lo >= 0) {
+                    out.push_back(static_cast<char>((hi << 4) | lo));
+                    i += 2;
+                } else {
+                    out.push_back(static_cast<char>(hi));   /* single digit */
+                    i += 1;
+                }
+            }
+        } else if (esc == '\\') {
+            out.push_back('\\');
+            i++;
+        } else if (esc == '"') {
+            out.push_back('"');
+            i++;
+        } else if (esc == 'n') {
+            out.push_back('\n');
+            i++;
+        } else if (esc == 'r') {
+            out.push_back('\r');
+            i++;
+        } else if (esc == 't') {
+            out.push_back('\t');
+            i++;
+        } else if (esc == 'e') {
+            out.push_back('\033');
+            i++;
+        } else if (esc >= '0' && esc <= '7') {
+            /* up to three octal digits, truncated to a byte, as the original */
+            int val = esc - '0';
+            i++;
+            for (int digits = 1; digits < 3; digits++) {
+                if (i >= text.size() || text[i] < '0' || text[i] > '7') break;
+                val = val * 8 + (text[i] - '0');
+                i++;
+            }
+            out.push_back(static_cast<char>(val));
+        } else {
+            /* unknown escape: the backslash is dropped, the char itself
+             * emits on its own pass (printf_decode's default case) */
+        }
+    }
+    return out;
+}
+
 /* --- SCAN_RESULTS --------------------------------------------------------- */
 
 std::vector<ScanResult> WpaResponseParser::parseScanResults(const std::string& scanResults) {
@@ -70,17 +149,21 @@ std::vector<ScanResult> WpaResponseParser::parseScanResults(const std::string& s
         result.frequency = atoi(fields[1].c_str());
         result.level = atoi(fields[2].c_str());
         result.capabilities = fields[3];
-        /* SSID: wpa prints quoted UTF-8, unquoted hex, or empty for hidden.
-         * A bare non-hex token (nonstandard reply) falls back to literal.
-         * ScanResult.SSID is the plain decoded text (ScanResult.java:84) —
-         * the quoted form belongs to WifiConfiguration.SSID, which callers
-         * build with the '"' + SSID + '"' idiom. */
-        result.SSID = fields[4];
-        if (!fields[4].empty()) {
+        /* SSID: the column is wpa_ssid_txt output — printable bytes as-is,
+         * non-printable/non-ASCII escaped as \xHH, never quoted. Decode the
+         * escapes first (plain ASCII round-trips unchanged), then keep the
+         * quoted/hex tolerance of WifiSsid::fromString for nonstandard
+         * replies. ScanResult.SSID is the plain decoded text
+         * (ScanResult.java:84) — the quoted form belongs to
+         * WifiConfiguration.SSID, which callers build with the
+         * '"' + SSID + '"' idiom. */
+        const std::string ssidToken = decodeEscaped(fields[4]);
+        result.SSID = ssidToken;
+        if (!ssidToken.empty()) {
             try {
-                result.wifiSsid = WifiSsid::fromString(fields[4]);
+                result.wifiSsid = WifiSsid::fromString(ssidToken);
             } catch (const std::invalid_argument&) {
-                result.wifiSsid = WifiSsid::fromUtf8Text(fields[4]);
+                result.wifiSsid = WifiSsid::fromUtf8Text(ssidToken);
             }
             result.SSID = ScanResult::displaySsid(result.wifiSsid);
         }
@@ -105,10 +188,10 @@ void WpaResponseParser::applyStatus(WifiInfo& info, const std::string& status) {
         if (key == "bssid") {
             info.setBSSID(value);
         } else if (key == "ssid") {
-            /* STATUS prints the ssid UNQUOTED (ctrl_iface wpa_ssid_txt) —
-             * unlike SCAN_RESULTS/GET_NETWORK, whose quoted/hex form goes
-             * through WifiSsid::fromString. Literal text here. */
-            info.setSSID(WifiSsid::fromUtf8Text(value));
+            /* STATUS prints the ssid UNQUOTED via wpa_ssid_txt: printable
+             * ASCII as-is, everything else escaped as \xHH. Decode, then
+             * treat the result as raw bytes (the AOSP WifiMonitor path). */
+            info.setSSID(WifiSsid::fromUtf8Text(decodeEscaped(value)));
         } else if (key == "id") {
             info.setNetworkId(atoi(value.c_str()));
         } else if (key == "ip_address") {
@@ -149,7 +232,7 @@ WpaResponseParser::parseListNetworks(const std::string& listNetworks) {
         if (fields.size() < 2) continue;
         NetworkListEntry entry;
         entry.networkId = atoi(fields[0].c_str());
-        entry.ssid = fields[1];
+        entry.ssid = decodeEscaped(fields[1]);   /* wpa_ssid_txt column */
         entry.flags = fields.size() >= 4 ? fields[3] : std::string();
         entries.push_back(entry);
     }
@@ -161,7 +244,14 @@ WpaResponseParser::parseListNetworks(const std::string& listNetworks) {
 void WpaResponseParser::applyNetworkVariable(WifiConfiguration& config, const std::string& variable,
                                              const std::string& value) {
     if (variable == "ssid") {
-        config.SSID = value;
+        /* GET_NETWORK prints the stored ssid printf_encode'd: quoted, with
+         * \xHH escapes for non-ASCII inside the quotes (or bare hex).
+         * Decode inside the quotes so WifiConfiguration.SSID keeps the
+         * quoted-UTF-8 convention over real bytes; the hex form carries no
+         * backslashes and passes through untouched. */
+        config.SSID = (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+                ? "\"" + decodeEscaped(value.substr(1, value.size() - 2)) + "\""
+                : decodeEscaped(value);
     } else if (variable == "bssid") {
         config.BSSID = unquote(value);
     } else if (variable == "psk") {

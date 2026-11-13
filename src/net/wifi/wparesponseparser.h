@@ -22,6 +22,15 @@ public:
     /* "\"text\"" → text; a value without quotes is returned as-is. */
     static std::string unquote(const std::string& value);
 
+    /* hostap printf_decode (src/utils/common.c), ported: the ctrl_iface
+     * prints every SSID in text form with non-printable/non-ASCII bytes
+     * escaped as \xHH (SCAN_RESULTS / STATUS / LIST_NETWORKS / event
+     * ssid= via wpa_ssid_txt; GET_NETWORK values and the daemon-saved conf
+     * via printf_encode), plus \\ \" \e \n \r \t and octal \NNN on decode.
+     * This reverses that escaping; plain ASCII without backslashes decodes
+     * to itself. */
+    static std::string decodeEscaped(const std::string& text);
+
     /* "bssid / frequency / signal level / flags / ssid" table → ScanResults.
      * SSID keeps the wpa convention: quoted UTF-8 or unquoted hex / empty. */
     static std::vector<ScanResult> parseScanResults(const std::string& scanResults);
@@ -34,10 +43,10 @@ public:
     /* SIGNAL_POLL reply (RSSI=/LINKSPEED=/FREQUENCY= lines) → WifiInfo. */
     static void applySignalPoll(WifiInfo& info, const std::string& signalPoll);
 
-    /* LIST_NETWORKS row: network id, ssid (raw), flags ([CURRENT][DISABLED]). */
+    /* LIST_NETWORKS row: network id, ssid, flags ([CURRENT][DISABLED]). */
     struct NetworkListEntry {
         int networkId;
-        std::string ssid;   /* raw value: quoted or hex, exactly as stored */
+        std::string ssid;   /* wpa_ssid_txt text, \xHH escapes decoded */
         std::string flags;
     };
     static std::vector<NetworkListEntry> parseListNetworks(const std::string& listNetworks);

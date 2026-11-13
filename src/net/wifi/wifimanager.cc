@@ -349,7 +349,11 @@ void WifiManager::syncConfiguredNetworksFromStore() {
             std::string val = s.substr(eq + 1);
             if (!val.empty() && val.front() == '"' && val.back() == '"')
                 val = val.substr(1, val.size() - 2);
-            if (key == "ssid") cur.ssid = val;
+            /* The daemon saves non-ASCII values printf_encode'd (a UTF-8
+             * ssid lands in the conf as "\xe8\xbd\xaf..."): decode, or the
+             * escaped text round-trips verbatim into SET_NETWORK below and
+             * programs a network literally named after the escapes. */
+            if (key == "ssid") cur.ssid = WpaResponseParser::decodeEscaped(val);
             else if (key == "psk") cur.psk = val;
         }
         fclose(f);
@@ -1211,14 +1215,17 @@ void WifiManager::onSupplicantEvent(const SupplicantEvent& event) {
         }
         if (event.getArg("BSSID", value)) info.setBSSID(WpaResponseParser::unquote(value));
         if (event.getArg("SSID", value)) {
-            /* The event prints the SSID via wpa_ssid_txt: unquoted printable
-             * text. WifiSsid::fromString only accepts the quoted/hex forms
-             * (AOSP contract), so a bare non-hex token falls back to raw
-             * text like AOSP's WifiMonitor (createFromAsciiEncoded). */
+            /* The event prints the SSID via wpa_ssid_txt: unquoted, with
+             * non-printable/non-ASCII bytes escaped as \xHH. Decode the
+             * escapes first (plain ASCII is unchanged), then keep the
+             * quoted/hex tolerance of WifiSsid::fromString (AOSP contract);
+             * a bare non-hex token falls back to raw text like AOSP's
+             * WifiMonitor (createFromAsciiEncoded). */
+            const std::string ssid = WpaResponseParser::decodeEscaped(value);
             try {
-                info.setSSID(WifiSsid::fromString(value));
+                info.setSSID(WifiSsid::fromString(ssid));
             } catch (const std::invalid_argument&e) {
-                info.setSSID(WifiSsid::fromUtf8Text(value));
+                info.setSSID(WifiSsid::fromUtf8Text(ssid));
             }
         }
         {
