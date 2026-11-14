@@ -298,6 +298,12 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     if(dy+rs.h>ndst->height- screenMargin.y- screenMargin.h)
         rs.h = ndst->height- screenMargin.y- screenMargin.h -dy;
 
+    /* Source-bounds clamp (case 12-2 sibling): a mid-resize compose can carry
+     * a rect measured against the NEW frame while the surface is still the
+     * OLD one - clip the read to what the source actually holds. */
+    if (rs.x >= (int)nsrc->width || rs.y >= (int)nsrc->height) return E_INVALID_PARA;
+    if ((int)rs.x + (int)rs.w > (int)nsrc->width)  rs.w = (uint32_t)((int)nsrc->width  - rs.x);
+    if ((int)rs.y + (int)rs.h > (int)nsrc->height) rs.h = (uint32_t)((int)nsrc->height - rs.y);
     LOGV("Blit %p %d,%d-%d,%d -> %p %d,%d buffer=%p->%p",nsrc,rs.x,rs.y,rs.w,rs.h,ndst,dx,dy,pbs,pbd);
 #ifndef USE_PIXMAN
     pbs+=rs.y*nsrc->pitch+rs.x*4;

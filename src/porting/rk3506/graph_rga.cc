@@ -594,6 +594,17 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
          rs.x, rs.y, rs.w, rs.h, ndst, ndst->width, ndst->height, dx, dy);
     if (!clipBlit(ndst, &dx, &dy, &rs, &dw, &dh))
         return E_INVALID_PARA;   /* fully clipped away */
+    /* Source-bounds clamp (case 12-2 sibling): a mid-resize compose can carry
+     * a rect measured against the NEW frame while the surface is still the
+     * OLD one - clip the read to what the source actually holds. rs-only (dw/
+     * dh untouched) turns the blit "scaling" for this frame; the RGA scaler
+     * handles it and the software loop reads within bounds either way. */
+    if (rs.x >= (int)nsrc->width || rs.y >= (int)nsrc->height)
+        return E_INVALID_PARA;
+    if (rs.x + (int)rs.w > (int)nsrc->width)
+        rs.w = (uint32_t)((int)nsrc->width - rs.x);
+    if (rs.y + (int)rs.h > (int)nsrc->height)
+        rs.h = (uint32_t)((int)nsrc->height - rs.y);
 
 #ifdef HAVE_RGA
     /* The software reference route wins over the hardware whenever the
