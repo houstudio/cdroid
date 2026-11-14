@@ -209,6 +209,19 @@ void ExpiredTimersActivity::removeTimer(const data::Timer& timer) {
         View* timerView = mExpiredTimersView->getChildAt(i);
         if (timerView->getId() == timerId) {
             mExpiredTimersView->removeView(timerView);
+            /* removeView only detaches (AOSP frees the card via GC). The card
+             * may ride the scene-root overlay as a disappearing view until the
+             * pending/running transition drains (visibility.cc keeps borrowed
+             * real views "owned by the app hierarchy"), so hand it to the
+             * transition machinery's GC-equivalent pin — released exactly at
+             * drain/detach/dead-root sweep — instead of a guessed delay.
+             * Nothing active on the root: the card is ours to free now. */
+            if (TransitionManager::hasActiveTransitions(mExpiredTimersScrollView)) {
+                TransitionManager::retainDisplacedSceneViews(
+                        mExpiredTimersScrollView, {timerView});
+            } else {
+                delete timerView;
+            }
             break;
         }
     }

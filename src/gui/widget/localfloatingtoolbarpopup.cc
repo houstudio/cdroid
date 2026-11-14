@@ -543,7 +543,11 @@ std::vector<MenuItem*> LocalFloatingToolbarPopup::layoutMainPanelItems(
             availableWidth -= menuItemButtonWidth;
             remainingMenuItems.erase(remainingMenuItems.begin());
         } else {
-            break;   // the unfitted inflated button leaks (AOSP GC) — ledgered
+            // Unfitted: this button was inflated THIS iteration, never attached
+            // and never handed to the overflow recycler (OverflowPanelViewHelper
+            // /ListView own a disjoint set) — ours to free (AOSP relies on GC).
+            delete menuItemButton;
+            break;
         }
         isFirstItem = false;
     }
@@ -598,7 +602,16 @@ void LocalFloatingToolbarPopup::clearPanels() {
     mMainPanelSize = Size::MakeEmpty();
     mHasOverflow = false;
     mIsOverflowOpen = false;
-    mMainPanel->removeAllViews();
+    /* Free the previous layout's main-panel buttons (AOSP GC). Safe here:
+     * layoutMenuItems has already cancelOverflowAnimations(), the buttons are
+     * created fresh per layout (layoutMainPanelItems) and never enter the
+     * overflow recycler (OverflowPanelViewHelper/ListView own that disjoint
+     * set) — mMainPanel is their only owner. Was ledgered as a leak. */
+    for (int i = mMainPanel->getChildCount() - 1; i >= 0; i--) {
+        View* button = mMainPanel->getChildAt(i);
+        mMainPanel->removeViewAt(i);
+        delete button;
+    }
     mOverflowPanelAdapter->clear();
     mOverflowPanel->setAdapter(mOverflowPanelAdapter);
     mContentContainer->removeAllViews();

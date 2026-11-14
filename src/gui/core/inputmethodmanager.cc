@@ -113,6 +113,15 @@ public:
        // IMM teardown) therefore skips the delete above — one 168B leak per
        // mid-extract death (valgrind 11-14, loss record #768).
        delete mSavedController;
+       /* Reap chrome trees parked in the DETACHED state: ~ViewGroup frees only
+        * attached children, and setExtract swaps the two chromes via removeView
+        * (:302 parks the docked chrome on extract-enter, :392 parks the extract
+        * chrome on dock) — whichever is detached at death leaks whole. Same
+        * reapDetached shape as ~Toolbar; the getParent() guard keeps it
+        * idempotent against the attached-children sweep in ~ViewGroup. */
+       auto reapDetachedChrome = [](View* v){ if(v && v->getParent()==nullptr) delete v; };
+       reapDetachedChrome(mNormalContent);
+       reapDetachedChrome(mExtractContent);
        // Null the IMM's pointer only if it still points at US: a replacement
        // window may already be assigned (method switch rebuilding the chrome —
        // close() deletes asynchronously) and must not be orphaned by our dtor.
