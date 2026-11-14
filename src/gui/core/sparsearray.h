@@ -103,6 +103,11 @@ using SparseLongArray= SparseArrayImpl<int,int64_t>;
 template<typename T>
 using LongSparseArray= SparseArrayImpl<int64_t,T>;
 
-using LongSparseLongArray=LongSparseArray<long>;
+/* AOSP LongSparseLongArray maps Java long (ALWAYS 64-bit). The value packs
+ * (width<<32|height); using C `long` truncates it to 32 bits on ILP32
+ * targets (armhf), so every cache read returns width 0 — the root cause of
+ * the weighted-column collapse (spinner rows sliding left on rk3506 while
+ * x64 stayed correct). Pin the value type to int64_t. */
+using LongSparseLongArray=LongSparseArray<int64_t>;
 }
 #endif
