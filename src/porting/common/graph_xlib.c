@@ -794,6 +794,14 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }
     if(dx + rs.w > ndst->width -screenMargin.x - screenMargin.w) rs.w = ndst->width -screenMargin.x - screenMargin.w -dx;
     if(dy + rs.h > ndst->height-screenMargin.y - screenMargin.h) rs.h = ndst->height-screenMargin.y - screenMargin.h -dy;
+    /* Source-bounds clamp (case 12-2): a mid-resize compose can carry a rect
+     * measured against the NEW frame while the source surface is still the
+     * OLD one — the unclamped rect read past the buffer in xrRectHash
+     * (deskclock @4h). Clip to what the source holds; the frame after the
+     * canvas swap carries the full new size. */
+    if (rs.x >= nsrc->width || rs.y >= nsrc->height) return E_INVALID_PARA;
+    if ((int)rs.x + (int)rs.w > nsrc->width)  rs.w = (uint32_t)(nsrc->width  - rs.x);
+    if ((int)rs.y + (int)rs.h > nsrc->height) rs.h = (uint32_t)(nsrc->height - rs.y);
 
     int presented = 0;
 #ifdef HAVE_XRENDER_H

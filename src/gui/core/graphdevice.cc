@@ -518,6 +518,16 @@ void GraphDevice::composeSurfaces(){
          * fill is type-aware (opaque windows get an opaque fill). */
         const GFXBlitOpt* winOpt = nullptr;   /* always OVER for now */
         GFXHANDLE hdlSurface = wSurfaces[i]->mHandle;
+        /* Case 12-2 (gdb 11-14): mid-resize race — Window::resize updates the
+         * frame to the NEW size before it swaps the canvas, so one compose can
+         * see a frame taller/wider than the surface buffer. An unclamped read
+         * walked past the buffer in the backend (xrRectHash OOB, deskclock
+         * @4h). Every rect below is clamped to what the surface actually
+         * holds; the frame after the canvas swap restores the full size. */
+        uint32_t surfW = 0, surfH = 0;
+        const bool surfKnown = (hdlSurface != nullptr)
+                && GFXGetSurfaceInfo(hdlSurface, &surfW, &surfH, nullptr) == 0
+                && surfW > 0 && surfH > 0;
         Cairo::RefPtr<Cairo::Region> rgn = wins[i]->mPendingRgn;
         if(rgn->empty())continue;
         rgn->intersect(wins[i]->mVisibleRgn);/*it is already empty*/
@@ -718,6 +728,11 @@ void GraphDevice::composeSurfaces(){
         GFXRect blitSrc = (rotation == Display::ROTATION_0)
                 ? GFXRect{ 0, 0, (uint32_t)rcw.width, (uint32_t)rcw.height }
                 : GFXRect{ 0, 0, (uint32_t)rd.width, (uint32_t)rd.height };
+        if (surfKnown) {
+            if (blitSrc.w > surfW) blitSrc.w = surfW;
+            if (blitSrc.h > surfH) blitSrc.h = surfH;
+            if (!scaled) { blitDst.w = blitSrc.w; blitDst.h = blitSrc.h; }
+        }
         const bool onScreen = clipBlitToSurface(blitDst, blitSrc, mScreenWidth, mScreenHeight);
         if (!onScreen) { rgn->subtract(rgn); continue; }   /* fully off-screen: skip */
         if (scaled && hdlSurface != nullptr) {
@@ -783,6 +798,12 @@ void GraphDevice::composeSurfaces(){
                         rotateRectInWindow(rcw, rs4, rd4, bx, by, rotation);
                         s2 = { rd4.left, rd4.top,
                                 (uint32_t)rd4.width, (uint32_t)rd4.height };
+                    }
+                    /* mid-resize race (see surfKnown above): the damage rect
+                     * is measured in the NEW frame's space too */
+                    if (surfKnown) {
+                        if (s2.w > surfW) s2.w = surfW;
+                        if (s2.h > surfH) s2.h = surfH;
                     }
                     GFXRect d2 = { dx + s2.x, dy + s2.y, s2.w, s2.h };
                     GFXBlit(mPrimarySurface, &d2, hdlSurface, &s2, winOpt);
