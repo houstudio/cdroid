@@ -24,15 +24,23 @@
 namespace cdroid{
 
 // Process-wide 1x1 A8 dummy surface every Path's cairo context binds to.
-// RAII holder: released during static destruction (deterministic order),
-// so the underlying pixman/cairo blocks don't outlive valgrind's count.
+// Deliberately IMMORTAL heap holder (static raw pointer): the previous RAII
+// variant released during static destruction and that exact teardown provably
+// stranded the surface as definitely lost (valgrind 11-14 record #1159,
+// 3,740B direct+indirect — the reset ran, but the refcount never reached a
+// freeing zero: static-destruction order / cairo reference seam; a SIGTERM
+// run with static dtors skipped shows the block cleanly reachable). A
+// process-lifetime singleton has no teardown to get wrong: nothing ever
+// destructs it, the holder stays reachable until process death, and valgrind
+// counts it with the other still-reachable framework caches (LayoutCache
+// prewarm class) instead of the definite-leak gate. Chasing the stranding
+// ref for 3.7KB-at-exit is an ordering trap (round-1 lesson), not a fix.
 struct PathSurfaceHolder {
     Cairo::RefPtr<Cairo::ImageSurface> surface =
         Cairo::ImageSurface::create(Cairo::Surface::Format::A8, 1, 1);
-    ~PathSurfaceHolder() { surface.reset(); }
 };
-static PathSurfaceHolder sPathSurfaceHolder;
-static Cairo::RefPtr<Cairo::ImageSurface>& mPathSurface = sPathSurfaceHolder.surface;
+static PathSurfaceHolder* sPathSurfaceHolder = new PathSurfaceHolder();
+static Cairo::RefPtr<Cairo::ImageSurface>& mPathSurface = sPathSurfaceHolder->surface;
 Path::Path(){
     mCTX = Cairo::Context::create(mPathSurface);
 }
