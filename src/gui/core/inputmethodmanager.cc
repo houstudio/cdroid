@@ -108,6 +108,11 @@ public:
            mExtractSource = nullptr;
        }
        delete mController;
+       // Extract mode PARKS the controller in mSavedController (:376) and
+       // nulls mController; dying mid-extract (method-switch chrome rebuild,
+       // IMM teardown) therefore skips the delete above — one 168B leak per
+       // mid-extract death (valgrind 11-14, loss record #768).
+       delete mSavedController;
        // Null the IMM's pointer only if it still points at US: a replacement
        // window may already be assigned (method switch rebuilding the chrome —
        // close() deletes asynchronously) and must not be orphaned by our dtor.
@@ -392,6 +397,11 @@ public:
             installKeyboardCallbacks();
          }
          mController = mSavedController;   /* re-arm the composition engine */
+         /* The parked copy is consumed: leaving it aliased to the live
+          * controller makes ~IMEWindow's delete mController + delete
+          * mSavedController a double free after ANY completed extract
+          * cycle (app exit closes the IME window through ~IMM). */
+         mSavedController = nullptr;
          mExtracting = false;
       }
       requestLayout();
@@ -629,6 +639,18 @@ InputMethodManager::~InputMethodManager(){
         delete ime.method;
     }
     imeMethods.clear();
+}
+
+/* Unbind the served view BEFORE deleting the singleton: bindServedView armed
+ * mServedDetach on the served view, and ~App tears windows down AFTER
+ * shutDown (app.cc deletes WindowManager later) — the detach cascade would
+ * otherwise fire the listener into freed IMM memory (valgrind 11-14: invalid
+ * read at :953 / write at :954). Removing the listener first makes the later
+ * cascade a no-op on a dead singleton. */
+void InputMethodManager::shutDown(){
+    if(mInst == nullptr) return;
+    mInst->bindServedView(nullptr);
+    delete mInst;
 }
 
 InputMethodManager& InputMethodManager::getInstance(){

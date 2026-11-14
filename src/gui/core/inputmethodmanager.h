@@ -109,7 +109,7 @@ public:
     int getInputMethodCount()const;
     InputMethod*getInputMethod(int idx);
     InputMethod*getInputMethod(const std::string&name);
-    void shutDown(){delete mInst;}
+    void shutDown();
     void viewClicked(View*v);
     void focusIn(View*);
     void focusOut(View*);
