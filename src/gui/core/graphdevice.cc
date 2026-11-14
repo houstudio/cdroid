@@ -800,10 +800,16 @@ void GraphDevice::composeSurfaces(){
                                 (uint32_t)rd4.width, (uint32_t)rd4.height };
                     }
                     /* mid-resize race (see surfKnown above): the damage rect
-                     * is measured in the NEW frame's space too */
+                     * is measured in the NEW frame's space too. Clamp to the
+                     * surface's right/bottom EDGE (x + w, not just w): a rect
+                     * starting at x > 0 with w <= surfW still reads past the
+                     * buffer when x + w > surfW. Rects fully beyond the
+                     * surface flow on; the backend rejects them. */
                     if (surfKnown) {
-                        if (s2.w > surfW) s2.w = surfW;
-                        if (s2.h > surfH) s2.h = surfH;
+                        if (s2.x < (int)surfW && s2.x + (int)s2.w > (int)surfW)
+                            s2.w = (uint32_t)((int)surfW - s2.x);
+                        if (s2.y < (int)surfH && s2.y + (int)s2.h > (int)surfH)
+                            s2.h = (uint32_t)((int)surfH - s2.y);
                     }
                     GFXRect d2 = { dx + s2.x, dy + s2.y, s2.w, s2.h };
                     GFXBlit(mPrimarySurface, &d2, hdlSurface, &s2, winOpt);
