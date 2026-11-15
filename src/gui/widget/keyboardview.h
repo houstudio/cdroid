@@ -42,6 +42,16 @@ public:
          * @param text the sequence of characters to be displayed. */
         std::function<void(std::string&text)>onText;
 
+        /* Container-level long-press interception: consulted BEFORE the
+         * popupCharacters mini-keyboard path, so a host (the IME opening the
+         * input-method picker from the globe/space keys) can consume a long
+         * press even when the key declares no popup of its own. AOSP hosts
+         * do this by overriding the protected onLongPress in a subclass;
+         * CDROID's IMEWindow owns the KeyboardView, so the seam is a
+         * listener instead. Return true when consumed (the key is then
+         * aborted, like a popup long-press). */
+        std::function<bool(int primaryCode)>onKeyLongPress;
+
         /* Called when the user quickly moves the finger from right to left. */
         std::function<void()>swipeLeft;
 

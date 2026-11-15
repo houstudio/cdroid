@@ -36,6 +36,9 @@
 #include <core/imeselectioncontroller.h>
 #include <core/windowmanager.h>
 #include <widget/cdwindow.h>
+#include <menu/popupmenu.h>
+#include <menu/menu.h>
+#include <menu/menuitem.h>
 
 namespace cdroid{
 using namespace cdroid::internal;
@@ -87,8 +90,21 @@ protected:
    bool mDirectCommit = false;
    /* User pressed the 123 key on the text keyboard -> the symbols layout is
     * shown temporarily; ABC switches back. Independent of inputType (the field
-    * is still text). Reset whenever setInputType loads a fresh layout. */
-   bool mSymbolMode = false;
+    * is still text). Reset whenever setInputType loads a fresh layout.
+    * Three states (AOSP's KeyboardLayoutSet letters/symbols/symbolsShifted
+    * pages, collapsed to an enum - no layout-set machinery): the symbols
+    * page's shift key flips Symbols <-> SymbolsShifted, while on Letters it
+    * is the sticky-caps shift. */
+   enum class KeyboardMode { Letters, Symbols, SymbolsShifted };
+   KeyboardMode mKeyboardMode = KeyboardMode::Letters;
+
+   /* The language-switch key on the text keyboard (qwerty.xml codes=-101).
+    * AOSP's framework Keyboard defines only -1..-6 and NO language code —
+    * the SoftKeyboard sample defines its private codes on the IME side
+    * (LatinKeyboardView), and this window is CDROID's IME-side class, so
+    * the code lives HERE, not in Keyboard. Tap cycles methods, long-press
+    * opens the picker. */
+   static constexpr int KEYCODE_IME_SWITCH = -101;
 public:
    /* layoutResId: the IME container layout (0 = the built-in
     * ime_pinyin_keyboard). See InputMethod::getIMEWindowLayout. */
@@ -139,6 +155,37 @@ public:
    void setDirectCommit(bool d){
        if(d && mController) mController->reset();
        mDirectCommit = d;
+   }
+   /* The single writer of mKeyboardMode for the KEY-DRIVEN flow (the 123/ABC
+    * and symbols-shift keys): sets the state and applies its layout. Named
+    * for LatinIME's KeyboardSwitcher.setKeyboardMode — the same operation on
+    * the same concept (the keyboard's letter/symbol page mode). The symbols
+    * pages are IME-internal (not inputType-driven, never routed through
+    * getKeyboardLayout); Letters restores the field's text layout (custom
+    * for this inputType if the method supplies one, else its registered
+    * layout). setInputType's writes stay state-only — its layout is
+    * inputType-driven. Entering a symbols page drops a sticky shift (AOSP
+    * enters the symbol pages shift-cleared); on the Symbols <-> SymbolsShifted
+    * flip the clear is an idempotent no-op — the freshly installed page
+    * already starts unshifted. */
+   void setKeyboardMode(KeyboardMode mode){
+       InputMethodManager& imm = InputMethodManager::getInstance();
+       mKeyboardMode = mode;
+       int layout;
+       switch(mode){
+       case KeyboardMode::SymbolsShifted:
+           layout = cdroid::internal::R::xml::symbols_shift; break;
+       case KeyboardMode::Symbols:
+           layout = cdroid::internal::R::xml::symbols; break;
+       case KeyboardMode::Letters:
+       default: {
+           const int c = imm.im ? imm.im->getKeyboardLayout(imm.mInputType) : 0;
+           layout = c ? c : imm.activeTextLayout();
+           break;
+       }
+       }
+       if(mode != KeyboardMode::Letters && kbdView) kbdView->setShifted(false);
+       imm.applyKeyboard(layout);
    }
    void onSizeChanged(int w,int h,int ow,int oh)override{
        // kbdView may be absent (a product chrome without @id/keyboardview —
@@ -525,14 +572,30 @@ void IMEWindow::installKeyboardCallbacks(){
         InputMethodManager&imm = InputMethodManager::getInstance();
         LOGD("primaryCode=%x %d keys",primaryCode,keyCodes.size());
         switch(primaryCode){
-        case Keyboard::KEYCODE_MODE_CHANGE: imm.toggleSymbolMode(); break;
-        /* Shift flips the OUTPUT case (changeCapital: the letter keys'
-         * codes) AND the display state (setShifted: the sticky key's
-         * checkable/checked background + adjustCase uppercasing the
-         * labels). Without the second half the key works but shows no
-         * state - "not user-friendly". AOSP pairs them the same way. */
-        case Keyboard::KEYCODE_SHIFT    :  changeCapital();
-            if (kbdView) kbdView->setShifted(!kbdView->isShifted());
+        case Keyboard::KEYCODE_MODE_CHANGE: imm.toggleKeyboardMode(); break;
+        /* The globe key (KEYCODE_IME_SWITCH, the IME-private language-switch
+         * code qwerty.xml emits): tap cycles the registered methods; the
+         * picker lives on the long-press (onKeyLongPress). */
+        case KEYCODE_IME_SWITCH: imm.switchToNextMethod(); break;
+        /* Shift has two jobs by page (AOSP KeyboardLayoutSet semantics): on
+         * Letters it is the sticky-caps shift -- it flips the OUTPUT case
+         * (changeCapital: the letter keys' codes) AND the display state
+         * (setShifted: the sticky key's checkable/checked background +
+         * adjustCase uppercasing the labels; AOSP pairs them). On the symbol
+         * pages it flips between the two pages (symbols <-> symbols_shift);
+         * the shift key is NOT a caps toggle there -- setKeyboardMode drops
+         * a sticky shift entering a symbols page (idempotent on flips). */
+        case Keyboard::KEYCODE_SHIFT:
+            if(mKeyboardMode == KeyboardMode::Letters){
+                changeCapital();
+                if (kbdView) kbdView->setShifted(!kbdView->isShifted());
+            } else {
+                // Page flip through the single mode writer; the shift key is
+                // NOT a caps toggle here — setKeyboardMode clears sticky
+                // shift entering a symbols page (idempotent on flips).
+                setKeyboardMode(mKeyboardMode == KeyboardMode::Symbols
+                                ? KeyboardMode::SymbolsShifted : KeyboardMode::Symbols);
+            }
             break;
         case Keyboard::KEYCODE_DONE     :
              // The keyboard's done key: deliver the editor's ime action when it
@@ -591,14 +654,35 @@ void IMEWindow::installKeyboardCallbacks(){
              }break;
         }
     };
+    /* Long-press interception: the globe key AND the space key open the
+     * input-method picker (LatinIME semantics — space long-press is the
+     * language menu, the globe key's long-press the picker). */
+    listener.onKeyLongPress = [this](int primaryCode){
+        if(primaryCode == KEYCODE_IME_SWITCH || primaryCode == ' '){
+            if(kbdView){
+                InputMethodManager::getInstance().showMethodPicker(kbdView, primaryCode);
+                return true;
+            }
+        }
+        return false;
+    };
     kbdView->setOnKeyboardActionListener(listener);
 }
 
 InputMethodManager*InputMethodManager::mInst=nullptr;
 
-int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId,const std::string&locales){
-    imeMethods.push_back({name,method,layoutResId,locales});
+int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId,
+        const std::string&locales,const std::string&label){
+    imeMethods.push_back({name,method,layoutResId,locales,0,label});
     LOGD("registeInputMethod(%s)%p layout=0x%08x locales=%s",name.c_str(),method,layoutResId,locales.c_str());
+    return 0;
+}
+
+int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId,
+        const std::string&locales,int labelRes){
+    imeMethods.push_back({name,method,layoutResId,locales,labelRes,std::string()});
+    LOGD("registeInputMethod(%s)%p layout=0x%08x locales=%s labelRes=0x%08x",
+         name.c_str(),method,layoutResId,locales.c_str(),labelRes);
     return 0;
 }
 
@@ -626,6 +710,73 @@ InputMethod*InputMethodManager::getInputMethod(const std::string&name){
             return m.method;
     }
     return nullptr;
+}
+
+std::string InputMethodManager::methodDisplayName(const ImMethod& m)const{
+    /* labelRes wins (a locale-adaptive string from the registering pak);
+     * an empty/failed lookup falls to the literal label, then the raw name
+     * (the rule: an empty display entry means "show the name"). */
+    if(m.labelRes){
+        const std::string s = App::getInstance().getString(m.labelRes);
+        if(!s.empty()) return s;
+    }
+    return m.label.empty() ? m.name : m.label;
+}
+
+void InputMethodManager::switchToNextMethod(){
+    if(imeMethods.size() < 2) return;   // one method: nothing to cycle to
+    size_t cur = 0;
+    for(size_t i=0;i<imeMethods.size();i++)
+        if(imeMethods[i].method == im){ cur = i; break; }
+    setInputMethod(imeMethods[(cur+1)%imeMethods.size()].name);
+}
+
+/* Globe/space long-press: the input-method picker. PopupMenu is fire-and-
+ * forget by contract (populate, show, drop the pointer). The item listener
+ * must NOT capture this — the IMM singleton can die before a pending click
+ * during teardown — so the picked method NAME travels by value and
+ * re-resolves through peekInstance. */
+void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
+    if(kbd == nullptr || imeMethods.empty()) return;
+    PopupMenu* menu = new PopupMenu(kbd->getContext(), kbd);
+    Menu* m = menu->getMenu();
+    std::vector<std::string> names;
+    for(size_t i=0;i<imeMethods.size();i++){
+        names.push_back(imeMethods[i].name);
+        m->add(0/*groupId*/,(int)i/*itemId*/,(int)i/*order*/,methodDisplayName(imeMethods[i]));
+    }
+    m->setGroupCheckable(0,true,true);   // exclusive radio group
+    for(size_t i=0;i<imeMethods.size();i++){
+        if(imeMethods[i].method == im){
+            if(MenuItem* item = m->findItem((int)i)) item->setChecked(true);
+            break;
+        }
+    }
+    menu->setOnMenuItemClickListener([names](MenuItem& item)->bool{
+        if(InputMethodManager*const imm = InputMethodManager::peekInstance())
+            imm->setInputMethod(names[item.getItemId()]);
+        return true;
+    });
+    /* Anchor the menu at the PRESSED KEY, not the whole keyboard view (AOSP
+     * menus anchor to the button). Keyboard keys are drawn, not views, so
+     * compute the key's top-center the way KeyboardView::onLongPress does
+     * for the mini-keyboard popup and point-anchor through show(x,y) —
+     * MenuPopupHelper centers the transition epicenter there too.
+     * No manual window raising: the anchor lives in the IME window (a
+     * TYPE_SYSTEM window) and PopupWindow derives its type from the HOST
+     * window (AOSP sub-window semantics), so the menu composites above the
+     * keyboard by construction. */
+    int x = 0, y = 0;
+    if(Keyboard* keyboard = kbd->getKeyboard()) {
+        for(Keyboard::Key* key : keyboard->getKeys()) {
+            if(!key->codes.empty() && key->codes[0] == primaryCode) {
+                x = kbd->getPaddingLeft() + key->x + key->width / 2;
+                y = kbd->getPaddingTop() + key->y;
+                break;
+            }
+        }
+    }
+    menu->show(x, y);
 }
 
 InputMethodManager::InputMethodManager(){
@@ -678,7 +829,10 @@ InputMethodManager& InputMethodManager::getInstance(){
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
-        mInst->registeMethod("GooglePinyin26",m,cdroid::internal::R::xml::qwerty,"zh");
+        /* Literal "中文" label: the pinyin keyboard's native name — a native
+         * name is locale-independent by definition, so no string resource is
+         * needed (products override via the labelRes overload). */
+        mInst->registeMethod("GooglePinyin26",m,cdroid::internal::R::xml::qwerty,"zh","中文");
 #endif
         // Default the active method to the first registered one so the
         // composition controller always has an engine before any explicit
@@ -822,8 +976,10 @@ void InputMethodManager::setInputType(int inputType){
         return;
     }
     // A new editor resets the 123/ABC toggle -- always start in the layout the
-    // inputType asks for, never inherit a stale symbol-mode layout.
-    if(imeWindow) imeWindow->mSymbolMode = false;
+    // inputType asks for, never inherit a stale symbol-mode layout. (State-
+    // only write: the layout below is inputType-driven, so setKeyboardMode —
+    // the key-driven writer — is not used here.)
+    if(imeWindow) imeWindow->mKeyboardMode = IMEWindow::KeyboardMode::Letters;
     // Decode the inputType class and pick a matching soft-keyboard layout, plus
     // whether keys commit straight to the editor (numeric/phone/datetime, no
     // composition). The active InputMethod is asked FIRST for a custom layout
@@ -849,7 +1005,7 @@ void InputMethodManager::setInputType(int inputType){
         if(custom) layout = custom;
         else {
             layout = cdroid::internal::R::xml::symbols;
-            if(imeWindow) imeWindow->mSymbolMode = true;   // keep 123/ABC consistent
+            if(imeWindow) imeWindow->mKeyboardMode = IMEWindow::KeyboardMode::Symbols;   // keep 123/ABC consistent
         }
         directCommit = true; break;
     default:
@@ -929,26 +1085,17 @@ int InputMethodManager::activeTextLayout() const {
     return cdroid::internal::R::xml::qwerty;
 }
 
-void InputMethodManager::toggleSymbolMode(){
+void InputMethodManager::toggleKeyboardMode(){
     if(imeWindow==nullptr) return;
-    imeWindow->mSymbolMode = !imeWindow->mSymbolMode;
-    int layout;
-    if(imeWindow->mSymbolMode){
-        // 123 pressed on the text keyboard: show the built-in symbols page
-        // (digits + punctuation, with an ABC key to switch back). The symbol
-        // page is IME-internal (not inputType-driven), so it is not routed
-        // through getKeyboardLayout. The field is still text, so keys still go
-        // through the composition engine (directCommit stays off); a digit/
-        // symbol commits via the engine's word-boundary flush.
-        layout = cdroid::internal::R::xml::symbols;
-    } else {
-        // ABC pressed: restore the field's text layout (custom if the method
-        // supplies one for the current inputType, else its registered layout).
-        const int c = im?im->getKeyboardLayout(mInputType):0;
-        layout = c?c:activeTextLayout();
-    }
-    applyKeyboard(layout);
-    LOGD("toggleSymbolMode -> %d", (int)imeWindow->mSymbolMode);
+    /* MODE_CHANGE = "home / to the symbols page": Letters -> the first
+     * symbols page; either symbols page -> back to letters (state machine
+     * and layouts live in IMEWindow::setKeyboardMode, the single writer). */
+    imeWindow->setKeyboardMode(imeWindow->mKeyboardMode == IMEWindow::KeyboardMode::Letters
+            ? IMEWindow::KeyboardMode::Symbols : IMEWindow::KeyboardMode::Letters);
+    LOGD("toggleKeyboardMode -> %s",
+         imeWindow->mKeyboardMode==IMEWindow::KeyboardMode::Letters ? "letters"
+       : imeWindow->mKeyboardMode==IMEWindow::KeyboardMode::Symbols ? "symbols"
+       : "symbolsShifted");
 }
 
 int InputMethodManager::setInputMethod(const std::string&name){

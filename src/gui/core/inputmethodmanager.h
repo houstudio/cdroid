@@ -43,6 +43,14 @@ public:
          * hint's ISO-639); AOSP hint semantics - match switches, no match
          * is ignored. */
         std::string locales;
+        /* Display-name slot for the picker (the title shown to the user).
+         * Resolution (methodDisplayName): labelRes -> getString (locale-
+         * adaptive string from the registering pak) -> label -> name. name
+         * itself is the setInputMethod lookup key and never displays. This
+         * is the AOSP InputMethodSubtype.nameRes analog (the subtype's
+         * display-name resource). */
+        int labelRes = 0;
+        std::string label;
     };
 private:
     friend class IMEWindow;
@@ -72,7 +80,7 @@ private:
     /* Wrap-measure the IME content (candidate strip + the installed keyboard)
      * and resize/re-dock the window to fit it exactly — the adaptive size, the
      * replacement of the old fixed height. Called from applyKeyboard, so every
-     * keyboard swap (setInputType / toggleSymbolMode / setInputMethod) re-fits.
+     * keyboard swap (setInputType / toggleKeyboardMode / setInputMethod) re-fits.
      * While visible, the ADJUST_RESIZE pair re-runs so app windows shrink to the
      * new IME top. No-op when the measured size already matches. */
     void fitIMEWindow();
@@ -90,7 +98,16 @@ private:
     /* 123/ABC toggle on the text keyboard: flip between the symbols page and the
      * active text method's layout. Independent of inputType (the field is still
      * text); reset by setInputType on every editor change. */
-    void toggleSymbolMode();
+    void toggleKeyboardMode();
+    /* Globe key (Keyboard::KEYCODE_LANG_SWITCH) tap: cycle to the next
+     * registered method (AOSP SoftKeyboard sample's handleLanguageSwitch). */
+    void switchToNextMethod();
+    /* Globe/space long-press: the input-method picker (a PopupMenu anchored
+     * AT the pressed key — keys are not views, so the anchor point is
+     * computed from the key's rect, LatinIME's language picker). */
+    void showMethodPicker(KeyboardView* kbd, int primaryCode);
+    /* The picker title for a method: labelRes -> getString -> label -> name. */
+    std::string methodDisplayName(const ImMethod&)const;
 protected:
     InputMethod*im;
     /* The (resolved) container layout the current IMEWindow was built with;
@@ -104,7 +121,15 @@ protected:
 public:
     static InputMethodManager&getInstance();
     static InputMethodManager*peekInstance();
-    int registeMethod(const std::string&name,InputMethod*,int layoutResId,const std::string&locales="");
+    /* Register an input method. Display-name entries (AOSP Menu.add /
+     * add(int titleRes) shape — two overloads, not one combined signature):
+     * the 5th parameter is EITHER a literal label string OR a string
+     * resource id; labelRes wins (locale-adaptive), an empty label falls
+     * back to the method name (methodDisplayName). */
+    int registeMethod(const std::string&name,InputMethod*,int layoutResId,
+                      const std::string&locales="",const std::string&label="");
+    int registeMethod(const std::string&name,InputMethod*,int layoutResId,
+                      const std::string&locales,int labelRes);
     std::vector<std::string>getInputMethods(std::vector<InputMethod*>*methods);
     int getInputMethodCount()const;
     InputMethod*getInputMethod(int idx);

@@ -197,6 +197,15 @@ void PopupMenu::show() {
     mPopup->show();
 }
 
+void PopupMenu::show(int x, int y) {
+    // Same one-shot contract as show() (see above).
+    if (mDeleteHandler != nullptr) {
+        LOGW("PopupMenu is one-shot; create a new instance to show again");
+        return;
+    }
+    mPopup->show(x, y);
+}
+
 void PopupMenu::dismiss() {
     mPopup->dismiss();
 }

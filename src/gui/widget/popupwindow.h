@@ -158,6 +158,13 @@ private:
     Rect mEpicenterBounds;
 
     int mWindowLayoutType = 0;   // 0 => createDecorView uses TYPE_APPLICATION (matches normal windows)
+    /* Window type of the host this popup was last shown from (the window the
+     * showAtLocation parent / showAsDropDown anchor lives in); 0 = unknown.
+     * AOSP attaches a popup (TYPE_APPLICATION_PANEL, a sub-window) to the
+     * anchor's WINDOW TOKEN so it layers inside its host; CDROID's
+     * type-sorted compositor has no token attach, so createDecorView
+     * reproduces the observable half: never sort the popup BELOW its host. */
+    int mHostWindowType = 0;
 
     OnDismissListener mOnDismissListener;
 

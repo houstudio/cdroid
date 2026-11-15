@@ -419,6 +419,18 @@ void KeyboardView::invalidateKey(int keyIndex) {
 }
 
 bool KeyboardView::openPopupIfRequired(){
+    /* Host interception first (the IME's language picker on the globe/space
+     * keys) — BEFORE the mPopupLayout gate, so it works even in a chrome
+     * whose keyboardViewStyle declares no popupLayout (AOSP subclasses do
+     * this inside onLongPress, which sits PAST that gate). */
+    if ((mCurrentKey >= 0) && (mCurrentKey < (int)mKeys.size())
+            && mKeyboardActionListener.onKeyLongPress
+            && mKeyboardActionListener.onKeyLongPress(
+                    mKeys[mCurrentKey]->codes.empty() ? 0 : mKeys[mCurrentKey]->codes[0])) {
+        mAbortKey = true;   // consumed: abort the base key, like a popup long-press
+        showPreview(NOT_A_KEY);
+        return true;
+    }
     if ((mPopupLayout == 0)||(mCurrentKey < 0) || (mCurrentKey >= mKeys.size())) {
         return false;
     }
@@ -541,7 +553,12 @@ void KeyboardView::showKey(int keyIndex){
  * popupResId template), host it in mPopupKeyboard (a PopupWindow) above the
  * key, and forward the mini-keyboard's key events to our own listener. */
 bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
-    if(popupKey->popupResId == 0) return false; // AOSP: popupResId != 0
+    /* AOSP gates on key.popupCharacters != null (the key's
+     * android:popupCharacters); the key's popupResId (android:popupKeyboard)
+     * only names a TEMPLATE keyboard and is not a precondition. The former
+     * port gated on popupResId, which silently killed the accent popups on
+     * qwerty.xml (its keys set popupCharacters, never popupKeyboard). */
+    if(popupKey->popupCharacters.empty()) return false;
 
     auto cached = mMiniKeyboardCache.find(popupKey);
     if(cached != mMiniKeyboardCache.end()){
@@ -1053,13 +1070,20 @@ void KeyboardView::KeyboardViewTouchHelper::onPopulateNodeForVirtualView(int vir
     node.setContentDescription(description);
     node.setBoundsInParent(mTempRect);
     node.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_CLICK);
+    /* A key with a long-press affordance must advertise it (ExploreByTouch
+     * Helper pattern): the host interception (the IME's language picker on
+     * the globe/space keys) or the popupCharacters accent popup. This is
+     * also what lets the semantic UI driver (auto-test's long-click) open
+     * those. */
+    node.addAction(&AccessibilityNodeInfo::AccessibilityAction::ACTION_LONG_CLICK);
     node.setEnabled(true);
     node.setClickable(true);
+    node.setLongClickable(true);
 }
 
 bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int virtualViewId, int action, Bundle* arguments) {
     switch (action) {
-        case AccessibilityNodeInfo::ACTION_CLICK:
+        case AccessibilityNodeInfo::ACTION_CLICK: {
             // Same stale-id shape the node/event paths guard: a null slot
             // must not reach key->x below.
             if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
@@ -1072,6 +1096,27 @@ bool KeyboardView::KeyboardViewTouchHelper::onPerformActionForVirtualView(int vi
                     SystemClock::uptimeMillis());
             sendEventForVirtualView(virtualViewId, AccessibilityEvent::TYPE_VIEW_CLICKED);
             return true;
+        }
+        case AccessibilityNodeInfo::ACTION_LONG_CLICK: {
+            // Same stale-id shape the node/event paths guard.
+            if (virtualViewId < 0 || virtualViewId >= (int)mHost->mKeys.size()
+                    || mHost->mKeys[virtualViewId] == nullptr) {
+                return false;
+            }
+            /* Same path a real long-press takes: openPopupIfRequired consults
+             * the host interception (the IME's language picker on the
+             * globe/space keys) first, then the popupCharacters mini-keyboard.
+             * The touch state it reads is set up to the long-press contract
+             * (current key + long-press armed) and torn down after — there is
+             * no finger to hold it. */
+            mHost->mCurrentKey = virtualViewId;
+            mHost->mInLongPress = true;
+            const bool handled = mHost->openPopupIfRequired();
+            mHost->mInLongPress = false;
+            if (handled)
+                sendEventForVirtualView(virtualViewId, AccessibilityEvent::TYPE_VIEW_LONG_CLICKED);
+            return handled;
+        }
     }
     return false;
 }

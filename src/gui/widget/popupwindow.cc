@@ -461,12 +461,25 @@ int PopupWindow::getWidth()const{
     return mWidth;
 }
 
+/* Walk a view's parent chain to its owning Window and read the window type
+ * (the AOSP token-attach equivalent — the host a sub-window layers inside).
+ * getAttributes().type: the public LayoutParams view of the protected
+ * window_type (kept in sync, see Window::mWindowAttributes). 0 when the view
+ * carries no Window (detached / null). */
+static int hostWindowTypeOf(View* v){
+    for (View* p = v; p != nullptr; p = p->getParent())
+        if (Window* w = dynamic_cast<Window*>(p))
+            return w->getAttributes().type;
+    return 0;
+}
+
 void PopupWindow::showAtLocation(View* parent, int gravity, int x, int y){
     if (isShowing() || (mContentView == nullptr)) {
         return;
     }
 
     detachFromAnchor();
+    mHostWindowType = hostWindowTypeOf(parent);
 
     mIsShowing = true;
     mIsDropdown = false;
@@ -494,6 +507,7 @@ void PopupWindow::showAsDropDown(View* anchor, int xoff, int yoff,int gravity){
     }
 
     attachToAnchor(anchor, xoff, yoff, gravity);
+    mHostWindowType = hostWindowTypeOf(anchor);
 
     mIsShowing = true;
     mIsDropdown = true;
@@ -681,9 +695,16 @@ PopupWindow::PopupDecorView* PopupWindow::createDecorView(View* contentView){
     /* WindowManager sorts windows for compositing by window_type
      * (mLayer = window_type<<16|idx). PopupDecorView defaults to
      * TYPE_APPLICATION, which sorts BELOW an IMEWindow (TYPE_SYSTEM_WINDOW),
-     * hiding the popup behind the keyboard. Pass mWindowLayoutType so callers
-     * can raise the popup (e.g. KeyboardView sets TYPE_SYSTEM_ALERT). */
-    const int wtype = mWindowLayoutType ? mWindowLayoutType : Window::TYPE_APPLICATION;
+     * hiding the popup behind the keyboard. AOSP solves this with the window
+     * token: the popup is TYPE_APPLICATION_PANEL (a sub-window) attached to
+     * the anchor's window, so WMS layers it INSIDE its host — a menu over the
+     * IME never needs manual raising. This compositor has no token attach;
+     * reproduce the observable semantics instead: the popup's type is never
+     * below the host window's (same type + later add = right above it). An
+     * explicit setWindowLayoutType (the AOSP public API) still raises it
+     * further — KeyboardView's TYPE_SYSTEM_ALERT raise is that override. */
+    int wtype = mWindowLayoutType ? mWindowLayoutType : Window::TYPE_APPLICATION;
+    if (mHostWindowType > wtype) wtype = mHostWindowType;
     PopupDecorView* decorView = new PopupDecorView(mContext,mWidth,mHeight,wtype);
     decorView->attachOwner(this);
     decorView->addView(contentView, LayoutParams::MATCH_PARENT, height);
