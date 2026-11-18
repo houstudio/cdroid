@@ -90,6 +90,7 @@ Keyboard::Key::Key(Context*ctx,Row*parent,int x,int y,XmlPullParser&parser,const
         icon->setBounds(0,0,icon->getIntrinsicWidth(),icon->getIntrinsicHeight());
     }
     label = ka->getString(R::styleable::Keyboard_Key_keyLabel);
+    hintLabel = ka->getString(R::styleable::Keyboard_Key_keyHintLabel);
     text  = ka->getString(R::styleable::Keyboard_Key_keyOutputText);
     if(codes.size()==0&&label.empty()==false){
         std::wstring ws=TextUtils::utf8tounicode(label);

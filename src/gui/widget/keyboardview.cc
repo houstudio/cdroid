@@ -391,6 +391,25 @@ void KeyboardView::onDraw(Canvas& canvas) {
             key->icon->draw(canvas);
             LOGV("iconsize=%dx%d %d,%d",key->icon->getIntrinsicWidth(), key->icon->getIntrinsicHeight(),drawableX,drawableY);
         }
+        /* LatinIME keyHintLabel: the small accent/digit hint at the key's
+         * top-right corner (e.g. "ä" on the German "a"), drawn at half the
+         * key text size. Follows the shift case like the main label
+         * (adjustCase: ä -> Ä). Explicit-only - see Keyboard::Key::hintLabel. */
+        if (key->hintLabel.empty() == false) {
+            const std::string hint = adjustCase(key->hintLabel);
+            const std::u16string u16h = TextUtils::utf8_utf16(hint);
+            paint.setTextSize(mKeyTextSize / 2);
+            paint.setColor(mKeyTextColor);
+            paint.setTextAlign(Paint::Align::RIGHT);
+            auto fmh = paint.getFontMetricsInt();
+            /* 2px inside the key background's padding box: glyph top at
+             * padding.top + 2 (fmh.top is negative, so baseline = top + 2 - fmh.top),
+             * right edge at padding.width + 2. */
+            const float hx = (float)(key->width - padding.width - 2);
+            const float hy = (float)(padding.top + 2 - fmh.top);
+            paint.drawTextRun(canvas,u16h.c_str(),0,u16h.length(),0,0,hx,hy,false);
+            paint.setTextAlign(Paint::Align::CENTER);
+        }
         canvas.translate(-key->x - kbdPaddingLeft, -key->y - kbdPaddingTop);
     }
     mInvalidatedKey = nullptr;
@@ -560,12 +579,24 @@ bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
      * qwerty.xml (its keys set popupCharacters, never popupKeyboard). */
     if(popupKey->popupCharacters.empty()) return false;
 
-    auto cached = mMiniKeyboardCache.find(popupKey);
+    auto cached = mMiniKeyboardCache.find(popupKey->popupCharacters);
     if(cached != mMiniKeyboardCache.end()){
         mMiniKeyboardContainer = cached->second;
     } else {
         mMiniKeyboardContainer = LayoutInflater::from(getContext())->inflate(mPopupLayout,nullptr);
         mMiniKeyboard = (KeyboardView*)mMiniKeyboardContainer->findViewById(R::id::keyboardview);
+        /* Degrade, never crash: a popup layout without @id/keyboardview just
+           disables the accent popup (the shipped AOSP layout declared the
+           framework-internal capital-V keyboardView against this lowercase
+           lookup - the every-long-press-crashes bug). The broken container is
+           dropped and nothing cached, so the next try re-validates. */
+        if(mMiniKeyboard == nullptr){
+            LOGE("popup layout 0x%x has no @id/keyboardview KeyboardView - accent popup disabled",
+                 mPopupLayout);
+            delete mMiniKeyboardContainer;
+            mMiniKeyboardContainer = nullptr;
+            return false;
+        }
         View* closeButton = mMiniKeyboardContainer->findViewById(R::id::closeButton);
         if(closeButton) closeButton->setOnClickListener(std::bind(&KeyboardView::onClick,this,std::placeholders::_1));
 
@@ -601,12 +632,18 @@ bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
         mMiniKeyboardContainer->measure(
                 View::MeasureSpec::makeMeasureSpec(getWidth(), View::MeasureSpec::AT_MOST),
                 View::MeasureSpec::makeMeasureSpec(getHeight(), View::MeasureSpec::AT_MOST));
-        mMiniKeyboardCache[popupKey] = mMiniKeyboardContainer;
+        mMiniKeyboardCache[popupKey->popupCharacters] = mMiniKeyboardContainer;
     }
 
     mMiniKeyboard = (KeyboardView*)mMiniKeyboardContainer->findViewById(R::id::keyboardview);
     int coords[2] = {0,0};
-    getLocationInWindow(coords);
+    /* Screen-absolute: PopupWindow.showAtLocation hands x/y raw to
+       WindowManager::moveWindow, which places in DISPLAY coordinates (the
+       PORT SEAM note in PopupWindow::findDropDownPosition; the showAsDropDown
+       path does this same translation). getLocationInWindow left the accent
+       popup near the screen TOP whenever the host window was not at (0,0) —
+       exactly the IME window docked at the bottom. */
+    getLocationOnScreen(coords);
     /* Center the popup on the long-pressed key, so the finger -- already on the
      * key -- stays at the popup's middle and selecting an accent needs minimal
      * movement. (AOSP right-aligns the popup above the key; centering is the
@@ -617,8 +654,29 @@ bool KeyboardView::onLongPress(Keyboard::Key* popupKey){
     int y = popupKey->y + getPaddingTop()  + (popupKey->height - ch) / 2 + coords[1];
     if (x < 0) x = 0;
     if (y < 0) y = 0;
+    /* Keep the popup on screen horizontally too (centered-on-key at the row's
+       left/right edge pushes half the popup off). */
+    if (x + cw > getWidth()) x = getWidth() - cw;
+    if (x < 0) x = 0;
     mMiniKeyboard->setPopupOffset(x, y);
     mMiniKeyboard->setShifted(isShifted());
+    /* Case-sync the mini keyboard's CODES with its display: adjustCase
+       uppercases the labels under shift, but createMiniKeyboard's codes stay
+       lowercase -- a shifted popup showed É while committing é. Flip each
+       code toward the CURRENT shift state (idempotent: toUpper/toLower of an
+       already-flipped code is a no-op, so a cached popup reopens correctly
+       with shift off). The same pairing as the main keyboard's
+       changeCapital + setShifted. ß has no simple uppercase mapping and
+       stays ß both ways (display agrees -- adjustCase's toUpperCase is the
+       same simple mapping). */
+    if (Keyboard* miniKbd = mMiniKeyboard->getKeyboard()) {
+        for (Keyboard::Key* k : miniKbd->getKeys()) {
+            if (k->codes.empty() || k->modifier || k->sticky) continue;
+            const int c = k->codes[0];
+            k->codes[0] = isShifted() ? Character::toUpperCase(c)
+                                      : Character::toLowerCase(c);
+        }
+    }
     mPopupKeyboard->setContentView(mMiniKeyboardContainer);
     mPopupKeyboard->setWidth(mMiniKeyboardContainer->getMeasuredWidth());
     mPopupKeyboard->setHeight(mMiniKeyboardContainer->getMeasuredHeight());

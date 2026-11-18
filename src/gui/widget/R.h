@@ -744,6 +744,7 @@ namespace R{
             keyBackground = 0x01010233,
             keyEdgeFlags = 0x01010245,
             keyHeight = 0x0101023e,
+            keyHintLabel = 0x01011040,
             keyIcon = 0x0101024c,
             keyLabel = 0x0101024b,
             keyOutputText = 0x0101024a,

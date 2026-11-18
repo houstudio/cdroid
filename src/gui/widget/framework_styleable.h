@@ -1698,7 +1698,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Keyboard_Row_rowEdgeFlags = 0;
     constexpr int Keyboard_Row_keyboardMode = 1;
 
-    // Keyboard_Key (12 attrs)
+    // Keyboard_Key (13 attrs)
     extern const uint32_t Keyboard_Key[];
     constexpr int Keyboard_Key_codes = 0;
     constexpr int Keyboard_Key_popupKeyboard = 1;
@@ -1712,6 +1712,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Keyboard_Key_keyLabel = 9;
     constexpr int Keyboard_Key_keyIcon = 10;
     constexpr int Keyboard_Key_keyboardMode = 11;
+    constexpr int Keyboard_Key_keyHintLabel = 12;
 
     // MenuGroup (6 attrs)
     extern const uint32_t MenuGroup[];

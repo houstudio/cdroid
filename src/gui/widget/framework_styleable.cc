@@ -302,7 +302,7 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t Keyboard_Row[] = { 0x01010241, 0x0101024d, 0 };
     const uint32_t Keyboard_Key[] = {
         0x01010242, 0x01010243, 0x01010244, 0x01010245, 0x01010246, 0x01010247, 0x01010248,
-        0x01010249, 0x0101024a, 0x0101024b, 0x0101024c, 0x0101024d, 0 };
+        0x01010249, 0x0101024a, 0x0101024b, 0x0101024c, 0x0101024d, 0x01011040, 0 };
     const uint32_t MenuGroup[] = { 0x0101000e, 0x010100d0, 0x01010194, 0x010101de, 0x010101df, 0x010101e0, 0 };
     const uint32_t GestureOverlayView[] = {
         0x010100c4, 0x01010274, 0x01010275, 0x01010276, 0x01010277, 0x01010278, 0x01010279,

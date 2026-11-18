@@ -130,7 +130,13 @@ private:
     PopupWindow* mPopupKeyboard = nullptr;
     View* mMiniKeyboardContainer = nullptr;
     KeyboardView* mMiniKeyboard = nullptr;
-    std::map<Keyboard::Key*, View*> mMiniKeyboardCache;
+    /* Keyed by the key's popupCharacters STRING, not the Key*: setKeyboard
+     * (layout switch / 123-ABC) frees the old Keyboard and all its Keys, so
+     * Key*-keyed entries dangled -- freed-address reuse could false-hit and
+     * show a stale popup for a different key (a cached German "ßš" popping on
+     * the French s). The string key also lets identical popups (the German
+     * and French e both declare "éèêë") share one cached container. */
+    std::map<std::string, View*> mMiniKeyboardCache;
     std::vector<Keyboard::Key*>mKeys;
     OnKeyboardActionListener mKeyboardActionListener;
     int  mVerticalCorrection;

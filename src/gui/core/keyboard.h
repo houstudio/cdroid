@@ -144,6 +144,12 @@ public:
     int gap;/*The horizontal gap before this key*/
     int edgeFlags;
     std::string label;
+    /* Small hint label at the key's top-right corner (LatinIME
+     * latin:keyHintLabel port, e.g. "ä" on a German "a"; follows the shift
+     * case like the main label). Explicit-only: nothing is derived from
+     * popupCharacters, so layouts without the attr render exactly as
+     * before. Empty for keys with no hint. */
+    std::string hintLabel;
     std::string text;
     Drawable* icon;
     Drawable* iconPreview;

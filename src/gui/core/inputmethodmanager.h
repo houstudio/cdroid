@@ -51,13 +51,26 @@ public:
          * display-name resource). */
         int labelRes = 0;
         std::string label;
+        /* The user's ACTIVE-subset flag (AOSP's per-IME enabled-subtype set:
+         * InputMethodManagerService keeps the user-enabled subtypes separate
+         * from the declared method.xml catalog, and the subtype switcher /
+         * globe cycle only ever see that set). registeMethod is the CATALOG —
+         * every entry starts enabled (= today's flat behavior, where catalog
+         * and enabled set coincide); setInputMethodEnabled narrows it (the
+         * seed/persistence knife comes later). A disabled entry stays
+         * registered — by-name setInputMethod still resolves it — but drops
+         * out of the picker, the globe cycle, the public enumerations, and
+         * the imeHintLocales auto-switch. */
+        bool enabled = true;
     };
 private:
     friend class IMEWindow;
     bool mSuppressed = false;
     int mInputType;
-    /* The keyboard layout setInputType last installed — re-applied after an
-     * extract-mode swap (kbdView then points into the other chrome tree). */
+    /* The keyboard layout last installed for the current editor — written by
+     * setInputType (inputType-driven) AND setInputMethod (method switch), so
+     * it always names what is on screen. Re-applied after an extract-mode
+     * swap (kbdView then points into the other chrome tree). */
     int mActiveKbdLayout = 0;
     std::vector<ImMethod>imeMethods;
     /* AOSP InputMethodManager.mServedView analog: the view the IMM is serving
@@ -134,6 +147,11 @@ public:
     int getInputMethodCount()const;
     InputMethod*getInputMethod(int idx);
     InputMethod*getInputMethod(const std::string&name);
+    /* Narrow the active subset (the AOSP enabled-subtype-set analog; see
+     * ImMethod::enabled). Unknown names log and are ignored; querying one
+     * returns false (not registered = not enabled). */
+    void setInputMethodEnabled(const std::string& name, bool enabled);
+    bool isInputMethodEnabled(const std::string& name) const;
     void shutDown();
     void viewClicked(View*v);
     void focusIn(View*);

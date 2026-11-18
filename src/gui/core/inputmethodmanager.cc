@@ -636,14 +636,18 @@ void IMEWindow::installKeyboardCallbacks(){
                      // Numeric/phone/datetime: commit straight to the editor,
                      // no composition / candidate strip (a digit through onChar
                      // would be held as composing and never committed).
-                     commitText(std::string(1,(char)primaryCode));
+                     // Codepoint-safe literal: (char) truncates accents
+                     // (0xDF as one invalid byte, 0x161 -> 'a').
+                     commitText(TextUtils::unicode2utf8(std::wstring(1,(wchar_t)primaryCode)));
                  else if(mController && kbdView->isMiniKeyboardOnScreen())
                      mController->pickChar(primaryCode);
                  else if(mController)
                      mController->onChar(primaryCode);
                  else
-                     // No candidate strip in this chrome: letters are literal.
-                     commitText(std::string(1,(char)primaryCode));
+                     // No candidate strip in this chrome (extract mode parks
+                     // the controller): letters are literal. Same codepoint-
+                     // safe encoding as the directCommit arm.
+                     commitText(TextUtils::unicode2utf8(std::wstring(1,(wchar_t)primaryCode)));
                  /* AOSP one-shot caps: a delivered printable consumed the
                   * shift (the enter/action paths that `break` above delivered
                   * nothing and keep it). */
@@ -687,17 +691,30 @@ int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,
 }
 
 int InputMethodManager::getInputMethodCount()const{
-    return (int)imeMethods.size();
+    /* The public enumeration counts the ENABLED subset (ImMethod::enabled);
+     * with the default-enabled catalog this is exactly the old size(). */
+    int count = 0;
+    for(auto m:imeMethods) if(m.enabled) count++;
+    return count;
 }
 
 InputMethod*InputMethodManager::getInputMethod(int idx){
-    return imeMethods.at(idx).method;
+    /* Index into the ENABLED subset, matching getInputMethodCount(); nullptr
+     * when idx runs past it (the old .at() throw becomes a null return). */
+    int pos = 0;
+    for(auto m:imeMethods){
+        if(!m.enabled) continue;
+        if(pos == idx) return m.method;
+        pos++;
+    }
+    return nullptr;
 }
 
 std::vector<std::string>InputMethodManager::getInputMethods(std::vector<InputMethod*>*methods){
     std::vector<std::string>ms;
     if(methods)methods->clear();
     for(auto m:imeMethods){
+        if(!m.enabled) continue;   // the enabled subset only (ImMethod::enabled)
         ms.push_back(m.name);
         if(methods)methods->push_back(m.method);
     }
@@ -712,6 +729,23 @@ InputMethod*InputMethodManager::getInputMethod(const std::string&name){
     return nullptr;
 }
 
+void InputMethodManager::setInputMethodEnabled(const std::string&name,bool enabled){
+    for(auto&m:imeMethods){
+        if(m.name.compare(name)==0){
+            m.enabled = enabled;
+            LOGD("setInputMethodEnabled(%s)=%d",name.c_str(),(int)enabled);
+            return;
+        }
+    }
+    LOGE("setInputMethodEnabled: \"%s\" is not registered",name.c_str());
+}
+
+bool InputMethodManager::isInputMethodEnabled(const std::string&name)const{
+    for(auto m:imeMethods)
+        if(m.name.compare(name)==0) return m.enabled;
+    return false;   // not registered = not enabled
+}
+
 std::string InputMethodManager::methodDisplayName(const ImMethod& m)const{
     /* labelRes wins (a locale-adaptive string from the registering pak);
      * an empty/failed lookup falls to the literal label, then the raw name
@@ -724,11 +758,23 @@ std::string InputMethodManager::methodDisplayName(const ImMethod& m)const{
 }
 
 void InputMethodManager::switchToNextMethod(){
-    if(imeMethods.size() < 2) return;   // one method: nothing to cycle to
+    /* The globe cycle stays inside the ENABLED subset (AOSP
+     * switchToNextInputMethod only walks the user's enabled subtypes). With
+     * the default-enabled catalog this is exactly the old +1 wraparound;
+     * disabled entries are stepped over. */
+    size_t enabledCount = 0;
+    for(auto m:imeMethods) if(m.enabled) enabledCount++;
+    if(enabledCount < 2) return;   // nothing (else) to cycle to
     size_t cur = 0;
     for(size_t i=0;i<imeMethods.size();i++)
         if(imeMethods[i].method == im){ cur = i; break; }
-    setInputMethod(imeMethods[(cur+1)%imeMethods.size()].name);
+    for(size_t step=1;step<=imeMethods.size();step++){
+        const size_t next = (cur+step)%imeMethods.size();
+        if(imeMethods[next].enabled){
+            setInputMethod(imeMethods[next].name);
+            return;
+        }
+    }
 }
 
 /* Globe/space long-press: the input-method picker. PopupMenu is fire-and-
@@ -737,21 +783,28 @@ void InputMethodManager::switchToNextMethod(){
  * during teardown — so the picked method NAME travels by value and
  * re-resolves through peekInstance. */
 void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
-    if(kbd == nullptr || imeMethods.empty()) return;
+    if(kbd == nullptr) return;
+    /* The picker lists the ENABLED subset (AOSP's subtype switcher reads the
+     * user's enabled list — the InputMethodManagerService selection — not the
+     * full method.xml catalog; the catalog belongs behind a settings/"more"
+     * page). itemId == index into this list. */
+    std::vector<std::string> names;
+    std::vector<std::string> labels;
+    int checkedId = -1;
+    for(size_t i=0;i<imeMethods.size();i++){
+        if(!imeMethods[i].enabled) continue;
+        if(checkedId < 0 && imeMethods[i].method == im) checkedId = (int)names.size();
+        names.push_back(imeMethods[i].name);
+        labels.push_back(methodDisplayName(imeMethods[i]));
+    }
+    if(names.empty()) return;   // nothing enabled: no picker
     PopupMenu* menu = new PopupMenu(kbd->getContext(), kbd);
     Menu* m = menu->getMenu();
-    std::vector<std::string> names;
-    for(size_t i=0;i<imeMethods.size();i++){
-        names.push_back(imeMethods[i].name);
-        m->add(0/*groupId*/,(int)i/*itemId*/,(int)i/*order*/,methodDisplayName(imeMethods[i]));
-    }
+    for(size_t i=0;i<names.size();i++)
+        m->add(0/*groupId*/,(int)i/*itemId*/,(int)i/*order*/,labels[i]);
     m->setGroupCheckable(0,true,true);   // exclusive radio group
-    for(size_t i=0;i<imeMethods.size();i++){
-        if(imeMethods[i].method == im){
-            if(MenuItem* item = m->findItem((int)i)) item->setChecked(true);
-            break;
-        }
-    }
+    if(checkedId >= 0)
+        if(MenuItem* item = m->findItem(checkedId)) item->setChecked(true);
     menu->setOnMenuItemClickListener([names](MenuItem& item)->bool{
         if(InputMethodManager*const imm = InputMethodManager::peekInstance())
             imm->setInputMethod(names[item.getItemId()]);
@@ -813,6 +866,27 @@ void InputMethodManager::shutDown(){
     delete mInst;
 }
 
+namespace {
+/* English-engine method whose LETTER layout comes from the IME registration
+   (registeMethod's layout argument) instead of the built-in qwerty. The base
+   InputMethod::getKeyboardLayout pins TYPE_CLASS_TEXT to the system qwerty,
+   which would override the registered layout on every field focus
+   (setInputType) and on the 123->ABC return (IMEWindow::setKeyboardMode
+   Letters); returning 0 defers both to activeTextLayout(), which resolves
+   the method's registered layout. POPUP and the number/phone/datetime
+   classes keep the base behavior (0 keeps the popup container and the
+   framework symbol page). Country layouts (qwertz/azerty/...) reuse the
+   English prediction engine unchanged through this class. */
+class RegisteredLayoutMethod : public EnglishInputMethod {
+public:
+    int getKeyboardLayout(int inputType) const override {
+        if ((inputType & InputType::TYPE_MASK_CLASS) == InputType::TYPE_CLASS_TEXT)
+            return 0;   // the registered ImMethod layout is authoritative
+        return EnglishInputMethod::getKeyboardLayout(inputType);
+    }
+};
+} // namespace
+
 InputMethodManager& InputMethodManager::getInstance(){
     if(mInst == nullptr){
         mInst = new InputMethodManager();
@@ -826,6 +900,19 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod*m = new EnglishInputMethod();
         m->loadDicts(App::getInstance().getDataPath() + "english_words.txt", "");
         mInst->registeMethod("English",m,cdroid::internal::R::xml::qwerty,"en");
+        // Country letter layouts (first batch: German QWERTY, French AZERTY),
+        // flattened from AOSP LatinIME rows_qwertz/rows_azerty. Each reuses
+        // the English prediction engine unchanged (RegisteredLayoutMethod):
+        // a country word list in the data path (german_words.txt /
+        // french_words.txt) overrides the built-in baseline when present, an
+        // absent file keeps it. Labels are literal native names, the same
+        // rule as pinyin's "中文".
+        InputMethod* de = new RegisteredLayoutMethod();
+        de->loadDicts(App::getInstance().getDataPath() + "german_words.txt", "");
+        mInst->registeMethod("German", de, cdroid::internal::R::xml::qwertz, "de", "Deutsch");
+        InputMethod* fr = new RegisteredLayoutMethod();
+        fr->loadDicts(App::getInstance().getDataPath() + "french_words.txt", "");
+        mInst->registeMethod("French", fr, cdroid::internal::R::xml::azerty, "fr", "Français");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
@@ -1169,6 +1256,12 @@ int InputMethodManager::setInputMethod(InputMethod*method,const std::string&name
     // Switching to a named text method always leaves direct-commit off -- the
     // engine drives composition/candidates.
     if(imeWindow) imeWindow->setDirectCommit(false);
+    /* Keep the layout cache in sync with the switch: showSoftInput's extract
+       re-install re-applies mActiveKbdLayout, so a stale cache (only
+       setInputType wrote it) reverted the just-installed method layout on the
+       next hide-and-reshow. Invisible while every method registered qwerty;
+       country layouts exposed it. */
+    if(layout) mActiveKbdLayout = layout;
     applyKeyboard(layout);
     LOGD("inputmethod '%s':%p keyboardlayout:0x%08x",name.c_str(),im,layout);
     return 0;
@@ -1232,6 +1325,9 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
             };
             for (const auto& mthd : imeMethods) {
                 if (mthd.locales.empty()) continue;
+                /* A disabled method sits outside the user's active subset —
+                 * a locale hint must not switch into it. */
+                if (!mthd.enabled) continue;
                 size_t pos = 0;
                 bool declared = false;
                 while (pos <= mthd.locales.size()) {

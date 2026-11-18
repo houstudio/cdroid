@@ -4101,6 +4101,9 @@
   <public type="attr" name="contentPaddingTop" id="0x0101103d" />
   <public type="attr" name="contentPaddingRight" id="0x0101103e" />
   <public type="attr" name="contentPaddingBottom" id="0x0101103f" />
+  <!-- Keyboard keyHintLabel (LatinIME latin:keyHintLabel port; see
+       attrs_cdroid.xml). -->
+  <public type="attr" name="keyHintLabel" id="0x01011040" />
 
   <!-- id/numberpicker_input: app NumberPicker override layouts reference
        @android:id/numberpicker_input so the framework NumberPicker finds its

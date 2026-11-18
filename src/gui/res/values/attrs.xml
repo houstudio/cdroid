@@ -9041,6 +9041,11 @@
         <!-- The label to display on the key.
              {@deprecated Copy this definition into your own application project.} -->
         <attr name="keyLabel" format="string" />
+        <!-- CDROID: LatinIME keyHintLabel port - the small accent/digit hint
+             drawn at the key's top-right corner (e.g. "ä" on the German "a").
+             Explicit-only: no hint is derived from popupCharacters, so layouts
+             without the attr render exactly as before. -->
+        <attr name="keyHintLabel" />
         <!-- The icon to display on the key instead of the label.
              {@deprecated Copy this definition into your own application project.} -->
         <attr name="keyIcon" format="reference" />
