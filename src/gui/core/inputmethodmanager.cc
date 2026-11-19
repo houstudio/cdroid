@@ -832,7 +832,7 @@ void InputMethodManager::showMoreLanguagesPicker(){
     /* AOSP's own add-a-language page title (NOT more_item_label — the user
      * just tapped "More" to get here; repeating it as the title reads as a
      * stray duplicate entry). */
-    b.setTitle(cdroid::internal::R::string::language_selection_title);
+    b.setTitle(imeString(cdroid::internal::R::string::language_selection_title));
     b.setMultiChoiceItems(labels, checked,
         [this, names](Dialog&, int which, bool isChecked){
             if(which < 0 || which >= (int)names.size()) return;
@@ -844,7 +844,7 @@ void InputMethodManager::showMoreLanguagesPicker(){
      * toggles above already applied — a manual d.dismiss() here makes the
      * FIRST dismiss run on the button-click dispatch stack, which is what
      * armed the 1119 crash below. */
-    b.setPositiveButton(cdroid::internal::R::string::ok, nullptr);
+    b.setPositiveButton(imeString(cdroid::internal::R::string::ok), nullptr);
     b.setOnDismissListener([this](Dialog&){
         /* Deferred repossess: this listener can run INSIDE Dialog's own
          * dismiss stack — AlertController's posted auto-dismiss
@@ -882,6 +882,39 @@ std::string InputMethodManager::methodDisplayName(const ImMethod& m)const{
         if(!s.empty()) return s;
     }
     return m.label.empty() ? m.name : m.label;
+}
+
+void InputMethodManager::updateImeStrings(){
+    /* AOSP: the IME's Resources configuration follows the ACTIVE subtype
+       locale (LatinIME applies a subtype-locale overlay config on every
+       switch; the served app's resources keep the system locale). The
+       single-process equivalent: a PRIVATE ResourcesImpl over the same
+       AssetManager, reconfigured here — the app's own resource table never
+       sees this configuration, so there is no app-wide config-change
+       cascade. Strings only; the density stays at the seeded device
+       metrics. */
+    App& app = App::getInstance();
+    Configuration cfg = app.getResources().getConfiguration();
+    /* The method's FIRST locale token drives ("de-CH,fr-CH,it-CH" -> de-CH);
+       a method with no declared locale keeps the system locale. */
+    std::string tag;
+    if(im != nullptr){
+        for(const auto& m : imeMethods){
+            if(m.method == im){ tag = m.locales; break; }
+        }
+    }
+    const size_t comma = tag.find(',');
+    if(comma != std::string::npos) tag.resize(comma);
+    if(!tag.empty()) cfg.setLocale(Locale::forLanguageTag(tag));
+    if(mImeStrings == nullptr)
+        mImeStrings = std::make_unique<ResourcesImpl>(&app.getAssets(),
+                nullptr, &app.getDisplayMetrics());
+    mImeStrings->updateConfiguration(&cfg, nullptr);
+}
+
+std::string InputMethodManager::imeString(int resId){
+    if(mImeStrings == nullptr) updateImeStrings();
+    return mImeStrings->getString(resId);
 }
 
 void InputMethodManager::switchToNextMethod(){
@@ -936,7 +969,7 @@ void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
      * Shown even when the enabled list is empty (the only way back in). */
     const int moreId = (int)names.size();
     m->add(1/*groupId*/,moreId/*itemId*/,moreId/*order*/,
-           App::getInstance().getString(cdroid::internal::R::string::more_item_label));
+           imeString(cdroid::internal::R::string::more_item_label));
     menu->setOnMenuItemClickListener([names,moreId](MenuItem& item)->bool{
         if(InputMethodManager*const imm = InputMethodManager::peekInstance()){
             if(item.getItemId() == moreId)
@@ -1415,6 +1448,9 @@ int InputMethodManager::setInputMethod(InputMethod*method,const std::string&name
         imeWindow = nullptr;
     }
     im = method;
+    /* The IME chrome strings (picker "More", add-language title/buttons)
+       follow the new method's locale — AOSP subtype-locale semantics. */
+    updateImeStrings();
     if(imeWindow == nullptr) ensureIMEWindow(); // rebuilt with the new chrome
     // The controller keeps its own pointer to the active engine; update it on
     // every method switch (and reset any half-composed pinyin).

@@ -18,8 +18,10 @@
 #ifndef __INPUT_METHOD_MANAGER_H__
 #define __INPUT_METHOD_MANAGER_H__
 #include <map>
+#include <memory>
 #include <core/inputmethod.h>
 #include <widget/keyboardview.h>
+#include <content/resourcesimpl.h>
 namespace cdroid{
 
 class AlertDialog;
@@ -136,6 +138,17 @@ private:
     AlertDialog* mLangDialog = nullptr;
     /* The picker title for a method: labelRes -> getString -> label -> name. */
     std::string methodDisplayName(const ImMethod&)const;
+    /* AOSP subtype-locale strings: LatinIME's IME process carries a Resources
+     * configuration whose locale follows the ACTIVE subtype (the app being
+     * served keeps the system locale). In this single-process model a private
+     * ResourcesImpl over the same AssetManager scopes the re-localization to
+     * the IME chrome strings; rebuilt on every method switch. String lookups
+     * only — the table's density stays at construction defaults. */
+    std::unique_ptr<ResourcesImpl> mImeStrings;
+    void updateImeStrings();
+    /* Resolve a framework string id through the IME-local (subtype-locale)
+     * table; lazily built on first use. */
+    std::string imeString(int resId);
 protected:
     InputMethod*im;
     /* The (resolved) container layout the current IMEWindow was built with;
