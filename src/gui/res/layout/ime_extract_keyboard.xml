@@ -12,7 +12,10 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- Extract row: mirror editor + action (commit + hide) -->
+    <!-- Extract row: the mirror editor, full width. No action button (the
+         keyboard's RETURN key carries the editor's ime action and is
+         relabeled to it) and no close X (the bottom-left -3 key hides the
+         keyboard) — both duplicated affordances the chrome no longer needs. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -25,20 +28,6 @@
             android:layout_weight="1"
             android:inputType="textPassword"
             android:hint="密码"/>
-        <Button
-            android:id="@+id/extract_action"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="确定"/>
-        <ImageButton
-            android:id="@+id/closekeyboard"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/key_background_material"
-            android:padding="8dp"
-            android:src="@drawable/ic_close"
-            android:tint="#ffffff"
-            android:contentDescription="Close"/>
     </LinearLayout>
 
     <!-- The keyboard. Same @+id/keyboardview as the normal IME layout so
