@@ -394,6 +394,45 @@ void Keyboard::resize(int newWidth,int newHeight){
                 key->x = x+key->gap;
                 x += key->width + key->gap;
             }
+            /* The per-key int truncation above leaves the row a few px short
+             * of newWidth, and the load-time layout starts every row at x=0
+             * -- so the whole shortfall piles onto the RIGHT edge (left gap
+             * 0, right gap N: visibly lopsided rows). Split the truncation
+             * residue evenly over both sides. */
+            const int residue = newWidth - x;
+            if (residue > 0) {
+                const int off = residue / 2;
+                for (int keyIndex = 0; keyIndex < numKeys; ++keyIndex) {
+                    row->mKeys.at(keyIndex)->x += off;
+                }
+            }
+        } else {
+            /* Rows that FIT keep their load-time geometry verbatim, so every
+             * rounding loss -- each key's %p is resolved and rounded to px
+             * independently, and the aapt2 fraction mantissa itself is an
+             * 8-bit fixed-point approximation -- again lands on the right
+             * edge only (e.g. 10x10%p ends at newWidth-residue with the
+             * leftmost key flush at 0). Re-lay the row centered, dropping the
+             * first key's leading gap the way AOSP's resize does for the
+             * overflow branch (Keyboard.java: key.x = x; x += width + gap):
+             * a staggered row authored with a leading indent (qwerty row 2's
+             * 4%p) becomes symmetric (5%/95% at both edges = the classic
+             * half-key stagger), and full-width rows split their residue
+             * evenly. Absolute re-layout from width/gap values -- idempotent
+             * under the double onSizeChanged dispatch (IMEWindow forwards
+             * the window size, then the view's own layout fires again). */
+            int x = (newWidth - totalGap - totalWidth) / 2;
+            for (int keyIndex = 0; keyIndex < numKeys; ++keyIndex) {
+                Key* key = row->mKeys.at(keyIndex);
+                key->x = x;
+                /* Drop the FIRST key's leading gap entirely (it is not part
+                 * of totalGap above, so counting it here would re-enter the
+                 * advance and move a stagger indent -- qwerty row 2's 4%p --
+                 * from BEFORE 'a' to BETWEEN 'a' and 's', stretching the row
+                 * to x0+gap+span: [5%, 99%], left-symmetric but flush right).
+                 * Later keys keep their gaps: only key 0's is dropped. */
+                x += key->width + (keyIndex > 0 ? key->gap : 0);
+            }
         }
     }
     mTotalWidth = newWidth;

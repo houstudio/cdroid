@@ -138,6 +138,16 @@ void KeyboardView::setKeyboard(Keyboard*keyboard){
     //removeMessages();
     mKeyboard = keyboard;
     mKeys = mKeyboard->getKeys();
+    /* A laid-out view KEEPS its size across keyboard switches, so
+     * onSizeChanged never fires for the replacement keyboard and its raw
+     * load-time geometry would render (every row starting at x=0, the
+     * per-key %p rounding residue piled on the right edge — visibly
+     * lopsided rows). The first-ever show gets its geometry from the
+     * size-change dispatch; every switch on an already-sized view must get
+     * it here. resize() is an absolute re-layout (idempotent), so a view
+     * that ALSO gets onSizeChanged just runs it twice, harmlessly. */
+    if (getWidth() > 0 && getHeight() > 0)
+        mKeyboard->resize(getWidth(), getHeight());
     // The key set changed — the a11y virtual tree must be rebuilt.
     if (mTouchHelper) mTouchHelper->invalidateRoot();
     requestLayout();
@@ -200,8 +210,18 @@ void KeyboardView::setPopupLayout(int popupLayoutResId) {
     if(mPopupLayout != popupLayoutResId){
         mPopupLayout = popupLayoutResId;
         // Cached popups were inflated from the old layout; drop them so the next
-        // long-press re-inflates with the new container.
+        // long-press re-inflates with the new container. The map owns the
+        // containers (raw pointers), so FREE them — AOSP's plain clear() is a
+        // Java-ism (GC reclaims); here it orphaned every cached popup tree.
+        // Take the popup down first: the showing container may be one of the
+        // cached ones (mMiniKeyboardContainer), and dismissPopupKeyboard is a
+        // safe point (no dismiss on this call stack). Members dangle no
+        // further than the next long-press, which re-inflates both.
+        dismissPopupKeyboard();
+        for(auto& kv : mMiniKeyboardCache) delete kv.second;
         mMiniKeyboardCache.clear();
+        mMiniKeyboardContainer = nullptr;
+        mMiniKeyboard = nullptr;
     }
 }
 
@@ -222,8 +242,11 @@ void KeyboardView::setImeAction(int actionId) {
     for (size_t i = 0; i < mKeys.size(); i++) {
         Keyboard::Key* key = mKeys[i];
         if (key->codes.empty()) continue;
-        const bool isEnterKey = key->codes[0] == 10 /* KEYCODE_ENTER */
-                || key->codes[0] == Keyboard::KEYCODE_DONE;
+        /* Only the RETURN key (codes[0]==10) carries the editor's ime action
+         * label. The -3 key is the dedicated hide key (inputmethodmanager's
+         * KEYCODE_DONE arm) and must keep its own icon regardless of the
+         * field's action, or it would advertise an action it never fires. */
+        const bool isEnterKey = key->codes[0] == 10 /* KEYCODE_ENTER */;
         if (!isEnterKey) continue;
         key->label = strId != 0 ? getContext()->getString(strId) : std::string();
         invalidateKey((int) i);
@@ -383,11 +406,27 @@ void KeyboardView::onDraw(Canvas& canvas) {
             drawText(canvas,label,rctxt,paint);
             // Turn off drop shadow
         } else if (key->icon) {
+            /* CDROID extension beyond the AOSP framework view (onBufferDraw
+             * states only the key background, KeyboardView.java:707): feed
+             * the key's drawable state to the icon as well, so a state-list
+             * icon (the two-state shift arrow, key_icon_shift) flips with
+             * the sticky state. Plain single-image icons ignore the call. */
+            key->icon->setState(drawableState);
             const int drawableX = (key->width - padding.left - padding.width
                             - key->icon->getIntrinsicWidth()) / 2 + padding.left;
             const int drawableY = (key->height - padding.top - padding.height
                     - key->icon->getIntrinsicHeight()) / 2 + padding.top;
-            key->icon->setBounds(drawableX, drawableY, key->icon->getIntrinsicWidth(), key->icon->getIntrinsicHeight());
+            /* CDROID's Drawable::setBounds takes (x, y, WIDTH, HEIGHT) — the
+             * repo-wide Rect convention, NOT AOSP's (left, top, right,
+             * bottom) (drawable.cc:54; the Rect overload forwards
+             * left/top/w/h too). AOSP's onBufferDraw gets the same placement
+             * via canvas.translate(x, y) + setBounds(0, 0, w, h); feeding
+             * AOSP-style right/bottom values here (x+w, y+h) makes them read
+             * as WIDTH/HEIGHT and stretches every icon horizontally (wide
+             * keys worst — the globe became an ellipse). */
+            key->icon->setBounds(drawableX, drawableY,
+                    key->icon->getIntrinsicWidth(),
+                    key->icon->getIntrinsicHeight());
             key->icon->draw(canvas);
             LOGV("iconsize=%dx%d %d,%d",key->icon->getIntrinsicWidth(), key->icon->getIntrinsicHeight(),drawableX,drawableY);
         }
