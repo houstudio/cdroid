@@ -17,6 +17,8 @@
  *********************************************************************************/
 #include <inputmethodmanager.h>
 #include <text/inputtype.h>
+#include <text/character.h>
+#include <core/handler.h>
 #include <windowmanager.h>
 #include <cdlog.h>
 #include <algorithm>
@@ -39,6 +41,9 @@
 #include <menu/popupmenu.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
+#include <app/alertdialog.h>
+#include <content/Locale.h>
+#include <content/sharedpreferences.h>
 
 namespace cdroid{
 using namespace cdroid::internal;
@@ -253,8 +258,16 @@ public:
        std::vector<Keyboard::Key*>&keys = keyboard->getKeys();
        for(int i=0;i<keys.size();i++){
            Keyboard::Key& k = *keys[i];
-           if((isalpha(k.codes[0])==false)||k.modifier||k.sticky)continue;
-           k.codes[0]=islower(k.codes[0])?toupper(k.codes[0]):tolower(k.codes[0]);
+           /* Unicode-aware case flip (Character:: wraps myicu, the same
+              helpers KeyboardView uses): the old C-locale isalpha/toupper
+              skipped every non-ASCII letter outright (German ö, Spanish ñ -
+              shift never flipped them) and feeds glibc's ctype table an
+              out-of-range index for codepoints like Cyrillic 0x430 (UB). */
+           if(k.codes.empty() || k.modifier || k.sticky) continue;
+           const int c = k.codes[0];
+           if(!Character::isLowerCase(c) && !Character::isUpperCase(c)) continue;
+           k.codes[0] = Character::isLowerCase(c) ? Character::toUpperCase(c)
+                                                  : Character::toLowerCase(c);
        }
    }
    void onVisibilityChanged(View& changedView,int visibility)override{
@@ -326,14 +339,10 @@ public:
       /* Display-only mirror: never focusable, so taps/key dispatch can never
        * move editing into it and diverge from the real field. */
       ed->setFocusable(false);
-      View* act = vg->findViewById(R::id::extract_action);
-      /* The action button is AOSP performEditorAction: write-back first,
-       * then fire the editor's ime action. The action fires ONLY here -
-       * commitExtract alone (also called from every dock path: hide, dialog
-       * close) must never perform actions as a hide side effect. */
-      if(act) act->setOnClickListener([this](View&){ commitExtract(); deliverEditorAction(); });
-      View* closeKbd = vg->findViewById(R::id::closekeyboard);
-      if(closeKbd) closeKbd->setOnClickListener(std::bind(&IMEWindow::onCloseKeyboard,this,std::placeholders::_1));
+      /* No extract_action / closekeyboard wiring: the extract chrome carries
+       * neither button any more (the RETURN key carries the editor's ime
+       * action, the -3 key hides the keyboard), and with the ids gone from
+       * the layouts R::id no longer has the symbols. */
    }
    /* Swap the window between the docked chrome and the fullscreen extract
     * chrome. The keyboard is re-installed by the caller (applyKeyboard)
@@ -382,22 +391,6 @@ public:
              ((TextView*)mExtractEdit)->setHint(source->getHint()->toUTF8());
          mExtractEdit->setInputType(source->getInputType());
          mExtractDirty = false;   /* the mirror setText above armed the watcher */
-         /* AOSP onUpdateExtractingViews: the action button's label follows
-          * the served editor's ime action (framework ime_action_* strings);
-          * fields without an explicit action keep the layout's default. */
-         if (TextView* act = dynamic_cast<TextView*>(mExtractContent->findViewById(R::id::extract_action))) {
-             int labelRes = 0;
-             switch (source->getImeOptions() & EditorInfo::IME_MASK_ACTION) {
-             case EditorInfo::IME_ACTION_GO:       labelRes = R::string::ime_action_go;       break;
-             case EditorInfo::IME_ACTION_SEARCH:   labelRes = R::string::ime_action_search;   break;
-             case EditorInfo::IME_ACTION_SEND:     labelRes = R::string::ime_action_send;     break;
-             case EditorInfo::IME_ACTION_NEXT:     labelRes = R::string::ime_action_next;     break;
-             case EditorInfo::IME_ACTION_DONE:     labelRes = R::string::ime_action_done;     break;
-             case EditorInfo::IME_ACTION_PREVIOUS: labelRes = R::string::ime_action_previous; break;
-             default: break;
-             }
-             if (labelRes) act->setText(mContext->getString(labelRes));
-         }
          if (mExtractSource != nullptr) {
             mExtractSource->removeTextChangedListener(mExtractMirrorWatcher);
             mExtractSource->removeOnAttachStateChangeListener(mExtractSourceDetach);
@@ -475,14 +468,6 @@ public:
           mExtractDirty = false;
       }
    }
-   void onCloseKeyboard(View&v){
-       LOGD("close IME'sKeyboard");
-       // Just hide. setVisibility(INVISIBLE) triggers Window::onVisibilityChanged,
-       // which calls WindowManager::hideWindow to repaint the uncovered area; and
-       // INVISIBLE itself takes the window out of touch routing + key dispatch so
-       // a dismissed keyboard stops consuming input. showSoftInput brings it back.
-       setVisibility(View::INVISIBLE);
-   }
 };
 
 IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WINDOW){
@@ -543,9 +528,6 @@ IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WIN
             mController->onCandidateSelected(s,id);
         });
     }
-    View* closeKbd = vg->findViewById(R::id::closekeyboard);
-    if(closeKbd)
-        closeKbd->setOnClickListener(std::bind(&IMEWindow::onCloseKeyboard,this,std::placeholders::_1));
     addView(vg);//layout(0,0,getWidth(),h);
     vg->requestLayout();
     setId(123);
@@ -597,12 +579,16 @@ void IMEWindow::installKeyboardCallbacks(){
                                 ? KeyboardMode::SymbolsShifted : KeyboardMode::Symbols);
             }
             break;
-        case Keyboard::KEYCODE_DONE     :
-             // The keyboard's done key: deliver the editor's ime action when it
-             // declared one (AOSP: performEditorAction); otherwise same as
-             // BACK — hide the IME (the editor keeps focus; tapping the field
-             // brings it back).
-             if(!deliverEditorAction()) setVisibility(View::INVISIBLE); break;
+        case Keyboard::KEYCODE_CANCEL   :   // -3: the XMLs' bottom-left key
+        case Keyboard::KEYCODE_DONE     :   // -4: same dismissal semantics
+             // The bottom-left key is the DEDICATED hide key (Gboard's
+             // keyboard-collapse parity): always collapse, never an action.
+             // The key shipped as codes="-3" (KEYCODE_CANCEL), which had NO
+             // arm in this switch before - it fell to the default and was
+             // silently dropped, so the button did nothing at all. The
+             // editor's ime action belongs to the RETURN key alone (it is
+             // the one setImeAction relabels to Go/Next/...).
+             setVisibility(View::INVISIBLE); break;
         case Keyboard::KEYCODE_DELETE:
         case Keyboard::KEYCODE_BACKSPACE:
              // Composing-aware: while a pinyin is in progress the backspace edits
@@ -675,6 +661,28 @@ void IMEWindow::installKeyboardCallbacks(){
 
 InputMethodManager*InputMethodManager::mInst=nullptr;
 
+/* True when the method's locales declare `lang` (ISO-639, lower-case): any
+ * comma-separated token's LANGUAGE segment — the part before the first
+ * '_'/'-', case-insensitive ("zh_CN" and "ZH-CN" both declare "zh"). Shared
+ * by the imeHintLocales match (showSoftInput) and the enabled-set seed
+ * (loadEnabledMethods): both compare at language granularity. */
+static bool declaresLanguage(const InputMethodManager::ImMethod& m, const std::string& lang){
+    if(m.locales.empty() || lang.empty()) return false;
+    for(size_t pos = 0; pos <= m.locales.size(); ){
+        const size_t comma = m.locales.find(',', pos);
+        const size_t len = (comma == std::string::npos) ? m.locales.size() - pos : comma - pos;
+        std::string tok = m.locales.substr(pos, len);
+        const size_t cut = tok.find_first_of("_-");
+        if(cut != std::string::npos) tok.resize(cut);
+        std::transform(tok.begin(), tok.end(), tok.begin(),
+                       [](unsigned char c){ return (char)tolower(c); });
+        if(tok == lang) return true;
+        if(comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return false;
+}
+
 int InputMethodManager::registeMethod(const std::string&name,InputMethod*method,int layoutResId,
         const std::string&locales,const std::string&label){
     imeMethods.push_back({name,method,layoutResId,locales,0,label});
@@ -746,6 +754,125 @@ bool InputMethodManager::isInputMethodEnabled(const std::string&name)const{
     return false;   // not registered = not enabled
 }
 
+/* ------------------------------------------------------------------ */
+/* Catalog/enabled two-tier state (AOSP's enabled-subtype set). */
+
+void InputMethodManager::loadEnabledMethods(){
+    /* AOSP persists the per-IME enabled-subtype selection (Settings.Secure,
+     * written back right after the implicit first-run resolution). CDROID
+     * analog: a SharedPreferences snapshot on the framework Context. Format
+     * "name:1,name:0,..." — saved names are authoritative; a name first
+     * registered after the last save (a product's runtime registeMethod)
+     * keeps its default enabled state (registration names are
+     * code-controlled words and never contain ',' or ':'). */
+    std::shared_ptr<SharedPreferences> prefs =
+        App::getInstance().getSharedPreferences("cdroid_input_method", Context::MODE_PRIVATE);
+    const std::string saved = prefs->getString("enabled_input_methods", "");
+    if(!saved.empty()){
+        for(size_t pos = 0; pos <= saved.size(); ){
+            const size_t comma = saved.find(',', pos);
+            const size_t len = (comma == std::string::npos) ? saved.size() - pos : comma - pos;
+            const std::string entry = saved.substr(pos, len);   /* "name:1" */
+            const size_t colon = entry.rfind(':');
+            if(colon != std::string::npos && colon > 0){
+                const std::string name = entry.substr(0, colon);
+                const bool on = (entry.substr(colon + 1) == "1");
+                for(auto& m : imeMethods)
+                    if(m.name == name){ m.enabled = on; break; }
+            }
+            if(comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+        return;
+    }
+    /* First run — seed, IMMS's implicit selection at language granularity:
+     * the default method (first registered = active at boot) plus every
+     * method declaring the system locale's language (host env on x64,
+     * whatever the product set otherwise). Persisted immediately, so the
+     * seed is a one-time decision exactly like AOSP's write-back. The
+     * ACTIVE method is NOT switched here — AOSP additionally picks a
+     * default subtype at this point, but that would flip zh-locale
+     * products off qwerty onto pinyin at boot: deferred, its own knife. */
+    const std::string sysLang = Locale::getDefault().getLanguage();
+    for(size_t i=0;i<imeMethods.size();i++)
+        imeMethods[i].enabled = (i == 0) || declaresLanguage(imeMethods[i], sysLang);
+    LOGD("seed enabled methods: sysLang=%s -> %d/%zu enabled",
+         sysLang.c_str(), getInputMethodCount(), imeMethods.size());
+    saveEnabledMethods();
+}
+
+void InputMethodManager::saveEnabledMethods(){
+    std::shared_ptr<SharedPreferences> prefs =
+        App::getInstance().getSharedPreferences("cdroid_input_method", Context::MODE_PRIVATE);
+    std::string out;
+    for(const auto& m : imeMethods){
+        if(!out.empty()) out += ',';
+        out += m.name;
+        out += m.enabled ? ":1" : ":0";
+    }
+    prefs->edit().putString("enabled_input_methods", out).apply();
+}
+
+void InputMethodManager::showMoreLanguagesPicker(){
+    /* The switcher's "More" entry: the catalog ENABLER — every registered
+     * method with a checkbox (checked = enabled), AOSP's input-method
+     * subtype settings shape. Toggles apply AND persist on the spot (AOSP's
+     * enabler also applies per toggle, no OK needed to commit). */
+    if(mLangDialog != nullptr) return;   /* already up */
+    std::vector<std::string> names;
+    std::vector<std::string> labels;
+    std::vector<bool> checked;
+    for(const auto& m : imeMethods){
+        names.push_back(m.name);
+        labels.push_back(methodDisplayName(m));
+        checked.push_back(m.enabled);
+    }
+    if(names.empty()) return;
+    AlertDialog::Builder b(&App::getInstance());
+    /* AOSP's own add-a-language page title (NOT more_item_label — the user
+     * just tapped "More" to get here; repeating it as the title reads as a
+     * stray duplicate entry). */
+    b.setTitle(cdroid::internal::R::string::language_selection_title);
+    b.setMultiChoiceItems(labels, checked,
+        [this, names](Dialog&, int which, bool isChecked){
+            if(which < 0 || which >= (int)names.size()) return;
+            setInputMethodEnabled(names[which], isChecked);
+            saveEnabledMethods();
+        });
+    /* Null listener: AOSP's button handler auto-dismisses after the click
+     * listener (AlertController::onButtonClick posts the dismiss), and the
+     * toggles above already applied — a manual d.dismiss() here makes the
+     * FIRST dismiss run on the button-click dispatch stack, which is what
+     * armed the 1119 crash below. */
+    b.setPositiveButton(cdroid::internal::R::string::ok, nullptr);
+    b.setOnDismissListener([this](Dialog&){
+        /* Deferred repossess: this listener can run INSIDE Dialog's own
+         * dismiss stack — AlertController's posted auto-dismiss
+         * (alertcontroller.cc onButtonClick), cancel(), window sweeps —
+         * and Dialog::dismissDialog still touches mWindow AFTER firing
+         * this listener. Deleting inline freed the object under those
+         * frames: the 1119 edittext SIGSEGV (dialog=0xbdc3823f546c274d,
+         * tcache-poisoned, at alertcontroller.cc:521 dialog->dismiss()).
+         * One looper hop lands the delete on an idle turn. Ownership
+         * moves to the hop (mLangDialog nulled first), so ~IMM's reap
+         * only ever fires for a dialog that was never dismissed — no
+         * double free, and the hop deleting after ~IMM is safe (the
+         * object outlives the singleton; only the looper must outlive
+         * the hop, same contract as AlertController's own posted
+         * dismiss). */
+        AlertDialog* const dlg = mLangDialog;
+        if(dlg == nullptr) return;
+        mLangDialog = nullptr;
+        Handler* h = new Handler();
+        h->post([h, dlg](){
+            delete dlg;
+            delete h;
+        });
+    });
+    mLangDialog = b.create();
+    mLangDialog->show();
+}
+
 std::string InputMethodManager::methodDisplayName(const ImMethod& m)const{
     /* labelRes wins (a locale-adaptive string from the registering pak);
      * an empty/failed lookup falls to the literal label, then the raw name
@@ -783,7 +910,7 @@ void InputMethodManager::switchToNextMethod(){
  * during teardown — so the picked method NAME travels by value and
  * re-resolves through peekInstance. */
 void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
-    if(kbd == nullptr) return;
+    if(kbd == nullptr || imeMethods.empty()) return;
     /* The picker lists the ENABLED subset (AOSP's subtype switcher reads the
      * user's enabled list — the InputMethodManagerService selection — not the
      * full method.xml catalog; the catalog belongs behind a settings/"more"
@@ -797,7 +924,6 @@ void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
         names.push_back(imeMethods[i].name);
         labels.push_back(methodDisplayName(imeMethods[i]));
     }
-    if(names.empty()) return;   // nothing enabled: no picker
     PopupMenu* menu = new PopupMenu(kbd->getContext(), kbd);
     Menu* m = menu->getMenu();
     for(size_t i=0;i<names.size();i++)
@@ -805,9 +931,19 @@ void InputMethodManager::showMethodPicker(KeyboardView* kbd, int primaryCode){
     m->setGroupCheckable(0,true,true);   // exclusive radio group
     if(checkedId >= 0)
         if(MenuItem* item = m->findItem(checkedId)) item->setChecked(true);
-    menu->setOnMenuItemClickListener([names](MenuItem& item)->bool{
-        if(InputMethodManager*const imm = InputMethodManager::peekInstance())
-            imm->setInputMethod(names[item.getItemId()]);
+    /* Trailing "More" entry in its OWN group (outside the radio set): opens
+     * the catalog enabler — AOSP's switcher overflow into subtype settings.
+     * Shown even when the enabled list is empty (the only way back in). */
+    const int moreId = (int)names.size();
+    m->add(1/*groupId*/,moreId/*itemId*/,moreId/*order*/,
+           App::getInstance().getString(cdroid::internal::R::string::more_item_label));
+    menu->setOnMenuItemClickListener([names,moreId](MenuItem& item)->bool{
+        if(InputMethodManager*const imm = InputMethodManager::peekInstance()){
+            if(item.getItemId() == moreId)
+                imm->showMoreLanguagesPicker();
+            else if(item.getItemId() < (int)names.size())
+                imm->setInputMethod(names[item.getItemId()]);
+        }
         return true;
     });
     /* Anchor the menu at the PRESSED KEY, not the whole keyboard view (AOSP
@@ -841,6 +977,10 @@ InputMethodManager::InputMethodManager(){
 InputMethodManager::~InputMethodManager(){
     mInst = nullptr;
     LOGD("InputMethodManager Destroied!");
+    /* Reap a still-open language enabler before the window world goes away
+     * (owner-managed; ~Dialog removes a still-live window itself). */
+    delete mLangDialog;
+    mLangDialog = nullptr;
     if(imeWindow){
         // Plain close() suffices even here (~App teardown): finishClose
         // self-detects the quit state and runs its (onDestroy + delete) tail
@@ -913,6 +1053,36 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* fr = new RegisteredLayoutMethod();
         fr->loadDicts(App::getInstance().getDataPath() + "french_words.txt", "");
         mInst->registeMethod("French", fr, cdroid::internal::R::xml::azerty, "fr", "Français");
+        // Second batch (AOSP LatinIME rows_spanish/rows_nordic/rows_swiss):
+        // Spanish serves every es variant with a dedicated ñ key; the Nordic
+        // layout is one AOSP layout parameterized per language by
+        // !text/keyspec_nordic_* (KeyboardTextsTable), so each language gets
+        // its own resolved XML (å/æ/ø da+nb, å/ä/ö fi+sv, ü/ö/ä et); Swiss
+        // serves de_CH/fr_CH/it_CH with ü/ö/ä keys doubling as è/é/à. Same
+        // engine/word-list contract as German/French; labels are native
+        // names. Norwegian carries both BCP spellings (nb and no) so either
+        // system locale seeds it.
+        InputMethod* es = new RegisteredLayoutMethod();
+        es->loadDicts(App::getInstance().getDataPath() + "spanish_words.txt", "");
+        mInst->registeMethod("Spanish", es, cdroid::internal::R::xml::spanish, "es", "Español");
+        InputMethod* da = new RegisteredLayoutMethod();
+        da->loadDicts(App::getInstance().getDataPath() + "danish_words.txt", "");
+        mInst->registeMethod("Danish", da, cdroid::internal::R::xml::danish, "da", "Dansk");
+        InputMethod* fi = new RegisteredLayoutMethod();
+        fi->loadDicts(App::getInstance().getDataPath() + "finnish_words.txt", "");
+        mInst->registeMethod("Finnish", fi, cdroid::internal::R::xml::finnish, "fi", "Suomi");
+        InputMethod* nb = new RegisteredLayoutMethod();
+        nb->loadDicts(App::getInstance().getDataPath() + "norwegian_words.txt", "");
+        mInst->registeMethod("Norwegian", nb, cdroid::internal::R::xml::norwegian, "nb,no", "Norsk");
+        InputMethod* sv = new RegisteredLayoutMethod();
+        sv->loadDicts(App::getInstance().getDataPath() + "swedish_words.txt", "");
+        mInst->registeMethod("Swedish", sv, cdroid::internal::R::xml::swedish, "sv", "Svenska");
+        InputMethod* et = new RegisteredLayoutMethod();
+        et->loadDicts(App::getInstance().getDataPath() + "estonian_words.txt", "");
+        mInst->registeMethod("Estonian", et, cdroid::internal::R::xml::estonian, "et", "Eesti");
+        InputMethod* ch = new RegisteredLayoutMethod();
+        ch->loadDicts(App::getInstance().getDataPath() + "swiss_words.txt", "");
+        mInst->registeMethod("Swiss", ch, cdroid::internal::R::xml::swiss, "de-CH,fr-CH,it-CH", "Schweiz");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
@@ -925,6 +1095,9 @@ InputMethodManager& InputMethodManager::getInstance(){
         // composition controller always has an engine before any explicit
         // setInputMethod() (otherwise onChar() no-ops on mIm==null).
         mInst->im = mInst->imeMethods.begin()->method;
+        // Apply the persisted enabled set, or seed it on first run — the
+        // catalog/enabled two-tier (AOSP's implicit subtype selection).
+        mInst->loadEnabledMethods();
     }
     return *mInst;
 }
@@ -1316,29 +1489,13 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
              * and "ZH-CN" both declare "zh", matching a "zh" hint. Exact-token
              * comparison would strand every region-tagged declaration. */
             const std::string lang = hints.get(0).getLanguage();   // ISO-639, lower-case
-            auto langSegment = [](std::string tok) {
-                const size_t cut = tok.find_first_of("_-");
-                if (cut != std::string::npos) tok.resize(cut);
-                std::transform(tok.begin(), tok.end(), tok.begin(),
-                               [](unsigned char c) { return (char)tolower(c); });
-                return tok;
-            };
             for (const auto& mthd : imeMethods) {
-                if (mthd.locales.empty()) continue;
                 /* A disabled method sits outside the user's active subset —
-                 * a locale hint must not switch into it. */
-                if (!mthd.enabled) continue;
-                size_t pos = 0;
-                bool declared = false;
-                while (pos <= mthd.locales.size()) {
-                    const size_t comma = mthd.locales.find(',', pos);
-                    const size_t len = (comma == std::string::npos)
-                            ? mthd.locales.size() - pos : comma - pos;
-                    if (langSegment(mthd.locales.substr(pos, len)) == lang) { declared = true; break; }
-                    if (comma == std::string::npos) break;
-                    pos = comma + 1;
-                }
-                if (declared) { setInputMethod(mthd.name); break; }
+                 * a locale hint must not switch into it. Language-level,
+                 * case-insensitive token match (declaresLanguage). */
+                if (!mthd.enabled || !declaresLanguage(mthd, lang)) continue;
+                setInputMethod(mthd.name);
+                break;
             }
         }
     }

@@ -22,6 +22,8 @@
 #include <widget/keyboardview.h>
 namespace cdroid{
 
+class AlertDialog;
+
 class InputMethodManager{
 public:
     /** Agent/test mode: never show the soft keyboard (--no-ime). */
@@ -119,6 +121,19 @@ private:
      * AT the pressed key — keys are not views, so the anchor point is
      * computed from the key's rect, LatinIME's language picker). */
     void showMethodPicker(KeyboardView* kbd, int primaryCode);
+    /* The picker's trailing "More" entry: the catalog ENABLER (AOSP's
+     * input-method subtype settings — the full registry with checkboxes;
+     * a toggle applies and persists on the spot). */
+    void showMoreLanguagesPicker();
+    /* The enabled-subtype-set persistence (AOSP: Settings.Secure per-IME
+     * selection, written back after the implicit first-run resolution):
+     * load applies the saved snapshot or seeds on first run (the default
+     * method + the system locale's language); save writes the snapshot. */
+    void loadEnabledMethods();
+    void saveEnabledMethods();
+    /* Owner-managed enabler dialog (dialog.h contract): the dismiss
+     * listener deletes it; ~IMM reaps one that never got dismissed. */
+    AlertDialog* mLangDialog = nullptr;
     /* The picker title for a method: labelRes -> getString -> label -> name. */
     std::string methodDisplayName(const ImMethod&)const;
 protected:

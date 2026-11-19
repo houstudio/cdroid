@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Danish Nordic letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_nordic.xml + rowkeys_qwerty1/rowkeys_qwerty2/
+     rowkeys_qwerty3 + rowkeys_nordic1/rowkeys_nordic2 (android-16.0.0_r1)
+     into CDROID's single-file Keyboard XML, following qwerty.xml. The
+     !text/keyspec_nordic_* tokens are resolved from the da entry of
+     KeyboardTextsTable: row 1 gains a trailing å, row 2 gains æ (long-press
+     ä) and ø (long-press ö). Geometry follows AOSP exactly: eleven 9.09%p
+     keys per row with ZERO inter-key gap (11 x 9.09 = 99.99% — the .3%p
+     per-key gap the 10-key layouts use pushed 11-key rows to 102.3% and
+     clipped the row-end key); row 3 drops LatinIME's 2.8%p Spacer (a
+     shift-to-letters alignment shim that reads as a hole under CDROID's
+     zero-gap rendering) and takes the qwerty row-3 geometry instead:
+     shift 15 + 7x10 + delete 15 = 100%. Accent
+     popups and their order come from the da entry (a→åæáä…, o→øöóô… — the
+     Danish order). keyHintLabel hints only mark accents that are NOT
+     already dedicated keys (é í ú); å æ ø live on their own keys. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.09%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <Key android:codes="113" android:keyLabel="q" android:keyEdgeFlags="left"/>
+        <Key android:codes="119" android:keyLabel="w"/>
+        <Key android:codes="101" android:keyLabel="e" android:keyHintLabel="é"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="éë"/>
+        <Key android:codes="114" android:keyLabel="r"/>
+        <Key android:codes="116" android:keyLabel="t"/>
+        <Key android:codes="121" android:keyLabel="y"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ýÿ"/>
+        <Key android:codes="117" android:keyLabel="u" android:keyHintLabel="ú"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="úüûù"/>
+        <Key android:codes="105" android:keyLabel="i" android:keyHintLabel="í"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="íï"/>
+        <Key android:codes="111" android:keyLabel="o"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="øöóôò"/>
+        <Key android:codes="112" android:keyLabel="p"/>
+        <!-- U+00E5 å — keyspec_nordic_row1_11 (da). -->
+        <Key android:codes="229" android:keyLabel="å" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="97" android:keyLabel="a"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="åæáäàâ"
+                android:keyEdgeFlags="left"/>
+        <Key android:codes="115" android:keyLabel="s"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ßśš"/>
+        <Key android:codes="100" android:keyLabel="d"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ð"/>
+        <Key android:codes="102" android:keyLabel="f"/>
+        <Key android:codes="103" android:keyLabel="g"/>
+        <Key android:codes="104" android:keyLabel="h"/>
+        <Key android:codes="106" android:keyLabel="j"/>
+        <Key android:codes="107" android:keyLabel="k"/>
+        <Key android:codes="108" android:keyLabel="l"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ł"/>
+        <!-- U+00E6 æ — keyspec_nordic_row2_10 (da), long-press ä. -->
+        <Key android:codes="230" android:keyLabel="æ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ä"/>
+        <!-- U+00F8 ø — keyspec_nordic_row2_11 (da), long-press ö. -->
+        <Key android:codes="248" android:keyLabel="ø"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ö"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="10%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="15%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <Key android:codes="122" android:keyLabel="z"/>
+        <Key android:codes="120" android:keyLabel="x"/>
+        <Key android:codes="99"  android:keyLabel="c"/>
+        <Key android:codes="118" android:keyLabel="v"/>
+        <Key android:codes="98"  android:keyLabel="b"/>
+        <Key android:codes="110" android:keyLabel="n"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ñ"/>
+        <Key android:codes="109" android:keyLabel="m"/>
+        <Key android:codes="-5"  android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="15%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

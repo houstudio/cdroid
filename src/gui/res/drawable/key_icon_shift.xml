@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two-state shift-key icon. The framework KeyboardView feeds every key's
+     drawable state to BOTH the key background and the icon (sticky keys cycle
+     state_checkable/state_checked through Key::getCurrentDrawableState), so a
+     state-list icon makes the shift key's on/off visible with no per-key
+     code: unshifted shows the hollow arrow (sym_keyboard_shift), shifted or
+     caps-locked shows the filled one (sym_keyboard_shift_locked). AOSP
+     LatinIME gets the same visual by swapping key.icon in code
+     (LatinKeyboard.setShifted); this rides the framework plumbing instead. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true"
+          android:drawable="@drawable/sym_keyboard_shift_locked"/>
+    <item android:drawable="@drawable/sym_keyboard_shift"/>
+</selector>
