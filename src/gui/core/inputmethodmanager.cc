@@ -36,6 +36,7 @@
 #include <core/englishinputmethod.h>
 #include <core/googlepinyin.h>
 #include <core/japanesekana.h>
+#include <core/japaneseromaji.h>
 #include <core/koreaninputmethod.h>
 #include <core/imeselectioncontroller.h>
 #include <core/windowmanager.h>
@@ -1355,6 +1356,13 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* ja = new JapaneseKanaInputMethod();
         mInst->registeMethod("JapaneseKana", ja, cdroid::internal::R::xml::japan_kana,
                              "ja", "日本語 (かな)");
+        // Japanese romaji input: the qwerty layout + a Wnn-style
+        // longest-match romaji->kana transliteration (konnichiwa ->
+        // こんにちは, yotte -> よって, kya -> きゃ). Same conversion-method
+        // V1 shape as the kana engine.
+        InputMethod* jaR = new JapaneseRomajiInputMethod();
+        mInst->registeMethod("JapaneseRomaji", jaR, cdroid::internal::R::xml::qwerty,
+                             "ja", "日本語 (ローマ字)");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");

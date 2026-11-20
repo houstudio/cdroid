@@ -37,6 +37,7 @@ SET(CORE_SOURCES
     core/inputeventsource.cc
     core/koreaninputmethod.cc
     core/japanesekana.cc
+    core/japaneseromaji.cc
     core/inputmethod.cc
     core/imeselectioncontroller.cc
     core/inputmethodmanager.cc
