@@ -79,8 +79,17 @@ VARIANTS
     LANGS="zh-cn zh-tw ja ko ar he th hi mr ne bn ta te kn ml si km lo"
     HOSTLANG=$(echo "${LANG%%_*}" | tr 'A-Z' 'a-z')
     case " $LANGS " in *" $HOSTLANG "*) ;; *) [ -n "$HOSTLANG" ] && LANGS="$LANGS $HOSTLANG";; esac
+    # Per-lang pick: prefer a "Noto Sans <Script>" face (Android's own
+    # per-script choice; Noto's design goal is a uniform optical tone
+    # across scripts). The raw fc-list order follows the directory scan
+    # and has handed lang tags to plainly wrong faces whenever the host
+    # font set changed (ar -> IranYekan Light, he/lo -> DejaVu
+    # BoldOblique), which shows up as per-item text-darkness drift in
+    # mixed-script UI (IME language picker).
     for lg in $LANGS; do
-        f=$(fc-list --format '%{file}\n' ":lang=$lg" 2>/dev/null | head -n1)
+        f=$(fc-list --format '%{file}\t%{family}\n' ":lang=$lg" 2>/dev/null \
+            | awk -F'\t' '$2 ~ /^Noto Sans/ {print $1; exit}')
+        [ -z "$f" ] && f=$(fc-list --format '%{file}\n' ":lang=$lg" 2>/dev/null | head -n1)
         [ -z "$f" ] && continue
         printf '    <family lang="%s">\n        <font weight="400" style="normal">%s</font>\n    </family>\n' "$lg" "$f"
     done
