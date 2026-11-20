@@ -76,7 +76,7 @@ VARIANTS
     # 'fc-list :lang=<tag>' — fc-match alone always answers with some
     # best-effort font even when the script is not installed, which would
     # put a non-covering face in the chain.
-    LANGS="zh-cn zh-tw ja ko ar he th hi"
+    LANGS="zh-cn zh-tw ja ko ar he th hi mr ne bn ta te kn ml si km lo"
     HOSTLANG=$(echo "${LANG%%_*}" | tr 'A-Z' 'a-z')
     case " $LANGS " in *" $HOSTLANG "*) ;; *) [ -n "$HOSTLANG" ] && LANGS="$LANGS $HOSTLANG";; esac
     for lg in $LANGS; do
