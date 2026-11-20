@@ -1128,6 +1128,12 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* ua = new RegisteredLayoutMethod();
         ua->loadDicts(App::getInstance().getDataPath() + "ukrainian_words.txt", "");
         mInst->registeMethod("Ukrainian", ua, cdroid::internal::R::xml::ukrainian, "uk", "Українська");
+        // Greek (AOSP LatinIME rows_greek): ;ςερτυθιοπ / ασδφγηξκλ /
+        // ζχψωβνμ with AOSP's digit hints on row 1 and the full
+        // polytonic vowel popups (ά first on the house-hinted keys).
+        InputMethod* el = new RegisteredLayoutMethod();
+        el->loadDicts(App::getInstance().getDataPath() + "greek_words.txt", "");
+        mInst->registeMethod("Greek", el, cdroid::internal::R::xml::greek, "el", "Ελληνικά");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
