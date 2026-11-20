@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sinhala letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_sinhala.xml + rowkeys_sinhala1..3 (android-16.0.0_r1 era sources)
+     into CDROID's single-file Keyboard XML, following khmer.xml/hindi.xml.
+     AOSP marks this layout "preliminary"; ported as-is. Each rowkeys file
+     is a two-page switch (default + alphabetManualShifted); LatinIME swaps
+     whole layout ELEMENTS on shift, which the framework Keyboard (one
+     static layout) cannot do, so the flatten keeps the default page and
+     carries every shifted-page character as a long-press popup on the
+     default key at the same row slot. Four shifted slots hold
+     multi-codepoint sequences that cannot ride the one-codepoint-per-key
+     mini keyboard and are dropped: ්‍ය (U+0DCA U+200D U+0DBA), ළු
+     (U+0DC5 U+0DD4) and ්‍ර (U+0DCA U+200D U+0DBB) on row 2, ර්‍
+     (U+0DBB U+0DCA U+200D) on row 3 — all composable from their parts
+     (al-lakuna ් is a key on row 2; the ZWJ U+200D is invisible and
+     unlabelable, dropped per the khmer precedent). Combining-mark keys
+     (vowel signs ු ැ ි ා ෙ, SIGN AL-LAKUNA ්, SIGN ANUSVARAYA ං,
+     DIGA GAYANUKITTA ෳ) keep the framework's leading-space label trick
+     (" ්": the space is the preceding base that makes the mark drawable)
+     with android:codes carrying the bare mark codepoint in decimal.
+     ASCII digit hints 1..0 ride row 1's popups (AOSP additionalMoreKeys);
+     single-codepoint moreKeys (ඳ ෴ ඃ ඦ ඬ ඟ) ride popups too. All
+     characters are numeric entities so every codepoint is auditable
+     against the AOSP source. AOSP's keyLabelFlags (fontNormal|autoXScale)
+     are LatinIME label flags with no framework counterpart.
+     Geometry: rows 1-2 eleven 9.091%p keys, row 3 shift 10.8%p +
+     nine 8.711%p keys + delete 10.8%p (AOSP pins delete at fillRight;
+     10.8+9*8.711+10.8 = 100.0%), row 4 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0DD4 ු VOWEL SIGN KETTI PAA-PILLA, shift pair ූ. -->
+        <Key android:codes="3540" android:keyLabel=" &#x0DD4;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0DD6;" android:keyEdgeFlags="left"/>
+        <!-- U+0D85 අ LETTER AYANNA, shift pair උ. -->
+        <Key android:codes="3461" android:keyLabel="&#x0D85;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0D8B;"/>
+        <!-- U+0DD0 ැ VOWEL SIGN KETTI AEDA-PILLA, shift pair ෑ. -->
+        <Key android:codes="3536" android:keyLabel=" &#x0DD0;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0DD1;"/>
+        <!-- U+0DBB ර LETTER RAYANNA, shift pair ඍ. -->
+        <Key android:codes="3515" android:keyLabel="&#x0DBB;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0D8D;"/>
+        <!-- U+0D91 එ LETTER EYANNA, shift pair ඔ. -->
+        <Key android:codes="3473" android:keyLabel="&#x0D91;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0D94;"/>
+        <!-- U+0DC4 හ LETTER HAYANNA, shift pair ශ. -->
+        <Key android:codes="3524" android:keyLabel="&#x0DC4;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0DC1;"/>
+        <!-- U+0DB8 ම LETTER MAYANNA, shift pair ඹ. -->
+        <Key android:codes="3512" android:keyLabel="&#x0DB8;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0DB9;"/>
+        <!-- U+0DC3 ස LETTER DANTAJA SAYANNA, shift pair ෂ. -->
+        <Key android:codes="3523" android:keyLabel="&#x0DC3;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0DC2;"/>
+        <!-- U+0DAF ද LETTER ALPAPRAANA DAYANNA, shift pair ධ; moreKey ඳ. -->
+        <Key android:codes="3503" android:keyLabel="&#x0DAF;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0DB0;&#x0DB3;"/>
+        <!-- U+0DA0 ච LETTER ALPAPRAANA CAYANNA, shift pair ඡ. -->
+        <Key android:codes="3488" android:keyLabel="&#x0DA0;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0DA1;"/>
+        <!-- U+0DA4 ඤ LETTER TAALUJA NAASIKYAYA, shift pair ඥ; moreKey ෴. -->
+        <Key android:codes="3492" android:keyLabel="&#x0DA4;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DA5;&#x0DF4;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0DCA ් SIGN AL-LAKUNA, shift pair ෟ. -->
+        <Key android:codes="3530" android:keyLabel=" &#x0DCA;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DDF;" android:keyEdgeFlags="left"/>
+        <!-- U+0DD2 ි VOWEL SIGN KETTI IS-PILLA, shift pair ී. -->
+        <Key android:codes="3538" android:keyLabel=" &#x0DD2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DD3;"/>
+        <!-- U+0DCF ා VOWEL SIGN AELA-PILLA, shift pair ෘ. -->
+        <Key android:codes="3535" android:keyLabel=" &#x0DCF;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DD8;"/>
+        <!-- U+0DD9 ෙ VOWEL SIGN KOMBUVA, shift pair ෆ. -->
+        <Key android:codes="3545" android:keyLabel=" &#x0DD9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DC6;"/>
+        <!-- U+0DA7 ට LETTER ALPAPRAANA TTAYANNA, shift pair ඨ. -->
+        <Key android:codes="3495" android:keyLabel="&#x0DA7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DA8;"/>
+        <!-- U+0DBA ය LETTER YAYANNA; shifted slot holds the 3-cp sequence
+             ්‍ය (al-lakuna + ZWJ + ය), dropped (composable; ZWJ invisible). -->
+        <Key android:codes="3514" android:keyLabel="&#x0DBA;"/>
+        <!-- U+0DC0 ව LETTER VAYANNA; shifted slot holds the 2-cp sequence
+             ළු (muurdhaja layanna + keti paa-pilla), dropped (composable). -->
+        <Key android:codes="3520" android:keyLabel="&#x0DC0;"/>
+        <!-- U+0DB1 න LETTER DANTAJA NAYANNA, shift pair ණ. -->
+        <Key android:codes="3505" android:keyLabel="&#x0DB1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DAB;"/>
+        <!-- U+0D9A ක LETTER ALPAPRAANA KAYANNA, shift pair ඛ. -->
+        <Key android:codes="3482" android:keyLabel="&#x0D9A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D9B;"/>
+        <!-- U+0DAD ත LETTER ALPAPRAANA TAYANNA, shift pair ථ. -->
+        <Key android:codes="3501" android:keyLabel="&#x0DAD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DAE;"/>
+        <!-- U+0D8F ඏ LETTER ILUYANNA; shifted slot holds the 3-cp sequence
+             ්‍ර (al-lakuna + ZWJ + ර), dropped (composable; ZWJ invisible). -->
+        <Key android:codes="3471" android:keyLabel="&#x0D8F;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="8.711%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="10.8%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+0D82 ං SIGN ANUSVARAYA, shift pair ඞ; moreKey ඃ. -->
+        <Key android:codes="3458" android:keyLabel=" &#x0D82;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D9E;&#x0D83;"/>
+        <!-- U+0DA2 ජ LETTER ALPAPRAANA JAYANNA, shift pair ඣ; moreKey ඦ. -->
+        <Key android:codes="3490" android:keyLabel="&#x0DA2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DA3;&#x0DA6;"/>
+        <!-- U+0DA9 ඩ LETTER ALPAPRAANA DDAYANNA, shift pair ඪ; moreKey ඬ. -->
+        <Key android:codes="3497" android:keyLabel="&#x0DA9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DAA;&#x0DAC;"/>
+        <!-- U+0D89 ඉ LETTER IYANNA, shift pair ඊ. -->
+        <Key android:codes="3465" android:keyLabel="&#x0D89;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D8A;"/>
+        <!-- U+0DB6 බ LETTER ALPAPRAANA BAYANNA, shift pair භ. -->
+        <Key android:codes="3510" android:keyLabel="&#x0DB6;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DB7;"/>
+        <!-- U+0DB4 ප LETTER ALPAPRAANA PAYANNA, shift pair ඵ. -->
+        <Key android:codes="3508" android:keyLabel="&#x0DB4;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DB5;"/>
+        <!-- U+0DBD ල LETTER DANTAJA LAYANNA, shift pair ළ. -->
+        <Key android:codes="3517" android:keyLabel="&#x0DBD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0DC5;"/>
+        <!-- U+0D9C ග LETTER ALPAPRAANA GAYANNA, shift pair ඝ; moreKey ඟ. -->
+        <Key android:codes="3484" android:keyLabel="&#x0D9C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D9D;&#x0D9F;"/>
+        <!-- U+0DF3 ෳ VOWEL SIGN DIGA GAYANUKITTA; shifted slot holds the
+             3-cp sequence ර්‍ (rayanna + al-lakuna + ZWJ), dropped
+             (composable; ZWJ invisible). -->
+        <Key android:codes="3571" android:keyLabel=" &#x0DF3;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10.8%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

@@ -1251,6 +1251,62 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* lo = new RegisteredLayoutMethod();
         lo->loadDicts(App::getInstance().getDataPath() + "lao_words.txt", "");
         mInst->registeMethod("Lao", lo, cdroid::internal::R::xml::lao, "lo", "ລາວ");
+        // India batch: Devanagari family first. Same flatten contract as
+        // thai/khmer/lao (default page on keys, shift page as same-slot
+        // popups, multi-codepoint popups dropped as composable, matras
+        // via the leading-space label trick); fonts.xml now ships a
+        // lang="hi" Noto Sans Devanagari family, so key labels render.
+        InputMethod* hi = new RegisteredLayoutMethod();
+        hi->loadDicts(App::getInstance().getDataPath() + "hindi_words.txt", "");
+        mInst->registeMethod("Hindi", hi, cdroid::internal::R::xml::hindi, "hi", "हिन्दी");
+        // Sinhala (AOSP marks the source layout "preliminary"; ported as-is).
+        InputMethod* si = new RegisteredLayoutMethod();
+        si->loadDicts(App::getInstance().getDataPath() + "sinhala_words.txt", "");
+        mInst->registeMethod("Sinhala", si, cdroid::internal::R::xml::sinhala, "si", "සිංහල");
+        // The rest of the India batch. Marathi/HindiCompact share the
+        // Devanagari keystyle branches (independent vowels as popups; the
+        // android-12 sources carry no shift key). Tamil/Telugu are
+        // single-page scripts (no case): ten letters + delete on row 3.
+        InputMethod* mr = new RegisteredLayoutMethod();
+        mr->loadDicts(App::getInstance().getDataPath() + "marathi_words.txt", "");
+        mInst->registeMethod("Marathi", mr, cdroid::internal::R::xml::marathi, "mr", "मराठी");
+        InputMethod* hic = new RegisteredLayoutMethod();
+        hic->loadDicts(App::getInstance().getDataPath() + "hindi_compact_words.txt", "");
+        mInst->registeMethod("HindiCompact", hic, cdroid::internal::R::xml::hindi_compact, "hi",
+                             "हिन्दी (कॉम्पैक्ट)");
+        InputMethod* ta = new RegisteredLayoutMethod();
+        ta->loadDicts(App::getInstance().getDataPath() + "tamil_words.txt", "");
+        mInst->registeMethod("Tamil", ta, cdroid::internal::R::xml::tamil, "ta", "தமிழ்");
+        InputMethod* te = new RegisteredLayoutMethod();
+        te->loadDicts(App::getInstance().getDataPath() + "telugu_words.txt", "");
+        mInst->registeMethod("Telugu", te, cdroid::internal::R::xml::telugu, "te", "తెలుగు");
+        // Kannada/Malayalam/Bengali: the android-12 sources are the flat
+        // 2014-era style (alternates already in moreKeys; no shift page),
+        // ported verbatim. Bengali Akkhor (bn_BD) is the one Bengali
+        // variant with shifted pages (folded to popups). Nepal gets the
+        // traditional layout as the bare entry and the romanized one
+        // disambiguated, per the BDS parenthetical precedent.
+        InputMethod* kn = new RegisteredLayoutMethod();
+        kn->loadDicts(App::getInstance().getDataPath() + "kannada_words.txt", "");
+        mInst->registeMethod("Kannada", kn, cdroid::internal::R::xml::kannada, "kn", "ಕನ್ನಡ");
+        InputMethod* ml = new RegisteredLayoutMethod();
+        ml->loadDicts(App::getInstance().getDataPath() + "malayalam_words.txt", "");
+        mInst->registeMethod("Malayalam", ml, cdroid::internal::R::xml::malayalam, "ml", "മലയാളം");
+        InputMethod* bn = new RegisteredLayoutMethod();
+        bn->loadDicts(App::getInstance().getDataPath() + "bengali_words.txt", "");
+        mInst->registeMethod("Bengali", bn, cdroid::internal::R::xml::bengali, "bn", "বাংলা");
+        InputMethod* bak = new RegisteredLayoutMethod();
+        bak->loadDicts(App::getInstance().getDataPath() + "bengali_akkhor_words.txt", "");
+        mInst->registeMethod("BengaliAkkhor", bak, cdroid::internal::R::xml::bengali_akkhor, "bn",
+                             "বাংলা (অক্ষর)");
+        InputMethod* neT = new RegisteredLayoutMethod();
+        neT->loadDicts(App::getInstance().getDataPath() + "nepali_words.txt", "");
+        mInst->registeMethod("Nepali", neT, cdroid::internal::R::xml::nepali_traditional, "ne",
+                             "नेपाली");
+        InputMethod* neR = new RegisteredLayoutMethod();
+        neR->loadDicts(App::getInstance().getDataPath() + "nepali_romanized_words.txt", "");
+        mInst->registeMethod("NepaliRomanized", neR, cdroid::internal::R::xml::nepali_romanized,
+                             "ne", "नेपाली (रोमन)");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");

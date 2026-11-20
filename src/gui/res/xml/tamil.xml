@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tamil letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_tamil.xml + rowkeys_tamil1..3 (android-12.0_mid_rkr13 tree)
+     into CDROID's single-file Keyboard XML, following hindi.xml.
+     Unlike hindi/khmer/thai, the AOSP tamil sources are SINGLE-page:
+     keyboard_layout_set_tamil.xml defines only the "alphabet" element
+     (no alphabetManualShifted), the rowkeys_tamil* files carry no
+     switch/case pages, and rows_tamil.xml references no shiftKeyStyle
+     (Tamil has no case), so this flatten is a key-for-key map: no
+     shifted-page characters exist to fold into popups and there is NO
+     shift key; row 3 is ten letters + delete, exactly the source
+     skeleton. AOSP moreKeys that are single codepoints ride
+     popupCharacters (vowel signs U+0BCC U+0BC8 U+0BBE U+0BC0 U+0BC2
+     U+0BCB U+0BC7 U+0B83 U+0BBF U+0BC1 U+0BCA U+0BC6, grantha letters
+     U+0BB9 U+0BB8 U+0B9C, TAMIL OM U+0BD0, and % where listed).
+     Dropped multi-codepoint moreKeys (composable from their parts,
+     the virama U+0BCD being a key on row 3): U+0B95 U+0BCD U+0BB7
+     ksha on U+0B95 KA, U+0BB6 U+0BCD U+0BB0 U+0BC0 shri on U+0B9A CA.
+     Row 1 digit hints are ASCII-only additionalMoreKeys in the source
+     (unlike hindi's Devanagari-digit additionalMoreKeys); no Tamil
+     script digits exist in these sources, so none are added. The only
+     combining-mark key on the default page is the pulli/virama U+0BCD
+     (row 3), which resolves as the framework's leading-space label
+     trick: keyLabel " X" with android:codes carrying the bare mark
+     codepoint in decimal. All characters are numeric entities so every
+     codepoint is auditable against the AOSP source. AOSP's
+     keyLabelFlags (fontNormal/autoXScale) are LatinIME label-size
+     flags with no framework counterpart.
+     Geometry: rows 1-2 eleven 9.091%p keys, row 3 ten 9.091%p keys +
+     delete 9.09%p (AOSP pins delete at fillRight; 10*9.091+9.09 =
+     100.0%), row 4 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0B94 TAMIL LETTER AU; moreKeys U+0BCC vowel-sign AU, %
+             (both single cp, kept); ASCII digit hint. -->
+        <Key android:codes="2964" android:keyLabel="&#x0B94;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0BCC;%" android:keyEdgeFlags="left"/>
+        <!-- U+0B90 TAMIL LETTER AI; moreKeys U+0BC8, % (kept). -->
+        <Key android:codes="2960" android:keyLabel="&#x0B90;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0BC8;%"/>
+        <!-- U+0B86 TAMIL LETTER AA; moreKeys U+0BBE, % (kept). -->
+        <Key android:codes="2950" android:keyLabel="&#x0B86;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0BBE;%"/>
+        <!-- U+0B88 TAMIL LETTER II; moreKeys U+0BC0, % (kept). -->
+        <Key android:codes="2952" android:keyLabel="&#x0B88;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0BC0;%"/>
+        <!-- U+0B8A TAMIL LETTER UU; moreKeys U+0BC2, % (kept). -->
+        <Key android:codes="2954" android:keyLabel="&#x0B8A;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0BC2;%"/>
+        <!-- U+0BAE TAMIL LETTER MA; no moreKeys, ASCII digit hint only. -->
+        <Key android:codes="2990" android:keyLabel="&#x0BAE;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6"/>
+        <!-- U+0BA9 TAMIL LETTER NNNA; digit hint only. -->
+        <Key android:codes="2985" android:keyLabel="&#x0BA9;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+0BA8 TAMIL LETTER NA; digit hint only. -->
+        <Key android:codes="2984" android:keyLabel="&#x0BA8;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8"/>
+        <!-- U+0B99 TAMIL LETTER NGA; digit hint only. -->
+        <Key android:codes="2969" android:keyLabel="&#x0B99;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9"/>
+        <!-- U+0BA3 TAMIL LETTER NNA; digit hint only. -->
+        <Key android:codes="2979" android:keyLabel="&#x0BA3;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0"/>
+        <!-- U+0B9E TAMIL LETTER NYA; no moreKeys, no digit slot in AOSP. -->
+        <Key android:codes="2974" android:keyLabel="&#x0B9E;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0B93 TAMIL LETTER OO; moreKeys U+0BCB vowel-sign OO,
+             U+0BD0 TAMIL OM (kept). -->
+        <Key android:codes="2963" android:keyLabel="&#x0B93;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BCB;&#x0BD0;" android:keyEdgeFlags="left"/>
+        <!-- U+0B8F TAMIL LETTER EE; moreKeys U+0BC7 (kept). -->
+        <Key android:codes="2959" android:keyLabel="&#x0B8F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BC7;"/>
+        <!-- U+0B85 TAMIL LETTER A; moreKeys U+0B83 sign visarga (kept). -->
+        <Key android:codes="2949" android:keyLabel="&#x0B85;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0B83;"/>
+        <!-- U+0B87 TAMIL LETTER I; moreKeys U+0BBF (kept). -->
+        <Key android:codes="2951" android:keyLabel="&#x0B87;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BBF;"/>
+        <!-- U+0B89 TAMIL LETTER U; moreKeys U+0BC1 (kept). -->
+        <Key android:codes="2953" android:keyLabel="&#x0B89;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BC1;"/>
+        <!-- U+0BB1 TAMIL LETTER RRA; no moreKeys. -->
+        <Key android:codes="2993" android:keyLabel="&#x0BB1;"/>
+        <!-- U+0BAA TAMIL LETTER PA; no moreKeys. -->
+        <Key android:codes="2986" android:keyLabel="&#x0BAA;"/>
+        <!-- U+0B95 TAMIL LETTER KA; moreKeys U+0BB9 grantha HA (kept);
+             U+0B95 U+0BCD U+0BB7 ksha (3cp, drop). -->
+        <Key android:codes="2965" android:keyLabel="&#x0B95;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BB9;"/>
+        <!-- U+0BA4 TAMIL LETTER TA; no moreKeys. -->
+        <Key android:codes="2980" android:keyLabel="&#x0BA4;"/>
+        <!-- U+0B9A TAMIL LETTER CA; moreKeys U+0BB8 grantha SA (kept);
+             U+0BB6 U+0BCD U+0BB0 U+0BC0 shri (4cp, drop). -->
+        <Key android:codes="2970" android:keyLabel="&#x0B9A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BB8;"/>
+        <!-- U+0B9F TAMIL LETTER TTA; no moreKeys. -->
+        <Key android:codes="2975" android:keyLabel="&#x0B9F;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0B92 TAMIL LETTER O; moreKeys U+0BCA (kept). -->
+        <Key android:codes="2962" android:keyLabel="&#x0B92;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BCA;" android:keyEdgeFlags="left"/>
+        <!-- U+0B8E TAMIL LETTER E; moreKeys U+0BC6 (kept). -->
+        <Key android:codes="2958" android:keyLabel="&#x0B8E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0BC6;"/>
+        <!-- U+0BCD TAMIL SIGN VIRAMA (pulli, combining mark): leading-space
+             label with the bare-mark decimal code; no moreKeys. -->
+        <Key android:codes="3021" android:keyLabel=" &#x0BCD;"/>
+        <!-- U+0BB0 TAMIL LETTER RA; no moreKeys. -->
+        <Key android:codes="2992" android:keyLabel="&#x0BB0;"/>
+        <!-- U+0BB5 TAMIL LETTER VA; no moreKeys. -->
+        <Key android:codes="2997" android:keyLabel="&#x0BB5;"/>
+        <!-- U+0BB4 TAMIL LETTER LLLA; no moreKeys. -->
+        <Key android:codes="2996" android:keyLabel="&#x0BB4;"/>
+        <!-- U+0BB2 TAMIL LETTER LA; no moreKeys. -->
+        <Key android:codes="2994" android:keyLabel="&#x0BB2;"/>
+        <!-- U+0BB3 TAMIL LETTER LLA; no moreKeys. -->
+        <Key android:codes="2995" android:keyLabel="&#x0BB3;"/>
+        <!-- U+0BAF TAMIL LETTER YA; no moreKeys. -->
+        <Key android:codes="2991" android:keyLabel="&#x0BAF;"/>
+        <!-- U+0BB7 TAMIL LETTER SSA; moreKeys U+0B9C grantha JA (kept). -->
+        <Key android:codes="2999" android:keyLabel="&#x0BB7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0B9C;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.09%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

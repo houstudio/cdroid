@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Telugu letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_telugu.xml + rowkeys_telugu1..3 (android-12.0_mid_rkr13 tree)
+     into CDROID's single-file Keyboard XML, following hindi.xml.
+     Unlike hindi/khmer/thai, the AOSP telugu sources are SINGLE-page:
+     keyboard_layout_set_telugu.xml defines only the "alphabet" element
+     (no alphabetManualShifted), the rowkeys_telugu* files carry no
+     switch/case pages, and rows_telugu.xml references no shiftKeyStyle
+     (Telugu has no case), so this flatten is a key-for-key map: no
+     shifted-page characters exist to fold into popups and there is NO
+     shift key; row 3 is ten letters + delete, exactly the source
+     skeleton. Telugu is the mirror of tamil.xml: rows 1-2 LEAD with
+     the vowel signs (combining-mark keys use the framework's
+     leading-space label trick, keyLabel " X" with android:codes
+     carrying the bare mark codepoint in decimal) and carry the
+     independent vowels as their popups, where tamil leads with the
+     independent vowels. AOSP moreKeys that are single codepoints ride
+     popupCharacters. Dropped multi-codepoint moreKeys (composable from
+     their parts, the virama U+0C4D being a key on row 2): U+0C4D U+0C30
+     on U+0C30 RA, U+0C15 U+0C4D U+0C37 ksha on U+0C37 SSA, U+0C1C
+     U+0C4D U+0C1E gya on U+0C2F YA. Row 1 digit hints are ASCII-only
+     additionalMoreKeys in the source (unlike hindi's Devanagari-digit
+     additionalMoreKeys); no Telugu script digits exist in these
+     sources, so none are added. All characters are numeric entities so
+     every codepoint is auditable against the AOSP source. AOSP's
+     keyLabelFlags (fontNormal/autoXScale) are LatinIME label-size flags
+     with no framework counterpart.
+     Geometry: rows 1-2 eleven 9.091%p keys, row 3 ten 9.091%p keys +
+     delete 9.09%p (AOSP pins delete at fillRight; 10*9.091+9.09 =
+     100.0%), row 4 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0C4C TELUGU VOWEL SIGN AU (combining mark, leading-space
+             label, bare-mark decimal code); moreKeys U+0C14 letter AU,
+             % (kept); ASCII digit hint. -->
+        <Key android:codes="3148" android:keyLabel=" &#x0C4C;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0C14;%" android:keyEdgeFlags="left"/>
+        <!-- U+0C48 TELUGU VOWEL SIGN AI; moreKeys U+0C10, % (kept). -->
+        <Key android:codes="3144" android:keyLabel=" &#x0C48;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0C10;%"/>
+        <!-- U+0C3E TELUGU VOWEL SIGN AA; moreKeys U+0C06, % (kept). -->
+        <Key android:codes="3134" android:keyLabel=" &#x0C3E;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0C06;%"/>
+        <!-- U+0C40 TELUGU VOWEL SIGN II; moreKeys U+0C08, % (kept). -->
+        <Key android:codes="3136" android:keyLabel=" &#x0C40;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0C08;%"/>
+        <!-- U+0C42 TELUGU VOWEL SIGN UU; moreKeys U+0C0A, % (kept). -->
+        <Key android:codes="3138" android:keyLabel=" &#x0C42;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0C0A;%"/>
+        <!-- U+0C2C TELUGU LETTER BA; moreKeys U+0C2D BHA, % (kept). -->
+        <Key android:codes="3116" android:keyLabel="&#x0C2C;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0C2D;%"/>
+        <!-- U+0C39 TELUGU LETTER HA; moreKeys U+0C03 sign visarga,
+             % (kept). -->
+        <Key android:codes="3129" android:keyLabel="&#x0C39;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0C03;%"/>
+        <!-- U+0C17 TELUGU LETTER GA; moreKeys U+0C18 GHA, % (kept). -->
+        <Key android:codes="3095" android:keyLabel="&#x0C17;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0C18;%"/>
+        <!-- U+0C26 TELUGU LETTER DA; moreKeys U+0C27 DHA, % (kept). -->
+        <Key android:codes="3110" android:keyLabel="&#x0C26;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0C27;%"/>
+        <!-- U+0C1C TELUGU LETTER JA; moreKeys U+0C1D JHA, % (kept). -->
+        <Key android:codes="3100" android:keyLabel="&#x0C1C;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0C1D;%"/>
+        <!-- U+0C21 TELUGU LETTER DDA; moreKeys U+0C22 DDHA (kept, no
+             % in AOSP here). -->
+        <Key android:codes="3105" android:keyLabel="&#x0C21;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C22;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0C4B TELUGU VOWEL SIGN OO (combining mark, leading-space
+             label); moreKeys U+0C13 letter OO (kept). -->
+        <Key android:codes="3147" android:keyLabel=" &#x0C4B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C13;" android:keyEdgeFlags="left"/>
+        <!-- U+0C47 TELUGU VOWEL SIGN EE; moreKeys U+0C0F (kept). -->
+        <Key android:codes="3143" android:keyLabel=" &#x0C47;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C0F;"/>
+        <!-- U+0C4D TELUGU SIGN VIRAMA (combining mark, leading-space
+             label); moreKeys U+0C05 letter A (kept). -->
+        <Key android:codes="3149" android:keyLabel=" &#x0C4D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C05;"/>
+        <!-- U+0C3F TELUGU VOWEL SIGN I; moreKeys U+0C07 (kept). -->
+        <Key android:codes="3135" android:keyLabel=" &#x0C3F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C07;"/>
+        <!-- U+0C41 TELUGU VOWEL SIGN U; moreKeys U+0C09 (kept). -->
+        <Key android:codes="3137" android:keyLabel=" &#x0C41;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C09;"/>
+        <!-- U+0C2A TELUGU LETTER PA; moreKeys U+0C2B PHA (kept). -->
+        <Key android:codes="3114" android:keyLabel="&#x0C2A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C2B;"/>
+        <!-- U+0C30 TELUGU LETTER RA; moreKeys U+0C31 RRA (kept);
+             U+0C4D U+0C30 (2cp, drop). -->
+        <Key android:codes="3120" android:keyLabel="&#x0C30;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C31;"/>
+        <!-- U+0C15 TELUGU LETTER KA; moreKeys U+0C16 KHA (kept). -->
+        <Key android:codes="3093" android:keyLabel="&#x0C15;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C16;"/>
+        <!-- U+0C24 TELUGU LETTER TA; moreKeys U+0C25 THA (kept). -->
+        <Key android:codes="3108" android:keyLabel="&#x0C24;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C25;"/>
+        <!-- U+0C1A TELUGU LETTER CA; moreKeys U+0C1B CHA (kept). -->
+        <Key android:codes="3098" android:keyLabel="&#x0C1A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C1B;"/>
+        <!-- U+0C1F TELUGU LETTER TTA; moreKeys U+0C20 TTHA (kept). -->
+        <Key android:codes="3103" android:keyLabel="&#x0C1F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C20;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0C4A TELUGU VOWEL SIGN O (combining mark, leading-space
+             label); moreKeys U+0C12 letter O (kept). -->
+        <Key android:codes="3146" android:keyLabel=" &#x0C4A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C12;" android:keyEdgeFlags="left"/>
+        <!-- U+0C46 TELUGU VOWEL SIGN E; moreKeys U+0C0E (kept). -->
+        <Key android:codes="3142" android:keyLabel=" &#x0C46;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C0E;"/>
+        <!-- U+0C2E TELUGU LETTER MA; moreKeys U+0C02 anusvara,
+             U+0C01 candrabindu (kept). -->
+        <Key android:codes="3118" android:keyLabel="&#x0C2E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C02;&#x0C01;"/>
+        <!-- U+0C28 TELUGU LETTER NA; moreKeys U+0C23 NNA, U+0C19 NGA,
+             U+0C1E NYA (kept). -->
+        <Key android:codes="3112" android:keyLabel="&#x0C28;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C23;&#x0C19;&#x0C1E;"/>
+        <!-- U+0C35 TELUGU LETTER VA; no moreKeys. -->
+        <Key android:codes="3125" android:keyLabel="&#x0C35;"/>
+        <!-- U+0C32 TELUGU LETTER LA; moreKeys U+0C33 LLA (kept). -->
+        <Key android:codes="3122" android:keyLabel="&#x0C32;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C33;"/>
+        <!-- U+0C38 TELUGU LETTER SA; moreKeys U+0C36 SHA (kept). -->
+        <Key android:codes="3128" android:keyLabel="&#x0C38;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C36;"/>
+        <!-- U+0C0B TELUGU LETTER VOCALIC R; moreKeys U+0C43 vowel-sign
+             vocalic R (kept). -->
+        <Key android:codes="3083" android:keyLabel="&#x0C0B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0C43;"/>
+        <!-- U+0C37 TELUGU LETTER SSA; only moreKey U+0C15 U+0C4D U+0C37
+             ksha (3cp, drop), so the key carries no popup. -->
+        <Key android:codes="3127" android:keyLabel="&#x0C37;"/>
+        <!-- U+0C2F TELUGU LETTER YA; only moreKey U+0C1C U+0C4D U+0C1E
+             gya (3cp, drop), so the key carries no popup. -->
+        <Key android:codes="3119" android:keyLabel="&#x0C2F;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.09%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

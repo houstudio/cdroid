@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malayalam letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_malayalam.xml + rowkeys_malayalam1..3 (android-12.0_mid_rkr13
+     tree, the 2014-era flat layout: plain keySpec + moreKeys keys, no
+     alphabetManualShifted switch pages and no keystyle_devanagari
+     includes, unlike hindi) into CDROID's single-file Keyboard XML,
+     following hindi.xml. Each key's moreKeys already carry the alternates
+     (independent vowels, %, chillu consonants), so they ride
+     popupCharacters directly in source order after the ASCII digit hint
+     (AOSP additionalMoreKeys). Note this AOSP source has NO Malayalam
+     digit ൧..൯ moreKeys, so row 1 digit popups are the ASCII
+     additionalMoreKeys only, unlike hindi/kannada. Combining-mark keys
+     (vowel signs, virama) use the framework's leading-space label trick:
+     keyLabel " X" with android:codes carrying the bare mark codepoint.
+     Multi-codepoint moreKeys (്യ on യ, ്ര on ര, ്വ on വ) cannot ride
+     the one-codepoint-per-key mini keyboard and are dropped, composable
+     from their parts (virama ് is a key on row 1). AOSP's row 3 is ten
+     9.091%p keys + delete fillRight with NO shift key (this script has
+     no case; ported verbatim like tamil/telugu/bengali). AOSP's
+     keyLabelFlags (fontNormal|autoXScale) are LatinIME label-size flags
+     with no framework counterpart. All characters are numeric entities
+     so every codepoint is auditable against the AOSP source. Geometry:
+     rows 1,2 eleven 9.091%p keys, row 3 ten 9.091%p keys + delete
+     9.09%p (10*9.091+9.09 = 100.0%), row 4 the IME chrome row. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.091%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0D4D ് MALAYALAM SIGN VIRAMA; moreKeys അ LETTER A, %. -->
+        <Key android:codes="3405" android:keyLabel=" &#x0D4D;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0D05;%" android:keyEdgeFlags="left"/>
+        <!-- U+0D3E ാ MALAYALAM VOWEL SIGN AA; moreKeys ആ LETTER AA, %. -->
+        <Key android:codes="3390" android:keyLabel=" &#x0D3E;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0D06;%"/>
+        <!-- U+0D3F ി MALAYALAM VOWEL SIGN I; moreKeys ഇ LETTER I, %. -->
+        <Key android:codes="3391" android:keyLabel=" &#x0D3F;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0D07;%"/>
+        <!-- U+0D40 ീ MALAYALAM VOWEL SIGN II; moreKeys ഈ LETTER II, %. -->
+        <Key android:codes="3392" android:keyLabel=" &#x0D40;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0D08;%"/>
+        <!-- U+0D41 ു MALAYALAM VOWEL SIGN U; moreKeys ഉ LETTER U, %. -->
+        <Key android:codes="3393" android:keyLabel=" &#x0D41;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0D09;%"/>
+        <!-- U+0D42 ൂ MALAYALAM VOWEL SIGN UU; moreKeys ഊ LETTER UU, %. -->
+        <Key android:codes="3394" android:keyLabel=" &#x0D42;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0D0A;%"/>
+        <!-- U+0D43 ൃ MALAYALAM VOWEL SIGN VOCALIC R; moreKeys ഋ LETTER VOCALIC R, %. -->
+        <Key android:codes="3395" android:keyLabel=" &#x0D43;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0D0B;%"/>
+        <!-- U+0D46 െ MALAYALAM VOWEL SIGN E; moreKeys എ LETTER E, ഐ LETTER AI,
+             ൈ VOWEL SIGN AI, %. -->
+        <Key android:codes="3398" android:keyLabel=" &#x0D46;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0D0E;&#x0D10;&#x0D48;%"/>
+        <!-- U+0D47 േ MALAYALAM VOWEL SIGN EE; moreKeys ഏ LETTER EE, %. -->
+        <Key android:codes="3399" android:keyLabel=" &#x0D47;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0D0F;%"/>
+        <!-- U+0D4A ൊ MALAYALAM VOWEL SIGN O; moreKeys ഒ LETTER O, %. -->
+        <Key android:codes="3402" android:keyLabel=" &#x0D4A;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0D12;%"/>
+        <!-- U+0D4B ോ MALAYALAM VOWEL SIGN OO; moreKeys ഓ LETTER OO, ഔ LETTER AU,
+             ൗ AU LENGTH MARK. -->
+        <Key android:codes="3403" android:keyLabel=" &#x0D4B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D13;&#x0D14;&#x0D57;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0D15 ക MALAYALAM LETTER KA; moreKeys ഖ LETTER KHA. -->
+        <Key android:codes="3349" android:keyLabel="&#x0D15;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D16;" android:keyEdgeFlags="left"/>
+        <!-- U+0D17 ഗ MALAYALAM LETTER GA; moreKeys ഘ LETTER GHA. -->
+        <Key android:codes="3351" android:keyLabel="&#x0D17;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D18;"/>
+        <!-- U+0D19 ങ MALAYALAM LETTER NGA; moreKeys ഞ LETTER NYA. -->
+        <Key android:codes="3353" android:keyLabel="&#x0D19;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D1E;"/>
+        <!-- U+0D1A ച MALAYALAM LETTER CA; moreKeys ഛ LETTER CHA. -->
+        <Key android:codes="3354" android:keyLabel="&#x0D1A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D1B;"/>
+        <!-- U+0D1C ജ MALAYALAM LETTER JA; moreKeys ഝ LETTER JHA. -->
+        <Key android:codes="3356" android:keyLabel="&#x0D1C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D1D;"/>
+        <!-- U+0D1F ട MALAYALAM LETTER TTA; moreKeys ഠ LETTER TTHA. -->
+        <Key android:codes="3359" android:keyLabel="&#x0D1F;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D20;"/>
+        <!-- U+0D21 ഡ MALAYALAM LETTER DDA; moreKeys ഢ LETTER DDHA. -->
+        <Key android:codes="3361" android:keyLabel="&#x0D21;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D22;"/>
+        <!-- U+0D23 ണ MALAYALAM LETTER NNA; moreKeys ൺ CHILLU NN. -->
+        <Key android:codes="3363" android:keyLabel="&#x0D23;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D7A;"/>
+        <!-- U+0D24 ത MALAYALAM LETTER TA; moreKeys ഥ LETTER THA. -->
+        <Key android:codes="3364" android:keyLabel="&#x0D24;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D25;"/>
+        <!-- U+0D26 ദ MALAYALAM LETTER DA; moreKeys ധ LETTER DHA. -->
+        <Key android:codes="3366" android:keyLabel="&#x0D26;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D27;"/>
+        <!-- U+0D28 ന MALAYALAM LETTER NA; moreKeys ൻ CHILLU N. -->
+        <Key android:codes="3368" android:keyLabel="&#x0D28;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D7B;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0D2A പ MALAYALAM LETTER PA; moreKeys ഫ LETTER PHA. -->
+        <Key android:codes="3370" android:keyLabel="&#x0D2A;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D2B;" android:keyEdgeFlags="left"/>
+        <!-- U+0D2C ബ MALAYALAM LETTER BA; moreKeys ഭ LETTER BHA. -->
+        <Key android:codes="3372" android:keyLabel="&#x0D2C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D2D;"/>
+        <!-- U+0D2E മ MALAYALAM LETTER MA; moreKeys ം SIGN ANUSVARA. -->
+        <Key android:codes="3374" android:keyLabel="&#x0D2E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D02;"/>
+        <!-- U+0D2F യ MALAYALAM LETTER YA; moreKeys ്യ (VIRAMA+YA,
+             2 codepoints, dropped; composable from ് + യ). -->
+        <Key android:codes="3375" android:keyLabel="&#x0D2F;"/>
+        <!-- U+0D30 ര MALAYALAM LETTER RA; moreKeys ർ CHILLU RR, റ LETTER RRA;
+             ്ര (VIRAMA+RA, 2 codepoints, dropped; composable from ് + ര). -->
+        <Key android:codes="3376" android:keyLabel="&#x0D30;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D7C;&#x0D31;"/>
+        <!-- U+0D32 ല MALAYALAM LETTER LA; moreKeys ൽ CHILLU L. -->
+        <Key android:codes="3378" android:keyLabel="&#x0D32;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D7D;"/>
+        <!-- U+0D35 വ MALAYALAM LETTER VA; moreKeys ്വ (VIRAMA+VA,
+             2 codepoints, dropped; composable from ് + വ). -->
+        <Key android:codes="3381" android:keyLabel="&#x0D35;"/>
+        <!-- U+0D36 ശ MALAYALAM LETTER SHA; moreKeys ഷ LETTER SSA, സ LETTER SA. -->
+        <Key android:codes="3382" android:keyLabel="&#x0D36;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D37;&#x0D38;"/>
+        <!-- U+0D39 ഹ MALAYALAM LETTER HA; moreKeys ഃ SIGN VISARGA. -->
+        <Key android:codes="3385" android:keyLabel="&#x0D39;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D03;"/>
+        <!-- U+0D33 ള MALAYALAM LETTER LLA; moreKeys ൾ CHILLU LL, ഴ LETTER LLLA. -->
+        <Key android:codes="3379" android:keyLabel="&#x0D33;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0D7E;&#x0D34;"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="9.09%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>
