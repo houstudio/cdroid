@@ -5302,6 +5302,13 @@ bool View::willNotDraw()const{
     return (mViewFlags & DRAW_MASK) == WILL_NOT_DRAW;
 }
 
+void View::setRawLayoutDirection(int layoutDirection){
+    /* AOSP View.setRawLayoutDirection: mask-write the raw bits, nothing else. */
+    mPrivateFlags2 &= ~PFLAG2_LAYOUT_DIRECTION_MASK;
+    mPrivateFlags2 |= (layoutDirection << PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT)
+            & PFLAG2_LAYOUT_DIRECTION_MASK;
+}
+
 void View::setLayoutDirection(int layoutDirection){
     if (getRawLayoutDirection() != layoutDirection) {
         // Reset the current layout direction and the resolved one
@@ -9964,14 +9971,15 @@ bool View::resolveLayoutDirection(){
     if (hasRtlSupport()) {
         // Set resolved depending on layout direction
         switch ((mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_MASK) >> PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) {
+        /* INHERIT adopts the parent's resolved direction unconditionally
+         * (LTR while the parent is unresolved, LOCALE at the root), so the
+         * resolution always completes instead of waiting on the parent
+         * (android-36 returns false until the parent resolved — that needs
+         * the ViewRootImpl parent-first contract CDROID has no holder for). */
         case LAYOUT_DIRECTION_INHERIT:
-            // We cannot resolve yet. LTR is by default and let the resolution happen again
-            // later to get the correct resolved value
-            if (!canResolveLayoutDirection()) return false;
-
-            // Parent has not yet resolved, LTR is still the default
-            if (!mParent->isLayoutDirectionResolved()) return false;
-            if (mParent->getLayoutDirection() == LAYOUT_DIRECTION_RTL) {
+            setRawLayoutDirection((mParent != nullptr)
+                    ? mParent->getLayoutDirection() : View::LAYOUT_DIRECTION_LOCALE);
+            if (getRawLayoutDirection() == LAYOUT_DIRECTION_RTL) {
                 mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
             }
             break;

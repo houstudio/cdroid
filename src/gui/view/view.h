@@ -1118,6 +1118,7 @@ public:
     int getLayoutDirection()const;
     virtual bool isOpaque()const;
     virtual void setLayoutDirection(int layoutDirection);
+    void setRawLayoutDirection(int layoutDirection);
     bool isLayoutRtl()const;
     bool isSaveFromParentEnable()const;
     void setSaveFromParentEnabled(bool);

@@ -208,7 +208,10 @@ void Window::initWindow(){
      * layoutDirection at INHERIT resolves at the root from the LOCALE
      * (getLayoutDirectionFromLocale) - ar/he mirrors, everything else LTR.
      * The old forced LTR locked the whole tree against RTL locales. Same
-     * disease as the setTextDirection(LTR) line removed this morning. */
+     * disease as the setTextDirection(LTR) line removed this morning.
+     * The Window (the tree root, AOSP's ViewRootImpl role) adopts LOCALE as
+     * its raw direction so the INHERIT chain always has a resolvable root. */
+    setRawLayoutDirection(View::LAYOUT_DIRECTION_LOCALE);
     /* AOSP Window/PhoneWindow never force a text direction - a view that
      * leaves it at INHERIT resolves FIRST_STRONG at the root. The old
      * forced LTR(3) poisoned the whole inheritance chain: every plain
