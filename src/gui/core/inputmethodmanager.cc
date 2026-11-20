@@ -1116,6 +1116,18 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* ch = new RegisteredLayoutMethod();
         ch->loadDicts(App::getInstance().getDataPath() + "swiss_words.txt", "");
         mInst->registeMethod("Swiss", ch, cdroid::internal::R::xml::swiss, "de-CH,fr-CH,it-CH", "Schweiz");
+        // Third batch (AOSP LatinIME rows_east_slavic): Russian and Ukrainian
+        // share the ЙЦУКЕН layout parameterized by !text/keyspec_east_slavic_*
+        // (row1_9 щ / row3_5 и shared; row2 ы э vs і є). Long-press accents:
+        // ru е→ё ь→ъ; uk і→ї г→ґ ь→ъ. Row 1 carries AOSP's explicit digit
+        // hints (й→1 … з→0) with digit long-press popups. Same engine and
+        // word-list contract as the batches above; labels are native names.
+        InputMethod* ru = new RegisteredLayoutMethod();
+        ru->loadDicts(App::getInstance().getDataPath() + "russian_words.txt", "");
+        mInst->registeMethod("Russian", ru, cdroid::internal::R::xml::russian, "ru", "Русский");
+        InputMethod* ua = new RegisteredLayoutMethod();
+        ua->loadDicts(App::getInstance().getDataPath() + "ukrainian_words.txt", "");
+        mInst->registeMethod("Ukrainian", ua, cdroid::internal::R::xml::ukrainian, "uk", "Українська");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
