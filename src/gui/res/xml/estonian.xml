@@ -6,9 +6,9 @@
      !text/keyspec_nordic_* tokens are resolved from the et_EE entry of
      KeyboardTextsTable: row 1 gains a trailing ü, row 2 gains ö
      (long-press õ) and ä. Accent popups and their order come from the
-     et_EE entry (a→äāàá…, o→öõòó… — the Estonian order). All four
-     Estonian vowels õ ä ö ü are dedicated keys, so no keyHintLabel hints
-     (the hint rule marks only accents without a key of their own). -->
+     et_EE entry (a→äāàá…, o→öõòó… — the Estonian order). ä ö ü are
+     dedicated keys; õ is not — long-press ö is its only first-slot
+     access (also second slot on o), hence the single-key popup. -->
 <Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
     android:keyWidth="9.09%p"
     android:horizontalGap="0%p"
@@ -35,7 +35,7 @@
         <Key android:codes="105" android:keyLabel="i"
                 android:popupKeyboard="@android:xml/keyboard_popup_template"
                 android:popupCharacters="īìįí"/>
-        <Key android:codes="111" android:keyLabel="o"
+        <Key android:codes="111" android:keyLabel="o" android:keyHintLabel="õ"
                 android:popupKeyboard="@android:xml/keyboard_popup_template"
                 android:popupCharacters="öõòó"/>
         <Key android:codes="112" android:keyLabel="p"/>
@@ -67,7 +67,7 @@
                 android:popupKeyboard="@android:xml/keyboard_popup_template"
                 android:popupCharacters="ļłĺ"/>
         <!-- U+00F6 ö — keyspec_nordic_row2_10 (et_EE), long-press õ. -->
-        <Key android:codes="246" android:keyLabel="ö"
+        <Key android:codes="246" android:keyLabel="ö" android:keyHintLabel="õ"
                 android:popupKeyboard="@android:xml/keyboard_popup_template"
                 android:popupCharacters="õ"/>
         <!-- U+00E4 ä — keyspec_nordic_row2_11 (et_EE). -->
