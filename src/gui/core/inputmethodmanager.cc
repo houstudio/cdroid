@@ -35,6 +35,7 @@
 #include <core/app.h>
 #include <core/englishinputmethod.h>
 #include <core/googlepinyin.h>
+#include <core/koreaninputmethod.h>
 #include <core/imeselectioncontroller.h>
 #include <core/windowmanager.h>
 #include <widget/cdwindow.h>
@@ -1309,6 +1310,15 @@ InputMethodManager& InputMethodManager::getInstance(){
         neR->loadDicts(App::getInstance().getDataPath() + "nepali_romanized_words.txt", "");
         mInst->registeMethod("NepaliRomanized", neR, cdroid::internal::R::xml::nepali_romanized,
                              "ne", "नेपाली (रोमन)");
+        /* Japan/Korea tier 1. Korean: the two-set (dubeolsik) layout
+         * emits Hangul Compatibility Jamo exactly like the physical
+         * keyboard; KoreanInputMethod composes them into syllable blocks
+         * live (deterministic Unicode arithmetic, no dictionary, unlike
+         * pinyin) — space finalizes the composed candidate. The Japanese
+         * kana keyboard (JIS assign) is the next slice; kanji conversion
+         * is a separate dictionary-engine campaign. */
+        InputMethod* ko = new KoreanInputMethod();
+        mInst->registeMethod("Korean", ko, cdroid::internal::R::xml::korean, "ko", "한국어");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
