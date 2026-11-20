@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lao letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_lao.xml + rowkeys_lao1..4 (android-16.0.0_r1) into CDROID's
+     single-file Keyboard XML, following thai.xml/khmer.xml. Five rows
+     of twelve 8.33%p keys. Each rowkeys_lao* file is a two-page
+     switch (default + alphabetManualShifted); LatinIME swaps whole
+     layout ELEMENTS on shift, which the framework Keyboard (one
+     static layout) cannot do. The flatten keeps the default page as
+     the keyboard and carries every shifted-page character as a
+     long-press popup on the default key AT THE SAME ROW SLOT. The
+     shift page is mostly the Lao digits ໑..໙ (U+0ED1..U+0ED9) plus
+     punctuation; where a digit's own moreKeys entry duplicates the
+     shift char (row 1), the duplicate collapses to one popup key.
+     Multi-codepoint vowel+tone shift sequences (ິ້ ີ້ ັ້ ົ້ ຳ້ ຫຼ ໍ້)
+     cannot ride the one-codepoint-per-popup-key mini keyboard and
+     are dropped (each composable from its parts). Composing-mark
+     keys keep AOSP-framework's leading-space label trick (" ຸ":
+     space is the preceding base that makes the mark drawable) with
+     android:codes carrying the bare mark codepoint. All Lao
+     characters are numeric entities so every codepoint is auditable
+     against the AOSP source. AOSP's keyLabelFlags are LatinIME
+     label-size flags with no framework counterpart. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="8.33%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0EA2 ຢ LAO LETTER YO, own digit 1 and ໑ (U+0ED1) popups
+             (shift slot is the same ໑ — collapsed). -->
+        <Key android:codes="3874" android:keyLabel="&#x0EA2;"
+                android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&#x0ED1;" android:keyEdgeFlags="left"/>
+        <!-- U+0E9F ຟ LAO LETTER FO SUNG, digit 2/໒ (U+0ED2). -->
+        <Key android:codes="3871" android:keyLabel="&#x0E9F;"
+                android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2&#x0ED2;"/>
+        <!-- U+0EC2 ໂ LAO VOWEL SIGN O, digit 3/໓ (U+0ED3). -->
+        <Key android:codes="3906" android:keyLabel="&#x0EC2;"
+                android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3&#x0ED3;"/>
+        <!-- U+0E96 ຖ LAO LETTER THO SUNG, digit 4/໔ (U+0ED4). -->
+        <Key android:codes="3862" android:keyLabel="&#x0E96;"
+                android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4&#x0ED4;"/>
+        <!-- U+0EB8 ຸ LAO VOWEL SIGN U (leading-space label per AOSP),
+             shift pair ໌ (U+0ECC CANCELLATION MARK). -->
+        <Key android:codes="3896" android:keyLabel=" &#x0EB8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0ECC;"/>
+        <!-- U+0EB9 ູ LAO VOWEL SIGN UU (leading-space label),
+             shift pair ຼ (U+0EBC SEMIVOWEL SIGN LO). -->
+        <Key android:codes="3897" android:keyLabel=" &#x0EB9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EBC;"/>
+        <!-- U+0E84 ຄ LAO LETTER KHO TAM, digit 5/໕ (U+0ED5). -->
+        <Key android:codes="3844" android:keyLabel="&#x0E84;"
+                android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5&#x0ED5;"/>
+        <!-- U+0E95 ຕ LAO LETTER TO, digit 6/໖ (U+0ED6). -->
+        <Key android:codes="3861" android:keyLabel="&#x0E95;"
+                android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6&#x0ED6;"/>
+        <!-- U+0E88 ຈ LAO LETTER CO, digit 7/໗ (U+0ED7). -->
+        <Key android:codes="3848" android:keyLabel="&#x0E88;"
+                android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7&#x0ED7;"/>
+        <!-- U+0E82 ຂ LAO LETTER KHO SUNG, digit 8/໘ (U+0ED8). -->
+        <Key android:codes="3842" android:keyLabel="&#x0E82;"
+                android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8&#x0ED8;"/>
+        <!-- U+0E8A ຊ LAO LETTER SO TAM, digit 9/໙ (U+0ED9). -->
+        <Key android:codes="3850" android:keyLabel="&#x0E8A;"
+                android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9&#x0ED9;"/>
+        <!-- U+0ECD ໍ LAO NIGGAHITA (leading-space label); shift pair
+             ໍ່ (NIGGAHITA+MAI EK) is two-codepoint, dropped. -->
+        <Key android:codes="3917" android:keyLabel=" &#x0ECD;"
+                android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0EBB ົ LAO VOWEL SIGN MAI KON (leading-space label);
+             shift pair ົ້ (MAI KON+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3899" android:keyLabel=" &#x0EBB;"
+                android:keyEdgeFlags="left"/>
+        <!-- U+0EC4 ໄ LAO VOWEL SIGN AI, own digit 0 and ໐ (U+0ED0)
+             popups (shift slot is the same ໐ — collapsed). -->
+        <Key android:codes="3908" android:keyLabel="&#x0EC4;"
+                android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0&#x0ED0;"/>
+        <!-- U+0EB3 ຳ LAO VOWEL SIGN AM (spacing); shift pair ຳ້
+             (AM+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3891" android:keyLabel="&#x0EB3;"/>
+        <!-- U+0E9E ພ LAO LETTER PHO TAM, shift pair _. -->
+        <Key android:codes="3870" android:keyLabel="&#x0E9E;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="_"/>
+        <!-- U+0EB0 ະ LAO VOWEL SIGN A (spacing), shift pair +. -->
+        <Key android:codes="3888" android:keyLabel="&#x0EB0;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="+"/>
+        <!-- U+0EB4 ິ LAO VOWEL SIGN I (leading-space label); shift
+             pair ິ້ (I+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3892" android:keyLabel=" &#x0EB4;"/>
+        <!-- U+0EB5 ີ LAO VOWEL SIGN II (leading-space label); shift
+             pair ີ້ (II+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3893" android:keyLabel=" &#x0EB5;"/>
+        <!-- U+0EAE ຮ LAO LETTER HO TAM, shift pair ຣ (U+0EA3 LO LING). -->
+        <Key android:codes="3886" android:keyLabel="&#x0EAE;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EA3;"/>
+        <!-- U+0E99 ນ LAO LETTER NO, shift pair ໜ (U+0EDC HO NO). -->
+        <Key android:codes="3865" android:keyLabel="&#x0E99;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EDC;"/>
+        <!-- U+0E8D ຍ LAO LETTER NYO, shift pair ຽ (U+0EBD SEMIVOWEL
+             SIGN NYO). -->
+        <Key android:codes="3853" android:keyLabel="&#x0E8D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EBD;"/>
+        <!-- U+0E9A ບ LAO LETTER BO; shift pair ຫຼ (HO SUNG+LO) is
+             two-codepoint, dropped (ຼ is ູ's popup above). -->
+        <Key android:codes="3866" android:keyLabel="&#x0E9A;"/>
+        <!-- U+0EA5 ລ LAO LETTER LO LOOT, shift pair &#x201D; ”
+             RIGHT DOUBLE QUOTATION MARK. -->
+        <Key android:codes="3877" android:keyLabel="&#x0EA5;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x201D;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0EB1 ັ LAO VOWEL SIGN MAI KAN (leading-space label);
+             shift pair ັ້ (MAI KAN+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3889" android:keyLabel=" &#x0EB1;"
+                android:keyEdgeFlags="left"/>
+        <!-- U+0EAB ຫ LAO LETTER HO SUNG, shift pair ;. -->
+        <Key android:codes="3883" android:keyLabel="&#x0EAB;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=";"/>
+        <!-- U+0E81 ກ LAO LETTER KO, shift pair .. -->
+        <Key android:codes="3841" android:keyLabel="&#x0E81;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="."/>
+        <!-- U+0E94 ດ LAO LETTER DO, shift pair ,. -->
+        <Key android:codes="3860" android:keyLabel="&#x0E94;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=","/>
+        <!-- U+0EC0 ເ LAO VOWEL SIGN E, shift pair :. -->
+        <Key android:codes="3904" android:keyLabel="&#x0EC0;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=":"/>
+        <!-- U+0EC9 ້ LAO TONE MAI THO (leading-space label), shift
+             pair ໊ (U+0ECA TONE MAI TI). -->
+        <Key android:codes="3913" android:keyLabel=" &#x0EC9;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0ECA;"/>
+        <!-- U+0EC8 ່ LAO TONE MAI EK (leading-space label), shift
+             pair ໋ (U+0ECB TONE MAI CATAWA). -->
+        <Key android:codes="3912" android:keyLabel=" &#x0EC8;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0ECB;"/>
+        <!-- U+0EB2 າ LAO VOWEL SIGN AA (spacing), shift pair !. -->
+        <Key android:codes="3890" android:keyLabel="&#x0EB2;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="!"/>
+        <!-- U+0EAA ສ LAO LETTER SO SUNG, shift pair ?. -->
+        <Key android:codes="3882" android:keyLabel="&#x0EAA;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="?"/>
+        <!-- U+0EA7 ວ LAO LETTER WO, shift pair %. -->
+        <Key android:codes="3879" android:keyLabel="&#x0EA7;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="%"/>
+        <!-- U+0E87 ງ LAO LETTER NGO, shift pair =. -->
+        <Key android:codes="3847" android:keyLabel="&#x0E87;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="="/>
+        <!-- U+201C “ LEFT DOUBLE QUOTATION MARK, shift pair
+             &#x201D; ” RIGHT DOUBLE QUOTATION MARK. -->
+        <Key android:codes="8220" android:keyLabel="&#x201C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x201D;" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:isModifier="true" android:isSticky="true"
+                android:keyEdgeFlags="left"/>
+        <!-- U+0E9C ຜ LAO LETTER PHO SUNG, shift pair &#x20AD; ₭
+             KIP SIGN. -->
+        <Key android:codes="3868" android:keyLabel="&#x0E9C;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x20AD;"/>
+        <!-- U+0E9B ປ LAO LETTER PO, shift pair (. -->
+        <Key android:codes="3867" android:keyLabel="&#x0E9B;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="("/>
+        <!-- U+0EC1 ແ LAO VOWEL SIGN EI, shift pair ໯ (U+0EAF). -->
+        <Key android:codes="3905" android:keyLabel="&#x0EC1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EAF;"/>
+        <!-- U+0EAD ອ LAO LETTER O, shift pair @. -->
+        <Key android:codes="3885" android:keyLabel="&#x0EAD;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="@"/>
+        <!-- U+0EB6 ຶ LAO VOWEL SIGN Y (leading-space label); shift
+             pair ຶ້ (Y+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3894" android:keyLabel=" &#x0EB6;"/>
+        <!-- U+0EB7 ື LAO VOWEL SIGN YY (leading-space label); shift
+             pair ື້ (YY+MAI THO) is two-codepoint, dropped. -->
+        <Key android:codes="3895" android:keyLabel=" &#x0EB7;"/>
+        <!-- U+0E97 ທ LAO LETTER THO TAM, shift pair ໆ (U+0EC6 KO LA). -->
+        <Key android:codes="3863" android:keyLabel="&#x0E97;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EC6;"/>
+        <!-- U+0EA1 ມ LAO LETTER MO, shift pair ໝ (U+0EDD HO MO). -->
+        <Key android:codes="3873" android:keyLabel="&#x0EA1;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="&#x0EDD;"/>
+        <!-- U+0EC3 ໃ LAO VOWEL SIGN AY, shift pair $. -->
+        <Key android:codes="3907" android:keyLabel="&#x0EC3;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="$"/>
+        <!-- U+0E9D ຝ LAO LETTER FO TAM, shift pair ). -->
+        <Key android:codes="3869" android:keyLabel="&#x0E9D;"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters=")"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyEdgeFlags="right" android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

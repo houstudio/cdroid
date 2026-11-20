@@ -546,8 +546,31 @@ void IMEWindow::installKeyboardCallbacks(){
     };
     listener.onRelease = [this](int primaryCode){
     };
-    listener.onText= [](std::string&text){
+    /* AOSP onText: a Key with keyOutputText (framework KeyboardView's
+     * detectAndSendKey dispatches those here instead of onKey) commits the
+     * whole sequence - e.g. the Uzbek oʻ/gʻ digraph keys. Was a log-only
+     * stub; nothing in the fleet used keyOutputText, so wiring it changes
+     * no existing keyboard. One-shot-caps parity with the onKey printable
+     * path: uppercase the sequence's first cased codepoint ("oʻ"->"Oʻ"),
+     * then consume the shift. */
+    listener.onText= [this](std::string&text){
         LOGD("onText(%s)",text.c_str());
+        if(kbdView && kbdView->isShifted()){
+            std::wstring w = TextUtils::utf8tounicode(text);
+            for(auto& c : w){
+                if(Character::isLowerCase(c)){
+                    c = Character::toUpperCase(c);
+                    break;
+                }
+                if(Character::isUpperCase(c)) break;
+            }
+            text = TextUtils::unicode2utf8(w);
+        }
+        commitText(text);
+        if(kbdView && kbdView->isShifted()){
+            changeCapital();
+            kbdView->setShifted(false);
+        }
     };
     listener.onKey = [this](int primaryCode,const std::vector<int>&keyCodes){
         KeyEvent keyEvent;
@@ -1203,6 +1226,31 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* fa = new RegisteredLayoutMethod();
         fa->loadDicts(App::getInstance().getDataPath() + "farsi_words.txt", "");
         mInst->registeMethod("Farsi", fa, cdroid::internal::R::xml::farsi, "fa", "فارسی");
+        // Uzbek (Latin qwerty + oʻ/gʻ/ʼ), Thai, Khmer, Lao. Uzbek's
+        // two-codepoint oʻ/gʻ keys ride keyOutputText -> onText, which
+        // now commits text keys (the old listener only logged). The
+        // three Southeast-Asian scripts are flattened from AOSP's
+        // two-page rowkeys switches: default page on the keys, shift
+        // page carried as same-slot long-press popups, multi-codepoint
+        // sequences dropped (composable), combining marks drawn via
+        // the leading-space label trick. Font coverage note: the x64
+        // fonts.xml has a lang=th family (SATGlobal) but no km/lo
+        // families, so Khmer/Lao key labels may tofu until a covering
+        // font family is added; the layouts and codepoints are final.
+        // Same engine and word-list contract as the batches above;
+        // labels are native names.
+        InputMethod* uz = new RegisteredLayoutMethod();
+        uz->loadDicts(App::getInstance().getDataPath() + "uzbek_words.txt", "");
+        mInst->registeMethod("Uzbek", uz, cdroid::internal::R::xml::uzbek, "uz", "Oʻzbekcha");
+        InputMethod* th = new RegisteredLayoutMethod();
+        th->loadDicts(App::getInstance().getDataPath() + "thai_words.txt", "");
+        mInst->registeMethod("Thai", th, cdroid::internal::R::xml::thai, "th", "ไทย");
+        InputMethod* km = new RegisteredLayoutMethod();
+        km->loadDicts(App::getInstance().getDataPath() + "khmer_words.txt", "");
+        mInst->registeMethod("Khmer", km, cdroid::internal::R::xml::khmer, "km", "ខ្មែរ");
+        InputMethod* lo = new RegisteredLayoutMethod();
+        lo->loadDicts(App::getInstance().getDataPath() + "lao_words.txt", "");
+        mInst->registeMethod("Lao", lo, cdroid::internal::R::xml::lao, "lo", "ລາວ");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");
