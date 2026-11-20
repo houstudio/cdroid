@@ -66,10 +66,12 @@ VARIANTS
 # Directory scan priority: candidates under an earlier directory win, so
 # the per-lang picks stay stable when the host font set grows (new files,
 # a cache rebuild exposing more dirs) instead of tracking fc-list's
-# enumeration order. Override with CDROID_FONT_DIR_PRIORITY (colon-separated
-# absolute paths). '~/.fonts/cdroid' is the curated pin: drop a font there
-# to force it for whichever lang tag it covers.
-FONT_DIR_PRIORITY="${CDROID_FONT_DIR_PRIORITY:-$HOME/.fonts/cdroid:$HOME/.fonts:$HOME/.local/share/fonts:/usr/local/share/fonts:/usr/share/fonts}"
+# enumeration order. The default is the standard Linux precedence ladder
+# (user XDG > legacy user > admin > distro, mirroring $PATH and
+# ~/.config-over-/etc); dropping a font into ~/.local/share/fonts pins it.
+# Override the ladder with CDROID_FONT_DIR_PRIORITY (colon-separated
+# absolute paths).
+FONT_DIR_PRIORITY="${CDROID_FONT_DIR_PRIORITY:-$HOME/.local/share/fonts:$HOME/.fonts:/usr/local/share/fonts:/usr/share/fonts}"
 
 # Pick the face for one lang tag: rank the fc-list candidates by
 # (priority dir, 'Noto Sans*' family first, non-lightweight family first,
