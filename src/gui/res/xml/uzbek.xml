@@ -11,9 +11,11 @@
      morekeys resolve null for uz (no diacritic popups), matching the
      plain English flatten; AOSP's followKeyLetterRatio label flag has
      no framework counterpart. Geometry: rows 1-2 eleven 9.09%p keys,
-     row 3 AOSP's shift 15%p + Spacer 2.8%p expressed as the z key's
-     leading gap (no keyXPos in CDROID's parser) + seven 9.2%p letters
-     + delete fillRight made explicit at 17.8%p = 100.0%. -->
+     row 3 AOSP-exact: shift 15%p + Spacer 2.8%p (z's leading gap) +
+     seven 9.2%p letters + delete's own 2.8%p gap and 15%p width (AOSP
+     pins it at keyXPos -15%p) = 100.0%. The two symmetric 2.8%p notches
+     are LatinIME's deliberate slack split for squeezed rows, kept
+     AOSP-faithful by decision. -->
 <Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
     android:keyWidth="9.09%p"
     android:horizontalGap="0%p"
@@ -54,11 +56,12 @@
         <Key android:codes="700" android:keyLabel="ʼ" android:keyEdgeFlags="right"/>
     </Row>
 
-    <Row>
+    <Row android:keyWidth="9.2%p">
         <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
                 android:keyWidth="15%p" android:isModifier="true"
                 android:isSticky="true" android:keyEdgeFlags="left"/>
-        <!-- AOSP's 2.8%p Spacer before the letters, carried as z's gap. -->
+        <!-- AOSP's 2.8%p Spacer before the letters, carried as z's leading
+             gap (Keyboard.java:362 renders horizontalGap before the key). -->
         <Key android:codes="122" android:keyLabel="z"
                 android:horizontalGap="2.8%p"/>
         <Key android:codes="120" android:keyLabel="x"/>
@@ -67,9 +70,13 @@
         <Key android:codes="98" android:keyLabel="b"/>
         <Key android:codes="110" android:keyLabel="n"/>
         <Key android:codes="109" android:keyLabel="m"/>
+        <!-- AOSP pins delete at keyXPos -15%p, i.e. after the same 2.8%p
+             gap the Spacer takes on the left: LatinIME's deliberate slack
+             split (shift/delete stay 15%p, letters 9.2%p, slack 5.6% goes
+             to two symmetric notches). 15+2.8+7*9.2+2.8+15 = 100.0%. -->
         <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
-                android:keyWidth="17.8%p" android:keyEdgeFlags="right"
-                android:isRepeatable="true"/>
+                android:horizontalGap="2.8%p" android:keyWidth="15%p"
+                android:keyEdgeFlags="right" android:isRepeatable="true"/>
     </Row>
 
     <Row android:rowEdgeFlags="bottom">
