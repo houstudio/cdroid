@@ -424,14 +424,16 @@ void Keyboard::resize(int newWidth,int newHeight){
             int x = (newWidth - totalGap - totalWidth) / 2;
             for (int keyIndex = 0; keyIndex < numKeys; ++keyIndex) {
                 Key* key = row->mKeys.at(keyIndex);
-                key->x = x;
-                /* Drop the FIRST key's leading gap entirely (it is not part
-                 * of totalGap above, so counting it here would re-enter the
-                 * advance and move a stagger indent -- qwerty row 2's 4%p --
-                 * from BEFORE 'a' to BETWEEN 'a' and 's', stretching the row
-                 * to x0+gap+span: [5%, 99%], left-symmetric but flush right).
-                 * Later keys keep their gaps: only key 0's is dropped. */
-                x += key->width + (keyIndex > 0 ? key->gap : 0);
+                /* Gap precedes its key, matching the load-time Key ctor
+                 * (Keyboard.java:362 this.x += gap) and our overflow branch
+                 * above. The previous x-then-advance form rendered an
+                 * authored gap AFTER its key (a Spacer between shift and z
+                 * jumped to between z and x) and dropped the last key's gap.
+                 * The FIRST key's leading gap is still dropped (stagger
+                 * indent -- qwerty row 2's 4%p -- re-read as a centered
+                 * margin, per the note above). */
+                key->x = x + (keyIndex > 0 ? key->gap : 0);
+                x = key->x + key->width;
             }
         }
     }
