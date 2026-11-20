@@ -785,8 +785,10 @@ void InputMethodManager::loadEnabledMethods(){
      * written back right after the implicit first-run resolution). CDROID
      * analog: a SharedPreferences snapshot on the framework Context. Format
      * "name:1,name:0,..." — saved names are authoritative; a name first
-     * registered after the last save (a product's runtime registeMethod)
-     * keeps its default enabled state (registration names are
+     * registered after the last save (an OTA keyboard, a product's runtime
+     * registeMethod) keeps its registration default, which is DISABLED —
+     * the user opts in via the languages enabler, or the registrar calls
+     * setInputMethodEnabled explicitly (registration names are
      * code-controlled words and never contain ',' or ':'). */
     std::shared_ptr<SharedPreferences> prefs =
         App::getInstance().getSharedPreferences("cdroid_input_method", Context::MODE_PRIVATE);

@@ -59,13 +59,17 @@ public:
          * InputMethodManagerService keeps the user-enabled subtypes separate
          * from the declared method.xml catalog, and the subtype switcher /
          * globe cycle only ever see that set). registeMethod is the CATALOG —
-         * every entry starts enabled (= today's flat behavior, where catalog
-         * and enabled set coincide); setInputMethodEnabled narrows it (the
-         * seed/persistence knife comes later). A disabled entry stays
-         * registered — by-name setInputMethod still resolves it — but drops
-         * out of the picker, the globe cycle, the public enumerations, and
-         * the imeHintLocales auto-switch. */
-        bool enabled = true;
+         * entries start DISABLED: first use seeds English plus the
+         * locale-matching methods (loadEnabledMethods), everything else
+         * waits for the user to opt in via the languages enabler. A name
+         * first registered after the last snapshot save (an OTA keyboard, a
+         * product's runtime registeMethod) therefore stays hidden until
+         * explicitly setInputMethodEnabled — the picker must never flood
+         * with unchosen catalog entries. A disabled entry stays registered
+         * — by-name setInputMethod still resolves it — but drops out of the
+         * picker, the globe cycle, the public enumerations, and the
+         * imeHintLocales auto-switch. */
+        bool enabled = false;
     };
 private:
     friend class IMEWindow;
