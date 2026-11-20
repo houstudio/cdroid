@@ -1134,6 +1134,38 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* el = new RegisteredLayoutMethod();
         el->loadDicts(App::getInstance().getDataPath() + "greek_words.txt", "");
         mInst->registeMethod("Greek", el, cdroid::internal::R::xml::greek, "el", "Ελληνικά");
+        // Fourth batch (AOSP LatinIME rows_south_slavic/rows_bulgarian/
+        // rows_bulgarian_bds/rows_mongolian/rows_armenian_phonetic/
+        // rows_georgian): the remaining Cyrillic layouts plus the two
+        // Caucasus scripts. South Slavic covers Serbian and Macedonian
+        // (shared љњерт base, ћ/ѕ vs ќ/ѓ diverging); Bulgarian phonetic
+        // and BDS are two layouts on one locale; Mongolian is ЙЦУКЕН
+        // with ү/ө dedicated keys; Armenian phonetic is the only
+        // four-letter-row layout (ե long-presses և); Georgian popups
+        // carry the archaic Asomtavruli-era letters. All with AOSP's
+        // explicit row-1 digit hints. Same engine and word-list
+        // contract as the batches above; labels are native names.
+        InputMethod* sr = new RegisteredLayoutMethod();
+        sr->loadDicts(App::getInstance().getDataPath() + "serbian_words.txt", "");
+        mInst->registeMethod("Serbian", sr, cdroid::internal::R::xml::serbian, "sr", "Српски");
+        InputMethod* mk = new RegisteredLayoutMethod();
+        mk->loadDicts(App::getInstance().getDataPath() + "macedonian_words.txt", "");
+        mInst->registeMethod("Macedonian", mk, cdroid::internal::R::xml::macedonian, "mk", "Македонски");
+        InputMethod* bg = new RegisteredLayoutMethod();
+        bg->loadDicts(App::getInstance().getDataPath() + "bulgarian_words.txt", "");
+        mInst->registeMethod("Bulgarian", bg, cdroid::internal::R::xml::bulgarian, "bg", "Български");
+        InputMethod* bd = new RegisteredLayoutMethod();
+        bd->loadDicts(App::getInstance().getDataPath() + "bulgarian_bds_words.txt", "");
+        mInst->registeMethod("Bulgarian BDS", bd, cdroid::internal::R::xml::bulgarian_bds, "bg", "Български (БДС)");
+        InputMethod* mn = new RegisteredLayoutMethod();
+        mn->loadDicts(App::getInstance().getDataPath() + "mongolian_words.txt", "");
+        mInst->registeMethod("Mongolian", mn, cdroid::internal::R::xml::mongolian, "mn", "Монгол");
+        InputMethod* hy = new RegisteredLayoutMethod();
+        hy->loadDicts(App::getInstance().getDataPath() + "armenian_words.txt", "");
+        mInst->registeMethod("Armenian", hy, cdroid::internal::R::xml::armenian, "hy", "Հայերեն");
+        InputMethod* ka = new RegisteredLayoutMethod();
+        ka->loadDicts(App::getInstance().getDataPath() + "georgian_words.txt", "");
+        mInst->registeMethod("Georgian", ka, cdroid::internal::R::xml::georgian, "ka", "ქართული");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");

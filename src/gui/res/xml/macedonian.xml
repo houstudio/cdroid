@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Macedonian South-Slavic letter layout, flattened from AOSP
+     LatinIME java/res/xml/rows_south_slavic.xml + rowkeys_south_
+     slavic1/rowkeys_south_slavic2/rowkeys_south_slavic3
+     (android-16.0.0_r1) into CDROID's single-file Keyboard XML,
+     following serbian.xml. The !text/keyspec_south_slavic_* tokens
+     are resolved from the mk entry of KeyboardTextsTable: row1_6=ѕ
+     (U+0455), row2_11=ќ (U+045C), row3_1=з, row3_8=ѓ (U+0453).
+     Long-press accents: е→ѐ (U+0450), и→ѝ (U+045D). Row 1 carries
+     AOSP's explicit digit hints (љ→1 … п→0) with digit long-press
+     popups. Geometry as AOSP: rows 1-2 eleven 9.09%p keys, row 3
+     shift 10.8%p + nine 8.711%p letters + delete 10.8%p
+     (fillRight made explicit) = 99.999%. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="9.09%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0459 љ CYRILLIC SMALL LETTER LJE -->
+        <Key android:codes="1113" android:keyLabel="љ" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1" android:keyEdgeFlags="left"/>
+        <!-- U+045A њ CYRILLIC SMALL LETTER NJE -->
+        <Key android:codes="1114" android:keyLabel="њ" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2"/>
+        <!-- U+0435 е CYRILLIC SMALL LETTER IE, long-press ѐ (U+0450). -->
+        <Key android:codes="1077" android:keyLabel="е" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3ѐ"/>
+        <!-- U+0440 р CYRILLIC SMALL LETTER ER -->
+        <Key android:codes="1088" android:keyLabel="р" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4"/>
+        <!-- U+0442 т CYRILLIC SMALL LETTER TE -->
+        <Key android:codes="1090" android:keyLabel="т" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5"/>
+        <!-- U+0455 ѕ CYRILLIC SMALL LETTER DZE —
+             keyspec_south_slavic_row1_6 (mk). -->
+        <Key android:codes="1109" android:keyLabel="ѕ" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6"/>
+        <!-- U+0443 у CYRILLIC SMALL LETTER U -->
+        <Key android:codes="1091" android:keyLabel="у" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+0438 и CYRILLIC SMALL LETTER I, long-press ѝ (U+045D). -->
+        <Key android:codes="1080" android:keyLabel="и" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8ѝ"/>
+        <!-- U+043E о CYRILLIC SMALL LETTER O -->
+        <Key android:codes="1086" android:keyLabel="о" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9"/>
+        <!-- U+043F п CYRILLIC SMALL LETTER PE -->
+        <Key android:codes="1087" android:keyLabel="п" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0"/>
+        <!-- U+0448 ш CYRILLIC SMALL LETTER SHA -->
+        <Key android:codes="1096" android:keyLabel="ш" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0430 а CYRILLIC SMALL LETTER A -->
+        <Key android:codes="1072" android:keyLabel="а" android:keyEdgeFlags="left"/>
+        <!-- U+0441 с CYRILLIC SMALL LETTER ES -->
+        <Key android:codes="1089" android:keyLabel="с"/>
+        <!-- U+0434 д CYRILLIC SMALL LETTER DE -->
+        <Key android:codes="1076" android:keyLabel="д"/>
+        <!-- U+0444 ф CYRILLIC SMALL LETTER EF -->
+        <Key android:codes="1092" android:keyLabel="ф"/>
+        <!-- U+0433 г CYRILLIC SMALL LETTER GHE -->
+        <Key android:codes="1075" android:keyLabel="г"/>
+        <!-- U+0445 х CYRILLIC SMALL LETTER HA -->
+        <Key android:codes="1093" android:keyLabel="х"/>
+        <!-- U+0458 ј CYRILLIC SMALL LETTER JE -->
+        <Key android:codes="1112" android:keyLabel="ј"/>
+        <!-- U+043A к CYRILLIC SMALL LETTER KA -->
+        <Key android:codes="1082" android:keyLabel="к"/>
+        <!-- U+043B л CYRILLIC SMALL LETTER EL -->
+        <Key android:codes="1083" android:keyLabel="л"/>
+        <!-- U+0447 ч CYRILLIC SMALL LETTER CHE -->
+        <Key android:codes="1095" android:keyLabel="ч"/>
+        <!-- U+045C ќ CYRILLIC SMALL LETTER KJE —
+             keyspec_south_slavic_row2_11 (mk). -->
+        <Key android:codes="1116" android:keyLabel="ќ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="8.711%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="10.8%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+0437 з CYRILLIC SMALL LETTER ZE — keyspec_south_slavic_row3_1 (mk). -->
+        <Key android:codes="1079" android:keyLabel="з"/>
+        <!-- U+045F џ CYRILLIC SMALL LETTER DZHE -->
+        <Key android:codes="1119" android:keyLabel="џ"/>
+        <!-- U+0446 ц CYRILLIC SMALL LETTER TSE -->
+        <Key android:codes="1094" android:keyLabel="ц"/>
+        <!-- U+0432 в CYRILLIC SMALL LETTER VE -->
+        <Key android:codes="1074" android:keyLabel="в"/>
+        <!-- U+0431 б CYRILLIC SMALL LETTER BE -->
+        <Key android:codes="1073" android:keyLabel="б"/>
+        <!-- U+043D н CYRILLIC SMALL LETTER EN -->
+        <Key android:codes="1085" android:keyLabel="н"/>
+        <!-- U+043C м CYRILLIC SMALL LETTER EM -->
+        <Key android:codes="1084" android:keyLabel="м"/>
+        <!-- U+0453 ѓ CYRILLIC SMALL LETTER GJE —
+             keyspec_south_slavic_row3_8 (mk). -->
+        <Key android:codes="1107" android:keyLabel="ѓ"/>
+        <!-- U+0436 ж CYRILLIC SMALL LETTER ZHE -->
+        <Key android:codes="1078" android:keyLabel="ж"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10.8%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

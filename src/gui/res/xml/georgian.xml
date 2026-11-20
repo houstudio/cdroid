@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Georgian letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_georgian.xml + rowkeys_georgian1/
+     rowkeys_georgian2/rowkeys_georgian3 (android-16.0.0_r1) into
+     CDROID's single-file Keyboard XML, following greek.xml. Rows:
+     ქწერტყუიოპ / ასდფგჰჯკლ (5%p stagger indent) / ზხცვბნმ — all
+     literal keySpecs (no ka texts entry). The popups carry the
+     archaic letters (ჱ ჲ ჸ ჺ ჶ ჹ ჵ ჷ ჴ ჳ ჼ) behind their modern
+     bases; house hint rule skips them (rare by definition). Row 1
+     carries AOSP's explicit digit hints (ქ→1 … პ→0) with digit
+     long-press popups. Known static-layout deviation: AOSP's shifted
+     case swaps to Latin capitals (Georgian Mkhedruli is caseless);
+     the static layout keeps the Georgian letters in shift. Geometry
+     as AOSP: 10x10%p / 5+9x10%p / 15+7x10+15. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+10E5 ქ GEORGIAN LETTER GHAN -->
+        <Key android:codes="4325" android:keyLabel="ქ" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1" android:keyEdgeFlags="left"/>
+        <!-- U+10EC წ GEORGIAN LETTER CIL -->
+        <Key android:codes="4332" android:keyLabel="წ" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2"/>
+        <!-- U+10D4 ე GEORGIAN LETTER EN, long-press ჱ (U+10F1). -->
+        <Key android:codes="4308" android:keyLabel="ე" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3ჱ"/>
+        <!-- U+10E0 რ GEORGIAN LETTER RAE -->
+        <Key android:codes="4320" android:keyLabel="რ" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4"/>
+        <!-- U+10E2 ტ GEORGIAN LETTER TAR -->
+        <Key android:codes="4322" android:keyLabel="ტ" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5"/>
+        <!-- U+10E7 ყ GEORGIAN LETTER QAR, long-press ჸ (U+10F8). -->
+        <Key android:codes="4327" android:keyLabel="ყ" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6ჸ"/>
+        <!-- U+10E3 უ GEORGIAN LETTER UN -->
+        <Key android:codes="4323" android:keyLabel="უ" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+10D8 ი GEORGIAN LETTER IN, long-press ჲ (U+10F2). -->
+        <Key android:codes="4312" android:keyLabel="ი" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8ჲ"/>
+        <!-- U+10DD ო GEORGIAN LETTER ON -->
+        <Key android:codes="4317" android:keyLabel="ო" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9"/>
+        <!-- U+10DE პ GEORGIAN LETTER PAR -->
+        <Key android:codes="4318" android:keyLabel="პ" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+10D0 ა GEORGIAN LETTER AN, long-press ჺ (U+10FA). -->
+        <Key android:codes="4304" android:keyLabel="ა"
+                android:horizontalGap="5%p"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჺ" android:keyEdgeFlags="left"/>
+        <!-- U+10E1 ს GEORGIAN LETTER SAN -->
+        <Key android:codes="4321" android:keyLabel="ს"/>
+        <!-- U+10D3 დ GEORGIAN LETTER DON -->
+        <Key android:codes="4307" android:keyLabel="დ"/>
+        <!-- U+10E4 ფ GEORGIAN LETTER PHAR, long-press ჶ (U+10F6). -->
+        <Key android:codes="4324" android:keyLabel="ფ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჶ"/>
+        <!-- U+10D2 გ GEORGIAN LETTER GAN, long-press ჹ (U+10F9). -->
+        <Key android:codes="4306" android:keyLabel="გ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჹ"/>
+        <!-- U+10F0 ჰ GEORGIAN LETTER HAE, long-press ჵ (U+10F5). -->
+        <Key android:codes="4336" android:keyLabel="ჰ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჵ"/>
+        <!-- U+10EF ჯ GEORGIAN LETTER JHAN, long-press ჷ (U+10F7). -->
+        <Key android:codes="4335" android:keyLabel="ჯ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჷ"/>
+        <!-- U+10D9 კ GEORGIAN LETTER KAN -->
+        <Key android:codes="4313" android:keyLabel="კ"/>
+        <!-- U+10DA ლ GEORGIAN LETTER LAS -->
+        <Key android:codes="4314" android:keyLabel="ლ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="15%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+10D6 ზ GEORGIAN LETTER ZEN -->
+        <Key android:codes="4310" android:keyLabel="ზ"/>
+        <!-- U+10EE ხ GEORGIAN LETTER XAN, long-press ჴ (U+10F4). -->
+        <Key android:codes="4334" android:keyLabel="ხ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჴ"/>
+        <!-- U+10EA ც GEORGIAN LETTER CAN -->
+        <Key android:codes="4330" android:keyLabel="ც"/>
+        <!-- U+10D5 ვ GEORGIAN LETTER VIN, long-press ჳ (U+10F3). -->
+        <Key android:codes="4309" android:keyLabel="ვ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჳ"/>
+        <!-- U+10D1 ბ GEORGIAN LETTER BAN -->
+        <Key android:codes="4305" android:keyLabel="ბ"/>
+        <!-- U+10DC ნ GEORGIAN LETTER NAR, long-press ჼ (U+10FC). -->
+        <Key android:codes="4316" android:keyLabel="ნ"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="ჼ"/>
+        <!-- U+10DB მ GEORGIAN LETTER MAN -->
+        <Key android:codes="4315" android:keyLabel="მ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="15%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Armenian phonetic letter layout, flattened from AOSP LatinIME
+     java/res/xml/rows_armenian_phonetic.xml + rowkeys_armenian_
+     phonetic1..4 + key_armenian_xeh + key_armenian_sha
+     (android-16.0.0_r1) into CDROID's single-file Keyboard XML,
+     following russian.xml. Four letter rows (the only layout in the
+     fleet with one): էթփձջրչճժծ / քոեռտըւիօպ / ասդֆգհյկլխ /
+     զղցվբնմշ — all literal keySpecs (no hy texts entry). ե carries
+     AOSP's explicit keyHintLabel և (U+0587 ligature ECH-YIWN) as its
+     long-press. Row 1 carries AOSP's explicit digit hints (է→1 …
+     ծ→0) with digit long-press popups. Geometry as AOSP: rows 1-3
+     ten 10%p keys, row 4 shift 10.8%p + eight 9.8%p letters +
+     delete 10.8%p (fillRight made explicit) = 100%. -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0567 է ARMENIAN SMALL LETTER EH -->
+        <Key android:codes="1383" android:keyLabel="է" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1" android:keyEdgeFlags="left"/>
+        <!-- U+0569 թ ARMENIAN SMALL LETTER TO -->
+        <Key android:codes="1385" android:keyLabel="թ" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2"/>
+        <!-- U+0583 փ ARMENIAN SMALL LETTER PIWR -->
+        <Key android:codes="1411" android:keyLabel="փ" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3"/>
+        <!-- U+0571 ձ ARMENIAN SMALL LETTER JA -->
+        <Key android:codes="1393" android:keyLabel="ձ" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4"/>
+        <!-- U+057B ջ ARMENIAN SMALL LETTER JHEH -->
+        <Key android:codes="1403" android:keyLabel="ջ" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5"/>
+        <!-- U+0580 ր ARMENIAN SMALL LETTER REH -->
+        <Key android:codes="1408" android:keyLabel="ր" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6"/>
+        <!-- U+0579 չ ARMENIAN SMALL LETTER CHA -->
+        <Key android:codes="1401" android:keyLabel="չ" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+0573 ճ ARMENIAN SMALL LETTER CHEH -->
+        <Key android:codes="1395" android:keyLabel="ճ" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8"/>
+        <!-- U+056A ժ ARMENIAN SMALL LETTER ZHE -->
+        <Key android:codes="1386" android:keyLabel="ժ" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9"/>
+        <!-- U+056E ծ ARMENIAN SMALL LETTER CA -->
+        <Key android:codes="1390" android:keyLabel="ծ" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0584 ք ARMENIAN SMALL LETTER KEH -->
+        <Key android:codes="1412" android:keyLabel="ք" android:keyEdgeFlags="left"/>
+        <!-- U+0578 ո ARMENIAN SMALL LETTER VO -->
+        <Key android:codes="1400" android:keyLabel="ո"/>
+        <!-- U+0565 ե ARMENIAN SMALL LETTER ECH, long-press և (U+0587,
+             AOSP's explicit hint label - the ligature is keyless). -->
+        <Key android:codes="1381" android:keyLabel="ե" android:keyHintLabel="և"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="և"/>
+        <!-- U+057C ռ ARMENIAN SMALL LETTER RA -->
+        <Key android:codes="1404" android:keyLabel="ռ"/>
+        <!-- U+057F տ ARMENIAN SMALL LETTER TIWN -->
+        <Key android:codes="1407" android:keyLabel="տ"/>
+        <!-- U+0568 ը ARMENIAN SMALL LETTER ET -->
+        <Key android:codes="1384" android:keyLabel="ը"/>
+        <!-- U+0582 ւ ARMENIAN SMALL LETTER YIWN -->
+        <Key android:codes="1410" android:keyLabel="ւ"/>
+        <!-- U+056B ի ARMENIAN SMALL LETTER INI -->
+        <Key android:codes="1387" android:keyLabel="ի"/>
+        <!-- U+0585 օ ARMENIAN SMALL LETTER OH -->
+        <Key android:codes="1413" android:keyLabel="օ"/>
+        <!-- U+057A պ ARMENIAN SMALL LETTER PEH -->
+        <Key android:codes="1402" android:keyLabel="պ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+0561 ա ARMENIAN SMALL LETTER AYB -->
+        <Key android:codes="1377" android:keyLabel="ա" android:keyEdgeFlags="left"/>
+        <!-- U+057D ս ARMENIAN SMALL LETTER SEH -->
+        <Key android:codes="1405" android:keyLabel="ս"/>
+        <!-- U+0564 դ ARMENIAN SMALL LETTER DA -->
+        <Key android:codes="1380" android:keyLabel="դ"/>
+        <!-- U+0586 ֆ ARMENIAN SMALL LETTER FEH -->
+        <Key android:codes="1414" android:keyLabel="ֆ"/>
+        <!-- U+0563 գ ARMENIAN SMALL LETTER GIM -->
+        <Key android:codes="1379" android:keyLabel="գ"/>
+        <!-- U+0570 հ ARMENIAN SMALL LETTER HO -->
+        <Key android:codes="1392" android:keyLabel="հ"/>
+        <!-- U+0575 յ ARMENIAN SMALL LETTER YI -->
+        <Key android:codes="1397" android:keyLabel="յ"/>
+        <!-- U+056F կ ARMENIAN SMALL LETTER KEN -->
+        <Key android:codes="1391" android:keyLabel="կ"/>
+        <!-- U+056C լ ARMENIAN SMALL LETTER LIWN -->
+        <Key android:codes="1388" android:keyLabel="լ"/>
+        <!-- U+056D խ ARMENIAN SMALL LETTER XEH (key_armenian_xeh). -->
+        <Key android:codes="1389" android:keyLabel="խ" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row android:keyWidth="9.8%p">
+        <Key android:codes="-1" android:keyIcon="@drawable/key_icon_shift"
+                android:keyWidth="10.8%p" android:isModifier="true"
+                android:isSticky="true" android:keyEdgeFlags="left"/>
+        <!-- U+0566 զ ARMENIAN SMALL LETTER ZA -->
+        <Key android:codes="1382" android:keyLabel="զ"/>
+        <!-- U+0572 ղ ARMENIAN SMALL LETTER GHAD -->
+        <Key android:codes="1394" android:keyLabel="ղ"/>
+        <!-- U+0581 ց ARMENIAN SMALL LETTER CO -->
+        <Key android:codes="1409" android:keyLabel="ց"/>
+        <!-- U+057E վ ARMENIAN SMALL LETTER VEW -->
+        <Key android:codes="1406" android:keyLabel="վ"/>
+        <!-- U+0562 բ ARMENIAN SMALL LETTER BEN -->
+        <Key android:codes="1378" android:keyLabel="բ"/>
+        <!-- U+0576 ն ARMENIAN SMALL LETTER NOW -->
+        <Key android:codes="1398" android:keyLabel="ն"/>
+        <!-- U+0574 մ ARMENIAN SMALL LETTER MEN -->
+        <Key android:codes="1396" android:keyLabel="մ"/>
+        <!-- U+0577 շ ARMENIAN SMALL LETTER SHA (key_armenian_sha). -->
+        <Key android:codes="1399" android:keyLabel="շ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10.8%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>
