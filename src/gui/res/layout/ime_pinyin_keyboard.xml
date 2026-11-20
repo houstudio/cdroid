@@ -17,10 +17,14 @@
     <CandidateView
         android:id="@+id/predict2"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/password_keyboard_key_height_alpha"
+        android:layout_height="@dimen/candidate_strip_height"
+        android:textSize="@dimen/candidate_font_height"
+        android:paddingTop="@dimen/candidate_vertical_padding"
+        android:paddingBottom="@dimen/candidate_vertical_padding"
         android:candidate_background="#112233"
         android:candidate_normal="#FFFFFF"
         android:background="@drawable/key_background_material"
+        android:candidate_other="#FFFFFF"
         android:candidate_recommand="?attr/colorControlActivated"/>
 
     <!-- Bottom: full-width keyboard (letters + function keys). wrap_content, not

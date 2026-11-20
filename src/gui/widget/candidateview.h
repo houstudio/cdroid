@@ -37,7 +37,8 @@ private:
     int mColorNormal;
     int mColorRecommended;
     int mColorOther;
-    int mVerticalPadding;
+    int mColorCellIdle;      /* unselected cell wash */
+    int mColorCellActive;    /* touched/selected cell fill */
     int mTargetScrollX;
     // Java field default (0). Only onMeasure assigns it; the ctor enables the
     // horizontal fading edge, so a draw between inflate and the first measure

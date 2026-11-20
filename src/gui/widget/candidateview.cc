@@ -27,19 +27,41 @@ DECLARE_WIDGET(CandidateView)
 CandidateView::CandidateView(Context*ctx)
     :CandidateView(ctx,nullptr){}
 
-CandidateView::CandidateView(Context*ctx,const AttributeSet* atts):CandidateView(ctx,atts,0){}
+CandidateView::CandidateView(Context*ctx,const AttributeSet* atts)
+    :CandidateView(ctx,atts,R::attr::textViewStyle){}
 
 CandidateView::CandidateView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr):View(ctx,pAttrs, defStyleAttr){
+    /* Styled exactly like a TextView: textSize/textColor are the TextView-
+     * family attrs resolved against the theme's textViewStyle default style
+     * (View(Context, attrs, android.R.attr.textViewStyle) parity), so a
+     * theme reskins this view with the stock TextView knobs. The explicit
+     * layout values (the IME chrome) always win over the theme defaults. */
+    static const uint32_t tvAttrs[] = {
+        (uint32_t)R::attr::textSize, (uint32_t)R::attr::textColor,
+    };
+    auto tv = ctx->obtainStyledAttributes(pAttrs, tvAttrs, defStyleAttr, 0);
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CandidateView);
     mSelectionHighlight = mContext->getDrawable(R::drawable::list_selector_background);
     setBackgroundColor(ta->getColor(R::styleable::CandidateView_candidate_background, 0));
-    mColorNormal = ta->getColor(R::styleable::CandidateView_candidate_normal, 0);
-    mColorRecommended = ta->getColor(R::styleable::CandidateView_candidate_recommand, 0);
-    mColorOther = ta->getColor(R::styleable::CandidateView_candidate_other, 0);
-    // candidate_vertical_padding/candidate_font_height are not registered attr
-    // ids (the string reads always fell through) — keep the fallback values.
-    mVerticalPadding = 0;
-    const int textSize = 20;
+    mColorNormal = ta->getColor(R::styleable::CandidateView_candidate_normal, tv->getColor(1, 0));
+    mColorRecommended = ta->getColor(R::styleable::CandidateView_candidate_recommand, tv->getColor(1, 0));
+    mColorOther = ta->getColor(R::styleable::CandidateView_candidate_other, tv->getColor(1, 0));
+    /* Two-state cell backgrounds ride the framework theme attrs
+     * (colorControlHighlight / colorControlActivated), so a theme reskins
+     * both states; the fallbacks are dark-strip-friendly constants. A bare 0
+     * fallback would render cells/text fully TRANSPARENT (0 = alpha 0), the
+     * "one visible candidate" trap. */
+    static const uint32_t cellAttrs[] = {
+        (uint32_t)R::attr::colorControlHighlight,
+        (uint32_t)R::attr::colorControlActivated,
+    };
+    auto cell = ctx->obtainStyledAttributes(cellAttrs);
+    mColorCellIdle   = cell->getColor(0, 0x22FFFFFF);
+    mColorCellActive = cell->getColor(1, 0x6600BCD4);
+    // Vertical breathing comes from the plain View padding (android:paddingTop/
+    // Bottom, already parsed by the base class). Fallback keeps the historical
+    // hardcoded size when neither the layout nor the theme sets one.
+    const int textSize = tv->getDimensionPixelSize(0, 20);
     setHorizontalFadingEdgeEnabled(true);
     setWillNotDraw(false);
     setHorizontalScrollBarEnabled(false);
@@ -94,7 +116,8 @@ void CandidateView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
     Rect padding={0,0,0,0};
     if(mSelectionHighlight)
         mSelectionHighlight->getPadding(padding);
-    int desiredHeight = mPaint.getTextSize() + mVerticalPadding + padding.top + padding.height;
+    int desiredHeight = mPaint.getTextSize() + getPaddingTop() + getPaddingBottom()
+                      + padding.top + padding.bottom();
     if(getBackground())desiredHeight =std::max(desiredHeight,getSuggestedMinimumHeight());
     // Maximum possible width and desired height
     LOGV("size=%dx%d",measuredWidth,resolveSize(desiredHeight, heightMeasureSpec));
@@ -104,7 +127,10 @@ void CandidateView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&paint) {
     std::u16string u16s=TextUtils::utf8_utf16(text);
     auto fm = paint.getFontMetricsInt();
-    auto textHeight = (fm.bottom-fm.top);
+    /* Center on the em box (ascent..descent): pairing the full font extents
+     * (top..bottom) with a -ascent baseline lands CJK glyphs ~0.2em above
+     * center, the "text hugs the top" look. */
+    auto textHeight = (fm.descent - fm.ascent);
     auto textWidth = paint.measureText(text,0,text.length());
     int x = r.left + (r.width - textWidth)/2;
     int y = r.top + (r.height - textHeight)/2;
@@ -142,15 +168,18 @@ void CandidateView::onDrawInternal(Canvas* canvas) {
         mWordWidth[i] = wordWidth;
 	    if((x + wordWidth) < scrollX)continue;
 	    if(x >= (scrollX+getWidth()))break;
-	    suggestionRect.set(x,0,wordWidth,height);
-        if ((touchX + scrollX >= x) && (touchX + scrollX < x + wordWidth) && !scrolled) {
-            if (canvas && mSelectionHighlight) {
-                canvas->translate(x, 0);
-                mSelectionHighlight->setBounds(0, bgPadding.top, wordWidth, height);
-                mSelectionHighlight->draw(*canvas);
-                canvas->translate(-x, 0);
-            }
-            mSelectedIndex = i;
+	    suggestionRect.set(x,getPaddingTop(),wordWidth,
+                height - getPaddingTop() - getPaddingBottom());
+        const bool active = (touchX + scrollX >= x) && (touchX + scrollX < x + wordWidth) && !scrolled;
+        if (active) mSelectedIndex = i;
+        if (canvas) {
+            /* Two-state cell background: an idle wash on every cell, an
+             * activated fill on the touched one (retires the list-selector
+             * highlight; both colors ride the framework theme attrs). */
+            canvas->set_color(active ? mColorCellActive : mColorCellIdle);
+            canvas->rectangle(x + 1, getPaddingTop(), wordWidth - 2,
+                              height - getPaddingTop() - getPaddingBottom());
+            canvas->fill();
         }
 	    if(canvas){
             bool fakeBold = false;

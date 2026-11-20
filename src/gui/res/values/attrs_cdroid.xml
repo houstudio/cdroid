@@ -6,7 +6,9 @@
      bridge. -->
 <resources>
 
-    <!-- CandidateView (CDROID-original) -->
+    <!-- CandidateView (CDROID-original): colors only. Text size and vertical
+         padding reuse the framework attrs (android:textSize, android:paddingTop/
+         Bottom) so layouts style this view exactly like a TextView. -->
     <declare-styleable name="CandidateView">
         <attr name="candidate_background" format="reference|color" />
         <attr name="candidate_normal" format="color" />
