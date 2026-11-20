@@ -856,6 +856,16 @@ void Window::resize(int width,int height){
             // (The canvas is allocated once in getCanvas() at the then-current
             // size, so a window that GROWS must swap it or draw clipped.)
             mAttachInfo->mCanvas = nullptr;
+            /* AOSP sizes a window change as a FULL traversal (ViewRootImpl
+             * relayout -> performMeasure/performLayout/performDraw): lay the
+             * content out at the NEW bounds BEFORE this synchronous repaint.
+             * Repainting with the children's stale old-size bounds bakes them
+             * into the grown canvas, so the grown band renders background-only
+             * (IME: the 5-row Armenian keyboard installed while the view was
+             * still laid out for its 4-row predecessor drew 4 rows + a blank
+             * strip exactly where the bottom action row belonged). */
+            requestLayout();
+            doLayout();
             invalidate();      // full new bounds queued (setFrame already did too)
             draw();            // getCanvas() reallocates at the new size and paints NOW
         }
