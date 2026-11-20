@@ -393,7 +393,21 @@ void KeyboardView::onDraw(Canvas& canvas) {
         if (label.empty()==false) {
             // For characters, use large font. For labels like "Done", use small font.
             canvas.set_color(mKeyTextColor);
-            if( (label.length() > 1 ) && (key->codes.size() < 2)) {
+            /* AOSP KeyboardView.onBufferDraw's label.length() counts UTF-16
+             * code units (Java String), so any single-script letter — Latin,
+             * Thai, Cyrillic... — is length 1 and keeps the large character
+             * font. This port's std::string byte length misclassified every
+             * multi-byte script letter (Thai/Khmer/Lao 3 bytes, Cyrillic/
+             * Greek/Hebrew/Arabic/Farsi 2) as a multi-character label and
+             * shrank it to mLabelTextSize (14sp vs 22sp) — the whole
+             * non-Latin fleet rendered 36% smaller than qwerty. Count code
+             * units, and ignore the leading spaces of the combining-mark
+             * labels (" ุ": the space is the drawability base, a documented
+             * flatten hack, not label content). */
+            const size_t firstCodeUnit = label.find_first_not_of(' ');
+            const std::string content = label.substr(firstCodeUnit == std::string::npos
+                    ? 0 : firstCodeUnit);
+            if( (TextUtils::utf8_utf16(content).length() > 1) && (key->codes.size() < 2)) {
                 paint.setTextSize(mLabelTextSize);
             } else {
                 paint.setTextSize(mKeyTextSize);
