@@ -1177,6 +1177,32 @@ InputMethodManager& InputMethodManager::getInstance(){
         InputMethod* ka = new RegisteredLayoutMethod();
         ka->loadDicts(App::getInstance().getDataPath() + "georgian_words.txt", "");
         mInst->registeMethod("Georgian", ka, cdroid::internal::R::xml::georgian, "ka", "ქართული");
+        // Fifth batch (AOSP LatinIME rows_hebrew/rows_arabic/rows_farsi):
+        // the RTL layouts — the fleet's first non-left-to-right scripts.
+        // The framework KeyboardView renders XML key order left-to-right
+        // without mirroring (exactly how AOSP ships these files), and the
+        // RTL bidi/shaping chain was audited first: myicu ubidi is a real
+        // UAX#9 implementation, HarfBuzz shapes Arabic via minikin, and
+        // the default FIRST_STRONG text direction resolves RTL paragraphs
+        // (known gaps: textDirection anyRtl/locale heuristics and
+        // layoutDirection LOCALE mirroring are stubbed — off this path).
+        // Only the single-codepoint subset of AOSP's moreKeys survives
+        // the flatten (framework popups are one codepoint per mini key).
+        // Hebrew row 1 keeps AOSP's digit hints; Arabic hints pair ASCII
+        // digits with Arabic-Indic ١..٠ popups; Farsi hints are the
+        // extended ۱..۰ with an ASCII digit behind. Hebrew carries both
+        // locale spellings (legacy iw, modern he) like Norwegian's nb,no.
+        // Same engine and word-list contract as the batches above;
+        // labels are native names.
+        InputMethod* iw = new RegisteredLayoutMethod();
+        iw->loadDicts(App::getInstance().getDataPath() + "hebrew_words.txt", "");
+        mInst->registeMethod("Hebrew", iw, cdroid::internal::R::xml::hebrew, "iw,he", "עברית");
+        InputMethod* ar = new RegisteredLayoutMethod();
+        ar->loadDicts(App::getInstance().getDataPath() + "arabic_words.txt", "");
+        mInst->registeMethod("Arabic", ar, cdroid::internal::R::xml::arabic, "ar", "العربية");
+        InputMethod* fa = new RegisteredLayoutMethod();
+        fa->loadDicts(App::getInstance().getDataPath() + "farsi_words.txt", "");
+        mInst->registeMethod("Farsi", fa, cdroid::internal::R::xml::farsi, "fa", "فارسی");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");

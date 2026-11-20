@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hebrew letter layout, flattened from AOSP LatinIME java/res/xml/
+     rows_hebrew.xml + rowkeys_hebrew1..3 (android-16.0.0_r1) into
+     CDROID's single-file Keyboard XML, following russian.xml. The
+     framework KeyboardView renders XML key order left-to-right without
+     mirroring, which is exactly how AOSP ships this file, so the row
+     order below is the visual order. Row 1's email|url switch is
+     flattened to AOSP's default branch (' and - lead the row).
+     Multi-codepoint moreKeys (the geresh pairs ג׳ on ג/ח/ז/צ/ת/ץ and
+     the Yiddish ײַ on י) are LatinIME-private syntax the framework
+     popup (one codepoint per mini key) cannot express, so they are
+     omitted; every single-codepoint popup is kept. Row 1 carries
+     AOSP's explicit digit hints (ק→3 … פ→0, with '→1 -→2) with digit
+     long-press popups. No shift key: Hebrew has no letter case and
+     AOSP's rows have none. Geometry as AOSP: three ten-10%p-key rows
+     (row 3 nine letters + delete fillRight made explicit at 10%p). -->
+<Keyboard xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keyWidth="10%p"
+    android:horizontalGap="0%p"
+    android:verticalGap="@dimen/password_keyboard_verticalGap"
+    android:keyHeight="@dimen/password_keyboard_key_height_alpha">
+    <Row>
+        <!-- U+0027 ' APOSTROPHE, hint 1, long-press " (AOSP default branch). -->
+        <Key android:codes="39" android:keyLabel="'" android:keyHintLabel="1"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="1&quot;" android:keyEdgeFlags="left"/>
+        <!-- U+002D - HYPHEN-MINUS, hint 2, long-press _ (AOSP default branch). -->
+        <Key android:codes="45" android:keyLabel="-" android:keyHintLabel="2"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="2_"/>
+        <!-- U+05E7 ק HEBREW LETTER QOF -->
+        <Key android:codes="1511" android:keyLabel="ק" android:keyHintLabel="3"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="3"/>
+        <!-- U+05E8 ר HEBREW LETTER RESH -->
+        <Key android:codes="1512" android:keyLabel="ר" android:keyHintLabel="4"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="4"/>
+        <!-- U+05D0 א HEBREW LETTER ALEF -->
+        <Key android:codes="1488" android:keyLabel="א" android:keyHintLabel="5"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="5"/>
+        <!-- U+05D8 ט HEBREW LETTER TET -->
+        <Key android:codes="1516" android:keyLabel="ט" android:keyHintLabel="6"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="6"/>
+        <!-- U+05D5 ו HEBREW LETTER VAV -->
+        <Key android:codes="1489" android:keyLabel="ו" android:keyHintLabel="7"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="7"/>
+        <!-- U+05DF ן HEBREW LETTER FINAL NUN -->
+        <Key android:codes="1503" android:keyLabel="ן" android:keyHintLabel="8"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="8"/>
+        <!-- U+05DD ם HEBREW LETTER FINAL MEM -->
+        <Key android:codes="1501" android:keyLabel="ם" android:keyHintLabel="9"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="9"/>
+        <!-- U+05E4 פ HEBREW LETTER PE -->
+        <Key android:codes="1508" android:keyLabel="פ" android:keyHintLabel="0"
+                android:popupKeyboard="@android:xml/keyboard_popup_template"
+                android:popupCharacters="0" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+05E9 ש HEBREW LETTER SHIN (geresh pair ש׳ dropped, 2 codepoints). -->
+        <Key android:codes="1513" android:keyLabel="ש" android:keyEdgeFlags="left"/>
+        <!-- U+05D3 ד HEBREW LETTER DALET -->
+        <Key android:codes="1485" android:keyLabel="ד"/>
+        <!-- U+05D2 ג HEBREW LETTER GIMEL (geresh pair ג׳ dropped, 2 codepoints). -->
+        <Key android:codes="1484" android:keyLabel="ג"/>
+        <!-- U+05DB כ HEBREW LETTER KAF -->
+        <Key android:codes="1499" android:keyLabel="כ"/>
+        <!-- U+05E2 ע HEBREW LETTER AYIN -->
+        <Key android:codes="1506" android:keyLabel="ע"/>
+        <!-- U+05D9 י HEBREW LETTER YOD (Yiddish ײַ dropped, 2 codepoints). -->
+        <Key android:codes="1497" android:keyLabel="י"/>
+        <!-- U+05D7 ח HEBREW LETTER HET (geresh pair ח׳ dropped, 2 codepoints). -->
+        <Key android:codes="1495" android:keyLabel="ח"/>
+        <!-- U+05DC ל HEBREW LETTER LAMED -->
+        <Key android:codes="1500" android:keyLabel="ל"/>
+        <!-- U+05DA ך HEBREW LETTER FINAL KAF -->
+        <Key android:codes="1498" android:keyLabel="ך"/>
+        <!-- U+05E3 ף HEBREW LETTER FINAL PE -->
+        <Key android:codes="1507" android:keyLabel="ף" android:keyEdgeFlags="right"/>
+    </Row>
+
+    <Row>
+        <!-- U+05D6 ז HEBREW LETTER ZAYIN (geresh pair ז׳ dropped, 2 codepoints). -->
+        <Key android:codes="1494" android:keyLabel="ז" android:keyEdgeFlags="left"/>
+        <!-- U+05E1 ס HEBREW LETTER SAMEKH -->
+        <Key android:codes="1505" android:keyLabel="ס"/>
+        <!-- U+05D1 ב HEBREW LETTER BET -->
+        <Key android:codes="1489" android:keyLabel="ב"/>
+        <!-- U+05D4 ה HEBREW LETTER HE -->
+        <Key android:codes="1492" android:keyLabel="ה"/>
+        <!-- U+05E0 נ HEBREW LETTER NUN -->
+        <Key android:codes="1504" android:keyLabel="נ"/>
+        <!-- U+05DE מ HEBREW LETTER MEM -->
+        <Key android:codes="1502" android:keyLabel="מ"/>
+        <!-- U+05E6 צ HEBREW LETTER TSADI (geresh pair צ׳ dropped, 2 codepoints). -->
+        <Key android:codes="1510" android:keyLabel="צ"/>
+        <!-- U+05EA ת HEBREW LETTER TAV (geresh pair ת׳ dropped, 2 codepoints). -->
+        <Key android:codes="1514" android:keyLabel="ת"/>
+        <!-- U+05E5 ץ HEBREW LETTER FINAL TSADI (geresh pair ץ׳ dropped). -->
+        <Key android:codes="1509" android:keyLabel="ץ"/>
+        <Key android:codes="-5" android:keyIcon="@drawable/sym_keyboard_delete"
+                android:keyWidth="10%p" android:keyEdgeFlags="right"
+                android:isRepeatable="true"/>
+    </Row>
+
+    <Row android:rowEdgeFlags="bottom">
+        <Key android:codes="-3" android:keyIcon="@drawable/sym_keyboard_done"
+                android:keyWidth="15%p" android:keyEdgeFlags="left"/>
+        <Key android:codes="-7" android:keyLabel="123" android:keyWidth="10%p"/>
+        <!--
+            android:codes: -101 is not a framework-defined key code but a key code that
+            is privately defined in com.example.android.softkeyboard.LatinKeyboardView.
+        -->
+        <Key android:codes="-101" android:keyIcon="@drawable/sym_keyboard_language_switch"
+                android:keyWidth="10%p"/>
+        <!-- Not repeatable (LatinIME): space long-press opens the input-method picker. -->
+        <Key android:codes="32" android:keyIcon="@drawable/sym_keyboard_space"
+                android:keyWidth="30%p"/>
+        <Key android:codes="46,44" android:keyLabel=". ,"
+                android:keyWidth="15%p"/>
+        <Key android:codes="10" android:keyIcon="@drawable/sym_keyboard_return"
+                android:keyWidth="20%p" android:keyEdgeFlags="right"/>
+    </Row>
+</Keyboard>
