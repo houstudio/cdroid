@@ -1046,16 +1046,27 @@ namespace {
    which would override the registered layout on every field focus
    (setInputType) and on the 123->ABC return (IMEWindow::setKeyboardMode
    Letters); returning 0 defers both to activeTextLayout(), which resolves
-   the method's registered layout. POPUP and the number/phone/datetime
-   classes keep the base behavior (0 keeps the popup container and the
-   framework symbol page). Country layouts (qwertz/azerty/...) reuse the
-   English prediction engine unchanged through this class. */
+   the method's registered layout. The number/phone/datetime classes keep
+   the base behavior (0 keeps the framework symbol page). Everything else
+   is text under the CURRENT subtype (AOSP KeyboardLayoutSet: any class but
+   number/phone/datetime is a text mode) — including malformed
+   variation-only types whose class bits are 0 (e.g. an editor declaring
+   TYPE_TEXT_VARIATION_EMAIL_ADDRESS without TYPE_CLASS_TEXT), which must
+   NOT leak into the base default's English qwerty and poison
+   mActiveKbdLayout while im still points at the country method. Country
+   layouts (qwertz/azerty/...) reuse the English prediction engine
+   unchanged through this class. */
 class RegisteredLayoutMethod : public EnglishInputMethod {
 public:
     int getKeyboardLayout(int inputType) const override {
-        if ((inputType & InputType::TYPE_MASK_CLASS) == InputType::TYPE_CLASS_TEXT)
+        switch (inputType & InputType::TYPE_MASK_CLASS) {
+        case InputType::TYPE_CLASS_NUMBER:
+        case InputType::TYPE_CLASS_PHONE:
+        case InputType::TYPE_CLASS_DATETIME:
+            return EnglishInputMethod::getKeyboardLayout(inputType);
+        default:
             return 0;   // the registered ImMethod layout is authoritative
-        return EnglishInputMethod::getKeyboardLayout(inputType);
+        }
     }
 };
 } // namespace
