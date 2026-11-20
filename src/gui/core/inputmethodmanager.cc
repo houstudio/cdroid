@@ -35,6 +35,7 @@
 #include <core/app.h>
 #include <core/englishinputmethod.h>
 #include <core/googlepinyin.h>
+#include <core/japanesekana.h>
 #include <core/koreaninputmethod.h>
 #include <core/imeselectioncontroller.h>
 #include <core/windowmanager.h>
@@ -1346,6 +1347,14 @@ InputMethodManager& InputMethodManager::getInstance(){
          * is a separate dictionary-engine campaign. */
         InputMethod* ko = new KoreanInputMethod();
         mInst->registeMethod("Korean", ko, cdroid::internal::R::xml::korean, "ko", "한국어");
+        // Japanese JIS kana-assign keyboard (japan_kana.xml, xkeyboard-config
+        // symbols/jp "kana" as the authority): hiragana keys + the voiced /
+        // semi-voiced sound-mark keys of the @/[ slots; the engine merges
+        // ka+゛->ga etc. Kanji conversion (henkan) is a separate
+        // dictionary-engine campaign, not this slice.
+        InputMethod* ja = new JapaneseKanaInputMethod();
+        mInst->registeMethod("JapaneseKana", ja, cdroid::internal::R::xml::japan_kana,
+                             "ja", "日本語 (かな)");
 #ifdef ENABLE_PINYIN2HZ
         m = new GooglePinyin();
         m->loadDicts("dict_pinyin.dat","userdict.dat");

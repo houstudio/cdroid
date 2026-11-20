@@ -36,6 +36,7 @@ SET(CORE_SOURCES
     #core/virtualinputdevice.cc
     core/inputeventsource.cc
     core/koreaninputmethod.cc
+    core/japanesekana.cc
     core/inputmethod.cc
     core/imeselectioncontroller.cc
     core/inputmethodmanager.cc
