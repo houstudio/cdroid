@@ -30,6 +30,22 @@
             android:hint="密码"/>
     </LinearLayout>
 
+    <!-- Candidate strip, same @+id/predict2 and same parameters as the
+         docked chrome (ime_pinyin_keyboard.xml). AOSP extract shows the
+         candidates together with the mirrored text (InputMethodService.
+         setExtractViewShown controls "both the extracted text and candidate
+         view"), so a conversion method (pinyin/korean) keeps composing and
+         offering candidates in fullscreen too: setExtract rebinds the
+         composition controller's strip here instead of parking it. -->
+    <CandidateView
+        android:id="@+id/predict2"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/password_keyboard_key_height_alpha"
+        android:candidate_background="#112233"
+        android:candidate_normal="#FFFFFF"
+        android:background="@drawable/key_background_material"
+        android:candidate_recommand="?attr/colorControlActivated"/>
+
     <!-- The keyboard. Same @+id/keyboardview as the normal IME layout so
          applyKeyboard/fitIMEWindow need no changes. -->
     <android.inputmethodservice.KeyboardView

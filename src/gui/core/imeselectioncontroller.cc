@@ -38,6 +38,12 @@ void ImeSelectionController::setInputMethod(InputMethod* im){
     }
 }
 
+void ImeSelectionController::setCandidateView(CandidateView* cv){
+    /* The old strip is about to leave the window (the chrome swap already
+     * detached it); clearing it here would just repaint a dead tree. */
+    mCandidates = cv;
+}
+
 void ImeSelectionController::reset(){
     if(mIm && isComposing()){
         mIm->closeSearch();

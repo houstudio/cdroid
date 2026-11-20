@@ -155,6 +155,20 @@ public:
    }
    /* The active engine changed (method switch); hand it to the controller. */
    void setActiveMethod(InputMethod* im){ if(mController) mController->setInputMethod(im); }
+   /* Point the composition engine's strip at a chrome's CandidateView and
+    * wire its tap listener. Shared by the ctor's docked chrome and setExtract's
+    * chrome swaps, so both chromes present the same candidates behavior (AOSP
+    * extract shows the candidate view together with the mirrored editor). */
+   void bindCandidateView(CandidateView* cv){
+       candidateView = cv;
+       if(mController) mController->setCandidateView(cv);
+       /* The null guard: a listener installed on the extract strip can fire
+        * after a later swap parked the controller (a product extract chrome
+        * without @+id/predict2 keeps the legacy degrade). */
+       cv->setPredictListener([this](CandidateView&,const std::string&s,int id){
+           if(mController) mController->onCandidateSelected(s,id);
+       });
+   }
    /* Toggle direct-commit mode for the numeric/phone/datetime layouts. Entering
     * it drops any half-composed text so a stale composition does not leak back
     * when the user returns to a text field. */
@@ -423,13 +437,23 @@ public:
             addView(mExtractContent);
             kbdView = (KeyboardView*)mExtractContent->findViewById(R::id::keyboardview);
             installKeyboardCallbacks();   /* the fresh KeyboardView has no listener */
-            /* The extract chrome has no CandidateView; the controller wired to
-             * the docked chrome's strip would eat every letter into the
-             * composition engine and never commit it. Null it so onKey takes
-             * the literal-commit fallback (the "no candidate strip in this
-             * chrome: letters are literal" arm); restored on swap-back. */
-            mSavedController = mController;
-            mController = nullptr;
+            /* AOSP extract keeps the candidates visible together with the
+             * mirrored editor (setExtractViewShown governs both), so the
+             * extract chrome ships a @+id/predict2 strip like the docked
+             * one: rebind the composition controller's strip into it and
+             * keep composing (a conversion method - pinyin/korean - works
+             * in fullscreen exactly as docked). Only a product extract
+             * chrome WITHOUT a strip keeps the legacy degrade: park the
+             * controller (onKey's literal-commit arm), restored on
+             * swap-back - with no strip a live controller would eat every
+             * letter into the composition engine and never commit it. */
+            CandidateView*const ecv = (CandidateView*)mExtractContent->findViewById(R::id::predict2);
+            if(ecv != nullptr && mController != nullptr){
+                bindCandidateView(ecv);
+            } else {
+                mSavedController = mController;
+                mController = nullptr;
+            }
             mExtracting = true;   /* commitTarget() now returns the source */
          }
       } else {
@@ -446,13 +470,18 @@ public:
             candidateView = (CandidateView*)mNormalContent->findViewById(R::id::predict2);
             installKeyboardCallbacks();
          }
-         mController = mSavedController;   /* re-arm the composition engine */
-         /* The parked copy is consumed: leaving it aliased to the live
-          * controller makes ~IMEWindow's delete mController + delete
-          * mSavedController a double free after ANY completed extract
-          * cycle (app exit closes the IME window through ~IMM). */
+         /* Unpark a parked controller (the legacy degrade's copy); one that
+          * was REBOUND into the extract strip is live and only needs its
+          * strip pointed back at the docked chrome's view. The parked copy
+          * is then consumed: leaving it aliased to the live controller
+          * makes ~IMEWindow's delete mController + delete mSavedController
+          * a double free after ANY completed extract cycle (app exit closes
+          * the IME window through ~IMM). */
+         if(mController == nullptr) mController = mSavedController;
          mSavedController = nullptr;
          mExtracting = false;
+         if(candidateView != nullptr && mController != nullptr)
+            bindCandidateView(candidateView);
       }
       requestLayout();
    }
@@ -525,9 +554,7 @@ IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WIN
         mController->setComposingHooks(
             [this](const std::string& s){ pushComposing(s); },
             [this](){ finishComposing(); });
-        candidateView->setPredictListener([this](CandidateView&,const std::string&s,int id){
-            mController->onCandidateSelected(s,id);
-        });
+        bindCandidateView(candidateView);
     }
     addView(vg);//layout(0,0,getWidth(),h);
     vg->requestLayout();
@@ -1764,37 +1791,29 @@ void InputMethodManager::showSoftInput(View*v,int /*flags*/){
 }
 
 bool InputMethodManager::evaluateFullscreenExtract(){
-    /* AOSP two-layer verdict, verbatim anchors:
-     * onEvaluateFullscreenMode (InputMethodService.java:2312): the editor's
-     * IME_FLAG_NO_FULLSCREEN veto wins first (framework layouts like
-     * slice_remote_input and webview_find declare it), then fullscreen
-     * extract is a LANDSCAPE-only feature - portrait never: the docked
-     * keyboard leaves the field visible above it. AOSP has NO width
-     * threshold; the old shortest-side-in-dp heuristic here fired on
-     * portrait narrow panels (480x1280) where AOSP stays docked.
-     * onUpdateExtractingVisibility (:4314): a TYPE_NULL editor or
-     * IME_FLAG_NO_EXTRACT_UI shows no extract UI even in landscape. */
-    TextView* served = dynamic_cast<TextView*>(mServedView);
-    if (served != nullptr
-            && (served->getImeOptions() & EditorInfo::IME_FLAG_NO_FULLSCREEN) != 0) {
-        return false;
-    }
-    /* Landscape = logical width > height (AOSP derives config.orientation
-     * from the window size, not from the rotation value - a native-landscape
-     * panel at rotation 0 and a rotated portrait panel at 90 are both
-     * landscape). getRealSize is rotation-aware, so this classifies every
-     * panel geometry and arbitrary x64 window sizes correctly. */
-    Point ds;
-    WindowManager::getInstance().getDefaultDisplay().getRealSize(ds);
-    if (ds.x <= ds.y) {
-        return false;   // portrait (and square) never fullscreens
-    }
-    if (served != nullptr
-            && (served->getInputType() == InputType::TYPE_NULL
-                || (served->getImeOptions() & EditorInfo::IME_FLAG_NO_EXTRACT_UI) != 0)) {
-        return false;
-    }
-    return true;
+    /* Editor-driven, never environment-guessed: fullscreen extract only
+     * ever happens when the served editor opts in. AOSP's automatic gating
+     * (InputMethodService.onEvaluateFullscreenMode: landscape-only, the
+     * editor's IME_FLAG_NO_FULLSCREEN veto first; LatinIME
+     * Settings.readUseFullscreenMode -> config_use_fullscreen_mode:
+     * values-land=true but values-sw430dp/sw600dp/sw768dp=false - phones
+     * only) guesses from the DEVICE form factor, and CDROID's port of that
+     * guess (landscape => extract) force-extracted every large landscape
+     * screen (a 1280x720 desktop X11 window) where the field is perfectly
+     * visible above a docked keyboard. Worse, the extract chrome carried no
+     * candidate strip, so setExtract parked the composition controller and
+     * every conversion engine (pinyin/korean) silently degraded to literal
+     * input with no candidates. AOSP declares no editor OPT-IN direction
+     * (only the vetoes IME_FLAG_NO_FULLSCREEN / IME_FLAG_NO_EXTRACT_UI), so
+     * with the decision handed to the editor there is nothing to read:
+     * extract never triggers. The docked chrome plus ADJUST_RESIZE
+     * (WindowManager::onSoftInputShown shrinks the app above the IME) is
+     * the single visibility path and keeps the candidate strip alive on
+     * every screen. The extract machinery (setExtract, ime_extract_keyboard)
+     * stays parked until a phone-form product asks for it - then rebuild
+     * with BOTH the AOSP form-factor gates AND the candidate strip that
+     * now ships in ime_extract_keyboard.xml. */
+    return false;
 }
 
 void InputMethodManager::hideSoftInputFromView(View*v,int /*flags*/){

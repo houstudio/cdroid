@@ -51,6 +51,14 @@ public:
     /* The active engine changed (method switch). Resets any composition. */
     void setInputMethod(InputMethod* im);
 
+    /* Re-point the strip at another CandidateView (the IME window swapping
+     * between its docked chrome and the extract chrome - both carry a
+     * @+id/predict2 strip). A pure view swap: the engine, the composition
+     * buffer and the commit hook survive, so a conversion method keeps
+     * composing across the chrome switch. Null parks the strip (the
+     * composition state stays; only rendering stops). */
+    void setCandidateView(CandidateView* cv);
+
     /* A printable key was pressed (letter/digit/punct/space). Space while a
      * pinyin is being composed picks the best candidate instead of inserting a
      * literal space into the composing buffer. */
