@@ -23,7 +23,7 @@ namespace {
  * Anything else keeps the sound mark as a standalone character. */
 inline bool voicableHira(wchar_t c) {
     switch (c) {
-    case 0x304B: case 0x304D: case 0x304F: case 0x3051: case 0x3052:  /* か行 */
+    case 0x304B: case 0x304D: case 0x304F: case 0x3051: case 0x3053:  /* か行 */
     case 0x3055: case 0x3057: case 0x3059: case 0x305B: case 0x305D:  /* さ行 */
     case 0x305F: case 0x3061: case 0x3064: case 0x3066: case 0x3068:  /* た行 */
     case 0x306F: case 0x3072: case 0x3075: case 0x3078: case 0x307B:  /* は行 */
@@ -34,7 +34,7 @@ inline bool voicableHira(wchar_t c) {
 }
 inline bool voicableKata(wchar_t c) {
     switch (c) {
-    case 0x30AB: case 0x30AD: case 0x30AF: case 0x30B1: case 0x30B2:  /* カ行 */
+    case 0x30AB: case 0x30AD: case 0x30AF: case 0x30B1: case 0x30B3:  /* カ行 */
     case 0x30B5: case 0x30B7: case 0x30B9: case 0x30BB: case 0x30BD:  /* サ行 */
     case 0x30BF: case 0x30C1: case 0x30C4: case 0x30C6: case 0x30C8:  /* タ行 */
     case 0x30CF: case 0x30D2: case 0x30D5: case 0x30D8: case 0x30DB:  /* ハ行 */

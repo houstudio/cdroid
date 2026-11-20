@@ -44,7 +44,7 @@ const RomajiRule RULES[] = {
     {L"rya", L"\x308A\x3083"}, {L"ryu", L"\x308A\x3085"}, {L"ryo", L"\x308A\x3087"},
     {L"tch", L"\x3063\x3061"},
     /* --- 2-char: the plain syllables --- */
-    {L"ka", L"\x304B"}, {L"ki", L"\x304D"}, {L"ku", L"\x304F"}, {L"ke", L"\x3051"}, {L"ko", L"\x3052"},
+    {L"ka", L"\x304B"}, {L"ki", L"\x304D"}, {L"ku", L"\x304F"}, {L"ke", L"\x3051"}, {L"ko", L"\x3053"},
     {L"ga", L"\x304C"}, {L"gi", L"\x304E"}, {L"gu", L"\x3050"}, {L"ge", L"\x3052"}, {L"go", L"\x3054"},
     {L"sa", L"\x3055"}, {L"si", L"\x3057"}, {L"su", L"\x3059"}, {L"se", L"\x305B"}, {L"so", L"\x305D"},
     {L"za", L"\x3056"}, {L"zi", L"\x3058"}, {L"zu", L"\x305A"}, {L"ze", L"\x305C"}, {L"zo", L"\x305E"},
