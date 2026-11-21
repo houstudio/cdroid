@@ -83,7 +83,7 @@ private:
     class Canvas*mPrimaryContext;
     std::vector<GhostLayer*> mGhosts;
     GraphDevice();
-    void trackFPS(Canvas&);
+    bool trackFPS(Canvas&);   /* true = FPS text updated this call (compose it) */
     void doCompose();
     void computeVisibleRegion(std::vector<class Window*>& windows);
     // Reusable per-compose workset (single UI thread; cleared each pass):

@@ -208,7 +208,7 @@ GFXHANDLE GraphDevice::getPrimarySurface()const{
     return mPrimarySurface;
 }
 
-void GraphDevice::trackFPS(Canvas& canvas) {
+bool GraphDevice::trackFPS(Canvas& canvas) {
     /* Frame-rate banner, AOSP-referenced: SurfaceFlinger's RK_FPS counter
      * (android_12 SurfaceFlinger.cpp debugShowFPS) reports
      * fps = dCount * 1s / dt over a monotonic (systemTime) window, counting
@@ -220,16 +220,19 @@ void GraphDevice::trackFPS(Canvas& canvas) {
      * window; uptimeMillis replaces the wall clock so NTP jumps cannot skew it. */
     const int64_t nowTime = SystemClock::uptimeMillis();
     const uint64_t seq = Choreographer::getInstance().getFrameSequence();
-#define FPS_CHECKTIME 1000
-#define FPS_IDLE_GAP   250
+    bool textUpdated = false;
+#define FPS_CHECKTIME 500    /* report window; SF's RK_FPS uses ms2ns(500) */
+#define FPS_IDLE_GAP  250
     if (mFpsStartTime == 0 || (nowTime - mFpsPrevTime) > FPS_IDLE_GAP) {
-        /* first sample, or an idle break (no banner composes for >250ms):
-         * restart the window so idle time cannot dilute the reported rate */
+        /* first sample, or an idle break (no composes for >250ms — the
+         * pipeline went quiet): restart the window so idle time cannot
+         * dilute the reported rate */
         mFpsStartTime = mFpsPrevTime = nowTime;
         mFpsStartSeq = seq;
     } else if ((nowTime - mFpsStartTime) >= FPS_CHECKTIME) {
         char buffer[64];
-        const float fps = (float)(seq - mFpsStartSeq) * FPS_CHECKTIME
+        const float fps = (float)(seq - mFpsStartSeq) * 1000.f   /* per-SECOND scale:
+                        the window is 500ms, the rate must stay per 1s */
                         / (nowTime - mFpsStartTime);
 #if HAVE_MALLINFO2
         struct mallinfo2 mi = mallinfo2();
@@ -243,8 +246,15 @@ void GraphDevice::trackFPS(Canvas& canvas) {
         mFpsStartTime = nowTime;
         mFpsStartSeq = seq;
        	mFPSText = buffer;
+        textUpdated = true;
     }
     mFpsPrevTime = nowTime;
+    /* Draw + present only when the text changed (once per FPS_CHECKTIME):
+     * between updates the banner pixels persist — in the top window's canvas
+     * (the persistence store) and on backends that carry the front buffer
+     * over (x11 pixmap, memcpy-on-flip FB) — so a per-frame re-blit ships
+     * unchanged pixels for nothing. */
+    if (!textUpdated) return false;
     canvas.save();
     canvas.set_source_rgb(.02,.02,.02);
     canvas.rectangle(0,0,mRectBanner.width,mRectBanner.height);
@@ -253,7 +263,8 @@ void GraphDevice::trackFPS(Canvas& canvas) {
     canvas.set_font_size(22);
     canvas.move_to(10,8);
     canvas.draw_text(mRectBanner,mFPSText,Gravity::CENTER);
-    canvas.restore(); 
+    canvas.restore();
+    return true;
 }
 
 void GraphDevice::getScreenSize(int &w,int&h)const{
@@ -826,19 +837,6 @@ void GraphDevice::composeSurfaces(){
         }
         commitedRects +=rgn->get_num_rectangles();
         propagateToTranslucentAbove(wins, i, rgn, rcw);
-        if(mShowFPS && (i == wSurfaces.size()-1) && mPrimaryContext){
-            Rect recFPS = mRectBanner;
-            recFPS.offset(-rcw.left,-rcw.top);
-            int dx =0,dy =0;
-            wSurfaces[i]->reset_clip();
-            mPrimaryContext->reset_clip();
-            //trackFPS(*mPrimaryContext);
-            trackFPS(*wSurfaces[i]);
-            LOGV("FPS=%s fpsrect=(%d,%d,%d,%d)->(%d,%d)",mFPSText.c_str(),recFPS.left,recFPS.top,recFPS.width,recFPS.height,dx,dy);
-            rotateRectInWindow(rcw,mRectBanner,recFPS,dx,dy,rotation);
-            if( hdlSurface){ const GFXRect fpsDst = { dx, dy, (uint32_t)recFPS.width, (uint32_t)recFPS.height };
-              GFXBlit(mPrimarySurface, &fpsDst, hdlSurface, (const GFXRect*)&recFPS, nullptr); }
-        }
         if(hdlSurface==nullptr){
             mPrimaryContext->set_source(wSurfaces[i]->get_target(),rcw.left,rcw.top);
             mPrimaryContext->fill();
@@ -962,6 +960,56 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->restore();
             commitedRects++;
         }
+    }
+    /* FPS banner: the LAST composited layer (above every window and the exit
+     * ghosts — a debug overlay presents on top), composited once per
+     * FPS_CHECKTIME: trackFPS draws + reports only when the text changed, and
+     * that update alone is enough to flip. The old placement inside the top
+     * window's damage branch skipped the banner whenever the top window had
+     * no pending damage (lower-window/ghost/transition-only passes) and
+     * diluted idle time into the window. Between updates the banner pixels
+     * persist — in the top window's canvas (the persistence store, survives
+     * primary buffer swaps) and on backends that carry the front buffer over
+     * (x11 pixmap, memcpy-on-flip FB); app content that redraws the banner
+     * region between stamps shows through until the next stamp. */
+    if (mShowFPS && !wSurfaces.empty() && mPrimaryContext) {
+        const size_t top = wSurfaces.size() - 1;
+        Rect rcw = wBounds[top];
+        rcw.left += (int)lroundf(wins[top]->getTranslationX());
+        rcw.top  += (int)lroundf(wins[top]->getTranslationY());
+        Rect recFPS = mRectBanner;
+        recFPS.offset(-rcw.left,-rcw.top);
+        int dx =0,dy =0;
+        bool composed = false;
+        if (wSurfaces[top]->mHandle) {
+            wSurfaces[top]->reset_clip();
+            mPrimaryContext->reset_clip();
+            composed = trackFPS(*wSurfaces[top]);
+            if (composed) {
+                LOGV("FPS=%s fpsrect=(%d,%d,%d,%d)->(%d,%d)",mFPSText.c_str(),recFPS.left,recFPS.top,recFPS.width,recFPS.height,dx,dy);
+                rotateRectInWindow(rcw,mRectBanner,recFPS,dx,dy,rotation);
+                const GFXRect fpsDst = { dx, dy, (uint32_t)recFPS.width, (uint32_t)recFPS.height };
+                GFXBlit(mPrimarySurface, &fpsDst, wSurfaces[top]->mHandle,
+                        (const GFXRect*)&recFPS, nullptr);
+            }
+        } else {
+            /* null-handle (software) window: present the banner the same way
+             * the window itself is presented — canvas as the source pattern,
+             * banner rect only, unrotated like the window fallback above. */
+            mPrimaryContext->reset_clip();
+            composed = trackFPS(*wSurfaces[top]);
+            if (composed) {
+                mPrimaryContext->save();
+                mPrimaryContext->rectangle(mRectBanner.left, mRectBanner.top,
+                        mRectBanner.width, mRectBanner.height);
+                mPrimaryContext->clip();
+                mPrimaryContext->set_source(wSurfaces[top]->get_target(),
+                        rcw.left, rcw.top);
+                mPrimaryContext->fill();
+                mPrimaryContext->restore();
+            }
+        }
+        if (composed) commitedRects++;
     }
     if(commitedRects)GFXFlip(mPrimarySurface);
     mLastComposeTime = SystemClock::uptimeMillis();
