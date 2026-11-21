@@ -73,7 +73,7 @@ private:
     uint64_t mLastComposeTime;
     uint64_t mFpsStartTime;
     uint64_t mFpsPrevTime;
-    uint64_t mFpsNumFrames;
+    uint64_t mFpsStartSeq;
     Rect mRectBanner;
     std::mutex mMutex;
     std::condition_variable mCV;

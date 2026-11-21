@@ -31,6 +31,7 @@ Choreographer::Choreographer(){
     mFrameScheduled  = false;
     mCallbacksRunning= false;
     mLastFrameTimeNanos = 0;
+    mFrameSequence = 0;
     mFrameIntervalNanos = static_cast<nsecs_t>(1E9/getRefreshRate());
     mCallbackPool = nullptr;
     for(int i = 0;i <= CALLBACK_LAST;i++){
@@ -221,6 +222,12 @@ bool Choreographer::onFrameMessage(Message& msg){
 
 void Choreographer::doFrame(nsecs_t frameTimeNanos,int frame){
     mFrameScheduled = false;
+    /* Frame-production counter. SurfaceFlinger's RK_FPS debug counter counts
+     * compositions (one per vsync there); CDROID has no vsync, so the doFrame
+     * IS the composition-opportunity quantum — GraphDevice's FPS banner
+     * samples this sequence (see trackFPS). Relaxed: cross-thread reads only
+     * under COMPOSE_ASYNC=1, no ordering dependency. */
+    mFrameSequence.fetch_add(1, std::memory_order_relaxed);
     mLastFrameTimeNanos = frameTimeNanos;
     // AOSP Choreographer.java:934-949 (35) / :1097-1112 (36): the callback
     // phases run under the locked animation clock pinned to this frame's

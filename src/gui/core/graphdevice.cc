@@ -29,6 +29,7 @@
 #include <codecs/imagedecoder.h>
 #include <windowmanager.h>
 #include <widget/cdwindow.h>
+#include <view/choreographer.h>
 #include <sys/mman.h>
 #include <systemclock.h>
 #include <thread>
@@ -109,7 +110,7 @@ int GraphDevice::init(){
     uint8_t*buffer,*logoBuffer;
     uint32_t pitch;
     mPendingCompose = 0;
-    mFpsNumFrames = 0;
+    mFpsStartSeq = 0;
     mFpsStartTime = mFpsPrevTime = 0;
     Cairo::RefPtr<Cairo::ImageSurface> img= nullptr;
     if(!mLogo.empty()){
@@ -208,35 +209,42 @@ GFXHANDLE GraphDevice::getPrimarySurface()const{
 }
 
 void GraphDevice::trackFPS(Canvas& canvas) {
-    // Tracks frames per second drawn. First value in a series of draws may be bogus
-    // because it down not account for the intervening idle time
-    const int64_t nowTime = SystemClock::currentTimeMillis();
+    /* Frame-rate banner, AOSP-referenced: SurfaceFlinger's RK_FPS counter
+     * (android_12 SurfaceFlinger.cpp debugShowFPS) reports
+     * fps = dCount * 1s / dt over a monotonic (systemTime) window, counting
+     * compositions — one per vsync there, regardless of which layer updated.
+     * CDROID has no vsync: the composition-opportunity quantum is the
+     * Choreographer doFrame, so count doFrames. The old per-compose count was
+     * gated on the TOP window having damage (transition/ghost/non-top-window
+     * animations never counted a frame) and diluted by idle time inside the
+     * window; uptimeMillis replaces the wall clock so NTP jumps cannot skew it. */
+    const int64_t nowTime = SystemClock::uptimeMillis();
+    const uint64_t seq = Choreographer::getInstance().getFrameSequence();
 #define FPS_CHECKTIME 1000
-    if (mFpsStartTime ==0) {
+#define FPS_IDLE_GAP   250
+    if (mFpsStartTime == 0 || (nowTime - mFpsPrevTime) > FPS_IDLE_GAP) {
+        /* first sample, or an idle break (no banner composes for >250ms):
+         * restart the window so idle time cannot dilute the reported rate */
         mFpsStartTime = mFpsPrevTime = nowTime;
-        mFpsNumFrames = 0;
-    } else {
-        ++mFpsNumFrames;
-        const long frameTime = long(nowTime - mFpsPrevTime);
-        const long totalTime = long(nowTime - mFpsStartTime);
-        mFpsPrevTime = nowTime;
-        if (totalTime >=FPS_CHECKTIME) {
-            char buffer[64];
-            const float fps = (float) mFpsNumFrames * FPS_CHECKTIME / totalTime;
+        mFpsStartSeq = seq;
+    } else if ((nowTime - mFpsStartTime) >= FPS_CHECKTIME) {
+        char buffer[64];
+        const float fps = (float)(seq - mFpsStartSeq) * FPS_CHECKTIME
+                        / (nowTime - mFpsStartTime);
 #if HAVE_MALLINFO2
-            struct mallinfo2 mi = mallinfo2();
-            sprintf(buffer,"%.2ffps,%ldK",fps,long(mi.uordblks>>10));
+        struct mallinfo2 mi = mallinfo2();
+        sprintf(buffer,"%.2ffps,%ldK",fps,long(mi.uordblks>>10));
 #elif HAVE_MALLINFO
-            struct mallinfo mi = mallinfo();
-            sprintf(buffer,"%.2ffps,%ldK",fps,long(mi.uordblks>>10));
+        struct mallinfo mi = mallinfo();
+        sprintf(buffer,"%.2ffps,%ldK",fps,long(mi.uordblks>>10));
 #else
-            sprintf(buffer,"%.2ffps",fps);
+        sprintf(buffer,"%.2ffps",fps);
 #endif
-            mFpsStartTime = nowTime;
-            mFpsNumFrames = 0;
-       	    mFPSText = buffer;
-        }
+        mFpsStartTime = nowTime;
+        mFpsStartSeq = seq;
+       	mFPSText = buffer;
     }
+    mFpsPrevTime = nowTime;
     canvas.save();
     canvas.set_source_rgb(.02,.02,.02);
     canvas.rectangle(0,0,mRectBanner.width,mRectBanner.height);
