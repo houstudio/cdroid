@@ -1810,11 +1810,6 @@ void Window::finishClose(){
     }
     Handler* h = new Handler();
     mPendingTeardownPost = true;   // the post owns the deletes; the WM sweep skips this shell
-    // TEMP PROBE (late-post-drop case): quit-phase posted tails must land
-    // before the FINAL drain (~WM third / ~App last) or they rot forever.
-    if (App::peekInstance() != nullptr && App::peekInstance()->isQuitting()) {
-        LOGI("PROBE finishClose posted at quit (win=%p)", (void*)this);
-    }
     h->post([h, teardown](){
         teardown();
         delete h;

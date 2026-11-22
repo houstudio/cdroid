@@ -1521,7 +1521,7 @@ void ResTable_config::setBcp47Locale(const char* in) {
         const size_t size = separator - start;
         state = assignLocaleComponent(this, start, size, state);
         if (state.parserState == LocaleParserState::IGNORE_THE_REST) {
-            fprintf(stderr, "Invalid BCP-47 locale string: %s\n", in);
+            LOGE("Invalid BCP-47 locale string: %s", in);
             break;
         }
         start = (separator + 1);

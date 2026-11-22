@@ -1770,12 +1770,6 @@ void NumberPicker::initializeSelectorWheel(){
         mInitialScrollOffset = (int) (mInputTextCenter - mSelectorElementSize * mWheelMiddleItemIndex-(selectedHeight-mSelectorElementSize)/2);
     }
     LOGV("mInitialScrollOffset=%d %d/%d textsize=%d,%d",mInitialScrollOffset,mSelectorElementSize,mInputText->getHeight(),mTextSize2,mTextSize);
-    fprintf(stderr, "NP_initWheel horiz=%d W=%d H=%d elem=%d initOff=%d gap=%d inW=%d inH=%d ts=%d ts2=%d cnt=%d mid=%d inVis=%d\n",
-        isHorizontalMode(), getWidth(), getHeight(), mSelectorElementSize, mInitialScrollOffset,
-        isHorizontalMode()?mInputTextGapWidth:mInputTextGapHeight,
-        mInputText->getWidth(), mInputText->getHeight(), mTextSize, mTextSize2,
-        (int)mSelectorIndices.size(), mWheelMiddleItemIndex, (int)mInputText->getVisibility());
-    fflush(stderr);
     mCurrentScrollOffset = mInitialScrollOffset;
     updateInputTextView();
 }

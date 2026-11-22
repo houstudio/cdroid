@@ -478,7 +478,7 @@ void Path::addPath(const Path&path,double dx,double dy){
                 mCTX->close_path();
                 break;
             default:
-                fprintf(stderr, "Unknown path type\n");
+                LOGE("Unknown path type");
                 break;
         }
     }

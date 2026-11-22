@@ -1013,16 +1013,6 @@ void GraphDevice::composeSurfaces(){
     }
     if(commitedRects)GFXFlip(mPrimarySurface);
     mLastComposeTime = SystemClock::uptimeMillis();
-    /* DIAG: ghost count + window count + pending rect count every 3000 composes */
-    static int s_diag = 0;
-    if (++s_diag % 3000 == 0) {
-        size_t total_pending = 0;
-        for (auto* w : mComposeWins) {
-            if (w->mPendingRgn) total_pending += w->mPendingRgn->get_num_rectangles();
-        }
-        fprintf(stderr, "DIAG compose=%d ghosts=%zu wins=%zu pending_rects=%zu\n",
-                s_diag, mGhosts.size(), mComposeWins.size(), total_pending);
-    }
     mPendingCompose = 0;
 }
 
