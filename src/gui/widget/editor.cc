@@ -818,6 +818,15 @@ void Editor::setComposingText(const std::wstring& text) {
         mComposingStart = mComposingEnd = -1;
         return;
     }
+    /* The insert's own watcher storm can swap the host buffer AGAIN (the
+     * crash-13 family: a watcher calling setText inside afterTextChanged
+     * frees the buffer we just inserted into, mid-call). Re-fetch and clamp
+     * to the live buffer before installing the span - setSpan past the end
+     * throws, and a swallowed insert (superseded by the swap) leaves
+     * nothing to underline anyway. */
+    if ((editable = mTextView->getEditableText()) == nullptr) return;
+    if (mComposingEnd > (int)editable->length()) mComposingEnd = (int)editable->length();
+    if (mComposingStart > mComposingEnd) mComposingStart = mComposingEnd;
     mComposingSpan = new UnderlineSpan();
     editable->setSpan(mComposingSpan, mComposingStart, mComposingEnd,
                       Spanned::SPAN_EXCLUSIVE_EXCLUSIVE | Spanned::SPAN_COMPOSING);
