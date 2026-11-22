@@ -90,6 +90,12 @@ private:
      * dismiss, fragment teardown) unbinds itself; focusOut also clears it
      * (AOSP parity). IMEWindow::commitTarget() derives from it. */
     View* mServedView = nullptr;
+    /* Weak watch of the served view's alive flag (View::getAliveFlag,
+     * flipped in ~View): covers every destruction path — including a
+     * whole-window delete that never dispatches detach, which the
+     * mServedDetach listener below cannot see (crash #13: the spacebar
+     * commit walked flushComposing -> commitText into a freed Editor). */
+    std::weak_ptr<bool> mServedAlive;
     View::OnAttachStateChangeListener mServedDetach;
     void bindServedView(View* view);
     int setInputMethod(InputMethod*,const std::string&name);
@@ -190,8 +196,16 @@ public:
     void focusOut(View*);
     void sendKeyEvent(KeyEvent&k);
     void onViewDetachedFromWindow(View*);
-    /* IMEWindow::commitTarget()'s non-extract leg: the served editor. */
-    View* servedView() const { return mServedView; }
+    /* IMEWindow::commitTarget()'s non-extract leg: the served editor.
+     * View-gone guard: the alive flag (flipped in ~View) expires on any
+     * destruction path, detach-dispatched or not — treat the editor as
+     * gone and drop the composition instead of committing into it. */
+    View* servedView() const {
+        if (mServedView == nullptr) return nullptr;
+        if (std::shared_ptr<bool> alive = mServedAlive.lock())
+            return *alive ? mServedView : nullptr;
+        return nullptr;   // the served editor is gone
+    }
     void setInputType(int inputType);
     int setInputMethod(const std::string&name);
     /**

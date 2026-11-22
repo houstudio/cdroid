@@ -1655,6 +1655,11 @@ void InputMethodManager::bindServedView(View* view){
     if (mServedView != nullptr)
         mServedView->removeOnAttachStateChangeListener(mServedDetach);
     mServedView = view;
+    /* Weak-watch the served view's alive flag: a direct tree/window
+     * destruction skips close()'s detach cascade and thus never fires
+     * mServedDetach — servedView() refuses the pointer once the flag
+     * flips in ~View (crash #13). */
+    mServedAlive = view ? view->getAliveFlag() : std::weak_ptr<bool>();
     if (view != nullptr) {
         mServedDetach.onViewAttachedToWindow = [](View&){};
         mServedDetach.onViewDetachedFromWindow = [this](View& v){
