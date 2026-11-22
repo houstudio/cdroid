@@ -88,11 +88,8 @@ private:
     ItemInfo mTempItem;
     Scroller* mScroller;
     DataSetObserver mObserver;   // value; empty callbacks = none set
-    // Shared liveness gate for the observer copies an adapter keeps: the dtor
-    // lowers it instead of calling into the adapter (an adapter freed before
-    // its pager made that call a write into freed memory). Same pattern as
-    // ListPopupWindow's mAliveFlag.
-    std::shared_ptr<bool> mAliveFlag;
+    // The observer copies an adapter keeps retire via the View-level alive
+    // flag (getAliveFlag, flipped at the top of ~View) — no pager-owned gate.
     Drawable* mMarginDrawable;
     int mExpectedAdapterCount;
     int mRestoredCurItem = -1;

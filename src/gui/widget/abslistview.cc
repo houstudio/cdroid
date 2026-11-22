@@ -72,9 +72,11 @@ void AbsListView::initAbsListView() {
     mGlobalLayoutListener =[this](){
         onGlobalLayout();
     };
-    mAliveFlag = std::make_shared<bool>(true);
-    mTouchModeChangeListener=[this, flag = mAliveFlag](bool isInTouchMode){
-        if (!*flag) return;   // stale registration: the list is destroyed
+    /* The View-level alive flag (flipped in ~View) retires the listener
+     * copies the tree observers keep when this list dies. */
+    mTouchModeChangeListener=[this, alive = getAliveFlag()](bool isInTouchMode){
+        const auto flag = alive.lock();
+        if (!flag || !*flag) return;   // stale registration
         onTouchModeChanged(isInTouchMode);
     };
 
@@ -141,7 +143,8 @@ void AbsListView::readAbsListViewAttrs(const AttributeSet* atts) {
 }
 
 AbsListView::~AbsListView() {
-    *mAliveFlag = false;   // stale listener copies become no-ops
+    // Stale listener copies become no-ops via the View-level alive flag
+    // (flipped at the top of ~View).
     // Death-belt (same pattern as ~TextView's preDraw unregister): paths that
     // delete the tree without the detach dispatch leave the tree-observer
     // touchMode listener registered — it fired on a freed ListView

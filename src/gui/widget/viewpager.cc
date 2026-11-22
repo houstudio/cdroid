@@ -42,16 +42,16 @@ static VPInterpolator sVPInterpolator;
 DECLARE_WIDGET2(ViewPager, "androidx.viewpager.widget.ViewPager");
 
 ViewPager::~ViewPager(){
-    // Lower the liveness gate the registered observer copies check: a notify
-    // on a still-live adapter now no-ops instead of firing into this freed
-    // pager. Calling INTO the adapter here (the old contract teardown,
+    // The registered observer copies retire themselves: they weak-watch the
+    // View-level alive flag (getAliveFlag, flipped at the top of ~View), so a
+    // notify on a still-live adapter no-ops instead of firing into this
+    // freed pager. Calling INTO the adapter here (the old contract teardown,
     // setViewPagerObserver(DataSetObserver())) presumed it outlived the
     // pager — owners that free their adapter first (DayPickerView's old
     // dtor, deskclock's VerticalViewPager hosts) turned that call into a
     // write into freed memory plus a leaked 24B EventSet control block per
     // pager. The stale copy stays registered (bounded, one per pager) and
     // fires as a no-op — the accepted ListPopupWindow teardown shape.
-    *mAliveFlag = false;
 
     delete mLeftEdge;
     delete mRightEdge;
@@ -93,7 +93,6 @@ void ViewPager::initViewPager(const AttributeSet*atts){
     mScrollState = SCROLL_STATE_IDLE;
     mAdapter  = nullptr;
     mObserver = DataSetObserver();
-    mAliveFlag = std::make_shared<bool>(true);
     mInLayout = false;
     mFirstLayout = true;
     mPageTransformer = nullptr;
@@ -219,9 +218,11 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
          * adapter stores; both events simply re-sync the pager state. The
          * shared alive flag retires the copy when this pager dies. */
         mObserver = DataSetObserver();
-        std::shared_ptr<bool> alive = mAliveFlag;
-        mObserver.onChanged     = [this, alive]{ if (!*alive) return; dataSetChanged(); };
-        mObserver.onInvalidated = [this, alive]{ if (!*alive) return; dataSetChanged(); };
+        /* The View-level alive flag (flipped in ~View) retires the copies the
+         * adapter keeps when this pager dies. */
+        std::weak_ptr<bool> alive = getAliveFlag();
+        mObserver.onChanged     = [this, alive]{ const auto f = alive.lock(); if (f && *f) dataSetChanged(); };
+        mObserver.onInvalidated = [this, alive]{ const auto f = alive.lock(); if (f && *f) dataSetChanged(); };
         mAdapter->setViewPagerObserver(mObserver);
         mPopulatePending = false;
         const bool wasFirstLayout = mFirstLayout;
