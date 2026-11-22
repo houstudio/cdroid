@@ -2475,6 +2475,13 @@ void TextView::setMovementMethod(MovementMethod* movement) {
 void TextView::fixFocusableAndClickableSettings() {
     if ((mMovement != nullptr) || (mEditor != nullptr && mEditor->mKeyListener != nullptr)) {
         setFocusable(FOCUSABLE);
+        /* AOSP behavior contract: an editable editor is touch-focusable —
+         * tapping it takes focus, and View::onTouchEvent's touch-to-focus
+         * (isFocusableInTouchMode gate) then drives TextView::onFocusChanged,
+         * which shows the soft keyboard. Without the touch-mode flag a tap on
+         * an editor does nothing (focus stays where it was) and the keyboard
+         * only ever appears through the physical-key wake path. */
+        setFocusableInTouchMode(true);
         setClickable(true);
         setLongClickable(true);
     } else {
