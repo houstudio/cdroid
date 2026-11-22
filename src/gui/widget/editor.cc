@@ -732,6 +732,20 @@ int Editor::commitText(const std::wstring& text) {
      * otherwise insert at the caret (replacing any active selection). */
     int where;
     int composingLen = 0;
+    /* Composing-cache validation: mComposingSpan/[start,end) describe the
+     * buffer that was live when setComposingText ran. A host setText swap
+     * since then frees that buffer and sweeps the owned span, leaving the
+     * cache pointing at freed memory (AOSP keeps no such cache - composing
+     * is re-discovered through SPAN_COMPOSING flags on the live buffer).
+     * Crash #13 round 2: the swap landed between the last keystroke and
+     * the space commit; removeSpan on the stale pointer faults. */
+    if (mComposingStart >= 0 && mComposingSpan != nullptr
+            && editable->getSpanStart(mComposingSpan) < 0) {
+        LOGW("commitText: composing span %p not on buffer %p (text swapped) - reset",
+             (void*)mComposingSpan, (void*)editable);
+        mComposingSpan = nullptr;
+        mComposingStart = mComposingEnd = -1;
+    }
     if (mComposingStart >= 0) {
         composingLen = mComposingEnd - mComposingStart;
         if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
@@ -741,8 +755,17 @@ int Editor::commitText(const std::wstring& text) {
     } else {
         where = insertPosition();
     }
+    /* Re-fetch after the removeSpan/Delete watcher storm: a watcher may have
+     * called setText on the host, and the port frees the replaced
+     * CharSequence immediately (Java GC would not) - the cached `editable`
+     * would dangle into the insert below. Editing continues on the buffer
+     * that is live NOW (AOSP semantics: edits land in the current buffer). */
+    if ((editable = mTextView->getEditableText()) == nullptr) return 0;
     const int lengthBeforeCommit = (int)editable->length();
     editable->insert(where, SpannableStringBuilder(u16));
+    /* The insert fires the same watcher storm - re-fetch once more before
+     * the trailing cursor math and Selection (same swap hazard). */
+    if ((editable = mTextView->getEditableText()) == nullptr) return (int)u16.size();
     const int lengthAfterCommit = (int)editable->length();
     // InputFilters may reject or truncate the IME text; only advance over what
     // survived (a composing replace also removed composingLen chars first).
@@ -761,7 +784,16 @@ void Editor::setComposingText(const std::wstring& text) {
     for (wchar_t ch : text) u16.push_back((char16_t)ch);
     /* Drop the previous span BEFORE any Delete: an owned span intersecting a
      * deleted range is freed by the container, and a dangling pointer here
-     * would UAF on the next removeSpan. */
+     * would UAF on the next removeSpan. Same composing-cache validation as
+     * commitText: after a host setText swap the cached span (and the
+     * [start,end) interval) describe the freed buffer - reset both instead
+     * of touching the stale pointer. */
+    if (mComposingSpan != nullptr && editable->getSpanStart(mComposingSpan) < 0) {
+        LOGW("setComposingText: composing span %p not on buffer %p (text swapped) - reset",
+             (void*)mComposingSpan, (void*)editable);
+        mComposingSpan = nullptr;
+        mComposingStart = mComposingEnd = -1;
+    }
     if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
     if (mComposingStart < 0) {
         /* A region that doesn't exist yet replaces the current selection
@@ -771,6 +803,12 @@ void Editor::setComposingText(const std::wstring& text) {
     }
     if (mComposingEnd > mComposingStart)
         editable->Delete(mComposingStart, mComposingEnd);
+    /* Re-fetch after the Delete watcher storm (a watcher may swap the host
+     * buffer; the port frees the old one immediately) and clamp the region
+     * to it before inserting. */
+    if ((editable = mTextView->getEditableText()) == nullptr) return;
+    if (mComposingStart > (int)editable->length()) mComposingStart = (int)editable->length();
+    if (mComposingEnd > mComposingStart) mComposingEnd = mComposingStart;
     if (!u16.empty())
         editable->insert(mComposingStart, SpannableStringBuilder(u16));
     mComposingEnd = mComposingStart + (int)u16.size();
@@ -791,7 +829,16 @@ void Editor::setComposingText(const std::wstring& text) {
 void Editor::finishComposingText() {
     if (mComposingStart < 0) return;
     Editable* editable = mTextView->getEditableText();
-    if (editable && mComposingSpan) editable->removeSpan(mComposingSpan);
+    /* Same composing-cache validation as commitText/setComposingText: skip
+     * the stale span after a buffer swap instead of removing freed memory. */
+    if (editable && mComposingSpan) {
+        if (editable->getSpanStart(mComposingSpan) >= 0) {
+            editable->removeSpan(mComposingSpan);
+        } else {
+            LOGW("finishComposingText: composing span %p not on buffer %p (text swapped) - skip",
+                 (void*)mComposingSpan, (void*)editable);
+        }
+    }
     mComposingSpan = nullptr;
     mComposingStart = mComposingEnd = -1;
     mTextView->invalidate(true);

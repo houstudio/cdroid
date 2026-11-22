@@ -2331,6 +2331,19 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     auto isKept = [&](CharSequence* p) {
         return p == text || p == mCharWrapper || p == mText || p == mTransformed;
     };
+    /* Composing-cache invalidation on buffer swap: Editor caches the composing
+     * state (mComposingSpan + [start,end)) against the buffer it was installed
+     * on. prevText is about to be freed and its owned spans swept with it, so
+     * the cache must not outlive it — a later IME commitText would drive
+     * removeSpan/length through the freed buffer (crash #13: Clear-query
+     * setText("") mid-composition, space commit faulted in Editor). AOSP keeps
+     * no such cache (composing rides SPAN_COMPOSING flags on the live buffer,
+     * which the swap discards naturally). finishComposingText runs with mText
+     * already re-pointed at the new buffer: its span lookup misses there (the
+     * span lives on prevText) and only the cache reset lands. */
+    if (mEditor != nullptr && prevText != nullptr && prevText != text) {
+        mEditor->finishComposingText();
+    }
     if (prevTransformed != nullptr && prevTransformed != prevText && !isKept(prevTransformed)) {
         delete prevTransformed;
     }
