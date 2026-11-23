@@ -158,6 +158,12 @@ GraphDevice::~GraphDevice(){
     mCV.notify_all();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 #endif
+    /* The resident veil animator (see animateDimVeil): ~ValueAnimator
+     * detaches it from the AnimationHandler itself, so a fade still
+     * running at exit (dismiss-then-quit inside the 200ms) tears down
+     * safely — nothing else owns it. */
+    delete mDimAnimator;
+    mDimAnimator = nullptr;
     delete mPrimaryContext;
     if (mDimTile != nullptr) GFXDestroySurface(mDimTile);
     GFXDestroySurface(mPrimarySurface);
@@ -377,6 +383,42 @@ void GraphDevice::damageBackdrop(const Rect& grc) {
     requestCompose();
 }
 
+/* Coordinate spaces of the compositor (the source of every rotation bug
+ * in this file — keep them straight):
+ *   VIEW space    the logical screen (VW x VH; VW/VH are the physical
+ *                 screen's swapped under 90/270). Window frames, WM
+ *                 damage rects, ghost bounds/lastRect live here.
+ *   PRIMARY space the physical screen (mScreenWidth x mScreenHeight) —
+ *                 the primary buffer, every GFXFillRect / veil rect.
+ * rotateRectInWindow maps a window-LOCAL rect of the window `rcw` (view
+ * space) into PRIMARY space but returns it split: rd window-local (in
+ * the rotated frame) + the rotated origin through dx/dy. This helper
+ * folds the two back together for ANY view rect: the rect is taken
+ * relative to the whole view screen, which acts as the "window". */
+Rect GraphDevice::viewToPrimary(const Rect& v, int rotation) {
+    switch (rotation) {
+    case Display::ROTATION_90:
+        /* View (VW x VH) -> primary (VH x VW): X = y, Y = VW - x - w */
+        return Rect::Make(v.top, mScreenHeight - v.left - v.width, v.height, v.width);
+    case Display::ROTATION_180:
+        return Rect::Make(mScreenWidth - v.left - v.width,
+                          mScreenHeight - v.top - v.height, v.width, v.height);
+    case Display::ROTATION_270:
+        /* X = VH - y - h, Y = x */
+        return Rect::Make(mScreenWidth - v.top - v.height, v.left, v.height, v.width);
+    default:
+        return v;
+    }
+}
+
+/* A window's frame -> its footprint in PRIMARY (rotated screen) space,
+ * including the compose-time translation. */
+Rect GraphDevice::windowFootprint(const Rect& frame, Window* w, int rotation) {
+    Rect wb = frame;
+    wb.offset((int)lroundf(w->getTranslationX()), (int)lroundf(w->getTranslationY()));
+    return viewToPrimary(wb, rotation);
+}
+
 /* Clamp a fill rect to the primary's bounds — pixman/GFXFillRect do no
  * bounds checking, and an off-screen-placed window (legal in AOSP) feeds
  * the compositor rects past the edge (a dialog at x=1280+ on a 1280-wide
@@ -391,6 +433,38 @@ static bool clampRectToScreen(RectangleInt& r, int sw, int sh) {
     r.x = x1; r.y = y1;
     r.width = x2 - x1; r.height = y2 - y1;
     return true;
+}
+
+/* Union of the PRIMARY-space footprints of the visible windows in
+ * [begin, end) into `out` (an EMPTY region the caller owns). The ONE
+ * definition of "what do these windows cover on screen": the veil
+ * coverage, the backdrop-damage mask, the ghost sweep mask and the two
+ * fade-path backdrop masks all used to hand-roll it, and three of the
+ * five copies had dropped the rotated origin (a bare `lb = rd`). */
+void GraphDevice::unionFootprints(const std::vector<Window*>& wins,
+        const std::vector<Rect>& bounds, int begin, int end, int rotation,
+        const Cairo::RefPtr<Cairo::Region>& out) {
+    for (int j = begin; j < end && j < (int)wins.size(); j++) {
+        if (wins[j]->getVisibility() != View::VISIBLE) continue;
+        const Rect fp = windowFootprint(bounds[j], wins[j], rotation);
+        if (fp.width > 0 && fp.height > 0)
+            out->do_union((const Cairo::RectangleInt&)fp);
+    }
+}
+
+/* Clear a PRIMARY-space region to the opaque empty backdrop, each rect
+ * clamped to the screen (GFXFillRect does no bounds checking). Returns
+ * whether anything was painted. */
+bool GraphDevice::fillBackdrop(const Cairo::RefPtr<Cairo::Region>& rgn) {
+    bool any = false;
+    for (int j = 0; j < rgn->get_num_rectangles(); j++) {
+        RectangleInt cr = rgn->get_rectangle(j);
+        if (!clampRectToScreen(cr, mScreenWidth, mScreenHeight)) continue;
+        const GFXRect cz = { cr.x, cr.y, (uint32_t)cr.width, (uint32_t)cr.height };
+        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u);
+        any = true;
+    }
+    return any;
 }
 
 void GraphDevice::dimVeilRect(int x, int y, int w, int h, float veil) {
@@ -425,43 +499,55 @@ void GraphDevice::animateDimVeil(float from, float to) {
     /* Cancel-and-continue: the veil is ONE compositor-wide layer (AOSP's
      * per-task DimLayer), so a new edge during a running fade restarts
      * from the CURRENT alpha (dialog B popping mid-fade-out continues
-     * 0.3 -> 0.6, no flash to 0). */
-    if (mDimAnimator != nullptr) {
-        ValueAnimator* old = mDimAnimator;
-        mDimAnimator = nullptr;
-        old->cancel();   /* fires the end listener: posts its own delete */
+     * 0.3 -> 0.6, no flash to 0). ONE animator lives for the device's
+     * lifetime and is re-targeted here (no per-fade allocation, and no
+     * "posted self-delete dropped by a quitting looper" leak when the app
+     * exits mid-fade); ~GraphDevice deletes it — ~ValueAnimator detaches
+     * itself from the AnimationHandler, so a running fade tears down
+     * safely. */
+    if (mDimAnimator == nullptr) {
+        mDimAnimator = ValueAnimator::ofFloat(std::vector<float>{0.f, 0.f});
+        mDimAnimator->setDuration(200);   /* the DimLayer ride-along length */
+        /* The listeners read the endpoints from MEMBERS, never from
+         * captures: the animator outlives every fade. mDimFadeLive gates
+         * the end callback — cancel() fires it synchronously, and during
+         * a retarget it must not stamp the OLD target over the new
+         * starting alpha. */
+        Animator::AnimatorListener end;
+        end.onAnimationEnd = [this](Animator&, bool) {
+            if (mDimFadeLive) {
+                mDimVeil = mDimVeilTo;
+                mDimFadeLive = false;
+            }
+        };
+        mDimAnimator->addListener(end);
+        mDimAnimator->addUpdateListener([this](ValueAnimator& a) {
+            const float f = a.getAnimatedFraction();
+            mDimVeil = mDimVeilFrom + (mDimVeilTo - mDimVeilFrom) * f;
+            /* Fade machinery on a damage-driven compositor: repaint the
+             * windows fresh every tick, then re-veil at this tick's alpha.
+             * NO mDimApplied reset here: while the seat is translucent
+             * (its own enter fade) the host re-blits under it, dimAccum
+             * covers the seat footprint and veils it fresh; once opaque,
+             * dimAccum excludes it and the applied guard keeps the ring at
+             * its last veil. A wholesale reset re-veiled that stale ring
+             * every tick — the double-dim band around dialogs (0.4^2). */
+            WindowManager::getInstance().enumWindows([this](Window* w) {
+                if (w->mVisibleRgn) w->mPendingRgn->do_union(w->mVisibleRgn);
+                return true;
+            });
+            requestCompose();
+        });
     }
+    mDimFadeLive = false;             /* silence the cancelled fade's end */
+    if (mDimAnimator->isStarted()) mDimAnimator->cancel();
     mDimVeil = from;
     if (from == to) return;
-    ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{from, to});
-    anim->setDuration(200);   /* the DimLayer ride-along length */
-    Animator::AnimatorListener end;
-    end.onAnimationEnd = [this, anim, to](Animator&, bool) {
-        mDimVeil = to;
-        if (mDimAnimator == anim) mDimAnimator = nullptr;
-        Handler* h = new Handler();
-        h->post([h, anim]() { delete anim; delete h; });
-    };
-    anim->addListener(end);
-    anim->addUpdateListener([this, from, to](ValueAnimator& a) {
-        const float f = a.getAnimatedFraction();
-        mDimVeil = from + (to - from) * f;
-        /* Fade machinery on a damage-driven compositor: repaint the
-         * windows fresh every tick, then re-veil at this tick's alpha.
-         * NO mDimApplied reset here: while the seat is translucent
-         * (its own enter fade) the host re-blits under it, dimAccum
-         * covers the seat footprint and veils it fresh; once opaque,
-         * dimAccum excludes it and the applied guard keeps the ring at
-         * its last veil. A wholesale reset re-veiled that stale ring
-         * every tick — the double-dim band around dialogs (0.4^2). */
-        WindowManager::getInstance().enumWindows([this](Window* w) {
-            if (w->mVisibleRgn) w->mPendingRgn->do_union(w->mVisibleRgn);
-            return true;
-        });
-        requestCompose();
-    });
-    mDimAnimator = anim;
-    anim->start();
+    mDimVeilFrom = from;
+    mDimVeilTo = to;
+    mDimAnimator->setFloatValues(std::vector<float>{from, to});
+    mDimFadeLive = true;
+    mDimAnimator->start();
 }
 
 void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
@@ -475,7 +561,19 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
          * off-origin window (centered dialog) would intersect view-space
          * pending damage to EMPTY and compose zero rects. */
         RectangleInt fullView = {0, 0, (int)(*w)->getWidth(), (int)(*w)->getHeight()};
-        RefPtr<Cairo::Region>newrgn = Cairo::Region::create(fullView);
+        /* Recompute IN PLACE in the window's own region: one allocation
+         * per window for the process lifetime instead of one per window
+         * per pass (the idle pass paid N of these). Safe because
+         * mVisibleRgn is only ever READ as "the last compose's snapshot"
+         * — no caller keeps a RefPtr copy of an earlier frame. */
+        RefPtr<Cairo::Region>newrgn = (*w)->mVisibleRgn;
+        if (!newrgn) {
+            newrgn = Cairo::Region::create();
+            (*w)->mVisibleRgn = newrgn;
+        } else if (!newrgn->empty()) {
+            newrgn->subtract(newrgn);
+        }
+        newrgn->do_union(fullView);
 
         for(auto w1=w+1;w1!=windows.end();w1++){
             if((*w1)->getVisibility()!=View::VISIBLE)continue;
@@ -483,7 +581,6 @@ void GraphDevice::computeVisibleRegion(std::vector<Window*>&windows){
             newrgn->subtract(screenRectToView((*w1)->scaledFrameRect(),
                     (*w)->scaledFrameRect(), (*w)->mWindowFrame));
         }
-        (*w)->mVisibleRgn = newrgn;
     }
 }
 
@@ -629,11 +726,16 @@ void GraphDevice::composeSurfaces(){
         mDimApplied->subtract(mDimApplied);
         /* AOSP DimLayer rides the window animation: fade the veil in/out
          * (cancel-and-continue, see animateDimVeil). */
-        if (dimIdx >= 0) {
-            if (mDimVeil != dimAmount) animateDimVeil(mDimVeil, dimAmount);
-        } else {
-            if (mDimVeil != 0.f) animateDimVeil(mDimVeil, 0.f);
-        }
+        /* Unconditional: a fade still running from the opposite edge is
+         * taken over here (cancel-and-continue inside). */
+        animateDimVeil(mDimVeil, dimIdx >= 0 ? dimAmount : 0.f);
+    } else if (dimIdx >= 0 && mDimFadeLive && mDimVeilTo != dimAmount) {
+        /* Seat RETARGET with no boolean edge: the lower of two dim dialogs
+         * dismissed leaving the upper one (a different dimAmount) up, or a
+         * live setAttributes(dimAmount). AOSP re-reads the amount every
+         * frame (WindowState.applyDims); the veil glides to the new target
+         * from its current alpha instead of keeping the stale one. */
+        animateDimVeil(mDimVeil, dimAmount);
     }
     /* Lazy 1x1 opaque-black scratch for the DimLayer fill below; created on
      * first use so dim-less apps never pay a backend surface slot. */
@@ -655,39 +757,26 @@ void GraphDevice::composeSurfaces(){
      * black OVER an empty (transparent) backdrop leaves premultiplied
      * black, and the 24-bit present drops the alpha — an opaque black
      * band framing the dialog (the screen's untouched backdrop shows the
-     * X background instead, so the band reads as a foreign slab). */
-    Cairo::RefPtr<Cairo::Region> belowCoverage = Cairo::Region::create();
-    if (dimIdx > 0) {
-        for (int j = 0; j < dimIdx; j++) {
-            if (wins[j]->getVisibility() != View::VISIBLE) continue;
-            Rect wb = wBounds[j];
-            wb.offset((int)lroundf(wins[j]->getTranslationX()),
-                      (int)lroundf(wins[j]->getTranslationY()));
-            if (rotation != Display::ROTATION_0) {
-                /* View-space frame -> primary (rotated screen) space, the
-                 * same mapping the window blit uses: fullDim below lives in
-                 * primary space, and intersecting it with a view-space frame
-                 * mixes coordinates (a fullscreen host's 720x480 view frame
-                 * clipped the 480x720 physical dim to one corner). */
-                Rect rs = Rect::Make(0, 0, wb.width, wb.height);
-                Rect rd = rs;
-                int ox = wb.left, oy = wb.top;
-                rotateRectInWindow(wb, rs, rd, ox, oy, rotation);
-                wb = rd;
-            }
-            belowCoverage->do_union((Cairo::RectangleInt&)wb);
+     * X background instead, so the band reads as a foreign slab).
+     * footprints are PRIMARY-space (rotation + translation applied —
+     * windowFootprint): this one set feeds every veil consumer, so there
+     * is no view-space/primary-space mixing and no separate rotated
+     * target. It lives in the member mDimCoverage and is refreshed ONLY
+     * while the seat is up: once the seat is gone the last coverage
+     * stays, and the departing veil fades out exactly that area — the
+     * windows that were below the seat, never the layers above it. */
+    Cairo::RefPtr<Cairo::Region>& veilCoverage = mDimCoverage;
+    if (dimIdx >= 0) {
+        if (!veilCoverage) veilCoverage = Cairo::Region::create();
+        else veilCoverage->subtract(veilCoverage);
+        unionFootprints(wins, wBounds, 0, dimIdx, rotation, veilCoverage);
+        if (rotation != Display::ROTATION_0 && dimIdx > 0) {
+            /* Rotated frames can leave the screen (a translated host);
+             * clip to the primary. */
+            RectangleInt full = { 0, 0, mScreenWidth, mScreenHeight };
+            Cairo::RefPtr<Cairo::Region> fullRgn = Cairo::Region::create(full);
+            veilCoverage->intersect(fullRgn);
         }
-    }
-    /* Rotated screens: view-space rect offsets below would miss the rotated
-     * footprint, so the seat target becomes the AOSP-literal whole-task
-     * area (primary space, clipped to below-seat coverage). It joins the
-     * APPLIED-GATED side of the fill — NOT dimAccum, which re-dims every
-     * pass and would compound 0.6^n on static pixels. */
-    Cairo::RefPtr<Cairo::Region> rotTarget;
-    if (dimIdx >= 0 && rotation != Display::ROTATION_0) {
-        RectangleInt fullDim = { 0, 0, mScreenWidth, mScreenHeight };
-        rotTarget = Cairo::Region::create(fullDim);
-        rotTarget->intersect(belowCoverage);
     }
     int commitedRects = 0;
     mPrimaryContext->set_operator(Cairo::Context::Operator::SOURCE);
@@ -706,28 +795,24 @@ void GraphDevice::composeSurfaces(){
     }
     /* Backdrop damage (see damageBackdrop): clear the vacated rects no
      * window claims, BENEATH everything — the window blits below run
-     * after and repaint their own freshly-damaged parts over it. */
+     * after and repaint their own freshly-damaged parts over it. The
+     * damage arrives in VIEW space (same rects WindowManager hands to
+     * damageWindow); map it to PRIMARY here, at the one consumption
+     * point, so every producer is covered. */
     if (mBackdropDamage && !mBackdropDamage->empty() && mPrimarySurface != nullptr) {
         Cairo::RefPtr<Cairo::Region> covered = Cairo::Region::create();
-        for (size_t j = 0; j < wins.size(); j++) {
-            if (wins[j]->getVisibility() != View::VISIBLE) continue;
-            Rect wb = wBounds[j];
-            wb.offset((int)lroundf(wins[j]->getTranslationX()),
-                      (int)lroundf(wins[j]->getTranslationY()));
-            covered->do_union((Cairo::RectangleInt&)wb);
-        }
-        mBackdropDamage->subtract(covered);
-        bool anyBackdrop = false;
+        unionFootprints(wins, wBounds, 0, (int)wins.size(), rotation, covered);
+        Cairo::RefPtr<Cairo::Region> vacated = Cairo::Region::create();
         for (int j = 0; j < mBackdropDamage->get_num_rectangles(); j++) {
-            RectangleInt cr = mBackdropDamage->get_rectangle(j);
-            if (!clampRectToScreen(cr, mScreenWidth, mScreenHeight)) continue;
-            const GFXRect cz = { cr.x, cr.y,
-                                 (uint32_t)cr.width, (uint32_t)cr.height };
-            GFXFillRect(mPrimarySurface, &cz, 0xFF000000u);
-            anyBackdrop = true;
+            const RectangleInt vr = mBackdropDamage->get_rectangle(j);
+            const Rect fp = viewToPrimary(
+                    Rect::Make(vr.x, vr.y, (int)vr.width, (int)vr.height), rotation);
+            if (fp.width > 0 && fp.height > 0)
+                vacated->do_union((Cairo::RectangleInt&)fp);
         }
-        if (anyBackdrop) commitedRects++;
         mBackdropDamage->subtract(mBackdropDamage);
+        vacated->subtract(covered);
+        if (fillBackdrop(vacated)) commitedRects++;
     }
     for(int i = 0;i < wSurfaces.size();i++){
         Rect rcw = wBounds[i];
@@ -783,41 +868,32 @@ void GraphDevice::composeSurfaces(){
         if(rgn->empty() && i != dimIdx)continue;
         rgn->intersect(wins[i]->mVisibleRgn);/*it is already empty*/
         if (i == dimIdx) {
-            /* The DimLayer fill: uniform black at dimAmount over everything
-             * composited so far (plus this window's own damage), before this
-             * window blits on top. Damage-driven coverage: a steady-state
-             * background update blits fresh first, then re-dims here in the
-             * same pass — no bright patches; windows ABOVE the seat never
-             * dim (they blit later).
+            /* The DimLayer fill: uniform black at mDimVeil over everything
+             * composited so far, before this window blits on top. Windows
+             * ABOVE the seat never dim (they blit later).
+             * fillRgn = dimAccum ∪ (veilCoverage − dimAccum − mDimApplied):
+             *   - dimAccum: pixels the below-seat windows re-blitted THIS
+             *     pass — fresh, undimmed, always veiled (whatever the
+             *     applied guard says);
+             *   - the rest of the veil coverage that carries no veil yet
+             *     (first show before the fade's ticks land, a seat whose
+             *     coverage grew) is veiled once;
+             *   - already-veiled static pixels are skipped — re-dimming
+             *     them compounds 0.6^n. One formula for every rotation:
+             *     veilCoverage is primary-space, so no view-space seat
+             *     rect and no separate rotated target.
              * Rides the scaled-alpha GFXBlit route (the window-fade path),
              * NOT mPrimaryContext: on xlib, cairo draws land in the
              * client-side XImage while presentation ships the server-side
              * pixmap — only GFXFillRect/GFXBlit writes ever reach the
              * screen. */
-            const int dimDstX = scaled ? (int)lroundf(sBlitX) : rcw.left;
-            const int dimDstY = scaled ? (int)lroundf(sBlitY) : rcw.top;
             if (mPrimarySurface != nullptr && mDimTile != nullptr) {
                 if (!mDimApplied) mDimApplied = Cairo::Region::create();
-                /* Idempotent fill region (see mDimApplied): everything the
-                 * below-seat windows re-blitted this pass (dimAccum — their
-                 * fresh pixels are undimmed and need the veil again), plus
-                 * seat-relative area not already carrying the veil. Re-dims
-                 * of already-dimmed pixels would compound 0.6^n. */
-                Cairo::RefPtr<Cairo::Region> fillRgn = Cairo::Region::create();
-                for (int j = 0; j < dimAccum->get_num_rectangles(); j++)
-                    fillRgn->do_union(dimAccum->get_rectangle(j));
-                Cairo::RefPtr<Cairo::Region> seatRgn = Cairo::Region::create();
-                if (rotation == Display::ROTATION_0) {
-                    for (int j = 0; j < rgn->get_num_rectangles(); j++) {
-                        RectangleInt dr = rgn->get_rectangle(j);
-                        dr.x += dimDstX; dr.y += dimDstY;
-                        seatRgn->do_union(dr);
-                    }
-                }
-                seatRgn->intersect(belowCoverage);
-                seatRgn->subtract(mDimApplied);
-                seatRgn->subtract(dimAccum);   /* fresh areas veil via dimAccum alone — no double */
-                fillRgn->do_union(seatRgn);
+                Cairo::RefPtr<Cairo::Region> fillRgn = dimAccum->copy();
+                Cairo::RefPtr<Cairo::Region> fresh = veilCoverage->copy();
+                fresh->subtract(dimAccum);
+                fresh->subtract(mDimApplied);
+                fillRgn->do_union(fresh);
                 mDimApplied->do_union(fillRgn);
                 for (int j = 0; j < fillRgn->get_num_rectangles(); j++) {
                     const RectangleInt dr = fillRgn->get_rectangle(j);
@@ -827,9 +903,10 @@ void GraphDevice::composeSurfaces(){
             }
         } else if (i < dimIdx) {
             /* Fresh below-seat damage feeds the veil (those pixels just
-             * re-blitted undimmed). Under rotation the view-space rect
-             * rides the window's rotated placement — the same
-             * rotateRectInWindow mapping the per-rect blit dst uses. */
+             * re-blitted undimmed). View-space pending rects ride the
+             * window's placement into primary space — offset by the frame
+             * origin at 0, the window's rotated origin otherwise (the
+             * same rotateRectInWindow mapping the per-rect blit dst uses). */
             int bx = rcw.left, by = rcw.top;
             if (rotation != Display::ROTATION_0) {
                 Rect rsF = Rect::Make(0, 0, rcw.width, rcw.height);
@@ -980,6 +1057,10 @@ void GraphDevice::composeSurfaces(){
                  * onto a cleared target every frame). Erase that part first;
                  * rects already covered by lower windows were just re-blitted
                  * fresh by their own SOURCE-operator pass. */
+                /* NB deliberately NOT unionFootprints(): this mask and the
+                 * cleared rects below (rc offset by rcw.left/top, view
+                 * space) are kept in the SAME space so the subtraction is
+                 * consistent; the primary-space helper would mix them. */
                 Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
                 for (int j = 0; j < i; j++) {
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
@@ -1148,37 +1229,29 @@ void GraphDevice::composeSurfaces(){
         }
         rgn->subtract(rgn);
     }/*endif for wSurfaces.size*/
-    /* Departing veil (fade-out): the seat is gone but the animator still
-     * owns a residual alpha — keep veiling EVERYTHING (the seat-relative
-     * in-loop fill above cannot run without a seat) until it reaches 0.
-     * The animator's ticks repaint the windows fresh, so plain coverage
-     * at the current alpha is correct. */
-    if (dimIdx < 0 && mDimAnimator != nullptr && mDimVeil > 0.001f) {
-        Cairo::RefPtr<Cairo::Region> covered = Cairo::Region::create();
-        for (size_t j = 0; j < wins.size(); j++) {
-            if (wins[j]->getVisibility() != View::VISIBLE) continue;
-            Rect wb = wBounds[j];
-            wb.offset((int)lroundf(wins[j]->getTranslationX()),
-                      (int)lroundf(wins[j]->getTranslationY()));
-            if (rotation != Display::ROTATION_0) {
-                Rect rs = Rect::Make(0, 0, wb.width, wb.height);
-                Rect rd = rs;
-                int ox = wb.left, oy = wb.top;
-                rotateRectInWindow(wb, rs, rd, ox, oy, rotation);
-                wb = rd;
-            }
-            covered->do_union((Cairo::RectangleInt&)wb);
-        }
+    /* Departing veil (fade-out): the seat is gone but the fade still owns a
+     * residual alpha. Veil exactly the area the seat USED to dim — the
+     * below-seat footprints kept in mDimCoverage (primary space, so it is
+     * right under every rotation) — until the alpha reaches 0. Layers
+     * that sat ABOVE the seat were never veiled and are not touched
+     * (AOSP: the dim layer stays below the dimming window's z for its
+     * whole life, exit fade included).
+     * NB this paints after the window loop, so a window that has moved
+     * INTO the old coverage since the seat left is veiled for the 200ms;
+     * the in-loop fill cannot run without a seat and that transient is
+     * the lesser deviation. */
+    if (dimIdx < 0 && mDimAnimator != nullptr && mDimVeil > 0.001f
+            && mDimCoverage && !mDimCoverage->empty()) {
         /* No applied-subtract: with the seat gone the host's visible is
          * unoccluded and every tick re-blits this coverage FRESH, so the
          * decreasing veil composites over fresh pixels (a subtract would
          * freeze the darkened state and kill the fade-out). */
-        for (int j = 0; j < covered->get_num_rectangles(); j++) {
-            const RectangleInt dr = covered->get_rectangle(j);
+        for (int j = 0; j < mDimCoverage->get_num_rectangles(); j++) {
+            const RectangleInt dr = mDimCoverage->get_rectangle(j);
             dimVeilRect(dr.x, dr.y, (int)dr.width, (int)dr.height, mDimVeil);
         }
-        if (covered->get_num_rectangles() > 0) commitedRects++;
-        mDimApplied->do_union(covered);
+        commitedRects++;
+        mDimApplied->do_union(mDimCoverage);
     }
     // Compositor ghosts: snapshots of REMOVED windows playing their exit
     // animation (AOSP: WMS keeps animating the surface after the view detach).
@@ -1207,39 +1280,33 @@ void GraphDevice::composeSurfaces(){
              * composites the whole display every frame — the backdrop
              * beneath every layer is transparent. */
             {
-                const Rect swept = unionRect(g->lastRect, gr0);
+                /* The sweep must be mapped into PRIMARY space like the ghost
+                 * itself: gr0/lastRect are VIEW-space rects of the removed
+                 * window, and clearing them raw on a rotated screen blacked
+                 * out an unrelated patch of the display (a hole inside the
+                 * exiting dialog) while the real sweep kept its stale
+                 * pixels. One mapper for the sweep, the windows and the
+                 * sibling ghosts — all view rects. */
+                const Rect swept = unionRect(viewToPrimary(g->lastRect, rotation),
+                                             viewToPrimary(gr0, rotation));
                 RectangleInt sweptRI = { swept.left, swept.top,
                                          swept.width, swept.height };
                 Cairo::RefPtr<Cairo::Region> uncovered = Cairo::Region::create(sweptRI);
                 Cairo::RefPtr<Cairo::Region> covered = Cairo::Region::create();
-                for (size_t j = 0; j < wins.size(); j++) {
-                    if (wins[j]->getVisibility() != View::VISIBLE) continue;
-                    Rect wb = wBounds[j];
-                    wb.offset((int)lroundf(wins[j]->getTranslationX()),
-                              (int)lroundf(wins[j]->getTranslationY()));
-                    covered->do_union((Cairo::RectangleInt&)wb);
-                }
+                unionFootprints(wins, wBounds, 0, (int)wins.size(), rotation, covered);
                 for (GhostLayer* sib : mGhosts) {
                     if (sib == g) continue;
-                    const Rect sb = ghostRect(sib);
+                    /* A sibling ghost's area is re-covered when it paints
+                     * after this one — keep it out of the clear. */
+                    const Rect sb = viewToPrimary(ghostRect(sib), rotation);
                     covered->do_union((Cairo::RectangleInt&)sb);
                 }
                 uncovered->subtract(covered);
-                if (!uncovered->empty()) {
-                    /* GFXFillRect, not a cairo CLEAR: the clear must reach
-                     * the PRESENTED pixels — on xlib GFXFillRect ships the
-                     * rect (X11Present inside the backend) while bare
-                     * mPrimaryContext draws never leave the client XImage. */
-                    for (int j = 0; j < uncovered->get_num_rectangles(); j++) {
-                        RectangleInt cr = uncovered->get_rectangle(j);
-                        if (!clampRectToScreen(cr, mScreenWidth, mScreenHeight))
-                            continue;
-                        const GFXRect cz = { cr.x, cr.y,
-                                             (uint32_t)cr.width, (uint32_t)cr.height };
-                        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u);
-                    }
-                    commitedRects++;
-                }
+                /* GFXFillRect, not a cairo CLEAR: the clear must reach
+                 * the PRESENTED pixels — on xlib GFXFillRect ships the
+                 * rect (X11Present inside the backend) while bare
+                 * mPrimaryContext draws never leave the client XImage. */
+                if (fillBackdrop(uncovered)) commitedRects++;
             }
             /* Exit fade via the backend route on the ADOPTED surface (see
              * adoptGhost): constant-alpha GE blit, ~5ms vs the ~25ms cairo

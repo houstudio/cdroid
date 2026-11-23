@@ -111,13 +111,35 @@ private:
      * all backends fade identically. The animator repaints the windows
      * fresh every tick and re-veils at the tick's alpha (the
      * damage-driven counterpart of SurfaceFlinger's full-frame
-     * composite; the idempotence guard resets per tick). */
+     * composite). */
     float mDimVeil = 0.f;
+    /* The veil's coverage in PRIMARY space while the seat is up (the
+     * below-seat windows' footprints). Kept as a member so the departing
+     * veil fades out exactly the area that WAS dimmed — geometry only,
+     * independent of how the window list changes after the seat is gone —
+     * and never the layers that sat above the seat. */
+    Cairo::RefPtr<Cairo::Region> mDimCoverage;
+    /* ONE animator, owned for the device's lifetime and re-targeted per
+     * fade (see animateDimVeil); freed in ~GraphDevice. */
     class ValueAnimator* mDimAnimator = nullptr;
+    float mDimVeilFrom = 0.f, mDimVeilTo = 0.f;   /* current fade endpoints */
+    bool mDimFadeLive = false;   /* an un-cancelled fade owns mDimVeil's end value */
     void animateDimVeil(float from, float to);
     /* One veil rect through both fill routes (GE tile blit, cairo
      * fallback) at the given opacity. */
     void dimVeilRect(int x, int y, int w, int h, float veil);
+    /* VIEW-space rect -> PRIMARY-space rect (see viewToPrimary). */
+    Rect viewToPrimary(const Rect& view, int rotation);
+    /* Window frame -> primary-space footprint (rotation + translation). */
+    Rect windowFootprint(const Rect& frame, Window* w, int rotation);
+    /* Union the visible windows' [begin,end) primary-space footprints
+     * into the EMPTY region `out`. */
+    void unionFootprints(const std::vector<Window*>& wins,
+            const std::vector<Rect>& bounds, int begin, int end, int rotation,
+            const Cairo::RefPtr<Cairo::Region>& out);
+    /* Clear a primary-space region to the empty backdrop (rects clamped
+     * to the screen); true when anything was painted. */
+    bool fillBackdrop(const Cairo::RefPtr<Cairo::Region>& rgn);
     /* Already-dimmed region on the primary (idempotence guard): the dim
      * fill OVERs black at dimAmount, so re-dimming pixels that are not
      * first re-composited from the windows below compounds exponentially
