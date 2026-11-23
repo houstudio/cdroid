@@ -331,6 +331,12 @@ bool UserDict::close_dict() {
 #ifdef ___PREDICT_ENABLED___
   free(predicts_);
 #endif
+#ifdef ___SYNC_ENABLED___
+  // Bug fix: the sync index buffer allocated in load() was never freed
+  // here (only NULLed below), leaking (sync_count + kUserDictPreAlloc)*4
+  // bytes per load -- once at open, again per flush_cache reload at close.
+  free(syncs_);
+#endif
 
   version_ = 0;
   dict_file_ = NULL;
