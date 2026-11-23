@@ -104,6 +104,20 @@ private:
      * (the presented store), so they are invisible there. Lazily created
      * on the first dim seat; freed in ~GraphDevice. */
     void* mDimTile = nullptr;
+    /* Current veil opacity: animates 0 -> dimAmount on the show edge and
+     * back to 0 on dismiss (AOSP's DimLayer rides the window animation);
+     * equals the seat's dimAmount at rest. One shared timeline — every
+     * fill consumer (GE tile blit, cairo fallback) reads this value, so
+     * all backends fade identically. The animator repaints the windows
+     * fresh every tick and re-veils at the tick's alpha (the
+     * damage-driven counterpart of SurfaceFlinger's full-frame
+     * composite; the idempotence guard resets per tick). */
+    float mDimVeil = 0.f;
+    class ValueAnimator* mDimAnimator = nullptr;
+    void animateDimVeil(float from, float to);
+    /* One veil rect through both fill routes (GE tile blit, cairo
+     * fallback) at the given opacity. */
+    void dimVeilRect(int x, int y, int w, int h, float veil);
     /* Already-dimmed region on the primary (idempotence guard): the dim
      * fill OVERs black at dimAmount, so re-dimming pixels that are not
      * first re-composited from the windows below compounds exponentially
