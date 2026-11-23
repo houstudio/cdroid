@@ -85,7 +85,15 @@ pick_lang_font() {  # pick_lang_font <lang>  -> echoes one file path
         BEGIN { n = split(dirs, d, ":") }
         {
             tier = n + 1
-            for (i = 1; i <= n; i++) if (index($1, d[i] "/") == 1) { tier = i; break }
+            # A priority tier matches only files DIRECTLY in that directory:
+            # subdirectories (~/.fonts/<project>/) are per-project config
+            # layers and rank BEHIND the system fonts, so they never leak
+            # into the shared fonts.xml.
+            for (i = 1; i <= n; i++) if (index($1, d[i] "/") == 1) {
+                rest = substr($1, length(d[i]) + 2)
+                if (index(rest, "/") == 0) { tier = i; break }
+                if (tier > n) tier = n + 2
+            }
             noto = $2 ~ /^Noto Sans/ ? 0 : 1
             low = tolower($2) ~ /light|thin|hairline/ ? 1 : 0
             printf "%d %d %d %d %s\n", tier, noto, low, NR, $1
@@ -105,7 +113,17 @@ pick_lang_font() {  # pick_lang_font <lang>  -> echoes one file path
     # 'fc-list :lang=<tag>' — fc-match alone always answers with some
     # best-effort font even when the script is not installed, which would
     # put a non-covering face in the chain.
-    LANGS="zh-cn zh-tw ja ko ar he th hi mr ne bn ta te kn ml si km lo"
+    # KNOWN_LANGS only fixes the ORDER of the familiar heads (AOSP fallback
+    # ordering: CJK first, then complex scripts). Every other lang that the
+    # installed fonts cover AND the base face does NOT is DISCOVERED below
+    # and appended alphabetically — adding a script is "install the font,
+    # regenerate", zero script edits. The base-coverage gate is the same
+    # dedup rule the host-locale append uses below: a lang-tagged family
+    # wins locale-scored run selection, so a redundant family (DejaVu
+    # covers hundreds of ISO tags) both bloats the chain and risks stealing
+    # runs from the base face.
+    KNOWN_LANGS="zh-cn zh-tw ja ko ar he th hi mr ne bn ta te kn ml si km lo bo ug"
+    LANGS="$KNOWN_LANGS"
     HOSTLANG=$(echo "${LANG%%_*}" | tr 'A-Z' 'a-z')
     # Append the build host's own locale ONLY when the sans-serif base face
     # does not already cover it. A lang-tagged family wins locale-scored run
@@ -117,6 +135,13 @@ pick_lang_font() {  # pick_lang_font <lang>  -> echoes one file path
         if fc-list --format '%{file}\n' ":file=$BASEFACE:lang=$HOSTLANG" 2>/dev/null | grep -q .; then
             HOSTLANG=""
         fi
+    fi
+    if [ -n "$BASEFACE" ]; then
+        for lg in $(fc-list --format '%{lang}\n' 2>/dev/null | tr '|' '\n' | sort -u | grep -vE '^(en|und)'); do
+            case " $LANGS " in *" $lg "*) continue ;; esac
+            fc-list --format '%{file}\n' ":file=$BASEFACE:lang=$lg" 2>/dev/null | grep -q . && continue
+            LANGS="$LANGS $lg"
+        done
     fi
     case " $LANGS " in *" $HOSTLANG "*) ;; *) [ -n "$HOSTLANG" ] && LANGS="$LANGS $HOSTLANG";; esac
     for lg in $LANGS; do
