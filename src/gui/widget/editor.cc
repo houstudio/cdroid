@@ -224,6 +224,11 @@ public:
 
 // 对齐 AOSP Editor.startActionModeInternal (Editor.java:2602)
 bool Editor::startActionModeInternal(int actionMode) {
+    /* TEMPORARILY SUPPRESSED (product call): the floating text menu offers
+     * cut/copy/paste, but the clipboard is not ported, so the menu is dead
+     * weight. Selection and caret editing still work - only the toolbar
+     * display is cut. Re-enable by deleting this return. */
+    return false;
     if (mTextActionMode != nullptr) {
         mTextActionMode->invalidate();
         return false;
