@@ -1339,6 +1339,17 @@ InputMethodManager& InputMethodManager::getInstance(){
         neR->loadDicts(App::getInstance().getDataPath() + "nepali_romanized_words.txt", "");
         mInst->registeMethod("NepaliRomanized", neR, cdroid::internal::R::xml::nepali_romanized,
                              "ne", "नेपाली (रोमन)");
+        /* Tibetan: direct-entry layout (tibetan.xml, CDROID-native — AOSP
+         * LatinIME has no rows_tibetan). The 30 root consonants sit in
+         * Wylie order; each key long-presses its SUBJOINED counterpart
+         * (U+0F90 series) so stacked clusters are typed consonant +
+         * subjoined (ka + subjoined-ka), with HarfBuzz fusing the stack
+         * at render time (verified by the bougsmoke sample). Vowel signs
+         * are bare combining marks and commit straight (Mn marks bypass
+         * the composing engine), so the layout rides the literal
+         * RegisteredLayoutMethod engine with no word list. */
+        InputMethod* bo = new RegisteredLayoutMethod();
+        mInst->registeMethod("Tibetan", bo, cdroid::internal::R::xml::tibetan, "bo", "བོད་ཡིག");
         /* Japan/Korea tier 1. Korean: the two-set (dubeolsik) layout
          * emits Hangul Compatibility Jamo exactly like the physical
          * keyboard; KoreanInputMethod composes them into syllable blocks

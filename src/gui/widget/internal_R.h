@@ -14037,8 +14037,9 @@ namespace R{
             tamil = 0x01170042,
             telugu = 0x01170043,
             thai = 0x01170044,
-            ukrainian = 0x01170045,
-            uzbek = 0x01170046,
+            tibetan = 0x01170045,
+            ukrainian = 0x01170046,
+            uzbek = 0x01170047,
         };
     }/*namespace xml*/
 
