@@ -237,6 +237,26 @@ TimerFragment::~TimerFragment() {
     // StopwatchFragment dtor pattern). getView() is null once
     // onDestroyView killed the tree, so the stale handle is never touched.
     if (mViewPager != nullptr && getView() != nullptr) {
+        /* Port-tax (no GC): the item fragments are usually already gone by
+         * the time this runs (the FragmentManager purge deletes them
+         * first). Their page views are still parented to this pager, so
+         * ~Fragment left them alone ("a parented view belongs to its
+         * container"), and the setAdapter(nullptr) below only DETACHES
+         * them (removeNonDecorViews -> removeViewAt, the AOSP removeView
+         * contract: no delete). Detached from a pager that is itself about
+         * to be destroyed, nothing owns them any more — valgrind: 2
+         * TimerItem trees, 96KB/627 blocks definite at every exit. The
+         * container's own teardown will not see them once detached, so
+         * free the pages here, while the pager still lists them. ~View
+         * removes itself from its parent, so the pager's child list stays
+         * consistent for its own destructor. Decor views are none in this
+         * pager (the port-tax mirror of removeNonDecorViews). */
+        for (int i = mViewPager->getChildCount() - 1; i >= 0; i--) {
+            View* page = mViewPager->getChildAt(i);
+            auto* lp = (ViewPager::LayoutParams*) page->getLayoutParams();
+            if (lp != nullptr && lp->isDecor) continue;
+            delete page;
+        }
         mViewPager->setAdapter(nullptr);
     }
     delete mAdapter;
