@@ -58,7 +58,7 @@
                 <com.facebook.drawee.view.SimpleDraweeView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:src="@mipmap/list_third"
+                    android:src="@drawable/list_third"
                     android:id="@+id/playlist_art"
                     android:scaleType="centerCrop"
                     fresco:placeholderImage="@drawable/placeholder_disk_210"

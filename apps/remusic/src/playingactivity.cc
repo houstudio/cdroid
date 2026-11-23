@@ -363,7 +363,7 @@ private:
                 // for the 306px disc box. (placeholder_disk_play_song is the
                 // DARK vinyl: faithful to RoundView.java, but it swaps the
                 // whole disc look to a black blob.)
-                else mDisc->setImageResource(R::mipmap::placeholder_disk_300);
+                else mDisc->setImageResource(R::drawable::placeholder_disk_300);
             }
         }
 #ifdef REMUSIC_ONLINE
