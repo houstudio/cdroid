@@ -190,6 +190,14 @@ public:
      * returns false (not registered = not enabled). */
     void setInputMethodEnabled(const std::string& name, bool enabled);
     bool isInputMethodEnabled(const std::string& name) const;
+    /* Lazy registration (the built-in catalog is deferred): ensure...()
+     * instantiates and registers a catalog method on first enable (idempotent
+     * — an already-registered name is a no-op returning true); unregister...
+     * removes one (the active method is first switched away, and the last
+     * remaining method is refused — an IME with no engine is unusable).
+     * Unknown names: ensure returns false / unregister logs. */
+    bool ensureMethodRegistered(const std::string& name);
+    void unregisterMethod(const std::string& name);
     void shutDown();
     void viewClicked(View*v);
     void focusIn(View*);

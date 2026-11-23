@@ -42,14 +42,211 @@
 #include <core/windowmanager.h>
 #include <widget/cdwindow.h>
 #include <menu/popupmenu.h>
+#include <widget/adapter.h>
+#include <widget/twolinelistitem.h>
+#include <widget/checkbox.h>
+#include <widget/listview.h>
+#include <view/gravity.h>
+#include <view/layoutinflater.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <app/alertdialog.h>
 #include <content/Locale.h>
+#include <content/i18nbridge.h>
 #include <content/sharedpreferences.h>
 
 namespace cdroid{
 using namespace cdroid::internal;
+
+namespace {
+/* The built-in method CATALOG — data only, no InputMethod instance, so the
+ * 40-odd keyboards cost nothing until a user opts in. Registration is lazy:
+ * boot wires only the defaultOn entries, the languages enabler registers
+ * the rest on demand (ensureMethodRegistered), and unregisterMethod folds
+ * one back. The engine column picks the class; dictFile is the data-path
+ * word list (empty = none); a lowercase-name "<name>_words.txt" file that
+ * is absent keeps each engine's built-in baseline, so the column is a hint
+ * the registrar passes to loadDicts, not a requirement. */
+enum class ImEngine { Layout, English, Korean, JapaneseKana, JapaneseRomaji, Pinyin };
+struct ImCatalogEntry {
+    const char* name;
+    int layoutResId;      // cdroid::internal::R::xml::*
+    const char* locales;
+    const char* label;    // VARIANT override only ("" = i18n self-name)
+    const char* dictFile; // "" = no word list
+    ImEngine engine;
+    bool defaultOn;
+};
+static const ImCatalogEntry kImCatalog[] = {
+    {"English",           cdroid::internal::R::xml::qwerty,      "en",                "",                    "english_words.txt",  ImEngine::English, true},
+#ifdef ENABLE_PINYIN2HZ
+    /* Not a boot default: a product without a CJK font would render the
+     * picker label as tofu; opting in via the enabler implies the product
+     * ships the font (or accepts the tofu). */
+    {"GooglePinyin26",    cdroid::internal::R::xml::qwerty,            "zh",                "中文 (拼音)",          "",                   ImEngine::Pinyin,   false},
+#endif
+    {"German",            cdroid::internal::R::xml::qwertz,            "de",                "",             "german_words.txt",   ImEngine::Layout,   false},
+    {"French",            cdroid::internal::R::xml::azerty,            "fr",                "",            "french_words.txt",   ImEngine::Layout,   false},
+    {"Spanish",           cdroid::internal::R::xml::spanish,           "es",                "",             "spanish_words.txt",  ImEngine::Layout,   false},
+    {"Danish",            cdroid::internal::R::xml::danish,            "da",                "",               "danish_words.txt",   ImEngine::Layout,   false},
+    {"Finnish",           cdroid::internal::R::xml::finnish,           "fi",                "",               "finnish_words.txt",  ImEngine::Layout,   false},
+    {"Norwegian",         cdroid::internal::R::xml::norwegian,          "nb,no",             "",               "norwegian_words.txt",ImEngine::Layout,   false},
+    {"Swedish",           cdroid::internal::R::xml::swedish,           "sv",                "",             "swedish_words.txt",  ImEngine::Layout,   false},
+    {"Estonian",          cdroid::internal::R::xml::estonian,          "et",                "",               "estonian_words.txt", ImEngine::Layout,   false},
+    {"Swiss",             cdroid::internal::R::xml::swiss,             "de-CH,fr-CH,it-CH", "Schweiz",             "swiss_words.txt",    ImEngine::Layout,   false},
+    {"Russian",           cdroid::internal::R::xml::russian,           "ru",                "",             "russian_words.txt",  ImEngine::Layout,   false},
+    {"Ukrainian",         cdroid::internal::R::xml::ukrainian,         "uk",                "",          "ukrainian_words.txt",ImEngine::Layout,   false},
+    {"Greek",             cdroid::internal::R::xml::greek,             "el",                "",            "greek_words.txt",    ImEngine::Layout,   false},
+    {"Serbian",           cdroid::internal::R::xml::serbian,           "sr",                "",              "serbian_words.txt",  ImEngine::Layout,   false},
+    {"Macedonian",        cdroid::internal::R::xml::macedonian,        "mk",                "",          "macedonian_words.txt",ImEngine::Layout,  false},
+    {"Bulgarian",         cdroid::internal::R::xml::bulgarian,         "bg",                "",           "bulgarian_words.txt",ImEngine::Layout,   false},
+    {"Bulgarian BDS",     cdroid::internal::R::xml::bulgarian_bds,     "bg",                "Български (БДС)",     "bulgarian_bds_words.txt",ImEngine::Layout,false},
+    {"Mongolian",         cdroid::internal::R::xml::mongolian,         "mn",                "",              "mongolian_words.txt",ImEngine::Layout,   false},
+    {"Armenian",          cdroid::internal::R::xml::armenian,          "hy",                "",             "armenian_words.txt", ImEngine::Layout,   false},
+    {"Georgian",          cdroid::internal::R::xml::georgian,          "ka",                "",             "georgian_words.txt", ImEngine::Layout,   false},
+    {"Hebrew",            cdroid::internal::R::xml::hebrew,            "iw,he",             "",               "hebrew_words.txt",   ImEngine::Layout,   false},
+    {"Arabic",            cdroid::internal::R::xml::arabic,            "ar",                "",             "arabic_words.txt",   ImEngine::Layout,   false},
+    {"Farsi",             cdroid::internal::R::xml::farsi,             "fa",                "",               "farsi_words.txt",    ImEngine::Layout,   false},
+    {"Uzbek",             cdroid::internal::R::xml::uzbek,             "uz",                "",           "uzbek_words.txt",    ImEngine::Layout,   false},
+    {"Thai",              cdroid::internal::R::xml::thai,              "th",                "",                 "thai_words.txt",     ImEngine::Layout,   false},
+    {"Khmer",             cdroid::internal::R::xml::khmer,             "km",                "",                "khmer_words.txt",    ImEngine::Layout,   false},
+    {"Lao",               cdroid::internal::R::xml::lao,               "lo",                "",                 "lao_words.txt",      ImEngine::Layout,   false},
+    {"Hindi",             cdroid::internal::R::xml::hindi,             "hi",                "",               "hindi_words.txt",    ImEngine::Layout,   false},
+    {"Sinhala",           cdroid::internal::R::xml::sinhala,           "si",                "",               "sinhala_words.txt",  ImEngine::Layout,   false},
+    {"Marathi",           cdroid::internal::R::xml::marathi,           "mr",                "",                "marathi_words.txt",  ImEngine::Layout,   false},
+    {"HindiCompact",      cdroid::internal::R::xml::hindi_compact,     "hi",                "हिन्दी (कॉम्पैक्ट)",     "hindi_compact_words.txt",ImEngine::Layout,false},
+    {"Tamil",             cdroid::internal::R::xml::tamil,             "ta",                "",               "tamil_words.txt",    ImEngine::Layout,   false},
+    {"Telugu",            cdroid::internal::R::xml::telugu,            "te",                "",              "telugu_words.txt",   ImEngine::Layout,   false},
+    {"Kannada",           cdroid::internal::R::xml::kannada,           "kn",                "",               "kannada_words.txt",  ImEngine::Layout,   false},
+    {"Malayalam",          cdroid::internal::R::xml::malayalam,        "ml",                "",              "malayalam_words.txt",ImEngine::Layout,   false},
+    {"Bengali",           cdroid::internal::R::xml::bengali,           "bn",                "",               "bengali_words.txt",  ImEngine::Layout,   false},
+    {"BengaliAkkhor",     cdroid::internal::R::xml::bengali_akkhor,    "bn",                "বাংলা (অক্ষর)",        "bengali_akkhor_words.txt",ImEngine::Layout,false},
+    {"Nepali",            cdroid::internal::R::xml::nepali_traditional,"ne",                "",              "nepali_words.txt",   ImEngine::Layout,   false},
+    {"NepaliRomanized",   cdroid::internal::R::xml::nepali_romanized,  "ne",                "नेपाली (रोमन)",       "nepali_romanized_words.txt",ImEngine::Layout,false},
+    /* The two CDROID-native direct-entry keyboards (AOSP LatinIME has
+     * neither): Tibetan stacks via HarfBuzz at render time, Uyghur rides
+     * keyOutputText composite vowels. No word list for either. */
+    {"Tibetan",           cdroid::internal::R::xml::tibetan,           "bo",                "",             "",                   ImEngine::Layout,   false},
+    {"Uyghur",            cdroid::internal::R::xml::uyghur,            "ug",                "",            "",                   ImEngine::Layout,   false},
+    {"Korean",            cdroid::internal::R::xml::korean,            "ko",                "",               "",                   ImEngine::Korean,   false},
+    {"JapaneseKana",      cdroid::internal::R::xml::japan_kana,        "ja",                "日本語 (かな)",        "",                   ImEngine::JapaneseKana,false},
+    {"JapaneseRomaji",    cdroid::internal::R::xml::qwerty,            "ja",                "日本語 (ローマ字)",     "",                   ImEngine::JapaneseRomaji,false},
+};
+
+/* Secondary picker line: the language name as seen from another locale
+ * (CLDR cldr-localenames-full main/zh + main/en, languages.json, 46) for
+ * the catalog languages — the HarmonyOS-style second label under the
+ * native self-name. zh/en are the two viewing locales carried; any other
+ * system locale falls back to the English column. Empty entry = no CLDR
+ * name (Swiss is a layout serving three languages); the caller then shows
+ * the method's first locale code. Data only, no string resources. */
+struct ImSecondaryName { const char* name; const char* zh; const char* en; };
+static const ImSecondaryName kImSecondaryNames[] = {
+    {"English", "英语", "English"},
+    {"GooglePinyin26", "中文", "Chinese"},
+    {"German", "德语", "German"},
+    {"French", "法语", "French"},
+    {"Spanish", "西班牙语", "Spanish"},
+    {"Danish", "丹麦语", "Danish"},
+    {"Finnish", "芬兰语", "Finnish"},
+    {"Norwegian", "书面挪威语", "Norwegian Bokmål"},
+    {"Swedish", "瑞典语", "Swedish"},
+    {"Estonian", "爱沙尼亚语", "Estonian"},
+    {"Swiss", "瑞士", "Switzerland"},
+    {"Russian", "俄语", "Russian"},
+    {"Ukrainian", "乌克兰语", "Ukrainian"},
+    {"Greek", "希腊语", "Greek"},
+    {"Serbian", "塞尔维亚语", "Serbian"},
+    {"Macedonian", "马其顿语", "Macedonian"},
+    {"Bulgarian", "保加利亚语", "Bulgarian"},
+    {"Bulgarian BDS", "保加利亚语", "Bulgarian"},
+    {"Mongolian", "蒙古语", "Mongolian"},
+    {"Armenian", "亚美尼亚语", "Armenian"},
+    {"Georgian", "格鲁吉亚语", "Georgian"},
+    {"Hebrew", "希伯来语", "Hebrew"},
+    {"Arabic", "阿拉伯语", "Arabic"},
+    {"Farsi", "波斯语", "Persian"},
+    {"Uzbek", "乌兹别克语", "Uzbek"},
+    {"Thai", "泰语", "Thai"},
+    {"Khmer", "高棉语", "Khmer"},
+    {"Lao", "老挝语", "Lao"},
+    {"Hindi", "印地语", "Hindi"},
+    {"Sinhala", "僧伽罗语", "Sinhala"},
+    {"Marathi", "马拉地语", "Marathi"},
+    {"HindiCompact", "印地语", "Hindi"},
+    {"Tamil", "泰米尔语", "Tamil"},
+    {"Telugu", "泰卢固语", "Telugu"},
+    {"Kannada", "卡纳达语", "Kannada"},
+    {"Malayalam", "马拉雅拉姆语", "Malayalam"},
+    {"Bengali", "孟加拉语", "Bangla"},
+    {"BengaliAkkhor", "孟加拉语", "Bangla"},
+    {"Nepali", "尼泊尔语", "Nepali"},
+    {"NepaliRomanized", "尼泊尔语", "Nepali"},
+    {"Tibetan", "藏语", "Tibetan"},
+    {"Uyghur", "维吾尔语", "Uyghur"},
+    {"Korean", "韩语", "Korean"},
+    {"JapaneseKana", "日语", "Japanese"},
+    {"JapaneseRomaji", "日语", "Japanese"},
+};
+
+static const ImCatalogEntry* catalogFind(const std::string& name) {
+    for (const auto& e : kImCatalog)
+        if (name == e.name) return &e;
+    return nullptr;
+}
+
+/* The method's native self-name: the entry's literal label is a VARIANT
+ * override only (pinyin parenthetical, compact/BDS/Akkhor/romanized/kana,
+ * the tri-language Swiss layout); base languages resolve theirs from the
+ * i18n languages-display table (345 locales, no code duplication here) —
+ * the first declared token that the table carries wins (legacy iw falls
+ * through to modern he). Empty result lets registeMethod fall back to the
+ * registration name. */
+static std::string catalogSelfName(const ImCatalogEntry& e) {
+    if (e.label[0] != '\0') return e.label;
+    std::string locs = e.locales;
+    for (size_t pos = 0; pos <= locs.size(); ) {
+        const size_t comma = locs.find(',', pos);
+        const size_t len = (comma == std::string::npos) ? locs.size() - pos : comma - pos;
+        const std::string token = locs.substr(pos, len);
+        const Locale loc(token);
+        const std::string selfName = I18nBridge::languageDisplayName(loc);
+        if (!selfName.empty()) return selfName;
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return std::string();
+}
+
+/* Defined below by RegisteredLayoutMethod (the Layout engine class). */
+static InputMethod* catalogInstantiate(const ImCatalogEntry& e);
+
+/* The picker's second line for a catalog method: the current locale's
+ * CLDR name (zh), else the English name, else the first locale code. */
+static std::string catalogSecondaryName(const ImCatalogEntry& e) {
+    const std::string viewLang = Locale::getDefault().getLanguage();
+    for (const auto& s : kImSecondaryNames) {
+        /* char* vs char*: compare CONTENT, not pointers (the two tables'
+         * identical literals live at different addresses). */
+        if (std::string(e.name) != s.name) continue;
+        const char* pick = (viewLang == "zh") ? s.zh : s.en;
+        if (pick[0] != '\0') return pick;
+        break;
+    }
+    /* No CLDR row (Swiss serves three languages): show the bare language
+     * subtag of the first locale ("de-CH,fr-CH,it-CH" -> "de"), not the
+     * full region-qualified token. */
+    const std::string locs = e.locales;
+    const size_t comma = locs.find(',');
+    std::string token = (comma == std::string::npos) ? locs : locs.substr(0, comma);
+    const size_t dash = token.find('-');
+    if (dash != std::string::npos) token.resize(dash);
+    return token;
+}
+
+
+} // namespace
+
 
 #define NOW std::chrono::steady_clock::now().time_since_epoch().count()
 class IMEWindow:public Window{
@@ -790,7 +987,54 @@ InputMethod*InputMethodManager::getInputMethod(const std::string&name){
     return nullptr;
 }
 
+/* Under lazy registration the enabled flag and the registered set are the
+ * same thing for catalog methods: enable = instantiate+register (idempotent),
+ * disable = fold back (the active one is switched away first, the last
+ * remaining one is refused). Runtime registeMethod callers outside the
+ * catalog keep the plain flag (they own their instances). */
+bool InputMethodManager::ensureMethodRegistered(const std::string& name){
+    if(getInputMethod(name) != nullptr) return true;   /* idempotent */
+    const ImCatalogEntry* e = catalogFind(name);
+    if(e == nullptr){
+        LOGE("ensureMethodRegistered: \"%s\" is not in the catalog", name.c_str());
+        return false;
+    }
+    registeMethod(e->name, catalogInstantiate(*e), e->layoutResId, e->locales,
+                  catalogSelfName(*e));
+    /* Registered = enabled for catalog methods (lazy semantics): the picker
+     * filters on ImMethod::enabled, and an opt-in method is opted in. */
+    for(auto& m : imeMethods)
+        if(m.name == name){ m.enabled = true; break; }
+    return true;
+}
+
+void InputMethodManager::unregisterMethod(const std::string& name){
+    for(auto it = imeMethods.begin(); it != imeMethods.end(); ++it){
+        if(it->name != name) continue;
+        if(imeMethods.size() <= 1){
+            LOGW("unregisterMethod: \"%s\" is the last method - refusing", name.c_str());
+            return;
+        }
+        if(im == it->method){
+            /* Switch away before the engine dies: the first OTHER method. */
+            auto next = (imeMethods.begin() == it) ? imeMethods.begin() + 1 : imeMethods.begin();
+            setInputMethod(next->method, next->name);
+        }
+        delete it->method;
+        imeMethods.erase(it);
+        LOGD("unregisterMethod(%s)", name.c_str());
+        return;
+    }
+    LOGE("unregisterMethod: \"%s\" is not registered", name.c_str());
+}
+
 void InputMethodManager::setInputMethodEnabled(const std::string&name,bool enabled){
+    if(catalogFind(name)){
+        if(enabled) ensureMethodRegistered(name);
+        else        unregisterMethod(name);
+        LOGD("setInputMethodEnabled(%s)=%d",name.c_str(),(int)enabled);
+        return;
+    }
     for(auto&m:imeMethods){
         if(m.name.compare(name)==0){
             m.enabled = enabled;
@@ -802,6 +1046,11 @@ void InputMethodManager::setInputMethodEnabled(const std::string&name,bool enabl
 }
 
 bool InputMethodManager::isInputMethodEnabled(const std::string&name)const{
+    if(catalogFind(name)){
+        for(const auto& m : imeMethods)
+            if(m.name == name) return true;   /* registered = enabled */
+        return false;
+    }
     for(auto m:imeMethods)
         if(m.name.compare(name)==0) return m.enabled;
     return false;   // not registered = not enabled
@@ -811,56 +1060,53 @@ bool InputMethodManager::isInputMethodEnabled(const std::string&name)const{
 /* Catalog/enabled two-tier state (AOSP's enabled-subtype set). */
 
 void InputMethodManager::loadEnabledMethods(){
-    /* AOSP persists the per-IME enabled-subtype selection (Settings.Secure,
-     * written back right after the implicit first-run resolution). CDROID
-     * analog: a SharedPreferences snapshot on the framework Context. Format
-     * "name:1,name:0,..." — saved names are authoritative; a name first
-     * registered after the last save (an OTA keyboard, a product's runtime
-     * registeMethod) keeps its registration default, which is DISABLED —
-     * the user opts in via the languages enabler, or the registrar calls
-     * setInputMethodEnabled explicitly (registration names are
-     * code-controlled words and never contain ',' or ':'). */
+    /* Lazy-registration semantics: the persisted snapshot is the
+     * authoritative REGISTERED set. Every "name:1" entry is ensured
+     * (instantiated on demand, catalog order so the picker stays stable);
+     * ":0" names stay unmade — including a defaultOn entry the user
+     * disabled. First run keeps the boot seed (English + pinyin) and
+     * persists the full catalog so the enabler starts complete. A name
+     * first registered after the last save (a product's runtime
+     * registeMethod) is unknown to the snapshot and untouched. */
     std::shared_ptr<SharedPreferences> prefs =
         App::getInstance().getSharedPreferences("cdroid_input_method", Context::MODE_PRIVATE);
     const std::string saved = prefs->getString("enabled_input_methods", "");
-    if(!saved.empty()){
-        for(size_t pos = 0; pos <= saved.size(); ){
-            const size_t comma = saved.find(',', pos);
-            const size_t len = (comma == std::string::npos) ? saved.size() - pos : comma - pos;
-            const std::string entry = saved.substr(pos, len);   /* "name:1" */
-            const size_t colon = entry.rfind(':');
-            if(colon != std::string::npos && colon > 0){
-                const std::string name = entry.substr(0, colon);
-                const bool on = (entry.substr(colon + 1) == "1");
-                for(auto& m : imeMethods)
-                    if(m.name == name){ m.enabled = on; break; }
-            }
-            if(comma == std::string::npos) break;
-            pos = comma + 1;
-        }
+    if(saved.empty()){
+        saveEnabledMethods();
         return;
     }
-    /* First run — seed, IMMS's implicit selection at language granularity:
-     * the default method (first registered = active at boot) plus every
-     * method declaring the system locale's language (host env on x64,
-     * whatever the product set otherwise). Persisted immediately, so the
-     * seed is a one-time decision exactly like AOSP's write-back. The
-     * ACTIVE method is NOT switched here — AOSP additionally picks a
-     * default subtype at this point, but that would flip zh-locale
-     * products off qwerty onto pinyin at boot: deferred, its own knife. */
-    const std::string sysLang = Locale::getDefault().getLanguage();
-    for(size_t i=0;i<imeMethods.size();i++)
-        imeMethods[i].enabled = (i == 0) || declaresLanguage(imeMethods[i], sysLang);
-    LOGD("seed enabled methods: sysLang=%s -> %d/%zu enabled",
-         sysLang.c_str(), getInputMethodCount(), imeMethods.size());
-    saveEnabledMethods();
+    std::vector<std::string> want;
+    for(size_t pos = 0; pos <= saved.size(); ){
+        const size_t comma = saved.find(',', pos);
+        const size_t len = (comma == std::string::npos) ? saved.size() - pos : comma - pos;
+        const std::string entry = saved.substr(pos, len);   /* "name:1" */
+        const size_t colon = entry.rfind(':');
+        if(colon != std::string::npos && colon > 0 && entry.substr(colon + 1) == "1")
+            want.push_back(entry.substr(0, colon));
+        if(comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    for(const auto& e : kImCatalog){
+        const bool on = std::find(want.begin(), want.end(), e.name) != want.end();
+        if(on) ensureMethodRegistered(e.name);
+        else if(getInputMethod(e.name) != nullptr) unregisterMethod(e.name);
+    }
 }
 
 void InputMethodManager::saveEnabledMethods(){
+    /* Catalog-wide snapshot: 1 = registered (instantiated), 0 = not made.
+     * Runtime-registered methods outside the catalog keep the legacy
+     * enabled flag entries. */
     std::shared_ptr<SharedPreferences> prefs =
         App::getInstance().getSharedPreferences("cdroid_input_method", Context::MODE_PRIVATE);
     std::string out;
+    for(const auto& e : kImCatalog){
+        if(!out.empty()) out += ',';
+        out += e.name;
+        out += (getInputMethod(e.name) != nullptr) ? ":1" : ":0";
+    }
     for(const auto& m : imeMethods){
+        if(catalogFind(m.name)) continue;   /* already in the catalog sweep */
         if(!out.empty()) out += ',';
         out += m.name;
         out += m.enabled ? ":1" : ":0";
@@ -868,37 +1114,93 @@ void InputMethodManager::saveEnabledMethods(){
     prefs->edit().putString("enabled_input_methods", out).apply();
 }
 
-void InputMethodManager::showMoreLanguagesPicker(){
-    /* The switcher's "More" entry: the catalog ENABLER — every registered
-     * method with a checkbox (checked = enabled), AOSP's input-method
-     * subtype settings shape. Toggles apply AND persist on the spot (AOSP's
-     * enabler also applies per toggle, no OK needed to commit). */
-    if(mLangDialog != nullptr) return;   /* already up */
-    std::vector<std::string> names;
-    std::vector<std::string> labels;
-    std::vector<bool> checked;
-    for(const auto& m : imeMethods){
-        names.push_back(m.name);
-        labels.push_back(methodDisplayName(m));
-        checked.push_back(m.enabled);
+/* The switcher's "More" entry: the two-line catalog ENABLER — the
+ * HarmonyOS language-list shape. Line 1 is the method's native self-name
+ * (i18n languages-display, a leading check mark once registered); line 2 is
+ * the same language as seen from the CURRENT locale (the CLDR zh/en table,
+ * falling back to the English column, then the locale code). A tap toggles
+ * LAZY REGISTRATION: enabling instantiates the engine on the spot, disabling
+ * folds it back (the active one is switched away, the last remaining method
+ * is refused); every toggle persists immediately, same as AOSP's enabler. */
+namespace {
+class ImCatalogAdapter : public Adapter {
+private:
+    Context* mContext;
+public:
+    explicit ImCatalogAdapter(Context* ctx) : mContext(ctx) {}
+    int getCount() const override {
+        return (int)(sizeof(kImCatalog) / sizeof(kImCatalog[0]));
     }
-    if(names.empty()) return;
+    void* getItem(int position) const override { return (void*)&kImCatalog[position]; }
+    long getItemId(int position) const override { return position; }
+    /* Row shape: [ two stacked labels (weight 1) | CheckBox ]. The labels
+     * take the official appearances (TextAppearance.Medium vs .Small: 18sp
+     * primary vs 14sp secondary-colored) so the hierarchy is the theme's,
+     * not hand-picked sizes/colors; the CheckBox is display-only (clicks
+     * stay with the row, AlertDialog routes item clicks). Fixed child
+     * slots: row[0]=texts (child 0/1 = text1/text2), row[1]=check. */
+    View* getView(int position, View* convertView, ViewGroup* parent) override {
+        LinearLayout* row = dynamic_cast<LinearLayout*>(convertView);
+        if (row == nullptr) {
+            row = new LinearLayout(mContext);
+            row->setOrientation(LinearLayout::HORIZONTAL);
+            row->setGravity(Gravity::CENTER_VERTICAL);
+            LinearLayout* texts = new LinearLayout(mContext);
+            texts->setOrientation(LinearLayout::VERTICAL);
+            auto* t1 = new TextView(mContext);
+            t1->setTextAppearance(mContext, cdroid::internal::R::style::TextAppearance_Medium);
+            auto* t2 = new TextView(mContext);
+            t2->setTextAppearance(mContext, cdroid::internal::R::style::TextAppearance_Small);
+            texts->addView(t1, new LinearLayout::LayoutParams(-1, -2));
+            texts->addView(t2, new LinearLayout::LayoutParams(-1, -2));
+            auto* box = new CheckBox(mContext);
+            box->setClickable(false);
+            box->setFocusable(false);
+            row->addView(texts, new LinearLayout::LayoutParams(0, -2, 1.f));
+            row->addView(box, new LinearLayout::LayoutParams(-2, -2));
+        }
+        LinearLayout* texts = (LinearLayout*)row->getChildAt(0);
+        TextView* t1 = (TextView*)texts->getChildAt(0);
+        TextView* t2 = (TextView*)texts->getChildAt(1);
+        CheckBox* box = (CheckBox*)row->getChildAt(1);
+        const ImCatalogEntry& e = kImCatalog[position];
+        InputMethodManager* const imm = InputMethodManager::peekInstance();
+        const bool on = imm && imm->getInputMethod(e.name) != nullptr;
+        t1->setText(catalogSelfName(e));
+        t2->setText(catalogSecondaryName(e));
+        box->setChecked(on);
+        return row;
+    }
+};
+} // namespace
+
+void InputMethodManager::showMoreLanguagesPicker(){
+    if(mLangDialog != nullptr) return;   /* already up */
+    /* The adapter is handed to setAdapter (the dialog's ListView owns it
+     * from there on); the raw back-pointer only toggles + refreshes rows. */
+    ImCatalogAdapter* adapter = new ImCatalogAdapter(&App::getInstance());
     AlertDialog::Builder b(&App::getInstance());
     /* AOSP's own add-a-language page title (NOT more_item_label — the user
      * just tapped "More" to get here; repeating it as the title reads as a
      * stray duplicate entry). */
     b.setTitle(imeString(cdroid::internal::R::string::language_selection_title));
-    b.setMultiChoiceItems(labels, checked,
-        [this, names](Dialog&, int which, bool isChecked){
-            if(which < 0 || which >= (int)names.size()) return;
-            setInputMethodEnabled(names[which], isChecked);
-            saveEnabledMethods();
-        });
-    /* Null listener: AOSP's button handler auto-dismisses after the click
-     * listener (AlertController::onButtonClick posts the dismiss), and the
-     * toggles above already applied — a manual d.dismiss() here makes the
-     * FIRST dismiss run on the button-click dispatch stack, which is what
-     * armed the 1119 crash below. */
+    /* A self-managed ListView, NOT Builder.setAdapter: the builder's
+     * adapter path auto-dismisses on item click (alertcontroller's
+     * !mIsSingleChoice branch), which would close the enabler after ONE
+     * toggle. The old setMultiChoiceItems UX stays: rows toggle in place
+     * (each applies + persists immediately, the notifyDataSetChanged
+     * refreshes the check boxes) and only the OK button closes. */
+    ListView* lv = new ListView(&App::getInstance());
+    lv->setAdapter(adapter);
+    lv->setOnItemClickListener([this, adapter](AdapterView&, View&, int which, long){
+        if(which < 0 || which >= (int)(sizeof(kImCatalog) / sizeof(kImCatalog[0]))) return;
+        const std::string name = kImCatalog[which].name;
+        const bool on = getInputMethod(name) != nullptr;
+        setInputMethodEnabled(name, !on);   /* lazy register / fold back */
+        saveEnabledMethods();
+        adapter->notifyDataSetChanged();    /* refresh the check marks */
+    });
+    b.setView(lv);
     b.setPositiveButton(imeString(cdroid::internal::R::string::ok), nullptr);
     b.setOnDismissListener([this](Dialog&){
         /* Deferred repossess: this listener can run INSIDE Dialog's own
@@ -1124,6 +1426,28 @@ public:
         }
     }
 };
+
+/* Instantiate a catalog entry's engine (word list per the dictFile hint;
+ * the file being absent keeps the engine's built-in baseline). */
+static InputMethod* catalogInstantiate(const ImCatalogEntry& e) {
+    InputMethod* m = nullptr;
+    switch (e.engine) {
+    case ImEngine::English:      m = new EnglishInputMethod(); break;
+    case ImEngine::Korean:       m = new KoreanInputMethod(); break;
+    case ImEngine::JapaneseKana:m = new JapaneseKanaInputMethod(); break;
+    case ImEngine::JapaneseRomaji: m = new JapaneseRomajiInputMethod(); break;
+    case ImEngine::Pinyin:
+        m = new GooglePinyin();
+        m->loadDicts("dict_pinyin.dat", "userdict.dat");
+        return m;
+    case ImEngine::Layout:
+    default:                     m = new RegisteredLayoutMethod(); break;
+    }
+    if (e.dictFile[0] != '\0')
+        m->loadDicts(App::getInstance().getDataPath() + e.dictFile, "");
+    return m;
+}
+
 } // namespace
 
 InputMethodManager& InputMethodManager::getInstance(){
@@ -1133,265 +1457,16 @@ InputMethodManager& InputMethodManager::getInstance(){
         // now (InputDevice loads its .kcm; KeyEvent resolves via its deviceId).
     }
     if(mInst->imeMethods.size() == 0){
-        // English uses a word-completion method (built-in baseline word list,
-        // optionally overridden by english_words.txt in the data path). If the
-        // override file is absent it simply keeps the built-in list.
-        InputMethod*m = new EnglishInputMethod();
-        m->loadDicts(App::getInstance().getDataPath() + "english_words.txt", "");
-        mInst->registeMethod("English",m,cdroid::internal::R::xml::qwerty,"en");
-        // Country letter layouts (first batch: German QWERTY, French AZERTY),
-        // flattened from AOSP LatinIME rows_qwertz/rows_azerty. Each reuses
-        // the English prediction engine unchanged (RegisteredLayoutMethod):
-        // a country word list in the data path (german_words.txt /
-        // french_words.txt) overrides the built-in baseline when present, an
-        // absent file keeps it. Labels are literal native names, the same
-        // rule as pinyin's "中文".
-        InputMethod* de = new RegisteredLayoutMethod();
-        de->loadDicts(App::getInstance().getDataPath() + "german_words.txt", "");
-        mInst->registeMethod("German", de, cdroid::internal::R::xml::qwertz, "de", "Deutsch");
-        InputMethod* fr = new RegisteredLayoutMethod();
-        fr->loadDicts(App::getInstance().getDataPath() + "french_words.txt", "");
-        mInst->registeMethod("French", fr, cdroid::internal::R::xml::azerty, "fr", "Français");
-        // Second batch (AOSP LatinIME rows_spanish/rows_nordic/rows_swiss):
-        // Spanish serves every es variant with a dedicated ñ key; the Nordic
-        // layout is one AOSP layout parameterized per language by
-        // !text/keyspec_nordic_* (KeyboardTextsTable), so each language gets
-        // its own resolved XML (å/æ/ø da+nb, å/ä/ö fi+sv, ü/ö/ä et); Swiss
-        // serves de_CH/fr_CH/it_CH with ü/ö/ä keys doubling as è/é/à. Same
-        // engine/word-list contract as German/French; labels are native
-        // names. Norwegian carries both BCP spellings (nb and no) so either
-        // system locale seeds it.
-        InputMethod* es = new RegisteredLayoutMethod();
-        es->loadDicts(App::getInstance().getDataPath() + "spanish_words.txt", "");
-        mInst->registeMethod("Spanish", es, cdroid::internal::R::xml::spanish, "es", "Español");
-        InputMethod* da = new RegisteredLayoutMethod();
-        da->loadDicts(App::getInstance().getDataPath() + "danish_words.txt", "");
-        mInst->registeMethod("Danish", da, cdroid::internal::R::xml::danish, "da", "Dansk");
-        InputMethod* fi = new RegisteredLayoutMethod();
-        fi->loadDicts(App::getInstance().getDataPath() + "finnish_words.txt", "");
-        mInst->registeMethod("Finnish", fi, cdroid::internal::R::xml::finnish, "fi", "Suomi");
-        InputMethod* nb = new RegisteredLayoutMethod();
-        nb->loadDicts(App::getInstance().getDataPath() + "norwegian_words.txt", "");
-        mInst->registeMethod("Norwegian", nb, cdroid::internal::R::xml::norwegian, "nb,no", "Norsk");
-        InputMethod* sv = new RegisteredLayoutMethod();
-        sv->loadDicts(App::getInstance().getDataPath() + "swedish_words.txt", "");
-        mInst->registeMethod("Swedish", sv, cdroid::internal::R::xml::swedish, "sv", "Svenska");
-        InputMethod* et = new RegisteredLayoutMethod();
-        et->loadDicts(App::getInstance().getDataPath() + "estonian_words.txt", "");
-        mInst->registeMethod("Estonian", et, cdroid::internal::R::xml::estonian, "et", "Eesti");
-        InputMethod* ch = new RegisteredLayoutMethod();
-        ch->loadDicts(App::getInstance().getDataPath() + "swiss_words.txt", "");
-        mInst->registeMethod("Swiss", ch, cdroid::internal::R::xml::swiss, "de-CH,fr-CH,it-CH", "Schweiz");
-        // Third batch (AOSP LatinIME rows_east_slavic): Russian and Ukrainian
-        // share the ЙЦУКЕН layout parameterized by !text/keyspec_east_slavic_*
-        // (row1_9 щ / row3_5 и shared; row2 ы э vs і є). Long-press accents:
-        // ru е→ё ь→ъ; uk і→ї г→ґ ь→ъ. Row 1 carries AOSP's explicit digit
-        // hints (й→1 … з→0) with digit long-press popups. Same engine and
-        // word-list contract as the batches above; labels are native names.
-        InputMethod* ru = new RegisteredLayoutMethod();
-        ru->loadDicts(App::getInstance().getDataPath() + "russian_words.txt", "");
-        mInst->registeMethod("Russian", ru, cdroid::internal::R::xml::russian, "ru", "Русский");
-        InputMethod* ua = new RegisteredLayoutMethod();
-        ua->loadDicts(App::getInstance().getDataPath() + "ukrainian_words.txt", "");
-        mInst->registeMethod("Ukrainian", ua, cdroid::internal::R::xml::ukrainian, "uk", "Українська");
-        // Greek (AOSP LatinIME rows_greek): ;ςερτυθιοπ / ασδφγηξκλ /
-        // ζχψωβνμ with AOSP's digit hints on row 1 and the full
-        // polytonic vowel popups (ά first on the house-hinted keys).
-        InputMethod* el = new RegisteredLayoutMethod();
-        el->loadDicts(App::getInstance().getDataPath() + "greek_words.txt", "");
-        mInst->registeMethod("Greek", el, cdroid::internal::R::xml::greek, "el", "Ελληνικά");
-        // Fourth batch (AOSP LatinIME rows_south_slavic/rows_bulgarian/
-        // rows_bulgarian_bds/rows_mongolian/rows_armenian_phonetic/
-        // rows_georgian): the remaining Cyrillic layouts plus the two
-        // Caucasus scripts. South Slavic covers Serbian and Macedonian
-        // (shared љњерт base, ћ/ѕ vs ќ/ѓ diverging); Bulgarian phonetic
-        // and BDS are two layouts on one locale; Mongolian is ЙЦУКЕН
-        // with ү/ө dedicated keys; Armenian phonetic is the only
-        // four-letter-row layout (ե long-presses և); Georgian popups
-        // carry the archaic Asomtavruli-era letters. All with AOSP's
-        // explicit row-1 digit hints. Same engine and word-list
-        // contract as the batches above; labels are native names.
-        InputMethod* sr = new RegisteredLayoutMethod();
-        sr->loadDicts(App::getInstance().getDataPath() + "serbian_words.txt", "");
-        mInst->registeMethod("Serbian", sr, cdroid::internal::R::xml::serbian, "sr", "Српски");
-        InputMethod* mk = new RegisteredLayoutMethod();
-        mk->loadDicts(App::getInstance().getDataPath() + "macedonian_words.txt", "");
-        mInst->registeMethod("Macedonian", mk, cdroid::internal::R::xml::macedonian, "mk", "Македонски");
-        InputMethod* bg = new RegisteredLayoutMethod();
-        bg->loadDicts(App::getInstance().getDataPath() + "bulgarian_words.txt", "");
-        mInst->registeMethod("Bulgarian", bg, cdroid::internal::R::xml::bulgarian, "bg", "Български");
-        InputMethod* bd = new RegisteredLayoutMethod();
-        bd->loadDicts(App::getInstance().getDataPath() + "bulgarian_bds_words.txt", "");
-        mInst->registeMethod("Bulgarian BDS", bd, cdroid::internal::R::xml::bulgarian_bds, "bg", "Български (БДС)");
-        InputMethod* mn = new RegisteredLayoutMethod();
-        mn->loadDicts(App::getInstance().getDataPath() + "mongolian_words.txt", "");
-        mInst->registeMethod("Mongolian", mn, cdroid::internal::R::xml::mongolian, "mn", "Монгол");
-        InputMethod* hy = new RegisteredLayoutMethod();
-        hy->loadDicts(App::getInstance().getDataPath() + "armenian_words.txt", "");
-        mInst->registeMethod("Armenian", hy, cdroid::internal::R::xml::armenian, "hy", "Հայերեն");
-        InputMethod* ka = new RegisteredLayoutMethod();
-        ka->loadDicts(App::getInstance().getDataPath() + "georgian_words.txt", "");
-        mInst->registeMethod("Georgian", ka, cdroid::internal::R::xml::georgian, "ka", "ქართული");
-        // Fifth batch (AOSP LatinIME rows_hebrew/rows_arabic/rows_farsi):
-        // the RTL layouts — the fleet's first non-left-to-right scripts.
-        // The framework KeyboardView renders XML key order left-to-right
-        // without mirroring (exactly how AOSP ships these files), and the
-        // RTL bidi/shaping chain was audited first: myicu ubidi is a real
-        // UAX#9 implementation, HarfBuzz shapes Arabic via minikin, and
-        // the default FIRST_STRONG text direction resolves RTL paragraphs
-        // (known gaps: textDirection anyRtl/locale heuristics and
-        // layoutDirection LOCALE mirroring are stubbed — off this path).
-        // Only the single-codepoint subset of AOSP's moreKeys survives
-        // the flatten (framework popups are one codepoint per mini key).
-        // Hebrew row 1 keeps AOSP's digit hints; Arabic hints pair ASCII
-        // digits with Arabic-Indic ١..٠ popups; Farsi hints are the
-        // extended ۱..۰ with an ASCII digit behind. Hebrew carries both
-        // locale spellings (legacy iw, modern he) like Norwegian's nb,no.
-        // Same engine and word-list contract as the batches above;
-        // labels are native names.
-        InputMethod* iw = new RegisteredLayoutMethod();
-        iw->loadDicts(App::getInstance().getDataPath() + "hebrew_words.txt", "");
-        mInst->registeMethod("Hebrew", iw, cdroid::internal::R::xml::hebrew, "iw,he", "עברית");
-        InputMethod* ar = new RegisteredLayoutMethod();
-        ar->loadDicts(App::getInstance().getDataPath() + "arabic_words.txt", "");
-        mInst->registeMethod("Arabic", ar, cdroid::internal::R::xml::arabic, "ar", "العربية");
-        InputMethod* fa = new RegisteredLayoutMethod();
-        fa->loadDicts(App::getInstance().getDataPath() + "farsi_words.txt", "");
-        mInst->registeMethod("Farsi", fa, cdroid::internal::R::xml::farsi, "fa", "فارسی");
-        // Uzbek (Latin qwerty + oʻ/gʻ/ʼ), Thai, Khmer, Lao. Uzbek's
-        // two-codepoint oʻ/gʻ keys ride keyOutputText -> onText, which
-        // now commits text keys (the old listener only logged). The
-        // three Southeast-Asian scripts are flattened from AOSP's
-        // two-page rowkeys switches: default page on the keys, shift
-        // page carried as same-slot long-press popups, multi-codepoint
-        // sequences dropped (composable), combining marks drawn via
-        // the leading-space label trick. Font coverage note: the x64
-        // fonts.xml has a lang=th family (SATGlobal) but no km/lo
-        // families, so Khmer/Lao key labels may tofu until a covering
-        // font family is added; the layouts and codepoints are final.
-        // Same engine and word-list contract as the batches above;
-        // labels are native names.
-        InputMethod* uz = new RegisteredLayoutMethod();
-        uz->loadDicts(App::getInstance().getDataPath() + "uzbek_words.txt", "");
-        mInst->registeMethod("Uzbek", uz, cdroid::internal::R::xml::uzbek, "uz", "Oʻzbekcha");
-        InputMethod* th = new RegisteredLayoutMethod();
-        th->loadDicts(App::getInstance().getDataPath() + "thai_words.txt", "");
-        mInst->registeMethod("Thai", th, cdroid::internal::R::xml::thai, "th", "ไทย");
-        InputMethod* km = new RegisteredLayoutMethod();
-        km->loadDicts(App::getInstance().getDataPath() + "khmer_words.txt", "");
-        mInst->registeMethod("Khmer", km, cdroid::internal::R::xml::khmer, "km", "ខ្មែរ");
-        InputMethod* lo = new RegisteredLayoutMethod();
-        lo->loadDicts(App::getInstance().getDataPath() + "lao_words.txt", "");
-        mInst->registeMethod("Lao", lo, cdroid::internal::R::xml::lao, "lo", "ລາວ");
-        // India batch: Devanagari family first. Same flatten contract as
-        // thai/khmer/lao (default page on keys, shift page as same-slot
-        // popups, multi-codepoint popups dropped as composable, matras
-        // via the leading-space label trick); fonts.xml now ships a
-        // lang="hi" Noto Sans Devanagari family, so key labels render.
-        InputMethod* hi = new RegisteredLayoutMethod();
-        hi->loadDicts(App::getInstance().getDataPath() + "hindi_words.txt", "");
-        mInst->registeMethod("Hindi", hi, cdroid::internal::R::xml::hindi, "hi", "हिन्दी");
-        // Sinhala (AOSP marks the source layout "preliminary"; ported as-is).
-        InputMethod* si = new RegisteredLayoutMethod();
-        si->loadDicts(App::getInstance().getDataPath() + "sinhala_words.txt", "");
-        mInst->registeMethod("Sinhala", si, cdroid::internal::R::xml::sinhala, "si", "සිංහල");
-        // The rest of the India batch. Marathi/HindiCompact share the
-        // Devanagari keystyle branches (independent vowels as popups; the
-        // android-12 sources carry no shift key). Tamil/Telugu are
-        // single-page scripts (no case): ten letters + delete on row 3.
-        InputMethod* mr = new RegisteredLayoutMethod();
-        mr->loadDicts(App::getInstance().getDataPath() + "marathi_words.txt", "");
-        mInst->registeMethod("Marathi", mr, cdroid::internal::R::xml::marathi, "mr", "मराठी");
-        InputMethod* hic = new RegisteredLayoutMethod();
-        hic->loadDicts(App::getInstance().getDataPath() + "hindi_compact_words.txt", "");
-        mInst->registeMethod("HindiCompact", hic, cdroid::internal::R::xml::hindi_compact, "hi",
-                             "हिन्दी (कॉम्पैक्ट)");
-        InputMethod* ta = new RegisteredLayoutMethod();
-        ta->loadDicts(App::getInstance().getDataPath() + "tamil_words.txt", "");
-        mInst->registeMethod("Tamil", ta, cdroid::internal::R::xml::tamil, "ta", "தமிழ்");
-        InputMethod* te = new RegisteredLayoutMethod();
-        te->loadDicts(App::getInstance().getDataPath() + "telugu_words.txt", "");
-        mInst->registeMethod("Telugu", te, cdroid::internal::R::xml::telugu, "te", "తెలుగు");
-        // Kannada/Malayalam/Bengali: the android-12 sources are the flat
-        // 2014-era style (alternates already in moreKeys; no shift page),
-        // ported verbatim. Bengali Akkhor (bn_BD) is the one Bengali
-        // variant with shifted pages (folded to popups). Nepal gets the
-        // traditional layout as the bare entry and the romanized one
-        // disambiguated, per the BDS parenthetical precedent.
-        InputMethod* kn = new RegisteredLayoutMethod();
-        kn->loadDicts(App::getInstance().getDataPath() + "kannada_words.txt", "");
-        mInst->registeMethod("Kannada", kn, cdroid::internal::R::xml::kannada, "kn", "ಕನ್ನಡ");
-        InputMethod* ml = new RegisteredLayoutMethod();
-        ml->loadDicts(App::getInstance().getDataPath() + "malayalam_words.txt", "");
-        mInst->registeMethod("Malayalam", ml, cdroid::internal::R::xml::malayalam, "ml", "മലയാളം");
-        InputMethod* bn = new RegisteredLayoutMethod();
-        bn->loadDicts(App::getInstance().getDataPath() + "bengali_words.txt", "");
-        mInst->registeMethod("Bengali", bn, cdroid::internal::R::xml::bengali, "bn", "বাংলা");
-        InputMethod* bak = new RegisteredLayoutMethod();
-        bak->loadDicts(App::getInstance().getDataPath() + "bengali_akkhor_words.txt", "");
-        mInst->registeMethod("BengaliAkkhor", bak, cdroid::internal::R::xml::bengali_akkhor, "bn",
-                             "বাংলা (অক্ষর)");
-        InputMethod* neT = new RegisteredLayoutMethod();
-        neT->loadDicts(App::getInstance().getDataPath() + "nepali_words.txt", "");
-        mInst->registeMethod("Nepali", neT, cdroid::internal::R::xml::nepali_traditional, "ne",
-                             "नेपाली");
-        InputMethod* neR = new RegisteredLayoutMethod();
-        neR->loadDicts(App::getInstance().getDataPath() + "nepali_romanized_words.txt", "");
-        mInst->registeMethod("NepaliRomanized", neR, cdroid::internal::R::xml::nepali_romanized,
-                             "ne", "नेपाली (रोमन)");
-        /* Tibetan: direct-entry layout (tibetan.xml, CDROID-native — AOSP
-         * LatinIME has no rows_tibetan). The 30 root consonants sit in
-         * Wylie order; each key long-presses its SUBJOINED counterpart
-         * (U+0F90 series) so stacked clusters are typed consonant +
-         * subjoined (ka + subjoined-ka), with HarfBuzz fusing the stack
-         * at render time (verified by the bougsmoke sample). Vowel signs
-         * are bare combining marks and commit straight (Mn marks bypass
-         * the composing engine), so the layout rides the literal
-         * RegisteredLayoutMethod engine with no word list. */
-        InputMethod* bo = new RegisteredLayoutMethod();
-        mInst->registeMethod("Tibetan", bo, cdroid::internal::R::xml::tibetan, "bo", "བོད་ཡིག");
-        /* Uyghur: direct-entry layout (uyghur.xml, CDROID-native — AOSP
-         * LatinIME has none). The 32-letter Arabic-script alphabet fills
-         * three grid rows in textbook order (LTR grid, RTL glyph runs —
-         * the arabic.xml/hebrew.xml convention); the eight hamza-composite
-         * vowels ride keyOutputText (KeyboardView::detectAndSendKey -> onText
-         * commits the two-codepoint pair whole), with the bare base letters
-         * on long-press for word-medial orthography. No shift key (no
-         * letter case, following hebrew.xml). */
-        InputMethod* ug = new RegisteredLayoutMethod();
-        mInst->registeMethod("Uyghur", ug, cdroid::internal::R::xml::uyghur, "ug", "ئۇيغۇرچە");
-        /* Japan/Korea tier 1. Korean: the two-set (dubeolsik) layout
-         * emits Hangul Compatibility Jamo exactly like the physical
-         * keyboard; KoreanInputMethod composes them into syllable blocks
-         * live (deterministic Unicode arithmetic, no dictionary, unlike
-         * pinyin) — space finalizes the composed candidate. The Japanese
-         * kana keyboard (JIS assign) is the next slice; kanji conversion
-         * is a separate dictionary-engine campaign. */
-        InputMethod* ko = new KoreanInputMethod();
-        mInst->registeMethod("Korean", ko, cdroid::internal::R::xml::korean, "ko", "한국어");
-        // Japanese JIS kana-assign keyboard (japan_kana.xml, xkeyboard-config
-        // symbols/jp "kana" as the authority): hiragana keys + the voiced /
-        // semi-voiced sound-mark keys of the @/[ slots; the engine merges
-        // ka+゛->ga etc. Kanji conversion (henkan) is a separate
-        // dictionary-engine campaign, not this slice.
-        InputMethod* ja = new JapaneseKanaInputMethod();
-        mInst->registeMethod("JapaneseKana", ja, cdroid::internal::R::xml::japan_kana,
-                             "ja", "日本語 (かな)");
-        // Japanese romaji input: the qwerty layout + a Wnn-style
-        // longest-match romaji->kana transliteration (konnichiwa ->
-        // こんにちは, yotte -> よって, kya -> きゃ). Same conversion-method
-        // V1 shape as the kana engine.
-        InputMethod* jaR = new JapaneseRomajiInputMethod();
-        mInst->registeMethod("JapaneseRomaji", jaR, cdroid::internal::R::xml::qwerty,
-                             "ja", "日本語 (ローマ字)");
-#ifdef ENABLE_PINYIN2HZ
-        m = new GooglePinyin();
-        m->loadDicts("dict_pinyin.dat","userdict.dat");
-        /* Literal "中文" label: the pinyin keyboard's native name — a native
-         * name is locale-independent by definition, so no string resource is
-         * needed (products override via the labelRes overload). */
-        mInst->registeMethod("GooglePinyin26",m,cdroid::internal::R::xml::qwerty,"zh","中文");
-#endif
+        /* Lazy registration: boot wires ONLY the catalog's defaultOn entries
+         * (English + pinyin); the other forty-odd keyboards are catalog DATA
+         * with no instance until the languages enabler registers them on
+         * demand (ensureMethodRegistered). The persisted enabled snapshot
+         * (loadEnabledMethods right below) is authoritative on repeat runs:
+         * every ":1" name is ensured, every ":0"/unknown stays unmade. */
+        for (const auto& e : kImCatalog)
+            if (e.defaultOn)
+                mInst->ensureMethodRegistered(e.name);
+        mInst->loadEnabledMethods();
         // Default the active method to the first registered one so the
         // composition controller always has an engine before any explicit
         // setInputMethod() (otherwise onChar() no-ops on mIm==null).
