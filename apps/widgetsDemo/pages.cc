@@ -1053,7 +1053,9 @@ void setupFlipper(View* page) {
         });
     }
 
-    // ImageSwitcher: 2 s auto cycle + manual next over the mipmap photos.
+    // ImageSwitcher: 2 s auto cycle + manual next over the demo photos
+    // (res/drawable/demo_photo*.jpg, all 640x360; drawable, not mipmap -
+    // mipmap is for launcher icons that the system picks per density).
     // getDrawable() returns a caller-owned instance (only the ConstantState is
     // shared per resource), and the switcher's drawable setter owns/deletes
     // what it holds — so hand it a fresh ConstantState copy and delete proto.
@@ -1061,9 +1063,9 @@ void setupFlipper(View* page) {
     TextView* iswStatus = (TextView*)page->findViewById(widgetsDemo::R::id::isw_status);
     if (isw) {
         static const int kPhotos[] = {
-            widgetsDemo::R::mipmap::demo_photo, widgetsDemo::R::mipmap::demo_photo2,
-            widgetsDemo::R::mipmap::demo_photo3, widgetsDemo::R::mipmap::demo_photo4,
-            widgetsDemo::R::mipmap::demo_photo5,
+            widgetsDemo::R::drawable::demo_photo, widgetsDemo::R::drawable::demo_photo2,
+            widgetsDemo::R::drawable::demo_photo3, widgetsDemo::R::drawable::demo_photo4,
+            widgetsDemo::R::drawable::demo_photo5,
         };
         constexpr int kPhotoCount = (int)(sizeof(kPhotos) / sizeof(kPhotos[0]));
         auto which = std::make_shared<int>(0);
