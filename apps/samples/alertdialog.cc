@@ -12,6 +12,7 @@ int main(int argc,const char*argv[]){
 
     auto f=[](DialogInterface& dlg,int which){
         LOGD("click button %d",which);
+        dlg.dismiss();
     };
     AlertDialog*dlg;
     int dialogType,nItems;
