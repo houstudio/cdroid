@@ -73,12 +73,17 @@ private:
     Intent* mResultData = nullptr; // borrowed (set by setResult, not deleted by ~Window)
     SendWindowContentChangedAccessibilityEvent* mSendWindowContentChangedAccessibilityEvent;
     // Window-level Activity transitions (owned). Mirror android.app.Activity transition API names,
-    // but implemented Window-level (setAlpha/setPos), not android.transition content-level — CDROID's
-    // Window is the composition root, so only moving the Window / setting surface opacity is visible.
-    ActivityTransition* mEnterTransition   = nullptr; // shown on startActivity open
-    ActivityTransition* mExitTransition    = nullptr; // shown when another Window opens over this (MVP: not driven)
-    ActivityTransition* mReturnTransition  = nullptr; // shown on close/back (null => use mExitTransition)
-    ActivityTransition* mReenterTransition = nullptr; // shown returning to this Window (null => use mEnterTransition)
+    // but implemented Window-level (setAlpha/setPos), not android.transition content transition —
+    // CDROID's Window is the composition root, so only moving the Window / setting surface opacity
+    // is visible. What plays today: the ENTER transition runs on the live window after its first
+    // drawn frame; the close transition runs as a compositor ghost exit on Window::close (the
+    // return transition when set, else the exit one). The reenter transition is stored and
+    // returned but not played yet (TODO: wire it — exit-on-cover and reenter-on-return for the
+    // live window; runActivityTransition's enter=false arm is the ready-made exit driver).
+    ActivityTransition* mEnterTransition   = nullptr; // played on open, after the first drawn frame
+    ActivityTransition* mExitTransition    = nullptr; // close fallback: played as the ghost exit when this window closes
+    ActivityTransition* mReturnTransition  = nullptr; // played as the ghost exit on close (null => use mExitTransition)
+    ActivityTransition* mReenterTransition = nullptr; // reenter on return to this Window (null => use mEnterTransition) — not played yet
     Animator* mCurrentTransitionAnimator   = nullptr; // owned (cancel+delete on replace/~Window)
     // Context menu (PhoneWindow's mContextMenu/mContextMenuHelper): the
     // builder is REUSED across shows (clearAll + repopulate, android-36
