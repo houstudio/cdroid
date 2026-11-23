@@ -120,30 +120,6 @@ void Dialog::show(){
     if(!mCreated) dispatchOnCreate(nullptr);
     onStart();
 
-    // Theme backdrop (AOSP DecorView role): the dialog window surface is
-    // opaque black; when the content supplied no background, paint the live
-    // theme's colorBackground on the frame so unpainted areas follow the
-    // theme (Light shows light — dialogTheme's ThemeOverlay resolves
-    // colorBackground per host theme) instead of raw black.
-    {
-        ViewGroup* frame = (ViewGroup*)mWindow->getChildAt(0);
-        if (frame != nullptr && frame->getBackground() == nullptr) {
-            // Theme.resolveAttribute flattens a color *reference* to its pool
-            // value (TypedValue.data with resourceId=0) — as an ARGB int that
-            // is effectively transparent, so the frame never wipes the dialog
-            // surface between frames and animating content (e.g. the radial
-            // time picker's crossfade) accumulates on the retained surface.
-            // Resolve through obtainStyledAttributes instead — the same
-            // engine path widgets use, which chases the reference.
-            const uint32_t attrs[] = { (uint32_t) internal::R::attr::colorBackground, 0 };
-            auto ta = mContext->obtainStyledAttributes(attrs);
-            if (ta != nullptr) {
-                const int bgColor = (int) ta->getColor(0, 0xFF000000u);
-                frame->setBackground(new ColorDrawable(bgColor));
-            }
-        }
-    }
-
     ViewGroup*frm=(ViewGroup*)mWindow->getChildAt(0);
     MarginLayoutParams*lp=(MarginLayoutParams*)frm->getLayoutParams();
     const int horzMargin = lp->leftMargin+ lp->rightMargin;
@@ -151,7 +127,15 @@ void Dialog::show(){
     Point pt;
     WindowManager::getInstance().getDefaultDisplay().getSize(pt);
     LOGD("size=%dx%d margin=%d,%d",pt.x,pt.y,horzMargin,vertMargin);
-    int widthSpec  = MeasureSpec::makeMeasureSpec(pt.x-horzMargin,MeasureSpec::EXACTLY);
+    /* AOSP floating dialogs measure WRAP_CONTENT on BOTH axes
+     * (PhoneWindow.generateLayout: windowIsFloating -> setLayout(
+     * WRAP_CONTENT, WRAP_CONTENT)); the full-screen EXACTLY width here
+     * stretched every dialog into an edge-to-edge slab - title, list and
+     * buttons all rendered on one screen-filling panel with no card
+     * boundary (the "everything is the same grey" look). Wrap the width
+     * like the height; the min-width clamp below keeps AOSP's
+     * windowMinWidthMajor/Minor policy. */
+    int widthSpec  = MeasureSpec::makeMeasureSpec(pt.x-horzMargin,MeasureSpec::AT_MOST);
     int heightSpec = MeasureSpec::makeMeasureSpec(pt.y-vertMargin,MeasureSpec::AT_MOST);
 
     widthSpec  = frm->getChildMeasureSpec(widthSpec ,0,lp->width);
@@ -173,6 +157,25 @@ void Dialog::show(){
      * to ~1.x rows). AOSP ViewRootImpl sizes a wrap-content window INCLUDING
      * the decor background padding; the manual measure here must do the
      * same or the window is short by 2x the padding. */
+    /* AOSP WindowLayout: a wrap-content window's width is floored by the
+     * themed minimum (windowMinWidthMajor when width runs along the screen's
+     * major axis, windowMinWidthMinor otherwise; the fraction base is the
+     * screen's short side). Without it a list dialog collapses to its widest
+     * row; with it, phone-portrait dialogs stay ~95% and wide screens get
+     * the centered 65%-of-short-side card. */
+    {
+        static const uint32_t attrs[] = { R::attr::windowMinWidthMajor,
+                                          R::attr::windowMinWidthMinor, 0 };
+        auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+        const int shortSide = std::min(pt.x, pt.y);
+        const float frac = ta ? ta->getFraction(pt.x >= pt.y ? 0u : 1u,
+                                                shortSide, shortSide, 0.f) : 0.f;
+        const int minWidth = (int)frac - horzMargin;
+        if (frm->getMeasuredWidth() < minWidth) {
+            const int ws = MeasureSpec::makeMeasureSpec(minWidth, MeasureSpec::EXACTLY);
+            frm->measure(ws, heightSpec);
+        }
+    }
     int bgPadH = 0, bgPadV = 0;
     Rect bgPad;
     if (mWindow->getBackground() != nullptr && mWindow->getBackground()->getPadding(bgPad)) {
