@@ -631,6 +631,20 @@ void App::exit(int code){
         // now, drain the outstanding disk work before the loop stops.
         QueuedWork::waitToFinish();
         mQuitFlag = true;   // exec()'s loop stops on this iteration
+        // Same-millisecond tie hazard: the final event wave often queues
+        // deferred teardowns (Window::finishClose deletes, menu-popup
+        // self-deletes) in the SAME millisecond this sentinel is posted;
+        // when their `when` ties with ours the queue may hand the sentinel
+        // out first, and quit(false) would then purge those posts — their
+        // closures die still holding raw pointers (self/info) and every
+        // target orphans (vg deskclock: teardown Handlers, popup AttachInfo
+        // trees, CascadingMenuInfo lists, scrollbar-thumb clusters). Run the
+        // still-due backlog once here, while the WindowManager and the
+        // singletons are alive; quit(false) afterwards only drops genuinely
+        // future work. Nested drain is safe: the outer drainMessageQueue
+        // already popped this sentinel, and nextDue() hands each remaining
+        // message to exactly one taker.
+        Looper::getMainLooper()->drainMessageQueue();
         MessageQueue* q = Looper::getMainLooper()->getQueue();
         if (q) q->quit(false);
     });
