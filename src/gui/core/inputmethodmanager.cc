@@ -1350,6 +1350,16 @@ InputMethodManager& InputMethodManager::getInstance(){
          * RegisteredLayoutMethod engine with no word list. */
         InputMethod* bo = new RegisteredLayoutMethod();
         mInst->registeMethod("Tibetan", bo, cdroid::internal::R::xml::tibetan, "bo", "བོད་ཡིག");
+        /* Uyghur: direct-entry layout (uyghur.xml, CDROID-native — AOSP
+         * LatinIME has none). The 32-letter Arabic-script alphabet fills
+         * three grid rows in textbook order (LTR grid, RTL glyph runs —
+         * the arabic.xml/hebrew.xml convention); the eight hamza-composite
+         * vowels ride keyOutputText (KeyboardView::detectAndSendKey -> onText
+         * commits the two-codepoint pair whole), with the bare base letters
+         * on long-press for word-medial orthography. No shift key (no
+         * letter case, following hebrew.xml). */
+        InputMethod* ug = new RegisteredLayoutMethod();
+        mInst->registeMethod("Uyghur", ug, cdroid::internal::R::xml::uyghur, "ug", "ئۇيغۇرچە");
         /* Japan/Korea tier 1. Korean: the two-set (dubeolsik) layout
          * emits Hangul Compatibility Jamo exactly like the physical
          * keyboard; KoreanInputMethod composes them into syllable blocks

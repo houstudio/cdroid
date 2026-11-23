@@ -14039,7 +14039,8 @@ namespace R{
             thai = 0x01170044,
             tibetan = 0x01170045,
             ukrainian = 0x01170046,
-            uzbek = 0x01170047,
+            uyghur = 0x01170047,
+            uzbek = 0x01170048,
         };
     }/*namespace xml*/
 
