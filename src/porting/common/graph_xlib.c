@@ -126,17 +126,33 @@ static XRSlot xrSlots[XR_SLOTS];
  * unusable"). */
 static int xrEverComposited = 0;
 
-/* Exact content FNV-1a over one blit rect of the 32bpp client buffer. */
+/* Exact content hash of one blit rect (equal content => equal hash; the
+ * caller skips the XPutImage when it matches). Runs on every blit, so the
+ * fold is eight parallel accumulators instead of one dependent multiply
+ * per byte; the byte loop remains for the < 8 byte row tail. */
 static unsigned long xrRectHash(XImage*img, const GFXRect*rs) {
-    unsigned long h = 1469598103934665603UL;
+    uint64_t h = 1469598103934665603ULL;
+    const uint64_t prime = 1099511628211ULL;
     const uint8_t* base = (const uint8_t*)img->data;
     for (int y = 0; y < rs->h; y++) {
         const uint8_t* p = base + (size_t)(rs->y + y) * img->bytes_per_line
                              + (size_t)rs->x * 4;
-        const uint8_t* e = p + (size_t)rs->w * 4;
-        while (p < e) { h ^= *p++; h *= 1099511628211UL; }
+        size_t left = (size_t)rs->w * 4;
+        uint64_t acc[8];
+        for (int k = 0; k < 8; k++) acc[k] = h;
+        int k = 0;
+        while (left >= sizeof(uint64_t)) {
+            uint64_t v;
+            memcpy(&v, p, sizeof(v));
+            acc[k] = (acc[k] ^ v) * prime;
+            p += sizeof(uint64_t);
+            left -= sizeof(uint64_t);
+            if (++k == 8) k = 0;
+        }
+        for (k = 0; k < 8; k++) h = (h ^ acc[k]) * prime;
+        while (left--) { h ^= *p++; h *= prime; }
     }
-    return h;
+    return (unsigned long)h;
 }
 
 static XRSlot* xrSlot(XImage*img) {
