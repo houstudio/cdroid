@@ -585,10 +585,15 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }*/
     opt.eMirror = E_MI_GFX_MIRROR_NONE;
     opt.eRotate = E_MI_GFX_ROTATE_0;
-    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h))
-        opt.eMode = E_MI_GFX_BITBLT_MODE_BILINEAR;   /* explicit when scaling */
-    /* Window-scale blits don't need BILINEAR precision - NEAREST (the sigma
-     * twin's choice) is the cheaper sampler if speed is ever traded here. */
+    if (dstrect && (dstrect->w != rs.w || dstrect->h != rs.h)) {
+        /* GFXBlitOpt.filter (cdgraph.h): NEAREST is texel-exact — the mode
+         * the dim tile's 1x1 solid fill needs (bilinear weights a lone texel
+         * by sample distance = a triangle gradient, not a flat fill);
+         * BILINEAR stays the default for scaled UI surfaces. */
+        opt.eMode = (blitopt && blitopt->filter == GFX_SCALE_NEAREST)
+                  ? E_MI_GFX_BITBLT_MODE_NEAREST
+                  : E_MI_GFX_BITBLT_MODE_BILINEAR;
+    }
 
     stSrcRect.s32Xpos = rs.x;
     stSrcRect.s32Ypos = rs.y;

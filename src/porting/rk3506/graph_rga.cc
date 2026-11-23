@@ -696,6 +696,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
          * Everything else composites; the flag set is routed by
          * rgaOverMode (see its comment): premul = the cairo-faithful
          * paper ruling, raw = let the RGA premultiply the source itself. */
+        /* GFXBlitOpt.filter: librga exposes IM_INTERP_* usage bits
+         * (DEFAULT/LINEAR/CUBIC/AVERAGE), but the field's zero-value
+         * contract pins filter==BILINEAR to the historic resting sampler
+         * (no interp bits), so GFX_SCALE_NEAREST is honored by the same
+         * no-bits path — point-sampled on RGA2-Lite. Setting
+         * IM_INTERP_LINEAR for an explicit bilinear is a board-verified
+         * change, not a drive-by. */
         int usage = IM_SYNC;
         if (op == GFX_OP_COPY)
             usage |= IM_ALPHA_BLEND_SRC;

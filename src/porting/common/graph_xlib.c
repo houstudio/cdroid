@@ -473,6 +473,12 @@ int32_t GFXInit() {
         values.graphics_exposures = False;
         mainGC = XCreateGC(x11Display,x11Window,GCGraphicsExposures, &values);
         eventGC = XCreateGC(x11EventDisplay,x11Window,GCGraphicsExposures, &values);
+        /* Black window background — the empty-task-area backdrop at the X
+         * level: the server paints it at map and on every Expose itself,
+         * so never-presented sparse areas are uniformly black (the app
+         * window's default background flickered WHITE against the
+         * zero-black primary: startup flapped black -> white -> content). */
+        XSetWindowBackground(x11Display, x11Window, BlackPixel(x11Display, screen));
         XSelectInput(evd, x11Window, ExposureMask | KeyPressMask|KeyReleaseMask |ResizeRedirectMask|
                      ButtonPressMask | ButtonReleaseMask | PointerMotionMask | Button1MotionMask | Button2MotionMask );
         XMapWindow(evd,x11Window);
@@ -646,10 +652,13 @@ static void X11Present(int x,int y,int w,int h) {
 
 static pixman_color_t argb32_to_pixman_color(uint32_t argb) {
     pixman_color_t color;
-    color.alpha = (argb >> 24) & 0xFF * 0xFFFF / 0xFF; // Alpha: 0-255 -> 0-65535
-    color.red   = (argb >> 16) & 0xFF * 0xFFFF / 0xFF; // Red: 0-255 -> 0-65535
-    color.green = (argb >> 8)  & 0xFF * 0xFFFF / 0xFF; // Green: 0-255 -> 0-65535
-    color.blue  = (argb >> 0)  & 0xFF * 0xFFFF / 0xFF; // Blue: 0-255 -> 0-65535
+    /* & binds LOOSER than * and /: the unparenthesized form parsed as
+     * (channel) & (0xFF*0xFFFF/0xFF) — 0xFF000000 came out ~0-alpha full
+     * RED (the birth fill painted the screen red). */
+    color.alpha = ((argb >> 24) & 0xFF) * 0xFFFF / 0xFF; // Alpha: 0-255 -> 0-65535
+    color.red   = ((argb >> 16) & 0xFF) * 0xFFFF / 0xFF; // Red: 0-255 -> 0-65535
+    color.green = ((argb >> 8)  & 0xFF) * 0xFFFF / 0xFF; // Green: 0-255 -> 0-65535
+    color.blue  = ((argb >> 0)  & 0xFF) * 0xFFFF / 0xFF; // Blue: 0-255 -> 0-65535
     return color;
 }
 
@@ -891,7 +900,13 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                     {0, XDoubleToFixed((double)rs.h / dstH2), 0},
                     {0, 0, XDoubleToFixed(1)}}};
                 XRenderSetPictureTransform(x11Display, s->pic, &xf);
-                XRenderSetPictureFilter(x11Display, s->pic, "bilinear", NULL, 0);
+                /* Nearest for solid-fill tiles (a 1x1 scaled up bilinearly
+                 * weights each sample by its distance to the texel center —
+                 * a triangle gradient, not a flat fill); bilinear for real
+                 * UI surfaces (hard stair steps on scale-up otherwise). */
+                XRenderSetPictureFilter(x11Display, s->pic,
+                        (opt && opt->filter == GFX_SCALE_NEAREST)
+                            ? "nearest" : "bilinear", NULL, 0);
             }
             XRenderComposite(x11Display, xrop, s->pic, mask, xrMainPic,
                     rs.x, rs.y, 0, 0,

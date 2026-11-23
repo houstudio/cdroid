@@ -127,17 +127,30 @@ typedef enum {
                             historical GFXBlit behavior */
 } GFXOp;
 
-/**Blit options; behavior modifiers only (operator + alpha). GEOMETRY
+/**Scaling interpolation for @ref GFXBlit's scaled route (XRender picture
+    filter; GE backends approximate). BILINEAR is the default for UI
+    surfaces; NEAREST is texel-exact — required when a tiny source is
+    scaled up as a solid fill (a 1x1 dim tile under bilinear weights every
+    sample by its distance to the texel center: a triangle gradient
+    instead of a flat fill).*/
+typedef enum {
+    GFX_SCALE_BILINEAR = 0,   /**< smooth (default; zero-value = historic) */
+    GFX_SCALE_NEAREST  = 1    /**< texel-exact, for solid-color fills */
+} GFXScaleFilter;
+
+/**Blit options; behavior modifiers only (operator + alpha + filter). GEOMETRY
     (the dst rect) is a first-class signature parameter, not an opt field —
     a silently-ignored geometry modifier is a wrong-output bug. Behavior
     additions extend this struct; geometry evolution may change the
     signature (tree-locked, no external consumers). Pass NULL for the
-    default (GFX_OP_OVER, opaque). A non-NULL opt sets
-    fields: op as given, and alpha as the whole-source multiplier
-    (255 = no fade) — no surface state is consulted or restored.*/
+    default (GFX_OP_OVER, opaque, bilinear). A non-NULL opt sets
+    fields: op as given, alpha as the whole-source multiplier
+    (255 = no fade), filter as the scaling interpolation — no surface
+    state is consulted or restored.*/
 typedef struct {
     GFXOp op;
     uint8_t alpha;    /**< whole-source fade multiplier, 255 = opaque */
+    GFXScaleFilter filter;   /**< scaled-route interpolation */
 } GFXBlitOpt;
 
 /**This function Blit source surface to dest surface .

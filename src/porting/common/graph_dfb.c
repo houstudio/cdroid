@@ -151,7 +151,10 @@ int32_t GFXSetSurfaceColorKey(GFXHANDLE surface,uint32_t color) {
 int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurface,const GFXRect*srcrect, const GFXBlitOpt* opt) {
     int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
     int dy = dstrect ? dstrect->y : 0;
-    /* Scaling: IDirectFBSurface::StretchBlit handles it natively. */
+    /* Scaling: IDirectFBSurface::StretchBlit handles it natively.
+     * GFXBlitOpt.filter approximates: StretchBlt's resting sampler is
+     * point-sampled, so GFX_SCALE_NEAREST (the dim tile's flat fill) is
+     * satisfied by the default path; BILINEAR rides the same sampler. */
 
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route

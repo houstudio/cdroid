@@ -571,6 +571,9 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     }*/
     opt.eMirror = E_MI_GFX_MIRROR_NONE;
     opt.eRotate = E_MI_GFX_ROTATE_0;
+    /* GFXBlitOpt.filter approximates here (ssd202's resting sampler);
+     * GFX_SCALE_NEAREST maps to the same path as the default — the GE has
+     * no per-blit interpolation switch (the ssd2351 twin does: eMode). */
     /* ssd202 GE has no BitBlt-mode knob: MI_GFX_Opt_t.eMode /
      * E_MI_GFX_BITBLT_MODE_* exist only in newer SDKs (ssd2351 has them).
      * Scaled blits take the engine's fixed sampling here, which is fine for

@@ -384,6 +384,10 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
          * The framework never asks for rotation here (it pre-rotates window
          * canvases), so only the scale/1:1 distinction matters. */
         blt.flag_h = scaling ? G2D_BLT_NONE_H : (G2D_BLT_NONE|G2D_ROT_0);
+        /* GFXBlitOpt.filter approximates: the classic g2d_blt_h API exposes
+         * no interpolation field, so the VSU's resting sampler serves both
+         * NEAREST (its point-sampled default — the dim tile's flat fill is
+         * safe) and BILINEAR. */
         blt.src_image_h.width = nsrc->width;
         blt.src_image_h.height = nsrc->height;
         blt.src_image_h.laddr[0]=(uintptr_t)((nsrc->kbuffer||nsrc->ishw)?nsrc->kbuffer:nsrc->buffer);
