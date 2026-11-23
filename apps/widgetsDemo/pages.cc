@@ -1063,9 +1063,8 @@ void setupFlipper(View* page) {
     TextView* iswStatus = (TextView*)page->findViewById(widgetsDemo::R::id::isw_status);
     if (isw) {
         static const int kPhotos[] = {
-            widgetsDemo::R::drawable::demo_photo, widgetsDemo::R::drawable::demo_photo2,
-            widgetsDemo::R::drawable::demo_photo3, widgetsDemo::R::drawable::demo_photo4,
-            widgetsDemo::R::drawable::demo_photo5,
+            widgetsDemo::R::drawable::demo_photo2, widgetsDemo::R::drawable::demo_photo3,
+            widgetsDemo::R::drawable::demo_photo4, widgetsDemo::R::drawable::demo_photo5,
         };
         constexpr int kPhotoCount = (int)(sizeof(kPhotos) / sizeof(kPhotos[0]));
         auto which = std::make_shared<int>(0);

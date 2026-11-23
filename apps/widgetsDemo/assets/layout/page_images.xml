@@ -54,7 +54,7 @@
                         android:layout_height="90dp"
                         android:background="@drawable/tile_blue"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/demo_photo"  android:importantForAccessibility="no"/>
+                        android:src="@drawable/demo_photo5"  android:importantForAccessibility="no"/>
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -75,7 +75,7 @@
                         android:layout_height="90dp"
                         android:background="@drawable/tile_violet"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/demo_photo"  android:importantForAccessibility="no"/>
+                        android:src="@drawable/demo_photo5"  android:importantForAccessibility="no"/>
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -95,7 +95,7 @@
                         android:layout_height="90dp"
                         android:background="@drawable/tile_teal"
                         android:scaleType="fitXY"
-                        android:src="@drawable/demo_photo"  android:importantForAccessibility="no"/>
+                        android:src="@drawable/demo_photo5"  android:importantForAccessibility="no"/>
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
