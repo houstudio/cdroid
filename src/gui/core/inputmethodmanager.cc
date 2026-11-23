@@ -215,7 +215,10 @@ static std::string catalogSelfName(const ImCatalogEntry& e) {
         if (comma == std::string::npos) break;
         pos = comma + 1;
     }
-    return std::string();
+    /* i18n-miss with no variant override: the registration name (the
+     * methodDisplayName rule - an empty display entry shows the name), so
+     * a language outside the display table still labels its row. */
+    return e.name;
 }
 
 /* Defined below by RegisteredLayoutMethod (the Layout engine class). */
@@ -1147,10 +1150,27 @@ public:
             row->setGravity(Gravity::CENTER_VERTICAL);
             LinearLayout* texts = new LinearLayout(mContext);
             texts->setOrientation(LinearLayout::VERTICAL);
+            /* Mixed-direction friendliness (the Android language-list
+             * convention): every row starts at the SAME left edge and the
+             * text itself resolves per content - FIRST_STRONG renders an
+             * Arabic/Hebrew label with its natural right-to-left run order
+             * while the block stays left-anchored, matching how Settings
+             * ships its language list. Pinning both explicitly keeps the
+             * rows stable against theme-default drift. */
             auto* t1 = new TextView(mContext);
             t1->setTextAppearance(mContext, cdroid::internal::R::style::TextAppearance_Medium);
+            /* Absolute LEFT, not START: START is layout-direction relative,
+             * and a first-strong RTL paragraph (Farsi/Hebrew rows) flips it,
+             * parking the label on the right while the CJK secondary line
+             * stays left - the "one left, one right" mismatch. LEFT pins
+             * both labels to the same edge; the RTL text still renders in
+             * its natural order inside the left-anchored block. */
+            t1->setGravity(Gravity::LEFT);
+            t1->setTextDirection(View::TEXT_DIRECTION_FIRST_STRONG);
             auto* t2 = new TextView(mContext);
             t2->setTextAppearance(mContext, cdroid::internal::R::style::TextAppearance_Small);
+            t2->setGravity(Gravity::LEFT);
+            t2->setTextDirection(View::TEXT_DIRECTION_FIRST_STRONG);
             texts->addView(t1, new LinearLayout::LayoutParams(-1, -2));
             texts->addView(t2, new LinearLayout::LayoutParams(-1, -2));
             auto* box = new CheckBox(mContext);
@@ -1202,7 +1222,10 @@ void InputMethodManager::showMoreLanguagesPicker(){
     });
     b.setView(lv);
     b.setPositiveButton(imeString(cdroid::internal::R::string::ok), nullptr);
-    b.setOnDismissListener([this](Dialog&){
+    /* The adapter outlives setView's ListView (~ListView does NOT delete a
+     * plain mAdapter - only its header wrapper), so the dismiss hop reaps it
+     * alongside the dialog; the raw toggle back-pointer dies with the run. */
+    b.setOnDismissListener([this, adapter](Dialog&){
         /* Deferred repossess: this listener can run INSIDE Dialog's own
          * dismiss stack — AlertController's posted auto-dismiss
          * (alertcontroller.cc onButtonClick), cancel(), window sweeps —
@@ -1221,8 +1244,9 @@ void InputMethodManager::showMoreLanguagesPicker(){
         if(dlg == nullptr) return;
         mLangDialog = nullptr;
         Handler* h = new Handler();
-        h->post([h, dlg](){
+        h->post([h, dlg, adapter](){
             delete dlg;
+            delete adapter;
             delete h;
         });
     });
