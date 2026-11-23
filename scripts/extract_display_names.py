@@ -121,6 +121,13 @@ def main():
         if not lang and not (region and (has_region or by_convention)):
             missed.append(locale_id)
 
+    # Compliance overrides: host-glibc values that must not ship verbatim.
+    # zh-TW's glibc country_name carries a political designation; China's
+    # external-facing convention ("中国台湾") ships instead (re-applied
+    # every rerun so the pipeline cannot resurrect the upstream string).
+    TERRITORY_OVERRIDES = {"zh-TW": "中国台湾"}
+    territories.update(TERRITORY_OVERRIDES)
+
     for name, data in (("languages-display.json", languages),
                        ("territories-display.json", territories)):
         out = os.path.join(RESOURCE_DIR, name)
