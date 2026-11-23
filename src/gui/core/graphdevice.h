@@ -93,6 +93,44 @@ private:
     std::vector<Rect> mComposeBounds;
     std::vector<class Window*> mComposeWins;
     std::vector<Cairo::RefPtr<Canvas>> mComposeSurfaces;
+    /* True while a FLAG_DIM_BEHIND window is being composited (the DimLayer
+     * seat is up): show/dismiss edges trigger the full-recompose expansion
+     * in composeSurfaces. */
+    bool mDimComposing = false;
+    /* 1x1 opaque-black scratch surface for the FLAG_DIM_BEHIND fill: it
+     * rides the scaled-alpha GFXBlit route (the window-fade path) — the
+     * only compositing primitive every backend presents. Direct
+     * mPrimaryContext cairo fills never reach the xlib server-side pixmap
+     * (the presented store), so they are invisible there. Lazily created
+     * on the first dim seat; freed in ~GraphDevice. */
+    void* mDimTile = nullptr;
+    /* Already-dimmed region on the primary (idempotence guard): the dim
+     * fill OVERs black at dimAmount, so re-dimming pixels that are not
+     * first re-composited from the windows below compounds exponentially
+     * (0.6 x 0.6 x ... — the inset band of a translucent seat window
+     * measured 0.4^3 on prefdemo). Each pass dims only NEW area plus the
+     * below-seat rects freshly re-blitted this pass (dimAccum); reset on
+     * the show/dismiss edges, where the full-recompose expansion repaints
+     * everything undimmed. */
+    Cairo::RefPtr<Cairo::Region> mDimApplied;
+    /* Backdrop damage: screen rects vacated by a moving/removing surface
+     * that NO window claims. Consumed at the top of composeSurfaces —
+     * minus the current window frames, the remainder is cleared to the
+     * opaque empty backdrop (a device screen is black behind everything).
+     * Without it a single-window app keeps the vacated pixels' last frame
+     * forever: the enter-slide leaves a faded trail under the dialog, the
+     * removed surface leaves its ghost. */
+    Cairo::RefPtr<Cairo::Region> mBackdropDamage;
+    /* The birth fill has not run yet (see composeSurfaces): the empty
+     * backdrop is established INSIDE the first content compose pass, so
+     * the black never presents alone — an init-time fill marked the full
+     * screen dirty and a WM-triggered refresh shipped a standalone black
+     * phase (~4 frames) before any content existed. */
+    bool mBackdropBirthPending = true;
+public:
+    /* Mark a global-screen rect as vacated (see mBackdropDamage). */
+    void damageBackdrop(const Rect& grc);
+private:
     /* Compose-time upward re-composite propagation for translucent windows
      * (see graphdevice.cc) — member for the Window friend access. */
     void propagateToTranslucentAbove(std::vector<class Window*>&wins, size_t i,

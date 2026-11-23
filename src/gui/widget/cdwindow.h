@@ -262,6 +262,7 @@ private:
     // AOSP PhoneWindow.generateLayout's windowCloseOnTouchOutside read.
     void loadThemeCloseOnTouchOutside();
     void loadThemeFloating();
+    void loadThemeDim();
     // AOSP DecorView.setBackgroundFallback (its BackgroundFallback member folded into the
     // fused Window). Owns the drawable — Java's GC becomes a delete.
     void setBackgroundFallback(Drawable* fallbackDrawable);

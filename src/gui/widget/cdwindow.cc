@@ -61,6 +61,7 @@ Window::Window(Context*ctx,const AttributeSet*atts)
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
     loadThemeFloating();
+    loadThemeDim();
     loadThemeSwipeToDismiss();
 }
 
@@ -118,6 +119,27 @@ void Window::loadThemeFloating() {
     auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
     if (!ta) return;
     mIsFloating = ta->getBoolean(0, false);
+}
+
+void Window::loadThemeDim() {
+    // AOSP PhoneWindow.generateLayout (PhoneWindow.java:2549-2560): the
+    // backgroundDimEnabled boolean's DEFAULT is mIsFloating — "All dialogs
+    // should have the window dimmed" — so floating windows dim unless the
+    // theme opts out (toasts/panels set backgroundDimEnabled=false). The
+    // flag + amount land in the window attributes; the compositor's DimLayer
+    // seat consumes them (GraphDevice::composeSurfaces). Must run after
+    // loadThemeFloating (the default reads its result).
+    if (mContext == nullptr) return;
+    static const uint32_t attrs[] = {R::attr::backgroundDimEnabled,
+                                     R::attr::backgroundDimAmount, 0};
+    auto ta = mContext->getTheme().obtainStyledAttributes(attrs);
+    if (!ta) return;
+    if (ta->getBoolean(0, mIsFloating)) {
+        mWindowAttributes.flags |= WindowManager::LayoutParams::FLAG_DIM_BEHIND;
+        mWindowAttributes.dimAmount = ta->getFloat(1, 0.5f);
+        LOGD("window %p dim: floating=%d -> FLAG_DIM_BEHIND amount=%.2f",
+             this, (int)mIsFloating, mWindowAttributes.dimAmount);
+    }
 }
 
 Window::Window(int x,int y,int width,int height,int type)
@@ -187,6 +209,7 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
         loadThemeWindowAnimations();
         loadThemeWindowBackground();
         loadThemeFloating();
+        loadThemeDim();
         loadThemeSwipeToDismiss();
     }
 }
@@ -344,6 +367,7 @@ void Window::setTheme(int resid){
     loadThemeWindowBackground();
     loadThemeCloseOnTouchOutside();
     loadThemeFloating();
+    loadThemeDim();
     loadThemeSwipeToDismiss();
 }
 

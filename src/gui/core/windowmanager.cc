@@ -522,6 +522,11 @@ void WindowManager::exposeRegionBelow(Window*w,const Rect&grc,bool onlyVisible){
         if (onlyVisible && (*it)->mVisibleRgn && (*it)->mVisibleRgn->empty()) continue;
         damageWindow((*it),grc);
     }
+    /* Vacated pixels with no window beneath keep their last frame forever
+     * (single-window apps: the enter-slide's faded trail under a dialog) —
+     * hand the rect to the backdrop damage too; compose clears whatever
+     * stays unclaimed after subtracting the current window frames. */
+    GraphDevice::getInstance().damageBackdrop(grc);
 }
 
 void WindowManager::damageRegion(const Rect&grc){
@@ -533,6 +538,7 @@ void WindowManager::damageRegion(const Rect&grc){
     for(auto w : mWindows){
         damageWindow(w,grc);
     }
+    GraphDevice::getInstance().damageBackdrop(grc);
 }
 
 

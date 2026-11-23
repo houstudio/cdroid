@@ -101,6 +101,7 @@ public:
         static constexpr int FLAG_NOT_TOUCH_MODAL     = 0x00000020;   // :2864
         static constexpr int FLAG_ALT_FOCUSABLE_IM    = 0x00020000;   // :2935
         static constexpr int FLAG_WATCH_OUTSIDE_TOUCH = 0x00040000;   // :3003 — receive ACTION_OUTSIDE for downs outside the window
+        static constexpr int FLAG_DIM_BEHIND          = 0x00000002;   // :1690
         static constexpr int FLAG_SPLIT_TOUCH         = 0x00800000;   // :3089
         /* AOSP window types (WindowManager.LayoutParams, android-36:998-1006):
            TYPE_APPLICATION is the base activity type (2, matches Window's
@@ -124,6 +125,11 @@ public:
          * Zero for every pre-existing window. */
         float horizontalMargin = 0.0f;   // WindowManager.java:4009
         float verticalMargin = 0.0f;     // WindowManager.java:4018
+        /* AOSP LayoutParams.dimAmount: the dim opacity when FLAG_DIM_BEHIND
+         * is set (1.0 = full black). PhoneWindow seeds it from
+         * ?android:backgroundDimAmount (code default 0.5f; the themed base
+         * carries 0.6). */
+        float dimAmount = 1.0f;
         /* AOSP LayoutParams.accessibilityTitle (android-36): the title the
          * window announces to accessibility. PopupWindow seeds it with the
          * localized popup_window_default_title (PopupWindow.java:1482). */
