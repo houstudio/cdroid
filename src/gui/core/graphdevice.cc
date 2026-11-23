@@ -710,7 +710,22 @@ void GraphDevice::composeSurfaces(){
                 const GFXRect dimSrc = { 0, 0, 1, 1 };
                 const auto dimFill = [&](int x, int y, int w, int h) {
                     GFXRect d = { x, y, (uint32_t)w, (uint32_t)h };
-                    GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt);
+                    if (GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt) == E_OK)
+                        return;
+                    /* Scale-rejecting backends (plain fb and friends refuse
+                     * a size-mismatched dst): fall back to the cairo veil
+                     * straight on the primary buffer — correct wherever the
+                     * buffer IS the presentation target. The GE tile route
+                     * above exists for the split-buffer backends (xlib's
+                     * server-side pixmap) and NEAREST-capable GE engines. */
+                    mPrimaryContext->save();
+                    mPrimaryContext->reset_clip();
+                    mPrimaryContext->rectangle(x, y, w, h);
+                    mPrimaryContext->clip();
+                    mPrimaryContext->set_source_rgba(0, 0, 0, dimAmount);
+                    mPrimaryContext->set_operator(Cairo::Context::Operator::OVER);
+                    mPrimaryContext->fill();
+                    mPrimaryContext->restore();
                 };
                 for (int j = 0; j < fillRgn->get_num_rectangles(); j++) {
                     const RectangleInt dr = fillRgn->get_rectangle(j);
