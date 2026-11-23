@@ -135,13 +135,39 @@ void Dialog::show(){
      * boundary (the "everything is the same grey" look). Wrap the width
      * like the height; the min-width clamp below keeps AOSP's
      * windowMinWidthMajor/Minor policy. */
-    int widthSpec  = MeasureSpec::makeMeasureSpec(pt.x-horzMargin,MeasureSpec::AT_MOST);
     int heightSpec = MeasureSpec::makeMeasureSpec(pt.y-vertMargin,MeasureSpec::AT_MOST);
-
-    widthSpec  = frm->getChildMeasureSpec(widthSpec ,0,lp->width);
     heightSpec = frm->getChildMeasureSpec(heightSpec,0,lp->height);
-    frm->measure(widthSpec,heightSpec);
-    LOGD("spec=%x/%x measured=%dx%d",widthSpec,heightSpec,frm->getMeasuredWidth(),frm->getMeasuredHeight());
+    /* AOSP ViewRootImpl.measureHierarchy: a WRAP_CONTENT window never gets
+     * measured at the full screen width first. The decor is first tried at
+     * a narrow base size (config_prefDialogWidth, 320dp) so large screens
+     * do not stretch a one-line dialog edge to edge; while the decor reports
+     * MEASURED_STATE_TOO_SMALL the size is bumped to the midpoint of base
+     * and desired, and only a still-too-small result falls back to the full
+     * desired width. This is what keeps AOSP dialogs as narrow cards even
+     * for long lists (rows wrap inside the card instead of sizing it). */
+    const int desiredWidth = pt.x - horzMargin;
+    const int baseSize = (int) mContext->getResources()
+        .getDimensionPixelSize(internal::R::dimen::config_prefDialogWidth);
+    bool goodMeasure = false;
+    int measuredWidth = 0;
+    const auto tryWidth = [&](int available) {
+        const int ws = frm->getChildMeasureSpec(
+            MeasureSpec::makeMeasureSpec(available, MeasureSpec::AT_MOST), 0, lp->width);
+        frm->measure(ws, heightSpec);
+        measuredWidth = frm->getMeasuredWidth();
+    };
+    if (baseSize != 0 && desiredWidth > baseSize) {
+        tryWidth(baseSize);
+        if ((frm->getMeasuredWidthAndState() & View::MEASURED_STATE_TOO_SMALL) == 0) {
+            goodMeasure = true;
+        } else {
+            tryWidth((baseSize + desiredWidth) / 2);
+            if ((frm->getMeasuredWidthAndState() & View::MEASURED_STATE_TOO_SMALL) == 0) {
+                goodMeasure = true;
+            }
+        }
+    }
+    if (!goodMeasure) tryWidth(desiredWidth);
 
     // AOSP: Dialog never places its own window. ViewRootImpl hands WMS the
     // measured wrap-content size via WindowManager.LayoutParams and WMS's
