@@ -10,3 +10,27 @@
    fun:FcPatternDuplicate
    ...
 }
+# fonts.conf parse-time FcPattern residue (expat-driven FcParsePattern path,
+# one-shot at config load; distinct from the FcPatternDuplicate path above).
+{
+   fontconfig-fcxml-config-parse-one-shot
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:FcPatternObjectInsertElt
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternAppend
+   fun:FcParsePattern
+   ...
+}
+# libasound unloads its config-hook plugin via dlclose() during shutdown;
+# ld.so's dlclose path leaves rtld bookkeeping blocks behind (one-shot).
+{
+   alsa-dlclose-unload-residue
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:malloc
+   fun:_dl_close_worker*
+   ...
+}
