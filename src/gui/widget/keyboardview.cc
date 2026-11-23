@@ -577,7 +577,10 @@ void KeyboardView::detectAndSendKey(int index, int x, int y, long eventTime){
         Keyboard::Key* key = mKeys[index];
         if (key->text.size()) {
             mKeyboardActionListener.onText(key->text);
-            mKeyboardActionListener.onRelease(NOT_A_KEY);
+            /* Same null-guard as the code branch below: a host that only
+             * wires onKey/onText (no onRelease) must not crash here. */
+            if (mKeyboardActionListener.onRelease)
+                mKeyboardActionListener.onRelease(NOT_A_KEY);
         } else {
             int code = key->codes[0];
             std::vector<int>codes;
