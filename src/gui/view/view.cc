@@ -888,6 +888,15 @@ View::~View(){
     delete mListenerInfo;
     delete mTooltipInfo;
     delete mScrollIndicatorDrawable;
+    /* The focus-highlight cache owns its instance until/unless it is
+     * installed into mDefaultFocusHighlight (they alias from then on, so
+     * only one delete may run). A view that cached but never installed -
+     * or whose highlight was torn down by setDefaultFocusHighlight(nullptr)
+     * while the cache kept the pointer - leaked the cache side (vg
+     * preferencedemo: one 1.3KB RippleState per focusing view). */
+    if (mDefaultFocusHighlightCache != mDefaultFocusHighlight) {
+        delete mDefaultFocusHighlightCache;
+    }
     delete mDefaultFocusHighlight;
     delete mScrollFeedbackProvider;
     delete mInputEventConsistencyVerifier;
