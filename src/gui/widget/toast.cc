@@ -238,7 +238,7 @@ Toast*Toast::makeText(Context*context,const std::string&text,int duration){
      * is null post-makeText (:285-304; the CTS assertNull legs). CDROID's
      * system leg inflates the presenter view inside show(). */
     Toast* result = new Toast(context);
-    result->mText = text;
+    result->mText = TextUtils::utf8_utf16(text);   // boundary conversion
     result->mTextSet = true;
     result->mDuration = duration;
     return result;
@@ -246,7 +246,7 @@ Toast*Toast::makeText(Context*context,const std::string&text,int duration){
 
 /* android-36 Toast.java:572-574 -- setText(@StringRes int) */
 Toast& Toast::setText(int resId){
-    return setText(mContext->getString(resId));
+    return setText(mContext->getText(resId));   // u16 door
 }
 
 /* android-36 Toast.java:563-565 -- makeText(context, resId, duration) */
@@ -254,13 +254,29 @@ Toast*Toast::makeText(Context*context,int resId,int duration){
     if (context == nullptr) {
         throw std::invalid_argument("Toast::makeText: null context (AOSP NPE)");
     }
-    return makeText(context, context->getString(resId), duration);
+    // u16 door: build straight from the pool text (the std::string makeText
+    // would decode it right back).
+    Toast* result = new Toast(context);
+    result->mText = context->getText(resId);
+    result->mTextSet = true;
+    result->mDuration = duration;
+    return result;
 }
 
 Toast& Toast::setText(const std::string&text){
     /* AOSP setText(CharSequence), android-36 Toast.java:580-598: custom
      * toasts reject text (IllegalStateException); text toasts just replace
      * the pending text the system will render. */
+    if (mNextView != nullptr) {
+        throw std::logic_error("Text provided for custom toast, remove previous "
+                "setView() calls if you want a text toast instead.");
+    }
+    mText = TextUtils::utf8_utf16(text);   // boundary conversion
+    mTextSet = true;
+    return *this;
+}
+
+Toast& Toast::setText(const std::u16string&text){
     if (mNextView != nullptr) {
         throw std::logic_error("Text provided for custom toast, remove previous "
                 "setView() calls if you want a text toast instead.");

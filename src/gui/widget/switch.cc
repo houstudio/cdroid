@@ -33,8 +33,8 @@ Switch::Switch(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
     if (mTrackDrawable) {
         mTrackDrawable->setCallback(this);
     }
-    mTextOn = ta->getString(R::styleable::Switch_textOn);
-    mTextOff = ta->getString(R::styleable::Switch_textOff);
+    mTextOn = ta->getText(R::styleable::Switch_textOn);
+    mTextOff = ta->getText(R::styleable::Switch_textOff);
     mShowText = ta->getBoolean(R::styleable::Switch_showText, true);
     mThumbTextPadding = ta->getDimensionPixelSize(R::styleable::Switch_thumbTextPadding, 0);
     mSwitchMinWidth = ta->getDimensionPixelSize(R::styleable::Switch_switchMinWidth, 0);
@@ -400,21 +400,39 @@ bool Switch::getSplitTrack()const{
     return mSplitTrack;
 }
 
-std::string Switch::getTextOn()const{
+std::u16string Switch::getTextOnU16()const{
     return mTextOn;
 }
 
-void Switch::setTextOn(const std::string&text){
+void Switch::setTextOn(const std::u16string&text){
     mTextOn = text;
     requestLayout();
 }
 
-std::string Switch::getTextOff()const{
+std::string Switch::getTextOn()const{
+    return TextUtils::utf16_utf8(mTextOn);   // boundary conversion
+}
+
+void Switch::setTextOn(const std::string&text){
+    mTextOn = TextUtils::utf8_utf16(text);   // boundary conversion
+    requestLayout();
+}
+
+std::u16string Switch::getTextOffU16()const{
     return mTextOff;
 }
 
-void Switch::setTextOff(const std::string&text){
+void Switch::setTextOff(const std::u16string&text){
     mTextOff = text;
+    requestLayout();
+}
+
+std::string Switch::getTextOff()const{
+    return TextUtils::utf16_utf8(mTextOff);   // boundary conversion
+}
+
+void Switch::setTextOff(const std::string&text){
+    mTextOff = TextUtils::utf8_utf16(text);   // boundary conversion
     requestLayout();
 }
 
@@ -434,7 +452,7 @@ std::string Switch::getAccessibilityClassName()const{
 
 void Switch::onPopulateAccessibilityEventInternal(AccessibilityEvent& event){
     CompoundButton::onPopulateAccessibilityEventInternal(event);
-    const std::string text = isChecked() ? mTextOn : mTextOff;
+    const std::string text = TextUtils::utf16_utf8(isChecked() ? mTextOn : mTextOff);   // a11y utf8 face
     if (!text.empty()) {
          event.getText().push_back(text);
     }
@@ -442,7 +460,7 @@ void Switch::onPopulateAccessibilityEventInternal(AccessibilityEvent& event){
 
 void Switch::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info){
     CompoundButton::onInitializeAccessibilityNodeInfoInternal(info);
-    const std::string switchText = isChecked() ? mTextOn : mTextOff;
+    const std::string switchText = TextUtils::utf16_utf8(isChecked() ? mTextOn : mTextOff);   // a11y utf8 face
     if (!TextUtils::isEmpty(switchText)) {
         const std::string  oldText = info.getText();
         if (TextUtils::isEmpty(oldText)) {
@@ -458,14 +476,14 @@ void Switch::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& in
 void Switch::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
     if (mShowText) {
         if (mOnLayout == nullptr) {
-            mOnText = new SpannedString(TextUtils::utf8_utf16(mTextOn));
+            mOnText = new SpannedString(mTextOn);
             mOnTransformed = (mSwitchTransformationMethod != nullptr)
                     ? mSwitchTransformationMethod->getTransformation(*mOnText, *this)
                     : mOnText;
             mOnLayout = makeLayout(mOnTransformed);
         }
         if (mOffLayout == nullptr) {
-            mOffText = new SpannedString(TextUtils::utf8_utf16(mTextOff));
+            mOffText = new SpannedString(mTextOff);
             mOffTransformed = (mSwitchTransformationMethod != nullptr)
                     ? mSwitchTransformationMethod->getTransformation(*mOffText, *this)
                     : mOffText;
@@ -704,10 +722,12 @@ std::string Switch::getButtonStateDescription(){
         // AOSP Switch.getButtonStateDescription: fall back to the localized
         // capital_on/off when no explicit textOn/textOff is set.
         return mTextOn.empty()
-                ? getContext()->getString(internal::R::string::capital_on) : mTextOn;
+                ? getContext()->getString(internal::R::string::capital_on)
+                : TextUtils::utf16_utf8(mTextOn);   // state-desc utf8 face
     } else {
         return mTextOff.empty()
-                ? getContext()->getString(internal::R::string::capital_off) : mTextOff;
+                ? getContext()->getString(internal::R::string::capital_off)
+                : TextUtils::utf16_utf8(mTextOff);   // state-desc utf8 face
     }
 }
 

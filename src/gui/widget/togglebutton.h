@@ -22,8 +22,8 @@ namespace cdroid{
 class ToggleButton:public CompoundButton{
 private:
     float mDisabledAlpha;
-    std::string mTextOn;
-    std::string mTextOff;
+    std::u16string mTextOn;   // u16: pool-native, per-flip zero transcode
+    std::u16string mTextOff;
     Drawable*mIndicatorDrawable;
     void syncTextState();
     void updateReferenceToIndicatorDrawable(Drawable* backgroundDrawable);
@@ -35,8 +35,10 @@ public:
     ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
     ToggleButton(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     const std::string getTextOn()const;
+    void setTextOn(const std::u16string& textOn);
     void setTextOn(const std::string& textOn);
     const std::string getTextOff()const;
+    void setTextOff(const std::u16string& textOff);
     void setTextOff(const std::string& textOff);
     float getDisabledAlpha() const;
     void setChecked(bool checked)override;

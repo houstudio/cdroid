@@ -1238,18 +1238,24 @@ void TabLayout::Tab::setPosition(int position){
 }
 
 std::string TabLayout::Tab::getText()const{
-    return mText;
+    return TextUtils::utf16_utf8(mText);   // boundary conversion
+}
+
+TabLayout::Tab& TabLayout::Tab::setText(const std::u16string&text){
+    mText = text;
+    updateView();
+    return *this;
 }
 
 TabLayout::Tab& TabLayout::Tab::setText(const std::string&text){
-    mText = text;
+    mText = TextUtils::utf8_utf16(text);   // boundary conversion
     updateView();
     return *this;
 }
 
 TabLayout::Tab& TabLayout::Tab::setText(int resId){
     LOGE_IF(mParent==nullptr,"Tab not attached to a TabLayout");
-    return setText(mParent->getContext()->getString(resId));
+    return setText(mParent->getContext()->getText(resId));   // u16 door
 }
 
 void TabLayout::Tab::select() {

@@ -43,8 +43,8 @@ ToggleButton::ToggleButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAt
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::ToggleButton, defStyleAttr);
     
 
-    setTextOn(ta->getString(R::styleable::ToggleButton_textOn));
-    setTextOff(ta->getString(R::styleable::ToggleButton_textOff));
+    setTextOn(ta->getText(R::styleable::ToggleButton_textOn));
+    setTextOff(ta->getText(R::styleable::ToggleButton_textOff));
     mDisabledAlpha= ta->getFloat(R::styleable::ToggleButton_disabledAlpha,0.5f);
 
 }
@@ -55,20 +55,30 @@ void ToggleButton::setChecked(bool checked){
 }
 
 const std::string ToggleButton::getTextOn()const{
-    return mTextOn;
+    return TextUtils::utf16_utf8(mTextOn);   // boundary conversion
 }
 
-void ToggleButton::setTextOn(const std::string& textOn){
+void ToggleButton::setTextOn(const std::u16string& textOn){
     mTextOn = textOn;
     syncTextState();
 }
 
+void ToggleButton::setTextOn(const std::string& textOn){
+    mTextOn = TextUtils::utf8_utf16(textOn);   // boundary conversion
+    syncTextState();
+}
+
 const std::string ToggleButton::getTextOff()const{
-    return mTextOff;
+    return TextUtils::utf16_utf8(mTextOff);   // boundary conversion
+}
+
+void ToggleButton::setTextOff(const std::u16string& textOff){
+    mTextOff = textOff;
+    syncTextState();
 }
 
 void ToggleButton::setTextOff(const std::string& textOff){
-    mTextOff=textOff;
+    mTextOff = TextUtils::utf8_utf16(textOff);   // boundary conversion
     syncTextState();
 }
 
@@ -112,9 +122,11 @@ std::string ToggleButton::getAccessibilityClassName()const{
 
 std::string ToggleButton::getButtonStateDescription() {
     if (isChecked()) {
-        return mTextOn.empty() ? mContext->getString(R::string::capital_on) : mTextOn;
+        return mTextOn.empty() ? mContext->getString(R::string::capital_on)
+                : TextUtils::utf16_utf8(mTextOn);   // a11y utf8 face
     } else {
-        return mTextOff.empty() ? mContext->getString(R::string::capital_off) : mTextOff;
+        return mTextOff.empty() ? mContext->getString(R::string::capital_off)
+                : TextUtils::utf16_utf8(mTextOff);   // a11y utf8 face
     }
 }
 }

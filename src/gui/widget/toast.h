@@ -36,7 +36,7 @@ private:
     float mHorizontalMargin;
     float mVerticalMargin;
     Window*mWindow;
-    std::string mText;      // :154 CharSequence mText
+    std::u16string mText;   // :154 CharSequence mText (u16: pool-native, tv->setText exact at show)
     bool mTextSet = false;  // the AOSP null-vs-"" distinction (show(), :198-204)
 protected:
     Context*mContext;
@@ -65,7 +65,8 @@ public:
     int getGravity()const;
     int getXOffset()const;
     int getYOffset()const;
-    Toast& setText(const std::string&);
+    Toast& setText(const std::u16string&);
+    Toast& setText(const std::string&);   // boundary conversion
     Toast& setText(int resId);
     static Toast*makeText(Context*,const std::string&text,int duration= LENGTH_SHORT);
     static Toast*makeText(Context*,int resId,int duration= LENGTH_SHORT);

@@ -33,8 +33,8 @@ private:
     int mThumbTextPadding;
     int mSwitchMinWidth;
     int mSwitchPadding;
-    std::string mTextOn;
-    std::string mTextOff;
+    std::u16string mTextOn;   // u16: pool-native, per-toggle zero transcode
+    std::u16string mTextOff;
     TextPaint mTextPaint;
 
     int mTouchMode;
@@ -147,8 +147,12 @@ public:
     void setSplitTrack(bool splitTrack);
     bool getSplitTrack()const;
 
+    std::u16string getTextOnU16()const;   // internal UTF-16 face
+    void setTextOn(const std::u16string&text);
     std::string getTextOn()const;
     void setTextOn(const std::string&);
+    std::u16string getTextOffU16()const;
+    void setTextOff(const std::u16string&text);
     std::string getTextOff()const;
     void setTextOff(const std::string&);
 

@@ -68,7 +68,7 @@ public:
         friend class TabLayout;
         void* mTag;
         Drawable* mIcon;
-        std::string mText;
+        std::u16string mText;   // u16: pool-native
         std::string mContentDesc;
         int  mId = View::NO_ID;
         int  mPosition = INVALID_POSITION;
@@ -94,7 +94,8 @@ public:
         int  getPosition()const;
         void setPosition(int position);
         std::string getText()const;
-        Tab& setText(const std::string&text);
+        Tab& setText(const std::u16string&text);
+        Tab& setText(const std::string&text);   // boundary conversion
         Tab& setText(int resId);
         void select();
         Tab& setTabLabelVisibility(int mode);
