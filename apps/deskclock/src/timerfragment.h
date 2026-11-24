@@ -25,6 +25,9 @@ private:
     /** Notified when the user swipes vertically to change the visible timer. */
     ViewPager::OnPageChangeListener mTimerPageChangeListener;
 
+    /** Re-arms the update runnable when the timer tab is (re)selected. */
+    uidata::TabListener mTabWatcher;
+
     /** Scheduled to update the timers while at least one is running. */
     Runnable mTimeUpdateRunnable;
 

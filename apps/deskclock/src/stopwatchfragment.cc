@@ -141,7 +141,13 @@ StopwatchFragment::StopwatchFragment() : DeskClockFragment(uidata::Tab::STOPWATC
             mHundredthsTimeText->setAlpha(1.0f);
         }
 
-        if (!stopwatch.isReset()) {
+        // AOSP keeps ticking while the tab is not selected (hardware rendering
+        // absorbs the cost). cdroid's software renderer pays a full-window
+        // traversal per setText, so an invisible 25-50 ms tick pegs the UI
+        // thread (100% CPU on slow hosts; under valgrind the app freezes
+        // outright). Tick only while the tab is selected; mTabWatcher ->
+        // updateUI() -> startUpdatingTime() re-arms when the tab returns.
+        if (!stopwatch.isReset() && isTabSelected()) {
             const int64_t period = stopwatch.isPaused() ? REDRAW_PERIOD_PAUSED : REDRAW_PERIOD_RUNNING;
             const int64_t endTime = Utils::now();
             const int64_t delay = std::max((int64_t) 0, startTime + period - endTime);

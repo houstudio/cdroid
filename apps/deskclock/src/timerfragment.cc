@@ -155,7 +155,25 @@ TimerFragment::TimerFragment() : DeskClockFragment(uidata::Tab::TIMERS) {
         // per tick, so 20 ms pegs the UI thread at 100% CPU — 50 ms minimum
         // (matches REDRAW_PERIOD_RUNNING in stopwatchfragment.cc).
         const int64_t delay = std::max((int64_t) 0, startTime + 50 - endTime);
-        if (mTimersView != nullptr) mTimersView->postDelayed(mTimeUpdateRunnable, delay);
+        // AOSP keeps ticking while the tab is not selected (hardware rendering
+        // absorbs the cost). cdroid's software renderer pays a full-window
+        // traversal per tick, so an invisible 50 ms tick pegs the UI thread
+        // (100% CPU on slow hosts; under valgrind the app freezes outright).
+        // Tick only while the tab is selected; mTabWatcher re-arms on reselect,
+        // and timer state changes (mTimerWatcher) re-arm as in AOSP.
+        if (mTimersView != nullptr && isTabSelected()) {
+            mTimersView->postDelayed(mTimeUpdateRunnable, delay);
+        }
+    };
+
+    mTabWatcher = [this](int, int) {
+        // TimerFragment's own mTimerPageChangeListener handles page selection
+        // within the timer list; this watches the DESKCLOCK tab bar. A running
+        // timer keeps its state, but the runnable stopped itself when the tab
+        // was hidden - restart it so the display is fresh on return.
+        if (isTabSelected()) {
+            startUpdatingTime();
+        }
     };
 
     // TimerPageChangeListener.
@@ -228,6 +246,8 @@ TimerFragment::~TimerFragment() {
         data::DataModel::getDataModel().removeTimerListener(mAdapter->mTimerListener);
     }
     data::DataModel::getDataModel().removeTimerListener(mTimerWatcher);
+    // Same purge-path protection as the pair in onStop.
+    uidata::UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
     // ~AnimatorSet unregisters from the AnimationHandler even mid-flip.
     delete mPageFlipAnimator;
     delete mRemoveTimerAnimator;
@@ -315,6 +335,10 @@ View* TimerFragment::onCreateView(LayoutInflater* inflater, ViewGroup* container
 void TimerFragment::onStart() {
     DeskClockFragment::onStart();
 
+    // Re-arm the update runnable when this tab becomes selected again
+    // (the runnable stops itself while the tab is hidden).
+    uidata::UiDataModel::getUiDataModel().addTabListener(mTabWatcher);
+
     // Initialize the page indicators.
     updatePageIndicators();
     bool createTimer = false;
@@ -398,6 +422,8 @@ void TimerFragment::onStop() {
 
     // Stop updating the timers when this fragment is no longer visible.
     stopUpdatingTime();
+
+    uidata::UiDataModel::getUiDataModel().removeTabListener(mTabWatcher);
 }
 
 void TimerFragment::onDestroyView() {
