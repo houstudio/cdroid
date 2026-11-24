@@ -73,6 +73,24 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     if(CDROID_SDK_RES_FILTER AND NOT EXISTS "${CDROID_SDK_RES_FILTER}")
         message(FATAL_ERROR "CreatePAK(${project}): CDROID_SDK_RES_FILTER '${CDROID_SDK_RES_FILTER}' does not exist")
     endif()
+    # R.h is a pure build artifact. Callers historically passed a source-tree
+    # path (${PROJECT_SOURCE_DIR}/R.h), which made every reconfigure churn
+    # git-tracked generated headers and ship stale copies in diffs. When the
+    # requested path sits flat in the CALLING source dir, generate into the
+    # binary dir instead and put that dir on the consumer's include path, so
+    # #include <R.h> resolves without touching the source tree. Subdir-shaped
+    # paths (framework widget/R.h, *_styleable) keep their historical
+    # destination on purpose: their consumers include them by real path.
+    get_filename_component(_rh_dir "${rhpath}" DIRECTORY)
+    if("${_rh_dir}" STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}")
+        get_filename_component(_rh_name "${rhpath}" NAME)
+        set(rhpath "${CMAKE_CURRENT_BINARY_DIR}/${_rh_name}")
+        if(TARGET ${project})
+            target_include_directories(${project} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        else()
+            include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+        endif()
+    endif()
     if(PAK_SHARED_LIB)
         if(NOT PAK_NAMESPACE)
             set(PAK_NAMESPACE ${project})
