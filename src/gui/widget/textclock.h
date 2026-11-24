@@ -20,6 +20,8 @@
 #include <core/calendar.h>
 #include <core/broadcastreceiver.h>
 #include <widget/textview.h>
+#include <content/simpledateformat.h>
+#include <memory>
 namespace cdroid{
 class TextClock:public TextView {
 public:
@@ -61,6 +63,17 @@ private:
     bool mStopTicking;
 
     Calendar mTime;
+    /* Per-tick formatter cache: DateFormat::format(pattern, calendar)
+       constructs a fresh SimpleDateFormat per call (pattern parse + locale
+       symbol tables) and onTimeChanged invokes it twice per tick. Cache one
+       formatter per active pattern, rebuilt only when the pattern or the
+       default locale changes (AOSP rebuilds implicitly each call; same
+       outputs, minus the construction churn). */
+    std::unique_ptr<SimpleDateFormat> mFormatter;
+    std::unique_ptr<SimpleDateFormat> mDescFormatter;
+    std::string mFormatterKey;       // pattern mFormatter was built from
+    std::string mDescFormatterKey;
+    Locale mFormatterLocale;         // default locale at build time
     ClockEventDelegate* mClockEventDelegate;
     // AOSP mIntentReceiver (TextClock.java:169-180): the anonymous
     // BroadcastReceiver, as a nested class with the ported onReceive.

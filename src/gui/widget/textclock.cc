@@ -329,10 +329,30 @@ void TextClock::ClockEventDelegate::unregisterTimeChangeReceiver(
 
 void TextClock::onTimeChanged() {
     // AOSP: DateFormat.format(mFormat, mTime) — the formatter adopts the
-    // calendar's zone (set by createTime for the attr/local zone).
+    // calendar's zone (set by createTime for the attr/local zone). The static
+    // helper builds a fresh SimpleDateFormat per call; this runs twice per
+    // tick, so the formatters are cached on (pattern, default locale) and
+    // only their time zone is (cheaply) re-adopted per tick.
     mTime.setTimeInMillis(SystemClock::currentTimeMillis());
-    setText(DateFormat::format(mFormat, mTime));
-    setContentDescription(DateFormat::format(mDescFormat, mTime));
+    const Locale& locale = Locale::getDefault();
+    // Compute the locale-change bit BEFORE either branch: the first rebuild
+    // assigns mFormatterLocale, which would silently disarm the desc branch's
+    // own locale comparison (caught in review — desc never rebuilt on a
+    // locale change with an unchanged pattern).
+    const bool localeChanged = !(mFormatterLocale == locale);
+    if (!mFormatter || mFormatterKey != mFormat || localeChanged) {
+        mFormatter.reset(new SimpleDateFormat(mFormat, locale));
+        mFormatterKey = mFormat;
+        mFormatterLocale = locale;
+    }
+    if (!mDescFormatter || mDescFormatterKey != mDescFormat || localeChanged) {
+        mDescFormatter.reset(new SimpleDateFormat(mDescFormat, locale));
+        mDescFormatterKey = mDescFormat;
+    }
+    mFormatter->setTimeZone(mTime.getTimeZone());
+    mDescFormatter->setTimeZone(mTime.getTimeZone());
+    setText(mFormatter->format(mTime.getTimeInMillis()));
+    setContentDescription(mDescFormatter->format(mTime.getTimeInMillis()));
 }
 
 /*void TextClock::encodeProperties(ViewHierarchyEncoder stream) {
