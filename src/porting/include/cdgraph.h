@@ -110,22 +110,33 @@ int32_t GFXCreateSurface(int dispid, GFXHANDLE* surface, uint32_t width, uint32_
 int32_t GFXGetSurfaceInfo(GFXHANDLE surface, uint32_t* width, uint32_t* height, int32_t* format);
 int32_t GFXLockSurface(GFXHANDLE surface, void** buffer, uint32_t* pitch);
 int32_t GFXUnlockSurface(GFXHANDLE surface);
-/**Thie function fill the surface area with color
-  @param [in]surface
-  @param [in]rect            if rect is NULL fill whole surface area
-  @param [in]color           color with format as A8R8G8B8
-  @retval E_OK
-  @retval E_ERROR
-*/
-int32_t GFXFillRect(GFXHANDLE dstsurface, const GFXRect* rect, uint32_t color);
-
-/**Compositing operator for @ref GFXBlit (cairo-semantics subset).*/
+/**Compositing operator for @ref GFXBlit and @ref GFXFillRect
+    (cairo-semantics subset).*/
 typedef enum {
     GFX_OP_COPY = 0,   /**< pure copy, no blending (opaque sources; stamps
                             alpha edges raw — caller must know the source) */
     GFX_OP_OVER = 1,   /**< premultiplied source-over (cairo OVER); the
                             historical GFXBlit behavior */
 } GFXOp;
+
+/**Thie function fill the surface area with color
+  @param [in]surface
+  @param [in]rect            if rect is NULL fill whole surface area
+  @param [in]color           color with format as A8R8G8B8. For GFX_OP_OVER
+                               the color is premultiplied and its alpha byte
+                               IS the blend factor (no separate multiplier).
+  @param [in]op              GFX_OP_COPY: raw write, the historic behavior —
+                               a translucent color stays a raw premultiplied
+                               stamp whose compositing belongs to a later
+                               stage. GFX_OP_OVER: blend the color over the
+                               rect by its alpha byte — no source surface, no
+                               scaling, no interpolation (the dim-veil
+                               primitive). Backends without a blending fill
+                               return E_ERROR so the caller can fall back.
+  @retval E_OK
+  @retval E_ERROR
+*/
+int32_t GFXFillRect(GFXHANDLE dstsurface, const GFXRect* rect, uint32_t color, GFXOp op);
 
 /**Scaling interpolation for @ref GFXBlit's scaled route (XRender picture
     filter; GE backends approximate). BILINEAR is the default for UI

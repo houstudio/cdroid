@@ -93,14 +93,29 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rec,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rec,uint32_t color,GFXOp op) {
     IDirectFBSurface*surf=(IDirectFBSurface*)surface;
     GFXRect r= {0,0,0,0};
     if(NULL==rec)
         surf->GetSize(surf,&r.w,&r.h);
     else
         r=*rec;
-    surf->SetColor(surf,(color>>24),(color>>16),(color>>8),color);
+    /* A8R8G8B8 decode: the historic call passed the bytes rotated one
+     * position (alpha took the LOW byte — an opaque-black clear came out
+     * solid red). DirectFB SetColor takes straight RGBA and the contract
+     * color is premultiplied, so un-premultiply for the blend. */
+    uint8_t a = (uint8_t)(color >> 24);
+    uint8_t rr = (color >> 16) & 0xFF, gg = (color >> 8) & 0xFF, bb = color & 0xFF;
+    if (op == GFX_OP_OVER && a != 0 && a != 255) {
+        rr = (uint8_t)((rr * 255 + a / 2) / a);
+        gg = (uint8_t)((gg * 255 + a / 2) / a);
+        bb = (uint8_t)((bb * 255 + a / 2) / a);
+    }
+    surf->SetColor(surf, rr, gg, bb, a);
+    if (op == GFX_OP_OVER)
+        surf->SetDrawingFlags(surf, DSDRAW_BLEND);  /* "uses alpha from color" */
+    else
+        surf->SetDrawingFlags(surf, DSDRAW_NOFX);   /* sticky per-surface state */
     surf->FillRectangle(surf,r.x,r.y,r.w,r.h);
     return E_OK;
 }

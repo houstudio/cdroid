@@ -95,7 +95,10 @@ int32_t GFXUnlockSurface(HANDLE surface) {
 }
 
 
-int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* TODO(ledger): HI_TDE2_SolidDraw gives a hardware blended fill
+     * (libtde already linked); until wired, a blend request falls back. */
+    if (op == GFX_OP_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};

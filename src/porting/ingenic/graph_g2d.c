@@ -137,7 +137,10 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* TODO(ledger): a 1:1 ingenic_2d_blend of a persistent solid surface
+     * could serve OVER once the opt-gate/alpha plumbing exists. */
+    if (op == GFX_OP_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};

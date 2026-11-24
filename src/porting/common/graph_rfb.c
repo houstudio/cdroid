@@ -75,7 +75,8 @@ DWORD GFXUnlockSurface(HANDLE surface) {
 }
 
 
-DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color) {
+DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color,GFXOp op) {
+    if (op == GFX_OP_OVER) return E_ERROR;   /* no blending fill on this backend */
     NGLSURFACE*ngs=(NGLSURFACE*)surface;
     UINT x,y;
     GFXRect rec= {0,0,0,0};

@@ -365,8 +365,7 @@ void GraphDevice::unlock(){
  * NB the sx/sy here only see COMPOSE-pinned window scale (wsx/wsy forced
  * to 1 under rotation); the node-level scale is not pinned, but its error
  * direction under-subtracts (a smaller occluder), which is harmless. */
-static RectangleInt screenRectToView(const Rect& occ, const Rect& screenRect,
-                                     const Rect& frame) {
+static RectangleInt screenRectToView(const Rect& occ, const Rect& screenRect, const Rect& frame) {
     const float sx = screenRect.width  > 0 ? (float)frame.width  / screenRect.width  : 1.f;
     const float sy = screenRect.height > 0 ? (float)frame.height / screenRect.height : 1.f;
     const int x0 = (int)std::ceil (( occ.left               - screenRect.left) * sx);
@@ -461,7 +460,7 @@ bool GraphDevice::fillBackdrop(const Cairo::RefPtr<Cairo::Region>& rgn) {
         RectangleInt cr = rgn->get_rectangle(j);
         if (!clampRectToScreen(cr, mScreenWidth, mScreenHeight)) continue;
         const GFXRect cz = { cr.x, cr.y, (uint32_t)cr.width, (uint32_t)cr.height };
-        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u);
+        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u, GFX_OP_COPY);
         any = true;
     }
     return any;
@@ -474,17 +473,29 @@ void GraphDevice::dimVeilRect(int x, int y, int w, int h, float veil) {
         if (!clampRectToScreen(r, mScreenWidth, mScreenHeight)) return;
         x = r.x; y = r.y; w = r.width; h = r.height;
     }
-    if (mPrimarySurface != nullptr && mDimTile != nullptr) {
-        const GFXBlitOpt dimOpt = { GFX_OP_OVER,
-                (uint8_t)(veil * 255.f + 0.5f), GFX_SCALE_NEAREST };
-        const GFXRect dimSrc = { 0, 0, 1, 1 };
-        GFXRect d = { x, y, (uint32_t)w, (uint32_t)h };
-        if (GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt) == E_OK)
+    if (mPrimarySurface != nullptr) {
+        const GFXRect d = { x, y, (uint32_t)w, (uint32_t)h };
+        /* Tier 1 — the blended constant fill: no source surface, no
+         * scaling, no interpolation, so chips without scaler-filter
+         * control stay correct (the 1x1-tile stretch bilinear'd into a
+         * gradient wherever the GE exposed no NEAREST knob). The alpha
+         * byte IS the veil. */
+        const uint32_t dimColor = ((uint32_t)(veil * 255.f + 0.5f) << 24);
+        if (GFXFillRect(mPrimarySurface, &d, dimColor, GFX_OP_OVER) == E_OK)
             return;
+        /* Tier 2 — the legacy 1x1 NEAREST stretch: backends with no
+         * blending fill but a filter-controlled scaler (MI_GFX eMode
+         * class) keep their hardware route here. */
+        if (mDimTile != nullptr) {
+            const GFXBlitOpt dimOpt = { GFX_OP_OVER, (uint8_t)(veil * 255.f + 0.5f), GFX_SCALE_NEAREST };
+            const GFXRect dimSrc = { 0, 0, 1, 1 };
+            if (GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt) == E_OK)
+                return;
+        }
     }
-    /* Scale-rejecting backends (plain fb and friends refuse a
-     * size-mismatched dst): the cairo veil straight on the primary
-     * buffer — correct wherever the buffer IS the presentation target. */
+    /* Tier 3 — blend AND scale-rejecting backends (plain fb and friends
+     * refuse both): the cairo veil straight on the primary buffer —
+     * correct wherever the buffer IS the presentation target. */
     mPrimaryContext->save();
     mPrimaryContext->reset_clip();
     mPrimaryContext->rectangle(x, y, w, h);
@@ -737,8 +748,9 @@ void GraphDevice::composeSurfaces(){
          * from its current alpha instead of keeping the stale one. */
         animateDimVeil(mDimVeil, dimAmount);
     }
-    /* Lazy 1x1 opaque-black scratch for the DimLayer fill below; created on
-     * first use so dim-less apps never pay a backend surface slot. */
+    /* Lazy 1x1 opaque-black scratch for the veil's tier-2 blit route;
+     * created on first use so dim-less apps never pay a backend surface
+     * slot, and backends whose tier-1 fill wins never touch it after. */
     if (dimIdx >= 0 && mDimTile == nullptr && mPrimarySurface != nullptr) {
         if (GFXCreateSurface(0, &mDimTile, 1, 1, GPF_ARGB, 0) == E_OK) {
             void* tileBuf = nullptr;
@@ -790,7 +802,7 @@ void GraphDevice::composeSurfaces(){
     if (mBackdropBirthPending && !wins.empty() && mPrimarySurface != nullptr) {
         mBackdropBirthPending = false;
         GFXRect birth = { 0, 0, (uint32_t)mScreenWidth, (uint32_t)mScreenHeight };
-        GFXFillRect(mPrimarySurface, &birth, 0xFF000000u);
+        GFXFillRect(mPrimarySurface, &birth, 0xFF000000u, GFX_OP_COPY);
         commitedRects++;
     }
     /* Backdrop damage (see damageBackdrop): clear the vacated rects no
@@ -882,12 +894,16 @@ void GraphDevice::composeSurfaces(){
              *     them compounds 0.6^n. One formula for every rotation:
              *     veilCoverage is primary-space, so no view-space seat
              *     rect and no separate rotated target.
-             * Rides the scaled-alpha GFXBlit route (the window-fade path),
-             * NOT mPrimaryContext: on xlib, cairo draws land in the
-             * client-side XImage while presentation ships the server-side
-             * pixmap — only GFXFillRect/GFXBlit writes ever reach the
-             * screen. */
-            if (mPrimarySurface != nullptr && mDimTile != nullptr) {
+             * Rides GFXFillRect(GFX_OP_OVER) — the blended constant fill
+             * (server-side on xlib/XRender, GE-native on G2D/TDE2/DirectFB)
+             * — NOT a bare mPrimaryContext cairo fill: on xlib, cairo draws
+             * land in the client-side XImage while presentation ships the
+             * server-side pixmap — only GFXFillRect/GFXBlit writes ever
+             * reach the screen. Backends without a blending fill reject it
+             * (E_ERROR) and dimVeilRect falls to its cairo fallback on the
+             * primary buffer (correct wherever the buffer IS the
+             * presentation target). */
+            if (mPrimarySurface != nullptr) {
                 if (!mDimApplied) mDimApplied = Cairo::Region::create();
                 Cairo::RefPtr<Cairo::Region> fillRgn = dimAccum->copy();
                 Cairo::RefPtr<Cairo::Region> fresh = veilCoverage->copy();

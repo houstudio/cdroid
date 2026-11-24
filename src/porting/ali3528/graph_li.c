@@ -117,7 +117,7 @@ int32_t GFXUnlockSurface(HANDLE surface){
 }
 
 
-int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color){
+int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color,GFXOp op){
 #ifdef USE_DIRECTFB
     IDirectFBSurface*surf=(IDirectFBSurface*)surface;
     GFXRect r={0,0,0,0};
@@ -125,9 +125,24 @@ int32_t GFXFillRect(HANDLE surface,const GFXRect*rec,uint32_t color){
         surf->GetSize(surf,&r.w,&r.h);
     else
         r=*rec;
-    surf->SetColor(surf,(color>>24),(color>>16),(color>>8),color);
+    /* A8R8G8B8 decode: the historic call passed the bytes rotated one
+     * position (alpha took the LOW byte). SetColor takes straight RGBA;
+     * the contract color is premultiplied, so un-premultiply for blend. */
+    uint8_t a = (uint8_t)(color >> 24);
+    uint8_t rr = (color >> 16) & 0xFF, gg = (color >> 8) & 0xFF, bb = color & 0xFF;
+    if (op == GFX_OP_OVER && a != 0 && a != 255) {
+        rr = (uint8_t)((rr * 255 + a / 2) / a);
+        gg = (uint8_t)((gg * 255 + a / 2) / a);
+        bb = (uint8_t)((bb * 255 + a / 2) / a);
+    }
+    surf->SetColor(surf, rr, gg, bb, a);
+    if (op == GFX_OP_OVER)
+        surf->SetDrawingFlags(surf, DSDRAW_BLEND);  /* "uses alpha from color" */
+    else
+        surf->SetDrawingFlags(surf, DSDRAW_NOFX);   /* sticky per-surface state */
     surf->FillRectangle(surf,r.x,r.y,r.w,r.h);
 #else
+    if (op == GFX_OP_OVER) return E_ERROR;   /* aui fill is raw-only */
     aui_osd_rect rc={0,0,0,0};
     uint32_t w,h,f;
     nglGetSurfaceInfo(surface,&w,&h,&f);

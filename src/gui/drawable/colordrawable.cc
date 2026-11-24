@@ -218,7 +218,7 @@ void ColorDrawable::draw(Canvas&canvas){
         canvas.set_color(mColorState->mUseColor);
         /*HANDLE handler = canvas.getHandler();
         if(handler&&(mBounds.width==1024||mBounds.width==600)){
-            GFXFillRect(handler,nullptr,mColorState->mUseColor);
+            GFXFillRect(handler,nullptr,mColorState->mUseColor,GFX_OP_COPY);
         }else*/{
             canvas.rectangle(getBounds());
             canvas.fill();

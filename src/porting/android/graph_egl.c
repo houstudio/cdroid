@@ -118,7 +118,10 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* No blending fill here; also note this backend presents only
+     * GFXBlit-tracked dirty rects, so an OVER path would need dirty-marking. */
+    if (op == GFX_OP_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};

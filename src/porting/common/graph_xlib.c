@@ -678,7 +678,7 @@ static pixman_color_t argb32_to_pixman_color(uint32_t argb) {
     return color;
 }
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
     XImage*img = (XImage*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -686,6 +686,68 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
     rec.h = img->height;
     if(rect)rec = *rect;
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",img,rec.x,rec.y,rec.w,rec.h,color,img->bytes_per_line);
+    if (op == GFX_OP_OVER) {
+        const uint32_t sa = (color >> 24) & 0xFF;
+#ifdef HAVE_XRENDER_H
+        /* Server-side constant blend on the main picture: one color
+         * request, no source picture, no filter, no pixel upload — the
+         * dim-veil primitive (huge on remote/forwarded X). This branch IS
+         * a ship-layer write (it paints the server pixmap directly), so it
+         * carries the screenMargin itself exactly like GFXBlit's XRender
+         * composite; the client-side tiers below stay surface-local and
+         * let X11Present translate. XRenderColor channels are PREMULTIPLIED
+         * (Render spec; cairo copies its *_short fields verbatim): scale
+         * x0x101 from the contract's premultiplied color, no division. */
+        if (xrAvailable && surface == mainSurface) {
+            XRenderColor xc;
+            xc.alpha = (uint16_t)(sa * 0x101u);
+            xc.red   = (uint16_t)(((color >> 16) & 0xFF) * 0x101u);
+            xc.green = (uint16_t)(((color >>  8) & 0xFF) * 0x101u);
+            xc.blue  = (uint16_t)((( color        & 0xFF) * 0x101u));
+            XRenderFillRectangle(x11Display, PictOpOver, xrMainPic, &xc,
+                                 rec.x + screenMargin.x, rec.y + screenMargin.y,
+                                 rec.w, rec.h);
+            frameMarkDirty(rec.x + screenMargin.x, rec.y + screenMargin.y,
+                           rec.w, rec.h); /*presented at GFXFlip*/
+            return E_OK;
+        }
+#endif
+#ifdef USE_PIXMAN
+        /* Client-side blend into the XImage; X11Present ships it (and owns
+         * the margin). pixman_color_t is PREMULTIPLIED as well (cairo fills
+         * it with its *_short; pixman packs the fields raw): scale x0x101,
+         * no un-premultiply. */
+        pixman_color_t pmcolor;
+        pmcolor.alpha = (uint16_t)(sa * 0x101u);
+        pmcolor.red   = (uint16_t)(((color >> 16) & 0xFF) * 0x101u);
+        pmcolor.green = (uint16_t)(((color >>  8) & 0xFF) * 0x101u);
+        pmcolor.blue  = (uint16_t)((( color        & 0xFF) * 0x101u));
+        pixman_rectangle16_t rec16={rec.x,rec.y,rec.w,rec.h};
+        pixman_image_t *src_image = pixman_image_create_bits(PIXMAN_a8r8g8b8, img->width, img->height, (uint32_t*)img->data, img->bytes_per_line);
+        pixman_image_fill_rectangles(PIXMAN_OP_OVER, src_image, &pmcolor, 1, &rec16);
+        pixman_image_unref(src_image);
+#else
+        /* Premultiplied src-over blend loop (alpha channel kept honest). */
+        uint8_t* fb = (uint8_t*)img->data + (size_t)img->bytes_per_line*rec.y + (size_t)rec.x*4;
+        const uint32_t inv = 255 - sa;
+        const uint32_t sr = (color >> 16) & 0xFF, sg = (color >> 8) & 0xFF, sb = color & 0xFF;
+        for(y=0; y<rec.h; y++) {
+            uint32_t* row = (uint32_t*)fb;
+            for(x=0; x<rec.w; x++) {
+                const uint32_t d = row[x];
+                row[x] = ((sa + ((((d >> 24) & 0xFF) * inv + 127) / 255)) << 24)
+                       | ((((sr + (((d >> 16) & 0xFF) * inv + 127) / 255)) & 0xFF) << 16)
+                       | ((((sg + (((d >> 8)  & 0xFF) * inv + 127) / 255)) & 0xFF) << 8)
+                       | ( ((sb + (( d        & 0xFF) * inv + 127) / 255)) & 0xFF);
+            }
+            fb += img->bytes_per_line;
+        }
+#endif
+        if(surface==mainSurface) {
+            X11Present(rec.x,rec.y,rec.w,rec.h);
+        }
+        return E_OK;
+    }
 #ifndef USE_PIXMAN
     uint32_t*fb = (uint32_t*)(img->data+img->bytes_per_line*rec.y+rec.x*4);
     uint32_t*fbtop = fb;
@@ -970,6 +1032,11 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
 int32_t GFXDestroySurface(GFXHANDLE surface) {
     XImage* img = (XImage*)surface;
     if (img == NULL) return 0;
+    /* The alias is gone — clear it BEFORE the free: a dangling mainSurface
+     * compares equal to whatever the allocator reuses that address for
+     * (an offscreen XImage from the next GFXCreateSurface), silently
+     * routing its fills/blits down the main-surface server-side path. */
+    if (img == mainSurface) mainSurface = NULL;
 #ifdef HAVE_XRENDER_H
     if (xrAvailable) xrSlotFree(img);   /* server pixmap+picture of this surface */
 #endif

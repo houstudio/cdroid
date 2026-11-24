@@ -247,7 +247,8 @@ static void XCBExpose(int x,int y,int width,int height){
     //xcb_clear_area(xcbConnection,0,xcbWindow,x,y,width,height);
 }
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    if (op == GFX_OP_OVER) return E_ERROR;   /* no blending fill on this backend */
     xcb_image_t*img=(xcb_image_t*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};

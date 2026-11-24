@@ -160,7 +160,7 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
     FBSURFACE*ngs=(FBSURFACE*)surface;
     FBDEVICE*dev =&devs[ngs->dispid];
     uint32_t x,y;
@@ -170,6 +170,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
     if(rect)rec=*rect;
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",ngs,rec.x,rec.y,rec.w,rec.h,color,ngs->pitch);
     if((ngs->kbuffer==0)&&(ngs->ishw==0)){
+        if (op == GFX_OP_OVER) return E_ERROR;   /* sw fill is raw-only */
         uint32_t*fb=(uint32_t*)(ngs->buffer+ngs->pitch*rec.y+rec.x*4);
         uint32_t*fbtop=fb;
         for(x=0; x<rec.w; x++)fb[x]=color;
@@ -181,6 +182,23 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
             copied+=ngs->pitch;
         }
     }else{
+        /* G2D fillrect is a native blended fill: G2D_FIL_PIXEL_ALPHA takes
+         * the blend factor from the fill color's own alpha byte. The engine
+         * reads the color straight (non-premultiplied), so un-premultiply
+         * our contract color; identity for the dim veil's black. Driver
+         * behavior is a board-probe item — a failed probe demotes this
+         * backend to E_ERROR and the caller's software route. */
+        if (op == GFX_OP_OVER) {
+            const uint32_t a = (color >> 24) & 0xFF;
+            uint32_t rgb = color & 0x00FFFFFF;
+            if (a) {
+                const uint32_t r = ((((rgb >> 16) & 0xFF) * 255 + a / 2) / a) & 0xFF;
+                const uint32_t g = ((((rgb >>  8) & 0xFF) * 255 + a / 2) / a) & 0xFF;
+                const uint32_t b = ((( rgb        & 0xFF) * 255 + a / 2) / a) & 0xFF;
+                rgb = (r << 16) | (g << 8) | b;
+            }
+            color = (a << 24) | rgb;
+        }
         g2d_fillrect_h fill;
         bzero(&fill,sizeof(fill));
         fill.dst_image_h.mode = G2D_PIXEL_ALPHA;
@@ -199,7 +217,11 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
         fill.dst_image_h.laddr[1] = (uintptr_t) 0;
         fill.dst_image_h.laddr[2] = (uintptr_t) 0;
         fill.dst_image_h.use_phy_addr = 1;
-        ioctl(dev->g2d, G2D_CMD_FILLRECT_H, (uintptr_t)(&fill));
+        if (dev->g2d < 0) return E_ERROR;   /* no G2D device */
+        if (ioctl(dev->g2d, G2D_CMD_FILLRECT_H, (uintptr_t)(&fill)) != 0) {
+            LOGD("G2D blend fill ioctl failed - fallback");
+            return E_ERROR;   /* caller falls back to its software route */
+        }
     }
     return E_OK;
 }

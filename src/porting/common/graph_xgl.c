@@ -134,7 +134,8 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 }
 
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    if (op == GFX_OP_OVER) return E_ERROR;   /* no blending fill on this backend */
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};

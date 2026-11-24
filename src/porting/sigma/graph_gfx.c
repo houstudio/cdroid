@@ -267,7 +267,12 @@ static void toMIGFX(const FBSURFACE*fb,MI_GFX_Surface_t*gfx) {
     gfx->phyAddr  = fb->kbuffer;
 }
 
-int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
+    /* TODO(ledger): MI_GFX_QuickFill is raw-only. A kbuffer-backed solid
+     * scratch surface + 1:1 MI_GFX_BitBlit (ONE/INVSRCALPHA, ALPHACHANNEL|
+     * SRC_PREMULTIPLY|COLORALPHA, alpha from u32GlobalSrcConstColor) serves
+     * OVER with the scaler never engaged — costs one screen-sized pool slot. */
+    if (op == GFX_OP_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     MI_S32 ret;

@@ -451,7 +451,10 @@ int32_t GFXFlip(GFXHANDLE surface) {
     return 0;
 }
 
-int32_t GFXFillRect(GFXHANDLE surface, const GFXRect* rect, uint32_t color) {
+int32_t GFXFillRect(GFXHANDLE surface, const GFXRect* rect, uint32_t color, GFXOp op) {
+    /* TODO(ledger): imfill_t is raw-only. A dma-buf solid scratch surface +
+     * 1:1 imblend/improcess with global alpha serves OVER without scaling. */
+    if (op == GFX_OP_OVER) return E_ERROR;
     SURFACE* ngs = (SURFACE*)surface;
     GFXRect rec = {0, 0, 0, 0};
     rec.w = ngs->width;
