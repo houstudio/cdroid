@@ -113,6 +113,15 @@ PrecomputedText::PrecomputedText(CharSequence* text, int start,  int end, const 
     mParagraphInfo = paraInfo;
 }
 
+PrecomputedText::~PrecomputedText() {
+    // recycle() = release() + pool-or-delete, the framework's disposal
+    // convention for pooled MeasuredParagraphs (same as TextUtils::ellipsize).
+    for (const ParagraphInfo& pi : mParagraphInfo) {
+        if (pi.measured) pi.measured->recycle();
+    }
+    delete mText;
+}
+
 int PrecomputedText::checkResultUsable(int start, int end, const TextDirectionHeuristic* textDir,
         const TextPaint& paint, int strategy, int frequency,const LineBreakConfig& lbConfig) const{
     if (mStart != start || mEnd != end) {

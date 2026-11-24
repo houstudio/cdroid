@@ -52,6 +52,13 @@ public:
             this->measured = measured;
         }
     };
+    /* AOSP rides the GC for both the ctor's private text copy and the
+       measured paragraphs; C++ must free them. StaticLayout only BORROWS
+       the paragraphs during generate() (the ownsMeasuredParagraphs path
+       deletes its own). App-reachable: replacing a PrecomputedText
+       (TextView::setText swap deletes the old mText) leaked the whole
+       graph — valgrind, 96-block family. */
+    ~PrecomputedText();
 private:
     SpannableString* mText;
     int mStart;
