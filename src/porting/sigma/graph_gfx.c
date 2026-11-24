@@ -272,7 +272,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op
      * scratch surface + 1:1 MI_GFX_BitBlit (ONE/INVSRCALPHA, ALPHACHANNEL|
      * SRC_PREMULTIPLY|COLORALPHA, alpha from u32GlobalSrcConstColor) serves
      * OVER with the scaler never engaged — costs one screen-sized pool slot. */
-    if (op == GFX_OP_OVER) return E_ERROR;
+    if (op == GOP_SRC_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     MI_S32 ret;
@@ -526,10 +526,10 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
      * operator and the alpha (stateless call-site form); NULL keeps the
      * default (OVER, opaque). */
     const uint8_t effAlpha = blitopt ? blitopt->alpha : 255;
-    const GFXOp effOp = blitopt ? blitopt->op : GFX_OP_OVER;
+    const GFXOp effOp = blitopt ? blitopt->op : GOP_SRC_OVER;
     opt.u32GlobalSrcConstColor = effAlpha<<24;
     opt.u32GlobalDstConstColor = 0xFF000000;
-    if (effOp == GFX_OP_COPY) {
+    if (effOp == GOP_SRC_COPY) {
         /* Pure copy (opaque sources): no blend, no destination read — the
          * fast path for known-opaque windows. Stamps alpha edges raw. */
         opt.eSrcDfbBldOp = E_MI_GFX_DFB_BLD_ONE;

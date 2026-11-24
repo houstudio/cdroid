@@ -104,7 +104,7 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 
 
 int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
-    if (op == GFX_OP_OVER) return E_ERROR;   /* no blending fill on this backend */
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* no blending fill on this backend */
     FBSURFACE*ngs=(FBSURFACE*)surface;
     GFXRect rec= {0,0,0,0};
     rec.w=ngs->width;
@@ -165,7 +165,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

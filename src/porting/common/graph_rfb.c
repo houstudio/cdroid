@@ -76,7 +76,7 @@ DWORD GFXUnlockSurface(HANDLE surface) {
 
 
 DWORD GFXFillRect(HANDLE surface,const GFXRect*rect,UINT color,GFXOp op) {
-    if (op == GFX_OP_OVER) return E_ERROR;   /* no blending fill on this backend */
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* no blending fill on this backend */
     NGLSURFACE*ngs=(NGLSURFACE*)surface;
     UINT x,y;
     GFXRect rec= {0,0,0,0};
@@ -161,7 +161,7 @@ DWORD GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,const
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

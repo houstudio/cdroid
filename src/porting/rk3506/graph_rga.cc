@@ -454,7 +454,7 @@ int32_t GFXFlip(GFXHANDLE surface) {
 int32_t GFXFillRect(GFXHANDLE surface, const GFXRect* rect, uint32_t color, GFXOp op) {
     /* TODO(ledger): imfill_t is raw-only. A dma-buf solid scratch surface +
      * 1:1 imblend/improcess with global alpha serves OVER without scaling. */
-    if (op == GFX_OP_OVER) return E_ERROR;
+    if (op == GOP_SRC_OVER) return E_ERROR;
     SURFACE* ngs = (SURFACE*)surface;
     GFXRect rec = {0, 0, 0, 0};
     rec.w = ngs->width;
@@ -531,7 +531,7 @@ static void swBlendColumn(const SURFACE* nsrc, SURFACE* ndst, int sx, int dxp,
     for (uint32_t y = 0; y < rows; y++) {
         uint32_t* ps = (uint32_t*)pcs;
         uint32_t* pd = (uint32_t*)pcd;
-        if (op == GFX_OP_COPY || (*ps >> 24) == 255) *pd = *ps;
+        if (op == GOP_SRC_COPY || (*ps >> 24) == 255) *pd = *ps;
         else if ((*ps >> 24) == 0) { /* keep destination */ }
         else {
             const uint32_t sa = *ps >> 24, ia = 255 - sa;
@@ -553,7 +553,7 @@ static void swBlendRow(const SURFACE* nsrc, SURFACE* ndst, int sx, int sy,
     const uint32_t* ps = (const uint32_t*)(nsrc->buffer + sy * nsrc->pitch + sx * 4);
     uint32_t* pd = (uint32_t*)(ndst->buffer + dyp * ndst->pitch + dxp * 4);
     for (uint32_t x = 0; x < cols; x++) {
-        if (op == GFX_OP_COPY || (ps[x] >> 24) == 255) pd[x] = ps[x];
+        if (op == GOP_SRC_COPY || (ps[x] >> 24) == 255) pd[x] = ps[x];
         else if ((ps[x] >> 24) == 0) { /* keep destination */ }
         else {
             const uint32_t sa = ps[x] >> 24, ia = 255 - sa;
@@ -578,14 +578,14 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     uint32_t dw = dstrect ? dstrect->w : rs.w;   /* dst size; != src size = scale */
     uint32_t dh = dstrect ? dstrect->h : rs.h;
     const bool scaled = (dw != rs.w || dh != rs.h);
-    const GFXOp op = opt ? opt->op : GFX_OP_OVER;
+    const GFXOp op = opt ? opt->op : GOP_SRC_OVER;
     const uint8_t fade = opt ? opt->alpha : 255;
     /* Constant fade (GFXBlitOpt.alpha < 255) rides the RGA source channel's
      * global_alpha - the whole-surface opacity - together with the
      * SRC_OVER|PRE_MUL blend (and the drect-driven scaler when scaled),
      * all in one improcess. The per-pixel software blend below stays as
      * the fallback for a declined/failing hardware call. */
-    if (op == GFX_OP_COPY && fade != 255)
+    if (op == GOP_SRC_COPY && fade != 255)
         return E_ERROR;   /* COPY assumes an opaque source */
 
     if (((int)rs.w + dx <= 0) || ((int)rs.h + dy <= 0) || (dx >= (int)ndst->width)
@@ -613,7 +613,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* The software reference route wins over the hardware whenever the
      * runtime override says so; a scaled OVER then has no software
      * equivalent here either - hand it to the framework's cairo scaler. */
-    const bool swForced = (op != GFX_OP_COPY) && (rgaOverMode == RGA_OVER_SW);
+    const bool swForced = (op != GOP_SRC_COPY) && (rgaOverMode == RGA_OVER_SW);
     /* Parity gate, board-proven 1113 (rotate-270 popup logs): this core
      * rejects odd dst X AND odd src X ("(1,0,90x208)->(352,966...)" = -3
      * with every other field even - and the dx-peel below manufactures
@@ -707,14 +707,14 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
          * IM_INTERP_LINEAR for an explicit bilinear is a board-verified
          * change, not a drive-by. */
         int usage = IM_SYNC;
-        if (op == GFX_OP_COPY)
+        if (op == GOP_SRC_COPY)
             usage |= IM_ALPHA_BLEND_SRC;
         else if (rgaOverMode == RGA_OVER_RAW)
             usage |= IM_ALPHA_BLEND_SRC_OVER;
         else
             usage |= IM_ALPHA_BLEND_SRC_OVER | IM_ALPHA_BLEND_PRE_MUL;
         /* A tiny 1:1 copy is cheaper on the CPU than one driver roundtrip. */
-        const bool trivial = (op == GFX_OP_COPY) && !scaled && (rs.w * rs.h) < RGA_MIN_BLIT_PIXELS;
+        const bool trivial = (op == GOP_SRC_COPY) && !scaled && (rs.w * rs.h) < RGA_MIN_BLIT_PIXELS;
         if (!trivial) {
             IM_STATUS st = improcess(src, dst, pat, srect, drect, prect, usage);
             /* librga 1.10 reports success as IM_STATUS_SUCCESS(1); the
@@ -729,7 +729,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                 if (!hwFirstSuccess) {
                     hwFirstSuccess = true;
                     LOGI("RGA hw blit FIRST SUCCESS: %s %d,%d-%ux%u -> %d,%d %ux%u",
-                         op == GFX_OP_COPY ? "COPY" : "OVER",
+                         op == GOP_SRC_COPY ? "COPY" : "OVER",
                          rs.x, rs.y, rs.w, rs.h, dx, dy, dw, dh);
                 }
                 return E_OK;
@@ -745,7 +745,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
             LOGE("RGA improcess=%d(%s) imcheck=%d(%s) %s %d,%d-%dx%d -> %d,%d %ux%u "
                  "src=%ux%u pitch=%u fd=%d dst=%ux%u pitch=%u fd=%d - software fallback",
                  (int)st, imStrError_t(st), (int)chk, imStrError_t(chk),
-                 op == GFX_OP_COPY ? "COPY" : "OVER",
+                 op == GOP_SRC_COPY ? "COPY" : "OVER",
                  rs.x, rs.y, rs.w, rs.h, dx, dy, dw, dh,
                  nsrc->width, nsrc->height, nsrc->pitch, nsrc->primeFd,
                  ndst->width, ndst->height, ndst->pitch, ndst->primeFd);
@@ -772,7 +772,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     pbs += rs.y * nsrc->pitch + rs.x * 4;
     pbd += dy * ndst->pitch + dx * 4;
     const int cpw = rs.w * 4;
-    if (op == GFX_OP_COPY) {
+    if (op == GOP_SRC_COPY) {
         for (uint32_t y = 0; y < rs.h; y++) {
             memcpy(pbd, pbs, cpw);
             pbs += nsrc->pitch;

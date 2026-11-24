@@ -335,7 +335,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* Capability gate: this backend ignores compositing ops — reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

@@ -98,7 +98,7 @@ int32_t GFXUnlockSurface(HANDLE surface) {
 int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
     /* TODO(ledger): HI_TDE2_SolidDraw gives a hardware blended fill
      * (libtde already linked); until wired, a blend request falls back. */
-    if (op == GFX_OP_OVER) return E_ERROR;
+    if (op == GOP_SRC_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -171,7 +171,7 @@ int32_t GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,con
     /* Capability gate: this backend ignores compositing ops — reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

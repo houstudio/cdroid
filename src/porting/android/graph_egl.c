@@ -121,7 +121,7 @@ int32_t GFXUnlockSurface(GFXHANDLE surface) {
 int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op) {
     /* No blending fill here; also note this backend presents only
      * GFXBlit-tracked dirty rects, so an OVER path would need dirty-marking. */
-    if (op == GFX_OP_OVER) return E_ERROR;
+    if (op == GOP_SRC_OVER) return E_ERROR;
     FBSURFACE*ngs=(FBSURFACE*)surface;
     uint32_t x,y;
     GFXRect rec= {0,0,0,0};
@@ -184,7 +184,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

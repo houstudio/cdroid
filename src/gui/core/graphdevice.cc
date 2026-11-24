@@ -460,7 +460,7 @@ bool GraphDevice::fillBackdrop(const Cairo::RefPtr<Cairo::Region>& rgn) {
         RectangleInt cr = rgn->get_rectangle(j);
         if (!clampRectToScreen(cr, mScreenWidth, mScreenHeight)) continue;
         const GFXRect cz = { cr.x, cr.y, (uint32_t)cr.width, (uint32_t)cr.height };
-        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u, GFX_OP_COPY);
+        GFXFillRect(mPrimarySurface, &cz, 0xFF000000u, GOP_SRC_COPY);
         any = true;
     }
     return any;
@@ -481,13 +481,13 @@ void GraphDevice::dimVeilRect(int x, int y, int w, int h, float veil) {
          * gradient wherever the GE exposed no NEAREST knob). The alpha
          * byte IS the veil. */
         const uint32_t dimColor = ((uint32_t)(veil * 255.f + 0.5f) << 24);
-        if (GFXFillRect(mPrimarySurface, &d, dimColor, GFX_OP_OVER) == E_OK)
+        if (GFXFillRect(mPrimarySurface, &d, dimColor, GOP_SRC_OVER) == E_OK)
             return;
         /* Tier 2 — the legacy 1x1 NEAREST stretch: backends with no
          * blending fill but a filter-controlled scaler (MI_GFX eMode
          * class) keep their hardware route here. */
         if (mDimTile != nullptr) {
-            const GFXBlitOpt dimOpt = { GFX_OP_OVER, (uint8_t)(veil * 255.f + 0.5f), GFX_SCALE_NEAREST };
+            const GFXBlitOpt dimOpt = { GOP_SRC_OVER, (uint8_t)(veil * 255.f + 0.5f), GFX_SCALE_NEAREST };
             const GFXRect dimSrc = { 0, 0, 1, 1 };
             if (GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt) == E_OK)
                 return;
@@ -802,7 +802,7 @@ void GraphDevice::composeSurfaces(){
     if (mBackdropBirthPending && !wins.empty() && mPrimarySurface != nullptr) {
         mBackdropBirthPending = false;
         GFXRect birth = { 0, 0, (uint32_t)mScreenWidth, (uint32_t)mScreenHeight };
-        GFXFillRect(mPrimarySurface, &birth, 0xFF000000u, GFX_OP_COPY);
+        GFXFillRect(mPrimarySurface, &birth, 0xFF000000u, GOP_SRC_COPY);
         commitedRects++;
     }
     /* Backdrop damage (see damageBackdrop): clear the vacated rects no
@@ -894,7 +894,7 @@ void GraphDevice::composeSurfaces(){
              *     them compounds 0.6^n. One formula for every rotation:
              *     veilCoverage is primary-space, so no view-space seat
              *     rect and no separate rotated target.
-             * Rides GFXFillRect(GFX_OP_OVER) — the blended constant fill
+             * Rides GFXFillRect(GOP_SRC_OVER) — the blended constant fill
              * (server-side on xlib/XRender, GE-native on G2D/TDE2/DirectFB)
              * — NOT a bare mPrimaryContext cairo fill: on xlib, cairo draws
              * land in the client-side XImage while presentation ships the
@@ -969,7 +969,7 @@ void GraphDevice::composeSurfaces(){
              * {OVER, salpha} — no surface state to set or restore. Backends
              * that cannot composite (capability gate) return an error and
              * we take the cairo route below. */
-            const GFXBlitOpt fadeOpt = { GFX_OP_OVER, salpha };
+            const GFXBlitOpt fadeOpt = { GOP_SRC_OVER, salpha };
             /* Rotated displays: fade the window's ROTATED screen footprint
              * with the canvas as a 1:1 source (the canvas holds the fully
              * rotated image; window scale is pinned to 1 under rotation).
@@ -1353,7 +1353,7 @@ void GraphDevice::composeSurfaces(){
                 grLocal.offset(-g->bounds.left, -g->bounds.top);
                 rotateRectInWindow(g->bounds, grLocal, grRot, gbx, gby, rotation);
             }
-            const GFXBlitOpt ghostFade = { GFX_OP_OVER,
+            const GFXBlitOpt ghostFade = { GOP_SRC_OVER,
                     (uint8_t)(g->alpha * 255.f + 0.5f) };
             GFXRect ghostDst = grot
                 ? GFXRect{ gbx + grRot.left, gby + grRot.top,

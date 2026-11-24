@@ -170,7 +170,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op
     if(rect)rec=*rect;
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",ngs,rec.x,rec.y,rec.w,rec.h,color,ngs->pitch);
     if((ngs->kbuffer==0)&&(ngs->ishw==0)){
-        if (op == GFX_OP_OVER) return E_ERROR;   /* sw fill is raw-only */
+        if (op == GOP_SRC_OVER) return E_ERROR;   /* sw fill is raw-only */
         uint32_t*fb=(uint32_t*)(ngs->buffer+ngs->pitch*rec.y+rec.x*4);
         uint32_t*fbtop=fb;
         for(x=0; x<rec.w; x++)fb[x]=color;
@@ -188,7 +188,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op
          * our contract color; identity for the dim veil's black. Driver
          * behavior is a board-probe item — a failed probe demotes this
          * backend to E_ERROR and the caller's software route. */
-        if (op == GFX_OP_OVER) {
+        if (op == GOP_SRC_OVER) {
             const uint32_t a = (color >> 24) & 0xFF;
             uint32_t rgb = color & 0x00FFFFFF;
             if (a) {
@@ -320,7 +320,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* Capability gate: this backend ignores compositing ops — reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

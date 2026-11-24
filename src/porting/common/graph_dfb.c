@@ -106,13 +106,13 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rec,uint32_t color,GFXOp op)
      * color is premultiplied, so un-premultiply for the blend. */
     uint8_t a = (uint8_t)(color >> 24);
     uint8_t rr = (color >> 16) & 0xFF, gg = (color >> 8) & 0xFF, bb = color & 0xFF;
-    if (op == GFX_OP_OVER && a != 0 && a != 255) {
+    if (op == GOP_SRC_OVER && a != 0 && a != 255) {
         rr = (uint8_t)((rr * 255 + a / 2) / a);
         gg = (uint8_t)((gg * 255 + a / 2) / a);
         bb = (uint8_t)((bb * 255 + a / 2) / a);
     }
     surf->SetColor(surf, rr, gg, bb, a);
-    if (op == GFX_OP_OVER)
+    if (op == GOP_SRC_OVER)
         surf->SetDrawingFlags(surf, DSDRAW_BLEND);  /* "uses alpha from color" */
     else
         surf->SetDrawingFlags(surf, DSDRAW_NOFX);   /* sticky per-surface state */
@@ -174,7 +174,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;

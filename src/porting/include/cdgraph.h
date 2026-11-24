@@ -113,22 +113,22 @@ int32_t GFXUnlockSurface(GFXHANDLE surface);
 /**Compositing operator for @ref GFXBlit and @ref GFXFillRect
     (cairo-semantics subset).*/
 typedef enum {
-    GFX_OP_COPY = 0,   /**< pure copy, no blending (opaque sources; stamps
+    GOP_SRC_COPY = 0,   /**< pure copy, no blending (opaque sources; stamps
                             alpha edges raw — caller must know the source) */
-    GFX_OP_OVER = 1,   /**< premultiplied source-over (cairo OVER); the
+    GOP_SRC_OVER = 1,   /**< premultiplied source-over (cairo OVER); the
                             historical GFXBlit behavior */
 } GFXOp;
 
 /**Thie function fill the surface area with color
   @param [in]surface
   @param [in]rect            if rect is NULL fill whole surface area
-  @param [in]color           color with format as A8R8G8B8. For GFX_OP_OVER
+  @param [in]color           color with format as A8R8G8B8. For GOP_SRC_OVER
                                the color is premultiplied and its alpha byte
                                IS the blend factor (no separate multiplier).
-  @param [in]op              GFX_OP_COPY: raw write, the historic behavior —
+  @param [in]op              GOP_SRC_COPY: raw write, the historic behavior —
                                a translucent color stays a raw premultiplied
                                stamp whose compositing belongs to a later
-                               stage. GFX_OP_OVER: blend the color over the
+                               stage. GOP_SRC_OVER: blend the color over the
                                rect by its alpha byte — no source surface, no
                                scaling, no interpolation (the dim-veil
                                primitive). Backends without a blending fill
@@ -154,7 +154,7 @@ typedef enum {
     a silently-ignored geometry modifier is a wrong-output bug. Behavior
     additions extend this struct; geometry evolution may change the
     signature (tree-locked, no external consumers). Pass NULL for the
-    default (GFX_OP_OVER, opaque, bilinear). A non-NULL opt sets
+    default (GOP_SRC_OVER, opaque, bilinear). A non-NULL opt sets
     fields: op as given, alpha as the whole-source multiplier
     (255 = no fade), filter as the scaling interpolation — no surface
     state is consulted or restored.*/

@@ -102,11 +102,12 @@ private:
     bool mPendingEnterAnim  = false; // run mEnterTransition after the first doTraversal (content drawn)
     bool mInTransition      = false; // enter-transition re-entrancy flag (runActivityTransition)
     bool mDestroyed         = false; // set in ~Window so the animator end-callback skips finishClose
-    /* The close-teardown tail is posted (not run inline) and the post still
-     * owns (delete info + delete self) — ~WindowManager's sweep must skip
-     * this shell: during teardown the posts are NOT dropped (the drain
-     * brackets around the sweep run them), so a sweep delete would race the
-     * post's own delete. Cleared at the teardown closure's entry. */
+    /* The close-teardown tail is posted (not run inline) and the post owns
+     * (delete info + delete self). ~WindowManager's sweep must skip this
+     * shell while the post is queued. A post made on a QUITTING looper is
+     * refused at enqueue (Handler::post returns false) — finishClose then
+     * runs the same tail inline, and the sweep's copy skips the deleted
+     * shell via its alive flag. Cleared at the teardown closure's entry. */
     bool mPendingTeardownPost = false;
     bool mClosePending      = false; // close() idempotence: a second close must not post a second delete
     /* B-route (shared-element) stash: retireFromCompositor removes the window
@@ -413,7 +414,7 @@ public:
      * windows take the non-blended fast path). Opaque = full-bleed window
      * (not floating — floating geometry leaves uncovered margins) with an
      * OPAQUE background drawable. For such windows the compose blit runs
-     * GFX_OP_COPY: no destination read (faster on bandwidth-starved GE
+     * GOP_SRC_COPY: no destination read (faster on bandwidth-starved GE
      * buses) AND zero pixels punch through to the fb — the legacy
      * video-hole pattern (a View clearing its region) keeps working.
      * Translucent/floating windows keep premultiplied OVER so their

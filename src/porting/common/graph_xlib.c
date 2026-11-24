@@ -80,7 +80,7 @@ static void frameMarkDirty(int wx, int wy, int w, int h) {
  * 4-byte mask refill + a Composite request instead of the full rect every
  * frame. Without Render the classic path (client composite + XPutImage)
  * runs unchanged. Premultiplied matches: CDROID ARGB32 is premultiplied,
- * Render expects the same; GFX_OP_COPY -> PictOpSrc, GFX_OP_OVER ->
+ * Render expects the same; GOP_SRC_COPY -> PictOpSrc, GOP_SRC_OVER ->
  * PictOpOver. Coordinates are ints, same as the classic path. */
 #ifdef HAVE_XRENDER_H
 static int xrAvailable = 0;
@@ -686,7 +686,7 @@ int32_t GFXFillRect(GFXHANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op
     rec.h = img->height;
     if(rect)rec = *rect;
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",img,rec.x,rec.y,rec.w,rec.h,color,img->bytes_per_line);
-    if (op == GFX_OP_OVER) {
+    if (op == GOP_SRC_OVER) {
         const uint32_t sa = (color >> 24) & 0xFF;
 #ifdef HAVE_XRENDER_H
         /* Server-side constant blend on the main picture: one color
@@ -851,8 +851,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     int dy = dstrect ? dstrect->y : 0;
 
     /* Effective op/alpha: a non-NULL opt overrides BOTH (stateless); NULL
-     * keeps GFX_OP_OVER at full opacity (the historic behavior). */
-    const GFXOp effOp = opt ? opt->op : GFX_OP_OVER;
+     * keeps GOP_SRC_OVER at full opacity (the historic behavior). */
+    const GFXOp effOp = opt ? opt->op : GOP_SRC_OVER;
     const uint8_t effAlpha = opt ? opt->alpha : 255;
     /* Scaling rides the XRender route only; the classic XPutImage path is
      * strictly 1:1 - reject a size-mismatched dstrect rather than silently
@@ -939,7 +939,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
                 const int needBytes = rs.w * rs.h * 4;
                 Picture mask = None;
                 if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
-                const int xrop0 = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
+                const int xrop0 = (effOp == GOP_SRC_COPY) ? PictOpSrc : PictOpOver;
                 if (needBytes > stripBytes && !scaled && screenSized
                         && !xrEverComposited) {
                     const int stripH = (rs.w > 0) ? (stripBytes / (rs.w * 4)) : 1;
@@ -972,7 +972,7 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
             }
             Picture mask = None;
             if (effAlpha != 255) { xrSetMask(effAlpha); mask = xrMaskPic; }
-            const int xrop = (effOp == GFX_OP_COPY) ? PictOpSrc : PictOpOver;
+            const int xrop = (effOp == GOP_SRC_COPY) ? PictOpSrc : PictOpOver;
             /* Scaled blit (dstrect size != srcrect size): server-side scale via a
              * src-picture transform — the matrix carries the SAMPLING RATIO
              * src/dst (inverted vs the geometry ratio); bilinear filter or

@@ -210,7 +210,7 @@ int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op){
     LOGV("FillRect %p %d,%d-%d,%d color=0x%x pitch=%d",ngs,rec.x,rec.y,rec.w,rec.h,color,ngs->pitch);
 #ifdef HAVE_FY_TDE2
     if(ngs->ishw){
-        if (op == GFX_OP_OVER) {
+        if (op == GOP_SRC_OVER) {
             /* SolidDraw = constant-color fill WITH TDE2 blend options —
              * the native blended fill this backend never wired before:
              * SRCOVER (fs:1.0, fd:1.0-sa) + global alpha from the fill
@@ -254,7 +254,7 @@ int32_t GFXFillRect(HANDLE surface,const GFXRect*rect,uint32_t color,GFXOp op){
         return 0;
     }
 #endif
-    if (op == GFX_OP_OVER) return E_ERROR;   /* raw CPU fill only */
+    if (op == GOP_SRC_OVER) return E_ERROR;   /* raw CPU fill only */
     uint32_t*fb=(uint32_t*)(ngs->buffer+ngs->pitch*rec.y+rec.x*4);
     uint32_t *fbtop=fb;
     for(x=0;x<rec.w;x++)
@@ -383,7 +383,7 @@ int32_t GFXBlit(HANDLE dstsurface, const GFXRect* dstrect, HANDLE srcsurface,con
     /* Capability gate: this backend ignores compositing ops - reject
      * non-default requests so the caller falls back to its software route
      * instead of silently hard-cutting. NULL/historic requests pass. */
-    if (opt != NULL && (opt->op != GFX_OP_OVER || opt->alpha != 255
+    if (opt != NULL && (opt->op != GOP_SRC_OVER || opt->alpha != 255
            ))
         return E_ERROR;   /* no scaler on this backend */
     (void)opt;
