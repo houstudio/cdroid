@@ -1834,11 +1834,25 @@ void Window::finishClose(){
     }
     Handler* h = new Handler();
     mPendingTeardownPost = true;   // the post owns the deletes; the WM sweep skips this shell
-    h->post([h, teardown](){
+    const bool posted = h->post([h, teardown](){
         teardown();
         delete h;
     });
+    if (posted) {
+        WindowManager::getInstance().removeWindow(this);
+        return;
+    }
+    /* Refused at enqueue: a quitting looper DROPS the message
+     * (MessageQueue::enqueueMessage's mQuitting branch), so nothing would
+     * ever run the tail — the stashed AttachInfo (its canvas chain) and this
+     * Handler orphaned (vg deskclock teardown: a dialog dismissed inside
+     * the ~WindowManager sweep, 408B+8KB and 72B definite). Run the same
+     * tail inline. The WM sweep's copy may still hold this shell: it skips
+     * dead entries by their alive flag before dereferencing, so an inline
+     * delete mid-cascade is safe there. */
+    delete h;   // the refused enqueue took its closure; nothing else references h
     WindowManager::getInstance().removeWindow(this);
+    teardown();
 }
 
 // Activity/window transitions (theme window animations, the A-route FADE/SLIDE driver,

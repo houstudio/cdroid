@@ -122,8 +122,21 @@ WindowManager::~WindowManager() {
     // that were never closed. Cascades during the drain hit the mTearingDown
     // guards set above.
     Looper::getMainLooper()->drainMessageQueue();
-    std::vector<Window*> windows = mWindows;
-    for(Window*w:windows){
+    /* Cascade safety: the loop body can run a window's FULL teardown —
+     * fragment cascades reach dialog dismiss -> Window::finishClose, which
+     * now runs its delete tail INLINE when the (quitting) looper refuses
+     * the post. That deletes entries this copy still holds. Pair each
+     * window with its alive flag (flipped at the top of ~View) and skip
+     * expired entries BEFORE any dereference — the old raw-pointer copy
+     * read mPendingTeardownPost / mAttachInfo off shells a cascade had
+     * already freed (a benign-looking UAF read one flag-state away from a
+     * double delete). */
+    std::vector<std::pair<Window*, std::weak_ptr<bool>>> windows;
+    windows.reserve(mWindows.size());
+    for (Window* w : mWindows) windows.emplace_back(w, w->getAliveFlag());
+    for (auto& sweepEntry : windows) {
+        if (sweepEntry.second.expired()) continue;   // cascade deleted it
+        Window* w = sweepEntry.first;
         /* mDetachedInfo: a shared-element flight that never landed detached
          * the tree early and handed the AttachInfo over — the sweep is the
          * last owner, take whichever stash is live (retired windows are no
