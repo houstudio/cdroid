@@ -339,9 +339,8 @@ status_t ResStringPool::setTo(const void* data, size_t size, bool copyData) {
         mStylePoolSize = 0;
     }
 
-    // Reserve capacity (no construction) so the lazy UTF-8 decode cache never
-    // reallocates: a realloc would dangle every cached c_str() a caller holds.
-    mCache.reserve(mHeader->stringCount);
+    // The UTF-8 decode cache is paged and grows on demand (see resourcetypes.h)
+    // — nothing to reserve up front.
 
     return (mError = NO_ERROR);
 }
@@ -399,14 +398,18 @@ const char16_t* ResStringPool::stringAt(size_t idx, size_t* outLen) const {
                 size_t u8len = decodeLength(&u8str);  // UTF-8 byte count
 
                 if ((uint32_t)(u8str + u8len - strings) < mStringPoolSize) {
-                    // Cache hit (per-index). Each index is decoded once and stored
-                    // in mCache, so concurrent stringAt() results (getAttributeName
-                    // + getAttributeStringValue) don't overwrite each other — a
-                    // single shared buffer (thread_local) did overwrite them and
-                    // made attribute names read as their values.
-                    if (idx < mCache.size() && !mCache[idx].empty()) {
-                        if (outLen) *outLen = mCache[idx].size();
-                        return mCache[idx].c_str();
+                    // Sparse per-index cache: each index is decoded once, so
+                    // consecutive stringAt() results (getAttributeName +
+                    // getAttributeStringValue) don't overwrite each other —
+                    // a single shared buffer (thread_local) did overwrite
+                    // them and made attribute names read as their values.
+                    // Nodes are insert-only and never move on rehash, so the
+                    // returned c_str() stays stable after the lock releases.
+                    std::lock_guard<std::mutex> cacheLock(mCacheMutex);
+                    auto hit = mCache.find(idx);
+                    if (hit != mCache.end()) {
+                        if (outLen) *outLen = hit->second.size();
+                        return hit->second.c_str();
                     }
 
                     size_t decodedLen = 0;
@@ -420,13 +423,14 @@ const char16_t* ResStringPool::stringAt(size_t idx, size_t* outLen) const {
                         return nullptr;
                     }
 
-                    if (idx >= mCache.size()) mCache.resize(mHeader->stringCount);
-                    mCache[idx].resize((size_t)actualLen);
+                    std::u16string entry((size_t)actualLen, u'\0');
                     utf8_to_utf16((const uint8_t*)decoded, decodedLen,
-                                  &mCache[idx][0], (size_t)actualLen);
+                                  &entry[0], (size_t)actualLen);
 
                     if (outLen) *outLen = (size_t)actualLen;
-                    return mCache[idx].c_str();
+                    // Return the STORED node's c_str(): the node outlives the
+                    // call and never moves; the local temporary does not.
+                    return mCache.emplace(idx, std::move(entry)).first->second.c_str();
                 } else {
                     LOGW("Bad string block: string #%zu extends to %tu, past end at %u",
                             idx, u8str + u8len - strings, (unsigned)mStringPoolSize);
@@ -439,6 +443,9 @@ const char16_t* ResStringPool::stringAt(size_t idx, size_t* outLen) const {
     }
     return nullptr;
 }
+
+
+
 
 // strzcmp16 (libutils/Unicode.cpp): compare two possibly-non-null-terminated
 // UTF-16 strings with explicit lengths, NUL-padded semantics (a shorter

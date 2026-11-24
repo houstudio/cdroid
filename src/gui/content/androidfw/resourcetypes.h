@@ -44,6 +44,9 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <map>
 #include <sys/types.h> // ssize_t
 
@@ -260,11 +263,18 @@ private:
     uint32_t                    mStringPoolSize;  // element count (uint16_t, or uint8_t for UTF-8)
     const uint32_t*             mStyles;          // style data region
     uint32_t                    mStylePoolSize;   // uint32_t count
-    // Lazy per-index UTF-8→UTF-16 decode cache. Per-index storage means
-    // consecutive stringAt() results (e.g. getAttributeName then
-    // getAttributeStringValue) don't overwrite each other. Reserved at setTo
-    // so the vector never reallocs and cached c_str()s stay stable.
-    mutable std::vector<std::u16string> mCache;
+    // Lazy per-index UTF-8→UTF-16 decode cache, SPARSE: only touched indices
+    // exist, so the framework pool's 162k strings cost ~90B per TOUCHED
+    // entry instead of a 5.2MB full-count shell (or a page-granular amount
+    // whose worst case under scattered indices exceeds even that). Entries
+    // are immortal: never erased, and unordered_map rehash moves bucket
+    // pointers but not the nodes or strings, so returned c_str()s stay
+    // stable for the pool's lifetime. Per-index storage also means
+    // consecutive stringAt() results (getAttributeName then
+    // getAttributeStringValue) don't overwrite each other. Mutation is
+    // serialized by mCacheMutex; lookups race nothing (insert-only).
+    mutable std::mutex mCacheMutex;
+    mutable std::unordered_map<size_t, std::u16string> mCache;
 };
 
 // ---------------------------------------------------------------------------
