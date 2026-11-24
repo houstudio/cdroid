@@ -801,6 +801,12 @@ int32_t GFXFlip(GFXHANDLE surface) {
 }
 
 int32_t GFXCreateSurface(int dispid,GFXHANDLE*surface,uint32_t width,uint32_t height,int32_t format,bool hwsurface) {
+    /* Capability gate: every surface here is a native-order 32bpp ARGB
+     * XImage, and GFXGetSurfaceInfo reports GPF_ARGB — a request this
+     * backend cannot honor byte-exactly (the 16bpp variants, ABGR order,
+     * and RGB32, whose storage would fit but whose format echo would lie)
+     * is rejected up front instead of being silently misreported. */
+    if (format != GPF_ARGB && format != GPF_UNKNOWN) return E_NOT_SUPPORT;
     XImage*img = NULL;
     if(x11Display) {
         int imagedepth = DefaultDepth(x11Display,DefaultScreen(x11Display));
