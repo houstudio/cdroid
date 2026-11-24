@@ -467,8 +467,10 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
 
 
     // --- shared apply + resolve (original order; uses gathered locals) ---
-    // text/hint via TypedArray.getText: resolves @string references (TYPE_REFERENCE)
-    // through Context.getString(resId) and TYPE_STRING via the string pool.
+    // text/hint ride the TypedArray u16 door end to end: @string references
+    // (TYPE_REFERENCE) resolve through Context.getText (UTF-16, same NotFound
+    // throw), TYPE_STRING comes straight from the pool's char16_t storage —
+    // no u16->utf8->u16 round trip on the inflation path.
     setText(ta->getText(R::styleable::TextView_text));
     setHint(ta->getText(R::styleable::TextView_hint));
     setHorizontallyScrolling(scrollHorizontally);
@@ -2007,6 +2009,21 @@ void TextView::setText(int resid, BufferType type) {
     setText(new SpannedString(mContext->getText(resid)), type);  // ownership transfers to mText
 }
 
+void TextView::setText(const CharSequence& txt) {
+    // Borrowed + copied (the CharSequence* overload takes ownership); the
+    // fresh SpannedString is then transferred through it.
+    setText(new SpannedString(&txt));
+}
+
+void TextView::setText(const std::u16string&txt) {
+    // The UTF-16 door: same shape as the std::string overload minus the
+    // utf8_utf16 decode (android:text inflation rides this).
+    std::vector<char16_t>v16(txt.begin(),txt.end());
+    setText(v16,0,v16.size());
+    if(mTransformed == nullptr)
+        mTransformed = mText;
+}
+
 void TextView::setText(const std::string&txt) {
     std::u16string u16s=TextUtils::utf8_utf16(txt);
     std::vector<char16_t>v16(u16s.data(),u16s.data()+u16s.length());
@@ -2386,7 +2403,20 @@ Editable* TextView::getEditableText()const {
 }
 
 void TextView::setHint(int resid) {
-    setHint(mContext->getString(resid));
+    // u16 door (same NotFound-throw semantics as the old getString route).
+    setHint(mContext->getText(resid));
+}
+
+void TextView::setHint(const std::u16string& hint) {
+    // UTF-16 door; same routing as the std::string overload minus the decode.
+    setHint(new SpannedString(hint));
+}
+
+void TextView::setHint(const CharSequence& hint) {
+    // Borrowed + copied (the CharSequence* overload takes ownership; this
+    // form copies so callers can pass live buffers, e.g. the
+    // transfer-text-to-hint idiom in NumericTextView).
+    setHint(new SpannedString(&hint));
 }
 
 void TextView::setHint(const std::string& hint) {

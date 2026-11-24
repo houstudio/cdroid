@@ -414,6 +414,12 @@ public:
     void setText(int resid);
     void setText(int resid, BufferType type);
     virtual void setText(const std::string&txt);
+    virtual void setText(const std::u16string&txt);   // u16 door (inflation path, no transcode)
+    /* AOSP setText(CharSequence): a borrowed, copied form — the exact match
+       that keeps unary setText(<CharSequence lvalue>) calls unambiguous now
+       that both the utf8 and u16 overloads exist (CharSequence converts to
+       either). */
+    void setText(const CharSequence& txt);
     virtual void setText(CharSequence* txt);
     virtual void setText(CharSequence* text, BufferType type);
     void setText(const std::vector<char16_t>&text, int start, int len);
@@ -435,6 +441,11 @@ public:
     void setTextAppearance(Context*,int resId);
     void setHint(int resid);
     virtual void setHint(const std::string&txt);
+    virtual void setHint(const std::u16string&txt);   // u16 door (inflation path, no transcode)
+    /* AOSP setHint(CharSequence): a borrowed, copied form. Also the exact
+       match that keeps setHint(getText()) unambiguous now that both the
+       utf8 and u16 overloads exist (CharSequence converts to either). */
+    void setHint(const CharSequence& hint);
     virtual void setHint(CharSequence*);
     CharSequence* getHint()const;
     bool bringPointIntoView(int offset);

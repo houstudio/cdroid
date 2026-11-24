@@ -137,7 +137,7 @@ private:
     Intent* mVoiceWebSearchIntent = nullptr;  // 36:146 (owned)
     Intent* mVoiceAppSearchIntent = nullptr;  // 36:147 (owned)
 
-    std::string mDefaultQueryHint;            // 36:149; empty == Java null
+    std::u16string mDefaultQueryHint;         // 36:149; empty == Java null (u16: inflated via TypedArray::getText)
 
     OnQueryTextListener mOnQueryChangeListener;               // 36:152
     OnCloseListener mOnCloseListener;                         // 36:153
@@ -149,7 +149,7 @@ private:
     bool mIconified = false;                  // 36:161
     Adapter* mSuggestionsAdapter = nullptr;   // 36:163 (AOSP CursorAdapter; borrowed)
     bool mSubmitButtonEnabled = false;        // 36:164
-    std::string mQueryHint;                   // 36:165; empty == Java null
+    std::u16string mQueryHint;                // 36:165; empty == Java null
     bool mQueryRefinement = false;            // 36:166
     bool mClearingFocus = false;              // 36:168
     int mMaxWidth = 0;                        // 36:169
@@ -197,6 +197,10 @@ public:
     void setQuery(const std::string& query,bool submit);             // 36:589
     void setQueryHint(const std::string& hint);                      // 36:612 (@Nullable: empty == null)
     std::string getQueryHint()const;                                 // 36:636
+private:
+    // Internal UTF-16 form (public std::string faces convert at the edge).
+    std::u16string getQueryHintU16() const;
+public:
     void setIconifiedByDefault(bool iconified);                      // 36:660
     bool isIconfiedByDefault()const;                                 // 36:675 (deprecated)
     bool isIconifiedByDefault()const;                                // 36:685
@@ -235,7 +239,7 @@ private:
     void updateFocusedState();                                       // 36:984
     void onQueryRefine(const std::string& queryText);                // 36:1009 (@hide)
     bool onSuggestionsKey(View& v,int keyCode,KeyEvent& event);      // 36:1114
-    CharSequence* getDecoratedHint(const std::string& hintText);     // 36:1203 (owned)
+    CharSequence* getDecoratedHint(const std::u16string& hintText);  // 36:1203 (owned; u16: built straight from pool text)
     void updateQueryHint();                                          // 36:1219
     void updateSearchAutoComplete();                                 // 36:1227
     void updateVoiceButton(bool empty);                              // 36:1271

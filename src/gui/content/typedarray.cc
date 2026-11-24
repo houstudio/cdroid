@@ -368,6 +368,27 @@ std::string TypedArray::getString(size_t idx) const {
     return out;
 }
 
+std::u16string TypedArray::getText(size_t idx) const {
+    // The UTF-16 face: pool storage is already char16_t, so this returns it
+    // verbatim — the old utf8-returning alias forced every text attr through
+    // a hand-rolled u16->UTF-8 loop only for setText to convert it back.
+    TypedValue v; if (!get(idx, &v)) return std::u16string();
+    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
+        if (mResources) return mResources->getText((int)v.data);   // u16 door, throws like getString
+        return std::u16string();
+    }
+    if (v.type != TypedValue::TYPE_STRING) return std::u16string();
+    const char16_t* s = nullptr;
+    size_t len = 0;
+    if (mVals[idx].stringBlock == -2 && mXml) {
+        s = mXml->getStrings().stringAt(v.data, &len);
+    } else if (mVals[idx].stringBlock >= 0 && mAm) {
+        const ResStringPool* pool = mAm->GetStringPoolForCookie((ApkAssetsCookie)mVals[idx].stringBlock);
+        s = pool ? pool->stringAt(v.data, &len) : nullptr;
+    }
+    return s ? std::u16string(s, len) : std::u16string();
+}
+
 // --- Android-aligned getters (Phase 2) ---
 
 int32_t TypedArray::getInteger(size_t idx, int32_t def) const {
@@ -433,18 +454,9 @@ float TypedArray::getFraction(size_t idx, int base, int pbase, float def) const 
     return (unit == TypedValue::COMPLEX_UNIT_FRACTION_PARENT) ? f * pbase : f * base;
 }
 
-std::string TypedArray::getText(size_t idx) const {
-    TypedValue v;
-    if (!get(idx, &v)) return "";
-    // AOSP TypedArray.getText resolves @string/foo references to their value
-    // (TypedValue.coerceToString). getString only handles TYPE_STRING, so resolve
-    // TYPE_REFERENCE / TYPE_DYNAMIC_REFERENCE through the owning Resources.
-    if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
-        if (mResources) return mResources->getString((int)v.data);
-        return "";
-    }
-    return getString(idx);
-}
+// (The former Phase-2 std::string getText definition lives on as the u16
+// getText above: same @string/ reference resolution, UTF-16 return. Callers
+// on utf8-stored chains use getString.)
 
 int TypedArray::getType(size_t idx) const {
     // AOSP getType: TYPE_NULL when the entry is unset.

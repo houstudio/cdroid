@@ -64,7 +64,7 @@ AutoCompleteTextView::AutoCompleteTextView(Context* ctx, const AttributeSet* att
         popupWidth         = pa->getLayoutDimension(R::styleable::AutoCompleteTextView_dropDownWidth, ViewGroup::LayoutParams::WRAP_CONTENT);
         popupHeight        = pa->getLayoutDimension(R::styleable::AutoCompleteTextView_dropDownHeight, ViewGroup::LayoutParams::WRAP_CONTENT);
         popupHintLayoutResId = pa->getResourceId(R::styleable::AutoCompleteTextView_completionHintView, R::layout::simple_dropdown_hint);
-        popupHintText      = pa->getText(R::styleable::AutoCompleteTextView_completionHint);
+        popupHintText      = pa->getString(R::styleable::AutoCompleteTextView_completionHint);   // cold utf8-stored chain
     }
 
     mPopup = new ListPopupWindow(mPopupContext, attrs, defStyleAttr, defStyleRes);

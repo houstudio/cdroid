@@ -267,8 +267,8 @@ void MenuInflater::MenuState::readItem(const AttributeSet& attrs) {
     const int order = a->getInt(R::styleable::MenuItem_orderInCategory, groupOrder);
     itemCategoryOrder = (category & Menu::CATEGORY_MASK) | (order & Menu::USER_MASK);
 
-    itemTitle = a->getText(R::styleable::MenuItem_title);
-    itemTitleCondensed = a->getText(R::styleable::MenuItem_titleCondensed);
+    itemTitle = a->getString(R::styleable::MenuItem_title);   // cold utf8-stored menu chain
+    itemTitleCondensed = a->getString(R::styleable::MenuItem_titleCondensed);   // cold utf8-stored menu chain
 
     itemIconResId = a->getResourceId(R::styleable::MenuItem_icon, 0);
 
@@ -317,8 +317,8 @@ void MenuInflater::MenuState::readItem(const AttributeSet& attrs) {
         itemActionProvider = nullptr;
     }
 
-    itemContentDescription = a->getText(R::styleable::MenuItem_contentDescription);
-    itemTooltipText = a->getText(R::styleable::MenuItem_tooltipText);
+    itemContentDescription = a->getString(R::styleable::MenuItem_contentDescription);   // cold utf8-stored menu chain
+    itemTooltipText = a->getString(R::styleable::MenuItem_tooltipText);   // cold utf8-stored menu chain
 
     itemAdded = false;
 }

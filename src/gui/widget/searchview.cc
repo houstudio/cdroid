@@ -556,17 +556,21 @@ void SearchView::setQuery(const std::string& query, bool submit) {  // 36:589
 }
 
 void SearchView::setQueryHint(const std::string& hint) {  // 36:612
-    mQueryHint = hint;
+    mQueryHint = TextUtils::utf8_utf16(hint);   // boundary conversion (public utf8 API)
     updateQueryHint();
 }
 
-std::string SearchView::getQueryHint()const {  // 36:636
+std::u16string SearchView::getQueryHintU16() const {  // 36:636 core, UTF-16 domain
     if (!mQueryHint.empty()) {
         return mQueryHint;
     } else if (mSearchable != nullptr && mSearchable->getHintId() != 0) {
-        return getContext()->getString(mSearchable->getHintId());
+        return getContext()->getText(mSearchable->getHintId());   // u16 door
     }
     return mDefaultQueryHint;
+}
+
+std::string SearchView::getQueryHint()const {  // 36:636
+    return TextUtils::utf16_utf8(getQueryHintU16());   // boundary conversion
 }
 
 void SearchView::setIconifiedByDefault(bool iconified) {  // 36:660
@@ -897,7 +901,7 @@ bool SearchView::onSuggestionsKey(View& v, int keyCode, KeyEvent& event) {  // 3
     return false;
 }
 
-CharSequence* SearchView::getDecoratedHint(const std::string& hintText) {  // 36:1203
+CharSequence* SearchView::getDecoratedHint(const std::u16string& hintText) {  // 36:1203
     // If the field is always expanded or we don't have a search hint icon,
     // then don't add the search icon to the hint.
     if (!mIconifiedByDefault || mSearchHintIcon == nullptr) {
@@ -908,14 +912,16 @@ CharSequence* SearchView::getDecoratedHint(const std::string& hintText) {  // 36
     mSearchHintIcon->setBounds(0, 0, textSize, textSize);
 
     SpannableStringBuilder* ssb =
-            new SpannableStringBuilder(u"   " + TextUtils::utf8_utf16(hintText));
+            new SpannableStringBuilder(u"   " + hintText);
     ssb->setSpan(new ImageSpan(mSearchHintIcon), 1, 2, Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
     return ssb;
 }
 
 void SearchView::updateQueryHint() {  // 36:1219
-    std::string hint = getQueryHint();
-    mSearchSrcTextView->setHint(getDecoratedHint(hint.empty() ? std::string() : hint));
+    // UTF-16 end to end: pool -> member -> decorated CharSequence, no
+    // u16->utf8->u16 round trip on the setup path.
+    std::u16string hint = getQueryHintU16();
+    mSearchSrcTextView->setHint(getDecoratedHint(hint.empty() ? std::u16string() : hint));
 }
 
 void SearchView::updateSearchAutoComplete() {  // 36:1227

@@ -1154,7 +1154,7 @@ DECLARE_WIDGET2(TabItem, "com.google.android.material.tabs.TabLayout$TabItem");
 
 TabLayout::TabItem::TabItem(Context* context,const AttributeSet* attrs):View(context,attrs){
     auto ta = context->obtainStyledAttributes(attrs, R::styleable::TabItem);
-    mText = ta->getText(R::styleable::TabItem_text);
+    mText = ta->getString(R::styleable::TabItem_text);   // cold utf8-stored chain
     mIcon = ta->getDrawable(R::styleable::TabItem_icon);
     mCustomLayout = ta->getResourceId(R::styleable::TabItem_layout, 0);
     LOGV("%s,%p",mText.c_str(),mIcon);

@@ -91,14 +91,14 @@ Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int def
     mContentInsetEndWithActions = a->getDimensionPixelOffset(R::styleable::Toolbar_contentInsetEndWithActions, RtlSpacingHelper::UNDEFINED);
 
     mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
-    mCollapseDescription = a->getText(R::styleable::Toolbar_collapseContentDescription);
+    mCollapseDescription = a->getString(R::styleable::Toolbar_collapseContentDescription);   // cold utf8-stored chain
 
-    std::string title = a->getText(R::styleable::Toolbar_title);
+    std::string title = a->getString(R::styleable::Toolbar_title);   // cold utf8-API chain (setTitle takes std::string)
     if (!title.empty()){
         setTitle(title);
     }
 
-    std::string subtitle = a->getText(R::styleable::Toolbar_subtitle);
+    std::string subtitle = a->getString(R::styleable::Toolbar_subtitle);   // cold utf8-API chain (setSubtitle takes std::string)
     if (!subtitle.empty()) {
         setSubtitle(subtitle);
     }
@@ -112,7 +112,7 @@ Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int def
         setNavigationIcon(navIcon);
     }
 
-    std::string navDesc = a->getText(R::styleable::Toolbar_navigationContentDescription);
+    std::string navDesc = a->getString(R::styleable::Toolbar_navigationContentDescription);   // cold utf8-stored chain
     if (!navDesc.empty()) {
         setNavigationContentDescription(navDesc);
     }
@@ -122,7 +122,7 @@ Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int def
         setLogo(logo);
     }
 
-    std::string logoDesc = a->getText(R::styleable::Toolbar_logoDescription);
+    std::string logoDesc = a->getString(R::styleable::Toolbar_logoDescription);   // cold utf8-stored chain
     if (!logoDesc.empty()) {
         setLogoDescription(logoDesc);
     }

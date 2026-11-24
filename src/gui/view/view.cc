@@ -559,7 +559,10 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
             break;
         }
         case R::styleable::View_tooltipText:
-            setTooltipText(a->getText(attr));
+            // Cold display-text attr on a utf8-stored chain (mTooltipText +
+            // toast display): one boundary conversion here; the full u16
+            // tooltip migration belongs to the eventual View-text sweep.
+            setTooltipText(a->getString(attr));
             break;
         case R::styleable::View_keyboardNavigationCluster:
             setKeyboardNavigationCluster(a->getBoolean(attr, true));

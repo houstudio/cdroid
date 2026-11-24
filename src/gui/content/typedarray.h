@@ -98,7 +98,11 @@ public:
     float    getFraction(size_t idx, int base, int pbase, float def) const;
     uint32_t getResourceId(size_t idx, uint32_t def) const;
     std::string getString(size_t idx) const;
-    std::string getText(size_t idx) const;     // alias of getString for now
+    // u16 door (mirrors Context::getText vs getString: text = UTF-16, string
+    // = UTF-8). TextView's android:text inflation rides this straight into
+    // setText(u16) with no transcoding; getString stays the UTF-8 face for
+    // identifier-ish attrs (fontFamily/digits/format patterns).
+    std::u16string getText(size_t idx) const;
     // AOSP getNonResourceString: the string only when it does NOT come from a
     // resource pool (for us: an AXML-inline string).
     std::string getNonResourceString(size_t idx) const;

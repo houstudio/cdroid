@@ -68,7 +68,7 @@ void NavDestination::onInflate(Context* context, const AttributeSet& attrs) {
     namespace ns = internal::R::styleable;
     auto ta = context->obtainStyledAttributes(attrs, ns::NavDestination);
     setId(ta->getResourceId(ns::NavDestination_id, 0));
-    setLabel(ta->getText(ns::NavDestination_label));
+    setLabel(ta->getString(ns::NavDestination_label));   // cold utf8-stored chain
     const std::string route = ta->getString(ns::NavDestination_route);
     if(!route.empty()) setRoute(route);
 }
