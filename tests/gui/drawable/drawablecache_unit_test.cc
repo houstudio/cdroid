@@ -13,6 +13,8 @@
 #include <content/resources.h>
 #include <content/resourcesimpl.h>
 #include <drawable/drawable.h>
+#include <content/androidfw/assetmanager2.h>   // cdroid::Theme (cacheGeneration) — test-only engine access
+#include <widget/internal_R.h>   // cdroid::internal::R::style (framework theme ids)
 
 #include "R.h"
 
@@ -168,4 +170,159 @@ TEST_F(DrawableCacheTest, testRetiredGenerationPruneKeepsLruAndBytesConsistent) 
     delete d2;
     EXPECT_LE(impl.drawableCacheBytesForTest(), 4u << 10);
     impl.setDrawableCacheBudgetForTest(prevBudget);   // restore for other suites
+}
+
+// ---------------------------------------------------------------------------
+// Theme CONTENT identity (AOSP ThemeKey semantics). The cache key's theme
+// axis is the theme's generation, and a generation now denotes a theme
+// CONTENT: two themes that resolve every attribute identically share one, so
+// the caches hit across them. The motivating shape is a ContextThemeWrapper
+// over the app context that re-applies the app's own style — every window
+// built on the app context — which used to decode each drawable twice.
+// ---------------------------------------------------------------------------
+
+// The theme's cache generation (its content identity). Resources::Theme
+// exposes the engine as void*; cdroid::Theme carries the generation.
+uint32_t generationOf(const Resources::Theme& theme) {
+    return static_cast<cdroid::Theme*>(theme._engineHandle())->cacheGeneration();
+}
+
+// Loads kDrawableA through `theme` and returns the ConstantState it was
+// served (nullptr = load failed).
+Drawable::ConstantState* loadThemed(Resources& res, const Resources::Theme& theme) {
+    Drawable* d = res.getDrawable(kDrawableA, &theme);
+    if (d == nullptr) return nullptr;
+    Drawable::ConstantState* cs = d->getConstantState().get();
+    delete d;
+    return cs;
+}
+
+// Content-identical themes share a generation and hit the same cache entry.
+TEST_F(DrawableCacheTest, testContentIdenticalThemesShareCache) {
+    App& ctx = App::getInstance();
+    Resources& res = ctx.getResources();
+    const uint32_t appStyle = cdroid::internal::R::style::Theme_Material;
+
+    // The app context's theme already has Theme_Material applied. A wrapper
+    // over it is newTheme() -> setTo(app) -> applyStyle(app's own style):
+    // the content is identical to the app theme's.
+    Resources::Theme appTheme = ctx.getTheme();
+    Resources::Theme wrapper = res.newTheme();
+    wrapper.setTo(appTheme);
+    wrapper.applyStyle(appStyle, true);
+
+    EXPECT_EQ(generationOf(appTheme), generationOf(wrapper))
+            << "content-identical themes got different generations";
+
+    Drawable::ConstantState* viaApp = loadThemed(res, appTheme);
+    Drawable::ConstantState* viaWrapper = loadThemed(res, wrapper);
+    ASSERT_NE(nullptr, viaApp);
+    ASSERT_NE(nullptr, viaWrapper);
+    EXPECT_EQ(viaApp, viaWrapper)
+            << "the wrapper re-decoded a drawable the app theme already cached";
+}
+
+// Different content is NEVER merged, even off by a single attribute — a
+// merged key here would bleed one theme's drawables into the other.
+TEST_F(DrawableCacheTest, testDifferentThemesStayApart) {
+    App& ctx = App::getInstance();
+    Resources& res = ctx.getResources();
+
+    Resources::Theme light = res.newTheme();
+    light.applyStyle(cdroid::internal::R::style::Theme_Material_Light, true);
+    Resources::Theme dark = res.newTheme();
+    dark.applyStyle(cdroid::internal::R::style::Theme_Material, true);
+
+    EXPECT_NE(generationOf(light), generationOf(dark))
+            << "Material and Material.Light shared a cache generation";
+
+    Drawable::ConstantState* csLight = loadThemed(res, light);
+    Drawable::ConstantState* csDark = loadThemed(res, dark);
+    ASSERT_NE(nullptr, csLight);
+    ASSERT_NE(nullptr, csDark);
+    EXPECT_NE(csLight, csDark) << "two different themes were served one entry";
+}
+
+// A SHARED generation must survive one of its themes dying: the cache
+// entries keyed on it are still reachable through the other theme, so a
+// prune triggered right after must not take them. Then the LAST holder dies
+// and the very same entries must go.
+//
+// The style must be one NO resident theme carries: the app context's theme
+// is Theme_Material and lives for the whole process, so two themes sharing
+// THAT content keep their generation alive forever (correct, but it makes
+// the "last holder" half unobservable). Theme_DeviceDefault is not applied
+// by the test environment's app theme.
+TEST_F(DrawableCacheTest, testSharedGenerationLivesWhileOneHolderRemains) {
+    App& ctx = App::getInstance();
+    Resources& res = ctx.getResources();
+    ResourcesImpl& impl = res.impl();
+
+    const uint32_t style = cdroid::internal::R::style::Theme_DeviceDefault;
+    uint32_t shared = 0;
+    size_t countThemed = 0;
+    {
+        Resources::Theme a = res.newTheme();
+        a.applyStyle(style, true);
+        // Guard the premise: this content is the app theme's neither.
+        ASSERT_NE(generationOf(a), generationOf(ctx.getTheme()))
+                << "test style collides with the resident app theme";
+        {
+            Resources::Theme b = res.newTheme();
+            b.applyStyle(style, true);
+            shared = generationOf(a);
+            ASSERT_EQ(shared, generationOf(b));
+        }   // b dies: `a` still holds `shared`
+
+        // 70 entries under the shared generation open the 64-entry prune gate.
+        for (int density = 171; density <= 240; ++density) {
+            Drawable* d = res.getDrawableForDensity(kDrawableA, density, &a);
+            ASSERT_NE(nullptr, d);
+            delete d;
+        }
+        countThemed = impl.drawableCacheCountForTest();
+        ASSERT_GE(countThemed, 70u);
+
+        // One more put runs the prune while `a` is alive.
+        Drawable* d = res.getDrawableForDensity(kDrawableA, 241, nullptr);
+        ASSERT_NE(nullptr, d);
+        delete d;
+        EXPECT_GE(impl.drawableCacheCountForTest(), 70u)
+                << "entries of a STILL-LIVE shared generation were pruned "
+                   "after one holder died";
+    }   // a dies: the last holder of `shared` is gone
+
+    Drawable* d = res.getDrawableForDensity(kDrawableA, 242, nullptr);
+    ASSERT_NE(nullptr, d);
+    delete d;
+    const size_t countAfter = impl.drawableCacheCountForTest();
+    // OUR 70 must be gone. Measured against the count right after the 70
+    // were put, slack 5 for an unrelated concurrent prune.
+    EXPECT_LE(countAfter + 65, countThemed)
+            << "entries of a generation with NO live holder survived";
+}
+
+// Mutating a theme must move it to its new content's generation: the
+// generation tracks the CURRENT content, not the object. Otherwise a theme
+// that later gains an overlay would keep hitting entries cached for its
+// previous content.
+TEST_F(DrawableCacheTest, testMutationRetracksGeneration) {
+    App& ctx = App::getInstance();
+    Resources& res = ctx.getResources();
+
+    Resources::Theme t = res.newTheme();
+    t.applyStyle(cdroid::internal::R::style::Theme_Material, true);
+    const uint32_t asDark = generationOf(t);
+
+    t.applyStyle(cdroid::internal::R::style::Theme_Material_Light_Dialog_Alert, true);
+    const uint32_t asOverlay = generationOf(t);
+    EXPECT_NE(asDark, asOverlay)
+            << "applying a style did not re-identify the theme";
+
+    // And it matches a theme that has that very content from the start.
+    Resources::Theme same = res.newTheme();
+    same.applyStyle(cdroid::internal::R::style::Theme_Material, true);
+    same.applyStyle(cdroid::internal::R::style::Theme_Material_Light_Dialog_Alert, true);
+    EXPECT_EQ(asOverlay, generationOf(same))
+            << "same content reached by the same path got different generations";
 }

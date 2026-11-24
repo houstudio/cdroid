@@ -1181,18 +1181,47 @@ ThemeGenerationRegistry& ThemeGenRegistry() {
   static ThemeGenerationRegistry registry;
   return registry;
 }
+
 }  // namespace
 
 void Theme::BumpCacheGeneration() {
+  auto& registry = ThemeGenRegistry();
+  // The registry lock also serializes the entries_ walk in the fingerprint
+  // against the other themes' mutations: every writer of entries_ comes
+  // through here first, so a fingerprint never reads a half-applied theme.
+  std::lock_guard<std::mutex> lock(registry.mutex);
+
   // Both writes under one lock: a cache put that observes the new generation
   // through cacheGeneration() and then snapshots the live set is guaranteed
   // to see this registration too (same mutex orders the pair) — no window
   // where a fresh entry is keyed with a generation the registry lacks and a
   // racing prune evicts it.
-  auto& registry = ThemeGenRegistry();
-  std::lock_guard<std::mutex> lock(registry.mutex);
-  cache_generation_ = NextThemeGeneration();
-  registry.live[this] = cache_generation_;
+  registry.live.erase(this);   // the theme's previous generation retires now
+
+  // Content identity (AOSP ThemeKey semantics): a LIVE theme with the same
+  // content shares its generation, so the themed caches — keyed on the
+  // generation — hit across content-identical themes. A ContextThemeWrapper
+  // that re-applies the base context's own style, the usual shape of every
+  // window built on the app context, no longer decodes each drawable a
+  // second time. The fingerprints are recomputed from the live set every
+  // time instead of cached: a derived table would need its own retire path
+  // (~Theme, generation bump) and a stale row would hand a new theme a
+  // generation nobody holds, which the next cache prune then erases from
+  // under it. Live themes number in the tens, and a bump is rarer than a
+  // lookup, so the walk is not on any hot path.
+  const uint64_t fingerprint = ContentFingerprint();
+  uint32_t generation = 0;
+  for (const auto& entry : registry.live) {
+    if (entry.first != this && entry.second != 0
+        && entry.first->ContentFingerprint() == fingerprint) {
+      generation = entry.second;
+      break;
+    }
+  }
+  if (generation == 0) generation = NextThemeGeneration();
+
+  cache_generation_ = generation;
+  registry.live[this] = generation;
   registry.version.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -1236,8 +1265,38 @@ struct ThemeEntryKeyComparer {
 };
 } // namespace
 
+// FNV-1a over the theme's resolved content. entries_ is kept sorted by attr
+// id (ApplyStyle's lower_bound/insert, SetTo copies whole), so equal content
+// always hashes in the same order — no normalization needed. The asset
+// manager is folded in too: identical (cookie, value) pairs mean different
+// resources under different ApkAssets sets. Every field that can change a
+// resolved attribute is mixed in; base_entries_ is deliberately NOT (it is
+// the RebaseToBase rollback snapshot, never consulted by a lookup).
+uint64_t Theme::ContentFingerprint() const {
+  uint64_t h = 1469598103934665603ull;
+  const auto mix = [&h](uint64_t v) {
+    for (int i = 0; i < 8; ++i) { h ^= (v >> (i * 8)) & 0xff; h *= 1099511628211ull; }
+  };
+  mix((uint64_t)(uintptr_t)asset_manager_);
+  for (const auto& e : entries_) {
+    mix(e.attr_res_id);
+    mix(e.cookie);
+    mix(e.type_spec_flags);
+    mix(e.value.dataType);
+    mix(e.value.data);
+  }
+  mix(type_spec_flags_);
+  mix(entries_.size());   // terminal length: no concatenation ambiguity
+  return h;
+}
+
 base::expected<base::monostate, NullOrIOError> Theme::ApplyStyle(uint32_t resid, bool force) {
-  BumpCacheGeneration();
+  // No BumpCacheGeneration() up front: the generation is now the theme's
+  // CONTENT identity, and here the content is still the old one. It is
+  // assigned once the entries below are settled (success and the mid-way
+  // failure alike — an invalid attr can return after flags and some
+  // entries were already merged, and that partial state is what the theme
+  // now resolves with).
   auto bag = asset_manager_->GetBag(resid);
   if (!bag.has_value()) {
     return base::unexpected<NullOrIOError>(bag.error());
@@ -1252,6 +1311,7 @@ base::expected<base::monostate, NullOrIOError> Theme::ApplyStyle(uint32_t resid,
     // If the resource ID passed in is not a style, the key can be some other identifier that is not
     // a resource ID. We should fail fast instead of operating with strange resource IDs.
     if (!is_valid_resid(attr_res_id)) {
+      BumpCacheGeneration();
       return base::unexpected<NullOrIOError>(base::nullopt);
     }
 
@@ -1278,6 +1338,7 @@ base::expected<base::monostate, NullOrIOError> Theme::ApplyStyle(uint32_t resid,
       entries_.insert(entry_it, new_entry);
     }
   }
+  BumpCacheGeneration();
   return base::expected<base::monostate, NullOrIOError>();
 }
 

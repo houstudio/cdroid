@@ -601,6 +601,12 @@ class Theme {
   // Assigns the next process generation and refreshes this theme's registry
   // entry (engine -> current generation) in one step.
   void BumpCacheGeneration();
+
+  // CDROID seam: FNV-1a over the resolved theme content (entries_ + flags +
+  // asset manager). Two themes with the same fingerprint resolve every
+  // attribute identically, so BumpCacheGeneration lets a live one share its
+  // generation — the AOSP ThemeKey identity behind ThemedResourceCache.
+  uint64_t ContentFingerprint() const;
   Theme(const Theme&) = delete;
   Theme& operator=(const Theme&) = delete;
 
