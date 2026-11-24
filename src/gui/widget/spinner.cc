@@ -116,7 +116,7 @@ DropdownPopup* popup;
 switch(mode){
 case MODE_DIALOG:
      mPopup = new DialogPopup(this);
-     mPopup->setPromptText(ta->getString(R::styleable::Spinner_prompt));
+     mPopup->setPromptText(ta->getText(R::styleable::Spinner_prompt));   // u16 door
      break;
 case MODE_DROPDOWN:
      popup = new DropdownPopup(getPopupContext(),this,defStyleAttr);
@@ -125,7 +125,7 @@ case MODE_DROPDOWN:
      if(dr)popup->setListSelector(dr);
      dr = ta->getDrawable(R::styleable::Spinner_popupBackground);
      if(dr)popup->setBackgroundDrawable(dr);
-     popup->setPromptText(ta->getString(R::styleable::Spinner_prompt));
+     popup->setPromptText(ta->getText(R::styleable::Spinner_prompt));   // u16 door
      mPopup = popup;
      mForwardingListener = new SpinnerForwardingListener(this,popup);
      break;
@@ -229,18 +229,26 @@ void Spinner::setEnabled(bool enabled) {
     }
 }
 
-void Spinner::setPrompt(const std::string& prompt) {
+void Spinner::setPrompt(const std::u16string& prompt) {
     // AOSP Spinner.setPrompt: stored verbatim; the dropdown/dialog reads it.
     mPrompt = prompt;
 }
 
-std::string Spinner::getPrompt() const {
+void Spinner::setPrompt(const std::string& prompt) {
+    mPrompt = TextUtils::utf8_utf16(prompt);   // boundary conversion
+}
+
+std::u16string Spinner::getPromptU16() const {
     return mPrompt;
+}
+
+std::string Spinner::getPrompt() const {
+    return TextUtils::utf16_utf8(mPrompt);   // boundary conversion
 }
 
 void Spinner::setPromptId(int promptId) {
     // AOSP setPromptId: prompt = context.getText(promptId).
-    mPrompt = mContext->getString(promptId);
+    mPrompt = mContext->getText(promptId);   // u16 door
 }
 
 void Spinner::setGravity(int gravity) {
@@ -682,12 +690,16 @@ bool Spinner::DropdownPopup::isShowing(){
     return ListPopupWindow::isShowing();
 }
 
-void Spinner::DropdownPopup::setPromptText(const std::string& hintText){
+void Spinner::DropdownPopup::setPromptText(const std::u16string& hintText){
     // Hint text is ignored for dropdowns, but maintain it here.
     mHintText = hintText;
 }
 
-const std::string Spinner::DropdownPopup::getHintText(){
+void Spinner::DropdownPopup::setPromptText(const std::string& hintText){
+    mHintText = TextUtils::utf8_utf16(hintText);   // boundary conversion
+}
+
+const std::u16string Spinner::DropdownPopup::getHintTextU16(){
     return mHintText;
 }
 
@@ -882,7 +894,7 @@ void Spinner::DialogPopup::show(int textDirection, int textAlignment){
         onClick(dialog,which);
     };
     mPopup =AlertDialog::Builder(mSpinner->getPopupContext())
-        .setTitle(mPrompt)
+        .setTitle(TextUtils::utf16_utf8(mPrompt))   // dialog-builder utf8 face (cold, once per open)
         .setSingleChoiceItems(mListAdapter,mSpinner->getSelectedItemPosition(),onDialogClick).show();
 
     ListView* listView = mPopup->getListView();
@@ -924,11 +936,15 @@ bool Spinner::DialogPopup::isShowing(){
     return mPopup && mPopup->isShowing();
 }
 
-void Spinner::DialogPopup::setPromptText(const std::string& hintText){
+void Spinner::DialogPopup::setPromptText(const std::u16string& hintText){
     mPrompt = hintText;
 }
 
-const std::string Spinner::DialogPopup::getHintText(){
+void Spinner::DialogPopup::setPromptText(const std::string& hintText){
+    mPrompt = TextUtils::utf8_utf16(hintText);   // boundary conversion
+}
+
+const std::u16string Spinner::DialogPopup::getHintTextU16(){
     return mPrompt;
 }
 

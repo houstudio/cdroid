@@ -1237,6 +1237,10 @@ void TabLayout::Tab::setPosition(int position){
     mPosition = position;
 }
 
+const std::u16string& TabLayout::Tab::getTextU16()const{
+    return mText;
+}
+
 std::string TabLayout::Tab::getText()const{
     return TextUtils::utf16_utf8(mText);   // boundary conversion
 }

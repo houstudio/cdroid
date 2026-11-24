@@ -87,9 +87,9 @@ private:
     float getRightCutoff(float ancestorWidth, float totalAnchorXOffset) const;
     void drawBadgeContent(Canvas& canvas);
     bool hasBadgeContent()const;
-    std::string getBadgeContent()const;
-    std::string getTextBadgeText()const;
-    std::string getNumberBadgeText()const;
+    std::u16string getBadgeContentU16()const;   // internal u16 helpers (accessor convention)
+    std::u16string getTextBadgeTextU16()const;
+    std::u16string getNumberBadgeTextU16()const;
     void updateMaxBadgeNumber();
 public:
     /** The badge is positioned along the top and end edges of its anchor view */
@@ -150,8 +150,10 @@ public:
     void setNumber(int number);
     void clearNumber();
     bool hasText()const;
-    std::string getText()const;
-    void setText(const std::string&);
+    const std::u16string& getTextU16()const;
+    std::string getText()const;   // boundary conversion
+    void setText(const std::u16string&);
+    void setText(const std::string&);   // boundary conversion
     void clearText();
   
     int getMaxCharacterCount() const;

@@ -19,6 +19,7 @@
 #include <drawable/badgedrawable.h>
 #include <drawable/badgestate.h>
 #include <content/typedarray.h>
+#include <text/textutils.h>
 #include <widget/internal_R.h>
 #include <widget/framework_styleable.h>
 
@@ -74,7 +75,7 @@ BadgeState::BadgeState(Context* context,int badgeResId,int defStyleAttr,int defS
     if (!storedState->text.empty()) {
         currentState->text = storedState->text;
     } else if (a->hasValue(R::styleable::Badge_badgeText)) {
-        currentState->text = a->getString(R::styleable::Badge_badgeText);
+        currentState->text = a->getText(R::styleable::Badge_badgeText);   // u16 door
     }
 #if 0
     currentState->contentDescriptionForText = storedState->contentDescriptionForText;
@@ -278,17 +279,25 @@ bool BadgeState::hasText() const{
     return !currentState->text.empty();
 }
 
-const std::string BadgeState::getText() const{
+const std::u16string& BadgeState::getTextU16() const{
     return currentState->text;
 }
 
-void BadgeState::setText(const std::string& text) {
+std::string BadgeState::getText() const{
+    return TextUtils::utf16_utf8(currentState->text);   // boundary conversion
+}
+
+void BadgeState::setText(const std::u16string& text) {
     overridingState->text = text;
     currentState->text = text;
 }
 
+void BadgeState::setText(const std::string& text) {
+    setText(TextUtils::utf8_utf16(text));   // boundary conversion
+}
+
 void BadgeState::clearText() {
-    setText("");
+    setText(std::u16string());
 }
 
 int BadgeState::getAlpha() const{

@@ -54,7 +54,7 @@ Preference::Preference(Context& context, const AttributeSet& attrs, int defStyle
 
     mIconResId = (int)a->getResourceId(ns::Preference_icon, 0);
     mKey = a->getString(ns::Preference_key);
-    mTitle = a->getString(ns::Preference_title);
+    mTitle = a->getText(ns::Preference_title);   // u16 door
     mSummary = a->getString(ns::Preference_summary);
     mOrder = a->getInt(ns::Preference_order, DEFAULT_ORDER);
     mFragment = a->getString(ns::Preference_fragment);
@@ -188,9 +188,9 @@ void Preference::onBindViewHolder(PreferenceViewHolder& holder) {
 
     auto titleView = static_cast<TextView*>(holder.findViewById((int)internal::R::id::title));
     if (titleView) {
-        const std::string title = getTitle();
+        const std::u16string& title = getTitleU16();
         if (!title.empty()) {
-            titleView->setText(title);
+            titleView->setText(title);   // exact u16 match
             titleView->setVisibility(View::VISIBLE);
             if (mHasSingleLineTitleAttr) {
                 titleView->setSingleLine(mSingleLineTitle);
@@ -291,19 +291,27 @@ void Preference::setViewId(int viewId) {
     mViewId = viewId;
 }
 
-void Preference::setTitle(const std::string& title) {
+void Preference::setTitle(const std::u16string& title) {
     if (title != mTitle) {
         mTitle = title;
         notifyChanged();
     }
 }
 
+void Preference::setTitle(const std::string& title) {
+    setTitle(TextUtils::utf8_utf16(title));   // boundary conversion
+}
+
 void Preference::setTitle(int titleResId) {
-    setTitle(mContext.getString(titleResId));
+    setTitle(mContext.getText(titleResId));   // u16 door
+}
+
+const std::u16string& Preference::getTitleU16() const {
+    return mTitle;
 }
 
 std::string Preference::getTitle() const {
-    return mTitle;
+    return TextUtils::utf16_utf8(mTitle);   // boundary conversion
 }
 
 void Preference::setIcon(Drawable* icon) {
@@ -583,10 +591,12 @@ int Preference::compareTo(const Preference& another) const {
         return -1;
     } else {
         // Do name comparison (case-insensitive, mirroring compareToIgnoreCase)
-        std::string a = mTitle;
-        std::string b = another.mTitle;
-        std::transform(a.begin(), a.end(), a.begin(), ::tolower);
-        std::transform(b.begin(), b.end(), b.begin(), ::tolower);
+        // Case-insensitive compare in the UTF-16 domain (ASCII tolower on
+        // UTF-8 bytes could flip a trailing continuation byte).
+        std::u16string a = mTitle;
+        std::u16string b = another.mTitle;
+        for (auto& c : a) c = (c < 0x80) ? (char16_t)std::tolower((int)c) : c;
+        for (auto& c : b) c = (c < 0x80) ? (char16_t)std::tolower((int)c) : c;
         return a.compare(b);
     }
 }
@@ -668,7 +678,8 @@ void Preference::registerDependency() {
         preference->registerDependent(this);
     } else {
         throw std::logic_error("Dependency \"" + mDependencyKey
-                + "\" not found for preference \"" + mKey + "\" (title: \"" + mTitle + "\"");
+                + "\" not found for preference \"" + mKey + "\" (title: \""
+                + TextUtils::utf16_utf8(mTitle) + "\"");   // log utf8 face
     }
 }
 

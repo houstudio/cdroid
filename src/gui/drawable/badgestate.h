@@ -58,8 +58,10 @@ public:
     void clearNumber();
 
     bool hasText() const;
-    const std::string getText() const;
-    void setText(const std::string& text);
+    const std::u16string& getTextU16() const;
+    std::string getText() const;   // boundary conversion
+    void setText(const std::u16string& text);
+    void setText(const std::string& text);   // boundary conversion
     void clearText();
 
     int getAlpha() const;
@@ -170,7 +172,7 @@ private:
     std::string badgeShapeAppearanceOverlayResId;
     std::string badgeWithTextShapeAppearanceResId;
     std::string badgeWithTextShapeAppearanceOverlayResId;
-    std::string text;
+    std::u16string text;   // u16: pool-native; per-draw zero transcode; truncation counts code units (Java char semantics)
 
     int alpha = 255;
     int number = NOT_SET;

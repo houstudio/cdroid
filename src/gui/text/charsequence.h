@@ -14,6 +14,15 @@ class String; // forward declaration (text/String.h); toString() returns it.
 // CDROID's text model (String, Spanned/Spannable, Editable, ...). Mirrors
 // java.lang.CharSequence.
 //
+// ACCESSOR CONVENTION (widget/state classes):
+//   - setters overload:  setXXX(const std::u16string&) beside the utf8 face;
+//   - getters pair:       getXXX() stays std::string (utf8 face, existing
+//                         callers untouched) + getXXXU16() returns the UTF-16
+//                         form (often by reference into u16 storage);
+//   - NO silent return-type switches on existing getters;
+//   - resource faces keep the AOSP-named doors: Context/TypedArray
+//     getText (UTF-16) vs getString (UTF-8).
+//
 // ENCODING CONTRACT: the text stack is char16_t (UTF-16) end-to-end, matching
 // AOSP. std::string (UTF-8) exists only at I/O boundaries — widget utf8
 // overloads (setText(const std::string&)), resource loading, logging — and

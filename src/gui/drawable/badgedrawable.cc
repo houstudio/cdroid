@@ -252,15 +252,23 @@ bool BadgeDrawable::hasText()const{
     return mState->hasText();
 }
 
-std::string BadgeDrawable::getText()const{
-    return mState->getText();
+const std::u16string& BadgeDrawable::getTextU16()const{
+    return mState->getTextU16();
 }
 
-void BadgeDrawable::setText(const std::string& text) {
-    if (mState->getText()!= text) {
+std::string BadgeDrawable::getText()const{
+    return mState->getText();   // boundary conversion
+}
+
+void BadgeDrawable::setText(const std::u16string& text) {
+    if (mState->getTextU16()!= text) {
         mState->setText(text);
         onTextUpdated();
     }
+}
+
+void BadgeDrawable::setText(const std::string& text) {
+    setText(TextUtils::utf8_utf16(text));   // boundary conversion
 }
 
 void BadgeDrawable::clearText(){
@@ -624,8 +632,8 @@ void BadgeDrawable::calculateCenterAndBounds(const Rect& anchorRect, View* ancho
     // If the badge has a number, we want to make sure that the badge is at least tall/wide
     // enough to encompass the text with padding.
     if(hasBadgeContent()){
-        std::string badgeContent = getBadgeContent();
-        const auto badgeTextWidth = mTextPaint.measureText(badgeContent);
+        const std::u16string badgeContent = getBadgeContentU16();
+        const auto badgeTextWidth = mTextPaint.measureText(badgeContent.c_str(), 0, (int)badgeContent.length());
         const auto fm = mTextPaint.getFontMetricsInt();
         mHalfBadgeWidth = std::max(mHalfBadgeWidth,
               badgeTextWidth/2.f  + mState->getBadgeHorizontalPadding());
@@ -774,13 +782,12 @@ float BadgeDrawable::getRightCutoff(float ancestorWidth, float totalAnchorXOffse
 }
 
 void BadgeDrawable::drawBadgeContent(Canvas& canvas) {
-    const std::string badgeContent = getBadgeContent();
-    std::u16string u16s=TextUtils::utf8_utf16(badgeContent);
+    const std::u16string badgeContent = getBadgeContentU16();   // u16 end to end: the old path transcode+measure-convert ran on EVERY draw
     const auto fm = mTextPaint.getFontMetricsInt();
-    const auto badgeTextWidth = mTextPaint.measureText(badgeContent);
+    const auto badgeTextWidth = mTextPaint.measureText(badgeContent.c_str(), 0, (int)badgeContent.length());
     const auto badgeTextHeight= fm.bottom - fm.top;
     canvas.set_color(mState->getBadgeTextColor());
-    mTextPaint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,u16s.length(),
+    mTextPaint.drawTextRun(canvas,badgeContent.c_str(),0,badgeContent.length(),0,badgeContent.length(),
             mBadgeCenterX - badgeTextWidth/2.f,
             (float)mBadgeBounds.top + (mBadgeBounds.height-badgeTextHeight)/2.f - fm.ascent,
             getLayoutDirection()==LayoutDirection::RTL);
@@ -790,44 +797,48 @@ bool BadgeDrawable::hasBadgeContent() const{
     return hasText() || hasNumber();
 }
 
-std::string BadgeDrawable::getBadgeContent() const{
+std::u16string BadgeDrawable::getBadgeContentU16() const{
     if (hasText()) {
-        return getTextBadgeText();
+        return getTextBadgeTextU16();
     } else if (hasNumber()) {
-        return getNumberBadgeText();
+        return getNumberBadgeTextU16();
     } else {
-        return "";
+        return std::u16string();
     }
 }
 
-std::string BadgeDrawable::getTextBadgeText() const{
-    std::string text = getText();
+std::u16string BadgeDrawable::getTextBadgeTextU16() const{
+    std::u16string text = getTextU16();
     const int maxCharacterCount = getMaxCharacterCount();
     if (maxCharacterCount == BADGE_CONTENT_NOT_TRUNCATED) {
         return text;
     }
-    if(text.length()>maxCharacterCount){
+    // Truncation counts UTF-16 CODE UNITS — Java's String.length semantics.
+    // The old byte-domain substr could cut a multibyte UTF-8 codepoint in
+    // half (mojibake tail for CJK text).
+    if(text.length()>(size_t)maxCharacterCount){
         if(mContext==nullptr){
-            return "";
+            return std::u16string();
         }
-        text = text.substr(0,maxCharacterCount-1);
-        return text + DEFAULT_EXCEED_MAX_BADGE_TEXT_SUFFIX;
+        text = text.substr(0,(size_t)maxCharacterCount-1);
+        return text + u"\u2026";
     } else {
         return text;
     }
 }
 
-std::string BadgeDrawable::getNumberBadgeText() const{
+std::u16string BadgeDrawable::getNumberBadgeTextU16() const{
     // If number exceeds max count, show badgeMaxCount+ instead of the number.
     if (mMaxBadgeNumber == BADGE_CONTENT_NOT_TRUNCATED || getNumber() <= mMaxBadgeNumber) {
         // material master: NumberFormat.getInstance(numberLocale).format —
-        // the badge number localizes with everything else now.
-        return NumberFormat::getInstance()->format(getNumber());
+        // the badge number localizes with everything else now (localized
+        // digits are NOT plain ASCII — decode properly, never widen).
+        return TextUtils::utf8_utf16(NumberFormat::getInstance()->format(getNumber()));
     } else {
         if(mContext==nullptr){
-            return "";
+            return std::u16string();
         }
-        return std::to_string(mMaxBadgeNumber) + DEFAULT_EXCEED_MAX_BADGE_NUMBER_SUFFIX;
+        return TextUtils::utf8_utf16(std::to_string(mMaxBadgeNumber) + DEFAULT_EXCEED_MAX_BADGE_NUMBER_SUFFIX);
         /*return String.format(
             state.getNumberLocale(),
             context.getString(R.string.mtrl_exceed_max_badge_number_suffix),

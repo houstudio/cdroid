@@ -144,7 +144,7 @@ TEST_F(SpinnerCts, AccessPrompt) {
     setAdapter();
     const std::string promptText = "prompt text";
     mSpinner->setPrompt(promptText);
-    ASSERT_EQ(promptText, mSpinner->getPrompt());
+    ASSERT_EQ(promptText, mSpinner->getPrompt());   // utf8 face; getPromptU16() is the twin
     mSpinner->setPrompt("");
     // AOSP nulls the prompt; the port's string seam maps null to empty.
     ASSERT_TRUE(mSpinner->getPrompt().empty());

@@ -486,12 +486,20 @@ void Window::requestTransitionStart(LayoutTransition* /*transition*/){
     // — the old pending-vector accumulator this override fed was write-only).
 }
 
-void Window::setText(const std::string&txt){
+void Window::setText(const std::u16string&txt){
     mText=txt;
 }
 
-const std::string Window::getText()const{
+void Window::setText(const std::string&txt){
+    mText=TextUtils::utf8_utf16(txt);   // boundary conversion
+}
+
+const std::u16string Window::getTextU16()const{
     return mText;
+}
+
+const std::string Window::getText()const{
+    return TextUtils::utf16_utf8(mText);   // boundary conversion
 }
 
 void Window::bringToFront(){

@@ -147,9 +147,11 @@ public:
 
     void setViewId(int viewId);
 
-    void setTitle(const std::string& title);
+    void setTitle(const std::u16string& title);
+    void setTitle(const std::string& title);   // boundary conversion
     void setTitle(int titleResId);
-    std::string getTitle() const;
+    const std::u16string& getTitleU16() const;
+    std::string getTitle() const;   // boundary conversion
 
     void setIcon(Drawable* icon);
     void setIcon(int iconResId);
@@ -386,7 +388,7 @@ private:
 
     int mOrder = DEFAULT_ORDER;
     int mViewId = 0;
-    std::string mTitle;
+    std::u16string mTitle;   // u16: pool-native, title view binds exact
     std::string mSummary;
     /** mIconResId is overridden by mIcon, if mIcon is specified. */
     int mIconResId = 0;

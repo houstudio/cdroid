@@ -379,13 +379,17 @@ void Dialog::addContentView(View* view,ViewGroup::LayoutParams* params){
     mWindow->addView(view);
 }
 
-void Dialog::setTitle(const std::string&title){
+void Dialog::setTitle(const std::u16string&title){
     mWindow->setText(title);
+}
+
+void Dialog::setTitle(const std::string&title){
+    mWindow->setText(title);   // boundary conversion inside Window
 }
 
 /* Dialog.java:635-637 -- setTitle(@StringRes int) */
 void Dialog::setTitle(int titleId){
-    setTitle(mContext->getString(titleId));
+    setTitle(mContext->getText(titleId));   // u16 door
 }
 
 bool Dialog::onKeyDown(int keyCode,KeyEvent& event){

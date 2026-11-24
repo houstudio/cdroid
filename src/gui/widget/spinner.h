@@ -52,8 +52,11 @@ private:
         virtual bool isShowing()=0;
         /**Set hint text to be displayed to the user. This should providea description
          * of the choice being made. @param hintText Hint text to set.*/
-        virtual void setPromptText(const std::string& hintText)=0;
-        virtual const std::string getHintText()=0;
+        virtual void setPromptText(const std::u16string& hintText)=0;
+        virtual void setPromptText(const std::string& hintText)=0;   // boundary conversion
+        // Internal abstraction, u16-only (no in-tree utf8 consumer): the
+        // U16 suffix follows the accessor convention.
+        virtual const std::u16string getHintTextU16()=0;
         virtual int getVerticalOffset()const=0;
         virtual void setVerticalOffset(int px)=0;
         virtual int getHorizontalOffset()const=0;
@@ -78,7 +81,7 @@ private:
         // have run yet (mPopup is already null then, so the dtor cannot tell
         // "dying dialog tree still out there" from "never shown" by pointer).
         bool mDialogTeardownPosted = false;
-        std::string mPrompt;
+        std::u16string mPrompt;   // u16: pool-native (dialog title renders via utf8 face)
         void onClick(DialogInterface& dialog, int which);
     public:
         DialogPopup(Spinner*spinner);
@@ -91,8 +94,9 @@ private:
         void show(int textDirection, int textAlignment)override;
         void dismiss()override;
         bool isShowing()override;
-        void setPromptText(const std::string& hintText)override;
-        const std::string getHintText()override;
+        void setPromptText(const std::u16string& hintText)override;
+        void setPromptText(const std::string& hintText)override;   // boundary conversion
+        const std::u16string getHintTextU16()override;
         int getVerticalOffset()const override;
         void setVerticalOffset(int px)override;
         int getHorizontalOffset()const override;
@@ -107,7 +111,7 @@ private:
         // LPW's retire hook is protected; pull it in for the SpinnerPopup face.
         using ListPopupWindow::retireAdapterReference;
     private:
-        std::string mHintText;
+        std::u16string mHintText;
         Spinner *mSpinner;
         // NO shadow mAdapter: a shadow of ListPopupWindow::mAdapter split the
         // protocols — Spinner::~Spinner read the wrap through the
@@ -132,8 +136,9 @@ private:
         void show(int textDirection, int textAlignment)override; 
         void dismiss()override;
         bool isShowing()override;
-        void setPromptText(const std::string& hintText)override;
-        const std::string getHintText()override;
+        void setPromptText(const std::u16string& hintText)override;
+        void setPromptText(const std::string& hintText)override;   // boundary conversion
+        const std::u16string getHintTextU16()override;
         int getVerticalOffset()const override;
         void setVerticalOffset(int px)override;
         int getHorizontalOffset()const override;
@@ -159,7 +164,7 @@ public:
 private:
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
     int  mGravity;
-    std::string mPrompt;   // AOSP mPrompt: the setPrompt/getPrompt field
+    std::u16string mPrompt;   // AOSP mPrompt: the setPrompt/getPrompt field (u16: pool-native)
     Context*mPopupContext;
     // true when mPopupContext is a ContextThemeWrapper we new'd (popupTheme);
     // AOSP relies on GC, CDROID tracks the ownership explicitly.
@@ -216,8 +221,10 @@ public:
     int getGravity()const;
     /* AOSP Spinner.setPrompt/getPrompt/setPromptId: the hint shown in the
      * dropdown header / dialog title. */
-    void setPrompt(const std::string& prompt);
-    std::string getPrompt() const;
+    void setPrompt(const std::u16string& prompt);
+    void setPrompt(const std::string& prompt);   // boundary conversion
+    std::u16string getPromptU16() const;
+    std::string getPrompt() const;   // boundary conversion
     void setPromptId(int promptId);
     Parcelable* onSaveInstanceState()override;
     void onRestoreInstanceState(Parcelable& state)override;

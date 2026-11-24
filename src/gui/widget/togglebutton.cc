@@ -54,6 +54,10 @@ void ToggleButton::setChecked(bool checked){
     syncTextState();
 }
 
+const std::u16string& ToggleButton::getTextOnU16()const{
+    return mTextOn;
+}
+
 const std::string ToggleButton::getTextOn()const{
     return TextUtils::utf16_utf8(mTextOn);   // boundary conversion
 }
@@ -66,6 +70,10 @@ void ToggleButton::setTextOn(const std::u16string& textOn){
 void ToggleButton::setTextOn(const std::string& textOn){
     mTextOn = TextUtils::utf8_utf16(textOn);   // boundary conversion
     syncTextState();
+}
+
+const std::u16string& ToggleButton::getTextOffU16()const{
+    return mTextOff;
 }
 
 const std::string ToggleButton::getTextOff()const{

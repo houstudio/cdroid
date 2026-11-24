@@ -93,7 +93,8 @@ public:
         Tab& setId(int id);
         int  getPosition()const;
         void setPosition(int position);
-        std::string getText()const;
+        const std::u16string& getTextU16()const;   // internal UTF-16 face
+        std::string getText()const;   // boundary conversion
         Tab& setText(const std::u16string&text);
         Tab& setText(const std::string&text);   // boundary conversion
         Tab& setText(int resId);

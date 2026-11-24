@@ -287,7 +287,7 @@ protected:
     // equivalent). Kept in sync with window_type in initWindow().
     WindowManager::LayoutParams mWindowAttributes;
     int mLayer;/*surface layer*/
-    std::string mText;
+    std::u16string mText;   // u16: pool-native (Dialog::setTitle door)
     InvalidateOnAnimationRunnable mInvalidateOnAnimationRunnable;
     bool mTraversalScheduled = false;  // scheduleTraversals re-entrancy guard
     // AOSP PhoneWindow.mBackgroundFallbackDrawable — owned here (it is never attached
@@ -362,8 +362,10 @@ public:
     Window(Context*,const AttributeSet*);
     ~Window()override;
     void draw();
-    virtual void setText(const std::string&);
-    const std::string getText()const;
+    virtual void setText(const std::u16string&);
+    virtual void setText(const std::string&txt);   // boundary conversion
+    const std::u16string getTextU16()const;
+    const std::string getText()const;   // boundary conversion
     void setPos(int x,int y);
     /* Resize keeping the current position (AOSP ViewRootImpl's relayout with a
      * changed frame: WMS applies the new size, the old surface is replaced, the
