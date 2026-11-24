@@ -213,7 +213,7 @@ private:
     void runNameSearch() {
         if (mSearchBox == nullptr || getView() == nullptr) return;
         cdroid::String* text = mSearchBox->getText().toString();
-        std::string term = text ? text->str() : std::string();
+        std::string term = text ? text->toUTF8() : std::string();
         delete text;
         while (!term.empty() && (term.back() == ' ' || term.back() == '\n')) term.pop_back();
         if (term.empty()) return;
