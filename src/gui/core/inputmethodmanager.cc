@@ -780,21 +780,28 @@ void IMEWindow::installKeyboardCallbacks(){
      * detectAndSendKey dispatches those here instead of onKey) commits the
      * whole sequence - e.g. the Uzbek oʻ/gʻ digraph keys. Was a log-only
      * stub; nothing in the fleet used keyOutputText, so wiring it changes
-     * no existing keyboard. One-shot-caps parity with the onKey printable
-     * path: uppercase the sequence's first cased codepoint ("oʻ"->"Oʻ"),
-     * then consume the shift. */
+     * no existing keyboard. One-shot caps as in AOSP KeyboardView.adjustCase
+     * (inner comment below): a shifted text of <3 UTF-16 units whose first
+     * unit is lowercase is uppercased in full ("oʻ"->"Oʻ"); then consume
+     * the shift. */
     listener.onText= [this](std::string&text){
         LOGD("onText(%s)",text.c_str());
         if(kbdView && kbdView->isShifted()){
-            std::wstring w = TextUtils::utf8tounicode(text);
-            for(auto& c : w){
-                if(Character::isLowerCase(c)){
-                    c = Character::toUpperCase(c);
-                    break;
-                }
-                if(Character::isUpperCase(c)) break;
+            /* AOSP KeyboardView.adjustCase (KeyboardView.java:597): a shifted
+             * keyboard uppercases short lowercase labels - Character.isLowerCase
+             * on the FIRST UTF-16 unit (Java char), then toUpperCase of the
+             * whole sequence; len<3 keeps words/URLs like ".com" untouched.
+             * Same idiom as the ported KeyboardView::adjustCase
+             * (keyboardview.cc), which stays private/display-only as in AOSP,
+             * so the commit path repeats it here. char16_t (not wchar_t)
+             * matches the Java char overload and is ILP32-unambiguous. */
+            const std::u16string u16 = TextUtils::utf8_utf16(text);
+            if( !u16.empty() && (u16.size()<3) && Character::isLowerCase(u16[0]) ){
+                std::u16string ups(u16.size(), u'\0');
+                for(size_t i=0;i<u16.size();i++)
+                    ups[i] = Character::toUpperCase(u16[i]);
+                text = TextUtils::utf16_utf8(ups);
             }
-            text = TextUtils::unicode2utf8(w);
         }
         commitText(text);
         if(kbdView && kbdView->isShifted()){
