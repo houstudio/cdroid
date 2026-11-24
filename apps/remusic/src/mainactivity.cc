@@ -536,7 +536,7 @@ private:
     void searchSongs() {
         if (mSongQuery == nullptr) return;
         String* value = mSongQuery->getText().toString();
-        const std::string query = value ? value->str() : std::string();
+        const std::string query = value ? value->toUTF8() : std::string();
         delete value;
         if (query.empty()) return;
         mSongMode = "search";

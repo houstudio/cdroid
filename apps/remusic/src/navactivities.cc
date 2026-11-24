@@ -225,7 +225,7 @@ private:
         ok->setPadding(24, 16, 24, 16);
         ok->setOnClickListener([this, input, name](View&) {
             String* value = input->getText().toString();
-            const std::string to = value ? value->str() : std::string();
+            const std::string to = value ? value->toUTF8() : std::string();
             delete value;
             if (!to.empty() && to != name)
                 PlaylistStore::get().renamePlaylist(name, to);
@@ -338,7 +338,7 @@ private:
         ok->setPadding(24, 16, 24, 16);
         ok->setOnClickListener([this, input, onDone](View&) {
             String* value = input->getText().toString();
-            const std::string name = value ? value->str() : std::string();
+            const std::string name = value ? value->toUTF8() : std::string();
             delete value;
             PlaylistStore::get().createPlaylist(name);
             if (onDone) onDone(name);

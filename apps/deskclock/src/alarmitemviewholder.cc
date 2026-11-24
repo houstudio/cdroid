@@ -44,7 +44,7 @@ void AlarmItemViewHolder::onBindItemView(ItemHolder& itemHolder) {
     Context& context = *itemView->getContext();
     // String::toString() returns an owned copy (caller deletes).
     String* clockText = clock->getText().toString();
-    itemView->setContentDescription(clockText->str() + " "
+    itemView->setContentDescription(clockText->toUTF8() + " "
             + alarm.getLabelOrDefault(context));
     delete clockText;
 }
