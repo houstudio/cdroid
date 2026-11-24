@@ -33,6 +33,10 @@ private:
     // AOSP mDayFormatter = NumberFormat.getIntegerInstance(mLocale): the day
     // numbers are localized digits (ar ٠١٢…), not ASCII.
     std::unique_ptr<NumberFormat> mDayFormatter;
+    // Lazily-formatted day-number strings (index 1..31): the 42-cell draw
+    // loop used to UTF-8->UTF-16 decode every visible day on every frame.
+    // Cleared wherever mDayFormatter is rebuilt (locale change).
+    std::u16string mDayCellText[32];
     static constexpr int DAYS_IN_WEEK =7;
     static constexpr int MAX_WEEKS_IN_MONTH = 6;
     static constexpr int DEFAULT_SELECTED_DAY=-1;

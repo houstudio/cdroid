@@ -98,7 +98,6 @@ void TextLine::set(const TextPaint* paint, CharSequence* text, int start, int li
             mChars.resize(mLen);// = ArrayUtils.newUnpaddedCharArray(mLen);
         }
         TextUtils::getChars(text, start, limit, mChars.data(), 0);
-        text->getChars(start,limit,mChars.data(),0);
         if (hasReplacement) {
             // Handle these all at once so we don't have to do it as we go.
             // Replace the first character of each replacement run with the
@@ -1089,10 +1088,17 @@ void TextLine::drawTextRun(Canvas& c, TextPaint& wp, int start, int end,
                 x, y, runIsRtl);
     } else {
         const int delta = mStart;
-        ScopedChar16Buffer buf(end-start+1);
-        mText->getChars(mStart+start,mStart+end,buf.data(),0);
-        //LOGD("drawTextRun start=%d end=%d contextStart=%d contextEnd=%d",mStart+start,mStart+end,contextStart,contextEnd);
-        wp.drawTextRun(c,buf.data(), 0, end-start, contextStart, delta + contextEnd, x, y, runIsRtl);
+        if (const char16_t* data = mText->u16data()) {
+            // Zero-copy for storage-backed sequences; window stays
+            // [mStart+start, mStart+end) against the full-buffer view.
+            wp.drawTextRun(c, data, mStart + start, end - start, contextStart, delta + contextEnd,
+                    x, y, runIsRtl);
+        } else {
+            ScopedChar16Buffer buf(end-start+1);
+            mText->getChars(mStart+start,mStart+end,buf.data(),0);
+            //LOGD("drawTextRun start=%d end=%d contextStart=%d contextEnd=%d",mStart+start,mStart+end,contextStart,contextEnd);
+            wp.drawTextRun(c,buf.data(), 0, end-start, contextStart, delta + contextEnd, x, y, runIsRtl);
+        }
     }
 }
 

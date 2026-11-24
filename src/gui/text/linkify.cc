@@ -57,6 +57,29 @@ bool sPhoneNumberMatchFilter(const std::string& s, int start, int end) {
         if (std::isdigit((unsigned char)s[i])) ++digits;
     return digits >= PHONE_NUMBER_MINIMUM_DIGITS;
 }
+
+// Map UTF-8 byte offsets to UTF-16 code-unit offsets. std::regex only runs on
+// the byte domain, but span offsets are UTF-16 code-unit indices (Spanned
+// contract): every match boundary must be lifted before it reaches applyLink,
+// or a 3-byte-per-char CJK prefix shifts each link by twice its code-unit
+// distance (links landed on the wrong characters for any non-ASCII prefix).
+// map[b] = number of UTF-16 code units in utf8[0, b); size = byteLen + 1.
+// Assign AT byte boundaries (map[i] = units after consuming the codepoint
+// ending at byte i) — a push_back loop would index by codepoint ordinal,
+// which only coincides with byte offsets for pure-ASCII text.
+static std::vector<int> byteToU16Offsets(const std::string& utf8) {
+    std::vector<int> map(utf8.size() + 1, 0);   // map[0] = 0
+    int units = 0;
+    size_t i = 0;
+    while (i < utf8.size()) {
+        const unsigned char c = (unsigned char)utf8[i];
+        const size_t len = (c < 0x80) ? 1 : (c < 0xE0) ? 2 : (c < 0xF0) ? 3 : 4;
+        units += (len >= 4) ? 2 : 1;   // astral plane = surrogate pair = 2 code units
+        i += len;
+        map[i] = units;                // codepoint boundary at byte i
+    }
+    return map;
+}
 } // namespace
 
 std::string Linkify::digitsAndPlusOnly(const std::smatch& m) {
@@ -111,6 +134,7 @@ void Linkify::gatherLinks(std::vector<LinkSpec>& links, Spannable* s,
         const std::regex& pattern, const std::vector<std::string>& schemes,
         MatchFilter matchFilter, TransformFilter transformFilter) {
     const std::string text = s->toUTF8();
+    const std::vector<int> byteMap = byteToU16Offsets(text);
     auto begin = std::sregex_iterator(text.begin(), text.end(), pattern);
     const auto end = std::sregex_iterator();
     for (auto it = begin; it != end; ++it) {
@@ -119,8 +143,8 @@ void Linkify::gatherLinks(std::vector<LinkSpec>& links, Spannable* s,
         if (!matchFilter || matchFilter(text, start, eend)) {
             LinkSpec spec;
             spec.url = makeUrl(it->str(), schemes, *it, transformFilter);
-            spec.start = start;
-            spec.end = eend;
+            spec.start = byteMap[start];   // byte -> UTF-16 code-unit domain
+            spec.end = byteMap[eend];
             links.push_back(spec);
         }
     }
@@ -132,6 +156,7 @@ void Linkify::gatherTelLinks(std::vector<LinkSpec>& links, Spannable* s) {
     // back to the pre-libphonenumber behaviour: Patterns.PHONE + the
     // digit-count match filter + digitsAndPlusOnly transform. Region-agnostic.
     const std::string text = s->toUTF8();
+    const std::vector<int> byteMap = byteToU16Offsets(text);
     auto begin = std::sregex_iterator(text.begin(), text.end(), phoneRe());
     const auto end = std::sregex_iterator();
     for (auto it = begin; it != end; ++it) {
@@ -140,8 +165,8 @@ void Linkify::gatherTelLinks(std::vector<LinkSpec>& links, Spannable* s) {
         if (!sPhoneNumberMatchFilter(text, start, eend)) continue;
         LinkSpec spec;
         spec.url = std::string("tel:") + digitsAndPlusOnly(*it);
-        spec.start = start;
-        spec.end = eend;
+        spec.start = byteMap[start];   // byte -> UTF-16 code-unit domain
+        spec.end = byteMap[eend];
         links.push_back(spec);
     }
 }

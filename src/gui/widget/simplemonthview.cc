@@ -163,6 +163,7 @@ void SimpleMonthView::onLocaleChanged() {
     // AOSP rebuilds the whole view on a locale change; CDROID re-localizes
     // in place, so the day formatter rebuilds here too.
     mDayFormatter = NumberFormat::getIntegerInstance(Locale::getDefault());
+    for (auto& s : mDayCellText) s.clear();   // digits may be locale-specific
     updateMonthYearLabel();
     updateDayOfWeekLabels();
     invalidate();
@@ -624,7 +625,12 @@ void SimpleMonthView::drawDays(Canvas& canvas){
         }
         mDayPaint.setColor(dayTextColor);
 
-        const std::u16string u16 = TextUtils::utf8_utf16(mDayFormatter->format(day));
+        // Day strings are stable for a given formatter: fill once per day
+        // number instead of decoding UTF-8 inside the draw loop.
+        if (mDayCellText[day].empty()) {
+            mDayCellText[day] = TextUtils::utf8_utf16(mDayFormatter->format(day));
+        }
+        const std::u16string& u16 = mDayCellText[day];
         mDayPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
                 0, u16.length(), 0, 0, colCenterRtl, rowCenter - halfLineHeight, false);
 

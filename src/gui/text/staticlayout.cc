@@ -818,7 +818,8 @@ void StaticLayout::calculateEllipsis(int lineStart, int lineEnd, MeasuredParagra
         return;
     }
 
-    float ellipsisWidth = paint->measureText(TextUtils::getEllipsisString(where));
+    const std::u16string& ellipsisStr = TextUtils::getEllipsisString(where);
+    float ellipsisWidth = paint->measureText(ellipsisStr.c_str(), 0, (int)ellipsisStr.size());
     int ellipsisStart = 0;
     int ellipsisCount = 0;
     int len = lineEnd - lineStart;

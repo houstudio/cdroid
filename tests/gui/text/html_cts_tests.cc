@@ -35,7 +35,7 @@ protected:
     std::string fromHtml(const std::string& source, int flags = -1) {
         Spanned* s = (flags < 0) ? Html::fromHtml(source) : Html::fromHtml(source, flags);
         String* out = s->toString();
-        std::string text = out->str();
+        std::string text = out->toUTF8();
         delete out;
         delete s;
         return text;

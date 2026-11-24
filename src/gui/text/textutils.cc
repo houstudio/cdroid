@@ -19,9 +19,12 @@ namespace cdroid{
 const auto ObjectFilter =Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const ParcelableSpan*>(span) != nullptr;});
 const auto ReplacementSpanFilter=Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const ReplacementSpan*>(span) != nullptr;});
 
-std::string TextUtils::getEllipsisString(TextUtils::TruncateAt method) {
-    static const char ELLIPSIS_NORMAL[] = u8"\u2026"; // HORIZONTAL ELLIPSIS (…)
-    static const char ELLIPSIS_TWO_DOTS[] = u8"\u2025"; // TWO DOT LEADER (‥)
+const std::u16string& TextUtils::getEllipsisString(TextUtils::TruncateAt method) {
+    // UTF-16 constants; codepoints verified against AOSP TextUtils.java:94-95
+    // (U+2026 HORIZONTAL ELLIPSIS / U+2025 TWO DOT LEADER, TWO_DOTS only for
+    // END_SMALL). The old UTF-8 returns were decoded back on every call.
+    static const std::u16string ELLIPSIS_NORMAL(u"\u2026"); // HORIZONTAL ELLIPSIS (…)
+    static const std::u16string ELLIPSIS_TWO_DOTS(u"\u2025"); // TWO DOT LEADER (‥)
     return (method == TextUtils::TruncateAt::END_SMALL) ? ELLIPSIS_TWO_DOTS : ELLIPSIS_NORMAL;
 }
 
@@ -125,12 +128,10 @@ bool TextUtils::regionMatches(const CharSequence* one, int toffset, const CharSe
     return match;
 }
 
-std::string TextUtils::substring(const CharSequence* source, int start, int end) {
-    std::vector<char16_t> temp(end - start);
-    getChars(source, start, end, temp.data(), 0);
-    //String ret = new String(temp, 0, end - start);
-    //return ret;
-    return "";
+std::u16string TextUtils::substring(const CharSequence* source, int start, int end) {
+    std::u16string out((size_t)std::max(0, end - start), u'\0');
+    getChars(source, start, end, &out[0], 0);
+    return out;
 }
 
 std::vector<std::string> TextUtils::split(const std::string& text, const std::string& delim) {
@@ -903,7 +904,7 @@ CharSequence* TextUtils::toUpperCase(const Locale* locale, const CharSequence* s
 }
 
 CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float avail, TruncateAt where,
-        bool preserveLength, const EllipsizeCallback& callback, const TextDirectionHeuristic* textDir, const std::string& ellipsis) {
+        bool preserveLength, const EllipsizeCallback& callback, const TextDirectionHeuristic* textDir, const std::u16string& ellipsis) {
     auto deleter= [](MeasuredParagraph* mt) {
         if(mt)mt->recycle();
     };
@@ -920,7 +921,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
     }
     // XXX assumes ellipsis string does not require shaping and
     // is unaffected by style
-    float ellipsiswid = paint.measureText(ellipsis);
+    float ellipsiswid = paint.measureText(ellipsis.c_str(), 0, (int)ellipsis.size());
     avail -= ellipsiswid;
 
     int left = 0;
@@ -946,7 +947,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
 
     const int removed = right - left;
     const int remaining = len - removed;
-    std::u16string u16elps=utf8_utf16(ellipsis);
+    const std::u16string& u16elps = ellipsis;
     if (preserveLength) {
         if (remaining > 0 && removed >= u16elps.length()) {
             memcpy(buf.data()+left,u16elps.data(),u16elps.size()*sizeof(char16_t));
@@ -984,7 +985,7 @@ CharSequence* TextUtils::ellipsize(CharSequence* text, TextPaint& paint, float a
 
     SpannableStringBuilder* ssb = new SpannableStringBuilder();
     ssb->append(*text, 0, left);
-    for (char16_t c : TextUtils::utf8_utf16(ellipsis)) {
+    for (char16_t c : ellipsis) {
         ssb->append(c);
     }
     ssb->append(*text, right, len);
@@ -1124,7 +1125,7 @@ CharSequence* TextUtils::concat(const std::vector<CharSequence*>&text) {
         if (dynamic_cast<Spanned*>(text[0])) {
             return new SpannableString(text[0], /*ignoreNoCopySpan=*/true);
         }
-        return new String(text[0]->toUTF8());
+        return new String(text[0]->toUTF16());
     }
     // If any piece is a Spanned, preserve spans via SpannableStringBuilder (AOSP does the same);
     // otherwise flatten to a plain String.
@@ -1145,11 +1146,14 @@ CharSequence* TextUtils::concat(const std::vector<CharSequence*>&text) {
         }
         return new SpannedString(&ssb);
     }
-    std::string sb;
+    // Build the joined text directly in UTF-16 — the old path concatenated
+    // UTF-8 pieces and let the String ctor decode the whole thing back.
+    std::u16string sb;
     for (CharSequence* piece : text) {
-        sb += (piece ? piece->toUTF8() : std::string("null"));
+        if (piece) sb += piece->toUTF16();
+        else sb += u"null";
     }
-    return new String(sb);
+    return new String(std::move(sb));
 }
 
 bool TextUtils::isGraphic(const CharSequence* str) {
@@ -1461,28 +1465,9 @@ std::u16string TextUtils::listEllipsize(Context* context,
             } else {
                 const std::string quantity = res->getQuantityString(moreId, remainingElements,
                         {std::to_string(remainingElements)});
-                // UTF-8 -> UTF-16.
-                morePiece = std::u16string();
-                for (size_t b = 0; b < quantity.size();) {
-                    unsigned char c = quantity[b];
-                    size_t len = 1;
-                    char32_t cp = c;
-                    if ((c & 0x80) == 0) { cp = c; len = 1; }
-                    else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; len = 2; }
-                    else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; len = 3; }
-                    else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; len = 4; }
-                    for (size_t k = 1; k < len && b + k < quantity.size(); k++) {
-                        cp = (cp << 6) | (quantity[b + k] & 0x3F);
-                    }
-                    b += len;
-                    if (cp <= 0xFFFF) {
-                        morePiece.push_back((char16_t) cp);
-                    } else {
-                        cp -= 0x10000;
-                        morePiece.push_back((char16_t) (0xD800 + (cp >> 10)));
-                        morePiece.push_back((char16_t) (0xDC00 + (cp & 0x3FF)));
-                    }
-                }
+                // UTF-8 -> UTF-16 (the canonical decoder; the old inline
+                // byte walk was a third divergent copy of it).
+                morePiece = utf8_utf16(quantity);
             }
             output += bidiFormatter->unicodeWrap(morePiece);
         }

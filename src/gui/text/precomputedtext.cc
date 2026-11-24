@@ -199,6 +199,11 @@ void PrecomputedText::removeSpan(const ParcelableSpan* what) {
 }
 
 void PrecomputedText::getChars(int start, int end, char16_t* dest, int destPos) const{
+    /* AOSP PrecomputedText.getChars delegates to the underlying mText. The old
+       empty body zero-filled MeasuredParagraph::mCopiedBuffer on the
+       NEED_RECOMPUTE re-measure path (buildForStaticLayout passes the pct
+       itself as text), silently corrupting every measure built from it. */
+    if (mText) mText->getChars(start, end, dest, destPos);
 }
 
 String* PrecomputedText::toString() const {

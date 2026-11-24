@@ -55,6 +55,21 @@ TEST(CoreLinkifyTest, testNormal) {
     EXPECT_EQ(2u, getUrls(tv).size());
 }
 
+// Regression: the regex pass runs on the UTF-8 byte domain, but span offsets
+// are UTF-16 code-unit indices. The old code stored byte offsets verbatim, so
+// a 2-char CJK prefix (6 bytes / 2 code units + space) shifted every link by
+// 5 units onto the wrong characters.
+TEST(CoreLinkifyTest, testAddLinks_spanOffsetsAreUtf16WithNonAsciiPrefix) {
+    const std::u16string prefix = u"中文 ";
+    const std::u16string url = u"http://example.com/page";
+    SpannableString text(prefix + url + u" end");
+    ASSERT_TRUE(Linkify::addLinks(&text, Linkify::WEB_URLS));
+    auto spans = text.getSpans(0, (int) text.length(), make_span_filter<URLSpan>());
+    ASSERT_EQ(1u, spans.size());
+    EXPECT_EQ((int) prefix.size(), text.getSpanStart(spans[0]));
+    EXPECT_EQ((int) (prefix.size() + url.size()), text.getSpanEnd(spans[0]));
+}
+
 TEST(CoreLinkifyTest, testUnclickable) {
     TextView tv(&App::getInstance());
     tv.setAutoLinkMask(Linkify::ALL);

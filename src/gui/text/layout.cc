@@ -387,9 +387,14 @@ void Layout::drawText(Canvas& canvas, int firstLine, int lastLine) {
         if ((directions == &DIRS_ALL_LEFT_TO_RIGHT) && !mSpannedText && !hasTab && !justify) {
             // XXX: assumes there's nothing additional to be done
             //canvas.drawText(buf, start, end, x, lbaseline, paint);
-            ScopedChar16Buffer dest(end-start);
-            buf->getChars(start,end,dest.data(),0);
-            paint.drawTextRun(canvas,dest.data(),0,dest.size(),0,0,x,lbaseline,false);
+            if (const char16_t* data = buf->u16data()) {
+                // Zero-copy single-run fast path (storage-backed sequence).
+                paint.drawTextRun(canvas, data, start, end - start, 0, 0, x, lbaseline, false);
+            } else {
+                ScopedChar16Buffer dest(end-start);
+                buf->getChars(start,end,dest.data(),0);
+                paint.drawTextRun(canvas,dest.data(),0,dest.size(),0,0,x,lbaseline,false);
+            }
         } else {
             tl->set(&paint, buf, start, end, dir, directions, hasTab, tabStops,
                     getEllipsisStart(lineNum), getEllipsisStart(lineNum) + getEllipsisCount(lineNum),
@@ -1712,13 +1717,12 @@ void Layout::ellipsize(int start, int end, int line, char16_t* dest, int destoff
     const int ellipsisStart = getEllipsisStart(line);
     const int lineStart = getLineStart(line);
 
-    // getEllipsisString returns UTF-8 while the layout is char16_t-based —
-    // convert before taking the length/indexing. The old byte-wise handling
-    // made "…" count as 3 units (so ellipsisCount 1-2 never used the real
-    // glyph) and indexed individual UTF-8 bytes (mojibake) when it did.
-    const std::u16string ellipsisString =
-            TextUtils::utf8_utf16(TextUtils::getEllipsisString(method));
-    const int ellipsisStringLen = ellipsisString.length();
+    // getEllipsisString is char16_t-native now; the old byte-wise handling
+    // (when it returned UTF-8) made "…" count as 3 units (so ellipsisCount 1-2
+    // never used the real glyph) and indexed individual UTF-8 bytes (mojibake)
+    // when it did.
+    const std::u16string& ellipsisString = TextUtils::getEllipsisString(method);
+    const int ellipsisStringLen = (int)ellipsisString.length();
     // Use the ellipsis string only if there are that at least as many characters to replace.
     const bool useEllipsisString = ellipsisCount >= ellipsisStringLen;
     const int min = std::max(0, start - ellipsisStart - lineStart);

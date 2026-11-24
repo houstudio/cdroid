@@ -126,6 +126,7 @@ public:
     }
     ///////////////////////////////////////////////////////////////////////////////////////////////
     void getChars(int start, int end, char16_t* dest, int destPos) const override;
+    const char16_t* u16data() const override { return mText ? mText->u16data() : nullptr; }
     size_t length() const override{
         return mText->length();
     }

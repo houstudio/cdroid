@@ -45,20 +45,6 @@ String::String(const char* utf8) {
     if (utf8) mValue = TextUtils::utf8_utf16(std::string(utf8));
 }
 
-String& String::operator=(const std::string& utf8) {
-    mValue = TextUtils::utf8_utf16(utf8);
-    mUtf8Valid = false;
-    mHash = 0;
-    return *this;
-}
-
-String& String::operator=(const char* utf8) {
-    mValue = utf8 ? TextUtils::utf8_utf16(std::string(utf8)) : std::u16string();
-    mUtf8Valid = false;
-    mHash = 0;
-    return *this;
-}
-
 // ----------------------------------------------------------------------------
 // CharSequence
 // ----------------------------------------------------------------------------
@@ -109,13 +95,6 @@ String* String::clone() const { return new String(*this); }
 // std::string (UTF-8) interop
 // ----------------------------------------------------------------------------
 
-std::string String::str() const { return toUTF8(); }
-
-const char* String::c_str() const {
-    (void)toUTF8(); // ensure mUtf8 cache is valid
-    return mUtf8.c_str();
-}
-
 const std::u16string& String::u16str() const { return mValue; }
 
 // ----------------------------------------------------------------------------
@@ -125,12 +104,8 @@ const std::u16string& String::u16str() const { return mValue; }
 bool String::isEmpty() const { return mValue.empty(); }
 
 bool String::equals(const String& other) const { return mValue == other.mValue; }
-bool String::equals(const std::string& utf8) const { return toUTF8() == utf8; }
-bool String::equals(const char* utf8) const { return utf8 && toUTF8() == utf8; }
 
 bool String::operator==(const String& other) const { return mValue == other.mValue; }
-bool String::operator==(const char* utf8) const { return equals(utf8); }
-bool String::operator==(const std::string& utf8) const { return equals(utf8); }
 bool String::operator!=(const String& other) const { return mValue != other.mValue; }
 
 String String::operator+(const String& other) const { return concat(other); }
@@ -246,14 +221,21 @@ int String::hashCode() const {
 // valueOf
 // ----------------------------------------------------------------------------
 
+// Numeric strings are pure ASCII, so per-char widening is exact — and it
+// skips the UTF-8 decode walk (and the old double conversion) entirely.
+static std::u16string widenAscii(const std::string& s) {
+    std::u16string u;
+    u.reserve(s.size());
+    for (char c : s) u.push_back((char16_t)(unsigned char)c);
+    return u;
+}
+
 String String::valueOf(char16_t c) { return String(std::u16string(1, c)); }
-String String::valueOf(int i)      { return String(std::to_string(i)); }
-String String::valueOf(int64_t l)  { return String(std::to_string(l)); }
-String String::valueOf(float f)    { return String(std::to_string(f)); }
-String String::valueOf(double d)   { return String(std::to_string(d)); }
-String String::valueOf(bool b)     { return String(std::string(b ? "true" : "false")); }
-String String::valueOf(const std::string& utf8) { return String(utf8); }
-String String::valueOf(const char* utf8) { return String(utf8); }
+String String::valueOf(int i)      { return String(widenAscii(std::to_string(i))); }
+String String::valueOf(int64_t l)  { return String(widenAscii(std::to_string(l))); }
+String String::valueOf(float f)    { return String(widenAscii(std::to_string(f))); }
+String String::valueOf(double d)   { return String(widenAscii(std::to_string(d))); }
+String String::valueOf(bool b)     { return String(std::u16string(b ? u"true" : u"false")); }
 String String::valueOf(const std::u16string& u16) { return String(u16); }
 
 } // namespace cdroid

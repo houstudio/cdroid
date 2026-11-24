@@ -726,11 +726,29 @@ bool Editor::onKeyDown(int keyCode, KeyEvent& event) {
     return false;
 }
 
+// wchar_t on this platform (glibc/Linux, LSB) is a 32-bit UTF-32 code unit; the
+// old per-element (char16_t) casts truncated astral-plane characters (emoji,
+// CJK Ext-B ...) to their low 16 bits. Encode code points above the BMP as
+// proper surrogate pairs. Lone surrogates cannot occur in UTF-32 input;
+// out-of-range values are dropped.
+static void appendWcsAsU16(std::u16string& out, const std::wstring& text) {
+    for (wchar_t ch : text) {
+        const uint32_t cp = (uint32_t)ch;
+        if (cp <= 0xFFFF) {
+            out.push_back((char16_t)cp);
+        } else if (cp <= 0x10FFFF) {
+            const uint32_t v = cp - 0x10000;
+            out.push_back((char16_t)(0xD800 + (v >> 10)));
+            out.push_back((char16_t)(0xDC00 + (v & 0x3FF)));
+        }
+    }
+}
+
 int Editor::commitText(const std::wstring& text) {
     Editable* editable = mTextView->getEditableText();
     if (editable == nullptr) return 0;
     std::u16string u16;
-    for (wchar_t ch : text) u16.push_back((char16_t)ch);
+    appendWcsAsU16(u16, text);
     /* AOSP InputConnection.commitText: "the composing text is removed and the
      * given text committed in its place" - a commit while a composing region
      * is open REPLACES the region (the IME's word/pick commits ride this);
@@ -786,7 +804,7 @@ void Editor::setComposingText(const std::wstring& text) {
     Editable* editable = mTextView->getEditableText();
     if (editable == nullptr) return;
     std::u16string u16;
-    for (wchar_t ch : text) u16.push_back((char16_t)ch);
+    appendWcsAsU16(u16, text);
     /* Drop the previous span BEFORE any Delete: an owned span intersecting a
      * deleted range is freed by the container, and a dangling pointer here
      * would UAF on the next removeSpan. Same composing-cache validation as

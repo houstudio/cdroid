@@ -33,14 +33,18 @@ void  MeasuredParagraph::release() {
 
 void  MeasuredParagraph::reset() {
     mSpanned = nullptr;
-    mCopiedBuffer.clear();// = nullptr;
+    // Drop the MeasuredText FIRST so its shared reference to the char buffer
+    // is released before the keep-or-free decision below.
+    delete mMeasuredText;
+    mMeasuredText = nullptr;
+    // Keep a uniquely-owned buffer (pool-style capacity reuse); a buffer still
+    // shared with a live MeasuredText is left untouched for its owner.
+    if (mCopiedBuffer && mCopiedBuffer.use_count() != 1) mCopiedBuffer.reset();
     mWholeWidth = 0;
     mLevels.clear();
     mWidths.clear();
     mFontMetrics.clear();
     mSpanEndCache.clear();
-    delete mMeasuredText;
-    mMeasuredText = nullptr;
 }
 
 /*int MeasuredParagraph::getTextLength() const{
@@ -61,7 +65,7 @@ const Directions* MeasuredParagraph::getDirections( int start, int end) const{
     }
 
     const int length = end - start;
-    return AndroidBidi::directions(mParaDir, mLevels, start, mCopiedBuffer, start,
+    return AndroidBidi::directions(mParaDir, mLevels, start, *mCopiedBuffer, start,
             length);
 }
 
@@ -201,10 +205,15 @@ void MeasuredParagraph::resetAndAnalyzeBidi(const CharSequence* text, int start,
     mTextStart = start;
     mTextLength = end - start;
 
-    if (mCopiedBuffer.empty() || mCopiedBuffer.size() != mTextLength) {
-        mCopiedBuffer.resize(mTextLength);
+    if (!mCopiedBuffer || mCopiedBuffer.use_count() != 1) {
+        // No reusable allocation (absent, or still referenced by a live
+        // MeasuredText): take a fresh shared buffer.
+        mCopiedBuffer = std::make_shared<std::vector<char16_t>>(mTextLength);
+    } else if ((int)mCopiedBuffer->size() != mTextLength) {
+        mCopiedBuffer->resize(mTextLength);
     }
-    TextUtils::getChars(text, start, end, mCopiedBuffer.data(), 0);
+    std::vector<char16_t>& copied = *mCopiedBuffer;
+    TextUtils::getChars(text, start, end, copied.data(), 0);
 
     // Replace characters associated with ReplacementSpan to U+FFFC.
     if (mSpanned != nullptr) {
@@ -217,14 +226,14 @@ void MeasuredParagraph::resetAndAnalyzeBidi(const CharSequence* text, int start,
             if (startInPara < 0) startInPara = 0;
             if (endInPara > mTextLength) endInPara = mTextLength;
             //Arrays.fill(mCopiedBuffer, startInPara, endInPara, OBJECT_REPLACEMENT_CHARACTER);
-            for(int j=startInPara;j<endInPara;j++)mCopiedBuffer[j]=OBJECT_REPLACEMENT_CHARACTER;
+            for(int j=startInPara;j<endInPara;j++)copied[j]=OBJECT_REPLACEMENT_CHARACTER;
         }
     }
 
     if ((textDir == TextDirectionHeuristics::LTR
             || textDir == TextDirectionHeuristics::FIRSTSTRONG_LTR
             || textDir == TextDirectionHeuristics::ANYRTL_LTR)
-            && TextUtils::doesNotNeedBidi(mCopiedBuffer, 0, mTextLength)) {
+            && TextUtils::doesNotNeedBidi(copied, 0, mTextLength)) {
         mLevels.clear();
         mParaDir = Layout::DIR_LEFT_TO_RIGHT;
         mLtrWithoutBidi = true;
@@ -239,11 +248,11 @@ void MeasuredParagraph::resetAndAnalyzeBidi(const CharSequence* text, int start,
         } else if (textDir == TextDirectionHeuristics::FIRSTSTRONG_RTL) {
             bidiRequest = Layout::DIR_REQUEST_DEFAULT_RTL;
         } else {
-            const bool isRtl = textDir->isRtl(mCopiedBuffer.data(), 0, mTextLength);
+            const bool isRtl = textDir->isRtl(copied.data(), 0, mTextLength);
             bidiRequest = isRtl ? Layout::DIR_REQUEST_RTL : Layout::DIR_REQUEST_LTR;
         }
         mLevels.resize(mTextLength);
-        mParaDir = AndroidBidi::bidi(bidiRequest, mCopiedBuffer, mLevels);
+        mParaDir = AndroidBidi::bidi(bidiRequest, copied, mLevels);
         mLtrWithoutBidi = false;
     }
 }
@@ -273,7 +282,7 @@ void MeasuredParagraph::applyStyleRun(int start, int end, const LineBreakConfig*
         // If the whole text is LTR direction, just apply whole region.
         if (builder == nullptr) {
             mWholeWidth += mCachedPaint.getTextRunAdvances(
-                    mCopiedBuffer.data(), start, end - start, start, end - start, false /* isRtl */,
+                    mCopiedBuffer->data(), start, end - start, start, end - start, false /* isRtl */,
                     mWidths.data(), start);
         } else {
             builder->appendStyleRun(mCachedPaint, lineBreakConfig, end - start, false /* isRtl */);
@@ -289,7 +298,7 @@ void MeasuredParagraph::applyStyleRun(int start, int end, const LineBreakConfig*
                 if (builder == nullptr) {
                     const int levelLength = levelEnd - levelStart;
                     mWholeWidth += mCachedPaint.getTextRunAdvances(
-                            mCopiedBuffer.data(), levelStart, levelLength, levelStart, levelLength,
+                            mCopiedBuffer->data(), levelStart, levelLength, levelStart, levelLength,
                             isRtl, mWidths.data(), levelStart);
                 } else {
                     builder->appendStyleRun(mCachedPaint, lineBreakConfig, levelEnd - levelStart, isRtl);
@@ -385,7 +394,7 @@ int MeasuredParagraph::breakText(int limit, bool forwards, float width) {
             if (width < 0.0f) break;
             i++;
         }
-        while (i > 0 && mCopiedBuffer[i - 1] == ' ') i--;
+        while (i > 0 && (*mCopiedBuffer)[i - 1] == ' ') i--;
         return i;
     } else {
         int i = limit - 1;
@@ -394,7 +403,7 @@ int MeasuredParagraph::breakText(int limit, bool forwards, float width) {
             if (width < 0.0f) break;
             i--;
         }
-        while (i < limit - 1 && (mCopiedBuffer[i + 1] == ' ' || w[i + 1] == 0.0f)) {
+        while (i < limit - 1 && ((*mCopiedBuffer)[i + 1] == ' ' || w[i + 1] == 0.0f)) {
             i++;
         }
         return limit - i - 1;

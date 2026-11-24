@@ -821,6 +821,8 @@ public:
     std::u16string toUTF16() const override;
     CharSequence* subSequence(int start, int end) const override;
     void getChars(int start, int end, char16_t* buf, int off) const override;
+    // Contiguous window view (charAt(i) == mChars[mStart + i]).
+    const char16_t* u16data() const override { return mChars.data() + mStart; }
     void drawText(Canvas& c, int start, int end, float x, float y, Paint& p);
     void drawTextRun(Canvas& c, int start, int end,
             int contextStart, int contextEnd, float x, float y, bool isRtl, Paint& p);

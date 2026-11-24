@@ -130,6 +130,7 @@ public:
     int getSpanFlags(const ParcelableSpan* what) const override;
     int nextSpanTransition(int start, int limit, const SpanFilter& kind) const override;
     void getChars(int start, int end, char16_t* dest, int destPos) const override;
+    const char16_t* u16data() const override { return mText.data(); }
     // Each class returns its own type — SSI returns SSI*, SpannedString returns
     // SpannedString* (covariant). No forward declaration needed.
     SpannableStringInternal* subSequence(int start, int end) const override;

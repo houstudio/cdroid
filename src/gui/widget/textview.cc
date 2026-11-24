@@ -2002,8 +2002,9 @@ void TextView::setText(int resid) {
 
 void TextView::setText(int resid, BufferType type) {
     // AOSP TextView.setText(resid, type): getResources().getText(resid) -> setText.
-    std::u16string u16s = TextUtils::utf8_utf16(mContext->getString(resid));
-    setText(new SpannedString(u16s), type);  // ownership of the new CharSequence transfers to mText
+    // Context::getText is the UTF-16 door — the old getString()+utf8_utf16
+    // round-tripped pool-u16 -> UTF-8 -> u16.
+    setText(new SpannedString(mContext->getText(resid)), type);  // ownership transfers to mText
 }
 
 void TextView::setText(const std::string&txt) {
@@ -7064,10 +7065,12 @@ std::string TextView::getIterableTextForAccessibility() {
 TextSegmentIterator* TextView::getIteratorForGranularity(int granularity) {
     switch (granularity) {
         case AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE: {
-            const std::string text = getIterableTextForAccessibility();
+            // Read mText's UTF-16 directly — the old path went through
+            // getIterableTextForAccessibility() (toUTF8) and re-encoded here.
+            const std::u16string text = mText ? mText->toUTF16() : std::u16string();
             if (!text.empty() && getLayout() != nullptr) {
                 LineTextSegmentIterator* iterator = LineTextSegmentIterator::getInstance();
-                iterator->initialize(TextUtils::utf8_utf16(text), getLayout());
+                iterator->initialize(text, getLayout());
                 return iterator;
             }
         } break;

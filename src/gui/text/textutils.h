@@ -94,7 +94,7 @@ public:
     static void stringAppendF(std::string& dst, const char* format, ...);
     static std::string formatTime(const std::string& fmt, int64_t seconds);
 
-    static std::string getEllipsisString(TextUtils::TruncateAt method);
+    static const std::u16string& getEllipsisString(TextUtils::TruncateAt method);
     static void getChars(const CharSequence* s, int start, int end, char16_t* dest, int destoff);
 
     static int indexOf(const CharSequence* s, char16_t ch) {
@@ -114,7 +114,7 @@ public:
 
     static bool regionMatches(const CharSequence* one, int toffset,const CharSequence* two, int ooffset, int len);
 
-    static std::string substring(const CharSequence* source, int start, int end);
+    static std::u16string substring(const CharSequence* source, int start, int end);
     static std::vector<std::string> split(const std::string& text, const std::string& delim);
     static std::vector<std::string> split(const std::string& text,int delim);
     static int getTrimmedLength(const CharSequence* s);
@@ -162,7 +162,7 @@ public:
 
     static CharSequence* ellipsize(CharSequence* text, TextPaint& paint, float avail, TruncateAt where,
             bool preserveLength,const EllipsizeCallback& callback,
-            const TextDirectionHeuristic* textDir,const std::string& ellipsis);
+            const TextDirectionHeuristic* textDir,const std::u16string& ellipsis);
 
     static CharSequence* commaEllipsize(CharSequence* text,TextPaint& p, float avail,
             const std::string& oneMore, const std::string& more) {

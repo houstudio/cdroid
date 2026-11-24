@@ -229,6 +229,10 @@ float Paint::measureText(const std::string& text, int start, int end)const{
 }
 
 float Paint::measureText(const CharSequence* text, int start, int end)const{
+    // Zero-copy for storage-backed sequences (String/Spannable*/CharWrapper);
+    // scratch fallback only for computed CharSequences.
+    if (const char16_t* data = text->u16data())
+        return measureText(data, start, end - start);
     ScopedChar16Buffer buf(end-start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     return measureText(buf.data(),0,end-start);
@@ -360,6 +364,10 @@ void Paint::getTextBounds(const std::u16string& text, int start, int end, Rect& 
 }
 
 void Paint::getTextBounds(const CharSequence* text, int start, int end, Rect& bounds) const {
+    if (const char16_t* data = text->u16data()) {
+        getTextBounds(data, start, end - start, bounds);
+        return;
+    }
     ScopedChar16Buffer buf(end - start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     getTextBounds(buf.data(), 0, end - start, bounds);
@@ -400,6 +408,8 @@ float Paint::getTextRunCursor(const CharSequence* text, int start, int count, bo
     // add `start` back to lift it into the caller's text-absolute coords. (Returning
     // the raw buf-relative index silently broke callers whose span doesn't start at
     // the line start — e.g. bidi cursor stepping at an LTR/RTL boundary.)
+    if (const char16_t* data = text->u16data())
+        return getTextRunCursor(data, start, count, isRtl, offset, cursorOpt);
     ScopedChar16Buffer buf(count);
     TextUtils::getChars(text, start, start + count, buf.data(), 0);
     return getTextRunCursor(buf.data(), 0, count, isRtl, offset - start, cursorOpt) + start;
@@ -409,6 +419,8 @@ float Paint::getRunAdvance(const CharSequence* text, int start, int end, int con
     // Copy the run [start, end) into a 0-based buffer and translate the absolute
     // offset/context into buffer-local coordinates before delegating. (Previously
     // the absolute offset was passed unchanged against a sliced buffer.)
+    if (const char16_t* data = text->u16data())
+        return getRunAdvance(data, start, end, contextStart, contextEnd, isRtl, offset);
     ScopedChar16Buffer buf(end-start);
     TextUtils::getChars(text, start, end, buf.data(), 0);
     return getRunAdvance(buf.data(), /*start=*/0, /*end=*/end-start,
@@ -420,16 +432,26 @@ float Paint::getTextRunCursor(const char16_t* text, int start, int count, bool i
     // Grapheme-cluster cursor offset nearest to `offset` per `cursorOpt`, via
     // minikin's GraphemeBreak. (Previously returned a constant 100.f, which broke
     // cursor left/right movement and tap snapping for any non-trivial run.)
-    std::vector<float> advances(count, 0.f);
+    // Per-code-unit advances: stack buffer for the common short run, heap only
+    // past 64 units (the old unconditional vector alloc'd on every cursor step).
+    float stackAdvances[64];
+    std::vector<float> heapAdvances;
+    float* advBuf = stackAdvances;
+    if (count > 64) {
+        heapAdvances.assign(count, 0.f);
+        advBuf = heapAdvances.data();
+    } else {
+        for (int i = 0; i < count; ++i) stackAdvances[i] = 0.f;
+    }
     const minikin::Bidi bidiFlags = isRtl ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
     const minikin::U16StringPiece textBuf((const uint16_t*)text, start+count);
     const minikin::Range range(start, start + count);
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
-    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advances.data());
+    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advBuf);
     const auto opt = static_cast<minikin::GraphemeBreak::MoveOpt>(cursorOpt);
     const size_t result = minikin::GraphemeBreak::getTextRunCursor(
-            advances.data(), (const uint16_t*)text, start, count, (size_t)offset, opt);
+            advBuf, (const uint16_t*)text, start, count, (size_t)offset, opt);
     return (float)result;
 }
 
@@ -442,16 +464,26 @@ float Paint::getRunAdvance(const char16_t* text, int start, int end, int context
     if (offset > end) offset = end;
     const int count = end - start;
     if (count <= 0) return 0.f;
-    std::vector<float> advances(count, 0.f);
+    // Stack buffer for the common short run, heap only past 64 units (the old
+    // unconditional vector alloc'd on every caret/advance query).
+    float stackAdvances[64];
+    std::vector<float> heapAdvances;
+    float* advBuf = stackAdvances;
+    if (count > 64) {
+        heapAdvances.assign(count, 0.f);
+        advBuf = heapAdvances.data();
+    } else {
+        for (int i = 0; i < count; ++i) stackAdvances[i] = 0.f;
+    }
     const minikin::U16StringPiece textBuf((const uint16_t*)text, end);
     const minikin::Range range(start, end);
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
     auto bidiFlags = isRtl ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
-    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advances.data());
+    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advBuf);
     float adv = 0.f;
-    const int limit = offset - start;   // advances[] is 0-based within [start, end)
-    for (int i = 0; i < limit; i++) adv += advances[i];
+    const int limit = offset - start;   // advBuf[] is 0-based within [start, end)
+    for (int i = 0; i < limit; i++) adv += advBuf[i];
     return adv;
 }
 
@@ -530,7 +562,10 @@ void Paint::drawTextRun(Canvas&c,const char16_t*chars,int start,int count,
 
 void Paint::drawTextOnPath(Canvas& canvas, const std::string& text,
         const Path& path, float hOffset, float vOffset)const {
-    std::u16string u16text(text.begin(), text.end());
+    /* The old per-byte widening (std::u16string(text.begin(), text.end()))
+       mojibake'd every non-ASCII string: UTF-8 bytes are NOT code units.
+       Decode properly — this overload is a UTF-8 I/O-boundary face. */
+    const std::u16string u16text = TextUtils::utf8_utf16(text);
     drawTextOnPath(canvas, u16text.c_str(), 0, u16text.length(), path, hOffset, vOffset);
 }
 

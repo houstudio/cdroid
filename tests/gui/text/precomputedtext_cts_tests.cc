@@ -105,6 +105,22 @@ TEST_F(PrecomputedTextCts, CharSequenceInterface) {
     delete s;
 }
 
+// Regression: getChars used to be an empty stub, so the NEED_RECOMPUTE
+// re-measure path (PrecomputedText::buildForStaticLayout passes the pct
+// itself as the text) zero-filled MeasuredParagraph's buffer and produced
+// wrong measures for any layout built from a PrecomputedText.
+TEST_F(PrecomputedTextCts, CharSequenceInterface_GetChars) {
+    PrecomputedText* s = pct(STRING, makeParams(mPaint));
+    std::u16string whole(STRING.size(), u'\0');
+    s->getChars(0, (int) STRING.size(), &whole[0], 0);
+    EXPECT_EQ(STRING, whole);
+
+    std::u16string mid(4, u'\0');
+    s->getChars(4, 8, &mid[0], 0);
+    EXPECT_EQ(STRING.substr(4, 4), mid);
+    delete s;
+}
+
 TEST_F(PrecomputedTextCts, SpannedInterface_Spanned) {
     SpannableStringBuilder ssb(STRING);
     auto* span = new AbsoluteSizeSpan(10);

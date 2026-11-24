@@ -306,14 +306,29 @@ std::string ResourcesImpl::getString(int id) const {
 }
 
 std::u16string ResourcesImpl::getText(int id) const {
+    /* Mirror Resources.getString's contract (resources.cc): a NONZERO id that
+       resolves to no string throws (TextView.setText(-1), Toast.setText(-1)
+       and the CTS rely on it); id 0 / legitimately-empty strings return "".
+       AOSP Resources.getText throws Resources.NotFoundException the same way.
+       Also guard the (ptr, len) u16string ctor against a null tv.string. */
     TypedValue tv;
-    if (!getValue(id, &tv, true) || tv.type != Res_value::TYPE_STRING) return std::u16string();
+    const bool found = getValue(id, &tv, true) && tv.type == Res_value::TYPE_STRING;
+    if (id != 0 && !found) {
+        throw std::runtime_error("Resources.getText(id): resource not found 0x"
+                + std::to_string(id));
+    }
+    if (!found || !tv.string) return std::u16string();
     return std::u16string(tv.string, tv.stringLen);
 }
 
 std::u16string ResourcesImpl::getText(int id, const std::u16string& def) const {
-    std::u16string s = getText(id);
-    return s.empty() ? def : s;
+    /* AOSP getText(id, def): def is returned for a MISSING resource without
+       throwing; a found-but-empty string still returns "" (not def). */
+    try {
+        return getText(id);
+    } catch (const std::runtime_error&) {
+        return def;
+    }
 }
 
 // AOSP Resources.getStringArray/getIntArray/getTextArray → AssetManager
