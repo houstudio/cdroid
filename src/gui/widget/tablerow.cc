@@ -67,15 +67,18 @@ TableRow::TableRow(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
 }
 
 void TableRow::initTableRow() {
-    OnHierarchyChangeListener oldListener = mOnHierarchyChangeListener;
     mChildrenTracker.onChildViewAdded  = [this](View& parent, View* child){
         onChildViewAdded(parent,child);
     };
     mChildrenTracker.onChildViewRemoved= [this](View& parent, View* child){
         onChildViewRemoved(parent,child);
     };
-    if (oldListener.onChildViewAdded||oldListener.onChildViewRemoved) {
-        mExtHCL = oldListener;
+    // Chain any listener set before construction (the member is now a lazily
+    // allocated pointer — AOSP's null-until-set field).
+    if (mOnHierarchyChangeListener
+            && (mOnHierarchyChangeListener->onChildViewAdded
+                || mOnHierarchyChangeListener->onChildViewRemoved)) {
+        mExtHCL = *mOnHierarchyChangeListener;
     }
     ViewGroup::setOnHierarchyChangeListener(mChildrenTracker);
 }

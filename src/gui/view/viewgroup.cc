@@ -671,7 +671,8 @@ bool ViewGroup::canViewReceivePointerEvents(View& child) {
 }
 
 void ViewGroup::setOnHierarchyChangeListener(const OnHierarchyChangeListener& listener){
-    mOnHierarchyChangeListener =listener;
+    if (!mOnHierarchyChangeListener) mOnHierarchyChangeListener.reset(new OnHierarchyChangeListener(listener));
+    else *mOnHierarchyChangeListener = listener;
 }
 
 void ViewGroup::onViewAdded(View*v){
@@ -840,15 +841,15 @@ void ViewGroup::childHasTransientStateChanged(View* child, bool childHasTransien
 
 void ViewGroup::dispatchViewAdded(View*v){
     onViewAdded(v);
-    if(mOnHierarchyChangeListener.onChildViewAdded){
-        mOnHierarchyChangeListener.onChildViewAdded(*this,v);
+    if(mOnHierarchyChangeListener && mOnHierarchyChangeListener->onChildViewAdded){
+        mOnHierarchyChangeListener->onChildViewAdded(*this,v);
     }
 }
 
 void ViewGroup::dispatchViewRemoved(View*v){
     onViewRemoved(v);
-    if(mOnHierarchyChangeListener.onChildViewRemoved){
-        mOnHierarchyChangeListener.onChildViewRemoved(*this,v);
+    if(mOnHierarchyChangeListener && mOnHierarchyChangeListener->onChildViewRemoved){
+        mOnHierarchyChangeListener->onChildViewRemoved(*this,v);
     }
 }
 
@@ -2631,8 +2632,8 @@ void ViewGroup::dispatchDraw(Canvas&canvas){
         mGroupFlags &= ~FLAG_RUN_ANIMATION;
         mGroupFlags &= ~FLAG_ANIMATION_DONE;
 
-        if (mAnimationListener.onAnimationStart) {
-            mAnimationListener.onAnimationStart(*controller->getAnimation());
+        if (mAnimationListener && mAnimationListener->onAnimationStart) {
+            mAnimationListener->onAnimationStart(*controller->getAnimation());
         }
     }
 
@@ -3530,7 +3531,8 @@ LayoutAnimationController*ViewGroup::getLayoutAnimation() {
 }
 
 void ViewGroup::setLayoutAnimationListener(const Animation::AnimationListener& animationListener){
-    mAnimationListener = animationListener;
+    if (!mAnimationListener) mAnimationListener.reset(new Animation::AnimationListener(animationListener));
+    else *mAnimationListener = animationListener;
 }
 
 void ViewGroup::requestTransitionStart(LayoutTransition* transition){
@@ -3661,7 +3663,7 @@ void ViewGroup::resetResolvedLayoutDirection() {
 }
 
 Animation::AnimationListener ViewGroup::getLayoutAnimationListener(){
-    return mAnimationListener;
+    return mAnimationListener ? *mAnimationListener : Animation::AnimationListener{};
 }
 
 void ViewGroup::setLayoutTransition(LayoutTransition* transition) {
@@ -3699,9 +3701,9 @@ void ViewGroup::notifyAnimationListener(){
     mGroupFlags &= ~FLAG_NOTIFY_ANIMATION_LISTENER;
     mGroupFlags |= FLAG_ANIMATION_DONE;
 
-    if (mAnimationListener.onAnimationEnd){
+    if (mAnimationListener && mAnimationListener->onAnimationEnd){
         post([this](){
-            mAnimationListener.onAnimationEnd(*mLayoutAnimationController->getAnimation());
+            mAnimationListener->onAnimationEnd(*mLayoutAnimationController->getAnimation());
         });
     }
     invalidate(true);

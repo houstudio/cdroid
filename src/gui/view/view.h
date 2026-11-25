@@ -241,6 +241,17 @@ protected:
     static constexpr int PFLAG4_ROTARY_HAPTICS_WAITING_FOR_SCROLL_EVENT = 0x800000;
     static constexpr int PFLAG4_CONTENT_SENSITIVITY_SHIFT = 24;
     static constexpr int PFLAG4_ALLOW_CLICK_WHEN_DISABLED = 0x1000;
+    static constexpr int PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS = 0x1;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE = 0x2;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_HAS_ANIMATION_MATRIX = 0x4;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED = 0x8;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED = 0x10;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_BOUNDS_CHANGED = 0x20;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_LEFT_PADDING_DEFINED = 0x40;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_RIGHT_PADDING_DEFINED = 0x80;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_LAST_IS_OPAQUE = 0x100;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING = 0x200;   // packed bool (was a loose member)
+    static constexpr int PFLAG4_LAZY_SENDING_HOVER_ACCESSIBILITY_EVENTS = 0x400;   // packed bool (was a loose member)
 public:
     static bool VIEW_DEBUG;
     static int mViewCount;
@@ -544,16 +555,10 @@ private:
     int mTouchSlop;
     Insets mLayoutInsets;
  
-    bool mInContextButtonPress;
     bool mHasPerformedLongPress;
     bool mIgnoreNextUpEvent;
-    bool mHoveringTouchDelegate;
 
-    bool mHasAnimationMatrix = false;
-    bool mBackgroundSizeChanged;
-    bool mDefaultFocusHighlightSizeChanged;
     bool mDefaultFocusHighlightEnabled;
-    bool mBoundsChangedmDefaultFocusHighlightSizeChanged;
 
     ViewOverlay* mOverlay;
     std::shared_ptr<bool> mAliveFlag;   // see getAliveFlag(); flipped in ~View
@@ -573,10 +578,12 @@ private:
     ViewPropertyAnimator* mAnimator;
     ViewGroup* mNestedScrollingParent;
     LongSparseLongArray mMeasureCache;
-    std::string mStartActivityRequestWho;
-    std::string mTransitionName; // android.view.View transitionName (shared-element / name matching)
+    // AOSP null-until-set strings (View.java:5018/5865) — lazily allocated
+    // pointers; empty until first set.
+    std::string* mStartActivityRequestWho = nullptr;
+    std::string* mTransitionName = nullptr; // android.view.View transitionName (shared-element / name matching)
     GhostView* mGhostView = nullptr; // android.view.View#mGhostView — set by GhostView::addGhost
-    Cairo::Matrix mAnimationMatrix;   // set by setAnimationMatrix; applied AFTER getMatrix in draw
+    std::unique_ptr<Cairo::Matrix> mAnimationMatrix;   // set by setAnimationMatrix; applied AFTER getMatrix in draw (AOSP: null until set)
     ScrollabilityCache*mScrollCache;
 
     Drawable* mBackground;
@@ -739,11 +746,6 @@ protected:
     int mLabelForId;
     int mAccessibilityTraversalBeforeId;
     int mAccessibilityTraversalAfterId;
-    bool mLeftPaddingDefined;
-    bool mRightPaddingDefined;
-    bool mLastIsOpaque;
-    bool mWillNotCacheDrawing = false;
-    bool mSendingHoverAccessibilityEvents = false;   // Java zero-default (uninit branch at the hover a11y gate)
     // Refcounted: owning setters (the shared_ptr overload) release on the last
     // view/ref; the raw-pointer setter stays AOSP's borrowed contract (the view
     // never frees it — wrapped with a no-op deleter). One delegate instance may
@@ -753,16 +755,16 @@ protected:
     // androidx ViewCompat action list (custom + replacement actions). The view
     // owns the action instances; the AccessibilityViewCommand each carries is
     // borrowed (caller-owned), like every other listener in the tree.
-    std::vector<AccessibilityNodeInfo::AccessibilityAction*> mAccessibilityActions;
+    std::vector<AccessibilityNodeInfo::AccessibilityAction*>* mAccessibilityActions = nullptr; // androidx-only; AOSP field absent (null)
     void ensureAccessibilityDelegateForActions();
     void addAccessibilityAction(AccessibilityNodeInfo::AccessibilityAction* action);
     void removeActionWithId(int actionId);
     int getAvailableActionId(const std::string& label) const;
     bool dispatchViewCommandAction(int action, Bundle* arguments);
     Rect mClipBounds;
-    std::string mContentDescription;
-    std::string mStateDescription;
-    std::string mAccessibilityPaneTitle;
+    std::string* mContentDescription = nullptr;
+    std::string* mStateDescription = nullptr;
+    std::string* mAccessibilityPaneTitle = nullptr;
     Cairo::RefPtr<Cairo::ImageSurface> mDrawingCache;
     Cairo::RefPtr<Cairo::ImageSurface> mUnscaledDrawingCache;
     void* mTag;
@@ -772,7 +774,7 @@ protected:
     struct KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
     SparseArray<KeyedTagEntry>* mKeyedTags;
     Animation* mCurrentAnimation;
-    std::vector<int> mDrawableState;
+    std::vector<int>* mDrawableState = nullptr;   // AOSP int[] mDrawableState = null (View.java:5404)
     ViewOutlineProvider mOutlineProvider;
     HapticScrollFeedbackProvider* mScrollFeedbackProvider;
     int mTop,mLeft,mRight,mBottom;
@@ -1080,7 +1082,7 @@ public:
     virtual bool gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region);
     void setSoundEffectsEnabled(bool soundEffectsEnabled);
     void setWillNotCacheDrawing(bool willNotCache);
-    bool willNotCacheDrawing() const { return mWillNotCacheDrawing; }
+    bool willNotCacheDrawing() const { return (mPrivateFlags4 & PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING); }
     // AOSP getOverlappingRendering (hasOverlappingRendering kept for the
     // port's earlier spelling).
     virtual bool getOverlappingRendering() const;
@@ -1133,7 +1135,7 @@ public:
     virtual void dispatchDrawableHotspotChanged(float x,float y);
     void refreshDrawableState();
     virtual bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
-    virtual const std::vector<int>getDrawableState();
+    virtual const std::vector<int>& getDrawableState();   // AOSP returns the cached int[] reference (zero copy)
     bool getKeepScreenOn()const;
     void setKeepScreenOn(bool);
 
@@ -1984,7 +1986,12 @@ public:
 public:
     // Flags that describe what data in this state is valid
     int mSavedData;
-    std::string mStartActivityRequestWhoSaved;
+    std::string* mStartActivityRequestWhoSaved = nullptr;
+    ~BaseSavedState(){ delete mStartActivityRequestWhoSaved; }
+    // Owned pointer: default copies would double-delete — copying a
+    // BaseSavedState is meaningless (identity is the Parcelable itself).
+    BaseSavedState(const BaseSavedState&) = delete;
+    BaseSavedState& operator=(const BaseSavedState&) = delete;
     bool mIsAutofilled;
     bool mHideHighlight;
     int mAutofillViewId;

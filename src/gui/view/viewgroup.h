@@ -122,7 +122,10 @@ private:
     // Used only to generate ENTER/EXIT events for pre-Nougat aps.
     View* mCurrentDragChild;
     DragEvent*mCurrentDragStartEvent;
-    Animation::AnimationListener mAnimationListener;
+    // AOSP holds both as null-until-set references (ViewGroup.java:162/216);
+    // plain function aggregates, lazily allocated. mLayoutTransitionListener
+    // (below) stays eager — AOSP news it at its field initializer (:7253).
+    std::unique_ptr<Animation::AnimationListener> mAnimationListener;
     LayoutTransition::TransitionListener mLayoutTransitionListener;
     class LayoutAnimationController* mLayoutAnimationController;
     class TouchTarget* mFirstTouchTarget;
@@ -198,7 +201,7 @@ protected:
     Cairo::RefPtr<Cairo::Region>mInvalidRgn;
     Transformation*mInvalidationTransformation;
     int64_t time_lastframe;
-    OnHierarchyChangeListener mOnHierarchyChangeListener;
+    std::unique_ptr<OnHierarchyChangeListener> mOnHierarchyChangeListener;
     bool getChildVisibleRect(View*child,Rect&r,Point*offset,bool forceParentCheck);
     virtual bool canAnimate()const;
     void setDefaultFocus(View* child);
