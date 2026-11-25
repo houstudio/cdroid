@@ -227,6 +227,7 @@ void BadgeDrawable::setNumber(int number) {
     number = std::max(0, number);
     if (mState->getNumber() != number) {
         mState->setNumber(number);
+        mNumberBadgeTextDirty = true;
         updateCenterAndBounds();
         onNumberUpdated();
     }
@@ -236,6 +237,7 @@ void BadgeDrawable::setNumber(int number) {
 void BadgeDrawable::clearNumber() {
     if(mState->hasNumber()){
         mState->clearNumber();
+        mNumberBadgeTextDirty = true;
         onNumberUpdated();
     }
 }
@@ -828,23 +830,29 @@ std::u16string BadgeDrawable::getTextBadgeTextU16() const{
 }
 
 std::u16string BadgeDrawable::getNumberBadgeTextU16() const{
+    if (!mNumberBadgeTextDirty)
+        return mCachedNumberBadgeText;
+    mNumberBadgeTextDirty = false;
     // If number exceeds max count, show badgeMaxCount+ instead of the number.
     if (mMaxBadgeNumber == BADGE_CONTENT_NOT_TRUNCATED || getNumber() <= mMaxBadgeNumber) {
         // material master: NumberFormat.getInstance(numberLocale).format —
-        // the badge number localizes with everything else now (localized
-        // digits are NOT plain ASCII — decode properly, never widen).
-        return TextUtils::utf8_utf16(NumberFormat::getInstance()->format(getNumber()));
+        // the badge number localizes (localized digits are NOT plain ASCII —
+        // decode properly, never widen). Constructed once per number/max
+        // change, not per frame.
+        mCachedNumberBadgeText = TextUtils::utf8_utf16(NumberFormat::getInstance()->format(getNumber()));
     } else {
         if(mContext==nullptr){
-            return std::u16string();
+            mCachedNumberBadgeText.clear();
+        } else {
+            mCachedNumberBadgeText = TextUtils::utf8_utf16(std::to_string(mMaxBadgeNumber) + DEFAULT_EXCEED_MAX_BADGE_NUMBER_SUFFIX);
         }
-        return TextUtils::utf8_utf16(std::to_string(mMaxBadgeNumber) + DEFAULT_EXCEED_MAX_BADGE_NUMBER_SUFFIX);
         /*return String.format(
             state.getNumberLocale(),
             context.getString(R.string.mtrl_exceed_max_badge_number_suffix),
             maxBadgeNumber,DEFAULT_EXCEED_MAX_BADGE_NUMBER_SUFFIX);
         */
     }
+    return mCachedNumberBadgeText;
 }
 
 void BadgeDrawable::onBadgeContentUpdated() {
@@ -861,5 +869,6 @@ void BadgeDrawable::updateMaxBadgeNumber() {
     }else{
         mMaxBadgeNumber = getMaxNumber();
     }
+    mNumberBadgeTextDirty = true;
 }
 }/*endof namespace*/

@@ -53,7 +53,14 @@ private:
     float mHalfBadgeHeight;
 
     int mMaxBadgeNumber;
-    
+    // Formatted-number cache: material constructs NumberFormat per call (GC
+    // eats it) and freezes the badge's locale at construction — formatting
+    // once per number/max change (TextClock formatter-cache discipline) has
+    // the same construction-frozen observable behavior, minus the per-frame
+    // construction+format+transcode of draw/measure.
+    mutable std::u16string mCachedNumberBadgeText;
+    mutable bool mNumberBadgeTextDirty = true;
+
     TextPaint mTextPaint;
     BadgeState* mState;
     View* mAnchorView;
