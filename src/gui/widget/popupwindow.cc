@@ -1492,6 +1492,16 @@ WindowManager::LayoutParams* PopupWindow::getDecorViewLayoutParams() {
 }
 
 void PopupWindow::detachFromAnchor(){
+    // AOSP WeakReference.get(): a dead anchor/root reads as null — skip the
+    // remove*Listener calls instead of touching freed views (R4).
+    if (mAnchorAlive.expired()) {
+        mAnchor = nullptr;
+        mAnchorAlive.reset();
+    }
+    if (mAnchorRootAlive.expired()) {
+        mAnchorRoot = nullptr;
+        mAnchorRootAlive.reset();
+    }
     View* anchor = mAnchor;//getAnchor();
     if (anchor) {
         ViewTreeObserver* vto = anchor->getViewTreeObserver();
@@ -1520,10 +1530,12 @@ void PopupWindow::attachToAnchor(View* anchor, int xoff, int yoff, int gravity){
     anchor->addOnAttachStateChangeListener(mOnAnchorDetachedListener);
 
     View* anchorRoot = anchor->getRootView();
+    mAnchorRootAlive = anchorRoot->getAliveFlag();
     anchorRoot->addOnAttachStateChangeListener(mOnAnchorRootDetachedListener);
     anchorRoot->addOnLayoutChangeListener(mOnLayoutChangeListener);
 
-    mAnchor = anchor;//new WeakReference<>(anchor);
+    mAnchor = anchor;
+    mAnchorAlive = anchor->getAliveFlag();   // WeakReference<->liveness flag
     mAnchorRoot = anchorRoot;//new WeakReference<>(anchorRoot);
     mIsAnchorRootAttached = anchorRoot->isAttachedToWindow();
     mParentRootView = mAnchorRoot;

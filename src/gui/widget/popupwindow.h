@@ -171,6 +171,14 @@ private:
     int mAnimationStyle = ANIMATION_STYLE_DEFAULT;
     int mGravity;
     View* mAnchor;
+    // AOSP mAnchor is a WeakReference (PopupWindow.java:1525) — the port's
+    // raw pointer dangles when the anchor view dies first (R4: decor dtor
+    // -> detachFromAnchor -> remove*Listener on a freed view). The View's
+    // liveness flag is the no-GC WeakReference equivalent. mAnchorRoot gets
+    // the same treatment: it is a DIFFERENT view (getRootView) with its own
+    // lifetime.
+    std::weak_ptr<bool> mAnchorAlive;
+    std::weak_ptr<bool> mAnchorRootAlive;
     View* mAnchorRoot;
     View::OnAttachStateChangeListener mOnAnchorDetachedListener;
     View::OnAttachStateChangeListener mOnAnchorRootDetachedListener;
