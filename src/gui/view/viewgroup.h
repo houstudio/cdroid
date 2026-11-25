@@ -112,12 +112,14 @@ private:
     std::vector<int>* mTransientIndices = nullptr;
     int mChildCountWithTransientState;
     int mChildUnhandledKeyListeners;
-    bool mSuppressLayout;
-    bool mLayoutCalledWhileSuppressed;
-    bool mIsInterestedInDrag;
-    bool mHoveredSelf;
-    bool mTooltipHoveredSelf = false;
-    bool mPointerCapture = false;   // Java zero-default (window-level state: root's copy is authoritative)
+    bool mSuppressLayout;   // NOT packed: touched outside view/ (2 sites)
+    // Packed bools (uint8_t bitfield group — 4 bits of one byte); initGroup()
+    // zeroes all four, so no C++14 bitfield NSDMI is needed.
+    uint8_t mLayoutCalledWhileSuppressed : 1;
+    uint8_t mIsInterestedInDrag : 1;
+    uint8_t mHoveredSelf : 1;
+    uint8_t mTooltipHoveredSelf : 1;
+    bool mPointerCapture = false;   // NOT packed: touched outside view/. Java zero-default (window-level state: root's copy is authoritative)
     // Current frontmost child that can accept drag and lies under the drag location.
     // Used only to generate ENTER/EXIT events for pre-Nougat aps.
     View* mCurrentDragChild;

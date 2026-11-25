@@ -229,6 +229,16 @@ TextView::TextView(Context*ctx,const AttributeSet* attrs)
 TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     :View(ctx,pAttrs, defStyleAttr) {
     initView();
+    // Bitfields carry no C++14 NSDMI — restore the old in-class determinism.
+    mUseBoundsForWidth = false;
+    mUseFallbackLineSpacing = true;   // Android: targetSdk >= P default
+    mListenerChanged = false;
+    mIsPrimePointerFromHandleView = false;   // the ninth ex-NSDMI bit (first read at the :4590 prime-pointer compare)
+    mPreventDefaultMovement = false;
+    mImeIsConsumingInput = false;
+    mCursorVisibleFromAttr = true;
+    mLocalesChanged = false;
+    mUseLocalePreferredLineHeightForMinimum = false;
 
     // Phase 2: TypedArray switch-loop (AOSP TextView ctor pattern). Binary AXML
     // gathers typed values in a single pass over SET indices; text XML gathers

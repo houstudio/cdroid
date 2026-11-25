@@ -110,29 +110,34 @@ private:
     int mBreakStrategy = Layout::BREAK_STRATEGY_SIMPLE;
     int mHyphenationFrequency = Layout::HYPHENATION_FREQUENCY_NONE;
     int mJustificationMode = Layout::JUSTIFICATION_MODE_NONE;
-    bool mUseBoundsForWidth = false;
-    bool mHideHint;
-    bool mSingleLine;
-    bool mIncludePad;
-    bool mHorizontallyScrolling;
-    bool mNeedsAutoSizeText;
-    bool mRestartMarquee;
-    bool mUserSetTextScaleX;
-    bool mHighlightPathBogus;
-    bool mHighlightPathsBogus;
-    bool mUseFallbackLineSpacing = true; // Android: targetSdk >= P default
-    bool mHasPresetAutoSizeValues;
-    bool mPreDrawRegistered;
-    bool mPreDrawListenerDetached;
-    bool mTextSetFromXmlOrResourceId;
-    bool mAllowTransformationLengthChange;
-    bool mLinksClickable;
-    bool mCursorVisible;
-    bool mListenerChanged = false;   // AOSP TextView.java:874 (explicit setKeyListener latches)
-    bool mIsPrimePointerFromHandleView=false;
-    bool mPreventDefaultMovement = false;
-    bool mImeIsConsumingInput = false;
-    bool mCursorVisibleFromAttr = true;
+    // Packed bools (uint32_t bitfield group — 25 bits of one 4-byte unit);
+    // all private, declared together. Deterministic ones are zeroed/set in the
+    // ctor (C++14 bitfields carry no NSDMI).
+    uint32_t mUseBoundsForWidth : 1;
+    uint32_t mHideHint : 1;
+    uint32_t mSingleLine : 1;
+    uint32_t mIncludePad : 1;
+    uint32_t mHorizontallyScrolling : 1;
+    uint32_t mNeedsAutoSizeText : 1;
+    uint32_t mRestartMarquee : 1;
+    uint32_t mUserSetTextScaleX : 1;
+    uint32_t mHighlightPathBogus : 1;
+    uint32_t mHighlightPathsBogus : 1;
+    uint32_t mUseFallbackLineSpacing : 1; // Android: targetSdk >= P default
+    uint32_t mHasPresetAutoSizeValues : 1;
+    uint32_t mPreDrawRegistered : 1;
+    uint32_t mPreDrawListenerDetached : 1;
+    uint32_t mTextSetFromXmlOrResourceId : 1;
+    uint32_t mAllowTransformationLengthChange : 1;
+    uint32_t mLinksClickable : 1;
+    uint32_t mCursorVisible : 1;
+    uint32_t mListenerChanged : 1;   // AOSP TextView.java:874 (explicit setKeyListener latches)
+    uint32_t mIsPrimePointerFromHandleView : 1;
+    uint32_t mPreventDefaultMovement : 1;
+    uint32_t mImeIsConsumingInput : 1;
+    uint32_t mCursorVisibleFromAttr : 1;
+    uint32_t mLocalesChanged : 1;
+    uint32_t mUseLocalePreferredLineHeightForMinimum : 1;
     // This is used to reflect the current user preference for changing font weight and making text
     // more bold.
     int mLastInputSource=InputDevice::SOURCE_TOUCHSCREEN;
@@ -140,11 +145,9 @@ private:
     int mFontWeightAdjustment;
     // AOSP TextView.java:863: an explicit setTextLocale(s) (or the textLocale
     // attr) stops onConfigurationChanged from re-applying the process default.
-    bool mLocalesChanged = false;
     // AOSP TextView.java:889-891 (FLAG_FIX_LINE_HEIGHT_FOR_LOCALE): the
     // minimum-line-height family. Owned copies (Java aliases the caller's
     // FontMetrics object).
-    bool mUseLocalePreferredLineHeightForMinimum = false;
     std::unique_ptr<Paint::FontMetrics> mMinimumFontMetrics;
     std::unique_ptr<Paint::FontMetrics> mLocalePreferredFontMetrics;
     // AOSP TextView.java:986: @Nullable volatile cache of the spell checker's
