@@ -495,6 +495,13 @@ public:
     Directions(const std::vector<int>& dirs) {
         mDirections = dirs;
     }
+    // Move door: androidbidi hands a freshly grown local straight in (AOSP
+    // Directions(int[]) aliases the caller's array) — one allocation instead
+    // of build-local + member copy. A user-declared move ctor deletes the
+    // implicit copy ctor, so keep it (=default: memberwise vector copy is the
+    // deep clone dynamiclayout.cc:21 relies on).
+    Directions(std::vector<int>&& dirs) : mDirections(std::move(dirs)) {}
+    Directions(const Directions&) = default;
     int getRunCount() const{
         return mDirections.size() / 2;
     }

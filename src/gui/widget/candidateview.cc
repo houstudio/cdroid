@@ -131,7 +131,9 @@ static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&p
      * (top..bottom) with a -ascent baseline lands CJK glyphs ~0.2em above
      * center, the "text hugs the top" look. */
     auto textHeight = (fm.descent - fm.ascent);
-    auto textWidth = paint.measureText(text,0,text.length());
+    // Measure the u16 we already built — the std::string overload would
+    // transcode the SAME text a second time internally (paint.cc measure path).
+    auto textWidth = paint.measureText(u16s.c_str(),0,(int)u16s.length());
     int x = r.left + (r.width - textWidth)/2;
     int y = r.top + (r.height - textHeight)/2;
     y-=fm.ascent;

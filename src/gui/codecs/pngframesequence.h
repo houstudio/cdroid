@@ -64,6 +64,9 @@ private:
     uint8_t*mFrame;
     uint8_t*mBuffer;
     uint8_t*mPrevFrame;
+    // Row pointer table for png_read_image — invariant per state (mBuffer
+    // is allocated once in the ctor); building it per frame was pure churn.
+    std::vector<unsigned char*> mRows;   // png_bytep == unsigned char* (keeps png.h out of this header)
     const PngFrameSequence& mFrameSequence;
     void resetPngIO();
 public:

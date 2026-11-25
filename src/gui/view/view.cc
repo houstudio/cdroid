@@ -9465,11 +9465,12 @@ void View::checkForLongClick(int delayOffset,int x,int y){
 }
 
 void View::removeTapCallback() {
+    // AOSP View.java:16235 only removeCallbacks — the object is reused for the
+    // next press (the LongPress twin below already kept its object). Deleting
+    // here cost one new/delete pair per tap; ~View frees it (:895).
     if (mPendingCheckForTap != nullptr) {
         mPrivateFlags &= ~PFLAG_PREPRESSED;
         mPendingCheckForTap->removeCallbacks();
-        delete mPendingCheckForTap;
-        mPendingCheckForTap = nullptr;
     }
 }
 
@@ -9699,8 +9700,10 @@ bool View::onTouchEvent(MotionEvent& event){
             mPrivateFlags |= PFLAG_PREPRESSED;
             if(mPendingCheckForTap == nullptr){
                 mPendingCheckForTap = new CheckForTap(this);//Runnable;
-                mPendingCheckForTap->setAnchor(x,y);
             }
+            // Re-anchor EVERY down (AOSP :16085-16087 assigns outside the
+            // null check) — a reused object must not keep tap 1's hotspot.
+            mPendingCheckForTap->setAnchor(x,y);
             mPendingCheckForTap->postDelayed(ViewConfiguration::getTapTimeout());
         }else{
             setPressed(true,x,y);

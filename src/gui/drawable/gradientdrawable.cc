@@ -1184,7 +1184,6 @@ void GradientDrawable::draw(Canvas&canvas) {
                ? Pattern::Dither::GOOD : Pattern::Dither::DEFAULT;
     float rad = 0.0f;
 
-    std::vector<float>radii;
     if( (mFillPaint==nullptr) && (st->mImagePattern==nullptr) && (haveStroke==false) )return;
     
     canvas.save();
@@ -1193,13 +1192,22 @@ void GradientDrawable::draw(Canvas&canvas) {
         mFillPaint->set_dither(ditherMode);
     switch (st->mShape) {
     case RECTANGLE:
+        // Scalar plumbing (AOSP reads the corner floats directly) — the old
+        // local vector paid a malloc/free pair per draw per rounded shape.
         rad = std::min(st->mRadius,std::min(mRect.width, mRect.height) * 0.5f);
-        if(st->mRadiusArray.size())radii = st->mRadiusArray;
-        if(st->mRadius > 0.0f)radii.assign(8,rad);
-        if(radii.size())
-            drawRoundedRect(canvas,mRect,radii[0],radii[2],radii[4],radii[6]);
-        else
-            canvas.rectangle(int(mRect.left),int(mRect.top),int(mRect.width),int(mRect.height));
+        {
+            float r0 = 0, r1 = 0, r2 = 0, r3 = 0; bool rounded = false;
+            if(st->mRadiusArray.size()){
+                r0 = st->mRadiusArray[0]; r1 = st->mRadiusArray[2];
+                r2 = st->mRadiusArray[4]; r3 = st->mRadiusArray[6];
+                rounded = true;
+            }
+            if(st->mRadius > 0.0f){ r0 = r1 = r2 = r3 = rad; rounded = true; }
+            if(rounded)
+                drawRoundedRect(canvas,mRect,r0,r1,r2,r3);
+            else
+                canvas.rectangle(int(mRect.left),int(mRect.top),int(mRect.width),int(mRect.height));
+        }
         break;
     case LINE:
         if (haveStroke) {

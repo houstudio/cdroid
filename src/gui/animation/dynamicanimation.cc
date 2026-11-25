@@ -130,7 +130,7 @@ DynamicAnimation& DynamicAnimation::addEndListener(const OnAnimationEndListener&
 
 namespace {
     template<typename T>
-    static void removeNullEntries(std::vector<T> list) {
+    static void removeNullEntries(std::vector<T>& list) {   // by-ref: the sweep must mutate the caller's vector (the old by-value pass made cleanup a no-op AND copied the vector every frame)
         // Clean up null entries
         for (auto it= list.begin();it!=list.end();) {
             if ((*it) == nullptr) {
@@ -257,6 +257,10 @@ void DynamicAnimation::endAnimationInternal(bool canceled) {
     mLastFrameTime = 0;
     mStartValueIsSet = false;
     for (int i = 0; i < mEndListeners.size(); i++) {
+        // By-VALUE on purpose (reviewer-fix): removeEntry() null-assigns the
+        // slot and a concurrent add reallocates - a reference into the vector
+        // would let the executing functor die mid-call. The copy is a
+        // shared_ptr bump, the same protection Java's GC gives AOSP's loop.
         auto ls = mEndListeners.at(i);
         if (ls != nullptr) {
             ls(*this, canceled, mValue, mVelocity);
@@ -268,7 +272,7 @@ void DynamicAnimation::endAnimationInternal(bool canceled) {
 void DynamicAnimation::setPropertyValue(float value) {
     mProperty->setValue(mTarget, value);
     for (int i = 0; i < mUpdateListeners.size(); i++) {
-        auto ls = mUpdateListeners.at(i);
+        auto ls = mUpdateListeners.at(i);   // by-value: see the end-listener twin above
         if (ls != nullptr) {
             ls(*this, mValue, mVelocity);
         }

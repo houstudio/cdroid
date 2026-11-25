@@ -135,6 +135,8 @@ PngFrameSequence::PngFrameSequenceState::PngFrameSequenceState(const PngFrameSeq
     mFrame = new uint8_t[width*height*4];
     mBuffer = new uint8_t[width*height*4];
     mPrevFrame = new uint8_t[width*height*4];
+    mRows.resize(height);
+    for(int i=0;i<height;i++) mRows[i] = mBuffer + i*width*4;
 }
 
 void PngFrameSequence::PngFrameSequenceState::resetPngIO(){
@@ -219,11 +221,6 @@ long PngFrameSequence::PngFrameSequenceState::drawFrame(int frameNr,
 
     uint32_t first = png_get_first_frame_is_hidden(png_ptr, png_info) ? 1 : 0;
 
-    std::vector<png_bytep> rows(height);
-
-    for(int i=0;i<height;i++){
-        rows[i]= mBuffer + i*width*4;
-    }
 
     if(frameNr==0)
        resetPngIO();
@@ -242,7 +239,7 @@ long PngFrameSequence::PngFrameSequenceState::drawFrame(int frameNr,
 
     LOGV("frame %d at(%d,%d,%d,%d) op=%d/%d readPos=%d delay=%d",mFrameIndex,frmX,frmY,frmWidth,frmHeight,frmDop,frmBop,mBytesAt-mFrameSequence.mDataBytes,frmDelay);
 
-    png_read_image(png_ptr, rows.data());
+    png_read_image(png_ptr, mRows.data());
     if(frmDop==PNG_DISPOSE_OP_PREVIOUS)
         std::memcpy(mPrevFrame,mFrame,width*height*4);
 
