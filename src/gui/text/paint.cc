@@ -106,12 +106,26 @@ void Paint::set(const Paint&o){
     mWordSpace = o.mWordSpace;
     mLetterSpacing = o.mLetterSpacing;
     mFontFeatureSettings = o.mFontFeatureSettings;
-    mTextLocales = o.mTextLocales;   // AOSP setClassVariablesFrom (Paint.java:796); the MinikinPaint clone below already carries localeListId
+    // AOSP setClassVariablesFrom (Paint.java:796) assigns unconditionally; we skip
+    // the vector copy only when the lists are provably identical. LocaleList::
+    // operator== is NOT sufficient — Locale::operator== follows the Java equals
+    // contract and ignores script, so [zh-CN] would equal [zh-Hant-CN] and the
+    // script/tag surface would go stale. The construction-time tag string is the
+    // exact public surface (toLanguageTags returns it by const&, no alloc).
+    if (mTextLocales.toLanguageTags() != o.mTextLocales.toLanguageTags())
+        mTextLocales = o.mTextLocales;
     mElegantTextHeight = o.mElegantTextHeight;   // AOSP nSet copies every field
     // Clone (not share) the MinikinPaint, matching android Paint's nSet deep-copy. Without this,
     // per-line mutations on a work paint (e.g. justify's setWordSpacing/setLetterSpacing) would
     // leak into the source paint's shared MinikinPaint and contaminate later lines.
-    mMinikinPaint = std::make_shared<minikin::MinikinPaint>(*o.mMinikinPaint);
+    // When we are the sole owner of the destination block, assigning in place IS the deep copy
+    // (nobody else can observe the old contents) and saves the alloc/free pair — the shape of
+    // AOSP's nSet, which memcpys into the existing native struct.
+    if (mMinikinPaint && mMinikinPaint.use_count() == 1) {
+        *mMinikinPaint = *o.mMinikinPaint;
+    } else {
+        mMinikinPaint = std::make_shared<minikin::MinikinPaint>(*o.mMinikinPaint);
+    }
     mFakeBoldText = o.mFakeBoldText;
     mStrikeThruText = o.mStrikeThruText;
     mUnderlineText = o.mUnderlineText;

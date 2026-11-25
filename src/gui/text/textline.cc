@@ -34,12 +34,17 @@ TextLine* TextLine::recycle(TextLine* tl) {
     tl->mCharacterStyleSpanSet->recycle();
     tl->mReplacementSpanSpanSet->recycle();
 
+    bool cached = false;
     for (int i = 0; i < sizeof(sCached)/sizeof(sCached[0]); ++i) {
         if (sCached[i] == nullptr) {
             sCached[i] = tl;
+            cached = true;
             break;
         }
     }
+    // AOSP relies on GC for the object when all 3 cache slots are taken; with
+    // no collector the overflow TextLine must be freed explicitly.
+    if (!cached) delete tl;
     return nullptr;
 }
 
@@ -1012,7 +1017,9 @@ float TextLine::handleRun(int start, int measureLimit,
             continue;
         }
 
-        TextPaint activePaint = mActivePaint;
+        // AOSP: `TextPaint activePaint = mActivePaint;` aliases the field (Java
+        // reference assignment). Bind the member directly — no per-run copy.
+        TextPaint& activePaint = mActivePaint;
         activePaint.set(*mPaint);
         int activeStart = i;
         int activeEnd = mlimit;

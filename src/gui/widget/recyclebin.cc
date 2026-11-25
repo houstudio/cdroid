@@ -46,6 +46,10 @@ Adapter*RecycleBin::getAdapter(){
 void RecycleBin::setViewTypeCount(int viewTypeCount) {
     LOGE_IF(viewTypeCount < 1,"Can't have a viewTypeCount(%d) < 1",viewTypeCount);
     //noinspection unchecked
+    // AOSP replaces the scrap array wholesale (AbsListView RecycleBin.setViewTypeCount);
+    // appending would grow K x V empty piles after K setAdapter calls. Callers run
+    // mRecycler->clear() first, so the piles being dropped are already empty.
+    mScrapViews.clear();
     for (int i = 0; i < viewTypeCount; i++) {
         mScrapViews.push_back(std::vector<View*>());
     }
