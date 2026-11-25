@@ -8178,7 +8178,7 @@ void RecyclerView::AdapterDataObservable::unregisterObserver(const AdapterDataOb
         if(**it == observer){   // EventSet identity: matches the copy we stored
             // Retire, don't delete: a mid-notify unregister of the observer
             // currently dispatching must not free it under its own functor.
-            // Swept at the next notify entry (no dispatch in flight then).
+            // Swept when the outermost notify exits (NotifyScope).
             mRetiredObservers.push_back(std::move(*it));
             mObservers.erase(it);
             return;
@@ -8193,7 +8193,7 @@ void RecyclerView::AdapterDataObservable::notifyChanged() {
     // to avoid such problems, march a SNAPSHOT of the list in reverse order
     // (AOSP Observable.notifyCallbacks; the snapshot copies share the functors,
     // so invocation is identical, and mid-notify register/unregister is safe).
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());
@@ -8203,7 +8203,7 @@ void RecyclerView::AdapterDataObservable::notifyChanged() {
 }
 
 void RecyclerView::AdapterDataObservable::notifyStateRestorationPolicyChanged() {
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());
@@ -8217,7 +8217,7 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());
@@ -8230,7 +8230,7 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeInserted(int positionStart, int itemCount) {
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());
@@ -8240,7 +8240,7 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeInserted(int positionSt
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeRemoved(int positionStart, int itemCount) {
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());
@@ -8250,7 +8250,7 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeRemoved(int positionSta
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemMoved(int fromPosition, int toPosition) {
-    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
     std::vector<const AdapterDataObserver*> observers;
     observers.reserve(mObservers.size());
     for (const auto& obs : mObservers) observers.push_back(obs.get());

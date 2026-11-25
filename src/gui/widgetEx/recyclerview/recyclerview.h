@@ -1426,6 +1426,16 @@ private:
     // Snapshots then cost N*8 raw pointers, not N*248B value copies.
     std::vector<std::unique_ptr<AdapterDataObserver>> mObservers;
     std::vector<std::unique_ptr<AdapterDataObserver>> mRetiredObservers;
+    // Nested-notify guard: an observer callback may synchronously notify
+    // again; sweeping graves at each notify ENTRY would free observers an
+    // outer snapshot still holds (AOSP leans on GC there). Gate the sweep to
+    // the OUTERMOST notify's exit instead.
+    int mNotifyDepth = 0;
+    struct NotifyScope {
+        AdapterDataObservable& host;
+        explicit NotifyScope(AdapterDataObservable& h) : host(h) { ++host.mNotifyDepth; }
+        ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
+    };
 public:
     bool hasObservers()const;
     void registerObserver(const AdapterDataObserver& observer);

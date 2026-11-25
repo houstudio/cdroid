@@ -22,6 +22,7 @@
 #include <text/textpaint.h>
 #include <drawable/gradientdrawable.h>
 #include <drawable/badgestate.h>
+#include <content/Locale.h>
 namespace cdroid{
 class View;
 class TextPaint;
@@ -58,6 +59,10 @@ private:
     // once per number/max change (TextClock formatter-cache discipline) has
     // the same construction-frozen observable behavior, minus the per-frame
     // construction+format+transcode of draw/measure.
+    // material master freezes the badge's numberLocale at construction
+    // (BadgeState.numberLocale); the number text localizes with THIS locale
+    // for the drawable's lifetime, not the process default at recompute time.
+    Locale mNumberLocale;
     mutable std::u16string mCachedNumberBadgeText;
     mutable bool mNumberBadgeTextDirty = true;
 

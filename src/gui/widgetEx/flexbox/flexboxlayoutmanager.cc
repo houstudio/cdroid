@@ -1484,7 +1484,7 @@ bool FlexboxLayoutManager::computeScrollVectorForPosition(int targetPosition, Po
 }
 
 RecyclerView::LayoutParams* FlexboxLayoutManager::generateLayoutParams(Context* c, const AttributeSet* attrs) const {
-    return new FlexboxLayoutManager::LayoutParams(c, attrs);
+    return new FlexboxLayoutManager::LayoutParams(c, *attrs);   // AttributeSet& param takes the deref
 }
 
 bool FlexboxLayoutManager::checkLayoutParams(const RecyclerView::LayoutParams* lp) const {

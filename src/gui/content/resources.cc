@@ -349,7 +349,11 @@ std::string formatWithArgs(const std::string& fmt, const std::vector<std::string
 } // anon
 
 std::string Resources::getString(int id, const std::vector<std::string>& formatArgs) const {
-    return formatWithArgs(mImpl->getString(id), formatArgs);
+    // Delegate to the throwing face: AOSP's String.format(getString(id), ...)
+    // inherits NotFoundException for a missing id — the old mImpl->getString
+    // path silently formatted "" (every sibling door throws; the silent path
+    // had exactly this one caller, audited).
+    return formatWithArgs(getString(id), formatArgs);
 }
 
 std::string Resources::getQuantityString(int id, int quantity, const std::vector<std::string>& formatArgs) const {

@@ -107,6 +107,8 @@ BadgeDrawable::BadgeDrawable(Context* context,int badgeResId,
     mCornerRadius = BADGE_RADIUS_NOT_SPECIFIED;
     mBadgeWithTextRadius =6;
     mMaxBadgeNumber =BADGE_CONTENT_NOT_TRUNCATED;
+    // Construction-frozen like master's BadgeState.numberLocale.
+    mNumberLocale = Locale::getDefault();
     //ThemeEnforcement.checkMaterialTheme(context);
     //Resources res = context.getResources();
     mShapeDrawable = new GradientDrawable();
@@ -839,7 +841,7 @@ std::u16string BadgeDrawable::getNumberBadgeTextU16() const{
         // the badge number localizes (localized digits are NOT plain ASCII —
         // decode properly, never widen). Constructed once per number/max
         // change, not per frame.
-        mCachedNumberBadgeText = TextUtils::utf8_utf16(NumberFormat::getInstance()->format(getNumber()));
+        mCachedNumberBadgeText = TextUtils::utf8_utf16(NumberFormat::getInstance(mNumberLocale)->format(getNumber()));
     } else {
         if(mContext==nullptr){
             mCachedNumberBadgeText.clear();
