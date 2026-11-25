@@ -8555,6 +8555,7 @@ void View::layout(int l, int t, int w, int h){
             if(mRoundScrollbarRenderer == nullptr)
                 mRoundScrollbarRenderer = new RoundScrollbarRenderer(this);
         } else {
+            delete mRoundScrollbarRenderer;
             mRoundScrollbarRenderer = nullptr;
         }
         if(mListenerInfo){
