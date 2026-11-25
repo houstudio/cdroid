@@ -113,11 +113,12 @@ static LocaleIntCache& intCache() {
     }
     return cache;
 }
-static std::string formatWithLocale(int value) {
-    return intCache().plain->format(value);
+// u16: pool-native, single edge transcode from the utf8 formatter
+static std::u16string formatWithLocale(int value) {
+    return TextUtils::utf8_utf16(intCache().plain->format(value));
 }
-static std::string formatTwoDigitsWithLocale(int value) {
-    return intCache().twoDigit->format(value);
+static std::u16string formatTwoDigitsWithLocale(int value) {
+    return TextUtils::utf8_utf16(intCache().twoDigit->format(value));
 }
 } // namespace
 
@@ -656,7 +657,7 @@ void RadialTimePickerView::calculatePositions(Paint& paint, float radius, float 
 }
 
 void RadialTimePickerView::drawTextElements(Canvas& canvas, float textSize, Typeface* typeface,
-        ColorStateList* textColor, const std::vector<std::string>& texts, float* textX, float* textY,
+        ColorStateList* textColor, const std::vector<std::u16string>& texts, float* textX, float* textY,
         Paint& paint, int alpha, bool showActivated, int activatedDegrees, bool activatedOnly) {
     paint.setTextSize(textSize);
     paint.setTypeface(typeface);
@@ -680,8 +681,8 @@ void RadialTimePickerView::drawTextElements(Canvas& canvas, float textSize, Type
         const int finalAlpha = getMultipliedAlpha(color, alpha);
         paint.setColor((color & 0x00FFFFFF) | ((finalAlpha & 0xFF) << 24));
 
-        const std::u16string u16 = TextUtils::utf8_utf16(texts[i]);
-        paint.drawTextRun(canvas, (const char16_t*) u16.c_str(), 0, u16.length(),
+        const std::u16string& text = texts[i];
+        paint.drawTextRun(canvas, text.c_str(), 0, text.length(),
                 0, 0, textX[i], textY[i], false);
     }
 }

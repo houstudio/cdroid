@@ -138,6 +138,12 @@ private:
      * and French e both declare "éèêë") share one cached container. */
     std::map<std::string, View*> mMiniKeyboardCache;
     std::vector<Keyboard::Key*>mKeys;
+    /* u16: pool-native, per-flip zero transcode - case-adjusted label/hint
+     * per key, parallel to mKeys (same indices). Rebuilt on setKeyboard /
+     * setShifted / setImeAction, the only doors that morph key text; onDraw
+     * then matches keys to text with no utf8<->utf16 traffic at all. */
+    std::vector<std::u16string> mKeyLabels;
+    std::vector<std::u16string> mKeyHints;
     OnKeyboardActionListener mKeyboardActionListener;
     int  mVerticalCorrection;
     int  mProximityThreshold;
@@ -206,6 +212,7 @@ private:
 private:
     void init();
     std::string adjustCase(const std::string& label);
+    void rebuildKeyLabelCache();
     void computeProximityThreshold(Keyboard* keyboard);
     std::string getPreviewText(Keyboard::Key* key);
     void showPreview(int keyIndex);

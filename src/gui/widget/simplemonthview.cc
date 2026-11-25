@@ -156,7 +156,9 @@ void SimpleMonthView::updateMonthYearLabel(){
     const Locale locale = Locale::getDefault();
     const std::string pattern = DateFormat::getBestDateTimePattern(locale, "MMMMy");
     SimpleDateFormat formatter(pattern, locale);
-    mMonthYearLabel = formatter.format(mCalendar.getTimeInMillis());
+    // SimpleDateFormat formats to UTF-8; store u16 so the draw path never
+    // transcodes (single conversion here per month change).
+    mMonthYearLabel = TextUtils::utf8_utf16(formatter.format(mCalendar.getTimeInMillis()));
 }
 
 void SimpleMonthView::onLocaleChanged() {
@@ -190,7 +192,9 @@ void SimpleMonthView::updateDayOfWeekLabels(){
     if (mDayOfWeekNameLength == 1) names = &dfs.getShortWeekdays();
     else if (mDayOfWeekNameLength == 2) names = &dfs.getWeekdays();
     for (int i = 0; i < DAYS_IN_WEEK; i++) {
-        mDayOfWeekLabels[i] = (*names)[(mWeekStart + i - 1) % DAYS_IN_WEEK + 1];
+        // Weekday symbols come back UTF-8; store u16 so the header row never
+        // transcodes in the draw loop.
+        mDayOfWeekLabels[i] = TextUtils::utf8_utf16((*names)[(mWeekStart + i - 1) % DAYS_IN_WEEK + 1]);
     }
 }
 
@@ -540,13 +544,14 @@ void SimpleMonthView::drawMonth(Canvas& canvas){
     const float lineHeight = mMonthPaint.ascent() + mMonthPaint.descent();
     const float y = (mMonthHeight - lineHeight) / 2.f;
 
-    const std::u16string u16 = TextUtils::utf8_utf16(mMonthYearLabel);
+    const std::u16string& u16 = mMonthYearLabel;
     mMonthPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
             0, u16.length(), 0, 0, x, y, false);
 }
 
 const std::string SimpleMonthView::getMonthYearLabel(){
-    return mMonthYearLabel;
+    // utf8 face: the pager title converts once at the edge.
+    return TextUtils::utf16_utf8(mMonthYearLabel);
 }
 
 void SimpleMonthView::drawDaysOfWeek(Canvas& canvas){
@@ -563,7 +568,7 @@ void SimpleMonthView::drawDaysOfWeek(Canvas& canvas){
         const int colCenter = colWidth * col + colWidth / 2;
         const int colCenterRtl = isLayoutRtl() ? (mPaddedWidth - colCenter) : colCenter;
 
-        const std::u16string u16 = TextUtils::utf8_utf16(mDayOfWeekLabels[col]);
+        const std::u16string& u16 = mDayOfWeekLabels[col];
         mDayOfWeekPaint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
                 0, u16.length(), 0, 0, colCenterRtl, rowCenter - halfLineHeight, false);
     }

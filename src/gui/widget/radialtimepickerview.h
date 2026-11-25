@@ -42,10 +42,11 @@ private:
     friend class Hours2Minutes;
 private:
     // Source number tables (filled once in initHoursAndMinutesText).
-    std::vector<std::string> mHours12Texts;
-    std::vector<std::string> mOuterHours24Texts;
-    std::vector<std::string> mInnerHours24Texts;
-    std::vector<std::string> mMinutesTexts;
+    // u16: pool-native, per-flip zero transcode
+    std::vector<std::u16string> mHours12Texts;
+    std::vector<std::u16string> mOuterHours24Texts;
+    std::vector<std::u16string> mInnerHours24Texts;
+    std::vector<std::u16string> mMinutesTexts;
 
     // Paint used only for text (shapes/colors are drawn straight to cairo).
     Paint mPaint[2];
@@ -97,9 +98,10 @@ private:
     int mHalfwayDist;
     int mAmOrPm;
 
-    std::vector<std::string> mOuterTextHours;
-    std::vector<std::string> mInnerTextHours;
-    std::vector<std::string> mMinutesText;
+    // u16: pool-native, per-flip zero transcode
+    std::vector<std::u16string> mOuterTextHours;
+    std::vector<std::u16string> mInnerTextHours;
+    std::vector<std::u16string> mMinutesText;
 
     float mDisabledAlpha;
 
@@ -131,7 +133,7 @@ private:
     static void calculatePositions(Paint& paint, float radius, float xCenter, float yCenter,
         float textSize, float* x, float* y);
     void drawTextElements(Canvas& canvas, float textSize, Typeface* typeface,
-        ColorStateList* textColor,const std::vector<std::string>& texts, float* textX, float* textY,
+        ColorStateList* textColor,const std::vector<std::u16string>& texts, float* textX, float* textY,
         Paint& paint, int alpha, bool showActivated, int activatedDegrees, bool activatedOnly);
     int getDegreesFromXY(float x, float y, bool constrainOutside);
     bool getInnerCircleFromXY(float x, float y);

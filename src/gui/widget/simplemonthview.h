@@ -45,7 +45,7 @@ private:
     class MonthViewTouchHelper;
 
     Calendar mCalendar;
-    std::string mDayOfWeekLabels[7];
+    std::u16string mDayOfWeekLabels[7];   // u16: pool-native, per-flip zero transcode
     int mDayOfWeekNameLength = 0;  // 0 narrow (AOSP), 1 abbreviated, 2 wide
     std::shared_ptr<MonthViewTouchHelper> mTouchHelper;
 
@@ -67,7 +67,7 @@ private:
     int mDesiredCellWidth;
     int mDesiredDaySelectorRadius;
 
-    std::string mMonthYearLabel;
+    std::u16string mMonthYearLabel;   // u16: pool-native, per-flip zero transcode
     // Java int fields default to zero; the explicit = 0 keeps an a11y poll
     // between attach and first onLayout from computing garbage day bounds.
     int mMonth = 0;

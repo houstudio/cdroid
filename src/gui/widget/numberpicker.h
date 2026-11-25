@@ -94,7 +94,7 @@ private:
     OnScrollListener mOnScrollListener;
     std::vector<int>mSelectorIndices;
     long mLongPressUpdateInterval;
-    std::unordered_map<int,std::string> mSelectorIndexToStringCache;
+    std::unordered_map<int,std::u16string> mSelectorIndexToStringCache; // u16: pool-native, per-flip zero transcode
     int mSelectorElementSize;
     int mInitialScrollOffset=INT_MIN;
     int mCurrentScrollOffset;
@@ -116,6 +116,10 @@ private:
     bool mScrollerEnabled;
     bool mIncrementVirtualButtonPressed;
     bool mDecrementVirtualButtonPressed;
+    // Press-wash color (theme colorControlHighlight), resolved once per press
+    // start — onDraw used to re-run obtainStyledAttributes every frame while
+    // a virtual +/- button was held.
+    int mVirtualButtonPressedHighlight = 0;
     bool mHideWheelUntilFocused; 
     bool mWrapSelectorWheelPreferred;
     bool mUpdateInputTextInFling;
@@ -174,7 +178,7 @@ private:
     bool isHorizontalMode()const;
     void drawHorizontalDividers(Canvas& canvas);
     void drawVerticalDividers(Canvas& canvas);
-    void drawText(const std::string& text,const Rect&,int gravity,Canvas& canvas,int baselineY=-1);
+    void drawText(const std::u16string& text,const Rect&,int gravity,Canvas& canvas,int baselineY=-1);
     int makeMeasureSpec(int measureSpec, int maxSize);
     int resolveSizeAndStateRespectingMinSize(int minSize, int measuredSize, int measureSpec);
     void initializeSelectorWheelIndices();
@@ -190,6 +194,7 @@ private:
     void incrementSelectorIndices(std::vector<int>&);
     void decrementSelectorIndices(std::vector<int>&);
     void ensureCachedScrollSelectorValue(int selectorIndex);
+    void resolveVirtualButtonPressedHighlight();
     std::string formatNumber(int value);
     void validateInputTextView(View* v);
     bool updateInputTextView();

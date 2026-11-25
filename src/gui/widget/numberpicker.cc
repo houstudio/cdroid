@@ -1279,6 +1279,17 @@ void NumberPicker::drawableStateChanged() {
     }
 }
 
+/* Resolves the virtual-button press-wash color (theme colorControlHighlight).
+ * Called once per press START — the bools only ever flip to true inside
+ * PressedStateHelper::run(), so any onDraw that sees a pressed button has
+ * already gone through here. onDraw itself must stay free of themed-attribute
+ * lookups (it runs every frame while +/- is held). */
+void NumberPicker::resolveVirtualButtonPressedHighlight() {
+    const uint32_t highlightAttrs[1] = {(uint32_t) internal::R::attr::colorControlHighlight};
+    auto ta = getContext()->obtainStyledAttributes(highlightAttrs);
+    mVirtualButtonPressedHighlight = ta->getColor(0, 0x1F000000);   // AOSP ripple_material_light
+}
+
 void NumberPicker::jumpDrawablesToCurrentState() {
     ViewGroup::jumpDrawablesToCurrentState();
 
@@ -1416,10 +1427,10 @@ void NumberPicker::onDraw(Canvas&canvas){
     // self-clearing (the parent background repaints the zone on release).
     if (showSelectorWheel && (mScrollState == OnScrollListener::SCROLL_STATE_IDLE)
             && (mDecrementVirtualButtonPressed || mIncrementVirtualButtonPressed)) {
-        const uint32_t highlightAttrs[1] = {(uint32_t) internal::R::attr::colorControlHighlight};
-        auto ta = getContext()->obtainStyledAttributes(highlightAttrs);
-        const int highlight = ta->getColor(0, 0x1F000000);   // AOSP ripple_material_light
-        canvas.set_color(highlight);
+        // mVirtualButtonPressedHighlight is resolved once per press start
+        // (resolveVirtualButtonPressedHighlight) — this block runs every frame
+        // while +/- is held, so no themed-attribute lookups may happen here.
+        canvas.set_color(mVirtualButtonPressedHighlight);
         if (mDecrementVirtualButtonPressed) {
             if (isHorizontalMode())
                 canvas.rectangle(0, 0, mStartDividerStart, getHeight());
@@ -1465,6 +1476,9 @@ void NumberPicker::onDraw(Canvas&canvas){
     // cells so the two coincide there).
     const int wheelBaselineY = isHorizontalMode()
             ? (mInputText->getTop() + mInputText->getBaseline()) : -1;
+    // One drawable-state fetch per draw (it builds a fresh vector) — the loop
+    // below used to refetch it for every wheel slot on every frame.
+    const std::vector<int> drawableState = getDrawableState();
     for (int i = 0; i < mSelectorIndices.size(); i++) {
         float font_size  = mTextSize;
         int selectedSize = mSelectorElementSize;
@@ -1477,7 +1491,8 @@ void NumberPicker::onDraw(Canvas&canvas){
         }
 
         const int selectorIndex = mSelectorIndices[isAscendingOrder() ? i : mSelectorIndices.size() - i - 1];
-        std::string scrollSelectorValue = mSelectorIndexToStringCache.at(selectorIndex);
+        // u16 straight from the cache — measure/draw ride the char16_t overloads, no transcode.
+        std::u16string scrollSelectorValue = mSelectorIndexToStringCache.at(selectorIndex);
         if (scrollSelectorValue.empty()) {
             if(isHorizontalMode()){
                 x += selectedSize;
@@ -1500,7 +1515,7 @@ void NumberPicker::onDraw(Canvas&canvas){
                 // the middle VALUE's own ink may exceed the element.
                 if(i==mWheelMiddleItemIndex)
                     selectedSize = std::max(mSelectorElementSize,
-                        (int)mSelectorWheelPaint.measureText(scrollSelectorValue,0,scrollSelectorValue.length()));
+                        (int)mSelectorWheelPaint.measureText(scrollSelectorValue.c_str(),0,(int)scrollSelectorValue.length()));
                 recText.width = selectedSize;
             }
         }
@@ -1526,10 +1541,13 @@ void NumberPicker::onDraw(Canvas&canvas){
                     if(mTextColor != mTextColor2)
                         mItemBackground->setAlpha(255*(1.0-fraction));
                     if(mItemBackground->isStateful()){
-                        std::vector<int>state = getDrawableState();
-                        if(i==mWheelMiddleItemIndex)
+                        if(i==mWheelMiddleItemIndex){
+                            std::vector<int>state = drawableState;
                             state.push_back((int)cdroid::internal::R::attr::state_selected);
-                        mItemBackground->setState(state);
+                            mItemBackground->setState(state);
+                        }else{
+                            mItemBackground->setState(drawableState);
+                        }
                     }
                     mItemBackground->draw(canvas);
                 }
@@ -1612,11 +1630,10 @@ void NumberPicker::drawVerticalDividers(Canvas& canvas) {
     }
 }
 
-void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Canvas& canvas,int baselineY) {
-    std::u16string u16s=TextUtils::utf8_utf16(text);
+void NumberPicker::drawText(const std::u16string& text,const Rect&r,int gravity,Canvas& canvas,int baselineY) {
     auto fm = mSelectorWheelPaint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
-    auto textWidth = mSelectorWheelPaint.measureText(text,0,text.length());
+    auto textWidth = mSelectorWheelPaint.measureText(text.c_str(),0,(int)text.length());
     int x,y;
     switch(gravity&Gravity::HORIZONTAL_GRAVITY_MASK){
     case Gravity::LEFT: x = r.left; break;
@@ -1648,7 +1665,7 @@ void NumberPicker::drawText(const std::string& text,const Rect&r,int gravity,Can
         y-=fm.ascent;
     }
     //mSelectorWheelPaint.setTextAlign(Paint::Align::LEFT);
-    mSelectorWheelPaint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
+    mSelectorWheelPaint.drawTextRun(canvas,text.c_str(),0,(int)text.length(),0,0,x,y,false);
 }
 
 int NumberPicker::makeMeasureSpec(int measureSpec, int maxSize){
@@ -1853,14 +1870,16 @@ void NumberPicker::decrementSelectorIndices(std::vector<int>&selectorIndices) {
 }
 
 void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
-    std::string scrollSelectorValue;
-    std::unordered_map<int,std::string>& cache = mSelectorIndexToStringCache;
+    // Cache stores pool-native u16 — the single utf8→u16 transcode for a wheel
+    // value happens HERE, once per cache fill, never on the draw path.
+    std::u16string scrollSelectorValue;
+    std::unordered_map<int,std::u16string>& cache = mSelectorIndexToStringCache;
     auto itr= cache.find(selectorIndex);
 
     if (cache.size()&&(itr != cache.end())) return;
 
     if ((selectorIndex < mMinValue)||(selectorIndex > mMaxValue)||(mMinValue==mMaxValue)) {
-        scrollSelectorValue = "";
+        scrollSelectorValue = u"";
     } else {
         if (mDisplayedValues.size()){
             const int displayedValueIndex = selectorIndex - mMinValue;
@@ -1869,9 +1888,9 @@ void NumberPicker::ensureCachedScrollSelectorValue(int selectorIndex) {
                 return;
             }*/
             if((displayedValueIndex>=0)&&(displayedValueIndex<mDisplayedValues.size()))
-                scrollSelectorValue = mDisplayedValues[displayedValueIndex];
+                scrollSelectorValue = TextUtils::utf8_utf16(mDisplayedValues[displayedValueIndex]);
         } else {
-            scrollSelectorValue = formatNumber(selectorIndex);
+            scrollSelectorValue = TextUtils::utf8_utf16(formatNumber(selectorIndex));
         }
     }
     cache[selectorIndex] = scrollSelectorValue;
@@ -2141,6 +2160,7 @@ void NumberPicker::PressedStateHelper::run(){
         switch (mManagedButton) {
         case BUTTON_INCREMENT:
              mNP->mIncrementVirtualButtonPressed = true;
+             mNP->resolveVirtualButtonPressedHighlight();
              if(!mNP->isHorizontalMode())
                  mNP->invalidate(0, mNP->mEndDividerEnd, mNP->mRight, mNP->mBottom-mNP->mEndDividerEnd);
              else
@@ -2148,6 +2168,7 @@ void NumberPicker::PressedStateHelper::run(){
              break;
         case BUTTON_DECREMENT:
              mNP->mDecrementVirtualButtonPressed = true;
+             mNP->resolveVirtualButtonPressedHighlight();
              if(!mNP->isHorizontalMode())
                  mNP->invalidate(0,0, mNP->mRight, mNP->mStartDividerStart);
              else
@@ -2160,6 +2181,7 @@ void NumberPicker::PressedStateHelper::run(){
         case BUTTON_INCREMENT:
             if (!mNP->mIncrementVirtualButtonPressed) {
                 postDelayed(ViewConfiguration::getPressedStateDuration());
+                mNP->resolveVirtualButtonPressedHighlight();
             }
             mNP->mIncrementVirtualButtonPressed ^= true;
             if(!mNP->isHorizontalMode())
@@ -2170,6 +2192,7 @@ void NumberPicker::PressedStateHelper::run(){
         case BUTTON_DECREMENT:
             if (!mNP->mDecrementVirtualButtonPressed) {
                 postDelayed(ViewConfiguration::getPressedStateDuration());
+                mNP->resolveVirtualButtonPressedHighlight();
             }
             mNP->mDecrementVirtualButtonPressed ^= true;
             if(!mNP->isHorizontalMode())

@@ -138,6 +138,8 @@ void KeyboardView::setKeyboard(Keyboard*keyboard){
     //removeMessages();
     mKeyboard = keyboard;
     mKeys = mKeyboard->getKeys();
+    // The key set was swapped wholesale - the u16 label cache follows it.
+    rebuildKeyLabelCache();
     /* A laid-out view KEEPS its size across keyboard switches, so
      * onSizeChanged never fires for the replacement keyboard and its raw
      * load-time geometry would render (every row starting at x=0, the
@@ -164,7 +166,10 @@ void KeyboardView::setKeyboard(Keyboard*keyboard){
 bool KeyboardView::setShifted(bool shifted) {
     if (mKeyboard ) {
         if (mKeyboard->setShifted(shifted)) {
-            // The whole keyboard probably needs to be redrawn
+            // The whole keyboard probably needs to be redrawn; the shift flip
+            // is the only case-morph event on a live key set, so re-case the
+            // whole u16 label cache alongside (no-op redraws keep the cache).
+            rebuildKeyLabelCache();
             invalidateAllKeys();
             return true;
         }
@@ -251,6 +256,8 @@ void KeyboardView::setImeAction(int actionId) {
         key->label = strId != 0 ? getContext()->getString(strId) : std::string();
         invalidateKey((int) i);
     }
+    // The relabeled enter keys must reach the u16 draw cache as well.
+    rebuildKeyLabelCache();
 }
 
 /* When enabled, calls to {@link OnKeyboardActionListener#onKey} will include key
@@ -270,24 +277,48 @@ void KeyboardView::onClick(View&v){
     dismissPopupKeyboard();
 }
 
-std::string KeyboardView::adjustCase(const std::string& label){
-    /* AOSP KeyboardView.adjustCase (android-36 :599): a shifted keyboard
-     * uppercases short lowercase labels - Character.isLowerCase on the
-     * first UTF-16 unit, then Character.toUpperCase per unit (the repo's
-     * Character wraps myicu, so Cyrillic/Greek/extended-Latin keyboards
-     * case-flip too). The old port code was byte-wise tolower/islower: a
-     * no-op on ASCII (it checked islower, then LOWER-cased) and unable to
-     * match a UTF-8 lead byte for any non-ASCII label. */
-    if( mKeyboard->isShifted() ){
-        const std::u16string u16 = TextUtils::utf8_utf16(label);
-        if( !u16.empty() && (u16.size()<3) && Character::isLowerCase(u16[0]) ){
-            std::u16string ups(u16.size(), u'\0');
-            for(size_t i=0;i<u16.size();i++)
-                ups[i] = Character::toUpperCase(u16[i]);
-            return TextUtils::utf16_utf8(ups);
-        }
+/* AOSP KeyboardView.adjustCase (android-36 :599): a shifted keyboard
+ * uppercases short lowercase labels - Character.isLowerCase on the
+ * first UTF-16 unit, then Character.toUpperCase per unit (the repo's
+ * Character wraps myicu, so Cyrillic/Greek/extended-Latin keyboards
+ * case-flip too). u16 core: the per-key draw cache is built from it, so
+ * the case rule lives once, pool-native. The old port code was byte-wise
+ * tolower/islower: a no-op on ASCII (it checked islower, then LOWER-cased)
+ * and unable to match a UTF-8 lead byte for any non-ASCII label. */
+static std::u16string adjustCaseU16(const std::u16string& label, bool shifted){
+    if( shifted && !label.empty() && (label.size()<3) && Character::isLowerCase(label[0]) ){
+        std::u16string ups(label.size(), u'\0');
+        for(size_t i=0;i<label.size();i++)
+            ups[i] = Character::toUpperCase(label[i]);
+        return ups;
     }
     return label;
+}
+
+std::string KeyboardView::adjustCase(const std::string& label){
+    /* utf8 face (getPreviewText only; the draw path reads the u16 cache):
+     * convert once at the edge, case rule in adjustCaseU16 above. */
+    if( mKeyboard && mKeyboard->isShifted() ){
+        const std::u16string u16 = TextUtils::utf8_utf16(label);
+        const std::u16string ups = adjustCaseU16(u16, true);
+        if( ups != u16 )
+            return TextUtils::utf16_utf8(ups);
+    }
+    return label;
+}
+
+/* Case-adjusted u16 label/hint per key, index-aligned with mKeys. Called
+ * only from the three doors that morph key text (setKeyboard, setShifted,
+ * setImeAction); onDraw then never transcodes. resize() moves keys but
+ * never rewrites their text, so geometry changes keep the cache. */
+void KeyboardView::rebuildKeyLabelCache(){
+    const bool shifted = mKeyboard && mKeyboard->isShifted();
+    mKeyLabels.resize(mKeys.size());
+    mKeyHints.resize(mKeys.size());
+    for (size_t i = 0; i < mKeys.size(); i++) {
+        mKeyLabels[i] = adjustCaseU16(TextUtils::utf8_utf16(mKeys[i]->label), shifted);
+        mKeyHints [i] = adjustCaseU16(TextUtils::utf8_utf16(mKeys[i]->hintLabel), shifted);
+    }
 }
 
 void KeyboardView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
@@ -320,7 +351,7 @@ void KeyboardView::onSizeChanged(int w, int h, int oldw, int oldh) {
     // Release the buffer, if any and it will be reallocated on the next draw
 }
 
-static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&paint) {
+static void drawText(Canvas& canvas,const std::u16string& text,const Rect&r,Paint&paint) {
     /* AOSP KeyboardView.onBufferDraw (KeyboardView.java:730-737):
      * canvas.drawText(label, key.width/2 + padding.left, ..., paint) —
      * the paint's Align.CENTER (set at :355) anchors the text at the
@@ -328,14 +359,14 @@ static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&p
      * (paint.cc: drawTextRun shifts x by -runAdvance/2 for CENTER), so
      * passing the CENTER x here lets the align do its job. The old code
      * passed the computed LEFT edge — drawTextRun then centered on THAT,
-     * shifting every label left by half its text width. */
-    std::u16string u16s=TextUtils::utf8_utf16(text);
+     * shifting every label left by half its text width. u16 in, u16 out:
+     * the caller feeds the cache directly, zero transcoding per draw. */
     auto fm = paint.getFontMetricsInt();
     auto textHeight = (fm.bottom-fm.top);
     const int x = r.left + r.width / 2;
     int y = r.top + (r.height - textHeight)/2;
     y-=fm.ascent;
-    paint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
+    paint.drawTextRun(canvas,text.c_str(),0,text.length(),0,0,x,y,false);
 }
 
 void KeyboardView::onDraw(Canvas& canvas) {
@@ -373,15 +404,16 @@ void KeyboardView::onDraw(Canvas& canvas) {
         drawSingleKey = true;
     }
     //canvas.drawColor(0x00000000, PorterDuff.Mode.CLEAR);
-    for (Keyboard::Key*key:mKeys){
+    for (size_t keyIndex = 0; keyIndex < mKeys.size(); keyIndex++){
+        Keyboard::Key*key = mKeys[keyIndex];
         if (drawSingleKey && invalidKey != key) {
             continue;
         }
         std::vector<int> drawableState = key->getCurrentDrawableState();
         keyBackground->setState(drawableState);
 
-        // Switch the character to uppercase if shift is pressed
-        std::string label = adjustCase(key->label);
+        // Case-adjusted label straight from the u16 cache: per-flip zero transcode.
+        const std::u16string& label = mKeyLabels[keyIndex];
 
         Rect bounds = keyBackground->getBounds();
         if (key->width != bounds.right() ||  key->height != bounds.bottom()) {
@@ -403,11 +435,12 @@ void KeyboardView::onDraw(Canvas& canvas) {
              * non-Latin fleet rendered 36% smaller than qwerty. Count code
              * units, and ignore the leading spaces of the combining-mark
              * labels (" ุ": the space is the drawability base, a documented
-             * flatten hack, not label content). */
-            const size_t firstCodeUnit = label.find_first_not_of(' ');
-            const std::string content = label.substr(firstCodeUnit == std::string::npos
-                    ? 0 : firstCodeUnit);
-            if( (TextUtils::utf8_utf16(content).length() > 1) && (key->codes.size() < 2)) {
+             * flatten hack, not label content). The cached u16 label already
+             * counts code units - no substr, no transcode. */
+            const size_t firstCodeUnit = label.find_first_not_of(u' ');
+            const size_t contentUnits = label.length()
+                    - (firstCodeUnit == std::u16string::npos ? 0 : firstCodeUnit);
+            if( (contentUnits > 1) && (key->codes.size() < 2)) {
                 paint.setTextSize(mLabelTextSize);
             } else {
                 paint.setTextSize(mKeyTextSize);
@@ -447,10 +480,10 @@ void KeyboardView::onDraw(Canvas& canvas) {
         /* LatinIME keyHintLabel: the small accent/digit hint at the key's
          * top-right corner (e.g. "ä" on the German "a"), drawn at half the
          * key text size. Follows the shift case like the main label
-         * (adjustCase: ä -> Ä). Explicit-only - see Keyboard::Key::hintLabel. */
-        if (key->hintLabel.empty() == false) {
-            const std::string hint = adjustCase(key->hintLabel);
-            const std::u16string u16h = TextUtils::utf8_utf16(hint);
+         * (adjustCase: ä -> Ä). Explicit-only - see Keyboard::Key::hintLabel.
+         * Case-adjusted u16 straight from the cache - zero transcode. */
+        if (mKeyHints[keyIndex].empty() == false) {
+            const std::u16string& u16h = mKeyHints[keyIndex];
             paint.setTextSize(mKeyTextSize / 2);
             paint.setColor(mKeyTextColor);
             paint.setTextAlign(Paint::Align::RIGHT);
