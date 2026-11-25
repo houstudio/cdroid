@@ -46,8 +46,22 @@ void Animator::pause() {
     // seek has happened (Animator.java:206-213).
     if ((isStarted() || mStartListenersCalled) && !mPaused) {
         mPaused = true;
-        for (auto l:mPauseListeners) {
-            if(l.onAnimationPause)l.onAnimationPause(*this);
+        // AOSP Animator.pause() CLONES the list before dispatching
+        // (Animator.java: "final int numListeners = mPauseListeners.size();
+        // for (int i = 0; i < numListeners; i++) mPauseListeners.get(i)...",
+        // iterating a snapshot): a listener may remove itself (or call
+        // removeAllListeners()) mid-callback, and with the lazy heap slot the
+        // removal DELETES the very buffer this loop would otherwise walk.
+        // Snapshot-then-dispatch — the fourth member of the
+        // dispatch-loop-by-value = GC-equivalence family (2026-11-25 fix,
+        // flagged by the pool x callback UAF audit; the original range-for
+        // over the live buffer was a latent UAF the lazification would have
+        // turned from UB into a guaranteed wild pointer).
+        if (mPauseListeners) {
+            std::vector<AnimatorPauseListener> tmpListeners = *mPauseListeners; // snapshot
+            for (auto l:tmpListeners) {
+                if(l.onAnimationPause)l.onAnimationPause(*this);
+            }
         }
     }
 }
@@ -55,8 +69,12 @@ void Animator::pause() {
 void Animator::resume() {
     if (mPaused) {
         mPaused = false;
-        for (auto l:mPauseListeners)
-            if(l.onAnimationResume)l.onAnimationResume(*this);
+        // Same AOSP clone-before-dispatch as pause() (Animator.java:resume).
+        if (mPauseListeners) {
+            std::vector<AnimatorPauseListener> tmpListeners = *mPauseListeners; // snapshot
+            for (auto l:tmpListeners)
+                if(l.onAnimationResume)l.onAnimationResume(*this);
+        }
     }
 }
 
@@ -96,32 +114,53 @@ std::shared_ptr<Animator::AnimatorConstantState> Animator::createConstantState()
 void Animator::addListener(const AnimatorListener& listener) {
     // Same-identity dedup: remove is single-entry, a duplicate registration
     // strands one copy (the 11-05 attach-listener creep class).
-    if (std::find(mListeners.begin(), mListeners.end(), listener) != mListeners.end()) return;
-    mListeners.push_back(listener);
+    if (!mListeners) {
+        mListeners.reset(new std::vector<AnimatorListener>());
+    } else if (std::find(mListeners->begin(), mListeners->end(), listener) != mListeners->end()) {
+        return;
+    }
+    mListeners->push_back(listener);
 }
 
 void Animator::removeListener(const AnimatorListener& listener){
-    auto it = std::find(mListeners.begin(), mListeners.end(),listener);
-    if( it!=mListeners.end() ) mListeners.erase(it);
+    if (mListeners) {
+        auto it = std::find(mListeners->begin(), mListeners->end(), listener);
+        if (it != mListeners->end()) {
+            mListeners->erase(it);
+            // Animator.java:281-282: a list emptied by removal goes back to null.
+            if (mListeners->empty()) mListeners.reset();
+        }
+    }
 }
 
 std::vector<Animator::AnimatorListener> Animator::getListeners() {
-    return mListeners;
+    // AOSP returns null; C++ face: an empty vector (by value, as before).
+    return mListeners ? *mListeners : std::vector<AnimatorListener>();
 }
 
 void Animator::addPauseListener(const AnimatorPauseListener& listener) {
-    if (std::find(mPauseListeners.begin(), mPauseListeners.end(), listener) != mPauseListeners.end()) return;
-    mPauseListeners.push_back(listener);
+    if (!mPauseListeners) {
+        mPauseListeners.reset(new std::vector<AnimatorPauseListener>());
+    } else if (std::find(mPauseListeners->begin(), mPauseListeners->end(), listener) != mPauseListeners->end()) {
+        return;
+    }
+    mPauseListeners->push_back(listener);
 }
 
 void Animator::removePauseListener(const AnimatorPauseListener& listener){
-    auto it = std::find(mPauseListeners.begin(),mPauseListeners.end(),listener);
-    if( it != mPauseListeners.end() ) mPauseListeners.erase(it);
+    if (mPauseListeners) {
+        auto it = std::find(mPauseListeners->begin(), mPauseListeners->end(), listener);
+        if (it != mPauseListeners->end()) {
+            mPauseListeners->erase(it);
+            if (mPauseListeners->empty()) mPauseListeners.reset();
+        }
+    }
 }
 
 void Animator::removeAllListeners() {
-    mListeners.clear();
-    mPauseListeners.clear();
+    // Animator.java:333/337: both lists drop back to null.
+    mListeners.reset();
+    mPauseListeners.reset();
 }
 
 int Animator::getChangingConfigurations() {

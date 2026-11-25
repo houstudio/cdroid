@@ -222,7 +222,7 @@ public:
     // arsc resolver lives in Resources::obtainStyledAttributes). The Context base
     // default routes through getTheme() instead; both land on the same theme
     // engine for App-level callers.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(
+    TypedArrayPtr obtainStyledAttributes(
         const AttributeSet* attrs, const uint32_t* styleable,
         int32_t defStyleAttr = 0, int32_t defStyleRes = 0) override;
 };

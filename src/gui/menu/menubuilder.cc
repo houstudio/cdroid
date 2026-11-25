@@ -48,6 +48,7 @@ MenuBuilder::~MenuBuilder(){
         delete item;
     }
     mItems.clear();
+    delete mHeaderTitle;
 }
 
 MenuBuilder& MenuBuilder::setDefaultShowAsAction(int defaultShowAsAction) {
@@ -790,7 +791,8 @@ std::vector<MenuItemImpl*> MenuBuilder::getNonActionItems() {
 
 void MenuBuilder::clearHeader() {
     mHeaderIcon = nullptr;
-    mHeaderTitle.clear();
+    delete mHeaderTitle;
+    mHeaderTitle = nullptr;
     mHeaderView = nullptr;
     onItemsChanged(false);
 }
@@ -799,13 +801,16 @@ void MenuBuilder::setHeaderInternal(int titleRes, const std::string& title, int 
     if (view != nullptr) {
         mHeaderView = view;
         // If using a custom view, then the title and icon aren't used
-        mHeaderTitle.clear();
+        delete mHeaderTitle;
+        mHeaderTitle = nullptr;
         mHeaderIcon = nullptr;
     } else {
         if (titleRes != 0) {
-            mHeaderTitle = TextUtils::utf16_utf8(getContext()->getText(titleRes));
+            if (!mHeaderTitle) mHeaderTitle = new std::string();
+            *mHeaderTitle = TextUtils::utf16_utf8(getContext()->getText(titleRes));
         } else if (!title.empty()) {
-            mHeaderTitle = title;
+            if (!mHeaderTitle) mHeaderTitle = new std::string();
+            *mHeaderTitle = title;
         }
         if (iconRes != 0) {
             mHeaderIcon = getContext()->getDrawable(iconRes);
@@ -841,7 +846,7 @@ MenuBuilder& MenuBuilder::setHeaderViewInt(View* view) {
 }
 
 std::string MenuBuilder::getHeaderTitle() {
-    return mHeaderTitle;
+    return mHeaderTitle ? *mHeaderTitle : std::string();
 }
 
 Drawable* MenuBuilder::getHeaderIcon() {

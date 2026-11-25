@@ -1362,7 +1362,7 @@ void App::applyUiModeConfig(const std::string& forced) {
 // defStyleRes) — delegates to Resources.obtainStyledAttributes (the AOSP
 // Resources surface; the resolver logic lives there now). AttributeSet is
 // nullable (AOSP @Nullable).
-std::unique_ptr<TypedArray> App::obtainStyledAttributes(
+TypedArrayPtr App::obtainStyledAttributes(
     const AttributeSet* attrs, const uint32_t* styleable,
     int32_t defStyleAttr, int32_t defStyleRes)
 {

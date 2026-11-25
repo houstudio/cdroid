@@ -1085,8 +1085,13 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                     if(mVirtualScanCode){
                         KeyEvent*k = KeyEvent::obtain(mMoveTime,mMoveTime,KeyEvent::ACTION_UP,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                        // Ownership transfers to mEvents (drained by
+                        // InputEventSource). The old recycle() here put the
+                        // SAME pointer into the global pool while mEvents
+                        // still owned it: re-obtain on the reader thread
+                        // created two owners, and pool-cap deletes left
+                        // mEvents dangling (pool x callback audit, UAF #1).
                         mEvents.push_back(k);
-                        k->recycle();
                         LOGD("mVirtualKey=%d/%d ACTION_UP",mVirtualScanCode,mVirtualKeyCode);
                     }
                     mVirtualScanCode = findVirtualKeyHit(outCoords[0].getX(),outCoords[0].getY());
@@ -1096,8 +1101,8 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                         }
                         KeyEvent*k = KeyEvent::obtain(mDownTime,mMoveTime,KeyEvent::ACTION_DOWN,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                        // Same as above: mEvents owns it — no recycle.
                         mEvents.push_back(k);
-                        k->recycle();
                         LOGD("mVirtualKey=%d/%d ACTION_DOWN %p",mVirtualScanCode,mVirtualKeyCode,k);
                     }
                 }
@@ -1116,8 +1121,8 @@ int32_t TouchDevice::putEvent(long sec,long usec,int32_t type,int32_t code,int32
                 if((action==MotionEvent::ACTION_UP)&&mVirtualScanCode){
                     KeyEvent*k=KeyEvent::obtain(mDownTime,mMoveTime,KeyEvent::ACTION_UP,mVirtualKeyCode,0/*repeat*/,globalMetaState(),
                             getId()/*deviceId*/,mVirtualScanCode,0/*flags*/,getSources(),mDisplayId);
+                    // mEvents owns it — no recycle (audit UAF #1).
                     mEvents.push_back(k);
-                    k->recycle();
                     LOGD("mVirtualKey=%d/%d ACTION_UP %p",mVirtualKeyCode,mVirtualKeyCode,k);
                     mVirtualKeyCode=mVirtualScanCode=0;
                 }

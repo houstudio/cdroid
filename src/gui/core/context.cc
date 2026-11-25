@@ -135,7 +135,7 @@ ContextObtainScratch& contextObtainScratch() {
 }
 } // namespace
 
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const uint32_t* attrs) {
+TypedArrayPtr Context::obtainStyledAttributes(const uint32_t* attrs) {
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;  // count up to the trailing-0 sentinel
@@ -144,14 +144,14 @@ std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const uint32_t* attr
     ResolveAttrs(theme, 0, 0, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
     scratch.styled.assign(n, StyledAttr());
     styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
-    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr,
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 
 // AOSP Theme.obtainStyledAttributes(resId, attrs): resolve against a style on
 // top of the theme (defStyleAttr=0, defStyleRes=resId). `attrs` is sentinel-
 // terminated.
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(int resid, const uint32_t* attrs) {
+TypedArrayPtr Context::obtainStyledAttributes(int resid, const uint32_t* attrs) {
     Resources::Theme _th = getTheme(); cdroid::Theme* theme = static_cast<cdroid::Theme*>(_th._engineHandle());
     AssetManager2& am2 = *theme->GetAssetManager();
     size_t n = 0; while (attrs[n]) ++n;
@@ -160,20 +160,20 @@ std::unique_ptr<TypedArray> Context::obtainStyledAttributes(int resid, const uin
     ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, n, scratch.values.data(), nullptr);
     scratch.styled.assign(n, StyledAttr());
     styledAttrsFromBlocks(scratch.values.data(), n, scratch.styled.data());
-    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr,
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
                                         getResources().getDisplayMetrics().density, &getResources(), &_th);
 }
 
 // AOSP Context.obtainStyledAttributes(set, attrs, defStyleAttr, defStyleRes)
 // is final and resolves against getTheme(); Assets overrides with the same
 // resolution straight through Resources (no virtual detour needed).
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet* attrs,
+TypedArrayPtr Context::obtainStyledAttributes(const AttributeSet* attrs,
         const uint32_t* styleable, int32_t defStyleAttr, int32_t defStyleRes) {
     return getTheme().obtainStyledAttributes(attrs, styleable, defStyleAttr, defStyleRes);
 }
 
 // Convenience overload: non-null AttributeSet& delegates to the pointer form.
-std::unique_ptr<TypedArray> Context::obtainStyledAttributes(const AttributeSet& attrs,
+TypedArrayPtr Context::obtainStyledAttributes(const AttributeSet& attrs,
         const uint32_t* styleable, int32_t defStyleAttr, int32_t defStyleRes) {
     return obtainStyledAttributes(&attrs, styleable, defStyleAttr, defStyleRes);
 }

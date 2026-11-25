@@ -33,7 +33,7 @@ FragmentTransaction& FragmentTransaction::addOp(const Op& op){
 
 FragmentTransaction& FragmentTransaction::add(Fragment* fragment, const std::string& tag){
     Op op; op.mCmd = OP_ADD; op.mFragment = fragment;
-    if(!tag.empty()) fragment->mTag = tag;
+    if(!tag.empty()) { if (!fragment->mTag) fragment->mTag = new std::string(); *fragment->mTag = tag; }
     return addOp(op);
 }
 
@@ -44,7 +44,7 @@ FragmentTransaction& FragmentTransaction::add(int containerViewId, Fragment* fra
 FragmentTransaction& FragmentTransaction::add(int containerViewId, Fragment* fragment, const std::string& tag){
     fragment->mContainerId = containerViewId;
     if(fragment->mFragmentId == 0) fragment->mFragmentId = containerViewId;
-    if(!tag.empty()) fragment->mTag = tag;
+    if(!tag.empty()) { if (!fragment->mTag) fragment->mTag = new std::string(); *fragment->mTag = tag; }
     Op op; op.mCmd = OP_ADD; op.mFragment = fragment;
     return addOp(op);
 }
@@ -56,7 +56,7 @@ FragmentTransaction& FragmentTransaction::replace(int containerViewId, Fragment*
 FragmentTransaction& FragmentTransaction::replace(int containerViewId, Fragment* fragment, const std::string& tag){
     fragment->mContainerId = containerViewId;
     if(fragment->mFragmentId == 0) fragment->mFragmentId = containerViewId;
-    if(!tag.empty()) fragment->mTag = tag;
+    if(!tag.empty()) { if (!fragment->mTag) fragment->mTag = new std::string(); *fragment->mTag = tag; }
     Op op; op.mCmd = OP_REPLACE; op.mFragment = fragment;
     return addOp(op);
 }

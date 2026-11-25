@@ -124,8 +124,10 @@ private:
     static int findInsertIndex(const std::vector<MenuItemImpl*>& items, int ordering);
     void setHeaderInternal(int titleRes, const std::string& title, int iconRes, Drawable* icon,View* view);
 protected:
-    /** Header title for menu types that have a header (context and submenus) */
-    std::string mHeaderTitle;
+    /** Header title for menu types that have a header (context and submenus).
+     *  AOSP @Nullable: null until set — lazy heap slot freed in ~MenuBuilder;
+     *  empty assignment clears it (empty == null convention). */
+    std::string* mHeaderTitle = nullptr;
     /** Header icon for menu types that have a header and support icons (context) */
     Drawable* mHeaderIcon = nullptr;
     /** Header custom view for menu types that have a header and support custom views (context) */

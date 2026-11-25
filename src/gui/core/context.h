@@ -132,15 +132,15 @@ public:
     // AttributeSet form is obtainStyledAttributes on Assets (binary AXML).
     // `attrs` is a sentinel-terminated attr-id array (trailing 0), matching
     // internal::R::styleable::X — the C++ analog of AOSP's int[] (no COUNT param).
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs);
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs);
+    virtual TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs);
+    virtual TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs);
     // AOSP Context.obtainStyledAttributes(AttributeSet, int[] attrs, int defStyleAttr, int defStyleRes).
     // attrs is nullable (AOSP new View(ctx, null, defStyleAttr)); styleable is a
     // sentinel-terminated attr-id array (internal::R::styleable::X, the C++ analog of
     // AOSP's int[]). The default routes through getTheme() (context.cc), so a
     // subclass that changes the theme only overrides getTheme(); App overrides
     // with AOSP's actual (final) routing through getResources().
-    virtual std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* attrs,
+    virtual TypedArrayPtr obtainStyledAttributes(const AttributeSet* attrs,
         const uint32_t* styleable, int32_t defStyleAttr=0, int32_t defStyleRes=0);
     // Resolve a resource id to its "@type/key" (or "@pkg:type/key") reference name —
     // the CDROID counterpart of AOSP Resources.getResourceName(resId). Default
@@ -165,8 +165,8 @@ public:
     virtual std::string getFileStreamPath(const std::string& name) const;
     virtual std::string getSharedPreferencesPath(const std::string& name) const;
     // Convenience overload for a non-null AttributeSet& (delegates to the pointer
-    // form). Defined out-of-line (context.cc) since it returns unique_ptr<TypedArray>.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet& attrs,
+    // form). Defined out-of-line (context.cc) since it returns TypedArrayPtr.
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet& attrs,
         const uint32_t* styleable, int32_t defStyleAttr=0, int32_t defStyleRes=0);
 
     // --- AOSP-aligned ID-based resource face (android.content.Context) ---

@@ -249,6 +249,14 @@ class Transition {
     // (same "package" conceptually) can read it.
     static constexpr bool DBG = false;
 
+    // Explicit copy (the lazy unique_ptr lists would otherwise delete the implicit
+    // copy ctor, breaking every subclass clone() = new Derived(*this)): memberwise
+    // like the old implicit copy — shallow on raw pointers (copyCloneFields fixes
+    // the clone up afterwards), deep on the lazy lists (listeners intentionally
+    // ride the copy; see the copyCloneFields comment).
+    Transition(const Transition& other);
+    Transition& operator=(const Transition& other);
+
     virtual Transition* clone() const;
 
   protected:
@@ -275,15 +283,18 @@ class Transition {
     const TimeInterpolator* mInterpolator = nullptr;
     std::vector<int>             mTargetIds;
     std::vector<View*>           mTargets;
-    std::vector<std::string>     mTargetNames;
-    std::vector<std::type_index> mTargetTypes;
-    std::vector<int>             mTargetIdExcludes;
-    std::vector<View*>           mTargetExcludes;
-    std::vector<std::type_index> mTargetTypeExcludes;
-    std::vector<std::string>     mTargetNameExcludes;
-    std::vector<int>             mTargetIdChildExcludes;
-    std::vector<View*>           mTargetChildExcludes;
-    std::vector<std::type_index> mTargetTypeChildExcludes;
+    // AOSP null-until-add lists (Transition.java:185-186 and the 7 exclude lists
+    // via ArrayListManager): lazy heap slots materialized on first add and reset
+    // to null when emptied by removal. The common transition carries none of them.
+    std::unique_ptr<std::vector<std::string>>     mTargetNames;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypes;
+    std::unique_ptr<std::vector<int>>             mTargetIdExcludes;
+    std::unique_ptr<std::vector<View*>>           mTargetExcludes;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypeExcludes;
+    std::unique_ptr<std::vector<std::string>>     mTargetNameExcludes;
+    std::unique_ptr<std::vector<int>>             mTargetIdChildExcludes;
+    std::unique_ptr<std::vector<View*>>           mTargetChildExcludes;
+    std::unique_ptr<std::vector<std::type_index>> mTargetTypeChildExcludes;
     TransitionValuesMaps mStartValues;
     TransitionValuesMaps mEndValues;
     Transition* mParent = nullptr;     // TransitionSet* in practice
@@ -297,7 +308,9 @@ class Transition {
     bool mPaused = false;
     bool mEnded = false;
     bool mDeleteWhenEnded = false; // throwaway clone: queue for deferred deletion on end()
-    std::vector<TransitionListener> mListeners;
+    // AOSP mListeners = null until the first addListener (Animator.java:40 shape);
+    // reset to null when emptied by removal. The vector is freed with the slot.
+    std::unique_ptr<std::vector<TransitionListener>> mListeners;
     std::vector<Animator*> mAnimators;
     std::vector<Animator*> mOwnedAnimators; // created by createAnimators; owned, freed in ~Transition
     std::shared_ptr<TransitionPropagation> mPropagation; // shared: TransitionSet shares one across children
@@ -307,6 +320,9 @@ class Transition {
 
   private:
     friend class TransitionSet; // addTransition sets child->mParent
+
+    // Shared body of the copy ctor / copy assignment (memberwise + lazy deep copy).
+    void copyFieldsFrom(const Transition& other);
 
     // The straight-line default PathMotion (android: STRAIGHT_PATH_MOTION anonymous subclass).
     static std::shared_ptr<PathMotion> straightPathMotionShared();
@@ -344,26 +360,34 @@ private:
     /**
      * Utility class for managing ArrayLists efficiently (android.transition.Transition
      * .ArrayListManager). Kept as a nested class to mirror the java source. The lists
-     * it manages are non-null std::vectors where empty == android's null.
+     * it manages are null-until-add unique_ptr slots: add() materializes the vector on
+     * first use, remove() returns the slot to null when the removal empties it
+     * (ArrayListManager.remove: "if (list.isEmpty()) list = null").
      */
     class ArrayListManager {
       public:
         template<typename T>
-        static std::vector<T>& add(std::vector<T>& list, const T& item) {
-            if (!Transition::contains(list, item)) {
-                list.push_back(item);
+        static void add(std::unique_ptr<std::vector<T>>& list, const T& item) {
+            if (!list) {
+                list.reset(new std::vector<T>());
             }
-            return list;
+            if (!Transition::contains(*list, item)) {
+                list->push_back(item);
+            }
         }
         template<typename T>
-        static std::vector<T>& remove(std::vector<T>& list, const T& item) {
-            list.erase(std::remove(list.begin(), list.end(), item), list.end());
-            return list;
+        static void remove(std::unique_ptr<std::vector<T>>& list, const T& item) {
+            if (list) {
+                list->erase(std::remove(list->begin(), list->end(), item), list->end());
+                if (list->empty()) {
+                    list.reset();
+                }
+            }
         }
     };
 
     template<typename T>
-    static void excludeObject(std::vector<T>& list, const T& target, bool exclude) {
+    static void excludeObject(std::unique_ptr<std::vector<T>>& list, const T& target, bool exclude) {
         if (exclude) {
             ArrayListManager::add(list, target);
         } else {
@@ -373,6 +397,11 @@ private:
     template<typename T>
     static bool contains(const std::vector<T>& list, const T& item) {
         return std::find(list.begin(), list.end(), item) != list.end();
+    }
+    // Null-safe face for the lazy lists (null == empty, the AOSP shape).
+    template<typename T>
+    static bool contains(const std::unique_ptr<std::vector<T>>& list, const T& item) {
+        return list && contains(*list, item);
     }
 };
 

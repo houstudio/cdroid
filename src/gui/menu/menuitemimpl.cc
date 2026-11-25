@@ -56,6 +56,9 @@ MenuItemImpl::~MenuItemImpl(){
     // from the constant state (NavigationBarItemView already does; the other item
     // views switch to the same borrowing contract), so the menu must free it.
     delete mIconDrawable;
+    delete mTitleCondensed;
+    delete mContentDescription;
+    delete mTooltipText;
 }
 
 bool MenuItemImpl::invoke() {
@@ -315,11 +318,18 @@ MenuItem& MenuItemImpl::setTitle(const std::string& title) {
 }
 
 std::string MenuItemImpl::getTitleCondensed() {
-    return !mTitleCondensed.empty() ? mTitleCondensed : mTitle;
+    return (mTitleCondensed && !mTitleCondensed->empty()) ? *mTitleCondensed : mTitle;
 }
 
 MenuItem& MenuItemImpl::setTitleCondensed(const std::string& title) {
-    mTitleCondensed = title;
+    // Lazy slot: empty clears it back to null (empty == null convention).
+    if (title.empty()) {
+        delete mTitleCondensed;
+        mTitleCondensed = nullptr;
+    } else {
+        if (!mTitleCondensed) mTitleCondensed = new std::string();
+        *mTitleCondensed = title;
+    }
     // Could use getTitle() in the loop below, but just cache what it would do here
     mMenu->onItemsChanged(false);
     return *this;
@@ -658,22 +668,34 @@ bool MenuItemImpl::isActionViewExpanded()const{
 }
 
 MenuItem& MenuItemImpl::setContentDescription(const std::string&contentDescription) {
-    mContentDescription = contentDescription;
+    if (contentDescription.empty()) {
+        delete mContentDescription;
+        mContentDescription = nullptr;
+    } else {
+        if (!mContentDescription) mContentDescription = new std::string();
+        *mContentDescription = contentDescription;
+    }
     mMenu->onItemsChanged(false);
     return *this;
 }
 
 std::string MenuItemImpl::getContentDescription() {
-    return mContentDescription;
+    return mContentDescription ? *mContentDescription : std::string();
 }
 
 MenuItem& MenuItemImpl::setTooltipText(const std::string& tooltipText) {
-    mTooltipText = tooltipText;
+    if (tooltipText.empty()) {
+        delete mTooltipText;
+        mTooltipText = nullptr;
+    } else {
+        if (!mTooltipText) mTooltipText = new std::string();
+        *mTooltipText = tooltipText;
+    }
     mMenu->onItemsChanged(false);
     return *this;
 }
 
 std::string MenuItemImpl::getTooltipText() {
-    return mTooltipText;
+    return mTooltipText ? *mTooltipText : std::string();
 }
 }/*endof namespace*/

@@ -118,7 +118,7 @@ void Drawable::applyTheme(const Resources::Theme& t){
 // Resources.obtainAttributes keeps ?attr values raw (TYPE_ATTRIBUTE) so
 // TypedArray.extractThemeAttrs() can record them as pending for a later
 // applyTheme(); only a non-null theme resolves through the theme.
-std::unique_ptr<TypedArray> Drawable::obtainAttributes(Resources& r,const Resources::Theme* theme,
+TypedArrayPtr Drawable::obtainAttributes(Resources& r,const Resources::Theme* theme,
         const AttributeSet& set,const uint32_t* attrs){
     if (theme) return theme->obtainStyledAttributes(&set, attrs);
     return r.obtainAttributes(&set, attrs);

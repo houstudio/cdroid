@@ -91,12 +91,15 @@ public:
     std::string mWho;                 // unique id (assigned in ctor)
     std::string mClassName;           // class name (stamped by FragmentFactory.instantiate; androidx uses Fragment.getClass())
     cdroid::Bundle* mArguments = nullptr;
-    std::string mTag;
-    std::string mTargetWho;
+    // androidx @Nullable fields (null until set): lazy heap slots freed in
+    // ~Fragment (View's mContentDescription pattern). Assignments go through
+    // the owning sites below; null == empty at every read.
+    std::string* mTag = nullptr;
+    std::string* mTargetWho = nullptr;
     // Runtime target-fragment pointer (androidx Fragment.setTargetFragment
     // keeps the object reference; mTargetWho is the save-state who-string).
     Fragment* mTargetFragment = nullptr;
-    std::string mPreviousWho;
+    std::string* mPreviousWho = nullptr;
     int mFragmentId = 0;
     int mContainerId = 0;
     int mTargetRequestCode = 0;
@@ -269,7 +272,12 @@ public:
     bool isVisible() const;
     bool isInLayout() const { return mInLayout; }
     int getId() const { return mFragmentId; }
-    const std::string& getTag() const { return mTag; }
+    // androidx returns null when unset; the C++ face is the shared empty string
+    // (function-local static: safe to bind a const& to).
+    const std::string& getTag() const {
+        static const std::string kEmpty;
+        return mTag ? *mTag : kEmpty;
+    }
 
     // --- perform* (driven by FragmentStateManager; defined in fragment.cc) ---
     void performAttach();

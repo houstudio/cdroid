@@ -325,7 +325,8 @@ View* FragmentManager::onCreateView(View* parent, const std::string& name, Conte
         fragment->mFromLayout = true;
         fragment->mFragmentId = id != 0 ? id : containerId;
         fragment->mContainerId = containerId;
-        fragment->mTag = tag;
+        if (tag.empty()) { delete fragment->mTag; fragment->mTag = nullptr; }  // lazy slot: empty == null
+        else { if (!fragment->mTag) fragment->mTag = new std::string(); *fragment->mTag = tag; }
         fragment->mInLayout = true;
         fragment->mFragmentManager = this;
         fragment->mHost = mHost;
@@ -567,7 +568,7 @@ Fragment* FragmentManager::findFragmentById(int id){
 }
 
 Fragment* FragmentManager::findFragmentByTag(const std::string& tag){
-    for(Fragment* f : mAdded){ if(f && f->mTag == tag) return f; }
+    for(Fragment* f : mAdded){ if(f && f->mTag && *f->mTag == tag) return f; }
     return nullptr;
 }
 
@@ -782,7 +783,8 @@ bool FragmentManager::restoreBackStack(const std::string& name){
         f->mWho = fs->who;
         f->mFragmentId = fs->fragmentId;
         f->mContainerId = fs->containerId;
-        f->mTag = fs->tag;
+        if (fs->tag.empty()) { delete f->mTag; f->mTag = nullptr; }  // lazy slot: empty == null
+        else { if (!f->mTag) f->mTag = new std::string(); *f->mTag = fs->tag; }
         f->mHidden = fs->hidden;
         f->mMaxState = fs->maxLifecycleState;
         if(FragmentStateManager* fsm = getOrCreateStateManager(f)) fsm->restoreState(*fs); // args + view state

@@ -58,8 +58,10 @@ protected:
     bool mPaused = false;
     bool mStartListenersCalled = false;
     int mChangingConfigurations = 0;
-    std::vector<AnimatorListener> mListeners;
-    std::vector<AnimatorPauseListener> mPauseListeners;
+    // AOSP Animator.java:40/46 — null until the first add; a list emptied by
+    // removal goes back to null (Animator.java:281-282). Lazy heap slots.
+    std::unique_ptr<std::vector<AnimatorListener>> mListeners;
+    std::unique_ptr<std::vector<AnimatorPauseListener>> mPauseListeners;
     virtual void skipToEndValue(bool inReverse);
     virtual bool isInitialized();
 public:

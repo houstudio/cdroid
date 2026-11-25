@@ -195,7 +195,7 @@ protected:
     // (Drawable.java:1609-1615): theme==null takes the theme-less
     // Resources.obtainAttributes — ?attr values stay raw (TYPE_ATTRIBUTE)
     // so extractThemeAttrs() records them as pending for applyTheme().
-    static std::unique_ptr<TypedArray> obtainAttributes(Resources& r,const Resources::Theme* theme,
+    static TypedArrayPtr obtainAttributes(Resources& r,const Resources::Theme* theme,
             const AttributeSet& set,const uint32_t* attrs);
 public:
     virtual void jumpToCurrentState();

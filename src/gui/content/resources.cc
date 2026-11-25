@@ -409,7 +409,7 @@ ObtainScratch& obtainScratch() {
 }
 } // namespace
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet* set,
+TypedArrayPtr Resources::obtainStyledAttributes(const AttributeSet* set,
          const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     // The resolver lives once, in Theme::obtainStyledAttributes (same theme
     // engine, AM2, density and TypedArray wiring — this was a verbatim second
@@ -421,7 +421,7 @@ std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet
 }
 
 // Convenience: AttributeSet& → AttributeSet* (for AOSP callers passing the reference).
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const AttributeSet& set,
+TypedArrayPtr Resources::obtainStyledAttributes(const AttributeSet& set,
         const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     return obtainStyledAttributes(&set, attrs, defStyleAttr, defStyleRes);
 }
@@ -445,7 +445,7 @@ void Resources::cacheStateListAnimator(int id, const void* themeEngine,
 // AOSP Resources.obtainAttributes(set, attrs): theme-less — only the
 // attributes explicitly set in the XML, no style/theme resolution
 // (AOSP ResourcesImpl.obtainStyledAttributes(set, attrs, theme=null)).
-std::unique_ptr<TypedArray> Resources::obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const {
     if (mCtx == nullptr || set == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     size_t count = 0;
@@ -461,15 +461,15 @@ std::unique_ptr<TypedArray> Resources::obtainAttributes(const AttributeSet* set,
         RetrieveAttributes(&am2, xml, attrs, count, scratch.values.data(), nullptr);
         styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
     }
-    return std::make_unique<TypedArray>(&am2, scratch.styled, xml,
+    return TypedArray::obtain(&am2, scratch.styled, xml,
                                         getDisplayMetrics().density, this, /*theme*/nullptr);
 }
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainStyledAttributes(const uint32_t* attrs) const {
     return obtainStyledAttributes(0, attrs);
 }
 
-std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
+TypedArrayPtr Resources::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
     if (mCtx == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     Resources::Theme _th = mCtx->getTheme();
@@ -481,12 +481,12 @@ std::unique_ptr<TypedArray> Resources::obtainStyledAttributes(int resid, const u
     ResolveAttrs(theme, 0, (uint32_t)resid, nullptr, 0, attrs, count, scratch.values.data(), nullptr);
     scratch.styled.assign(count, StyledAttr());
     styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
-    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this, &_th);
+    return TypedArray::obtain(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this, &_th);
 }
 
 // AOSP Resources.obtainTypedArray(@ArrayRes int id) — TypedArray view over a
 // typed array resource; each index is one element.
-std::unique_ptr<TypedArray> Resources::obtainTypedArray(int id) const {
+TypedArrayPtr Resources::obtainTypedArray(int id) const {
     if (mCtx == nullptr) return nullptr;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
@@ -500,7 +500,7 @@ std::unique_ptr<TypedArray> Resources::obtainTypedArray(int id) const {
         scratch.styled[i].stringBlock = bag->entries[i].cookie;   // string pool cookie
         scratch.styled[i].set = true;
     }
-    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this);
+    return TypedArray::obtain(&am2, scratch.styled, nullptr, getDisplayMetrics().density, this);
 }
 
 // --- Resources::Theme (AOSP Resources.Theme; view over the AM2 cdroid::Theme) ---
@@ -551,7 +551,7 @@ bool Resources::Theme::resolveAttribute(int resId, TypedValue* out, bool resolve
 // re-resolve the ?attr ids recorded by TypedArray.extractThemeAttrs() through
 // this theme, shaped like the original styleable (slot i of themeAttrs pairs
 // with attrs[i]; 0 slots stay unset). The applyTheme() re-resolution engine.
-std::unique_ptr<TypedArray> Resources::Theme::resolveAttributes(
+TypedArrayPtr Resources::Theme::resolveAttributes(
         const std::vector<int>& themeAttrs, const uint32_t* attrs) const {
     if (mEngine == nullptr) return nullptr;
     const cdroid::Theme* engine = static_cast<const cdroid::Theme*>(mEngine);
@@ -568,7 +568,7 @@ std::unique_ptr<TypedArray> Resources::Theme::resolveAttributes(
                  attrs, count, scratch.values.data(), nullptr);
     scratch.styled.assign(count, StyledAttr());
     styledAttrsFromBlocks(scratch.values.data(), count, scratch.styled.data());
-    return std::make_unique<TypedArray>(am2p, scratch.styled, nullptr,
+    return TypedArray::obtain(am2p, scratch.styled, nullptr,
                                         mRes.getDisplayMetrics().density, &mRes, this);
 }
 
@@ -592,7 +592,7 @@ int Resources::Theme::getColor(int id) const {
 // defStyleAttr, defStyleRes) — same resolution ladder as Resources::
 // obtainStyledAttributes, but against THIS theme's engine (a Theme obtained
 // from a different Context/Assets resolves independently).
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs, int defStyleAttr, int defStyleRes) const {
     if (mEngine == nullptr) return nullptr;
     cdroid::Theme* theme = static_cast<cdroid::Theme*>(mEngine);
@@ -616,7 +616,7 @@ std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const Attri
                            attrs, count, values, indices);
                 scratch.styled.assign(count, StyledAttr());
                 styledAttrsFromBlocks(values, count, scratch.styled.data());
-                return std::make_unique<TypedArray>(&am2, scratch.styled, xml,
+                return TypedArray::obtain(&am2, scratch.styled, xml,
                         mRes.getDisplayMetrics().density, &mRes, this);
             }
         }
@@ -625,20 +625,20 @@ std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const Attri
                  nullptr, 0, attrs, count, values, nullptr);
     scratch.styled.assign(count, StyledAttr());
     styledAttrsFromBlocks(values, count, scratch.styled.data());
-    return std::make_unique<TypedArray>(&am2, scratch.styled, nullptr,
+    return TypedArray::obtain(&am2, scratch.styled, nullptr,
             mRes.getDisplayMetrics().density, &mRes, this);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs) const {
     return obtainStyledAttributes(set, attrs, 0, 0);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(const uint32_t* attrs) const {
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(const uint32_t* attrs) const {
     return obtainStyledAttributes(nullptr, attrs, 0, 0);
 }
 
-std::unique_ptr<TypedArray> Resources::Theme::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
+TypedArrayPtr Resources::Theme::obtainStyledAttributes(int resid, const uint32_t* attrs) const {
     return obtainStyledAttributes(nullptr, attrs, 0, resid);
 }
 

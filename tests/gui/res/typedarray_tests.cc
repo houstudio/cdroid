@@ -57,7 +57,7 @@ enum {
     kType18, kTypeEmpty, kTypeUndefined
 };
 
-std::unique_ptr<TypedArray> obtainWhatever() {
+TypedArrayPtr obtainWhatever() {
     return App::getInstance().getTheme().obtainStyledAttributes(
             gui_test::R::style::Whatever, STYLE1);
 }

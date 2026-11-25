@@ -4282,7 +4282,22 @@ bool ViewGroup::dispatchTouchEvent(MotionEvent&ev){
             TouchTarget* predecessor = nullptr;
             TouchTarget* target = mFirstTouchTarget;
             while (target ) {
-                TouchTarget* next = target->next;
+                // Snapshot the successor BEFORE dispatching (AOSP TouchTarget
+                // next is plain field read, but our recycle() parks the node
+                // in the bin while AOSP leans on GC): if a dispatched child
+                // synchronously removes views, cancelTouchTarget may recycle
+                // this node (and rewire the list) mid-loop — the stale
+                // `next`/`target` reads below then touched bin nodes
+                // (pool x callback audit: stale-next UAR).
+                TouchTarget* next = target->isRecycled() ? nullptr : target->next;
+                if (target->isRecycled()) {
+                    // this node was recycled inside the previous iteration's
+                    // dispatch; its links are bin-owned now — restart the walk
+                    // from the (possibly rewired) head.
+                    target = mFirstTouchTarget;
+                    predecessor = nullptr;
+                    continue;
+                }
                 if (alreadyDispatchedToNewTouchTarget && (target == newTouchTarget) ) {
                     handled = true;
                 } else {

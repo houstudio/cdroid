@@ -134,8 +134,70 @@ Transition::~Transition() {
     for (Animator* a : mOwnedAnimators) {
         delete a;
     }
-    // mListeners holds TransitionListener by value (EventSet + CallbackBase), so the
-    // vector destructor frees them — no manual listener cleanup.
+    // mListeners (when materialized) holds TransitionListener by value (EventSet +
+    // CallbackBase); the unique_ptr frees the vector, the vector frees them.
+}
+
+namespace {
+// Deep copy of one lazy list slot (null stays null).
+template<typename T>
+std::unique_ptr<std::vector<T>> deepCopyList(const std::unique_ptr<std::vector<T>>& src) {
+    return src ? std::unique_ptr<std::vector<T>>(new std::vector<T>(*src)) : nullptr;
+}
+} // namespace
+
+Transition::Transition(const Transition& other) : Transition() {
+    copyFieldsFrom(other);
+}
+
+Transition& Transition::operator=(const Transition& other) {
+    if (this != &other) {
+        copyFieldsFrom(other);
+    }
+    return *this;
+}
+
+void Transition::copyFieldsFrom(const Transition& other) {
+    // Memberwise copy matching the pre-lazy implicit copy constructor: shallow on
+    // the raw pointers (the original keeps owning them; the subclass clone() calls
+    // copyCloneFields immediately after to clear the copy's engine state) and deep
+    // on the lazy lists — listeners ride the copy on purpose (AOSP super.clone()
+    // carries them; see the copyCloneFields comment).
+    mName = other.mName;
+    mStartDelay = other.mStartDelay;
+    mDuration = other.mDuration;
+    mInterpolator = other.mInterpolator;
+    mTargetIds = other.mTargetIds;
+    mTargets = other.mTargets;
+    mStartValues = other.mStartValues;
+    mEndValues = other.mEndValues;
+    mParent = other.mParent;
+    mMatchOrder = other.mMatchOrder;
+    mStartValuesList = other.mStartValuesList;
+    mEndValuesList = other.mEndValuesList;
+    mSceneRoot = other.mSceneRoot;
+    mCanRemoveViews = other.mCanRemoveViews;
+    mCurrentAnimators = other.mCurrentAnimators;
+    mNumInstances = other.mNumInstances;
+    mPaused = other.mPaused;
+    mEnded = other.mEnded;
+    mDeleteWhenEnded = other.mDeleteWhenEnded;
+    mAnimators = other.mAnimators;
+    mOwnedAnimators = other.mOwnedAnimators;
+    mPropagation = other.mPropagation;
+    mEpicenterCallback = other.mEpicenterCallback;
+    mNameOverrides = other.mNameOverrides;
+    mPathMotion = other.mPathMotion;
+    mTargetNames = deepCopyList(other.mTargetNames);
+    mTargetTypes = deepCopyList(other.mTargetTypes);
+    mTargetIdExcludes = deepCopyList(other.mTargetIdExcludes);
+    mTargetExcludes = deepCopyList(other.mTargetExcludes);
+    mTargetTypeExcludes = deepCopyList(other.mTargetTypeExcludes);
+    mTargetNameExcludes = deepCopyList(other.mTargetNameExcludes);
+    mTargetIdChildExcludes = deepCopyList(other.mTargetIdChildExcludes);
+    mTargetChildExcludes = deepCopyList(other.mTargetChildExcludes);
+    mTargetTypeChildExcludes = deepCopyList(other.mTargetTypeChildExcludes);
+    mListeners = deepCopyList(other.mListeners);
 }
 
 std::vector<int> Transition::parseMatchOrder(const std::string& matchOrderString) {
@@ -454,41 +516,41 @@ bool Transition::isValidTarget(View* target) const {
         return false;
     }
     int targetId = target->getId();
-    if (!mTargetIdExcludes.empty() && contains(mTargetIdExcludes, targetId)) {
+    if (contains(mTargetIdExcludes, targetId)) {
         return false;
     }
-    if (!mTargetExcludes.empty() && contains(mTargetExcludes, target)) {
+    if (contains(mTargetExcludes, target)) {
         return false;
     }
-    if (!mTargetTypeExcludes.empty()) {
+    if (mTargetTypeExcludes) {
         const std::type_index tid = std::type_index(typeid(*target));
-        for (const std::type_index& type : mTargetTypeExcludes) {
+        for (const std::type_index& type : *mTargetTypeExcludes) {
             if (type == tid) { // android: type.isInstance(target) — exact match (subclass limitation)
                 return false;
             }
         }
     }
-    if (!mTargetNameExcludes.empty()) {
+    if (mTargetNameExcludes) {
         const std::string& tn = target->getTransitionName();
-        if (!tn.empty() && contains(mTargetNameExcludes, tn)) {
+        if (!tn.empty() && contains(*mTargetNameExcludes, tn)) {
             return false;
         }
     }
-    if (mTargetIds.empty() && mTargets.empty() && mTargetTypes.empty() && mTargetNames.empty()) {
+    if (mTargetIds.empty() && mTargets.empty() && !mTargetTypes && !mTargetNames) {
         return true;
     }
     if (contains(mTargetIds, targetId) || contains(mTargets, target)) {
         return true;
     }
-    if (!mTargetNames.empty()) {
+    if (mTargetNames) {
         const std::string& tn = target->getTransitionName();
-        if (!tn.empty() && contains(mTargetNames, tn)) {
+        if (!tn.empty() && contains(*mTargetNames, tn)) {
             return true;
         }
     }
-    if (!mTargetTypes.empty()) {
+    if (mTargetTypes) {
         const std::type_index tid = std::type_index(typeid(*target));
-        for (const std::type_index& type : mTargetTypes) {
+        for (const std::type_index& type : *mTargetTypes) {
             if (type == tid) { // android: type.isInstance(target) — exact match (subclass limitation)
                 return true;
             }
@@ -546,7 +608,7 @@ void Transition::runAnimator(Animator* animator) {
 void Transition::captureValues(ViewGroup* sceneRoot, bool start) {
     clearValues(start);
     if ((!mTargetIds.empty() || !mTargets.empty())
-            && mTargetNames.empty() && mTargetTypes.empty()) {
+            && !mTargetNames && !mTargetTypes) {
         for (int id : mTargetIds) {
             View* view = sceneRoot->findViewById(id);
             if (view != nullptr) {
@@ -691,15 +753,15 @@ void Transition::captureHierarchy(View* view, bool start) {
         return;
     }
     int id = view->getId();
-    if (!mTargetIdExcludes.empty() && contains(mTargetIdExcludes, id)) {
+    if (contains(mTargetIdExcludes, id)) {
         return;
     }
-    if (!mTargetExcludes.empty() && contains(mTargetExcludes, view)) {
+    if (contains(mTargetExcludes, view)) {
         return;
     }
-    if (!mTargetTypeExcludes.empty()) {
+    if (mTargetTypeExcludes) {
         const std::type_index tid = std::type_index(typeid(*view));
-        for (const std::type_index& type : mTargetTypeExcludes) {
+        for (const std::type_index& type : *mTargetTypeExcludes) {
             if (type == tid) { // android: isInstance — exact match
                 return;
             }
@@ -719,15 +781,15 @@ void Transition::captureHierarchy(View* view, bool start) {
     ViewGroup* parent = dynamic_cast<ViewGroup*>(view);
     if (parent != nullptr) {
         // Don't traverse child hierarchy if there are any child-excludes on this view
-        if (!mTargetIdChildExcludes.empty() && contains(mTargetIdChildExcludes, id)) {
+        if (contains(mTargetIdChildExcludes, id)) {
             return;
         }
-        if (!mTargetChildExcludes.empty() && contains(mTargetChildExcludes, view)) {
+        if (contains(mTargetChildExcludes, view)) {
             return;
         }
-        if (!mTargetTypeChildExcludes.empty()) {
+        if (mTargetTypeChildExcludes) {
             const std::type_index tid = std::type_index(typeid(*view));
-            for (const std::type_index& type : mTargetTypeChildExcludes) {
+            for (const std::type_index& type : *mTargetTypeChildExcludes) {
                 if (type == tid) { // android: isInstance — exact match
                     return;
                 }
@@ -789,8 +851,8 @@ void Transition::pause(View* sceneRoot) {
                 }
             }
         }
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionPause(*this);
@@ -813,8 +875,8 @@ void Transition::resume(View* sceneRoot) {
                     anim->resume();
                 }
             }
-            if (!mListeners.empty()) {
-                std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+            if (mListeners) {
+                std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
                 int numListeners = (int)tmpListeners.size();
                 for (int i = 0; i < numListeners; ++i) {
                     tmpListeners[i].onTransitionResume(*this);
@@ -951,8 +1013,8 @@ void Transition::animate(Animator* animator) {
 
 void Transition::start() {
     if (mNumInstances == 0) {
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionStart(*this);
@@ -975,8 +1037,8 @@ void Transition::end() {
         // No-GC seam: views can die while the animators run — cull before the transient-state
         // reset below dereferences the itemIdValues entries.
         scrubDeadViews();
-        if (!mListeners.empty()) {
-            std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+        if (mListeners) {
+            std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
             int numListeners = (int)tmpListeners.size();
             for (int i = 0; i < numListeners; ++i) {
                 tmpListeners[i].onTransitionEnd(*this);
@@ -1071,8 +1133,8 @@ void Transition::cancel() {
         Animator* animator = mCurrentAnimators[i];
         animator->cancel();
     }
-    if (!mListeners.empty()) {
-        std::vector<TransitionListener> tmpListeners = mListeners; // snapshot
+    if (mListeners) {
+        std::vector<TransitionListener> tmpListeners = *mListeners; // snapshot
         int numListeners = (int)tmpListeners.size();
         for (int i = 0; i < numListeners; ++i) {
             tmpListeners[i].onTransitionCancel(*this);
@@ -1082,15 +1144,25 @@ void Transition::cancel() {
 
 Transition& Transition::addListener(const TransitionListener& listener) {
     // Same-identity dedup (single-entry remove; 11-05 creep class).
-    if (std::find(mListeners.begin(), mListeners.end(), listener) != mListeners.end()) return *this;
-    mListeners.push_back(listener);
+    if (!mListeners) {
+        mListeners.reset(new std::vector<TransitionListener>());
+    } else if (std::find(mListeners->begin(), mListeners->end(), listener) != mListeners->end()) {
+        return *this;
+    }
+    mListeners->push_back(listener);
     return *this;
 }
 
 Transition& Transition::removeListener(const TransitionListener& listener) {
-    auto it = std::find(mListeners.begin(), mListeners.end(), listener);
-    if (it != mListeners.end()) {
-        mListeners.erase(it);
+    if (mListeners) {
+        auto it = std::find(mListeners->begin(), mListeners->end(), listener);
+        if (it != mListeners->end()) {
+            mListeners->erase(it);
+            // Animator.java:281-282 shape: a list emptied by removal goes back to null.
+            if (mListeners->empty()) {
+                mListeners.reset();
+            }
+        }
     }
     return *this;
 }
@@ -1193,12 +1265,18 @@ Transition& Transition::addTarget(int targetId) {
 }
 Transition& Transition::addTarget(const std::string& targetName) {
     if (!targetName.empty()) {
-        mTargetNames.push_back(targetName);
+        if (!mTargetNames) {
+            mTargetNames.reset(new std::vector<std::string>());
+        }
+        mTargetNames->push_back(targetName);
     }
     return *this;
 }
 Transition& Transition::addTarget(const std::type_index& targetType) {
-    mTargetTypes.push_back(targetType);
+    if (!mTargetTypes) {
+        mTargetTypes.reset(new std::vector<std::type_index>());
+    }
+    mTargetTypes->push_back(targetType);
     return *this;
 }
 Transition& Transition::addTarget(View* target) {
@@ -1213,15 +1291,23 @@ Transition& Transition::removeTarget(int targetId) {
     return *this;
 }
 Transition& Transition::removeTarget(const std::string& targetName) {
-    if (!targetName.empty()) {
-        auto it = std::find(mTargetNames.begin(), mTargetNames.end(), targetName);
-        if (it != mTargetNames.end()) mTargetNames.erase(it);
+    if (!targetName.empty() && mTargetNames) {
+        auto it = std::find(mTargetNames->begin(), mTargetNames->end(), targetName);
+        if (it != mTargetNames->end()) {
+            mTargetNames->erase(it);
+            if (mTargetNames->empty()) mTargetNames.reset(); // ArrayListManager.remove: empty -> null
+        }
     }
     return *this;
 }
 Transition& Transition::removeTarget(const std::type_index& targetType) {
-    auto it = std::find(mTargetTypes.begin(), mTargetTypes.end(), targetType);
-    if (it != mTargetTypes.end()) mTargetTypes.erase(it);
+    if (mTargetTypes) {
+        auto it = std::find(mTargetTypes->begin(), mTargetTypes->end(), targetType);
+        if (it != mTargetTypes->end()) {
+            mTargetTypes->erase(it);
+            if (mTargetTypes->empty()) mTargetTypes.reset(); // ArrayListManager.remove: empty -> null
+        }
+    }
     return *this;
 }
 Transition& Transition::removeTarget(View* target) {
@@ -1272,13 +1358,17 @@ const std::vector<View*>& Transition::getTargets() const {
     return mTargets;
 }
 const std::vector<std::string>& Transition::getTargetNames() const {
-    return mTargetNames;
+    // AOSP returns null when never targeted; C++ face: the shared empty list.
+    static const std::vector<std::string> kEmpty;
+    return mTargetNames ? *mTargetNames : kEmpty;
 }
 const std::vector<std::type_index>& Transition::getTargetTypes() const {
-    return mTargetTypes;
+    static const std::vector<std::type_index> kEmpty;
+    return mTargetTypes ? *mTargetTypes : kEmpty;
 }
 const std::vector<std::string>& Transition::getTargetViewNames() const {
-    return mTargetNames;
+    static const std::vector<std::string> kEmpty;
+    return mTargetNames ? *mTargetNames : kEmpty;
 }
 
 // ---- name / toString / clone ----

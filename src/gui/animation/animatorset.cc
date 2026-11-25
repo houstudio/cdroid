@@ -223,9 +223,11 @@ AnimatorSet::Builder* AnimatorSet::play(Animator* anim){
 
 void AnimatorSet::cancel(){
     if (isStarted()|| mStartListenersCalled) {
-        std::vector<AnimatorListener>tmpListener = mListeners;
-        for (auto ls:tmpListener) {
-            if(ls.onAnimationCancel)ls.onAnimationCancel(*this);
+        if (mListeners) {
+            std::vector<AnimatorListener>tmpListener = *mListeners;
+            for (auto ls:tmpListener) {
+                if(ls.onAnimationCancel)ls.onAnimationCancel(*this);
+            }
         }
         for (auto node:mPlayingSet){//int i = 0; i < setSize; i++) {
             node->mAnimation->cancel();
@@ -886,8 +888,8 @@ int64_t AnimatorSet::getPlayTimeForNode(int64_t overallPlayTime, AnimatorSet::No
 void AnimatorSet::notifyStartListeners(bool isReversing) {
     const bool startListenersCalled = mStartListenersCalled;
     mStartListenersCalled = true;
-    if (!mListeners.empty() && !startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
+    if (mListeners && !startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = *mListeners;
         for (AnimatorListener&ls:tmpListeners) {
             if(ls.onAnimationStart)ls.onAnimationStart(*this, isReversing);
         }
@@ -897,8 +899,8 @@ void AnimatorSet::notifyStartListeners(bool isReversing) {
 void AnimatorSet::notifyEndListeners(bool isReversing) {
     const bool startListenersCalled = mStartListenersCalled;
     mStartListenersCalled = false;
-    if (!mListeners.empty() && startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
+    if (mListeners && startListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = *mListeners;
         for (Animator::AnimatorListener& ls:tmpListeners){
             if(ls.onAnimationEnd)ls.onAnimationEnd(*this, isReversing);
         }

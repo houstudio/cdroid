@@ -107,7 +107,12 @@ RecyclerView::RecyclerView(Context* context,const AttributeSet* pAttrs,int defSt
 RecyclerView::~RecyclerView(){
     delete mScrollListeners;
     delete mOnAdapterChangeListeners;
-    delete mRecyclerListeners;
+    // mRecyclerListeners deletes AFTER the drain below (203aa0f6f twin):
+    // removeAndRecycleViews -> Recycler::clear -> dispatchViewRecycled walks
+    // this vector (:5510 guards on the raw pointer, which delete leaves
+    // dangling non-null). The other four have no dispatch path from the
+    // drain (gap-audit: scroll/adapter-change/item-touch/a11y all fire only
+    // outside destruction).
     delete mOnItemTouchListeners;
     delete mPendingAccessibilityImportanceChange;
     mInDestruction = true;  // ~LayoutParams re-homes must not touch us anymore
@@ -124,6 +129,7 @@ RecyclerView::~RecyclerView(){
     // endAnimations→recycle→adopt/free machinery.
     removeAndRecycleViews();
     delete mOnChildAttachStateListeners;
+    delete mRecyclerListeners;   // post-drain: dispatchViewRecycled fires inside it
     // CDROID ownership design: the RecyclerView owns its registered
     // ItemDecorations. Sever ownership (mOwnerRV = null) BEFORE each delete:
     // the decoration dtor's self-detach must be a no-op here — it would

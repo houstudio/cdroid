@@ -56,13 +56,16 @@ private:
     int mRepeatMode = RESTART;
     const TimeInterpolator* mInterpolator = nullptr;
     static const TimeInterpolator* sDefaultInterpolator;
-    std::vector<AnimatorUpdateListener> mUpdateListeners;
+    // AOSP Animator.java:104 mUpdateListeners = null until the first add; emptied
+    // by removal -> back to null. Lazy heap slot.
+    std::unique_ptr<std::vector<AnimatorUpdateListener>> mUpdateListeners;
     // Reusable per-frame snapshot of mUpdateListeners (AOSP Animator.mCachedList,
     // Animator.java:95): animateValue iterates the snapshot so listeners may
     // add/remove themselves mid-callback without invalidating the loop, and
     // the capacity is reused across frames (warm path: zero allocation).
-    // Born clean on copy, same rule as mUpdateListeners (see the copy ctor).
-    std::vector<AnimatorUpdateListener> mCallerScratch;
+    // Materialized on the first animateValue() with listeners; born clean on
+    // copy, same rule as mUpdateListeners (see the copy ctor).
+    std::unique_ptr<std::vector<AnimatorUpdateListener>> mCallerScratch;
 protected:
     bool mStartTimeCommitted;
     bool mInitialized = false;

@@ -103,13 +103,13 @@ FragmentState* FragmentStateManager::saveState(){
     s->inDynamicContainer = mFragment->mInDynamicContainer;
     s->fragmentId      = mFragment->mFragmentId;
     s->containerId     = mFragment->mContainerId;
-    s->tag             = mFragment->mTag;
+    s->tag             = mFragment->mTag ? *mFragment->mTag : std::string();   // lazy slot: null == empty
     s->retainInstance  = mFragment->mRetainInstance;
     s->removing        = mFragment->mRemoving;
     s->detached        = mFragment->mDetached;
     s->hidden          = mFragment->mHidden;
     s->maxLifecycleState = mFragment->mMaxState;
-    s->targetWho       = mFragment->mTargetWho;
+    s->targetWho       = mFragment->mTargetWho ? *mFragment->mTargetWho : std::string();
     s->targetRequestCode = mFragment->mTargetRequestCode;
     s->userVisibleHint = mFragment->mUserVisibleHint;
     // User + view state only once the fragment has run past ATTACHED.

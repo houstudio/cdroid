@@ -123,7 +123,11 @@ void AsyncLayoutInflater::InflateThread::runInner() {
 
     Handler*h = request->inflater->mHandler;
     Message* msg = h->obtainMessage(0/*what*/,0,0,request);
-    if (!h->sendMessage(msg)) msg->recycle();   // GC stand-in on the dead-looper path
+    // sendMessage already recycles on its dead-looper path (Handler::
+    // sendMessageAtTime recycleUnchecked) — the second recycle() here read
+    // the freed block's flags when the pool was at cap (message.cc deletes
+    // at 50). Drop the redundant recycle (pool x callback audit, UAF #2).
+    h->sendMessage(msg);
     //Message::obtain(request->inflater->mHandler, 0, request).sendToTarget();
 }
 

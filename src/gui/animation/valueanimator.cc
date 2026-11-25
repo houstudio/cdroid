@@ -403,19 +403,27 @@ int ValueAnimator::getRepeatMode()const{
 
 void ValueAnimator::addUpdateListener(const AnimatorUpdateListener& listener){
     // Same-identity dedup (remove is single-entry; 11-05 creep class).
-    if (std::find(mUpdateListeners.begin(), mUpdateListeners.end(), listener) != mUpdateListeners.end()) return;
-    mUpdateListeners.push_back(listener);
+    if (!mUpdateListeners) {
+        mUpdateListeners.reset(new std::vector<AnimatorUpdateListener>());
+    } else if (std::find(mUpdateListeners->begin(), mUpdateListeners->end(), listener) != mUpdateListeners->end()) {
+        return;
+    }
+    mUpdateListeners->push_back(listener);
 }
 
 void ValueAnimator::removeUpdateListener(const AnimatorUpdateListener& listener){
-    auto it = std::find(mUpdateListeners.begin(), mUpdateListeners.end(), listener);
-    if (it != mUpdateListeners.end()) {
-        mUpdateListeners.erase(it);
+    if (mUpdateListeners) {
+        auto it = std::find(mUpdateListeners->begin(), mUpdateListeners->end(), listener);
+        if (it != mUpdateListeners->end()) {
+            mUpdateListeners->erase(it);
+            // AOSP: a list emptied by removal goes back to null.
+            if (mUpdateListeners->empty()) mUpdateListeners.reset();
+        }
     }
 }
 
 void ValueAnimator::removeAllUpdateListeners(){
-    mUpdateListeners.clear();
+    mUpdateListeners.reset();
 }
 
 void ValueAnimator::setInterpolator(const TimeInterpolator* value){
@@ -440,8 +448,8 @@ void ValueAnimator::setEvaluator(TypeEvaluator value){
 }
 
 void ValueAnimator::notifyStartListeners() {
-    if (mListeners.size() && !mStartListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
+    if (mListeners && !mStartListenersCalled) {
+        std::vector<AnimatorListener>tmpListeners = *mListeners;
         for (auto l:tmpListeners){
             if(l.onAnimationStart)l.onAnimationStart(*this, mReversing);
         }
@@ -511,11 +519,11 @@ void ValueAnimator::cancel(){
     // Only cancel if the animation is actually running or has been started and is about
     // to run
     // Only notify listeners if the animator has actually started
-    if ((mStarted || mRunning) && mListeners.size()) {
+    if ((mStarted || mRunning) && mListeners) {
         if (!mRunning) {// If it's not yet running, then start listeners weren't called. Call them now.
             notifyStartListeners();
         }
-        std::vector<AnimatorListener>tmpListeners = mListeners;
+        std::vector<AnimatorListener>tmpListeners = *mListeners;
         for (AnimatorListener ls:tmpListeners) {
             if(ls.onAnimationCancel)
                 ls.onAnimationCancel(*this);
@@ -603,7 +611,7 @@ void ValueAnimator::endAnimation(){
 
     mAnimationEndRequested = true;
     mPaused = false;
-    const bool notify = (mStarted || mRunning) && mListeners.size();
+    const bool notify = (mStarted || mRunning) && mListeners;
     if (notify && !mRunning) {
         // If it's not yet running, then start listeners weren't called. Call them now.
         notifyStartListeners();
@@ -617,8 +625,8 @@ void ValueAnimator::endAnimation(){
     // mReversing needs to be reset *after* notifying the listeners for the end callbacks.
     const bool lastReversing = mReversing;
     mReversing = false;/*onAnimationEnd maybe destroied this animator*/
-    if (notify && mListeners.size()) {
-        std::vector<AnimatorListener>tmpListeners = mListeners;
+    if (notify && mListeners) {
+        std::vector<AnimatorListener>tmpListeners = *mListeners;
         for (AnimatorListener l:tmpListeners) {
             if(l.onAnimationEnd)l.onAnimationEnd(*this, lastReversing);
         }
@@ -649,9 +657,11 @@ bool ValueAnimator::animateBasedOnTime(int64_t currentTime){
             done = true;
         } else if (newIteration && !lastIterationFinished) {
             // Time to repeat
-            std::vector<AnimatorListener>tmpListeners = mListeners;
-            for (auto l:tmpListeners) {
-                if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
+            if (mListeners) {
+                std::vector<AnimatorListener>tmpListeners = *mListeners;
+                for (auto l:tmpListeners) {
+                    if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
+                }
             }
         } else if (lastIterationFinished) {
             done = true;
@@ -679,9 +689,11 @@ void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t last
         lastIteration = std::min(lastIteration, mRepeatCount);
 
         if (iteration != lastIteration) {
-            std::vector<AnimatorListener>tmpListeners = mListeners;
-            for (auto l:tmpListeners) {
-                if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
+            if (mListeners) {
+                std::vector<AnimatorListener>tmpListeners = *mListeners;
+                for (auto l:tmpListeners) {
+                    if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
+                }
             }
         }
     }
@@ -814,11 +826,14 @@ void ValueAnimator::animateValue(float fraction) {
     // membership matches the old by-value copy exactly: additions wait for
     // the next frame; removals still fire this frame (the scratch holds its
     // own references, the GC-liveness Java gets for free).
-    const size_t numListeners = mUpdateListeners.size();
+    const size_t numListeners = mUpdateListeners ? mUpdateListeners->size() : 0;
     if (numListeners > 0) {
-        mCallerScratch.assign(mUpdateListeners.begin(), mUpdateListeners.end());
+        // Materialize the reusable snapshot on the first frame that has listeners;
+        // the capacity is then reused across frames as before.
+        if (!mCallerScratch) mCallerScratch.reset(new std::vector<AnimatorUpdateListener>());
+        mCallerScratch->assign(mUpdateListeners->begin(), mUpdateListeners->end());
         for (size_t i = 0; i < numListeners; i++) {
-            mCallerScratch[i](*this);
+            (*mCallerScratch)[i](*this);
         }
     }
 }

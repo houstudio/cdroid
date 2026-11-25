@@ -47,6 +47,22 @@ template <class T> class ConstantState;   // animation/animator.h — opaque her
 class Animator;            // animation — opaque (pointer return)
 class StateListAnimator;   // animation — opaque (pointer return)
 
+// Pooled TypedArray ownership — the AOSP TypedArray.obtain()/recycle() +
+// Resources.java SynchronizedPool counterpart (same citation as the
+// styledRecycle buffer pool in typedarray.cc): the obtainStyledAttributes
+// family pops a recycled shell and re-targets it in place (warm path: no
+// allocation), and the handle's destruction routes the shell back through
+// TypedArray::recycle() — released into the bounded pool, deleted on overflow
+// (VelocityTracker::recycle / ViewLocationHolder::recycle idiom). The deleter
+// is defined here, not in typedarray.h, because that header includes this one
+// (Resources::Theme by-value member) — the alias must precede that cycle.
+// Plain std::unique_ptr<TypedArray> remains valid for direct constructions;
+// only the obtain family returns the pooled form.
+struct TypedArrayPoolDeleter {
+    void operator()(TypedArray* ta) const;   // typedarray.cc: ta->recycle()
+};
+using TypedArrayPtr = std::unique_ptr<TypedArray, TypedArrayPoolDeleter>;
+
 class Resources {
 public:
     class Theme;   // defined below (Resources::Theme over this impl)
@@ -162,18 +178,18 @@ public:
     // --- AOSP Resources.obtainStyledAttributes(...) ---
     // AOSP Resources.obtainAttributes(set, attrs): theme-less — only the
     // attributes explicitly set in the XML (no style/theme resolution).
-    std::unique_ptr<TypedArray> obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const;
+    TypedArrayPtr obtainAttributes(const AttributeSet* set, const uint32_t* attrs) const;
     // AttributeSet is nullable (AOSP @Nullable).
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
         const uint32_t* attrs, int defStyleAttr = 0, int defStyleRes = 0) const;
     // Convenience overload: AttributeSet& → AttributeSet*.
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet& set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet& set,
         const uint32_t* attrs, int defStyleAttr = 0, int defStyleRes = 0) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs) const;
 
     // AOSP Resources.obtainTypedArray(@ArrayRes int id).
-    std::unique_ptr<TypedArray> obtainTypedArray(int id) const;
+    TypedArrayPtr obtainTypedArray(int id) const;
 
     // --- Animator caches (AOSP ResourcesImpl.getAnimatorCache() /
     // getStateListAnimatorCache(), ConfigurationBoundResourceCache) ---
@@ -220,14 +236,14 @@ public:
     // AOSP Theme.resolveAttributes(@Nullable int[] themeAttrs, int[] attrs):
     // re-resolve the ?attr ids recorded by TypedArray.extractThemeAttrs()
     // through THIS theme — the applyTheme() re-resolution engine.
-    std::unique_ptr<TypedArray> resolveAttributes(const std::vector<int>& themeAttrs,
+    TypedArrayPtr resolveAttributes(const std::vector<int>& themeAttrs,
                                                   const uint32_t* attrs) const;
     bool resolveAttribute(int resId, TypedValue* outValue, bool resolveRefs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(int resid, const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(int resid, const uint32_t* attrs) const;
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
             const uint32_t* attrs) const;
-    std::unique_ptr<TypedArray> obtainStyledAttributes(const AttributeSet* set,
+    TypedArrayPtr obtainStyledAttributes(const AttributeSet* set,
             const uint32_t* attrs, int defStyleAttr, int defStyleRes) const;
     // --- AOSP @hide face (used by framework-internal theme consumers) ---------
     // Attr resIDs this theme currently has values for.

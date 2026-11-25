@@ -100,6 +100,10 @@ Fragment::~Fragment(){
     delete mDefaultFactory;
     delete mChildHost;
     delete mViewLifecycleOwner;
+    // Lazy nullable string slots (mTag/mTargetWho/mPreviousWho).
+    delete mTag;
+    delete mTargetWho;
+    delete mPreviousWho;
     // mChildFragmentManager (unique_ptr) releases automatically.
     // Last-resort reclaim for the fragment view. Its sole deleter is the exit effect's
     // scheduleDelete post (SpecialEffectsController), which needs the transition clone to end

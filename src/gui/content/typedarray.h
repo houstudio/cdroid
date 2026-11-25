@@ -35,6 +35,8 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <new>                      // placement new (mThemeBuf)
+#include <type_traits>              // aligned_storage (mThemeBuf)
 #include <content/typedvalue.h>     // TypedValue (peekValue/getValue out-param)
 #include <content/resources.h>      // Resources::Theme (mTheme value semantics)
 
@@ -78,6 +80,21 @@ public:
     TypedArray(const TypedArray&) = delete;
     TypedArray& operator=(const TypedArray&) = delete;
     ~TypedArray();
+
+    // --- AOSP TypedArray.obtain()/recycle() (shell pool; see TypedArrayPtr) ---
+    // Pop a recycled shell and re-target it in place (warm path: no allocation,
+    // the StyledAttr buffer comes from the styledRecycle pool as before), or
+    // allocate a fresh one. The argument lists mirror the two constructors.
+    static TypedArrayPtr obtain(const AssetManager2* am2, const StyledAttr* vals, size_t count,
+                                const ResXMLTree* xmlSrc = nullptr, float density = 1.0f,
+                                const Resources* res = nullptr, const Resources::Theme* theme = nullptr);
+    static TypedArrayPtr obtain(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
+                                const ResXMLTree* xmlSrc = nullptr, float density = 1.0f,
+                                const Resources* res = nullptr, const Resources::Theme* theme = nullptr);
+    // AOSP TypedArray.recycle(): reset this shell and hand it to the bounded
+    // shell pool; deleted on overflow (VelocityTracker::recycle /
+    // ViewLocationHolder::recycle idiom). Called by TypedArrayPtr's deleter.
+    void recycle();
     size_t length() const { return mCount; }   // AOSP TypedArray.length()
     bool hasValue(size_t idx) const;
     bool hasValueOrEmpty(size_t idx) const;
@@ -154,6 +171,14 @@ private:
     // final value via the owning Resources (AOSP TypedArray resolves refs in
     // getValue). Non-reference values pass through unchanged.
     bool getResolved(size_t idx, TypedValue* out) const;
+    // In-place re-target of a recycled (reset) shell from obtain(); the two
+    // forms mirror the two constructors, minus construction.
+    void retarget(const AssetManager2* am2, const StyledAttr* vals, size_t count,
+                  const ResXMLTree* xmlSrc, float density,
+                  const Resources* res, const Resources::Theme* theme);
+    void retarget(const AssetManager2* am2, const std::vector<StyledAttr>& vals,
+                  const ResXMLTree* xmlSrc, float density,
+                  const Resources* res, const Resources::Theme* theme);
     const AssetManager2*    mAm;      // engine (string pools / id lookups)
     std::vector<StyledAttr> mOwned;  // owning buffer (empty = non-owning); by-value so the
                                      // shell's own allocation carries it (no extra heap object)
@@ -162,11 +187,34 @@ private:
     const ResXMLTree*       mXml;
     float                   mDensity;
     Resources const*        mResources; // owning Resources (AOSP mResources); nullable
-    // AOSP TypedArray.mTheme (@Nullable): a shared COPY of the theme view —
-    // the view itself is stack-side at the construction sites, so a value
-    // snapshot is kept (cheap: engine pointer + Resources&). Null when the
-    // TypedArray was created without one (obtainTypedArray).
-    std::shared_ptr<const Resources::Theme> mTheme;
+    // AOSP TypedArray.mTheme (@Nullable): a copy of the theme view — the view
+    // itself is stack-side at the construction sites, so a value snapshot is
+    // kept (cheap: engine pointer + Resources&). Absent when the TypedArray
+    // was created without one (obtainTypedArray). Resources::Theme has a
+    // private ctor and a reference member (no default construction), so the
+    // slot is raw storage placement-new'd from the caller's view; mHasTheme
+    // gates every access and ~TypedArray destroys it. Zero allocations — the
+    // old shared_ptr snapshot cost a make_shared block per obtain.
+    std::aligned_storage<sizeof(Resources::Theme), alignof(Resources::Theme)>::type mThemeBuf;
+    bool mHasTheme = false;
+
+    // The theme snapshot, or nullptr when this array was obtained without one.
+    const Resources::Theme* themeView() const {
+        return mHasTheme ? reinterpret_cast<const Resources::Theme*>(&mThemeBuf) : nullptr;
+    }
+    // Construct the theme snapshot from the caller's stack-side view (no-op when null).
+    void setThemeSnapshot(const Resources::Theme* theme) {
+        if (theme != nullptr) {
+            new (static_cast<void*>(&mThemeBuf)) Resources::Theme(*theme);
+            mHasTheme = true;
+        }
+    }
+    void destroyThemeSnapshot() {
+        if (mHasTheme) {
+            reinterpret_cast<const Resources::Theme*>(&mThemeBuf)->~Theme();
+            mHasTheme = false;
+        }
+    }
 };
 
 } // namespace cdroid
