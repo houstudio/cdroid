@@ -260,9 +260,18 @@ std::set<Animator*>ViewPropertyAnimator::map2set(const std::unordered_map<Animat
 
 void ViewPropertyAnimator::cancel() {
     if (mAnimatorMap.size() > 0) {
-        std::set<Animator*>aset= map2set(mAnimatorMap);
-        for (auto a: aset) {
+        // lost clone vs AOSP ViewPropertyAnimator.java:424: the clone holds strong refs,
+        // keeping every animator alive through the loop (GC). onAnimationEnd deletes
+        // entries mid-cancel, so own them here and free only after the dispatch loop.
+        std::vector<Animator*> retired;
+        retired.reserve(mAnimatorMap.size());
+        for (auto& kv : mAnimatorMap) retired.push_back(kv.first);
+        mAnimatorMap.clear();
+        for (Animator* a : retired) {
             a->cancel();
+        }
+        for (Animator* a : retired) {
+            delete a;
         }
     }
     mPendingAnimations.clear();

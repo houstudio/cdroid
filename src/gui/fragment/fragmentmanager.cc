@@ -591,8 +591,12 @@ bool FragmentManager::dispatchCreateOptionsMenu(Menu& menu, MenuInflater& inflat
             newMenus.push_back(f);
         }
     }
-    // Notify fragments that contributed last time but no longer do.
-    for(Fragment* f : mCreatedMenus){
+    // Notify fragments that contributed last time but no longer do. Snapshot first:
+    // onDestroyOptionsMenu may invalidateOptionsMenu() re-entrantly (CDROID rebuilds
+    // synchronously), which rebinds mCreatedMenus mid-walk (androidx rebinds the
+    // field; GC keeps the old list alive — lost clone restored here).
+    std::vector<Fragment*> createdMenus = mCreatedMenus;
+    for(Fragment* f : createdMenus){
         bool still = false;
         for(Fragment* n : newMenus){ if(n == f){ still = true; break; } }
         if(!still) f->onDestroyOptionsMenu();
@@ -930,7 +934,11 @@ void FragmentManager::executeOpsTogether(std::vector<BackStackRecord*>& records,
             if(op.mFragment) getOrCreateStateManager(op.mFragment)->moveToExpectedState();
         }
     }
-    for(Fragment* f : mAdded){
+    // Snapshot first (dispatchStateChange's idiom): a lifecycle callback that
+    // commitNow()s can push/erase mAdded mid-drive (execSingleAction bypasses the
+    // mExecutingActions guard).
+    std::vector<Fragment*> added = mAdded;
+    for(Fragment* f : added){
         if(!f) continue;
         FragmentStateManager* fsm = getOrCreateStateManager(f);
         fsm->setFragmentManagerState(mCurState);

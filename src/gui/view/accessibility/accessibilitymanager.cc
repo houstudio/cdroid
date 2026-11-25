@@ -103,7 +103,10 @@ void AccessibilityManager::sendAccessibilityEvent(AccessibilityEvent& event) {
     // The in-process AccessibilityManagerService dispatch: deliver to every
     // bound service whose eventTypes match (AOSP's server-side second filter).
     // The event is pooled and recycled below — services must copy to retain.
-    for (AccessibilityService* service : mBoundServices) {
+    // Snapshot-then-dispatch: a service may disableSelf()/unregister mid-walk
+    // (lost clone vs AMS notifyAccessibilityServicesDelayedLocked).
+    std::vector<AccessibilityService*> services = mBoundServices;
+    for (AccessibilityService* service : services) {
         if ((dispatchedEvent->getEventType() & service->getServiceInfo().eventTypes) != 0) {
             service->onAccessibilityEvent(*dispatchedEvent);
         }
@@ -174,7 +177,10 @@ void AccessibilityManager::interrupt() {
         LOGE("Interrupt called with accessibility disabled");
         return;
     }
-    for (AccessibilityService* service : mBoundServices) {
+    // Snapshot-then-dispatch: onInterrupt overrides may disableSelf()/unregister
+    // mid-walk (AMS interrupt() snapshots the interface list before dispatch).
+    std::vector<AccessibilityService*> services = mBoundServices;
+    for (AccessibilityService* service : services) {
         service->onInterrupt();
     }
     LOGI_IF(Debug,"Requested interrupt from all services");
@@ -512,25 +518,22 @@ void AccessibilityManager::tryConnectToServiceLocked(IAccessibilityManager servi
 #endif
 
 void AccessibilityManager::notifyAccessibilityStateChanged() {
-    std::vector<AccessibilityStateChangeListener>& listeners = mAccessibilityStateChangeListeners;
     const bool enabled = mIsEnabled;
-
-    const int numListeners = listeners.size();
-    LOGD("numListeners=%d",numListeners);
-    for (int i = 0; i < numListeners; i++) {
-        AccessibilityStateChangeListener listener = listeners.at(i);
+    // lost clone vs AOSP AccessibilityManager.java:2392, snapshot-then-dispatch: a
+    // listener may add/remove mid-walk (the stale count ran .at() off the end).
+    std::vector<AccessibilityStateChangeListener> listeners = mAccessibilityStateChangeListeners;
+    LOGD("numListeners=%d",(int)listeners.size());
+    for (auto& listener : listeners) {
         listener(enabled);
     }
 }
 
 void AccessibilityManager::notifyTouchExplorationStateChanged() {
     bool isTouchExplorationEnabled;
-    std::vector<TouchExplorationStateChangeListener>& listeners =mTouchExplorationStateChangeListeners;
     isTouchExplorationEnabled = mIsTouchExplorationEnabled;
-
-    const int numListeners = listeners.size();
-    for (int i = 0; i < numListeners; i++) {
-        TouchExplorationStateChangeListener listener = listeners.at(i);
+    // lost clone vs AOSP AccessibilityManager.java:2414, snapshot-then-dispatch.
+    std::vector<TouchExplorationStateChangeListener> listeners = mTouchExplorationStateChangeListeners;
+    for (auto& listener : listeners) {
         listener(isTouchExplorationEnabled);
     }
 }

@@ -8580,7 +8580,10 @@ void View::layout(int l, int t, int w, int h){
             mRoundScrollbarRenderer = nullptr;
         }
         if(mListenerInfo){
-            for(auto& ls:mListenerInfo->mOnLayoutChangeListeners){
+            // lost clone vs AOSP View.java:25643, snapshot-then-dispatch: a listener may
+            // add/remove mid-walk (LayoutTransition's change listener self-removes).
+            std::vector<View::OnLayoutChangeListener> listeners = mListenerInfo->mOnLayoutChangeListeners;
+            for(auto& ls:listeners){
                 ls(*this,l, t, w, h,oldL,oldT,oldW,oldH);
             }
         }

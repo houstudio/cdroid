@@ -857,7 +857,10 @@ void LayoutTransition::addChild(ViewGroup* parent, View* child, bool changesLayo
         cancel(CHANGING);
     }
     if (hasListeners() && ((mTransitionTypes & FLAG_APPEARING) == FLAG_APPEARING)) {
-        for (auto& l:mListeners) {
+        // lost clone vs AOSP LayoutTransition.java:1273, snapshot-then-dispatch
+        // (the other six dispatch sites already snapshot).
+        std::vector<TransitionListener> listeners = mListeners;
+        for (auto& l:listeners) {
             if(l.startTransition)l.startTransition(*this, parent, child, APPEARING);
         }
     }
@@ -882,7 +885,9 @@ void LayoutTransition::removeChild(ViewGroup* parent, View* child, bool changesL
         cancel(CHANGING);
     }
     if (hasListeners() && ((mTransitionTypes & FLAG_DISAPPEARING) == FLAG_DISAPPEARING)) {
-        for (auto& l :mListeners) {
+        // lost clone vs AOSP LayoutTransition.java:1378, snapshot-then-dispatch.
+        std::vector<TransitionListener> listeners = mListeners;
+        for (auto& l:listeners) {
             if(l.startTransition)l.startTransition(*this, parent, child, DISAPPEARING);
         }
     }

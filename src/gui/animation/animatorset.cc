@@ -229,7 +229,10 @@ void AnimatorSet::cancel(){
                 if(ls.onAnimationCancel)ls.onAnimationCancel(*this);
             }
         }
-        for (auto node:mPlayingSet){//int i = 0; i < setSize; i++) {
+        // lost clone vs AOSP AnimatorSet.java:423 (android-12 clones mPlayingSet before
+        // the child cancels), snapshot-then-dispatch: a child listener may clear/grow it.
+        std::vector<Node*> playingSet = mPlayingSet;
+        for (Node* node : playingSet) {
             node->mAnimation->cancel();
         }
         mPlayingSet.clear();
@@ -413,7 +416,9 @@ void AnimatorSet::pause() {
         mPauseTime = -1;
         // android-36 callOnPlayingSet(Animator::pause): pause propagates to the
         // playing children (their pause state + pause listeners).
-        for (Node* node : mPlayingSet) {
+        // snapshot-then-dispatch: a child pause listener may mutate mPlayingSet mid-walk.
+        std::vector<Node*> playingSet = mPlayingSet;
+        for (Node* node : playingSet) {
             node->mAnimation->pause();
         }
     }
@@ -427,7 +432,9 @@ void AnimatorSet::resume() {
             addAnimationCallback(0);
         }
         // android-36 callOnPlayingSet(Animator::resume)
-        for (Node* node : mPlayingSet) {
+        // snapshot-then-dispatch: a child resume listener may mutate mPlayingSet mid-walk.
+        std::vector<Node*> playingSet = mPlayingSet;
+        for (Node* node : playingSet) {
             node->mAnimation->resume();
         }
     }
@@ -776,7 +783,11 @@ bool AnimatorSet::doAnimationFrame(int64_t frameTime){
     mLastEventId = latestId;
 
     // Pump a frame to the on-going animators
-    for (Node*node:mPlayingSet){
+    // snapshot-then-dispatch: a child listener firing inside pulseFrame may
+    // mutate mPlayingSet (reverse()/cancel() re-entry) — same hazard the
+    // startAnimation pump at :964 guards against.
+    std::vector<Node*> playingSet = mPlayingSet;
+    for (Node* node:playingSet){
         if (!node->mEnded) {
             pulseFrame(node, getPlayTimeForNode(unscaledPlayTime, node));
         }

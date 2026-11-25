@@ -486,7 +486,10 @@ void AnimatedImageDrawable::postOnAnimationStart(){
         return;
     }
     Runnable r([this](){
-        for (Animatable2::AnimationCallback callback : mAnimationCallbacks) {
+        // snapshot-then-dispatch: a callback may register/unregister (or swap this
+        // drawable out as a background, freeing it) mid-walk.
+        std::vector<Animatable2::AnimationCallback> callbacks = mAnimationCallbacks;
+        for (Animatable2::AnimationCallback& callback : callbacks) {
             if(callback.onAnimationStart)callback.onAnimationStart(*this);
         }
     });
@@ -498,7 +501,10 @@ void AnimatedImageDrawable::postOnAnimationEnd(){
         return;
     }
     Runnable r([this]{
-        for (Animatable2::AnimationCallback callback : mAnimationCallbacks) {
+        // snapshot-then-dispatch: a callback may register/unregister (or swap this
+        // drawable out as a background, freeing it) mid-walk.
+        std::vector<Animatable2::AnimationCallback> callbacks = mAnimationCallbacks;
+        for (Animatable2::AnimationCallback& callback : callbacks) {
             if(callback.onAnimationEnd)callback.onAnimationEnd(*this);
         }
     });

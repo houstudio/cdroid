@@ -310,30 +310,37 @@ void TransitionSet::runAnimators() {
 }
 
 // ---- lifecycle delegation ----
+// The four child loops snapshot mTransitions first (androidx transitionsAsArray:
+// "iterable even if mTransitions has been mutated during the iteration") — child
+// listeners run user code that may addTransition/removeTransition mid-walk.
 void TransitionSet::pause(View* sceneRoot) {
     Transition::pause(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->pause(sceneRoot);
     }
 }
 
 void TransitionSet::resume(View* sceneRoot) {
     Transition::resume(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->resume(sceneRoot);
     }
 }
 
 void TransitionSet::cancel() {
     Transition::cancel();
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->cancel();
     }
 }
 
 void TransitionSet::forceToEnd(ViewGroup* sceneRoot) {
     Transition::forceToEnd(sceneRoot);
-    for (Transition* child : mTransitions) {
+    std::vector<Transition*> children = mTransitions;
+    for (Transition* child : children) {
         child->forceToEnd(sceneRoot);
     }
 }

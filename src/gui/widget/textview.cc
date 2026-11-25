@@ -1502,7 +1502,10 @@ void TextView::removeTextChangedListener(const TextWatcher& watcher) {
 }
 
 void TextView::sendBeforeTextChanged(CharSequence& text, int start, int before, int after) {
-    for(auto l:mListeners) {
+    // snapshot-then-dispatch (GC-equivalent of TextView.java's live list): a watcher
+    // may add/removeTextChangedListener mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for(auto& l:watchers) {
         if(l.beforeTextChanged) l.beforeTextChanged(text, start, before, after);
     }
     if (mText != nullptr && dynamic_cast<Editable*>(mText) != nullptr) {
@@ -1545,7 +1548,9 @@ void TextView::removeAdjacentSuggestionSpans(int pos) {
 }
 
 void TextView::sendAfterTextChanged(Editable& text) {
-    for (auto l:mListeners) {
+    // snapshot-then-dispatch: a watcher may add/remove itself mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for (auto& l:watchers) {
         if(l.afterTextChanged) {
             l.afterTextChanged(text);
         }
@@ -1557,7 +1562,9 @@ void TextView::sendAfterTextChanged(Editable& text) {
 }
 
 void TextView::sendOnTextChanged(CharSequence& text, int start, int before, int after) {
-    for(auto l:mListeners) {
+    // snapshot-then-dispatch: a watcher may add/remove itself mid-walk.
+    std::vector<TextWatcher> watchers = mListeners;
+    for(auto& l:watchers) {
         if(l.onTextChanged) {
             l.onTextChanged(text, start, before, after);
         }

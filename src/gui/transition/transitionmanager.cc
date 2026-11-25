@@ -342,10 +342,19 @@ bool TransitionManager::hasActiveTransitions(ViewGroup* sceneRoot) {
     // static active list forever, clone and all (review T#24). Drop the dead ones the same
     // way onViewDetachedFromWindow would have.
     auto& active = MultiListener::activeListeners();
-    for (size_t i = active.size(); i > 0; --i) {
-        const std::shared_ptr<MultiListener>& listener = active[i - 1];
+    // Snapshot-then-dispatch (by-value shared_ptrs = the GC-equivalent strong refs):
+    // the cancel() below runs user listeners that may grow/nest-mutate the static
+    // registry, and a re-entrant sweep must not double-process this frame's entries.
+    std::vector<std::shared_ptr<MultiListener>> snapshot = active;
+    for (size_t i = snapshot.size(); i > 0; --i) {
+        const std::shared_ptr<MultiListener>& listener = snapshot[i - 1];
         std::shared_ptr<bool> rootAlive = listener->mSceneRootAlive.lock();
-        if (listener && listener->mSceneRoot && !rootAlive) {
+        // mTransition == nullptr: already swept by a nested frame's tombstone.
+        if (listener && listener->mSceneRoot && !rootAlive && listener->mTransition) {
+            // Leave the registry BEFORE dispatching (erase-by-value: nested transitions
+            // may have shifted the live vector since this frame snapshotted it).
+            auto lit = std::find(active.begin(), active.end(), listener);
+            if (lit != active.end()) active.erase(lit);
             // A started clone on a dead root never receives its animator-end end() (the
             // animators tick against freed views). cancel() ends it without touching the
             // root: end() scrubs dead views FIRST (transition.cc), so its tail is safe —
@@ -361,13 +370,13 @@ bool TransitionManager::hasActiveTransitions(ViewGroup* sceneRoot) {
             } else {
                 delete listener->mTransition;
             }
+            listener->mTransition = nullptr; // tombstone: a stale outer snapshot must skip it
             // Drop the stale pending key too, or the dead root stays "pending" forever
             // (review 1004 minor).
             auto& pending = TransitionManager::getPendingTransitions();
             auto pit = std::find(pending.begin(), pending.end(), listener->mSceneRoot);
             if (pit != pending.end()) pending.erase(pit);
             MultiListener::releaseDisplacedSceneViews(listener->mSceneRoot, /*rootAlive=*/false);
-            active.erase(active.begin() + (i - 1));
         }
     }
     // An ANCESTOR-keyed clone captures this whole subtree (captureHierarchy walks down), so a

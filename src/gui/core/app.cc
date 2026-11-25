@@ -1072,8 +1072,13 @@ void App::startActivity(const Intent& intent, ActivityOptions* options){
 void App::dispatchPendingResult(Window* target){
     for(auto it = mPendingResults.begin(); it != mPendingResults.end(); ++it){
         if(it->target == target){
-            it->caller->onActivityResult(it->requestCode, target->getResultCode(), target->getResultData());
+            // Extract-then-dispatch (lost clone vs AOSP ActivityThread.deliverResults:
+            // the result list is transaction-scoped there): the callback may re-enter
+            // startActivityForResult (push_back reallocs this vector under the iterator).
+            Window* caller = it->caller;
+            const int requestCode = it->requestCode;
             mPendingResults.erase(it);
+            caller->onActivityResult(requestCode, target->getResultCode(), target->getResultData());
             return;
         }
     }
