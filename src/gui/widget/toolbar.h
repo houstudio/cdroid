@@ -87,8 +87,8 @@ private:
 
     int mGravity = Gravity::START | Gravity::CENTER_VERTICAL;
 
-    std::string mTitleText;
-    std::string mSubtitleText;
+    std::u16string mTitleText;   // u16: pool-native, title TextView binds exact
+    std::u16string mSubtitleText;
 
     int mTitleTextColor;
     int mSubtitleTextColor;
@@ -180,9 +180,11 @@ public:
     std::string getTitle()const;
     void setTitle(int resId);
     void setTitle(const std::string&);
+    void setTitle(const std::u16string&);   // u16 door: member + TextView bind exact
     std::string getSubtitle()const;
     void setSubtitle(int resId);
     void setSubtitle(const std::string&);
+    void setSubtitle(const std::u16string&);
     void setTitleTextAppearance(Context* context,int resId);
     void setTitleTextAppearance(int resId);
     void setSubtitleTextAppearance(Context* context,int resId);

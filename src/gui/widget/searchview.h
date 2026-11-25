@@ -23,8 +23,11 @@ class Adapter;
  * for ActionBar collapsible action view usage.
  *
  * PORT SEAMS (everything else is line-faithful):
- *  - Java CharSequence query text crosses as std::string (UTF-8), same as
- *    AutoCompleteTextView; a "null" hint is the empty string.
+ *  - Java CharSequence query text crosses the public API as std::string
+ *    (UTF-8), same as AutoCompleteTextView; internal query state
+ *    (mUserQuery/mOldQueryText and the text-watcher path) is UTF-16, so the
+ *    per-keystroke hot path never transcodes. A "null" hint is the empty
+ *    string.
  *  - The suggestion infrastructure behind SearchableInfo/CursorAdapter/
  *    SuggestionsAdapter is not ported: setSearchableInfo accepts the
  *    app/searchableinfo.h stub (defaults keep every dependent branch inert),
@@ -154,8 +157,8 @@ private:
     bool mClearingFocus = false;              // 36:168
     int mMaxWidth = 0;                        // 36:169
     bool mVoiceButtonEnabled = false;         // 36:171
-    std::string mOldQueryText;                // 36:172
-    std::string mUserQuery;                   // 36:174
+    std::u16string mOldQueryText;             // 36:172; u16: pool-native, per-keystroke zero transcode
+    std::u16string mUserQuery;                // 36:174; u16: pool-native, per-keystroke zero transcode
     bool mExpandedInActionView = false;       // 36:176
     int mCollapsedImeOptions = 0;             // 36:178
 
@@ -199,6 +202,7 @@ public:
     std::string getQueryHint()const;                                 // 36:636
 private:
     // Internal UTF-16 form (public std::string faces convert at the edge).
+    std::u16string getQueryU16() const;
     std::u16string getQueryHintU16() const;
 public:
     void setIconifiedByDefault(bool iconified);                      // 36:660
@@ -243,7 +247,7 @@ private:
     void updateQueryHint();                                          // 36:1219
     void updateSearchAutoComplete();                                 // 36:1227
     void updateVoiceButton(bool empty);                              // 36:1271
-    void onTextChanged(const std::string& newText);                  // 36:1291
+    void onTextChanged(CharSequence& newText);                       // 36:1291 (u16: watcher's CharSequence rides straight in)
     void onSubmitQuery();                                            // 36:1305
     void dismissSuggestions();                                       // 36:1319
     void onCloseClicked();                                           // 36:1324

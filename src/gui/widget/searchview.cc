@@ -367,7 +367,7 @@ SearchView::SearchView(Context* context,const AttributeSet* attrs,int defStyleAt
     mSearchSrcTextView->setOnClickListener(mOnClickListener);
 
     mTextWatcher.onTextChanged = [this](CharSequence& s, int, int, int) {  // 36:1823-1834
-        onTextChanged(s.toUTF8());
+        onTextChanged(s);   // u16: the watcher's CharSequence rides straight in
     };
     mSearchSrcTextView->addTextChangedListener(mTextWatcher);
     // mOnEditorActionListener (36:280/1280): ported as SearchAutoComplete's
@@ -537,8 +537,12 @@ void SearchView::setOnSearchClickListener(const View::OnClickListener& listener)
     mOnSearchClickListener = listener;
 }
 
+std::u16string SearchView::getQueryU16()const {  // 36:577 core, UTF-16 domain
+    return mSearchSrcTextView->getText().toUTF16();
+}
+
 std::string SearchView::getQuery()const {  // 36:577
-    return mSearchSrcTextView->getText().toUTF8();
+    return TextUtils::utf16_utf8(getQueryU16());   // boundary conversion
 }
 
 void SearchView::setQuery(const std::string& query, bool submit) {  // 36:589
@@ -546,7 +550,7 @@ void SearchView::setQuery(const std::string& query, bool submit) {  // 36:589
     if (!query.empty()) {
         Editable& e = mSearchSrcTextView->getText();
         Selection::setSelection(&e, (int)e.length());
-        mUserQuery = query;
+        mUserQuery = TextUtils::utf8_utf16(query);   // boundary conversion (public utf8 API)
     }
 
     // If the query is not empty and submit is requested, submit the query
@@ -735,7 +739,7 @@ void SearchView::updateViewsVisibility(bool collapsed) {  // 36:902
     // Visibility of views that are visible when collapsed
     const int visCollapsed = collapsed ? VISIBLE : GONE;
     // Is there text in the query
-    const bool hasText = !mSearchSrcTextView->getText().toUTF8().empty();
+    const bool hasText = !TextUtils::isEmpty(&mSearchSrcTextView->getText());   // u16: length check, zero transcode
 
     mSearchButton->setVisibility(visCollapsed);
     updateSubmitButton(hasText);
@@ -795,7 +799,7 @@ void SearchView::updateSubmitArea() {  // 36:958
 }
 
 void SearchView::updateCloseButton() {  // 36:968
-    const bool hasText = !mSearchSrcTextView->getText().toUTF8().empty();
+    const bool hasText = !TextUtils::isEmpty(&mSearchSrcTextView->getText());   // u16: length check, zero transcode
     // Should we show the close button? It is not shown if there's no focus,
     // field is not iconified by default and there is no text in it.
     const bool showClose = hasText || (mIconifiedByDefault && !mExpandedInActionView);
@@ -843,6 +847,8 @@ bool SearchView::onKeyDown(int keyCode, KeyEvent& event) {  // 36:1040
     // entered query with the action key
     const SearchableInfo::ActionKeyInfo* actionKey = mSearchable->findActionKey(keyCode);
     if ((actionKey != nullptr) && !actionKey->getQueryActionMsg().empty()) {
+        // The query rides the intent-extras chain, which is utf8: one
+        // conversion at the consumer edge (per action-key press, cold path).
         launchQuerySearch(keyCode, actionKey->getQueryActionMsg(),
                 mSearchSrcTextView->getText().toUTF8());
         return true;
@@ -955,23 +961,26 @@ void SearchView::updateVoiceButton(bool empty) {  // 36:1271
     mVoiceButton->setVisibility(visibility);
 }
 
-void SearchView::onTextChanged(const std::string& newText) {  // 36:1291
-    const std::string text = mSearchSrcTextView->getText().toUTF8();
-    mUserQuery = text;
-    const bool hasText = !text.empty();
+void SearchView::onTextChanged(CharSequence& newText) {  // 36:1291
+    CharSequence& text = mSearchSrcTextView->getText();   // same object as newText (watcher host)
+    mUserQuery = text.toUTF16();   // u16 copy only, zero transcode (AOSP: mUserQuery = text)
+    const bool hasText = !TextUtils::isEmpty(&text);
     updateSubmitButton(hasText);
     updateVoiceButton(!hasText);
     updateCloseButton();
     updateSubmitArea();
-    if (mOnQueryChangeListener.onQueryTextChange && newText != mOldQueryText) {
-        mOnQueryChangeListener.onQueryTextChange(newText);
+    if (mOnQueryChangeListener.onQueryTextChange && mUserQuery != mOldQueryText) {
+        // utf8 listener face: one boundary conversion, gated on real change
+        mOnQueryChangeListener.onQueryTextChange(TextUtils::utf16_utf8(mUserQuery));
     }
-    mOldQueryText = newText;
+    mOldQueryText = mUserQuery;
 }
 
 void SearchView::onSubmitQuery() {  // 36:1305
-    const std::string query = mSearchSrcTextView->getText().toUTF8();
     if (TextUtils::getTrimmedLength(&mSearchSrcTextView->getText()) > 0) {
+        // utf8 consumer edge (listener face + intent extras): converted once
+        // behind the emptiness guard, shared by both consumers below.
+        const std::string query = mSearchSrcTextView->getText().toUTF8();
         if (mOnQueryChangeListener.onQueryTextSubmit == nullptr
                 || !mOnQueryChangeListener.onQueryTextSubmit(query)) {
             if (mSearchable != nullptr) {
@@ -988,8 +997,7 @@ void SearchView::dismissSuggestions() {  // 36:1319
 }
 
 void SearchView::onCloseClicked() {  // 36:1324
-    const std::string text = mSearchSrcTextView->getText().toUTF8();
-    if (text.empty()) {
+    if (TextUtils::isEmpty(&mSearchSrcTextView->getText())) {   // u16: length check, zero transcode
         if (mIconifiedByDefault) {
             // If the app doesn't override the close behavior
             if (mOnCloseListener.onClose == nullptr || !mOnCloseListener.onClose()) {
@@ -1000,7 +1008,7 @@ void SearchView::onCloseClicked() {  // 36:1324
             }
         }
     } else {
-        mSearchSrcTextView->setText(std::string());
+        mSearchSrcTextView->setText(std::u16string());   // u16 door: clearing, no transcode
         mSearchSrcTextView->requestFocus();
         mSearchSrcTextView->setImeVisibility(true);
     }
@@ -1208,7 +1216,7 @@ Intent* SearchView::createIntent(const std::string& action, Uri* data,  // 36:16
     if (data != nullptr) {
         intent->setData(data);
     }
-    intent->putExtra(SM_USER_QUERY, mUserQuery);
+    intent->putExtra(SM_USER_QUERY, TextUtils::utf16_utf8(mUserQuery));   // intent extras are utf8: boundary conversion
     if (!query.empty()) {
         intent->putExtra(SM_QUERY, query);
     }

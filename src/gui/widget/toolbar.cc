@@ -93,12 +93,12 @@ Toolbar::Toolbar(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int def
     mCollapseIcon = a->getDrawable(R::styleable::Toolbar_collapseIcon);
     mCollapseDescription = a->getString(R::styleable::Toolbar_collapseContentDescription);   // cold utf8-stored chain
 
-    std::string title = a->getString(R::styleable::Toolbar_title);   // cold utf8-API chain (setTitle takes std::string)
+    std::u16string title = a->getText(R::styleable::Toolbar_title);   // u16 door: attr to view, no transcode
     if (!title.empty()){
         setTitle(title);
     }
 
-    std::string subtitle = a->getString(R::styleable::Toolbar_subtitle);   // cold utf8-API chain (setSubtitle takes std::string)
+    std::u16string subtitle = a->getText(R::styleable::Toolbar_subtitle);   // u16 door: attr to view, no transcode
     if (!subtitle.empty()) {
         setSubtitle(subtitle);
     }
@@ -435,16 +435,19 @@ void Toolbar::collapseActionView(){
 }
 
 std::string Toolbar::getTitle()const{
-    return mTitleText;
+    return TextUtils::utf16_utf8(mTitleText);   // boundary conversion
 }
 
 void Toolbar::setTitle(int resId){
-    // AOSP resolves via getContext().getText(resId); the port's title API is
-    // std::string, so getString() is the idiom.
-    setTitle(getContext()->getString(resId));
+    // AOSP resolves via getContext().getText(resId); getText is the u16 door.
+    setTitle(getContext()->getText(resId));
 }
 
 void Toolbar::setTitle(const std::string&title){
+    setTitle(TextUtils::utf8_utf16(title));   // boundary conversion
+}
+
+void Toolbar::setTitle(const std::u16string&title){
     if (!title.empty()) {
         if (mTitleTextView == nullptr) {
             Context* context = getContext();
@@ -475,15 +478,19 @@ void Toolbar::setTitle(const std::string&title){
 }
 
 std::string Toolbar::getSubtitle()const{
-    return mSubtitleText;
+    return TextUtils::utf16_utf8(mSubtitleText);   // boundary conversion
 }
 
 void Toolbar::setSubtitle(int resId){
-    // AOSP resolves via getContext().getText(resId); see setTitle(int).
-    setSubtitle(getContext()->getString(resId));
+    // AOSP resolves via getContext().getText(resId); getText is the u16 door.
+    setSubtitle(getContext()->getText(resId));
 }
 
 void Toolbar::setSubtitle(const std::string&subtitle){
+    setSubtitle(TextUtils::utf8_utf16(subtitle));   // boundary conversion
+}
+
+void Toolbar::setSubtitle(const std::u16string&subtitle){
     if (!subtitle.empty()) {
         if (mSubtitleTextView == nullptr) {
             mSubtitleTextView = new TextView(mContext,nullptr);
