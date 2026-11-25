@@ -119,7 +119,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Gradient drawables"
+                android:text="@string/sec_gradient"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -168,7 +168,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AnimatedVectorDrawable — tap to animate"
+                android:text="@string/sec_avd"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout
@@ -183,12 +183,12 @@
                     android:layout_height="72dp"
                     android:scaleType="fitCenter"
                     android:clickable="true"
-                    android:contentDescription="Animated vector toggle icon" />
+                    android:contentDescription="@string/cd_avd_icon" />
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="16dp"
-                    android:text="Vector paths morph between checked/unchecked states with a smooth animation."
+                    android:text="@string/avd_hint"
                     android:textColor="@color/text_primary"
                     android:textSize="@dimen/body_size" />
             </LinearLayout>

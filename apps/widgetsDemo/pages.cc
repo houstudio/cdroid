@@ -262,42 +262,53 @@ public:
 
 void setupButtons(View* page) {
     TextView* result = (TextView*)page->findViewById(widgetsDemo::R::id::result_tv);
+    Context* ctx = page->getContext();
 
     Button* btn = (Button*)page->findViewById(widgetsDemo::R::id::btn_default);
-    if (btn) btn->setOnClickListener([result](View&) { setResult(result, "Primary button clicked"); });
+    if (btn) btn->setOnClickListener([result, ctx](View&) {
+        setResult(result, ctx->getString(widgetsDemo::R::string::fb_primary));
+    });
 
     btn = (Button*)page->findViewById(widgetsDemo::R::id::btn_outline);
-    if (btn) btn->setOnClickListener([result](View&) { setResult(result, "Outline button clicked"); });
+    if (btn) btn->setOnClickListener([result, ctx](View&) {
+        setResult(result, ctx->getString(widgetsDemo::R::string::fb_outline));
+    });
 
     btn = (Button*)page->findViewById(widgetsDemo::R::id::btn_ripple);
-    if (btn) btn->setOnClickListener([result](View&) { setResult(result, "Ripple button clicked"); });
+    if (btn) btn->setOnClickListener([result, ctx](View&) {
+        setResult(result, ctx->getString(widgetsDemo::R::string::fb_ripple));
+    });
 
     ToggleButton* toggle = (ToggleButton*)page->findViewById(widgetsDemo::R::id::toggle);
-    if (toggle) toggle->setOnCheckedChangeListener([result](CompoundButton&, bool c) {
-        setResult(result, c ? "Toggle: ON" : "Toggle: OFF");
+    if (toggle) toggle->setOnCheckedChangeListener([result, ctx](CompoundButton&, bool c) {
+        setResult(result, ctx->getString(c ? widgetsDemo::R::string::fb_toggle_on
+                                           : widgetsDemo::R::string::fb_toggle_off));
     });
 
     Switch* sw = (Switch*)page->findViewById(widgetsDemo::R::id::switch1);
-    if (sw) sw->setOnCheckedChangeListener([result](CompoundButton&, bool c) {
-        setResult(result, c ? "Switch: ON" : "Switch: OFF");
+    if (sw) sw->setOnCheckedChangeListener([result, ctx](CompoundButton&, bool c) {
+        setResult(result, ctx->getString(c ? widgetsDemo::R::string::fb_switch_on
+                                           : widgetsDemo::R::string::fb_switch_off));
     });
 
     CheckBox* chk = (CheckBox*)page->findViewById(widgetsDemo::R::id::checkbox);
-    if (chk) chk->setOnCheckedChangeListener([result](CompoundButton&, bool c) {
-        setResult(result, c ? "CheckBox: checked" : "CheckBox: unchecked");
+    if (chk) chk->setOnCheckedChangeListener([result, ctx](CompoundButton&, bool c) {
+        setResult(result, ctx->getString(c ? widgetsDemo::R::string::fb_check_on
+                                           : widgetsDemo::R::string::fb_check_off));
     });
 
     RadioGroup* rg = (RadioGroup*)page->findViewById(widgetsDemo::R::id::radiogroup);
-    if (rg) rg->setOnCheckedChangeListener([result](RadioGroup& group, int checkedId) {
+    if (rg) rg->setOnCheckedChangeListener([result, ctx](RadioGroup& group, int checkedId) {
         if (checkedId != View::NO_ID) {
             RadioButton* rb = (RadioButton*)group.findViewById(checkedId);
-            if (rb) setResult(result, "Radio: " + rb->getText().toUTF8());
+            if (rb) setResult(result, ctx->getString(widgetsDemo::R::string::fb_radio_fmt,
+                                                     rb->getText().toUTF8()));
         }
     });
 
     RatingBar* rating = (RatingBar*)page->findViewById(widgetsDemo::R::id::rating);
-    if (rating) rating->setOnRatingBarChangeListener([result](RatingBar&, float r, bool) {
-        setResult(result, "Rating: " + std::to_string((int)r) + " star(s)");
+    if (rating) rating->setOnRatingBarChangeListener([result, ctx](RatingBar&, float r, bool) {
+        setResult(result, ctx->getString(widgetsDemo::R::string::fb_rating_fmt, (int)r));
     });
 }
 
@@ -493,9 +504,9 @@ void setupAdapter(View* page) {
         lv->setTag(View::generateViewId(), adapter,
                    [](void* p) { delete static_cast<ClassicListAdapter*>(p); });
         lv->setOnItemClickListener([feedback](AdapterView&, View& v, int position, long) {
-            if (feedback) feedback->setText(std::string("ListView 点击: ")
-                    + ((TextView&)v).getText().toUTF8()
-                    + " · position " + std::to_string(position));
+            if (feedback) feedback->setText(feedback->getContext()->getString(
+                    widgetsDemo::R::string::ad_fb_lv_fmt,
+                    ((TextView&)v).getText().toUTF8(), position));
         });
     }
 
@@ -510,9 +521,9 @@ void setupAdapter(View* page) {
         gv->setTag(View::generateViewId(), adapter,
                    [](void* p) { delete static_cast<ClassicGridAdapter*>(p); });
         gv->setOnItemClickListener([feedback](AdapterView&, View& v, int position, long) {
-            if (feedback) feedback->setText(std::string("GridView 点击: ")
-                    + ((TextView&)v).getText().toUTF8()
-                    + " · position " + std::to_string(position));
+            if (feedback) feedback->setText(feedback->getContext()->getString(
+                    widgetsDemo::R::string::ad_fb_gv_fmt,
+                    ((TextView&)v).getText().toUTF8(), position));
         });
     }
 
@@ -533,8 +544,9 @@ void setupAdapter(View* page) {
         AdapterView::OnItemSelectedListener listener;
         listener.onItemSelected = [feedback](AdapterView& parent, View&, int position, long) {
             // The closed row is a LinearLayout now; take the value from the adapter.
-            if (feedback) feedback->setText(std::string("Spinner (dialog) 选中: ")
-                    + (*(std::string*)parent.getItemAtPosition(position)));
+            if (feedback) feedback->setText(feedback->getContext()->getString(
+                    widgetsDemo::R::string::ad_fb_spinner_dialog_fmt,
+                    *(std::string*)parent.getItemAtPosition(position)));
         };
         spDialog->setOnItemSelectedListener(listener);
     }
@@ -552,8 +564,9 @@ void setupAdapter(View* page) {
         spDropdown->setSelection(1);
         AdapterView::OnItemSelectedListener listener;
         listener.onItemSelected = [feedback](AdapterView& parent, View&, int position, long) {
-            if (feedback) feedback->setText(std::string("Spinner (dropdown) 选中: ")
-                    + (*(std::string*)parent.getItemAtPosition(position)));
+            if (feedback) feedback->setText(feedback->getContext()->getString(
+                    widgetsDemo::R::string::ad_fb_spinner_dropdown_fmt,
+                    *(std::string*)parent.getItemAtPosition(position)));
         };
         spDropdown->setOnItemSelectedListener(listener);
     }
@@ -599,7 +612,8 @@ void setupMisc(View* page) {
         if (!valueTv) return;
         int t = npTemp ? npTemp->getValue() : 22;
         int s = npSpeed ? npSpeed->getValue() : 2;
-        valueTv->setText(std::to_string(t) + u8"°C · fan " + std::to_string(s));
+        valueTv->setText(valueTv->getContext()->getString(
+                widgetsDemo::R::string::np_value_fmt, t, s));
     };
     if (npTemp) {
         npTemp->setOnValueChangedListener([refresh](NumberPicker&, int, int) { refresh(); });
@@ -667,18 +681,20 @@ void setupMisc(View* page) {
     // Feedback buttons.
     Button* toastBtn = (Button*)page->findViewById(widgetsDemo::R::id::btn_toast);
     if (toastBtn) toastBtn->setOnClickListener([](View&) {
-        Toast::makeText(&App::getInstance(), "cdroid — hello toast!", 2000)->show();
+        App& app = App::getInstance();
+        Toast::makeText(&app, app.getString(widgetsDemo::R::string::misc_toast_msg), 2000)->show();
     });
     Button* dialogBtn = (Button*)page->findViewById(widgetsDemo::R::id::btn_dialog);
     if (dialogBtn) dialogBtn->setOnClickListener([](View&) {
         auto f = [](DialogInterface&, int) {};
         // CDROID port tax: Dialog is owner-managed (dismiss does not free);
         // auto-free on the dismiss edge (preferencedemo showAutoDelete shape).
+        // OK/Cancel come from the framework's own string resources.
         AlertDialog* dialog = AlertDialog::Builder(&App::getInstance())
             .setTitle("cdroid")
-            .setMessage("This is a modal AlertDialog built from AlertDialog::Builder.")
-            .setPositiveButton("OK", f)
-            .setNegativeButton("Cancel", f)
+            .setMessage(App::getInstance().getString(widgetsDemo::R::string::misc_dialog_msg))
+            .setPositiveButton(cdroid::internal::R::string::ok, f)
+            .setNegativeButton(cdroid::internal::R::string::cancel, f)
             .create();
         dialog->setOnDismissListener([dialog](Dialog&) {
             Handler* h = new Handler();
@@ -693,16 +709,18 @@ void setupDateTime(View* page) {
     Chronometer* chrono = (Chronometer*)page->findViewById(widgetsDemo::R::id::chrono);
     Button* ctoggle = (Button*)page->findViewById(widgetsDemo::R::id::chrono_toggle);
     if (chrono && ctoggle) {
-        chrono->setFormat("Elapsed: %s");
+        chrono->setFormat(chrono->getContext()->getString(widgetsDemo::R::string::chrono_format));
         auto running = std::make_shared<bool>(false);
         ctoggle->setOnClickListener([chrono, ctoggle, running](View&) {
             if (*running) {
                 chrono->stop();
-                ctoggle->setText("Start");
+                ctoggle->setText(ctoggle->getContext()->getString(
+                        widgetsDemo::R::string::chrono_start));
             } else {
                 chrono->setBase(SystemClock::uptimeMillis());
                 chrono->start();
-                ctoggle->setText("Stop");
+                ctoggle->setText(ctoggle->getContext()->getString(
+                        widgetsDemo::R::string::chrono_stop));
             }
             *running = !*running;
         });
@@ -946,13 +964,13 @@ void setupFlipper(View* page) {
 
     ViewFlipper* vf = (ViewFlipper*)page->findViewById(widgetsDemo::R::id::flipper);
     TextView* status = (TextView*)page->findViewById(widgetsDemo::R::id::flip_status);
-    auto updateStatus = [vf, status](View& v) {
+    auto updateStatus = [vf, status, ctx](View& v) {
         (void)v;
         if (vf && status) {
-            status->setText(std::string("ViewFlipper · 第 ") +
-                    std::to_string(vf->getDisplayedChild() + 1) + " / " +
-                    std::to_string(vf->getChildCount()) + " 页 · " +
-                    (vf->isFlipping() ? "自动翻页中" : "已暂停"));
+            status->setText(ctx->getString(widgetsDemo::R::string::flip_status_fmt,
+                    vf->getDisplayedChild() + 1, vf->getChildCount(),
+                    ctx->getString(vf->isFlipping() ? widgetsDemo::R::string::flip_state_auto
+                                                    : widgetsDemo::R::string::flip_state_paused)));
         }
     };
     if (vf) {
@@ -980,10 +998,10 @@ void setupFlipper(View* page) {
         if (!vf) return;
         if (vf->isFlipping()) {
             vf->stopFlipping();
-            b->setText("开始自动");
+            b->setText(b->getContext()->getString(widgetsDemo::R::string::flip_auto_start));
         } else {
             vf->startFlipping();
-            b->setText("暂停自动");
+            b->setText(b->getContext()->getString(widgetsDemo::R::string::flip_auto_stop));
         }
         updateStatus(v);
     });
@@ -994,19 +1012,24 @@ void setupFlipper(View* page) {
     TextSwitcher* ts = (TextSwitcher*)page->findViewById(widgetsDemo::R::id::ts_switcher);
     TextView* tsStatus = (TextView*)page->findViewById(widgetsDemo::R::id::ts_status);
     if (ts) {
-        static const std::vector<std::string> kTicker = {
-            "StaticLayout 断行 · minikin 度量",
-            "Spannable 富文本 · BiDi 算法",
-            "ViewFlipper 自动翻页 · ViewAnimator 家族",
-            "TextSwitcher 双 TextView 交替",
-        };
+        // The animator/listener callbacks outlive this setup call, so the
+        // ticker list rides a shared_ptr they all hold (the old static vector
+        // had process lifetime instead — fine for literals, wrong for
+        // per-build resource reads).
+        auto kTicker = std::make_shared<std::vector<std::string>>(std::vector<std::string>{
+            ctx->getString(widgetsDemo::R::string::flip_ts_item1),
+            ctx->getString(widgetsDemo::R::string::flip_ts_item2),
+            ctx->getString(widgetsDemo::R::string::flip_ts_item3),
+            ctx->getString(widgetsDemo::R::string::flip_ts_item4),
+        });
         auto idx = std::make_shared<size_t>(0);
         auto tsAuto = std::make_shared<bool>(true);
-        auto updateTsStatus = [tsStatus, idx, tsAuto]() {
+        auto updateTsStatus = [tsStatus, idx, tsAuto, ctx, kTicker]() {
             if (!tsStatus) return;
-            tsStatus->setText(std::string("TextSwitcher · 第 ") +
-                    std::to_string(*idx + 1) + " / " + std::to_string(kTicker.size()) +
-                    " 条 · " + (*tsAuto ? "自动轮播中" : "已暂停"));
+            tsStatus->setText(ctx->getString(widgetsDemo::R::string::ts_status_fmt,
+                    *idx + 1, kTicker->size(),
+                    ctx->getString(*tsAuto ? widgetsDemo::R::string::flip_state_auto
+                                           : widgetsDemo::R::string::flip_state_paused)));
         };
         // 2 s auto ticker driven by an infinitely RESTARTing ValueAnimator — the AOSP
         // loop primitive. A self-reposting Runnable cannot be written without a heap
@@ -1018,9 +1041,9 @@ void setupFlipper(View* page) {
         tsAnim->setDuration(2000);
         tsAnim->setRepeatCount(ValueAnimator::INFINITE);
         Animator::AnimatorListener tsTick;
-        tsTick.onAnimationRepeat = [ts, idx, updateTsStatus](Animator&) {
-            *idx = (*idx + 1) % kTicker.size();
-            ts->setCurrentText(kTicker[*idx]);
+        tsTick.onAnimationRepeat = [ts, idx, kTicker, updateTsStatus](Animator&) {
+            *idx = (*idx + 1) % kTicker->size();
+            ts->setCurrentText((*kTicker)[*idx]);
             updateTsStatus();
         };
         tsAnim->addListener(tsTick);
@@ -1031,13 +1054,13 @@ void setupFlipper(View* page) {
                 ctx, cdroid::internal::R::anim::slide_in_right));
         ts->setOutAnimation(AnimationUtils::loadAnimation(
                 ctx, cdroid::internal::R::anim::slide_out_left));
-        ts->setCurrentText(kTicker[0]);
+        ts->setCurrentText((*kTicker)[0]);
         updateTsStatus();
         tsAnim->start();
         Button* tb = (Button*)page->findViewById(widgetsDemo::R::id::ts_next);
-        if (tb) tb->setOnClickListener([ts, idx, tsAuto, tsAnim](View&) {
-            *idx = (*idx + 1) % kTicker.size();
-            ts->setCurrentText(kTicker[*idx]);
+        if (tb) tb->setOnClickListener([ts, idx, kTicker, tsAuto, tsAnim](View&) {
+            *idx = (*idx + 1) % kTicker->size();
+            ts->setCurrentText((*kTicker)[*idx]);
             if (*tsAuto) {  // restart the auto window from the manual step
                 tsAnim->cancel();
                 tsAnim->start();
@@ -1046,7 +1069,9 @@ void setupFlipper(View* page) {
         tb = (Button*)page->findViewById(widgetsDemo::R::id::ts_auto);
         if (tb) tb->setOnClickListener([ts, tsAuto, tsAnim, tb, updateTsStatus](View&) {
             *tsAuto = !*tsAuto;
-            tb->setText(*tsAuto ? "暂停自动" : "开始自动");
+            tb->setText(tb->getContext()->getString(*tsAuto
+                    ? widgetsDemo::R::string::flip_auto_stop
+                    : widgetsDemo::R::string::flip_auto_start));
             if (*tsAuto) tsAnim->start();
             else tsAnim->cancel();
             updateTsStatus();
@@ -1076,14 +1101,13 @@ void setupFlipper(View* page) {
         // copies from them.
         auto protos = std::make_shared<std::vector<Drawable*>>();
         for (int resId : kPhotos) protos->push_back(ctx->getDrawable(resId));
-        auto showPhoto = [isw, which, iswStatus, protos](int step) {
+        auto showPhoto = [isw, which, iswStatus, protos, ctx](int step) {
             *which = (*which + step + kPhotoCount) % kPhotoCount;
             Drawable* proto = (*protos)[*which];
             isw->setImageDrawable(proto->getConstantState()->newDrawable());
             if (iswStatus) {
-                iswStatus->setText(std::string("ImageSwitcher · 第 ") +
-                        std::to_string(*which + 1) + " / " + std::to_string(kPhotoCount) +
-                        " 张 · 640x360");
+                iswStatus->setText(ctx->getString(widgetsDemo::R::string::isw_status_fmt,
+                        *which + 1, (int)kPhotoCount));
             }
         };
         // Same ticker shape as the TextSwitcher above: RESTARTing ValueAnimator,
@@ -1120,7 +1144,9 @@ void setupFlipper(View* page) {
         ib = (Button*)page->findViewById(widgetsDemo::R::id::isw_auto);
         if (ib) ib->setOnClickListener([isw, iswAuto, iswAnim, ib](View&) {
             *iswAuto = !*iswAuto;
-            ib->setText(*iswAuto ? "暂停自动" : "开始自动");
+            ib->setText(ib->getContext()->getString(*iswAuto
+                    ? widgetsDemo::R::string::flip_auto_stop
+                    : widgetsDemo::R::string::flip_auto_start));
             if (*iswAuto) iswAnim->start();
             else iswAnim->cancel();
         });

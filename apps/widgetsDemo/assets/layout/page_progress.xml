@@ -213,7 +213,7 @@
                 android:layout_height="wrap_content"
                 android:max="100"
                 android:progress="40"
-                android:contentDescription="Demo seek bar" />
+                android:contentDescription="@string/cd_seekbar" />
         </LinearLayout>
 
         <!-- Progress style variants: tinted capsule bars, thin line, circles -->
@@ -319,7 +319,7 @@
                 android:layout_marginTop="12dp"
                 android:enabled="false"
                 android:max="100" android:progress="80"
-                android:contentDescription="Seek bar (disabled)" />
+                android:contentDescription="@string/cd_seekbar_disabled" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -68,7 +68,7 @@
                         android:id="@+id/np_value_tv"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="22°C · fan 2"
+                        android:text="@string/np_value_initial"
                         android:textColor="@color/accent"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -76,7 +76,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Drag the wheels to pick a temperature and a fan speed."
+                        android:text="@string/np_hint"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -94,7 +94,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AChart — live line chart"
+                android:text="@string/sec_chart"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <FrameLayout
@@ -136,7 +136,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginLeft="14dp"
-                    android:text="Scan to open the cdroid documentation site. QRCodeView renders any text into a scannable 2D code."
+                    android:text="@string/qr_hint"
                     android:textColor="@color/text_primary"
                     android:textSize="@dimen/body_size" />
             </LinearLayout>
@@ -152,7 +152,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Feedback"
+                android:text="@string/sec_feedback"
                 android:textColor="@color/text_secondary"
                 android:textSize="@dimen/section_size" />
             <LinearLayout

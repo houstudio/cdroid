@@ -107,4 +107,121 @@
     <string name="ad_spinner_hint_dialog">spinnerMode=dialog&#10;AlertDialog 弹窗选择</string>
     <string name="ad_spinner_hint_dropdown">spinnerMode=dropdown&#10;ListPopupWindow 下拉</string>
     <string name="ad_spinner_prompt">请选择情景模式</string>
+
+    <!-- Buttons page: button/switch/choice labels and click feedback -->
+    <string name="btn_primary">主按钮</string>
+    <string name="btn_outline">描边按钮</string>
+    <string name="btn_ripple">涟漪</string>
+    <string name="sw_label">Switch 开关</string>
+    <string name="toggle_on">Toggle: 开</string>
+    <string name="toggle_off">Toggle: 关</string>
+    <string name="cb_label">CheckBox 复选</string>
+    <string name="sw_blue">蓝色 · 选中</string>
+    <string name="sw_green">绿色轨道</string>
+    <string name="sw_purple">紫色轨道</string>
+    <string name="sw_show_text">轨道文字</string>
+    <string name="sw_text_on">ON</string>
+    <string name="sw_text_off">OFF</string>
+    <string name="sw_disabled_on">禁用 · 开</string>
+    <string name="sw_disabled_off">禁用 · 关</string>
+    <string name="btn_full">全宽主按钮 Full-width</string>
+    <string name="btn_small">小号</string>
+    <string name="btn_success">成功色</string>
+    <string name="btn_danger">危险色</string>
+    <string name="btn_disabled">禁用按钮 Disabled</string>
+    <string name="radio_a">选项 A</string>
+    <string name="radio_b">选项 B</string>
+    <string name="fb_primary">Primary button clicked</string>
+    <string name="fb_outline">Outline button clicked</string>
+    <string name="fb_ripple">Ripple button clicked</string>
+    <string name="fb_toggle_on">Toggle: ON</string>
+    <string name="fb_toggle_off">Toggle: OFF</string>
+    <string name="fb_switch_on">Switch: ON</string>
+    <string name="fb_switch_off">Switch: OFF</string>
+    <string name="fb_check_on">CheckBox: checked</string>
+    <string name="fb_check_off">CheckBox: unchecked</string>
+    <string name="fb_radio_fmt">Radio: %1$s</string>
+    <string name="fb_rating_fmt">Rating: %1$d star(s)</string>
+
+    <!-- Progress page: seek-bar accessibility labels -->
+    <string name="cd_seekbar">Demo seek bar</string>
+    <string name="cd_seekbar_disabled">Seek bar (disabled)</string>
+
+    <!-- Text page: span/emoji/marquee/edittext cards -->
+    <string name="sec_spannable">Spannable styles</string>
+    <string name="emoji_note">Symbols come from the fallback font in fonts.xml; flags, ZWJ families, skin tones and keycaps need a full emoji font (e.g. Noto Emoji) — boxes until it is added.</string>
+    <string name="emoji_edit_text">☺ ❤ 😀 edit me: caret moves and backspace deletes whole clusters</string>
+    <string name="emoji_edit_hint">Emoji cluster editing</string>
+    <string name="sec_marquee">Marquee (auto-scrolling)</string>
+    <string name="marquee_text">CDROID ports Android\'s TextView layout engine line-by-line — BiDi, spans, ellipsize and marquee all included — StaticLayout line breaking, minikin measurement, spannable rich text, and a faithful marquee that keeps scrolling forever like a status-bar notification on a real device.</string>
+    <string name="edit_hint">Type some text…</string>
+    <string name="edit_pwd_hint">Password field</string>
+    <string name="edit_num_hint">Number field</string>
+    <string name="sec_spinner">Spinner (dropdown)</string>
+
+    <!-- Images page -->
+    <string name="sec_gradient">Gradient drawables</string>
+    <string name="sec_avd">AnimatedVectorDrawable — tap to animate</string>
+    <string name="avd_hint">Vector paths morph between checked/unchecked states with a smooth animation.</string>
+    <string name="cd_avd_icon">Animated vector toggle icon</string>
+
+    <!-- Animation page: VPA trigger buttons -->
+    <string name="sec_triggers">Triggers</string>
+    <string name="anim_rotate">Rotate</string>
+    <string name="anim_scale">Scale</string>
+    <string name="anim_move">Move</string>
+    <string name="anim_fade">Fade</string>
+    <string name="anim_combo">Combo</string>
+    <string name="anim_reset">Reset</string>
+    <string name="cd_asld_star">Star state animation</string>
+
+    <!-- DateTime page: picker section titles + chronometer -->
+    <string name="sec_textclock">TextClock — live</string>
+    <string name="sec_tp_clock">TimePicker — clock mode</string>
+    <string name="sec_tp_spinner">TimePicker — spinner mode</string>
+    <string name="sec_dp_spinner">DatePicker — spinner mode</string>
+    <string name="sec_dp_calendar">DatePicker — calendar mode</string>
+    <string name="sec_calview_holo">CalendarView — holo mode (default)</string>
+    <string name="sec_calview_material">CalendarView — material mode</string>
+    <string name="chrono_format">Elapsed: %s</string>
+    <string name="chrono_start">Start</string>
+    <string name="chrono_stop">Stop</string>
+
+    <!-- Misc page: NumberPicker / AChart / QR / feedback cards -->
+    <string name="np_value_fmt">%1$d°C · fan %2$d</string>
+    <string name="np_value_initial">22°C · fan 2</string>
+    <string name="np_hint">Drag the wheels to pick a temperature and a fan speed.</string>
+    <string name="sec_chart">AChart — live line chart</string>
+    <string name="qr_hint">Scan to open the cdroid documentation site. QRCodeView renders any text into a scannable 2D code.</string>
+    <string name="sec_feedback">Feedback</string>
+    <string name="misc_toast_msg">cdroid — hello toast!</string>
+    <string name="misc_dialog_msg">This is a modal AlertDialog built from AlertDialog::Builder.</string>
+
+    <!-- Constraint page: section titles + helper captions -->
+    <string name="sec_chain">Chain Styles</string>
+    <string name="flow_hint">chips wrap into rows</string>
+    <string name="barrier_hint">the yellow bar tracks the lower of A/B</string>
+    <string name="sec_guideline">Guideline modes</string>
+
+    <!-- Motion page -->
+    <string name="ml_hint">Tap any box — arc paths + easing + multi-child</string>
+    <string name="sec_rotary">Rotary Dial</string>
+    <string name="rotary_hint">drag the ring clockwise past a digit, release — the dial spins back and dials</string>
+
+    <!-- Flipper page: switcher status lines + ticker contents -->
+    <string name="flip_state_auto">自动翻页中</string>
+    <string name="flip_state_paused">已暂停</string>
+    <string name="flip_status_fmt">ViewFlipper · 第 %1$d / %2$d 页 · %3$s</string>
+    <string name="ts_status_fmt">TextSwitcher · 第 %1$d / %2$d 条 · %3$s</string>
+    <string name="flip_ts_item1">StaticLayout 断行 · minikin 度量</string>
+    <string name="flip_ts_item2">Spannable 富文本 · BiDi 算法</string>
+    <string name="flip_ts_item3">ViewFlipper 自动翻页 · ViewAnimator 家族</string>
+    <string name="flip_ts_item4">TextSwitcher 双 TextView 交替</string>
+    <string name="isw_status_fmt">ImageSwitcher · 第 %1$d / %2$d 张 · 640x360</string>
+
+    <!-- Adapter page: click/selection feedback lines -->
+    <string name="ad_fb_lv_fmt">ListView 点击: %1$s · position %2$d</string>
+    <string name="ad_fb_gv_fmt">GridView 点击: %1$s · position %2$d</string>
+    <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) 选中: %1$s</string>
+    <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) 选中: %1$s</string>
 </resources>

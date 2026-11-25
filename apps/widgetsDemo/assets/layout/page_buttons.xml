@@ -55,7 +55,7 @@
                     android:background="@drawable/btn_primary"
                     android:stateListAnimator="@animator/press_scale"
                     android:textColor="#FFFFFFFF"
-                    android:text="主按钮" />
+                    android:text="@string/btn_primary" />
                 <Button
                     android:id="@+id/btn_outline"
                     android:layout_width="0dp"
@@ -65,7 +65,7 @@
                     android:background="@drawable/btn_outline"
                     android:stateListAnimator="@animator/press_scale"
                     android:textColor="@color/accent"
-                    android:text="描边按钮" />
+                    android:text="@string/btn_outline" />
                 <Button
                     android:id="@+id/btn_ripple"
                     android:layout_width="0dp"
@@ -74,7 +74,7 @@
                     android:layout_marginStart="@dimen/row_gap"
                     android:background="@drawable/ripple_demo"
                     android:textColor="#FFFFFFFF"
-                    android:text="涟漪" />
+                    android:text="@string/btn_ripple" />
             </LinearLayout>
 
             <TextView
@@ -101,21 +101,21 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="@color/text_primary"
-                android:text="Switch 开关" />
+                android:text="@string/sw_label" />
             <ToggleButton
                 android:id="@+id/toggle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/row_gap"
-                android:textOn="Toggle: 开"
-                android:textOff="Toggle: 关" />
+                android:textOn="@string/toggle_on"
+                android:textOff="@string/toggle_off" />
             <CheckBox
                 android:id="@+id/checkbox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/row_gap"
                 android:textColor="@color/text_primary"
-                android:text="CheckBox 复选" />
+                android:text="@string/cb_label" />
         </LinearLayout>
 
         <!-- Switch style variants -->
@@ -144,7 +144,7 @@
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
-                    android:text="蓝色 · 选中"
+                    android:text="@string/sw_blue"
                     android:textColor="@color/text_primary"
                     android:track="@drawable/switch_track_blue"
                     android:thumb="@drawable/switch_thumb_white"
@@ -154,7 +154,7 @@
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="14dp"
-                    android:text="绿色轨道"
+                    android:text="@string/sw_green"
                     android:textColor="@color/text_primary"
                     android:track="@drawable/switch_track_green"
                     android:thumb="@drawable/switch_thumb_white"
@@ -170,7 +170,7 @@
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
-                    android:text="紫色轨道"
+                    android:text="@string/sw_purple"
                     android:textColor="@color/text_primary"
                     android:track="@drawable/switch_track_purple"
                     android:thumb="@drawable/switch_thumb_white" />
@@ -179,11 +179,11 @@
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="14dp"
-                    android:text="轨道文字"
+                    android:text="@string/sw_show_text"
                     android:textColor="@color/text_primary"
                     android:showText="true"
-                    android:textOn="ON"
-                    android:textOff="OFF"
+                    android:textOn="@string/sw_text_on"
+                    android:textOff="@string/sw_text_off"
                     android:switchMinWidth="120dp"
                     android:track="@drawable/switch_track_grey"
                     android:thumb="@drawable/switch_thumb_pill_blue"
@@ -201,7 +201,7 @@
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
                     android:enabled="false"
-                    android:text="禁用 · 开"
+                    android:text="@string/sw_disabled_on"
                     android:textColor="@color/text_disabled"
                     android:track="@drawable/switch_track_grey"
                     android:thumb="@drawable/switch_thumb_white"
@@ -212,7 +212,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="14dp"
                     android:enabled="false"
-                    android:text="禁用 · 关"
+                    android:text="@string/sw_disabled_off"
                     android:textColor="@color/text_disabled"
                     android:track="@drawable/switch_track_grey"
                     android:thumb="@drawable/switch_thumb_white" />
@@ -242,7 +242,7 @@
                 android:background="@drawable/btn_primary"
                 android:stateListAnimator="@animator/press_scale"
                 android:textColor="#FFFFFFFF"
-                android:text="全宽主按钮 Full-width" />
+                android:text="@string/btn_full" />
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -256,7 +256,7 @@
                     android:stateListAnimator="@animator/press_scale"
                     android:textColor="@color/accent"
                     android:textSize="12sp"
-                    android:text="小号" />
+                    android:text="@string/btn_small" />
                 <Button
                     android:layout_width="0dp"
                     android:layout_weight="1"
@@ -266,7 +266,7 @@
                     android:stateListAnimator="@animator/press_scale"
                     android:textColor="@color/good"
                     android:textSize="12sp"
-                    android:text="成功色" />
+                    android:text="@string/btn_success" />
                 <Button
                     android:layout_width="0dp"
                     android:layout_weight="1"
@@ -276,7 +276,7 @@
                     android:stateListAnimator="@animator/press_scale"
                     android:textColor="@color/danger"
                     android:textSize="12sp"
-                    android:text="危险色" />
+                    android:text="@string/btn_danger" />
             </LinearLayout>
             <Button
                 android:layout_width="match_parent"
@@ -285,7 +285,7 @@
                 android:background="@drawable/btn_demo"
                 android:textColor="@color/text_disabled"
                 android:enabled="false"
-                android:text="禁用按钮 Disabled" />
+                android:text="@string/btn_disabled" />
         </LinearLayout>
 
         <!-- Choice & Rating -->
@@ -315,13 +315,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/text_primary"
-                    android:text="选项 A" />
+                    android:text="@string/radio_a" />
                 <RadioButton
                     android:id="@+id/radio_b"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/text_primary"
-                    android:text="选项 B" />
+                    android:text="@string/radio_b" />
             </RadioGroup>
 
             <RatingBar
