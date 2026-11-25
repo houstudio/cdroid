@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Simplified Chinese (zh-rCN) UI copy. Only real translations
+         are listed; widget/API vocabulary is identical in both
+         locales and falls back to the English default in values/. -->
+    <string name="tab_lights">按钮</string>
+    <string name="tab_energy">进度</string>
+    <string name="tab_messages">文本</string>
+    <string name="tab_gallery">图像</string>
+    <string name="tab_motion_fx">动画</string>
+    <string name="tab_devices">列表</string>
+    <string name="tab_dashboard">杂项</string>
+    <string name="tab_schedule">日期</string>
+    <string name="tab_climate">约束</string>
+    <string name="tab_curtain">动效</string>
+    <string name="ph_lights_t">按钮与开关</string>
+    <string name="ph_energy_t">进度与计时</string>
+    <string name="ph_messages_t">文本与输入</string>
+    <string name="ph_messages_d">SpannableString 富文本 · 跑马灯 · Spinner</string>
+    <string name="ph_gallery_t">图像与图形</string>
+    <string name="ph_gallery_d">ImageView 缩放 · 渐变 · AnimatedVectorDrawable</string>
+    <string name="ph_fx_t">属性动画</string>
+    <string name="ph_fx_d">ViewPropertyAnimator 属性动画一键演示</string>
+    <string name="ph_devices_t">列表与拖拽</string>
+    <string name="ph_devices_d">RecyclerView · ItemTouchHelper 拖拽与滑动</string>
+    <string name="ph_dashboard_t">杂项与图表</string>
+    <string name="ph_dashboard_d">NumberPicker · AChart 图表 · QRCode · Toast/Dialog</string>
+    <string name="ph_schedule_t">日期与时间</string>
+    <string name="ph_climate_t">约束布局</string>
+    <string name="ph_climate_d">ConstraintLayout · Flow · Barrier · 约束动画</string>
+    <string name="ph_curtain_t">运动布局</string>
+    <string name="ph_curtain_d">MotionLayout · MotionScene · Carousel 轮播</string>
+    <string name="ph_adapter_t">传统列表 AdapterView</string>
+    <string name="ph_adapter_d">ListView · GridView · Spinner 双模式 · ArrayAdapter 数据驱动</string>
+    <string name="sec_choice">单选与评分</string>
+    <string name="sec_progress">进度与调节</string>
+    <string name="sec_chrono">计时器</string>
+    <string name="sec_prog_modes">形态对照 · 确定性 / 不确定性</string>
+    <string name="prog_h_determinate">横向 · 确定性</string>
+    <string name="prog_h_indet_vec">横向 · 不确定性 · 矢量分段</string>
+    <string name="prog_h_indet_anim">横向 · 不确定性 · 帧动画</string>
+    <string name="prog_c_determinate">圆形 · 确定性</string>
+    <string name="prog_c_indeterminate">圆形 · 不确定性</string>
+    <string name="prog_c_indet_large">圆形 · 不确定性 Large</string>
+    <string name="prog_modes_hint">拖动下方 SeekBar，横向与环形确定性进度同步联动</string>
+    <string name="tap_hint">点击任意控件，反馈会显示在这里…</string>
+    <string name="sec_prog_styles">进度条样式 Variants</string>
+    <string name="sec_seek_styles">SeekBar 样式</string>
+    <string name="prog_thin_hint">细线样式 · secondaryProgress 缓冲区间</string>
+    <string name="seek_disabled_hint">禁用态 · 渐变轨道 · 胶囊轨道</string>
+    <string name="sec_switch_styles">Switch 样式 Variants</string>
+    <string name="sec_button_styles">按钮尺寸与状态</string>
+    <string name="sec_ellipsize">Ellipsize 与行数行为</string>
+    <string name="ellip_none_hint">ellipsize=none · 不截断，允许溢出</string>
+    <string name="ellip_end_hint">ellipsize=end · 末尾省略号</string>
+    <string name="ellip_middle_hint">ellipsize=middle · 中间省略号</string>
+    <string name="ellip_start_hint">ellipsize=start · 开头省略号</string>
+    <string name="ellip_maxlines_hint">maxLines=2 + ellipsize=end · 两行截断</string>
+    <string name="sec_justify">Justification 与断行词组</string>
+    <string name="justify_none_hint">justificationMode 未设置 · 默认右端参差</string>
+    <string name="justify_word_hint">justificationMode=inter_word · 拉伸词间距两端对齐</string>
+    <string name="justify_char_hint">justificationMode=inter_character · 拉伸字符间距两端对齐</string>
+    <string name="phrase_none_hint">lineBreakWordStyle 默认 · 连字符与标点后可断行</string>
+    <string name="phrase_word_hint">lineBreakWordStyle=phrase · 仅在空格处换行，词组保持完整</string>
+    <string name="asld_cb_text">框架内置&#10;CheckBox ASLD</string>
+    <string name="sec_sla_grow">StateListAnimator 单标签选中放大</string>
+    <string name="sla_tab1">文本</string>
+    <string name="sla_tab2">图像</string>
+    <string name="sla_tab3">设置</string>
+    <string name="sla_hint">单 TextView + ColorStateList + SLA(scale 1.2)&#10;替代 material 双 label 的选中放大机制</string>
+    <string name="tab_flipper">翻页</string>
+    <string name="ph_flipper_t">翻页与切换</string>
+    <string name="ph_flipper_d">ViewFlipper 自动翻页 · TextSwitcher 文字轮播 · ImageSwitcher 图片切换</string>
+    <string name="sec_flipper">ViewFlipper · 2 秒自动翻页</string>
+    <string name="flip_page1">第 1 页 · ViewFlipper</string>
+    <string name="flip_page2">第 2 页 · ViewAnimator</string>
+    <string name="flip_page3">第 3 页 · showNext/showPrevious</string>
+    <string name="flip_prev">上一页</string>
+    <string name="flip_next">下一页</string>
+    <string name="flip_auto_stop">暂停自动</string>
+    <string name="flip_auto_start">开始自动</string>
+    <string name="sec_textswitcher">TextSwitcher · 2 秒自动轮播</string>
+    <string name="flip_ts_next">下一条消息</string>
+    <string name="sec_imageswitcher">ImageSwitcher · 2 秒自动切换</string>
+    <string name="flip_isw_next">下一张图片</string>
+    <string name="sec_ad_gv">GridView · 四列网格</string>
+    <string name="sec_ad_spinner">Spinner · spinnerMode 对照</string>
+    <string name="ad_feedback_hint">点击列表行、网格或 Spinner 选项，反馈会显示在这里…</string>
+    <string name="ad_spinner_hint_dialog">spinnerMode=dialog&#10;AlertDialog 弹窗选择</string>
+    <string name="ad_spinner_hint_dropdown">spinnerMode=dropdown&#10;ListPopupWindow 下拉</string>
+    <string name="ad_spinner_prompt">请选择情景模式</string>
+    <string name="btn_primary">主按钮</string>
+    <string name="btn_outline">描边按钮</string>
+    <string name="btn_ripple">涟漪</string>
+    <string name="sw_label">Switch 开关</string>
+    <string name="toggle_on">Toggle: 开</string>
+    <string name="toggle_off">Toggle: 关</string>
+    <string name="cb_label">CheckBox 复选</string>
+    <string name="sw_blue">蓝色 · 选中</string>
+    <string name="sw_green">绿色轨道</string>
+    <string name="sw_purple">紫色轨道</string>
+    <string name="sw_show_text">轨道文字</string>
+    <string name="sw_disabled_on">禁用 · 开</string>
+    <string name="sw_disabled_off">禁用 · 关</string>
+    <string name="btn_full">全宽主按钮 Full-width</string>
+    <string name="btn_small">小号</string>
+    <string name="btn_success">成功色</string>
+    <string name="btn_danger">危险色</string>
+    <string name="btn_disabled">禁用按钮 Disabled</string>
+    <string name="radio_a">选项 A</string>
+    <string name="radio_b">选项 B</string>
+    <string name="flip_state_auto">自动翻页中</string>
+    <string name="flip_state_paused">已暂停</string>
+    <string name="flip_status_fmt">ViewFlipper · 第 %1$d / %2$d 页 · %3$s</string>
+    <string name="ts_status_fmt">TextSwitcher · 第 %1$d / %2$d 条 · %3$s</string>
+    <string name="flip_ts_item1">StaticLayout 断行 · minikin 度量</string>
+    <string name="flip_ts_item2">Spannable 富文本 · BiDi 算法</string>
+    <string name="flip_ts_item3">ViewFlipper 自动翻页 · ViewAnimator 家族</string>
+    <string name="flip_ts_item4">TextSwitcher 双 TextView 交替</string>
+    <string name="isw_status_fmt">ImageSwitcher · 第 %1$d / %2$d 张 · 640x360</string>
+    <string name="ad_fb_lv_fmt">ListView 点击: %1$s · position %2$d</string>
+    <string name="ad_fb_gv_fmt">GridView 点击: %1$s · position %2$d</string>
+    <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) 选中: %1$s</string>
+    <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) 选中: %1$s</string>
+</resources>

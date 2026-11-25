@@ -3,134 +3,134 @@
     <string name="app_title">CDROID Widgets Demo</string>
     
     <!-- Tab titles: one widget-category page each -->
-    <string name="tab_lights">按钮</string>
-    <string name="tab_energy">进度</string>
-    <string name="tab_messages">文本</string>
-    <string name="tab_gallery">图像</string>
-    <string name="tab_motion_fx">动画</string>
-    <string name="tab_devices">列表</string>
-    <string name="tab_dashboard">杂项</string>
-    <string name="tab_schedule">日期</string>
-    <string name="tab_climate">约束</string>
-    <string name="tab_curtain">动效</string>
+    <string name="tab_lights">Buttons</string>
+    <string name="tab_energy">Progress</string>
+    <string name="tab_messages">Text</string>
+    <string name="tab_gallery">Images</string>
+    <string name="tab_motion_fx">Animation</string>
+    <string name="tab_devices">Lists</string>
+    <string name="tab_dashboard">Misc</string>
+    <string name="tab_schedule">Date</string>
+    <string name="tab_climate">Constraint</string>
+    <string name="tab_curtain">Motion</string>
 
     <!-- Page headers -->
-    <string name="ph_lights_t">按钮与开关</string>
+    <string name="ph_lights_t">Buttons &amp; Switches</string>
     <string name="ph_lights_d">Button · Switch · CheckBox · RadioButton · RatingBar</string>
-    <string name="ph_energy_t">进度与计时</string>
+    <string name="ph_energy_t">Progress &amp; Timing</string>
     <string name="ph_energy_d">ProgressBar · SeekBar · Chronometer · RatingBar</string>
-    <string name="ph_messages_t">文本与输入</string>
-    <string name="ph_messages_d">SpannableString 富文本 · 跑马灯 · Spinner</string>
-    <string name="ph_gallery_t">图像与图形</string>
-    <string name="ph_gallery_d">ImageView 缩放 · 渐变 · AnimatedVectorDrawable</string>
-    <string name="ph_fx_t">属性动画</string>
-    <string name="ph_fx_d">ViewPropertyAnimator 属性动画一键演示</string>
-    <string name="ph_devices_t">列表与拖拽</string>
-    <string name="ph_devices_d">RecyclerView · ItemTouchHelper 拖拽与滑动</string>
-    <string name="ph_dashboard_t">杂项与图表</string>
-    <string name="ph_dashboard_d">NumberPicker · AChart 图表 · QRCode · Toast/Dialog</string>
-    <string name="ph_schedule_t">日期与时间</string>
+    <string name="ph_messages_t">Text &amp; Input</string>
+    <string name="ph_messages_d">SpannableString rich text · marquee · Spinner</string>
+    <string name="ph_gallery_t">Images &amp; Graphics</string>
+    <string name="ph_gallery_d">ImageView scale types · gradients · AnimatedVectorDrawable</string>
+    <string name="ph_fx_t">Property Animation</string>
+    <string name="ph_fx_d">ViewPropertyAnimator one-tap property animation demos</string>
+    <string name="ph_devices_t">Lists &amp; Drag</string>
+    <string name="ph_devices_d">RecyclerView · ItemTouchHelper drag &amp; swipe</string>
+    <string name="ph_dashboard_t">Misc &amp; Charts</string>
+    <string name="ph_dashboard_d">NumberPicker · AChart charts · QRCode · Toast/Dialog</string>
+    <string name="ph_schedule_t">Date &amp; Time</string>
     <string name="ph_schedule_d">TimePicker · DatePicker · CalendarView</string>
-    <string name="ph_climate_t">约束布局</string>
-    <string name="ph_climate_d">ConstraintLayout · Flow · Barrier · 约束动画</string>
-    <string name="ph_curtain_t">运动布局</string>
-    <string name="ph_curtain_d">MotionLayout · MotionScene · Carousel 轮播</string>
-    <string name="ph_adapter_t">传统列表 AdapterView</string>
-    <string name="ph_adapter_d">ListView · GridView · Spinner 双模式 · ArrayAdapter 数据驱动</string>
+    <string name="ph_climate_t">Constraint Layout</string>
+    <string name="ph_climate_d">ConstraintLayout · Flow · Barrier · constraint animation</string>
+    <string name="ph_curtain_t">Motion Layout</string>
+    <string name="ph_curtain_d">MotionLayout · MotionScene · Carousel</string>
+    <string name="ph_adapter_t">Classic AdapterView Lists</string>
+    <string name="ph_adapter_d">ListView · GridView · dual-mode Spinner · ArrayAdapter-driven data</string>
 
     <!-- Section captions -->
     <string name="sec_buttons">按钮 Buttons</string>
-    <string name="sec_choice">单选与评分</string>
-    <string name="sec_progress">进度与调节</string>
-    <string name="sec_chrono">计时器</string>
-    <string name="sec_prog_modes">形态对照 · 确定性 / 不确定性</string>
-    <string name="prog_h_determinate">横向 · 确定性</string>
-    <string name="prog_h_indet_vec">横向 · 不确定性 · 矢量分段</string>
-    <string name="prog_h_indet_anim">横向 · 不确定性 · 帧动画</string>
-    <string name="prog_c_determinate">圆形 · 确定性</string>
-    <string name="prog_c_indeterminate">圆形 · 不确定性</string>
-    <string name="prog_c_indet_large">圆形 · 不确定性 Large</string>
-    <string name="prog_modes_hint">拖动下方 SeekBar，横向与环形确定性进度同步联动</string>
-    <string name="tap_hint">点击任意控件，反馈会显示在这里…</string>
-    <string name="sec_prog_styles">进度条样式 Variants</string>
-    <string name="sec_seek_styles">SeekBar 样式</string>
-    <string name="prog_thin_hint">细线样式 · secondaryProgress 缓冲区间</string>
-    <string name="seek_disabled_hint">禁用态 · 渐变轨道 · 胶囊轨道</string>
-    <string name="sec_switch_styles">Switch 样式 Variants</string>
-    <string name="sec_button_styles">按钮尺寸与状态</string>
-    <string name="sec_ellipsize">Ellipsize 与行数行为</string>
+    <string name="sec_choice">Single Choice &amp; Rating</string>
+    <string name="sec_progress">Progress &amp; Adjustment</string>
+    <string name="sec_chrono">Timer</string>
+    <string name="sec_prog_modes">Shape contrast · determinate / indeterminate</string>
+    <string name="prog_h_determinate">Horizontal · determinate</string>
+    <string name="prog_h_indet_vec">Horizontal · indeterminate · vector segments</string>
+    <string name="prog_h_indet_anim">Horizontal · indeterminate · frame animation</string>
+    <string name="prog_c_determinate">Circular · determinate</string>
+    <string name="prog_c_indeterminate">Circular · indeterminate</string>
+    <string name="prog_c_indet_large">Circular · indeterminate Large</string>
+    <string name="prog_modes_hint">Drag the SeekBar — the horizontal and circular determinate progress stay in sync</string>
+    <string name="tap_hint">Tap any control; feedback appears here…</string>
+    <string name="sec_prog_styles">Progress Bar Style Variants</string>
+    <string name="sec_seek_styles">SeekBar Styles</string>
+    <string name="prog_thin_hint">Thin style · secondaryProgress buffer zone</string>
+    <string name="seek_disabled_hint">Disabled state · gradient track · capsule track</string>
+    <string name="sec_switch_styles">Switch Style Variants</string>
+    <string name="sec_button_styles">Button Sizes &amp; States</string>
+    <string name="sec_ellipsize">Ellipsize &amp; Line-Count Behavior</string>
     <string name="ellip_demo_text">CDROID 逐行移植了 Android 的文本栈：StaticLayout 断行、minikin 度量、Bidi 算法与 Spannable 富文本，长文本在单行容器中的截断行为与 Android 完全一致——省略号的位置、跑马灯的循环、多行折叠的行数，都遵循同一套 TextView 布局与绘制规则，这也是本页所有示例所验证的内容，足够长的文本才能触发这些截断行为。</string>
-    <string name="ellip_none_hint">ellipsize=none · 不截断，允许溢出</string>
-    <string name="ellip_end_hint">ellipsize=end · 末尾省略号</string>
-    <string name="ellip_middle_hint">ellipsize=middle · 中间省略号</string>
-    <string name="ellip_start_hint">ellipsize=start · 开头省略号</string>
-    <string name="ellip_maxlines_hint">maxLines=2 + ellipsize=end · 两行截断</string>
+    <string name="ellip_none_hint">ellipsize=none · no truncation, overflow allowed</string>
+    <string name="ellip_end_hint">ellipsize=end · ellipsis at the end</string>
+    <string name="ellip_middle_hint">ellipsize=middle · ellipsis in the middle</string>
+    <string name="ellip_start_hint">ellipsize=start · ellipsis at the start</string>
+    <string name="ellip_maxlines_hint">maxLines=2 + ellipsize=end · two-line truncation</string>
     <string name="marquee2_text">▶ 走马灯 marquee_forever —— 这条文本会一直向左滚动，就像状态栏通知或音乐播放器里那样永不停歇 · StaticLayout 断行 · minikin 度量 · BiDi 算法 · Spannable 富文本 · 逐行移植的 Android 文本栈，让超长文本在单行容器中以跑马灯的方式完整呈现 · CDROID TextView · CDROID TextView · </string>
     <string name="ellip_marquee_hint">ellipsize=marquee · marqueeRepeatLimit=forever</string>
     <string name="ellip_caps_text">textAllCaps + lineSpacingExtra: automatic capitalization with relaxed line spacing.</string>
     <string name="ellip_caps_hint">textAllCaps=true · lineSpacingExtra=4dp</string>
-    <string name="sec_justify">Justification 与断行词组</string>
+    <string name="sec_justify">Justification &amp; Phrase Line Breaking</string>
     <string name="justify_demo_text">CDROID ports the Android text stack line by line, from StaticLayout line breaking down to minikin glyph measurement, so a paragraph here wraps exactly where an Android device would wrap it. A justified paragraph stretches the spacing between words until every line meets both margins exactly, the way a book page or a newspaper column is typeset. Compare this card with the one above: the ragged right edge disappears, every full line lands flush on both sides, and only the final line of the paragraph is allowed to stay ragged. Inter-word justification widens the spaces and leaves the letters untouched, which is why it stays readable even when a line is stretched hard; inter-character justification distributes the extra room across every letter pair instead, trading letter spacing for perfectly even color across the column. The layout engine measures each candidate break, re-measures the stretched line, and repaints through the same Cairo pipeline used everywhere else in this demo.</string>
-    <string name="justify_none_hint">justificationMode 未设置 · 默认右端参差</string>
-    <string name="justify_word_hint">justificationMode=inter_word · 拉伸词间距两端对齐</string>
-    <string name="justify_char_hint">justificationMode=inter_character · 拉伸字符间距两端对齐</string>
+    <string name="justify_none_hint">justificationMode not set · default ragged right edge</string>
+    <string name="justify_word_hint">justificationMode=inter_word · stretch word gaps, both edges flush</string>
+    <string name="justify_char_hint">justificationMode=inter_character · stretch letter gaps, both edges flush</string>
     <string name="phrase_demo_text">Wrap me at spaces only: a state-of-the-art line breaker may also split after hyphens, commas, slashes and periods, so a long compound like mother-in-law, a build tag like android-14.0.0_r2, a path like src/gui/text, or a numbered list item ending in v1.0.2 can all be torn apart mid-token. Phrase-based wrapping keeps each of them glued together as one unbreakable phrase, moving the whole token to the next line instead of breaking it at the first hyphen, comma, slash or dot it runs out of room at — watch the right edge of both paragraphs and where each token lands.</string>
-    <string name="phrase_none_hint">lineBreakWordStyle 默认 · 连字符与标点后可断行</string>
-    <string name="phrase_word_hint">lineBreakWordStyle=phrase · 仅在空格处换行，词组保持完整</string>
+    <string name="phrase_none_hint">lineBreakWordStyle default · may break after hyphens &amp; punctuation</string>
+    <string name="phrase_word_hint">lineBreakWordStyle=phrase · break at spaces only, phrases stay whole</string>
     <string name="sec_asld">AnimatedStateListDrawable</string>
     <string name="asld_hint">点按星星切换 activated 状态&#10;asld_star.xml · &lt;transition&gt; = AVD(spin+pop)</string>
-    <string name="asld_cb_text">框架内置&#10;CheckBox ASLD</string>
-    <string name="sec_sla_grow">StateListAnimator 单标签选中放大</string>
-    <string name="sla_tab1">文本</string>
-    <string name="sla_tab2">图像</string>
-    <string name="sla_tab3">设置</string>
-    <string name="sla_hint">单 TextView + ColorStateList + SLA(scale 1.2)&#10;替代 material 双 label 的选中放大机制</string>
-    <string name="tab_flipper">翻页</string>
-    <string name="ph_flipper_t">翻页与切换</string>
-    <string name="ph_flipper_d">ViewFlipper 自动翻页 · TextSwitcher 文字轮播 · ImageSwitcher 图片切换</string>
-    <string name="sec_flipper">ViewFlipper · 2 秒自动翻页</string>
-    <string name="flip_page1">第 1 页 · ViewFlipper</string>
-    <string name="flip_page2">第 2 页 · ViewAnimator</string>
-    <string name="flip_page3">第 3 页 · showNext/showPrevious</string>
-    <string name="flip_prev">上一页</string>
-    <string name="flip_next">下一页</string>
-    <string name="flip_auto_stop">暂停自动</string>
-    <string name="flip_auto_start">开始自动</string>
-    <string name="sec_textswitcher">TextSwitcher · 2 秒自动轮播</string>
-    <string name="flip_ts_next">下一条消息</string>
-    <string name="sec_imageswitcher">ImageSwitcher · 2 秒自动切换</string>
-    <string name="flip_isw_next">下一张图片</string>
+    <string name="asld_cb_text">Framework built-in&#10;CheckBox ASLD</string>
+    <string name="sec_sla_grow">StateListAnimator single-label selection grow</string>
+    <string name="sla_tab1">Text</string>
+    <string name="sla_tab2">Images</string>
+    <string name="sla_tab3">Settings</string>
+    <string name="sla_hint">Single TextView + ColorStateList + SLA(scale 1.2)&#10;replaces the material dual-label selection-grow mechanism</string>
+    <string name="tab_flipper">Switchers</string>
+    <string name="ph_flipper_t">Flip &amp; Switch</string>
+    <string name="ph_flipper_d">ViewFlipper auto-advance · TextSwitcher text carousel · ImageSwitcher image switch</string>
+    <string name="sec_flipper">ViewFlipper · 2 s auto-advance</string>
+    <string name="flip_page1">Page 1 · ViewFlipper</string>
+    <string name="flip_page2">Page 2 · ViewAnimator</string>
+    <string name="flip_page3">Page 3 · showNext/showPrevious</string>
+    <string name="flip_prev">Previous</string>
+    <string name="flip_next">Next</string>
+    <string name="flip_auto_stop">Pause auto</string>
+    <string name="flip_auto_start">Resume auto</string>
+    <string name="sec_textswitcher">TextSwitcher · 2 s auto carousel</string>
+    <string name="flip_ts_next">Next message</string>
+    <string name="sec_imageswitcher">ImageSwitcher · 2 s auto switch</string>
+    <string name="flip_isw_next">Next image</string>
     <string name="sec_ad_lv">ListView · ArrayAdapter</string>
-    <string name="sec_ad_gv">GridView · 四列网格</string>
-    <string name="sec_ad_spinner">Spinner · spinnerMode 对照</string>
-    <string name="ad_feedback_hint">点击列表行、网格或 Spinner 选项，反馈会显示在这里…</string>
-    <string name="ad_spinner_hint_dialog">spinnerMode=dialog&#10;AlertDialog 弹窗选择</string>
-    <string name="ad_spinner_hint_dropdown">spinnerMode=dropdown&#10;ListPopupWindow 下拉</string>
-    <string name="ad_spinner_prompt">请选择情景模式</string>
+    <string name="sec_ad_gv">GridView · 4-column grid</string>
+    <string name="sec_ad_spinner">Spinner · spinnerMode contrast</string>
+    <string name="ad_feedback_hint">Tap a list row, a grid cell or a Spinner choice; feedback appears here…</string>
+    <string name="ad_spinner_hint_dialog">spinnerMode=dialog&#10;AlertDialog popup picker</string>
+    <string name="ad_spinner_hint_dropdown">spinnerMode=dropdown&#10;ListPopupWindow dropdown</string>
+    <string name="ad_spinner_prompt">Choose a scene mode</string>
 
     <!-- Buttons page: button/switch/choice labels and click feedback -->
-    <string name="btn_primary">主按钮</string>
-    <string name="btn_outline">描边按钮</string>
-    <string name="btn_ripple">涟漪</string>
-    <string name="sw_label">Switch 开关</string>
-    <string name="toggle_on">Toggle: 开</string>
-    <string name="toggle_off">Toggle: 关</string>
-    <string name="cb_label">CheckBox 复选</string>
-    <string name="sw_blue">蓝色 · 选中</string>
-    <string name="sw_green">绿色轨道</string>
-    <string name="sw_purple">紫色轨道</string>
-    <string name="sw_show_text">轨道文字</string>
+    <string name="btn_primary">Primary</string>
+    <string name="btn_outline">Outline</string>
+    <string name="btn_ripple">Ripple</string>
+    <string name="sw_label">Switch toggle</string>
+    <string name="toggle_on">Toggle: on</string>
+    <string name="toggle_off">Toggle: off</string>
+    <string name="cb_label">CheckBox choice</string>
+    <string name="sw_blue">Blue · checked</string>
+    <string name="sw_green">Green track</string>
+    <string name="sw_purple">Purple track</string>
+    <string name="sw_show_text">Track text</string>
     <string name="sw_text_on">ON</string>
     <string name="sw_text_off">OFF</string>
-    <string name="sw_disabled_on">禁用 · 开</string>
-    <string name="sw_disabled_off">禁用 · 关</string>
-    <string name="btn_full">全宽主按钮 Full-width</string>
-    <string name="btn_small">小号</string>
-    <string name="btn_success">成功色</string>
-    <string name="btn_danger">危险色</string>
-    <string name="btn_disabled">禁用按钮 Disabled</string>
-    <string name="radio_a">选项 A</string>
-    <string name="radio_b">选项 B</string>
+    <string name="sw_disabled_on">Disabled · on</string>
+    <string name="sw_disabled_off">Disabled · off</string>
+    <string name="btn_full">Full-width primary</string>
+    <string name="btn_small">Small</string>
+    <string name="btn_success">Success</string>
+    <string name="btn_danger">Danger</string>
+    <string name="btn_disabled">Disabled button</string>
+    <string name="radio_a">Option A</string>
+    <string name="radio_b">Option B</string>
     <string name="fb_primary">Primary button clicked</string>
     <string name="fb_outline">Outline button clicked</string>
     <string name="fb_ripple">Ripple button clicked</string>
@@ -209,19 +209,19 @@
     <string name="rotary_hint">drag the ring clockwise past a digit, release — the dial spins back and dials</string>
 
     <!-- Flipper page: switcher status lines + ticker contents -->
-    <string name="flip_state_auto">自动翻页中</string>
-    <string name="flip_state_paused">已暂停</string>
-    <string name="flip_status_fmt">ViewFlipper · 第 %1$d / %2$d 页 · %3$s</string>
-    <string name="ts_status_fmt">TextSwitcher · 第 %1$d / %2$d 条 · %3$s</string>
-    <string name="flip_ts_item1">StaticLayout 断行 · minikin 度量</string>
-    <string name="flip_ts_item2">Spannable 富文本 · BiDi 算法</string>
-    <string name="flip_ts_item3">ViewFlipper 自动翻页 · ViewAnimator 家族</string>
-    <string name="flip_ts_item4">TextSwitcher 双 TextView 交替</string>
-    <string name="isw_status_fmt">ImageSwitcher · 第 %1$d / %2$d 张 · 640x360</string>
+    <string name="flip_state_auto">auto-advancing</string>
+    <string name="flip_state_paused">paused</string>
+    <string name="flip_status_fmt">ViewFlipper · page %1$d / %2$d · %3$s</string>
+    <string name="ts_status_fmt">TextSwitcher · message %1$d / %2$d · %3$s</string>
+    <string name="flip_ts_item1">StaticLayout line breaking · minikin measurement</string>
+    <string name="flip_ts_item2">Spannable rich text · BiDi algorithm</string>
+    <string name="flip_ts_item3">ViewFlipper auto-advance · ViewAnimator family</string>
+    <string name="flip_ts_item4">TextSwitcher alternating two TextViews</string>
+    <string name="isw_status_fmt">ImageSwitcher · photo %1$d / %2$d · 640x360</string>
 
     <!-- Adapter page: click/selection feedback lines -->
-    <string name="ad_fb_lv_fmt">ListView 点击: %1$s · position %2$d</string>
-    <string name="ad_fb_gv_fmt">GridView 点击: %1$s · position %2$d</string>
-    <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) 选中: %1$s</string>
-    <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) 选中: %1$s</string>
+    <string name="ad_fb_lv_fmt">ListView tap: %1$s · position %2$d</string>
+    <string name="ad_fb_gv_fmt">GridView tap: %1$s · position %2$d</string>
+    <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) selected: %1$s</string>
+    <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) selected: %1$s</string>
 </resources>
