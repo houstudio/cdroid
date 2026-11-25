@@ -33,6 +33,7 @@
 #include <content/i18n/data_resource.h>
 #include <content/i18n/date_time_data.h>
 #include <content/i18n/str_util.h>
+#include <text/textutils.h>                   // TextUtils::utf8_utf16 (formatU16 door)
 
 namespace cdroid{
 
@@ -528,6 +529,14 @@ std::string SimpleDateFormat::format(int64_t dateMillis) {
     std::string out;
     format(dateMillis, out);
     return out;
+}
+
+std::u16string SimpleDateFormat::formatU16(int64_t dateMillis) {
+    // The engine appends utf8; convert once here so tick-path callers adopt
+    // the result without any widget-side transcode (see header note).
+    std::string out;
+    format(dateMillis, out);
+    return TextUtils::utf8_utf16(out);
 }
 
 std::string SimpleDateFormat::formatWeekday(int count, int value, bool standalone) const {

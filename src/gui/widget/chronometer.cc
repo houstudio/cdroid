@@ -140,6 +140,22 @@ void Chronometer::onVisibilityChanged(View& changedView, int visibility) {
     updateRunning();
 }
 
+// ASCII buffer -> UTF-16: digits, ':' and ' ' are one code unit each, so the
+// snprintf faces keep serving the u16 tick walk byte-for-code-unit (C++14 has
+// no std u16 formatting face).
+static std::u16string asciiToU16(const char* s) {
+    std::u16string out;
+    for (const char* p = s; *p; ++p) out.push_back((char16_t)(unsigned char)*p);
+    return out;
+}
+
+// "%0*d" spelled in UTF-16 for the SS/MM/H substitutions below.
+static std::u16string u16ZeroPadded(int value, int minWidth) {
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%0*d", minWidth, value);
+    return asciiToU16(buf);
+}
+
 void Chronometer::updateText(int64_t now) {
     mNow = now;
     // AOSP: Math.round((mCountDown ? mBase - now - 499 : now - mBase) / 1000f)
@@ -150,11 +166,17 @@ void Chronometer::updateText(int64_t now) {
         seconds = -seconds;
         negative = true;
     }
-    std::string text = DateUtils::formatElapsedTime(&mRecycle, seconds);
+    // The elapsed-time faces (i18n engine, Resources format, stringPrintf)
+    // are UTF-8; the tick string is assembled there and crosses into UTF-16
+    // exactly once per tick at this edge.
+    std::string utf8 = DateUtils::formatElapsedTime(&mRecycle, seconds);
     if (negative) {
-        text = getResources().getString(internal::R::string::negative_duration, {text});
+        utf8 = getResources().getString(internal::R::string::negative_duration, {utf8});
     }
 
+    // u16: pool-native tick string — rides the setText u16 door with no
+    // transcode inside the door; the SS/MM/H walk formats digits directly.
+    std::u16string text;
     if (!mFormat.empty() && mFormat.find('%') != std::string::npos) {
         // AOSP mFormat path: String.format(mFormat, text) — one string
         // argument, any %s/%1$s form. CDROID has no java.util.Formatter;
@@ -162,42 +184,48 @@ void Chronometer::updateText(int64_t now) {
         // would throw there — warn once like AOSP's mLogged and keep text).
         std::string formatted;
         try {
-            formatted = TextUtils::stringPrintf(mFormat.c_str(), text.c_str());
+            formatted = TextUtils::stringPrintf(mFormat.c_str(), utf8.c_str());
         } catch (...) {
         }
         if (!formatted.empty() || mFormat.compare("%s") == 0) {
-            text = formatted;
+            utf8 = formatted;
         } else if (!mLogged) {
             LOGW("Illegal format string: %s", mFormat.c_str());
             mLogged = true;
         }
+        text = TextUtils::utf8_utf16(utf8);
     } else if (!mFormat.empty()) {
         // CDROID countdown idiom: formats spelled with literal SS/MM/H
         // placeholders plus the colon-blink cadence (android-36 has no
-        // counterpart — kept for the apps built on it).
-        text = mFormat;
-        auto pos = text.find("SS");
-        char stm[32];
-        sprintf(stm,"%02d%c%02d",int(seconds/60),((((seconds%60)%2==0)||mColonBlinking==false)?':':' '),int(seconds%60));
-        if(pos!=std::string::npos){
-            sprintf(stm,"%02d",int(seconds%60));
-            text.replace(pos,2,stm);
-            if(mColonBlinking&&(seconds%2==0)){
-                text.replace(pos-1,1," ");
+        // counterpart — kept for the apps built on it). The template decodes
+        // once; every substitution below stays in UTF-16.
+        text = TextUtils::utf8_utf16(mFormat);
+        size_t pos = text.find(u"SS");
+        if (pos != std::u16string::npos) {
+            text.replace(pos, 2, u16ZeroPadded(int(seconds % 60), 2));
+            if (mColonBlinking && (seconds % 2 == 0)) {
+                text.replace(pos - 1, 1, u" ");
             }
-            pos=text.find("MM");
-            if(pos!=std::string::npos){
-                sprintf(stm,"%02d",int((seconds%3600)/60));
-                text.replace(pos,2,stm);
+            pos = text.find(u"MM");
+            if (pos != std::u16string::npos) {
+                text.replace(pos, 2, u16ZeroPadded(int((seconds % 3600) / 60), 2));
             }
-            pos=text.find("H");
-            if(pos!=std::string::npos){
-                sprintf(stm,"%d",int(seconds/3600));
-                text.replace(pos,1+(text[pos+1]=='H'),stm);
+            pos = text.find(u"H");
+            if (pos != std::u16string::npos) {
+                text.replace(pos, 1 + (text[pos + 1] == u'H'),
+                        u16ZeroPadded(int(seconds / 3600), 1));
             }
-        }else{
-            text = stm;
+        } else {
+            // Bare MM:SS readout (the colon blinks on the odd second); the
+            // full form is only needed on this branch, so it is built here.
+            char stm[32];
+            sprintf(stm, "%02d%c%02d", int(seconds / 60),
+                    ((((seconds % 60) % 2 == 0) || mColonBlinking == false) ? ':' : ' '),
+                    int(seconds % 60));
+            text = asciiToU16(stm);
         }
+    } else {
+        text = TextUtils::utf8_utf16(utf8);
     }
     setText(text);
 }

@@ -351,7 +351,9 @@ void TextClock::onTimeChanged() {
     }
     mFormatter->setTimeZone(mTime.getTimeZone());
     mDescFormatter->setTimeZone(mTime.getTimeZone());
-    setText(mFormatter->format(mTime.getTimeInMillis()));
+    // u16: pool-native — the single conversion lives inside i18n now, so
+    // setText adopts the tick text without re-transcoding the utf8 return.
+    setText(mFormatter->formatU16(mTime.getTimeInMillis()));
     setContentDescription(mDescFormatter->format(mTime.getTimeInMillis()));
 }
 

@@ -71,6 +71,11 @@ public:
     void format(int64_t dateMillis, std::string& toAppendTo) override;
     /* AOSP format(Object) -> String convenience (input = epoch millis). */
     std::string format(int64_t dateMillis);
+    /* u16 door for pool-native widget tick paths (TextClock et al.): the
+       compiled-pattern engine is utf8-native, so this converts exactly once
+       at the i18n boundary instead of the caller re-transcoding the utf8
+       return value setText-side. */
+    std::u16string formatU16(int64_t dateMillis);
 
     /* AOSP parse(String, ParsePosition): epoch millis, or 0 on failure with
        pos.setErrorIndex() at the failure point (pos index unchanged). */
