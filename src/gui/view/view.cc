@@ -628,8 +628,8 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
 
     // setBackground above will record that padding is currently provided by the background.
     // If we have padding specified via xml, record that here instead and use it.
-    (leftPaddingDefined) ? (mPrivateFlags4 |= PFLAG4_LAZY_LEFT_PADDING_DEFINED) : (mPrivateFlags4 &= ~PFLAG4_LAZY_LEFT_PADDING_DEFINED);
-    (rightPaddingDefined) ? (mPrivateFlags4 |= PFLAG4_LAZY_RIGHT_PADDING_DEFINED) : (mPrivateFlags4 &= ~PFLAG4_LAZY_RIGHT_PADDING_DEFINED);
+    mLeftPaddingDefined = leftPaddingDefined;
+    mRightPaddingDefined = rightPaddingDefined;
 
     // Valid paddingHorizontal/paddingVertical beats leftPadding, rightPadding, topPadding,
     // bottomPadding, and padding set by background.  Valid padding beats everything.
@@ -661,11 +661,11 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
         // Padding from the background drawable is stored at this point in mUserPaddingLeftInitial
         // and mUserPaddingRightInitial) so drawable padding will be used as ultimate default if
         // defined.
-        if (!(mPrivateFlags4 & PFLAG4_LAZY_LEFT_PADDING_DEFINED) && startPaddingDefined) {
+        if (!mLeftPaddingDefined && startPaddingDefined) {
             leftPadding = startPadding;
         }
         mUserPaddingLeftInitial = (leftPadding >= 0) ? leftPadding : mUserPaddingLeftInitial;
-        if (!(mPrivateFlags4 & PFLAG4_LAZY_RIGHT_PADDING_DEFINED) && endPaddingDefined) {
+        if (!mRightPaddingDefined && endPaddingDefined) {
             rightPadding = endPadding;
         }
         mUserPaddingRightInitial = (rightPadding >= 0) ? rightPadding : mUserPaddingRightInitial;
@@ -677,10 +677,10 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
         // defined.
         const bool hasRelativePadding = startPaddingDefined || endPaddingDefined;
 
-        if ((mPrivateFlags4 & PFLAG4_LAZY_LEFT_PADDING_DEFINED) && !hasRelativePadding) {
+        if (mLeftPaddingDefined && !hasRelativePadding) {
             mUserPaddingLeftInitial = leftPadding;
         }
-        if ((mPrivateFlags4 & PFLAG4_LAZY_RIGHT_PADDING_DEFINED) && !hasRelativePadding) {
+        if (mRightPaddingDefined && !hasRelativePadding) {
             mUserPaddingRightInitial = rightPadding;
         }
     }
@@ -780,22 +780,23 @@ void View::initView(){
     mFrameContentVelocity = -1;
     mClipBounds.setEmpty();
 
-    mPrivateFlags4 &= ~PFLAG4_LAZY_RIGHT_PADDING_DEFINED;
-    mPrivateFlags4 &= ~PFLAG4_LAZY_LEFT_PADDING_DEFINED;
+    mRightPaddingDefined = false;
+    mLeftPaddingDefined = false;
     mUserPaddingLeftInitial = mUserPaddingRightInitial =0;
     mUserPaddingStart = mUserPaddingEnd = UNDEFINED_PADDING;
     mUserPaddingRight = mUserPaddingLeft= UNDEFINED_PADDING;
 
-    mPrivateFlags4 &= ~PFLAG4_LAZY_LAST_IS_OPAQUE;
+    mLastIsOpaque = false;
     mHasPerformedLongPress = false;
-    mPrivateFlags4 &= ~PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS;
+    mInContextButtonPress = false;
     mIgnoreNextUpEvent     = false;
-    mPrivateFlags4 &= ~PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE;
+    mHoveringTouchDelegate = false;
     // android-36 View.java:5343: default focus highlight ENABLED (the
     // ListView/EditText=false overrides come from their widget styles).
     mDefaultFocusHighlightEnabled = true;
-    mPrivateFlags4 &= ~PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
-    mPrivateFlags4 &= ~PFLAG4_LAZY_BOUNDS_CHANGED;
+    mDefaultFocusHighlightSizeChanged = false;
+    mBoundsChangedmDefaultFocusHighlightSizeChanged = false;
+    mBackgroundSizeChanged = false;   // Java zero-default; bitfields carry no NSDMI in C++14
 
     mOldWidthMeasureSpec = mOldHeightMeasureSpec = INT_MIN;
     mViewFlags = SOUND_EFFECTS_ENABLED | HAPTIC_FEEDBACK_ENABLED | ENABLED|VISIBLE|FOCUSABLE_AUTO;
@@ -807,6 +808,11 @@ void View::initView(){
                  (PFLAG2_TEXT_ALIGNMENT_RESOLVED_DEFAULT)|
                  (IMPORTANT_FOR_ACCESSIBILITY_DEFAULT << PFLAG2_IMPORTANT_FOR_ACCESSIBILITY_SHIFT);
     mScrollCache  = nullptr;
+    // Bitfields cannot carry C++14 NSDMI — zero them here (the old loose
+    // bools had in-class = false).
+    mHasAnimationMatrix = false;
+    mWillNotCacheDrawing = false;
+    mSendingHoverAccessibilityEvents = false;
     mRoundScrollbarRenderer=nullptr;
     mTop = mLeft = mRight = mBottom = 0;
     mOverScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS;
@@ -1083,8 +1089,8 @@ void View::setLeft(int left){
         mPrivateFlags |= PFLAG_DRAWN; // force another invalidation with the new orientation
         invalidate(true);
     }
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-    mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+    mBackgroundSizeChanged = true;
+    mDefaultFocusHighlightSizeChanged = true;
     if (mForegroundInfo) {
         mForegroundInfo->mBoundsChanged = true;
     }
@@ -1128,8 +1134,8 @@ void View::setTop(int top){
         mPrivateFlags |= PFLAG_DRAWN; // force another invalidation with the new orientation
         invalidate(true);
     }
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-    mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+    mBackgroundSizeChanged = true;
+    mDefaultFocusHighlightSizeChanged = true;
     if (mForegroundInfo) {
         mForegroundInfo->mBoundsChanged = true;
     }
@@ -1170,8 +1176,8 @@ void View::setRight(int right){
         mPrivateFlags |= PFLAG_DRAWN; // force another invalidation with the new orientation
         invalidate(true);
     }
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-    mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+    mBackgroundSizeChanged = true;
+    mDefaultFocusHighlightSizeChanged = true;
     if (mForegroundInfo != nullptr) {
         mForegroundInfo->mBoundsChanged = true;
     }
@@ -1212,8 +1218,8 @@ void View::setBottom(int bottom){
         mPrivateFlags |= PFLAG_DRAWN; // force another invalidation with the new orientation
         invalidate(true);
     }
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-    mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+    mBackgroundSizeChanged = true;
+    mDefaultFocusHighlightSizeChanged = true;
     if (mForegroundInfo) {
         mForegroundInfo->mBoundsChanged = true;
     }
@@ -1312,8 +1318,8 @@ void View::setPadding(int left, int top, int right, int bottom){
     mUserPaddingEnd = UNDEFINED_PADDING;
     mUserPaddingLeftInitial = left;
     mUserPaddingRightInitial = right;
-    mPrivateFlags4 |= PFLAG4_LAZY_LEFT_PADDING_DEFINED;
-    mPrivateFlags4 |= PFLAG4_LAZY_RIGHT_PADDING_DEFINED;
+    mLeftPaddingDefined = true;
+    mRightPaddingDefined = true;
 
     internalSetPadding(left,top,right,bottom);
 }
@@ -1322,8 +1328,8 @@ void View::setPaddingRelative(int start,int top,int end,int bottom){
     resetResolvedPaddingInternal();
     mUserPaddingStart = start;
     mUserPaddingEnd = end;
-    mPrivateFlags4 |= PFLAG4_LAZY_LEFT_PADDING_DEFINED;
-    mPrivateFlags4 |= PFLAG4_LAZY_RIGHT_PADDING_DEFINED;
+    mLeftPaddingDefined = true;
+    mRightPaddingDefined = true;
     switch(getLayoutDirection()){
     case LAYOUT_DIRECTION_RTL:
         mUserPaddingLeftInitial  = end;
@@ -1413,13 +1419,13 @@ void View::resolvePadding(){
         // If start / end padding are defined, they will be resolved (hence overriding) to
         // left / right or right / left depending on the resolved layout direction.
         // If start / end padding are not defined, use the left / right ones.
-        if (mBackground  && (!(mPrivateFlags4 & PFLAG4_LAZY_LEFT_PADDING_DEFINED) || !(mPrivateFlags4 & PFLAG4_LAZY_RIGHT_PADDING_DEFINED))) {
+        if (mBackground  && (!mLeftPaddingDefined || !mRightPaddingDefined)) {
             Rect padding;
             mBackground->getPadding(padding);
-            if (!(mPrivateFlags4 & PFLAG4_LAZY_LEFT_PADDING_DEFINED)) {
+            if (!mLeftPaddingDefined) {
                 mUserPaddingLeftInitial = padding.left;
             }
-            if (!(mPrivateFlags4 & PFLAG4_LAZY_RIGHT_PADDING_DEFINED)) {
+            if (!mRightPaddingDefined) {
                 mUserPaddingRightInitial = padding.width;
             }
         }
@@ -1677,8 +1683,8 @@ void View::debugDrawFocus(Canvas&canvas){
 
 void View::drawDefaultFocusHighlight(Canvas& canvas){
     if (mDefaultFocusHighlight != nullptr) {
-        if ((mPrivateFlags4 & PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED)) {
-            mPrivateFlags4 &= ~PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+        if (mDefaultFocusHighlightSizeChanged) {
+            mDefaultFocusHighlightSizeChanged = false;
             mDefaultFocusHighlight->setBounds(mScrollX, mScrollY,mRight-mLeft,mBottom-mTop);
         }
         mDefaultFocusHighlight->draw(canvas);
@@ -3534,9 +3540,9 @@ void View::drawBackground(Canvas&canvas){
 }
 
 void View::setBackgroundBounds() {
-    if ((mPrivateFlags4 & PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED) && mBackground) {
+    if (mBackgroundSizeChanged && mBackground) {
         mBackground->setBounds(0, 0, mRight - mLeft, mBottom - mTop);
-        mPrivateFlags4 &= ~PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
+        mBackgroundSizeChanged = false;
         rebuildOutline();
     }
 }
@@ -3925,8 +3931,8 @@ bool View::draw(Canvas&canvas,ViewGroup*parent,int64_t drawingTime){
     float alpha = drawingWithRenderNode ? 1 : (getAlpha() * getTransitionAlpha());//getAlpha()
     if ((transformToApply != nullptr) || (alpha < 1.f) || !hasIdentityMatrix()
             || (mPrivateFlags3 & PFLAG3_VIEW_IS_ANIMATING_ALPHA)
-            || (mPrivateFlags4 & PFLAG4_LAZY_HAS_ANIMATION_MATRIX)) {
-        if (transformToApply != nullptr || !childHasIdentityMatrix || (mPrivateFlags4 & PFLAG4_LAZY_HAS_ANIMATION_MATRIX)) {
+            || mHasAnimationMatrix) {
+        if (transformToApply != nullptr || !childHasIdentityMatrix || mHasAnimationMatrix) {
             int transX = 0 , transY = 0;
 
             if (offsetForScroll) {
@@ -3961,7 +3967,7 @@ bool View::draw(Canvas&canvas,ViewGroup*parent,int64_t drawingTime){
             // LATER transform first to user coords, so the animation block
             // must come BEFORE the property block in code to land P
             // innermost (the previous order composed T·P·A).
-            if ((mPrivateFlags4 & PFLAG4_LAZY_HAS_ANIMATION_MATRIX) && !drawingWithRenderNode) {
+            if (mHasAnimationMatrix && !drawingWithRenderNode) {
                 canvas.translate(-transX, -transY);
                 canvas.transform(*mAnimationMatrix);
                 canvas.translate(transX, transY);
@@ -5191,7 +5197,7 @@ bool View::isAttachedToWindow()const{
 }
 
 void View::setWillNotCacheDrawing(bool willNotCache) {
-    (willNotCache) ? (mPrivateFlags4 |= PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING) : (mPrivateFlags4 &= ~PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING);
+    mWillNotCacheDrawing = willNotCache;
 }
 
 bool View::getOverlappingRendering() const {
@@ -5386,8 +5392,8 @@ bool View::setFrame(int left,int top,int width,int height){
         // size change): a background REPLACED while the view keeps its size
         // (e.g. pooled nav items rebound in place) otherwise never gets its
         // bounds and draws 0x0.
-        mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-        mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+        mBackgroundSizeChanged = true;
+        mDefaultFocusHighlightSizeChanged = true;
         if (mForegroundInfo != nullptr) {
             mForegroundInfo->mBoundsChanged = true;
         }
@@ -5411,8 +5417,8 @@ bool View::setFrame(int left,int top,int width,int height){
         // Reset drawn bit to original value (invalidate turns it off)
         mPrivateFlags |= drawn;
 
-        mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-        mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+        mBackgroundSizeChanged = true;
+        mDefaultFocusHighlightSizeChanged = true;
         if (mForegroundInfo != nullptr) {
             mForegroundInfo->mBoundsChanged = true;
         }
@@ -5637,8 +5643,8 @@ void View::setBackground(Drawable*background){
                 mUserPaddingRightInitial = padding.width;
                 internalSetPadding(padding.left, padding.top, padding.width, padding.height);
             }
-            mPrivateFlags4 &= ~PFLAG4_LAZY_LEFT_PADDING_DEFINED;
-            mPrivateFlags4 &= ~PFLAG4_LAZY_RIGHT_PADDING_DEFINED;
+            mLeftPaddingDefined = false;
+            mRightPaddingDefined = false;
         }
         bRequestLayout= oldBackground==nullptr||oldBackground->getMinimumWidth()!=background->getMinimumWidth()||
                oldBackground->getMinimumHeight()!=background->getMinimumHeight();
@@ -5673,7 +5679,7 @@ void View::setBackground(Drawable*background){
     if(oldBackground!=nullptr) delete oldBackground;
     computeOpaqueFlags();
     if(bRequestLayout) requestLayout();
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
+    mBackgroundSizeChanged = true;
     invalidate(true);
     invalidateOutline();
 }
@@ -5995,7 +6001,7 @@ Drawable* View::getDefaultFocusHighlightDrawable() {
 
 void View::setDefaultFocusHighlight(Drawable* highlight){
     mDefaultFocusHighlight = highlight;
-    mPrivateFlags4 |= PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED;
+    mDefaultFocusHighlightSizeChanged = true;
     if (highlight != nullptr) {
         if ((mPrivateFlags & PFLAG_SKIP_DRAW) != 0) {
             mPrivateFlags &= ~PFLAG_SKIP_DRAW;
@@ -7132,9 +7138,9 @@ void View::invalidateInternal(int l, int t, int w, int h, bool invalidateCache,b
     if ((mPrivateFlags & (PFLAG_DRAWN | PFLAG_HAS_BOUNDS)) == (PFLAG_DRAWN | PFLAG_HAS_BOUNDS)
               || (invalidateCache && (mPrivateFlags & PFLAG_DRAWING_CACHE_VALID) == PFLAG_DRAWING_CACHE_VALID)
               || (mPrivateFlags & PFLAG_INVALIDATED) != PFLAG_INVALIDATED
-              || (fullInvalidate && (isOpaque() != ((mPrivateFlags4 & PFLAG4_LAZY_LAST_IS_OPAQUE) != 0)))) {/*ZHHOU这里最后一个&&原来是||对齐安卓改为&&可能存在刷新问题*/
+              || (fullInvalidate && (isOpaque() != mLastIsOpaque))) {/*ZHHOU这里最后一个&&原来是||对齐安卓改为&&可能存在刷新问题*/
         if (fullInvalidate) {
-            (isOpaque()) ? (mPrivateFlags4 |= PFLAG4_LAZY_LAST_IS_OPAQUE) : (mPrivateFlags4 &= ~PFLAG4_LAZY_LAST_IS_OPAQUE);
+            mLastIsOpaque = isOpaque();
             mPrivateFlags &= ~PFLAG_DRAWN;
         }
 
@@ -8657,8 +8663,8 @@ void View::onScrollChanged(int l, int t, int oldl, int oldt){
     if (AccessibilityManager::getInstance(mContext).isEnabled()) {
          postSendViewScrolledAccessibilityEventCallback(l - oldl, t - oldt);
     }
-    mPrivateFlags4 |= PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED;
-    mPrivateFlags4 |= PFLAG4_LAZY_BOUNDS_CHANGED;
+    mBackgroundSizeChanged = true;
+    mBoundsChangedmDefaultFocusHighlightSizeChanged = true;
     if (mForegroundInfo != nullptr) {
         mForegroundInfo->mBoundsChanged = true;
     }
@@ -9007,11 +9013,11 @@ bool View::dispatchGenericMotionEventInternal(MotionEvent& event){
     const int actionButton = event.getActionButton();
     switch (event.getActionMasked()) {
     case MotionEvent::ACTION_BUTTON_PRESS:
-        if (isContextClickable() && !(mPrivateFlags4 & PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS) && !mHasPerformedLongPress
+        if (isContextClickable() && !mInContextButtonPress && !mHasPerformedLongPress
                 && ((actionButton == MotionEvent::BUTTON_STYLUS_PRIMARY)
                 || (actionButton == MotionEvent::BUTTON_SECONDARY))) {
             if (performContextClick(event.getX(), event.getY())) {
-                mPrivateFlags4 |= PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS;
+                mInContextButtonPress = true;
                 setPressed(true, event.getX(), event.getY());
                 removeTapCallback();
                 removeLongPressCallback();
@@ -9021,9 +9027,9 @@ bool View::dispatchGenericMotionEventInternal(MotionEvent& event){
         break;
 
     case MotionEvent::ACTION_BUTTON_RELEASE:
-        if ((mPrivateFlags4 & PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS) && ((actionButton == MotionEvent::BUTTON_STYLUS_PRIMARY)
+        if (mInContextButtonPress && ((actionButton == MotionEvent::BUTTON_STYLUS_PRIMARY)
                 || (actionButton == MotionEvent::BUTTON_SECONDARY))) {
-            mPrivateFlags4 &= ~PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS;
+            mInContextButtonPress = false;
             mIgnoreNextUpEvent = true;
         }
         break;
@@ -9168,7 +9174,7 @@ bool View::dispatchTouchExplorationHoverEvent(MotionEvent& event) {
         return false;
     }*/
 
-    const bool oldHoveringTouchDelegate = (mPrivateFlags4 & PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE);
+    const bool oldHoveringTouchDelegate = mHoveringTouchDelegate;
     const int action = event.getActionMasked();
     bool pointInDelegateRegion = false;
     bool handled = false;
@@ -9188,21 +9194,21 @@ bool View::dispatchTouchExplorationHoverEvent(MotionEvent& event) {
     if (!oldHoveringTouchDelegate) {
         if (((action == MotionEvent::ACTION_HOVER_ENTER) || (action == MotionEvent::ACTION_HOVER_MOVE))
                 && !pointInHoveredChild(event) && pointInDelegateRegion) {
-            mPrivateFlags4 |= PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE;
+            mHoveringTouchDelegate = true;
         }
     } else {
         if ((action == MotionEvent::ACTION_HOVER_EXIT) ||
                 ((action == MotionEvent::ACTION_HOVER_MOVE)
                     && (pointInHoveredChild(event) || !pointInDelegateRegion))) {
-            mPrivateFlags4 &= ~PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE;
+            mHoveringTouchDelegate = false;
         }
     }
     switch (action) {
     case MotionEvent::ACTION_HOVER_MOVE:
-        if (oldHoveringTouchDelegate && (mPrivateFlags4 & PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE)) {
+        if (oldHoveringTouchDelegate && mHoveringTouchDelegate) {
             // Inside bounds, dispatch as is.
             handled = mTouchDelegate->onTouchExplorationHoverEvent(event);
-        } else if (!oldHoveringTouchDelegate && (mPrivateFlags4 & PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE)) {
+        } else if (!oldHoveringTouchDelegate && mHoveringTouchDelegate) {
             // Moving inbound, synthesize hover enter.
             MotionEvent* eventNoHistory = (event.getHistorySize() == 0)
                     ? &event : MotionEvent::obtainNoHistory(event);
@@ -9211,7 +9217,7 @@ bool View::dispatchTouchExplorationHoverEvent(MotionEvent& event) {
             eventNoHistory->setAction(action);
             handled |= mTouchDelegate->onTouchExplorationHoverEvent(*eventNoHistory);
             if(&event!=eventNoHistory) eventNoHistory->recycle();
-        } else if (oldHoveringTouchDelegate && !(mPrivateFlags4 & PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE)) {
+        } else if (oldHoveringTouchDelegate && !mHoveringTouchDelegate) {
             // Moving outbound, synthesize hover exit.
             const bool hoverExitPending = event.isHoverExitPending();
             event.setHoverExitPending(true);
@@ -9225,7 +9231,7 @@ bool View::dispatchTouchExplorationHoverEvent(MotionEvent& event) {
         }  // else: outside bounds, do nothing.
         break;
     case MotionEvent::ACTION_HOVER_ENTER:
-        if (!oldHoveringTouchDelegate && (mPrivateFlags4 & PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE)) {
+        if (!oldHoveringTouchDelegate && mHoveringTouchDelegate) {
             handled = mTouchDelegate->onTouchExplorationHoverEvent(event);
         }
         break;
@@ -9247,19 +9253,19 @@ bool View::onHoverEvent(MotionEvent& event){
     // the window.  This code ensures that we only send accessibility events for
     // hovers that are actually within the bounds of the root view.
     const int action = event.getActionMasked();
-    if (!(mPrivateFlags4 & PFLAG4_LAZY_SENDING_HOVER_ACCESSIBILITY_EVENTS)) {
+    if (!mSendingHoverAccessibilityEvents) {
         if ((action == MotionEvent::ACTION_HOVER_ENTER
                 || action == MotionEvent::ACTION_HOVER_MOVE)
                 && !hasHoveredChild()
                 && pointInView(event.getX(), event.getY(),0)) {
             sendAccessibilityHoverEvent(AccessibilityEvent::TYPE_VIEW_HOVER_ENTER);
-            mPrivateFlags4 |= PFLAG4_LAZY_SENDING_HOVER_ACCESSIBILITY_EVENTS;
+            mSendingHoverAccessibilityEvents = true;
         }
     } else {
         if ((action == MotionEvent::ACTION_HOVER_EXIT)
                 || ((action == MotionEvent::ACTION_HOVER_MOVE)
                         && !pointInView(event.getX(), event.getY(),0))) {
-            mPrivateFlags4 &= ~PFLAG4_LAZY_SENDING_HOVER_ACCESSIBILITY_EVENTS;
+            mSendingHoverAccessibilityEvents = false;
             sendAccessibilityHoverEvent(AccessibilityEvent::TYPE_VIEW_HOVER_EXIT);
         }
     }
@@ -9641,7 +9647,7 @@ bool View::onTouchEvent(MotionEvent& event){
         if (!clickable){
             removeTapCallback();
             removeLongPressCallback();
-            mPrivateFlags4 &= ~PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS;
+            mInContextButtonPress = false;
             mHasPerformedLongPress = false;
             mIgnoreNextUpEvent = false;
             break;
@@ -9742,7 +9748,7 @@ bool View::onTouchEvent(MotionEvent& event){
         }
         removeTapCallback();
         removeLongPressCallback();
-        mPrivateFlags4 &= ~PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS;
+        mInContextButtonPress = false;
         mHasPerformedLongPress= false;
         mIgnoreNextUpEvent = false;
         mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
@@ -10518,15 +10524,15 @@ void View::setAnimationMatrix(const Cairo::Matrix* matrix){
     if (matrix != nullptr){
         if (mAnimationMatrix) *mAnimationMatrix = *matrix;
         else mAnimationMatrix.reset(new Cairo::Matrix(*matrix));
-        mPrivateFlags4 |= PFLAG4_LAZY_HAS_ANIMATION_MATRIX;
+        mHasAnimationMatrix = true;
     } else {
-        mPrivateFlags4 &= ~PFLAG4_LAZY_HAS_ANIMATION_MATRIX;
+        mHasAnimationMatrix = false;
     }
     invalidateViewProperty(false, true); // invalidate new bounds
 }
 
 bool View::hasAnimationMatrix() const {
-    return (mPrivateFlags4 & PFLAG4_LAZY_HAS_ANIMATION_MATRIX);
+    return mHasAnimationMatrix;
 }
 
 const Cairo::Matrix& View::getAnimationMatrix() const {

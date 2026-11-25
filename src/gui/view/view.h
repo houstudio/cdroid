@@ -241,17 +241,6 @@ protected:
     static constexpr int PFLAG4_ROTARY_HAPTICS_WAITING_FOR_SCROLL_EVENT = 0x800000;
     static constexpr int PFLAG4_CONTENT_SENSITIVITY_SHIFT = 24;
     static constexpr int PFLAG4_ALLOW_CLICK_WHEN_DISABLED = 0x1000;
-    static constexpr int PFLAG4_LAZY_IN_CONTEXT_BUTTON_PRESS = 0x1;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_HOVERING_TOUCH_DELEGATE = 0x2;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_HAS_ANIMATION_MATRIX = 0x4;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_BACKGROUND_SIZE_CHANGED = 0x8;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_DEFAULT_FOCUS_HIGHLIGHT_SIZE_CHANGED = 0x10;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_BOUNDS_CHANGED = 0x20;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_LEFT_PADDING_DEFINED = 0x40;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_RIGHT_PADDING_DEFINED = 0x80;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_LAST_IS_OPAQUE = 0x100;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING = 0x200;   // packed bool (was a loose member)
-    static constexpr int PFLAG4_LAZY_SENDING_HOVER_ACCESSIBILITY_EVENTS = 0x400;   // packed bool (was a loose member)
 public:
     static bool VIEW_DEBUG;
     static int mViewCount;
@@ -555,10 +544,16 @@ private:
     int mTouchSlop;
     Insets mLayoutInsets;
  
-    bool mHasPerformedLongPress;
-    bool mIgnoreNextUpEvent;
-
-    bool mDefaultFocusHighlightEnabled;
+    // Packed bools (uint8_t bitfield group — 6 bits of one byte).
+    uint8_t mInContextButtonPress : 1;
+    uint8_t mHoveringTouchDelegate : 1;
+    uint8_t mHasAnimationMatrix : 1;
+    uint8_t mBackgroundSizeChanged : 1;
+    uint8_t mDefaultFocusHighlightSizeChanged : 1;
+    uint8_t mBoundsChangedmDefaultFocusHighlightSizeChanged : 1;
+    bool mHasPerformedLongPress;   // NOT packed: touched outside view/ (subclass)
+    bool mIgnoreNextUpEvent;       // NOT packed: touched outside view/
+    bool mDefaultFocusHighlightEnabled; // NOT packed: touched outside view/
 
     ViewOverlay* mOverlay;
     std::shared_ptr<bool> mAliveFlag;   // see getAliveFlag(); flipped in ~View
@@ -746,6 +741,12 @@ protected:
     int mLabelForId;
     int mAccessibilityTraversalBeforeId;
     int mAccessibilityTraversalAfterId;
+    // Packed bools (uint8_t bitfield group — 5 bits of one byte).
+    uint8_t mLeftPaddingDefined : 1;
+    uint8_t mRightPaddingDefined : 1;
+    uint8_t mLastIsOpaque : 1;
+    uint8_t mWillNotCacheDrawing : 1;
+    uint8_t mSendingHoverAccessibilityEvents : 1;   // Java zero-default (uninit branch at the hover a11y gate)
     // Refcounted: owning setters (the shared_ptr overload) release on the last
     // view/ref; the raw-pointer setter stays AOSP's borrowed contract (the view
     // never frees it — wrapped with a no-op deleter). One delegate instance may
@@ -1082,7 +1083,7 @@ public:
     virtual bool gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region);
     void setSoundEffectsEnabled(bool soundEffectsEnabled);
     void setWillNotCacheDrawing(bool willNotCache);
-    bool willNotCacheDrawing() const { return (mPrivateFlags4 & PFLAG4_LAZY_WILL_NOT_CACHE_DRAWING); }
+    bool willNotCacheDrawing() const { return mWillNotCacheDrawing; }
     // AOSP getOverlappingRendering (hasOverlappingRendering kept for the
     // port's earlier spelling).
     virtual bool getOverlappingRendering() const;
