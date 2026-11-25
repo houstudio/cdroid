@@ -21,7 +21,12 @@
 namespace cdroid{
 static constexpr int _Debug=0;
 
-ViewInfoStore::ViewInfoStore():mPool(20){
+ViewInfoStore::ViewInfoStore(){
+}
+
+Pools::SimplePool<ViewInfoStore::InfoRecord>& ViewInfoStore::getPool() {
+    static Pools::SimplePool<InfoRecord>* sPool = new Pools::SimplePool<InfoRecord>(20);
+    return *sPool;
 }
 
 ViewInfoStore::~ViewInfoStore(){
@@ -229,7 +234,7 @@ ViewInfoStore::InfoRecord::InfoRecord() {
 }
 
 ViewInfoStore::InfoRecord* ViewInfoStore::obtainInfoRecord() {
-    InfoRecord* record = mPool.acquire();
+    InfoRecord* record = getPool().acquire();
     if(record==nullptr)record = new InfoRecord();
     record->preInfo = nullptr;
     record->postInfo = nullptr;
@@ -241,7 +246,7 @@ void ViewInfoStore::recycleInfoRecord(InfoRecord* record) {
     record->flags = 0;
     record->preInfo = nullptr;
     record->postInfo= nullptr;
-    if(!mPool.release(record)){
+    if(!getPool().release(record)){
         delete record;/*outof pool*/
     }
 }
@@ -249,7 +254,7 @@ void ViewInfoStore::recycleInfoRecord(InfoRecord* record) {
 void ViewInfoStore::drainInfoRecordCache() {
     //noinspection StatementWithEmptyBody
     InfoRecord*info = nullptr;
-    while ((info=mPool.acquire())!=nullptr) { 
+    while ((info=getPool().acquire())!=nullptr) { 
         delete info;
     }
 }

@@ -57,7 +57,12 @@ public:
 	    std::function<void(RecyclerView::ViewHolder*)>unused;//(RecyclerView::ViewHolder* holder);
     };
 private:
-    Pools::SimplePool<InfoRecord> mPool;
+    // Upstream: `static Pools.SynchronizedPool<InfoRecord> sPool(20)` — ONE
+    // pool for every RecyclerView in the process (single UI thread here, so
+    // no synchronization). Intentionally leaked (PooledInputEventFactory
+    // precedent): no store destructor can race static destruction, and the
+    // onDetach drain keeps its upstream shared-pool semantics.
+    static Pools::SimplePool<InfoRecord>& getPool();
 protected:
     std::unordered_map<RecyclerView::ViewHolder*, InfoRecord*> mLayoutHolderMap;
     LongSparseArray<RecyclerView::ViewHolder*> mOldChangedHolders;
