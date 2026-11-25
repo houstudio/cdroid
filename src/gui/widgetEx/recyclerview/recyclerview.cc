@@ -105,6 +105,8 @@ RecyclerView::RecyclerView(Context* context,const AttributeSet* pAttrs,int defSt
 }
 
 RecyclerView::~RecyclerView(){
+    delete mOnChildAttachStateListeners; delete mScrollListeners; delete mOnAdapterChangeListeners;
+    delete mRecyclerListeners; delete mOnItemTouchListeners; delete mPendingAccessibilityImportanceChange;
     mInDestruction = true;  // ~LayoutParams re-homes must not touch us anymore
     // FIRST, drain while every member is still alive: ~View later calls
     // onDetachedFromWindow() with base-class virtual dispatch (the dynamic
@@ -664,9 +666,9 @@ void RecyclerView::setAdapterInternal(Adapter* adapter, bool compatibleWithPrevi
     if (mLayout != nullptr) {
         mLayout->onAdapterChanged(oldAdapter, mAdapter);
         // androidx :1401-1405 — the public swap notifications (Layout's own hook above).
-        if (!mOnAdapterChangeListeners.empty()) {
+        if (mOnAdapterChangeListeners && !mOnAdapterChangeListeners->empty()) {
             // Snapshot: a listener may add/remove others from the callback.
-            std::vector<OnAdapterChangeListener> listeners = mOnAdapterChangeListeners;
+            std::vector<OnAdapterChangeListener> listeners = *mOnAdapterChangeListeners;   // value snapshot (reentrancy)
             for (auto& l : listeners) {
                 if (l) l(oldAdapter, mAdapter);   // CallbackBase: null-safe (non-const) call
             }
@@ -685,8 +687,9 @@ void RecyclerView::setRecyclerListener(const RecyclerListener& listener) {
 }
 
 void RecyclerView::addRecyclerListener(const RecyclerListener& listener) {
-    if (std::find(mRecyclerListeners.begin(), mRecyclerListeners.end(), listener) != mRecyclerListeners.end()) return;
-    mRecyclerListeners.push_back(listener);
+    if (!mRecyclerListeners) mRecyclerListeners = new std::vector<RecyclerListener>();   // AOSP null-until-add: allocate on first registration
+    if (std::find(mRecyclerListeners->begin(), mRecyclerListeners->end(), listener) != mRecyclerListeners->end()) return;
+    mRecyclerListeners->push_back(listener);
 }
 
 /**
@@ -695,9 +698,10 @@ void RecyclerView::addRecyclerListener(const RecyclerListener& listener) {
  * @param listener Listener to unregister.
  */
 void RecyclerView::removeRecyclerListener(const RecyclerListener& listener) {
-    auto it=std::find(mRecyclerListeners.begin(),mRecyclerListeners.end(),listener);
-    if(it!=mRecyclerListeners.end()){
-        mRecyclerListeners.erase(it);
+    if (!mRecyclerListeners) return;   // never registered
+    auto it=std::find(mRecyclerListeners->begin(),mRecyclerListeners->end(),listener);
+    if(it!=mRecyclerListeners->end()){
+        mRecyclerListeners->erase(it);
     }
 }
 
@@ -710,23 +714,25 @@ int RecyclerView::getBaseline() {
 }
 
 void RecyclerView::addOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener) {
+    if (!mOnChildAttachStateListeners) mOnChildAttachStateListeners = new std::vector<OnChildAttachStateChangeListener>();   // AOSP null-until-add: allocate on first registration
     // Same-identity dedup (single-entry remove; 11-05 creep class).
-    if (std::find(mOnChildAttachStateListeners.begin(), mOnChildAttachStateListeners.end(), listener) != mOnChildAttachStateListeners.end()) return;
-    mOnChildAttachStateListeners.push_back(listener);
+    if (std::find(mOnChildAttachStateListeners->begin(), mOnChildAttachStateListeners->end(), listener) != mOnChildAttachStateListeners->end()) return;
+    mOnChildAttachStateListeners->push_back(listener);
 }
 
 void RecyclerView::removeOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener) {
+    if (!mOnChildAttachStateListeners) return;   // never registered
     // EventSet identity (==) matches the registered copy; std::function
     // objects are not equality-comparable, and erase-in-loop would dangle.
-    auto it = std::find(mOnChildAttachStateListeners.begin(),
-                        mOnChildAttachStateListeners.end(), listener);
-    if (it != mOnChildAttachStateListeners.end()) {
-        mOnChildAttachStateListeners.erase(it);
+    auto it = std::find(mOnChildAttachStateListeners->begin(),
+                        mOnChildAttachStateListeners->end(), listener);
+    if (it != mOnChildAttachStateListeners->end()) {
+        mOnChildAttachStateListeners->erase(it);
     }
 }
 
 void RecyclerView::clearOnChildAttachStateChangeListeners() {
-    mOnChildAttachStateListeners.clear();
+    if (mOnChildAttachStateListeners) mOnChildAttachStateListeners->clear();
 }
 
 void RecyclerView::setLayoutManager(LayoutManager* layout){
@@ -975,36 +981,40 @@ void RecyclerView::setOnScrollListener(const OnScrollListener& listener) {
 }
 
 void  RecyclerView::addOnScrollListener(const OnScrollListener& listener) {
-    auto it = std::find(mScrollListeners.begin(),mScrollListeners.end(),listener);
-    if(it == mScrollListeners.end())mScrollListeners.push_back(listener);
+    if (!mScrollListeners) mScrollListeners = new std::vector<OnScrollListener>();   // AOSP null-until-add: allocate on first registration
+    auto it = std::find(mScrollListeners->begin(),mScrollListeners->end(),listener);
+    if(it == mScrollListeners->end())mScrollListeners->push_back(listener);
 }
 
 void RecyclerView::removeOnScrollListener(const OnScrollListener& listener) {
-    auto it = std::find(mScrollListeners.begin(),mScrollListeners.end(),listener);
-    if(it != mScrollListeners.end())mScrollListeners.erase(it);
+    if (!mScrollListeners) return;   // never registered
+    auto it = std::find(mScrollListeners->begin(),mScrollListeners->end(),listener);
+    if(it != mScrollListeners->end())mScrollListeners->erase(it);
 }
 
 void RecyclerView::clearOnScrollListeners() {
-    mScrollListeners.clear();
+    if (mScrollListeners) mScrollListeners->clear();
 }
 
 void RecyclerView::addOnAdapterChangeListener(const OnAdapterChangeListener& listener) {
-    mOnAdapterChangeListeners.push_back(listener);   // EventSet identity: copies dedupe below
-    for (size_t i = 0; i + 1 < mOnAdapterChangeListeners.size(); ++i) {
-        if (mOnAdapterChangeListeners[i] == listener) {
-            mOnAdapterChangeListeners.erase(mOnAdapterChangeListeners.begin() + i);
+    if (!mOnAdapterChangeListeners) mOnAdapterChangeListeners = new std::vector<OnAdapterChangeListener>();   // AOSP null-until-add: allocate on first registration
+    mOnAdapterChangeListeners->push_back(listener);   // EventSet identity: copies dedupe below
+    for (size_t i = 0; i + 1 < mOnAdapterChangeListeners->size(); ++i) {
+        if ((*mOnAdapterChangeListeners)[i] == listener) {
+            mOnAdapterChangeListeners->erase(mOnAdapterChangeListeners->begin() + i);
             break;   // re-registration moves to tail (upstream ArrayList.add appends)
         }
     }
 }
 
 void RecyclerView::removeOnAdapterChangeListener(const OnAdapterChangeListener& listener) {
-    auto it = std::find(mOnAdapterChangeListeners.begin(), mOnAdapterChangeListeners.end(), listener);
-    if (it != mOnAdapterChangeListeners.end()) mOnAdapterChangeListeners.erase(it);
+    if (!mOnAdapterChangeListeners) return;   // never registered
+    auto it = std::find(mOnAdapterChangeListeners->begin(), mOnAdapterChangeListeners->end(), listener);
+    if (it != mOnAdapterChangeListeners->end()) mOnAdapterChangeListeners->erase(it);
 }
 
 void RecyclerView::clearOnAdapterChangeListeners() {
-    mOnAdapterChangeListeners.clear();
+    if (mOnAdapterChangeListeners) mOnAdapterChangeListeners->clear();
 }
 
 void RecyclerView::setLayoutTransition(LayoutTransition* transition) {
@@ -2206,7 +2216,7 @@ void RecyclerView::onDetachedFromWindow() {
     if (mLayout != nullptr) {
         mLayout->dispatchDetachedFromWindow(*this, *mRecycler);
     }
-    mPendingAccessibilityImportanceChange.clear();
+    if (mPendingAccessibilityImportanceChange) mPendingAccessibilityImportanceChange->clear();
     removeCallbacks(mItemAnimatorRunner);
     removeCallbacks(mUpdateChildViewsRunnable);
     mViewInfoStore->onDetach();
@@ -2250,19 +2260,20 @@ void RecyclerView::assertNotInLayoutOrScroll(const std::string& message) {
 }
 
 void RecyclerView::addOnItemTouchListener(const OnItemTouchListener& listener) {
-    auto it = std::find(mOnItemTouchListeners.begin(),mOnItemTouchListeners.end(),listener);
-    if(it==mOnItemTouchListeners.end())
-    mOnItemTouchListeners.push_back(listener);
+    if (!mOnItemTouchListeners) mOnItemTouchListeners = new std::vector<OnItemTouchListener>();   // AOSP null-until-add: allocate on first registration
+    auto it = std::find(mOnItemTouchListeners->begin(),mOnItemTouchListeners->end(),listener);
+    if(it==mOnItemTouchListeners->end())
+    mOnItemTouchListeners->push_back(listener);
 }
 
 void RecyclerView::removeOnItemTouchListener(const OnItemTouchListener& listener) {
-    //mOnItemTouchListeners.remove(listener);
-    auto it = std::find(mOnItemTouchListeners.begin(),mOnItemTouchListeners.end(),listener);
-    if(mOnItemTouchListeners.end()!=it){
+    //mOnItemTouchListeners->remove(listener);
+    auto it = std::find(mOnItemTouchListeners->begin(),mOnItemTouchListeners->end(),listener);
+    if(mOnItemTouchListeners->end()!=it){
         if (mInterceptingOnItemTouchListener == listener) {
             mInterceptingOnItemTouchListener = OnItemTouchListener{};
         }
-        mOnItemTouchListeners.erase(it);  // erase(end()) is UB: only inside the found-branch
+        mOnItemTouchListeners->erase(it);  // erase(end()) is UB: only inside the found-branch
     }
 }
 
@@ -2301,9 +2312,9 @@ bool RecyclerView::dispatchToOnItemTouchListeners(MotionEvent& e) {
 
 bool RecyclerView::findInterceptingOnItemTouchListener(MotionEvent& e) {
     const int action = e.getAction();
-    const int listenerCount = mOnItemTouchListeners.size();
+    const int listenerCount = mOnItemTouchListeners ? (int)mOnItemTouchListeners->size() : 0;
     for (int i = 0; i < listenerCount; i++) {
-        OnItemTouchListener& listener = mOnItemTouchListeners.at(i);
+        OnItemTouchListener& listener = mOnItemTouchListeners->at(i);
         if (listener.onInterceptTouchEvent(*this, e) && action != MotionEvent::ACTION_CANCEL) {
             mInterceptingOnItemTouchListener = listener;
             return true;
@@ -2326,9 +2337,9 @@ bool RecyclerView::onInterceptTouchEvent(MotionEvent& e) {
         cancelScroll();
         MotionEvent* cancelEvent = MotionEvent::obtain(e);
         cancelEvent->setAction(MotionEvent::ACTION_CANCEL);
-        const int listenerCount = mOnItemTouchListeners.size();
+        const int listenerCount = mOnItemTouchListeners ? (int)mOnItemTouchListeners->size() : 0;
         for (int i = 0; i < listenerCount; i++) {
-            OnItemTouchListener& listener = mOnItemTouchListeners.at(i);
+            OnItemTouchListener& listener = mOnItemTouchListeners->at(i);
             if (listener == mInterceptingOnItemTouchListener) {
                 continue;
             } else {
@@ -2449,9 +2460,9 @@ bool RecyclerView::stopGlowAnimations(MotionEvent& e) {
 }
 
 void RecyclerView::requestDisallowInterceptTouchEvent(bool disallowIntercept) {
-    const int listenerCount = (int)mOnItemTouchListeners.size();
+    const int listenerCount = mOnItemTouchListeners ? (int)mOnItemTouchListeners->size() : 0;
     for (int i = 0; i < listenerCount; i++) {
-        OnItemTouchListener listener = mOnItemTouchListeners.at(i);
+        OnItemTouchListener listener = mOnItemTouchListeners->at(i);
         listener.onRequestDisallowInterceptTouchEvent(disallowIntercept);
     }
     ViewGroup::requestDisallowInterceptTouchEvent(disallowIntercept);
@@ -4112,8 +4123,8 @@ void RecyclerView::dispatchOnScrolled(int hresult, int vresult) {
     if (mScrollListener.onScrolled != nullptr) {
         mScrollListener.onScrolled(*this, hresult, vresult);
     }
-    for (int i = mScrollListeners.size() - 1; i >= 0; i--) {
-	auto func = mScrollListeners.at(i).onScrolled;
+    for (int i = (mScrollListeners ? int(mScrollListeners->size()) : 0) - 1; i >= 0; i--) {
+	auto func = mScrollListeners->at(i).onScrolled;
         if(func)func(*this, hresult, vresult);
     }
     mDispatchScrollCounter--;
@@ -4149,8 +4160,8 @@ void RecyclerView::dispatchOnScrollStateChanged(int state) {
     if (mScrollListener.onScrollStateChanged != nullptr) {
         mScrollListener.onScrollStateChanged(*this, state);
     }
-    for (int i = int(mScrollListeners.size() - 1); i >= 0; i--) {
-	auto func = mScrollListeners.at(i).onScrollStateChanged;
+    for (int i = int(mScrollListeners ? mScrollListeners->size() : 0) - 1; i >= 0; i--) {
+	auto func = mScrollListeners->at(i).onScrollStateChanged;
         if(func)func(*this, state);
     }
 }
@@ -5492,9 +5503,9 @@ void RecyclerView::Recycler::dispatchViewRecycled(ViewHolder& holder) {
     if (mRV->mRecyclerListener != nullptr) {
         mRV->mRecyclerListener(holder);//.onViewRecycled(holder);
     }
-    const int listenerCount = mRV->mRecyclerListeners.size();
+    const int listenerCount = mRV->mRecyclerListeners ? (int)mRV->mRecyclerListeners->size() : 0;
     for (int i = 0; i < listenerCount; i++) {
-        mRV->mRecyclerListeners.at(i)(holder);
+        mRV->mRecyclerListeners->at(i)(holder);
     }
     if (mRV->mAdapter != nullptr) {
         mRV->mAdapter->onViewRecycled(holder);
@@ -5883,9 +5894,9 @@ void RecyclerView::dispatchChildDetached(View* child) {
     if (mAdapter != nullptr && viewHolder != nullptr) {
         mAdapter->onViewDetachedFromWindow(*viewHolder);
     }
-    const int cnt = (int)mOnChildAttachStateListeners.size();
+    const int cnt = mOnChildAttachStateListeners ? (int)mOnChildAttachStateListeners->size() : 0;
     for (int i = cnt - 1; i >= 0; i--) {
-        auto& ls = mOnChildAttachStateListeners.at(i);
+        auto& ls = mOnChildAttachStateListeners->at(i);
         FATAL_IF(ls.onChildViewDetachedFromWindow==nullptr,"onChildViewDetachedFromWindow cant be nullptr");
         ls.onChildViewDetachedFromWindow(*child);
     }
@@ -5897,9 +5908,9 @@ void RecyclerView::dispatchChildAttached(View* child) {
     if (mAdapter != nullptr && viewHolder != nullptr) {
         mAdapter->onViewAttachedToWindow(*viewHolder);
     }
-    const int cnt = (int)mOnChildAttachStateListeners.size();
+    const int cnt = mOnChildAttachStateListeners ? (int)mOnChildAttachStateListeners->size() : 0;
     for (int i = cnt - 1; i >= 0; i--) {
-        auto& ls = mOnChildAttachStateListeners.at(i);
+        auto& ls = mOnChildAttachStateListeners->at(i);
         FATAL_IF(ls.onChildViewAttachedToWindow==nullptr,"onChildViewAttachedToWindow cant be nullptr");
         ls.onChildViewAttachedToWindow(*child);
     }
@@ -7659,7 +7670,9 @@ bool RecyclerView::ViewHolder::isUpdated() const{
 bool RecyclerView::setChildImportantForAccessibilityInternal(ViewHolder* viewHolder, int importantForAccessibility) {
     if (isComputingLayout()) {
         viewHolder->mPendingAccessibilityState = importantForAccessibility;
-        mPendingAccessibilityImportanceChange.push_back(viewHolder);
+        if (!mPendingAccessibilityImportanceChange)
+            mPendingAccessibilityImportanceChange = new std::vector<ViewHolder*>();
+        mPendingAccessibilityImportanceChange->push_back(viewHolder);
         return false;
     }
     viewHolder->itemView->setImportantForAccessibility(importantForAccessibility);
@@ -7667,8 +7680,8 @@ bool RecyclerView::setChildImportantForAccessibilityInternal(ViewHolder* viewHol
 }
 
 void RecyclerView::dispatchPendingImportantForAccessibilityChanges() {
-    for (int i = int(mPendingAccessibilityImportanceChange.size() - 1); i >= 0; i--) {
-        ViewHolder* viewHolder = mPendingAccessibilityImportanceChange.at(i);
+    for (int i = int(mPendingAccessibilityImportanceChange ? mPendingAccessibilityImportanceChange->size() : 0) - 1; i >= 0; i--) {
+        ViewHolder* viewHolder = mPendingAccessibilityImportanceChange->at(i);
         if (viewHolder->itemView->getParent() != this || viewHolder->shouldIgnore()) {
             continue;
         }
@@ -7679,7 +7692,7 @@ void RecyclerView::dispatchPendingImportantForAccessibilityChanges() {
             viewHolder->mPendingAccessibilityState = ViewHolder::PENDING_ACCESSIBILITY_STATE_NOT_SET;
         }
     }
-    mPendingAccessibilityImportanceChange.clear();
+    if (mPendingAccessibilityImportanceChange) mPendingAccessibilityImportanceChange->clear();
 }
 
 int RecyclerView::getAdapterPositionInRecyclerView(const ViewHolder* viewHolder) const{
@@ -8152,17 +8165,21 @@ void RecyclerView::AdapterDataObservable::registerObserver(const AdapterDataObse
      * every notify). EventSet identity makes the check exact - a copy matches
      * the stored original. */
     for(const auto& obs : mObservers){
-        if(obs == observer){
+        if(*obs == observer){
             LOGE("registerObserver: observer already registered (rejected)");
             return;
         }
     }
-    mObservers.push_back(observer);
+    mObservers.push_back(std::make_unique<AdapterDataObserver>(observer));
 }
 
 void RecyclerView::AdapterDataObservable::unregisterObserver(const AdapterDataObserver& observer) {
     for(auto it = mObservers.begin(); it != mObservers.end(); ++it){
-        if(*it == observer){   // EventSet identity: matches the copy we stored
+        if(**it == observer){   // EventSet identity: matches the copy we stored
+            // Retire, don't delete: a mid-notify unregister of the observer
+            // currently dispatching must not free it under its own functor.
+            // Swept at the next notify entry (no dispatch in flight then).
+            mRetiredObservers.push_back(std::move(*it));
             mObservers.erase(it);
             return;
         }
@@ -8176,16 +8193,22 @@ void RecyclerView::AdapterDataObservable::notifyChanged() {
     // to avoid such problems, march a SNAPSHOT of the list in reverse order
     // (AOSP Observable.notifyCallbacks; the snapshot copies share the functors,
     // so invocation is identical, and mid-notify register/unregister is safe).
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if(it->onChanged) it->onChanged();
+        if((*it)->onChanged) (*it)->onChanged();
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyStateRestorationPolicyChanged() {
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if(it->onStateRestorationPolicyChanged) it->onStateRestorationPolicyChanged();
+        if((*it)->onStateRestorationPolicyChanged) (*it)->onStateRestorationPolicyChanged();
     }
 }
 
@@ -8194,34 +8217,46 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
         /* AOSP default method: the payload hook falls back to the 2-arg hook
          * when only the latter is implemented. */
-        if(it->onItemRangeChangedPayload) it->onItemRangeChangedPayload(positionStart, itemCount, payload);
-        else if(it->onItemRangeChanged) it->onItemRangeChanged(positionStart, itemCount);
+        if((*it)->onItemRangeChangedPayload) (*it)->onItemRangeChangedPayload(positionStart, itemCount, payload);
+        else if((*it)->onItemRangeChanged) (*it)->onItemRangeChanged(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeInserted(int positionStart, int itemCount) {
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if(it->onItemRangeInserted) it->onItemRangeInserted(positionStart, itemCount);
+        if((*it)->onItemRangeInserted) (*it)->onItemRangeInserted(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeRemoved(int positionStart, int itemCount) {
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if(it->onItemRangeRemoved) it->onItemRangeRemoved(positionStart, itemCount);
+        if((*it)->onItemRangeRemoved) (*it)->onItemRangeRemoved(positionStart, itemCount);
     }
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemMoved(int fromPosition, int toPosition) {
-    const std::vector<AdapterDataObserver> observers = mObservers;
+    mRetiredObservers.clear();   // sweep retirements from completed notifies
+    std::vector<const AdapterDataObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
     for(auto it = observers.rbegin(); it != observers.rend(); ++it){
         // AOSP hardcodes itemCount = 1 here (moves are single-item).
-        if(it->onItemRangeMoved) it->onItemRangeMoved(fromPosition, toPosition, 1);
+        if((*it)->onItemRangeMoved) (*it)->onItemRangeMoved(fromPosition, toPosition, 1);
     }
 }
 

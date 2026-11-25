@@ -263,7 +263,7 @@ private:/*private variables*/
     int mInterceptRequestLayoutDepth;
     int mEatenAccessibilityChangeFlags;
     AccessibilityManager* mAccessibilityManager;
-    std::vector<OnChildAttachStateChangeListener> mOnChildAttachStateListeners;
+    std::vector<OnChildAttachStateChangeListener>* mOnChildAttachStateListeners = nullptr;   // AOSP null-until-add (house rule: lazily allocated)
     int mLayoutOrScrollCounter = 0;
     int mDispatchScrollCounter = 0;
     EdgeEffectFactory* mEdgeEffectFactory;
@@ -293,8 +293,8 @@ private:/*private variables*/
     bool mInDestruction = false;
 
     OnScrollListener mScrollListener;
-    std::vector<OnScrollListener> mScrollListeners;
-    std::vector<OnAdapterChangeListener> mOnAdapterChangeListeners;
+    std::vector<OnScrollListener>* mScrollListeners = nullptr;   // AOSP null-until-add
+    std::vector<OnAdapterChangeListener>* mOnAdapterChangeListeners = nullptr;   // AOSP null-until-add
     ItemAnimator::ItemAnimatorListener mItemAnimatorListener;
     ChildDrawingOrderCallback mChildDrawingOrderCallback;
     mutable NestedScrollingChildHelper* mScrollingChildHelper;
@@ -435,9 +435,9 @@ protected:
      * dangle on vector growth/shuffle mid-gesture. "No interceptor" is the
      * empty state of the callables themselves. */
     OnItemTouchListener mInterceptingOnItemTouchListener;
-    std::vector<RecyclerListener>mRecyclerListeners;
+    std::vector<RecyclerListener>* mRecyclerListeners = nullptr;   // AOSP null-until-add
     std::vector<ItemDecoration*> mItemDecorations;
-    std::vector<OnItemTouchListener> mOnItemTouchListeners;
+    std::vector<OnItemTouchListener>* mOnItemTouchListeners = nullptr;   // AOSP null-until-add
     bool mIsAttached;
     bool mHasFixedSize;
     bool mEnableFastScroller;
@@ -478,7 +478,7 @@ protected:
     // Refcounted: the ctor-created delegate is owned (freed with the last
     // ref); the setter's raw-pointer variant stays borrowed (AOSP contract).
     std::shared_ptr<RecyclerViewAccessibilityDelegate> mAccessibilityDelegate;
-    std::vector<ViewHolder*> mPendingAccessibilityImportanceChange;
+    std::vector<ViewHolder*>* mPendingAccessibilityImportanceChange = nullptr;   // AOSP null-until-use
 
     void initAdapterManager();
     Parcelable* onSaveInstanceState()override;
@@ -1419,7 +1419,13 @@ public:
  * the cursor and throw. */
 class RecyclerView::AdapterDataObservable{
 private:
-    std::vector<AdapterDataObserver> mObservers;
+    // Upstream holds Java references (stable addresses, GC-kept through
+    // mid-notify unregister). The no-GC translation: heap slots via unique_ptr
+    // (stable across erase) + a retirement graveyard so unregistering the
+    // currently-dispatching observer cannot free it under its own functor.
+    // Snapshots then cost N*8 raw pointers, not N*248B value copies.
+    std::vector<std::unique_ptr<AdapterDataObserver>> mObservers;
+    std::vector<std::unique_ptr<AdapterDataObserver>> mRetiredObservers;
 public:
     bool hasObservers()const;
     void registerObserver(const AdapterDataObserver& observer);

@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widgetEx/flexbox/flexboxlayoutmanager.h>
+#include <utility>
 #include <view/viewgroup.h>
 #include <algorithm>
 #include <core/context.h>
@@ -622,7 +623,7 @@ void FlexboxLayoutManager::updateFlexLines(int childCount) {
                     widthMeasureSpec, heightMeasureSpec,
                     needsToFill, mAnchorInfo->mPosition, &mFlexLines);
         }
-        mFlexLines = mFlexLinesResult->mFlexLines;
+        mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
         mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec);
         mFlexboxHelper->stretchViews();
         mAnchorInfo->mFlexLinePosition =
@@ -657,7 +658,7 @@ void FlexboxLayoutManager::updateFlexLines(int childCount) {
                         heightMeasureSpec, needsToFill, 0, &mFlexLines);
             }
         }
-        mFlexLines = mFlexLinesResult->mFlexLines;
+        mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
         mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec,
                 fromIndex);
         mFlexboxHelper->stretchViews(fromIndex);

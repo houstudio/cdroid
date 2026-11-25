@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <widget/internal_R.h>
+#include <utility>
 #include <core/context.h>
 #include <widgetEx/flexbox/flexboxlayout.h>
 #include <widgetEx/widgetex_styleable.h>
@@ -150,7 +151,7 @@ void FlexboxLayout::measureHorizontal(int widthMeasureSpec, int heightMeasureSpe
 
     mFlexLinesResult->reset();
     mFlexboxHelper->calculateHorizontalFlexLines(mFlexLinesResult, widthMeasureSpec,heightMeasureSpec);
-    mFlexLines = mFlexLinesResult->mFlexLines;
+    mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
 
     mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec);
 
@@ -195,7 +196,7 @@ void FlexboxLayout::measureVertical(int widthMeasureSpec, int heightMeasureSpec)
     mFlexLines.clear();
     mFlexLinesResult->reset();
     mFlexboxHelper->calculateVerticalFlexLines(mFlexLinesResult, widthMeasureSpec,heightMeasureSpec);
-    mFlexLines = mFlexLinesResult->mFlexLines;
+    mFlexLines = std::move(mFlexLinesResult->mFlexLines);   // Java: reference handoff (no deep element copy)
 
     mFlexboxHelper->determineMainSize(widthMeasureSpec, heightMeasureSpec);
     mFlexboxHelper->determineCrossSize(widthMeasureSpec, heightMeasureSpec,getPaddingLeft() + getPaddingRight());
