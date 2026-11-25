@@ -827,8 +827,15 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     const uint8_t effAlpha = opt ? opt->alpha : 255;
     /* Scaling rides the XRender route only; the classic XPutImage path is
      * strictly 1:1 - reject a size-mismatched dstrect rather than silently
-     * blit the wrong size. A 1:1 dstrect is fine (same size, just placed). */
+     * blit the wrong size. A 1:1 dstrect is fine (same size, just placed).
+     * Without HAVE_XRENDER_H there is no scaling route at all: xrAvailable
+     * does not exist and the classic path IS the only path - the size check
+     * applies unconditionally (a mismatched dstrect can never be honored). */
+#ifdef HAVE_XRENDER_H
     if (dstrect && !xrAvailable && srcsurface != NULL) {
+#else
+    if (dstrect && srcsurface != NULL) {
+#endif
         const uint32_t sw = srcrect ? srcrect->w : ((XImage*)srcsurface)->width;
         const uint32_t sh = srcrect ? srcrect->h : ((XImage*)srcsurface)->height;
         if (dstrect->w != sw || dstrect->h != sh) return E_ERROR;
