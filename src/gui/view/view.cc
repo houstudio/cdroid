@@ -10011,26 +10011,37 @@ bool View::resolveLayoutDirection(){
     if (hasRtlSupport()) {
         // Set resolved depending on layout direction
         switch ((mPrivateFlags2 & PFLAG2_LAYOUT_DIRECTION_MASK) >> PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT) {
-        /* INHERIT adopts the parent's resolved direction unconditionally
-         * (LTR while the parent is unresolved, LOCALE at the root), so the
-         * resolution always completes instead of waiting on the parent
-         * (android-36 returns false until the parent resolved — that needs
-         * the ViewRootImpl parent-first contract CDROID has no holder for). */
-        case LAYOUT_DIRECTION_INHERIT:
-            setRawLayoutDirection((mParent != nullptr)
-                    ? mParent->getLayoutDirection() : View::LAYOUT_DIRECTION_LOCALE);
-            if (getRawLayoutDirection() == LAYOUT_DIRECTION_RTL) {
+        /* INHERIT resolves from the parent WITHOUT touching the raw field
+         * (AOSP View.java:5914 resolves into mResolvedLayoutDirection and
+         * keeps layoutDirection==INHERIT). The old code wrote the inherited
+         * value into the raw field, destroying the INHERIT marker — the
+         * parent's later RTL change then skipped this child in
+         * ViewGroup::resolveLayoutDirection's isLayoutDirectionInherited()
+         * walk (LayoutDirectionCts.DirectionInheritance red). Parent
+         * unresolved -> LTR (the PFLAG2_LAYOUT_DIRECTION_RESOLVED_LTR bit is
+         * 0, i.e. the cleared state); root -> LOCALE. */
+        case LAYOUT_DIRECTION_INHERIT: {
+            // Root: LOCALE — the real per-locale direction (AOSP root
+            // resolution rides the locale; the early port stubbed this to
+            // permanent LTR because the locale pipeline postdated it).
+            const int resolved = (mParent != nullptr)
+                    ? mParent->getLayoutDirection()
+                    : TextUtils::getLayoutDirectionFromLocale(Locale::getDefault());
+            if (resolved == LAYOUT_DIRECTION_RTL) {
                 mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
             }
             break;
+        }
         case LAYOUT_DIRECTION_RTL:
             mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
             break;
         case LAYOUT_DIRECTION_LOCALE:
-            /*if((LAYOUT_DIRECTION_RTL ==
-                    TextUtils.getLayoutDirectionFromLocale(Locale.getDefault()))) {
+            // Early-port stub (permanent LTR) now wired to the real helper —
+            // the locale pipeline existed but this branch was never connected.
+            if (LAYOUT_DIRECTION_RTL ==
+                    TextUtils::getLayoutDirectionFromLocale(Locale::getDefault())) {
                 mPrivateFlags2 |= PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL;
-            }*/
+            }
             break;
         default:break;// Nothing to do, LTR by default
         }
