@@ -34,7 +34,15 @@ public:
     EditText(Context*ctx);
     EditText(Context*ctx,const AttributeSet*attrs);
     EditText(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    // Java EditText inherits TextView's unary setText doors; C++ name hiding
+    // drops them (a bare setText(nullptr) then resolved through a user-defined
+    // string conversion — ambiguous once the u16 door exists). Re-expose the
+    // two CharSequence doors as forwarders — the EDITABLE forcing survives:
+    // they route through the 2-arg virtual, which EditText overrides.
+    void setText(const CharSequence& txt);
+    void setText(CharSequence* txt)override;
     void setText(const std::string&txt)override;
+    void setText(const std::u16string&txt)override;
     void setPattern(const std::string&pattern);
     void setSelection(int start, int stop);
     void setSelection(int index);

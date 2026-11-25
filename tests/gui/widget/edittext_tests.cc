@@ -69,3 +69,24 @@ TEST_F(EDITTEXT,hindi){//印地语
     w->addView(edt);
     pumpFor(500);
 }
+// EditText's setText doors must all land in an Editable buffer (AOSP EditText
+// contract). Observed via the non-virtual qualified TextView::getText() call —
+// EditText::getText() would silently repair a NORMAL buffer and mask a missing
+// override (the u16 door had exactly that gap).
+TEST_F(EDITTEXT,setTextDoorsAreEditable){
+    App&app=App::getInstance();
+    EditText*edt=new EditText(&app);
+
+    edt->setText(std::string("door one"));
+    CharSequence& raw8=edt->TextView::getText();
+    EXPECT_TRUE(dynamic_cast<Editable*>(&raw8)!=nullptr);
+
+    const char16_t raw[]=u"door two 世界";
+    std::u16string u16text(raw);
+    edt->setText(u16text);
+    CharSequence& raw16=edt->TextView::getText();
+    EXPECT_TRUE(dynamic_cast<Editable*>(&raw16)!=nullptr);
+    EXPECT_EQ(raw16.length(),u16text.length());
+    for(size_t i=0;i<u16text.length();i++)
+        EXPECT_EQ(raw16.charAt(i),u16text[i]);
+}

@@ -81,6 +81,22 @@ void EditText::setText(const std::string&txt){
     TextView::setText(txt);
 }
 
+void EditText::setText(const std::u16string&txt){
+    // Same contract as the std::string door above: every EditText setText is
+    // EDITABLE (AOSP EditText semantics); without this override the u16 door
+    // would store a NORMAL buffer (Editor/selection/IME all assume Editable).
+    mBufferType = BufferType::EDITABLE;
+    TextView::setText(txt);
+}
+
+void EditText::setText(const CharSequence&txt){
+    TextView::setText(txt);
+}
+
+void EditText::setText(CharSequence*txt){
+    TextView::setText(txt);
+}
+
 void EditText::setText(CharSequence* text, BufferType type){
     TextView::setText(text, BufferType::EDITABLE);
 }
