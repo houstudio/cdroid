@@ -762,7 +762,10 @@ void GraphDevice::composeSurfaces(){
             GFXUnlockSurface(mDimTile);
         }
     }
-    Cairo::RefPtr<Cairo::Region> dimAccum = Cairo::Region::create();
+    /* Below-seat damage accumulator — member scratch, lazily materialized
+     * and cleared where the veil coverage refreshes (dim-less passes never
+     * touch it). */
+    Cairo::RefPtr<Cairo::Region>& dimAccum = mDimAccum;
     /* The veil only ever covers BELOW-seat window content (AOSP's DimLayer
      * dims the task's layers beneath the window). Where no window sits
      * beneath — a single-window dialog app — the veil must NOT paint: 0.6
@@ -779,15 +782,20 @@ void GraphDevice::composeSurfaces(){
      * windows that were below the seat, never the layers above it. */
     Cairo::RefPtr<Cairo::Region>& veilCoverage = mDimCoverage;
     if (dimIdx >= 0) {
+        if (!dimAccum) dimAccum = Cairo::Region::create();
+        else if (!dimAccum->empty()) dimAccum->subtract(dimAccum);
         if (!veilCoverage) veilCoverage = Cairo::Region::create();
         else veilCoverage->subtract(veilCoverage);
         unionFootprints(wins, wBounds, 0, dimIdx, rotation, veilCoverage);
         if (rotation != Display::ROTATION_0 && dimIdx > 0) {
             /* Rotated frames can leave the screen (a translated host);
              * clip to the primary. */
-            RectangleInt full = { 0, 0, mScreenWidth, mScreenHeight };
-            Cairo::RefPtr<Cairo::Region> fullRgn = Cairo::Region::create(full);
-            veilCoverage->intersect(fullRgn);
+            /* Same rectangle every pass — member scratch, built once. */
+            if (!mFullRgn) {
+                RectangleInt full = { 0, 0, mScreenWidth, mScreenHeight };
+                mFullRgn = Cairo::Region::create(full);
+            }
+            veilCoverage->intersect(mFullRgn);
         }
     }
     int commitedRects = 0;
@@ -812,9 +820,15 @@ void GraphDevice::composeSurfaces(){
      * damageWindow); map it to PRIMARY here, at the one consumption
      * point, so every producer is covered. */
     if (mBackdropDamage && !mBackdropDamage->empty() && mPrimarySurface != nullptr) {
-        Cairo::RefPtr<Cairo::Region> covered = Cairo::Region::create();
+        /* Member scratches reset in place (see header) — the branch runs at
+         * most once per pass; unionFootprints wants an EMPTY region. */
+        if (!mBackdropCovered) mBackdropCovered = Cairo::Region::create();
+        else if (!mBackdropCovered->empty()) mBackdropCovered->subtract(mBackdropCovered);
+        Cairo::RefPtr<Cairo::Region>& covered = mBackdropCovered;
         unionFootprints(wins, wBounds, 0, (int)wins.size(), rotation, covered);
-        Cairo::RefPtr<Cairo::Region> vacated = Cairo::Region::create();
+        if (!mBackdropVacated) mBackdropVacated = Cairo::Region::create();
+        else if (!mBackdropVacated->empty()) mBackdropVacated->subtract(mBackdropVacated);
+        Cairo::RefPtr<Cairo::Region>& vacated = mBackdropVacated;
         for (int j = 0; j < mBackdropDamage->get_num_rectangles(); j++) {
             const RectangleInt vr = mBackdropDamage->get_rectangle(j);
             const Rect fp = viewToPrimary(
@@ -905,14 +919,23 @@ void GraphDevice::composeSurfaces(){
              * presentation target). */
             if (mPrimarySurface != nullptr) {
                 if (!mDimApplied) mDimApplied = Cairo::Region::create();
-                Cairo::RefPtr<Cairo::Region> fillRgn = dimAccum->copy();
-                Cairo::RefPtr<Cairo::Region> fresh = veilCoverage->copy();
-                fresh->subtract(dimAccum);
-                fresh->subtract(mDimApplied);
-                fillRgn->do_union(fresh);
-                mDimApplied->do_union(fillRgn);
-                for (int j = 0; j < fillRgn->get_num_rectangles(); j++) {
-                    const RectangleInt dr = fillRgn->get_rectangle(j);
+                /* Member scratches rebuilt in place (the copy() pair cost a
+                 * Region alloc per dim pass; dimAccum/veilCoverage stay live
+                 * alongside, so no scratch can be shared). Same content as
+                 * before: fillRgn = dimAccum, fresh = veilCoverage, then the
+                 * original subtract/union steps. */
+                if (!mDimFillRgn) mDimFillRgn = Cairo::Region::create();
+                else if (!mDimFillRgn->empty()) mDimFillRgn->subtract(mDimFillRgn);
+                mDimFillRgn->do_union(dimAccum);
+                if (!mDimFreshRgn) mDimFreshRgn = Cairo::Region::create();
+                else if (!mDimFreshRgn->empty()) mDimFreshRgn->subtract(mDimFreshRgn);
+                mDimFreshRgn->do_union(veilCoverage);
+                mDimFreshRgn->subtract(dimAccum);
+                mDimFreshRgn->subtract(mDimApplied);
+                mDimFillRgn->do_union(mDimFreshRgn);
+                mDimApplied->do_union(mDimFillRgn);
+                for (int j = 0; j < mDimFillRgn->get_num_rectangles(); j++) {
+                    const RectangleInt dr = mDimFillRgn->get_rectangle(j);
                     dimVeilRect(dr.x, dr.y, (int)dr.width, (int)dr.height, mDimVeil);
                 }
                 commitedRects++;
@@ -1307,8 +1330,13 @@ void GraphDevice::composeSurfaces(){
                                              viewToPrimary(gr0, rotation));
                 RectangleInt sweptRI = { swept.left, swept.top,
                                          swept.width, swept.height };
-                Cairo::RefPtr<Cairo::Region> uncovered = Cairo::Region::create(sweptRI);
-                Cairo::RefPtr<Cairo::Region> covered = Cairo::Region::create();
+                Cairo::RefPtr<Cairo::Region>& uncovered = mGhostUncovered;
+                Cairo::RefPtr<Cairo::Region>& covered = mGhostCovered;
+                if (!uncovered) uncovered = Cairo::Region::create();
+                else uncovered->subtract(uncovered);
+                if (!covered) covered = Cairo::Region::create();
+                else if (!covered->empty()) covered->subtract(covered);
+                uncovered->do_union((Cairo::RectangleInt&)sweptRI);
                 unionFootprints(wins, wBounds, 0, (int)wins.size(), rotation, covered);
                 for (GhostLayer* sib : mGhosts) {
                     if (sib == g) continue;

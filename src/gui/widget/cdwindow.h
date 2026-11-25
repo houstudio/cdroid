@@ -281,6 +281,10 @@ protected:
     /*mPendingRgn init by mInvalidRgn,and also can be modified by windowmanager,if the window above the window
      *is resized or moved*/
     Cairo::RefPtr<Cairo::Region>mPendingRgn;
+    /* getCanvas' gatherTransparentRegion scratch — one per window, reset in
+     * place each draw (AOSP ViewRootImpl.mTransparentRegion:455 is the same
+     * reused per-root Region, never per-draw allocated). */
+    Cairo::RefPtr<Cairo::Region>mTransRgn;
     int window_type = TYPE_APPLICATION;/*window type*/
     // AOSP Window.mWindowAttributes: the WindowManager::LayoutParams this window
     // is placed by (WindowManager::relayoutWindow — the WMS applyGravityAndUpdateFrame

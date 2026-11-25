@@ -185,7 +185,7 @@ void ViewGroup::initGroup(){
     mLayoutCalledWhileSuppressed = false;
     mChildCountWithTransientState= 0;
     mChildUnhandledKeyListeners  = 0;
-    mInvalidRgn = Cairo::Region::create();
+    /* mInvalidRgn stays null here — lazily materialized (see viewgroup.h). */
     mChildTransformation = nullptr;
     mInvalidationTransformation = nullptr;
     mAccessibilityFocusedVirtualView = nullptr;
@@ -2538,6 +2538,7 @@ void ViewGroup::onDebugDrawMargins(Canvas& canvas){
 }
 
 void ViewGroup::drawInvalidateRegion(Canvas&canvas){
+    if(!mInvalidRgn)return;/*lazily null — nothing accumulated*/
     int num=mInvalidRgn->get_num_rectangles();
     canvas.set_source_rgb(0,1,0);
     for(int i=0;i<num;i++){
@@ -2813,6 +2814,7 @@ void ViewGroup::invalidateChild(View*child,Rect&dirty){
     if(child->isTemporarilyDetached()==false){
         ViewGroup*root = getRootView();
         dirty.intersect(0,0,root->getWidth(),root->getHeight());
+        if(!root->mInvalidRgn) root->mInvalidRgn = Cairo::Region::create();/*lazy*/
         root->mInvalidRgn->do_union((const RectangleInt&)dirty);
     }
 }

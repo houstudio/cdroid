@@ -150,6 +150,15 @@ private:
      * the show/dismiss edges, where the full-recompose expansion repaints
      * everything undimmed. */
     Cairo::RefPtr<Cairo::Region> mDimApplied;
+    /* composeSurfaces dim scratches — member reuse replaces the per-pass
+     * Region::create()/copy() locals; lazily materialized, reset in place
+     * (subtract(self) = pixman O(1) empty). mDimAccum: below-seat damage
+     * accumulator; mDimFillRgn/mDimFreshRgn: the veil fill's fillRgn/fresh
+     * intermediates — separate from mDimAccum because all three are live
+     * together in the fill branch. */
+    Cairo::RefPtr<Cairo::Region> mDimAccum;
+    Cairo::RefPtr<Cairo::Region> mDimFillRgn;
+    Cairo::RefPtr<Cairo::Region> mDimFreshRgn;
     /* Backdrop damage: screen rects vacated by a moving/removing surface
      * that NO window claims. Consumed at the top of composeSurfaces —
      * minus the current window frames, the remainder is cleared to the
@@ -158,6 +167,17 @@ private:
      * forever: the enter-slide leaves a faded trail under the dialog, the
      * removed surface leaves its ghost. */
     Cairo::RefPtr<Cairo::Region> mBackdropDamage;
+    /* The backdrop-damage branch's covered/vacated scratches — same lazy
+     * member-reuse discipline; branch-local lifetimes, reset each pass. */
+    Cairo::RefPtr<Cairo::Region> mBackdropCovered;
+    Cairo::RefPtr<Cairo::Region> mBackdropVacated;
+    /* Ghost-clear scratches (per-ghost uncovered/covered pair, rebuilt in
+     * place each ghost — same discipline as the mBackdrop* pair above) and
+     * the rotation-clip full-screen region (dim block, same rectangle every
+     * pass). */
+    Cairo::RefPtr<Cairo::Region> mGhostUncovered;
+    Cairo::RefPtr<Cairo::Region> mGhostCovered;
+    Cairo::RefPtr<Cairo::Region> mFullRgn;
     /* The birth fill has not run yet (see composeSurfaces): the empty
      * backdrop is established INSIDE the first content compose pass, so
      * the black never presents alone — an init-time fill marked the full

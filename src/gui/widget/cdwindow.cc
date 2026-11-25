@@ -219,6 +219,10 @@ void Window::initWindow(){
     mAccessibilityManager =&AccessibilityManager::getInstance(mContext);
     mSendWindowContentChangedAccessibilityEvent = nullptr;
     mPendingRgn = Cairo::Region::create();
+    /* The root-view damage accumulator (ViewGroup::mInvalidRgn, lazily null
+     * on non-root groups): a window IS its tree's root, and
+     * View::invalidateInternal's root fast path writes it unconditionally. */
+    mInvalidRgn = Cairo::Region::create();
     // window_type is member-initialized before initWindow() runs; mirror it into
     // the window attributes (AOSP keeps type only on LayoutParams — CDROID's
     // compositor layering reads Window::window_type, so the two stay in sync).
@@ -1256,7 +1260,13 @@ RefPtr<Canvas>Window::getCanvas(){
             break;
         }
     }
-    Cairo::RefPtr<Cairo::Region>transRgn = Cairo::Region::create();//{0,0,getWidth(),getHeight()});
+    /* Per-window scratch, reset in place: gatherTransparentRegion UNIONS into
+     * it, so it must be empty here — subtract(self) is pixman's O(1) clear
+     * (frees the rect buffer; cheaper than destroy+recreate, same shape as
+     * AOSP's reused ViewRootImpl.mTransparentRegion). */
+    if(!mTransRgn) mTransRgn = Cairo::Region::create();
+    else if(!mTransRgn->empty()) mTransRgn->subtract(mTransRgn);
+    Cairo::RefPtr<Cairo::Region>&transRgn = mTransRgn;
     int num = gatherTransparentRegion(transRgn);
     Cairo::RectangleInt rec = transRgn->get_extents();
     LOGV_IF(num,"transRgn.rects=%d extents=(%d,%d,%d,%d)",num,rec.x,rec.y,rec.width,rec.height);

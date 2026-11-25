@@ -200,6 +200,11 @@ protected:
     std::set<View*>* mChildrenInterestedInDrag = nullptr;
     View* mAccessibilityFocusedHost;
     AccessibilityNodeInfo* mAccessibilityFocusedVirtualView;
+    /* Root-view damage accumulator, null until first write (Window::initWindow
+     * materializes it — a window IS its tree's root; the producers do too).
+     * AOSP ViewGroup holds no per-group Region: damage rides to
+     * ViewRootImpl.mDirty, and its own mInvalidateRegion (ViewGroup.java:177)
+     * is a lazy null RectF. */
     Cairo::RefPtr<Cairo::Region>mInvalidRgn;
     Transformation*mInvalidationTransformation;
     int64_t time_lastframe;
