@@ -218,61 +218,46 @@ void GestureOverlayView::setFadeOffset(long fadeOffset) {
 }
 
 void GestureOverlayView::addOnGestureListener(const OnGestureListener& listener) {
-    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
-    // +133/h creep class).
-    if (std::find(mOnGestureListeners.begin(), mOnGestureListeners.end(), listener) != mOnGestureListeners.end()) return;
-    mOnGestureListeners.push_back(listener);
+    mOnGestureListeners.add(listener);   // identity dedup inside (creep fix)
 }
 
 void GestureOverlayView::removeOnGestureListener(const OnGestureListener& listener) {
-    auto it = std::find(mOnGestureListeners.begin(), mOnGestureListeners.end(),listener);
-    if(it !=  mOnGestureListeners.end())
-        mOnGestureListeners.erase(it);
+    mOnGestureListeners.remove(listener);
 }
 
 void GestureOverlayView::removeAllOnGestureListeners() {
-    mOnGestureListeners.clear();
+    mOnGestureListeners.removeAll();
 }
 
 void GestureOverlayView::addOnGesturePerformedListener(const OnGesturePerformedListener& listener) {
-    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
-    // +133/h creep class).
-    if (std::find(mOnGesturePerformedListeners.begin(), mOnGesturePerformedListeners.end(), listener) != mOnGesturePerformedListeners.end()) return;
-    mOnGesturePerformedListeners.push_back(listener);
-    if (mOnGesturePerformedListeners.size() > 0) {
+    mOnGesturePerformedListeners.add(listener);
+    if (!mOnGesturePerformedListeners.empty()) {
         mHandleGestureActions = true;
     }
 }
 
 void GestureOverlayView::removeOnGesturePerformedListener(const OnGesturePerformedListener& listener) {
-    auto it = std::find(mOnGesturePerformedListeners.begin(),mOnGesturePerformedListeners.end(),listener);
-    if(it!=mOnGesturePerformedListeners.end())
-        mOnGesturePerformedListeners.erase(it);
-    if (mOnGesturePerformedListeners.size() <= 0) {
+    mOnGesturePerformedListeners.remove(listener);
+    if (mOnGesturePerformedListeners.empty()) {
         mHandleGestureActions = false;
     }
 }
 
 void GestureOverlayView::removeAllOnGesturePerformedListeners() {
-    mOnGesturePerformedListeners.clear();
+    mOnGesturePerformedListeners.removeAll();
     mHandleGestureActions = false;
 }
 
 void GestureOverlayView::addOnGesturingListener(const OnGesturingListener& listener) {
-    // Same-identity dedup (single-entry remove; the 11-05 attach-listener
-    // +133/h creep class).
-    if (std::find(mOnGesturingListeners.begin(), mOnGesturingListeners.end(), listener) != mOnGesturingListeners.end()) return;
-    mOnGesturingListeners.push_back(listener);
+    mOnGesturingListeners.add(listener);
 }
 
 void GestureOverlayView::removeOnGesturingListener(const OnGesturingListener& listener) {
-    auto it = std::find(mOnGesturingListeners.begin(),mOnGesturingListeners.end(),listener);
-    if(it!=mOnGesturingListeners.end())
-        mOnGesturingListeners.erase(it);
+    mOnGesturingListeners.remove(listener);
 }
 
 void GestureOverlayView::removeAllOnGesturingListeners() {
-    mOnGesturingListeners.clear();
+    mOnGesturingListeners.removeAll();
 }
 
 bool GestureOverlayView::isGesturing() const{
@@ -372,11 +357,9 @@ void GestureOverlayView::cancelGesture() {
     const auto now = SystemClock::uptimeMillis();
     MotionEvent* event = MotionEvent::obtain(now, now, MotionEvent::ACTION_CANCEL, 0.0f, 0.0f, 0);
 
-    std::vector<OnGestureListener>& listeners = mOnGestureListeners;
-    size_t count = listeners.size();
-    for (size_t i = 0; i < count; i++) {
-        listeners.at(i).onGestureCancelled(*this, *event);
-    }
+    mOnGestureListeners.notify([this, event](OnGestureListener& l) {
+        l.onGestureCancelled(*this, *event);
+    });
 
     event->recycle();
 
@@ -385,11 +368,9 @@ void GestureOverlayView::cancelGesture() {
     mPreviousWasGesturing = false;
     mStrokeBuffer.clear();
 
-    std::vector<OnGesturingListener> otherListeners = mOnGesturingListeners;
-    count = otherListeners.size();
-    for (size_t i = 0; i < count; i++) {
-        otherListeners.at(i).onGesturingEnded(*this);
-    }
+    mOnGesturingListeners.notify([this](OnGesturingListener& l) {
+        l.onGesturingEnded(*this);
+    });
 }
 
 void GestureOverlayView::onDetachedFromWindow() {
@@ -493,11 +474,9 @@ void GestureOverlayView::touchDown(MotionEvent& event) {
     mCurveEndY = y;
 
     // pass the event to handlers
-    std::vector<OnGestureListener> listeners = mOnGestureListeners;
-    const size_t count = listeners.size();
-    for (size_t i = 0; i < count; i++) {
-        listeners.at(i).onGestureStarted(*this, event);
-    }
+    mOnGestureListeners.notify([this, &event](OnGestureListener& l) {
+        l.onGestureStarted(*this, event);
+    });
 }
 
 Rect GestureOverlayView::touchMove(MotionEvent& event) {
@@ -557,22 +536,18 @@ Rect GestureOverlayView::touchMove(MotionEvent& event) {
                     mIsGesturing = true;
                     setCurrentColor(mCertainGestureColor);
 
-                    std::vector<OnGesturingListener> listeners = mOnGesturingListeners;
-                    const size_t count = listeners.size();
-                    for (size_t i = 0; i < count; i++) {
-                        listeners.at(i).onGesturingStarted(*this);
-                    }
+                    mOnGesturingListeners.notify([this](OnGesturingListener& l) {
+                        l.onGesturingStarted(*this);
+                    });
                 }
                 delete box;
             }
         }
 
         // pass the event to handlers
-        std::vector<OnGestureListener> listeners = mOnGestureListeners;
-        const size_t count = listeners.size();
-        for (size_t i = 0; i < count; i++) {
-            listeners.at(i).onGesture(*this, event);
-        }
+        mOnGestureListeners.notify([this, &event](OnGestureListener& l) {
+            l.onGesture(*this, event);
+        });
     }
 
     return areaToRefresh;
@@ -588,11 +563,9 @@ void GestureOverlayView::touchUp(MotionEvent& event, bool cancel) {
 
         if (!cancel) {
             // pass the event to handlers
-            std::vector<OnGestureListener> listeners = mOnGestureListeners;
-            const size_t count = listeners.size();
-            for (size_t i = 0; i < count; i++) {
-                listeners.at(i).onGestureEnded(*this, event);
-            }
+            mOnGestureListeners.notify([this, &event](OnGestureListener& l) {
+                l.onGestureEnded(*this, event);
+            });
 
             clear(mHandleGestureActions && mFadeEnabled, mHandleGestureActions && mIsGesturing,
                     false);
@@ -608,29 +581,23 @@ void GestureOverlayView::touchUp(MotionEvent& event, bool cancel) {
     mPreviousWasGesturing = mIsGesturing;
     mIsGesturing = false;
 
-    std::vector<OnGesturingListener> listeners = mOnGesturingListeners;
-    const size_t count = listeners.size();
-    for (size_t i = 0; i < count; i++) {
-        listeners.at(i).onGesturingEnded(*this);
-    }
+    mOnGesturingListeners.notify([this](OnGesturingListener& l) {
+        l.onGesturingEnded(*this);
+    });
 }
 
 void GestureOverlayView::cancelGesture(MotionEvent& event) {
     // pass the event to handlers
-    std::vector<OnGestureListener> listeners = mOnGestureListeners;
-    const size_t count = listeners.size();
-    for (size_t i = 0; i < count; i++) {
-        listeners.at(i).onGestureCancelled(*this, event);
-    }
+    mOnGestureListeners.notify([this, &event](OnGestureListener& l) {
+        l.onGestureCancelled(*this, event);
+    });
     clear(false);
 }
 
 void GestureOverlayView::fireOnGesturePerformed() {
-    std::vector<OnGesturePerformedListener> actionListeners = mOnGesturePerformedListeners;
-    const int count = actionListeners.size();
-    for (int i = 0; i < count; i++) {
-        actionListeners.at(i).onGesturePerformed(*this, *mCurrentGesture);
-    }
+    mOnGesturePerformedListeners.notify([this](OnGesturePerformedListener& l) {
+        l.onGesturePerformed(*this, *mCurrentGesture);
+    });
 }
 
 void GestureOverlayView::FadeOutProc(){

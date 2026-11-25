@@ -20,42 +20,24 @@
 
 namespace cdroid{
 
-/* Mirrors Adapter::registerDataSetObserver (adapter.cc): AOSP
- * DataSetObservable.registerObserver throws on a duplicate; the port's
- * convention is LOGE + reject (EventSet identity makes the check exact). */
+/* AOSP BaseExpandableListAdapter.java:41/52/57 — the observable owns the
+ * duplicate-reject, thin-snapshot and reverse-order semantics. */
 void BaseExpandableListAdapter::registerDataSetObserver(const DataSetObserver& observer) {
-    for (auto& obs : mObservers) {
-        if (obs == observer) {
-            LOGE("registerDataSetObserver: observer already registered (rejected)");
-            return;
-        }
-    }
-    mObservers.push_back(observer);
+    mObservers.registerObserver(observer);
 }
 
 void BaseExpandableListAdapter::unregisterDataSetObserver(const DataSetObserver& observer) {
-    for (auto it = mObservers.begin(); it != mObservers.end(); ++it) {
-        if (*it == observer) {   // EventSet identity: matches the stored copy
-            mObservers.erase(it);
-            return;
-        }
-    }
+    mObservers.unregisterObserver(observer);
 }
 
 /* AOSP DataSetObservable.notifyInvalidated — snapshot + reverse order (Adapter::notifyDataSetInvalidated). */
 void BaseExpandableListAdapter::notifyDataSetInvalidated() {
-    const std::vector<DataSetObserver> observers = mObservers;
-    for (auto it = observers.rbegin(); it != observers.rend(); ++it) {
-        if (it->onInvalidated) it->onInvalidated();
-    }
+    mObservers.notifyInvalidated();
 }
 
 /* AOSP DataSetObservable.notifyChanged — snapshot + reverse order (Adapter::notifyDataSetChanged). */
 void BaseExpandableListAdapter::notifyDataSetChanged() {
-    const std::vector<DataSetObserver> observers = mObservers;
-    for (auto it = observers.rbegin(); it != observers.rend(); ++it) {
-        if (it->onChanged) it->onChanged();
-    }
+    mObservers.notifyChanged();
 }
 
 /* BaseExpandableListAdapter.java:80:

@@ -78,82 +78,60 @@ ViewTreeObserver::ViewTreeObserver(Context* context) {
 }
 
 void ViewTreeObserver::merge(ViewTreeObserver& observer) {
-    // Identity-deduping merge: the floating observer's entries may equal
-    // copies already held here (registered through a sibling view or an
-    // earlier attach), and a raw splice would create duplicates no
-    // single-entry remove can fully erase — the historical stranded-copy
-    // preDraw/touchMode crashes came through exactly this seam. AOSP
-    // survives duplicates via GC; CDROID keeps every observer identity-unique.
-    auto spliceUnique = [](auto& dst, const auto& src) {
-        for (const auto& l : src) {
-            if (std::find(dst.begin(), dst.end(), l) == dst.end()) dst.push_back(l);
-        }
-    };
-    spliceUnique(mOnWindowAttachListeners, observer.mOnWindowAttachListeners);
-    spliceUnique(mOnWindowFocusListeners, observer.mOnWindowFocusListeners);
-    spliceUnique(mOnGlobalFocusListeners, observer.mOnGlobalFocusListeners);
-    spliceUnique(mOnGlobalLayoutListeners, observer.mOnGlobalLayoutListeners);
-    spliceUnique(mOnPreDrawListeners, observer.mOnPreDrawListeners);
-    spliceUnique(mOnDrawListeners, observer.mOnDrawListeners);
-    spliceUnique(mOnTouchModeChangeListeners, observer.mOnTouchModeChangeListeners);
-    spliceUnique(mOnComputeInternalInsetsListeners, observer.mOnComputeInternalInsetsListeners);
-    spliceUnique(mOnScrollChangedListeners, observer.mOnScrollChangedListeners);
-    spliceUnique(mOnWindowShownListeners, observer.mOnWindowShownListeners);
+    // Identity-deduping merge (addAll dedups per entry): a raw splice would
+    // create duplicates no single-entry remove can erase — the historical
+    // stranded-copy preDraw/touchMode crash seam. AOSP survives duplicates
+    // via GC; CDROID keeps every observer identity-unique.
+    mOnWindowAttachListeners.addAll(observer.mOnWindowAttachListeners);
+    mOnWindowFocusListeners.addAll(observer.mOnWindowFocusListeners);
+    mOnGlobalFocusListeners.addAll(observer.mOnGlobalFocusListeners);
+    mOnGlobalLayoutListeners.addAll(observer.mOnGlobalLayoutListeners);
+    mOnPreDrawListeners.addAll(observer.mOnPreDrawListeners);
+    mOnDrawListeners.addAll(observer.mOnDrawListeners);
+    mOnTouchModeChangeListeners.addAll(observer.mOnTouchModeChangeListeners);
+    mOnComputeInternalInsetsListeners.addAll(observer.mOnComputeInternalInsetsListeners);
+    mOnScrollChangedListeners.addAll(observer.mOnScrollChangedListeners);
+    mOnWindowShownListeners.addAll(observer.mOnWindowShownListeners);
 
     observer.kill();
 }
 
+/* add/remove below delegate to the family's CopyOnWriteArray (identity
+ * dedup + copy-on-write rerouting live there). */
+
 void ViewTreeObserver::addOnWindowAttachListener(const OnWindowAttachListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnWindowAttachListeners.begin(), mOnWindowAttachListeners.end(), listener) != mOnWindowAttachListeners.end()) return;
-    mOnWindowAttachListeners.push_back(listener);
+    mOnWindowAttachListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnWindowAttachListener(const OnWindowAttachListener& victim) {
     checkIsAlive();
-    // Identity equality (EventSet mID), same pattern as every other removeXXX.
-    auto it = std::find(mOnWindowAttachListeners.begin(), mOnWindowAttachListeners.end(), victim);
-    if (it != mOnWindowAttachListeners.end()) {
-        mOnWindowAttachListeners.erase(it);
-    }
+    mOnWindowAttachListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnWindowFocusChangeListener(const OnWindowFocusChangeListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnWindowFocusListeners.begin(), mOnWindowFocusListeners.end(), listener) != mOnWindowFocusListeners.end()) return;
-    mOnWindowFocusListeners.push_back(listener);
+    mOnWindowFocusListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnWindowFocusChangeListener(const OnWindowFocusChangeListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnWindowFocusListeners.begin(),mOnWindowFocusListeners.end(),victim);
-    if(it!=mOnWindowFocusListeners.end()){
-       mOnWindowFocusListeners.erase(it);
-    }
+    mOnWindowFocusListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnGlobalFocusChangeListener(const OnGlobalFocusChangeListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnGlobalFocusListeners.begin(), mOnGlobalFocusListeners.end(), listener) != mOnGlobalFocusListeners.end()) return;
-    mOnGlobalFocusListeners.push_back(listener);
+    mOnGlobalFocusListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnGlobalFocusChangeListener(const OnGlobalFocusChangeListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnGlobalFocusListeners.begin(),mOnGlobalFocusListeners.end(),victim);
-    if(it != mOnGlobalFocusListeners.end()){
-        mOnGlobalFocusListeners.erase(it);
-    }
+    mOnGlobalFocusListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnGlobalLayoutListener(const OnGlobalLayoutListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnGlobalLayoutListeners.begin(), mOnGlobalLayoutListeners.end(), listener) != mOnGlobalLayoutListeners.end()) return;
-    mOnGlobalLayoutListeners.push_back(listener);
+    mOnGlobalLayoutListeners.add(listener);
 }
 
 //@Deprecated
@@ -163,46 +141,33 @@ void ViewTreeObserver::removeGlobalOnLayoutListener(const OnGlobalLayoutListener
 
 void ViewTreeObserver::removeOnGlobalLayoutListener(const OnGlobalLayoutListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnGlobalLayoutListeners.begin(),mOnGlobalLayoutListeners.end(),victim);
-    if(it != mOnGlobalLayoutListeners.end()){
-        mOnGlobalLayoutListeners.erase(it);
-    }
+    mOnGlobalLayoutListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnPreDrawListener(const OnPreDrawListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnPreDrawListeners.begin(), mOnPreDrawListeners.end(), listener) != mOnPreDrawListeners.end()) return;
-    mOnPreDrawListeners.push_back(listener);
+    mOnPreDrawListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnPreDrawListener(const OnPreDrawListener& victim) {
     checkIsAlive();
-    // Single-entry erase, same as every other removeXXX: the add side now
-    // dedups by identity, so a second equal entry can no longer exist. (The
-    // former erase-ALL loop was the symptom-level fix for double attaches
-    // that fired on freed views after teardown — prevented at the source.)
-    auto it = std::find(mOnPreDrawListeners.begin(), mOnPreDrawListeners.end(), victim);
-    if (it != mOnPreDrawListeners.end()) {
-        mOnPreDrawListeners.erase(it);
-    }
+    mOnPreDrawListeners.remove(victim);   // single-entry: add-side dedup guarantees
 }
 
 void ViewTreeObserver::addOnWindowShownListener(const OnWindowShownListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnWindowShownListeners.begin(), mOnWindowShownListeners.end(), listener) != mOnWindowShownListeners.end()) return;
-    mOnWindowShownListeners.push_back(listener);
+    mOnWindowShownListeners.add(listener);
     if (mWindowShown) {
-        mOnWindowShownListeners.back()();/*call listener.onWindowShown()*/
+        // AOSP fires the argument itself; fire a mutable copy (the stored
+        // entry may be parked in the copy-on-write duplicate).
+        OnWindowShownListener fire = listener;/*call listener.onWindowShown()*/
+        fire();
     }
 }
 
 void ViewTreeObserver::removeOnWindowShownListener(const OnWindowShownListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnWindowShownListeners.begin(),mOnWindowShownListeners.end(),victim);
-    if(it!=mOnWindowShownListeners.end())
-        mOnWindowShownListeners.erase(it);
+    mOnWindowShownListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnDrawListener(const OnDrawListener& listener) {
@@ -213,8 +178,7 @@ void ViewTreeObserver::addOnDrawListener(const OnDrawListener& listener) {
         // dispatchOnDraw snapshot makes the mutation safe, so just warn.
         LOGE("ViewTreeObserver: Cannot call addOnDrawListener inside of onDraw");
     }
-    if (std::find(mOnDrawListeners.begin(), mOnDrawListeners.end(), listener) != mOnDrawListeners.end()) return;
-    mOnDrawListeners.push_back(listener);
+    mOnDrawListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnDrawListener(const OnDrawListener& victim) {
@@ -222,70 +186,47 @@ void ViewTreeObserver::removeOnDrawListener(const OnDrawListener& victim) {
     if (mInDispatchOnDraw) {
         LOGE("ViewTreeObserver: Cannot call removeOnDrawListener inside of onDraw");
     }
-    auto it = std::find(mOnDrawListeners.begin(),mOnDrawListeners.end(),victim);
-    if(it!=mOnDrawListeners.end())mOnDrawListeners.erase(it);
+    mOnDrawListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnScrollChangedListener(const OnScrollChangedListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnScrollChangedListeners.begin(), mOnScrollChangedListeners.end(), listener) != mOnScrollChangedListeners.end()) return;
-    mOnScrollChangedListeners.push_back(listener);
+    mOnScrollChangedListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnScrollChangedListener(const OnScrollChangedListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnScrollChangedListeners.begin(),mOnScrollChangedListeners.end(),victim);
-    if(it!=mOnScrollChangedListeners.end())
-        mOnScrollChangedListeners.erase(it);
+    mOnScrollChangedListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnTouchModeChangeListener(const OnTouchModeChangeListener& listener) {
     checkIsAlive();
-
-    if (std::find(mOnTouchModeChangeListeners.begin(), mOnTouchModeChangeListeners.end(), listener) != mOnTouchModeChangeListeners.end()) return;
-    mOnTouchModeChangeListeners.push_back(listener);
+    mOnTouchModeChangeListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnTouchModeChangeListener(const OnTouchModeChangeListener& victim) {
     checkIsAlive();
-    // Single-entry erase: the add side dedups by identity (11-05), so an
-    // equal second entry can no longer exist.
-    auto it = std::find(mOnTouchModeChangeListeners.begin(), mOnTouchModeChangeListeners.end(), victim);
-    if (it != mOnTouchModeChangeListeners.end()) {
-        mOnTouchModeChangeListeners.erase(it);
-    }
+    mOnTouchModeChangeListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& listener) {
     checkIsAlive();
-
-    if (mOnComputeInternalInsetsListeners.size()) {
-        //mOnComputeInternalInsetsListeners = new CopyOnWriteArray<OnComputeInternalInsetsListener>();
-    }
-
-    if (std::find(mOnComputeInternalInsetsListeners.begin(), mOnComputeInternalInsetsListeners.end(), listener) != mOnComputeInternalInsetsListeners.end()) return;
-    mOnComputeInternalInsetsListeners.push_back(listener);
+    mOnComputeInternalInsetsListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnComputeInternalInsetsListener(const OnComputeInternalInsetsListener& victim) {
     checkIsAlive();
-    auto it = std::find(mOnComputeInternalInsetsListeners.begin(),mOnComputeInternalInsetsListeners.end(),victim);
-    if(it!=mOnComputeInternalInsetsListeners.end())
-        mOnComputeInternalInsetsListeners.erase(it);
+    mOnComputeInternalInsetsListeners.remove(victim);
 }
 
 void ViewTreeObserver::addOnEnterAnimationCompleteListener(const OnEnterAnimationCompleteListener& listener) {
     checkIsAlive();
-    if (std::find(mOnEnterAnimationCompleteListeners.begin(), mOnEnterAnimationCompleteListeners.end(), listener) != mOnEnterAnimationCompleteListeners.end()) return;
-    mOnEnterAnimationCompleteListeners.push_back(listener);
+    mOnEnterAnimationCompleteListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnEnterAnimationCompleteListener(const OnEnterAnimationCompleteListener& listener) {
     checkIsAlive();
-    auto it =std::find(mOnEnterAnimationCompleteListeners.begin(),mOnEnterAnimationCompleteListeners.end(),listener);
-    if(it != mOnEnterAnimationCompleteListeners.end())
-        mOnEnterAnimationCompleteListeners.erase(it);
+    mOnEnterAnimationCompleteListeners.remove(listener);
 }
 
 void ViewTreeObserver::checkIsAlive()const{
@@ -303,121 +244,91 @@ void ViewTreeObserver::kill(){
 }
 
 void ViewTreeObserver::dispatchOnWindowAttachedChange(bool attached) {
-    auto listeners = mOnWindowAttachListeners;
-    for (OnWindowAttachListener listener : listeners) {
+    mOnWindowAttachListeners.dispatch([attached](OnWindowAttachListener& listener) {
         if (attached) listener.onWindowAttached();
         else listener.onWindowDetached();
-    }
+    });
 }
 
 void ViewTreeObserver::dispatchOnWindowFocusChange(bool hasFocus) {
-    auto listeners = mOnWindowFocusListeners;
-    for (OnWindowFocusChangeListener listener : listeners) {
+    mOnWindowFocusListeners.dispatch([hasFocus](OnWindowFocusChangeListener& listener) {
         listener(hasFocus);//.onWindowFocusChanged(hasFocus);
-    }
+    });
 }
 
 void ViewTreeObserver::dispatchOnGlobalFocusChange(View* oldFocus, View* newFocus) {
-    auto listeners = mOnGlobalFocusListeners;
-    for (OnGlobalFocusChangeListener listener : listeners) {
+    mOnGlobalFocusListeners.dispatch([oldFocus, newFocus](OnGlobalFocusChangeListener& listener) {
         listener(oldFocus,newFocus);//.onGlobalFocusChanged(oldFocus, newFocus);
-    }
+    });
 }
 
 void ViewTreeObserver::dispatchOnGlobalLayout() {
-    auto &listeners = mOnGlobalLayoutListeners;
-    if ( listeners.size() > 0) {
-        // Snapshot (AOSP CopyOnWriteArrayList): one-shot listeners remove
-        // themselves in onGlobalLayout — a live range-for then walks a shifted
-        // vector, and an add reallocs it under the loop (same hazard class the
-        // preDraw snapshot below fixed).
-        std::vector<OnGlobalLayoutListener> snapshot = mOnGlobalLayoutListeners;
-        for (auto listener: snapshot) {
-            listener();//access.get(i).onGlobalLayout();
-        }
-    }
+    // One-shot self-removers land in the copy-on-write duplicate, never
+    // under the cursor (AOSP CopyOnWriteArray snapshot semantics).
+    mOnGlobalLayoutListeners.dispatch([](OnGlobalLayoutListener& listener) {
+        listener();//access.get(i).onGlobalLayout();
+    });
 }
 
 bool ViewTreeObserver::hasOnPreDrawListeners() {
-    return  mOnPreDrawListeners.size() > 0;
+    return  !mOnPreDrawListeners.empty();
 }
 
 bool ViewTreeObserver::dispatchOnPreDraw() {
     bool cancelDraw = false;
-    auto& listeners = mOnPreDrawListeners;
-    if ( listeners.size() > 0) {
-        // Iterate a SNAPSHOT: a preDraw listener may remove itself (MultiListener
-        // detaches on first fire) or add others mid-dispatch — a live range-for
-        // then walks invalidated iterators (valgrind: invalid read of the shared
-        // control block inside the per-element copy). AOSP copies the list for
-        // the same reason. CallbackBase copies share the mID, so an identity
-        // removal by a running listener still finds its entry.
-        std::vector<CallbackBase<bool>> snapshot = mOnPreDrawListeners;
-        for (auto listener : snapshot) {
-            cancelDraw |= !listener();//(access.get(i).onPreDraw());
-        }
-    }
+    // Self-removing/mid-dispatch-add writes go to the copy-on-write duplicate
+    // (the hazard the former value snapshot defended against; now thin).
+    mOnPreDrawListeners.dispatch([&cancelDraw](OnPreDrawListener& listener) {
+        cancelDraw |= !listener();//(access.get(i).onPreDraw());
+    });
     return cancelDraw;
 }
 
 void ViewTreeObserver::dispatchOnWindowShown() {
     mWindowShown = true;
-    auto&listeners = mOnWindowShownListeners;
-    if (listeners.size() > 0) {
-        std::vector<OnWindowShownListener> snapshot = mOnWindowShownListeners;
-        for (auto listener:snapshot) {
-            listener();//access.get(i).onWindowShown();
-        }
-    }
+    mOnWindowShownListeners.dispatch([](OnWindowShownListener& listener) {
+        listener();//access.get(i).onWindowShown();
+    });
 }
 
 void ViewTreeObserver::dispatchOnDraw() {
-    if (mOnDrawListeners.size()) {
+    if (!mOnDrawListeners.empty()) {
         mInDispatchOnDraw = true;
-        // Snapshot: add/removeOnDrawListener are illegal inside onDraw (AOSP
-        // throws) but the port only logs — a live range-for would walk a
-        // realloc'd buffer when the guard is ignored.
-        std::vector<OnDrawListener> snapshot = mOnDrawListeners;
-        for (auto listener:snapshot) {
+        // add/remove inside onDraw are illegal (AOSP throws) but the port
+        // only logs; the COW duplicate keeps the array walkable anyway.
+        mOnDrawListeners.dispatch([](OnDrawListener& listener) {
             listener();//onDraw();
-        }
+        });
         mInDispatchOnDraw = false;
     }
 }
 
 void ViewTreeObserver::dispatchOnTouchModeChanged(bool inTouchMode) {
-    auto& listeners = mOnTouchModeChangeListeners;
-    std::vector<OnTouchModeChangeListener> snapshot = listeners;
-    for (OnTouchModeChangeListener listener : snapshot) {
+    mOnTouchModeChangeListeners.dispatch([inTouchMode](OnTouchModeChangeListener& listener) {
         listener(inTouchMode);//.onTouchModeChanged(inTouchMode);
-    }
+    });
 }
 
 void ViewTreeObserver::dispatchOnScrollChanged() {
-    auto&listeners = mOnScrollChangedListeners;
-    std::vector<OnScrollChangedListener> snapshot = listeners;
-    for (auto listener:snapshot) {
+    mOnScrollChangedListeners.dispatch([](OnScrollChangedListener& listener) {
          listener();//onScrollChanged();
-    }
+    });
 }
 
 bool ViewTreeObserver::hasComputeInternalInsetsListeners() {
-    auto listeners = mOnComputeInternalInsetsListeners;
-    return listeners.size() > 0;
+    return !mOnComputeInternalInsetsListeners.empty();
 }
 
 void ViewTreeObserver::dispatchOnComputeInternalInsets(InternalInsetsInfo& inoutInfo) {
-    auto  listeners = mOnComputeInternalInsetsListeners;
-    for (auto listener:listeners){
+    mOnComputeInternalInsetsListeners.dispatch([&inoutInfo](OnComputeInternalInsetsListener& listener) {
         listener(inoutInfo);//onComputeInternalInsets(inoutInfo);
-    }
+    });
 }
 
 void ViewTreeObserver::dispatchOnEnterAnimationComplete() {
-    auto listeners = mOnEnterAnimationCompleteListeners;
-    for (OnEnterAnimationCompleteListener listener : listeners) {
+    mOnEnterAnimationCompleteListeners.dispatch([](OnEnterAnimationCompleteListener& listener) {
         listener();//.onEnterAnimationComplete();
-    }
+    });
 }
 
 void ViewTreeObserver::clearAllListeners() {
@@ -437,16 +348,13 @@ void ViewTreeObserver::clearAllListeners() {
 void ViewTreeObserver::addOnSystemGestureExclusionRectsChangedListener(
         const OnSystemGestureExclusionRectsChangedListener& listener) {
     checkIsAlive();
-    if (std::find(mOnSystemGestureExclusionRectsListeners.begin(), mOnSystemGestureExclusionRectsListeners.end(), listener) != mOnSystemGestureExclusionRectsListeners.end()) return;
-    mOnSystemGestureExclusionRectsListeners.push_back(listener);
+    mOnSystemGestureExclusionRectsListeners.add(listener);
 }
 
 void ViewTreeObserver::removeOnSystemGestureExclusionRectsChangedListener(
         const OnSystemGestureExclusionRectsChangedListener& listener) {
     checkIsAlive();
-    auto& v = mOnSystemGestureExclusionRectsListeners;
-    auto it = std::find(v.begin(), v.end(), listener);
-    if (it != v.end()) v.erase(it);
+    mOnSystemGestureExclusionRectsListeners.remove(listener);
 }
 
 void ViewTreeObserver::dispatchOnSystemGestureExclusionRectsChanged(
@@ -458,9 +366,9 @@ void ViewTreeObserver::dispatchOnSystemGestureExclusionRectsChanged(
         return;
     }
     mLastSystemGestureExclusionRects = rects;
-    auto listeners = mOnSystemGestureExclusionRectsListeners;
-    for (auto& listener : listeners) {   // CallbackBase::operator() is non-const
-        listener(rects);
-    }
+    mOnSystemGestureExclusionRectsListeners.dispatch(
+            [&rects](OnSystemGestureExclusionRectsChangedListener& listener) {
+        listener(rects);   // CallbackBase::operator() is non-const
+    });
 }
 }

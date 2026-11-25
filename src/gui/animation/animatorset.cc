@@ -225,7 +225,7 @@ void AnimatorSet::cancel(){
     if (isStarted()|| mStartListenersCalled) {
         if (mListeners) {
             std::vector<AnimatorListener>tmpListener = *mListeners;
-            for (auto ls:tmpListener) {
+            for (auto& ls:tmpListener) {
                 if(ls.onAnimationCancel)ls.onAnimationCancel(*this);
             }
         }

@@ -36,10 +36,8 @@ namespace cdroid{
 class BaseExpandableListAdapter:public ExpandableListAdapter, public HeterogeneousExpandableList{
 private:
     /* AOSP `final DataSetObservable mDataSetObservable`
-     * (BaseExpandableListAdapter.java:41). Ported with the same registry
-     * semantics as Adapter's (duplicate-observing reject, snapshot iterate in
-     * reverse registration order — see adapter.cc). */
-    std::vector<DataSetObserver> mObservers;
+     * (BaseExpandableListAdapter.java:41) — see DataSetObservable (adapter.h). */
+    DataSetObservable mObservers;
 public:
     void registerDataSetObserver(const DataSetObserver& observer) override;
     void unregisterDataSetObserver(const DataSetObserver& observer) override;

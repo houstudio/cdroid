@@ -20,47 +20,70 @@
 
 namespace cdroid{
 
-void Adapter::registerDataSetObserver(const DataSetObserver& observer) {
-    /* DataSetObservable.registerObserver (AOSP) throws on a duplicate;
-     * the port's library convention is LOGE + REJECT (the duplicate is NOT
-     * inserted — a re-registration of the same identity would double-fire
-     * every notify). EventSet identity makes the check exact (a copy
-     * matches its stored original). */
-    for(auto&obs:mObservers){
-        if(obs==observer){
+void DataSetObservable::registerObserver(const DataSetObserver& observer) {
+    /* AOSP Observable.registerObserver throws on a duplicate; the port's
+     * convention is LOGE + reject (a duplicate identity would double-fire
+     * every notify). EventSet identity makes the check exact. */
+    for(const auto& obs : mObservers){
+        if(*obs == observer){
             LOGE("registerDataSetObserver: observer already registered (rejected)");
             return;
         }
     }
-    mObservers.push_back(observer);
+    mObservers.push_back(std::make_unique<DataSetObserver>(observer));
 }
 
-void Adapter::unregisterDataSetObserver(const DataSetObserver& observer) {
-    for(auto it=mObservers.begin();it!=mObservers.end();++it){
-        if(*it==observer){   // EventSet identity: matches the copy we stored
+void DataSetObservable::unregisterObserver(const DataSetObserver& observer) {
+    for(auto it = mObservers.begin(); it != mObservers.end(); ++it){
+        if(**it == observer){   // EventSet identity: matches the copy we stored
+            // Retire, don't delete (a mid-notify unregister must not free the
+            // slot a snapshot holds); swept at the outermost notify's exit.
+            mRetiredObservers.push_back(std::move(*it));
             mObservers.erase(it);
             return;
         }
     }
 }
 
-/* Iterate a SNAPSHOT (a host may unregister itself from inside onChanged —
- * the live vector can shrink mid-notify, an OOB read for the index loop)
- * and in REVERSE registration order, as AOSP's Observable.notifyCallbacks
- * does: the most recently registered observer fires first. The snapshot
- * copies share the functors, so invocation is identical to the original. */
-void Adapter::notifyDataSetChanged(){
-    const std::vector<DataSetObserver> observers = mObservers;
-    for(auto it=observers.rbegin();it!=observers.rend();++it){
-        if(it->onChanged) it->onChanged();
+/* Thin snapshot (raw pointers over the heap slots; mid-notify unregisters
+ * retire instead of freeing) + reverse order (Observable.notifyCallbacks). */
+void DataSetObservable::notifyChanged(){
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
+    std::vector<const DataSetObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if((*it)->onChanged) (*it)->onChanged();
     }
 }
 
-void Adapter::notifyDataSetInvalidated(){
-    const std::vector<DataSetObserver> observers = mObservers;
-    for(auto it=observers.rbegin();it!=observers.rend();++it){
-        if(it->onInvalidated) it->onInvalidated();
+void DataSetObservable::notifyInvalidated(){
+    NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
+    std::vector<const DataSetObserver*> observers;
+    observers.reserve(mObservers.size());
+    for (const auto& obs : mObservers) observers.push_back(obs.get());
+    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+        if((*it)->onInvalidated) (*it)->onInvalidated();
     }
+}
+
+/* Adapter/PagerAdapter/BaseExpandableListAdapter delegate to the observable
+ * (AOSP BaseAdapter shape). */
+
+void Adapter::registerDataSetObserver(const DataSetObserver& observer) {
+    mObservers.registerObserver(observer);
+}
+
+void Adapter::unregisterDataSetObserver(const DataSetObserver& observer) {
+    mObservers.unregisterObserver(observer);
+}
+
+void Adapter::notifyDataSetChanged(){
+    mObservers.notifyChanged();
+}
+
+void Adapter::notifyDataSetInvalidated(){
+    mObservers.notifyInvalidated();
 }
 
 long Adapter::getItemId(int position)const{
@@ -144,29 +167,15 @@ void PagerAdapter::setPrimaryItem(ViewGroup* container, int position,void*object
 void PagerAdapter::notifyDataSetChanged(){
     if(mViewPagerObserver.onChanged)
         mViewPagerObserver.onChanged();
-    const std::vector<DataSetObserver> observers = mObservers;   // snapshot+reverse (see Adapter)
-    for(auto it=observers.rbegin();it!=observers.rend();++it){
-        if(it->onChanged) it->onChanged();
-    }
+    mObservers.notifyChanged();
 }
 
 void PagerAdapter::registerDataSetObserver(const DataSetObserver& observer){
-    for(auto&obs:mObservers){
-        if(obs==observer){
-            LOGE("registerDataSetObserver: observer already registered (rejected)");
-            return;
-        }
-    }
-    mObservers.push_back(observer);
+    mObservers.registerObserver(observer);
 };
 
 void PagerAdapter::unregisterDataSetObserver(const DataSetObserver& observer){
-    for(auto it=mObservers.begin();it!=mObservers.end();++it){
-        if(*it==observer){
-            mObservers.erase(it);
-            return;
-        }
-    }
+    mObservers.unregisterObserver(observer);
 }
 
 void PagerAdapter::setViewPagerObserver(const DataSetObserver& observer){

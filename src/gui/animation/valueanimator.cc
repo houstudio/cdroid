@@ -450,7 +450,7 @@ void ValueAnimator::setEvaluator(TypeEvaluator value){
 void ValueAnimator::notifyStartListeners() {
     if (mListeners && !mStartListenersCalled) {
         std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (auto l:tmpListeners){
+        for (auto& l:tmpListeners){
             if(l.onAnimationStart)l.onAnimationStart(*this, mReversing);
         }
     }
@@ -524,7 +524,7 @@ void ValueAnimator::cancel(){
             notifyStartListeners();
         }
         std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (AnimatorListener ls:tmpListeners) {
+        for (auto& ls:tmpListeners) {
             if(ls.onAnimationCancel)
                 ls.onAnimationCancel(*this);
         }
@@ -627,7 +627,7 @@ void ValueAnimator::endAnimation(){
     mReversing = false;/*onAnimationEnd maybe destroied this animator*/
     if (notify && mListeners) {
         std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (AnimatorListener l:tmpListeners) {
+        for (auto& l:tmpListeners) {
             if(l.onAnimationEnd)l.onAnimationEnd(*this, lastReversing);
         }
     }
@@ -659,7 +659,7 @@ bool ValueAnimator::animateBasedOnTime(int64_t currentTime){
             // Time to repeat
             if (mListeners) {
                 std::vector<AnimatorListener>tmpListeners = *mListeners;
-                for (auto l:tmpListeners) {
+                for (auto& l:tmpListeners) {
                     if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
                 }
             }
@@ -691,7 +691,7 @@ void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t last
         if (iteration != lastIteration) {
             if (mListeners) {
                 std::vector<AnimatorListener>tmpListeners = *mListeners;
-                for (auto l:tmpListeners) {
+                for (auto& l:tmpListeners) {
                     if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
                 }
             }

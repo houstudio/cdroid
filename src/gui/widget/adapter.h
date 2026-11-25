@@ -48,6 +48,30 @@ public:
     }
 };
 
+/* android.database.DataSetObservable, in the RecyclerView
+ * AdapterDataObservable shape (recyclerview.h): unique_ptr heap slots +
+ * retirement graveyard (a mid-notify unregister must not free the slot a
+ * snapshot holds), thin pointer snapshots reverse-marched
+ * (Observable.notifyCallbacks), NotifyScope gates the grave sweep to the
+ * outermost notify (observers may re-notify synchronously). */
+class DataSetObservable{
+private:
+    std::vector<std::unique_ptr<DataSetObserver>> mObservers;
+    std::vector<std::unique_ptr<DataSetObserver>> mRetiredObservers;
+    int mNotifyDepth = 0;
+    struct NotifyScope {
+        DataSetObservable& host;
+        explicit NotifyScope(DataSetObservable& h) : host(h) { ++host.mNotifyDepth; }
+        ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
+    };
+public:
+    bool empty() const { return mObservers.empty(); }
+    void registerObserver(const DataSetObserver& observer);
+    void unregisterObserver(const DataSetObserver& observer);
+    void notifyChanged();
+    void notifyInvalidated();
+};
+
 struct SectionIndexer{
     std::function<std::vector<void*>()>getSections;
     std::function<int(int)>getPositionForSection;
@@ -96,7 +120,7 @@ public:
     virtual bool isEnabled(int position)const;//for listadapter
     virtual View*getDropDownView(int position, View* convertView, ViewGroup* parent);//only for spinneradapter
 private:
-    std::vector<DataSetObserver> mObservers;
+    DataSetObservable mObservers;   // AOSP BaseAdapter: final DataSetObservable mDataSetObservable
 };
 
 typedef Adapter ListAdapter,SpinnerAdapter,BaseAdapter;
@@ -573,7 +597,7 @@ public:
 
 class PagerAdapter{
 protected:
-    std::vector<DataSetObserver> mObservers;
+    DataSetObservable mObservers;   // same registry as Adapter's
     DataSetObserver mViewPagerObserver;   // value; empty callbacks = none set
 public:
     static constexpr int POSITION_UNCHANGED =-1;

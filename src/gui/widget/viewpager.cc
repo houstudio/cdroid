@@ -239,7 +239,10 @@ void ViewPager::setAdapter(PagerAdapter* adapter){
             requestLayout();
         }
     }
-    for(auto listener:mAdapterChangeListeners)
+    /* Snapshot before dispatch (re-entrant add/remove); auto& drops the
+     * element copies. */
+    std::vector<OnAdapterChangeListener> listeners = mAdapterChangeListeners;
+    for(auto& listener : listeners)
         if(listener)
            listener(*this, oldAdapter, adapter);
 }
@@ -378,7 +381,10 @@ void ViewPager::dispatchOnPageScrolled(int position, float offset, int offsetPix
     if (mOnPageChangeListener.onPageScrolled) {
         mOnPageChangeListener.onPageScrolled(position, offset, offsetPixels);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (re-entrant add/remove); auto& drops the
+     * element copies. */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageScrolled) {
             ls.onPageScrolled(position, offset, offsetPixels);
         }
@@ -393,7 +399,9 @@ void ViewPager::dispatchOnPageSelected(int position) {
     if (mOnPageChangeListener.onPageSelected) {
         mOnPageChangeListener.onPageSelected(position);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (see dispatchOnPageScrolled). */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageSelected) {
             ls.onPageSelected(position);
         }
@@ -408,7 +416,9 @@ void ViewPager::dispatchOnScrollStateChanged(int state) {
     if (mOnPageChangeListener.onPageScrollStateChanged) {
         mOnPageChangeListener.onPageScrollStateChanged(state);
     }
-    for (auto ls:mOnPageChangeListeners) {
+    /* Snapshot before dispatch (see dispatchOnPageScrolled). */
+    const std::vector<OnPageChangeListener> listeners = mOnPageChangeListeners;
+    for (auto& ls : listeners) {
         if (ls.onPageScrollStateChanged) {
             ls.onPageScrollStateChanged(state);
         }

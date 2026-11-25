@@ -17,6 +17,8 @@
  *********************************************************************************/
 #include <widget/framelayout.h>
 #include <gesture/gesturelibraries.h>
+#include <memory>
+#include <vector>
 namespace cdroid{
 class GestureOverlayView:public FrameLayout {
 public:
@@ -92,12 +94,69 @@ private:
     Gesture* mCurrentGesture;
     std::vector<GesturePoint> mStrokeBuffer;
 
+    /* Heap-slot registry in the RecyclerView::AdapterDataObservable shape
+     * (recyclerview.h): stable slots + retirement graveyard (a mid-dispatch
+     * unregister must not free the slot a snapshot holds), thin pointer
+     * snapshots — the touch path fires these every accepted move frame.
+     * FORWARD order (GestureOverlayView.java:475); NotifyScope gates the
+     * grave sweep to the outermost dispatch (a listener may call
+     * cancelGesture() synchronously). */
+    template<typename T>
+    class ListenerRegistry{
+    private:
+        std::vector<std::unique_ptr<T>> mObservers;
+        std::vector<std::unique_ptr<T>> mRetiredObservers;
+        int mNotifyDepth = 0;
+        struct NotifyScope {
+            ListenerRegistry& host;
+            explicit NotifyScope(ListenerRegistry& h) : host(h) { ++host.mNotifyDepth; }
+            ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
+        };
+    public:
+        bool empty() const { return mObservers.empty(); }
+        void add(const T& listener){
+            for (const auto& obs : mObservers) {
+                if (*obs == listener) return;   // EventSet identity dedup
+            }
+            mObservers.push_back(std::make_unique<T>(listener));
+        }
+        void remove(const T& listener){
+            for (auto it = mObservers.begin(); it != mObservers.end(); ++it) {
+                if (**it == listener) {   // EventSet identity: matches the stored copy
+                    // Retire, don't delete; swept at the outermost exit (NotifyScope).
+                    mRetiredObservers.push_back(std::move(*it));
+                    mObservers.erase(it);
+                    if (mNotifyDepth == 0) mRetiredObservers.clear();
+                    return;
+                }
+            }
+        }
+        void removeAll(){
+            for (auto& obs : mObservers) mRetiredObservers.push_back(std::move(obs));
+            mObservers.clear();
+            if (mNotifyDepth == 0) mRetiredObservers.clear();
+        }
+        /* Pointer-snapshot dispatch, FORWARD order (GestureOverlayView.java:475,
+         * not Observable's reverse); pointers are non-const because
+         * CallbackBase::operator() is. */
+        template<typename F> void notify(F&& fire){
+            NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
+            std::vector<T*> observers;
+            observers.reserve(mObservers.size());
+            for (const auto& obs : mObservers) observers.push_back(obs.get());
+            const size_t count = observers.size();
+            for (size_t i = 0; i < count; i++) {
+                fire(*observers[i]);
+            }
+        }
+    };
+
     // TODO: Make this a list of WeakReferences
-    std::vector<OnGestureListener> mOnGestureListeners;
+    ListenerRegistry<OnGestureListener> mOnGestureListeners;
     // TODO: Make this a list of WeakReferences
-    std::vector<OnGesturePerformedListener> mOnGesturePerformedListeners;
+    ListenerRegistry<OnGesturePerformedListener> mOnGesturePerformedListeners;
     // TODO: Make this a list of WeakReferences
-    std::vector<OnGesturingListener> mOnGesturingListeners;
+    ListenerRegistry<OnGesturingListener> mOnGesturingListeners;
 
     bool mHandleGestureActions;
 
