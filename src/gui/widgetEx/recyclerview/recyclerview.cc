@@ -105,8 +105,11 @@ RecyclerView::RecyclerView(Context* context,const AttributeSet* pAttrs,int defSt
 }
 
 RecyclerView::~RecyclerView(){
-    delete mOnChildAttachStateListeners; delete mScrollListeners; delete mOnAdapterChangeListeners;
-    delete mRecyclerListeners; delete mOnItemTouchListeners; delete mPendingAccessibilityImportanceChange;
+    delete mScrollListeners;
+    delete mOnAdapterChangeListeners;
+    delete mRecyclerListeners;
+    delete mOnItemTouchListeners;
+    delete mPendingAccessibilityImportanceChange;
     mInDestruction = true;  // ~LayoutParams re-homes must not touch us anymore
     // FIRST, drain while every member is still alive: ~View later calls
     // onDetachedFromWindow() with base-class virtual dispatch (the dynamic
@@ -120,6 +123,7 @@ RecyclerView::~RecyclerView(){
     // steps). removeAndRecycleViews() routes everything through the audited
     // endAnimations→recycle→adopt/free machinery.
     removeAndRecycleViews();
+    delete mOnChildAttachStateListeners;
     // CDROID ownership design: the RecyclerView owns its registered
     // ItemDecorations. Sever ownership (mOwnerRV = null) BEFORE each delete:
     // the decoration dtor's self-detach must be a no-op here — it would
