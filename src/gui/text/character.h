@@ -114,14 +114,21 @@ public:
     class UnicodeBlock:public Subset {
     private:
         static constexpr int NUM_ENTITIES = 684;
-        static std::unordered_map<std::string,const UnicodeBlock*>& getMap();
-        UnicodeBlock(const std::string& idName);
+        // Name registry: (name/alias, block) pairs appended by the static
+        // block definitions; forName() sorts lazily on first lookup. This
+        // replaces an eager per-constructor unordered_map<std::string,...>
+        // (~700 nodes + string keys heap-allocated at library load in every
+        // process) — of() is a constexpr binary search and never reads it.
+        // Deliberately leaked (PooledInputEventFactory precedent) so no
+        // static-destruction order can race a late forName().
+        static std::vector<std::pair<const char*,const UnicodeBlock*>>& getRegistry();
+        UnicodeBlock(const char* idName);
         // BEGIN Android-added: ICU consistency: Don't map deprecated SURROGATES_AREA. b/26140229
         // Add a (String, bool) constructor for use by SURROGATES_AREA.
-        UnicodeBlock(const std::string& idName, bool isMap);
+        UnicodeBlock(const char* idName, bool isMap);
         // END Android-added: ICU consistency: Don't map deprecated SURROGATES_AREA. b/26140229
-        UnicodeBlock(const std::string& idName, const std::string& alias);
-        UnicodeBlock(const std::string& idName,const std::initializer_list<const std::string>& aliases);
+        UnicodeBlock(const char* idName, const char* alias);
+        UnicodeBlock(const char* idName,const std::initializer_list<const char*>& aliases);
     public:
         static const UnicodeBlock BASIC_LATIN;
         static const UnicodeBlock LATIN_1_SUPPLEMENT;

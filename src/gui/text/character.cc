@@ -2,6 +2,9 @@
 #include <text/character.h>
 #include <text/spannablestring.h>
 #include <unicode/uchar.h>
+#include <algorithm>
+#include <cstring>
+#include <memory>
 namespace cdroid{
 
 constexpr uint8_t Character::DIRECTIONALITY[]{
@@ -25,29 +28,34 @@ constexpr uint8_t Character::DIRECTIONALITY[]{
 
 // See http://www.unicode.org/Public/UNIDATA/Blocks.txt
 // for the latest specification of Unicode Blocks.
-std::unordered_map<std::string, const Character::UnicodeBlock*>& Character::UnicodeBlock::getMap() {
-    static std::unordered_map<std::string, const UnicodeBlock*> map_instance;
-    return map_instance;
+std::vector<std::pair<const char*, const Character::UnicodeBlock*>>& Character::UnicodeBlock::getRegistry() {
+    // unique_ptr (not a bare new): the vector frees at process exit without
+    // any static-destruction hazard — its destructor never dereferences the
+    // stored block pointers, and no static-destruction-phase code calls
+    // forName(). Construction stays guarded by C++11 magic statics.
+    static std::unique_ptr<std::vector<std::pair<const char*, const UnicodeBlock*>>> registry
+            = std::make_unique<std::vector<std::pair<const char*, const UnicodeBlock*>>>();
+    return *registry;
 }
 
-Character::UnicodeBlock::UnicodeBlock(const std::string& idName)
+Character::UnicodeBlock::UnicodeBlock(const char* idName)
     : Subset(idName) {
-    getMap().insert({idName,this});
+    getRegistry().push_back({idName,this});
 }
 
-Character::UnicodeBlock::UnicodeBlock(const std::string& idName, bool isMap)
+Character::UnicodeBlock::UnicodeBlock(const char* idName, bool isMap)
     : Subset(idName) {
-    if(isMap)getMap().insert({idName,this});
+    if(isMap)getRegistry().push_back({idName,this});
 }
 
-Character::UnicodeBlock::UnicodeBlock(const std::string& idName, const std::string& alias)
+Character::UnicodeBlock::UnicodeBlock(const char* idName, const char* alias)
     : Subset(idName) {
 }
 
-Character::UnicodeBlock::UnicodeBlock(const std::string& idName, const std::initializer_list<const std::string>& aliases)
+Character::UnicodeBlock::UnicodeBlock(const char* idName, const std::initializer_list<const char*>& aliases)
     : UnicodeBlock(idName) {
-    for(auto a:aliases){
-        getMap().insert({a,this});
+    for(const char* a:aliases){
+        getRegistry().push_back({a,this});
     }
 }
 
@@ -639,10 +647,11 @@ const Character::UnicodeBlock Character::UnicodeBlock::COMMON_INDIC_NUMBER_FORMS
 
 const Character::UnicodeBlock Character::UnicodeBlock::PHAGS_PA(
     "PHAGS_PA",
-    /* explicit std::string: with a bare const char[] the (string, bool)
-       overload wins overload resolution (pointer->bool is a standard
-       conversion) and the brace-init then hard-errors on narrowing */
-    {std::string("PHAGS-PA")}
+    /* (const char*, const char*) is now an exact match — the old overload
+       set needed the explicit std::string here because a bare const char[]
+       let the (string, bool) overload win (pointer->bool standard
+       conversion) and the brace-init then hard-errored on narrowing */
+    "PHAGS-PA"
 );
 
 const Character::UnicodeBlock Character::UnicodeBlock::SAURASHTRA("SAURASHTRA");
@@ -1977,11 +1986,24 @@ const Character::UnicodeBlock* Character::UnicodeBlock::of(int codePoint) {
 }
 
 const Character::UnicodeBlock* Character::UnicodeBlock::forName(const std::string& blockName) {
-    auto it = getMap().find(blockName);//.toUpperCase(Locale.US));
-    if (it == getMap().end()) {
-        //throw new IllegalArgumentException("Not a valid block name: %s",blockName);
+    auto& registry = getRegistry();
+    static bool sorted = false;   // lazy: only name lookups pay the sort
+    if (!sorted) {
+        std::sort(registry.begin(), registry.end(),
+                [](const std::pair<const char*, const UnicodeBlock*>& a,
+                   const std::pair<const char*, const UnicodeBlock*>& b) {
+                    return std::strcmp(a.first, b.first) < 0;
+                });
+        sorted = true;
     }
-    return it->second;
+    const auto it = std::lower_bound(registry.begin(), registry.end(), blockName.c_str(),
+            [](const std::pair<const char*, const UnicodeBlock*>& e, const char* key) {
+                return std::strcmp(e.first, key) < 0;
+            });
+    // The old map path dereferenced end() when the name was unknown (the
+    // IllegalArgumentException was commented out) — return nullptr like of().
+    return (it != registry.end() && std::strcmp(it->first, blockName.c_str()) == 0)
+            ? it->second : nullptr;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////

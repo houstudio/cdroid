@@ -142,17 +142,20 @@ public:
     }
     float GetHorizontalAdvance(uint32_t glyph_id, const minikin::MinikinPaint& paint, const minikin::FontFakery&) const override {
         Cairo::RefPtr<Cairo::FtScaledFont> scaledFont = getScaledFont(paint);
-        std::vector<Cairo::Glyph> glyphs{{glyph_id,0,0}};
-        Cairo::TextExtents extents;
-        scaledFont->get_glyph_extents(glyphs, extents);
+        // Stack glyph + direct cairo call — the old one-element std::vector
+        // paid a malloc/free pair per uncached-glyph measure (runs >= 128
+        // chars bypass the minikin LayoutCache by design).
+        cairo_glyph_t glyph = { static_cast<unsigned long>(glyph_id), 0, 0 };
+        cairo_text_extents_t extents;
+        cairo_scaled_font_glyph_extents(scaledFont->cobj(), &glyph, 1, &extents);
         return extents.x_advance;
     }
     void GetBounds(minikin::MinikinRect* bounds, uint32_t glyph_id, const minikin::MinikinPaint& paint, const minikin::FontFakery&) const override {
         Cairo::RefPtr<Cairo::FtScaledFont> scaledFont = getScaledFont(paint);
 
-        std::vector<Cairo::Glyph> glyphs{{glyph_id,0,0}};
-        Cairo::TextExtents extents;
-        scaledFont->get_glyph_extents(glyphs, extents);
+        cairo_glyph_t glyph = { static_cast<unsigned long>(glyph_id), 0, 0 };
+        cairo_text_extents_t extents;
+        cairo_scaled_font_glyph_extents(scaledFont->cobj(), &glyph, 1, &extents);
         bounds->mLeft = extents.x_bearing;
         bounds->mTop  = extents.y_bearing;
         bounds->mRight = extents.x_bearing + extents.width;
