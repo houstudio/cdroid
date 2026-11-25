@@ -65,7 +65,7 @@ void QRCodeView::initView(){
 void QRCodeView::setEccLevel(int level){
     if(mEccLevel!=level){
         mEccLevel=level;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -77,7 +77,7 @@ int QRCodeView::getEccLevel()const{
 void QRCodeView::setEncodeMode(int mode){
     if((mEncodeMode!=mode)&&(mode>=MODE_NUMERIC)&&(mode<=MODE_KANJI)){
         mEncodeMode = mode;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -89,7 +89,7 @@ int QRCodeView::getEncodeMode()const{
 void QRCodeView::setDotColor(int color){
     if(mDotColor!=color){
         mDotColor=color;
-        encode();
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -101,7 +101,7 @@ int QRCodeView::getDotColor()const{
 void QRCodeView::setBarBgColor(int color){
     if(mBarBgColor!=color){
         mBarBgColor = color;
-        encode( );
+        mEncodeDirty = true;
         invalidate();
     }
 }
@@ -113,7 +113,7 @@ int QRCodeView::getBarBgColor()const{
 void QRCodeView::setText(const std::string&text){
     if(mText!=text){
         mText = text;
-        encode();
+        mEncodeDirty = true;
         requestLayout();
         invalidate(true);
     }
@@ -167,6 +167,7 @@ void QRCodeView::onSizeChanged(int w,int h,int ow,int oh){
 }
 
 void  QRCodeView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
+    ensureEncoded();   // mQrCodeWidth feeds the desired-size math below
     const int widthMode = MeasureSpec::getMode(widthMeasureSpec);
     const int heightMode = MeasureSpec::getMode(heightMeasureSpec);
     const int widthSize = MeasureSpec::getSize(widthMeasureSpec);
@@ -237,6 +238,12 @@ void  QRCodeView::onMeasure(int widthMeasureSpec, int heightMeasureSpec){
     setMeasuredDimension(measuredWidth, measuredHeight);
 }
 
+void QRCodeView::ensureEncoded(){
+    if(!mEncodeDirty) return;
+    mEncodeDirty = false;
+    encode();
+}
+
 void QRCodeView::encode(){
     const float wx = getWidth() - getPaddingLeft()- getPaddingRight();
     const float wy = getHeight()- getPaddingTop() - getPaddingBottom();
@@ -266,6 +273,7 @@ bool QRCodeView::onTouchEvent(MotionEvent&evt){
 }
 
 void  QRCodeView::onDraw(Canvas&canvas){
+    ensureEncoded();
     View::onDraw(canvas);
 
     if((mZoom<=FLT_EPSILON)||!std::isfinite(mZoom)){

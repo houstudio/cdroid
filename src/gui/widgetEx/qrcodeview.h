@@ -47,6 +47,11 @@ private:
     Drawable*mLogoDrawable;
 private:
     void initView();
+    // Deferred encode: setters only mark dirty; the first onMeasure/onDraw
+    // after a burst of attribute writes runs qrcodegen ONCE instead of once
+    // per setter (XML inflation fires several).
+    bool mEncodeDirty = false;
+    void ensureEncoded();
 protected:
     std::string mText;
     Cairo::RefPtr<Cairo::ImageSurface>mQRImage;
