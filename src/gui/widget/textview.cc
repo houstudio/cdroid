@@ -2016,28 +2016,20 @@ void TextView::setText(const CharSequence& txt) {
 }
 
 void TextView::setText(const std::u16string&txt) {
-    // The UTF-16 door: same shape as the std::string overload minus the
-    // utf8_utf16 decode (android:text inflation rides this).
-    std::vector<char16_t>v16(txt.begin(),txt.end());
-    setText(v16,0,v16.size());
+    // The UTF-16 door (android:text inflation rides this). AOSP setText stores
+    // the caller's CharSequence by reference — zero copies; under the ownership
+    // model the floor is the single String materialization (the old
+    // vector -> CharWrapper -> String chain copied the text three times).
+    setText(new String(txt), mBufferType);
     if(mTransformed == nullptr)
         mTransformed = mText;
 }
 
 void TextView::setText(const std::string&txt) {
-    std::u16string u16s=TextUtils::utf8_utf16(txt);
-    std::vector<char16_t>v16(u16s.data(),u16s.data()+u16s.length());
-    setText(v16,0,v16.size());
+    // One decode, one move into the owned String — the single transient.
+    setText(new String(TextUtils::utf8_utf16(txt)), mBufferType);
     if(mTransformed == nullptr)
         mTransformed = mText;
-    /*if(mLayout->setText(txt) && (getVisibility()==View::VISIBLE) ){
-        std::wstring&ws=getEditable();
-        if(mCaretPos<ws.length())
-            mCaretPos = int(ws.length()-1);
-        checkForRelayout();
-        startStopMarquee(false);
-        startStopMarquee(true);
-    }*/
 }
 
 void TextView::setText(const std::vector<char16_t>&text, int start, int len) {
