@@ -85,7 +85,11 @@ TEST_F(RESOURCES_CTS, resources) {
 // CTS testGetString: bad id → "" (AOSP: NotFoundException); a format pass over a
 // string without placeholders returns the string.
 TEST_F(RESOURCES_CTS, getString) {
-    EXPECT_EQ("", mResources.getString(-1, {"%s"}));
+    // 64ea28163/R1: an id that does not RESOLVE throws (AOSP String.format
+    // inherits NotFoundException) — this leg asserted the pre-throw silent ""
+    // for 25 days as a dark-zone red (shard5's hidden crash kept the shard
+    // short every gate round, so nobody saw it).
+    EXPECT_THROW(mResources.getString(-1, {"%s"}), std::runtime_error);
     EXPECT_EQ("Go", mResources.getString(gui_test::R::string::go, {"12"}));
 }
 
