@@ -58,15 +58,16 @@ static std::unique_ptr<XmlPullParser> openXmlAtPath(Resources& res, const std::s
     // arsc paths are "res/..."-prefixed; openNonAsset wants the stripped form.
     std::string entry = (path.rfind("res/", 0) == 0) ? path.substr(4) : path;
     Asset* asset = res.getAssets()->openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
-    std::unique_ptr<std::istream> strm;
     if (asset) {
         const off64_t sz = asset->getLength();
-        std::string buf((size_t)(sz > 0 ? sz : 0), '\0');
-        if (sz > 0) asset->read(&buf[0], (size_t)sz);
+        // One materialization straight into XmlBlock (see the resourcesimpl
+        // twin: the istream round-trip copied the bytes four times).
+        std::vector<uint8_t> buf((size_t)(sz > 0 ? sz : 0));
+        if (sz > 0) asset->read(buf.data(), (size_t)sz);
         delete asset;
-        strm = std::make_unique<std::istringstream>(buf);
+        return XmlPullParser::detectAndCreate(res.getContext(), std::move(buf), entry);
     }
-    return XmlPullParser::detectAndCreate(res.getContext(), std::move(strm), entry);
+    return XmlPullParser::detectAndCreate(res.getContext(), nullptr, entry);
 }
 
 Drawable* DrawableInflater::loadDrawableForDensity(Resources& res, const TypedValue& value,

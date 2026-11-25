@@ -18,6 +18,8 @@
 #ifndef __XML_PULLPARSER_H__
 #define __XML_PULLPARSER_H__
 #include <string>
+#include <vector>
+#include <cstdint>
 #include <queue>
 #include <memory>
 #include <unordered_map>
@@ -62,6 +64,12 @@ public:
     // parser otherwise. A failed stream still yields a usable parser primed
     // at END_DOCUMENT — never returns nullptr.
     static std::unique_ptr<XmlPullParser> detectAndCreate(Context*ctx,std::unique_ptr<std::istream>strm,
+            const std::string&resourceId = std::string());
+    // Byte-buffer door: callers already holding raw asset bytes skip the
+    // istream round-trip (the stream path materialized the buffer four times
+    // per inflate: file buf + istringstream copy + detect read-back + the
+    // XmlBlock vector). Binary AXML goes to XmlBlock with ONE allocation.
+    static std::unique_ptr<XmlPullParser> detectAndCreate(Context*ctx,std::vector<uint8_t>&&data,
             const std::string&resourceId = std::string());
     virtual int getDepth()const;
     virtual std::string getName()const;

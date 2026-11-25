@@ -619,15 +619,19 @@ std::unique_ptr<XmlPullParser> ResourcesImpl::loadXmlResourceParser(int resid) c
         throw std::runtime_error("Resource ID #0x" + std::to_string((uint32_t)resid)
                 + " not found");
     }
-    std::unique_ptr<std::istream> strm;
+    std::unique_ptr<XmlPullParser> parser;
     if(asset){
         const off64_t sz = asset->getLength();
-        std::string buf((size_t)(sz > 0 ? sz : 0), '\0');
-        if (sz > 0) asset->read(&buf[0], (size_t)sz);
+        // ONE materialization: the vector XmlBlock ends up owning. The old
+        // buf -> istringstream -> detect read-back -> vector chain copied
+        // the bytes four times per inflate.
+        std::vector<uint8_t> buf((size_t)(sz > 0 ? sz : 0));
+        if (sz > 0) asset->read(buf.data(), (size_t)sz);
         delete asset;
-        strm = std::make_unique<std::istringstream>(buf);
+        parser = XmlPullParser::detectAndCreate(mCtx, std::move(buf), std::to_string(resid));
+    } else {
+        parser = XmlPullParser::detectAndCreate(mCtx, nullptr, std::to_string(resid));
     }
-    auto parser = XmlPullParser::detectAndCreate(mCtx, std::move(strm), std::to_string(resid));
     // AOSP XmlBlock.Parser carries its source resource id for
     // Resources.getAttributeSetSourceResId.
     if (auto* blockParser = dynamic_cast<XmlBlock::Parser*>(parser.get()))
