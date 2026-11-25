@@ -10,7 +10,7 @@ const auto TabStopSpanFilter=Predicate<const ParcelableSpan*>([](const Parcelabl
 const auto MetricAffectingSpanFilter=Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const MetricAffectingSpan*>(span) != nullptr;});
 const auto ReplacementSpanFilter=Predicate<const ParcelableSpan*>([](const ParcelableSpan* span){return dynamic_cast<const ReplacementSpan*>(span) != nullptr;});
 
-Pools::SynchronizedPool<MeasuredParagraph> MeasuredParagraph::sPool(1);// = new SynchronizedPool<>(1);
+Pools::SynchronizedPool<MeasuredParagraph> MeasuredParagraph::sPool(4);// = new SynchronizedPool<>(1); pool 4: the StaticLayout path recycles now
 
 MeasuredParagraph* MeasuredParagraph::obtain() { // Use build static functions instead.
     MeasuredParagraph* mt = sPool.acquire();

@@ -332,12 +332,14 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
     const bool addLastLineSpacing = b.mAddLastLineLineSpacing;
 
     int lineBreakCapacity = 0;
-    std::vector<int> breaks;
-    std::vector<float> lineWidths;
-    std::vector<float> ascents;
-    std::vector<float> descents;
-    std::vector<bool> hasTabs;
-    std::vector<int> hyphenEdits;
+    auto& breaks = b.mScratchBreaks;
+    auto& lineWidths = b.mScratchLineWidths;
+    auto& ascents = b.mScratchAscents;
+    auto& descents = b.mScratchDescents;
+    auto& hasTabs = b.mScratchHasTabs;
+    auto& hyphenEdits = b.mScratchHyphenEdits;
+    breaks.clear(); lineWidths.clear(); ascents.clear(); descents.clear();
+    hasTabs.clear(); hyphenEdits.clear();   // clear-not-free: pooled capacity rides
 
     mLineCount = 0;
     mEllipsized = false;
@@ -347,9 +349,11 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
     bool needMultiply = (spacingmult != 1 || spacingadd != 0);
 
     Paint::FontMetricsInt fm = b.mFontMetricsInt;
-    std::vector<int> chooseHtv;
+    auto& chooseHtv = b.mScratchChooseHtv;
+    chooseHtv.clear();
 
-    std::vector<int> indents;
+    auto& indents = b.mScratchIndents;
+    indents.clear();
     if (mLeftIndents.size() || mRightIndents.size()) {
         const int leftLen = mLeftIndents.empty() ? 0 : mLeftIndents.size();
         const int rightLen = mRightIndents.empty() ? 0 : mRightIndents.size();
@@ -475,16 +479,15 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
             }
         }
         // tab stop locations
-        std::vector<float> variableTabStops;
+        auto& variableTabStops = b.mScratchTabStops;
+        variableTabStops.clear();
         if (spanned != nullptr) {
             auto spans = getParagraphSpans(spanned, paraStart, paraEnd, TabStopSpanFilter);
             if (spans.size() > 0) {
-                std::vector<float> stops(spans.size());
-                for (int i = 0; i < spans.size(); i++) {
-                    stops[i] = ((TabStopSpan*)spans[i])->getTabStop();
+                for (size_t i = 0; i < spans.size(); i++) {
+                    variableTabStops.push_back(((TabStopSpan*)spans[i])->getTabStop());
                 }
-                std::sort(stops.begin(),stops.end());
-                variableTabStops = stops;
+                std::sort(variableTabStops.begin(),variableTabStops.end());
             }
         }
         MeasuredParagraph* measuredPara = paragraphInfo[paraIndex].measured;
@@ -625,7 +628,7 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
                     // this index and everything after never reach the loop-tail delete.
                     if (ownsMeasuredParagraphs) {
                         for (size_t i = paraIndex; i < paragraphInfo.size(); i++) {
-                            delete paragraphInfo[i].measured;
+                            paragraphInfo[i].measured->recycle();
                         }
                     }
                     return;
@@ -635,7 +638,8 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
         // Delete only what generate() built: on the PrecomputedText paths the
         // MeasuredParagraphs stay owned by the PrecomputedText (borrowed here).
         if (ownsMeasuredParagraphs) {
-            delete measuredPara;
+            // recycle(): the pool rejects-and-frees when full (AOSP leans on GC).
+            measuredPara->recycle();
         }
         if (paraEnd == bufEnd) {
             break;
@@ -656,7 +660,7 @@ void StaticLayout::generate(const Builder& b, bool includepad, bool trackpad) {
                 v, spacingmult, spacingadd, {}, nullptr, fm, false, 0, needMultiply,
                 measuredPara, bufEnd, includepad, trackpad, addLastLineSpacing, {},
                 bufStart, ellipsize, ellipsizedWidth, 0, paint, false);
-        delete measuredPara;
+        measuredPara->recycle();
     }
 }
 

@@ -148,17 +148,6 @@ private:
     static constexpr double EXTRA_ROUNDING = 0.5;
     static constexpr int DEFAULT_MAX_LINE_HEIGHT = -1;
 
-    class LineBreaks {
-    private:
-        static constexpr int INITIAL_SIZE = 16;
-    public:
-        int breaks[INITIAL_SIZE];
-        float widths[INITIAL_SIZE];
-        float ascents[INITIAL_SIZE];
-        float descents[INITIAL_SIZE];
-        int flags[INITIAL_SIZE]; // hasTab
-        // breaks, widths, and flags should all have the same length
-    };
     std::vector<int> mLeftIndents;
     std::vector<int> mRightIndents;
 };
@@ -224,6 +213,18 @@ private:
 
     const Paint::FontMetrics* mMinimumFontMetrics;
     Paint::FontMetricsInt mFontMetricsInt;// = new Paint.FontMetricsInt();
+    // generate() scratch, pooled clear-not-free (AOSP keeps reusable arrays in
+    // the Builder; the old function locals paid ~10 heap blocks per pass).
+    // mutable: generate() receives a const Builder&.
+    mutable std::vector<int> mScratchBreaks;
+    mutable std::vector<float> mScratchLineWidths;
+    mutable std::vector<float> mScratchAscents;
+    mutable std::vector<float> mScratchDescents;
+    mutable std::vector<bool> mScratchHasTabs;
+    mutable std::vector<int> mScratchHyphenEdits;
+    mutable std::vector<int> mScratchChooseHtv;
+    mutable std::vector<int> mScratchIndents;
+    mutable std::vector<float> mScratchTabStops;
     static Pools::SynchronizedPool<Builder> sPool;// = new SynchronizedPool<>(3);
 };
 

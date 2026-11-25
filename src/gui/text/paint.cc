@@ -52,14 +52,42 @@ Paint::Paint(){
     mUnderlineThickness=0;
     mStrikeThruPosition=0;
     mStrikeThruThickness=0;
-    mMinikinPaint = std::make_shared<minikin::MinikinPaint>(mTypeface->getFontCollection());
-    mMinikinPaint->size=12;
-    mMinikinPaint->scaleX=1.0;
-    mMinikinPaint->skewX=0;
+    // MinikinPaint is lazy now (mp()); the process-default locale seeding
+    // moved into ensureMinikinPaint so the ctor contract is unchanged.
+}
+
+minikin::MinikinPaint& Paint::mp() const {
+    const_cast<Paint*>(this)->ensureMinikinPaint();
+    return *mMinikinPaint;   // reviewer-fix: 'return mp();' recursed forever (stack exhaustion, segfault on first layout)
+}
+
+void Paint::ensureMinikinPaint() {
+    if (mMinikinPaint) return;
+    mMinikinPaint = std::make_shared<minikin::MinikinPaint>(effectiveTypeface()->getFontCollection());
+    mMinikinPaint->size = 12;
+    mMinikinPaint->scaleX = 1.0;
+    mMinikinPaint->skewX = 0;
     // AOSP Paint(int) ctor (Paint.java:709): every paint is born with the
     // process default locale — this is how an untagged TextView ends up with
-    // config-locale font selection.
-    setTextLocales(LocaleList::getAdjustedDefault());
+    // config-locale font selection. (Inlined from syncTextLocalesWithMinikin —
+    // that helper early-returns on the null lazy block.) Reviewer-fix: the
+    // seeding only works if the list is non-empty — a fresh Paint's
+    // LocaleList() is EMPTY, so seed the process default here (the old ctor
+    // did this via setTextLocales; locale-driven font selection would
+    // otherwise regress for untagged paints).
+    if (mTextLocales.isEmpty()) {
+        mTextLocales = LocaleList::getAdjustedDefault();
+    }
+    if (!mTextLocales.isEmpty()) {
+        std::string tags;
+        for (int i = 0; i < mTextLocales.size(); i++) {
+            const std::string tag = LocaleList::minikinLanguageTag(mTextLocales.get(i));
+            if (tag.empty()) continue;
+            if (!tags.empty()) tags += ',';
+            tags += tag;
+        }
+        mMinikinPaint->localeListId = minikin::registerLocaleList(tags);
+    }
 }
 
 Paint::Paint(int flags):Paint(){
@@ -121,7 +149,12 @@ void Paint::set(const Paint&o){
     // When we are the sole owner of the destination block, assigning in place IS the deep copy
     // (nobody else can observe the old contents) and saves the alloc/free pair — the shape of
     // AOSP's nSet, which memcpys into the existing native struct.
-    if (mMinikinPaint && mMinikinPaint.use_count() == 1) {
+    if (o.mMinikinPaint == nullptr) {
+        // Source never materialized a text block (color/stroke-only paint):
+        // equality means we drop ours too — the scalar fields copied above
+        // re-seed a fresh block identically if we later measure text.
+        mMinikinPaint.reset();
+    } else if (mMinikinPaint && mMinikinPaint.use_count() == 1) {
         *mMinikinPaint = *o.mMinikinPaint;
     } else {
         mMinikinPaint = std::make_shared<minikin::MinikinPaint>(*o.mMinikinPaint);
@@ -139,21 +172,25 @@ void Paint::set(const Paint&o){
 
 void Paint::setTextSize(float v){
     mTextSize = v;
+    ensureMinikinPaint();
     mMinikinPaint->size = v;
 }
 
 void Paint::setTextScaleX(float v){
     mTextScaleX =v;
+    ensureMinikinPaint();
     mMinikinPaint->scaleX = v;
 }
 
 void Paint::setLetterSpacing(float v){
     mLetterSpacing = v;
+    ensureMinikinPaint();
     mMinikinPaint->letterSpacing = v;   // Android: Paint.letterSpacing → MinikinPaint
 }
 
 void Paint::setWordSpacing(float v){
     mWordSpace = v;
+    ensureMinikinPaint();
     mMinikinPaint->wordSpacing = v;   // Android: Paint.wordSpacing → MinikinPaint (Measurement adds it per word space)
 }
 
@@ -161,6 +198,7 @@ void Paint::setFontFeatureSettings(const std::string& settings){
     // Android Paint.setFontFeatureSettings: no-op if unchanged (keeps minikin layout cache valid).
     if (settings == mFontFeatureSettings) return;
     mFontFeatureSettings = settings;
+    ensureMinikinPaint();
     mMinikinPaint->fontFeatureSettings = settings;   // Android: Paint.fontFeatureSettings → MinikinPaint (FontFeatureUtils parses it)
 }
 
@@ -204,11 +242,13 @@ void Paint::syncTextLocalesWithMinikin() {
         if (!tags.empty()) tags += ',';
         tags += tag;
     }
+    if (mMinikinPaint == nullptr) return;   // lazy block: ensureMinikinPaint seeds the locale itself
     mMinikinPaint->localeListId = minikin::registerLocaleList(tags);
 }
 
 void Paint::setTextSkewX(float v){
     mTextSkewX = v;
+    ensureMinikinPaint();
     mMinikinPaint->skewX = v;
 }
 
@@ -216,7 +256,7 @@ float Paint::ascent()const{
     minikin::MinikinExtent extent;
     minikin::FontFakery  ffk;
     auto minikinFont = effectiveTypeface()->getMinikinFont();
-    minikinFont->GetFontExtent(&extent,*mMinikinPaint,ffk);
+    minikinFont->GetFontExtent(&extent,mp(),ffk);
     return extent.ascent;
 }
 
@@ -224,7 +264,7 @@ float Paint::descent()const{
     minikin::MinikinExtent extent;
     minikin::FontFakery  ffk;
     auto minikinFont = effectiveTypeface()->getMinikinFont();
-    minikinFont->GetFontExtent(&extent,*mMinikinPaint,ffk);
+    minikinFont->GetFontExtent(&extent,mp(),ffk);
     return extent.descent;
 }
 
@@ -258,7 +298,7 @@ float Paint::measureText(const char16_t* text, int index, int count)const{
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
     auto bidiFlags = false/*isRtl*/ ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
-    return minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen,
+    return minikin::Layout::measureText(textBuf, range, bidiFlags, mp(), startHyphen,
                                         endHyphen, nullptr);
 }
 void Paint::getFontMetricsInt(const CharSequence* text, int start, int count,
@@ -327,7 +367,7 @@ int Paint::getFontMetricsInt(FontMetricsInt* fmi)const{
     Typeface* tf = effectiveTypeface();
     std::shared_ptr<minikin::MinikinFont> minikinFont = tf->getMinikinFont();
     minikin::MinikinExtent extent;
-    minikinFont->GetFontExtent(&extent, *mMinikinPaint, minikin::FontFakery());
+    minikinFont->GetFontExtent(&extent, mp(), minikin::FontFakery());
     if(fmi){
         /* AOSP GraphicsJNI::set_metrics_int (and its Java mirror
          * Paint.FontMetricsInt.set(FontMetrics)): top = floor, ascent and
@@ -348,7 +388,7 @@ int Paint::getFontMetricsInt(FontMetricsInt* fmi)const{
             FontMetricsInt box;
             box.ascent = extent.ascent;
             box.descent = extent.descent;
-            fillGlyphBoxMetrics(&box, tf, *mMinikinPaint, minikinFont.get());
+            fillGlyphBoxMetrics(&box, tf, mp(), minikinFont.get());
             mGlyphBoxFace = tf;
             mGlyphBoxSize = mMinikinPaint->size;
             mGlyphBoxTop = box.top;
@@ -369,7 +409,7 @@ float Paint::getTextRunAdvances(const char16_t* chars, int index, int count, int
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
     auto bidiFlags = isRtl ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
-    return minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen,
+    return minikin::Layout::measureText(textBuf, range, bidiFlags, mp(), startHyphen,
                                         endHyphen, advances);
 }
 
@@ -396,13 +436,13 @@ void Paint::getTextBounds(const char16_t* text, int index, int count, Rect& boun
 
     // Lay out the run, then union each glyph's ink bounds (offset by its pen position)
     // to form the smallest rectangle enclosing all characters, origin at (0,0).
-    const minikin::Layout layout(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen);
+    const minikin::Layout layout(textBuf, range, bidiFlags, mp(), startHyphen, endHyphen);
 
     minikin::MinikinRect r;
     for (size_t i = 0; i < layout.nGlyphs(); i++) {
         minikin::MinikinRect g;
         const std::shared_ptr<minikin::MinikinFont>& minikinFont = layout.getFontRef(i)->typeface();
-        minikinFont->GetBounds(&g, layout.getGlyphId(i), *mMinikinPaint, layout.getFakery(i));
+        minikinFont->GetBounds(&g, layout.getGlyphId(i), mp(), layout.getFakery(i));
         g.offset(layout.getX(i), layout.getY(i));
         r.join(g);
     }
@@ -462,7 +502,7 @@ float Paint::getTextRunCursor(const char16_t* text, int start, int count, bool i
     const minikin::Range range(start, start + count);
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
-    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advBuf);
+    minikin::Layout::measureText(textBuf, range, bidiFlags, mp(), startHyphen, endHyphen, advBuf);
     const auto opt = static_cast<minikin::GraphemeBreak::MoveOpt>(cursorOpt);
     const size_t result = minikin::GraphemeBreak::getTextRunCursor(
             advBuf, (const uint16_t*)text, start, count, (size_t)offset, opt);
@@ -494,7 +534,7 @@ float Paint::getRunAdvance(const char16_t* text, int start, int end, int context
     const minikin::StartHyphenEdit startHyphen = static_cast<minikin::StartHyphenEdit>(getStartHyphenEdit());
     const minikin::EndHyphenEdit endHyphen = static_cast<minikin::EndHyphenEdit>(getEndHyphenEdit());
     auto bidiFlags = isRtl ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
-    minikin::Layout::measureText(textBuf, range, bidiFlags, *mMinikinPaint, startHyphen, endHyphen, advBuf);
+    minikin::Layout::measureText(textBuf, range, bidiFlags, mp(), startHyphen, endHyphen, advBuf);
     float adv = 0.f;
     const int limit = offset - start;   // advBuf[] is 0-based within [start, end)
     for (int i = 0; i < limit; i++) adv += advBuf[i];
@@ -506,7 +546,7 @@ void Paint::drawTextRun(Canvas&c,const char16_t*chars,int start,int count,
     minikin::U16StringPiece lineTextPiece((const uint16_t*)chars + start, count);
     auto bidiFlags = runIsRtl ? minikin::Bidi::FORCE_RTL : minikin::Bidi::FORCE_LTR;
     minikin::Layout layout(lineTextPiece, minikin::Range(0, count),
-                               bidiFlags, *mMinikinPaint,
+                               bidiFlags, mp(),
                                minikin::StartHyphenEdit::NO_EDIT,
                                minikin::EndHyphenEdit::NO_EDIT);
     // Honor Paint.Align on the run origin, matching Android's Canvas.drawText
@@ -543,7 +583,7 @@ void Paint::drawTextRun(Canvas&c,const char16_t*chars,int start,int count,
                drew the rest in whatever scaled font cairo had left set. */
             if (mMinikinPaint != nullptr) {
                 // 使用 Typeface::getScaledFont，传入布局中实际使用的 MinikinFont
-                auto scaledFont = effectiveTypeface()->getScaledFont(*mMinikinPaint, currentMinikinFont);
+                auto scaledFont = effectiveTypeface()->getScaledFont(mp(), currentMinikinFont);
                 currentCairoFontFace = std::dynamic_pointer_cast<Cairo::FtScaledFont>(scaledFont);
                 if (currentCairoFontFace) {
                     c.set_scaled_font(currentCairoFontFace);
@@ -597,7 +637,7 @@ void Paint::drawTextOnPath(Canvas& canvas, const char16_t* text, int index, int 
     }
     minikin::U16StringPiece lineTextPiece((const uint16_t*)text + index, count);
     minikin::Layout layout(lineTextPiece, minikin::Range(0, count),
-                           minikin::Bidi::FORCE_LTR, *mMinikinPaint,
+                           minikin::Bidi::FORCE_LTR, mp(),
                            minikin::StartHyphenEdit::NO_EDIT,
                            minikin::EndHyphenEdit::NO_EDIT);
 
@@ -613,7 +653,7 @@ void Paint::drawTextOnPath(Canvas& canvas, const char16_t* text, int index, int 
         const minikin::MinikinFont* minikinFont = glyphFontRef->typeface().get();
         
         if (mMinikinPaint != nullptr) {
-            auto scaledFont = effectiveTypeface()->getScaledFont(*mMinikinPaint, minikinFont);
+            auto scaledFont = effectiveTypeface()->getScaledFont(mp(), minikinFont);
             Cairo::RefPtr<Cairo::FtScaledFont> cairoFont = std::dynamic_pointer_cast<Cairo::FtScaledFont>(scaledFont);
             if (cairoFont) {
                 canvas.set_scaled_font(cairoFont);

@@ -73,6 +73,13 @@ private:
     void syncTextLocalesWithMinikin();
     Typeface*mTypeface;
     std::shared_ptr<minikin::MinikinPaint>mMinikinPaint;
+    // Lazy MinikinPaint: AOSP news it in the ctor, but here every Paint pays
+    // the block up front while paints that never measure text (the common
+    // color/stroke-only case) never read it. mp() materializes it on first
+    // text use, seeded exactly like the old ctor (size 12 / scaleX 1 / skewX 0
+    // / process-default localeListId).
+    minikin::MinikinPaint& mp() const;
+    void ensureMinikinPaint();
     int mColor;
     int mAlpha;
     Cairo::RefPtr<Cairo::Pattern> mShader;
@@ -117,7 +124,7 @@ public:
     virtual ~Paint();
     Typeface* getTypeface()const{return mTypeface;}
     void setTypeface(Typeface*face);
-    minikin::MinikinPaint* getMinikinPaint()const{return mMinikinPaint.get();}
+    minikin::MinikinPaint* getMinikinPaint()const{return &mp();}
     virtual void set(const Paint&);
     bool hasEqualAttributes(const Paint&other)const;
     void setFlags(int v){}

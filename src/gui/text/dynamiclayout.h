@@ -90,7 +90,7 @@ public:
             float spacingmult, float spacingadd, bool includepad);
     ~DynamicLayout()override;
     void reflow(CharSequence* s, int where, int before, int after);
-    std::set<int> getBlocksAlwaysNeedToBeRedrawn() const;
+    std::vector<int> getBlocksAlwaysNeedToBeRedrawn() const;
 
     void updateBlocks(int startLine, int endLine, int newLineCount);
 
@@ -176,7 +176,10 @@ private:
     // INVALID_BLOCK_INDEX if this block has been invalidated during an edition
     std::vector<int> mBlockIndices;
     // Set of blocks that always need to be redrawn.
-    std::set<int> mBlocksAlwaysNeedToBeRedrawn;
+    // AOSP ArraySet shape: a flat SORTED vector (binary-search contains,
+    // in-place reindex on block-count changes — the old std::set paid an
+    // RB-tree node per insert plus a full deep copy per reflow).
+    std::vector<int> mBlocksAlwaysNeedToBeRedrawn;
     // Number of items actually currently being used in the above 2 arrays
     // (=0 in-class: Java field-default zeroing — the ctor's first reflow runs
     // updateBlocks before createBlocks ever assigns it, and the firstBlock/

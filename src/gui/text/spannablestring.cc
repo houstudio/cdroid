@@ -165,6 +165,11 @@ std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int querySt
       exposes the sort=false flavor (span-start order base); see
       SpannableStringBuilder::getSpans(start, end, kind, bool).*/
     std::vector<const ParcelableSpan*> result;
+    /*Priorities cached parallel to result: the old loop called getSpanFlags()
+      (an O(n) reverse scan) PER COMPARISON — O(n*k) lookups for k matched
+      spans, quadratic on spanned text. Same insertion predicate, so the
+      public order (priority DESC, insertion ASC) is bit-identical.*/
+    std::vector<int> resultPriority;
 
     for (const auto& r : mSpans) {
         if (r.start > queryEnd || r.end < queryStart) {
@@ -183,13 +188,15 @@ std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int querySt
 
         const int priority = r.flags & Spanned::SPAN_PRIORITY;
         auto it = result.begin();
-        for (; it != result.end(); ++it) {
-            int existingPriority = getSpanFlags(*it) & Spanned::SPAN_PRIORITY;
-            if (priority > existingPriority) {
+        auto pit = resultPriority.begin();
+        for (; it != result.end(); ++it, ++pit) {
+            if (priority > *pit) {
                 break;
             }
         }
+        auto d = it - result.begin();
         result.insert(it, r.span);
+        resultPriority.insert(resultPriority.begin() + d, priority);
     }
 
     return result;

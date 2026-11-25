@@ -1,4 +1,5 @@
 #include <text/dynamiclayout.h>
+#include <algorithm>
 #include <text/precomputedtext.h>
 #include <cstring>
 namespace cdroid{
@@ -599,8 +600,8 @@ void DynamicLayout::createBlocks() {
     }
 }
 
-std::set<int> DynamicLayout::getBlocksAlwaysNeedToBeRedrawn() const{
-    return mBlocksAlwaysNeedToBeRedrawn;
+std::vector<int> DynamicLayout::getBlocksAlwaysNeedToBeRedrawn() const{
+    return mBlocksAlwaysNeedToBeRedrawn;   // by value: callers snapshot (AOSP ArraySet clone)
 }
 
 void DynamicLayout::updateAlwaysNeedsToBeRedrawn(int blockIndex) {
@@ -611,13 +612,17 @@ void DynamicLayout::updateAlwaysNeedsToBeRedrawn(int blockIndex) {
             /*if (mBlocksAlwaysNeedToBeRedrawn == null) {
                 mBlocksAlwaysNeedToBeRedrawn = new ArraySet<>();
             }*/
-            mBlocksAlwaysNeedToBeRedrawn.insert(blockIndex);
+            auto it = std::lower_bound(mBlocksAlwaysNeedToBeRedrawn.begin(),
+                    mBlocksAlwaysNeedToBeRedrawn.end(), blockIndex);
+            if (it == mBlocksAlwaysNeedToBeRedrawn.end() || *it != blockIndex)
+                mBlocksAlwaysNeedToBeRedrawn.insert(it, blockIndex);
             return;
         }
     }
-    if (!mBlocksAlwaysNeedToBeRedrawn.empty()) {
-        mBlocksAlwaysNeedToBeRedrawn.erase(blockIndex);
-    }
+    auto it = std::lower_bound(mBlocksAlwaysNeedToBeRedrawn.begin(),
+            mBlocksAlwaysNeedToBeRedrawn.end(), blockIndex);
+    if (it != mBlocksAlwaysNeedToBeRedrawn.end() && *it == blockIndex)
+        mBlocksAlwaysNeedToBeRedrawn.erase(it);
 }
 
 void DynamicLayout::addBlockAtOffset(int offset) {
@@ -712,20 +717,22 @@ void DynamicLayout::updateBlocks(int startLine, int endLine, int newLineCount) {
     }
 
     if ((numAddedBlocks + numRemovedBlocks != 0) && mBlocksAlwaysNeedToBeRedrawn.size()) {
-        std::set<int> set;
         const int changedBlockCount = numAddedBlocks - numRemovedBlocks;
-        for (auto block:mBlocksAlwaysNeedToBeRedrawn) {
-            if (block < firstBlock) {
+        // In-place reindex, zero allocation (input is sorted; survivors keep
+        // relative order, the += delta tail may overlap the head, so re-sort).
+        auto& blocks = mBlocksAlwaysNeedToBeRedrawn;
+        size_t w = 0;
+        for (size_t r = 0; r < blocks.size(); r++) {
+            if (blocks[r] < firstBlock) {
                 // block index is before firstBlock add it since it did not change
-                set.insert(block);
-            }
-            if (block > lastBlock) {
+                blocks[w++] = blocks[r];
+            } else if (blocks[r] > lastBlock) {
                 // block index is after lastBlock, the index reduced to += changedBlockCount
-                block += changedBlockCount;
-                set.insert(block);
+                blocks[w++] = blocks[r] + changedBlockCount;
             }
         }
-        mBlocksAlwaysNeedToBeRedrawn = set;
+        blocks.resize(w);
+        std::sort(blocks.begin(), blocks.end());
     }
 
     mNumberOfBlocks = newNumberOfBlocks;
