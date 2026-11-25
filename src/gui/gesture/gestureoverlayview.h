@@ -58,6 +58,13 @@ private:
     bool mFadeEnabled = true;
     bool mFireActionPerformed;
     bool mResetMultipleStrokes;
+    bool mGestureVisible = true;
+
+    bool mIsGesturing = false;
+    bool mPreviousWasGesturing = false;
+    bool mInterceptEvents = true;
+    bool mIsListeningForGestures;
+    bool mResetGesture;
 
     int mCurrentColor;
     int mPaintAlpha;
@@ -75,7 +82,6 @@ private:
 
     Rect mInvalidRect;
     Path mPath;
-    bool mGestureVisible = true;
 
     float mX;
     float mY;
@@ -84,80 +90,17 @@ private:
     float mCurveEndY;
 
     float mTotalLength;
-    bool mIsGesturing = false;
-    bool mPreviousWasGesturing = false;
-    bool mInterceptEvents = true;
-    bool mIsListeningForGestures;
-    bool mResetGesture;
-
     // current gesture
     Gesture* mCurrentGesture;
     std::vector<GesturePoint> mStrokeBuffer;
 
-    /* Heap-slot registry in the RecyclerView::AdapterDataObservable shape
-     * (recyclerview.h): stable slots + retirement graveyard (a mid-dispatch
-     * unregister must not free the slot a snapshot holds), thin pointer
-     * snapshots — the touch path fires these every accepted move frame.
-     * FORWARD order (GestureOverlayView.java:475); NotifyScope gates the
-     * grave sweep to the outermost dispatch (a listener may call
-     * cancelGesture() synchronously). */
-    template<typename T>
-    class ListenerRegistry{
-    private:
-        std::vector<std::unique_ptr<T>> mObservers;
-        std::vector<std::unique_ptr<T>> mRetiredObservers;
-        int mNotifyDepth = 0;
-        struct NotifyScope {
-            ListenerRegistry& host;
-            explicit NotifyScope(ListenerRegistry& h) : host(h) { ++host.mNotifyDepth; }
-            ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
-        };
-    public:
-        bool empty() const { return mObservers.empty(); }
-        void add(const T& listener){
-            for (const auto& obs : mObservers) {
-                if (*obs == listener) return;   // EventSet identity dedup
-            }
-            mObservers.push_back(std::make_unique<T>(listener));
-        }
-        void remove(const T& listener){
-            for (auto it = mObservers.begin(); it != mObservers.end(); ++it) {
-                if (**it == listener) {   // EventSet identity: matches the stored copy
-                    // Retire, don't delete; swept at the outermost exit (NotifyScope).
-                    mRetiredObservers.push_back(std::move(*it));
-                    mObservers.erase(it);
-                    if (mNotifyDepth == 0) mRetiredObservers.clear();
-                    return;
-                }
-            }
-        }
-        void removeAll(){
-            for (auto& obs : mObservers) mRetiredObservers.push_back(std::move(obs));
-            mObservers.clear();
-            if (mNotifyDepth == 0) mRetiredObservers.clear();
-        }
-        /* Pointer-snapshot dispatch, FORWARD order (GestureOverlayView.java:475,
-         * not Observable's reverse); pointers are non-const because
-         * CallbackBase::operator() is. */
-        template<typename F> void notify(F&& fire){
-            NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-            std::vector<T*> observers;
-            observers.reserve(mObservers.size());
-            for (const auto& obs : mObservers) observers.push_back(obs.get());
-            const size_t count = observers.size();
-            for (size_t i = 0; i < count; i++) {
-                fire(*observers[i]);
-            }
-        }
-    };
 
-    // TODO: Make this a list of WeakReferences
-    ListenerRegistry<OnGestureListener> mOnGestureListeners;
-    // TODO: Make this a list of WeakReferences
-    ListenerRegistry<OnGesturePerformedListener> mOnGesturePerformedListeners;
-    // TODO: Make this a list of WeakReferences
-    ListenerRegistry<OnGesturingListener> mOnGesturingListeners;
 
+    // Pimpl: the ListenerRegistry<T> slots live in the .cc — same
+    // header-template debug-bloat cure as viewtreeobserver.h (type DIE in
+    // every includer TU with zero function-body emission).
+    struct ListenerSlots;
+    std::unique_ptr<ListenerSlots> mListeners;
     bool mHandleGestureActions;
 
     // fading out effect
@@ -182,6 +125,7 @@ protected:
     void onDetachedFromWindow()override;
 public:
     GestureOverlayView(Context* context);   // AOSP GestureOverlayView(Context)
+    GestureOverlayView(const GestureOverlayView&) = delete;   // pimpl: unique_ptr member
     GestureOverlayView(Context* context,const AttributeSet* attrs);
     GestureOverlayView(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~GestureOverlayView()override;
