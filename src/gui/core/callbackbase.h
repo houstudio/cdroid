@@ -31,8 +31,11 @@ protected:
     using Functor=std::function<R(Args...)>;
     std::shared_ptr<Functor>mFunctor;
 public:
-    CallbackBase():mFunctor(std::make_shared<Functor>()){
-    }
+    // Lazy: an un-set CallbackBase holds a null functor — the old default
+    // construction make_shared'd an EMPTY std::function on every member
+    // (View's construction chain paid 5 alloc/free pairs before any listener
+    // existed). operator bool() already treats empty and null alike.
+    CallbackBase() = default;
     CallbackBase(const Functor&a):mFunctor(std::make_shared<Functor>(a)){
     }
     CallbackBase(const CallbackBase&b):mFunctor(b.mFunctor){
@@ -57,6 +60,13 @@ public:
         if(this != &b) {
             mFunctor = std::move(b.mFunctor);
         }
+        return *this;
+    }
+
+    CallbackBase& operator=(std::nullptr_t) {
+        // nullptr resets rather than wraps: the template operator= would
+        // make_shared a null functor — exactly the initView churn removed.
+        mFunctor.reset();
         return *this;
     }
 
