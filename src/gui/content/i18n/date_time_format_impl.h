@@ -15,7 +15,6 @@
 
 #ifndef DATE_TIME_FORMAT_IMPL_H
 #define DATE_TIME_FORMAT_IMPL_H
-#include <core/cdroidefs.h>
 
 #include <ctype.h>
 #include <string>
@@ -46,13 +45,13 @@
 
 namespace cdroid {
 namespace i18n {
-struct CDROID_PUBLIC_API ElapsedTime {
+struct ElapsedTime {
     int32_t hours;
     int32_t minutes;
     int32_t seconds;
     int32_t milliseconds;
 };
-class CDROID_PUBLIC_API DateTimeFormatImpl {
+class DateTimeFormatImpl {
 public:
     DateTimeFormatImpl(AvailableDateTimeFormatPattern requestpattern, const LocaleInfo &locale);
     virtual ~DateTimeFormatImpl();

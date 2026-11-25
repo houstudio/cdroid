@@ -71,6 +71,13 @@ include(cmake/common_functions.cmake)
 include(cmake/options.cmake)
 include(cmake/check_cdroiddeps.cmake)
 
+# Release path hygiene + size: rewrite absolute source paths (__FILE__, assert
+# messages, LOG location tokens) to relative ones — keeps build-machine paths
+# out of the artifacts and saves the ~80KB of /home/... strings. Debug keeps
+# full paths (IDE/gdb navigation).
+if(CMAKE_BUILD_TYPE MATCHES "Rel")
+    add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -fmacro-prefix-map=${CMAKE_SOURCE_DIR}=.)
+endif()
 add_compile_options(-Wno-deprecated-declarations)
 add_compile_options(-Wno-unused-parameter)
 

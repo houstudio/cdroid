@@ -15,7 +15,6 @@
 
 #ifndef MEASUREFORMAT_IMPL_H
 #define MEASUREFORMAT_IMPL_H
-#include <core/cdroidefs.h>
 
 #include <string>
 #include "data_resource.h"
@@ -26,7 +25,7 @@
 
 namespace cdroid {
 namespace i18n {
-class CDROID_PUBLIC_API MeasureFormatImpl {
+class MeasureFormatImpl {
 public:
     MeasureFormatImpl(LocaleInfo &localeinfo, I18nStatus &status);
     virtual ~MeasureFormatImpl();

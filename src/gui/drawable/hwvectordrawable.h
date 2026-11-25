@@ -17,7 +17,6 @@
  *********************************************************************************/
 #ifndef __HWUI_VECTOR_DRAWABLE_H__
 #define __HWUI_VECTOR_DRAWABLE_H__
-#include <core/cdroidefs.h>
 #include <vector>
 #include <functional>
 #include <cairomm/context.h>
@@ -61,7 +60,7 @@ namespace hwui{
  *
  */
 
-class CDROID_PUBLIC_API PropertyChangedListener {
+class PropertyChangedListener {
 public:
     PropertyChangedListener(bool* dirty, bool* stagingDirty)
             : mDirty(dirty), mStagingDirty(stagingDirty) {}
@@ -73,9 +72,9 @@ private:
     bool* mStagingDirty;
 };
 
-class CDROID_PUBLIC_API Node {
+class Node {
 public:
-    class CDROID_PUBLIC_API Properties {
+    class Properties {
     public:
         explicit Properties(Node* node) : mNode(node) {}
         inline void onPropertyChanged() { mNode->onPropertyChanged(this); }
@@ -103,7 +102,7 @@ protected:
     PropertyChangedListener* mPropertyChangedListener = nullptr;
 };
 
-struct CDROID_PUBLIC_API PathData {
+struct PathData {
     std::vector<char> verbs;
     std::vector<size_t> verbSizes;
     std::vector<float> points;
@@ -112,9 +111,9 @@ struct CDROID_PUBLIC_API PathData {
     }
 };
 
-class CDROID_PUBLIC_API Path : public Node {
+class Path : public Node {
 public:
-    class CDROID_PUBLIC_API PathProperties : public Properties {
+    class PathProperties : public Properties {
     public:
         explicit PathProperties(Node* node) : Properties(node) {}
         void syncProperties(const PathProperties& prop) {
@@ -185,11 +184,11 @@ private:
     bool mStagingPropertiesDirty = true;
 };
 
-class CDROID_PUBLIC_API FullPath : public Path {
+class FullPath : public Path {
 public:
-    class CDROID_PUBLIC_API FullPathProperties : public Properties {
+    class FullPathProperties : public Properties {
     public:
-        struct CDROID_PUBLIC_API PrimitiveFields {
+        struct PrimitiveFields {
             float strokeWidth = 0;
             uint32_t strokeColor = 0;//SK_ColorTRANSPARENT;
             float strokeAlpha = 1;
@@ -353,7 +352,7 @@ private:
     bool mAntiAlias = true;
 };
 
-class CDROID_PUBLIC_API ClipPath : public Path {
+class ClipPath : public Path {
 public:
     ClipPath(const ClipPath& path) : Path(path) {}
     ClipPath(const char* path, size_t strLength) : Path(path, strLength) {}
@@ -362,12 +361,12 @@ public:
     void setAntiAlias(bool aa)override {}
 };
 
-class CDROID_PUBLIC_API Group : public Node {
+class Group : public Node {
 public:
-    class CDROID_PUBLIC_API GroupProperties : public Properties {
+    class GroupProperties : public Properties {
     public:
         explicit GroupProperties(Node* mNode) : Properties(mNode) {}
-        struct CDROID_PUBLIC_API PrimitiveFields {
+        struct PrimitiveFields {
             float rotate = 0;
             float pivotX = 0;
             float pivotY = 0;
@@ -483,7 +482,7 @@ private:
 };
 
 using Bitmap=Cairo::RefPtr<Cairo::ImageSurface>;
-class CDROID_PUBLIC_API Tree{// : public VirtualLightRefBase {
+class Tree{// : public VirtualLightRefBase {
 public:
     explicit Tree(Group* rootNode) : mRootNode(rootNode) {
         mRootNode->setPropertyChangedListener(&mPropertyChangedListener);
@@ -527,12 +526,12 @@ public:
         mRootNode->syncProperties();
     }
 
-    class CDROID_PUBLIC_API TreeProperties {
+    class TreeProperties {
     public:
         explicit TreeProperties(Tree* tree) : mTree(tree) {}
         // Properties that can only be modified by UI thread, therefore sync should
         // only go from UI to RT
-        struct CDROID_PUBLIC_API NonAnimatableProperties {
+        struct NonAnimatableProperties {
             float viewportWidth = 0;
             float viewportHeight = 0;
             Rect bounds{};
@@ -639,7 +638,7 @@ public:
     void setAntiAlias(bool aa) { mRootNode->setAntiAlias(aa); }
 
 private:
-    class CDROID_PUBLIC_API Cache {
+    class Cache {
     public:
         Bitmap bitmap;  // used by HWUI pipeline and software
         bool dirty = true;

@@ -15,7 +15,6 @@
 
 #ifndef DATA_RESOURCE_IMPL_H
 #define DATA_RESOURCE_IMPL_H
-#include <core/cdroidefs.h>
 
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -114,7 +113,7 @@ enum DataResourceType {
     RESOURCE_TYPE_END // 28
 };
 
-class CDROID_PUBLIC_API DataResource {
+class DataResource {
 public:
     explicit DataResource(const LocaleInfo *localeInfo);
     // Load i18n.dat into the static buffer (first call only — subsequent

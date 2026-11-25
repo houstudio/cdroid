@@ -15,7 +15,6 @@
 
 #ifndef NUMBERFORMAT_H
 #define NUMBERFORMAT_H
-#include <core/cdroidefs.h>
 
 /**
 * @addtogroup i18n
@@ -56,7 +55,7 @@
 
 namespace cdroid {
 namespace i18n {
-class CDROID_PUBLIC_API NumberFormat {
+class NumberFormat {
 public:
     /**
     * @brief A constructor used to create a <b>NumberFormat</b> instance with specified locale information.

@@ -15,7 +15,6 @@
 
 #ifndef PLURALFORMAT_H
 #define PLURALFORMAT_H
-#include <core/cdroidefs.h>
 
 /**
 * @addtogroup i18n
@@ -49,7 +48,7 @@ namespace i18n {
 * @since 2.2
 * @version 1.0
 */
-class CDROID_PUBLIC_API PluralFormat {
+class PluralFormat {
 public:
     /**
     * @brief A constructor used to create a <b>PluralFormat</b> object based on the specified locale.

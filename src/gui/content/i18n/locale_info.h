@@ -15,7 +15,6 @@
 
 #ifndef LOCINFO_H
 #define LOCINFO_H
-#include <core/cdroidefs.h>
 
 /**
 * @addtogroup i18n
@@ -51,7 +50,7 @@
 
 namespace cdroid {
 namespace i18n {
-class CDROID_PUBLIC_API LocaleInfo {
+class LocaleInfo {
 public:
     /**
     * @brief A constructor used to create a <b>LocaleInfo</b> instance with specified language,

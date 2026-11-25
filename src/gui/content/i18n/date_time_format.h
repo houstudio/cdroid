@@ -15,7 +15,6 @@
 
 #ifndef DATE_TIME_FORMAT_H
 #define DATE_TIME_FORMAT_H
-#include <core/cdroidefs.h>
 
 /**
 * @addtogroup i18n
@@ -62,7 +61,7 @@
 
 namespace cdroid {
 namespace i18n {
-class CDROID_PUBLIC_API DateTimeFormat {
+class DateTimeFormat {
 public:
     /**
     * @brief A constructor used to create a <b>DateTimeFormat</b> instance with specified pattern and locale.
