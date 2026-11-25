@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CREATIONEXTRAS_H__
 #define __CREATIONEXTRAS_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.viewmodel.CreationExtras. Kotlin's reified Key<T>()
  * factory becomes identity-by-address Key instances (each named key is a unique
@@ -31,10 +32,10 @@ namespace lifecycle{
 
 class MutableCreationExtras;
 
-class CreationExtras{
+class CDROID_PUBLIC_API CreationExtras{
 public:
     /** Identity key; compared by address. */
-    struct Key{ virtual ~Key(){} };
+    struct CDROID_PUBLIC_API Key{ virtual ~Key(){} };
 
     CreationExtras() = default;
     virtual ~CreationExtras() = default;
@@ -52,7 +53,7 @@ protected:
     std::map<const Key*, std::shared_ptr<void>> mExtras;
 };
 
-class MutableCreationExtras : public CreationExtras{
+class CDROID_PUBLIC_API MutableCreationExtras : public CreationExtras{
 public:
     MutableCreationExtras() = default;
     MutableCreationExtras(const CreationExtras& initial){ mExtras = initial.mExtras; }

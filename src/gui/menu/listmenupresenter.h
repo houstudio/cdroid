@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __LIST_MENU_PRESENTER_H__
 #define __LIST_MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <menu/menupresenter.h>
 #include <widget/adapter.h>
 #include <widget/adapterview.h>
 namespace cdroid{
 class MenuBuilder;
 class ExpandedMenuView;
-class ListMenuPresenter:public MenuPresenter{//, AdapterView.OnItemClickListener {
+class CDROID_PUBLIC_API ListMenuPresenter:public MenuPresenter{//, AdapterView.OnItemClickListener {
 protected:
     class MenuAdapter;
     friend MenuAdapter;
@@ -76,7 +77,7 @@ public:
     Parcelable* onSaveInstanceState() override;
     void onRestoreInstanceState(Parcelable& state)override;
 };
-class ListMenuPresenter::MenuAdapter:public BaseAdapter {
+class CDROID_PUBLIC_API ListMenuPresenter::MenuAdapter:public BaseAdapter {
 private:
     ListMenuPresenter*mPresenter;
     int mExpandedIndex = -1;

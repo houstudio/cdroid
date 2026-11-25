@@ -1,5 +1,6 @@
 #ifndef __CDROID_STRING_H__
 #define __CDROID_STRING_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <cstddef>
@@ -21,7 +22,7 @@ namespace cdroid {
 // interop (implicit conversions to/from std::string and const char*, plus
 // toString()/c_str()) is provided so existing call sites that treated the old
 // alias as a std::string keep compiling unchanged.
-class String : public CharSequence {
+class CDROID_PUBLIC_API String : public CharSequence {
 public:
     // ---- construction ----
     String();

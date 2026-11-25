@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DISPLAY_H__
 #define __DISPLAY_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <core/displaymetrics.h>
 namespace cdroid{
 class WindowManager;
-struct DisplayInfo{
+struct CDROID_PUBLIC_API DisplayInfo{
     int type;
     /**
      * The width/height of the portion of the display that is available to applications, in pixels.
@@ -52,7 +53,7 @@ struct DisplayInfo{
     int state;/*Display.STATE*/
 };
 
-class Display{
+class CDROID_PUBLIC_API Display{
 private:
     int mDisplayId;
     int mFlags;

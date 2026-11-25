@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __SCALEANIMATION_H__
 #define __SCALEANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 #include <content/typedvalue.h>
 
 namespace cdroid{
-class ScaleAnimation:public Animation{
+class CDROID_PUBLIC_API ScaleAnimation:public Animation{
 private :
     float mFromX;
     float mToX;

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __RIPPLE_DRAWABLE_H__
 #define __RIPPLE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/layerdrawable.h>
 #include <drawable/rippleforeground.h>
 #include <content/typedarray.h>
 
 namespace cdroid{
 
-class RippleDrawable:public LayerDrawable{
+class CDROID_PUBLIC_API RippleDrawable:public LayerDrawable{
 private:
     static constexpr int BACKGROUND_OPACITY_DURATION= 80;
     static constexpr int DEFAULT_EFFECT_COLOR = 0x8dffffff;
@@ -37,7 +38,7 @@ private:
     static constexpr int STYLE_PATTERNED = 1;
     static constexpr bool FORCE_PATTERNED_STYLE = true;
 private:
-    class RippleState:public LayerDrawable::LayerState{
+    class CDROID_PUBLIC_API RippleState:public LayerDrawable::LayerState{
     public:
         std::vector<int>mTouchThemeAttrs;
         int mMaxRadius;

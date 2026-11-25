@@ -1,5 +1,6 @@
 #ifndef __FONT_LIST_PARSER_H__
 #define __FONT_LIST_PARSER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <core/fontvariationaxis.h>  // android.graphics.fonts.FontVariationAxis (<axis>)
@@ -12,8 +13,8 @@ namespace cdroid{
 // and fallbackFor; it keeps named families, fallback families (lang), per-font
 // weight/style/index/axis, and aliases.
 
-struct FontConfig {
-    struct Font {
+struct CDROID_PUBLIC_API FontConfig {
+    struct CDROID_PUBLIC_API Font {
         std::string fontName;                 // filename text inside <font>, trimmed
         std::string fileName;                 // resolved: fontDir + fontName
         int weight = 400;                      // <font weight="...">
@@ -21,12 +22,12 @@ struct FontConfig {
         int index = 0;                         // TTC face index
         std::vector<FontVariationAxis> axes;  // <axis> children
     };
-    struct Family {
+    struct CDROID_PUBLIC_API Family {
         std::string name;   // non-empty => named family (sans-serif/serif/...); empty => fallback
         std::string lang;   // BCP47 lang tag, mainly for fallback families
         std::vector<Font> fonts;
     };
-    struct Alias {
+    struct CDROID_PUBLIC_API Alias {
         std::string name;   // alias name, e.g. "sans-serif-medium"
         std::string to;     // target family name, e.g. "sans-serif"
         int weight = 0;

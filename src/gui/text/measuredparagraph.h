@@ -1,5 +1,6 @@
 #ifndef __MEASURED_PARAGRAPH_H__
 #define __MEASURED_PARAGRAPH_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <core/rect.h>
 #include <memory>
@@ -14,7 +15,7 @@
 #include <text/style/characterstyles.h>
 namespace cdroid{
 class Directions;
-class MeasuredParagraph {
+class CDROID_PUBLIC_API MeasuredParagraph {
 private:
     static constexpr char16_t OBJECT_REPLACEMENT_CHARACTER = 0xFFFC;
 

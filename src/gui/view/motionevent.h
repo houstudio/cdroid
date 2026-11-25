@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MOTION_EVENT_H__
 #define __MOTION_EVENT_H__
+#include <core/cdroidefs.h>
 #include <view/inputevent.h>
 #include <cairomm/matrix.h>
 #include <core/bitset.h>
@@ -34,7 +35,7 @@ namespace cdroid{
 #error "Unsupported compiler"
 #endif
 
-struct PointerCoords {
+struct CDROID_PUBLIC_API PointerCoords {
     enum { MAX_AXES = 30 }; // 30 so that sizeof(PointerCoords) == 128
 
     // Bitfield of axes that are present in this structure.
@@ -71,7 +72,7 @@ private:
 };
 
 /* Pointer property data.*/
-struct PointerProperties {
+struct CDROID_PUBLIC_API PointerProperties {
     // The id of the pointer.
     int32_t id;
 
@@ -85,9 +86,9 @@ struct PointerProperties {
     void copyFrom(const PointerProperties& other);
 };
 
-std::ostream& operator<<(std::ostream& out, const PointerProperties& properties);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const PointerProperties& properties);
 
-class MotionEvent:public InputEvent{
+class CDROID_PUBLIC_API MotionEvent:public InputEvent{
 public:
     static constexpr size_t MAX_POINTERS = 16;
     enum{
@@ -435,7 +436,7 @@ public:
     static std::string classificationToString(int);
 };
 
-std::ostream& operator<<(std::ostream& out, const MotionEvent& event);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const MotionEvent& event);
 
 }/*endof namespace*/
 #endif/*__MOTION_EVENT_H__*/

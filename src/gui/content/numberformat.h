@@ -1,5 +1,6 @@
 #ifndef __NUMBER_FORMAT_H__
 #define __NUMBER_FORMAT_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <content/Locale.h>
 #include <sstream>
@@ -19,7 +20,7 @@ namespace cdroid {
 // and fail to find the type.
 namespace i18n { class NumberFormat; }
 
-class NumberFormat {
+class CDROID_PUBLIC_API NumberFormat {
 protected:
     int fMinimumIntegerDigits = 1;
     int fMaximumIntegerDigits = INT_MAX;
@@ -106,7 +107,7 @@ protected:
     std::string padIntegerDigits(const std::string& s) const;
 };
 
-class DecimalFormat : public NumberFormat {
+class CDROID_PUBLIC_API DecimalFormat : public NumberFormat {
 public:
     enum RoundingMode {
         HALF_UP,
@@ -131,7 +132,7 @@ private:
     std::string fNegativeSuffix;
     std::string fPattern;
     
-    struct PatternInfo {
+    struct CDROID_PUBLIC_API PatternInfo {
         std::string positivePattern;
         std::string negativePattern;
         int minimumIntegerDigits = 1;

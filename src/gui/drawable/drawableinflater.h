@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DRAWABLE_INFLATER_H__
 #define __DRAWABLE_INFLATER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <content/resources.h>   // Resources::Theme (themed inflation)
 namespace cdroid{
 class XmlPullParser;
-class DrawableInflater {
+class CDROID_PUBLIC_API DrawableInflater {
 private:
     static Drawable* inflateFromTag(const std::string& name);
 public:

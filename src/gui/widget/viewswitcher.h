@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __VIEWSWITCHER_H__
 #define __VIEWSWITCHER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewanimator.h>
 
 namespace cdroid{
 
-class ViewSwitcher:public ViewAnimator{
+class CDROID_PUBLIC_API ViewSwitcher:public ViewAnimator{
 public:
     typedef std::function<View*()>ViewFactory;
 private:

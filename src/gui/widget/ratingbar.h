@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __RATINGBAR_H__
 #define __RATINGBAR_H__
+#include <core/cdroidefs.h>
 #include <widget/absseekbar.h>
 namespace cdroid{
 
-class RatingBar:public AbsSeekBar{
+class CDROID_PUBLIC_API RatingBar:public AbsSeekBar{
 public:
     DECLARE_UIEVENT(void,OnRatingBarChangeListener,RatingBar& ratingBar, float rating, bool fromUser);
 private:

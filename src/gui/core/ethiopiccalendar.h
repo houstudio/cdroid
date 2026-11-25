@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ETHIOPIC_CALENDAR_H__
 #define __ETHIOPIC_CALENDAR_H__
+#include <core/cdroidefs.h>
 #include <core/cecalendar.h>
 
 namespace cdroid {
 
-class EthiopicCalendar : public CECalendar {
+class CDROID_PUBLIC_API EthiopicCalendar : public CECalendar {
 public:
     EthiopicCalendar();
     EthiopicCalendar(int year, int month, int date);

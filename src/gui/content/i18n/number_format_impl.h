@@ -15,6 +15,7 @@
 
 #ifndef NUMBERFORMAT_IMPL_H
 #define NUMBERFORMAT_IMPL_H
+#include <core/cdroidefs.h>
 
 #include "types.h"
 #include "locale_info.h"
@@ -23,7 +24,7 @@
 
 namespace cdroid {
 namespace i18n {
-class NumberFormatImpl {
+class CDROID_PUBLIC_API NumberFormatImpl {
 public:
     NumberFormatImpl(LocaleInfo &locale, int &status);
     virtual ~NumberFormatImpl();

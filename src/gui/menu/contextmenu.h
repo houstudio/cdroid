@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __CONTEXT_MENU_H__
 #define __CONTEXT_MENU_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 namespace cdroid{
-class ContextMenu:virtual public Menu {
+class CDROID_PUBLIC_API ContextMenu:virtual public Menu {
 public:
 
     /**
@@ -64,7 +65,7 @@ public:
     virtual void clearHeader()=0;
 
 };
-class ContextMenuInfo {
+class CDROID_PUBLIC_API ContextMenuInfo {
 public:
     virtual ~ContextMenuInfo()=default;
 };

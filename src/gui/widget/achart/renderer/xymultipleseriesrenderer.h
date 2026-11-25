@@ -15,12 +15,13 @@
  */
 #ifndef __XYMULTIPLE_SERIES_RENDERER_H__
 #define __XYMULTIPLE_SERIES_RENDERER_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/renderer/defaultrenderer.h>
 namespace cdroid{
 /**
  * Multiple XY series renderer.
  */
-class XYMultipleSeriesRenderer :public DefaultRenderer {
+class CDROID_PUBLIC_API XYMultipleSeriesRenderer :public DefaultRenderer {
 public:
     enum Orientation{
         HORIZONTAL=0,

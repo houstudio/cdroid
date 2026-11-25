@@ -1,5 +1,6 @@
 #ifndef __UI_AUTOMATION_H__
 #define __UI_AUTOMATION_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <memory>
 #include <view/accessibility/accessibilityevent.h>
@@ -32,7 +33,7 @@ class Looper;
  * looper while blocked (same idiom as the gui_test harness), so posted
  * work keeps flowing during the wait.
  */
-class UiAutomation {
+class CDROID_PUBLIC_API UiAutomation {
 public:
     /** @see AccessibilityServiceInfo.flags — which to forward. */
     typedef std::function<void(AccessibilityEvent&)> OnAccessibilityEventListener;

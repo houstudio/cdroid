@@ -15,13 +15,14 @@
  */
 #ifndef __LINEA_CHART_H__
 #define __LINEA_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/xychart.h>
 namespace cdroid {
 class ScatterChart;
 /**
  * The line chart rendering class.
  */
-class LineChart :public XYChart {
+class CDROID_PUBLIC_API LineChart :public XYChart {
 private:
     /** The legend shape width. */
     static constexpr int SHAPE_WIDTH = 30;

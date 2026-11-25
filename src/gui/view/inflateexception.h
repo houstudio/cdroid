@@ -1,5 +1,6 @@
 #ifndef __CDROID_INFLATEEXCEPTION_H__
 #define __CDROID_INFLATEEXCEPTION_H__
+#include <core/cdroidefs.h>
 
 #include <exception>
 #include <stdexcept>
@@ -12,7 +13,7 @@ namespace cdroid{
    RuntimeException subclass; std::runtime_error carries no separate cause
    chain, so the (Throwable) constructor folds the cause's what() into the
    message (Java folds throwable.toString() the same way). */
-class InflateException : public std::runtime_error{
+class CDROID_PUBLIC_API InflateException : public std::runtime_error{
 public:
     InflateException();
 

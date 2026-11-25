@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __RECYCLERVIEW_FASTSCROLLER_H__
 #define __RECYCLERVIEW_FASTSCROLLER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class RecyclerView::FastScroller:public RecyclerView::ItemDecoration{// implements RecyclerView.OnItemTouchListener {
+class CDROID_PUBLIC_API RecyclerView::FastScroller:public RecyclerView::ItemDecoration{// implements RecyclerView.OnItemTouchListener {
     // Scroll thumb not showing
 private:
     static constexpr int STATE_HIDDEN = 0;

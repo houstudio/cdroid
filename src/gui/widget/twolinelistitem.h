@@ -1,5 +1,6 @@
 #ifndef __TWOLINELISTITEM_H__
 #define __TWOLINELISTITEM_H__
+#include <core/cdroidefs.h>
 #include <widget/relativelayout.h>
 #include <widget/textview.h>
 
@@ -11,7 +12,7 @@ namespace cdroid{
  * upstream in favor of hand-built RelativeLayout/LinearLayout trees, but the
  * framework layouts (simple_list_item_2 family, two_line_list_item) still
  * reference it — inflation needs the registered class. */
-class TwoLineListItem:public RelativeLayout{
+class CDROID_PUBLIC_API TwoLineListItem:public RelativeLayout{
 private:
     TextView* mText1 = nullptr;   // 36:44 (null until onFinishInflate)
     TextView* mText2 = nullptr;   // 36:45

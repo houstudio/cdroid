@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __PAGER_SNAP_HELPER_H__
 #define __PAGER_SNAP_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/snaphelper.h>
 namespace cdroid{
-class PagerSnapHelper:public SnapHelper {
+class CDROID_PUBLIC_API PagerSnapHelper:public SnapHelper {
 public:
     static constexpr int MAX_SCROLL_ON_FLING_DURATION = 100; // ms
 private:

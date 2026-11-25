@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CALENDAR_VIEW_LEGACY_DELEGATE_H__
 #define __CALENDAR_VIEW_LEGACY_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <view/gesturedetector.h>
 #include <widget/textview.h>
@@ -27,7 +28,7 @@
 namespace cdroid{
 class TextView;
 class ListView;
-class CalendarViewLegacyDelegate:public CalendarView::AbstractCalendarViewDelegate {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate:public CalendarView::AbstractCalendarViewDelegate {
 private:
     /**
      * Default value whether to show week number.
@@ -84,7 +85,7 @@ private:
 private:
     class WeeksAdapter;
     class WeekView;
-    class ScrollStateRunnable{
+    class CDROID_PUBLIC_API ScrollStateRunnable{
     private:
         CalendarViewLegacyDelegate*mDelegate;
         AbsListView* mView;
@@ -257,7 +258,7 @@ private:
 };/*CalendarViewLegacyDelegate*/
 
 
-class CalendarViewLegacyDelegate::WeeksAdapter:public BaseAdapter{// implements View.OnTouchListener {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate::WeeksAdapter:public BaseAdapter{// implements View.OnTouchListener {
 private:
     int mSelectedWeek = 0;
     int mFocusedMonth = 0;
@@ -285,7 +286,7 @@ public:
     bool onTouch(View& v, MotionEvent& event);
 };
 
-class CalendarViewLegacyDelegate::WeekView:public View {
+class CDROID_PUBLIC_API CalendarViewLegacyDelegate::WeekView:public View {
 private:
     friend CalendarViewLegacyDelegate;
     CalendarViewLegacyDelegate*mCV;

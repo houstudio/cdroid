@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __FRAMESQUENCE_GIF_H__
 #define __FRAMESQUENCE_GIF_H__
+#include <core/cdroidefs.h>
 
 #include "codecs/framesequence.h"
 namespace cdroid{
-class GifFrameSequence : public FrameSequence {
+class CDROID_PUBLIC_API GifFrameSequence : public FrameSequence {
 private:
     struct GifFileType* mGif;
     int mLoopCount;
@@ -53,7 +54,7 @@ public:
     static  bool isGIF(const uint8_t*,uint32_t);
 };
 
-class GifFrameSequence::GifFrameSequenceState : public FrameSequenceState {
+class CDROID_PUBLIC_API GifFrameSequence::GifFrameSequenceState : public FrameSequenceState {
 private:
     const GifFrameSequence& mFrameSequence;
     uint32_t* mPreserveBuffer;

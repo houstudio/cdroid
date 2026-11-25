@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __EXPANDABLE_LIST_POSITION_H__
 #define __EXPANDABLE_LIST_POSITION_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <mutex>
@@ -33,7 +34,7 @@ namespace cdroid{
  * AOSP's "dropped for garbage"). Only heap objects returned by obtain() may
  * be recycled (same contract as AOSP's "Do not call this unless you obtained
  * this via obtain()"). */
-class ExpandableListPosition {
+class CDROID_PUBLIC_API ExpandableListPosition {
 private:
     static constexpr int MAX_POOL_SIZE = 5;
     /* Pool storage lives in the .cc as an intentionally NEVER-destroyed

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_FRAGMENT_H__
 #define __CDROID_PREFERENCE_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <functional>
@@ -39,7 +40,7 @@ class PreferenceFragment;
  * Interface that the fragment's containing activity should implement to be
  * able to process preference items that wish to switch to a specified fragment.
  */
-class OnPreferenceStartFragmentCallback {
+class CDROID_PUBLIC_API OnPreferenceStartFragmentCallback {
 public:
     virtual ~OnPreferenceStartFragmentCallback() = default;
     virtual bool onPreferenceStartFragment(PreferenceFragment& caller, Preference& pref) = 0;
@@ -50,7 +51,7 @@ public:
  * able to process preference items that wish to switch to a new screen of
  * preferences.
  */
-class OnPreferenceStartScreenCallback {
+class CDROID_PUBLIC_API OnPreferenceStartScreenCallback {
 public:
     virtual ~OnPreferenceStartScreenCallback() = default;
     virtual bool onPreferenceStartScreen(PreferenceFragment& caller, PreferenceScreen& pref) = 0;
@@ -60,7 +61,7 @@ public:
  * Interface that the fragment's containing activity should implement to be
  * able to process preference items that wish to display a dialog.
  */
-class OnPreferenceDisplayDialogCallback {
+class CDROID_PUBLIC_API OnPreferenceDisplayDialogCallback {
 public:
     virtual ~OnPreferenceDisplayDialogCallback() = default;
     virtual bool onPreferenceDisplayDialog(PreferenceFragment& caller, Preference& pref) = 0;
@@ -73,7 +74,7 @@ public:
  * This Fragment displays a hierarchy of Preference objects to the user. It
  * also handles persisting values to the device.
  */
-class PreferenceFragment : public Fragment, public virtual DialogPreference::TargetFragment {
+class CDROID_PUBLIC_API PreferenceFragment : public Fragment, public virtual DialogPreference::TargetFragment {
 public:
     /**
      * Fragment argument used to specify the tag of the desired root

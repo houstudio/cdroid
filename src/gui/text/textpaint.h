@@ -1,12 +1,13 @@
 #ifndef __TEXT_PAINT_H__
 #define __TEXT_PAINT_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <string>
 #include <vector>
 #include <text/paint.h>
 namespace cdroid{
 
-class TextPaint:public Paint {
+class CDROID_PUBLIC_API TextPaint:public Paint {
 public:
     int bgColor = 0;
     int baselineShift = 0;

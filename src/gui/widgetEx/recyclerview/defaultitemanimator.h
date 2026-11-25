@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __DEFAULT_ITEM_ANIMATOR_H__
 #define __DEFAULT_ITEM_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/simpleitemanimator.h>
 
 namespace cdroid{
-class DefaultItemAnimator:public SimpleItemAnimator {
+class CDROID_PUBLIC_API DefaultItemAnimator:public SimpleItemAnimator {
 private:
     static constexpr bool _Debug = false;
     static const TimeInterpolator* sDefaultInterpolator;
@@ -42,7 +43,7 @@ protected:
     std::vector<RecyclerView::ViewHolder*> mRemoveAnimations;
     std::vector<RecyclerView::ViewHolder*> mChangeAnimations;
 
-    class MoveInfo {
+    class CDROID_PUBLIC_API MoveInfo {
     public:
         RecyclerView::ViewHolder* holder;
         int fromX, fromY, toX, toY;
@@ -50,7 +51,7 @@ protected:
         MoveInfo(RecyclerView::ViewHolder* holder, int fromX, int fromY, int toX, int toY);
     };
 
-    class ChangeInfo {
+    class CDROID_PUBLIC_API ChangeInfo {
     public:
         RecyclerView::ViewHolder* oldHolder, *newHolder;
         int fromX, fromY, toX, toY ,useCount;

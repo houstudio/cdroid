@@ -14,13 +14,14 @@
  */
 #ifndef CDROID_LOGINFILTER_H
 #define CDROID_LOGINFILTER_H
+#include <core/cdroidefs.h>
 
 #include <text/inputfilter.h>
 #include <string>
 
 namespace cdroid {
 
-class LoginFilter : public InputFilter {
+class CDROID_PUBLIC_API LoginFilter : public InputFilter {
 public:
     class UsernameFilterGMail;
     class UsernameFilterGeneric;
@@ -71,7 +72,7 @@ private:
  * Deprecated upstream — do not encode assumptions about Google account names
  * into client applications.
  */
-class LoginFilter::UsernameFilterGMail : public LoginFilter {
+class CDROID_PUBLIC_API LoginFilter::UsernameFilterGMail : public LoginFilter {
 public:
     UsernameFilterGMail();
     explicit UsernameFilterGMail(bool appendInvalid);
@@ -84,7 +85,7 @@ public:
  * with Google login. It is slightly less restrictive than the above filter
  * in that it allows [a-zA-Z0-9._-+].
  */
-class LoginFilter::UsernameFilterGeneric : public LoginFilter {
+class CDROID_PUBLIC_API LoginFilter::UsernameFilterGeneric : public LoginFilter {
 public:
     UsernameFilterGeneric();
     explicit UsernameFilterGeneric(bool appendInvalid);
@@ -101,7 +102,7 @@ private:
  *
  * Deprecated upstream — do not handle a user's Google password in clients.
  */
-class LoginFilter::PasswordFilterGMail : public LoginFilter {
+class CDROID_PUBLIC_API LoginFilter::PasswordFilterGMail : public LoginFilter {
 public:
     PasswordFilterGMail();
     explicit PasswordFilterGMail(bool appendInvalid);

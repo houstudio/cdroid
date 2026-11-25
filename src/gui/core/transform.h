@@ -1,5 +1,6 @@
 #ifndef __UI_TRANSFORM_H__
 #define __UI_TRANSFORM_H__
+#include <core/cdroidefs.h>
 #include <array>
 #include <string>
 #include <sstream>
@@ -13,7 +14,7 @@ using vec3=std::array<float,3>;
 
 namespace ui {
 using status_t=uint32_t;
-class Transform {
+class CDROID_PUBLIC_API Transform {
 public:
     Transform();
     Transform(const Transform&  other);

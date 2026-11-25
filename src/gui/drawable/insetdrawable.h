@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __INSET_DRAWABLE_H__
 #define __INSET_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 
 namespace cdroid{
 
-class InsetDrawable:public DrawableWrapper{
+class CDROID_PUBLIC_API InsetDrawable:public DrawableWrapper{
 private:
-    class InsetValue{
+    class CDROID_PUBLIC_API InsetValue{
     public:
         /* AOSP's InsetValue fields are final and always constructor-set; the
          * inflate path builds unset values first (theme attrs resolve later),
@@ -35,7 +36,7 @@ private:
         void set(float,int);
         void set(float);
     };
-    class InsetState:public DrawableWrapper::DrawableWrapperState{
+    class CDROID_PUBLIC_API InsetState:public DrawableWrapper::DrawableWrapperState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

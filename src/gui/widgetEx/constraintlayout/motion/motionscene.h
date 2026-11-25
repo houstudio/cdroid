@@ -35,6 +35,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_SCENE_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_SCENE_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -53,7 +54,7 @@ class ViewTransition;
 class ViewTransitionController;
 class XmlPullParser;
 
-class MotionScene {
+class CDROID_PUBLIC_API MotionScene {
   public:
     static constexpr int UNSET = -1;
     // AndroidX MotionScene.MIN_DURATION (MotionScene.java:64).
@@ -76,7 +77,7 @@ class MotionScene {
     }
 
     // A click handler: when `targetId` is clicked, perform `clickAction` on the transition.
-    struct OnClick {
+    struct CDROID_PUBLIC_API OnClick {
         int targetId = UNSET;
         int clickAction = 0; // flag: toggle / transitionToEnd / transitionToStart / jumpToEnd / jumpToStart
     };
@@ -85,7 +86,7 @@ class MotionScene {
     // auto-complete on release. Drag drives progress linearly over the layout's (or anchor's)
     // dimension; release settles via spring (SpringStopEngine) or continuous-velocity fling
     // (StopLogicEngine) carrying the gesture velocity, with nestedScrollFlags honored.
-    struct OnSwipe {
+    struct CDROID_PUBLIC_API OnSwipe {
         static constexpr int DRAG_UP = 0, DRAG_DOWN = 1, DRAG_LEFT = 2, DRAG_RIGHT = 3,
                              DRAG_START = 4, DRAG_END = 5;
         static constexpr int SIDE_TOP = 0, SIDE_LEFT = 1, SIDE_RIGHT = 2, SIDE_BOTTOM = 3,
@@ -115,7 +116,7 @@ class MotionScene {
     };
 
     // One transition between two ConstraintSets. (Java: MotionScene.Transition.)
-    class Transition {
+    class CDROID_PUBLIC_API Transition {
       public:
         // clickAction flag values (match attrs.xml OnClick clickAction flags).
         static constexpr int FLAG_TOGGLE             = 0x0011;

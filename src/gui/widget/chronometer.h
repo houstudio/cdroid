@@ -18,9 +18,10 @@
 
 #ifndef __CHRONOMETER_H__
 #define __CHRONOMETER_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 namespace cdroid{
-class Chronometer:public TextView{
+class CDROID_PUBLIC_API Chronometer:public TextView{
 public:
     DECLARE_UIEVENT(void,OnChronometerTickListener,Chronometer& chronometer);
     DECLARE_UIEVENT(const std::string,Formatter,int64_t millis);

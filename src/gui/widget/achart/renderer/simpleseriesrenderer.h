@@ -15,6 +15,7 @@
  */
 #ifndef SIMPLE_SERIES_RENDERER_H__
 #define SIMPLE_SERIES_RENDERER_H__
+#include <core/cdroidefs.h>
 #include <core/color.h>
 #include <content/numberformat.h>
 #include <widget/achart/renderer/basicstroke.h>
@@ -23,7 +24,7 @@ namespace cdroid{
 /**
  * A simple series renderer.
  */
-class SimpleSeriesRenderer{
+class CDROID_PUBLIC_API SimpleSeriesRenderer{
 private:
     /** The series color. */
     int mColor = Color::BLUE;

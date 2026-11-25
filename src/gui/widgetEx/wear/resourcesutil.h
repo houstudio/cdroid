@@ -17,12 +17,13 @@
 */
 #ifndef __WEAR_RESOURCES_UTIL_H__
 #define __WEAR_RESOURCES_UTIL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 namespace cdroid{
 
 /** Utility methods to help with resource calculations.
  *  androidx.wear.internal.widget.ResourcesUtil.java (lines 29-56). */
-class ResourcesUtil {
+class CDROID_PUBLIC_API ResourcesUtil {
 private:
     ResourcesUtil() = default; // static utility; not instantiable upstream either
 public:

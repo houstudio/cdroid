@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_ROTATE_H__
 #define __CDROID_TRANSITION_ROTATE_H__
+#include <core/cdroidefs.h>
 
 #include <transition/transition.h>
 
@@ -27,7 +28,7 @@ namespace cdroid {
  * scene change and animates any changes. Ported from android-36 android.transition.Rotate.
  * (@hide in android — code-created, no XML ctor.)
  */
-class Rotate: public Transition {
+class CDROID_PUBLIC_API Rotate: public Transition {
   public:
     Rotate() = default;
 

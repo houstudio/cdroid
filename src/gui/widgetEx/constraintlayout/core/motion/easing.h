@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_EASING_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_EASING_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -35,7 +36,7 @@ class Schlick;
 class StepCurve;
 class TimeInterpolator;
 
-class Easing {
+class CDROID_PUBLIC_API Easing {
   public:
     virtual ~Easing() = default;
 
@@ -67,7 +68,7 @@ class Easing {
 // @anim/... reference, AndroidX INTERPOLATOR_REFERENCE_ID) to the Easing face the Motion
 // engine samples. The interpolator is borrowed (AnimationUtils' cache keeps loaded ones
 // process-resident).
-class InterpolatorEasing : public Easing {
+class CDROID_PUBLIC_API InterpolatorEasing : public Easing {
   public:
     explicit InterpolatorEasing(const TimeInterpolator* interpolator) : mInterpolator(interpolator) {}
     double get(double x) const override;
@@ -78,7 +79,7 @@ class InterpolatorEasing : public Easing {
 };
 
 // Cubic-bezier easing solved by binary search on the parametric x(t).
-class Easing::CubicEasing : public Easing {
+class CDROID_PUBLIC_API Easing::CubicEasing : public Easing {
   public:
     explicit CubicEasing(const std::string& configString);
     CubicEasing(double x1, double y1, double x2, double y2);

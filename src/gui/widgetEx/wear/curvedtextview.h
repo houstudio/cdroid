@@ -17,6 +17,7 @@
 */
 #ifndef __WEAR_CURVEDTEXTVIEW_H__
 #define __WEAR_CURVEDTEXTVIEW_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <core/canvas.h>
 #include <core/path.h>
@@ -38,7 +39,7 @@ class TypedArray;
 // write curved text following the curvature of the largest circle that can be
 // inscribed in the view. ArcLayout could be used to concatenate multiple
 // curved texts, also layout together with other widgets such as icons.
-class CurvedTextView:public View,public ArcLayout::Widget{
+class CDROID_PUBLIC_API CurvedTextView:public View,public ArcLayout::Widget{
 private:
     static constexpr float UNSET_ANCHOR_DEGREE = -1.f;
     static constexpr int UNSET_ANCHOR_TYPE = -1;
@@ -54,7 +55,7 @@ private:
     static constexpr float ANCHOR_DEGREE_OFFSET = -90.f;
 
     /** Set of attribute that can be defined in a Text Appearance. (java:633-646) */
-    struct TextAppearanceAttributes {
+    struct CDROID_PUBLIC_API TextAppearanceAttributes {
         RefPtr<ColorStateList> mTextColor;   // @Nullable -> nullptr-able RefPtr
         float mTextSize = DEFAULT_TEXT_SIZE;
         std::string mFontFamily;             // @Nullable -> empty string

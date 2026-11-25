@@ -1,3 +1,4 @@
+#include <core/cdroidefs.h>
 /*refto http://androidxref.com/9.0.0_r3/xref/system/core/include/util*/
 
 // SOME COMMENTS ABOUT USAGE:
@@ -202,7 +203,7 @@ inline bool operator _op_ (const U* o) const {                  \
 #pragma clang diagnostic ignored "-Wweak-vtables"
 #endif
 
-class ReferenceRenamer {
+class CDROID_PUBLIC_API ReferenceRenamer {
 protected:
     // destructor is purposely not virtual so we avoid code overhead from
     // subclasses; we have to make it protected to guarantee that it
@@ -219,7 +220,7 @@ public:
 
 // ---------------------------------------------------------------------------
 
-class RefBase{
+class CDROID_PUBLIC_API RefBase{
 public:
      void  incStrong(const void* id) const;
      void  decStrong(const void* id) const;
@@ -587,7 +588,7 @@ inline TextOutput& operator<<(TextOutput& to, const wp<T>& val){
 
 // this class just serves as a namespace so TYPE::moveReferences can stay
 // private.
-class ReferenceMover {
+class CDROID_PUBLIC_API ReferenceMover {
 public:
     // it would be nice if we could make sure no extra code is generated
     // for sp<TYPE> or wp<TYPE> when TYPE is a descendant of RefBase:
@@ -597,7 +598,7 @@ public:
     template<typename TYPE> static inline
     void move_references(sp<TYPE>* dest, sp<TYPE> const* src, size_t n) {
 
-        class Renamer : public ReferenceRenamer {
+        class CDROID_PUBLIC_API Renamer : public ReferenceRenamer {
             sp<TYPE>* d_;
             sp<TYPE> const* s_;
             virtual void operator()(size_t i) const {
@@ -617,7 +618,7 @@ public:
     template<typename TYPE> static inline
     void move_references(wp<TYPE>* dest, wp<TYPE> const* src, size_t n) {
 
-        class Renamer : public ReferenceRenamer {
+        class CDROID_PUBLIC_API Renamer : public ReferenceRenamer {
             wp<TYPE>* d_;
             wp<TYPE> const* s_;
             virtual void operator()(size_t i) const {

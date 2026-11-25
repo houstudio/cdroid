@@ -23,6 +23,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_LINEAR_CURVE_FIT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_LINEAR_CURVE_FIT_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -30,7 +31,7 @@
 
 namespace cdroid {
 
-class LinearCurveFit : public CurveFit {
+class CDROID_PUBLIC_API LinearCurveFit : public CurveFit {
   public:
     LinearCurveFit(const std::vector<double>& time, const std::vector<std::vector<double>>& y);
 

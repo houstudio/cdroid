@@ -1,7 +1,8 @@
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 
-class ViewStub:public View{
+class CDROID_PUBLIC_API ViewStub:public View{
 public:
     DECLARE_UIEVENT(void,OnInflateListener,ViewStub&,View&inflated);
 private:

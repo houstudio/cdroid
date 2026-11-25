@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DATEFORMATSYMBOLS_H__
 #define __CDROID_DATEFORMATSYMBOLS_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -41,7 +42,7 @@ namespace cdroid{
      they are approximated from the short names — the first code point for
      Latin-style tables (en "Jan"->"J"), or the distinguishing part when the
      table shares an affix (zh 周一..周日 -> 一..日, 1月..12月 -> 1..12). */
-class DateFormatSymbols{
+class CDROID_PUBLIC_API DateFormatSymbols{
 public:
     // AOSP DateFormatSymbols.patternChars — the pattern-letter alphabet,
     // indexed by the PATTERN_* constants in SimpleDateFormat.

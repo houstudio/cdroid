@@ -1,5 +1,6 @@
 #ifndef __SPANNABLE_STRING_H__
 #define __SPANNABLE_STRING_H__
+#include <core/cdroidefs.h>
 #include <core/predicate.h>
 #include <text/textutils.h>
 #include <text/textpaint.h>
@@ -15,7 +16,7 @@
 
 namespace cdroid {
 
-class Spanned : virtual public CharSequence {
+class CDROID_PUBLIC_API Spanned : virtual public CharSequence {
 public:
     enum {
         SPAN_POINT_MARK_MASK = 0x33,
@@ -44,7 +45,7 @@ public:
     virtual int nextSpanTransition(int start, int limit, const SpanFilter& kind) const = 0;
 };
 
-class Spannable : virtual public Spanned {
+class CDROID_PUBLIC_API Spannable : virtual public Spanned {
 public:
     using Factory =std::function<Spannable*(CharSequence*)>;
     virtual ~Spannable() = default;
@@ -57,7 +58,7 @@ public:
     virtual void removeSpan(const ParcelableSpan* what, int flags) { removeSpan(what); }
 };
 
-class SpannableStringInternal : virtual public Spanned {
+class CDROID_PUBLIC_API SpannableStringInternal : virtual public Spanned {
 protected:
     // One stored span plus its [start, end) bounds, flags, and ownership mode.
     // `owned == true`  => this container manages the span's lifetime (it is a
@@ -66,7 +67,7 @@ protected:
     // `owned == false` => BORROWED (a NoCopySpan: watcher or selection marker):
     //                     never deleted, never cloned; only its pointer is
     //                     (optionally) shared. Mirrors Android's NoCopySpan.
-    struct SpanRecord {
+    struct CDROID_PUBLIC_API SpanRecord {
         ParcelableSpan* span;   // non-const; const is cast away once in addSpan()
         int start;
         int end;
@@ -136,7 +137,7 @@ public:
     SpannableStringInternal* subSequence(int start, int end) const override;
 };
 
-class SpannedString : public SpannableStringInternal {
+class CDROID_PUBLIC_API SpannedString : public SpannableStringInternal {
 public:
     SpannedString() = default;
     SpannedString(const CharSequence*);
@@ -149,7 +150,7 @@ public:
     SpannedString* subSequence(int start, int end) const override;
 };
 
-class SpannableString : virtual public SpannableStringInternal, virtual public Spannable {
+class CDROID_PUBLIC_API SpannableString : virtual public SpannableStringInternal, virtual public Spannable {
 protected:
     void sendSpanAdded(const ParcelableSpan* what, int start, int end);
     void sendSpanRemoved(const ParcelableSpan* what, int start, int end);

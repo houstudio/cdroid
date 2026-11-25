@@ -8,13 +8,14 @@
  */
 #ifndef CDROID_REPLACEMENT_TRANSFORMATION_METHOD_H
 #define CDROID_REPLACEMENT_TRANSFORMATION_METHOD_H
+#include <core/cdroidefs.h>
 
 #include <text/method/transformationmethod.h>
 #include <string>
 
 namespace cdroid {
 
-class ReplacementTransformationMethod : public TransformationMethod {
+class CDROID_PUBLIC_API ReplacementTransformationMethod : public TransformationMethod {
 public:
     // The characters to be replaced when displayed.
     virtual std::u16string getOriginal() const = 0;

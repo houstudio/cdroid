@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATION_VIEW_H__
 #define __NAVIGATION_VIEW_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.navigation.NavigationView (the drawer
 // side-sheet menu). CDROID substrate notes: the material shape/back-handler/
 // inset-scrim machinery is not ported (the inset-scrim flags remain as inert
@@ -30,7 +31,7 @@
 
 namespace cdroid{
 
-class NavigationView : public FrameLayout {
+class CDROID_PUBLIC_API NavigationView : public FrameLayout {
 public:
     class OnNavigationItemSelectedListener;   // defined below
 private:
@@ -48,7 +49,7 @@ protected:
     void onRestoreInstanceState(Parcelable& state) override;
 public:
     /** Called when an item in the navigation menu is selected. */
-    class OnNavigationItemSelectedListener {
+    class CDROID_PUBLIC_API OnNavigationItemSelectedListener {
     public:
         virtual ~OnNavigationItemSelectedListener() = default;
         virtual bool onNavigationItemSelected(MenuItem* item) = 0;
@@ -58,7 +59,7 @@ public:
      * User interface state that is stored by NavigationView for implementing
      * onSaveInstanceState().
      */
-    class SavedState : public AbsSavedState {
+    class CDROID_PUBLIC_API SavedState : public AbsSavedState {
     public:
         Bundle menuState;
         SavedState(Parcelable* superState);

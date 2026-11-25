@@ -15,13 +15,14 @@
  */
 #ifndef __MATH_HELPER_H__
 #define __MATH_HELPER_H__
+#include <core/cdroidefs.h>
 #include <cfloat>
 #include <string>
 #include <vector>
 #include <iomanip>
 #include <sstream>
 namespace cdroid{
-class MathHelper {
+class CDROID_PUBLIC_API MathHelper {
 public:
     /** A value that is used a null value. */
     static constexpr double NULL_VALUE = DBL_MAX;

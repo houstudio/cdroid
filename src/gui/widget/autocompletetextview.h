@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __AUTOCOMPLETETEXTVIEW_H__
 #define __AUTOCOMPLETETEXTVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/edittext.h>
 #include <widget/filterable.h>
 #include <widget/listpopupwindow.h>
@@ -45,12 +46,12 @@ class ContextThemeWrapper;
  * NOTE for the app-facing setOnDismissListener: do NOT delete this view
  * inside the listener — the infra still runs code after it (see
  * docs/menu-popup-dismiss-ownership.md; listpopupwindow.cc dismiss tail). */
-class AutoCompleteTextView:public EditText{
+class CDROID_PUBLIC_API AutoCompleteTextView:public EditText{
 public:
     /* AOSP AutoCompleteTextView.Validator: makes sure the text entered in
      * this TextView complies with a format; when the user leaves with an
      * invalid value performValidation() asks it to fix the text. */
-    class Validator{
+    class CDROID_PUBLIC_API Validator{
     public:
         virtual ~Validator() = default;
         virtual bool isValid(const std::string& text) const = 0;

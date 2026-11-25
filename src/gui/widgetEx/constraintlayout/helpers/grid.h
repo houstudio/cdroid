@@ -29,6 +29,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_GRID_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_GRID_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -37,7 +38,7 @@
 
 namespace cdroid {
 
-class Grid : public ConstraintHelper {
+class CDROID_PUBLIC_API Grid : public ConstraintHelper {
   public:
     static constexpr int HORIZONTAL = 0;
     static constexpr int VERTICAL   = 1;

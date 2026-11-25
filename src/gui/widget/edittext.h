@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CDROID_EDITVIEW_H__
 #define __CDROID_EDITVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 
 namespace cdroid{
 
-class EditText:public TextView{
+class CDROID_PUBLIC_API EditText:public TextView{
 protected:
     bool getDefaultEditable()const override;
     int commitText(const std::wstring&ws)override;

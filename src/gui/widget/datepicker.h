@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DATE_PICKER_H__
 #define __DATE_PICKER_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <widget/framelayout.h>
 namespace cdroid{
 class CalendarView;
-class DatePicker:public FrameLayout {
+class CDROID_PUBLIC_API DatePicker:public FrameLayout {
 public:
     static constexpr int MODE_SPINNER = 1;
     static constexpr int MODE_CALENDAR = 2;
@@ -94,7 +95,7 @@ public:
     //AutofillValue getAutofillValue() override;
 };/*endof DatePicker*/
 
-class DatePicker::DatePickerDelegate {
+class CDROID_PUBLIC_API DatePicker::DatePickerDelegate {
 public:
     virtual ~DatePickerDelegate()=default;
     virtual void init(int year, int monthOfYear, int dayOfMonth,
@@ -148,7 +149,7 @@ public:
 /**
  * An abstract class which can be used as a start for DatePicker implementations
  */
-class DatePicker::AbstractDatePickerDelegate:public DatePickerDelegate {
+class CDROID_PUBLIC_API DatePicker::AbstractDatePickerDelegate:public DatePickerDelegate {
 protected:
     DatePicker* mDelegator;
     Context* mContext;
@@ -176,7 +177,7 @@ public:
     //AutofillValue getAutofillValue()override;
     void onPopulateAccessibilityEvent(AccessibilityEvent& event)override;
 
-    class SavedState:public View::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
     private:
         int mSelectedYear;
         int mSelectedMonth;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_VISIBILITY_H__
 #define __CDROID_TRANSITION_VISIBILITY_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -38,7 +39,7 @@ class Animator;
  * end scenes. Ported from android-36 android.transition.Visibility. Intended as a base
  * for subclasses (Fade, Slide, Explode) which override onAppear/onDisappear.
  */
-class Visibility: public Transition {
+class CDROID_PUBLIC_API Visibility: public Transition {
   public:
     static constexpr int MODE_IN  = 0x1;
     static constexpr int MODE_OUT = 0x2;
@@ -76,7 +77,7 @@ class Visibility: public Transition {
      * Information about the visibility change between start and end values.
      * (android: private static nested class — kept nested.)
      */
-    struct VisibilityInfo {
+    struct CDROID_PUBLIC_API VisibilityInfo {
         bool visibilityChange = false;
         bool fadeIn = false;
         int startVisibility = -1;
@@ -95,7 +96,7 @@ class Visibility: public Transition {
      * sides). Logic lives in the disappearHideWhenNotCanceled/disappearSuppressLayout helpers
      * in visibility.cc. (android: private static nested.)
      */
-    struct DisappearState {
+    struct CDROID_PUBLIC_API DisappearState {
         View* mView = nullptr;
         int mFinalVisibility = View::VISIBLE;
         ViewGroup* mParent = nullptr;

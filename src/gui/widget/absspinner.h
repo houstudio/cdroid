@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ABS_SPINNER_H__
 #define __ABS_SPINNER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapterview.h>
 #include <core/sparsearray.h>
 namespace cdroid{
-class AbsSpinner:public AdapterView{
+class CDROID_PUBLIC_API AbsSpinner:public AdapterView{
 public:
     /* AOSP AbsSpinner.SavedState (36:384): selectedId + position. */
-    class SavedState:public View::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
     public:
         long selectedId;
         int position;
@@ -33,7 +34,7 @@ public:
         void writeToParcel(Parcel& out,int flags)override;
     };
 protected:
-    class RecycleBin{
+    class CDROID_PUBLIC_API RecycleBin{
     private:
         SparseArray<View*> mScrapHeap;
         AbsSpinner*ABS;

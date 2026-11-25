@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __APPLICATION_H__
 #define __APPLICATION_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <map>
 #include <atomic>
@@ -40,12 +41,12 @@ class ActivityOptions; // scene-transition (shared element) options, widget/acti
 class AssetManager2;   // androidfw (arscEngine return; defined in assetmanager2.h)
 // AssetManager is forward-declared at global scope in context.h.
 
-struct ActivityPendingResult { Window* caller; int requestCode; Window* target; };
+struct CDROID_PUBLIC_API ActivityPendingResult { Window* caller; int requestCode; Window* target; };
 
 // AOSP android.content.pm.ActivityInfo (micro): the fields CDROID consumes
 // from the compiled AndroidManifest.xml in the app pak — the PackageManager
 // role. Populated by App::parsePackageManifest (PackageParser micro-port).
-struct ActivityInfo {
+struct CDROID_PUBLIC_API ActivityInfo {
     std::string name;            // android:name (the REGISTER_ACTIVITY key)
     int theme = 0;               // android:theme (0 = inherit the application theme)
     int configChanges = 0;       // android:configChanges bits (Configuration::CONFIG_*)
@@ -60,7 +61,7 @@ struct ActivityInfo {
 // ActivityThread machinery, so App derives from ContextImpl (the resource
 // stack owner) and merges the Application role into the process singleton,
 // plus the main loop / window management.
-class App:public ContextImpl{
+class CDROID_PUBLIC_API App:public ContextImpl{
 private:
     bool mQuitFlag;
     int mExitCode;

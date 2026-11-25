@@ -1,5 +1,6 @@
 #ifndef __ACCESSBILITY_NODEINFO_H__
 #define __ACCESSBILITY_NODEINFO_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <set>
@@ -13,7 +14,7 @@ namespace cdroid{
 class View;
 class AccessibilityViewCommand;
 class AccessibilityWindowInfo;
-class AccessibilityNodeInfo{// implements Parcelable {
+class CDROID_PUBLIC_API AccessibilityNodeInfo{// implements Parcelable {
 private:
     static constexpr bool Debug = false;
 public:
@@ -604,7 +605,7 @@ public:
 
 };/*endof AccessibilityNodeInfo*/
   
-class AccessibilityNodeInfo::AccessibilityAction {
+class CDROID_PUBLIC_API AccessibilityNodeInfo::AccessibilityAction {
 public:
     static std::set<AccessibilityAction*> sStandardActions;
 
@@ -716,7 +717,7 @@ public:
     std::string toString()const;
 };
 
-class AccessibilityNodeInfo::RangeInfo {
+class CDROID_PUBLIC_API AccessibilityNodeInfo::RangeInfo {
 private:
     static constexpr int MAX_POOL_SIZE = 10;
 public:
@@ -755,7 +756,7 @@ public:
     bool operator==(const RangeInfo*)const;
 };
 
-class AccessibilityNodeInfo::CollectionInfo {
+class CDROID_PUBLIC_API AccessibilityNodeInfo::CollectionInfo {
 private
     :static constexpr int MAX_POOL_SIZE = 20;
 public:
@@ -796,7 +797,7 @@ public:
     void recycle();
 };
 
-class AccessibilityNodeInfo::CollectionItemInfo {
+class CDROID_PUBLIC_API AccessibilityNodeInfo::CollectionItemInfo {
 private:
     friend AccessibilityNodeInfo;
     static constexpr int MAX_POOL_SIZE = 20;

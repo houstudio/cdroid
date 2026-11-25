@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WEARABLE_DRAWER_LAYOUT_H__
 #define __WEARABLE_DRAWER_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/viewdraghelper.h>
 #include <view/viewtreeobserver.h>
@@ -35,10 +36,10 @@ class NestedScrollingParentHelper;
  *  like ListView need android:nestedScrollingEnabled="true". This includes the main content in a
  *  WearableDrawerLayout, as well as the content inside of the drawers.
  *  androidx.wear.widget.drawer.WearableDrawerLayout.java (lines 102-1212). */
-class WearableDrawerLayout: public FrameLayout, public FlingWatcherFactory::FlingListener {
+class CDROID_PUBLIC_API WearableDrawerLayout: public FrameLayout, public FlingWatcherFactory::FlingListener {
 public:
     /** Listener for monitoring events about drawers. (lines 919-941) */
-    class DrawerStateCallback {
+    class CDROID_PUBLIC_API DrawerStateCallback {
     public:
         virtual ~DrawerStateCallback() = default;
 
@@ -55,7 +56,7 @@ public:
     };
 
     /** Base class for top and bottom drawer dragger callbacks. (lines 970-1042) */
-    class DrawerDraggerCallback:public ViewDragHelper::Callback {
+    class CDROID_PUBLIC_API DrawerDraggerCallback:public ViewDragHelper::Callback {
     protected:
         /** The enclosing WearableDrawerLayout (Java inner classes get this implicitly). */
         WearableDrawerLayout* mDrawerLayout;
@@ -75,7 +76,7 @@ public:
     };
 
     /** For communicating with top drawer view dragger. (lines 1047-1118) */
-    class TopDrawerDraggerCallback:public DrawerDraggerCallback {
+    class CDROID_PUBLIC_API TopDrawerDraggerCallback:public DrawerDraggerCallback {
     public:
         explicit TopDrawerDraggerCallback(WearableDrawerLayout* drawerLayout);
 
@@ -91,7 +92,7 @@ public:
     };
 
     /** For communicating with bottom drawer view dragger. (lines 1123-1189) */
-    class BottomDrawerDraggerCallback:public DrawerDraggerCallback {
+    class CDROID_PUBLIC_API BottomDrawerDraggerCallback:public DrawerDraggerCallback {
     public:
         explicit BottomDrawerDraggerCallback(WearableDrawerLayout* drawerLayout);
 

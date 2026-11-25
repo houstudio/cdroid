@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __FONT_VARIATION_AXIS_H__
 #define __FONT_VARIATION_AXIS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 
 namespace cdroid{
 // android.graphics.fonts.FontVariationAxis (public API since 21): one
 // OpenType variable-font axis ('wdth', 'wght', ...) plus its style value.
-class FontVariationAxis{
+class CDROID_PUBLIC_API FontVariationAxis{
 public:
     // AOSP ctor: the tag must be exactly four chars in U+0020..U+007E
     // (invalid -> IllegalArgumentException; here std::invalid_argument).

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXT_MENU_BUILDER_H__
 #define __CONTEXT_MENU_BUILDER_H__
+#include <core/cdroidefs.h>
 #include <menu/menubuilder.h>
 #include <menu/contextmenu.h>
 #include <menu/menupopuphelper.h>
@@ -24,7 +25,7 @@
 namespace cdroid{
 class MenuPopupHelper;
 class MenuDialogHelper;
-class ContextMenuBuilder:public MenuBuilder,public ContextMenu {
+class CDROID_PUBLIC_API ContextMenuBuilder:public MenuBuilder,public ContextMenu {
 public:
     ContextMenuBuilder(Context* context);
 

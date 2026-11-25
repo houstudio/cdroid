@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __WIFIMANAGER_H__
 #define __WIFIMANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -25,21 +26,21 @@
 
 namespace cdroid {
 
-class WifiManager {
+class CDROID_PUBLIC_API WifiManager {
 public:
     static constexpr int WIFI_STATE_DISABLING=0;
     static constexpr int WIFI_STATE_DISABLED =1;
     static constexpr int WIFI_STATE_ENABLING =2;
     static constexpr int WIFI_STATE_ENABLED  =3;
     static constexpr int WIFI_STATE_UNKNOWN  =4;
-    struct WifiNetwork {
+    struct CDROID_PUBLIC_API WifiNetwork {
         std::string ssid;
         std::string bssid;
         int signalLevel;
         std::string flags;
     };
 
-    struct ConnectionInfo {
+    struct CDROID_PUBLIC_API ConnectionInfo {
         std::string ssid;
         std::string bssid;
         std::string ipAddress;

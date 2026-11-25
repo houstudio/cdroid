@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __EXPLOREBY_TOUCH_HELPER_H__
 #define __EXPLOREBY_TOUCH_HELPER_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
-class ExploreByTouchHelper:public View::AccessibilityDelegate {
+class CDROID_PUBLIC_API ExploreByTouchHelper:public View::AccessibilityDelegate {
     /** Virtual node identifier value for invalid nodes. */
 public:
     static constexpr int INVALID_ID = INT_MIN;
@@ -454,7 +455,7 @@ protected:
  * Exposes a virtual view hierarchy to the accessibility framework. Only
  * used in API 16+.
  */
-class ExploreByTouchHelper::ExploreByTouchNodeProvider:public AccessibilityNodeProvider {
+class CDROID_PUBLIC_API ExploreByTouchHelper::ExploreByTouchNodeProvider:public AccessibilityNodeProvider {
 private:
     ExploreByTouchHelper*mExp;
 public:

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CORE_HANDLER_H__
 #define __CORE_HANDLER_H__
+#include <core/cdroidefs.h>
 #include <core/looper.h>
 #include <core/message.h>      // cdroid::Message (reference semantics, aligning with android.os.Message)
 #include <core/callbackbase.h>
@@ -35,7 +36,7 @@ namespace cdroid{
  *    (Message*) is called from the MessageQueue drain path (Looper::drainMessageQueue). Both end up in handleMessage(Message&).
  *  - mQueue comes from Looper::getQueue() (CDROID extension; the Looper owns the Java MessageQueue).
  */
-class Handler:public MessageHandler{
+class CDROID_PUBLIC_API Handler:public MessageHandler{
 public:
     using Callback = std::function<bool(Message&)>;  // android.os.Handler.Callback
 private:

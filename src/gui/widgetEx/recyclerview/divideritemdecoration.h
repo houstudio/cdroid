@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __DIVIDER_ITEM_DECORATION_H__
 #define __DIVIDER_ITEM_DECORATION_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 
 namespace cdroid{
 
-class DividerItemDecoration:public RecyclerView::ItemDecoration {
+class CDROID_PUBLIC_API DividerItemDecoration:public RecyclerView::ItemDecoration {
 public:
     static constexpr int HORIZONTAL = LinearLayout::HORIZONTAL;
     static constexpr int VERTICAL = LinearLayout::VERTICAL;

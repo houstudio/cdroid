@@ -7,6 +7,7 @@
 
 #ifndef __KPLOTVIEW_H__
 #define __KPLOTVIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 #include <list>
@@ -65,7 +66,7 @@ kpw->addPlotObject( kpo );
  *
  *@author Jason Harris
  */
-class PlotView : public cdroid::View
+class CDROID_PUBLIC_API PlotView : public cdroid::View
 {
 public:
     /**

@@ -1,5 +1,6 @@
 #ifndef __DIRECTEDACYCLICGRAPH_H__
 #define __DIRECTEDACYCLICGRAPH_H__
+#include <core/cdroidefs.h>
 #include <set>
 #include <vector>
 #include <unordered_map>
@@ -8,7 +9,7 @@
 namespace cdroid{
 
 template<typename T>
-class DirectedAcyclicGraph{
+class CDROID_PUBLIC_API DirectedAcyclicGraph{
 private:
     std::vector<T*> mSortResult;
     std::set<T*> mSortTmpMarked;

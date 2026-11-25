@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_SIMPLEDATEFORMAT_H__
 #define __CDROID_SIMPLEDATEFORMAT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -45,7 +46,7 @@ namespace cdroid{
    Not ported (no counterpart in CDROID): AttributedCharacterIterator
    attributes / FieldPosition tracking (formatToCharacterIterator) and
    NumberFormat injection (setNumberFormat). */
-class SimpleDateFormat : public DateFormat{
+class CDROID_PUBLIC_API SimpleDateFormat : public DateFormat{
 public:
     /* AOSP SimpleDateFormat(): default SHORT date+time pattern and symbols
        for the default FORMAT locale. */

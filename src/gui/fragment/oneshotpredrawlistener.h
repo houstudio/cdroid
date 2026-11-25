@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ONESHOT_PREDRAW_LISTENER_H__
 #define __ONESHOT_PREDRAW_LISTENER_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <functional>
 #include <view/viewtreeobserver.h>
@@ -34,7 +35,7 @@ namespace cdroid{
 // Lifetime: shared_ptr self-management modeled on the transition MultiListener
 // (weak self-capture in the lambdas; the listener list holds the last ref and
 // detach unpins it).
-class OneShotPreDrawListener : public std::enable_shared_from_this<OneShotPreDrawListener> {
+class CDROID_PUBLIC_API OneShotPreDrawListener : public std::enable_shared_from_this<OneShotPreDrawListener> {
 private:
     ViewTreeObserver::OnPreDrawListener mPreDraw;
     View::OnAttachStateChangeListener mAttach;

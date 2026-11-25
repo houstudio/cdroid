@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_LAYOUT_STATES_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_LAYOUT_STATES_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -41,10 +42,10 @@ class ConstraintSet;
 class Context;
 class XmlPullParser;
 
-class ConstraintLayoutStates {
+class CDROID_PUBLIC_API ConstraintLayoutStates {
   public:
     // A size-banded entry: applies when the layout's dimensions fall in [min,max] (NaN = unbounded).
-    struct Variant {
+    struct CDROID_PUBLIC_API Variant {
         float mMinWidth  = NAN;
         float mMinHeight = NAN;
         float mMaxWidth  = NAN;
@@ -55,7 +56,7 @@ class ConstraintLayoutStates {
     };
 
     // One logical state: a default ConstraintSet plus ordered Variants (first match wins).
-    struct State {
+    struct CDROID_PUBLIC_API State {
         int mId = -1;
         std::vector<Variant> mVariants;
         int mConstraintID = -1;

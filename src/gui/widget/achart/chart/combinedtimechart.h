@@ -15,6 +15,7 @@
  */
 #ifndef __COMBINED_TIMED_CHART_H__
 #define __COMBINED_TIMED_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <widget/achart/chart/combinedxychart.h>
@@ -23,7 +24,7 @@ class SimpleDateFormat;
 /**
  * The combined XY chart rendering class.
  */
-class CombinedTimeChart :public CombinedXYChart {
+class CDROID_PUBLIC_API CombinedTimeChart :public CombinedXYChart {
     /** The number of milliseconds in a day. */
 public:
     static constexpr long DAY = 24 * 60 * 60 * 1000;

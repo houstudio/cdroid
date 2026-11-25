@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PATH_H__
 #define __CDROID_PATH_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <cairomm/context.h>
 #include <cairomm/matrix.h>   // Cairo::Matrix for transform()
@@ -24,7 +25,7 @@
 #include <vector>
 namespace cdroid{
 
-class Path{
+class CDROID_PUBLIC_API Path{
 private:
     Cairo::RefPtr<Cairo::Context>mCTX;     
 public:

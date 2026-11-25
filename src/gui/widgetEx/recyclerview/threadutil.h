@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __THREAD_UTIL_H__
 #define __THREAD_UTIL_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/recyclerview/tilelist.h>
 
@@ -30,7 +31,7 @@ template <class T>
 class ThreadUtil {
 public:
     /** The main-thread side of the message contract. */
-    class MainThreadCallback {
+    class CDROID_PUBLIC_API MainThreadCallback {
     public:
         virtual ~MainThreadCallback() = default;
         virtual void updateItemCount(int generation, int itemCount) = 0;
@@ -39,7 +40,7 @@ public:
     };
 
     /** The background-thread side of the message contract. */
-    class BackgroundCallback {
+    class CDROID_PUBLIC_API BackgroundCallback {
     public:
         virtual ~BackgroundCallback() = default;
         virtual void refresh(int generation) = 0;

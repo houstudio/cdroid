@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __GRIDLAYOUT_ANIMATION_CONTROLLER_H__
 #define __GRIDLAYOUT_ANIMATION_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <animation/layoutanimationcontroller.h>
 
 namespace cdroid{
 
-class GridLayoutAnimationController:public LayoutAnimationController{
+class CDROID_PUBLIC_API GridLayoutAnimationController:public LayoutAnimationController{
 public:
     /* Animates the children starting from the left of the grid to the right.*/
     static constexpr int DIRECTION_LEFT_TO_RIGHT = 0x0;
@@ -42,7 +43,7 @@ public:
     /* Rows are animated first.*/
     static constexpr int PRIORITY_ROW    = 2;
     
-    class AnimationParameters:public LayoutAnimationController::AnimationParameters {
+    class CDROID_PUBLIC_API AnimationParameters:public LayoutAnimationController::AnimationParameters {
     public:
         /**The view group's column to which the view belongs.*/
         int column;

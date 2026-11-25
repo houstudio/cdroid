@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TOOLBAR_H__
 #define __TOOLBAR_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <widget/imagebutton.h>
@@ -34,9 +35,9 @@ namespace cdroid{
 class ActionMenuView;
 class Menu;
 class MenuInflater;
-class Toolbar:public ViewGroup{
+class CDROID_PUBLIC_API Toolbar:public ViewGroup{
 public:
-    class LayoutParams:public ActionBar::LayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public ActionBar::LayoutParams{
     public:
         static constexpr int CUSTOM = 0;
         static constexpr int SYSTEM = 1;
@@ -229,7 +230,7 @@ public:
     void setMenuCallbacks(const MenuPresenter::Callback& pcb,const MenuBuilder::Callback& mcb);
 };
 
-class Toolbar::ExpandedActionViewMenuPresenter:public MenuPresenter {
+class CDROID_PUBLIC_API Toolbar::ExpandedActionViewMenuPresenter:public MenuPresenter {
 private:
     friend Toolbar;
     MenuBuilder* mMenu;
@@ -257,7 +258,7 @@ public:
     void onRestoreInstanceState(Parcelable& state)override;
 };
 
-class ToolbarUtils{
+class CDROID_PUBLIC_API ToolbarUtils{
 private:
     ToolbarUtils()=default;
 public:

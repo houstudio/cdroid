@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __IMAGESWITCHER_H__
 #define __IMAGESWITCHER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewswitcher.h>
 
 namespace cdroid{
 
-class ImageSwitcher:public ViewSwitcher{
+class CDROID_PUBLIC_API ImageSwitcher:public ViewSwitcher{
 public:
     ImageSwitcher(Context*ctx);   // AOSP ImageSwitcher(Context)
     ImageSwitcher(Context*ctx,const AttributeSet*atts);

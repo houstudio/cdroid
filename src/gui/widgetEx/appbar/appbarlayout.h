@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __APP_BAR_LAYOUT_H__
 #define __APP_BAR_LAYOUT_H__
+#include <core/cdroidefs.h>
 // Port of com.google.android.material.appbar.AppBarLayout — the scrolling
 // header bar. CDROID substrate: the lift-on-scroll/status-bar-foreground/
 // interpolation machinery is not ported (stubbed per AGENTS.md); the scroll
@@ -28,12 +29,12 @@
 
 namespace cdroid{
 
-class AppBarLayout : public LinearLayout, public CoordinatorLayout::AttachedBehavior {
+class CDROID_PUBLIC_API AppBarLayout : public LinearLayout, public CoordinatorLayout::AttachedBehavior {
 public:
     /** Callback on vertical offset change. */
     using OnOffsetChangedListener = CallbackBase<void, AppBarLayout&, int>;
 
-    class LayoutParams : public LinearLayout::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams : public LinearLayout::LayoutParams {
     public:
         static constexpr int SCROLL_FLAG_NO_SCROLL = 0;
         static constexpr int SCROLL_FLAG_SCROLL = 0x1;
@@ -51,7 +52,7 @@ public:
     };
 
     /** The scrolling Behavior (attached automatically per AttachedBehavior). */
-    class Behavior : public CoordinatorLayout::Behavior {
+    class CDROID_PUBLIC_API Behavior : public CoordinatorLayout::Behavior {
     protected:
         int mOffsetDelta = 0;
         bool mSkipNestedPreScroll = false;
@@ -60,7 +61,7 @@ public:
         // the CoordinatorLayout presenting the bar as a ScrollView with collapse/
         // expand actions. material's helpers (getChildWithScrollingBehavior,
         // childrenHaveScrollFlags) live on the anonymous class here.
-        class AccessibilityDelegate : public View::AccessibilityDelegate {
+        class CDROID_PUBLIC_API AccessibilityDelegate : public View::AccessibilityDelegate {
         private:
             Behavior* mBehavior;
             CoordinatorLayout* mParent;
@@ -96,7 +97,7 @@ public:
     };
 
     /** Pin a sibling below the header (material ScrollingViewBehavior). */
-    class ScrollingViewBehavior : public CoordinatorLayout::Behavior {
+    class CDROID_PUBLIC_API ScrollingViewBehavior : public CoordinatorLayout::Behavior {
     protected:
         int mOverlayTop = 0;
     public:

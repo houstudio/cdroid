@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __LINEAR_LAYOUT_MANAGER_H__
 #define __LINEAR_LAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
 namespace cdroid{
 class GridLayoutManager;
 
-class LinearLayoutManager:public RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API LinearLayoutManager:public RecyclerView::LayoutManager{
 private:
     static constexpr bool _Debug=false;
     static constexpr float MAX_SCROLL_FACTOR = 1.f / 3.f;
@@ -185,7 +186,7 @@ public:
     bool prepareForDrop(View* view,View* target, int x, int y)override;
 };
 
-class LinearLayoutManager::LayoutState {
+class CDROID_PUBLIC_API LinearLayoutManager::LayoutState {
 protected:
     static constexpr int LAYOUT_START = -1;
     static constexpr int LAYOUT_END = 1;
@@ -222,7 +223,7 @@ public:
     View* nextViewInLimitedList(View* ignore);
 };
 
-class LinearLayoutManager::SavedState:public Parcelable {
+class CDROID_PUBLIC_API LinearLayoutManager::SavedState:public Parcelable {
 protected:
     int mAnchorPosition;
     int mAnchorOffset;
@@ -238,7 +239,7 @@ public:
     int describeContents();
     void writeToParcel(Parcel& dest, int flags);
 };
-class LinearLayoutManager::AnchorInfo {
+class CDROID_PUBLIC_API LinearLayoutManager::AnchorInfo {
 protected:
     friend LinearLayoutManager;
     friend GridLayoutManager;
@@ -257,7 +258,7 @@ public:
     void assignFromView(View* child, int position);
 };
 
-class LinearLayoutManager::LayoutChunkResult {
+class CDROID_PUBLIC_API LinearLayoutManager::LayoutChunkResult {
 public:
     int mConsumed;
     bool mFinished;

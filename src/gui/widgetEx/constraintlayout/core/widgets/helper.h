@@ -22,6 +22,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_HELPER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_HELPER_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
@@ -29,7 +30,7 @@ class ConstraintWidget;
 class ConstraintWidgetContainer;
 
 /** Interface to virtual objects */
-class Helper {
+class CDROID_PUBLIC_API Helper {
   public:
     virtual ~Helper() = default;
     virtual void updateConstraints(ConstraintWidgetContainer* container) = 0;

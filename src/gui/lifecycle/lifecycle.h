@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIFECYCLE_H__
 #define __LIFECYCLE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Copyright (C) [2019] [houzh@msn.com]
  *
@@ -32,7 +33,7 @@ namespace lifecycle{
 class LifecycleEventObserver;
 class LifecycleOwner;
 
-class Lifecycle{
+class CDROID_PUBLIC_API Lifecycle{
 public:
     /** Ordered DESTROYED < INITIALIZED < CREATED < STARTED < RESUMED. */
     enum class State:int{

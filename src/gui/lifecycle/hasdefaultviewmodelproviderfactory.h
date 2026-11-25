@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __HASDEFAULTVIEWMODELPROVIDERFACTORY_H__
 #define __HASDEFAULTVIEWMODELPROVIDERFACTORY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.HasDefaultViewModelProviderFactory. The default
  * factory cannot reflectively instantiate ViewModels in C++, so owners are
@@ -28,7 +29,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class HasDefaultViewModelProviderFactory{
+class CDROID_PUBLIC_API HasDefaultViewModelProviderFactory{
 public:
     virtual ~HasDefaultViewModelProviderFactory() = default;
     virtual ViewModelProvider::Factory& getDefaultViewModelProviderFactory();

@@ -1,12 +1,13 @@
 #ifndef __ANNOTATION_H__
 #define __ANNOTATION_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <text/parcelablespan.h>
 namespace cdroid {
 
 /*android-36 android.text.Annotation — a plain owned key/value ParcelableSpan
   (parcel surface itself is not ported; see parcelablespan.h).*/
-class Annotation : public ParcelableSpan {
+class CDROID_PUBLIC_API Annotation : public ParcelableSpan {
 public:
     Annotation(const std::string& key, const std::string& value)
         : mKey(key), mValue(value) {}

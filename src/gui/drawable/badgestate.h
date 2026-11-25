@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __BADGE_STATE_H__
 #define __BADGE_STATE_H__
+#include <core/cdroidefs.h>
 #include <memory>
 namespace cdroid{
 class XmlPullParser;
-class BadgeState {
+class CDROID_PUBLIC_API BadgeState {
 public:
     class State;
 private:
@@ -158,7 +159,7 @@ public:
     }*/
 };
 
-class BadgeState::State :public Parcelable {
+class CDROID_PUBLIC_API BadgeState::State :public Parcelable {
 private:
     static constexpr int BADGE_NUMBER_NONE = -1;
     static constexpr int NOT_SET = -2;

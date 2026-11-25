@@ -1,5 +1,6 @@
 #ifndef __COLLAPSING_TOOLBAR_LAYOUT_H__
 #define __COLLAPSING_TOOLBAR_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widgetEx/appbar/appbarlayout.h>
 #include <widgetEx/appbar/collapsingtexthelper.h>
@@ -8,12 +9,12 @@ namespace cdroid {
 class Drawable;
 class AppBarLayout;
 
-class CollapsingToolbarLayout : public FrameLayout {
+class CDROID_PUBLIC_API CollapsingToolbarLayout : public FrameLayout {
 public:
     static constexpr int TITLE_COLLAPSE_MODE_SCALE = 0;
     static constexpr int TITLE_COLLAPSE_MODE_FADE = 1;
 
-    class LayoutParams : public FrameLayout::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams : public FrameLayout::LayoutParams {
     public:
         static constexpr int COLLAPSE_MODE_OFF = 0;
         static constexpr int COLLAPSE_MODE_PIN = 1;

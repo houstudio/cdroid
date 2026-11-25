@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_POPUP_H__
 #define __MENU_POPUP_H__
+#include <core/cdroidefs.h>
 #include <menu/menubuilder.h>
 #include <menu/menupresenter.h>
 #include <widget/listview.h>
@@ -24,7 +25,7 @@
 namespace cdroid{
 class MenuView;
 class MenuAdapter;
-class MenuPopup:public MenuPresenter{//implements ShowableListMenu, MenuPresenter,
+class CDROID_PUBLIC_API MenuPopup:public MenuPresenter{//implements ShowableListMenu, MenuPresenter,
         //AdapterView::OnItemClickListener {
 private:
     Rect mEpicenterBounds;

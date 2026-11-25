@@ -1,5 +1,6 @@
 #ifndef __CDROID_BIDI_FORMATTER_H__
 #define __CDROID_BIDI_FORMATTER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <cstdint>
@@ -35,12 +36,12 @@ class CharSequence;
  *    default configuration, as in Java (identity is observable — see
  *    getDefaultInstanceFromContext).
  */
-class BidiFormatter {
+class CDROID_PUBLIC_API BidiFormatter {
 public:
     /**
      * A class for building a BidiFormatter with non-default options.
      */
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     public:
         /**
          * Constructor. Uses the default locale's directionality.
@@ -98,7 +99,7 @@ public:
      * methods. Port of BidiFormatter.DirectionalityEstimator (@hide,
      * @VisibleForTesting).
      */
-    class DirectionalityEstimator {
+    class CDROID_PUBLIC_API DirectionalityEstimator {
     public:
         /**
          * Return Character directionality. Same as Character::getDirectionality

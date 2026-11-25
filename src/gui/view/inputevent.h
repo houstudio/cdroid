@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INPUT_EVENT_H__
 #define __INPUT_EVENT_H__
+#include <core/cdroidefs.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -82,7 +83,7 @@ enum {
     POLICY_FLAG_PASS_TO_USER = 0x40000000,
 };
 
-class InputEvent{
+class CDROID_PUBLIC_API InputEvent{
 protected:
     // Same debt family as SystemClock::NANOS_PER_MS: Java long is 64-bit,
     // so the port's constant must not ride the C++ long word size.
@@ -133,14 +134,14 @@ public:
     static std::string sourceToString(int32_t source);
 };
 
-std::ostream& operator<<(std::ostream& out, const InputEvent& event);
+CDROID_PUBLIC_API std::ostream& operator<<(std::ostream& out, const InputEvent& event);
 
 class KeyEvent;
 class MotionEvent;
 /*
  * Input event factory.
  */
-class InputEventFactoryInterface {
+class CDROID_PUBLIC_API InputEventFactoryInterface {
 protected:
     virtual ~InputEventFactoryInterface() { }
 
@@ -154,7 +155,7 @@ public:
 /*
  * An input event factory implementation that maintains a pool of input events.
  */
-class PooledInputEventFactory : public InputEventFactoryInterface {
+class CDROID_PUBLIC_API PooledInputEventFactory : public InputEventFactoryInterface {
 public:
     PooledInputEventFactory(size_t maxPoolSize = 20);
     virtual ~PooledInputEventFactory();
@@ -185,7 +186,7 @@ private:
     mutable std::mutex mPoolLock;
 };
 
-class IdGenerator {
+class CDROID_PUBLIC_API IdGenerator {
 private:
     static constexpr uint32_t SOURCE_SHIFT = 30;
 

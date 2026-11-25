@@ -9,6 +9,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_PATTERNPATHMOTION_H__
 #define __CDROID_TRANSITION_PATTERNPATHMOTION_H__
+#include <core/cdroidefs.h>
 
 #include <cairomm/matrix.h>
 #include <core/path.h>
@@ -24,7 +25,7 @@ class AttributeSet;
  * A PathMotion that takes a Path pattern and translates/rotates/scales it to fit between two
  * points. Ported from android-36 android.transition.PatternPathMotion.
  */
-class PatternPathMotion: public PathMotion {
+class CDROID_PUBLIC_API PatternPathMotion: public PathMotion {
   public:
     PatternPathMotion();
     PatternPathMotion(Context* context, AttributeSet* attrs);

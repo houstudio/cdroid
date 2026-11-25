@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TABLAYOUT_MEDIATOR_H__
 #define __TABLAYOUT_MEDIATOR_H__
+#include <core/cdroidefs.h>
 #include <widget/tablayout.h>
 #include <widgetEx/viewpager2.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class TabLayoutMediator {
+class CDROID_PUBLIC_API TabLayoutMediator {
 public:
     DECLARE_UIEVENT(void,TabConfigurationStrategy,TabLayout::Tab&,int);//void onConfigureTab(TabLayout::Tab& var1, int var2);
 private:
@@ -57,7 +58,7 @@ public:
     void populateTabsFromPagerAdapter();
 };
 
-class TabLayoutMediator::TabLayoutOnPageChangeCallback :public ViewPager2::OnPageChangeCallback {
+class CDROID_PUBLIC_API TabLayoutMediator::TabLayoutOnPageChangeCallback :public ViewPager2::OnPageChangeCallback {
 private:
     TabLayout* mTabLayout;
     int mPreviousScrollState;

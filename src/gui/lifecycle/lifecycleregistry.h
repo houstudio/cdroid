@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIFECYCLEREGISTRY_H__
 #define __LIFECYCLEREGISTRY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.LifecycleRegistry. Manages multiple observers and
  * drives them through the lifecycle state machine with the upstream sync
@@ -38,7 +39,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class LifecycleRegistry : public Lifecycle{
+class CDROID_PUBLIC_API LifecycleRegistry : public Lifecycle{
 public:
     explicit LifecycleRegistry(LifecycleOwner* provider);
     // Creates a registry without main-thread enforcement (for tests).
@@ -57,7 +58,7 @@ public:
 private:
     // Couples an observer (BY VALUE — its EventSet identity is the removal key) with its
     // bring-up state. No raw observer pointers, no adapter ownership.
-    struct ObserverWithState{
+    struct CDROID_PUBLIC_API ObserverWithState{
         LifecycleEventObserver observer;
         State state;
     };

@@ -10,6 +10,7 @@
  */
 #ifndef CDROID_NUMBERKEYLISTENER_H
 #define CDROID_NUMBERKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/basekeylistener.h>
 #include <text/inputfilter.h>
@@ -20,7 +21,7 @@ namespace cdroid {
 class Spannable;
 class Locale;
 
-class NumberKeyListener : public BaseKeyListener, public InputFilter {
+class CDROID_PUBLIC_API NumberKeyListener : public BaseKeyListener, public InputFilter {
 public:
     // KeyListener: resolve the key to an accepted char and insert it.
     bool onKeyDown(View& view, Editable& content, int keyCode, const KeyEvent& event) override;

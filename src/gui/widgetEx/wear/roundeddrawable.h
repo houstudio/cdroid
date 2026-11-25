@@ -17,9 +17,10 @@
 */
 #ifndef __ROUNDED_DRAWABLE_H__
 #define __ROUNDED_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 namespace cdroid{
-class RoundedDrawable:public Drawable {
+class CDROID_PUBLIC_API RoundedDrawable:public Drawable {
 private:
     int mBackgroundColor;
     int mRadius = 0;// Radius applied to corners in pixels

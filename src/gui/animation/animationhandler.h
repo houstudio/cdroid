@@ -17,20 +17,21 @@
  *********************************************************************************/
 #ifndef __ANIMATION_HANDLER__
 #define __ANIMATION_HANDLER__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <core/looper.h>
 #include <view/choreographer.h>
 
 namespace cdroid{
 class ObjectAnimator;
-class AnimationHandler{
+class CDROID_PUBLIC_API AnimationHandler{
 public:
-    class AnimationFrameCallback{
+    class CDROID_PUBLIC_API AnimationFrameCallback{
     public:
         virtual bool doAnimationFrame(int64_t)=0;
         virtual void commitAnimationFrame(int64_t)=0;
     };
-    class AnimationFrameCallbackProvider {
+    class CDROID_PUBLIC_API AnimationFrameCallbackProvider {
     public:
         virtual ~AnimationFrameCallbackProvider()=default;
         virtual void postFrameCallback(const Choreographer::FrameCallback& callback)=0;
@@ -45,7 +46,7 @@ public:
         virtual void setFrameDelay(long delay)=0;
     };
 private:
-    class MyFrameCallbackProvider :public AnimationFrameCallbackProvider {
+    class CDROID_PUBLIC_API MyFrameCallbackProvider :public AnimationFrameCallbackProvider {
     public:
         void postFrameCallback(const Choreographer::FrameCallback& callback)override;
         void postCommitCallback(Runnable& runnable, void* token)override;

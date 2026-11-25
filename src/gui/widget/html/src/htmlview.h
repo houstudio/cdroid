@@ -1,5 +1,6 @@
 #ifndef __HTML_VIEW_H__
 #define __HTML_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include "containers/linux/container_linux.h"
 //#include "http_loader.h"
@@ -7,7 +8,7 @@
 
 namespace cdroid{
 
-class HtmlView :public View::View,public container_linux {
+class CDROID_PUBLIC_API HtmlView :public View::View,public container_linux {
 private:
     std::string	m_url;
     std::string	m_base_url;

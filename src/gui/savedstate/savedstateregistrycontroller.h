@@ -1,5 +1,6 @@
 #ifndef __SAVEDSTATEREGISTRYCONTROLLER_H__
 #define __SAVEDSTATEREGISTRYCONTROLLER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.savedstate.SavedStateRegistryController. Owns a
  * SavedStateRegistry and drives attach/restore/save for the owner.
@@ -9,7 +10,7 @@
 namespace cdroid{
 namespace savedstate{
 
-class SavedStateRegistryController{
+class CDROID_PUBLIC_API SavedStateRegistryController{
 public:
     explicit SavedStateRegistryController(SavedStateRegistryOwner* owner);
     SavedStateRegistry& getSavedStateRegistry(){ return mRegistry; }

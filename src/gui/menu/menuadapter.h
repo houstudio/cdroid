@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __MENU_ADAPTER_H__
 #define __MENU_ADAPTER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapter.h>
 namespace cdroid{
 class MenuBuilder;
 class MenuPopup;
-class MenuAdapter:public BaseAdapter {
+class CDROID_PUBLIC_API MenuAdapter:public BaseAdapter {
 private:
     int mExpandedIndex = -1;
     bool mForceShowIcon;

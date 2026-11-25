@@ -1,5 +1,6 @@
 #ifndef __CONFIGURTATION_H__
 #define __CONFIGURTATION_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <core/parcel.h>
@@ -18,7 +19,7 @@ class XmlPullParser;   // readXmlAttrs (declared, definition disabled below)
  * with {@link android.app.Activity#getResources}:</p>
  * <pre>Configuration config = getResources().getConfiguration();</pre>
  */
-class Configuration final{
+class CDROID_PUBLIC_API Configuration final{
 private:
     /** AOSP private LocaleList mLocaleList — the authoritative locale state.
      *  Mutable so the const getLocales() can run the legacy-field fix-up

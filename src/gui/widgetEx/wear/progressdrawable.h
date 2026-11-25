@@ -17,10 +17,11 @@
 */
 #ifndef __PROGRESS_DRAWABLE_H__
 #define __PROGRESS_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 namespace cdroid{
 class ObjectAnimator;
-class ProgressDrawable:public Drawable {
+class CDROID_PUBLIC_API ProgressDrawable:public Drawable {
 private:
     static constexpr int MAX_LEVEL = 10000;
     static constexpr int NUMBER_OF_SEGMENTS = 5;

@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __VIEWGROUP_UTILS_H__
 #define __VIEWGROUP_UTILS_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 namespace cdroid{
-class ViewGroupUtils {
+class CDROID_PUBLIC_API ViewGroupUtils {
 private:
     ViewGroupUtils();
     static void offsetDescendantMatrix(ViewGroup* target, View* view, Cairo::Matrix& m);

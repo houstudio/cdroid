@@ -1,10 +1,11 @@
 #ifndef __CHECK_BOX_H__
 #define __CHECK_BOX_H__
+#include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 
 namespace cdroid{
 
-class CheckBox:public CompoundButton{
+class CDROID_PUBLIC_API CheckBox:public CompoundButton{
 public:
     CheckBox(Context*ctx);
     CheckBox(Context*ctx,const AttributeSet* attrs);

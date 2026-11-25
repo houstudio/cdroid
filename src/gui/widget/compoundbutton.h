@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __COMPOUND_BUTTON_H__
 #define __COMPOUND_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/checkable.h>
 namespace cdroid{
-class CompoundButton:public Button,public Checkable{
+class CDROID_PUBLIC_API CompoundButton:public Button,public Checkable{
 public:
     DECLARE_UIEVENT(void,OnCheckedChangeListener,CompoundButton&view,bool);
 private:

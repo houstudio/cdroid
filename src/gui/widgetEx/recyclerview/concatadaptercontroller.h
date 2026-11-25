@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONCAT_ADAPTER_CONTROLLER_H__
 #define __CONCAT_ADAPTER_CONTROLLER_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <unordered_map>
@@ -35,7 +36,7 @@ class WrapperAndLocalPosition;
  * behind ConcatAdapter - keeps the wrapper list, translates global positions
  * and forwards the nested notifications with the right offsets.
  */
-class ConcatAdapterController : public NestedAdapterWrapper::Callback {
+class CDROID_PUBLIC_API ConcatAdapterController : public NestedAdapterWrapper::Callback {
 private:
     ConcatAdapter& mConcatAdapter;
 
@@ -122,7 +123,7 @@ public:
  * Re-usable holder returned by findWrapperAndLocalPosition
  * (upstream ConcatAdapterController.WrapperAndLocalPosition).
  */
-class WrapperAndLocalPosition {
+class CDROID_PUBLIC_API WrapperAndLocalPosition {
 private:
     friend class ConcatAdapterController;
     NestedAdapterWrapper* mWrapper = nullptr;

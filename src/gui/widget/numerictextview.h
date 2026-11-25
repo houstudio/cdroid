@@ -1,8 +1,9 @@
 #ifndef __NUMERIC_TEXT_VIEW_H__
 #define __NUMERIC_TEXT_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 namespace cdroid{
-class NumericTextView:public TextView {
+class CDROID_PUBLIC_API NumericTextView:public TextView {
 public:
     DECLARE_UIEVENT(void,OnValueChangedListener,NumericTextView&,int/*value*/, bool/*isValid*/, bool/*isFinished*/);
 private:

@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_EXPLODE_H__
 #define __CDROID_TRANSITION_EXPLODE_H__
+#include <core/cdroidefs.h>
 
 #include <transition/visibility.h>
 
@@ -17,7 +18,7 @@ class AttributeSet;
  * Tracks visibility changes and moves views in/out from the edges of the scene, radiating
  * from the epicenter (or scene center). Ported from android-36 android.transition.Explode.
  */
-class Explode: public Visibility {
+class CDROID_PUBLIC_API Explode: public Visibility {
   public:
     Explode();
     Explode(Context* context, AttributeSet* attrs);

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __RADIOGROUP_H__
 #define __RADIOGROUP_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <widget/radiobutton.h>
 namespace cdroid{
 
 
-class RadioGroup: public LinearLayout{
+class CDROID_PUBLIC_API RadioGroup: public LinearLayout{
 public:
     class LayoutParams;
     // android-36 RadioGroup.OnCheckedChangeListener — (group, checkedId);
@@ -63,7 +64,7 @@ public:
     void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info)override;
     int getIndexWithinVisibleButtons(View* child)const;
 };
-class RadioGroup::LayoutParams:public LinearLayout::LayoutParams{
+class CDROID_PUBLIC_API RadioGroup::LayoutParams:public LinearLayout::LayoutParams{
 public:
     LayoutParams(Context*c,const AttributeSet&);
     LayoutParams(int w,int h);

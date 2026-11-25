@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __FRAMESQUENCE_PNG_H__
 #define __FRAMESQUENCE_PNG_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <cairomm/surface.h>
 #include <codecs/imagedecoder.h>
 #include <codecs/framesequence.h>
 namespace cdroid{
 
-class PngFrameSequence : public FrameSequence {
+class CDROID_PUBLIC_API PngFrameSequence : public FrameSequence {
 private:
     int32_t mImageWidth;
     int32_t mImageHeight;
@@ -55,7 +56,7 @@ public:
     static bool isPNG(const uint8_t*,uint32_t);
 };
 
-class PngFrameSequence::PngFrameSequenceState : public FrameSequenceState {
+class CDROID_PUBLIC_API PngFrameSequence::PngFrameSequenceState : public FrameSequenceState {
 private:
     png_structp png_ptr;
     png_infop png_info;

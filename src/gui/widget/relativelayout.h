@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __RELATIVE_LAYOUT_H__
 #define __RELATIVE_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <list>
 #include <set>
 namespace cdroid{
 
-class RelativeLayout:public ViewGroup{
+class CDROID_PUBLIC_API RelativeLayout:public ViewGroup{
 public:
     static constexpr int LTRUE = -1;
     static constexpr int LEFT_OF                  = 0;
@@ -49,7 +50,7 @@ public:
     static constexpr int ALIGN_PARENT_END         = 21;
     static constexpr int VERB_COUNT               = 22;
 
-    class LayoutParams:public MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
     private:
         int mRules[VERB_COUNT];
         int mInitialRules[VERB_COUNT];
@@ -79,9 +80,9 @@ public:
         const int* getRules();
     };
 private:
-    class DependencyGraph{
+    class CDROID_PUBLIC_API DependencyGraph{
     public:
-        class Node{
+        class CDROID_PUBLIC_API Node{
         public:
             View*view;
             /*The list of dependents for this node; a dependent is a node
@@ -102,7 +103,7 @@ private:
         void getSortedViews(std::vector<View*>&sorted,const int* rules,size_t ruleCount);
         std::list<Node*> findRoots(const int* rulesFilter,size_t ruleCount);
     };
-    struct TopToBottomLeftToRightComparator{
+    struct CDROID_PUBLIC_API TopToBottomLeftToRightComparator{
         bool operator()(const View* lhs, const View* rhs)const;
     };
 private:

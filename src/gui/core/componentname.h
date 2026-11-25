@@ -1,5 +1,6 @@
 #ifndef __COMPONENTNAME_H__
 #define __COMPONENTNAME_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of android.content.ComponentName — an opaque identifier for an application component
  * (an Activity/Service/etc.), defined by package name + class name. CDROID uses it to name the
@@ -9,7 +10,7 @@
 #include <string>
 namespace cdroid{
 
-class ComponentName{
+class CDROID_PUBLIC_API ComponentName{
 public:
     ComponentName() = default;
     ComponentName(const std::string& pkg, const std::string& cls) : mPackage(pkg), mClass(cls) {}

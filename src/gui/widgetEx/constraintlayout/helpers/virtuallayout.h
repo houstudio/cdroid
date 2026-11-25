@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_VIRTUAL_LAYOUT_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_VIRTUAL_LAYOUT_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/helpers/constrainthelper.h>
 #include <widgetEx/constraintlayout/core/widgets/virtuallayout.h>
@@ -33,7 +34,7 @@ namespace cdroid {
 
 class ConstraintLayout;
 
-class VirtualLayout : public ConstraintHelper {
+class CDROID_PUBLIC_API VirtualLayout : public ConstraintHelper {
   public:
     VirtualLayout(Context* ctx);
     VirtualLayout(Context* ctx, const AttributeSet* attrs);

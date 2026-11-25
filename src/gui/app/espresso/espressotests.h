@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ESPRESSOTESTS_H
 #define CDROID_ESPRESSO_ESPRESSOTESTS_H
+#include <core/cdroidefs.h>
 
 /*
  * CDROID test loader — the in-process replacement for the JUnit/Instrumentation
@@ -22,9 +23,9 @@
 namespace cdroid {
 namespace espresso {
 
-class EspressoTestRegistry {
+class CDROID_PUBLIC_API EspressoTestRegistry {
 public:
-    struct Entry {
+    struct CDROID_PUBLIC_API Entry {
         std::string name;
         std::function<void()> fn;
     };

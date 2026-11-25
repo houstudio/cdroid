@@ -1,5 +1,6 @@
 #ifndef __CDROID_KEYBOARDSHORTCUTINFO_H__
 #define __CDROID_KEYBOARDSHORTCUTINFO_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 
@@ -23,7 +24,7 @@ class Icon;
  *  - Parcelable: describeContents/writeToParcel are wired through the port's
  *    Parcel; the icon leg is deferred (see the writeToParcel comment).
  */
-class KeyboardShortcutInfo : public Parcelable{
+class CDROID_PUBLIC_API KeyboardShortcutInfo : public Parcelable{
 private:
     std::string mLabel;
     Icon* mIcon;

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ACTION_MENUITEM_H__
 #define __ACTION_MENUITEM_H__
+#include <core/cdroidefs.h>
 #include <menu/menuitem.h>
 namespace cdroid{
 class Intent;
 class Context;
-class ActionMenuItem:public MenuItem {
+class CDROID_PUBLIC_API ActionMenuItem:public MenuItem {
 private:
     static constexpr int NO_ICON = 0;
     static constexpr int CHECKABLE      = 0x00000001;

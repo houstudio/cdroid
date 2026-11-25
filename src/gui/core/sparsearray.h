@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __SPARSE_ARRAY_H__
 #define __SPARSE_ARRAY_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <algorithm>
 
 namespace cdroid{
 
 template<typename K,typename T>
-class SparseArrayImpl{
+class CDROID_PUBLIC_API SparseArrayImpl{
 private:
     std::vector<K>mKeys;
     std::vector<T>mValues;

@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __TOGGLE_BUTTON_H__
 #define __TOGGLE_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 namespace cdroid{
-class ToggleButton:public CompoundButton{
+class CDROID_PUBLIC_API ToggleButton:public CompoundButton{
 private:
     float mDisabledAlpha;
     std::u16string mTextOn;   // u16: pool-native, per-flip zero transcode

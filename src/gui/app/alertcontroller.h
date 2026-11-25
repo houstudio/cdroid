@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALERT_CONTROLLER_H__
 #define __ALERT_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/edittext.h>
 #include <widget/imageview.h>
@@ -32,7 +33,7 @@ namespace cdroid{
 class Cursor;
 class TypedArray;
 
-class AlertController{
+class CDROID_PUBLIC_API AlertController{
 public:
     // Public like ~Dialog (74f99a303): ~AlertDialog deletes the controller.
     ~AlertController();
@@ -44,7 +45,7 @@ public:
     // the posted teardown runs.
     void unbindListAdapter();
     DECLARE_UIEVENT(void,OnPrepareListViewListener,ListView&);
-    class RecycleListView:public ListView {
+    class CDROID_PUBLIC_API RecycleListView:public ListView {
     private:
         friend class AlertController;
         int mPaddingTopNoTitle;
@@ -56,7 +57,7 @@ public:
         RecycleListView(Context* context,const AttributeSet* attrs);
         void setHasDecor(bool hasTitle, bool hasButtons);
     };
-    class AlertParams {
+    class CDROID_PUBLIC_API AlertParams {
     public:
         Context* mContext;
         // True when mContext is a ContextThemeWrapper owned by this AlertParams

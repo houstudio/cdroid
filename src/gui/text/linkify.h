@@ -1,5 +1,6 @@
 #ifndef CDROID_TEXT_LINKIFY_H
 #define CDROID_TEXT_LINKIFY_H
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <functional>
@@ -28,7 +29,7 @@ class MovementMethod;
  * the pre-libphonenumber behaviour (Patterns.PHONE + the digit-count match
  * filter + digitsAndPlusOnly transform). MAP_ADDRESSES is a no-op (depends on
  * WebView.findAddress, deprecated upstream). */
-class Linkify {
+class CDROID_PUBLIC_API Linkify {
 public:
     static constexpr int WEB_URLS        = 0x01;
     static constexpr int EMAIL_ADDRESSES = 0x02;
@@ -48,7 +49,7 @@ public:
     static bool addLinks(TextView* text, int mask);
 
 private:
-    struct LinkSpec { std::string url; int start = 0; int end = 0; };
+    struct CDROID_PUBLIC_API LinkSpec { std::string url; int start = 0; int end = 0; };
 
     static constexpr int PHONE_NUMBER_MINIMUM_DIGITS = 5;
 

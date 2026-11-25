@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ACCESSIBILITY_VIEW_COMMAND_H__
 #define __ACCESSIBILITY_VIEW_COMMAND_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{
 
@@ -28,10 +29,10 @@ class Bundle;
     of ViewCompat.add/replaceAccessibilityAction, collapsed onto View in CDROID.)
     Commands are borrowed: the view's action list keeps the raw pointer and the
     caller owns the instance, mirroring the androidx reference semantics. */
-class AccessibilityViewCommand {
+class CDROID_PUBLIC_API AccessibilityViewCommand {
 public:
     /** Object containing arguments passed into an AccessibilityViewCommand. */
-    class CommandArguments {
+    class CDROID_PUBLIC_API CommandArguments {
     public:
         virtual ~CommandArguments() = default;
         void setBundle(Bundle* bundle);
@@ -49,46 +50,46 @@ public:
 
     /** Arguments for AccessibilityNodeInfo::AccessibilityAction
         ACTION_NEXT_AT_MOVEMENT_GRANULARITY / ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY. */
-    class MoveAtGranularityArguments : public CommandArguments {
+    class CDROID_PUBLIC_API MoveAtGranularityArguments : public CommandArguments {
     public:
         int getGranularity() const;
         bool getExtendSelection() const;
     };
 
     /** Arguments for ACTION_NEXT_HTML_ELEMENT / ACTION_PREVIOUS_HTML_ELEMENT. */
-    class MoveHtmlArguments : public CommandArguments {
+    class CDROID_PUBLIC_API MoveHtmlArguments : public CommandArguments {
     public:
         std::string getHTMLElement() const;
     };
 
     /** Arguments for ACTION_SET_SELECTION. */
-    class SetSelectionArguments : public CommandArguments {
+    class CDROID_PUBLIC_API SetSelectionArguments : public CommandArguments {
     public:
         int getStart() const;
         int getEnd() const;
     };
 
     /** Arguments for ACTION_SET_TEXT. */
-    class SetTextArguments : public CommandArguments {
+    class CDROID_PUBLIC_API SetTextArguments : public CommandArguments {
     public:
         std::string getText() const;
     };
 
     /** Arguments for ACTION_SCROLL_TO_POSITION. */
-    class ScrollToPositionArguments : public CommandArguments {
+    class CDROID_PUBLIC_API ScrollToPositionArguments : public CommandArguments {
     public:
         int getRow() const;
         int getColumn() const;
     };
 
     /** Arguments for ACTION_SET_PROGRESS. */
-    class SetProgressArguments : public CommandArguments {
+    class CDROID_PUBLIC_API SetProgressArguments : public CommandArguments {
     public:
         float getProgress() const;
     };
 
     /** Arguments for ACTION_MOVE_WINDOW. */
-    class MoveWindowArguments : public CommandArguments {
+    class CDROID_PUBLIC_API MoveWindowArguments : public CommandArguments {
     public:
         int getX() const;
         int getY() const;

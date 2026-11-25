@@ -26,13 +26,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_CUSTOM_ATTRIBUTE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_CUSTOM_ATTRIBUTE_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
 
 namespace cdroid {
 
-class CustomAttribute {
+class CDROID_PUBLIC_API CustomAttribute {
   public:
     enum class AttributeType {
         INT_TYPE,

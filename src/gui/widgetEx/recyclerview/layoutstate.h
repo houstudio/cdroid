@@ -17,8 +17,9 @@
  *********************************************************************************/
 #ifndef __LAYOUT_STATE_H__
 #define __LAYOUT_STATE_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class LayoutState {
+class CDROID_PUBLIC_API LayoutState {
 public:
     static constexpr int LAYOUT_START = -1;
     static constexpr int LAYOUT_END = 1;

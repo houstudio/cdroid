@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SIMPLE_MONTHVIEW_H__
 #define __SIMPLE_MONTHVIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/calendar.h>
 #include <core/typeface.h>
@@ -26,7 +27,7 @@ namespace cdroid{
 
 class NumberFormat;   // content/numberformat.h — the day formatter below
 
-class SimpleMonthView:public View{
+class CDROID_PUBLIC_API SimpleMonthView:public View{
 public:
     DECLARE_UIEVENT(void,OnDayClickListener,SimpleMonthView& view, Calendar& day);
 private:
@@ -181,7 +182,7 @@ public:
   * Provides a virtual view hierarchy for interfacing with an accessibility
   * service.
   */
-class SimpleMonthView::MonthViewTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API SimpleMonthView::MonthViewTouchHelper:public ExploreByTouchHelper {
 private:
     static const std::string DATE_FORMAT;
     SimpleMonthView*mSMV;

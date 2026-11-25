@@ -15,10 +15,11 @@
  */
 #ifndef __RANGE_STACKED_BARCHART_H__
 #define __RANGE_STACKED_BARCHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/rangebarchart.h>
 
 namespace cdroid{
-class RangeStackedBarChart :public RangeBarChart {
+class CDROID_PUBLIC_API RangeStackedBarChart :public RangeBarChart {
 public:
     RangeStackedBarChart() :RangeBarChart(Type::STACKED){
     }

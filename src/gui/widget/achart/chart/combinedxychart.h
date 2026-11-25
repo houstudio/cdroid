@@ -16,13 +16,14 @@
  */
 #ifndef __COMBINED_XYCHART_H__
 #define __COMBINED_XYCHART_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <widget/achart/chart/xychart.h>
 namespace cdroid{
 /**
  * The combined XY chart rendering class.
  */
-class CombinedXYChart :public XYChart {
+class CDROID_PUBLIC_API CombinedXYChart :public XYChart {
 private:
     std::vector<XYChart*> mCharts;
     XYChart* getXYChart(const std::string& type)const;

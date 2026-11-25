@@ -27,6 +27,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CIRCULARFLOW_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CIRCULARFLOW_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -35,7 +36,7 @@
 
 namespace cdroid {
 
-class CircularFlow : public ConstraintHelper {
+class CDROID_PUBLIC_API CircularFlow : public ConstraintHelper {
   public:
     CircularFlow(Context* ctx, const AttributeSet* attrs);
     CircularFlow(Context* ctx,const AttributeSet* attrs,int defStyleAttr);

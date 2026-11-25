@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWFINDER_H
 #define CDROID_ESPRESSO_VIEWFINDER_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewFinder (+ base.ViewFinderImpl) — uses
@@ -15,7 +16,7 @@ namespace espresso {
 
 class RootViewPicker;
 
-class ViewFinder {
+class CDROID_PUBLIC_API ViewFinder {
 public:
     virtual ~ViewFinder() = default;
 
@@ -30,7 +31,7 @@ public:
     virtual View* getView() = 0;
 };
 
-class ViewFinderImpl : public ViewFinder {
+class CDROID_PUBLIC_API ViewFinderImpl : public ViewFinder {
 public:
     ViewFinderImpl(MatcherPtr<View> viewMatcher, RootViewPicker& rootViewPicker);
 

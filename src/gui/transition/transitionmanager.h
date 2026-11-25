@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONMANAGER_H__
 #define __CDROID_TRANSITION_TRANSITIONMANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -38,7 +39,7 @@ namespace cdroid {
  * Fade+ChangeBounds). TransitionSet is not yet ported, so the default is currently Fade;
  * it will switch to AutoTransition once TransitionSet lands.
  */
-class TransitionManager {
+class CDROID_PUBLIC_API TransitionManager {
   public:
     void setDefaultTransition(Transition* transition);
     static Transition* getDefaultTransition();

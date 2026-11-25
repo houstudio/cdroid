@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_HELPER_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_HELPER_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -38,7 +39,7 @@ namespace cdroid {
 
 class ConstraintLayout;
 
-class ConstraintHelper : public View {
+class CDROID_PUBLIC_API ConstraintHelper : public View {
   public:
     ConstraintHelper(Context* ctx, const AttributeSet* attrs);
     ConstraintHelper(Context* ctx,const AttributeSet* attrs,int defStyleAttr);

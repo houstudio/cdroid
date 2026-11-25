@@ -17,15 +17,16 @@
 
 #ifndef __XYSERIES_RENDERER_H__
 #define __XYSERIES_RENDERER_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/pointstyle.h>
 #include <widget/achart/renderer/simpleseriesrenderer.h>
 namespace cdroid{
 /**
  * A renderer for the XY type series.
  */
-class XYSeriesRenderer :public SimpleSeriesRenderer {
+class CDROID_PUBLIC_API XYSeriesRenderer :public SimpleSeriesRenderer {
 public:
-    class FillOutsideLine{
+    class CDROID_PUBLIC_API FillOutsideLine{
     public:
         enum Type {
             NONE, BOUNDS_ALL, BOUNDS_BELOW, BOUNDS_ABOVE, BELOW, ABOVE

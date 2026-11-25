@@ -17,16 +17,17 @@
 */
 #ifndef __FLING_WATCHER_FACTORY_H__
 #define __FLING_WATCHER_FACTORY_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <unordered_map>
 namespace cdroid{
 
 // Ported from androidx.wear.widget.drawer.FlingWatcherFactory (FlingWatcherFactory.java:38-102).
-class FlingWatcherFactory{
+class CDROID_PUBLIC_API FlingWatcherFactory{
 public:
     /** Notified when a fling completes and the view has settled. Polling may be used to determine
      *  when the fling has completed, so there may be up to a 100ms delay. */
-    class FlingListener{
+    class CDROID_PUBLIC_API FlingListener{
     public:
         virtual ~FlingListener() = default;
         virtual void onFlingComplete(View& view) = 0;
@@ -34,7 +35,7 @@ public:
 
     /** Watches a given view to detect the end of a fling. Will notify a FlingListener when the
      *  end is found. */
-    class FlingWatcher{
+    class CDROID_PUBLIC_API FlingWatcher{
     public:
         virtual ~FlingWatcher() = default;
         virtual void watch() = 0;

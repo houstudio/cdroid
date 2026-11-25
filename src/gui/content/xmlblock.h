@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __XMLBLOCK_H__
 #define __XMLBLOCK_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <memory>
@@ -28,7 +29,7 @@ namespace cdroid{
 
 // Port of android.content.res.XmlBlock: owns the binary-AXML bytes and their
 // ResXMLTree, and hands out parsers over them (XmlBlock.newParser()).
-class XmlBlock{
+class CDROID_PUBLIC_API XmlBlock{
 public:
     // AOSP XmlBlock(byte[] data). data: raw binary AXML bytes (first two
     // bytes 0x03 0x00 = RES_XML_TYPE).
@@ -57,7 +58,7 @@ private:
 // Port of android.content.res.XmlBlock.Parser — the binary-AXML pull parser.
 // Drives the ResXMLParser directly from next(), tracking event/depth state in
 // members (AOSP member shape, no event queue).
-class XmlBlock::Parser:public XmlPullParser{
+class CDROID_PUBLIC_API XmlBlock::Parser:public XmlPullParser{
 public:
     // AOSP's Parser(long parseState, XmlBlock block) is package-private; the
     // C++ shape takes block ownership (see XmlBlock::newParser).

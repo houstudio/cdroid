@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __NAVI_INFLATOR_H__
 #define __NAVI_INFLATOR_H__
+#include <core/cdroidefs.h>
 
 #include <navigation/navigatorprovider.h>
 //frameworks/support/navigation/runtime/src/main/java/androidx/navigation/NavInflater.java
 namespace cdroid{
 
-class NavInflater {
+class CDROID_PUBLIC_API NavInflater {
     /**
      * Metadata key for defining an app's default navigation graph.
      *

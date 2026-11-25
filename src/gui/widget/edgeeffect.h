@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __EDGE_EFFECT_H__
 #define __EDGE_EFFECT_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/context.h>
 #include <animation/interpolators.h>
 
 namespace cdroid{
 
-class EdgeEffect{
+class CDROID_PUBLIC_API EdgeEffect{
 public:
     /* AOSP EdgeEffect TYPE constants (public: scrolling containers query the
      * mode to apply stretch-translation vs glow-drawing — mutually exclusive). */

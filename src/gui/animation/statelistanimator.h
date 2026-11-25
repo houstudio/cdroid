@@ -17,15 +17,16 @@
  *********************************************************************************/
 #ifndef __STATELIST_ANIMATOR_H__
 #define __STATELIST_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <animation/valueanimator.h>
 namespace cdroid{
 
-class StateListAnimator{
+class CDROID_PUBLIC_API StateListAnimator{
 protected:
     class Tuple;
 private:
     friend class AnimatorInflater;
-    class StateListAnimatorConstantState: public std::enable_shared_from_this<StateListAnimatorConstantState>,public ConstantState<StateListAnimator*>{
+    class CDROID_PUBLIC_API StateListAnimatorConstantState: public std::enable_shared_from_this<StateListAnimatorConstantState>,public ConstantState<StateListAnimator*>{
     protected:
         // Owns the source animator (AOSP relies on GC); see Animator's
         // AnimatorConstantState for the ownership contract.
@@ -67,7 +68,7 @@ public:
     std::shared_ptr<ConstantState<StateListAnimator*>>createConstantState();
 };
 
-class StateListAnimator::Tuple{
+class CDROID_PUBLIC_API StateListAnimator::Tuple{
 public:
     std::vector<int>mSpecs;
     Animator* mAnimator;

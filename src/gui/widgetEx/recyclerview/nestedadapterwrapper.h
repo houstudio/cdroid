@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NESTED_ADAPTER_WRAPPER_H__
 #define __NESTED_ADAPTER_WRAPPER_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/recyclerview/viewtypestorage.h>
@@ -29,10 +30,10 @@ namespace cdroid {
  * that is added to a ConcatAdapter, translating its local notifications to
  * the controller's callbacks and mapping view types / stable ids.
  */
-class NestedAdapterWrapper {
+class CDROID_PUBLIC_API NestedAdapterWrapper {
 public:
     /** Implemented by the ConcatAdapterController. */
-    class Callback {
+    class CDROID_PUBLIC_API Callback {
     public:
         virtual ~Callback() = default;
         virtual void onChanged(NestedAdapterWrapper& wrapper) = 0;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROPERTY_VALUES_HOLDER_H__
 #define __PROPERTY_VALUES_HOLDER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <functional>
@@ -36,13 +37,13 @@ namespace cdroid{
 // AOSP TypeEvaluator — canonical definition lives in keyframes.h (TypeEvaluatorFn).
 using TypeEvaluator = TypeEvaluatorFn;
 
-class PropertyValuesHolder{
+class CDROID_PUBLIC_API PropertyValuesHolder{
 public:
     friend class ValueAnimator;
     using PropertySetter = std::function<void(void*target,const std::string&prop,AnimateValue&v)>;
     using PropertyGetter = std::function<AnimateValue(void*target,const std::string&prop)>;
     using OnPropertyChangedListener = std::function<void(const std::string&,void*target,float)>;
-    class PropertyValues {
+    class CDROID_PUBLIC_API PropertyValues {
     public:
         int type;
         std::string propertyName;

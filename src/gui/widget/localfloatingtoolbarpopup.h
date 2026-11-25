@@ -24,6 +24,7 @@
  *********************************************************************************/
 #ifndef __LOCAL_FLOATING_TOOLBAR_POPUP_H__
 #define __LOCAL_FLOATING_TOOLBAR_POPUP_H__
+#include <core/cdroidefs.h>
 #include <widget/floatingtoolbarpopup.h>
 #include <widget/popupwindow.h>
 #include <widget/listview.h>
@@ -41,11 +42,11 @@ class ViewGroup;
 class LayoutInflater;
 class MenuItem;
 
-class LocalFloatingToolbarPopup : public FloatingToolbarPopup {
+class CDROID_PUBLIC_API LocalFloatingToolbarPopup : public FloatingToolbarPopup {
 public:
     /** Represents the identity of a MenuItem rendered in a FloatingToolbarPopup.
      *  Ported from AOSP public static final class MenuItemRepr. */
-    class MenuItemRepr {
+    class CDROID_PUBLIC_API MenuItemRepr {
     public:
         int itemId = 0;
         int groupId = 0;
@@ -199,7 +200,7 @@ private:
     // =================================================================================
 
     /** A custom ListView for the overflow panel. Ported from AOSP OverflowPanel. */
-    class OverflowPanel : public ListView {
+    class CDROID_PUBLIC_API OverflowPanel : public ListView {
     public:
         using ListView::awakenScrollBars;   // expose protected base (AOSP overrides to expose)
         explicit OverflowPanel(LocalFloatingToolbarPopup* popup);
@@ -212,7 +213,7 @@ private:
     /** Adapter backing the overflow ListView. AOSP uses an anonymous
      *  ArrayAdapter<MenuItem> with an overridden getView that delegates to
      *  OverflowPanelViewHelper; this nested class is the C++ equivalent. */
-    class OverflowItemAdapter : public Adapter {
+    class CDROID_PUBLIC_API OverflowItemAdapter : public Adapter {
     public:
         explicit OverflowItemAdapter(LocalFloatingToolbarPopup* popup) : mPopup(popup) {}
         int getCount() const override;
@@ -230,7 +231,7 @@ private:
 
     /** A helper for generating views for the overflow panel.
      *  Ported from AOSP OverflowPanelViewHelper. */
-    class OverflowPanelViewHelper {
+    class CDROID_PUBLIC_API OverflowPanelViewHelper {
     public:
         OverflowPanelViewHelper(Context* context, int iconTextSpacing);
         ~OverflowPanelViewHelper();

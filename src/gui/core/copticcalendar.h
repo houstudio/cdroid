@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __COPTIC_CALENDAR_H__
 #define __COPTIC_CALENDAR_H__
+#include <core/cdroidefs.h>
 #include <core/cecalendar.h>
 
 namespace cdroid {
 
-class CopticCalendar : public CECalendar {
+class CDROID_PUBLIC_API CopticCalendar : public CECalendar {
 public:
     CopticCalendar();
     CopticCalendar(int year, int month, int date);

@@ -1,11 +1,12 @@
 #ifndef __LINE_BREAK_CONFIG_SPAN_H__
 #define __LINE_BREAK_CONFIG_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 #include <text/linebreakconfig.h>
 namespace cdroid{
 // Ported from android-36 android/text/style/LineBreakConfigSpan.java
 // Implements ParcelableSpan; queried via make_span_filter<LineBreakConfigSpan>().
-class LineBreakConfigSpan : public ParcelableSpan {
+class CDROID_PUBLIC_API LineBreakConfigSpan : public ParcelableSpan {
 public:
     LineBreakConfigSpan(const LineBreakConfig& lineBreakConfig)
         : mLineBreakConfig(lineBreakConfig) {

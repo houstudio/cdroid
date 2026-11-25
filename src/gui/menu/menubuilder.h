@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_BUILDER_H__
 #define __MENU_BUILDER_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 namespace cdroid{
 class Context;
@@ -27,7 +28,7 @@ class MenuPresenter;
 class SubMenuBuilder;
 class ContextMenuInfo;
 
-class MenuBuilder:virtual public Menu {
+class CDROID_PUBLIC_API MenuBuilder:virtual public Menu {
 private:
     static constexpr const char* PRESENTER_KEY = "android:menu:presenters";
     static constexpr const char* ACTION_VIEW_STATES_KEY = "android:menu:actionviewstates";
@@ -35,7 +36,7 @@ private:
     friend MenuItemImpl;
     friend SubMenuBuilder;
 public:
-    struct Callback {
+    struct CDROID_PUBLIC_API Callback {
         std::function<bool(MenuBuilder&,MenuItem&)> onMenuItemSelected;
         std::function<void(MenuBuilder&)> onMenuModeChange;
     };

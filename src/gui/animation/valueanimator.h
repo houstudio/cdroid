@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VALUEANIMATOR_H__
 #define __VALUEANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <animation/animatorset.h>
 #include <animation/propertyvaluesholder.h>
 #include <animation/animationhandler.h>
@@ -24,7 +25,7 @@
 
 namespace cdroid{
 
-class ValueAnimator:public Animator,public AnimationHandler::AnimationFrameCallback{
+class CDROID_PUBLIC_API ValueAnimator:public Animator,public AnimationHandler::AnimationFrameCallback{
 public:
     static constexpr int RESTART = 1;
     static constexpr int REVERSE = 2;

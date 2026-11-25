@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __FOCUS_FINDER_H__
 #define __FOCUS_FINDER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
 namespace cdroid{
 
-class FocusFinder{
+class CDROID_PUBLIC_API FocusFinder{
 private:
     ViewGroup* getEffectiveRoot(ViewGroup* root, View* focused);
     View* findNextUserSpecifiedKeyboardNavigationCluster(View*root, View*currentCluster,int direction);
@@ -45,7 +46,7 @@ private:
      * this should be a no-op.
      * Port of android-36 FocusFinder.UserSpecifiedFocusComparator.
      */
-    class UserSpecifiedFocusComparator {
+    class CDROID_PUBLIC_API UserSpecifiedFocusComparator {
     public:
         /** android-36 NextFocusGetter: View get(View root, View view). */
         typedef std::function<View*(View*, View*)> NextFocusGetter;

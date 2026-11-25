@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FASTSCROLLER_H__
 #define __FASTSCROLLER_H__
+#include <core/cdroidefs.h>
 #include <widget/imageview.h>
 #include <widget/textview.h>
 #include <widget/abslistview.h>
@@ -25,7 +26,7 @@
 #include <memory>
 
 namespace cdroid{
-class FastScroller{
+class CDROID_PUBLIC_API FastScroller{
 private:
     /** Duration of fade-out animation. */
     static constexpr int DURATION_FADE_OUT = 300;

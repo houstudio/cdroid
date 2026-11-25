@@ -1,8 +1,9 @@
 #ifndef __PACKED_OBJECT_VECTOR_H__
 #define __PACKED_OBJECT_VECTOR_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 template<typename E>
-class PackedObjectVector{
+class CDROID_PUBLIC_API PackedObjectVector{
 private:
     int mColumns;
     int mRows;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TILE_LIST_H__
 #define __TILE_LIST_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <core/sparsearray.h>
@@ -32,7 +33,7 @@ namespace cdroid {
 template <class T>
 class TileList {
 public:
-    class Tile {
+    class CDROID_PUBLIC_API Tile {
     public:
         std::vector<T> mItems;
         int mStartPosition;

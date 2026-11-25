@@ -1,5 +1,6 @@
 #ifndef __ANDROID_TEXT_LAYOUT_H__
 #define __ANDROID_TEXT_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <utility>
 #include <cfloat>
@@ -17,7 +18,7 @@
 namespace cdroid{
 class Directions;
 class TabStops;
-class Layout {
+class CDROID_PUBLIC_API Layout {
 public:
     static constexpr int DIR_LEFT_TO_RIGHT = 1;
     static constexpr int DIR_RIGHT_TO_LEFT = -1;
@@ -110,7 +111,7 @@ public:
     // android-36 Layout.Builder: high-level facade that picks BoringLayout (single boring line)
     // vs StaticLayout (everything else). Implementation (build/isBoring) is in layout.cc since it
     // needs the BoringLayout/StaticLayout full definitions.
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     public:
         Builder(CharSequence* text, int start, int end, TextPaint* paint, int width)
             : mText(text), mStart(start), mEnd(end), mPaint(paint), mWidth(width),
@@ -403,7 +404,7 @@ public:
     virtual int getEllipsisStart(int line)const=0;
     virtual int getEllipsisCount(int line)const=0;
 
-    class Ellipsizer : virtual public CharSequence{//, public GetChars {
+    class CDROID_PUBLIC_API Ellipsizer : virtual public CharSequence{//, public GetChars {
     public:
         CharSequence* mText;
         Layout* mLayout = nullptr;
@@ -424,7 +425,7 @@ public:
         std::u16string toUTF16() const override;
     };
 
-    class SpannedEllipsizer : public Ellipsizer, public Spanned {
+    class CDROID_PUBLIC_API SpannedEllipsizer : public Ellipsizer, public Spanned {
     private:
         Spanned* mSpanned;
     public:
@@ -452,7 +453,7 @@ private:
     // Caller must size horizontalBounds to 2 * (lineEnd - lineStart). Backs fillCharacterBounds.
     void fillHorizontalBoundsForLine(int line, float* horizontalBounds);
     // android-36 per-character bounds callback. onEnd (optional) is called after the last char.
-    struct CharacterBoundsListener {
+    struct CDROID_PUBLIC_API CharacterBoundsListener {
         std::function<void(int index, int lineNum, float left, float top, float right, float bottom)> onCharacterBounds;
         std::function<void()> onEnd;
     };
@@ -489,7 +490,7 @@ protected:
     TextPaint* mPaint;
 };
 
-class Directions {
+class CDROID_PUBLIC_API Directions {
 public:
     std::vector<int> mDirections;
     Directions(const std::vector<int>& dirs) {
@@ -519,7 +520,7 @@ public:
     }
 };
 
-class TabStops {
+class CDROID_PUBLIC_API TabStops {
     std::vector<float> mStops;
     int mNumStops;
     float mIncrement;

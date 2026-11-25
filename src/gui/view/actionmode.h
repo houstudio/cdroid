@@ -1,5 +1,6 @@
 #ifndef __ACTIONMODE_H__
 #define __ACTIONMODE_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <functional>
 #include <core/rect.h>   // Rect (CRect<int> typedef, 不能前向声明)
@@ -8,7 +9,7 @@ class View;          // view/view.h (前向声明; 避免与 view.h 互含成环
 class Menu;          // menu/menu.h (Callback getMenu 用)
 class MenuItem;      // menu/menuitem.h
 class MenuInflater;  // menu/menuinflater.h
-class ActionMode {
+class CDROID_PUBLIC_API ActionMode {
 public:
     virtual ~ActionMode()=default;
     static constexpr int TYPE_PRIMARY = 0;
@@ -89,7 +90,7 @@ public:
         return true;
     }
 
-    struct Callback {
+    struct CDROID_PUBLIC_API Callback {
         std::function<bool(ActionMode&,Menu&)> onCreateActionMode;//(ActionMode& mode, Menu& menu);
 
         std::function<bool(ActionMode&,Menu&)>onPrepareActionMode;//(ActionMode& mode, Menu& menu);
@@ -109,7 +110,7 @@ public:
      * {@link ActionMode#TYPE_FLOATING} to ensure the positioning doesn't obscure app content. If
      * an app fails to provide a subclass of this class, a default implementation will be used.
      */
-    class Callback2:public ActionMode::Callback {
+    class CDROID_PUBLIC_API Callback2:public ActionMode::Callback {
     public:
         /**
          * Called when an ActionMode needs to be positioned on screen, potentially occluding view

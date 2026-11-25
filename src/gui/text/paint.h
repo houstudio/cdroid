@@ -1,5 +1,6 @@
 #ifndef __CDROID_PAINT_H__
 #define __CDROID_PAINT_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -14,7 +15,7 @@ class CharSequence;
 class Typeface;
 class Canvas;
 class Path;
-class Paint{
+class CDROID_PUBLIC_API Paint{
 public:
     enum StartHyphenEdit{
         START_HYPHEN_EDIT_NO_EDIT = 0x00,
@@ -30,14 +31,14 @@ public:
         END_HYPHEN_EDIT_INSERT_UCAS_HYPHEN = 0x05,
         END_HYPHEN_EDIT_INSERT_ZWJ_AND_HYPHEN = 0x06
     };
-    struct FontMetrics {
+    struct CDROID_PUBLIC_API FontMetrics {
         float top;
         float ascent;
         float descent;
         float bottom;
         float leading;
     };
-    struct FontMetricsInt {
+    struct CDROID_PUBLIC_API FontMetricsInt {
         int top;
         int ascent;
         int descent;

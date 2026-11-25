@@ -17,6 +17,8 @@
  *********************************************************************************/
 #ifndef __CALLBACK_BASE_H__
 #define __CALLBACK_BASE_H__
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API
+#include <core/cdroidefs.h>
 #include <functional>
 #include <type_traits>
 #include <atomic>
@@ -101,7 +103,7 @@ public:
     }
 };
 
-class EventSet{
+class CDROID_PUBLIC_API EventSet{
 /*The Event(Listener)'s container to hold multi Evnet(Listener)*/
 protected:
     std::shared_ptr<void*>mID;

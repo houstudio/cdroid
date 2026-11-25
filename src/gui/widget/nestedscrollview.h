@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NESTED_SCROLLVIEW_H__
 #define __NESTED_SCROLLVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/edgeeffect.h>
 #include <widget/overscroller.h>
@@ -27,7 +28,7 @@ class NestedScrollingParentHelper;
 class NestedScrollingChildHelper;
 class HapticScrollFeedbackProvider;
 
-class NestedScrollView:public FrameLayout{
+class CDROID_PUBLIC_API NestedScrollView:public FrameLayout{
 public:
     bool performAccessibilityActionInternal(int action, Bundle* arguments)override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
@@ -220,7 +221,7 @@ public:
     void draw(Canvas& canvas)override;
 };
 
-class NestedScrollView::SavedState:public BaseSavedState{
+class CDROID_PUBLIC_API NestedScrollView::SavedState:public BaseSavedState{
 public:
     int scrollPosition;
 public:

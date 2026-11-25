@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_NAVIGATION_DRAWER_ADAPTER_H__
 #define __WEARABLE_NAVIGATION_DRAWER_ADAPTER_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{
 
@@ -28,7 +29,7 @@ class WearableNavigationDrawerPresenter;
  *  WearableNavigationDrawerView.WearableNavigationDrawerAdapter
  *  (WearableNavigationDrawerView.java lines 250-290); it is ported as a
  *  top-level class (C++ has no inner classes owning an outer instance). */
-class WearableNavigationDrawerAdapter {
+class CDROID_PUBLIC_API WearableNavigationDrawerAdapter {
 private:
     /** @Nullable upstream (null before drawer.setAdapter wires it). */
     WearableNavigationDrawerPresenter* mPresenter = nullptr;

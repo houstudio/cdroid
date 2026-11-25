@@ -17,19 +17,20 @@
  *********************************************************************************/
 #ifndef __POPUP_WINDOW_H__
 #define __POPUP_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/cdwindow.h>
 #include <core/windowmanager.h>
 #include <transition/transition.h>
 namespace cdroid{
-class PopupWindow{
+class CDROID_PUBLIC_API PopupWindow{
 public:
     static constexpr int INPUT_METHOD_FROM_FOCUSABLE = 0;
     static constexpr int INPUT_METHOD_NEEDED = 1;
     static constexpr int INPUT_METHOD_NOT_NEEDED = 2;
     DECLARE_UIEVENT(void,OnDismissListener);
 private:
-    class PopupDecorView:public Window{
+    class CDROID_PUBLIC_API PopupDecorView:public Window{
     public:
         PopupDecorView(Context*ctx,int w,int h,int type);
     private:
@@ -77,7 +78,7 @@ private:
         void startExitTransition(Transition* transition, View* anchorRoot,
                 const Rect& epicenter, Transition::TransitionListener endListener);
     };
-    class PopupBackgroundView:public FrameLayout{
+    class CDROID_PUBLIC_API PopupBackgroundView:public FrameLayout{
     public:
         PopupBackgroundView(Context* context);
     };

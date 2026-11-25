@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATIONUI_H__
 #define __NAVIGATIONUI_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.ui.NavigationUI. Wires AppBar/Toolbar title + Up button
  * to a NavController. setupWithNavController(Toolbar) updates the title and the Up
@@ -44,7 +45,7 @@ class Openable;
  *  registration — NavigationUI's setup functions hang that ownership on the
  *  view's attach-state listener, so the listener dispatches exactly as long as
  *  the view exists, like androidx's weak view reference. */
-class AbstractAppBarOnDestinationChangedListener
+class CDROID_PUBLIC_API AbstractAppBarOnDestinationChangedListener
     : public std::enable_shared_from_this<AbstractAppBarOnDestinationChangedListener>{
 protected:
     Context* mContext;
@@ -69,7 +70,7 @@ protected:
 };
 
 /** androidx ToolbarOnDestinationChangedListener. */
-class ToolbarOnDestinationChangedListener : public AbstractAppBarOnDestinationChangedListener{
+class CDROID_PUBLIC_API ToolbarOnDestinationChangedListener : public AbstractAppBarOnDestinationChangedListener{
     Toolbar* mToolbar;
 public:
     ToolbarOnDestinationChangedListener(Toolbar* toolbar, AppBarConfiguration* configuration);
@@ -83,7 +84,7 @@ protected:
 };
 
 /** androidx ActionBarOnDestinationChangedListener. */
-class ActionBarOnDestinationChangedListener : public AbstractAppBarOnDestinationChangedListener{
+class CDROID_PUBLIC_API ActionBarOnDestinationChangedListener : public AbstractAppBarOnDestinationChangedListener{
     ActionBar* mActionBar;
 public:
     ActionBarOnDestinationChangedListener(Context* context, ActionBar* actionBar, AppBarConfiguration* configuration);
@@ -96,7 +97,7 @@ protected:
 class NavigationView;
 class NavigationBarView;
 
-class NavigationUI{
+class CDROID_PUBLIC_API NavigationUI{
 public:
     static void setupActionBarWithNavController(ActionBar* actionBar, NavController* navController,
                                                 AppBarConfiguration* configuration = nullptr);

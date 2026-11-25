@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __MENU_DIALOG_HELPER_H__
 #define __MENU_DIALOG_HELPER_H__
+#include <core/cdroidefs.h>
 #include <app/alertdialog.h>
 #include <app/dialoginterface.h>
 #include <menu/menuhelper.h>
 #include <menu/menupresenter.h>
 namespace cdroid{
 class ListMenuPresenter;
-class MenuDialogHelper:public MenuHelper{
+class CDROID_PUBLIC_API MenuDialogHelper:public MenuHelper{
     /*, DialogInterface.OnKeyListener, DialogInterface::OnClickListener,
         DialogInterface.OnDismissListener,MenuPresenter::Callback */
 private:

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ITEMTOUCH_HELPER_H__
 #define __ITEMTOUCH_HELPER_H__
+#include <core/cdroidefs.h>
 #include <view/gesturedetector.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/recyclerview/itemtouchuiutil.h>
 
 namespace cdroid{
 
-class ItemTouchHelper:public RecyclerView::ItemDecoration{
+class CDROID_PUBLIC_API ItemTouchHelper:public RecyclerView::ItemDecoration{
     //implements RecyclerView.OnChildAttachStateChangeListener {
 protected:
     static constexpr bool _Debug = false;
@@ -141,7 +142,7 @@ public:
     };*/
 };/*endof ItemTouchHelper*/
 
-class ItemTouchHelper::Callback {
+class CDROID_PUBLIC_API ItemTouchHelper::Callback {
 private:
     static constexpr int ABS_HORIZONTAL_DIR_FLAGS = LEFT | RIGHT | ((LEFT | RIGHT) << DIRECTION_FLAG_COUNT)
             | ((LEFT | RIGHT) << (2 * DIRECTION_FLAG_COUNT));
@@ -195,7 +196,7 @@ public:
             int viewSize, int viewSizeOutOfBounds,int totalSize, int64_t msSinceStartScroll);
 };
 
-class ItemTouchHelper::SimpleCallback:public ItemTouchHelper::Callback{
+class CDROID_PUBLIC_API ItemTouchHelper::SimpleCallback:public ItemTouchHelper::Callback{
 private:
     friend ItemTouchHelper;
     int mDefaultSwipeDirs;
@@ -209,7 +210,7 @@ public:
     int getMovementFlags(RecyclerView& recyclerView,RecyclerView::ViewHolder& viewHolder)override;
 };
 
-class ItemTouchHelper::RecoverAnimation{
+class CDROID_PUBLIC_API ItemTouchHelper::RecoverAnimation{
 protected:
     friend ItemTouchHelper;
     float mStartDx;

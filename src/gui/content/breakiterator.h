@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_BREAK_ITERATOR_H__
 #define __CDROID_BREAK_ITERATOR_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <content/Locale.h>
 
@@ -38,7 +39,7 @@ namespace cdroid{
  * Java's abstract class hands out GC'd instances; here the factories return
  * owned pointers the caller deletes.
  */
-class BreakIterator{
+class CDROID_PUBLIC_API BreakIterator{
 public:
     /** DONE is returned by previous()/next()/following()/preceding() when
      *  the boundary walk ran off either end of the text. */

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TEXT_LINK_SPAN_H__
 #define __TEXT_LINK_SPAN_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <text/parcelablespan.h>   // CharacterStyle (ClickableSpan base)
 #include <text/textpaint.h>        // TextPaint (ClickableSpan::updateDrawState)
@@ -33,7 +34,7 @@ class View;
  * TextClassifier framework yet, so this port keeps the span shape + the URL
  * payload; onClick takes the no-smart-linkify path (open the URL), and the
  * action-mode / TextLink paths are deferred. */
-class TextLinkSpan:public ClickableSpan{
+class CDROID_PUBLIC_API TextLinkSpan:public ClickableSpan{
 public:
     /* How the click span is triggered (AOSP hidden @IntDef). */
     enum InvocationMethod{

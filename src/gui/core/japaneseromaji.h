@@ -1,5 +1,6 @@
 #ifndef CDROID_CORE_JAPANESEROMAJI_H
 #define CDROID_CORE_JAPANESEROMAJI_H
+#include <core/cdroidefs.h>
 #include <core/inputmethod.h>
 #include <text/inputtype.h>
 
@@ -23,7 +24,7 @@ namespace cdroid {
  * -- the inline composing region shows the raw romaji, the candidate
  * strip carries the transliteration and space finalizes it.
  */
-class JapaneseRomajiInputMethod : public InputMethod {
+class CDROID_PUBLIC_API JapaneseRomajiInputMethod : public InputMethod {
 public:
     /* Transliterate the buffer: candidates[0] = the kana text. Returns
      * 0 (a live candidate always exists while composing). */

@@ -13,6 +13,7 @@
  */
 #ifndef CDROID_BASEKEYLISTENER_H
 #define CDROID_BASEKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/metakeylistener.h>
 
@@ -21,7 +22,7 @@ namespace cdroid {
 class Paint;
 class TextView;
 
-class BaseKeyListener : public MetaKeyKeyListener {
+class CDROID_PUBLIC_API BaseKeyListener : public MetaKeyKeyListener {
 public:
     // Capitalization rules (Android defines this nested in TextKeyListener;
     // CDROID hosts it here so BaseKeyListener.makeTextContentType and the

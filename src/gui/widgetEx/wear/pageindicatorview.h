@@ -17,6 +17,7 @@
 */
 #ifndef __PAGE_INDICATOR_VIEW_H__
 #define __PAGE_INDICATOR_VIEW_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/rect.h>
 #include <view/view.h>
@@ -34,7 +35,7 @@ class PagerAdapter;
 // color or size dot. The default behavior is to fade out the dots when the
 // pager is idle (not settling or being dragged) — see setDotFadeWhenIdle.
 // Use setPager(ViewPager*) to connect this view to a pager instance.
-class PageIndicatorView:public View,public ViewPager::OnPageChangeListener{
+class CDROID_PUBLIC_API PageIndicatorView:public View,public ViewPager::OnPageChangeListener{
 public:
     // Minimal java.util.concurrent.TimeUnit subset for the fade setters.
     enum class TimeUnit{
@@ -258,7 +259,7 @@ private:
     // EventSet hooks dispatch through the object itself, so it must outlive the
     // animation — one stable by-value member replaces the per-call anonymous
     // instance (and sidesteps the non-virtual-dtor delete).
-    class FadeInAnimatorListener: public SimpleAnimatorListener {
+    class CDROID_PUBLIC_API FadeInAnimatorListener: public SimpleAnimatorListener {
     private:
         PageIndicatorView* mView;
     public:

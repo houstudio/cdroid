@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DIALOGFRAGMENT_H__
 #define __DIALOGFRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.DialogFragment. A Fragment that displays a Dialog;
  * subclasses override onCreateDialog to supply the Dialog, then call show()/dismiss().
@@ -32,7 +33,7 @@ namespace cdroid{
 class FragmentManager;
 class FragmentTransaction;
 
-class DialogFragment : public Fragment{
+class CDROID_PUBLIC_API DialogFragment : public Fragment{
 public:
     // androidx DialogFragment style constants (DialogFragment.java:319-339).
     static const int STYLE_NORMAL   = 0;

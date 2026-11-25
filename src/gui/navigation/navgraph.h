@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_GRAPH_H__
 #define __NAV_GRAPH_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <unordered_map>
 #include <navigation/navdestination.h>
@@ -25,7 +26,7 @@ namespace cdroid{
 
 class NavigatorProvider;
 class NavGraphNavigator;
-class NavGraph :public NavDestination {
+class CDROID_PUBLIC_API NavGraph :public NavDestination {
 private:
     SparseArray<NavDestination*> mNodes;
     int mStartDestId = 0;
@@ -74,7 +75,7 @@ public:
     std::vector<NavDestination*> childHierarchy();
 };
 
-class NavGraph::Iterator {
+class CDROID_PUBLIC_API NavGraph::Iterator {
 private:
     NavGraph*mGraph;
     int mIter;

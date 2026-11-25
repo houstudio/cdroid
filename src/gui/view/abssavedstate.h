@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __ABS_SAVED_STATE_H__
 #define __ABS_SAVED_STATE_H__
+#include <core/cdroidefs.h>
 #include <core/parcelable.h>
 #include <core/parcel.h>
 namespace cdroid{
-class AbsSavedState:public Parcelable {
+class CDROID_PUBLIC_API AbsSavedState:public Parcelable {
 public:
     static AbsSavedState EMPTY_STATE;
 private:

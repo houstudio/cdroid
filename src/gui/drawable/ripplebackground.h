@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __RIPPLE_COMPONENT_H__
 #define __RIPPLE_COMPONENT_H__
+#include <core/cdroidefs.h>
 #include <animation/objectanimator.h>
 
 namespace cdroid{
-class RippleComponent{
+class CDROID_PUBLIC_API RippleComponent{
 private:
     bool mHasMaxRadius;
     static float getTargetRadius(const Rect& bounds);
@@ -48,7 +49,7 @@ public:
     void getBounds(Rect& bounds);
 };
 
-class RippleBackground:public RippleComponent{
+class CDROID_PUBLIC_API RippleBackground:public RippleComponent{
 private:
     class COPACITY;
     static const COPACITY OPACITY;

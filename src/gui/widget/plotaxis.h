@@ -7,6 +7,7 @@
 
 #ifndef __KPLOTAXIS_H__
 #define __KPLOTAXIS_H__
+#include <core/cdroidefs.h>
 
 #include <list>
 #include <string>
@@ -19,7 +20,7 @@ namespace cdroid{
  * @author Andreas Nicolai
  * @version 1.0
  */
-class PlotAxis{
+class CDROID_PUBLIC_API PlotAxis{
 public:
     /**
      * Constructor, constructs an axis with the label @p label.

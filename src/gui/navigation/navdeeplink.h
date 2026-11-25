@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_DEEPLINK_H__
 #define __NAV_DEEPLINK_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavDeepLink (rewritten). Compiles a uriPattern
  * with {arg} placeholders into a regex; matches() tests a uri, getMatchingArguments()
@@ -33,7 +34,7 @@ namespace cdroid{
 class NavArgument;
 class NavUri;
 
-class NavDeepLink{
+class CDROID_PUBLIC_API NavDeepLink{
 public:
     explicit NavDeepLink(const std::string& uriPattern);
     // androidx primary ctor (NavDeepLink.kt:45-56): uriPattern/action/mimeType, any of which
@@ -73,7 +74,7 @@ private:
      * separately, per query parameter, with their own value regexes. Without this, every
      * query/fragment placeholder stayed unset and the required-argument check rejected the
      * whole match (the NavDeepLink gui_test regressions, 2026-10-07). */
-    struct ParamQuery {
+    struct CDROID_PUBLIC_API ParamQuery {
         std::vector<std::string> argNames;   // {placeholders} in this param's value pattern
         std::string paramRegex;              // regex for the param VALUE ("" = literal empty)
     };

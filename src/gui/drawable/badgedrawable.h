@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BADGE_DRAWABLE_H__
 #define __BADGE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
 #include <text/textpaint.h>
@@ -28,7 +29,7 @@ class View;
 class TextPaint;
 class Layout;
 class FrameLayout;
-class BadgeDrawable:public Drawable{// implements TextDrawableDelegate {
+class CDROID_PUBLIC_API BadgeDrawable:public Drawable{// implements TextDrawableDelegate {
 private:
     static constexpr int DEFAULT_MAX_BADGE_CHARACTER_COUNT = 4;
     static constexpr int BADGE_NUMBER_NONE = -1;

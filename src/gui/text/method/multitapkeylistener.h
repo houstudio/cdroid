@@ -16,6 +16,7 @@
  */
 #ifndef CDROID_MULTITAPKEYLISTENER_H
 #define CDROID_MULTITAPKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/basekeylistener.h>
 #include <text/method/textkeylistener.h>
@@ -25,7 +26,7 @@
 
 namespace cdroid {
 
-class MultiTapKeyListener : public BaseKeyListener, public SpanWatcher {
+class CDROID_PUBLIC_API MultiTapKeyListener : public BaseKeyListener, public SpanWatcher {
 public:
     MultiTapKeyListener(TextKeyListener::Capitalize cap, bool autotext);
 

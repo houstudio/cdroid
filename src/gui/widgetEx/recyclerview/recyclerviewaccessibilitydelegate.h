@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __RECYCLERVIEW_ACCESSIBILITY_DELEGATE_H__
 #define __RECYCLERVIEW_ACCESSIBILITY_DELEGATE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <memory>
 namespace cdroid{
-class RecyclerViewAccessibilityDelegate:public View::AccessibilityDelegate{
+class CDROID_PUBLIC_API RecyclerViewAccessibilityDelegate:public View::AccessibilityDelegate{
 protected:
     RecyclerView*mRecyclerView;
     bool shouldIgnore();
@@ -60,7 +61,7 @@ private:
  * want to keep some default behavior, you can create an instance of this class and delegate to
  * the parent as necessary.
  */
-class RecyclerViewAccessibilityDelegate::ItemDelegate:public View::AccessibilityDelegate{
+class CDROID_PUBLIC_API RecyclerViewAccessibilityDelegate::ItemDelegate:public View::AccessibilityDelegate{
     // Borrowed back-pointer (androidx holds a Java reference): lives exactly
     // as long as the owning RecyclerViewAccessibilityDelegate. A strong ref
     // here would form a cycle with the parent's mItemDelegate and never free.

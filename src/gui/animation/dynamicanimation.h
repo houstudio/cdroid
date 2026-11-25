@@ -17,6 +17,7 @@
 */
 #ifndef __DYNAMIC_ANIMATION_H__
 #define __DYNAMIC_ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <cfloat>
 #include <view/view.h>
 #include <core/callbackbase.h>
@@ -24,7 +25,7 @@
 #include <animation/animationhandler.h>
 #include <animation/floatperpertycompat.h>
 namespace cdroid{
-class DynamicAnimation :public AnimationHandler::AnimationFrameCallback {
+class CDROID_PUBLIC_API DynamicAnimation :public AnimationHandler::AnimationFrameCallback {
 private:
     // Use the max value of float to indicate an unset state.
     static constexpr float UNSET = FLT_MAX;
@@ -40,7 +41,7 @@ public:
     using OnAnimationUpdateListener = CallbackBase<void,DynamicAnimation&,float/*value*/,float/*velocity*/>;
 
     // Internal state for value/velocity pair.
-    class MassState {
+    class CDROID_PUBLIC_API MassState {
     public:
         float mValue;
         float mVelocity;

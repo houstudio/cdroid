@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __FRAMELAYOUT_H__
 #define __FRAMELAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 namespace cdroid{
 
-class FrameLayout:public ViewGroup{
+class CDROID_PUBLIC_API FrameLayout:public ViewGroup{
 private:
     static constexpr int DEFAULT_CHILD_GRAVITY = (Gravity::TOP | Gravity::START);
 public:
-    class LayoutParams:public MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
     public:
         enum{
             UNSPECIFIED_GRAVITY=-1

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_DESTINATION_H__
 #define __NAV_DESTINATION_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <vector>
 #include <string>
@@ -33,7 +34,7 @@ class NavOptions;
 class NavDeepLink;
 class NavDeepLinkRequest;
 
-class NavDestination {
+class CDROID_PUBLIC_API NavDestination {
 public:
     static std::string getDisplayName(Context* context, int id);
 private:

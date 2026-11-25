@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __RIPPLE_FOREGROUND_H__
 #define __RIPPLE_FOREGROUND_H__
+#include <core/cdroidefs.h>
 #include <drawable/ripplebackground.h>
 #include <animation/animationutils.h>
 namespace cdroid{
 
-class RippleForeground:public RippleComponent{
+class CDROID_PUBLIC_API RippleForeground:public RippleComponent{
 private:
     static constexpr int RIPPLE_ENTER_DURATION = 225;
     // Time it takes for the ripple to slide from the touch to the center point

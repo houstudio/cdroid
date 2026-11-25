@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LAYOUT_TRANSITION_H__
 #define __LAYOUT_TRANSITION_H__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <functional>
 #include <view/view.h>
@@ -25,9 +26,9 @@
 
 namespace cdroid{
 class ViewGroup;
-class LayoutTransition{
+class CDROID_PUBLIC_API LayoutTransition{
 public:
-    struct TransitionListener:public EventSet{
+    struct CDROID_PUBLIC_API TransitionListener:public EventSet{
         std::function<void(LayoutTransition&, ViewGroup* /*container*/,View* /*view*/, int/*transitionType*/)> startTransition;
         std::function<void(LayoutTransition&, ViewGroup* /*container*/,View* /*view*/, int/*transitionType*/)> endTransition;
     };

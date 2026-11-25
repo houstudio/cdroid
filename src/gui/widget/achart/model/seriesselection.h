@@ -15,8 +15,9 @@
  */
 #ifndef __SERIES_SECTION_H__
 #define __SERIES_SECTION_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class SeriesSelection {
+class CDROID_PUBLIC_API SeriesSelection {
 private:
     int mSeriesIndex;
     int mPointIndex;

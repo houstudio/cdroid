@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASIC_MEASURE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASIC_MEASURE_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -34,7 +35,7 @@ namespace cdroid {
 
 class ConstraintWidgetContainer;
 
-class BasicMeasure {
+class CDROID_PUBLIC_API BasicMeasure {
 public:
     // MeasureSpec modes (top 2 bits) — matches Android View.MeasureSpec encoding.
     static const int MODE_SHIFT = 30;
@@ -47,7 +48,7 @@ public:
     static const int FIXED        = -3;
 
     /** Holds a widget's measure request + result, passed to/from the Measurer. */
-    class Measure {
+    class CDROID_PUBLIC_API Measure {
     public:
         static int SELF_DIMENSIONS;
         static int TRY_GIVEN_DIMENSIONS;
@@ -66,7 +67,7 @@ public:
     };
 
     /** Callback the host (ConstraintLayout) implements to measure a child View. */
-    class Measurer {
+    class CDROID_PUBLIC_API Measurer {
     public:
         virtual ~Measurer() = default;
         virtual void measure(ConstraintWidget* widget, Measure* measure) = 0;

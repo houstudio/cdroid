@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_IMAGE_VIEW_H__
 #define __CDROID_PREFERENCE_IMAGE_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <widget/imageview.h>
 
@@ -28,7 +29,7 @@ namespace cdroid {
  * the framework tag name com.android.internal.widget.PreferenceImageView
  * (that is the element used by the framework preference_material layouts).
  */
-class PreferenceImageView : public ImageView {
+class CDROID_PUBLIC_API PreferenceImageView : public ImageView {
 public:
     PreferenceImageView(Context& context);
     PreferenceImageView(Context& context, const AttributeSet& attrs);

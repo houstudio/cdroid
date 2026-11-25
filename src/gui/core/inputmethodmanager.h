@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INPUT_METHOD_MANAGER_H__
 #define __INPUT_METHOD_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <memory>
 #include <core/inputmethod.h>
@@ -26,7 +27,7 @@ namespace cdroid{
 
 class AlertDialog;
 
-class InputMethodManager{
+class CDROID_PUBLIC_API InputMethodManager{
 public:
     /** Agent/test mode: never show the soft keyboard (--no-ime). */
     void setSuppressed(bool suppressed) { mSuppressed = suppressed; }
@@ -36,7 +37,7 @@ public:
      * resource id, R.xml.<name>; 0 = none). The layout lives here (a UI
      * concern), not on InputMethod (an engine), so the engine stays decoupled
      * from the keyboard UI. */
-    struct ImMethod{
+    struct CDROID_PUBLIC_API ImMethod{
         std::string name;
         InputMethod* method;
         int layout;

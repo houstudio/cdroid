@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __SCROLL_VIEW__
 #define __SCROLL_VIEW__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/overscroller.h>
 #include <widget/edgeeffect.h>
 namespace cdroid{
 class HapticScrollFeedbackProvider;
-class ScrollView:public FrameLayout{
+class CDROID_PUBLIC_API ScrollView:public FrameLayout{
 private:
     class SavedState;
     static constexpr int INVALID_POINTER=-1;
@@ -153,7 +154,7 @@ public:
     int  getTopEdgeEffectColor()const;
     int getBottomEdgeEffectColor()const;
 };
-class ScrollView::SavedState:public BaseSavedState{
+class CDROID_PUBLIC_API ScrollView::SavedState:public BaseSavedState{
 public:
     int scrollPosition;
 public:

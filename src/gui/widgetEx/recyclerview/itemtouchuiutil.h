@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ITEMTOUCHUI_UTIL_H__
 #define __ITEMTOUCHUI_UTIL_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class ItemTouchUIUtil {
+class CDROID_PUBLIC_API ItemTouchUIUtil {
 public:
     virtual void onDraw(Canvas& c, RecyclerView& recyclerView, View& view,
             float dX, float dY, int actionState, bool isCurrentlyActive)=0;
@@ -30,7 +31,7 @@ public:
     virtual void onSelected(View& view)=0;
 };
 
-class ItemTouchUIUtilImpl:public ItemTouchUIUtil {
+class CDROID_PUBLIC_API ItemTouchUIUtilImpl:public ItemTouchUIUtil {
 private:
     static float findMaxElevation(RecyclerView& recyclerView, View& itemView);
     friend class ItemTouchHelper;

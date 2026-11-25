@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NINEPATCH_CDROID_H__
 #define __NINEPATCH_CDROID_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -79,7 +80,7 @@ struct alignas(uintptr_t) Res_png_9patch{
     }
 } __attribute__((packed));
 
-struct Range {
+struct CDROID_PUBLIC_API Range {
     int32_t start = 0;
     int32_t end = 0;
 
@@ -92,7 +93,7 @@ inline bool operator==(const Range& left, const Range& right) {
   return left.start == right.start && left.end == right.end;
 }
 
-struct Bounds {
+struct CDROID_PUBLIC_API Bounds {
     int32_t left = 0;
     int32_t top = 0;
     int32_t right = 0;
@@ -114,7 +115,7 @@ inline bool operator==(const Bounds& left, const Bounds& right) {
          left.bottom == right.bottom;
 }
 
-class NinePatch {
+class CDROID_PUBLIC_API NinePatch {
 public:
     static std::unique_ptr<NinePatch> Create(uint8_t** rows, const int32_t width,
                         const int32_t height, std::string* err_out);

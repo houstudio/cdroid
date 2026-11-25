@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __CHILD_HELPER_H__
 #define __CHILD_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class ChildHelper{
+class CDROID_PUBLIC_API ChildHelper{
 private:
     /** Not in call to removeView/removeViewAt/removeViewIfHidden. */
     static constexpr int REMOVE_STATUS_NONE = 0;
@@ -28,7 +29,7 @@ private:
     /** Within a call to removeViewIfHidden. */
     static constexpr int REMOVE_STATUS_IN_REMOVE_IF_HIDDEN = 2;
 public:
-    struct Callback{
+    struct CDROID_PUBLIC_API Callback{
         std::function<int()>getChildCount;
         std::function<void(View*,int)> addView;//(View* child, int index);
         std::function<int(View*)> indexOfChild;//(View* view);
@@ -77,7 +78,7 @@ public:
     bool removeViewIfHidden(View* view);
 };
 
-class ChildHelper::Bucket final{
+class CDROID_PUBLIC_API ChildHelper::Bucket final{
 public:
     static constexpr int BITS_PER_WORD = sizeof(long)*8;
     static constexpr long LAST_BIT= 1L<<(BITS_PER_WORD-1);

@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __YEARPICKERVIEW_H__
 #define __YEARPICKERVIEW_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <widget/listview.h>
 
 namespace cdroid{
 
-class YearPickerView:public ListView{
+class CDROID_PUBLIC_API YearPickerView:public ListView{
 public:
     DECLARE_UIEVENT(void,OnYearSelectedListener,YearPickerView& view, int year);
 private:

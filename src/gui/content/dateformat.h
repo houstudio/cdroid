@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DATEFORMAT_H__
 #define __CDROID_DATEFORMAT_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -39,7 +40,7 @@ class Context; // for is24HourFormat(Context*) below
    travel as epoch milliseconds (java.util.Date is not ported); the time
    zone is a raw UTC offset in seconds on the calendar (TimeZone not
    ported). NumberFormat injection is not supported. */
-class DateFormat{
+class CDROID_PUBLIC_API DateFormat{
 public:
     /* AOSP style constants (Calendar-independent). */
     enum Style {

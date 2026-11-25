@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_WIDGET_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_WIDGET_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_set>
@@ -37,7 +38,7 @@
 
 namespace cdroid {
 
-class MotionWidget : public TypedValues {
+class CDROID_PUBLIC_API MotionWidget : public TypedValues {
   public:
     static constexpr int VISIBILITY_MODE_NORMAL = 0;
     static constexpr int VISIBILITY_MODE_IGNORE = 1;
@@ -56,7 +57,7 @@ class MotionWidget : public TypedValues {
     static constexpr int GONE_UNSET = INT_MIN;
 
     // Per-widget motion configuration (easing / arc / path-rotate / stagger / quantize...).
-    struct Motion {
+    struct CDROID_PUBLIC_API Motion {
         std::string mAnimateRelativeTo;
         std::string mTransitionEasing;
         int mPathMotionArc = UNSET;

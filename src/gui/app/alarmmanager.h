@@ -1,3 +1,4 @@
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Copyright (C) 2019 houzh@msn.com
  *
@@ -55,7 +56,7 @@ namespace cdroid{
 class Handler;
 class PendingIntent;
 
-class AlarmManager{
+class CDROID_PUBLIC_API AlarmManager{
 public:
     /** Alarm types (AlarmManager.java:108-129). */
     static constexpr int RTC_WAKEUP          = 0;
@@ -101,7 +102,7 @@ public:
 
     /** Immutable description of a scheduled "alarm clock" event
      *  (AlarmManager.java:1389-1472; Parcelable plumbing omitted). */
-    class AlarmClockInfo{
+    class CDROID_PUBLIC_API AlarmClockInfo{
     public:
         AlarmClockInfo(int64_t triggerTime, PendingIntent* showIntent);
         int64_t getTriggerTime() const;

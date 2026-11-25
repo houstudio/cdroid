@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __EXPANDABLE_LIST_ADAPTER_H__
 #define __EXPANDABLE_LIST_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <widget/adapter.h>   // DataSetObserver (value-semantic EventSet idiom)
 
@@ -30,7 +31,7 @@ class ViewGroup;
  * implementation of this interface will provide access to the data of the
  * children (categorized by groups), and also instantiate Views for children
  * and groups. */
-class ExpandableListAdapter{
+class CDROID_PUBLIC_API ExpandableListAdapter{
 public:
     virtual ~ExpandableListAdapter() = default;
 
@@ -99,7 +100,7 @@ public:
 /* AOSP android.widget.HeterogeneousExpandableList (android-36).
  * Additional methods that when implemented make an ExpandableListAdapter take
  * advantage of the Adapter view type mechanism. */
-class HeterogeneousExpandableList{
+class CDROID_PUBLIC_API HeterogeneousExpandableList{
 public:
     virtual ~HeterogeneousExpandableList() = default;
 

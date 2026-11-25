@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIST_UPDATE_CALLBACK_H__
 #define __LIST_UPDATE_CALLBACK_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/recyclerview/recyclerview.h>
 
@@ -32,7 +33,7 @@ namespace cdroid {
  * This class can be used together with DiffUtil to detect changes between two
  * lists.
  */
-class ListUpdateCallback {
+class CDROID_PUBLIC_API ListUpdateCallback {
 public:
     virtual ~ListUpdateCallback() = default;
     /**
@@ -59,7 +60,7 @@ public:
  * ListUpdateCallback implementation that dispatches the updates straight to
  * an Adapter (androidx.recyclerview.widget.AdapterListUpdateCallback).
  */
-class AdapterListUpdateCallback : public ListUpdateCallback {
+class CDROID_PUBLIC_API AdapterListUpdateCallback : public ListUpdateCallback {
 private:
     RecyclerView::Adapter& mAdapter;
 public:
@@ -88,7 +89,7 @@ public:
  * Wraps a ListUpdateCallback callback and batches operations that can be
  * merged (androidx.recyclerview.widget.BatchingListUpdateCallback).
  */
-class BatchingListUpdateCallback : public ListUpdateCallback {
+class CDROID_PUBLIC_API BatchingListUpdateCallback : public ListUpdateCallback {
 private:
     static constexpr int TYPE_NONE = 0;
     static constexpr int TYPE_ADD = 1;

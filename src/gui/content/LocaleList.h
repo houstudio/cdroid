@@ -30,6 +30,7 @@
  */
 #ifndef CDROID_CORE_LOCALELIST_H
 #define CDROID_CORE_LOCALELIST_H
+#include <core/cdroidefs.h>
 
 #include <content/Locale.h>
 
@@ -38,7 +39,7 @@
 
 namespace cdroid {
 
-class LocaleList {
+class CDROID_PUBLIC_API LocaleList {
 public:
     // The empty list (Java: new LocaleList() with zero args).
     LocaleList();

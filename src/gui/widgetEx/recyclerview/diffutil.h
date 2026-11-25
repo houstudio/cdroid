@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DIFF_UTIL_H__
 #define __DIFF_UTIL_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -33,7 +34,7 @@ namespace cdroid {
  * <p>
  * The x axis is used for the old list and the y axis for the new list.
  */
-class DiffUtil {
+class CDROID_PUBLIC_API DiffUtil {
 public:
     class Callback;
     class DiffResult;
@@ -48,7 +49,7 @@ private:
     // used for old list and `y` axis is used for new list.
 
     /** Represents a range in two lists that needs to be solved. */
-    struct Range {
+    struct CDROID_PUBLIC_API Range {
         int oldListStart, oldListEnd;
         int newListStart, newListEnd;
         Range() :Range(0, 0, 0, 0) {
@@ -65,7 +66,7 @@ private:
      * Finds the middle snake in a range, dividing it into two smaller ranges
      * (null when the range cannot be split).
      */
-    struct Diagonal {
+    struct CDROID_PUBLIC_API Diagonal {
         int x;
         int y;
         int size;
@@ -74,7 +75,7 @@ private:
         int endX() const { return x + size; }
         int endY() const { return y + size; }
     };
-    struct Snake {
+    struct CDROID_PUBLIC_API Snake {
         int startX;
         int startY;
         int endX;
@@ -129,7 +130,7 @@ public:
     /**
      * A Callback class used by DiffUtil while calculating the diff between two lists.
      */
-    class Callback {
+    class CDROID_PUBLIC_API Callback {
     public:
         virtual ~Callback() = default;
         /** Returns the size of the old list. */
@@ -176,7 +177,7 @@ public:
      * a range instead of the whole list... holds the information about the
      * result of a diff (upstream DiffUtil.DiffResult).
      */
-    class DiffResult {
+    class CDROID_PUBLIC_API DiffResult {
     public:
         static constexpr int NO_POSITION = -1;
     private:
@@ -196,7 +197,7 @@ public:
         static constexpr int FLAG_MASK = (1 << FLAG_OFFSET) - 1;
 
         /** When an item is removed, it is tracked as postponed so a later move matches it. */
-        struct PostponedUpdate {
+        struct CDROID_PUBLIC_API PostponedUpdate {
             int posInOwnerList;
             int currentPos;
             bool removal;

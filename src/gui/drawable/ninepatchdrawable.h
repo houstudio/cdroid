@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __NINEPATCH_DRAWABLE_H__
 #define __NINEPATCH_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 
 namespace cdroid{
 class NinePatchRenderer;
-class NinePatchDrawable:public Drawable{
+class CDROID_PUBLIC_API NinePatchDrawable:public Drawable{
 private:
-    class NinePatchState:public std::enable_shared_from_this<NinePatchState>,public ConstantState{
+    class CDROID_PUBLIC_API NinePatchState:public std::enable_shared_from_this<NinePatchState>,public ConstantState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

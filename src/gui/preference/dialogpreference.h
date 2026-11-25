@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DIALOG_PREFERENCE_H__
 #define __CDROID_DIALOG_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preference.h>
 
@@ -29,13 +30,13 @@ class Drawable;
  * that are dialog-based. When clicked, these preferences will open a dialog
  * showing the actual preference controls.
  */
-class DialogPreference : public Preference {
+class CDROID_PUBLIC_API DialogPreference : public Preference {
 public:
     /**
      * Interface for PreferenceFragments to implement to allow
      * DialogPreferences to find the preference that launched the dialog.
      */
-    class TargetFragment {
+    class CDROID_PUBLIC_API TargetFragment {
     public:
         virtual ~TargetFragment() = default;
         virtual Preference* findPreference(const std::string& key) const = 0;

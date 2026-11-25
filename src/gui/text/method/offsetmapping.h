@@ -11,12 +11,13 @@
  *********************************************************************************/
 #ifndef __OFFSET_MAPPING_H__
 #define __OFFSET_MAPPING_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 
 namespace cdroid {
 
 /** Port of android.text.method.OffsetMapping. */
-class OffsetMapping {
+class CDROID_PUBLIC_API OffsetMapping {
 public:
     /** The mapping strategy for a character offset. */
     static constexpr int MAP_STRATEGY_CHARACTER = 0;
@@ -27,7 +28,7 @@ public:
      * The class that stores the text update information that from index `where`,
      * `after` characters will replace the old text that has length `before`.
      */
-    class TextUpdate {
+    class CDROID_PUBLIC_API TextUpdate {
     public:
         /** The start index of the text update range, inclusive. */
         int where;

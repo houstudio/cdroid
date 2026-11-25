@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITION_H__
 #define __CDROID_TRANSITION_TRANSITION_H__
+#include <core/cdroidefs.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -64,7 +65,7 @@ class ListView;
  *  - Nullable java ArrayLists that exist only as an allocation optimization are
  *    represented by empty std::vectors (empty == null behaviorally).
  */
-class Transition {
+class CDROID_PUBLIC_API Transition {
   public:
     /** With setMatchOrder, match by View instance. */
     static constexpr int MATCH_INSTANCE = 0x1;
@@ -86,7 +87,7 @@ class Transition {
      * CallbackBase member is a no-op until assigned. Identity for removeListener is
      * EventSet's shared mID (a copy compares equal to its original).
      */
-    class TransitionListener : public EventSet {
+    class CDROID_PUBLIC_API TransitionListener : public EventSet {
       public:
         CallbackBase<void, Transition&> onTransitionStart;
         CallbackBase<void, Transition&> onTransitionEnd;
@@ -99,7 +100,7 @@ class Transition {
      * Class to get the epicenter of a Transition. Ported from
      * android.transition.Transition.EpicenterCallback.
      */
-    class EpicenterCallback {
+    class CDROID_PUBLIC_API EpicenterCallback {
       public:
         virtual ~EpicenterCallback() = default;
         virtual Rect onGetEpicenter(Transition& transition) = 0;
@@ -110,7 +111,7 @@ class Transition {
      * other transitions are still running, to decide whether a running animation
      * should be canceled or a new animation noop'd. @hide-equivalent internal struct.
      */
-    struct AnimationInfo {
+    struct CDROID_PUBLIC_API AnimationInfo {
         View* view = nullptr;
         std::string name;
         TransitionValuesPtr values; // nullable: empty shared_ptr == null
@@ -364,7 +365,7 @@ private:
      * first use, remove() returns the slot to null when the removal empties it
      * (ArrayListManager.remove: "if (list.isEmpty()) list = null").
      */
-    class ArrayListManager {
+    class CDROID_PUBLIC_API ArrayListManager {
       public:
         template<typename T>
         static void add(std::unique_ptr<std::vector<T>>& list, const T& item) {

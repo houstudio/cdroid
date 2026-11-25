@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DECIMAL_FORMAT_SYMBOLS_H__
 #define __DECIMAL_FORMAT_SYMBOLS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <memory>
 #include <vector>
@@ -30,7 +31,7 @@ namespace cdroid{
 // the engine's number_format drives the actual formatting) — this is the
 // read-only symbol face over the same CLDR data, as UTF-8 strings because the
 // separators can be multi-byte (ar decimal "٫", fr grouping U+202F).
-class DecimalFormatSymbols{
+class CDROID_PUBLIC_API DecimalFormatSymbols{
 public:
     DecimalFormatSymbols();
     explicit DecimalFormatSymbols(const Locale& locale);

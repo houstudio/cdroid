@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MULTIAUTOCOMPLETETEXTVIEW_H__
 #define __MULTIAUTOCOMPLETETEXTVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/autocompletetextview.h>
 #include <memory>
 
@@ -27,12 +28,12 @@ namespace cdroid {
  * AutoCompleteTextView, that shows completion suggestions for the token the
  * cursor is in instead of the entire contents. You must provide a Tokenizer
  * to distinguish the tokens. */
-class MultiAutoCompleteTextView : public AutoCompleteTextView {
+class CDROID_PUBLIC_API MultiAutoCompleteTextView : public AutoCompleteTextView {
 public:
     /* AOSP :223-241. Token offsets are in the port's UTF-8 string face
      * (ASCII-identical to AOSP char offsets; ',' and ' ' are single-byte in
      * UTF-8 so scanning is safe on multibyte text). */
-    class Tokenizer {
+    class CDROID_PUBLIC_API Tokenizer {
     public:
         virtual ~Tokenizer() = default;
         /* Returns the start of the token that ends at offset cursor. */
@@ -47,7 +48,7 @@ public:
 
     /* AOSP :244-282. Simple Tokenizer for lists where the items are
      * separated by a comma and one or more spaces. */
-    class CommaTokenizer : public Tokenizer {
+    class CDROID_PUBLIC_API CommaTokenizer : public Tokenizer {
     public:
         int findTokenStart(const std::string& text, int cursor) const override;
         int findTokenEnd(const std::string& text, int cursor) const override;

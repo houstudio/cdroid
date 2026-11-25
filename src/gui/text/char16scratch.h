@@ -1,5 +1,6 @@
 #ifndef CDROID_TEXT_CHAR16SCRATCH_H
 #define CDROID_TEXT_CHAR16SCRATCH_H
+#include <core/cdroidefs.h>
 
 #include <cassert>
 #include <cstddef>
@@ -21,7 +22,7 @@ namespace cdroid {
 // the expressions that consume its data() (every underlying call copies
 // synchronously — minikin shape/Layout measure — same contract the by-value
 // vectors had).
-class ScopedChar16Buffer {
+class CDROID_PUBLIC_API ScopedChar16Buffer {
 public:
     explicit ScopedChar16Buffer(size_t count) {
         take(count);

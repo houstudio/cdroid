@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONVALUES_H__
 #define __CDROID_TRANSITION_TRANSITIONVALUES_H__
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <memory>
@@ -44,7 +45,7 @@ class Transition;
  * the start values and again for the end values. They are then passed into the
  * transitions via Transition#createAnimator.
  */
-class TransitionValues {
+class CDROID_PUBLIC_API TransitionValues {
   public:
     /** @deprecated Use TransitionValues(View) instead */
     TransitionValues() = default;

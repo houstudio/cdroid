@@ -15,12 +15,13 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <gesture/gesturelibraries.h>
 #include <memory>
 #include <vector>
 namespace cdroid{
-class GestureOverlayView:public FrameLayout {
+class CDROID_PUBLIC_API GestureOverlayView:public FrameLayout {
 public:
     static constexpr int GESTURE_STROKE_TYPE_SINGLE = 0;
     static constexpr int GESTURE_STROKE_TYPE_MULTIPLE = 1;
@@ -28,13 +29,13 @@ public:
     static constexpr int ORIENTATION_HORIZONTAL = 0;
     static constexpr int ORIENTATION_VERTICAL = 1;
 public:
-    class OnGesturingListener:public EventSet {
+    class CDROID_PUBLIC_API OnGesturingListener:public EventSet {
     public:
         CallbackBase<void,GestureOverlayView&> onGesturingStarted;
         CallbackBase<void,GestureOverlayView&> onGesturingEnded;
     };
 
-    class OnGestureListener:public EventSet{
+    class CDROID_PUBLIC_API OnGestureListener:public EventSet{
     public:
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGestureStarted;
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGesture;
@@ -42,7 +43,7 @@ public:
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGestureCancelled;
     };
 
-    class  OnGesturePerformedListener:public EventSet{
+    class CDROID_PUBLIC_API  OnGesturePerformedListener:public EventSet{
     public:
         CallbackBase<void,GestureOverlayView&, Gesture&> onGesturePerformed;
     };

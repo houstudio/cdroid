@@ -1,5 +1,6 @@
 #ifndef __CDROID_KEYBOARDSHORTCUTGROUP_H__
 #define __CDROID_KEYBOARDSHORTCUTGROUP_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -22,7 +23,7 @@ namespace cdroid{
  *  - The @NonNull items parameter is a reference, so AOSP's checkNotNull NPE
  *    is structurally unrepresentable here.
  */
-class KeyboardShortcutGroup : public Parcelable{
+class CDROID_PUBLIC_API KeyboardShortcutGroup : public Parcelable{
 private:
     std::string mLabel;
     std::vector<KeyboardShortcutInfo> mItems;

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __SCROLLER_H__
 #define __SCROLLER_H__
+#include <core/cdroidefs.h>
 #include <animation/interpolators.h>
 #include <core/context.h>
 #include <math.h>
 
 namespace cdroid{
 
-class Scroller {
+class CDROID_PUBLIC_API Scroller {
 private:
     const Interpolator* mInterpolator;
     int mMode;
@@ -105,7 +106,7 @@ public:
     void setFinalY(int newY);
     bool isScrollingInDirection(float xvel, float yvel);
 
-    class ViscousFluidInterpolator:public Interpolator{
+    class CDROID_PUBLIC_API ViscousFluidInterpolator:public Interpolator{
     private:
         static constexpr float VISCOUS_FLUID_SCALE = 8.0f;
         static float VISCOUS_FLUID_NORMALIZE;

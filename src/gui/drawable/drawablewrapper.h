@@ -18,13 +18,14 @@
 
 #ifndef __DRAWABLE_WRAPPER_H__
 #define __DRAWABLE_WRAPPER_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 namespace cdroid{
 
-class DrawableWrapper:public Drawable,public Drawable::Callback{
+class CDROID_PUBLIC_API DrawableWrapper:public Drawable,public Drawable::Callback{
 protected:
-    class DrawableWrapperState:public std::enable_shared_from_this<DrawableWrapperState>,public ConstantState{
+    class CDROID_PUBLIC_API DrawableWrapperState:public std::enable_shared_from_this<DrawableWrapperState>,public ConstantState{
     public:
         int mDensity;
         int mSrcDensityOverride;

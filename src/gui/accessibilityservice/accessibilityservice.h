@@ -1,5 +1,6 @@
 #ifndef __ACCESSIBILITY_SERVICE_H__
 #define __ACCESSIBILITY_SERVICE_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <accessibilityservice/accessibilityserviceinfo.h>
@@ -24,7 +25,7 @@ class KeyEvent;
  * Events delivered to onAccessibilityEvent are pooled and recycled after
  * dispatch (AOSP's caller-owned rule): a service that keeps one must copy.
  */
-class AccessibilityService {
+class CDROID_PUBLIC_API AccessibilityService {
 public:
     // AOSP GLOBAL_ACTION_* subset (the ones a window-manager-only system can honor)
     static constexpr int GLOBAL_ACTION_BACK = 1;

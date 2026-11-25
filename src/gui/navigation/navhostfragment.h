@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVHOSTFRAGMENT_H__
 #define __NAVHOSTFRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.fragment.NavHostFragment. A Fragment that hosts a
  * NavController and registers a FragmentNavigator so route navigation swaps child
@@ -30,7 +31,7 @@ namespace cdroid{
 class NavGraph;
 class FragmentNavigator;
 
-class NavHostFragment : public Fragment, public NavHost{
+class CDROID_PUBLIC_API NavHostFragment : public Fragment, public NavHost{
 public:
     // androidx companion (NavHostFragment.kt:309-394).
     // create(graphResId, startDestinationArgs): static factory packing the graph ref (and the

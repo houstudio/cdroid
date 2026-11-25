@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEW_TREE_OBSERVER_H__
 #define __VIEW_TREE_OBSERVER_H__
+#include <core/cdroidefs.h>
 #include <cairomm/region.h>
 #include <core/callbackbase.h>
 #include <core/rect.h>
@@ -25,9 +26,9 @@
 namespace cdroid{
 class View;
 class Context;
-class ViewTreeObserver{
+class CDROID_PUBLIC_API ViewTreeObserver{
 public:
-    class OnWindowAttachListener:public EventSet{
+    class CDROID_PUBLIC_API OnWindowAttachListener:public EventSet{
     public:
        CallbackBase <void> onWindowAttached;
        CallbackBase <void> onWindowDetached;
@@ -41,7 +42,7 @@ public:
     typedef CallbackBase <void> OnScrollChangedListener;
     typedef CallbackBase <void> OnWindowShownListener;
 
-    class InternalInsetsInfo{
+    class CDROID_PUBLIC_API InternalInsetsInfo{
     public:
         static constexpr int TOUCHABLE_INSETS_FRAME = 0;
         static constexpr int TOUCHABLE_INSETS_CONTENT = 1;

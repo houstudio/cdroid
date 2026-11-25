@@ -19,7 +19,7 @@
 #define __GOOGLE_PINYIN_H__
 #include <string>
 #include <vector>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 #include <core/inputmethod.h>
 #include <text/inputtype.h>
 
@@ -31,7 +31,7 @@
 #ifdef ENABLE_PINYIN2HZ
 namespace cdroid{
 
-class GooglePinyin:public InputMethod{
+class CDROID_PUBLIC_API GooglePinyin:public InputMethod{
 protected:
    void*handle;
 private:

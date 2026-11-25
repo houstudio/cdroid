@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __SCALE_GESTURE_DETECTOR_H__
 #define __SCALE_GESTURE_DETECTOR_H__
+#include <core/cdroidefs.h>
 #include <view/gesturedetector.h>
 namespace cdroid{
-class ScaleGestureDetector {
+class CDROID_PUBLIC_API ScaleGestureDetector {
 public:
     /**
      * The listener for receiving notifications when gestures occur.
@@ -34,7 +35,7 @@ public:
      *  <li>One {@link OnScaleGestureListener#onScaleEnd(ScaleGestureDetector)}
      * </ul>
      */
-    struct OnScaleGestureListener {
+    struct CDROID_PUBLIC_API OnScaleGestureListener {
         std::function<bool(ScaleGestureDetector&)> onScale;
         std::function<bool(ScaleGestureDetector&)> onScaleBegin;
 

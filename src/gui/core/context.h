@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXT_H__
 #define __CONTEXT_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <iostream>
 #include <functional>
@@ -58,7 +59,7 @@ class LayoutInflater;
 // Binder round-trips to system_server and CDROID has no process boundary; only
 // the in-process faces (resources, themes, app-data dirs, activity launches,
 // prefs) are modeled, with case-by-case seams documented at each method.
-class Context{
+class CDROID_PUBLIC_API Context{
 public:
     /* CDROID seam: per-Context LayoutInflater storage (the AOSP
      * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape). The

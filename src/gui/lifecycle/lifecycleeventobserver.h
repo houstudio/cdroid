@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LIFECYCLEEVENTOBSERVER_H__
 #define __LIFECYCLEEVENTOBSERVER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <lifecycle/lifecycle.h>
 #include <core/callbackbase.h>
@@ -28,7 +29,7 @@ namespace lifecycle{
  * std::function; no observer OBJECT is ever new'd or deleted. The former androidx virtual
  * interface survives as this function member. DefaultLifecycleObserver is a per-event sugar
  * that builds one. */
-class LifecycleEventObserver : public EventSet{
+class CDROID_PUBLIC_API LifecycleEventObserver : public EventSet{
 public:
     // androidx onStateChanged(source: LifecycleOwner, event): source is @NonNull (the
     // registry's owner) — the repo's @NonNull -> T& rule makes it a reference.

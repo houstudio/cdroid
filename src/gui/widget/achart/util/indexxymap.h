@@ -1,5 +1,6 @@
 #ifndef __INDEX_XY_MAP_H__
 #define __INDEX_XY_MAP_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <vector>
 #include <algorithm>
@@ -10,7 +11,7 @@
 namespace cdroid{
 
 template<typename K, typename V>
-class XYEntry {
+class CDROID_PUBLIC_API XYEntry {
 private:
     K key;
     V value;

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __VIEW_BOUNDS_CHECK_H__
 #define __VIEW_BOUNDS_CHECK_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 
-class ViewBoundsCheck {
+class CDROID_PUBLIC_API ViewBoundsCheck {
 public:
     static constexpr int GT = 1 << 0;
     static constexpr int EQ = 1 << 1;
@@ -43,7 +44,7 @@ public:
     static constexpr int FLAG_CVE_LT_PVE = LT << CVE_PVE_POS;
     static constexpr int MASK = GT | EQ | LT;
 
-    struct Callback {
+    struct CDROID_PUBLIC_API Callback {
         //CallbackBase<int>getChildCount;
         //CallbackBase<View*>getParent;
         CallbackBase<View*,int>getChildAt;
@@ -52,7 +53,7 @@ public:
         CallbackBase<int,View*>getChildStart;
         CallbackBase<int,View*>getChildEnd;
     };
-    class BoundFlags {
+    class CDROID_PUBLIC_API BoundFlags {
         int mBoundFlags;
         int mRvStart, mRvEnd, mChildStart, mChildEnd;
     public:

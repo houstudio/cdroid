@@ -1,5 +1,6 @@
 #ifndef __CHARACTER_H__
 #define __CHARACTER_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -8,7 +9,7 @@
 #include <text/String.h>   // cdroid::String (CharSequence impl) — replaces former `using String=std::string`
 namespace cdroid{
 #define native
-class Character{
+class CDROID_PUBLIC_API Character{
 public:
     static constexpr int MIN_RADIX = 2;
     static constexpr int MAX_RADIX = 36;
@@ -89,7 +90,7 @@ private: static const uint8_t DIRECTIONALITY[];
     // END Android-added: Use ICU.
 
 public:
-    class Subset  {
+    class CDROID_PUBLIC_API Subset  {
     private:
         std::string name;
     protected:
@@ -111,7 +112,7 @@ public:
     // See http://www.unicode.org/Public/UNIDATA/Blocks.txt
     // for the latest specification of Unicode Blocks.
 public:
-    class UnicodeBlock:public Subset {
+    class CDROID_PUBLIC_API UnicodeBlock:public Subset {
     private:
         static constexpr int NUM_ENTITIES = 684;
         // Name registry: (name/alias, block) pairs appended by the static
@@ -449,7 +450,7 @@ public:
     };
 
 public:
-    class UnicodeScript {
+    class CDROID_PUBLIC_API UnicodeScript {
     public:
     enum Script{
         COMMON,

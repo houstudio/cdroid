@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __FORWARDING_LISTENER_H__
 #define __FORWARDING_LISTENER_H__
+#include <core/cdroidefs.h>
 #include <widget/listview.h>
 #include <widget/showablelistmenu.h>
 namespace cdroid{
-class ForwardingListener{
+class CDROID_PUBLIC_API ForwardingListener{
 private:
     /** Scaled touch slop, used for detecting movement outside bounds. */
     float mScaledTouchSlop;

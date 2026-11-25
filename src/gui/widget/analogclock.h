@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ANALOG_CLOCK_H__
 #define __ANALOG_CLOCK_H__
+#include <core/cdroidefs.h>
 #include <widget/imageview.h>
 #include <widget/textclock.h>
 #include <core/broadcastreceiver.h>
 namespace cdroid{
 typedef Drawable* Icon;
-class AnalogClock:public View{
+class CDROID_PUBLIC_API AnalogClock:public View{
 private:
     int mSecondsHandFps;
     Drawable* mHourHand;
@@ -34,7 +35,7 @@ private:
      * clock's own per-part tint record, NOT View's background TintInfo.
      * C++: nested class. No BlendMode class in the port, so mTintBlendMode is
      * the int face (BlendMode::Mode values from core/porterduff.h; -1 == null). */
-    class TintInfo{
+    class CDROID_PUBLIC_API TintInfo{
     public:
         bool mHasTintList = false;                  // AOSP :900
         cdroid::RefPtr<ColorStateList> mTintList;   // AOSP :901
@@ -62,7 +63,7 @@ private:
     Runnable mTick;
     // AOSP AnalogClock.java:790-800 receiver + delegate state over
     // Context.registerReceiver (see TextClock::ClockEventDelegate).
-    class IntentReceiver : public BroadcastReceiver {
+    class CDROID_PUBLIC_API IntentReceiver : public BroadcastReceiver {
     public:
         void onReceive(Context* context, Intent& intent) override;
         AnalogClock* mOwner = nullptr;

@@ -1,5 +1,6 @@
 #ifndef __SPAN_WATCHER_H__
 #define __SPAN_WATCHER_H__
+#include <core/cdroidefs.h>
 
 #include <text/parcelablespan.h>
 #include <text/spannablestring.h>
@@ -10,7 +11,7 @@ namespace cdroid {
 // SpanWatcher and TextWatcher (e.g. TextView::ChangeWatcher) has a SINGLE
 // NoCopySpan subobject — otherwise dynamic_cast<NoCopySpan*> would be
 // ambiguous and the span would be misclassified as owned (→ double-free).
-class SpanWatcher : virtual public NoCopySpan {
+class CDROID_PUBLIC_API SpanWatcher : virtual public NoCopySpan {
 protected:
     std::shared_ptr<void*>mID;
 public:

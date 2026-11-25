@@ -1,5 +1,6 @@
 #ifndef __CDROID_BASEBUNDLE_H__
 #define __CDROID_BASEBUNDLE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <cstdint>
@@ -14,7 +15,7 @@
 namespace cdroid {
 using namespace nonstd;
 class Parcelable;
-class BaseBundle {
+class CDROID_PUBLIC_API BaseBundle {
 protected:
     std::unordered_map<std::string, any> data_; // protected: mirrors Android's package-private (Bundle subclass needs direct access for putBundle/getBundle)
     // AOSP BaseBundle stores into an ArrayMap — insertion-ordered. keySet()

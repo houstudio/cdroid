@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATED_IMAGE_DRAWABLE_H__
 #define __ANIMATED_IMAGE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <core/handler.h>
 #include <future>
@@ -30,9 +31,9 @@ class Asset;
 class FrameSequence;
 class FrameSequenceState;
 /*for drawing animated images (like GIFi/apng/webp)*/
-class AnimatedImageDrawable:public Drawable,public Animatable2{
+class CDROID_PUBLIC_API AnimatedImageDrawable:public Drawable,public Animatable2{
 private:
-    class AnimatedImageState:public std::enable_shared_from_this<AnimatedImageState>,public ConstantState{
+    class CDROID_PUBLIC_API AnimatedImageState:public std::enable_shared_from_this<AnimatedImageState>,public ConstantState{
     public:
         bool mAutoMirrored;
         int mFrameCount;
@@ -93,7 +94,7 @@ private:
     // was never submitted with. The worker sets each task's own promise
     // exactly once; a task dropped by a purge is satisfied on drop so no
     // waiter can hang.
-    struct DecodeTask{
+    struct CDROID_PUBLIC_API DecodeTask{
         AnimatedImageDrawable* instance;
         int frameIndex;
         int prevFrame;

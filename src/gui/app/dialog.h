@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DIALOG_H__
 #define __CDROID_DIALOG_H__
+#include <core/cdroidefs.h>
 #include <app/dialoginterface.h>
 #include <widget/cdwindow.h>
 namespace cdroid{
@@ -26,7 +27,7 @@ namespace cdroid{
    and is idempotent; ~Dialog also removes a still-live window itself, so
    deleting an undismissed dialog is safe. dismiss is FINAL - showing again
    after it is not supported (build a new dialog instead). */
-class Dialog:public DialogInterface,public WindowCallback,KeyEvent::Callback{
+class CDROID_PUBLIC_API Dialog:public DialogInterface,public WindowCallback,KeyEvent::Callback{
 private:
     Context*mContext;
     bool mOwnsContext;   // true when mContext is a ContextThemeWrapper we new'd

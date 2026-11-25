@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_PREFERENCE_H__
 #define __CDROID_PREFERENCE_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -48,7 +49,7 @@ using namespace nonstd;
  * represents an individual setting displayed to a user in the preference
  * hierarchy.
  */
-class Preference {
+class CDROID_PUBLIC_API Preference {
 public:
     /** Specify for {@link #setOrder(int)} if a specific order is not required. */
     static const int DEFAULT_ORDER = 0x7FFFFFFF;
@@ -74,7 +75,7 @@ public:
      * subclasses this; here it wires the callbacks below with lambdas and is
      * set by value (copies share EventSet mID). No class pointer.
      */
-    class OnPreferenceChangeInternalListener : public EventSet {
+    class CDROID_PUBLIC_API OnPreferenceChangeInternalListener : public EventSet {
     public:
         /** Called when this preference has changed. */
         std::function<void(Preference&)> onPreferenceChange;
@@ -96,7 +97,7 @@ public:
     /**
      * A base class for managing the instance state of a Preference.
      */
-    class BaseSavedState : public AbsSavedState {
+    class CDROID_PUBLIC_API BaseSavedState : public AbsSavedState {
     public:
         BaseSavedState(Parcel& source) : AbsSavedState(source) {}
         explicit BaseSavedState(Parcelable* superState) : AbsSavedState(superState) {}

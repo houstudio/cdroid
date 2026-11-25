@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TRANSFORMATION_H__
 #define __TRANSFORMATION_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <core/insets.h>
 #include <cairomm/matrix.h>
@@ -26,7 +27,7 @@
 typedef Cairo::Matrix Matrix;
 namespace cdroid{
 
-class Transformation{
+class CDROID_PUBLIC_API Transformation{
 public:
     static constexpr int TYPE_IDENTITY = 0x0;
     static constexpr int TYPE_ALPHA = 0x1;;

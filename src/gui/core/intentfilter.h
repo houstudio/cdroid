@@ -1,5 +1,6 @@
 #ifndef __CDROID_INTENT_FILTER_H__
 #define __CDROID_INTENT_FILTER_H__
+#include <core/cdroidefs.h>
 /*
  * Port of android.content.IntentFilter — the action-matching half. The
  * data (scheme/host/path) and category matching halves are not carried:
@@ -11,7 +12,7 @@
 
 namespace cdroid {
 
-class IntentFilter {
+class CDROID_PUBLIC_API IntentFilter {
 public:
     IntentFilter() = default;
 

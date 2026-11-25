@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_SLIDE_H__
 #define __CDROID_TRANSITION_SLIDE_H__
+#include <core/cdroidefs.h>
 
 #include <functional>
 
@@ -20,7 +21,7 @@ class AttributeSet;
  * Tracks visibility changes and moves views in/out from one edge of the scene.
  * Ported from android-36 android.transition.Slide.
  */
-class Slide: public Visibility {
+class CDROID_PUBLIC_API Slide: public Visibility {
   public:
     Slide();
     explicit Slide(int slideEdge);
@@ -55,7 +56,7 @@ class Slide: public Visibility {
   private:
     // android: CalculateSlide interface + Horizontal/Vertical abstract bases + 6 impls.
     // C++: a struct of two callables (getGoneX/getGoneY); the 6 instances are static.
-    struct CalculateSlide {
+    struct CDROID_PUBLIC_API CalculateSlide {
         std::function<float(ViewGroup*, View*, float)> getGoneX;
         std::function<float(ViewGroup*, View*, float)> getGoneY;
     };

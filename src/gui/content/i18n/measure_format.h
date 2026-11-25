@@ -15,6 +15,7 @@
 
 #ifndef MEASUREFORMAT_H
 #define MEASUREFORMAT_H
+#include <core/cdroidefs.h>
 /**
  * @addtogroup i18n
  * @{
@@ -54,7 +55,7 @@
 
 namespace cdroid {
 namespace i18n {
-class MeasureFormat {
+class CDROID_PUBLIC_API MeasureFormat {
 public:
     /**
      * @brief A constructor used to create a <b>MeasureFormat</b> instance with specified locale information.

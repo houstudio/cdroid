@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __UI_IMAGE_VIEW_H__
 #define __UI_IMAGE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 namespace cdroid{
@@ -34,7 +35,7 @@ enum ScaleType{
     CENTER_INSIDE=7
 };
 
-class ImageView : public View {
+class CDROID_PUBLIC_API ImageView : public View {
 private:
     bool mColorMod;
     bool mHasColorFilter;

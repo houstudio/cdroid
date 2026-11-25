@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __LAYOUT_INFLATE_H__
 #define __LAYOUT_INFLATE_H__
+#include <core/cdroidefs.h>
 #include <core/attributeset.h>
 #include <core/context.h>
 #include <content/contextthemewrapper.h>
@@ -26,7 +27,7 @@ namespace cdroid{
 class View;
 class ViewGroup;
 class MenuInflater;
-class LayoutInflater{
+class CDROID_PUBLIC_API LayoutInflater{
 public:
     // AOSP Factory/Factory2.onCreateView declare AttributeSet @NonNull — the
     // inflater chain keeps references; only the widget ctor boundary (nullable
@@ -37,7 +38,7 @@ public:
     typedef std::function<View*(View*,const std::string&,Context*,const AttributeSet&)>Factory2;
 private:
 
-    class FactoryMerger {
+    class CDROID_PUBLIC_API FactoryMerger {
     private:
         Factory mF1, mF2;
         Factory2 mF12,mF22;

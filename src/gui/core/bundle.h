@@ -1,8 +1,9 @@
 #ifndef __BUNDLE_H__
 #define __BUNDLE_H__
+#include <core/cdroidefs.h>
 #include <core/basebundle.h>
 namespace cdroid{
-class Bundle:public BaseBundle{
+class CDROID_PUBLIC_API Bundle:public BaseBundle{
 public:
     // androidx Bundle.putBundle / getBundle — store/retrieve a nested Bundle (data_ is protected).
     void putBundle(const std::string& key, Bundle* value){

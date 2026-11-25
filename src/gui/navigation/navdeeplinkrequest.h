@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVDEEPLINKREQUEST_H__
 #define __NAVDEEPLINKREQUEST_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavDeepLinkRequest. A (uri, action, mimeType)
  * triple used to match against NavDeepLink patterns and to navigate.
@@ -26,7 +27,7 @@
 #include <string>
 namespace cdroid{
 
-class NavDeepLinkRequest{
+class CDROID_PUBLIC_API NavDeepLinkRequest{
 public:
     class Builder;
     NavDeepLinkRequest(const std::string& uri, const std::string& action, const std::string& mimeType)
@@ -40,7 +41,7 @@ private:
     std::string mMimeType;
 };
 
-class NavDeepLinkRequest::Builder{
+class CDROID_PUBLIC_API NavDeepLinkRequest::Builder{
 public:
     Builder& setUri(const std::string& uri){ mUri = uri; return *this; }
     // androidx (NavDeepLinkRequest.kt:94-98): an empty action is rejected.

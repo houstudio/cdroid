@@ -5,6 +5,7 @@
 // header only; methods that need it use its fields, not its .cc).
 #ifndef __ANDROIDFW_TYPEDVALUE_H__
 #define __ANDROIDFW_TYPEDVALUE_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <cstddef>
@@ -12,7 +13,7 @@
 
 namespace cdroid {
 
-class TypedValue {
+class CDROID_PUBLIC_API TypedValue {
 public:
     static constexpr int TYPE_NULL = 0x00;
     static constexpr int TYPE_REFERENCE = 0x01;
@@ -84,7 +85,7 @@ public:
 };
 
 // Convert a (unit, value) pair to pixels. Faithful to AOSP TypedValue.applyDimension.
-float applyDimension(int unit, float value, const DisplayMetrics& metrics);
+CDROID_PUBLIC_API float applyDimension(int unit, float value, const DisplayMetrics& metrics);   // free function: class attr does not reach
 
 } // namespace cdroid
 #endif // __ANDROIDFW_TYPEDVALUE_H__

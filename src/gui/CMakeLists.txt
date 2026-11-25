@@ -36,6 +36,19 @@ set(SOURCES_GUI
 
 add_subdirectory(text)
 add_library(cdroid SHARED ${SOURCES_GUI})
+# Visibility diet: everything hidden unless CDROID_PUBLIC_API-marked (see
+# gui_features.h.cmake). GNU/clang path only — the MSVC branch keeps
+# WINDOWS_EXPORT_ALL_SYMBOLS semantics (below) until the port cares.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    target_compile_options(cdroid PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+    # Vendored cairomm must keep default visibility: its headers have no
+    # export macro on GCC (CAIROMM_API is empty outside CAIROMM_DLL) and apps
+    # call Cairo::* directly — hiding them breaks every consumer. Upstream
+    # files are never edited for this (update-merge hygiene); the exemption
+    # lives HERE, in our build glue, as per-source options.
+    set_property(SOURCE ${SRCS_CAIROMM} APPEND PROPERTY
+        COMPILE_OPTIONS -fvisibility=default)
+endif()
 # Atomic library publish: the linker writes the .so into a private staging dir
 # nobody loads from; POST_BUILD copies it beside the canonical name and flips
 # the canonical name with an atomic rename. Live test legs keep their mapped
@@ -58,6 +71,9 @@ add_custom_command(TARGET cdroid POST_BUILD
 # Forced includes for every TU: the joined `--include=FILE` spelling is one
 # shell word — the two-token `--include FILE` form loses its escaping in the
 # generated flags (bare .h names reach the compiler as input files).
+# cdtext (add_subdirectory above) predates these add_definitions and does NOT
+# inherit them — give the text library the same forced includes + the
+# visibility diet (its TUs see CDROID_PUBLIC_API in the shared headers).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_definitions(--include=gui_features.h)
     add_definitions(--include=cdtypes.h)
@@ -70,6 +86,14 @@ else ()#(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         --include=cdlog.h
         --include=stdpatch.h
         )
+endif()
+
+# cdtext: same forced-include + visibility treatment (CDROID_PUBLIC_API lives in
+# gui_features.h; the Linux add_definitions above came after its subdirectory).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(cdtext PRIVATE
+        --include=gui_features.h
+        -fvisibility=hidden -fvisibility-inlines-hidden)
 endif()
 
 # BEFORE: the generated gui_features.h (${PROJECT_BINARY_DIR}) must win the

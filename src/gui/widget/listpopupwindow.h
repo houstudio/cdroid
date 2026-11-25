@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __LISTPOPUP_WINDOW_H__
 #define __LISTPOPUP_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/dropdownlistview.h>
 #include <memory>
 #include <widget/popupwindow.h>
 namespace cdroid{
 
-class ListPopupWindow{
+class CDROID_PUBLIC_API ListPopupWindow{
 public:
     static constexpr int POSITION_PROMPT_ABOVE = 0;
     static constexpr int POSITION_PROMPT_BELOW = 1;

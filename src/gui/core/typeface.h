@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TYPEFACE_H__
 #define __TYPEFACE_H__
+#include <core/cdroidefs.h>
 #include <string>
 namespace cdroid{ class Asset; }  // content/asset.h (finishAssetTypeface param, fwd-only here)
 #include <unordered_map>
@@ -35,8 +36,8 @@ namespace minikin{
 namespace cdroid{
 class Context;
 class FontData;  // core/typeface.cc (blob holder: Asset-backed mmap font bytes)
-class FontFamily{};
-class Typeface{
+class CDROID_PUBLIC_API FontFamily{};
+class CDROID_PUBLIC_API Typeface{
 public:
     static constexpr bool ENABLE_LAZY_TYPEFACE_INITIALIZATION=true;
     static constexpr int RESOLVE_BY_FONT_TABLE = -1;
@@ -168,7 +169,7 @@ private:
     static Typeface* finishAssetTypeface(const std::string& path, Asset* asset, const char* tag);
 };
 
-class FontStyle {
+class CDROID_PUBLIC_API FontStyle {
 public:
     static constexpr int FONT_WEIGHT_MIN  = 1;
     static constexpr int FONT_WEIGHT_THIN = 100;

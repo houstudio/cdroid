@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __ROUNDRECT_DRAWABLE_WIDTH_SHADOW_H__
 #define __ROUNDRECT_DRAWABLE_WIDTH_SHADOW_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 namespace cdroid{
 
-class RoundRectDrawableWithShadow:public Drawable {
-    struct RoundRectHelper {
+class CDROID_PUBLIC_API RoundRectDrawableWithShadow:public Drawable {
+    struct CDROID_PUBLIC_API RoundRectHelper {
         virtual void drawRoundRect(Canvas& canvas,const RectF& bounds, float cornerRadius/*,Paint paint*/)=0;
     };
 private:

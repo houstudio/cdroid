@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TWO_STATE_PREFERENCE_H__
 #define __CDROID_TWO_STATE_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/preference.h>
 
@@ -32,7 +33,7 @@ class Parcel;
  * have dependent preferences that are enabled/disabled based on the current
  * state.
  */
-class TwoStatePreference : public Preference {
+class CDROID_PUBLIC_API TwoStatePreference : public Preference {
 public:
     TwoStatePreference(Context& context);
     TwoStatePreference(Context& context, const AttributeSet& attrs);
@@ -73,7 +74,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "TwoStatePreference"; }
 
-    class SavedState : public Preference::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
     public:
         bool mChecked;
         SavedState(Parcel& source);

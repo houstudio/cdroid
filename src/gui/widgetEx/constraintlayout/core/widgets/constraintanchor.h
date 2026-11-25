@@ -21,6 +21,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_ANCHOR_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_ANCHOR_H
+#include <core/cdroidefs.h>
 
 #include <climits>
 #include <string>
@@ -45,7 +46,7 @@ class Grouping;
  * NOTE: ConstraintWidget is only forward-declared here (the anchor holds its owner by pointer);
  * the .cc includes constraintwidget.h to access the owner's members (e.g. getOpposite/getMargin).
  */
-class ConstraintAnchor {
+class CDROID_PUBLIC_API ConstraintAnchor {
   public:
     /** Define the type of anchor */
     enum class Type { NONE, LEFT, TOP, RIGHT, BOTTOM, BASELINE, CENTER, CENTER_X, CENTER_Y };

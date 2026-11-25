@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __SCALE_DRAWABLE_H__
 #define __SCALE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 namespace cdroid{
 
-class ScaleDrawable:public DrawableWrapper{
+class CDROID_PUBLIC_API ScaleDrawable:public DrawableWrapper{
 private:
     static constexpr int MAX_LEVEL = 10000;
 private:
-    class ScaleState:public DrawableWrapperState{
+    class CDROID_PUBLIC_API ScaleState:public DrawableWrapperState{
     private:
         static constexpr float DO_NOT_SCALE = -1.f;
     public:

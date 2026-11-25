@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __OUTLINE_H__
 #define __OUTLINE_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <core/path.h>
 #include <math.h>
 namespace cdroid{
-class Outline {
+class CDROID_PUBLIC_API Outline {
 private:
     static constexpr float RADIUS_UNDEFINED = -INFINITY;//Float.NEGATIVE_INFINITY;
 public:

@@ -1,5 +1,6 @@
 #ifndef __PARCELABLE_SPAN_H__
 #define __PARCELABLE_SPAN_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <cstddef>
 #include <string>
@@ -11,7 +12,7 @@ class Paint;
 class TextPaint;
 class CharacterStylePassthrough;
 
-class ParcelableSpan {
+class CDROID_PUBLIC_API ParcelableSpan {
 public:
     virtual ~ParcelableSpan() = default;
     // Deep copy used when a Spanned carrying OWNED spans is copied/sliced
@@ -29,7 +30,7 @@ public:
 // header includes this one (CharSequence derives ParcelableSpan); the reverse
 // include would be circular.
 
-class ParagraphStyle : public ParcelableSpan {
+class CDROID_PUBLIC_API ParagraphStyle : public ParcelableSpan {
 public:
     virtual ~ParagraphStyle() = default;
 };
@@ -39,17 +40,17 @@ public:
   the shared virtual base keeps exactly one ParcelableSpan subobject — a
   non-virtual chain here would make dynamic_cast<ParcelableSpan*> ambiguous
   (every span is stored as ParcelableSpan*).*/
-class UpdateAppearance : virtual public ParcelableSpan {
+class CDROID_PUBLIC_API UpdateAppearance : virtual public ParcelableSpan {
 public:
     virtual ~UpdateAppearance() = default;
 };
 
-class UpdateLayout : virtual public UpdateAppearance {
+class CDROID_PUBLIC_API UpdateLayout : virtual public UpdateAppearance {
 public:
     virtual ~UpdateLayout() = default;
 };
 
-class CharacterStyle : virtual public ParcelableSpan {
+class CDROID_PUBLIC_API CharacterStyle : virtual public ParcelableSpan {
 public:
     virtual ~CharacterStyle() = default;
     virtual void updateDrawState(TextPaint& paint) const {}
@@ -66,7 +67,7 @@ public:
   exactly like AOSP's hashCodeInternal, so two identical-args spans hash
   differently and equals() is hashCode-based — ported verbatim.*/
 class Locale;
-class SuggestionSpan : public CharacterStyle {
+class CDROID_PUBLIC_API SuggestionSpan : public CharacterStyle {
 public:
     static constexpr int FLAG_EASY_CORRECT  = 0x0001;
     static constexpr int FLAG_MISSPELLED    = 0x0002;
@@ -102,12 +103,12 @@ private:
     int mGrammarErrorUnderlineColor = 0;
 };
 
-class SpellCheckSpan : public ParcelableSpan {
+class CDROID_PUBLIC_API SpellCheckSpan : public ParcelableSpan {
 public:
     virtual ~SpellCheckSpan() = default;
 };
 
-class CharacterStylePassthrough : public CharacterStyle {
+class CDROID_PUBLIC_API CharacterStylePassthrough : public CharacterStyle {
 public:
     explicit CharacterStylePassthrough(CharacterStyle* cs) : mStyle(cs) {}
     void updateDrawState(TextPaint& paint) const override {
@@ -124,7 +125,7 @@ private:
     CharacterStyle* mStyle;
 };
 
-class NoCopySpan:virtual public ParcelableSpan{
+class CDROID_PUBLIC_API NoCopySpan:virtual public ParcelableSpan{
 };
 
 // Defined in text/style/metricaffectingspan.cc: the AOSP wrap has two arms

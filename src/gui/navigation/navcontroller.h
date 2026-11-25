@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_CONTROLLER_H__
 #define __NAV_CONTROLLER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavController (rewritten, modern route model).
  * Holds a NavGraph + a back stack of NavBackStackEntry; navigate(route) resolves a
@@ -46,7 +47,7 @@ class NavOptions;
 class NavDeepLinkRequest;
 class NavDirections;
 
-class NavController{
+class CDROID_PUBLIC_API NavController{
     friend class NavigatorState; // androidx NavControllerNavigatorState is an inner class with
                                  // access to push()/pop(); in C++ it calls back via these privates.
 public:

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __STACK_VIEW_H__
 #define __STACK_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/adapterviewanimator.h>
 namespace cdroid{
 class ImageView;
-class StackView:public AdapterViewAnimator {
+class CDROID_PUBLIC_API StackView:public AdapterViewAnimator {
 private:
     class StackFrame;
     class StackSlider;
@@ -131,7 +132,7 @@ public:
     bool performAccessibilityActionInternal(int action, Bundle& arguments);
 };
 
-class StackView::LayoutParams:public ViewGroup::LayoutParams {
+class CDROID_PUBLIC_API StackView::LayoutParams:public ViewGroup::LayoutParams {
     int horizontalOffset;
     int verticalOffset;
     View* mView;
@@ -156,7 +157,7 @@ public:
     void setOffsets(int newHorizontalOffset, int newVerticalOffset);
 };
 
-class StackView::StackFrame:public FrameLayout {
+class CDROID_PUBLIC_API StackView::StackFrame:public FrameLayout {
     ObjectAnimator* transformAnimator;
     ObjectAnimator* sliderAnimator;
 public:
@@ -167,7 +168,7 @@ public:
     bool cancelSliderAnimator();
 };
 
-class StackView::StackSlider {
+class CDROID_PUBLIC_API StackView::StackSlider {
     StackView*mStackView;
     View* mView;
     float mYProgress;
@@ -202,7 +203,7 @@ public:
     float getDurationForOffscreenPosition(float velocity)const;
 };
 
-class StackView::HolographicHelper {
+class CDROID_PUBLIC_API StackView::HolographicHelper {
 private:
     static constexpr int RES_OUT = 0;
     static constexpr int CLICK_FEEDBACK = 1;

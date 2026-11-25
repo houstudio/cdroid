@@ -17,12 +17,13 @@
 */
 #ifndef __WEAR_DISMISS_CONTROLLER_H__
 #define __WEAR_DISMISS_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 namespace cdroid{
 class DismissibleFrameLayout;
-class DismissController {
+class CDROID_PUBLIC_API DismissController {
 public:
-    struct OnDismissListener {
+    struct CDROID_PUBLIC_API OnDismissListener {
         std::function<void()> onDismissStarted;
         std::function<void()> onDismissCanceled;
         std::function<void()> onDismissed;

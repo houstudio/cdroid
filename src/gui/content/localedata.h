@@ -1,5 +1,6 @@
 #ifndef CDROID_CONTENT_LOCALEDATA_H
 #define CDROID_CONTENT_LOCALEDATA_H
+#include <core/cdroidefs.h>
 /*
  * Port of libcore.icu.LocaleData — the hidden per-locale data facade java.util
  * reads (Calendar's week definition, number/date symbols). The vendored i18n
@@ -15,7 +16,7 @@
 
 namespace cdroid {
 
-class LocaleData {
+class CDROID_PUBLIC_API LocaleData {
 public:
     /* libcore fills these from ICU CalendarData; absent engine data falls
        back to the java.util defaults (SUNDAY / 1). */

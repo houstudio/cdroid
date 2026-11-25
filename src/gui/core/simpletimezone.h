@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SIMPLETIMEZONE_H__
 #define __SIMPLETIMEZONE_H__
+#include <core/cdroidefs.h>
 #include <core/timezone.h>
 namespace cdroid{
 
@@ -31,7 +32,7 @@ namespace cdroid{
  *   dayOfWeek < 0 && day > 0     DOW_GE_DOM     "Sun>=15"
  *   dayOfWeek < 0 && day < 0     DOW_LE_DOM     "Sun<=21"   (day negated on decode)
  * Time bases: WALL_TIME (default) / STANDARD_TIME / UTC_TIME. */
-class SimpleTimeZone : public TimeZone{
+class CDROID_PUBLIC_API SimpleTimeZone : public TimeZone{
 public:
     /* ojluni SimpleTimeZone:1221-1234. */
     enum { WALL_TIME = 0, STANDARD_TIME = 1, UTC_TIME = 2 };

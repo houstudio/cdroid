@@ -17,16 +17,17 @@
  *********************************************************************************/
 #ifndef __LAYOUT_ANIMATION_CONTROLLER_H__
 #define __LAYOUT_ANIMATION_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 
 namespace cdroid{
 class View;
-class LayoutAnimationController{
+class CDROID_PUBLIC_API LayoutAnimationController{
 public:
     static constexpr int ORDER_NORMAL  = 0;
     static constexpr int ORDER_REVERSE = 1;
     static constexpr int ORDER_RANDOM  = 2;
-    class AnimationParameters {
+    class CDROID_PUBLIC_API AnimationParameters {
     /* The number of children in the view group containing the view to which
      * these parameters are attached.*/
     public: int count;

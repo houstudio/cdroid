@@ -1,5 +1,6 @@
 #ifndef __CDROID_SEARCHEVENT_H__
 #define __CDROID_SEARCHEVENT_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid{
 
@@ -12,7 +13,7 @@ class InputDevice;
  * pointer here is borrowed — the device is owned by the input-device
  * registry inside InputEventSource, not by this event.
  */
-class SearchEvent{
+class CDROID_PUBLIC_API SearchEvent{
 private:
     InputDevice* mInputDevice;
 public:

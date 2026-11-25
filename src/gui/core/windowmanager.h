@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_WINDOWMANAGER_H__
 #define __CDROID_WINDOWMANAGER_H__
+#include <core/cdroidefs.h>
 
 // cdwindow.h includes this header (Window owns a WindowManager::LayoutParams),
 // so Window can only be forward-declared here.
@@ -39,7 +40,7 @@ class Window;
  * manual-operation script recorder (UiAutoTest) hooks this seam. Main thread. */
 using InputEventObserver = std::function<void(const InputEvent&)>;
 
-class WindowManager {
+class CDROID_PUBLIC_API WindowManager {
 private:
     int mDisplayRotation;
     Window*mActiveWindow;
@@ -70,7 +71,7 @@ public:
     // ViewGroup.LayoutParams (the previous duplicate declaration here shadowed
     // the base members — reads and writes hit different ints). Java field
     // defaults are zero; gravity 0 == NO_GRAVITY.
-    class LayoutParams:public ViewGroup::LayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::LayoutParams{
     public:
         /* AOSP WindowManager.LayoutParams softInputMode constants (values and
          * semantics match android.view.WindowManager.LayoutParams). */

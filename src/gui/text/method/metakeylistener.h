@@ -9,6 +9,7 @@
  */
 #ifndef CDROID_METAKEYLISTENER_H
 #define CDROID_METAKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/keylistener.h>
 #include <text/parcelablespan.h>
@@ -21,7 +22,7 @@ class Spannable;
 class CharSequence;
 class KeyEvent;
 
-class MetaKeyKeyListener : public virtual KeyListener {
+class CDROID_PUBLIC_API MetaKeyKeyListener : public virtual KeyListener {
 public:
     // Public meta flags — aliases of KeyEvent's, kept for API parity with Android.
     static const int META_SHIFT_ON;

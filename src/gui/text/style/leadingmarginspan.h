@@ -1,5 +1,6 @@
 #ifndef __LEADING_MARGIN_SPAN_H__
 #define __LEADING_MARGIN_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 #include <text/paint.h>
 #include <cairomm/surface.h>
@@ -9,7 +10,7 @@ class Canvas;
 class Layout;
 class CharSequence;
 class Drawable;
-class LeadingMarginSpan : public ParagraphStyle {
+class CDROID_PUBLIC_API LeadingMarginSpan : public ParagraphStyle {
 public:
     class Standard;
     virtual int getLeadingMargin(bool first) const { return 0; };
@@ -17,13 +18,13 @@ public:
             CharSequence* text, int start, int end, bool first, Layout* layout) const {}
 };
 
-class LeadingMarginSpan2 : public LeadingMarginSpan {
+class CDROID_PUBLIC_API LeadingMarginSpan2 : public LeadingMarginSpan {
 public:
     virtual int getLeadingMarginLineCount() const { return 0; }
 };
 
 // android-36 LeadingMarginSpan.Standard: fixed first-line / rest margins.
-class LeadingMarginSpan::Standard : public LeadingMarginSpan {
+class CDROID_PUBLIC_API LeadingMarginSpan::Standard : public LeadingMarginSpan {
 public:
     Standard(int first, int rest) : mFirst(first), mRest(rest) {}
     explicit Standard(int every) : mFirst(every), mRest(every) {}
@@ -34,7 +35,7 @@ private:
     int mRest;
 };
 
-class BulletSpan : public LeadingMarginSpan {
+class CDROID_PUBLIC_API BulletSpan : public LeadingMarginSpan {
 public:
     BulletSpan() : mGapWidth(6), mBulletRadius(3), mColor(0xff000000), mWantColor(false) {}
     explicit BulletSpan(int gapWidth) : mGapWidth(gapWidth), mBulletRadius(3), mColor(0xff000000), mWantColor(false) {}
@@ -78,7 +79,7 @@ private:
     bool mWantColor;
 };
 
-class QuoteSpan : public LeadingMarginSpan {
+class CDROID_PUBLIC_API QuoteSpan : public LeadingMarginSpan {
 public:
     QuoteSpan() : mColor(0xff000000), mStripeWidth(6), mGapWidth(2) {}
     explicit QuoteSpan(int color) : mColor(color), mStripeWidth(6), mGapWidth(2) {}
@@ -130,7 +131,7 @@ private:
   change for every span subclass and must not ride a test batch.*/
 
 // android-36 DrawableMarginSpan: margin = drawable intrinsic width + pad.
-class DrawableMarginSpan : public LeadingMarginSpan {
+class CDROID_PUBLIC_API DrawableMarginSpan : public LeadingMarginSpan {
 public:
     explicit DrawableMarginSpan(Drawable* drawable);
     DrawableMarginSpan(Drawable* drawable, int pad);
@@ -148,7 +149,7 @@ private:
 };
 
 // android-36 IconMarginSpan: the port's bitmap role is Cairo::ImageSurface.
-class IconMarginSpan : public LeadingMarginSpan {
+class CDROID_PUBLIC_API IconMarginSpan : public LeadingMarginSpan {
 public:
     explicit IconMarginSpan(const Cairo::RefPtr<Cairo::ImageSurface>& bitmap);
     IconMarginSpan(const Cairo::RefPtr<Cairo::ImageSurface>& bitmap, int pad);

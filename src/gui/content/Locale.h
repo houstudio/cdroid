@@ -35,6 +35,7 @@
  */
 #ifndef CDROID_CORE_LOCALE_H
 #define CDROID_CORE_LOCALE_H
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <string>
@@ -43,7 +44,7 @@
 
 namespace cdroid {
 
-class Locale {
+class CDROID_PUBLIC_API Locale {
 public:
     // ---- Java's well-known constants -------------------------------------
     static const Locale ROOT;                 // ""       (the null-ish empty Locale)

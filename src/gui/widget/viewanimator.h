@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __VIEW_ANIMATOR_H__
 #define __VIEW_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 namespace cdroid{
 
-class ViewAnimator:public FrameLayout{
+class CDROID_PUBLIC_API ViewAnimator:public FrameLayout{
 protected:
     int mWhichChild = 0;
     bool mFirstTime = true;

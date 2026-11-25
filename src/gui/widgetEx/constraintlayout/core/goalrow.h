@@ -21,6 +21,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_GOAL_ROW_H__
 #define __CONSTRAINTLAYOUT_CORE_GOAL_ROW_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/arrayrow.h>
 
@@ -33,7 +34,7 @@ class Cache;
  * Error variables in the goal shouldn't be tracked (we only care if they are
  * in the system rows), so addError decrements usageInRowCount after delegating.
  */
-class GoalRow : public ArrayRow {
+class CDROID_PUBLIC_API GoalRow : public ArrayRow {
   public:
     explicit GoalRow(Cache* cache);
     void addError(SolverVariable* error) override;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CALENDAR_H__
 #define __CALENDAR_H__
+#include <core/cdroidefs.h>
 #include <time.h>
 #include <stdint.h>
 #include <memory>
@@ -26,7 +27,7 @@ namespace cdroid{
 class Locale;
 class TimeZone;
 
-class Calendar{
+class CDROID_PUBLIC_API Calendar{
 public:
     virtual ~Calendar() = default;
     enum{

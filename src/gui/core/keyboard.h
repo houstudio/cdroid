@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SOFT_KEYBOARD_H__
 #define __SOFT_KEYBOARD_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <istream>
 #include <core/context.h>
@@ -24,7 +25,7 @@
 #include <core/xmlpullparser.h>
 namespace cdroid{
 
-class Keyboard{
+class CDROID_PUBLIC_API Keyboard{
 private:
     static constexpr const char* TAG_KEYBOARD = "Keyboard";
     static constexpr const char* TAG_ROW = "Row";
@@ -127,7 +128,7 @@ public:
     std::vector<int> getNearestKeys(int x, int y);
 };
 
-class Keyboard::Key{
+class CDROID_PUBLIC_API Keyboard::Key{
 private:
     Row*parent;
 public:
@@ -176,7 +177,7 @@ public:
     std::vector<int>getCurrentDrawableState()const;
 };
 
-class Keyboard::Row{
+class CDROID_PUBLIC_API Keyboard::Row{
 public:
    Keyboard*parent;
    int defaultWidth;

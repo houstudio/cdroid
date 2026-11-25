@@ -1,8 +1,9 @@
 #ifndef __PACKED_INT_VECTOR_H__
 #define __PACKED_INT_VECTOR_H__
+#include <core/cdroidefs.h>
 #include <vector>
 namespace cdroid{
-class PackedIntVector {
+class CDROID_PUBLIC_API PackedIntVector {
 private:
     int mColumns;
     int mRows;

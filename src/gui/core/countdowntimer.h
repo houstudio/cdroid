@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __COUNT_DOWN_TIMER_H__
 #define __COUNT_DOWN_TIMER_H__
+#include <core/cdroidefs.h>
 #include <core/handler.h>
 namespace cdroid{
-class CountDownTimer {
+class CDROID_PUBLIC_API CountDownTimer {
 public:
-    struct TimerListener{
+    struct CDROID_PUBLIC_API TimerListener{
         std::function<void(int64_t)>onTick;
         std::function<void()>onFinish;
     };

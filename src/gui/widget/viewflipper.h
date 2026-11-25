@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __VIEWFLIPPER_H__
 #define __VIEWFLIPPER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewanimator.h>
 
 namespace cdroid{
 
-class ViewFlipper:public ViewAnimator{
+class CDROID_PUBLIC_API ViewFlipper:public ViewAnimator{
 private:
     static constexpr int DEFAULT_INTERVAL = 3000;
     int mFlipInterval = DEFAULT_INTERVAL;

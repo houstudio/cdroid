@@ -1,10 +1,11 @@
 #ifndef __SWITCH_H__
 #define __SWITCH_H__
+#include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 
 namespace cdroid{
 class AllCapsTransformationMethod;
-class Switch:public CompoundButton{
+class CDROID_PUBLIC_API Switch:public CompoundButton{
 private:
     static constexpr int THUMB_ANIMATION_DURATION = 250;
 

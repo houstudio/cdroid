@@ -17,10 +17,11 @@
 */
 #ifndef __BACKBUTTON_DISMISS_CONTROLLER_H__
 #define __BACKBUTTON_DISMISS_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/dismisscontroller.h>
 namespace cdroid{
 class DismissibleFrameLayout;
-class BackButtonDismissController:public DismissController {
+class CDROID_PUBLIC_API BackButtonDismissController:public DismissController {
 private:
     bool dismiss();
 public:

@@ -1,5 +1,6 @@
 #ifndef __METRIC_AFFECTING_SPAN_H__
 #define __METRIC_AFFECTING_SPAN_H__
+#include <core/cdroidefs.h>
 #include <core/typeface.h>
 #include <text/textpaint.h>
 #include <text/parcelablespan.h>
@@ -11,7 +12,7 @@ namespace cdroid{
   (e.g. adding a ReplacementSpan must flag its block as always-needing-redraw).
   Both bases virtual so the ParcelableSpan diamond collapses to one subobject
   (CharacterStyle already inherits it virtually).*/
-class MetricAffectingSpan:virtual public CharacterStyle,virtual public UpdateLayout{
+class CDROID_PUBLIC_API MetricAffectingSpan:virtual public CharacterStyle,virtual public UpdateLayout{
 public:
     virtual void updateMeasureState(TextPaint& textPaint)const{};
     MetricAffectingSpan* getUnderlying() const override {
@@ -22,7 +23,7 @@ public:
 /*android-36 MetricAffectingSpan.Passthrough — the wrap() arm for metric
   spans: delegates both update hooks and the underlying lookup. mStyle is
   BORROWED (see CharacterStylePassthrough).*/
-class MetricAffectingSpanPassthrough:public MetricAffectingSpan{
+class CDROID_PUBLIC_API MetricAffectingSpanPassthrough:public MetricAffectingSpan{
 public:
     explicit MetricAffectingSpanPassthrough(MetricAffectingSpan* cs):mStyle(cs){}
     void updateDrawState(TextPaint& tp)const override{
@@ -41,7 +42,7 @@ private:
     MetricAffectingSpan* mStyle;
 };
 
-class AbsoluteSizeSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API AbsoluteSizeSpan : public MetricAffectingSpan {
 public:
     explicit AbsoluteSizeSpan(int size) : mSize(size), mDip(false) {}
     AbsoluteSizeSpan(int size, bool dip) : mSize(size), mDip(dip) {}
@@ -57,7 +58,7 @@ private:
     bool mDip;
 };
 
-class RelativeSizeSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API RelativeSizeSpan : public MetricAffectingSpan {
 public:
     explicit RelativeSizeSpan(float proportion) : mProportion(proportion) {}
 
@@ -70,7 +71,7 @@ private:
     float mProportion;
 };
 
-class SubscriptSpan :public MetricAffectingSpan {
+class CDROID_PUBLIC_API SubscriptSpan :public MetricAffectingSpan {
 public:
     SubscriptSpan() { }
     /*int getSpanTypeId() {
@@ -84,7 +85,7 @@ public:
     SubscriptSpan* clone() const override { return new SubscriptSpan(*this); }
 };
 
-class SuperscriptSpan :public MetricAffectingSpan {
+class CDROID_PUBLIC_API SuperscriptSpan :public MetricAffectingSpan {
 public:
     SuperscriptSpan() { }
     /*int getSpanTypeId() {
@@ -98,7 +99,7 @@ public:
     SuperscriptSpan* clone() const override { return new SuperscriptSpan(*this); }
 };
 
-class StyleSpan:public MetricAffectingSpan{
+class CDROID_PUBLIC_API StyleSpan:public MetricAffectingSpan{
 private:
     int mStyle;
     int mFontWeightAdjustment;
@@ -117,7 +118,7 @@ public:
     StyleSpan* clone() const override { return new StyleSpan(*this); }
 };
 
-class TypefaceSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API TypefaceSpan : public MetricAffectingSpan {
 public:
     explicit TypefaceSpan(const std::string& family) : mFamily(family) {}
     // android-36: ctor(Typeface) keeps family null and applies the typeface
@@ -135,7 +136,7 @@ private:
 };
 
 // android-36 ScaleXSpan: multiplies the paint's text scaleX.
-class ScaleXSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API ScaleXSpan : public MetricAffectingSpan {
 public:
     explicit ScaleXSpan(float proportion) : mProportion(proportion) {}
     float getScaleX() const { return mProportion; }
@@ -151,7 +152,7 @@ private:
   carrying a LocaleList; measure/draw both route through
   Paint.setTextLocales so the spanned range picks locale-specific font
   selection and shaping.*/
-class LocaleSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API LocaleSpan : public MetricAffectingSpan {
 public:
     explicit LocaleSpan(const Locale& locale) : mLocales(locale, nullptr) {}
     explicit LocaleSpan(const LocaleList& locales) : mLocales(locales) {}

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENT_H__
 #define __FRAGMENT_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.Fragment (skeleton). Fragment is a LifecycleOwner
  * (via SavedStateRegistryOwner), ViewModelStoreOwner, HasDefaultViewModelProviderFactory.
@@ -62,7 +63,7 @@ class Window;
 class FragmentHostCallback;
 class FragmentViewLifecycleOwner;
 
-class Fragment : public savedstate::SavedStateRegistryOwner,
+class CDROID_PUBLIC_API Fragment : public savedstate::SavedStateRegistryOwner,
                  public lifecycle::ViewModelStoreOwner,
                  public lifecycle::HasDefaultViewModelProviderFactory{
     friend class FragmentStateManager; // androidx same-package access to Fragment internals
@@ -254,7 +255,7 @@ public:
     /* androidx Fragment.SavedState: state captured by FragmentManager.saveFragmentInstanceState,
      * re-applied with setInitialSavedState before the fragment is (re)added. CDROID backs it
      * with the FragmentState DTO (the port's round-trip unit) instead of a Bundle. */
-    class SavedState{
+    class CDROID_PUBLIC_API SavedState{
     public:
         explicit SavedState(FragmentState* state);
         ~SavedState();

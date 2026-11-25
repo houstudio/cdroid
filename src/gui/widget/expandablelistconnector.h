@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __EXPANDABLE_LIST_CONNECTOR_H__
 #define __EXPANDABLE_LIST_CONNECTOR_H__
+#include <core/cdroidefs.h>
 
 #include <widget/adapter.h>               // Adapter (= AOSP BaseAdapter typedef)
 #include <widget/filterable.h>            // Filterable
@@ -54,12 +55,12 @@ namespace cdroid{
  * owned by the connector; PositionMetadata/ExpandableListPosition objects are
  * POOLED, never individually owned.
  */
-class ExpandableListConnector:public Adapter, public Filterable{
+class CDROID_PUBLIC_API ExpandableListConnector:public Adapter, public Filterable{
 public:
     /* AOSP GroupMetadata (ExpandableListConnector.java:875): metadata about an
      * expanded group to help convert from a flat list position to either
      * a) group position for groups, or b) child position for children. */
-    class GroupMetadata:public Parcelable{
+    class CDROID_PUBLIC_API GroupMetadata:public Parcelable{
     public:
         static constexpr int REFRESH = -1;
 
@@ -95,7 +96,7 @@ public:
      * contains an expandable list position (can refer to either a group or
      * child) and some extra information regarding the referred item (such as
      * where to insert into the flat list, etc.) */
-    class PositionMetadata{
+    class CDROID_PUBLIC_API PositionMetadata{
     public:
         static constexpr int MAX_POOL_SIZE = 5;
 

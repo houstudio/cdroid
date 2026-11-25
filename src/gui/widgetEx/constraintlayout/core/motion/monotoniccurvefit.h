@@ -23,6 +23,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_MONOTONIC_CURVE_FIT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_MONOTONIC_CURVE_FIT_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -31,7 +32,7 @@
 
 namespace cdroid {
 
-class MonotonicCurveFit : public CurveFit {
+class CDROID_PUBLIC_API MonotonicCurveFit : public CurveFit {
   public:
     MonotonicCurveFit(const std::vector<double>& time, const std::vector<std::vector<double>>& y);
 

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __HWUI_VECTORDRAWABLE_UTILS_H__
 #define __HWUI_VECTORDRAWABLE_UTILS_H__
+#include <core/cdroidefs.h>
 #include <core/path.h>
 #include <cairomm/context.h>
 #include <drawable/hwvectordrawable.h>
 namespace cdroid {
 namespace hwui {
 
-class VectorDrawableUtils {
+class CDROID_PUBLIC_API VectorDrawableUtils {
 public:
     static bool canMorph(const PathData& morphFrom, const PathData& morphTo);
     static bool interpolatePathData(PathData& outData, const PathData& morphFrom,

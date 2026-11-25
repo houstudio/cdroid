@@ -1,10 +1,11 @@
 #ifndef __SUBMENU_BUILDER_H__
 #define __SUBMENU_BUILDER_H__
+#include <core/cdroidefs.h>
 #include <menu/submenu.h>
 #include <menu/menuitemimpl.h>
 #include <menu/menubuilder.h>
 namespace cdroid{
-class SubMenuBuilder:public MenuBuilder,public SubMenu {
+class CDROID_PUBLIC_API SubMenuBuilder:public MenuBuilder,public SubMenu {
 private:
     MenuBuilder* mParentMenu;
     MenuItemImpl* mItem;

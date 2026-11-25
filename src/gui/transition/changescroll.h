@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGESCROLL_H__
 #define __CDROID_TRANSITION_CHANGESCROLL_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -32,7 +33,7 @@ class AttributeSet;
  * This transition captures the scroll properties of targets before and after the
  * scene change and animates any changes. Ported from android-36 android.transition.ChangeScroll.
  */
-class ChangeScroll: public Transition {
+class CDROID_PUBLIC_API ChangeScroll: public Transition {
   public:
     ChangeScroll() = default;
     ChangeScroll(Context* context, AttributeSet* attrs);

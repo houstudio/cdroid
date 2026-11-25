@@ -12,12 +12,13 @@
  */
 #ifndef CDROID_TRANSLATION_TRANSFORMATION_METHOD_H
 #define CDROID_TRANSLATION_TRANSFORMATION_METHOD_H
+#include <core/cdroidefs.h>
 
 #include <text/method/transformationmethod.h>
 
 namespace cdroid {
 
-class TranslationTransformationMethod : public TransformationMethod2 {
+class CDROID_PUBLIC_API TranslationTransformationMethod : public TransformationMethod2 {
 public:
     // `response` is opaque (the unported ViewTranslationResponse).
     TranslationTransformationMethod(void* response, TransformationMethod* originalMethod);

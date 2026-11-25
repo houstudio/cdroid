@@ -1,8 +1,9 @@
 #ifndef __SPAN_SET_H__
 #define __SPAN_SET_H__
+#include <core/cdroidefs.h>
 #include <core/predicate.h>
 namespace cdroid{
-class SpanSet{
+class CDROID_PUBLIC_API SpanSet{
 public:
     int numberOfSpans;
     const SpanFilter classType;

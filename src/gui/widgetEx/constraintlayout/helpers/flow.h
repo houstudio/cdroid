@@ -25,13 +25,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_FLOW_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_FLOW_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/helpers/virtuallayout.h>
 #include <widgetEx/constraintlayout/core/widgets/flow.h>
 
 namespace cdroid {
 
-class Flow : public VirtualLayout {
+class CDROID_PUBLIC_API Flow : public VirtualLayout {
   public:
     // wrap mode (mirrors clcore::Flow)
     static constexpr int WRAP_NONE      = clcore::Flow::WRAP_NONE;

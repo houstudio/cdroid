@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __IMAGE_READER_H__
 #define __IMAGE_READER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <iostream>
 #include <vector>
@@ -28,11 +29,11 @@ typedef struct png_struct_def* png_structp;
 typedef struct png_info_def* png_infop;
 
 namespace cdroid{
-class ImageDecoder{
+class CDROID_PUBLIC_API ImageDecoder{
 public:
     typedef std::function<int(const uint8_t*,uint32_t)>Verifier;
     typedef std::function<std::unique_ptr<ImageDecoder>(std::istream&)> Factory;
-    struct Registry{
+    struct CDROID_PUBLIC_API Registry{
         Factory factory;
         Verifier verifier;
         uint32_t magicSize;
@@ -61,7 +62,7 @@ public:
     // and npOl (rounded-rect outline) ride along as Android-native siblings.
     // nullptr when the image carries no npTc chunk; consumed to build a
     // NinePatch from the chunk instead of scanning the guide border.
-    struct NinePatchData {
+    struct CDROID_PUBLIC_API NinePatchData {
         std::vector<uint8_t> npTc, npLb, npOl;
         bool empty() const { return npTc.empty(); }
     };
@@ -84,7 +85,7 @@ public:
     static Drawable*decodeDrawable(Resources&res,int id);
 };
 
-class GIFDecoder:public ImageDecoder{
+class CDROID_PUBLIC_API GIFDecoder:public ImageDecoder{
 public:
     GIFDecoder(std::istream&);
     ~GIFDecoder()override;
@@ -93,7 +94,7 @@ public:
     static bool isGIF(const uint8_t*,uint32_t);
 };
 
-class JPEGDecoder:public ImageDecoder{
+class CDROID_PUBLIC_API JPEGDecoder:public ImageDecoder{
 private:
     void*getColorProfile(PRIVATE*);
 public:
@@ -104,7 +105,7 @@ public:
     static bool isJPEG(const uint8_t*,uint32_t);
 };
 
-class PNGDecoder:public ImageDecoder{
+class CDROID_PUBLIC_API PNGDecoder:public ImageDecoder{
 private:
     void*getColorProfile(PRIVATE*,uint8_t colorType);
 public:
@@ -120,7 +121,7 @@ public:
 
 // BMP decoder supporting classic and VxD headers, paletted & truecolor, RLE4/RLE8, BITFIELDS, and
 // BI_JPEG/BI_PNG embedded-compressed bitmaps (delegates to JPEG/PNG decoders when present).
-class BMPDecoder:public ImageDecoder{
+class CDROID_PUBLIC_API BMPDecoder:public ImageDecoder{
 private:
     struct PRIVATE;
     PRIVATE* mPrivate;
@@ -133,7 +134,7 @@ public:
 };
 
 // JPEG2000 decoder wrapper around OpenJPEG
-class JPEG2000Decoder: public ImageDecoder {
+class CDROID_PUBLIC_API JPEG2000Decoder: public ImageDecoder {
 private:
     struct PRIVATE;
     PRIVATE* mPrivate;
@@ -147,7 +148,7 @@ public:
     static bool isJ2K(const uint8_t*, uint32_t);
 };
 
-class WEBPDecoder:public ImageDecoder{
+class CDROID_PUBLIC_API WEBPDecoder:public ImageDecoder{
 private:
     void*getColorProfile(PRIVATE*,uint8_t colorType);
 public:

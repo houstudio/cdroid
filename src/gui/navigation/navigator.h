@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATOR_H__
 #define __NAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.Navigator<D> — rewritten as an INDEPENDENT abstract
  * base class (the old `class Navigator : public NavDestination` was a structural
@@ -35,9 +36,9 @@ class NavOptions;
 class NavBackStackEntry;
 class NavigatorState;
 
-class Navigator{
+class CDROID_PUBLIC_API Navigator{
 public:
-    class Extras{ public: virtual ~Extras(){} };
+    class CDROID_PUBLIC_API Extras{ public: virtual ~Extras(){} };
 
     Navigator() = default;
     virtual ~Navigator() = default;

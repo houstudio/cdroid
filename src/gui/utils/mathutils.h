@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __MATH_UTILS_H__
 #define __MATH_UTILS_H__
+#include <core/cdroidefs.h>
 #include <math.h>
 namespace cdroid{
 
-class MathUtils{
+class CDROID_PUBLIC_API MathUtils{
 public:
     template<typename T>
     static T constrain(T value, T min, T max) {

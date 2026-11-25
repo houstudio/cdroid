@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __NAVIGATOR_PROVIDER_H__
 #define __NAVIGATOR_PROVIDER_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <navigation/navigator.h>
 namespace cdroid{
-class NavigatorProvider {
+class CDROID_PUBLIC_API NavigatorProvider {
 public:
     // Virtual so that `delete mNavigatorProvider` (NavController owns a SimpleNavigatorProvider via
     // a NavigatorProvider*) runs the derived dtor — otherwise SimpleNavigatorProvider's mNavigators

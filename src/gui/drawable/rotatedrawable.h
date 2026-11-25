@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __ROTATE_DRAWABLE_H__
 #define __ROTATE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 namespace cdroid{
 
-class RotateDrawable:public DrawableWrapper{
+class CDROID_PUBLIC_API RotateDrawable:public DrawableWrapper{
 private:
     static constexpr int MAX_LEVEL = 10000;
 private:
-    class RotateState:public DrawableWrapperState{
+    class CDROID_PUBLIC_API RotateState:public DrawableWrapperState{
     public:
        float mFromDegrees;
        float mToDegrees;

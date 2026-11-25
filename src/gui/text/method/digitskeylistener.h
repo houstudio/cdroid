@@ -6,6 +6,7 @@
  */
 #ifndef CDROID_DIGITSKEYLISTENER_H
 #define CDROID_DIGITSKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/numberkeylistener.h>
 #include <string>
@@ -14,7 +15,7 @@ namespace cdroid {
 
 class Locale;
 
-class DigitsKeyListener : public NumberKeyListener {
+class CDROID_PUBLIC_API DigitsKeyListener : public NumberKeyListener {
 public:
     DigitsKeyListener();
     DigitsKeyListener(bool sign, bool decimal);

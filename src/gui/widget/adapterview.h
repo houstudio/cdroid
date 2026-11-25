@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __ADAPTER_VIEW_H__
 #define __ADAPTER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/adapter.h>
 namespace cdroid{
-class AdapterView:public ViewGroup{
+class CDROID_PUBLIC_API AdapterView:public ViewGroup{
 private:
     // Liveness belt for the posted mSelectionNotifier (PopupWindow idiom):
     // detach-purge can be skipped on teardown paths that delete the tree
@@ -38,14 +39,14 @@ public:
         INVALID_POSITION =-1,
         SYNC_MAX_DURATION_MILLIS=100
     };
-    struct OnItemSelectedListener{
+    struct CDROID_PUBLIC_API OnItemSelectedListener{
         std::function<void(AdapterView&parent, View& view, int position, long id)>onItemSelected;
         std::function<void(AdapterView&parent)>onNothingSelected;
     };
     typedef std::function<void (AdapterView& parent,View& view, int position, long id)>OnItemClickListener;
     typedef std::function<bool (AdapterView& parent,View& view, int position, long id)>OnItemLongClickListener;
     
-    class AdapterContextMenuInfo:public ContextMenuInfo {
+    class CDROID_PUBLIC_API AdapterContextMenuInfo:public ContextMenuInfo {
     public: 
         AdapterContextMenuInfo(View* targetView, int position, long id);
         /**

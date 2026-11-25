@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef _UTILS_TOKENIZER_H
 #define _UTILS_TOKENIZER_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <iostream>
@@ -25,7 +26,7 @@ namespace cdroid {
 
 /** A simple tokenizer for loading and parsing ASCII text files line by line.*/
 
-class Tokenizer {
+class CDROID_PUBLIC_API Tokenizer {
     Tokenizer(const std::string&name,char* buffer,bool ownBuffer, size_t length);
 public:
     ~Tokenizer();

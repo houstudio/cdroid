@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ICON_MENU_VIEW_H__
 #define __ICON_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <menu/menuview.h>
 namespace cdroid{
 class MenuBuilder;
 class IconMenuItemView;
-class IconMenuView:public ViewGroup,public MenuView{// implements ItemInvoker,Runnable {
+class CDROID_PUBLIC_API IconMenuView:public ViewGroup,public MenuView{// implements ItemInvoker,Runnable {
 private:
     static constexpr int ITEM_CAPTION_CYCLE_DELAY = 1000;
     class SavedState;
@@ -109,7 +110,7 @@ public:
     void onWindowFocusChanged(bool hasWindowFocus)override;
 };
 
-class IconMenuView::SavedState:public BaseSavedState {
+class CDROID_PUBLIC_API IconMenuView::SavedState:public BaseSavedState {
 public:
     int focusedPosition;
 protected:
@@ -118,7 +119,7 @@ public:
     SavedState(Parcelable* superState, int focusedPosition);
     void writeToParcel(Parcel& dest, int flags)override;
 };
-class IconMenuView::LayoutParams:public ViewGroup::MarginLayoutParams{
+class CDROID_PUBLIC_API IconMenuView::LayoutParams:public ViewGroup::MarginLayoutParams{
 protected:
     int left, top, right, bottom;
     int desiredWidth;

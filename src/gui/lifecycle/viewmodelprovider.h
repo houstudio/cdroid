@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWMODELPROVIDER_H__
 #define __VIEWMODELPROVIDER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.lifecycle.ViewModelProvider. modelClass is a string (class
  * name) instead of KClass; reflective instantiation is replaced by an explicit
@@ -30,9 +31,9 @@
 namespace cdroid{
 namespace lifecycle{
 
-class ViewModelProvider{
+class CDROID_PUBLIC_API ViewModelProvider{
 public:
-    class Factory{
+    class CDROID_PUBLIC_API Factory{
     public:
         virtual ~Factory() = default;
         virtual ViewModel* create(const std::string& modelClass, CreationExtras& extras) = 0;

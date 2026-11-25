@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GUI_WIDGET_CURSOR_H__
 #define __GUI_WIDGET_CURSOR_H__
+#include <core/cdroidefs.h>
 /* Minimal port of android.database.Cursor (android-36): only the surface the
  * tree actually consumes today — AlphabetIndexer (widget/alphabetindexer.h)
  * rides a Cursor, and app/alertcontroller.h forward-declares this class for
@@ -32,7 +33,7 @@
 
 namespace cdroid{
 
-class Cursor{
+class CDROID_PUBLIC_API Cursor{
 public:
     virtual ~Cursor() = default;
     /* android.database.Cursor: "Returns the numbers of rows in the cursor." */

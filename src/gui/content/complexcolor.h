@@ -1,7 +1,8 @@
 #ifndef __COMPLEX_COLOR_H__
 #define __COMPLEX_COLOR_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class ComplexColor{
+class CDROID_PUBLIC_API ComplexColor{
 public:
     virtual ~ComplexColor()=default;
     virtual bool isStateful()const{ return false; }

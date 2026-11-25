@@ -1,12 +1,13 @@
 #ifndef __TEXT_DIRECTION_HERISTICS_H__
 #define __TEXT_DIRECTION_HERISTICS_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 class CharSequence;
-struct TextDirectionHeuristic {
+struct CDROID_PUBLIC_API TextDirectionHeuristic {
     virtual bool isRtl(const char16_t* array, int start, int count)const=0;
     virtual bool isRtl(const CharSequence* cs, int start, int count)const=0;
 };
-class TextDirectionHeuristics {
+class CDROID_PUBLIC_API TextDirectionHeuristics {
 public:
     /**
      * Always decides that the direction is left to right.

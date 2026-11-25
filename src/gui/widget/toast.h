@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __TOAST_H__
 #define __TOAST_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/cdwindow.h>
 #include <string>
 
 namespace cdroid{
 
-class Toast{
+class CDROID_PUBLIC_API Toast{
 private:
     /* android.widget.Toast (android-36) fields:
      *  mNextView  :147 — custom toasts only (setView; null for text toasts)

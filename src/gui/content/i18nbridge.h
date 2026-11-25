@@ -13,7 +13,7 @@
  */
 #include <string>
 #include <memory>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 
 #include <content/Locale.h>
 #include <content/i18n/locale_info.h>
@@ -23,7 +23,7 @@ namespace cdroid {
 
 class Context;   // setDataResource takes it by pointer
 
-class I18nBridge {
+class CDROID_PUBLIC_API I18nBridge {
 public:
     static i18n::LocaleInfo toLocaleInfo(const Locale& locale);
 
@@ -39,7 +39,7 @@ public:
     // objects). GetString() hands out the resource's private pool buffers —
     // treat them as READ-ONLY: an in-place mutation would poison the cache
     // for every later caller.
-    struct LocaleResource {
+    struct CDROID_PUBLIC_API LocaleResource {
         explicit LocaleResource(const Locale& locale);
         // DataResource frees its pool in the destructor; a copied pair would
         // double-free it. The cache hands out shared_ptr exactly so nobody

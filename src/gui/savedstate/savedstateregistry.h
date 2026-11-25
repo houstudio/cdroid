@@ -1,5 +1,6 @@
 #ifndef __SAVEDSTATEREGISTRY_H__
 #define __SAVEDSTATEREGISTRY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.savedstate.SavedStateRegistry (+ internal SavedStateRegistryImpl,
  * merged into one class for C++). Providers save SavedState by key; owners drive
@@ -17,9 +18,9 @@ namespace savedstate{
 
 class SavedStateRegistryOwner;
 
-class SavedStateRegistry{
+class CDROID_PUBLIC_API SavedStateRegistry{
 public:
-    class SavedStateProvider{
+    class CDROID_PUBLIC_API SavedStateProvider{
     public:
         virtual ~SavedStateProvider() = default;
         // Returns a heap-owned SavedState (caller owns).

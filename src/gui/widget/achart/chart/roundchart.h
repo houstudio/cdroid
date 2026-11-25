@@ -15,6 +15,7 @@
  */
 #ifndef __ROUND_CHART_H__
 #define __ROUND_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/piemapper.h>
 #include <widget/achart/renderer/defaultrenderer.h>
 #include <widget/achart/renderer/simpleseriesrenderer.h>
@@ -24,7 +25,7 @@ namespace cdroid{
 /**
  * An abstract class to be extended by round like chart rendering classes.
  */
-class RoundChart :public AbstractChart {
+class CDROID_PUBLIC_API RoundChart :public AbstractChart {
 protected:
     /** The legend shape width. */
     static constexpr int SHAPE_WIDTH = 10;

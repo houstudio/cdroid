@@ -10,6 +10,7 @@
 // resources.cc.
 #ifndef __RESOURCES_CDROID_H__
 #define __RESOURCES_CDROID_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -58,12 +59,12 @@ class StateListAnimator;   // animation — opaque (pointer return)
 // (Resources::Theme by-value member) — the alias must precede that cycle.
 // Plain std::unique_ptr<TypedArray> remains valid for direct constructions;
 // only the obtain family returns the pooled form.
-struct TypedArrayPoolDeleter {
+struct CDROID_PUBLIC_API TypedArrayPoolDeleter {
     void operator()(TypedArray* ta) const;   // typedarray.cc: ta->recycle()
 };
 using TypedArrayPtr = std::unique_ptr<TypedArray, TypedArrayPoolDeleter>;
 
-class Resources {
+class CDROID_PUBLIC_API Resources {
 public:
     class Theme;   // defined below (Resources::Theme over this impl)
     Resources(AssetManager* am, cdroid::Context* ctx);
@@ -222,7 +223,7 @@ private:
 // androidfw. _engineHandle() exposes the engine as void* for the resource
 // layer's obtainStyledAttributes (resources.cc / context.cc) — the only
 // places that need the raw cdroid::Theme*.
-class Resources::Theme {
+class CDROID_PUBLIC_API Resources::Theme {
 public:
     Resources& getResources() const { return mRes; }   // CDROID extension (AOSP has getAssets)
     AssetManager* getAssets() const;

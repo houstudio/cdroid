@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROPERTY_VALUES_ANIMATORSET_H__
 #define __PROPERTY_VALUES_ANIMATORSET_H__
+#include <core/cdroidefs.h>
 #include <animation/interpolators.h>
 #include <animation/propertyvaluesholder.h>
 #include <animation/valueanimator.h>
@@ -24,7 +25,7 @@ namespace cdroid {
 namespace hwui {
 class Tree;
 using  VectorDrawableRoot= Tree;
-class PropertyAnimator {
+class CDROID_PUBLIC_API PropertyAnimator {
 public:
     PropertyAnimator(PropertyValuesHolder* holder, TimeInterpolator* interpolator, int64_t startDelay,
                      int64_t duration, int repeatCount, int repeatMode);

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SIMPLE_EXPANDABLE_LIST_ADAPTER_H__
 #define __SIMPLE_EXPANDABLE_LIST_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <widget/baseexpandablelistadapter.h>
 #include <view/layoutinflater.h>
@@ -42,7 +43,7 @@ namespace cdroid{
  * DATA: AOSP keeps the caller's List references; the port copies the data into
  * owned vectors (the established ArrayAdapter data-adapter convention — a
  * caller's local test list need not outlive the adapter). */
-class SimpleExpandableListAdapter:public BaseExpandableListAdapter{
+class CDROID_PUBLIC_API SimpleExpandableListAdapter:public BaseExpandableListAdapter{
 public:
     using GroupMap = std::map<std::string, std::string>;   // AOSP Map<String, ?>
 

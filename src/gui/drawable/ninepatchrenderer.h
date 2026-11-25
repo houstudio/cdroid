@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __NINEPATCH_RENDERER_H__
 #define __NINEPATCH_RENDERER_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/insets.h>
 namespace cdroid{
 class Context;
-class NinePatchRenderer {
+class CDROID_PUBLIC_API NinePatchRenderer {
 private:
     int mWidth = -1;/*CacheImage.Width*/
     int mHeight= -1;/*CacheImage.Height*/

@@ -1,5 +1,6 @@
 #ifndef __INTENT_H__
 #define __INTENT_H__
+#include <core/cdroidefs.h>
 #include <set>
 #include <core/rect.h>
 #include <core/parcel.h>
@@ -13,7 +14,7 @@ class ComponentName;
 class Context;
 class XmlPullParser;
 class AttributeSet;
-class Intent{ 
+class CDROID_PUBLIC_API Intent{ 
 public:
     static constexpr int FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
     static constexpr int FLAG_GRANT_WRITE_URI_PERMISSION = 0x00000002;

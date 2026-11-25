@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef UI_LIBUI_LINEARLAYOUT_H_
 #define UI_LIBUI_LINEARLAYOUT_H_
+#include <core/cdroidefs.h>
 
 #include <view/viewgroup.h>
 
 namespace cdroid{
 
-class LinearLayout : public ViewGroup{
+class CDROID_PUBLIC_API LinearLayout : public ViewGroup{
 public:
     enum{
         HORIZONTAL=0,
@@ -32,7 +33,7 @@ public:
         SHOW_DIVIDER_MIDDLE=2,
         SHOW_DIVIDER_END=4
     };
-    class LayoutParams:public ViewGroup::MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
     public:
         float weight;
         int gravity = -1;

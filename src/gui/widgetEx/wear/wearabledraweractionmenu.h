@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_ACTION_MENU_H__
 #define __WEARABLE_DRAWER_ACTION_MENU_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 #include <menu/menuitem.h>
 #include <functional>
@@ -36,12 +37,12 @@ class View;
  *  upstream: for Menu, add/clear/removeItem/findItem/size/getItem carry behavior and the rest
  *  throw or are inert. androidx.wear.widget.drawer.WearableActionDrawerMenu.java (lines 38-475;
  *  package-private upstream, consumed by WearableActionDrawerView). */
-class WearableActionDrawerMenu: public Menu{
+class CDROID_PUBLIC_API WearableActionDrawerMenu: public Menu{
 public:
     /** Package-private upstream (lines 217-226). WearableActionDrawerView is the only
         implementor and installs itself at construction time; the struct-of-callbacks shape
         follows MenuBuilder::Callback. */
-    struct WearableActionDrawerMenuListener {
+    struct CDROID_PUBLIC_API WearableActionDrawerMenuListener {
         std::function<void(int position)> menuItemChanged;
         std::function<void(int position)> menuItemAdded;
         std::function<void(int position)> menuItemRemoved;
@@ -50,7 +51,7 @@ public:
 
     /** (lines 228-474) Setting/getting title and icon, getItemId and
         setOnMenuItemClickListener carry behavior; the rest throw or are inert like upstream. */
-    class WearableActionDrawerMenuItem: public MenuItem{
+    class CDROID_PUBLIC_API WearableActionDrawerMenuItem: public MenuItem{
     public:
         /** Private interface upstream (lines 470-473); the menu installs one callback that maps
             the changed item back to its index. Nullable (items accept a null listener). */

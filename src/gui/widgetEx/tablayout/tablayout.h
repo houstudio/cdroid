@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TABLAYOUT_H__
 #define __TABLAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/horizontalscrollview.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
@@ -25,7 +26,7 @@
 #include <animation/animator.h>
 namespace cdroid{
 
-class TabLayout:public HorizontalScrollView{
+class CDROID_PUBLIC_API TabLayout:public HorizontalScrollView{
 private:
     static constexpr int DEFAULT_HEIGHT_WITH_TEXT_ICON = 72;
     static constexpr int DEFAULT_GAP_TEXT_ICON = 8;
@@ -62,7 +63,7 @@ public:
         INDICATOR_ANIMATION_MODE_FADE = 2
     };
     class TabView;
-    class Tab{
+    class CDROID_PUBLIC_API Tab{
     private:
         friend class TabView;
         friend class TabLayout;
@@ -109,7 +110,7 @@ public:
         void reset();
     };
 
-    class TabView:public LinearLayout{
+    class CDROID_PUBLIC_API TabView:public LinearLayout{
     private:
         static constexpr int CUSTOM_ID_TEXT =0;
         static constexpr int CUSTOM_ID_ICON =1;
@@ -148,14 +149,14 @@ public:
         Tab* getTab();
     };
 
-    class OnTabSelectedListener:public EventSet{
+    class CDROID_PUBLIC_API OnTabSelectedListener:public EventSet{
     public:
         std::function<void(Tab&)>onTabSelected;
         std::function<void(Tab&)>onTabUnselected;
         std::function<void(Tab&)>onTabReselected;
     };
 
-    class TabItem:public View{
+    class CDROID_PUBLIC_API TabItem:public View{
     public:
        std::string mText;
        Drawable* mIcon;
@@ -164,7 +165,7 @@ public:
        virtual ~TabItem();
     };
 
-    class TabLayoutOnPageChangeListener:public ViewPager::OnPageChangeListener{
+    class CDROID_PUBLIC_API TabLayoutOnPageChangeListener:public ViewPager::OnPageChangeListener{
     protected:
         friend class TabLayout;
         TabLayout*mTabLayout;
@@ -182,7 +183,7 @@ private:
     class TabIndicatorInterpolator;
     class FadeTabIndicatorInterpolator;
     class ElasticTabIndicatorInterpolator;
-    class AdapterChangeListener:public ViewPager::OnAdapterChangeListener{
+    class CDROID_PUBLIC_API AdapterChangeListener:public ViewPager::OnAdapterChangeListener{
     private:
         TabLayout* mTabLayout;
         bool mAutoRefresh;
@@ -190,7 +191,7 @@ private:
         AdapterChangeListener(TabLayout* tabLayout);
         void setAutoRefresh(bool autoRefresh);
     };
-    class SlidingTabIndicator:public LinearLayout{
+    class CDROID_PUBLIC_API SlidingTabIndicator:public LinearLayout{
     private:
         friend TabLayout;
         int  mSelectedIndicatorHeight;
@@ -387,7 +388,7 @@ public:
     FrameLayout::LayoutParams* generateLayoutParams(const AttributeSet& attrs)const override;
 };
 
-class TabLayout::TabIndicatorInterpolator{
+class CDROID_PUBLIC_API TabLayout::TabIndicatorInterpolator{
 private:
     static constexpr int MIN_INDICATOR_WIDTH = 24;
 public:
@@ -398,14 +399,14 @@ public:
     virtual void updateIndicatorForOffset(TabLayout* tabLayout, View* startTitle, View* endTitle,float offset, Drawable* indicator);
 };
 
-class TabLayout::FadeTabIndicatorInterpolator:public TabIndicatorInterpolator {
+class CDROID_PUBLIC_API TabLayout::FadeTabIndicatorInterpolator:public TabIndicatorInterpolator {
 private:
     static constexpr float FADE_THRESHOLD = 0.5F;
 public:
     void updateIndicatorForOffset(TabLayout* tabLayout, View* startTitle, View* endTitle, float offset,Drawable* indicator) override;
 };
 
-class TabLayout::ElasticTabIndicatorInterpolator:public TabIndicatorInterpolator {
+class CDROID_PUBLIC_API TabLayout::ElasticTabIndicatorInterpolator:public TabIndicatorInterpolator {
 private:
     static float decInterp(float fraction/*0.0->1.0*/) {
         return (float)std::sin((double)fraction * M_PI / (double)2.0F);

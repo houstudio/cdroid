@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWACTIONS_H
 #define CDROID_ESPRESSO_VIEWACTIONS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.ViewActions + the concrete action classes of
@@ -30,7 +31,7 @@ class UiController;
 /* ---------------- GeneralClickAction ---------------- */
 
 /** Enables clicking on views. */
-class GeneralClickAction : public ViewAction {
+class CDROID_PUBLIC_API GeneralClickAction : public ViewAction {
 public:
     GeneralClickAction(TapperPtr tapper, CoordinatesProviderPtr coordinatesProvider,
             PrecisionDescriberPtr precisionDescriber);
@@ -51,7 +52,7 @@ private:
 /* ---------------- GeneralSwipeAction ---------------- */
 
 /** Enables swiping across a view. */
-class GeneralSwipeAction : public ViewAction {
+class CDROID_PUBLIC_API GeneralSwipeAction : public ViewAction {
 public:
     GeneralSwipeAction(SwiperPtr swiper, CoordinatesProviderPtr startCoordinatesProvider,
             CoordinatesProviderPtr endCoordinatesProvider,
@@ -74,7 +75,7 @@ private:
 /* ---------------- TypeTextAction ---------------- */
 
 /** Enables typing text on views. */
-class TypeTextAction : public ViewAction {
+class CDROID_PUBLIC_API TypeTextAction : public ViewAction {
 public:
     /** By default a tap is sent to the center of the view to attain focus. */
     explicit TypeTextAction(const std::string& stringToBeTyped);
@@ -92,7 +93,7 @@ private:
 /* ---------------- ReplaceTextAction ---------------- */
 
 /** Replaces view text by setting EditText's text property to given String. */
-class ReplaceTextAction : public ViewAction {
+class CDROID_PUBLIC_API ReplaceTextAction : public ViewAction {
 public:
     explicit ReplaceTextAction(const std::string& stringToBeSet);
 
@@ -107,7 +108,7 @@ private:
 /* ---------------- ScrollToAction ---------------- */
 
 /** Enables scrolling to the given view (must be a descendant of a scrollable). */
-class ScrollToAction : public ViewAction {
+class CDROID_PUBLIC_API ScrollToAction : public ViewAction {
 public:
     MatcherPtr<View> getConstraints() override;
     void perform(UiController& uiController, View& view) override;
@@ -117,7 +118,7 @@ public:
 /* ---------------- KeyEventAction ---------------- */
 
 /** Enables pressing KeyEvents on views. */
-class KeyEventAction : public ViewAction {
+class CDROID_PUBLIC_API KeyEventAction : public ViewAction {
 public:
     static constexpr int BACK_ACTIVITY_TRANSITION_MILLIS_DELAY = 150;
 
@@ -135,7 +136,7 @@ private:
 /* ---------------- CloseKeyboardAction ---------------- */
 
 /** Closes soft keyboard. */
-class CloseKeyboardAction : public ViewAction {
+class CDROID_PUBLIC_API CloseKeyboardAction : public ViewAction {
 public:
     MatcherPtr<View> getConstraints() override;
     void perform(UiController& uiController, View& view) override;
@@ -145,7 +146,7 @@ public:
 /* ---------------- ViewActions (statics) ---------------- */
 
 /** A collection of common actions. */
-class ViewActions {
+class CDROID_PUBLIC_API ViewActions {
 public:
     static ViewActionPtr click();
     static ViewActionPtr click(ViewActionPtr rollbackAction);

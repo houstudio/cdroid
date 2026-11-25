@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __NAV_OPTIONS_H__
 #define __NAV_OPTIONS_H__
+#include <core/cdroidefs.h>
 #include <core/bundle.h>
 #include <string>
 namespace cdroid{
 class Window;
 class Intent;
 typedef Window Activity;
-class NavOptions {
+class CDROID_PUBLIC_API NavOptions {
 private:
     static constexpr const char*const KEY_LAUNCH_MODE = "launchMode";
     static constexpr const char*const KEY_POP_UP_TO = "popUpTo";
@@ -83,7 +84,7 @@ public:
     std::string toString() const;
 };
 
-class NavOptions::Builder {
+class CDROID_PUBLIC_API NavOptions::Builder {
     int mLaunchMode = 0;
     std::string mPopUpTo;
     int mPopUpToId = -1;

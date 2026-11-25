@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ASYNC_LIST_DIFFER_H__
 #define __ASYNC_LIST_DIFFER_H__
+#include <core/cdroidefs.h>
 
 #include <atomic>
 #include <thread>
@@ -32,7 +33,7 @@ namespace cdroid {
  * Port of the java.util.concurrent Executor surface these classes need
  * (upstream uses AsyncTask.THREAD_POOL_EXECUTOR / a main-thread Handler).
  */
-class Executor {
+class CDROID_PUBLIC_API Executor {
 public:
     virtual ~Executor() = default;
     virtual void execute(Runnable command) = 0;
@@ -51,7 +52,7 @@ public:
      * (upstream: a static Executors.newFixedThreadPool(2); the no-GC
      * translation spawns one detached worker thread per task).
      */
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     private:
         Executor* mMainThreadExecutor = nullptr;
         Executor* mBackgroundThreadExecutor = nullptr;
@@ -124,7 +125,7 @@ template <class T>
 class AsyncListDiffer {
 public:
     /** Listener for current-list changes (upstream ListListener<T>). */
-    class ListListener {
+    class CDROID_PUBLIC_API ListListener {
     public:
         virtual ~ListListener() = default;
         virtual void onCurrentListChanged(const std::vector<T>& previousList,
@@ -316,7 +317,7 @@ private:
     // Keeps the update callback alive for the differ's lifetime.
     AdapterListUpdateCallback mUpdater;
 
-    class ForwardingListener : public AsyncListDiffer<T>::ListListener {
+    class CDROID_PUBLIC_API ForwardingListener : public AsyncListDiffer<T>::ListListener {
     private:
         ListAdapter<T>& mOwner;
     public:

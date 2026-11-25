@@ -1,5 +1,6 @@
 #ifndef __TEXTLAYOUT_TEXT_UTILS_H__
 #define __TEXTLAYOUT_TEXT_UTILS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -12,7 +13,7 @@ class Context;   // fwd: listEllipsize takes a Context* (header stays light)
 class CharSequence;
 class Spanned;
 class Spannable;
-class TextUtils {
+class CDROID_PUBLIC_API TextUtils {
 private:
     static constexpr int LINE_FEED_CODE_POINT = 10;
     static constexpr int NBSP_CODE_POINT = 160;

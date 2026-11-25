@@ -17,11 +17,12 @@
 */
 #ifndef __DYNAMIC_SPRING_FORCE_H__
 #define __DYNAMIC_SPRING_FORCE_H__
+#include <core/cdroidefs.h>
 #include <cfloat>
 #include <animation/force.h>
 #include <animation/dynamicanimation.h>
 namespace cdroid{
-class SpringForce:public Force {
+class CDROID_PUBLIC_API SpringForce:public Force {
 public:
     static constexpr float STIFFNESS_HIGH = 10000.f;
     static constexpr float STIFFNESS_MEDIUM = 1500.f;

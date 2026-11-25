@@ -1,5 +1,6 @@
 #ifndef __PRE_COMPUTED_TEXT_H__
 #define __PRE_COMPUTED_TEXT_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <text/linebreakconfig.h>
 #include <text/spannablestring.h>
@@ -7,11 +8,11 @@
 namespace cdroid{
 class MeasuredParagraph;
 class TextDirectionHeuristic;
-class PrecomputedText :public Spannable {
+class CDROID_PUBLIC_API PrecomputedText :public Spannable {
 private:
     static constexpr char LINE_FEED = '\n';
 public:
-    class Params {
+    class CDROID_PUBLIC_API Params {
     public:
         static constexpr int UNUSABLE = 0;
         static constexpr int NEED_RECOMPUTE = 1;
@@ -43,7 +44,7 @@ public:
         int checkResultUsable(const TextPaint& paint,const TextDirectionHeuristic* textDir, int strategy,  int frequency,const LineBreakConfig&lbc) const;
     };
 
-    class ParagraphInfo {
+    class CDROID_PUBLIC_API ParagraphInfo {
     public:
         int paragraphEnd;
         MeasuredParagraph* measured;

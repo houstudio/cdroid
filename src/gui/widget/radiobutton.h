@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __RADIO_BUTTON_H__
 #define __RADIO_BUTTON_H__
+#include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 namespace cdroid{
-class RadioButton:public CompoundButton{
+class CDROID_PUBLIC_API RadioButton:public CompoundButton{
 public:
     RadioButton(Context*ctx);
     RadioButton(Context*ctx,const AttributeSet* attrs);

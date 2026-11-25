@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVBACKSTACKENTRY_H__
 #define __NAVBACKSTACKENTRY_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavBackStackEntry. A back-stack entry bundles a
  * NavDestination + immutable args and is itself a LifecycleOwner /
@@ -36,7 +37,7 @@ namespace cdroid{
 
 class NavDestination;
 
-class NavBackStackEntry : public savedstate::SavedStateRegistryOwner,
+class CDROID_PUBLIC_API NavBackStackEntry : public savedstate::SavedStateRegistryOwner,
                           public lifecycle::ViewModelStoreOwner,
                           public lifecycle::HasDefaultViewModelProviderFactory{
     friend class NavController; // restore: set mId to a saved id (androidx NavBackStackEntry.create(id, ...))
@@ -90,7 +91,7 @@ private:
 // destination + arguments (CDROID in-memory: omits the SavedStateHandle slice for now). Held in
 // NavController.mBackStackStates; instantiate() rebuilds a NavBackStackEntry preserving the id so
 // the navigator-side (FragmentNavigator.savedIds) can match it for restoreBackStack.
-struct NavBackStackEntryState{
+struct CDROID_PUBLIC_API NavBackStackEntryState{
     std::string id;            // the NavBackStackEntry mId (preserved across save/restore)
     int destinationId = 0;     // NavDestination id
     Bundle* arguments = nullptr; // owned copy

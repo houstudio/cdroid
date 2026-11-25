@@ -1,5 +1,6 @@
 #ifndef __TEXTWATCHER_H__
 #define __TEXTWATCHER_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 #include <text/charsequence.h>
 #include <memory>   // std::shared_ptr (mID)
@@ -9,7 +10,7 @@ class Editable;
 // TextWatcher and SpanWatcher (e.g. TextView::ChangeWatcher) has a SINGLE
 // NoCopySpan subobject — otherwise dynamic_cast<NoCopySpan*> would be
 // ambiguous and the span would be misclassified as owned (→ double-free).
-class TextWatcher :virtual public NoCopySpan {
+class CDROID_PUBLIC_API TextWatcher :virtual public NoCopySpan {
 protected:
     std::shared_ptr<void*>mID;
 public:

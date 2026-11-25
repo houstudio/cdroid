@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GRAPH_DEVICE_H__
 #define __GRAPH_DEVICE_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <cairomm/region.h>   // Cairo::Region (computeVisibleRegion)
 #include <cairomm/context.h>
@@ -31,7 +32,7 @@
 namespace cdroid{
 class Animator;  // drives a ghost's exit animation (freed by removeGhost, off-dispatch)
 
-class GraphDevice{
+class CDROID_PUBLIC_API GraphDevice{
 public:
     // A compositor-owned "ghost": the snapshot surface of a window that has
     // already been REMOVED, still playing its exit animation. The analog of
@@ -39,7 +40,7 @@ public:
     // exit animations — the view teardown is synchronous (ViewRootImpl.die ->
     // dispatchDetachedFromWindow); only the visual lingers, owned by the
     // compositor alone. No view tree, no input, no focus behind it.
-    class GhostLayer {
+    class CDROID_PUBLIC_API GhostLayer {
     public:
         Cairo::RefPtr<Cairo::ImageSurface> snapshot; // window content at removal
         Rect bounds;         // resting bounds at removal (screen space)

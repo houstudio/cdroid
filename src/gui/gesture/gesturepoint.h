@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __GESTURE_POINT_H__
 #define __GESTURE_POINT_H__
+#include <core/cdroidefs.h>
 #include <gesture/gesturestore.h>
 namespace cdroid{
-class GesturePoint {
+class CDROID_PUBLIC_API GesturePoint {
 public:
     float x;
     float y;

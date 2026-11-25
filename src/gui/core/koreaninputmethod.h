@@ -1,5 +1,6 @@
 #ifndef CDROID_CORE_KOREANINPUTMETHOD_H
 #define CDROID_CORE_KOREANINPUTMETHOD_H
+#include <core/cdroidefs.h>
 #include <core/inputmethod.h>
 #include <text/inputtype.h>
 
@@ -23,7 +24,7 @@ namespace cdroid {
  * space-commit target. A per-method "compose inline from the engine"
  * knife can refine that later.
  */
-class KoreanInputMethod : public InputMethod {
+class CDROID_PUBLIC_API KoreanInputMethod : public InputMethod {
 public:
     /* Compose the jamo stream: candidates[0] = committed-prefix +
      * open-syllable rendering, fully precomposed where legal. Returns

@@ -31,6 +31,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_STATE_WIDGET_FRAME_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_STATE_WIDGET_FRAME_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <unordered_map>
@@ -44,7 +45,7 @@ namespace cdroid {
 class ConstraintWidget;
 class CustomAttribute;
 
-class WidgetFrame {
+class CDROID_PUBLIC_API WidgetFrame {
 public:
     ConstraintWidget* widget = nullptr;
     int left = 0, top = 0, right = 0, bottom = 0;

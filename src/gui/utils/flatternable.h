@@ -1,5 +1,6 @@
 #ifndef __FLATTERNABLE_H__
 #define __FLATTERNABLE_H__
+#include <core/cdroidefs.h>
 
 // DO NOT USE: please use parcelable instead
 // This code is deprecated and will not be supported via AIDL code gen. For data
@@ -17,7 +18,7 @@ namespace cdroid {
 // DO NOT USE: please use parcelable instead
 // This code is deprecated and will not be supported via AIDL code gen. For data
 // to be sent over binder, please use parcelables.
-class FlattenableUtils {
+class CDROID_PUBLIC_API FlattenableUtils {
 public:
     template<size_t N>
     static size_t align(size_t size) {

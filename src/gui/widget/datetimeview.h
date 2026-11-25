@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __DATE_TIME_VIEW_H__
 #define __DATE_TIME_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 namespace cdroid{
 
-class DateTimeView: public TextView{
+class CDROID_PUBLIC_API DateTimeView: public TextView{
 private:
     static constexpr int SHOW_TIME = 0;
     static constexpr int SHOW_MONTH_DAY_YEAR = 1;

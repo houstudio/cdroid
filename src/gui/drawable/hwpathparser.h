@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __HWUI_PATH_PARSER_H__
 #define __HWUI_PATH_PARSER_H__
+#include <core/cdroidefs.h>
 #include <drawable/hwvectordrawable.h>
 #include <drawable/hwvectordrawableutils.h>
 #include <core/path.h>
 namespace cdroid{
 namespace hwui{
-class PathParser {
+class CDROID_PUBLIC_API PathParser {
 public:
-    struct ParseResult {
+    struct CDROID_PUBLIC_API ParseResult {
         bool failureOccurred = false;
         std::string failureMessage;
     };

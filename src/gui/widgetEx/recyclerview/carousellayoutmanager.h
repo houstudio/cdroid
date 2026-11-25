@@ -1,11 +1,12 @@
 #ifndef __CAROUSEL_LAYOUTMANAGER_H__
 #define __CAROUSEL_LAYOUTMANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/recyclerview/orientationhelper.h>
 
 namespace cdroid{
 
-class CarouselLayoutManager :public RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API CarouselLayoutManager :public RecyclerView::LayoutManager{
 public:
     static constexpr int HORIZONTAL = OrientationHelper::HORIZONTAL;
     static constexpr int VERTICAL = OrientationHelper::VERTICAL;
@@ -14,7 +15,7 @@ public:
     static constexpr int MAX_VISIBLE_ITEMS = 3;
 
     typedef CallbackBase<void,int>OnCenterItemSelectionListener;
-    struct ItemTransformation {
+    struct CDROID_PUBLIC_API ItemTransformation {
         float mScaleX;
         float mScaleY;
         float mTranslationX;
@@ -165,13 +166,13 @@ public:
 
 };/*end carousellayoutmanager*/
 
-struct CarouselLayoutManager::LayoutOrder {
+struct CDROID_PUBLIC_API CarouselLayoutManager::LayoutOrder {
     int mItemAdapterPosition;
     float mItemPositionDiff;
     friend LayoutHelper;
 };
 
-class CarouselLayoutManager::LayoutHelper {
+class CDROID_PUBLIC_API CarouselLayoutManager::LayoutHelper {
 private :
     friend CarouselLayoutManager;
     int mMaxVisibleItems;
@@ -190,7 +191,7 @@ public:
     bool hasAdapterPosition(int adapterPosition);
 };
 
-class CarouselLayoutManager::CarouselSavedState :public Parcelable {
+class CDROID_PUBLIC_API CarouselLayoutManager::CarouselSavedState :public Parcelable {
 private:
     friend CarouselLayoutManager;
     Parcelable* mSuperState;

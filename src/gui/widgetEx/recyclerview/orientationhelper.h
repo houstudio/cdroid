@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ORIENTATION_HELPER_H__
 #define __ORIENTATION_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 namespace cdroid{
-class OrientationHelper{
+class CDROID_PUBLIC_API OrientationHelper{
 private:
     static constexpr int INVALID_SIZE = INT_MIN;
 public:

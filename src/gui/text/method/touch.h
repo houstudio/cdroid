@@ -8,6 +8,7 @@
  *********************************************************************************/
 #ifndef __TOUCH_H__
 #define __TOUCH_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>   // NoCopySpan
 namespace cdroid{
 
@@ -16,7 +17,7 @@ class Layout;
 class MotionEvent;
 class Spannable;
 
-class Touch {
+class CDROID_PUBLIC_API Touch {
 private:
     Touch() = default;
 public:
@@ -33,7 +34,7 @@ public:
 };
 
 // Mirrors Android's Touch.DragState. NoCopySpan → borrowed; never cloned/sliced.
-class Touch::DragState : public NoCopySpan {
+class CDROID_PUBLIC_API Touch::DragState : public NoCopySpan {
 public:
     float mX;
     float mY;

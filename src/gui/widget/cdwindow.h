@@ -1,5 +1,6 @@
 #ifndef __CDROID_WINDOW_H__
 #define __CDROID_WINDOW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <core/handler.h>
 #include <core/windowmanager.h>
@@ -27,12 +28,12 @@ class Animator;  // forward — drives Window-level Activity transitions (Object
 class ValueAnimator;
 class ActivityOptions; // forward — scene-transition (shared element) options for startActivityForResult
 class ActivityTransitionCoordinator; // forward — the shared-element flight engine (B route)
-class Window : public FrameLayout, public WindowCallback {
+class CDROID_PUBLIC_API Window : public FrameLayout, public WindowCallback {
 protected:
     friend class WindowManager;
     friend class View;  // View::invalidateInternal/requestLayout → Window::scheduleTraversals
     friend class GraphDevice;
-    class InvalidateOnAnimationRunnable:public Runnable{
+    class CDROID_PUBLIC_API InvalidateOnAnimationRunnable:public Runnable{
     private:
         bool mPosted;
         Window*mOwner;
@@ -655,7 +656,7 @@ public:
 };
 using Activity=Window;
 
-class Window::SendWindowContentChangedAccessibilityEvent{
+class CDROID_PUBLIC_API Window::SendWindowContentChangedAccessibilityEvent{
 private:
     int mChangeTypes = 0;
     View* mSource;

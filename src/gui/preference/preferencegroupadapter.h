@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_GROUP_ADAPTER_H__
 #define __CDROID_PREFERENCE_GROUP_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <memory>
@@ -35,7 +36,7 @@ class PreferenceGroupAdapter;
  * connects a RecyclerView to the Preferences contained in an associated
  * PreferenceGroup.
  */
-class PreferenceGroupAdapter
+class CDROID_PUBLIC_API PreferenceGroupAdapter
     : public RecyclerView::Adapter,
       public PreferenceGroup::PreferencePositionCallback {
 public:
@@ -97,7 +98,7 @@ private:
      * Describes a unique combination of layout resource, widget layout
      * resource, and class name (PreferenceResourceDescriptor).
      */
-    struct PreferenceResourceDescriptor {
+    struct CDROID_PUBLIC_API PreferenceResourceDescriptor {
         int mLayoutResId;
         int mWidgetLayoutResId;
         std::string mClassName;

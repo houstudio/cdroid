@@ -1,5 +1,6 @@
 #ifndef __KEYBOARD_VIEW_H__
 #define __KEYBOARD_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <widget/edittext.h>
 #include <vector>
@@ -13,9 +14,9 @@ namespace cdroid{
 
 class PopupWindow;
 
-class KeyboardView:public View{
+class CDROID_PUBLIC_API KeyboardView:public View{
 public:
-    class  OnKeyboardActionListener {
+    class CDROID_PUBLIC_API  OnKeyboardActionListener {
     public:
         /**Called when the user presses a key. This is sent before the {@link #onKey} is called.
          * For keys that repeat, this is only called once.
@@ -81,7 +82,7 @@ private:
     static constexpr int MAX_NEARBY_KEYS = 12;
     static constexpr int MULTITAP_INTERVAL =800;
 
-    class SwipeTracker{
+    class CDROID_PUBLIC_API SwipeTracker{
     protected:
         static constexpr int NUM_PAST =4 ;
         static constexpr int LONGEST_PAST_TIME = 200;
@@ -275,7 +276,7 @@ public:
  * ExploreByTouchHelper pattern SimpleMonthView uses. The virtual view id is
  * the key index in the current keyboard.
  */
-class KeyboardView::KeyboardViewTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API KeyboardView::KeyboardViewTouchHelper:public ExploreByTouchHelper {
 private:
     KeyboardView* mHost;
     Rect mTempRect;

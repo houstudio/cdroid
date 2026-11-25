@@ -9,6 +9,7 @@
 
 #ifndef NONSTD_VARIANT_LITE_HPP
 #define NONSTD_VARIANT_LITE_HPP
+#include <core/cdroidefs.h>
 
 #define variant_lite_MAJOR  2
 #define variant_lite_MINOR  0
@@ -660,22 +661,22 @@ struct TX : T
     template< class U > inline TX<T> operator||( U const & ) const { return TX<T>();  }
 };
 
-struct S0{}; typedef TX<S0> T0;
-struct S1{}; typedef TX<S1> T1;
-struct S2{}; typedef TX<S2> T2;
-struct S3{}; typedef TX<S3> T3;
-struct S4{}; typedef TX<S4> T4;
-struct S5{}; typedef TX<S5> T5;
-struct S6{}; typedef TX<S6> T6;
-struct S7{}; typedef TX<S7> T7;
-struct S8{}; typedef TX<S8> T8;
-struct S9{}; typedef TX<S9> T9;
-struct S10{}; typedef TX<S10> T10;
-struct S11{}; typedef TX<S11> T11;
-struct S12{}; typedef TX<S12> T12;
-struct S13{}; typedef TX<S13> T13;
-struct S14{}; typedef TX<S14> T14;
-struct S15{}; typedef TX<S15> T15;
+struct CDROID_PUBLIC_API S0{}; typedef TX<S0> T0;
+struct CDROID_PUBLIC_API S1{}; typedef TX<S1> T1;
+struct CDROID_PUBLIC_API S2{}; typedef TX<S2> T2;
+struct CDROID_PUBLIC_API S3{}; typedef TX<S3> T3;
+struct CDROID_PUBLIC_API S4{}; typedef TX<S4> T4;
+struct CDROID_PUBLIC_API S5{}; typedef TX<S5> T5;
+struct CDROID_PUBLIC_API S6{}; typedef TX<S6> T6;
+struct CDROID_PUBLIC_API S7{}; typedef TX<S7> T7;
+struct CDROID_PUBLIC_API S8{}; typedef TX<S8> T8;
+struct CDROID_PUBLIC_API S9{}; typedef TX<S9> T9;
+struct CDROID_PUBLIC_API S10{}; typedef TX<S10> T10;
+struct CDROID_PUBLIC_API S11{}; typedef TX<S11> T11;
+struct CDROID_PUBLIC_API S12{}; typedef TX<S12> T12;
+struct CDROID_PUBLIC_API S13{}; typedef TX<S13> T13;
+struct CDROID_PUBLIC_API S14{}; typedef TX<S14> T14;
+struct CDROID_PUBLIC_API S15{}; typedef TX<S15> T15;
 
 
 struct nulltype{};

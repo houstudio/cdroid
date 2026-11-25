@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __SLIDING_PANEL_LAYOUT_H__
 #define __SLIDING_PANEL_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/viewdraghelper.h>
 
 namespace cdroid{
-class SlidingPaneLayout:public ViewGroup {
+class CDROID_PUBLIC_API SlidingPaneLayout:public ViewGroup {
 public:
      /* User can freely swipe between list and detail panes.*/
     static constexpr int LOCK_MODE_UNLOCKED = 0;
@@ -37,7 +38,7 @@ public:
     /* The user cannot swipe between list and detail panes, though the app can open or close the
      * detail pane programmatically. */
     static constexpr int LOCK_MODE_LOCKED = 3;
-    class LayoutParams:public ViewGroup::MarginLayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams {
     public:
         float weight = 0;
         bool slideable=false;
@@ -51,7 +52,7 @@ public:
         LayoutParams(Context* c, const AttributeSet& attrs);
     };
 
-    struct PanelSlideListener:public EventSet{
+    struct CDROID_PUBLIC_API PanelSlideListener:public EventSet{
         std::function<void(View&/*panel*/,float/*slideOffset*/)>onPanelSlide;
         std::function<void(View&/*panel*/)>onPanelOpened;
         std::function<void(View&/*panel*/)>onPanelClosed;
@@ -172,7 +173,7 @@ public:
     bool isLayoutRtlSupport() const;
 };/*endof SlidingPaneLayout*/
 
-class SlidingPaneLayout::DragHelperCallback:public ViewDragHelper::Callback {
+class CDROID_PUBLIC_API SlidingPaneLayout::DragHelperCallback:public ViewDragHelper::Callback {
 private:
     SlidingPaneLayout*mSPL;
     bool isDraggable()const;
@@ -193,7 +194,7 @@ public:
     void onEdgeDragStarted(int edgeFlags, int pointerId) override;
 };
 
-class SlidingPaneLayout::SavedState:public AbsSavedState {
+class CDROID_PUBLIC_API SlidingPaneLayout::SavedState:public AbsSavedState {
 public:
     bool isOpen;
     int mLockMode;
@@ -203,7 +204,7 @@ public:
     void writeToParcel(Parcel& out, int flags)override;
 };
 
-class SlidingPaneLayout::AccessibilityDelegate:public View::AccessibilityDelegate{
+class CDROID_PUBLIC_API SlidingPaneLayout::AccessibilityDelegate:public View::AccessibilityDelegate{
 private:
     void copyNodeInfoNoChildren(AccessibilityNodeInfo& dest, AccessibilityNodeInfo& src);
 public:
@@ -214,7 +215,7 @@ public:
     bool filter(View* child);
 };
 
-class SlidingPaneLayout::TouchBlocker:public FrameLayout {
+class CDROID_PUBLIC_API SlidingPaneLayout::TouchBlocker:public FrameLayout {
 public:
     TouchBlocker(View* view):FrameLayout(view->getContext()){
         addView(view);
@@ -227,7 +228,7 @@ public:
     }
 };
 
-class SlidingPaneLayout::DisableLayerRunnable:public ViewRunnable {
+class CDROID_PUBLIC_API SlidingPaneLayout::DisableLayerRunnable:public ViewRunnable {
     View* mChildView;
 public:
     DisableLayerRunnable(View*v,View* childView);

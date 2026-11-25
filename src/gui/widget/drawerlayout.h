@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __DRAWER_LAYOUT_H__
 #define __DRAWER_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <view/accessibility/accessibilityviewcommand.h>
 #include <widget/viewdraghelper.h>
 #include <widget/openable.h>
 namespace cdroid{
 
-class DrawerLayout:public ViewGroup, public Openable{
+class CDROID_PUBLIC_API DrawerLayout:public ViewGroup, public Openable{
 public:
     static constexpr int STATE_IDLE = ViewDragHelper::STATE_IDLE;
     static constexpr int STATE_DRAGGING = ViewDragHelper::STATE_DRAGGING;
@@ -41,7 +42,7 @@ public:
     /**The drawer's lock state is reset to default.*/
     static constexpr int LOCK_MODE_UNDEFINED = 3;
 
-    class DrawerListener:public EventSet{
+    class CDROID_PUBLIC_API DrawerListener:public EventSet{
     public:
         std::function<void(View&/*drawerView*/, float/*offset(0.0f->1.0f*/)>onDrawerSlide;
 
@@ -59,7 +60,7 @@ public:
          * @param newState The new drawer motion state */
         std::function<void(int/*state*/)> onDrawerStateChanged;
     };
-    class LayoutParams:public ViewGroup::MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
     public:
         static constexpr int FLAG_IS_OPENED = 0x1;
         static constexpr int FLAG_IS_OPENING = 0x2;
@@ -100,7 +101,7 @@ private:
     /*androidx DrawerLayout.AccessibilityDelegate: this view reports itself
       focusable-in-touch-mode only to intercept the back button — hide that
       from accessibility services.*/
-    class AccessibilityDelegate:public View::AccessibilityDelegate {
+    class CDROID_PUBLIC_API AccessibilityDelegate:public View::AccessibilityDelegate {
     public:
         void onInitializeAccessibilityNodeInfo(View& host, AccessibilityNodeInfo& info)override;
         void onInitializeAccessibilityEvent(View& host, AccessibilityEvent& event)override;
@@ -108,7 +109,7 @@ private:
 
     /*androidx mActionDismiss lambda: closes an open, unlocked drawer child.
       Bound to this layout at initView (the lambda captures the outer this).*/
-    class DismissDrawerCommand:public AccessibilityViewCommand {
+    class CDROID_PUBLIC_API DismissDrawerCommand:public AccessibilityViewCommand {
     public:
         DismissDrawerCommand():mLayout(nullptr){}
         void init(DrawerLayout* layout){ mLayout = layout; }
@@ -118,7 +119,7 @@ private:
     };
     DismissDrawerCommand mActionDismiss;
 
-    class ViewDragCallback:public ViewDragHelper::Callback{
+    class CDROID_PUBLIC_API ViewDragCallback:public ViewDragHelper::Callback{
     private:
         int mAbsGravity;
         DrawerLayout*mDL;

@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_NAVIGATION_DRAWER_PRESENTER_H__
 #define __WEARABLE_NAVIGATION_DRAWER_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <core/callbackbase.h>
 #include <algorithm>
 #include <vector>
@@ -36,7 +37,7 @@ using OnItemSelectedListener = CallbackBase<void,int>;
  *  single and multi-page.
  *  androidx.wear.internal.widget.drawer.WearableNavigationDrawerPresenter.java
  *  (lines 33-94). */
-class WearableNavigationDrawerPresenter {
+class CDROID_PUBLIC_API WearableNavigationDrawerPresenter {
 private:
     // Upstream is a HashSet (identity set); CallbackBase shares its functor
     // handle across copies, which provides the same identity for removal.

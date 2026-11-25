@@ -15,6 +15,7 @@
 
 #ifndef NUMBER_DATA_H
 #define NUMBER_DATA_H
+#include <core/cdroidefs.h>
 
 #define NUMBER_SIGN {                                                    \
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" \
@@ -30,7 +31,7 @@
 
 namespace cdroid {
 namespace i18n {
-struct StyleData {
+struct CDROID_PUBLIC_API StyleData {
     int decLen = 0;
     int intLen = 0;
     int percentIntLen = 0;
@@ -45,7 +46,7 @@ struct StyleData {
     StyleData& operator=(const StyleData &data);
 };
 
-class NumberData {
+class CDROID_PUBLIC_API NumberData {
 public:
     static const char NUMBER_DECIMAL = '.';
     static const char NUMBER_GROUPSIGN = ',';

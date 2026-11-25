@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __UIBASE_H__
 #define __UIBASE_H__
+#include <core/cdroidefs.h>
 #include <algorithm>
 #define DISALLOW_COPY_AND_ASSIGN(TypeName) \
     private: TypeName(const TypeName&);    \
@@ -27,7 +28,7 @@ namespace cdroid{
 #define _MAX(a,b) ((a)<(b)?(b):(a))
 
 template<typename T>
-struct CPoint{
+struct CDROID_PUBLIC_API CPoint{
     T x;
     T y;
     void set(T _x,T _y){x=_x;y=_y;};

@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ROUNDRECT_DRAWABLE_H__
 #define __ROUNDRECT_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 namespace cdroid{
-class RoundRectDrawable :public Drawable {
+class CDROID_PUBLIC_API RoundRectDrawable :public Drawable {
 private:
     float mRadius;
     //Paint mPaint;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PROGRESS_BAR_H__
 #define __PROGRESS_BAR_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/sparsearray.h>
 #include <animation/objectanimator.h>
@@ -26,11 +27,11 @@ namespace cdroid{
 
 class NumberFormat;   // content/numberformat.h — the percent formatter below
 
-class ProgressBar:public View{
+class CDROID_PUBLIC_API ProgressBar:public View{
 public:
     /* AOSP ProgressBar.SavedState (36:2256-2293): progress +
      * secondaryProgress over View.BaseSavedState. */
-    class SavedState:public View::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
     public:
         int progress;
         int secondaryProgress;

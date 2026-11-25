@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __EDITOR_H__
 #define __EDITOR_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <core/rect.h>
@@ -47,7 +48,7 @@ class Path;
  */
 class UnderlineSpan;
 
-class Editor {
+class CDROID_PUBLIC_API Editor {
 protected:
     friend class TextView;
     class CursorController;
@@ -196,7 +197,7 @@ public:
     void stopTextActionModeWithPreservingSelection();
     void onDraw(Canvas& canvas, Layout* layout, Path* highlight, Paint& highlightPaint,int cursorOffsetVertical);
 };
-class Editor::InputContentType {
+class CDROID_PUBLIC_API Editor::InputContentType {
 public:
     int imeOptions = 0;//EditorInfo.IME_NULL;
     std::string privateImeOptions;
@@ -207,7 +208,7 @@ public:
     bool enterDown;
     LocaleList imeHintLocales;   // empty list = Java null (no hint)
 };
-class Editor::CursorController {
+class CDROID_PUBLIC_API Editor::CursorController {
 public:
     virtual ~CursorController() = default;
     virtual void show() {}
@@ -215,7 +216,7 @@ public:
     virtual void updatePosition(int x, int y) {}
     virtual bool isActive() const { return false; }
 };
-class Editor::InsertionPointCursorController:public CursorController{
+class CDROID_PUBLIC_API Editor::InsertionPointCursorController:public CursorController{
 private:
     bool mIsDraggingCursor;
     bool mIsTouchSnappedToHandleDuringDrag;
@@ -232,7 +233,7 @@ public:
     void hide();
     void onTouchModeChanged(bool isInTouchMode);
 };
-class Editor::TextViewPositionListener {
+class CDROID_PUBLIC_API Editor::TextViewPositionListener {
 public:
     virtual ~TextViewPositionListener() = default;
     virtual void updatePosition(int xInWindow, int yInWindow,

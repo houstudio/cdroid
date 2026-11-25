@@ -32,6 +32,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_LAYOUT_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_MOTION_LAYOUT_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <string>
@@ -58,7 +59,7 @@ class MotionKeyAttributes;
 class MotionKeyPosition;
 class KeyFrames;
 
-class MotionLayout : public ConstraintLayout {
+class CDROID_PUBLIC_API MotionLayout : public ConstraintLayout {
   public:
     MotionLayout(Context*ctx);   // AOSP MotionLayout(Context)
     MotionLayout(Context* ctx, const AttributeSet* attrs);
@@ -161,7 +162,7 @@ class MotionLayout : public ConstraintLayout {
     // Nested under MotionLayout (faithful to AndroidX) but expressed as an EventSet + CallbackBase
     // callback object (CDROID style, like Animator::AnimatorListener): assign lambdas to the events
     // you need, then addTransitionListener(it). A helper like Carousel holds one and registers it.
-    class TransitionListener : public EventSet {
+    class CDROID_PUBLIC_API TransitionListener : public EventSet {
       public:
         CallbackBase<void, MotionLayout*, int, int, float> onTransitionChange;
         CallbackBase<void, MotionLayout*, int>             onTransitionCompleted;

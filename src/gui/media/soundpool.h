@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SOUND_POOL_H__
 #define __SOUND_POOL_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <string>
 #include <memory>
@@ -26,7 +27,7 @@
 #include <core/sparsearray.h>
 namespace cdroid{
 class Context;
-class SoundPool {
+class CDROID_PUBLIC_API SoundPool {
 private:
     struct Sound;
     struct Channel;

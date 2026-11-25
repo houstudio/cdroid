@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __STATESET_H__
 #define __STATESET_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <core/attributeset.h>
 
 namespace cdroid{
 
-class StateSet{
+class CDROID_PUBLIC_API StateSet{
 private:
     // AOSP View.java VIEW_STATE_* bits (for getDrawableState's bitmask → state-set).
     static std::vector<int>VIEW_STATE_IDS;

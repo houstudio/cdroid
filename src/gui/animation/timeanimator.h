@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __TIME_ANIMATOR_H__
 #define __TIME_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <animation/valueanimator.h>
 namespace cdroid{
 
-class TimeAnimator:public ValueAnimator{
+class CDROID_PUBLIC_API TimeAnimator:public ValueAnimator{
 public:
     typedef std::function<void(TimeAnimator&,int64_t totalTime,int64_t detaTime)>TimeListener;
 private:

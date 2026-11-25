@@ -29,6 +29,7 @@
 //
 #ifndef __TYPED_ARRAY_H__
 #define __TYPED_ARRAY_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <cstddef>
@@ -57,7 +58,7 @@ class Drawable;
 class ColorStateList;
 class Typeface;
 
-class TypedArray {
+class CDROID_PUBLIC_API TypedArray {
 public:
     // theme: AOSP TypedArray(@Nullable Theme) — borrowed for the constructor
     // only; the raw engine handle is copied out (the view itself is stack-side

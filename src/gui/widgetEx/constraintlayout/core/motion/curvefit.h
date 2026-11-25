@@ -26,13 +26,14 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_CURVE_FIT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_UTILS_CURVE_FIT_H
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <vector>
 
 namespace cdroid {
 
-class CurveFit {
+class CDROID_PUBLIC_API CurveFit {
   public:
     static const int SPLINE    = 0;
     static const int LINEAR    = 1;
@@ -62,7 +63,7 @@ class CurveFit {
 };
 
 // A curve that is constant everywhere (used when only one sample point is given).
-class CurveFit::Constant : public CurveFit {
+class CDROID_PUBLIC_API CurveFit::Constant : public CurveFit {
   public:
     Constant(double time, const std::vector<double>& value);
     void   getPos(double t, std::vector<double>& v) override;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __RECYCLER_VIEW_H__
 #define __RECYCLER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <vector>
 #include <functional>
@@ -36,7 +37,7 @@ class GapWorker;
 class GridLayoutManager;
 class RecyclerViewAccessibilityDelegate;
 
-class RecyclerView:public ViewGroup{
+class CDROID_PUBLIC_API RecyclerView:public ViewGroup{
 private:
     //static constexpr bool _Debug=false;
     static constexpr bool FORCE_INVALIDATE_DISPLAY_LIST = false;//Build.VERSION.SDK_INT == 18 || Build.VERSION.SDK_INT == 19 || Build.VERSION.SDK_INT == 20;
@@ -98,7 +99,7 @@ public:
      * The payload variant member keeps AOSP's "default method falls back to
      * the 2-arg hook" semantics — implemented by AdapterDataObservable, which
      * fires the payload callback when set and the 2-arg one otherwise. */
-    class AdapterDataObserver:public EventSet{
+    class CDROID_PUBLIC_API AdapterDataObserver:public EventSet{
     public:
         std::function<void()> onChanged;
         std::function<void(int positionStart,int itemCount)> onItemRangeChanged;
@@ -121,9 +122,9 @@ public:
     friend class LinearLayoutManager;  // androidx package-private access (a11y scroll-to-position)
     friend RecyclerViewAccessibilityDelegate;
     DECLARE_UIEVENT(bool,OnFlingListener,int,int);
-    class ItemAnimator{
+    class CDROID_PUBLIC_API ItemAnimator{
     public:
-        class ItemHolderInfo {
+        class CDROID_PUBLIC_API ItemHolderInfo {
         public:
             int left;
             int top;
@@ -198,7 +199,7 @@ public:
         void dispatchAnimationsFinished();/*final*/
         virtual ItemHolderInfo* obtainHolderInfo();
     };
-    class LayoutParams:public ViewGroup::MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
     protected:
         friend RecyclerView;
         RecyclerView::ViewHolder* mViewHolder;
@@ -230,7 +231,7 @@ public:
         int getBindingAdapterPosition()const;
     };
 public:/*public classes*/
-    class OnScrollListener:public EventSet{
+    class CDROID_PUBLIC_API OnScrollListener:public EventSet{
     public:
         std::function<void(RecyclerView&,int)>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
         std::function<void(RecyclerView&,int,int)>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
@@ -241,13 +242,13 @@ public:/*public classes*/
      * callable, bool-testable, identity-comparable for add/remove. Fired from
      * setAdapterInternal when the adapter swaps. */
     typedef CallbackBase<void,Adapter*,Adapter*> OnAdapterChangeListener;
-    struct OnChildAttachStateChangeListener:public EventSet {
+    struct CDROID_PUBLIC_API OnChildAttachStateChangeListener:public EventSet {
         std::function<void(View&)>onChildViewAttachedToWindow;
         std::function<void(View&)>onChildViewDetachedFromWindow;
     };
     typedef CallbackBase<int,int,int>ChildDrawingOrderCallback;
     typedef std::function<View*(Recycler&,int,int)>ViewCacheExtension;
-    class OnItemTouchListener:public EventSet{
+    class CDROID_PUBLIC_API OnItemTouchListener:public EventSet{
     public:
         /* Plain callables; identity comparison (==) is EventSet's job. */
         std::function<bool(RecyclerView&,MotionEvent&)>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
@@ -349,7 +350,7 @@ private:/*private variables*/
      * than RETIREMENT_GRACE_MS ago are reclaimed at the next
      * removeAllViewsInLayout / by the dtor, so a long-lived RecyclerView
      * cannot accumulate one subtree per clear. */
-    struct RetiredRow {
+    struct CDROID_PUBLIC_API RetiredRow {
         View* view;
         int64_t parkedAtMs;   // SystemClock::elapsedRealtime() at park time
     };
@@ -743,7 +744,7 @@ public:
     bool dispatchNestedPreFling(float velocityX, float velocityY)override;
 };
 
-class RecyclerView::ViewFlinger{
+class CDROID_PUBLIC_API RecyclerView::ViewFlinger{
 private:
     friend RecyclerView;
     int mLastFlingX;
@@ -768,7 +769,7 @@ public:
     void stop();
 };
 
-class RecyclerView::Adapter{
+class CDROID_PUBLIC_API RecyclerView::Adapter{
 public:
     enum StateRestorationPolicy {
         /**
@@ -835,7 +836,7 @@ public:
     bool canRestoreState();
 };
 
-class RecyclerView::ItemDecoration{
+class CDROID_PUBLIC_API RecyclerView::ItemDecoration{
 public:
     // Ownership protocol: while registered, the decoration is owned by its
     // RecyclerView (the RV frees it in its own dtor). Destructing it early
@@ -857,7 +858,7 @@ private:
     friend class RecyclerView;
 };
 
-class RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API RecyclerView::LayoutManager{
 private:
     friend GapWorker;
     friend RecyclerView;
@@ -911,11 +912,11 @@ protected:
     virtual bool shouldMeasureTwice();
     bool hasFlexibleChildInBothOrientations();
 public:
-    class LayoutPrefetchRegistry{
+    class CDROID_PUBLIC_API LayoutPrefetchRegistry{
     public:
         virtual void addPosition(int layoutPosition, int pixelDistance)=0;
     };
-    struct Properties {
+    struct CDROID_PUBLIC_API Properties {
         /** @attr ref androidx.recyclerview.R.styleable#RecyclerView_android_orientation */
         int orientation;
         /** @attr ref androidx.recyclerview.R.styleable#RecyclerView_spanCount */
@@ -1077,7 +1078,7 @@ public:
     static Properties getProperties(Context* context,const AttributeSet* attrs,int defStyleAttr, int defStyleRes);
 };
 
-class RecyclerView::EdgeEffectFactory {
+class CDROID_PUBLIC_API RecyclerView::EdgeEffectFactory {
 public:
     friend RecyclerView;
     static constexpr int DIRECTION_LEFT = 0;
@@ -1088,11 +1089,11 @@ protected:
     virtual EdgeEffect* createEdgeEffect(RecyclerView& view,int direction);
 };
 
-class RecyclerView::RecycledViewPool{
+class CDROID_PUBLIC_API RecyclerView::RecycledViewPool{
 private:
     friend RecyclerView::Recycler;
 protected:
-    class ScrapData {
+    class CDROID_PUBLIC_API ScrapData {
     public:
         std::vector<ViewHolder*> mScrapHeap;
         int mMaxScrap = DEFAULT_MAX_SCRAP;
@@ -1137,7 +1138,7 @@ public:
     void putRecycledView(ViewHolder* scrap);
 };
 
-class RecyclerView::Recycler{
+class CDROID_PUBLIC_API RecyclerView::Recycler{
 private:
     friend GapWorker;
     friend RecyclerView;
@@ -1215,7 +1216,7 @@ public:
     void recycleView(View* view);
 };
 
-class RecyclerView::ViewHolder{
+class CDROID_PUBLIC_API RecyclerView::ViewHolder{
 private:
     friend ChildHelper;
     friend GapWorker;
@@ -1339,7 +1340,7 @@ public:
     bool isRemoved()const;
 };
 
-class RecyclerView::SmoothScroller{
+class CDROID_PUBLIC_API RecyclerView::SmoothScroller{
 public:
     class Action;
     friend RecyclerView;
@@ -1378,7 +1379,7 @@ public:
     void instantScrollToPosition(int position);
 };
 
-class RecyclerView::SmoothScroller::Action{
+class CDROID_PUBLIC_API RecyclerView::SmoothScroller::Action{
 public:
     static constexpr int UNDEFINED_DURATION = RecyclerView::UNDEFINED_DURATION;
     friend RecyclerView::SmoothScroller;
@@ -1417,7 +1418,7 @@ public:
  * also removes the old reverse-.at(i) re-entrancy hazard, where a
  * lower-index unregister during a callback could shrink the vector under
  * the cursor and throw. */
-class RecyclerView::AdapterDataObservable{
+class CDROID_PUBLIC_API RecyclerView::AdapterDataObservable{
 private:
     // Upstream holds Java references (stable addresses, GC-kept through
     // mid-notify unregister). The no-GC translation: heap slots via unique_ptr
@@ -1431,7 +1432,7 @@ private:
     // outer snapshot still holds (AOSP leans on GC there). Gate the sweep to
     // the OUTERMOST notify's exit instead.
     int mNotifyDepth = 0;
-    struct NotifyScope {
+    struct CDROID_PUBLIC_API NotifyScope {
         AdapterDataObservable& host;
         explicit NotifyScope(AdapterDataObservable& h) : host(h) { ++host.mNotifyDepth; }
         ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
@@ -1449,7 +1450,7 @@ public:
     void notifyItemMoved(int fromPosition, int toPosition);
 };
 
-class RecyclerView::SavedState:public AbsSavedState{
+class CDROID_PUBLIC_API RecyclerView::SavedState:public AbsSavedState{
 protected:
     Parcelable*mLayoutState;
     friend RecyclerView;
@@ -1460,7 +1461,7 @@ public:
     void copyFrom(SavedState&other);
 };
 
-class RecyclerView::State{
+class CDROID_PUBLIC_API RecyclerView::State{
 protected:
     friend GapWorker;
     friend RecyclerView;

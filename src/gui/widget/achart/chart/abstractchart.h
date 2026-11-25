@@ -15,6 +15,7 @@
  */
 #ifndef __ABSTRACT_CHART_H__
 #define __ABSTRACT_CHART_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -26,7 +27,7 @@
 #include <widget/achart/renderer/defaultrenderer.h>
 #include <widget/achart/renderer/simpleseriesrenderer.h>
 namespace cdroid{
-class AbstractChart {
+class CDROID_PUBLIC_API AbstractChart {
 protected:
     int mSeriesIndex;
     int mDataIndex;

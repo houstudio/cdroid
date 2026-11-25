@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __HORIZONTAL_SCROLLVIEW_H__
 #define __HORIZONTAL_SCROLLVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/overscroller.h>
 #include <widget/edgeeffect.h>
 
 namespace cdroid{
 
-class HorizontalScrollView:public FrameLayout{
+class CDROID_PUBLIC_API HorizontalScrollView:public FrameLayout{
 private:
     class SavedState;
     static constexpr int INVALID_POINTER = -1;
@@ -135,7 +136,7 @@ public:
     void scrollTo(int x, int y)override;
 };
 
-class HorizontalScrollView::SavedState:public BaseSavedState{
+class CDROID_PUBLIC_API HorizontalScrollView::SavedState:public BaseSavedState{
 public:
     int scrollOffsetFromStart;
 public:

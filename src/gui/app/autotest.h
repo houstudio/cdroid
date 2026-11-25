@@ -1,5 +1,6 @@
 #ifndef __CDROID_AUTOTEST_H__
 #define __CDROID_AUTOTEST_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -27,7 +28,7 @@ class Window;
  * walk (com.android.commands.monkey -s: the seed alone makes the run
  * reproducible; no cursor state at all).
  */
-class UiAutoTest {
+class CDROID_PUBLIC_API UiAutoTest {
 public:
     static UiAutoTest& getInstance();
 
@@ -71,7 +72,7 @@ private:
     bool scrollOnce(AccessibilityNodeInfo* root);
 
     // --- script mode ---
-    struct Command {
+    struct CDROID_PUBLIC_API Command {
         std::string verb;        // wait/wait-absent/click/long-click/scroll/set-progress/set-text/tap/perform/assert/assert-absent/dump/sleep/back/sclick
         bool byText = true;      // selector kind: text= / id=
         bool exact = false;      // quoted selector: exact label match (AOSP By.text(Pattern "^...$"));
@@ -111,7 +112,7 @@ private:
      * STACKED targets (dial-style UIs layer clickables at identical bounds):
      * without it "find cursor, take next" always hits the first twin and the
      * sweep pins on one node forever (hauswirt's "2/11" 40-click loop). */
-    struct TargetKey {
+    struct CDROID_PUBLIC_API TargetKey {
         std::string cls;
         int left = 0, top = 0;
         int rank = 0;  // Nth node with this cls+left+top in the sorted snapshot
@@ -178,7 +179,7 @@ private:
     static constexpr long LONGPRESS_TIMEOUT_MS = 400;
     static constexpr long GAP_THRESHOLD_MS = 200;
     static constexpr long GAP_SLEEP_CAP_MS = 5000;
-    struct Gesture {
+    struct CDROID_PUBLIC_API Gesture {
         bool down = false;
         float x0 = 0, y0 = 0;     // ACTION_DOWN position
         float x = 0, y = 0;       // latest position

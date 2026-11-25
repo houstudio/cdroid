@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FONT_RESOURCES_PARSER_H__
 #define __FONT_RESOURCES_PARSER_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,16 +30,16 @@ class Resources;       // content — obtainAttributes host (AOSP parse(parser, 
 // android.content.res.FontResourcesParser (@hide): parser for xml font
 // resources — the <font-family> documents under res/font that R.font ids
 // with an .xml value resolve to. One FamilyResourceEntry per document.
-class FontResourcesParser{
+class CDROID_PUBLIC_API FontResourcesParser{
 public:
     // A class represents single entry of font-family in xml file.
-    class FamilyResourceEntry{
+    class CDROID_PUBLIC_API FamilyResourceEntry{
     public:
         virtual ~FamilyResourceEntry() = default;
     };
 
     // A class represents font provider based font-family element in xml file.
-    class ProviderResourceEntry : public FamilyResourceEntry{
+    class CDROID_PUBLIC_API ProviderResourceEntry : public FamilyResourceEntry{
     public:
         ProviderResourceEntry(const std::string& authority, const std::string& pkg,
                 const std::string& query, int certsId,
@@ -62,7 +63,7 @@ public:
     };
 
     // A class represents font element in xml file which points a file in resource.
-    class FontFileResourceEntry{
+    class CDROID_PUBLIC_API FontFileResourceEntry{
     public:
         static constexpr int RESOLVE_BY_FONT_TABLE = -1;
         static constexpr int UPRIGHT = 0;
@@ -86,7 +87,7 @@ public:
     };
 
     // A class represents file based font-family element in xml file.
-    class FontFamilyFilesResourceEntry : public FamilyResourceEntry{
+    class CDROID_PUBLIC_API FontFamilyFilesResourceEntry : public FamilyResourceEntry{
     public:
         FontFamilyFilesResourceEntry(std::vector<FontFileResourceEntry> entries)
             : mEntries(std::move(entries)) {}

@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_CUSTOM_VARIABLE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_CUSTOM_VARIABLE_H
+#include <core/cdroidefs.h>
 
 #include <climits>
 #include <cmath>
@@ -36,7 +37,7 @@ namespace cdroid {
 
 class MotionWidget; // forward — the apply/interpolate hooks are filled in once MotionWidget lands
 
-class CustomVariable {
+class CDROID_PUBLIC_API CustomVariable {
   public:
     CustomVariable() = default; // required as a value type in std::unordered_map
     CustomVariable(const std::string& name, int attributeType);

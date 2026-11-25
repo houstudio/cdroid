@@ -1,9 +1,10 @@
 #ifndef __REPLACEMENT_SPAN_H__
 #define __REPLACEMENT_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/style/metricaffectingspan.h>
 namespace cdroid{
 class Drawable;
-class ReplacementSpan : public MetricAffectingSpan {
+class CDROID_PUBLIC_API ReplacementSpan : public MetricAffectingSpan {
 public:
     virtual int  getSize(const Paint& paint,const CharSequence* text,int start, int end, Paint::FontMetricsInt* fm)const{return 0;}
     virtual void draw(Canvas& canvas,const CharSequence* text, int start, int end, float x, int top, int y, int bottom,const Paint& paint)const=0;
@@ -16,7 +17,7 @@ private:
     std::string mContentDescription;
 };
 
-class DynamicDrawableSpan:public ReplacementSpan{
+class CDROID_PUBLIC_API DynamicDrawableSpan:public ReplacementSpan{
 protected:
     int mVerticalAlignment;
     mutable Drawable* mDrawable = nullptr;
@@ -40,7 +41,7 @@ public:
     void draw(Canvas& canvas, const CharSequence* text, int start, int end, float x, int top, int y, int bottom, const Paint& paint)const override;
 };
 
-class ImageSpan:public DynamicDrawableSpan{
+class CDROID_PUBLIC_API ImageSpan:public DynamicDrawableSpan{
 protected:
     Context*mContext = nullptr;
     int mContentUri=0;

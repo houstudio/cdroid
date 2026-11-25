@@ -1,13 +1,14 @@
 #ifndef __TABLE_ROW_H__
 #define __TABLE_ROW_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <core/sparsearray.h>
 
 namespace cdroid{
 
-class TableRow:public LinearLayout{
+class CDROID_PUBLIC_API TableRow:public LinearLayout{
 public:
-    class LayoutParams:public LinearLayout::LayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams{
     public:
         int span;
         int column;

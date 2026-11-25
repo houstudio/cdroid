@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ADAPTER_H__
 #define __ADAPTER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/textview.h>
 #include <widget/filterable.h>   // Filterable: ArrayAdapter's second face
@@ -37,7 +38,7 @@ namespace cdroid{
  * Hosts capture a liveness token inside the lambda: a dead host no-ops
  * instead of dangling (AOSP's GC-pinned reference, ported). The former
  * clearSavedState() hook had only empty overrides and is gone. */
-class DataSetObserver:public EventSet{
+class CDROID_PUBLIC_API DataSetObserver:public EventSet{
 public:
     std::function<void()> onChanged;
     std::function<void()> onInvalidated;
@@ -54,12 +55,12 @@ public:
  * snapshot holds), thin pointer snapshots reverse-marched
  * (Observable.notifyCallbacks), NotifyScope gates the grave sweep to the
  * outermost notify (observers may re-notify synchronously). */
-class DataSetObservable{
+class CDROID_PUBLIC_API DataSetObservable{
 private:
     std::vector<std::unique_ptr<DataSetObserver>> mObservers;
     std::vector<std::unique_ptr<DataSetObserver>> mRetiredObservers;
     int mNotifyDepth = 0;
-    struct NotifyScope {
+    struct CDROID_PUBLIC_API NotifyScope {
         DataSetObservable& host;
         explicit NotifyScope(DataSetObservable& h) : host(h) { ++host.mNotifyDepth; }
         ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }
@@ -72,13 +73,13 @@ public:
     void notifyInvalidated();
 };
 
-struct SectionIndexer{
+struct CDROID_PUBLIC_API SectionIndexer{
     std::function<std::vector<void*>()>getSections;
     std::function<int(int)>getPositionForSection;
     std::function<int(int)>getSectionForPosition;
 };
 
-class Adapter{
+class CDROID_PUBLIC_API Adapter{
 protected:
     bool mNotifyOnChange;
     // android.widget.BaseAdapter autofill surface (BaseAdapter.java:86-100):
@@ -233,7 +234,7 @@ private:
      * hand-deletes a payload — the retired hack parked a raw heap
      * std::vector<T>* in values[0] and freed it in publishResults to
      * smuggle ownership through the old by-value transport. */
-    class ArrayFilter:public Filter{
+    class CDROID_PUBLIC_API ArrayFilter:public Filter{
     private:
         ArrayAdapter<T>* mOuter; // the Java inner class's outer reference
     public:
@@ -595,7 +596,7 @@ public:
     }
 };
 
-class PagerAdapter{
+class CDROID_PUBLIC_API PagerAdapter{
 protected:
     DataSetObservable mObservers;   // same registry as Adapter's
     DataSetObserver mViewPagerObserver;   // value; empty callbacks = none set

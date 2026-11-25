@@ -1,5 +1,6 @@
 #ifndef __WINDOWCALLBACK_H__
 #define __WINDOWCALLBACK_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of android.view.Window.Callback (API set of android-12; the android-36
  * set adds nothing CDROID consumers need).
@@ -40,7 +41,7 @@ class KeyEvent;
 class MotionEvent;
 class AccessibilityEvent;
 
-class WindowCallback{
+class CDROID_PUBLIC_API WindowCallback{
 public:
     virtual ~WindowCallback() = default;
 

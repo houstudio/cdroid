@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __IME_SELECTION_CONTROLLER_H__
 #define __IME_SELECTION_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <string>
 #include <vector>
@@ -42,7 +43,7 @@ class InputMethod;
  * how to deliver a committed UTF-8 string to the editor (a View::commitText, an
  * EditText, etc.), so the controller is not welded to any particular commit
  * path. */
-class ImeSelectionController{
+class CDROID_PUBLIC_API ImeSelectionController{
 public:
     using Committer = std::function<void(const std::string& utf8)>;
 

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_QUEUEINTERROGATOR_H
 #define CDROID_ESPRESSO_QUEUEINTERROGATOR_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.QueueInterrogator — isolates the nasty
@@ -20,7 +21,7 @@
 namespace cdroid {
 namespace espresso {
 
-class QueueInterrogator {
+class CDROID_PUBLIC_API QueueInterrogator {
 public:
     enum class QueueState { EMPTY, TASK_DUE_SOON, TASK_DUE_LONG, BARRIER };
 

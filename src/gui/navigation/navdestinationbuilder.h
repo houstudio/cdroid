@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAV_DESTINATION_BUILDER_H__
 #define __NAV_DESTINATION_BUILDER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation NavDestinationBuilder / NavGraphBuilder and the
  * NavArgumentBuilder DSL wrapper (NavDestinationBuilder.kt:29-273). The Kotlin
@@ -39,7 +40,7 @@ namespace cdroid{
 
 // androidx NavArgumentBuilder (NavDestinationBuilder.kt:217-273): the DSL wrapper over
 // NavArgument::Builder — configure inside a lambda, `build()` at the end.
-class NavArgumentBuilder{
+class CDROID_PUBLIC_API NavArgumentBuilder{
 public:
     NavArgumentBuilder& setType(NavTypeKind type){ mType = type; return *this; }
     NavArgumentBuilder& setIsNullable(bool nullable){ mIsNullable = nullable; return *this; }
@@ -75,7 +76,7 @@ inline std::map<std::string, NavArgument*> navArgumentMap(
 
 // androidx NavDestinationBuilder<D> (NavDestinationBuilder.kt:29-213): programmatic
 // destination construction over a Navigator's createDestination().
-class NavDestinationBuilder{
+class CDROID_PUBLIC_API NavDestinationBuilder{
 public:
     NavDestinationBuilder(Navigator* navigator, const std::string& route)
         : mNavigator(navigator), mRoute(route){}
@@ -108,7 +109,7 @@ protected:
 
 // androidx NavGraphBuilder (NavGraphBuilder.android.kt / NavDestinationBuilder.kt:107-213):
 // accumulates destination builders, owns nothing until build() materializes the graph.
-class NavGraphBuilder : public NavDestinationBuilder{
+class CDROID_PUBLIC_API NavGraphBuilder : public NavDestinationBuilder{
 public:
     NavGraphBuilder(NavigatorProvider* navigatorProvider, const std::string& startDestinationRoute,
                     const std::string& route)

@@ -1,5 +1,6 @@
 #ifndef __CHART_FACTORY_H__
 #define __CHART_FACTORY_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/graphicalview.h>
 #include <widget/achart/model/xymultipleseriesdataset.h>
 #include <widget/achart/model/multiplecategoryseries.h>
@@ -18,7 +19,7 @@
 #include <widget/achart/chart/scatterchart.h>
 #include <widget/achart/chart/cubiclinechart.h>
 namespace cdroid{
-class ChartFactory {
+class CDROID_PUBLIC_API ChartFactory {
 private:
     ChartFactory() =default;
 public:

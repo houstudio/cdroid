@@ -1,5 +1,6 @@
 #ifndef CDROID_CORE_JAPANESEKANA_H
 #define CDROID_CORE_JAPANESEKANA_H
+#include <core/cdroidefs.h>
 #include <core/inputmethod.h>
 #include <text/inputtype.h>
 
@@ -22,7 +23,7 @@ namespace cdroid {
  * composing region shows the raw keystroke buffer, the merged text is
  * the candidate strip's first entry and the space-commit target.
  */
-class JapaneseKanaInputMethod : public InputMethod {
+class CDROID_PUBLIC_API JapaneseKanaInputMethod : public InputMethod {
 public:
     /* Merge the sound marks: candidates[0] = the fully merged kana
      * stream. Returns 0 (a live candidate always exists while

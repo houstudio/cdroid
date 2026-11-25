@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __PARCEL_H__
 #define __PARCEL_H__
+#include <core/cdroidefs.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
 #include <core/bundle.h>
 namespace cdroid{
 class Parcelable;
-class Parcel{
+class CDROID_PUBLIC_API Parcel{
 private:
     static constexpr int POOL_SIZE = 6;
     //static constexpr Parcel *sOwnedPool;//[POOL_SIZE];

@@ -17,8 +17,9 @@
  *********************************************************************************/
 #ifndef __SCROLLBAR_UTILS_H__
 #define __SCROLLBAR_UTILS_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class ScrollBarUtils {
+class CDROID_PUBLIC_API ScrollBarUtils {
 public:
     static int getThumbLength(int size, int thickness, int extent, int range) {
         // Avoid the tiny thumb.

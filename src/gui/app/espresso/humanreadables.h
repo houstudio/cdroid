@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_HUMANREADABLES_H
 #define CDROID_ESPRESSO_HUMANREADABLES_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.util.HumanReadables — text converters for
@@ -20,7 +21,7 @@
 namespace cdroid {
 namespace espresso {
 
-class HumanReadables {
+class CDROID_PUBLIC_API HumanReadables {
 public:
     /**
      * Prints out an error message featuring the view hierarchy starting at

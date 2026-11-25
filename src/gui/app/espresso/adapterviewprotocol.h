@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ADAPTERVIEWPROTOCOL_H
 #define CDROID_ESPRESSO_ADAPTERVIEWPROTOCOL_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.AdapterViewProtocol — a sadly
@@ -41,7 +42,7 @@ namespace espresso {
 /**
  * A custom function that is applied when AdaptedData::getData() is executed.
  */
-class DataFunction {
+class CDROID_PUBLIC_API DataFunction {
 public:
     virtual ~DataFunction() = default;
     virtual void* getData() = 0;
@@ -52,7 +53,7 @@ public:
  * the AdapterViewProtocol can use to force that data object to be rendered
  * as a child or deeper descendant of the adapter view.
  */
-class AdaptedData {
+class CDROID_PUBLIC_API AdaptedData {
 public:
     /**
      * A token the implementor of AdapterViewProtocol can use to force the
@@ -68,7 +69,7 @@ public:
     /** Object.toString() — a debug representation (see file header). */
     std::string toString() const;
 
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     public:
         Builder& withDataFunction(std::shared_ptr<DataFunction> dataFunction) {
             mDataFunction = std::move(dataFunction);
@@ -104,7 +105,7 @@ private:
  * returns a nullable owning pointer (Java's @Nullable AdaptedData on the GC
  * heap): null means "this descendant renders no data".
  */
-class AdapterViewProtocol {
+class CDROID_PUBLIC_API AdapterViewProtocol {
 public:
     virtual ~AdapterViewProtocol() = default;
 

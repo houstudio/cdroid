@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTTRANSACTION_H__
 #define __FRAGMENTTRANSACTION_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentTransaction (abstract base). Records a
  * list of Ops (add/replace/remove/hide/show/attach/detach). Concrete commit/
@@ -31,7 +32,7 @@ class View;
 class Fragment;
 class FragmentFactory;
 
-class FragmentTransaction{
+class CDROID_PUBLIC_API FragmentTransaction{
 public:
     // Op commands (verbatim from androidx).
     static const int OP_NULL = 0;
@@ -46,7 +47,7 @@ public:
     static const int OP_UNSET_PRIMARY_NAV = 9;
     static const int OP_SET_MAX_LIFECYCLE = 10;
 
-    struct Op{
+    struct CDROID_PUBLIC_API Op{
         int mCmd = OP_NULL;
         Fragment* mFragment = nullptr;
         Fragment* mOldFragment = nullptr; // OP_REPLACE: the fragment removed, restored on pop
@@ -87,7 +88,7 @@ public:
     // Declare a shared element (used by shared-element transitions via FragmentTransitionImpl).
     FragmentTransaction& addSharedElement(cdroid::View* sharedElement, const std::string& name);
 
-    struct SharedElement{ cdroid::View* view = nullptr; std::string name; };
+    struct CDROID_PUBLIC_API SharedElement{ cdroid::View* view = nullptr; std::string name; };
     const std::vector<SharedElement>& getSharedElements() const { return mSharedElements; }
 
     bool isEmpty() const { return mOps.empty(); }

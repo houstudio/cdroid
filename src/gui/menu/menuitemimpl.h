@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __MENUITEM_IMPL_H__
 #define __MENUITEM_IMPL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <menu/menuitem.h>
 #include <menu/menuview.h>
 #include <menu/menubuilder.h>
 namespace cdroid{
-class MenuItemImpl:public MenuItem {
+class CDROID_PUBLIC_API MenuItemImpl:public MenuItem {
 private:
     static constexpr int SHOW_AS_ACTION_MASK = SHOW_AS_ACTION_NEVER |
             SHOW_AS_ACTION_IF_ROOM |

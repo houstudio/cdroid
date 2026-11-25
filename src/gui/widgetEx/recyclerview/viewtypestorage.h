@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEW_TYPE_STORAGE_H__
 #define __VIEW_TYPE_STORAGE_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <core/sparsearray.h>
@@ -30,10 +31,10 @@ class NestedAdapterWrapper;
  * view type isolation / sharing between the adapters inside a ConcatAdapter
  * (see ConcatAdapter.Config.isolateViewTypes).
  */
-class ViewTypeStorage {
+class CDROID_PUBLIC_API ViewTypeStorage {
 public:
     /** Provides the view type mapping for one NestedAdapterWrapper. */
-    class ViewTypeLookup {
+    class CDROID_PUBLIC_API ViewTypeLookup {
     public:
         virtual ~ViewTypeLookup() = default;
         virtual int localToGlobal(int localType) = 0;
@@ -54,7 +55,7 @@ public:
  * A ViewTypeStorage implementation that returns the same view type for all
  * nested adapters (ConcatAdapter.Config.isolateViewTypes = false).
  */
-class SharedIdRangeViewTypeStorage : public ViewTypeStorage {
+class CDROID_PUBLIC_API SharedIdRangeViewTypeStorage : public ViewTypeStorage {
 private:
     // we keep a list of nested wrappers here even though we only need 1 to create because
     // they might be removed.
@@ -62,7 +63,7 @@ private:
 
     void removeWrapper(NestedAdapterWrapper& wrapper);
 
-    class WrapperViewTypeLookup : public ViewTypeLookup {
+    class CDROID_PUBLIC_API WrapperViewTypeLookup : public ViewTypeLookup {
     private:
         SharedIdRangeViewTypeStorage& mStorage;
         NestedAdapterWrapper& mWrapper;
@@ -85,7 +86,7 @@ public:
  * A ViewTypeStorage implementation that assigns a segregated view type range
  * per nested adapter (ConcatAdapter.Config.isolateViewTypes = true).
  */
-class IsolatedViewTypeStorage : public ViewTypeStorage {
+class CDROID_PUBLIC_API IsolatedViewTypeStorage : public ViewTypeStorage {
 private:
     SparseArray<NestedAdapterWrapper*> mGlobalTypeToWrapper;
     int mNextViewType = 0;
@@ -98,7 +99,7 @@ private:
 
     void removeWrapper(NestedAdapterWrapper& wrapper);
 
-    class WrapperViewTypeLookup : public ViewTypeLookup {
+    class CDROID_PUBLIC_API WrapperViewTypeLookup : public ViewTypeLookup {
     private:
         IsolatedViewTypeStorage& mStorage;
         NestedAdapterWrapper& mWrapper;

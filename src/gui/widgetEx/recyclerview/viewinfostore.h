@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __VIEW_INFO_STORE_H__
 #define __VIEW_INFO_STORE_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <map>
 
 namespace cdroid{
-class ViewInfoStore {
+class CDROID_PUBLIC_API ViewInfoStore {
 protected:
-    class InfoRecord {
+    class CDROID_PUBLIC_API InfoRecord {
         static constexpr int FLAG_DISAPPEARED = 1;
         static constexpr int FLAG_APPEAR = 1 << 1;
         static constexpr int FLAG_PRE  = 1 << 2;
@@ -45,7 +46,7 @@ protected:
         InfoRecord();
     };
 public:
-    struct ProcessCallback {
+    struct CDROID_PUBLIC_API ProcessCallback {
         std::function<void(RecyclerView::ViewHolder*,RecyclerView::ItemAnimator::ItemHolderInfo*,
 			RecyclerView::ItemAnimator::ItemHolderInfo*)> processDisappeared;
 	    //(RecyclerView::ViewHolder* viewHolder,RecyclerView::ItemAnimator::ItemHolderInfo* preInfo, RecyclerView::ItemAnimator::ItemHolderInfo* postInfo);

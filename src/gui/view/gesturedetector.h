@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_DETECTOR_H__
 #define __GESTURE_DETECTOR_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <view/motionevent.h>
 #include <view/velocitytracker.h>
@@ -25,7 +26,7 @@
 
 namespace cdroid{
 class Handler;
-class GestureDetector {
+class CDROID_PUBLIC_API GestureDetector {
 public:
     /**
      * The listener that is used to notify when gestures occur.
@@ -33,7 +34,7 @@ public:
      * this interface. If you only want to listen for a subset it might
      * be easier to extend {@link SimpleOnGestureListener}.
      */
-    struct OnGestureListener {
+    struct CDROID_PUBLIC_API OnGestureListener {
 
         /**
          * Notified when a tap occurs with the down {@link MotionEvent}
@@ -104,7 +105,7 @@ public:
      * The listener that is used to notify when a double-tap or a confirmed
      * single-tap occur.
      */
-    struct OnDoubleTapListener {
+    struct CDROID_PUBLIC_API OnDoubleTapListener {
         /**
          * Notified when a single-tap occurs.
          * <p>

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_APP_PENDINGINTENT_H__
 #define __CDROID_APP_PENDINGINTENT_H__
+#include <core/cdroidefs.h>
 
 #include <core/callbackbase.h>
 #include <string>
@@ -26,7 +27,7 @@ namespace cdroid{
 class Context;
 class Intent;
 
-class PendingIntent{
+class CDROID_PUBLIC_API PendingIntent{
 public:
     /** Flag bits (PendingIntent.java), values match upstream. */
     enum {

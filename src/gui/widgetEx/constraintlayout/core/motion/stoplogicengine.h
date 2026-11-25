@@ -28,10 +28,11 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_STOP_LOGIC_ENGINE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_STOP_LOGIC_ENGINE_H
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
-class StopLogicEngine {
+class CDROID_PUBLIC_API StopLogicEngine {
   public:
     // Configure the profile: animate from currentPos to destination starting at currentVelocity
     // (progress/sec), taking at most maxTime seconds, bounded by maxAcceleration and maxVelocity.

@@ -15,12 +15,13 @@
 
 #ifndef OHOS_I18N_WEEK_INFO_H
 #define OHOS_I18N_WEEK_INFO_H
+#include <core/cdroidefs.h>
 
 #include "locale_info.h"
 
 namespace cdroid {
 namespace i18n {
-class WeekInfo {
+class CDROID_PUBLIC_API WeekInfo {
 public:
     /**
     * @brief A constructor used to create a <b>Calendar</b> instance with specified locale.

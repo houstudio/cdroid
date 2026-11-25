@@ -23,13 +23,13 @@
 #include <atomic>
 #include <mutex>
 #include <condition_variable>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 #if ENABLE(AUDIO)
 #include <rtaudio/RtAudio.h>
 #endif
 namespace cdroid {
 
-class AudioRecord {
+class CDROID_PUBLIC_API AudioRecord {
 public:
     enum AudioSource {
         MIC = 0

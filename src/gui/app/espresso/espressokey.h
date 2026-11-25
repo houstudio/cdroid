@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ESPRESSOKEY_H
 #define CDROID_ESPRESSO_ESPRESSOKEY_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.EspressoKey — wraps the key code and
@@ -13,7 +14,7 @@
 namespace cdroid {
 namespace espresso {
 
-class EspressoKey {
+class CDROID_PUBLIC_API EspressoKey {
 public:
     class Builder;
 
@@ -32,7 +33,7 @@ private:
     int mMetaState;
 };
 
-class EspressoKey::Builder {
+class CDROID_PUBLIC_API EspressoKey::Builder {
 public:
     Builder& withKeyCode(int keyCode) {
         mBuilderKeyCode = keyCode;

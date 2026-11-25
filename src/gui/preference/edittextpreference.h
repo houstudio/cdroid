@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_EDITTEXT_PREFERENCE_H__
 #define __CDROID_EDITTEXT_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/dialogpreference.h>
 
@@ -29,7 +30,7 @@ class Parcel;
  * Port of androidx.preference.EditTextPreference — a DialogPreference that
  * shows an EditText in the dialog. This preference saves a string value.
  */
-class EditTextPreference : public DialogPreference {
+class CDROID_PUBLIC_API EditTextPreference : public DialogPreference {
 public:
     /**
      * Interface definition for a callback to be invoked when the
@@ -82,7 +83,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "EditTextPreference"; }
 
-    class SavedState : public Preference::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
     public:
         std::string mText;
         SavedState(Parcel& source);

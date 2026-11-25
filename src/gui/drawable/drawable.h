@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DRAWABLE_H__
 #define __DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <drawable/stateset.h>
 #include <drawable/colorstatelist.h>
@@ -36,7 +37,7 @@ class ColorStateList;
 class Context;
 class Resources;
 
-class Animatable {
+class CDROID_PUBLIC_API Animatable {
 public:
     /** Starts the drawable's animation.  */
     virtual void start()=0;
@@ -47,9 +48,9 @@ public:
     virtual bool isRunning()=0;
 };
 
-class Animatable2:public Animatable{
+class CDROID_PUBLIC_API Animatable2:public Animatable{
 public:
-    class AnimationCallback:public EventSet{
+    class CDROID_PUBLIC_API AnimationCallback:public EventSet{
     public:
         CallbackBase<void,Drawable&> onAnimationStart;
         CallbackBase<void,Drawable&> onAnimationEnd;
@@ -65,16 +66,16 @@ enum PixelFormat{
     OPAQUE=3
 };
 
-class Drawable{
+class CDROID_PUBLIC_API Drawable{
 public:
-    class Callback{
+    class CDROID_PUBLIC_API Callback{
     public:
         virtual ~Callback()=default;
         virtual void invalidateDrawable(Drawable& who)=0;
         virtual void scheduleDrawable(Drawable& who,const Runnable& what, int64_t when)=0;
         virtual void unscheduleDrawable(Drawable& who,const Runnable& what)=0;
     };
-    class ConstantState{
+    class CDROID_PUBLIC_API ConstantState{
     public:
         std::string mResource;
     public:

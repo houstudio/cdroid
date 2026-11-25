@@ -15,6 +15,7 @@
  */
 #ifndef __PIE_CHART_H__
 #define __PIE_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/piemapper.h>
 #include <widget/achart/chart/roundchart.h>
 namespace cdroid{
@@ -22,7 +23,7 @@ class PieMapper;
 /**
  * The pie chart rendering class.
  */
-class PieChart :public RoundChart {
+class CDROID_PUBLIC_API PieChart :public RoundChart {
 private:
     void drawArc(Canvas& canvas,double centerX, double centerY,
             double radius, double startAngle, double sweepAngle,int paintStyle);

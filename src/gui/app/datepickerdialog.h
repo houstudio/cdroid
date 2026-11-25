@@ -1,12 +1,13 @@
 #ifndef __DATE_PICKER_DIALOG_H__
 #define __DATE_PICKER_DIALOG_H__
+#include <core/cdroidefs.h>
 
 #include <app/alertdialog.h>
 #include <widget/datepicker.h>
 
 namespace cdroid {
 
-class DatePickerDialog : public AlertDialog {
+class CDROID_PUBLIC_API DatePickerDialog : public AlertDialog {
 public:
     DECLARE_UIEVENT(void, OnDateSetListener, DatePicker&, int, int, int);
 

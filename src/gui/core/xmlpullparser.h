@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __XML_PULLPARSER_H__
 #define __XML_PULLPARSER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -28,7 +29,7 @@ namespace cdroid{
 // The expat-backed TEXT-XML pull parser (the org.kxml2.KXmlParser role).
 // Binary AXML lives in XmlBlock::Parser; XmlPullParser::detectAndCreate is the
 // one place that sniffs which to hand out.
-class XmlPullParser:public AttributeSet{
+class CDROID_PUBLIC_API XmlPullParser:public AttributeSet{
 public:
     enum EventType {
         BAD_DOCUMENT,

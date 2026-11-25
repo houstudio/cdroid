@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TEXTVIEW_H__
 #define __TEXTVIEW_H__
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <vector>
@@ -48,7 +49,7 @@ class InputFilter;
 class Editable;
 class InputConnection;
 class InputMethodManager;
-class TextView : public View{
+class CDROID_PUBLIC_API TextView : public View{
     friend class Editor;   // Editor drives TextView's editing UX and reaches its internals
 private:
     static constexpr int NO_POINTER_ID = -1;
@@ -733,7 +734,7 @@ public:
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-class TextView::Drawables {
+class CDROID_PUBLIC_API TextView::Drawables {
 public:
     enum{
         LEFT  = 0,
@@ -773,7 +774,7 @@ public:
     bool resolveWithLayoutDirection(int layoutDirection);
     void setErrorDrawable(Drawable* dr, TextView* tv);
 };
-class TextView::Marquee {
+class CDROID_PUBLIC_API TextView::Marquee {
 private:
     static constexpr  float MARQUEE_DELTA_MAX = 0.07f;
     static constexpr  int MARQUEE_DELAY = 1200;
@@ -817,7 +818,7 @@ public:
     bool isStopped()const{ return mStatus == MARQUEE_STOPPED; }
 };
 
-class TextView::CharWrapper:public CharSequence{//, GetChars, GraphicsOperations {
+class CDROID_PUBLIC_API TextView::CharWrapper:public CharSequence{//, GetChars, GraphicsOperations {
 private:
     std::vector<char16_t> mChars;
     int mStart, mLength;
@@ -855,7 +856,7 @@ public:
 // buffer-replacing setText frees the previous Editable, and the next setText
 // re-installs the dangling pointer (crash later in replace()'s watcher
 // snapshot). Same recipe as the watcher-family fix 37a8edce3.
-class TextView::ChangeWatcher:virtual public TextWatcher,virtual public SpanWatcher,virtual public NoCopySpan {
+class CDROID_PUBLIC_API TextView::ChangeWatcher:virtual public TextWatcher,virtual public SpanWatcher,virtual public NoCopySpan {
 private:
     CharSequence* mBeforeText;
     TextView*mTV;

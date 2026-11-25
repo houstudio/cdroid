@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVURI_H__
 #define __NAVURI_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavUri (actual type = android.net.Uri). Platform-agnostic
  * URI (path?query#fragment) with segment/query-parameter access. NOTE: NavDeepLink does
@@ -30,7 +31,7 @@
 #include <set>
 namespace cdroid{
 
-class NavUri{
+class CDROID_PUBLIC_API NavUri{
 public:
     explicit NavUri(const std::string& uriString);
     const std::string& getFragment() const { return mFragment; }

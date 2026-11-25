@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ACTION_MENU_PRESENTER_H__
 #define __ACTION_MENU_PRESENTER_H__
+#include <core/cdroidefs.h>
 #include <menu/menupopuphelper.h>
 #include <menu/basemenupresenter.h>
 #include <menu/menubuilder.h>
@@ -24,7 +25,7 @@
 namespace cdroid{
 class ActionMenuView;
 class ActionMenuItemView;
-class ActionMenuPresenter:public BaseMenuPresenter{//implements ActionProvider.SubUiVisibilityListener {
+class CDROID_PUBLIC_API ActionMenuPresenter:public BaseMenuPresenter{//implements ActionProvider.SubUiVisibilityListener {
 private:
     static constexpr int ITEM_ANIMATION_DURATION = 150;
     static constexpr bool ACTIONBAR_ANIMATIONS_ENABLED = false;
@@ -163,7 +164,7 @@ public:
     }
 };*/
 
-class ActionMenuPresenter::OverflowMenuButton:public ImageButton,ActionMenuView::ActionMenuChildView {
+class CDROID_PUBLIC_API ActionMenuPresenter::OverflowMenuButton:public ImageButton,ActionMenuView::ActionMenuChildView {
 private:
     ActionMenuPresenter*mPresenter;
     ForwardingListener*mForwardListener;
@@ -178,7 +179,7 @@ public:
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
 };
 
-class ActionMenuPresenter::OverflowPopup:public MenuPopupHelper {
+class CDROID_PUBLIC_API ActionMenuPresenter::OverflowPopup:public MenuPopupHelper {
 private:
     ActionMenuPresenter*mPresenter;
 protected:
@@ -187,7 +188,7 @@ public:
     OverflowPopup(Context* context, MenuBuilder* menu, View* anchorView,ActionMenuPresenter*p,bool overflowOnly);
 };
 
-class ActionMenuPresenter::ActionButtonSubmenu:public MenuPopupHelper {
+class CDROID_PUBLIC_API ActionMenuPresenter::ActionButtonSubmenu:public MenuPopupHelper {
 private:
     ActionMenuPresenter*mPresenter;
 protected:
@@ -202,7 +203,7 @@ public:
     void onCloseMenu(MenuBuilder& menu, bool allMenusAreClosing) override;
 };
 
-class ActionMenuPresenter::OpenOverflowRunnable:public Runnable {
+class CDROID_PUBLIC_API ActionMenuPresenter::OpenOverflowRunnable:public Runnable {
 private:
     OverflowPopup* mPopup;
 public:
@@ -212,14 +213,14 @@ public:
     void run();
 };
 
-class ActionMenuPresenter::ActionMenuPopupCallback:public ActionMenuItemView::PopupCallback {
+class CDROID_PUBLIC_API ActionMenuPresenter::ActionMenuPopupCallback:public ActionMenuItemView::PopupCallback {
 public:
     ShowableListMenu* getPopup() override{
         return mActionButtonPopup != nullptr ? mActionButtonPopup->getPopup() : nullptr;
     }
 };*/
 
-class ActionMenuPresenter::MenuItemLayoutInfo {
+class CDROID_PUBLIC_API ActionMenuPresenter::MenuItemLayoutInfo {
 public:
     View* view;
     int left;
@@ -228,7 +229,7 @@ public:
     MenuItemLayoutInfo(View* view, bool preLayout);
 };
 
-class ActionMenuPresenter::ItemAnimationInfo {
+class CDROID_PUBLIC_API ActionMenuPresenter::ItemAnimationInfo {
 public:
     int id;
     MenuItemLayoutInfo* menuItemLayoutInfo;

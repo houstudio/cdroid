@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CLOSEABLE_H__
 #define __CLOSEABLE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Minimal port of java.lang.AutoCloseable used by ViewModel to track resources
  * that must be released on clear().
@@ -24,7 +25,7 @@
 namespace cdroid{
 namespace lifecycle{
 
-class Closeable{
+class CDROID_PUBLIC_API Closeable{
 public:
     virtual ~Closeable() = default;
     virtual void close() {}

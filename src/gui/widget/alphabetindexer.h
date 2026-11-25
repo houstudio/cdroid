@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALPHABET_INDEXER_H__
 #define __ALPHABET_INDEXER_H__
+#include <core/cdroidefs.h>
 /* Line-by-line port of android.widget.AlphabetIndexer
  * (~/Android/Sdk/sources/android-36/android/widget/AlphabetIndexer.java).
  *
@@ -44,7 +45,7 @@
 
 namespace cdroid{
 
-class AlphabetIndexer{
+class CDROID_PUBLIC_API AlphabetIndexer{
 public:
     /**
      * Constructs the indexer.

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __PLURALS_MESSAGE_FORMATTER_H__
 #define __PLURALS_MESSAGE_FORMATTER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <map>
 namespace cdroid{
@@ -32,7 +33,7 @@ class Resources;
  * Exact-match '=n' branches and 'other' cover every framework template
  * (rating_label et al.); CLDR keyword branches (zero/one/few/many) fall back
  * to 'other' until i18n grows rule selection. */
-class PluralsMessageFormatter{
+class CDROID_PUBLIC_API PluralsMessageFormatter{
 public:
     static std::string format(Resources& res,
             const std::map<std::string,double>& arguments, int messageId);

@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_ACTION_VIEW_H__
 #define __WEARABLE_DRAWER_ACTION_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/wearabledrawerview.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <menu/menuitem.h>
@@ -31,7 +32,7 @@ class ImageView;
  *  (app:actionMenu XML attribute or {@link #getMenu} plus MenuInflater). The full Menu and
  *  MenuItem APIs are not implemented; see WearableActionDrawerMenu.
  *  androidx.wear.widget.drawer.WearableActionDrawerView.java (lines 79-480). */
-class WearableActionDrawerView: public WearableDrawerView{
+class CDROID_PUBLIC_API WearableActionDrawerView: public WearableDrawerView{
 private:
     static constexpr const char* TAG = "WearableActionDrawer";
 
@@ -79,7 +80,7 @@ public:
 
 private:
     /** View holder for the drawer title. (lines 377-384) */
-    class TitleViewHolder: public RecyclerView::ViewHolder{
+    class CDROID_PUBLIC_API TitleViewHolder: public RecyclerView::ViewHolder{
     public:
         TextView* textView;
 
@@ -87,7 +88,7 @@ private:
     };
 
     /** View holder for an action row. (lines 466-479) */
-    class ActionItemViewHolder: public RecyclerView::ViewHolder{
+    class CDROID_PUBLIC_API ActionItemViewHolder: public RecyclerView::ViewHolder{
     public:
         View* view;
         ImageView* iconView;
@@ -97,7 +98,7 @@ private:
     };
 
     /** Binds the Menu into the action list RecyclerView. (lines 386-464) */
-    class ActionListAdapter: public RecyclerView::Adapter{
+    class CDROID_PUBLIC_API ActionListAdapter: public RecyclerView::Adapter{
     public:
         static constexpr int TYPE_ACTION = 0;
         static constexpr int TYPE_TITLE = 1;

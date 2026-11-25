@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTMANAGER_H__
 #define __FRAGMENTMANAGER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentManager (MVP). Drives Fragment lifecycle
  * via dispatchXxx -> dispatchStateChange -> moveToState -> ensureFragmentState.
@@ -51,7 +52,7 @@ class BackStackRecord;
 class FragmentStateManager;
 struct FragmentState;
 
-class FragmentManager{
+class CDROID_PUBLIC_API FragmentManager{
 public:
     static const int POP_BACK_STACK_INCLUSIVE = 1;
 
@@ -86,7 +87,7 @@ public:
     // A deferred commit, mirroring androidx FragmentManager: commit() enqueues a record and
     // scheduleCommit() posts mExecCommit to the host Handler; the real executeOps()+state
     // sweep runs on the next main-loop iteration (execPendingActions).
-    class OpGenerator{
+    class CDROID_PUBLIC_API OpGenerator{
     public:
         virtual ~OpGenerator() = default;
         // Append this generator's BackStackRecord(s) to records and whether each is a pop.

@@ -15,13 +15,14 @@
  */
 #ifndef __TARGET_RANGE_CHART_H__
 #define __TARGET_RANGE_CHART_H__
+#include <core/cdroidefs.h>
 #include <widget/achart/chart/xychart.h>
 
 namespace cdroid{
 /**
  * The target range chart rendering class.
  */
-class TargetRangeChart :public XYChart {
+class CDROID_PUBLIC_API TargetRangeChart :public XYChart {
 public:
     static constexpr const char*const TYPE="TargetRange";
 private:

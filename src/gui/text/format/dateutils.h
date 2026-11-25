@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DATE_UTILS_H__
 #define __DATE_UTILS_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <cstdint>
 
@@ -33,7 +34,7 @@ class Calendar;
 // through the engine's pattern pools — see the section notes there).
 /* android.text.format.DateUtils is a class of static members (DateUtils.java);
  * kept as a class, not a namespace, for port fidelity. */
-class DateUtils{
+class CDROID_PUBLIC_API DateUtils{
 public:
 
 // ---- millis constants (AOSP verbatim) --------------------------------------

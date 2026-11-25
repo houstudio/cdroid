@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGEBOUNDS_H__
 #define __CDROID_TRANSITION_CHANGEBOUNDS_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -39,7 +40,7 @@ class AttributeSet;
  * Rect semantics: CDROID CRect<int> is {left, top, width, height}; bounds are stored via
  * Rect::MakeLTRB and read with .left/.top fields and .right()/.bottom() methods.
  */
-class ChangeBounds: public Transition {
+class CDROID_PUBLIC_API ChangeBounds: public Transition {
   public:
     ChangeBounds();
     ChangeBounds(Context* context, AttributeSet* attrs);

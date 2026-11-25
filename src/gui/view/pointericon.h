@@ -1,5 +1,6 @@
 #ifndef __POINTER_ICON_H__
 #define __POINTER_ICON_H__
+#include <core/cdroidefs.h>
 #include <cairomm/surface.h>
 #include <core/context.h>
 #include <core/sparsearray.h>
@@ -7,7 +8,7 @@
 
 namespace cdroid {
 using Bitmap = Cairo::RefPtr<Cairo::ImageSurface>;
-class PointerIcon{
+class CDROID_PUBLIC_API PointerIcon{
     /** {@hide} Type constant: Custom icon with a user-supplied bitmap. */
 public:
     static constexpr int TYPE_CUSTOM = -1;

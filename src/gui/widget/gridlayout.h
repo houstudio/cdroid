@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __GRID_LAYOUT_H__
 #define __GRID_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/linearlayout.h>
 #include <map>
 namespace cdroid{
 
-class GridLayout:public ViewGroup{
+class CDROID_PUBLIC_API GridLayout:public ViewGroup{
 public:
     static constexpr int HORIZONTAL = LinearLayout::HORIZONTAL;
     static constexpr int VERTICAL   = LinearLayout::VERTICAL;
@@ -47,14 +48,14 @@ public:
     class Alignment;
     class BaselineAlignment;
 protected:
-    class MutableInt{
+    class CDROID_PUBLIC_API MutableInt{
     public:
         int value;
         MutableInt(){reset();}
         MutableInt(int v){value=v;}
         void reset(){value=INT_MIN;}
     };
-    class Interval{
+    class CDROID_PUBLIC_API Interval{
     public:
         int min;
         int max;
@@ -65,7 +66,7 @@ protected:
         int hashCode()const;
         bool operator<(const Interval &l1) const;
     };
-    class Arc{
+    class CDROID_PUBLIC_API Arc{
     public:
         Interval span;
         const MutableInt* value = nullptr;
@@ -73,7 +74,7 @@ protected:
         Arc();
         Arc(const Interval& span,const MutableInt* value);
     };
-    class Bounds{
+    class CDROID_PUBLIC_API Bounds{
     public:
         friend class BaselineAlignment;
         int before;
@@ -88,7 +89,7 @@ protected:
         void include(GridLayout* gl,View* c,std::shared_ptr<Spec> spec,const Axis* axis, int size);
     };
 public:
-    class Alignment{
+    class CDROID_PUBLIC_API Alignment{
     public:
         virtual ~Alignment()=default;
         virtual int getGravityOffset(View*view,int dellDelta)const=0;
@@ -100,7 +101,7 @@ public:
         int hashCode()const;
     };
     static const Alignment*UNDEFINED_ALIGNMENT,*LEADING,*TRAILING,*TOP,*BOTTOM,*START,*END,*BASELINE,*LEFT,*RIGHT,*CENTER,*FILL;
-    class Spec{
+    class CDROID_PUBLIC_API Spec{
     public:
         static const std::shared_ptr<Spec> UNDEFINED;
         static constexpr float DEFAULT_WEIGHT =0.0f;
@@ -192,7 +193,7 @@ protected:
     };
 
 protected:
-    class Axis{
+    class CDROID_PUBLIC_API Axis{
     private:
         static constexpr int NEW = 0;
         static constexpr int PENDING = 1;
@@ -273,7 +274,7 @@ protected:
         void layout(int);
     };
 public:
-    class LayoutParams:public MarginLayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
     private:
         static constexpr int DEFAULT_WIDTH = WRAP_CONTENT;
         static constexpr int DEFAULT_HEIGHT= WRAP_CONTENT;

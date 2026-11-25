@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __RECYCLEBIN_H__
 #define __RECYCLEBIN_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <core/sparsearray.h>
 namespace cdroid{
 
-class RecycleBin{
+class CDROID_PUBLIC_API RecycleBin{
 public:
     DECLARE_UIEVENT(void,RecyclerListener,View&);
     RecyclerListener mRecyclerListener;

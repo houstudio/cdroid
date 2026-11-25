@@ -1,5 +1,6 @@
 #ifndef __MEDIA_CONTROLLER_H__
 #define __MEDIA_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/textview.h>
 #include <widget/imagebutton.h>
@@ -7,13 +8,13 @@
 #include <core/windowmanager.h>
 
 namespace cdroid{
-class MediaController :public FrameLayout{
+class CDROID_PUBLIC_API MediaController :public FrameLayout{
 public:
     std::string getAccessibilityClassName()const override;
     /* AOSP MediaController.MediaPlayerControl (MediaController.java:772-790):
        an app-implemented player handle. The controller BORROWS it — never
        freed here; null maps to AOSP's null mPlayer (early returns / NPEs). */
-    class MediaPlayerControl {
+    class CDROID_PUBLIC_API MediaPlayerControl {
     public:
         virtual void    start()=0;
         virtual void    pause()=0;

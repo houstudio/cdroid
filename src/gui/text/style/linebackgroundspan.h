@@ -1,12 +1,13 @@
 #ifndef __LINE_BACKGROUND_SPAN_H__
 #define __LINE_BACKGROUND_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 namespace cdroid {
 
 class Canvas;
 class Paint;
 
-class LineBackgroundSpan : public ParagraphStyle {
+class CDROID_PUBLIC_API LineBackgroundSpan : public ParagraphStyle {
 public:
     class Standard;
     virtual int getLineBackground() const { return 0; }
@@ -24,7 +25,7 @@ public:
 
 // android-36 LineBackgroundSpan.Standard: fills [left, right] x [top, bottom]
 // with the span color over the whole line.
-class LineBackgroundSpan::Standard : public LineBackgroundSpan {
+class CDROID_PUBLIC_API LineBackgroundSpan::Standard : public LineBackgroundSpan {
 public:
     explicit Standard(int color) : mColor(color) {}
     int getColor() const { return mColor; }

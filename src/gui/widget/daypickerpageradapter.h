@@ -17,17 +17,18 @@
  *********************************************************************************/
 #ifndef __DAYPICKER_PAGERADAPTER_H__
 #define __DAYPICKER_PAGERADAPTER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapter.h>
 #include <widget/simplemonthview.h>
 
 namespace cdroid{
 
-class DayPickerPagerAdapter:public PagerAdapter{
+class CDROID_PUBLIC_API DayPickerPagerAdapter:public PagerAdapter{
 public:
     DECLARE_UIEVENT(void,OnDaySelectedListener,DayPickerPagerAdapter& view,Calendar& day);
 private:
     static constexpr int MONTHS_IN_YEAR=12;
-    class ViewHolder {
+    class CDROID_PUBLIC_API ViewHolder {
     public:
         int position;
         View* container;

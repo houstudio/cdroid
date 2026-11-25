@@ -15,13 +15,14 @@
 
 #ifndef PLURALRULE_H
 #define PLURALRULE_H
+#include <core/cdroidefs.h>
 
 #include "types.h"
 #include "locale_info.h"
 
 namespace cdroid {
 namespace i18n {
-class PluralRules {
+class CDROID_PUBLIC_API PluralRules {
 public:
     PluralRules(std::string *rules, const int rulesLength, const int *rulesSize, const int sizesLength);
     virtual ~PluralRules();

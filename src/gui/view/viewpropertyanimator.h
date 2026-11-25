@@ -17,16 +17,17 @@
  *********************************************************************************/
 #ifndef __VIEW_PROPERTY_ANIMATOR_H__
 #define __VIEW_PROPERTY_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <set>
 #include <animation/valueanimator.h>
 
 namespace cdroid{
 
-class ViewPropertyAnimator{
+class CDROID_PUBLIC_API ViewPropertyAnimator{
 protected:
-    class AnimatorEventListener:public Animator::AnimatorListener{
+    class CDROID_PUBLIC_API AnimatorEventListener:public Animator::AnimatorListener{
     };
-    class NameValuesHolder {
+    class CDROID_PUBLIC_API NameValuesHolder {
     public:
         int mNameConstant;
         float mFromValue;
@@ -37,7 +38,7 @@ protected:
             mDeltaValue = deltaValue;
         }
     };
-    class PropertyBundle{
+    class CDROID_PUBLIC_API PropertyBundle{
     public:
         int mPropertyMask;
         std::vector<NameValuesHolder> mNameValuesHolder;

@@ -1,5 +1,6 @@
 #ifndef __EDITABLE_H__
 #define __EDITABLE_H__
+#include <core/cdroidefs.h>
 
 #include <text/getchars.h>
 #include <text/appendable.h>
@@ -10,7 +11,7 @@ namespace cdroid {
 class CharSequence;
 class InputFilter;
 
-class Editable : virtual public CharSequence, virtual public Spannable, public GetChars, public Appendable {
+class CDROID_PUBLIC_API Editable : virtual public CharSequence, virtual public Spannable, public GetChars, public Appendable {
 public:
     using Appendable::append;
     using Factory = std::function<Editable*(CharSequence*)>;

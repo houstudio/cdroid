@@ -7,6 +7,7 @@
 
 #ifndef __KPLOTOBJECT_H__
 #define __KPLOTOBJECT_H__
+#include <core/cdroidefs.h>
 
 #include <core/rect.h>
 #include <core/canvas.h>
@@ -42,7 +43,7 @@ class PlotPoint;
  * @author Jason Harris
  * @version 1.1
  */
-class PlotObject
+class CDROID_PUBLIC_API PlotObject
 {
 public:
     /**

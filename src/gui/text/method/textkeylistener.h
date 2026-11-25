@@ -11,6 +11,7 @@
  */
 #ifndef CDROID_TEXTKEYLISTENER_H
 #define CDROID_TEXTKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/basekeylistener.h>
 
@@ -18,7 +19,7 @@ namespace cdroid {
 
 class QwertyKeyListener;
 
-class TextKeyListener : public BaseKeyListener {
+class CDROID_PUBLIC_API TextKeyListener : public BaseKeyListener {
 public:
     // Faithful alias for Android's TextKeyListener.Capitalize (hosted on
     // BaseKeyListener to avoid a header cycle).

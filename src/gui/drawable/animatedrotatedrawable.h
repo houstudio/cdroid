@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ANIMATED_ROTATE_DRAWABLE_H__
 #define __ANIMATED_ROTATE_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawablewrapper.h>
 
 namespace cdroid{
 
-class AnimatedRotateDrawable:public DrawableWrapper,public Animatable{
+class CDROID_PUBLIC_API AnimatedRotateDrawable:public DrawableWrapper,public Animatable{
 private:
-    class AnimatedRotateState:public DrawableWrapperState{
+    class CDROID_PUBLIC_API AnimatedRotateState:public DrawableWrapperState{
     public:
         std::vector<int> mThemeAttrs;
         float mPivotX;

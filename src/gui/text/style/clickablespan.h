@@ -1,11 +1,12 @@
 #ifndef __CLICKABLE_SPAN_H__
 #define __CLICKABLE_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/textpaint.h>
 #include <text/parcelablespan.h>
 namespace cdroid{
 class View;
 class TextPaint;
-class ClickableSpan:public CharacterStyle{
+class CDROID_PUBLIC_API ClickableSpan:public CharacterStyle{
 private:
     int mID;
 public:
@@ -23,7 +24,7 @@ public:
     }
 };
 
-class URLSpan:public ClickableSpan{
+class CDROID_PUBLIC_API URLSpan:public ClickableSpan{
 private:
     std::string mURL;
 public:

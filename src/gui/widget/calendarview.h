@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __CALENDAR_VIEW_H__
 #define __CALENDAR_VIEW_H__
+#include <core/cdroidefs.h>
 #include <core/calendar.h>
 #include <widget/framelayout.h>
 namespace cdroid{
 
-class CalendarView:public FrameLayout{
+class CDROID_PUBLIC_API CalendarView:public FrameLayout{
 private:
     static constexpr int MODE_HOLO = 0;
     static constexpr int MODE_MATERIAL = 1;
@@ -97,7 +98,7 @@ public:
     static bool parseDate(const std::string& date, Calendar& outDate);
 };
 
-class CalendarView::CalendarViewDelegate{
+class CDROID_PUBLIC_API CalendarView::CalendarViewDelegate{
 public:
     virtual ~CalendarViewDelegate()=default;
     virtual void setShownWeekCount(int count)=0;
@@ -154,7 +155,7 @@ public:
     virtual void onConfigurationChanged(Configuration& newConfig)=0;
 };
 
-class CalendarView::AbstractCalendarViewDelegate:public CalendarViewDelegate {
+class CDROID_PUBLIC_API CalendarView::AbstractCalendarViewDelegate:public CalendarViewDelegate {
 protected:
     /** The default minimal date. */
     static constexpr const char* DEFAULT_MIN_DATE = "01/01/1900";

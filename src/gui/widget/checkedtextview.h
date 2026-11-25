@@ -1,10 +1,11 @@
 #ifndef __CHECKED_TEXTVIEW_H__
 #define __CHECKED_TEXTVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 #include <widget/checkable.h>
 namespace cdroid{
 
-class CheckedTextView:public TextView,public Checkable{
+class CDROID_PUBLIC_API CheckedTextView:public TextView,public Checkable{
 private:
     bool mChecked;
 

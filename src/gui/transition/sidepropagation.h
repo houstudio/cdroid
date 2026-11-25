@@ -5,6 +5,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_SIDEPROPAGATION_H__
 #define __CDROID_TRANSITION_SIDEPROPAGATION_H__
+#include <core/cdroidefs.h>
 
 #include <transition/visibilitypropagation.h>
 #include <view/gravity.h>
@@ -16,7 +17,7 @@ namespace cdroid {
  * the distance to the epicenter. Default propagation for Slide.
  * Ported from android-36 android.transition.SidePropagation.
  */
-class SidePropagation: public VisibilityPropagation {
+class CDROID_PUBLIC_API SidePropagation: public VisibilityPropagation {
   public:
     void setSide(int side) {
         mSide = side;

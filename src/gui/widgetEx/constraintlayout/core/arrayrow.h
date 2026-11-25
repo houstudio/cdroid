@@ -21,6 +21,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_ARRAY_ROW_H__
 #define __CONSTRAINTLAYOUT_CORE_ARRAY_ROW_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/linearsystem.h>
 #include <vector>
@@ -36,13 +37,13 @@ class Cache;
  * Implements LinearSystem::Row. Owns an ArrayRowVariables instance
  * (ArrayLinkedVariables by default, created in the Cache constructor overload).
  */
-class ArrayRow : public LinearSystem::Row {
+class CDROID_PUBLIC_API ArrayRow : public LinearSystem::Row {
   public:
     /**
      * Interface for the variable store of a row (Java: ArrayRow.ArrayRowVariables).
      * Implemented by ArrayLinkedVariables (and SolverVariableValues).
      */
-    class ArrayRowVariables {
+    class CDROID_PUBLIC_API ArrayRowVariables {
       public:
         virtual ~ArrayRowVariables() = default;
         virtual int getCurrentSize() = 0;

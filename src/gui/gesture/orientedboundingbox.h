@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ORIENTED_BOUDING_BOX_H__
 #define __ORIENTED_BOUDING_BOX_H__
+#include <core/cdroidefs.h>
 #include <core/path.h>
 namespace cdroid{
-class OrientedBoundingBox {
+class CDROID_PUBLIC_API OrientedBoundingBox {
 public:
     float squareness;
     float width;

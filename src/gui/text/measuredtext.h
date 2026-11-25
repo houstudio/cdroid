@@ -1,12 +1,13 @@
 #ifndef __MEASUREDTEXT_H__
 #define __MEASUREDTEXT_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <memory>
 #include <text/textpaint.h>
 #include <text/linebreakconfig.h>
 namespace cdroid{
 
-class MeasuredText {
+class CDROID_PUBLIC_API MeasuredText {
 private:
     void* mNativePtr;
     bool mComputeHyphenation;
@@ -48,7 +49,7 @@ public:
     private static native void nGetBounds(long nativePtr, char[] buf, int start, int end, Rect& rect);
     private static native float nGetCharWidthAt(long nativePtr, int offset);
     private static native long nGetExtent(long nativePtr, char[] buf, int start, int end);*/
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     private:
         void* mNativePtr;
         // Borrowed/shared paragraph buffer — shared_ptr keeps it alive without

@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __LINEAR_SNAP_HELPER_H__
 #define __LINEAR_SNAP_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/snaphelper.h>
 namespace cdroid{
-class LinearSnapHelper:public SnapHelper {
+class CDROID_PUBLIC_API LinearSnapHelper:public SnapHelper {
 private:
     static constexpr float INVALID_DISTANCE = 1.f;
 

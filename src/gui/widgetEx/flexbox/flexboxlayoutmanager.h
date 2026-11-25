@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FLEXBOX_LAYOUT_MANAGER_H__
 #define __FLEXBOX_LAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/flexbox/flexline.h>
@@ -35,7 +36,7 @@ namespace cdroid {
 class OrientationHelper;
 class LayoutChunkResult;
 
-class FlexboxLayoutManager : public RecyclerView::LayoutManager, public FlexContainer {
+class CDROID_PUBLIC_API FlexboxLayoutManager : public RecyclerView::LayoutManager, public FlexContainer {
 public:
     class LayoutParams;
     class SavedState;
@@ -234,7 +235,7 @@ private:
     View* findOneVisibleChild(int fromIndex, int toIndex, bool completelyVisible);
     bool isViewVisible(View* view, bool completelyVisible);
 };
-class FlexboxLayoutManager::LayoutState {
+class CDROID_PUBLIC_API FlexboxLayoutManager::LayoutState {
 public:
     static constexpr int SCROLLING_OFFSET_NaN = INT_MIN;
     static constexpr int LAYOUT_START = -1;
@@ -261,7 +262,7 @@ public:
                 mFlexLinePosition >= 0 && mFlexLinePosition < (int)flexLines.size();
     }
 };
-class FlexboxLayoutManager::AnchorInfo {
+class CDROID_PUBLIC_API FlexboxLayoutManager::AnchorInfo {
 public:
     int mPosition = RecyclerView::NO_POSITION;
     int mFlexLinePosition = RecyclerView::NO_POSITION;
@@ -276,7 +277,7 @@ public:
     void assignFromView(View* anchor, FlexboxLayoutManager* manager);
 };
 
-class FlexboxLayoutManager::LayoutParams:public RecyclerView::LayoutParams, public FlexItem {
+class CDROID_PUBLIC_API FlexboxLayoutManager::LayoutParams:public RecyclerView::LayoutParams, public FlexItem {
 private:
     float mFlexGrow = FlexItem::FLEX_GROW_DEFAULT;
     float mFlexShrink = FlexItem::FLEX_SHRINK_DEFAULT;
@@ -328,7 +329,7 @@ public:
     int getMarginStart() override;
     int getMarginEnd() override;
 };
-class FlexboxLayoutManager::SavedState : public Parcelable {
+class CDROID_PUBLIC_API FlexboxLayoutManager::SavedState : public Parcelable {
 private:
     int mAnchorPosition = RecyclerView::NO_POSITION;
     int mAnchorOffset = 0;

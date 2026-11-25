@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_VIEWMATCHERS_H
 #define CDROID_ESPRESSO_VIEWMATCHERS_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.matcher.ViewMatchers — a collection of
@@ -27,7 +28,7 @@ namespace espresso {
 /** Demangled class name of the view's dynamic type (Java getClass().getName()). */
 std::string getViewClassName(const View& view);
 
-class ViewMatchers {
+class CDROID_PUBLIC_API ViewMatchers {
 public:
     /** Java Matcher<View>. */
     using Ptr = MatcherPtr<View>;
@@ -137,7 +138,7 @@ public:
 
 template<typename S>
 ViewMatchers::Ptr ViewMatchers::isAssignableFrom() {
-    class IsAssignableFrom : public TypeSafeMatcher<View> {
+    class CDROID_PUBLIC_API IsAssignableFrom : public TypeSafeMatcher<View> {
     public:
         bool matchesSafely(const View& view) const override {
             return dynamic_cast<const S*>(&view) != nullptr;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ALERT_DIALOG_H__
 #define __ALERT_DIALOG_H__
+#include <core/cdroidefs.h>
 #include <widget/button.h>
 #include <widget/listview.h>
 #include <app/dialog.h>
@@ -24,7 +25,7 @@
 
 namespace cdroid{
 	
-class AlertDialog :public Dialog{
+class CDROID_PUBLIC_API AlertDialog :public Dialog{
 public:
     static constexpr int LAYOUT_HINT_NONE = 0;
     static constexpr int LAYOUT_HINT_SIDE = 1;
@@ -34,7 +35,7 @@ public:
     static constexpr int THEME_HOLO_LIGHT           = 3;
     static constexpr int THEME_DEVICE_DEFAULT_DARK  = 4;
     static constexpr int THEME_DEVICE_DEFAULT_LIGHT = 5;
-    class Builder{
+    class CDROID_PUBLIC_API Builder{
     private:
         AlertController::AlertParams* P;
     public:

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __EXTEND_ANIMATION_H__
 #define __EXTEND_ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 #include <view/windowinsets.h>
 namespace cdroid{
-class ExtendAnimation:public Animation {
+class CDROID_PUBLIC_API ExtendAnimation:public Animation {
 private:
     int mFromLeftType = ABSOLUTE;
     int mFromTopType = ABSOLUTE;

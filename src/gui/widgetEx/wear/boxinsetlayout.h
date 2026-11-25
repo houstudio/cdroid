@@ -17,11 +17,12 @@
 */
 #ifndef __WEAR_BOXINSET_LAYOUT_H__
 #define __WEAR_BOXINSET_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 namespace cdroid{
-class BoxInsetLayout:public ViewGroup {
+class CDROID_PUBLIC_API BoxInsetLayout:public ViewGroup {
 public:
-    class LayoutParams:public FrameLayout::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public FrameLayout::LayoutParams {
     public:
         static constexpr int BOX_NONE = 0x0;
         static constexpr int BOX_LEFT = 0x01;

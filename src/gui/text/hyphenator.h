@@ -1,5 +1,6 @@
 #ifndef __CDROID_TEXT_HYPHENATOR_H__
 #define __CDROID_TEXT_HYPHENATOR_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid {
 
@@ -10,7 +11,7 @@ namespace cdroid {
 // external/hyphenation-patterns by frameworks/minikin/tools/mk_hyb_file.py).
 // AOSP's Zygote calls this before any layout; CDROID calls it from the App
 // constructor once every pak is loaded.
-class Hyphenator {
+class CDROID_PUBLIC_API Hyphenator {
 public:
     static void init();
 };

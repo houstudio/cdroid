@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_GENERALLOCATION_H
 #define CDROID_ESPRESSO_GENERALLOCATION_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.action.GeneralLocation — calculates
@@ -12,7 +13,7 @@
 namespace cdroid {
 namespace espresso {
 
-class GeneralLocation {
+class CDROID_PUBLIC_API GeneralLocation {
 public:
     static CoordinatesProviderPtr TOP_LEFT();
     static CoordinatesProviderPtr TOP_CENTER();

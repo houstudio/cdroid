@@ -28,12 +28,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_ATTRIBUTES_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_ATTRIBUTES_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/motion/motionkey.h>
 
 namespace cdroid {
 
-class MotionKeyAttributes : public MotionKey {
+class CDROID_PUBLIC_API MotionKeyAttributes : public MotionKey {
   public:
     static constexpr int KEY_TYPE = 1;
 

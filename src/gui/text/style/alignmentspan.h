@@ -1,10 +1,11 @@
 #ifndef __ALIGNMENT_SPAN_H__
 #define __ALIGNMENT_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/layout.h>
 #include <text/parcelablespan.h>
 namespace cdroid {
 
-class AlignmentSpan : public ParagraphStyle {
+class CDROID_PUBLIC_API AlignmentSpan : public ParagraphStyle {
 public:
     explicit AlignmentSpan(Layout::Alignment alignment = Layout::ALIGN_NORMAL)
             : mAlignment(alignment) {}
@@ -18,7 +19,7 @@ private:
     int mAlignment;
 };
 
-class AlignmentSpan::Standard : public AlignmentSpan {
+class CDROID_PUBLIC_API AlignmentSpan::Standard : public AlignmentSpan {
 public:
     explicit Standard(Layout::Alignment alignment) : AlignmentSpan(alignment) {}
     Standard* clone() const override { return new Standard(*this); }

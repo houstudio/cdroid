@@ -14,6 +14,7 @@
 //      http://www.apache.org/licenses/LICENSE-2.0
 #ifndef __CDROID_RESOURCESIMPL_H__
 #define __CDROID_RESOURCESIMPL_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <memory>
@@ -51,7 +52,7 @@ namespace cdroid {
 // ResourcesImpl: the ID-based resource facade over an AssetManager. AOSP's
 // internal ResourcesImpl layer; cdroid::Resources (resources.h) is the
 // public Resources subclass that overrides the GUI factories.
-class ResourcesImpl {
+class CDROID_PUBLIC_API ResourcesImpl {
 public:
     // `am` is NOT owned (must outlive this ResourcesImpl). If config/metrics are
     // null, defaults (zeroed config, density=1) are used.

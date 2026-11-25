@@ -16,6 +16,7 @@
 
 #ifndef CDROID_KEYLISTENER_H
 #define CDROID_KEYLISTENER_H
+#include <core/cdroidefs.h>
 
 namespace cdroid{
 
@@ -23,7 +24,7 @@ class View;
 class Editable;
 class KeyEvent;
 
-class KeyListener {
+class CDROID_PUBLIC_API KeyListener {
 public:
     virtual ~KeyListener() = default;
     

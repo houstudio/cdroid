@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_AUTOTRANSITION_H__
 #define __CDROID_TRANSITION_AUTOTRANSITION_H__
+#include <core/cdroidefs.h>
 
 #include <core/attributeset.h>
 #include <core/context.h>
@@ -35,7 +36,7 @@ namespace cdroid {
  * clone() is inherited from TransitionSet (AutoTransition adds no fields; the sliced copy
  * preserves the children + ordering, behaving identically).
  */
-class AutoTransition: public TransitionSet {
+class CDROID_PUBLIC_API AutoTransition: public TransitionSet {
   public:
     AutoTransition() {
         init();

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MESSAGE_THREAD_UTIL_H__
 #define __MESSAGE_THREAD_UTIL_H__
+#include <core/cdroidefs.h>
 
 #include <atomic>
 #include <deque>
@@ -43,7 +44,7 @@ private:
     using Tile = typename TileList<T>::Tile;
 
     /** Port of the package-private SyncQueueItem message. */
-    struct SyncQueueItem {
+    struct CDROID_PUBLIC_API SyncQueueItem {
         SyncQueueItem* next = nullptr;
         int what;
         int arg1;
@@ -76,7 +77,7 @@ private:
     };
 
     /** Port of the package-private MessageQueue (synchronized). */
-    class MessageQueue {
+    class CDROID_PUBLIC_API MessageQueue {
     private:
         std::mutex mMutex;
         std::deque<SyncQueueItem*> mItems;
@@ -123,7 +124,7 @@ private:
         }
     };
 
-    class MainThreadProxy : public MainThreadCallback {
+    class CDROID_PUBLIC_API MainThreadProxy : public MainThreadCallback {
     private:
         static constexpr int UPDATE_ITEM_COUNT = 1;
         static constexpr int ADD_TILE = 2;
@@ -182,7 +183,7 @@ private:
         }
     };
 
-    class BackgroundProxy : public BackgroundCallback {
+    class CDROID_PUBLIC_API BackgroundProxy : public BackgroundCallback {
     private:
         static constexpr int REFRESH = 1;
         static constexpr int UPDATE_RANGE = 2;

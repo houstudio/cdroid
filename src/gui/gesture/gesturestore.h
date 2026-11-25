@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GESTURE_STORE_H__
 #define __GESTURE_STORE_H__
+#include <core/cdroidefs.h>
 #include <map>
 #include <vector>
 #include <iostream>
@@ -65,7 +66,7 @@ namespace GestureIOHelper{
     void writeFloat(std::ostream&out,float value);
 }
 
-class GestureStore {
+class CDROID_PUBLIC_API GestureStore {
 private:
     static constexpr short FILE_FORMAT_VERSION = 1;
     static constexpr bool PROFILE_LOADING_SAVING = false;

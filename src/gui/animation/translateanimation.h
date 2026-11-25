@@ -1,9 +1,10 @@
 #ifndef __TRANSLATEANIMATION_H__
 #define __TRANSLATEANIMATION_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 namespace cdroid{
 
-class TranslateAnimation :public Animation{
+class CDROID_PUBLIC_API TranslateAnimation :public Animation{
 private:
     int mFromXType = ABSOLUTE;
     int mToXType   = ABSOLUTE;
@@ -48,7 +49,7 @@ public:
     float toYValue()   const { return mToYValue; }
 };
 
-class TranslateXAnimation :public TranslateAnimation{
+class CDROID_PUBLIC_API TranslateXAnimation :public TranslateAnimation{
 protected:
     void applyTransformation(float interpolatedTime, Transformation& t)override;
 public:
@@ -56,7 +57,7 @@ public:
     TranslateXAnimation(int fromXType, float fromXValue, int toXType, float toYValue);
 };
 
-class TranslateYAnimation :public TranslateAnimation{
+class CDROID_PUBLIC_API TranslateYAnimation :public TranslateAnimation{
 protected:
     void applyTransformation(float interpolatedTime, Transformation& t)override;
 public:

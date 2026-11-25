@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __AIMATORSET_H__
 #define __AIMATORSET_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <animation/animator.h>
 #include <animation/animationhandler.h>
 namespace cdroid{
 
-class AnimatorSet:public Animator,public AnimationHandler::AnimationFrameCallback{
+class CDROID_PUBLIC_API AnimatorSet:public Animator,public AnimationHandler::AnimationFrameCallback{
 public:
     class Builder; // public: callers name it as AnimatorSet::Builder* (play() return); defined below
 private:
@@ -142,7 +143,7 @@ public:
     std::string toString()const override;
 };
 
-class AnimatorSet::Builder{
+class CDROID_PUBLIC_API AnimatorSet::Builder{
 private:
     AnimatorSet*mAnimSet;
     Node*mCurrentNode;
@@ -154,7 +155,7 @@ public:
     Builder& after(int64_t delay);
 };
 
-class AnimatorSet::Node{
+class CDROID_PUBLIC_API AnimatorSet::Node{
 public:
     Animator* mAnimation;
     std::vector<Node*>mChildNodes;
@@ -184,7 +185,7 @@ public:
     void addParents(const std::vector<Node*>& parents);
 };
 
-class AnimatorSet::AnimationEvent{
+class CDROID_PUBLIC_API AnimatorSet::AnimationEvent{
 public:
     static constexpr int ANIMATION_START = 0;
     static constexpr int ANIMATION_DELAY_ENDED = 1;
@@ -196,7 +197,7 @@ public:
     int64_t getTime()const;
 };
 
-class AnimatorSet::SeekState{
+class CDROID_PUBLIC_API AnimatorSet::SeekState{
 private:
     AnimatorSet*mAnimSet;
     int64_t mPlayTime;

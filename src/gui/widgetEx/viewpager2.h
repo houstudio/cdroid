@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __VIEWPAGER2_H__
 #define __VIEWPAGER2_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <view/accessibility/accessibilityviewcommand.h>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -31,13 +32,13 @@ class ScrollEventAdapter;
 class CompositeOnPageChangeCallback;
 class PageTransformerAdapter;
 class AccessibilityViewCommand;
-class ViewPager2:public ViewGroup {
+class CDROID_PUBLIC_API ViewPager2:public ViewGroup {
 public:
-    class PageTransformer {
+    class CDROID_PUBLIC_API PageTransformer {
     public:
         virtual void transformPage(View& var1, float var2)=0;
     };	
-    class OnPageChangeCallback:public EventSet{
+    class CDROID_PUBLIC_API OnPageChangeCallback:public EventSet{
     public:
         CallbackBase<void,int,float,int> onPageScrolled;//(int position, float positionOffset, int positionOffsetPixels);
         CallbackBase<void,int>onPageSelected;//(int position);
@@ -155,7 +156,7 @@ public:
     void removeItemDecoration(RecyclerView::ItemDecoration* decor);
 };/*endof ViewPager2*/
 
-class ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::AccessibilityProvider {
 protected:
     ViewPager2*mVP;
 public:
@@ -182,7 +183,7 @@ public:
     virtual std::string onRvGetAccessibilityClassName();
 };
 
-class ViewPager2::BasicAccessibilityProvider:public ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::BasicAccessibilityProvider:public ViewPager2::AccessibilityProvider {
 public:
     BasicAccessibilityProvider(ViewPager2*);
     bool handlesLmPerformAccessibilityAction(int action)override;
@@ -192,12 +193,12 @@ public:
     std::string onRvGetAccessibilityClassName()override;
 };
 
-class ViewPager2::PageAwareAccessibilityProvider:public ViewPager2::AccessibilityProvider {
+class CDROID_PUBLIC_API ViewPager2::PageAwareAccessibilityProvider:public ViewPager2::AccessibilityProvider {
 private:
     // androidx has two anonymous AccessibilityViewCommands calling
     // setCurrentItemFromAccessibilityCommand(currentItem ± 1); collapsed here
     // into one command class carrying the direction.
-    class PageActionCommand : public AccessibilityViewCommand {
+    class CDROID_PUBLIC_API PageActionCommand : public AccessibilityViewCommand {
     public:
         PageActionCommand(PageAwareAccessibilityProvider* provider, int direction);
         bool perform(View& view, CommandArguments* arguments) override;
@@ -238,7 +239,7 @@ public:
     void onRvInitializeAccessibilityEvent(AccessibilityEvent& event)override;
 };
 
-class ViewPager2::SavedState:public BaseSavedState {
+class CDROID_PUBLIC_API ViewPager2::SavedState:public BaseSavedState {
 protected:
     int mRecyclerViewId;
     int mCurrentItem;
@@ -251,7 +252,7 @@ public:
     void writeToParcel(Parcel& out, int flags);
 };
 
-class ViewPager2::RecyclerViewImpl:public RecyclerView {
+class CDROID_PUBLIC_API ViewPager2::RecyclerViewImpl:public RecyclerView {
 private:
     friend ViewPager2;
     ViewPager2*mVP;
@@ -263,7 +264,7 @@ public:
     bool onInterceptTouchEvent(MotionEvent& ev)override;
 };
 
-class ViewPager2::LinearLayoutManagerImpl:public LinearLayoutManager {
+class CDROID_PUBLIC_API ViewPager2::LinearLayoutManagerImpl:public LinearLayoutManager {
 protected:
     ViewPager2*mVP;
 protected:
@@ -277,7 +278,7 @@ public:
     bool requestChildRectangleOnScreen(RecyclerView& parent,View& child,const Rect& rect, bool immediate,bool focusedChildVisible)override;
 };
 
-class ViewPager2::PagerSnapHelperImpl:public PagerSnapHelper {
+class CDROID_PUBLIC_API ViewPager2::PagerSnapHelperImpl:public PagerSnapHelper {
 public:
     PagerSnapHelperImpl();
     View* findSnapView(RecyclerView::LayoutManager& layoutManager);

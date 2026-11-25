@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __GRAPH_CONTEXT_H__
 #define __GRAPH_CONTEXT_H__
+#include <core/cdroidefs.h>
 //#include <cdtypes.h>
 //#include <cdgraph.h>
 #include <cmath>
@@ -27,7 +28,7 @@
 #include <core/color.h>
 namespace cdroid{
 
-class Canvas:public Cairo::Context{
+class CDROID_PUBLIC_API Canvas:public Cairo::Context{
 protected:
     void*mHandle;
     friend class Window;

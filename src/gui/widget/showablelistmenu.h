@@ -17,8 +17,9 @@
  *********************************************************************************/
 #ifndef __SHOWABLE_LIST_MENU_H__
 #define __SHOWABLE_LIST_MENU_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-struct ShowableListMenu{
+struct CDROID_PUBLIC_API ShowableListMenu{
     std::function<void()>show;
     std::function<void()>dismiss;
     std::function<bool()>isShowing;

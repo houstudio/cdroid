@@ -27,6 +27,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DIRECT_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_DIRECT_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/analyzer/basicmeasure.h>
 
@@ -37,7 +38,7 @@ class ConstraintWidgetContainer;
 class ChainHead;
 class LinearSystem;
 
-class Direct {
+class CDROID_PUBLIC_API Direct {
   public:
     // Resolve a whole chain positionally; returns true if fully solved (caller returns), false to
     // fall back to the Cassowary solver path. Java Direct.solveChain (869).

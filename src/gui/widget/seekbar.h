@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __SEEK_BAR_H__
 #define __SEEK_BAR_H__
+#include <core/cdroidefs.h>
 #include <widget/absseekbar.h>
 
 namespace cdroid{
-class SeekBar:public AbsSeekBar{
+class CDROID_PUBLIC_API SeekBar:public AbsSeekBar{
 public:
-    struct OnSeekBarChangeListener{
+    struct CDROID_PUBLIC_API OnSeekBarChangeListener{
         std::function<void(SeekBar& seekBar,int progress,bool fromUser)> onProgressChanged;
         std::function<void(SeekBar& seekBar)>onStartTrackingTouch;
         std::function<void(SeekBar& seekBar)>onStopTrackingTouch;

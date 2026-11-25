@@ -1,17 +1,18 @@
 #ifndef __ACTION_MENU_VIEW_H__
 #define __ACTION_MENU_VIEW_H__
+#include <core/cdroidefs.h>
 #include <menu/menuview.h>
 #include <menu/menubuilder.h>
 #include <menu/menupresenter.h>
 #include <widget/linearlayout.h>
 namespace cdroid{
 class ActionMenuPresenter;
-class ActionMenuView :public LinearLayout,public MenuView{//MenuBuilder.ItemInvoker, MenuView {
+class CDROID_PUBLIC_API ActionMenuView :public LinearLayout,public MenuView{//MenuBuilder.ItemInvoker, MenuView {
 public:
     static constexpr int MIN_CELL_SIZE = 56; // dips
     static constexpr int GENERATED_ITEM_PADDING = 4; // dips
 
-    class LayoutParams:public LinearLayout::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams {
     public:
         bool isOverflowButton;
         bool expandable;
@@ -26,7 +27,7 @@ public:
         LayoutParams(int width, int height, bool isOverflowButton);
     };
 
-    struct ActionMenuChildView {
+    struct CDROID_PUBLIC_API ActionMenuChildView {
         virtual bool needsDividerBefore()=0;
         virtual bool needsDividerAfter()=0;
     };

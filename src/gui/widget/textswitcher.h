@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TEXTSWITCHER_H__
 #define __TEXTSWITCHER_H__
+#include <core/cdroidefs.h>
 #include <widget/viewswitcher.h>
 
 namespace cdroid{
 
-class TextSwitcher:public ViewSwitcher{
+class CDROID_PUBLIC_API TextSwitcher:public ViewSwitcher{
 public:
     TextSwitcher(Context*ctx);   // AOSP TextSwitcher(Context)
     TextSwitcher(Context*ctx,const AttributeSet*atts);

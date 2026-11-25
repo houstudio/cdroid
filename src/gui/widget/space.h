@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __SPACE_H__
 #define __SPACE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 namespace cdroid{
 
-class Space:public View{
+class CDROID_PUBLIC_API Space:public View{
 private:
     static int getDefaultSize2(int size, int measureSpec);
 protected:

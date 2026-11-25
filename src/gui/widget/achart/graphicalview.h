@@ -1,5 +1,6 @@
 #ifndef __ACHART_GRAPHICAL_VIEW_H__
 #define __ACHART_GRAPHICAL_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/achart/chart/xychart.h>
 #include <widget/achart/chart/roundchart.h>
@@ -10,9 +11,9 @@ namespace cdroid{
 /**
  * The view that encapsulates the graphical chart.
  */
-class GraphicalView :public View {
+class CDROID_PUBLIC_API GraphicalView :public View {
 public:
-    class ChartListener:public EventSet{
+    class CDROID_PUBLIC_API ChartListener:public EventSet{
     public:
         std::function<void(GraphicalView&,SeriesSelection&selection)>onSelectChanged;
         std::function<void(GraphicalView&view,float zoomRate,bool isZoomIm)>onZoom;

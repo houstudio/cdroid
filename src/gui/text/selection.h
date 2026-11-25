@@ -1,10 +1,11 @@
 #ifndef __SELECTION_H__
 #define __SELECTION_H__
+#include <core/cdroidefs.h>
 #include <text/editable.h>
 #include <text/textwatcher.h>
 namespace cdroid{
 class Layout;   // used only as Layout* in the move/extend signatures below
-class Selection {
+class CDROID_PUBLIC_API Selection {
 private:
     static constexpr char16_t PARAGRAPH_SEPARATOR = '\n';
     Selection()=default;
@@ -18,7 +19,7 @@ private:
     static int findEdge(Spannable* text, Layout* layout, int dir);
     static int chooseHorizontal(Layout* layout, int direction, int off1, int off2);
 public:
-    class MemoryTextWatcher:public TextWatcher {
+    class CDROID_PUBLIC_API MemoryTextWatcher:public TextWatcher {
     public:
         MemoryTextWatcher() {
             // AOSP afterTextChanged: drop the memory marker and detach this
@@ -156,7 +157,7 @@ public:
     static bool moveToLeftEdge(Spannable* text, Layout* layout);
     static bool moveToRightEdge(Spannable* text, Layout* layout);
 
-    class PositionIterator {
+    class CDROID_PUBLIC_API PositionIterator {
     public:
         //static int DONE = BreakIterator::DONE;
         virtual int preceding(int position) const = 0;

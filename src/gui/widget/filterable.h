@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FILTERABLE_H__
 #define __FILTERABLE_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <string>
 #include <vector>
@@ -27,7 +28,7 @@ namespace cdroid{
 
 class HandlerThread; // defined in core/handlerthread.h (kept out of this header)
 
-class Filter{
+class CDROID_PUBLIC_API Filter{
 public:
     using FilterListener = std::function<void(int)>;//void onFilterComplete(int count)=0;
     using Delayer = std::function<int(const std::string&)>;
@@ -70,7 +71,7 @@ private:
     std::recursive_mutex mLock;
     Delayer mDelayer;
 protected:
-    class FilterResults{
+    class CDROID_PUBLIC_API FilterResults{
     public:
         std::vector<void*>values;
         int count = 0; // AOSP `new FilterResults()` zero-count parity (exception path)
@@ -119,7 +120,7 @@ public:
     virtual std::string convertResultToString(void* resultValue) const;
 };
 
-class Filter::RequestHandler:public Handler{
+class CDROID_PUBLIC_API Filter::RequestHandler:public Handler{
 public:
     Filter*mFilter;
 public:
@@ -127,14 +128,14 @@ public:
     void handleMessage(Message&msg)override;
 };
 
-class Filter::ResultsHandler:public Handler{
+class CDROID_PUBLIC_API Filter::ResultsHandler:public Handler{
 public:
     Filter*mFilter;
 public:
     void handleMessage(Message&msg)override;
 };
 
-class Filter::RequestArguments{
+class CDROID_PUBLIC_API Filter::RequestArguments{
 public:
     std::string constraint;
     FilterListener listener;
@@ -146,7 +147,7 @@ public:
     std::shared_ptr<FilterResults> results;
 };
 
-class Filterable {
+class CDROID_PUBLIC_API Filterable {
 public:
     /**
      * <p>Returns a filter that can be used to constrain data with a filtering

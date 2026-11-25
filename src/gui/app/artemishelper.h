@@ -7,6 +7,7 @@
  *********************************************************************************/
 #ifndef __ARTEMIS_HELPER_H__
 #define __ARTEMIS_HELPER_H__
+#include <core/cdroidefs.h>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -55,7 +56,7 @@ struct HttpRequest;
 // held session starve every other client). ~App calls stop(), which kicks
 // live connections out of their parked recv and waits for their threads
 // BEFORE the GUI singletons die.
-class ArtemisHelper {
+class CDROID_PUBLIC_API ArtemisHelper {
 public:
     static constexpr int DEFAULT_PORT = 18888;
     // postToUi()'s default wait; the host allows 6s (8s for /snapshot).

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_PREFERENCE_MANAGER_H__
 #define __CDROID_PREFERENCE_MANAGER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <memory>
@@ -37,7 +38,7 @@ class DropDownPreference;
  * Port of androidx.preference.PreferenceManager — used to help create
  * Preference hierarchies from activities or XML.
  */
-class PreferenceManager {
+class CDROID_PUBLIC_API PreferenceManager {
 public:
     // CDROID ownership: the manager owns the root screen (androidx relies on
     // GC) — replacing or destroying it frees the whole preference subtree.
@@ -59,7 +60,7 @@ public:
      * comparison callbacks with lambdas and is set by value (copies share
      * EventSet mID). No class pointer.
      */
-    class PreferenceComparisonCallback : public EventSet {
+    class CDROID_PUBLIC_API PreferenceComparisonCallback : public EventSet {
     public:
         /** Whether the two Preferences represent the same item. */
         std::function<bool(const Preference&, const Preference&)> arePreferenceItemsTheSame;

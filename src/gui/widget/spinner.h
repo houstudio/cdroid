@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SPINNER_H__
 #define __SPINNER_H__
+#include <core/cdroidefs.h>
 #include <widget/absspinner.h>
 #include <widget/listview.h>
 #include <widget/listpopupwindow.h>
@@ -24,10 +25,10 @@
 namespace cdroid{
 class Dialog;
 class DialogInterface;
-class Spinner:public AbsSpinner{
+class CDROID_PUBLIC_API Spinner:public AbsSpinner{
 public:
     /* AOSP Spinner.SavedState (36:954): AbsSpinner.SavedState + showDropdown. */
-    class SavedState:public AbsSpinner::SavedState {
+    class CDROID_PUBLIC_API SavedState:public AbsSpinner::SavedState {
     public:
         bool showDropdown;
         SavedState(Parcelable* superState):AbsSpinner::SavedState(superState), showDropdown(false) {}
@@ -35,7 +36,7 @@ public:
         void writeToParcel(Parcel& out,int flags)override;
     };
 private:
-    class SpinnerPopup {
+    class CDROID_PUBLIC_API SpinnerPopup {
     public:
         virtual ~SpinnerPopup()=default;
         virtual void setAdapter(Adapter* adapter)=0;
@@ -69,7 +70,7 @@ private:
         //virtual int measureContentWidth(Adapter*,Drawable*);
     };
 
-    class DialogPopup:public SpinnerPopup{
+    class CDROID_PUBLIC_API DialogPopup:public SpinnerPopup{
     private:
         Spinner *mSpinner;
         Adapter *mListAdapter = nullptr;
@@ -107,7 +108,7 @@ private:
         void setContentWidth(int width)override;
     };
 
-    class DropdownPopup:public ListPopupWindow,public SpinnerPopup{
+    class CDROID_PUBLIC_API DropdownPopup:public ListPopupWindow,public SpinnerPopup{
         // LPW's retire hook is protected; pull it in for the SpinnerPopup face.
         using ListPopupWindow::retireAdapterReference;
     private:
@@ -149,7 +150,7 @@ private:
         void setContentWidth(int width)override;
         ListView*getListView();
     };
-    class SpinnerForwardingListener:public ForwardingListener{
+    class CDROID_PUBLIC_API SpinnerForwardingListener:public ForwardingListener{
     private:
         DropdownPopup*mDropDown;
     public:

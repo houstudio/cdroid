@@ -17,14 +17,15 @@
  *********************************************************************************/
 #ifndef __TAB_LAYOUT_H__
 #define __TAB_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widget/tablerow.h>
 #include <unordered_map>
 
 namespace cdroid{
 
-class TableLayout:public LinearLayout{
+class CDROID_PUBLIC_API TableLayout:public LinearLayout{
 public:
-    class LayoutParams:public LinearLayout::LayoutParams{
+    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams{
     public:
         LayoutParams();
         LayoutParams(Context* c, const AttributeSet&attrs);

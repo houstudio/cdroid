@@ -30,12 +30,13 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_VALUES_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_VALUES_H
+#include <core/cdroidefs.h>
 
 #include <string>
 
 namespace cdroid {
 
-struct TypedValues {
+struct CDROID_PUBLIC_API TypedValues {
     static constexpr const char* S_CUSTOM = "CUSTOM";
     static constexpr int BOOLEAN_MASK = 1;
     static constexpr int INT_MASK     = 2;
@@ -53,7 +54,7 @@ struct TypedValues {
     static constexpr int TYPE_TARGET = 101;
 
     // --- KeyAttributes ---
-    struct AttributesType {
+    struct CDROID_PUBLIC_API AttributesType {
         static constexpr const char* NAME = "KeyAttributes";
         static constexpr int TYPE_CURVE_FIT     = 301;
         static constexpr int TYPE_VISIBILITY    = 302;
@@ -100,7 +101,7 @@ struct TypedValues {
     };
 
     // --- KeyCycle ---
-    struct CycleType {
+    struct CDROID_PUBLIC_API CycleType {
         static constexpr const char* NAME = "KeyCycle";
         static constexpr int TYPE_CURVE_FIT         = 401;
         static constexpr int TYPE_VISIBILITY        = 402;
@@ -137,7 +138,7 @@ struct TypedValues {
     };
 
     // --- KeyTrigger ---
-    struct TriggerType {
+    struct CDROID_PUBLIC_API TriggerType {
         static constexpr const char* NAME = "KeyTrigger";
         static constexpr const char* VIEW_TRANSITION_ON_CROSS            = "viewTransitionOnCross";
         static constexpr const char* VIEW_TRANSITION_ON_POSITIVE_CROSS   = "viewTransitionOnPositiveCross";
@@ -169,7 +170,7 @@ struct TypedValues {
     };
 
     // --- KeyPosition ---
-    struct PositionType {
+    struct CDROID_PUBLIC_API PositionType {
         static constexpr const char* NAME = "KeyPosition";
         static constexpr const char* S_TRANSITION_EASING = "transitionEasing";
         static constexpr const char* S_DRAWPATH          = "drawPath";
@@ -195,7 +196,7 @@ struct TypedValues {
     };
 
     // --- Motion (per-widget transition defaults) ---
-    struct MotionType {
+    struct CDROID_PUBLIC_API MotionType {
         static constexpr const char* NAME = "Motion";
         static constexpr const char* S_STAGGER                    = "Stagger";
         static constexpr const char* S_PATH_ROTATE                = "PathRotate";
@@ -229,7 +230,7 @@ struct TypedValues {
     };
 
     // --- Custom attribute types ---
-    struct Custom {
+    struct CDROID_PUBLIC_API Custom {
         static constexpr const char* NAME = "Custom";
         static constexpr const char* S_INT = "integer";
         static constexpr const char* S_FLOAT = "float";

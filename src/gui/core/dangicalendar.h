@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __DANGI_CALENDAR_H__
 #define __DANGI_CALENDAR_H__
+#include <core/cdroidefs.h>
 
 #include <core/gregoriancalendar.h>
 
 namespace cdroid {
 
-class DangiCalendar : public GregorianCalendar {
+class CDROID_PUBLIC_API DangiCalendar : public GregorianCalendar {
 public:
     DangiCalendar();
     DangiCalendar(int year, int month, int date);

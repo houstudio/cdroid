@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVIGATORSTATE_H__
 #define __NAVIGATORSTATE_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavigatorState. One instance per Navigator, owned by
  * the NavController (androidx NavControllerNavigatorState). Holds THIS navigator's back
@@ -36,7 +37,7 @@ class NavController;
 class Navigator;
 class Bundle;
 
-class NavigatorState{
+class CDROID_PUBLIC_API NavigatorState{
 public:
     // androidx NavControllerNavigatorState is an inner class of NavController with implicit access
     // to the controller; C++ has no inner classes, so the controller is passed explicitly.

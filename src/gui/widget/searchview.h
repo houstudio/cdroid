@@ -1,5 +1,6 @@
 #ifndef __SEARCHVIEW_H__
 #define __SEARCHVIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <widget/autocompletetextview.h>
 #include <widget/imageview.h>
@@ -39,28 +40,28 @@ class Adapter;
  *    overridden in SearchAutoComplete::onKeyUp — both call onSubmitQuery(),
  *    exactly what AOSP's mOnEditorActionListener does (36 SearchView.java:
  *    1280-1289). */
-class SearchView : public LinearLayout, public CollapsibleActionView {
+class CDROID_PUBLIC_API SearchView : public LinearLayout, public CollapsibleActionView {
 public:
     /* AOSP SearchView.OnQueryTextListener (36:205-230): the callbacks return
      * true when THEY consumed the event (SearchView then skips its default). */
-    struct OnQueryTextListener{
+    struct CDROID_PUBLIC_API OnQueryTextListener{
         std::function<bool(const std::string&)> onQueryTextSubmit;
         std::function<bool(const std::string&)> onQueryTextChange;
     };
 
     /* AOSP SearchView.OnCloseListener (36:232-241). */
-    struct OnCloseListener{
+    struct CDROID_PUBLIC_API OnCloseListener{
         std::function<bool()> onClose;   /* true = consumed, stay expanded */
     };
 
     /* AOSP SearchView.OnSuggestionListener (36:247-267). */
-    struct OnSuggestionListener{
+    struct CDROID_PUBLIC_API OnSuggestionListener{
         std::function<bool(int)> onSuggestionSelect;
         std::function<bool(int)> onSuggestionClick;
     };
 
     /* AOSP SearchView.SavedState (36:1419-1454). */
-    class SavedState : public BaseSavedState{
+    class CDROID_PUBLIC_API SavedState : public BaseSavedState{
     public:
         bool isIconified;
         SavedState(Parcelable* superState):BaseSavedState(superState), isIconified(false){}
@@ -73,7 +74,7 @@ public:
      * search_view.xml <view class="android.widget.SearchView$SearchAutoComplete">
      * tag; the inflater folds the package prefix — same key scheme as
      * NumberPicker's CustomEditText). */
-    class SearchAutoComplete : public AutoCompleteTextView{
+    class CDROID_PUBLIC_API SearchAutoComplete : public AutoCompleteTextView{
     private:
         int mThreshold;                      // 36:1937
         SearchView* mSearchView = nullptr;   // 36:1938

@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <core/cdroidefs.h>
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -43,7 +44,7 @@ namespace qrcodegen {
  * Even in the most favorable conditions, a QR Code can only hold 7089 characters of data.
  * Any segment longer than this is meaningless for the purpose of generating QR Codes.
  */
-class QrSegment final {
+class CDROID_PUBLIC_API QrSegment final {
 	
 	/*---- Public helper enumeration ----*/
 	

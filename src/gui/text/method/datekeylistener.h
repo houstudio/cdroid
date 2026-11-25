@@ -12,6 +12,7 @@
  */
 #ifndef CDROID_DATEKEYLISTENER_H
 #define CDROID_DATEKEYLISTENER_H
+#include <core/cdroidefs.h>
 
 #include <text/method/numberkeylistener.h>
 #include <string>
@@ -20,7 +21,7 @@ namespace cdroid {
 
 class Locale;
 
-class DateKeyListener : public NumberKeyListener {
+class CDROID_PUBLIC_API DateKeyListener : public NumberKeyListener {
 public:
     // The characters accepted by a date field (Android: the deprecated
     // locale-independent CHARACTERS).

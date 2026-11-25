@@ -1,7 +1,8 @@
 #ifndef __OBJECT_H__
 #define __OBJECT_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
-class Object{
+class CDROID_PUBLIC_API Object{
 public:
     virtual ~Object() = default;
 };

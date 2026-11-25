@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NAVVIEWMODELSTOREPROVIDER_H__
 #define __NAVVIEWMODELSTOREPROVIDER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NavViewModelStoreProvider. Provides a ViewModelStore
  * per NavBackStackEntry id (used by NavController to scope VMs to back-stack entries).
@@ -25,7 +26,7 @@
 #include <lifecycle/viewmodelstore.h>
 namespace cdroid{
 
-class NavViewModelStoreProvider{
+class CDROID_PUBLIC_API NavViewModelStoreProvider{
 public:
     virtual ~NavViewModelStoreProvider() = default;
     virtual lifecycle::ViewModelStore* get(const std::string& key) = 0;

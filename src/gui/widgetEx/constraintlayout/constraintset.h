@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_SET_H
 #define CDROID_CONSTRAINTLAYOUT_WIDGET_CONSTRAINT_SET_H
+#include <core/cdroidefs.h>
 
 #include <cmath>
 #include <functional>
@@ -42,7 +43,7 @@ namespace cdroid {
 
 class XmlPullParser; // expat-backed pull parser (src/gui/core/xmlpullparser.h); IS-A AttributeSet
 
-class ConstraintSet {
+class CDROID_PUBLIC_API ConstraintSet {
   public:
     // AndroidX ConstraintSet.parseDimensionRatioString (ConstraintSet.java:970-1021): parses
     // "16:9", "1.5", "W,16:9", "H,3:2" into (ratio, side). The VERTICAL side inverts the
@@ -70,7 +71,7 @@ class ConstraintSet {
 
     // The per-view layout model (Java: ConstraintSet.Layout). Holds every constraint field; maps
     // bidirectionally to ConstraintLayout::LayoutParams via Constraint::applyTo / fillFrom.
-    struct Layout {
+    struct CDROID_PUBLIC_API Layout {
         int mWidth = 0;
         int mHeight = 0;
         int guideBegin = -1, guideEnd = -1;
@@ -109,7 +110,7 @@ class ConstraintSet {
     };
 
     // View transforms (Java: ConstraintSet.Transform). Applied to the View (not LayoutParams).
-    struct Transform {
+    struct CDROID_PUBLIC_API Transform {
         float rotation = 0, rotationX = 0, rotationY = 0;
         float scaleX = 1, scaleY = 1;
         float translationX = 0, translationY = 0, translationZ = 0;
@@ -123,7 +124,7 @@ class ConstraintSet {
     };
 
     // Per-view property set (Java: ConstraintSet.PropertySet). visibility/alpha live here.
-    struct PropertySet {
+    struct CDROID_PUBLIC_API PropertySet {
         int visibility = 0 /*View::VISIBLE*/;
         float alpha = 1.0f;
         int mVisibilityMode = 0;
@@ -132,7 +133,7 @@ class ConstraintSet {
     };
 
     // Per-view motion config (Java: ConstraintSet.Motion). Drives the Motion controller.
-    struct Motion {
+    struct CDROID_PUBLIC_API Motion {
         int mAnimateRelativeTo = -1;
         int mAnimateCircleAngleTo = -1;
         std::string mTransitionEasing;   // empty = default (named easing or spline string)
@@ -151,7 +152,7 @@ class ConstraintSet {
     // A parsed <CustomAttribute> (Java: ConstraintSet + ConstraintAttribute). CDROID has no
     // reflection, so applyTo handles only a whitelisted set of common attributes (textColor,
     // progress — direct-int setters); others are stored but not applied (TODO).
-    struct CustomAttribute {
+    struct CDROID_PUBLIC_API CustomAttribute {
         enum Type { INTEGER, COLOR, FLOAT, STRING, BOOLEAN };
         std::string name;
         Type type = INTEGER;
@@ -174,7 +175,7 @@ class ConstraintSet {
     void loadCustomAttribute(Context* ctx, const AttributeSet& parser);
 
     // Java: ConstraintSet.Constraint — one per referenced view id.
-    struct Constraint {
+    struct CDROID_PUBLIC_API Constraint {
         Layout layout;
         Transform transform;
         PropertySet propertySet;

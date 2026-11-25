@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SPECIALEFFECTSCONTROLLER_H__
 #define __SPECIALEFFECTSCONTROLLER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx SpecialEffectsController (simplified: Animation + Transition, no Animator/seek).
  * Per-container effect queue: collects Operations, lets the default subclass pick Animation vs
@@ -51,10 +52,10 @@ void scheduleViewReclaim(ViewGroup* cont, View* view, Fragment* fragment,
                          std::weak_ptr<bool> fragAlive, std::weak_ptr<bool> ctrlAlive,
                          std::function<void()> hook = {}, bool soleOwner = false);
 
-class SpecialEffectsController{
+class CDROID_PUBLIC_API SpecialEffectsController{
 public:
     class Effect; // forward (defined below Operation)
-    class Operation{
+    class CDROID_PUBLIC_API Operation{
     public:
         enum class State{ REMOVED, VISIBLE, GONE, INVISIBLE };
         enum class LifecycleImpact{ NONE, ADDING, REMOVING };
@@ -85,7 +86,7 @@ public:
         std::function<void()> mReclaimHook;
     };
 
-    class Effect{
+    class CDROID_PUBLIC_API Effect{
     public:
         Effect(Operation* op) : mOperation(op){}
         virtual ~Effect(){}
@@ -139,7 +140,7 @@ private:
     // so the fragment's mView slot may still point at the parked tree — the reclaim
     // clears the slot or a later ~Fragment derefs freed memory (empirically: app-exit
     // drain ordering, SubBFragment crash).
-    struct DeferredExitView {
+    struct CDROID_PUBLIC_API DeferredExitView {
         View* view;
         Fragment* fragment;
         std::weak_ptr<bool> fragmentAlive;
@@ -161,7 +162,7 @@ protected:
 };
 
 // Operation tied to a FragmentStateManager; on complete it re-enters the FSM (androidx bridge).
-class FragmentStateManagerOperation : public SpecialEffectsController::Operation{
+class CDROID_PUBLIC_API FragmentStateManagerOperation : public SpecialEffectsController::Operation{
 public:
     FragmentStateManagerOperation(State finalState, LifecycleImpact impact, Fragment* fragment,
                                  SpecialEffectsController* controller, FragmentStateManager* fsm);

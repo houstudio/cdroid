@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NOOPNAVIGATOR_H__
 #define __NOOPNAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.NoOpNavigator. A placeholder navigator that creates
  * destinations but never actually navigates (used by NavDeepLinkBuilder fallback).
@@ -24,7 +25,7 @@
 #include <navigation/navigator.h>
 namespace cdroid{
 
-class NoOpNavigator : public Navigator{
+class CDROID_PUBLIC_API NoOpNavigator : public Navigator{
 public:
     NoOpNavigator(){ mName = "NoOp"; }
     NavDestination* createDestination() override;

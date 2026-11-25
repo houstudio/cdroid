@@ -21,6 +21,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASELINE_DIMENSION_DEPENDENCY_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_ANALYZER_BASELINE_DIMENSION_DEPENDENCY_H
+#include <core/cdroidefs.h>
 
 #include <widgetEx/constraintlayout/core/widgets/analyzer/dimensiondependency.h>
 
@@ -28,7 +29,7 @@ namespace cdroid {
 
 class DependencyNode;
 
-class BaselineDimensionDependency : public DimensionDependency {
+class CDROID_PUBLIC_API BaselineDimensionDependency : public DimensionDependency {
 public:
     explicit BaselineDimensionDependency(WidgetRun* run);
 

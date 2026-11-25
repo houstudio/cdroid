@@ -20,7 +20,7 @@
 #include <memory>
 #include <vector>
 #include <functional>
-#include <gui_features.h>
+#include <core/cdroidefs.h>
 #include <core/inputdevice.h>
 #include <core/canvas.h>
 #include <core/insets.h>
@@ -86,7 +86,7 @@ class LayoutInflater;
 class ScrollBarDrawable;
 class HapticScrollFeedbackProvider;
 class TextSegmentIterator;
-class View:public Drawable::Callback,public KeyEvent::Callback{
+class CDROID_PUBLIC_API View:public Drawable::Callback,public KeyEvent::Callback{
 private:
     static constexpr int POPULATING_ACCESSIBILITY_EVENT_TYPES=
         AccessibilityEvent::TYPE_VIEW_CLICKED
@@ -509,7 +509,7 @@ public:
     DECLARE_UIEVENT(WindowInsets, OnApplyWindowInsetsListener,View&,const WindowInsets&);
     typedef CallbackBase<void,View&,int,int,int,int,int,int,int,int>OnLayoutChangeListener;
     typedef CallbackBase<bool,View&,KeyEvent&>OnUnhandledKeyEventListener;
-    struct OnAttachStateChangeListener:public EventSet{
+    struct CDROID_PUBLIC_API OnAttachStateChangeListener:public EventSet{
         std::function<void(View&)>onViewAttachedToWindow;
         std::function<void(View&)>onViewDetachedFromWindow;
     };
@@ -772,7 +772,7 @@ protected:
     Context* mContext;
     LayoutParams* mLayoutParams;
     TransformationInfo* mTransformationInfo;
-    struct KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
+    struct CDROID_PUBLIC_API KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
     SparseArray<KeyedTagEntry>* mKeyedTags;
     Animation* mCurrentAnimation;
     std::vector<int>* mDrawableState = nullptr;   // AOSP int[] mDrawableState = null (View.java:5404)
@@ -1730,9 +1730,9 @@ public:
 };
 
 class Handler;  // core/handler.h (AttachInfo.mHandler)
-class View::AttachInfo{
+class CDROID_PUBLIC_API View::AttachInfo{
 public:
-    class InvalidateInfo{
+    class CDROID_PUBLIC_API InvalidateInfo{
     public:
         View* target;
         nsecs_t time;
@@ -1795,7 +1795,7 @@ public:
     ~AttachInfo();
 };
 
-class View::TransformationInfo{
+class CDROID_PUBLIC_API View::TransformationInfo{
 public:
     Matrix mMatrix;
     Matrix mInverseMatrix;
@@ -1804,7 +1804,7 @@ public:
     TransformationInfo();
 };
 
-class View::TintInfo{
+class CDROID_PUBLIC_API View::TintInfo{
 public:
     RefPtr<ColorStateList>mTintList;
     int mBlendMode;
@@ -1814,7 +1814,7 @@ public:
     TintInfo();
     ~TintInfo();
 };
-class View::ForegroundInfo {
+class CDROID_PUBLIC_API View::ForegroundInfo {
 public:
     Drawable* mDrawable;
     TintInfo* mTintInfo;
@@ -1828,7 +1828,7 @@ public:
     ~ForegroundInfo();
 };
 
-class View::ListenerInfo{
+class CDROID_PUBLIC_API View::ListenerInfo{
 public:
     bool mPreferKeepClear;
     std::vector<Rect> mSystemGestureExclusionRects;
@@ -1853,7 +1853,7 @@ public:
     OnApplyWindowInsetsListener mOnApplyWindowInsetsListener;
 };
 
-class View::ViewRunnable{
+class CDROID_PUBLIC_API View::ViewRunnable{
 protected:
     friend View;
     View*mView;
@@ -1869,7 +1869,7 @@ public:
     void postOnAnimationDelayed(long);
 };
 
-class View::CheckForTap:public View::ViewRunnable{
+class CDROID_PUBLIC_API View::CheckForTap:public View::ViewRunnable{
 protected:
     float mX,mY;
 public:
@@ -1880,7 +1880,7 @@ public:
     void removeCallbacks();
 };
 
-class View::CheckForLongPress:public CheckForTap{
+class CDROID_PUBLIC_API View::CheckForLongPress:public CheckForTap{
 private:
     int mOriginalWindowAttachCount;
     bool mOriginalPressedState;
@@ -1891,7 +1891,7 @@ public:
     void rememberPressedState();
 };
 
-class View::SendViewScrolledAccessibilityEvent{
+class CDROID_PUBLIC_API View::SendViewScrolledAccessibilityEvent{
 private:
     friend View;
     View*mView;
@@ -1906,7 +1906,7 @@ public:
     void run();
 };
 
-class View::TooltipInfo{
+class CDROID_PUBLIC_API View::TooltipInfo{
 public:
     ~TooltipInfo();   // frees the popup (AOSP GC)
     std::string mTooltipText;
@@ -1921,7 +1921,7 @@ public:
     void clearAnchorPos();
 };
 
-class View::ScrollabilityCache:public Runnable{
+class CDROID_PUBLIC_API View::ScrollabilityCache:public Runnable{
 private:
     static constexpr float OPAQUE[] = { 255 };
     static constexpr float TRANSPARENT[] = { 0.0f };
@@ -1960,7 +1960,7 @@ public:
     void run();
 };
 
-class View::MeasureSpec{
+class CDROID_PUBLIC_API View::MeasureSpec{
 public:
     enum{
         MODE_SHIFT = 30,
@@ -1979,7 +1979,7 @@ public:
 };
 using MeasureSpec= View::MeasureSpec;
 
-class View::BaseSavedState:public AbsSavedState {
+class CDROID_PUBLIC_API View::BaseSavedState:public AbsSavedState {
 public:
     static constexpr int START_ACTIVITY_REQUESTED_WHO_SAVED = 0b1;
     static constexpr int IS_AUTOFILLED = 0b10;
@@ -2002,7 +2002,7 @@ public:
     void writeToParcel(Parcel& out, int flags)override;
 };
 
-class View::AccessibilityDelegate {
+class CDROID_PUBLIC_API View::AccessibilityDelegate {
 public:
     virtual void sendAccessibilityEvent(View& host, int eventType);
 
@@ -2027,7 +2027,7 @@ public:
     virtual AccessibilityNodeInfo* createAccessibilityNodeInfo(View& host);
 };
 
-class View::DragShadowBuilder {
+class CDROID_PUBLIC_API View::DragShadowBuilder {
 private:
     View* mView;
 public:

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONSET_H__
 #define __CDROID_TRANSITION_TRANSITIONSET_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 
@@ -37,7 +38,7 @@ class AttributeSet;
  * destruction, deep-cloned by clone()). This mirrors the java GC reference the set
  * holds and lets `set.addTransition(new Fade())` be leak-free.
  */
-class TransitionSet: public Transition {
+class CDROID_PUBLIC_API TransitionSet: public Transition {
   public:
     static constexpr int ORDERING_TOGETHER  = 0;
     static constexpr int ORDERING_SEQUENTIAL = 1;

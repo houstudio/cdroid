@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTSTATEMANAGER_H__
 #define __FRAGMENTSTATEMANAGER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentStateManager (simplified). Owns one
  * Fragment's state machine: computeExpectedState (clamps the manager state by
@@ -38,7 +39,7 @@ class SpecialEffectsController;
 class View;
 struct FragmentState;
 
-class FragmentStateManager{
+class CDROID_PUBLIC_API FragmentStateManager{
 public:
     explicit FragmentStateManager(FragmentManager* fm, Fragment* f);
     // Shared-element targets resolved at stepUp (entering view tree, by

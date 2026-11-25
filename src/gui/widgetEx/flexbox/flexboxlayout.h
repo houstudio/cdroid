@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FLEXBOX_LAYOUT_H__
 #define __FLEXBOX_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widgetEx/flexbox/flexline.h>
 #include <widgetEx/flexbox/flexitem.h>
@@ -27,7 +28,7 @@
 #include <widgetEx/flexbox/flexboxhelper.h>
 #include <widgetEx/flexbox/flexcontainer.h>
 namespace cdroid{
-class FlexboxLayout:public ViewGroup, public FlexContainer{
+class CDROID_PUBLIC_API FlexboxLayout:public ViewGroup, public FlexContainer{
 public:
     static constexpr int NOT_SET = -1;
     static constexpr int SHOW_DIVIDER_NONE = 0;
@@ -166,7 +167,7 @@ public:
     void setShowDividerHorizontal(int dividerMode);
 };
 
-class FlexboxLayout::LayoutParams:public ViewGroup::MarginLayoutParams,public FlexItem {
+class CDROID_PUBLIC_API FlexboxLayout::LayoutParams:public ViewGroup::MarginLayoutParams,public FlexItem {
 private:
    static constexpr int ORDER_DEFAULT = 1;
    static constexpr float FLEX_GROW_DEFAULT = 0.f;

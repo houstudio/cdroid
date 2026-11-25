@@ -1,5 +1,6 @@
 #ifndef __CDROID_ACTIVITYTRANSITION_H__
 #define __CDROID_ACTIVITYTRANSITION_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <animation/animation.h>
 
@@ -15,7 +16,7 @@ class TimeInterpolator;
 //   FADE  -> Window::setAlpha         (compose-side paint_with_alpha; virtual so the
 //                                      ObjectAnimator("alpha") property dispatch reaches it)
 //   SLIDE -> Window::setSurfaceTranslation (RenderNode translation; compose-side sub-pixel blit)
-class ActivityTransition {
+class CDROID_PUBLIC_API ActivityTransition {
 public:
     enum class Type { NONE, FADE, SLIDE, SCALE };
 
@@ -25,7 +26,7 @@ public:
      * 20dp — so when the spec carries these the slide starts/ends at the
      * authored offset, and the edge-based full-offscreen formula is only the
      * fallback for specs without usable deltas (programmatic edge slides). */
-    struct SlideDelta {
+    struct CDROID_PUBLIC_API SlideDelta {
         int type = Animation::ABSOLUTE;   // ABSOLUTE px / RELATIVE_TO_SELF x size / RELATIVE_TO_PARENT x parent
         float value = 0.f;
         bool authored = false;            // extracted from a resource's translate child

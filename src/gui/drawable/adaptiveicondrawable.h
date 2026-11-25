@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __ADAPTIVE_ICON_DRAWABLE_H__
 #define __ADAPTIVE_ICON_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/drawable.h>
 #include <content/typedarray.h>
 namespace cdroid{
-class AdaptiveIconDrawable:public Drawable,public Drawable::Callback {
+class CDROID_PUBLIC_API AdaptiveIconDrawable:public Drawable,public Drawable::Callback {
 private:
     static constexpr float SAFEZONE_SCALE = 66.f/72.f;
     static constexpr float EXTRA_INSET_PERCENTAGE = 1.f / 4.f;
@@ -144,7 +145,7 @@ public:
     void clearMutated()override;
 };
 
-class AdaptiveIconDrawable::ChildDrawable {
+class CDROID_PUBLIC_API AdaptiveIconDrawable::ChildDrawable {
 public:
     std::vector<int> mThemeAttrs;   // AOSP int[] mThemeAttrs; empty == null
     int mDensity = DisplayMetrics::DENSITY_DEFAULT;
@@ -156,7 +157,7 @@ public:
     void setDensity(int targetDensity);
 };
 
-class AdaptiveIconDrawable::LayerState:public Drawable::ConstantState {
+class CDROID_PUBLIC_API AdaptiveIconDrawable::LayerState:public Drawable::ConstantState {
     static constexpr int N_CHILDREN = 3;
     std::vector<ChildDrawable*> mChildren;
     // AOSP's Java ChildDrawable[] elements are always non-null; the C++ raw

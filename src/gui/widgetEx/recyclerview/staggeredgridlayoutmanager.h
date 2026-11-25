@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __STAGGERED_GRIDLAYOUT_MANAGER_H__
 #define __STAGGERED_GRIDLAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <core/bitset.h>
 namespace cdroid{
 class OrientationHelper;
 
-class StaggeredGridLayoutManager:public RecyclerView::LayoutManager{
+class CDROID_PUBLIC_API StaggeredGridLayoutManager:public RecyclerView::LayoutManager{
 private:
     static constexpr float MAX_SCROLL_FACTOR = 1.f / 3.f;
 public:
@@ -39,7 +40,7 @@ public:
     class LazySpanLookup;
     class Span;
     class BitSet;
-    class LayoutParams:public RecyclerView::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public RecyclerView::LayoutParams {
     public:
         static constexpr int INVALID_SPAN_ID = -1;
         // Package scope to be able to access from tests.
@@ -209,7 +210,7 @@ public:
 };/*StaggeredGridLayoutManager*/
 
 // Package scoped to access from tests.
-class StaggeredGridLayoutManager::Span {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::Span {
     static constexpr int INVALID_LINE =INT_MIN;// Integer.MIN_VALUE;
     std::vector<View*> mViews;// = new ArrayList<>();
     int mCachedStart = INVALID_LINE;
@@ -261,7 +262,7 @@ public:
     View* getFocusableViewAfter(int referenceChildPosition, int layoutDir);
 };
 
-class StaggeredGridLayoutManager::LazySpanLookup {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::LazySpanLookup {
 public:
     class FullSpanItem;
 private:
@@ -293,7 +294,7 @@ public:
 
     FullSpanItem* getFirstFullSpanItemInRange(int minPos, int maxPos, int gapDir, bool hasUnwantedGapAfter);
 
-    class FullSpanItem:public Parcelable {
+    class CDROID_PUBLIC_API FullSpanItem:public Parcelable {
         int mPosition;
         int mGapDir;
 	std::vector<int>mGapPerSpan;
@@ -313,7 +314,7 @@ public:
 };
 
 
-class StaggeredGridLayoutManager::SavedState:public Parcelable {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::SavedState:public Parcelable {
 protected:
     int mAnchorPosition;
     int mVisibleAnchorPosition; // Replacement for span info when spans are invalidated
@@ -341,7 +342,7 @@ public:
     void writeToParcel(Parcel& dest, int flags)override;
 };
 
-class StaggeredGridLayoutManager::AnchorInfo {
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::AnchorInfo {
 
     int mPosition;
     int mOffset;
@@ -361,7 +362,7 @@ protected:
     void assignCoordinateFromPadding(int addedDistance);
 };
 
-class StaggeredGridLayoutManager::BitSet{
+class CDROID_PUBLIC_API StaggeredGridLayoutManager::BitSet{
 private:
     static constexpr int ADDRESS_BITS_PER_WORD = 5;
     static constexpr int BITS_PER_WORD = 1<<ADDRESS_BITS_PER_WORD;

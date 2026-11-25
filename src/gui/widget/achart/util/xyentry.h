@@ -15,9 +15,10 @@
  */
 #ifndef __XY_ENTRY_H__
 #define __XY_ENTRY_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 template<typename K, typename V>
-class XYEntry {
+class CDROID_PUBLIC_API XYEntry {
 private:
     K key;
     V value;

@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __OBJECT_ANIMATOR_H__
 #define __OBJECT_ANIMATOR_H__
+#include <core/cdroidefs.h>
 
 #include <animation/valueanimator.h>
 #include <animation/animationhandler.h>
 #include <core/path.h>   // cdroid::Path + Cairo::RefPtr for ofFloat(target, propX, propY, Path)
 namespace cdroid{
 
-class ObjectAnimator:public ValueAnimator{
+class CDROID_PUBLIC_API ObjectAnimator:public ValueAnimator{
 private:
     void* mTarget;
     std::string mTargetClass;

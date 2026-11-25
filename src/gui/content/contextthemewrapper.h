@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXT_THEME_WRAPPER_H__
 #define __CONTEXT_THEME_WRAPPER_H__
+#include <core/cdroidefs.h>
 #include <content/contextwrapper.h>
 namespace cdroid{
 
@@ -24,7 +25,7 @@ namespace cdroid{
  *  wrapped context. (AOSP android.view.ContextThemeWrapper, ported verbatim;
  *  the Configuration-override and LayoutInflater getSystemService branches are
  *  deferred — those subsystems are not ported.) */
-class ContextThemeWrapper:public ContextWrapper{
+class CDROID_PUBLIC_API ContextThemeWrapper:public ContextWrapper{
 private:
     int mThemeResource = 0;
     std::unique_ptr<Resources::Theme> mTheme;

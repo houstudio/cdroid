@@ -1,11 +1,12 @@
 #ifndef __CDROID_LINE_BREAKER_H__
 #define __CDROID_LINE_BREAKER_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <text/measuredtext.h>
 #include <text/linebreakconfig.h>
 
 namespace cdroid{
-class LineBreaker {
+class CDROID_PUBLIC_API LineBreaker {
 public:
     enum BreakStrategy{
         BREAK_STRATEGY_SIMPLE = 0,
@@ -25,7 +26,7 @@ public:
         JUSTIFICATION_MODE_INTER_CHARACTER=2
     };
 public:
-    class ParagraphConstraints {
+    class CDROID_PUBLIC_API ParagraphConstraints {
     private:
         float mWidth = 0;
         float mFirstWidth = 0;
@@ -70,7 +71,7 @@ public:
         }
     };
 
-    class Result {
+    class CDROID_PUBLIC_API Result {
     private:
         friend LineBreaker;
         static constexpr int TAB_MASK = 0x20000000;

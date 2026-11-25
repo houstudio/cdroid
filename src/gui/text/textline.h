@@ -1,5 +1,6 @@
 #ifndef __CDROID_TEXT_LINE__
 #define __CDROID_TEXT_LINE__
+#include <core/cdroidefs.h>
 #include <text/textpaint.h>
 #include <core/canvas.h>
 #include <core/rect.h>
@@ -10,9 +11,9 @@ class Directions;
 class TabStops;
 class PrecomputedText;
 class SpanSet;   // members below use it pointer-only (text/spanset.h)
-class TextLine {
+class CDROID_PUBLIC_API TextLine {
 private:
-    class DecorationInfo {
+    class CDROID_PUBLIC_API DecorationInfo {
     public:
         bool isStrikeThruText=false;
         bool isUnderlineText=false;
@@ -118,7 +119,7 @@ private:
 public:
     // Carries per-line information filled during measure()/metrics().
     // NB: cluster counting is not yet wired to minikin; setClusterCount is currently unused.
-    class LineInfo {
+    class CDROID_PUBLIC_API LineInfo {
     private:
         int mClusterCount = 0;
     public:

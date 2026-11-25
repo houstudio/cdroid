@@ -1,5 +1,6 @@
 #ifndef __SEARCHABLEINFO_H__
 #define __SEARCHABLEINFO_H__
+#include <core/cdroidefs.h>
 #include <string>
 /* Minimal port of android.app.SearchableInfo: ONLY the surface SearchView
  * consumes (searchable metadata accessors). The real class (android-36
@@ -17,11 +18,11 @@ namespace cdroid{
 
 class ComponentName;
 
-class SearchableInfo{
+class CDROID_PUBLIC_API SearchableInfo{
 public:
     /* AOSP SearchableInfo.ActionKeyInfo: an action key declared in the
      * searchable's metadata. Nullable members use the empty-string seam. */
-    class ActionKeyInfo{
+    class CDROID_PUBLIC_API ActionKeyInfo{
     public:
         std::string getQueryActionMsg()const{ return {}; }        /* "" == null */
         std::string getSuggestActionMsg()const{ return {}; }      /* "" == null */

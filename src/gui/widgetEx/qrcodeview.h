@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __QRCODE_VIEW_H__
 #define __QRCODE_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 
 namespace cdroid{
-class QRCodeView:public View{
+class CDROID_PUBLIC_API QRCodeView:public View{
 public:
     enum ECCLevel{
         ECC_LOW=0,

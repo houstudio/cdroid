@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __BASE_EXPANDABLE_LIST_ADAPTER_H__
 #define __BASE_EXPANDABLE_LIST_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <widget/expandablelistadapter.h>
 #include <vector>
@@ -33,7 +34,7 @@ namespace cdroid{
  * OWNERSHIP: same contract as every adapter in the port — instances are
  * borrowed by their views (setAdapter(nullptr) on the view detaches); the
  * observer registry below is value-semantic (AOSP's DataSetObservable). */
-class BaseExpandableListAdapter:public ExpandableListAdapter, public HeterogeneousExpandableList{
+class CDROID_PUBLIC_API BaseExpandableListAdapter:public ExpandableListAdapter, public HeterogeneousExpandableList{
 private:
     /* AOSP `final DataSetObservable mDataSetObservable`
      * (BaseExpandableListAdapter.java:41) — see DataSetObservable (adapter.h). */

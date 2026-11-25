@@ -1,5 +1,6 @@
 #ifndef __CHAR_SEQUENCE_H__
 #define __CHAR_SEQUENCE_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <text/parcelablespan.h>   // ParcelableSpan — CharSequence's base
@@ -28,7 +29,7 @@ class String; // forward declaration (text/String.h); toString() returns it.
 // overloads (setText(const std::string&)), resource loading, logging — and
 // crosses via toUTF8()/utf8_utf16(). New APIs below the widget layer take
 // CharSequence*/std::u16string/char16_t views, never UTF-8.
-class CharSequence : virtual public ParcelableSpan {
+class CDROID_PUBLIC_API CharSequence : virtual public ParcelableSpan {
 public:
     virtual ~CharSequence() = default;
     virtual size_t length() const = 0;

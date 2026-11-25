@@ -1,11 +1,12 @@
 #ifndef __ACCESSIBILITY_RECORD_H__
 #define __ACCESSIBILITY_RECORD_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <view/accessibility/accessibilitynodeinfo.h>
 #include <view/accessibility/accessibilitywindowinfo.h>
 namespace cdroid{
-class AccessibilityRecord {
+class CDROID_PUBLIC_API AccessibilityRecord {
 protected:
     static constexpr bool DEBUG_CONCISE_TOSTRING = false;
 private:

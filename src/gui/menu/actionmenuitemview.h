@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ACTION_MENUITEM_VIEW_H__
 #define __ACTION_MENUITEM_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/textview.h>
 #include <widget/forwardinglistener.h>
 #include <menu/menubuilder.h>
 #include <menu/actionmenuview.h>
 namespace cdroid{
-class ActionMenuItemView:public TextView,public MenuView::ItemView,public ActionMenuView::ActionMenuChildView{
+class CDROID_PUBLIC_API ActionMenuItemView:public TextView,public MenuView::ItemView,public ActionMenuView::ActionMenuChildView{
         //implements MenuView.ItemView, View.OnClickListener, ActionMenuView.ActionMenuChildView {
 public:
     DECLARE_UIEVENT(ShowableListMenu,PopupCallback);
@@ -31,7 +32,7 @@ public:
     };*/
 private:
     static constexpr int MAX_ICON_SIZE = 32; // dp
-    class ActionMenuItemForwardingListener:public ForwardingListener {
+    class CDROID_PUBLIC_API ActionMenuItemForwardingListener:public ForwardingListener {
     public:
         ActionMenuItemForwardingListener(View*);
         ShowableListMenu getPopup() override;

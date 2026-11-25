@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __WIFI_SSID_H__
 #define __WIFI_SSID_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 namespace cdroid{
-class WifiSsid {
+class CDROID_PUBLIC_API WifiSsid {
 public:
     std::vector<uint8_t> octets;
 

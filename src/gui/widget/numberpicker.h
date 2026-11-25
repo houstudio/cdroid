@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __NUMBERPICKER_H__
 #define __NUMBERPICKER_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 #include <widget/imagebutton.h>
 #include <widget/edittext.h>
@@ -28,7 +29,7 @@
 
 namespace cdroid{
 
-class NumberPicker:public LinearLayout{
+class CDROID_PUBLIC_API NumberPicker:public LinearLayout{
 public:
     static constexpr int ASCENDING = 0;
     static constexpr int DESCENDING = 1;
@@ -36,7 +37,7 @@ public:
     static constexpr int UNDERLINE = 1;
     DECLARE_UIEVENT(void,OnValueChangeListener,NumberPicker&,int,int);
     DECLARE_UIEVENT(const std::string,Formatter,int);
-    struct OnScrollListener {
+    struct CDROID_PUBLIC_API OnScrollListener {
         static constexpr int SCROLL_STATE_IDLE =0;
         static constexpr int SCROLL_STATE_TOUCH_SCROLL =1;
         static constexpr int SCROLL_STATE_FLING =2;
@@ -150,7 +151,7 @@ private:
        input EditText's filter — numeric mode caps typing at mMaxValue (and
        at the max value's digit length), displayed-values mode prefix-matches
        entries (typing 'a'/'p' selects AM/PM). */
-    class InputTextFilter : public NumberKeyListener {
+    class CDROID_PUBLIC_API InputTextFilter : public NumberKeyListener {
     public:
         InputTextFilter() = default;
         explicit InputTextFilter(NumberPicker* owner) : mOwner(owner) {}
@@ -308,7 +309,7 @@ public:
 
 };
 
-class NumberPicker::PressedStateHelper:public ViewRunnable{
+class CDROID_PUBLIC_API NumberPicker::PressedStateHelper:public ViewRunnable{
 public:
     static constexpr int BUTTON_INCREMENT = 1;
     static constexpr int BUTTON_DECREMENT = 2;
@@ -326,7 +327,7 @@ public:
     void run()override;
 };
 
-class NumberPicker::ChangeCurrentByOneFromLongPressCommand:public ViewRunnable{
+class CDROID_PUBLIC_API NumberPicker::ChangeCurrentByOneFromLongPressCommand:public ViewRunnable{
 private:
     bool mIncrement;
 public:
@@ -337,7 +338,7 @@ public:
     void run()override;
 };
 
-class NumberPicker::BeginSoftInputOnLongPressCommand:public ViewRunnable {
+class CDROID_PUBLIC_API NumberPicker::BeginSoftInputOnLongPressCommand:public ViewRunnable {
 public:
     BeginSoftInputOnLongPressCommand(View*v):ViewRunnable(v){}
     void run() override{
@@ -345,7 +346,7 @@ public:
     }
 };
 
-class NumberPicker::AccessibilityNodeProviderImpl:public AccessibilityNodeProvider {
+class CDROID_PUBLIC_API NumberPicker::AccessibilityNodeProviderImpl:public AccessibilityNodeProvider {
 private:
 	static constexpr int UNDEFINED = INT_MIN;
     static constexpr int VIRTUAL_VIEW_ID_INCREMENT = 1;

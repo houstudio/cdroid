@@ -1,9 +1,10 @@
 #ifndef __PORTER_DUFF_H__
 #define __PORTER_DUFF_H__
+#include <core/cdroidefs.h>
 
 namespace cdroid{
 
-class PorterDuff{
+class CDROID_PUBLIC_API PorterDuff{
 public:
     enum Mode{
         NOOP = -1,/*added by zhhou*/
@@ -201,7 +202,7 @@ typedef PorterDuff::Mode PorterDuffMode;
  * is W3C; PorterDuff.Mode.MULTIPLY is Skia modulate). Modes beyond the PorterDuff
  * overlap (DODGE/BURN/HARD/SOFT_LIGHT/DIFFERENCE/EXCLUSION + 4 HSL) have no
  * PorterDuff equivalent and currently stub to NOOP until the per-pixel path lands. */
-class BlendMode{
+class CDROID_PUBLIC_API BlendMode{
 public:
     enum Mode{
         CLEAR=0, SRC=1, DST=2, SRC_OVER=3, DST_OVER=4, SRC_IN=5, DST_IN=6,

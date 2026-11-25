@@ -17,6 +17,7 @@
 */
 #ifndef __WEARABLE_DRAWER_VIEW_H__
 #define __WEARABLE_DRAWER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/viewdraghelper.h>
 namespace cdroid{
@@ -28,7 +29,7 @@ class WearableDrawerController;
  *  The content and peek views can be set either by the setter methods or by the
  *  app:drawerContent / app:peekView XML attributes.
  *  androidx.wear.widget.drawer.WearableDrawerView.java (lines 91-511). */
-class WearableDrawerView: public FrameLayout {
+class CDROID_PUBLIC_API WearableDrawerView: public FrameLayout {
 public:
     /** Indicates that the drawer is in an idle, settled state. No animation is in progress. */
     static constexpr int STATE_IDLE = ViewDragHelper::STATE_IDLE;

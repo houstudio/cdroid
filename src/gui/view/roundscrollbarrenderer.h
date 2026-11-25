@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __ROUND_SCROLLBAR_RENDERER__
 #define __ROUND_SCROLLBAR_RENDERER__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
-class RoundScrollbarRenderer{
+class CDROID_PUBLIC_API RoundScrollbarRenderer{
 private:
     static constexpr float SCROLLBAR_ANGLE_RANGE = 28.8f;
     static constexpr float MAX_SCROLLBAR_ANGLE_SWIPE = 26.3f;// 90%

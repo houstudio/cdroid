@@ -15,6 +15,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TEXT_FORMAT_FORMATTER_H__
 #define __CDROID_TEXT_FORMAT_FORMATTER_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <cstdint>
@@ -26,7 +27,7 @@ class Resources;
 
 /** android.text.format.Formatter — utility class to aid in formatting common
     values that are not covered by the java.util.Formatter class. */
-class Formatter {
+class CDROID_PUBLIC_API Formatter {
 public:
     /** @hide */
     static constexpr int FLAG_SHORTER = 1 << 0;
@@ -38,7 +39,7 @@ public:
     static constexpr int FLAG_IEC_UNITS = 1 << 3;
 
     /** @hide */
-    struct BytesResult {
+    struct CDROID_PUBLIC_API BytesResult {
         const std::string value;
         const std::string units;
         const int64_t roundedBytes;

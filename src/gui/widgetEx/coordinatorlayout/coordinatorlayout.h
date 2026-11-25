@@ -17,16 +17,17 @@
  *********************************************************************************/
 #ifndef __COORDINATOR_LAYOUT_H__
 #define __COORDINATOR_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <view/windowinsets.h>
 #include <widget/nestedscrollinghelper.h>
 #include <widgetEx/coordinatorlayout/directedacyclicgraph.h>
 
 namespace cdroid{
-class CoordinatorLayout:public ViewGroup{// implements NestedScrollingParent2 {
+class CDROID_PUBLIC_API CoordinatorLayout:public ViewGroup{// implements NestedScrollingParent2 {
 public:
     class Behavior;
-    class LayoutParams:public ViewGroup::MarginLayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams {
     private:
         bool mDidBlockInteraction;
         bool mDidAcceptNestedScrollTouch;
@@ -224,7 +225,7 @@ public:
 
     bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate)override;
 
-    struct AttachedBehavior {
+    struct CDROID_PUBLIC_API AttachedBehavior {
         std::function<Behavior*()> getBehavior;
     };
 
@@ -237,7 +238,7 @@ public:
      * '.'-segment matches one (upstream XML values are FQCNs such as
      * "com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior").
      */
-    class BehaviorFactory {
+    class CDROID_PUBLIC_API BehaviorFactory {
     public:
         typedef std::function<Behavior*(Context*, const AttributeSet*)> Constructor;
         static void registerBehavior(const std::string& className, const Constructor& ctor);
@@ -332,7 +333,7 @@ public:
 };
 
 #if 0
-class CoordinatorLayout::SavedState extends AbsSavedState {
+class CDROID_PUBLIC_API CoordinatorLayout::SavedState extends AbsSavedState {
     SparseArray<Parcelable> behaviorStates;
 
     public SavedState(Parcel source, ClassLoader loader) {

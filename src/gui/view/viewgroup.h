@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_GROUPVIEW_H__
 #define __CDROID_GROUPVIEW_H__
+#include <core/cdroidefs.h>
 
 #include <view/view.h>
 #include <view/viewgroupoverlay.h>
@@ -25,7 +26,7 @@
 
 namespace cdroid {
 
-class ViewGroup : public View {
+class CDROID_PUBLIC_API ViewGroup : public View {
 private:
     static constexpr int FLAG_CLIP_CHILDREN   = 0x01;
     static constexpr int FLAG_CLIP_TO_PADDING = 0x02;
@@ -539,7 +540,7 @@ public:
 };
 
 
-class ViewGroup::ViewLocationHolder{
+class CDROID_PUBLIC_API ViewGroup::ViewLocationHolder{
 public:
     static constexpr int COMPARISON_STRATEGY_STRIPE = 1;
     static constexpr int COMPARISON_STRATEGY_LOCATION = 2;
@@ -563,7 +564,7 @@ private:
     void clear();
 };
 
-class ViewGroup::ChildListForAccessibility {
+class CDROID_PUBLIC_API ViewGroup::ChildListForAccessibility {
 private:
     static constexpr int MAX_POOL_SIZE = 32;
     static Pools::SimplePool<ChildListForAccessibility> sPool;;

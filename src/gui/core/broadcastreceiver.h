@@ -1,5 +1,6 @@
 #ifndef __CDROID_BROADCAST_RECEIVER_H__
 #define __CDROID_BROADCAST_RECEIVER_H__
+#include <core/cdroidefs.h>
 /*
  * Port of android.content.BroadcastReceiver — the onReceive half. The
  * goAsync()/PendingResult ordered-broadcast machinery is not carried:
@@ -11,7 +12,7 @@ namespace cdroid {
 class Context;
 class Intent;
 
-class BroadcastReceiver {
+class CDROID_PUBLIC_API BroadcastReceiver {
 public:
     virtual ~BroadcastReceiver() = default;
 

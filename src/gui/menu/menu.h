@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __MENU_H__
 #define __MENU_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <functional>
@@ -30,7 +31,7 @@ class Drawable;
 #ifndef DECLARE_UIEVENT
 #define DECLARE_UIEVENT(type, name, ...) using name = std::function<type(__VA_ARGS__)>
 #endif
-class Menu{
+class CDROID_PUBLIC_API Menu{
 public:
     /**
      * This is the part of an order integer that the user can provide.

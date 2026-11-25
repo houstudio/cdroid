@@ -15,11 +15,12 @@
  */
 #ifndef __RANGE_CATEGORY_SERIES_H__
 #define __RANGE_CATEGORY_SERIES_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 /**
  * A series for the range category charts like the range bar.
  */
-class RangeCategorySeries:public CategorySeries {
+class CDROID_PUBLIC_API RangeCategorySeries:public CategorySeries {
 private:
     /** The series values. */
     std::vector<double> mMaxValues;

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_TRANSITIONPROPAGATION_H__
 #define __CDROID_TRANSITION_TRANSITIONPROPAGATION_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -36,7 +37,7 @@ class TransitionValues;
  *
  * Ported from android-36 android.transition.TransitionPropagation.
  */
-class TransitionPropagation {
+class CDROID_PUBLIC_API TransitionPropagation {
   public:
     virtual ~TransitionPropagation() = default;
 

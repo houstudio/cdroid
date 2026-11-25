@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_DROPDOWN_PREFERENCE_H__
 #define __CDROID_DROPDOWN_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <preference/listpreference.h>
 #include <widget/adapterview.h>
@@ -32,7 +33,7 @@ class AdapterView;
  * choices surface through a Spinner in the row's widget frame instead of a
  * dialog.
  */
-class DropDownPreference : public ListPreference {
+class CDROID_PUBLIC_API DropDownPreference : public ListPreference {
 public:
     DropDownPreference(Context& context);
     DropDownPreference(Context& context, const AttributeSet& attrs);

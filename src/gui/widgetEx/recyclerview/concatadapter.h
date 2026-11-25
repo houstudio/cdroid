@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONCAT_ADAPTER_H__
 #define __CONCAT_ADAPTER_H__
+#include <core/cdroidefs.h>
 
 #include <stdexcept>
 #include <utility>
@@ -35,10 +36,10 @@ class ConcatAdapterController;
  * virtual upstream-down) to throw, like the upstream overrides; call them
  * through a ConcatAdapter reference, and control the behavior via Config.
  */
-class ConcatAdapter : public RecyclerView::Adapter {
+class CDROID_PUBLIC_API ConcatAdapter : public RecyclerView::Adapter {
 public:
     /** Holds the configuration for the ConcatAdapter. */
-    class Config {
+    class CDROID_PUBLIC_API Config {
     public:
         enum StableIdMode {
             /** All adapters do not have stable ids. */
@@ -66,7 +67,7 @@ public:
             : isolateViewTypes(isolateViewTypes), stableIdMode(stableIdMode) {
         }
 
-        class Builder {
+        class CDROID_PUBLIC_API Builder {
         private:
             bool mIsolateViewTypes = DEFAULT.isolateViewTypes;
             StableIdMode mStableIdMode = DEFAULT.stableIdMode;

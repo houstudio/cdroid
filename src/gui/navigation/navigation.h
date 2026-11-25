@@ -15,13 +15,14 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <widget/cdwindow.h>
 namespace cdroid{
 class NavController;
 class NavDirections;
 
-class Navigation {
+class CDROID_PUBLIC_API Navigation {
 private:
     // No instances. Static utilities only.
     Navigation();

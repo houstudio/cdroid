@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ACTION_MENU_H__
 #define __ACTION_MENU_H__
+#include <core/cdroidefs.h>
 #include <menu/menu.h>
 namespace cdroid{
 class Context;
 class ActionMenuItem;
 
-class ActionMenu:public Menu {
+class CDROID_PUBLIC_API ActionMenu:public Menu {
 private:
     Context* mContext;
     bool mIsQwerty;

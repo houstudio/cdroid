@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATOR_H__
 #define __ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <memory>
 #include <functional>
@@ -31,20 +32,20 @@ public:
     virtual T newInstance()=0;
 };
 
-class Animator{
+class CDROID_PUBLIC_API Animator{
 private:
     class AnimatorConstantState;
 public: 
     static constexpr long DURATION_INFINITE = -1;
     
-    class AnimatorListener:public EventSet{
+    class CDROID_PUBLIC_API AnimatorListener:public EventSet{
     public:
         CallbackBase<void,Animator& /*animation*/, bool/*isReverse*/>onAnimationStart;
         CallbackBase<void,Animator& /*animation*/, bool/*isReverse*/>onAnimationEnd;
         CallbackBase<void,Animator& /*animation*/>onAnimationCancel;
         CallbackBase<void,Animator& /*animation*/>onAnimationRepeat;
     };
-    class AnimatorPauseListener:public EventSet{
+    class CDROID_PUBLIC_API AnimatorPauseListener:public EventSet{
     public:
          CallbackBase<void,Animator&> onAnimationPause;
          CallbackBase<void,Animator&> onAnimationResume;
@@ -105,12 +106,12 @@ public:
     virtual std::string toString()const{return "";}
 };
 
-class AnimatorListenerAdapter:public Animator::AnimatorListener,public Animator::AnimatorPauseListener{
+class CDROID_PUBLIC_API AnimatorListenerAdapter:public Animator::AnimatorListener,public Animator::AnimatorPauseListener{
 public:
     AnimatorListenerAdapter();
 };
 
-class Animator::AnimatorConstantState:public std::enable_shared_from_this<AnimatorConstantState>,public ConstantState<Animator*> {
+class CDROID_PUBLIC_API Animator::AnimatorConstantState:public std::enable_shared_from_this<AnimatorConstantState>,public ConstantState<Animator*> {
     // AOSP relies on GC; in C++ the constant state OWNS the source animator
     // (shared_ptr adopts the raw pointer) so cached entries stay valid and are
     // freed when the last cache/clone reference goes away. Callers must not

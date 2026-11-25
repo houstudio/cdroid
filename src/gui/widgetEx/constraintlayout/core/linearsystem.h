@@ -26,6 +26,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_LINEAR_SYSTEM_H__
 #define __CONSTRAINTLAYOUT_CORE_LINEAR_SYSTEM_H__
+#include <core/cdroidefs.h>
 
 #include <cstdint>
 #include <widgetEx/constraintlayout/core/metrics.h>
@@ -45,7 +46,7 @@ class ConstraintWidget;  // forward (widget bridge)
  * Represents and solves a system of linear equations.
  * Ported verbatim from androidx.constraintlayout.core.LinearSystem.
  */
-class LinearSystem {
+class CDROID_PUBLIC_API LinearSystem {
   public:
     // --- public static toggles (Java public static boolean; DEBUG field name
     //     avoided — it clashes with a system DEBUG macro) ---
@@ -80,7 +81,7 @@ class LinearSystem {
     /**
      * Nested Row interface (Java: interface LinearSystem.Row). ArrayRow implements it.
      */
-    class Row {
+    class CDROID_PUBLIC_API Row {
       public:
         virtual ~Row() = default;
         virtual SolverVariable* getPivotCandidate(LinearSystem* system, bool* avoid) = 0;

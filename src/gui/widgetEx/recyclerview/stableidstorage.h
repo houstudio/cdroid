@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __STABLE_ID_STORAGE_H__
 #define __STABLE_ID_STORAGE_H__
+#include <core/cdroidefs.h>
 
 #include <core/sparsearray.h>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -28,10 +29,10 @@ namespace cdroid {
  * stable ids for nested adapters when ConcatAdapter is configured to have
  * stable ids (see ConcatAdapter.Config.StableIdMode).
  */
-class StableIdStorage {
+class CDROID_PUBLIC_API StableIdStorage {
 public:
     /** Provided by the storage to a NestedAdapterWrapper. */
-    class StableIdLookup {
+    class CDROID_PUBLIC_API StableIdLookup {
     public:
         virtual ~StableIdLookup() = default;
         virtual long localToGlobal(long localId) = 0;
@@ -48,9 +49,9 @@ public:
 };
 
 /** Stable id storage when ConcatAdapter is configured to have no stable ids. */
-class NoStableIdStorage : public StableIdStorage {
+class CDROID_PUBLIC_API NoStableIdStorage : public StableIdStorage {
 private:
-    class NoIdLookup : public StableIdLookup {
+    class CDROID_PUBLIC_API NoIdLookup : public StableIdLookup {
     public:
         long localToGlobal(long /*localId*/) override {
             return RecyclerView::NO_ID;
@@ -66,9 +67,9 @@ public:
  * A StableIdStorage implementation where wrapped adapters share their stable
  * ids with each other.
  */
-class SharedPoolStableIdStorage : public StableIdStorage {
+class CDROID_PUBLIC_API SharedPoolStableIdStorage : public StableIdStorage {
 private:
-    class SameIdLookup : public StableIdLookup {
+    class CDROID_PUBLIC_API SameIdLookup : public StableIdLookup {
     public:
         long localToGlobal(long localId) override {
             return localId;
@@ -84,7 +85,7 @@ public:
  * A StableIdStorage implementation where each wrapper adapter gets their own
  * id storage.
  */
-class IsolatedStableIdStorage : public StableIdStorage {
+class CDROID_PUBLIC_API IsolatedStableIdStorage : public StableIdStorage {
 private:
     long mNextStableId = 0;
 
@@ -92,7 +93,7 @@ private:
         return mNextStableId++;
     }
 
-    class WrapperStableIdLookup : public StableIdLookup {
+    class CDROID_PUBLIC_API WrapperStableIdLookup : public StableIdLookup {
     private:
         IsolatedStableIdStorage& mStorage;
         LongSparseArray<int64_t> mLocalToGlobalLookup;

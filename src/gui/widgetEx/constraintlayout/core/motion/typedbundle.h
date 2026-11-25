@@ -25,6 +25,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_BUNDLE_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_TYPED_BUNDLE_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -33,7 +34,7 @@ namespace cdroid {
 
 class TypedValues;
 
-class TypedBundle {
+class CDROID_PUBLIC_API TypedBundle {
   public:
     int getInteger(int type) const;
 

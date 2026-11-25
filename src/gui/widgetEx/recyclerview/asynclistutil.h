@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ASYNC_LIST_UTIL_H__
 #define __ASYNC_LIST_UTIL_H__
+#include <core/cdroidefs.h>
 
 #include <stdexcept>
 #include <core/sparsearray.h>
@@ -35,7 +36,7 @@ template <class T>
 class AsyncListUtil {
 public:
     /** The data provider, called on the background thread. */
-    class DataCallback {
+    class CDROID_PUBLIC_API DataCallback {
     public:
         virtual ~DataCallback() = default;
         /** Refresh the data set and return the new item count. */
@@ -53,7 +54,7 @@ public:
     };
 
     /** The view-side contract, called on the main thread. */
-    class ViewCallback {
+    class CDROID_PUBLIC_API ViewCallback {
     public:
         static constexpr int HINT_SCROLL_NONE = 0;
         static constexpr int HINT_SCROLL_DESC = 1;
@@ -103,7 +104,7 @@ private:
     SparseIntArray mMissingPositions;
 
     /** The main-thread callback implementation (upstream anonymous class). */
-    class MainThreadCallbackImpl : public ThreadUtil<T>::MainThreadCallback {
+    class CDROID_PUBLIC_API MainThreadCallbackImpl : public ThreadUtil<T>::MainThreadCallback {
     private:
         AsyncListUtil<T>& mOwner;
     public:
@@ -161,7 +162,7 @@ private:
     };
 
     /** The background-thread callback implementation (upstream anonymous class). */
-    class BackgroundCallbackImpl : public ThreadUtil<T>::BackgroundCallback {
+    class CDROID_PUBLIC_API BackgroundCallbackImpl : public ThreadUtil<T>::BackgroundCallback {
     private:
         AsyncListUtil<T>& mOwner;
         Tile* mRecycledRoot = nullptr; // recycled tile pool, background-owned

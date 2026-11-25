@@ -17,9 +17,10 @@
 + *********************************************************************************/
 #ifndef __ADAPTER_VIEW_FLIPPER_H__
 #define __ADAPTER_VIEW_FLIPPER_H__
+#include <core/cdroidefs.h>
 #include <widget/adapterviewanimator.h>
 namespace cdroid{
-class AdapterViewFlipper:public AdapterViewAnimator {
+class CDROID_PUBLIC_API AdapterViewFlipper:public AdapterViewAnimator {
 private:
     static constexpr int DEFAULT_INTERVAL = 10000;
     int mFlipInterval = DEFAULT_INTERVAL;

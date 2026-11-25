@@ -9,6 +9,7 @@
  *********************************************************************************/
 #ifndef __PASSWORD_TRANSFORMATION_METHOD_H__
 #define __PASSWORD_TRANSFORMATION_METHOD_H__
+#include <core/cdroidefs.h>
 #include <text/method/transformationmethod.h>
 #include <text/textwatcher.h>
 #include <text/charsequence.h>
@@ -19,7 +20,7 @@ namespace cdroid{
 // NoCopySpan base required: TextView installs mTransformation as a span on
 // every setText, and PasswordTransformationMethod is process-shared
 // (getInstance) — the container's owned-span sweep must never delete it.
-class PasswordTransformationMethod : public TransformationMethod, public TextWatcher,
+class CDROID_PUBLIC_API PasswordTransformationMethod : public TransformationMethod, public TextWatcher,
                                      virtual public NoCopySpan {
 public:
     static constexpr char16_t DOT = 0x2022;   // '•'
@@ -36,7 +37,7 @@ public:
     // A CharSequence wrapper that renders every char of the source as DOT. It
     // reads the source live, so edits to the underlying Editable show up without
     // re-running getTransformation.
-    class PasswordCharSequence : public CharSequence {
+    class CDROID_PUBLIC_API PasswordCharSequence : public CharSequence {
     public:
         explicit PasswordCharSequence(CharSequence* source) : mSource(source) {}
         size_t length() const override { return mSource ? mSource->length() : 0; }

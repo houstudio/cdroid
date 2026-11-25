@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ACTIONINTERFACES_H
 #define CDROID_ESPRESSO_ACTIONINTERFACES_H
+#include <core/cdroidefs.h>
 
 /*
  * The android.support.test.espresso.action leaf interfaces: CoordinatesProvider,
@@ -22,7 +23,7 @@ class UiController;
 using FloatCoord = std::array<float, 2>;
 
 /** android.support.test.espresso.action.CoordinatesProvider. */
-class CoordinatesProvider {
+class CDROID_PUBLIC_API CoordinatesProvider {
 public:
     virtual ~CoordinatesProvider() = default;
     /** Calculates coordinates of a view. */
@@ -32,7 +33,7 @@ public:
 using CoordinatesProviderPtr = std::shared_ptr<CoordinatesProvider>;
 
 /** android.support.test.espresso.action.Tapper. */
-class Tapper {
+class CDROID_PUBLIC_API Tapper {
 public:
     enum class Status { SUCCESS, FAILURE, WARNING };
 
@@ -47,7 +48,7 @@ public:
 using TapperPtr = std::shared_ptr<Tapper>;
 
 /** android.support.test.espresso.action.Swiper. */
-class Swiper {
+class CDROID_PUBLIC_API Swiper {
 public:
     enum class Status { SUCCESS, FAILURE };
 
@@ -62,7 +63,7 @@ public:
 using SwiperPtr = std::shared_ptr<Swiper>;
 
 /** android.support.test.espresso.action.PrecisionDescriber. */
-class PrecisionDescriber {
+class CDROID_PUBLIC_API PrecisionDescriber {
 public:
     virtual ~PrecisionDescriber() = default;
     /** Describes the precision of the touch. */

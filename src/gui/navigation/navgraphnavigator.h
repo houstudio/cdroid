@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __NAVGRAPH_NAVIGATOR_H__
 #define __NAVGRAPH_NAVIGATOR_H__
+#include <core/cdroidefs.h>
 #include <navigation/navigator.h>
 #include <navigation/navgraph.h>
 
 namespace cdroid{
-class NavGraphNavigator :public Navigator{
+class CDROID_PUBLIC_API NavGraphNavigator :public Navigator{
 private:
     // androidx NavGraphNavigator (NavGraphNavigator.kt:34) holds the NavigatorProvider, NOT a
     // Context: the start destination's navigator is resolved BY NAME through the provider

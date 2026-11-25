@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INTERPOLATOR_H__
 #define __INTERPOLATOR_H__
+#include <core/cdroidefs.h>
 #include <math.h>
 #include <vector>
 #include <core/path.h>
@@ -27,7 +28,7 @@ class Context;
 /* Interploater is owned by caller.
  * All cdroid's internal interpolators is goblal pointer which is  not freeable
  * */
-class TimeInterpolator{
+class CDROID_PUBLIC_API TimeInterpolator{
 public:
     virtual float getInterpolation(float input)const=0;
     virtual ~TimeInterpolator()=default;
@@ -35,7 +36,7 @@ public:
 
 using Interpolator=TimeInterpolator;
 
-class BaseInterpolator:public Interpolator{
+class CDROID_PUBLIC_API BaseInterpolator:public Interpolator{
 private:
     int mChangingConfiguration;
 public:
@@ -44,7 +45,7 @@ public:
     void setChangingConfiguration(int changingConfiguration);
 };
 
-class LinearInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API LinearInterpolator:public BaseInterpolator{
 public:
     static const LinearInterpolator*const Instance;
     LinearInterpolator():BaseInterpolator(){}
@@ -52,7 +53,7 @@ public:
     float getInterpolation(float input)const{return input;}
 };
 
-class AccelerateInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API AccelerateInterpolator:public BaseInterpolator{
 private:
     float mFactor;
     double mDoubleFactor;
@@ -63,7 +64,7 @@ public:
     float getInterpolation(float input)const override;
 };
 
-class DecelerateInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API DecelerateInterpolator:public BaseInterpolator{
 private:
     float mFactor;
 public:
@@ -73,7 +74,7 @@ public:
     float getInterpolation(float input)const override;
 };
 
-class AnticipateInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API AnticipateInterpolator:public BaseInterpolator{
 private:
     float mTension;
 public:
@@ -83,7 +84,7 @@ public:
     float getInterpolation(float t)const override;
 };
 
-class CycleInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API CycleInterpolator:public BaseInterpolator{
 private:
     float mCycles;
 public:
@@ -92,7 +93,7 @@ public:
     float getInterpolation(float input)const override;
 };
 
-class OvershootInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API OvershootInterpolator:public BaseInterpolator{
 private:
     float mTension;
 public:
@@ -106,7 +107,7 @@ public:
  * An interpolator where the change starts backward then flings forward and overshoots
  * the target value and finally goes back to the final value.
  */
-class AnticipateOvershootInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API AnticipateOvershootInterpolator:public BaseInterpolator{
 private:
     float mTension;
     static float a(float t, float s);
@@ -118,7 +119,7 @@ public:
     float getInterpolation(float t)const override;
 };
 
-class BounceInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API BounceInterpolator:public BaseInterpolator{
 private:
     static float bounce(float t);
 public:
@@ -126,7 +127,7 @@ public:
     float getInterpolation(float t)const override;
 };
 
-class AccelerateDecelerateInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API AccelerateDecelerateInterpolator:public BaseInterpolator{
 public:
     static const AccelerateDecelerateInterpolator*const Instance;
     AccelerateDecelerateInterpolator()=default;
@@ -135,7 +136,7 @@ public:
 };
 
 
-class PathInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API PathInterpolator:public BaseInterpolator{
 private:
     static constexpr float PRECISION = 0.002f;
     std::vector<float>mX;
@@ -153,12 +154,12 @@ public:
     float getInterpolation(float t)const override;
 };
 
-class BackGestureInterpolator:public PathInterpolator{
+class CDROID_PUBLIC_API BackGestureInterpolator:public PathInterpolator{
 public:
     BackGestureInterpolator();
 };
 
-class LookupTableInterpolator:public BaseInterpolator{
+class CDROID_PUBLIC_API LookupTableInterpolator:public BaseInterpolator{
 private:
     std::vector<float> mValues;
     float mStepSize;
@@ -169,25 +170,25 @@ public:
     float getInterpolation(float input)const override;
 };
 
-class FastOutSlowInInterpolator :public LookupTableInterpolator{
+class CDROID_PUBLIC_API FastOutSlowInInterpolator :public LookupTableInterpolator{
 public:
     static const FastOutSlowInInterpolator*const Instance;
     FastOutSlowInInterpolator();
 };
 
-class LinearOutSlowInInterpolator:public LookupTableInterpolator{
+class CDROID_PUBLIC_API LinearOutSlowInInterpolator:public LookupTableInterpolator{
 public:
     static const LinearOutSlowInInterpolator*const Instance;
     LinearOutSlowInInterpolator();
 };
 
-class FastOutLinearInInterpolator:public LookupTableInterpolator{
+class CDROID_PUBLIC_API FastOutLinearInInterpolator:public LookupTableInterpolator{
 public:
     static const FastOutLinearInInterpolator*const Instance;
     FastOutLinearInInterpolator();
 };
 
-class BezierSCurveInterpolator:public LookupTableInterpolator{
+class CDROID_PUBLIC_API BezierSCurveInterpolator:public LookupTableInterpolator{
 public:
     static const BezierSCurveInterpolator*const Instance;
 public:

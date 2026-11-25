@@ -11,6 +11,7 @@
  *********************************************************************************/
 #ifndef __CDROID_TRANSITION_CHANGEIMAGETRANSFORM_H__
 #define __CDROID_TRANSITION_CHANGEIMAGETRANSFORM_H__
+#include <core/cdroidefs.h>
 
 #include <transition/transition.h>
 
@@ -23,7 +24,7 @@ class AttributeSet;
  * Captures an ImageView's matrix before and after the scene change and animates it.
  * Ported from android-36 android.transition.ChangeImageTransform.
  */
-class ChangeImageTransform: public Transition {
+class CDROID_PUBLIC_API ChangeImageTransform: public Transition {
   public:
     ChangeImageTransform() = default;
     ChangeImageTransform(Context* context, AttributeSet* attrs): Transition(context, attrs) {}

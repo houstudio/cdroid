@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_GESTURE_H__
 #define __CDROID_GESTURE_H__
+#include <core/cdroidefs.h>
 #include <vector>
 #include <atomic>
 #include <core/rect.h>
@@ -26,7 +27,7 @@
 
 namespace cdroid{
 typedef Cairo::RefPtr<Cairo::ImageSurface> Bitmap;
-class Gesture:public Parcelable {
+class CDROID_PUBLIC_API Gesture:public Parcelable {
 private:
     static constexpr long GESTURE_ID_BASE =0x20242024;// SystemClock::currentTimeMillis();
     static constexpr int BITMAP_RENDERING_WIDTH = 2;

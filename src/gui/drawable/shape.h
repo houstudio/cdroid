@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __SHAPE_H__
 #define __SHAPE_H__
+#include <core/cdroidefs.h>
 #include <core/canvas.h>
 #include <core/path.h>
 #include <core/outline.h>
 namespace cdroid{
 
-class Shape{
+class CDROID_PUBLIC_API Shape{
 protected:
     int mWidth,mHeight;
     int mStrokeColor;
@@ -73,7 +74,7 @@ public:
     virtual Shape*clone()const=0;
 };
 
-class RectShape:public Shape{
+class CDROID_PUBLIC_API RectShape:public Shape{
 protected:
     std::vector<float>mOuterRadii;
     std::vector<float>mInnerRadii;
@@ -93,7 +94,7 @@ public:
     RectShape*clone()const override;
 };
 
-class ArcShape:public RectShape{
+class CDROID_PUBLIC_API ArcShape:public RectShape{
 private:
     float mStartAngle;
     float mSweepAngle;
@@ -106,7 +107,7 @@ public:
     void draw(Canvas&canvas,int x=0,int y=0)override;
 };
 
-class OvalShape:public RectShape{
+class CDROID_PUBLIC_API OvalShape:public RectShape{
 private:
     float mInnerRadius;
     float mInnerRadiusRatio;
@@ -127,7 +128,7 @@ public:
     OvalShape*clone()const override;
 };
 
-class RoundRectShape:public RectShape{
+class CDROID_PUBLIC_API RoundRectShape:public RectShape{
 private:
     void drawRound(Canvas&canvas,const Rect&r,const std::vector<float>&radii);
 protected:
@@ -141,7 +142,7 @@ public:
     RoundRectShape*clone()const override;
 };
 
-class PathShape:public Shape{
+class CDROID_PUBLIC_API PathShape:public Shape{
 private:
     float mStdWidth;
     float mStdHeight;

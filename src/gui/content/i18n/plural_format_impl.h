@@ -15,6 +15,7 @@
 
 #ifndef PLURALFORMAT_IMPL_H
 #define PLURALFORMAT_IMPL_H
+#include <core/cdroidefs.h>
 
 #include "data_resource.h"
 #include "locale_info.h"
@@ -23,7 +24,7 @@
 
 namespace cdroid {
 namespace i18n {
-class PluralFormatImpl {
+class CDROID_PUBLIC_API PluralFormatImpl {
 public:
     PluralFormatImpl(LocaleInfo &locale, I18nStatus &status);
     virtual ~PluralFormatImpl();

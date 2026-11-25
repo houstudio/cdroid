@@ -17,13 +17,14 @@
 */
 #ifndef __SWIPE_DISMISS_FRAMELAYOUT_H__
 #define __SWIPE_DISMISS_FRAMELAYOUT_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/wear/dismissibleframelayout.h>
 namespace cdroid{
-class SwipeDismissFrameLayout:public DismissibleFrameLayout {
+class CDROID_PUBLIC_API SwipeDismissFrameLayout:public DismissibleFrameLayout {
 public:
     static constexpr float DEFAULT_DISMISS_DRAG_WIDTH_RATIO = 0.33f;
 
-    class Callback:public EventSet{
+    class CDROID_PUBLIC_API Callback:public EventSet{
     public:
         std::function<void(SwipeDismissFrameLayout&)> onSwipeStarted;
         std::function<void(SwipeDismissFrameLayout&)> onSwipeCanceled;

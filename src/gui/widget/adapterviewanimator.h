@@ -17,12 +17,13 @@
 + *********************************************************************************/
 #ifndef __ADAPTERVIEW_ANIMATOR_H__
 #define __ADAPTERVIEW_ANIMATOR_H__
+#include <core/cdroidefs.h>
 #include <widget/adapterview.h>
 #include <widget/framelayout.h>
 
 namespace cdroid{
 
-class AdapterViewAnimator:public AdapterView{
+class CDROID_PUBLIC_API AdapterViewAnimator:public AdapterView{
 private:
     static constexpr int DEFAULT_ANIMATION_DURATION = 200;
     /* Private touch states.*/
@@ -34,7 +35,7 @@ private:
     Runnable mPendingCheckForTap;
     int mTouchMode = TOUCH_MODE_NONE;
 
-    class ViewAndMetaData {
+    class CDROID_PUBLIC_API ViewAndMetaData {
     public:
         View* view;
         int relativeIndex;
@@ -119,7 +120,7 @@ public:
     void deferNotifyDataSetChanged();
     virtual void advance();
 
-    class SavedState : public View::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState : public View::BaseSavedState {
     public:
         int whichChild;
         SavedState(Parcelable& superState, int whichChild);

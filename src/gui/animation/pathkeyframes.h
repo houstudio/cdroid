@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_PATHKEYFRAMES_H__
 #define __ANIMATION_PATHKEYFRAMES_H__
+#include <core/cdroidefs.h>
 // Port of android.animation.PathKeyframes (android-36): keyframes sampled
 // from a Path (fraction/x/y triples from Path::approximate) plus the X/Y
 // projections used by AnimatorInflater.setupObjectAnimator's path case.
@@ -28,7 +29,7 @@ namespace cdroid{
 
 // enable_shared_from_this: the X/Y projections share ownership of the parent
 // (AOSP inner classes capture the outer instance; GC keeps it alive).
-class PathKeyframes:public virtual Keyframes,public std::enable_shared_from_this<PathKeyframes>{
+class CDROID_PUBLIC_API PathKeyframes:public virtual Keyframes,public std::enable_shared_from_this<PathKeyframes>{
 private:
     static constexpr int FRACTION_OFFSET = 0;
     static constexpr int X_OFFSET = 1;
@@ -67,7 +68,7 @@ public:
     IntKeyframes*createYIntKeyframes();
 };
 
-class PathKeyframes::FloatKeyframesBase:public virtual FloatKeyframes{
+class CDROID_PUBLIC_API PathKeyframes::FloatKeyframesBase:public virtual FloatKeyframes{
 protected:
     std::shared_ptr<PathKeyframes>mPath;
     AnimateValue mValue;
@@ -79,7 +80,7 @@ public:
     const AnimateValue& getValue(float fraction)override;
 };
 
-class PathKeyframes::IntKeyframesBase:public virtual IntKeyframes{
+class CDROID_PUBLIC_API PathKeyframes::IntKeyframesBase:public virtual IntKeyframes{
 protected:
     std::shared_ptr<PathKeyframes>mPath;
     AnimateValue mValue;
@@ -91,28 +92,28 @@ public:
     const AnimateValue& getValue(float fraction)override;
 };
 
-class PathKeyframes::XFloatKeyframes:public PathKeyframes::FloatKeyframesBase{
+class CDROID_PUBLIC_API PathKeyframes::XFloatKeyframes:public PathKeyframes::FloatKeyframesBase{
 public:
     XFloatKeyframes(const std::shared_ptr<PathKeyframes>&path);
     float getFloatValue(float fraction)override;
     Keyframes*clone()const override;
 };
 
-class PathKeyframes::YFloatKeyframes:public PathKeyframes::FloatKeyframesBase{
+class CDROID_PUBLIC_API PathKeyframes::YFloatKeyframes:public PathKeyframes::FloatKeyframesBase{
 public:
     YFloatKeyframes(const std::shared_ptr<PathKeyframes>&path);
     float getFloatValue(float fraction)override;
     Keyframes*clone()const override;
 };
 
-class PathKeyframes::XIntKeyframes:public PathKeyframes::IntKeyframesBase{
+class CDROID_PUBLIC_API PathKeyframes::XIntKeyframes:public PathKeyframes::IntKeyframesBase{
 public:
     XIntKeyframes(const std::shared_ptr<PathKeyframes>&path);
     int getIntValue(float fraction)override;
     Keyframes*clone()const override;
 };
 
-class PathKeyframes::YIntKeyframes:public PathKeyframes::IntKeyframesBase{
+class CDROID_PUBLIC_API PathKeyframes::YIntKeyframes:public PathKeyframes::IntKeyframesBase{
 public:
     YIntKeyframes(const std::shared_ptr<PathKeyframes>&path);
     int getIntValue(float fraction)override;

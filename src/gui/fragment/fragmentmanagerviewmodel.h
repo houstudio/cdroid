@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTMANAGERVIEWMODEL_H__
 #define __FRAGMENTMANAGERVIEWMODEL_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentManagerViewModel. The always up-to-date
  * view of a FragmentManager's non-config state: retained Fragments, child
@@ -33,7 +34,7 @@ namespace lifecycle{ class ViewModelStore; }
 
 class Fragment;
 
-class FragmentManagerViewModel : public lifecycle::ViewModel{
+class CDROID_PUBLIC_API FragmentManagerViewModel : public lifecycle::ViewModel{
 public:
     explicit FragmentManagerViewModel(bool stateAutomaticallySaved);
     ~FragmentManagerViewModel() override;

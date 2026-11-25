@@ -21,6 +21,7 @@
  */
 #ifndef __CONSTRAINTLAYOUT_CORE_CACHE_H__
 #define __CONSTRAINTLAYOUT_CORE_CACHE_H__
+#include <core/cdroidefs.h>
 
 #include <core/pools.h>
 #include <vector>
@@ -39,7 +40,7 @@ namespace cdroid {
  * SolverVariable are included in full (no forward decl) so the owning pool destructors can delete
  * them; the include chain is acyclic (linear_system.h forward-declares Cache, never includes it).
  */
-class Cache {
+class CDROID_PUBLIC_API Cache {
   public:
     Pools::SimplePool<ArrayRow>      mOptimizedArrayRowPool;
     Pools::SimplePool<ArrayRow>      mArrayRowPool;

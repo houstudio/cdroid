@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_VECTOR_DRAWABLE_H__
 #define __CDROID_VECTOR_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <unordered_map>
 #include <content/typedvalue.h>
 #include <drawable/drawable.h>
@@ -32,7 +33,7 @@ namespace hwui{
     class Tree;
 }
 class AnimatedVectorDrawable;
-class VectorDrawable:public Drawable {
+class CDROID_PUBLIC_API VectorDrawable:public Drawable {
 public:
     class VectorDrawableState;
     class VGroup;
@@ -111,7 +112,7 @@ public:
     void setAntiAlias(bool aa);
     void inflate(Resources& r,XmlPullParser&,const AttributeSet&,const Resources::Theme* theme)override;
 public:
-    class VObject {
+    class CDROID_PUBLIC_API VObject {
         friend VectorDrawableState;
         friend VGroup;
         hwui::Tree* mTreePtr = nullptr;
@@ -139,7 +140,7 @@ public:
     // the C++ spelling of AnimatedVectorDrawable's instanceof dispatch
     // (java:840-848); the "unsupported type" branch is unrepresentable by
     // construction — only these two ever enter the map.
-    struct VGTarget {
+    struct CDROID_PUBLIC_API VGTarget {
         VObject* object = nullptr;
         VectorDrawableState* state = nullptr;
         VGTarget() = default;
@@ -152,7 +153,7 @@ public:
     };
 };
 
-class VectorDrawable::VectorDrawableState:public std::enable_shared_from_this<VectorDrawableState> ,public ConstantState {
+class CDROID_PUBLIC_API VectorDrawable::VectorDrawableState:public std::enable_shared_from_this<VectorDrawableState> ,public ConstantState {
 protected:
     friend VectorDrawable;
     friend AnimatedVectorDrawable;
@@ -219,7 +220,7 @@ public:
     float getAlpha();
 };
 
-class VectorDrawable::VGroup:public VectorDrawable::VObject {
+class CDROID_PUBLIC_API VectorDrawable::VGroup:public VectorDrawable::VObject {
 private:
     static constexpr int ROTATION_INDEX = 0;
     static constexpr int PIVOT_X_INDEX = 1;
@@ -301,7 +302,7 @@ public:
 /**
  * Common Path information for clip path and normal path.
  */
-class VectorDrawable::VPath:public VectorDrawable::VObject {
+class CDROID_PUBLIC_API VectorDrawable::VPath:public VectorDrawable::VObject {
 protected:
     friend VGroup;
     friend VectorDrawable;
@@ -325,7 +326,7 @@ public:
 /**
  * Clip path, which only has name and pathData.
  */
-class VectorDrawable::VClipPath:public VPath {
+class CDROID_PUBLIC_API VectorDrawable::VClipPath:public VPath {
 private:
     hwui::ClipPath* mNativePtr;
 public:
@@ -345,7 +346,7 @@ public:
 /**
  * Normal path, which contains all the fill / paint information.
  */
-class VectorDrawable::VFullPath:public VPath {
+class CDROID_PUBLIC_API VectorDrawable::VFullPath:public VPath {
 private:
     static constexpr int STROKE_WIDTH_INDEX = 0;
     static constexpr int STROKE_COLOR_INDEX = 1;

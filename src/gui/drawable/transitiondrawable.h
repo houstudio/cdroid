@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TRANSMITION_DRAWABLE_H__
 #define __TRANSMITION_DRAWABLE_H__
+#include <core/cdroidefs.h>
 #include <drawable/layerdrawable.h>
 
 namespace cdroid{
 
-class TransitionDrawable:public LayerDrawable{
+class CDROID_PUBLIC_API TransitionDrawable:public LayerDrawable{
 private:
     static constexpr int TRANSITION_STARTING = 0;
     static constexpr int TRANSITION_RUNNING = 1;
@@ -37,7 +38,7 @@ private:
     int  mOriginalDuration = 0;
     int  mAlpha = 0;        // no-arg ctor path leaves these uninit otherwise
 
-    class TransitionState:public LayerDrawable::LayerState{
+    class CDROID_PUBLIC_API TransitionState:public LayerDrawable::LayerState{
     public:
         TransitionState(TransitionState* orig, TransitionDrawable* owner, Resources* res);
         TransitionDrawable*newDrawable()override;

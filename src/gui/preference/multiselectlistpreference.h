@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_MULTISELECT_LIST_PREFERENCE_H__
 #define __CDROID_MULTISELECT_LIST_PREFERENCE_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <set>
@@ -31,7 +32,7 @@ class Parcel;
  * displays a list of entries as a dialog. This preference saves a set of
  * strings.
  */
-class MultiSelectListPreference : public DialogPreference {
+class CDROID_PUBLIC_API MultiSelectListPreference : public DialogPreference {
 public:
     MultiSelectListPreference(Context& context);
     MultiSelectListPreference(Context& context, const AttributeSet& attrs);
@@ -61,7 +62,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "MultiSelectListPreference"; }
 
-    class SavedState : public Preference::BaseSavedState {
+    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
     public:
         std::set<std::string> mValues;
         SavedState(Parcel& source);

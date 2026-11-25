@@ -15,6 +15,7 @@
 
 #ifndef DATE_TIME_DATA_H
 #define DATE_TIME_DATA_H
+#include <core/cdroidefs.h>
 
 #include <string>
 #include "i18n_memory_adapter.h"
@@ -29,7 +30,7 @@
 
 namespace cdroid {
 namespace i18n {
-class DateTimeData {
+class CDROID_PUBLIC_API DateTimeData {
 public:
     DateTimeData(const char *amPmMarkers, const char *configs, const int size);
     ~DateTimeData();

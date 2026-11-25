@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __PATTERN_LOCK_VIEW_H__
 #define __PATTERN_LOCK_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <limits>
 #include <cfloat>
 namespace cdroid{
 
-class PatternLockView:public View{
+class CDROID_PUBLIC_API PatternLockView:public View{
 private:
     static constexpr int DEFAULT_PATTERN_DOT_COUNT = 3;
     static constexpr bool PROFILE_DRAWING = false;
@@ -63,7 +64,7 @@ public:
          */
         WRONG = 2
     };
-    class DotState {
+    class CDROID_PUBLIC_API DotState {
     public:
         float mScale = 1.0f;
         float mTranslateY = 0.0f;
@@ -73,7 +74,7 @@ public:
         float mLineEndY = FLT_MIN;//std::numeric_limits<float>::min();//Float.MIN_VALUE;
         ValueAnimator* mLineAnimator;
     };
-    class Dot{
+    class CDROID_PUBLIC_API Dot{
     private:
 	friend PatternLockView;
 	PatternLockView*mPLV;
@@ -85,7 +86,7 @@ public:
         int getRow();
         int getColumn();
     };
-    struct PatternLockViewListener {
+    struct CDROID_PUBLIC_API PatternLockViewListener {
         CallbackBase<void> onStarted;
         CallbackBase<void,const std::vector<Dot*>&> onProgress;
         CallbackBase<void,const std::vector<Dot*>&> onComplete;

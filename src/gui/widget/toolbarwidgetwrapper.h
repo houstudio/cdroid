@@ -1,5 +1,6 @@
 #ifndef __TOOLBARWIDGETWRAPPER_H__
 #define __TOOLBARWIDGETWRAPPER_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.appcompat.widget.ToolbarWidgetWrapper — the DecorToolbar implementation that
  * adapts a Toolbar to behave as the window's decor action bar. Owns the display-option state, the
@@ -25,7 +26,7 @@ class Drawable;
 class View;
 class ViewGroup;
 
-class ToolbarWidgetWrapper : public DecorToolbar{
+class CDROID_PUBLIC_API ToolbarWidgetWrapper : public DecorToolbar{
 public:
     ToolbarWidgetWrapper(Toolbar* toolbar, bool style);
     ~ToolbarWidgetWrapper() override;

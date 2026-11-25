@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __ANIMATION_H__
 #define __ANIMATION_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 
 #include <animation/transformation.h>
 
 namespace cdroid{
 class TypedValue;
-class Animation{
+class CDROID_PUBLIC_API Animation{
 public:
     static constexpr int INFINITE=-1;
     static constexpr int RESTART = 1;
@@ -35,14 +36,14 @@ public:
     static constexpr int ZORDER_NORMAL = 0;
     static constexpr int ZORDER_TOP = 1;
     static constexpr int ZORDER_BOTTOM = -1;
-    struct AnimationListener{
+    struct CDROID_PUBLIC_API AnimationListener{
         std::function<void(Animation&)>onAnimationStart;
         std::function<void(Animation&)>onAnimationEnd;
         std::function<void(Animation&)>onAnimationRepeat;
     };
     // AOSP: public static class Description (was protected in CDROID; non-Animation
     // consumers like GridLayoutAnimationController parse float|fraction delays).
-    class Description{
+    class CDROID_PUBLIC_API Description{
     public:
         int type;
         float value;

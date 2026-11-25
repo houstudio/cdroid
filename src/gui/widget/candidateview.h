@@ -18,12 +18,13 @@
 
 #ifndef __CANDIDATE_VIEW_H__
 #define __CANDIDATE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 #include <text/paint.h>
 #include <view/gesturedetector.h>
 namespace cdroid{
 
-class CandidateView:public View{
+class CDROID_PUBLIC_API CandidateView:public View{
 public:
     DECLARE_UIEVENT(void,OnPredictChange,CandidateView&,const std::string&,int candidateId);
 private:

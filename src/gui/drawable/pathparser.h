@@ -17,9 +17,10 @@
  *********************************************************************************/
 #ifndef __PARTH_PARSER_H__
 #define __PARTH_PARSER_H__
+#include <core/cdroidefs.h>
 #include <core/path.h>
 namespace cdroid{
-class PathParser {
+class CDROID_PUBLIC_API PathParser {
 public:
     /**
      * PathData class is a wrapper around the native PathData object, which contains
@@ -27,7 +28,7 @@ public:
      * associated with each verb stored in PathData. This data can then be used to
      * generate commands to manipulate a Path.
      */
-    class PathData {
+    class CDROID_PUBLIC_API PathData {
     private:
         friend PathParser;
         void* mNativePathData;

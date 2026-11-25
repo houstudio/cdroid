@@ -1,5 +1,6 @@
 #ifndef __SUGGESTION_RANGE_SPAN_H__
 #define __SUGGESTION_RANGE_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 #include <text/textpaint.h>
 namespace cdroid {
@@ -7,7 +8,7 @@ namespace cdroid {
 /*android-36 android.text.style.SuggestionRangeSpan — a CharacterStyle that
   paints a suggestion background (bgColor) over its range (parcel surface
   deferred; see parcelablespan.h).*/
-class SuggestionRangeSpan : public CharacterStyle {
+class CDROID_PUBLIC_API SuggestionRangeSpan : public CharacterStyle {
 public:
     SuggestionRangeSpan() : mBackgroundColor(0) {}
 

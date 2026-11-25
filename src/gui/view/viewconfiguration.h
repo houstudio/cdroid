@@ -1,11 +1,12 @@
 #ifndef __VIEW_CONFIGURATION_H__
 #define __VIEW_CONFIGURATION_H__
+#include <core/cdroidefs.h>
 #include <climits>
 namespace cdroid{
 
 class Context;
 
-class ViewConfiguration{
+class CDROID_PUBLIC_API ViewConfiguration{
 private:
     static constexpr int SCROLL_BAR_SIZE = 4;
 

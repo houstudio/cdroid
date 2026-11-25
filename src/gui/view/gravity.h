@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __GRAVITY_H__
 #define __GRAVITY_H__
+#include <core/cdroidefs.h>
 #include <core/rect.h>
 #include <string>
 
 namespace cdroid{
 
-class Gravity{
+class CDROID_PUBLIC_API Gravity{
 public:
     enum{
         /** Constant indicating that no gravity has been set **/

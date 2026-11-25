@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAME_SEQUENCE_H__
 #define __FRAME_SEQUENCE_H__
+#include <core/cdroidefs.h>
 
 #include <map>
 #include <vector>
@@ -27,14 +28,14 @@
 namespace cdroid{
 class FrameSequenceState;
 class Context;
-class FrameSequence {
+class CDROID_PUBLIC_API FrameSequence {
 public:
     static constexpr uint32_t COLOR_8888_ALPHA_MASK = 0xff000000;
     static constexpr uint32_t COLOR_TRANSPARENT = 0x0;
 public:
     typedef std::function<bool(const uint8_t*,uint32_t)>Verifier;
     typedef std::function<FrameSequence*(std::istream&)> Factory;
-    struct Registry{
+    struct CDROID_PUBLIC_API Registry{
         Factory factory;
         Verifier verifier;
         uint32_t magicSize;
@@ -82,7 +83,7 @@ public:
     static bool isAnimated(const void* data, size_t size);
 };
 
-class FrameSequenceState {
+class CDROID_PUBLIC_API FrameSequenceState {
 public:
     /**
     * Produces a frame of animation in the output buffer, drawing (at minimum) the delta since

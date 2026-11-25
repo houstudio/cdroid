@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_UTILS_H__
 #define __ANIMATION_UTILS_H__
+#include <core/cdroidefs.h>
 #include <memory>
 #include <map>
 #include <utility>
@@ -26,7 +27,7 @@
 #include <content/resources.h>   // Resources::Theme (the @hide loadInterpolator face)
 namespace cdroid{
 
-class AnimationUtils{
+class CDROID_PUBLIC_API AnimationUtils{
 private:
     // Interpolator cache, keyed by resource id alone — the table is bounded by
     // the number of distinct interpolator resources (dozens), so it never

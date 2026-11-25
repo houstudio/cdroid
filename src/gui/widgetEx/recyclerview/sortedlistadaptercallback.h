@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SORTED_LIST_ADAPTER_CALLBACK_H__
 #define __SORTED_LIST_ADAPTER_CALLBACK_H__
+#include <core/cdroidefs.h>
 
 #include <widgetEx/recyclerview/recyclerview.h>
 #include <widgetEx/recyclerview/sortedlist.h>
@@ -29,7 +30,7 @@ namespace cdroid {
  * to an Adapter.
  */
 template <class T>
-class SortedListAdapterCallback : public SortedList<T>::Callback {
+class CDROID_PUBLIC_API SortedListAdapterCallback : public SortedList<T>::Callback {
 private:
     RecyclerView::Adapter& mAdapter;
 public:

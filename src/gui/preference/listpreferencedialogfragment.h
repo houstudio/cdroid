@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_LIST_PREFERENCE_DIALOG_FRAGMENT_H__
 #define __CDROID_LIST_PREFERENCE_DIALOG_FRAGMENT_H__
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <preference/preferencedialogfragment.h>
@@ -28,7 +29,7 @@ namespace cdroid {
  * Port of androidx.preference.ListPreferenceDialogFragmentCompat (Compat
  * suffix dropped).
  */
-class ListPreferenceDialogFragment : public PreferenceDialogFragment {
+class CDROID_PUBLIC_API ListPreferenceDialogFragment : public PreferenceDialogFragment {
 public:
     static ListPreferenceDialogFragment* newInstance(const std::string& key);
 

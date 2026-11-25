@@ -2,12 +2,13 @@
 // Source: attrs.xml, attrs_manifest.xml, attrs_cdroid.xml  (fw-ids: framework_attrids.txt)
 #ifndef __FRAMEWORK_STYLEABLE_H__
 #define __FRAMEWORK_STYLEABLE_H__
+#include <core/cdroidefs.h>
 #include <cstdint>
 #include <cstddef>
 namespace cdroid {
 namespace internal { namespace R { namespace styleable {
     // AbsListView (12 attrs)
-    extern const uint32_t AbsListView[];
+    CDROID_PUBLIC_API extern const uint32_t AbsListView[];
     constexpr int AbsListView_listSelector = 0;
     constexpr int AbsListView_drawSelectorOnTop = 1;
     constexpr int AbsListView_stackFromBottom = 2;
@@ -22,16 +23,16 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AbsListView_fastScrollStyle = 11;
 
     // AbsoluteLayoutLayout (2 attrs)
-    extern const uint32_t AbsoluteLayoutLayout[];
+    CDROID_PUBLIC_API extern const uint32_t AbsoluteLayoutLayout[];
     constexpr int AbsoluteLayoutLayout_layout_x = 0;
     constexpr int AbsoluteLayoutLayout_layout_y = 1;
 
     // AndroidManifestAction (1 attrs)
-    extern const uint32_t AndroidManifestAction[];
+    CDROID_PUBLIC_API extern const uint32_t AndroidManifestAction[];
     constexpr int AndroidManifestAction_name = 0;
 
     // AndroidManifestActivity (68 attrs)
-    extern const uint32_t AndroidManifestActivity[];
+    CDROID_PUBLIC_API extern const uint32_t AndroidManifestActivity[];
     constexpr int AndroidManifestActivity_theme = 0;
     constexpr int AndroidManifestActivity_label = 1;
     constexpr int AndroidManifestActivity_icon = 2;
@@ -102,7 +103,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AndroidManifestActivity_alwaysFocusable = 67;
 
     // AndroidManifestApplication (80 attrs)
-    extern const uint32_t AndroidManifestApplication[];
+    CDROID_PUBLIC_API extern const uint32_t AndroidManifestApplication[];
     constexpr int AndroidManifestApplication_theme = 0;
     constexpr int AndroidManifestApplication_label = 1;
     constexpr int AndroidManifestApplication_icon = 2;
@@ -185,15 +186,15 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AndroidManifestApplication_alternateLauncherLabels = 79;
 
     // AndroidManifestCategory (1 attrs)
-    extern const uint32_t AndroidManifestCategory[];
+    CDROID_PUBLIC_API extern const uint32_t AndroidManifestCategory[];
     constexpr int AndroidManifestCategory_name = 0;
 
     // ButtonBarLayout (1 attrs)
-    extern const uint32_t ButtonBarLayout[];
+    CDROID_PUBLIC_API extern const uint32_t ButtonBarLayout[];
     constexpr int ButtonBarLayout_allowStacking = 0;
 
     // CardView (13 attrs)
-    extern const uint32_t CardView[];
+    CDROID_PUBLIC_API extern const uint32_t CardView[];
     constexpr int CardView_minWidth = 0;
     constexpr int CardView_minHeight = 1;
     constexpr int CardView_cardBackgroundColor = 2;
@@ -209,29 +210,29 @@ namespace internal { namespace R { namespace styleable {
     constexpr int CardView_contentPaddingBottom = 12;
 
     // ViewTag (2 attrs)
-    extern const uint32_t ViewTag[];
+    CDROID_PUBLIC_API extern const uint32_t ViewTag[];
     constexpr int ViewTag_value = 0;
     constexpr int ViewTag_id = 1;
 
     // Include (2 attrs)
-    extern const uint32_t Include[];
+    CDROID_PUBLIC_API extern const uint32_t Include[];
     constexpr int Include_id = 0;
     constexpr int Include_visibility = 1;
 
     // AdapterViewAnimator (4 attrs)
-    extern const uint32_t AdapterViewAnimator[];
+    CDROID_PUBLIC_API extern const uint32_t AdapterViewAnimator[];
     constexpr int AdapterViewAnimator_inAnimation = 0;
     constexpr int AdapterViewAnimator_outAnimation = 1;
     constexpr int AdapterViewAnimator_animateFirstView = 2;
     constexpr int AdapterViewAnimator_loopViews = 3;
 
     // AdapterViewFlipper (2 attrs)
-    extern const uint32_t AdapterViewFlipper[];
+    CDROID_PUBLIC_API extern const uint32_t AdapterViewFlipper[];
     constexpr int AdapterViewFlipper_flipInterval = 0;
     constexpr int AdapterViewFlipper_autoStart = 1;
 
     // AnalogClock (13 attrs)
-    extern const uint32_t AnalogClock[];
+    CDROID_PUBLIC_API extern const uint32_t AnalogClock[];
     constexpr int AnalogClock_dial = 0;
     constexpr int AnalogClock_hand_hour = 1;
     constexpr int AnalogClock_hand_minute = 2;
@@ -247,7 +248,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AnalogClock_hand_secondTintMode = 12;
 
     // AlertDialog (22 attrs)
-    extern const uint32_t AlertDialog[];
+    CDROID_PUBLIC_API extern const uint32_t AlertDialog[];
     constexpr int AlertDialog_fullDark = 0;
     constexpr int AlertDialog_topDark = 1;
     constexpr int AlertDialog_centerDark = 2;
@@ -272,7 +273,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AlertDialog_singleChoiceItemLayout = 21;
 
     // AutoCompleteTextView (9 attrs)
-    extern const uint32_t AutoCompleteTextView[];
+    CDROID_PUBLIC_API extern const uint32_t AutoCompleteTextView[];
     constexpr int AutoCompleteTextView_completionHint = 0;
     constexpr int AutoCompleteTextView_completionHintView = 1;
     constexpr int AutoCompleteTextView_completionThreshold = 2;
@@ -284,7 +285,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AutoCompleteTextView_popupTheme = 8;
 
     // CheckedTextView (5 attrs)
-    extern const uint32_t CheckedTextView[];
+    CDROID_PUBLIC_API extern const uint32_t CheckedTextView[];
     constexpr int CheckedTextView_checked = 0;
     constexpr int CheckedTextView_checkMark = 1;
     constexpr int CheckedTextView_checkMarkTint = 2;
@@ -292,19 +293,19 @@ namespace internal { namespace R { namespace styleable {
     constexpr int CheckedTextView_checkMarkGravity = 4;
 
     // Chronometer (2 attrs)
-    extern const uint32_t Chronometer[];
+    CDROID_PUBLIC_API extern const uint32_t Chronometer[];
     constexpr int Chronometer_format = 0;
     constexpr int Chronometer_countDown = 1;
 
     // CompoundButton (4 attrs)
-    extern const uint32_t CompoundButton[];
+    CDROID_PUBLIC_API extern const uint32_t CompoundButton[];
     constexpr int CompoundButton_checked = 0;
     constexpr int CompoundButton_button = 1;
     constexpr int CompoundButton_buttonTint = 2;
     constexpr int CompoundButton_buttonTintMode = 3;
 
     // ExpandableListView (11 attrs)
-    extern const uint32_t ExpandableListView[];
+    CDROID_PUBLIC_API extern const uint32_t ExpandableListView[];
     constexpr int ExpandableListView_groupIndicator = 0;
     constexpr int ExpandableListView_childIndicator = 1;
     constexpr int ExpandableListView_indicatorLeft = 2;
@@ -318,7 +319,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ExpandableListView_childIndicatorEnd = 10;
 
     // FontFamily (5 attrs)
-    extern const uint32_t FontFamily[];
+    CDROID_PUBLIC_API extern const uint32_t FontFamily[];
     constexpr int FontFamily_fontProviderAuthority = 0;
     constexpr int FontFamily_fontProviderQuery = 1;
     constexpr int FontFamily_fontProviderPackage = 2;
@@ -326,7 +327,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int FontFamily_fontProviderSystemFontFamily = 4;
 
     // FontFamilyFont (5 attrs)
-    extern const uint32_t FontFamilyFont[];
+    CDROID_PUBLIC_API extern const uint32_t FontFamilyFont[];
     constexpr int FontFamilyFont_font = 0;
     constexpr int FontFamilyFont_fontWeight = 1;
     constexpr int FontFamilyFont_fontStyle = 2;
@@ -334,11 +335,11 @@ namespace internal { namespace R { namespace styleable {
     constexpr int FontFamilyFont_fontVariationSettings = 4;
 
     // FrameLayout (1 attrs)
-    extern const uint32_t FrameLayout[];
+    CDROID_PUBLIC_API extern const uint32_t FrameLayout[];
     constexpr int FrameLayout_measureAllChildren = 0;
 
     // GridLayout (7 attrs)
-    extern const uint32_t GridLayout[];
+    CDROID_PUBLIC_API extern const uint32_t GridLayout[];
     constexpr int GridLayout_orientation = 0;
     constexpr int GridLayout_rowCount = 1;
     constexpr int GridLayout_rowOrderPreserved = 2;
@@ -348,7 +349,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GridLayout_alignmentMode = 6;
 
     // GridLayoutLayout (7 attrs)
-    extern const uint32_t GridLayoutLayout[];
+    CDROID_PUBLIC_API extern const uint32_t GridLayoutLayout[];
     constexpr int GridLayoutLayout_layout_gravity = 0;
     constexpr int GridLayoutLayout_layout_column = 1;
     constexpr int GridLayoutLayout_layout_row = 2;
@@ -358,7 +359,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GridLayoutLayout_layout_columnWeight = 6;
 
     // GridView (6 attrs)
-    extern const uint32_t GridView[];
+    CDROID_PUBLIC_API extern const uint32_t GridView[];
     constexpr int GridView_gravity = 0;
     constexpr int GridView_horizontalSpacing = 1;
     constexpr int GridView_verticalSpacing = 2;
@@ -367,7 +368,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GridView_numColumns = 5;
 
     // ImageView (11 attrs)
-    extern const uint32_t ImageView[];
+    CDROID_PUBLIC_API extern const uint32_t ImageView[];
     constexpr int ImageView_src = 0;
     constexpr int ImageView_scaleType = 1;
     constexpr int ImageView_adjustViewBounds = 2;
@@ -381,7 +382,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ImageView_drawableAlpha = 10;
 
     // KeyboardView (12 attrs)
-    extern const uint32_t KeyboardView[];
+    CDROID_PUBLIC_API extern const uint32_t KeyboardView[];
     constexpr int KeyboardView_shadowColor = 0;
     constexpr int KeyboardView_shadowRadius = 1;
     constexpr int KeyboardView_keyBackground = 2;
@@ -396,12 +397,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int KeyboardView_keyboardViewStyle = 11;
 
     // Layout (2 attrs)
-    extern const uint32_t Layout[];
+    CDROID_PUBLIC_API extern const uint32_t Layout[];
     constexpr int Layout_layout_width = 0;
     constexpr int Layout_layout_height = 1;
 
     // LinearLayout (9 attrs)
-    extern const uint32_t LinearLayout[];
+    CDROID_PUBLIC_API extern const uint32_t LinearLayout[];
     constexpr int LinearLayout_gravity = 0;
     constexpr int LinearLayout_orientation = 1;
     constexpr int LinearLayout_baselineAligned = 2;
@@ -413,14 +414,14 @@ namespace internal { namespace R { namespace styleable {
     constexpr int LinearLayout_dividerPadding = 8;
 
     // LinearLayoutLayout (4 attrs)
-    extern const uint32_t LinearLayoutLayout[];
+    CDROID_PUBLIC_API extern const uint32_t LinearLayoutLayout[];
     constexpr int LinearLayoutLayout_layout_gravity = 0;
     constexpr int LinearLayoutLayout_layout_width = 1;
     constexpr int LinearLayoutLayout_layout_height = 2;
     constexpr int LinearLayoutLayout_layout_weight = 3;
 
     // ListView (7 attrs)
-    extern const uint32_t ListView[];
+    CDROID_PUBLIC_API extern const uint32_t ListView[];
     constexpr int ListView_entries = 0;
     constexpr int ListView_divider = 1;
     constexpr int ListView_dividerHeight = 2;
@@ -430,7 +431,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ListView_overScrollFooter = 6;
 
     // MarginLayout (11 attrs)
-    extern const uint32_t MarginLayout[];
+    CDROID_PUBLIC_API extern const uint32_t MarginLayout[];
     constexpr int MarginLayout_layout_width = 0;
     constexpr int MarginLayout_layout_height = 1;
     constexpr int MarginLayout_layout_margin = 2;
@@ -444,7 +445,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int MarginLayout_layout_marginVertical = 10;
 
     // NumberPicker (18 attrs)
-    extern const uint32_t NumberPicker[];
+    CDROID_PUBLIC_API extern const uint32_t NumberPicker[];
     constexpr int NumberPicker_value = 0;
     constexpr int NumberPicker_textSize = 1;
     constexpr int NumberPicker_textColor = 2;
@@ -465,7 +466,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int NumberPicker_virtualButtonPressedDrawable = 17;
 
     // PopupWindow (6 attrs)
-    extern const uint32_t PopupWindow[];
+    CDROID_PUBLIC_API extern const uint32_t PopupWindow[];
     constexpr int PopupWindow_popupBackground = 0;
     constexpr int PopupWindow_popupAnimationStyle = 1;
     constexpr int PopupWindow_overlapAnchor = 2;
@@ -474,7 +475,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int PopupWindow_popupExitTransition = 5;
 
     // ProgressBar (27 attrs)
-    extern const uint32_t ProgressBar[];
+    CDROID_PUBLIC_API extern const uint32_t ProgressBar[];
     constexpr int ProgressBar_maxWidth = 0;
     constexpr int ProgressBar_maxHeight = 1;
     constexpr int ProgressBar_max = 2;
@@ -504,24 +505,24 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ProgressBar_min = 26;
 
     // RadioGroup (2 attrs)
-    extern const uint32_t RadioGroup[];
+    CDROID_PUBLIC_API extern const uint32_t RadioGroup[];
     constexpr int RadioGroup_orientation = 0;
     constexpr int RadioGroup_checkedButton = 1;
 
     // RatingBar (4 attrs)
-    extern const uint32_t RatingBar[];
+    CDROID_PUBLIC_API extern const uint32_t RatingBar[];
     constexpr int RatingBar_numStars = 0;
     constexpr int RatingBar_rating = 1;
     constexpr int RatingBar_stepSize = 2;
     constexpr int RatingBar_isIndicator = 3;
 
     // RelativeLayout (2 attrs)
-    extern const uint32_t RelativeLayout[];
+    CDROID_PUBLIC_API extern const uint32_t RelativeLayout[];
     constexpr int RelativeLayout_gravity = 0;
     constexpr int RelativeLayout_ignoreGravity = 1;
 
     // RelativeLayoutLayout (23 attrs)
-    extern const uint32_t RelativeLayoutLayout[];
+    CDROID_PUBLIC_API extern const uint32_t RelativeLayoutLayout[];
     constexpr int RelativeLayoutLayout_layout_toLeftOf = 0;
     constexpr int RelativeLayoutLayout_layout_toRightOf = 1;
     constexpr int RelativeLayoutLayout_layout_above = 2;
@@ -547,7 +548,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int RelativeLayoutLayout_layout_alignParentEnd = 22;
 
     // SearchView (16 attrs)
-    extern const uint32_t SearchView[];
+    CDROID_PUBLIC_API extern const uint32_t SearchView[];
     constexpr int SearchView_layout = 0;
     constexpr int SearchView_maxWidth = 1;
     constexpr int SearchView_inputType = 2;
@@ -566,11 +567,11 @@ namespace internal { namespace R { namespace styleable {
     constexpr int SearchView_defaultQueryHint = 15;
 
     // ScrollView (1 attrs)
-    extern const uint32_t ScrollView[];
+    CDROID_PUBLIC_API extern const uint32_t ScrollView[];
     constexpr int ScrollView_fillViewport = 0;
 
     // SeekBar (9 attrs)
-    extern const uint32_t SeekBar[];
+    CDROID_PUBLIC_API extern const uint32_t SeekBar[];
     constexpr int SeekBar_thumb = 0;
     constexpr int SeekBar_thumbOffset = 1;
     constexpr int SeekBar_splitTrack = 2;
@@ -582,7 +583,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int SeekBar_useDisabledAlpha = 8;
 
     // Spinner (10 attrs)
-    extern const uint32_t Spinner[];
+    CDROID_PUBLIC_API extern const uint32_t Spinner[];
     constexpr int Spinner_gravity = 0;
     constexpr int Spinner_dropDownSelector = 1;
     constexpr int Spinner_popupBackground = 2;
@@ -595,7 +596,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Spinner_popupPromptView = 9;
 
     // Switch (14 attrs)
-    extern const uint32_t Switch[];
+    CDROID_PUBLIC_API extern const uint32_t Switch[];
     constexpr int Switch_textOn = 0;
     constexpr int Switch_textOff = 1;
     constexpr int Switch_thumb = 2;
@@ -612,7 +613,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Switch_trackTintMode = 13;
 
     // TabWidget (5 attrs)
-    extern const uint32_t TabWidget[];
+    CDROID_PUBLIC_API extern const uint32_t TabWidget[];
     constexpr int TabWidget_divider = 0;
     constexpr int TabWidget_tabStripLeft = 1;
     constexpr int TabWidget_tabStripRight = 2;
@@ -620,18 +621,18 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TabWidget_tabLayout = 4;
 
     // TableLayout (3 attrs)
-    extern const uint32_t TableLayout[];
+    CDROID_PUBLIC_API extern const uint32_t TableLayout[];
     constexpr int TableLayout_stretchColumns = 0;
     constexpr int TableLayout_shrinkColumns = 1;
     constexpr int TableLayout_collapseColumns = 2;
 
     // TableRowLayout (2 attrs)
-    extern const uint32_t TableRowLayout[];
+    CDROID_PUBLIC_API extern const uint32_t TableRowLayout[];
     constexpr int TableRowLayout_layout_column = 0;
     constexpr int TableRowLayout_layout_span = 1;
 
     // TextAppearance (24 attrs)
-    extern const uint32_t TextAppearance[];
+    CDROID_PUBLIC_API extern const uint32_t TextAppearance[];
     constexpr int TextAppearance_textSize = 0;
     constexpr int TextAppearance_typeface = 1;
     constexpr int TextAppearance_textStyle = 2;
@@ -658,13 +659,13 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TextAppearance_focusedSearchResultHighlightColor = 23;
 
     // TextClock (3 attrs)
-    extern const uint32_t TextClock[];
+    CDROID_PUBLIC_API extern const uint32_t TextClock[];
     constexpr int TextClock_format12Hour = 0;
     constexpr int TextClock_format24Hour = 1;
     constexpr int TextClock_timeZone = 2;
 
     // TextView (106 attrs)
-    extern const uint32_t TextView[];
+    CDROID_PUBLIC_API extern const uint32_t TextView[];
     constexpr int TextView_enabled = 0;
     constexpr int TextView_textAppearance = 1;
     constexpr int TextView_textSize = 2;
@@ -773,13 +774,13 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TextView_textEditSuggestionHighlightStyle = 105;
 
     // ToggleButton (3 attrs)
-    extern const uint32_t ToggleButton[];
+    CDROID_PUBLIC_API extern const uint32_t ToggleButton[];
     constexpr int ToggleButton_disabledAlpha = 0;
     constexpr int ToggleButton_textOn = 1;
     constexpr int ToggleButton_textOff = 2;
 
     // Toolbar (28 attrs)
-    extern const uint32_t Toolbar[];
+    CDROID_PUBLIC_API extern const uint32_t Toolbar[];
     constexpr int Toolbar_gravity = 0;
     constexpr int Toolbar_title = 1;
     constexpr int Toolbar_logo = 2;
@@ -810,7 +811,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Toolbar_navigationButtonStyle = 27;
 
     // View (123 attrs)
-    extern const uint32_t View[];
+    CDROID_PUBLIC_API extern const uint32_t View[];
     constexpr int View_theme = 0;
     constexpr int View_scrollbarSize = 1;
     constexpr int View_scrollbarThumbHorizontal = 2;
@@ -936,7 +937,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int View_scrollCaptureHint = 122;
 
     // ViewGroup (13 attrs)
-    extern const uint32_t ViewGroup[];
+    CDROID_PUBLIC_API extern const uint32_t ViewGroup[];
     constexpr int ViewGroup_clipChildren = 0;
     constexpr int ViewGroup_clipToPadding = 1;
     constexpr int ViewGroup_layoutAnimation = 2;
@@ -952,12 +953,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ViewGroup_touchscreenBlocksFocus = 12;
 
     // ListPopupWindow (2 attrs)
-    extern const uint32_t ListPopupWindow[];
+    CDROID_PUBLIC_API extern const uint32_t ListPopupWindow[];
     constexpr int ListPopupWindow_dropDownHorizontalOffset = 0;
     constexpr int ListPopupWindow_dropDownVerticalOffset = 1;
 
     // FastScroll (14 attrs)
-    extern const uint32_t FastScroll[];
+    CDROID_PUBLIC_API extern const uint32_t FastScroll[];
     constexpr int FastScroll_textAppearance = 0;
     constexpr int FastScroll_textSize = 1;
     constexpr int FastScroll_textColor = 2;
@@ -974,18 +975,18 @@ namespace internal { namespace R { namespace styleable {
     constexpr int FastScroll_trackDrawable = 13;
 
     // AdaptiveIconDrawableLayer (1 attrs)
-    extern const uint32_t AdaptiveIconDrawableLayer[];
+    CDROID_PUBLIC_API extern const uint32_t AdaptiveIconDrawableLayer[];
     constexpr int AdaptiveIconDrawableLayer_drawable = 0;
 
     // AnimatedImageDrawable (4 attrs)
-    extern const uint32_t AnimatedImageDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedImageDrawable[];
     constexpr int AnimatedImageDrawable_src = 0;
     constexpr int AnimatedImageDrawable_repeatCount = 1;
     constexpr int AnimatedImageDrawable_autoStart = 2;
     constexpr int AnimatedImageDrawable_autoMirrored = 3;
 
     // AnimatedRotateDrawable (6 attrs)
-    extern const uint32_t AnimatedRotateDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedRotateDrawable[];
     constexpr int AnimatedRotateDrawable_visible = 0;
     constexpr int AnimatedRotateDrawable_drawable = 1;
     constexpr int AnimatedRotateDrawable_pivotX = 2;
@@ -994,7 +995,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AnimatedRotateDrawable_framesCount = 5;
 
     // AnimatedStateListDrawable (7 attrs)
-    extern const uint32_t AnimatedStateListDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedStateListDrawable[];
     constexpr int AnimatedStateListDrawable_dither = 0;
     constexpr int AnimatedStateListDrawable_visible = 1;
     constexpr int AnimatedStateListDrawable_variablePadding = 2;
@@ -1004,47 +1005,47 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AnimatedStateListDrawable_autoMirrored = 6;
 
     // AnimatedStateListDrawableItem (2 attrs)
-    extern const uint32_t AnimatedStateListDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedStateListDrawableItem[];
     constexpr int AnimatedStateListDrawableItem_id = 0;
     constexpr int AnimatedStateListDrawableItem_drawable = 1;
 
     // AnimatedStateListDrawableTransition (4 attrs)
-    extern const uint32_t AnimatedStateListDrawableTransition[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedStateListDrawableTransition[];
     constexpr int AnimatedStateListDrawableTransition_drawable = 0;
     constexpr int AnimatedStateListDrawableTransition_toId = 1;
     constexpr int AnimatedStateListDrawableTransition_fromId = 2;
     constexpr int AnimatedStateListDrawableTransition_reversible = 3;
 
     // AnimatedVectorDrawable (1 attrs)
-    extern const uint32_t AnimatedVectorDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedVectorDrawable[];
     constexpr int AnimatedVectorDrawable_drawable = 0;
 
     // AnimatedVectorDrawableTarget (2 attrs)
-    extern const uint32_t AnimatedVectorDrawableTarget[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatedVectorDrawableTarget[];
     constexpr int AnimatedVectorDrawableTarget_name = 0;
     constexpr int AnimatedVectorDrawableTarget_animation = 1;
 
     // AnimationDrawable (3 attrs)
-    extern const uint32_t AnimationDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimationDrawable[];
     constexpr int AnimationDrawable_visible = 0;
     constexpr int AnimationDrawable_variablePadding = 1;
     constexpr int AnimationDrawable_oneshot = 2;
 
     // AnimationDrawableItem (2 attrs)
-    extern const uint32_t AnimationDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t AnimationDrawableItem[];
     constexpr int AnimationDrawableItem_duration = 0;
     constexpr int AnimationDrawableItem_drawable = 1;
 
     // AnimationScaleListDrawable (0 attrs)
-    extern const uint32_t AnimationScaleListDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t AnimationScaleListDrawable[];
     constexpr int AnimationScaleListDrawable___none = 0;
 
     // AnimationScaleListDrawableItem (1 attrs)
-    extern const uint32_t AnimationScaleListDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t AnimationScaleListDrawableItem[];
     constexpr int AnimationScaleListDrawableItem_drawable = 0;
 
     // BitmapDrawable (13 attrs)
-    extern const uint32_t BitmapDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t BitmapDrawable[];
     constexpr int BitmapDrawable_gravity = 0;
     constexpr int BitmapDrawable_src = 1;
     constexpr int BitmapDrawable_antialias = 2;
@@ -1060,28 +1061,28 @@ namespace internal { namespace R { namespace styleable {
     constexpr int BitmapDrawable_tileModeY = 12;
 
     // ClipDrawable (3 attrs)
-    extern const uint32_t ClipDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t ClipDrawable[];
     constexpr int ClipDrawable_gravity = 0;
     constexpr int ClipDrawable_drawable = 1;
     constexpr int ClipDrawable_clipOrientation = 2;
 
     // ColorDrawable (1 attrs)
-    extern const uint32_t ColorDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t ColorDrawable[];
     constexpr int ColorDrawable_color = 0;
 
     // ColorStateListItem (3 attrs)
-    extern const uint32_t ColorStateListItem[];
+    CDROID_PUBLIC_API extern const uint32_t ColorStateListItem[];
     constexpr int ColorStateListItem_color = 0;
     constexpr int ColorStateListItem_alpha = 1;
     constexpr int ColorStateListItem_lStar = 2;
 
     // Drawable (2 attrs)
-    extern const uint32_t Drawable[];
+    CDROID_PUBLIC_API extern const uint32_t Drawable[];
     constexpr int Drawable_visible = 0;
     constexpr int Drawable_autoMirrored = 1;
 
     // DrawableCorners (5 attrs)
-    extern const uint32_t DrawableCorners[];
+    CDROID_PUBLIC_API extern const uint32_t DrawableCorners[];
     constexpr int DrawableCorners_radius = 0;
     constexpr int DrawableCorners_topLeftRadius = 1;
     constexpr int DrawableCorners_topRightRadius = 2;
@@ -1089,11 +1090,11 @@ namespace internal { namespace R { namespace styleable {
     constexpr int DrawableCorners_bottomRightRadius = 4;
 
     // DrawableWrapper (1 attrs)
-    extern const uint32_t DrawableWrapper[];
+    CDROID_PUBLIC_API extern const uint32_t DrawableWrapper[];
     constexpr int DrawableWrapper_drawable = 0;
 
     // GradientDrawable (15 attrs)
-    extern const uint32_t GradientDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawable[];
     constexpr int GradientDrawable_dither = 0;
     constexpr int GradientDrawable_tint = 1;
     constexpr int GradientDrawable_visible = 2;
@@ -1111,7 +1112,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GradientDrawable_strokeCap = 14;
 
     // GradientDrawableGradient (9 attrs)
-    extern const uint32_t GradientDrawableGradient[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawableGradient[];
     constexpr int GradientDrawableGradient_startColor = 0;
     constexpr int GradientDrawableGradient_endColor = 1;
     constexpr int GradientDrawableGradient_useLevel = 2;
@@ -1123,30 +1124,30 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GradientDrawableGradient_centerColor = 8;
 
     // GradientDrawablePadding (4 attrs)
-    extern const uint32_t GradientDrawablePadding[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawablePadding[];
     constexpr int GradientDrawablePadding_left = 0;
     constexpr int GradientDrawablePadding_top = 1;
     constexpr int GradientDrawablePadding_right = 2;
     constexpr int GradientDrawablePadding_bottom = 3;
 
     // GradientDrawableSize (2 attrs)
-    extern const uint32_t GradientDrawableSize[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawableSize[];
     constexpr int GradientDrawableSize_height = 0;
     constexpr int GradientDrawableSize_width = 1;
 
     // GradientDrawableSolid (1 attrs)
-    extern const uint32_t GradientDrawableSolid[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawableSolid[];
     constexpr int GradientDrawableSolid_color = 0;
 
     // GradientDrawableStroke (4 attrs)
-    extern const uint32_t GradientDrawableStroke[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawableStroke[];
     constexpr int GradientDrawableStroke_width = 0;
     constexpr int GradientDrawableStroke_color = 1;
     constexpr int GradientDrawableStroke_dashWidth = 2;
     constexpr int GradientDrawableStroke_dashGap = 3;
 
     // InsetDrawable (7 attrs)
-    extern const uint32_t InsetDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t InsetDrawable[];
     constexpr int InsetDrawable_visible = 0;
     constexpr int InsetDrawable_drawable = 1;
     constexpr int InsetDrawable_insetLeft = 2;
@@ -1156,7 +1157,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int InsetDrawable_inset = 6;
 
     // LayerDrawable (9 attrs)
-    extern const uint32_t LayerDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t LayerDrawable[];
     constexpr int LayerDrawable_paddingLeft = 0;
     constexpr int LayerDrawable_paddingTop = 1;
     constexpr int LayerDrawable_paddingRight = 2;
@@ -1168,7 +1169,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int LayerDrawable_paddingMode = 8;
 
     // LayerDrawableItem (11 attrs)
-    extern const uint32_t LayerDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t LayerDrawableItem[];
     constexpr int LayerDrawableItem_gravity = 0;
     constexpr int LayerDrawableItem_id = 1;
     constexpr int LayerDrawableItem_height = 2;
@@ -1182,13 +1183,13 @@ namespace internal { namespace R { namespace styleable {
     constexpr int LayerDrawableItem_end = 10;
 
     // LevelListDrawableItem (3 attrs)
-    extern const uint32_t LevelListDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t LevelListDrawableItem[];
     constexpr int LevelListDrawableItem_drawable = 0;
     constexpr int LevelListDrawableItem_minLevel = 1;
     constexpr int LevelListDrawableItem_maxLevel = 2;
 
     // MaterialProgressDrawable (6 attrs)
-    extern const uint32_t MaterialProgressDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t MaterialProgressDrawable[];
     constexpr int MaterialProgressDrawable_height = 0;
     constexpr int MaterialProgressDrawable_width = 1;
     constexpr int MaterialProgressDrawable_visible = 2;
@@ -1197,7 +1198,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int MaterialProgressDrawable_thickness = 5;
 
     // NinePatchDrawable (6 attrs)
-    extern const uint32_t NinePatchDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t NinePatchDrawable[];
     constexpr int NinePatchDrawable_src = 0;
     constexpr int NinePatchDrawable_dither = 1;
     constexpr int NinePatchDrawable_tint = 2;
@@ -1206,13 +1207,13 @@ namespace internal { namespace R { namespace styleable {
     constexpr int NinePatchDrawable_tintMode = 5;
 
     // RippleDrawable (3 attrs)
-    extern const uint32_t RippleDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t RippleDrawable[];
     constexpr int RippleDrawable_color = 0;
     constexpr int RippleDrawable_radius = 1;
     constexpr int RippleDrawable_effectColor = 2;
 
     // RotateDrawable (6 attrs)
-    extern const uint32_t RotateDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t RotateDrawable[];
     constexpr int RotateDrawable_visible = 0;
     constexpr int RotateDrawable_drawable = 1;
     constexpr int RotateDrawable_fromDegrees = 2;
@@ -1221,7 +1222,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int RotateDrawable_pivotY = 5;
 
     // ScaleDrawable (6 attrs)
-    extern const uint32_t ScaleDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t ScaleDrawable[];
     constexpr int ScaleDrawable_drawable = 0;
     constexpr int ScaleDrawable_scaleWidth = 1;
     constexpr int ScaleDrawable_scaleHeight = 2;
@@ -1230,7 +1231,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ScaleDrawable_level = 5;
 
     // ShapeDrawable (6 attrs)
-    extern const uint32_t ShapeDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t ShapeDrawable[];
     constexpr int ShapeDrawable_dither = 0;
     constexpr int ShapeDrawable_tint = 1;
     constexpr int ShapeDrawable_height = 2;
@@ -1239,14 +1240,14 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ShapeDrawable_tintMode = 5;
 
     // ShapeDrawablePadding (4 attrs)
-    extern const uint32_t ShapeDrawablePadding[];
+    CDROID_PUBLIC_API extern const uint32_t ShapeDrawablePadding[];
     constexpr int ShapeDrawablePadding_left = 0;
     constexpr int ShapeDrawablePadding_top = 1;
     constexpr int ShapeDrawablePadding_right = 2;
     constexpr int ShapeDrawablePadding_bottom = 3;
 
     // StateListDrawable (7 attrs)
-    extern const uint32_t StateListDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t StateListDrawable[];
     constexpr int StateListDrawable_dither = 0;
     constexpr int StateListDrawable_visible = 1;
     constexpr int StateListDrawable_variablePadding = 2;
@@ -1256,11 +1257,11 @@ namespace internal { namespace R { namespace styleable {
     constexpr int StateListDrawable_autoMirrored = 6;
 
     // StateListDrawableItem (1 attrs)
-    extern const uint32_t StateListDrawableItem[];
+    CDROID_PUBLIC_API extern const uint32_t StateListDrawableItem[];
     constexpr int StateListDrawableItem_drawable = 0;
 
     // VectorDrawable (13 attrs)
-    extern const uint32_t VectorDrawable[];
+    CDROID_PUBLIC_API extern const uint32_t VectorDrawable[];
     constexpr int VectorDrawable_name = 0;
     constexpr int VectorDrawable_tint = 1;
     constexpr int VectorDrawable_height = 2;
@@ -1276,12 +1277,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int VectorDrawable_opticalInsetBottom = 12;
 
     // VectorDrawableClipPath (2 attrs)
-    extern const uint32_t VectorDrawableClipPath[];
+    CDROID_PUBLIC_API extern const uint32_t VectorDrawableClipPath[];
     constexpr int VectorDrawableClipPath_name = 0;
     constexpr int VectorDrawableClipPath_pathData = 1;
 
     // VectorDrawableGroup (8 attrs)
-    extern const uint32_t VectorDrawableGroup[];
+    CDROID_PUBLIC_API extern const uint32_t VectorDrawableGroup[];
     constexpr int VectorDrawableGroup_name = 0;
     constexpr int VectorDrawableGroup_pivotX = 1;
     constexpr int VectorDrawableGroup_pivotY = 2;
@@ -1292,7 +1293,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int VectorDrawableGroup_translateY = 7;
 
     // VectorDrawablePath (14 attrs)
-    extern const uint32_t VectorDrawablePath[];
+    CDROID_PUBLIC_API extern const uint32_t VectorDrawablePath[];
     constexpr int VectorDrawablePath_name = 0;
     constexpr int VectorDrawablePath_fillColor = 1;
     constexpr int VectorDrawablePath_pathData = 2;
@@ -1309,7 +1310,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int VectorDrawablePath_fillType = 13;
 
     // DatePicker (22 attrs)
-    extern const uint32_t DatePicker[];
+    CDROID_PUBLIC_API extern const uint32_t DatePicker[];
     constexpr int DatePicker_headerBackground = 0;
     constexpr int DatePicker_startYear = 1;
     constexpr int DatePicker_endYear = 2;
@@ -1334,7 +1335,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int DatePicker_yearListItemActivatedTextAppearance = 21;
 
     // CalendarView (17 attrs)
-    extern const uint32_t CalendarView[];
+    CDROID_PUBLIC_API extern const uint32_t CalendarView[];
     constexpr int CalendarView_firstDayOfWeek = 0;
     constexpr int CalendarView_showWeekNumber = 1;
     constexpr int CalendarView_minDate = 2;
@@ -1354,7 +1355,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int CalendarView_monthTextAppearance = 16;
 
     // TimePicker (14 attrs)
-    extern const uint32_t TimePicker[];
+    CDROID_PUBLIC_API extern const uint32_t TimePicker[];
     constexpr int TimePicker_headerBackground = 0;
     constexpr int TimePicker_headerTimeTextAppearance = 1;
     constexpr int TimePicker_headerAmPmTextAppearance = 2;
@@ -1371,7 +1372,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TimePicker_legacyLayout = 13;
 
     // IconMenuView (5 attrs)
-    extern const uint32_t IconMenuView[];
+    CDROID_PUBLIC_API extern const uint32_t IconMenuView[];
     constexpr int IconMenuView_rowHeight = 0;
     constexpr int IconMenuView_maxRows = 1;
     constexpr int IconMenuView_maxItemsPerRow = 2;
@@ -1379,7 +1380,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int IconMenuView_maxItems = 4;
 
     // MenuView (9 attrs)
-    extern const uint32_t MenuView[];
+    CDROID_PUBLIC_API extern const uint32_t MenuView[];
     constexpr int MenuView_windowAnimationStyle = 0;
     constexpr int MenuView_itemTextAppearance = 1;
     constexpr int MenuView_horizontalDivider = 2;
@@ -1391,7 +1392,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int MenuView_preserveIconSpacing = 8;
 
     // MenuItem (23 attrs)
-    extern const uint32_t MenuItem[];
+    CDROID_PUBLIC_API extern const uint32_t MenuItem[];
     constexpr int MenuItem_icon = 0;
     constexpr int MenuItem_enabled = 1;
     constexpr int MenuItem_id = 2;
@@ -1417,14 +1418,14 @@ namespace internal { namespace R { namespace styleable {
     constexpr int MenuItem_iconTintMode = 22;
 
     // CandidateView (4 attrs)
-    extern const uint32_t CandidateView[];
+    CDROID_PUBLIC_API extern const uint32_t CandidateView[];
     constexpr int CandidateView_candidate_background = 0;
     constexpr int CandidateView_candidate_normal = 1;
     constexpr int CandidateView_candidate_other = 2;
     constexpr int CandidateView_candidate_recommand = 3;
 
     // PlotView (5 attrs)
-    extern const uint32_t PlotView[];
+    CDROID_PUBLIC_API extern const uint32_t PlotView[];
     constexpr int PlotView_gridColor = 0;
     constexpr int PlotView_showGrid = 1;
     constexpr int PlotView_tickLabelSize = 2;
@@ -1432,7 +1433,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int PlotView_tickMarks = 4;
 
     // NumberPickerCdroid (7 attrs)
-    extern const uint32_t NumberPickerCdroid[];
+    CDROID_PUBLIC_API extern const uint32_t NumberPickerCdroid[];
     constexpr int NumberPickerCdroid_selectedTextColor = 0;
     constexpr int NumberPickerCdroid_selectedfontFamily = 1;
     constexpr int NumberPickerCdroid_textColor2 = 2;
@@ -1442,19 +1443,19 @@ namespace internal { namespace R { namespace styleable {
     constexpr int NumberPickerCdroid_selectedTextSize = 6;
 
     // ChronometerCdroid (1 attrs)
-    extern const uint32_t ChronometerCdroid[];
+    CDROID_PUBLIC_API extern const uint32_t ChronometerCdroid[];
     constexpr int ChronometerCdroid_colonBlinking = 0;
 
     // SimpleMonthViewCdroid (1 attrs)
-    extern const uint32_t SimpleMonthViewCdroid[];
+    CDROID_PUBLIC_API extern const uint32_t SimpleMonthViewCdroid[];
     constexpr int SimpleMonthViewCdroid_dayTextAppearance = 0;
 
     // ScrollViewCdroid (1 attrs)
-    extern const uint32_t ScrollViewCdroid[];
+    CDROID_PUBLIC_API extern const uint32_t ScrollViewCdroid[];
     constexpr int ScrollViewCdroid_scrollDuration = 0;
 
     // Animator (9 attrs)
-    extern const uint32_t Animator[];
+    CDROID_PUBLIC_API extern const uint32_t Animator[];
     constexpr int Animator_interpolator = 0;
     constexpr int Animator_duration = 1;
     constexpr int Animator_startOffset = 2;
@@ -1466,32 +1467,32 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Animator_removeBeforeMRelease = 8;
 
     // PropertyValuesHolder (4 attrs)
-    extern const uint32_t PropertyValuesHolder[];
+    CDROID_PUBLIC_API extern const uint32_t PropertyValuesHolder[];
     constexpr int PropertyValuesHolder_valueFrom = 0;
     constexpr int PropertyValuesHolder_valueTo = 1;
     constexpr int PropertyValuesHolder_valueType = 2;
     constexpr int PropertyValuesHolder_propertyName = 3;
 
     // Keyframe (4 attrs)
-    extern const uint32_t Keyframe[];
+    CDROID_PUBLIC_API extern const uint32_t Keyframe[];
     constexpr int Keyframe_value = 0;
     constexpr int Keyframe_interpolator = 1;
     constexpr int Keyframe_valueType = 2;
     constexpr int Keyframe_fraction = 3;
 
     // PropertyAnimator (4 attrs)
-    extern const uint32_t PropertyAnimator[];
+    CDROID_PUBLIC_API extern const uint32_t PropertyAnimator[];
     constexpr int PropertyAnimator_propertyName = 0;
     constexpr int PropertyAnimator_pathData = 1;
     constexpr int PropertyAnimator_propertyXName = 2;
     constexpr int PropertyAnimator_propertyYName = 3;
 
     // AnimatorSet (1 attrs)
-    extern const uint32_t AnimatorSet[];
+    CDROID_PUBLIC_API extern const uint32_t AnimatorSet[];
     constexpr int AnimatorSet_ordering = 0;
 
     // Animation (15 attrs)
-    extern const uint32_t Animation[];
+    CDROID_PUBLIC_API extern const uint32_t Animation[];
     constexpr int Animation_background = 0;
     constexpr int Animation_interpolator = 1;
     constexpr int Animation_duration = 2;
@@ -1509,7 +1510,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Animation_showWallpaper = 14;
 
     // AnimationSet (6 attrs)
-    extern const uint32_t AnimationSet[];
+    CDROID_PUBLIC_API extern const uint32_t AnimationSet[];
     constexpr int AnimationSet_duration = 0;
     constexpr int AnimationSet_shareInterpolator = 1;
     constexpr int AnimationSet_fillBefore = 2;
@@ -1518,19 +1519,19 @@ namespace internal { namespace R { namespace styleable {
     constexpr int AnimationSet_repeatMode = 5;
 
     // AlphaAnimation (2 attrs)
-    extern const uint32_t AlphaAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t AlphaAnimation[];
     constexpr int AlphaAnimation_fromAlpha = 0;
     constexpr int AlphaAnimation_toAlpha = 1;
 
     // RotateAnimation (4 attrs)
-    extern const uint32_t RotateAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t RotateAnimation[];
     constexpr int RotateAnimation_fromDegrees = 0;
     constexpr int RotateAnimation_toDegrees = 1;
     constexpr int RotateAnimation_pivotX = 2;
     constexpr int RotateAnimation_pivotY = 3;
 
     // ScaleAnimation (6 attrs)
-    extern const uint32_t ScaleAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t ScaleAnimation[];
     constexpr int ScaleAnimation_pivotX = 0;
     constexpr int ScaleAnimation_pivotY = 1;
     constexpr int ScaleAnimation_fromXScale = 2;
@@ -1539,14 +1540,14 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ScaleAnimation_toYScale = 5;
 
     // TranslateAnimation (4 attrs)
-    extern const uint32_t TranslateAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t TranslateAnimation[];
     constexpr int TranslateAnimation_fromXDelta = 0;
     constexpr int TranslateAnimation_toXDelta = 1;
     constexpr int TranslateAnimation_fromYDelta = 2;
     constexpr int TranslateAnimation_toYDelta = 3;
 
     // ClipRectAnimation (8 attrs)
-    extern const uint32_t ClipRectAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t ClipRectAnimation[];
     constexpr int ClipRectAnimation_fromBottom = 0;
     constexpr int ClipRectAnimation_fromLeft = 1;
     constexpr int ClipRectAnimation_fromRight = 2;
@@ -1557,7 +1558,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ClipRectAnimation_toTop = 7;
 
     // ExtendAnimation (8 attrs)
-    extern const uint32_t ExtendAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t ExtendAnimation[];
     constexpr int ExtendAnimation_fromExtendLeft = 0;
     constexpr int ExtendAnimation_fromExtendTop = 1;
     constexpr int ExtendAnimation_fromExtendRight = 2;
@@ -1568,32 +1569,32 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ExtendAnimation_toExtendBottom = 7;
 
     // AccelerateInterpolator (1 attrs)
-    extern const uint32_t AccelerateInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t AccelerateInterpolator[];
     constexpr int AccelerateInterpolator_factor = 0;
 
     // DecelerateInterpolator (1 attrs)
-    extern const uint32_t DecelerateInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t DecelerateInterpolator[];
     constexpr int DecelerateInterpolator_factor = 0;
 
     // CycleInterpolator (1 attrs)
-    extern const uint32_t CycleInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t CycleInterpolator[];
     constexpr int CycleInterpolator_cycles = 0;
 
     // AnticipateInterpolator (1 attrs)
-    extern const uint32_t AnticipateInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t AnticipateInterpolator[];
     constexpr int AnticipateInterpolator_tension = 0;
 
     // OvershootInterpolator (1 attrs)
-    extern const uint32_t OvershootInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t OvershootInterpolator[];
     constexpr int OvershootInterpolator_tension = 0;
 
     // AnticipateOvershootInterpolator (2 attrs)
-    extern const uint32_t AnticipateOvershootInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t AnticipateOvershootInterpolator[];
     constexpr int AnticipateOvershootInterpolator_tension = 0;
     constexpr int AnticipateOvershootInterpolator_extraTension = 1;
 
     // PathInterpolator (5 attrs)
-    extern const uint32_t PathInterpolator[];
+    CDROID_PUBLIC_API extern const uint32_t PathInterpolator[];
     constexpr int PathInterpolator_controlX1 = 0;
     constexpr int PathInterpolator_controlY1 = 1;
     constexpr int PathInterpolator_controlX2 = 2;
@@ -1601,16 +1602,16 @@ namespace internal { namespace R { namespace styleable {
     constexpr int PathInterpolator_pathData = 4;
 
     // DrawableContainerState (2 attrs)
-    extern const uint32_t DrawableContainerState[];
+    CDROID_PUBLIC_API extern const uint32_t DrawableContainerState[];
     constexpr int DrawableContainerState_variablePadding = 0;
     constexpr int DrawableContainerState_constantSize = 1;
 
     // GradientDrawablePattern (1 attrs)
-    extern const uint32_t GradientDrawablePattern[];
+    CDROID_PUBLIC_API extern const uint32_t GradientDrawablePattern[];
     constexpr int GradientDrawablePattern_pattern = 0;
 
     // GradientColor (12 attrs)
-    extern const uint32_t GradientColor[];
+    CDROID_PUBLIC_API extern const uint32_t GradientColor[];
     constexpr int GradientColor_startColor = 0;
     constexpr int GradientColor_endColor = 1;
     constexpr int GradientColor_type = 2;
@@ -1625,12 +1626,12 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GradientColor_endY = 11;
 
     // GradientColorItem (2 attrs)
-    extern const uint32_t GradientColorItem[];
+    CDROID_PUBLIC_API extern const uint32_t GradientColorItem[];
     constexpr int GradientColorItem_color = 0;
     constexpr int GradientColorItem_offset = 1;
 
     // Badge (28 attrs)
-    extern const uint32_t Badge[];
+    CDROID_PUBLIC_API extern const uint32_t Badge[];
     constexpr int Badge_backgroundColor = 0;
     constexpr int Badge_badgeRadius = 1;
     constexpr int Badge_badgeWithTextRadius = 2;
@@ -1661,45 +1662,45 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Badge_autoAdjustToWithinGrandparentBounds = 27;
 
     // ViewStub (3 attrs)
-    extern const uint32_t ViewStub[];
+    CDROID_PUBLIC_API extern const uint32_t ViewStub[];
     constexpr int ViewStub_id = 0;
     constexpr int ViewStub_layout = 1;
     constexpr int ViewStub_inflatedId = 2;
 
     // LayoutAnimation (4 attrs)
-    extern const uint32_t LayoutAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t LayoutAnimation[];
     constexpr int LayoutAnimation_interpolator = 0;
     constexpr int LayoutAnimation_delay = 1;
     constexpr int LayoutAnimation_animation = 2;
     constexpr int LayoutAnimation_animationOrder = 3;
 
     // GridLayoutAnimation (4 attrs)
-    extern const uint32_t GridLayoutAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t GridLayoutAnimation[];
     constexpr int GridLayoutAnimation_columnDelay = 0;
     constexpr int GridLayoutAnimation_rowDelay = 1;
     constexpr int GridLayoutAnimation_direction = 2;
     constexpr int GridLayoutAnimation_directionPriority = 3;
 
     // PointerIcon (3 attrs)
-    extern const uint32_t PointerIcon[];
+    CDROID_PUBLIC_API extern const uint32_t PointerIcon[];
     constexpr int PointerIcon_bitmap = 0;
     constexpr int PointerIcon_hotSpotX = 1;
     constexpr int PointerIcon_hotSpotY = 2;
 
     // Keyboard (4 attrs)
-    extern const uint32_t Keyboard[];
+    CDROID_PUBLIC_API extern const uint32_t Keyboard[];
     constexpr int Keyboard_keyWidth = 0;
     constexpr int Keyboard_keyHeight = 1;
     constexpr int Keyboard_horizontalGap = 2;
     constexpr int Keyboard_verticalGap = 3;
 
     // Keyboard_Row (2 attrs)
-    extern const uint32_t Keyboard_Row[];
+    CDROID_PUBLIC_API extern const uint32_t Keyboard_Row[];
     constexpr int Keyboard_Row_rowEdgeFlags = 0;
     constexpr int Keyboard_Row_keyboardMode = 1;
 
     // Keyboard_Key (13 attrs)
-    extern const uint32_t Keyboard_Key[];
+    CDROID_PUBLIC_API extern const uint32_t Keyboard_Key[];
     constexpr int Keyboard_Key_codes = 0;
     constexpr int Keyboard_Key_popupKeyboard = 1;
     constexpr int Keyboard_Key_popupCharacters = 2;
@@ -1715,7 +1716,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Keyboard_Key_keyHintLabel = 12;
 
     // MenuGroup (6 attrs)
-    extern const uint32_t MenuGroup[];
+    CDROID_PUBLIC_API extern const uint32_t MenuGroup[];
     constexpr int MenuGroup_enabled = 0;
     constexpr int MenuGroup_id = 1;
     constexpr int MenuGroup_visible = 2;
@@ -1724,7 +1725,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int MenuGroup_checkableBehavior = 5;
 
     // GestureOverlayView (12 attrs)
-    extern const uint32_t GestureOverlayView[];
+    CDROID_PUBLIC_API extern const uint32_t GestureOverlayView[];
     constexpr int GestureOverlayView_orientation = 0;
     constexpr int GestureOverlayView_gestureStrokeWidth = 1;
     constexpr int GestureOverlayView_gestureColor = 2;
@@ -1739,14 +1740,14 @@ namespace internal { namespace R { namespace styleable {
     constexpr int GestureOverlayView_fadeEnabled = 11;
 
     // AndroidTransition (4 attrs)
-    extern const uint32_t AndroidTransition[];
+    CDROID_PUBLIC_API extern const uint32_t AndroidTransition[];
     constexpr int AndroidTransition_interpolator = 0;
     constexpr int AndroidTransition_duration = 1;
     constexpr int AndroidTransition_startDelay = 2;
     constexpr int AndroidTransition_matchOrder = 3;
 
     // TransitionTarget (6 attrs)
-    extern const uint32_t TransitionTarget[];
+    CDROID_PUBLIC_API extern const uint32_t TransitionTarget[];
     constexpr int TransitionTarget_targetClass = 0;
     constexpr int TransitionTarget_targetId = 1;
     constexpr int TransitionTarget_excludeId = 2;
@@ -1755,39 +1756,39 @@ namespace internal { namespace R { namespace styleable {
     constexpr int TransitionTarget_excludeName = 5;
 
     // TransitionSet (1 attrs)
-    extern const uint32_t TransitionSet[];
+    CDROID_PUBLIC_API extern const uint32_t TransitionSet[];
     constexpr int TransitionSet_transitionOrdering = 0;
 
     // ArcMotion (3 attrs)
-    extern const uint32_t ArcMotion[];
+    CDROID_PUBLIC_API extern const uint32_t ArcMotion[];
     constexpr int ArcMotion_minimumHorizontalAngle = 0;
     constexpr int ArcMotion_minimumVerticalAngle = 1;
     constexpr int ArcMotion_maximumAngle = 2;
 
     // Slide (1 attrs)
-    extern const uint32_t Slide[];
+    CDROID_PUBLIC_API extern const uint32_t Slide[];
     constexpr int Slide_slideEdge = 0;
 
     // Fade (1 attrs)
-    extern const uint32_t Fade[];
+    CDROID_PUBLIC_API extern const uint32_t Fade[];
     constexpr int Fade_fadingMode = 0;
 
     // PatternPathMotion (1 attrs)
-    extern const uint32_t PatternPathMotion[];
+    CDROID_PUBLIC_API extern const uint32_t PatternPathMotion[];
     constexpr int PatternPathMotion_patternPathData = 0;
 
     // ChangeBounds (1 attrs)
-    extern const uint32_t ChangeBounds[];
+    CDROID_PUBLIC_API extern const uint32_t ChangeBounds[];
     constexpr int ChangeBounds_resizeClip = 0;
 
     // TransitionManager (3 attrs)
-    extern const uint32_t TransitionManager[];
+    CDROID_PUBLIC_API extern const uint32_t TransitionManager[];
     constexpr int TransitionManager_fromScene = 0;
     constexpr int TransitionManager_toScene = 1;
     constexpr int TransitionManager_transition = 2;
 
     // WindowAnimation (30 attrs)
-    extern const uint32_t WindowAnimation[];
+    CDROID_PUBLIC_API extern const uint32_t WindowAnimation[];
     constexpr int WindowAnimation_windowEnterAnimation = 0;
     constexpr int WindowAnimation_windowExitAnimation = 1;
     constexpr int WindowAnimation_windowShowAnimation = 2;
@@ -1820,7 +1821,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int WindowAnimation_dreamActivityOpenExitAnimation = 29;
 
     // Preference (21 attrs)
-    extern const uint32_t Preference[];
+    CDROID_PUBLIC_API extern const uint32_t Preference[];
     constexpr int Preference_icon = 0;
     constexpr int Preference_persistent = 1;
     constexpr int Preference_enabled = 2;
@@ -1844,17 +1845,17 @@ namespace internal { namespace R { namespace styleable {
     constexpr int Preference_isPreferenceVisible = 20;
 
     // PreferenceGroup (2 attrs)
-    extern const uint32_t PreferenceGroup[];
+    CDROID_PUBLIC_API extern const uint32_t PreferenceGroup[];
     constexpr int PreferenceGroup_orderingFromXml = 0;
     constexpr int PreferenceGroup_initialExpandedChildrenCount = 1;
 
     // PreferenceScreen (2 attrs)
-    extern const uint32_t PreferenceScreen[];
+    CDROID_PUBLIC_API extern const uint32_t PreferenceScreen[];
     constexpr int PreferenceScreen_divider = 0;
     constexpr int PreferenceScreen_screenLayout = 1;
 
     // PreferenceHeader (7 attrs)
-    extern const uint32_t PreferenceHeader[];
+    CDROID_PUBLIC_API extern const uint32_t PreferenceHeader[];
     constexpr int PreferenceHeader_icon = 0;
     constexpr int PreferenceHeader_id = 1;
     constexpr int PreferenceHeader_title = 2;
@@ -1864,13 +1865,13 @@ namespace internal { namespace R { namespace styleable {
     constexpr int PreferenceHeader_breadCrumbShortTitle = 6;
 
     // CheckBoxPreference (3 attrs)
-    extern const uint32_t CheckBoxPreference[];
+    CDROID_PUBLIC_API extern const uint32_t CheckBoxPreference[];
     constexpr int CheckBoxPreference_summaryOn = 0;
     constexpr int CheckBoxPreference_summaryOff = 1;
     constexpr int CheckBoxPreference_disableDependentsState = 2;
 
     // DialogPreference (6 attrs)
-    extern const uint32_t DialogPreference[];
+    CDROID_PUBLIC_API extern const uint32_t DialogPreference[];
     constexpr int DialogPreference_dialogTitle = 0;
     constexpr int DialogPreference_dialogMessage = 1;
     constexpr int DialogPreference_dialogIcon = 2;
@@ -1879,22 +1880,22 @@ namespace internal { namespace R { namespace styleable {
     constexpr int DialogPreference_dialogLayout = 5;
 
     // EditTextPreference (1 attrs)
-    extern const uint32_t EditTextPreference[];
+    CDROID_PUBLIC_API extern const uint32_t EditTextPreference[];
     constexpr int EditTextPreference_useSimpleSummaryProvider = 0;
 
     // ListPreference (3 attrs)
-    extern const uint32_t ListPreference[];
+    CDROID_PUBLIC_API extern const uint32_t ListPreference[];
     constexpr int ListPreference_entries = 0;
     constexpr int ListPreference_entryValues = 1;
     constexpr int ListPreference_useSimpleSummaryProvider = 2;
 
     // MultiSelectListPreference (2 attrs)
-    extern const uint32_t MultiSelectListPreference[];
+    CDROID_PUBLIC_API extern const uint32_t MultiSelectListPreference[];
     constexpr int MultiSelectListPreference_entries = 0;
     constexpr int MultiSelectListPreference_entryValues = 1;
 
     // SwitchPreference (5 attrs)
-    extern const uint32_t SwitchPreference[];
+    CDROID_PUBLIC_API extern const uint32_t SwitchPreference[];
     constexpr int SwitchPreference_summaryOn = 0;
     constexpr int SwitchPreference_summaryOff = 1;
     constexpr int SwitchPreference_disableDependentsState = 2;
@@ -1902,7 +1903,7 @@ namespace internal { namespace R { namespace styleable {
     constexpr int SwitchPreference_switchTextOff = 4;
 
     // SeekBarPreference (7 attrs)
-    extern const uint32_t SeekBarPreference[];
+    CDROID_PUBLIC_API extern const uint32_t SeekBarPreference[];
     constexpr int SeekBarPreference_layout = 0;
     constexpr int SeekBarPreference_max = 1;
     constexpr int SeekBarPreference_min = 2;
@@ -1912,24 +1913,24 @@ namespace internal { namespace R { namespace styleable {
     constexpr int SeekBarPreference_updatesContinuously = 6;
 
     // PreferenceFragment (4 attrs)
-    extern const uint32_t PreferenceFragment[];
+    CDROID_PUBLIC_API extern const uint32_t PreferenceFragment[];
     constexpr int PreferenceFragment_layout = 0;
     constexpr int PreferenceFragment_divider = 1;
     constexpr int PreferenceFragment_dividerHeight = 2;
     constexpr int PreferenceFragment_allowDividerAfterLastItem = 3;
 
     // PreferenceImageView (2 attrs)
-    extern const uint32_t PreferenceImageView[];
+    CDROID_PUBLIC_API extern const uint32_t PreferenceImageView[];
     constexpr int PreferenceImageView_maxWidth = 0;
     constexpr int PreferenceImageView_maxHeight = 1;
 
     // ChangeTransform (2 attrs)
-    extern const uint32_t ChangeTransform[];
+    CDROID_PUBLIC_API extern const uint32_t ChangeTransform[];
     constexpr int ChangeTransform_reparent = 0;
     constexpr int ChangeTransform_reparentWithOverlay = 1;
 
     // VisibilityTransition (1 attrs)
-    extern const uint32_t VisibilityTransition[];
+    CDROID_PUBLIC_API extern const uint32_t VisibilityTransition[];
     constexpr int VisibilityTransition_transitionVisibilityMode = 0;
 
 } } } // namespace internal::R::styleable

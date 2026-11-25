@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTHOSTCALLBACK_H__
 #define __FRAGMENTHOSTCALLBACK_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.fragment.app.FragmentHostCallback<H>. CDROID host type is
  * fixed to Window (typedef Window Activity), so this is non-template: onGetHost()
@@ -29,7 +30,7 @@ class Handler;
 class LayoutInflater;
 class Window;
 
-class FragmentHostCallback : public FragmentContainer{
+class CDROID_PUBLIC_API FragmentHostCallback : public FragmentContainer{
 public:
     ~FragmentHostCallback() override = default;
     virtual cdroid::Context* getContext() = 0;

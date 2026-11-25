@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __GRID_LAYOUT_MANAGER_H__
 #define __GRID_LAYOUT_MANAGER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
 namespace cdroid{
 
-class GridLayoutManager:public LinearLayoutManager {
+class CDROID_PUBLIC_API GridLayoutManager:public LinearLayoutManager {
 private:
     static constexpr bool _Debug = false;
     static constexpr int INVALID_POSITION = -1;
@@ -28,7 +29,7 @@ public:
     static constexpr int DEFAULT_SPAN_COUNT = -1;
     class SpanSizeLookup;
     class DefaultSpanSizeLookup;
-    class LayoutParams:public RecyclerView::LayoutParams {
+    class CDROID_PUBLIC_API LayoutParams:public RecyclerView::LayoutParams {
     public:
         static constexpr int INVALID_SPAN_ID = -1;
     protected:
@@ -150,7 +151,7 @@ public:
     bool isUsingSpansToEstimateScrollbarDimensions() const;
 };
 
-class GridLayoutManager::SpanSizeLookup {
+class CDROID_PUBLIC_API GridLayoutManager::SpanSizeLookup {
 protected:
     SparseIntArray mSpanIndexCache;
     SparseIntArray mSpanGroupIndexCache;
@@ -175,7 +176,7 @@ public:
     int getCachedSpanGroupIndex(int position, int spanCount);
 };
 
-class GridLayoutManager::DefaultSpanSizeLookup:public GridLayoutManager::SpanSizeLookup {
+class CDROID_PUBLIC_API GridLayoutManager::DefaultSpanSizeLookup:public GridLayoutManager::SpanSizeLookup {
 public:
     int getSpanSize(int position)override;
     int getSpanIndex(int position, int spanCount)override;

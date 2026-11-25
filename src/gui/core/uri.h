@@ -18,6 +18,7 @@
 
 #ifndef __CDROID_URI_H__
 #define __CDROID_URI_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -55,7 +56,7 @@ namespace cdroid {
  *    between Uris (buildUpon), the internal (package-private-level) API uses
  *    std::shared_ptr<const Part>; the public API is unaffected.
  */
-class Uri/*: public Parcelable, public Comparable<Uri>*/{
+class CDROID_PUBLIC_API Uri/*: public Parcelable, public Comparable<Uri>*/{
 public:
     /* Nested classes, forward-declared so every member below can name them
        (AOSP declares them after the abstract API too). */
@@ -81,7 +82,7 @@ public:
      * The empty URI, equivalent to "".
      * AOSP: public static final Uri EMPTY = new HierarchicalUri(...).
      */
-    static const Uri* EMPTY();
+    CDROID_PUBLIC_API static const Uri* EMPTY();
 
     /**
      * Prevents external subclassing. (AOSP: private Uri() {})
@@ -226,7 +227,7 @@ public:
     /**
      * Compares the string representation of this Uri with that of another.
      */
-    int compareTo(const Uri& other) const;
+    int CDROID_PUBLIC_API compareTo(const Uri& other) const;
 
     /**
      * Returns the encoded string representation of this URI.
@@ -251,7 +252,7 @@ public:
      * @param uriString an RFC 2396-compliant, encoded URI
      * @return Uri for this given uri string (caller owns)
      */
-    static Uri* parse(const std::string& uriString);
+    CDROID_PUBLIC_API static Uri* parse(const std::string& uriString);   // class attr does not reach out-of-class/statics: mark the member
 
     /**
      * Creates a Uri from a file path. The URI has the form
@@ -261,7 +262,7 @@ public:
      * (AOSP: fromFile(File file); CDROID has no java.io.File — the absolute
      * path is passed directly.)
      */
-    static Uri* fromFile(const std::string& absolutePath);
+    CDROID_PUBLIC_API static Uri* fromFile(const std::string& absolutePath);
 
     /**
      * Creates an opaque Uri from the given components. Encodes the ssp
@@ -323,7 +324,7 @@ public:
      * unreserved characters ("_-!.~'()*") intact. Encodes all other
      * characters.
      */
-    static std::string encode(const std::string& s);
+    CDROID_PUBLIC_API static std::string encode(const std::string& s);
 
     /**
      * Encodes characters in the given string as '%'-escaped octets using the
@@ -333,26 +334,26 @@ public:
      * @param allow set of additional characters to allow in the encoded
      *              form, "" if no characters should be skipped
      */
-    static std::string encode(const std::string& s, const std::string& allow);
+    CDROID_PUBLIC_API static std::string encode(const std::string& s, const std::string& allow);
 
     /**
      * Encodes a value if it wasn't already encoded. (AOSP depends on the
      * Flags.encodeAppIntent() feature flag, which defaults to disabled.)
      */
-    static std::string encodeIfNotEncoded(const std::string& value, const std::string& allow);
+    CDROID_PUBLIC_API static std::string encodeIfNotEncoded(const std::string& value, const std::string& allow);
 
     /**
      * Decodes '%'-escaped octets in the given string using the UTF-8 scheme.
      * Replaces invalid octets with the unicode replacement character
      * ("\\uFFFD").
      */
-    static std::string decode(const std::string& s);
+    CDROID_PUBLIC_API static std::string decode(const std::string& s);
 
     /**
      * Decodes a string if it was encoded, indicated by containing a %.
      * (AOSP depends on Flags.encodeAppIntent(), disabled by default.)
      */
-    static std::string decodeIfNeeded(const std::string& value);
+    CDROID_PUBLIC_API static std::string decodeIfNeeded(const std::string& value);
 
     /**
      * Creates a new Uri by appending an already-encoded path segment to a
@@ -362,7 +363,7 @@ public:
      * @return a new Uri based on baseUri with the given segment appended to
      *         the path (caller owns)
      */
-    static Uri* withAppendedPath(const Uri& baseUri, const std::string& pathSegment);
+    CDROID_PUBLIC_API static Uri* withAppendedPath(const Uri& baseUri, const std::string& pathSegment);
 
     /**
      * If this Uri is file://, then resolve and return its canonical path.
@@ -382,16 +383,16 @@ public:
     virtual int describeContents() const;
     virtual void writeToParcel(Parcel& parcel, int flags) const;
     /** AOSP: static writeToParcel(Parcel out, Uri uri). */
-    static void writeToParcel(Parcel& out, const Uri* uri);
+    CDROID_PUBLIC_API static void writeToParcel(Parcel& out, const Uri* uri);
     /** AOSP: Parcelable.Creator<Uri> CREATOR — createFromParcel(Parcel). */
-    static Uri* readFromParcel(Parcel& in);
+    CDROID_PUBLIC_API static Uri* readFromParcel(Parcel& in);
 
     /**********************************************************************
      * NotCachedHolder: holds the NOT_CACHED sentinel string compared by
      * identity in AOSP. Here the sentinel role is carried by the per-field
      * cache flags in AbstractPart / the Uri subclasses (see uri.cc).
      **********************************************************************/
-    class NotCachedHolder {
+    class CDROID_PUBLIC_API NotCachedHolder {
     public:
         static const std::string NOT_CACHED;
     };
@@ -400,7 +401,7 @@ public:
      * Support for part implementations. (AOSP: package-private
      * AbstractPart/Part/PathPart.)
      **********************************************************************/
-    class AbstractPart {
+    class CDROID_PUBLIC_API AbstractPart {
     public:
         virtual ~AbstractPart();
         virtual std::string getEncoded() const = 0;
@@ -424,23 +425,23 @@ public:
      * Immutable wrapper of encoded and decoded versions of a URI part. Lazily
      * creates the encoded or decoded version from the other.
      */
-    class Part : public AbstractPart {
+    class CDROID_PUBLIC_API Part : public AbstractPart {
     public:
         /** A part with null values. AOSP: static final Part NULL. */
-        static std::shared_ptr<const Part> NULL_();
+    CDROID_PUBLIC_API     static std::shared_ptr<const Part> NULL_();
         /** A part with empty strings for values. AOSP: static final Part EMPTY. */
-        static std::shared_ptr<const Part> EMPTY_();
+    CDROID_PUBLIC_API     static std::shared_ptr<const Part> EMPTY_();
 
         /**
          * Returns given part or NULL_() if the given part is null.
          */
-        static std::shared_ptr<const Part> nonNull(const std::shared_ptr<const Part>& part);
+    CDROID_PUBLIC_API     static std::shared_ptr<const Part> nonNull(const std::shared_ptr<const Part>& part);
 
         /** Creates a part from the encoded string (nullptr = Java null). */
-        static std::shared_ptr<const Part> fromEncoded(const std::string* encoded);
+    CDROID_PUBLIC_API     static std::shared_ptr<const Part> fromEncoded(const std::string* encoded);
 
         /** Creates a part from the decoded string (nullptr = Java null). */
-        static std::shared_ptr<const Part> fromDecoded(const std::string* decoded);
+    CDROID_PUBLIC_API     static std::shared_ptr<const Part> fromDecoded(const std::string* decoded);
 
         /**
          * Creates a part from the encoded and decoded strings.
@@ -462,12 +463,12 @@ public:
      * Immutable wrapper of encoded and decoded versions of a path part.
      * Lazily creates the encoded or decoded version from the other.
      */
-    class PathPart : public AbstractPart {
+    class CDROID_PUBLIC_API PathPart : public AbstractPart {
     public:
         /** A part with null values. AOSP: static final PathPart NULL. */
-        static std::shared_ptr<const PathPart> NULL_();
+    CDROID_PUBLIC_API     static std::shared_ptr<const PathPart> NULL_();
         /** A part with empty strings for values. AOSP: static final PathPart EMPTY. */
-        static std::shared_ptr<const PathPart> EMPTY_();
+    CDROID_PUBLIC_API     static std::shared_ptr<const PathPart> EMPTY_();
 
         virtual std::string getEncoded() const;
 
@@ -484,10 +485,10 @@ public:
                 const std::shared_ptr<const PathPart>& oldPart, const std::string& decoded);
 
         /** Creates a path from the encoded string (nullptr = Java null). */
-        static std::shared_ptr<const PathPart> fromEncoded(const std::string* encoded);
+    CDROID_PUBLIC_API     static std::shared_ptr<const PathPart> fromEncoded(const std::string* encoded);
 
         /** Creates a path from the decoded string (nullptr = Java null). */
-        static std::shared_ptr<const PathPart> fromDecoded(const std::string* decoded);
+    CDROID_PUBLIC_API     static std::shared_ptr<const PathPart> fromDecoded(const std::string* decoded);
 
         /**
          * Creates a path from the encoded and decoded strings.
@@ -513,14 +514,14 @@ public:
      * Wrapper for path segment array. (AOSP: PathSegments extends
      * AbstractList<String>.)
      **********************************************************************/
-    class PathSegments {
+    class CDROID_PUBLIC_API PathSegments {
     public:
-        static std::shared_ptr<const PathSegments> EMPTY();
+    CDROID_PUBLIC_API     static std::shared_ptr<const PathSegments> EMPTY();
 
         const std::string& get(int index) const;
         int size() const;
 
-        PathSegments();
+    CDROID_PUBLIC_API     PathSegments();
 
         /* AOSP: final String[] segments (package-visible). */
         std::vector<std::string> mSegments;
@@ -529,10 +530,10 @@ public:
     /**
      * Builds PathSegments.
      */
-    class PathSegmentsBuilder {
+    class CDROID_PUBLIC_API PathSegmentsBuilder {
     public:
-        void add(const std::string& segment);
-        std::shared_ptr<const PathSegments> build();
+    CDROID_PUBLIC_API     void add(const std::string& segment);
+    CDROID_PUBLIC_API     std::shared_ptr<const PathSegments> build();
     private:
         std::vector<std::string> mSegments;
     };
@@ -552,26 +553,26 @@ public:
      *
      * Use Uri::buildUpon() to obtain a builder representing an existing URI.
      **********************************************************************/
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     public:
-        Builder();
+    CDROID_PUBLIC_API     Builder();
 
         /**
          * Sets the scheme.
          * @param scheme name or "" if this is a relative Uri
          */
-        Builder& scheme(const std::string& scheme);
-        Builder& opaquePart(const std::shared_ptr<const Part>& opaquePart);
+    CDROID_PUBLIC_API     Builder& scheme(const std::string& scheme);
+    CDROID_PUBLIC_API     Builder& opaquePart(const std::shared_ptr<const Part>& opaquePart);
         /** Encodes and sets the given opaque scheme-specific-part. */
-        Builder& opaquePart(const std::string& opaquePart);
+    CDROID_PUBLIC_API     Builder& opaquePart(const std::string& opaquePart);
         /** Sets the previously encoded opaque scheme-specific-part. */
-        Builder& encodedOpaquePart(const std::string& opaquePart);
-        Builder& authority(const std::shared_ptr<const Part>& authority);
+    CDROID_PUBLIC_API     Builder& encodedOpaquePart(const std::string& opaquePart);
+    CDROID_PUBLIC_API     Builder& authority(const std::shared_ptr<const Part>& authority);
         /** Encodes and sets the authority. */
-        Builder& authority(const std::string& authority);
+    CDROID_PUBLIC_API     Builder& authority(const std::string& authority);
         /** Sets the previously encoded authority. */
-        Builder& encodedAuthority(const std::string& authority);
-        Builder& path(const std::shared_ptr<const PathPart>& path);
+    CDROID_PUBLIC_API     Builder& encodedAuthority(const std::string& authority);
+    CDROID_PUBLIC_API     Builder& path(const std::shared_ptr<const PathPart>& path);
         /**
          * Sets the path. Leaves '/' characters intact but encodes others as
          * necessary.
@@ -580,23 +581,23 @@ public:
          * specify a scheme and/or authority, the builder will prepend the
          * given path with a '/'.
          */
-        Builder& path(const std::string& path);
+    CDROID_PUBLIC_API     Builder& path(const std::string& path);
         /** Sets the previously encoded path. */
-        Builder& encodedPath(const std::string& path);
+    CDROID_PUBLIC_API     Builder& encodedPath(const std::string& path);
         /** Encodes the given segment and appends it to the path. */
-        Builder& appendPath(const std::string& newSegment);
+    CDROID_PUBLIC_API     Builder& appendPath(const std::string& newSegment);
         /** Appends the given segment to the path. */
-        Builder& appendEncodedPath(const std::string& newSegment);
-        Builder& query(const std::shared_ptr<const Part>& query);
+    CDROID_PUBLIC_API     Builder& appendEncodedPath(const std::string& newSegment);
+    CDROID_PUBLIC_API     Builder& query(const std::shared_ptr<const Part>& query);
         /** Encodes and sets the query. */
-        Builder& query(const std::string& query);
+    CDROID_PUBLIC_API     Builder& query(const std::string& query);
         /** Sets the previously encoded query. */
-        Builder& encodedQuery(const std::string& query);
-        Builder& fragment(const std::shared_ptr<const Part>& fragment);
+    CDROID_PUBLIC_API     Builder& encodedQuery(const std::string& query);
+    CDROID_PUBLIC_API     Builder& fragment(const std::shared_ptr<const Part>& fragment);
         /** Encodes and sets the fragment. */
-        Builder& fragment(const std::string& fragment);
+    CDROID_PUBLIC_API     Builder& fragment(const std::string& fragment);
         /** Sets the previously encoded fragment. */
-        Builder& encodedFragment(const std::string& fragment);
+    CDROID_PUBLIC_API     Builder& encodedFragment(const std::string& fragment);
 
         /**
          * Encodes the key and value and then appends the parameter to the
@@ -604,12 +605,12 @@ public:
          * @param key which will be encoded
          * @param value which will be encoded
          */
-        Builder& appendQueryParameter(const std::string& key, const std::string& value);
+    CDROID_PUBLIC_API     Builder& appendQueryParameter(const std::string& key, const std::string& value);
 
         /**
          * Clears the previously set query.
          */
-        Builder& clearQuery();
+    CDROID_PUBLIC_API     Builder& clearQuery();
 
         /**
          * Constructs a Uri with the current attributes.
@@ -654,7 +655,7 @@ protected:
      * Support for hierarchical URIs. (AOSP: private abstract
      * AbstractHierarchicalUri extends Uri.)
      **********************************************************************/
-    class Uri::AbstractHierarchicalUri : public Uri {
+    class CDROID_PUBLIC_API Uri::AbstractHierarchicalUri : public Uri {
     public:
         virtual std::string getLastPathSegment() const;
         virtual std::string getEncodedUserInfo() const;
@@ -680,14 +681,14 @@ protected:
      * hierarchical, but we extend AbstractHierarchicalUri in case we need
      * the hierarchical functionality. (AOSP: private static class StringUri.)
      */
-    class Uri::StringUri : public Uri::AbstractHierarchicalUri {
+    class CDROID_PUBLIC_API Uri::StringUri : public Uri::AbstractHierarchicalUri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 1;
 
-        explicit StringUri(const std::string& uriString);
+    CDROID_PUBLIC_API     explicit StringUri(const std::string& uriString);
 
-        static Uri* readFrom(Parcel& parcel);
+    CDROID_PUBLIC_API     static Uri* readFrom(Parcel& parcel);
 
         virtual int describeContents() const;
         virtual void writeToParcel(Parcel& parcel, int flags) const;
@@ -736,7 +737,7 @@ protected:
          * @param ssi scheme separator index, -1 for a relative URI
          * @return the authority or empty if none is found
          */
-        static std::string parseAuthority(const std::string& uriString, int ssi);
+    CDROID_PUBLIC_API     static std::string parseAuthority(const std::string& uriString, int ssi);
 
         /**
          * Parses a path out of this given URI string.
@@ -744,7 +745,7 @@ protected:
          * @param ssi scheme separator index, -1 for a relative URI
          * @return the path
          */
-        static std::string parsePath(const std::string& uriString, int ssi);
+    CDROID_PUBLIC_API     static std::string parsePath(const std::string& uriString, int ssi);
 
         virtual Builder buildUpon() const;
 
@@ -772,7 +773,7 @@ protected:
     /**
      * Opaque URI. (AOSP: private static class OpaqueUri extends Uri.)
      */
-    class Uri::OpaqueUri : public Uri {
+    class CDROID_PUBLIC_API Uri::OpaqueUri : public Uri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 2;
@@ -780,7 +781,7 @@ protected:
         OpaqueUri(const std::string& scheme, const std::shared_ptr<const Part>& ssp,
                 const std::shared_ptr<const Part>& fragment);
 
-        static Uri* readFrom(Parcel& parcel);
+    CDROID_PUBLIC_API     static Uri* readFrom(Parcel& parcel);
 
         virtual int describeContents() const;
         virtual void writeToParcel(Parcel& parcel, int flags) const;
@@ -830,7 +831,7 @@ protected:
      * Hierarchical Uri. (AOSP: private static class HierarchicalUri extends
      * AbstractHierarchicalUri.)
      */
-    class Uri::HierarchicalUri : public Uri::AbstractHierarchicalUri {
+    class CDROID_PUBLIC_API Uri::HierarchicalUri : public Uri::AbstractHierarchicalUri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 3;
@@ -840,7 +841,7 @@ protected:
                 const std::shared_ptr<const Part>& query,
                 const std::shared_ptr<const Part>& fragment);
 
-        static Uri* readFrom(Parcel& parcel);
+    CDROID_PUBLIC_API     static Uri* readFrom(Parcel& parcel);
 
         virtual int describeContents() const;
         virtual void writeToParcel(Parcel& parcel, int flags) const;

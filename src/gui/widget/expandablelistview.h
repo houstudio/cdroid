@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __EXPANDABLE_LIST_VIEW_H__
 #define __EXPANDABLE_LIST_VIEW_H__
+#include <core/cdroidefs.h>
 
 #include <widget/listview.h>
 #include <widget/expandablelistadapter.h>
@@ -39,7 +40,7 @@ class Drawable;
  * OWNERSHIP: the ExpandableListAdapter is BORROWED (caller-owned;
  * setAdapter(nullptr) detaches); the internal ExpandableListConnector is OWNED
  * by this view (AOSP GC). */
-class ExpandableListView:public ListView{
+class CDROID_PUBLIC_API ExpandableListView:public ListView{
 public:
     /** The packed position represents a group. (ExpandableListView.java:92) */
     static constexpr int PACKED_POSITION_TYPE_GROUP = 0;
@@ -92,7 +93,7 @@ public:
     /** Extra menu information specific to an ExpandableListView provided to
      * the OnCreateContextMenuListener callback when a context menu is brought
      * up for this AdapterView. (ExpandableListView.java:1290) */
-    class ExpandableListContextMenuInfo:public ContextMenuInfo{
+    class CDROID_PUBLIC_API ExpandableListContextMenuInfo:public ContextMenuInfo{
     public:
         ExpandableListContextMenuInfo(View* targetView, int64_t packedPosition, long id);
 
@@ -115,7 +116,7 @@ public:
      * same base AbsSpinner::SavedState uses). Owns its GroupMetadata copies:
      * AOSP aliases the connector's live list (GC); the port deep-copies (see
      * ExpandableListConnector::getExpandedGroupMetadataList). */
-    class SavedState:public View::BaseSavedState{
+    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState{
     public:
         std::vector<ExpandableListConnector::GroupMetadata*> expandedGroupMetadataList;
 

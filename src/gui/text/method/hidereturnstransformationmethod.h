@@ -6,12 +6,13 @@
  */
 #ifndef CDROID_HIDERETURNS_TRANSFORMATION_METHOD_H
 #define CDROID_HIDERETURNS_TRANSFORMATION_METHOD_H
+#include <core/cdroidefs.h>
 
 #include <text/method/replacementtransformationmethod.h>
 
 namespace cdroid {
 
-class HideReturnsTransformationMethod : public ReplacementTransformationMethod {
+class CDROID_PUBLIC_API HideReturnsTransformationMethod : public ReplacementTransformationMethod {
 public:
     // \r -> ﻿.
     std::u16string getOriginal() const override { return u"\r"; }

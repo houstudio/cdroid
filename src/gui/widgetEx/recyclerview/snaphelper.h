@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __SNAP_HELPER_H__
 #define __SNAP_HELPER_H__
+#include <core/cdroidefs.h>
 #include <widgetEx/recyclerview/recyclerview.h>
 
 namespace cdroid{
 class OrientationHelper;
 class LinearSmoothScroller;
-class SnapHelper{// extends RecyclerView.OnFlingListener {
+class CDROID_PUBLIC_API SnapHelper{// extends RecyclerView.OnFlingListener {
 public:
     static constexpr float MILLISECONDS_PER_INCH = 100.f;
 private:

@@ -1,11 +1,12 @@
 #ifndef __RLOTTIE_VIEW_H__
 #define __RLOTTIE_VIEW_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 
 struct Lottie_Animation;
 namespace cdroid{
 
-class RLottieView : public View {
+class CDROID_PUBLIC_API RLottieView : public View {
 public:
     RLottieView(Context *ctx, const AttributeSet *attrs);
     ~RLottieView();

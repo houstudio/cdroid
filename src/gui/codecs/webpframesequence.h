@@ -17,13 +17,14 @@
  *********************************************************************************/
 #ifndef __FRAMESQUENCE_WEBP_H__
 #define __FRAMESQUENCE_WEBP_H__
+#include <core/cdroidefs.h>
 
 #include <codecs/framesequence.h>
 struct WebPDecoderConfig;
 struct WebPIterator;
 namespace cdroid{
 // Parser for a possibly-animated WebP bitstream.
-class WebPFrameSequence : public FrameSequence {
+class CDROID_PUBLIC_API WebPFrameSequence : public FrameSequence {
 private:
     uint8_t* mDataBytes;
     size_t mDataSize;
@@ -58,7 +59,7 @@ public:
 };
 
 // Produces frames of a possibly-animated WebP file for display.
-class WebPFrameSequence::WebPFrameSequenceState: public FrameSequenceState {
+class CDROID_PUBLIC_API WebPFrameSequence::WebPFrameSequenceState: public FrameSequenceState {
 private:
     const WebPFrameSequence& mFrameSequence;
     WebPDecoderConfig* mDecoderConfig;

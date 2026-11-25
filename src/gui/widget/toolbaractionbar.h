@@ -1,5 +1,6 @@
 #ifndef __TOOLBARACTIONBAR_H__
 #define __TOOLBARACTIONBAR_H__
+#include <core/cdroidefs.h>
 #include <widget/actionbar.h>
 #include <widget/toolbar.h>
 #include <string>
@@ -17,7 +18,7 @@ class DecorToolbar;
 // it, exactly as upstream holds `DecorToolbar mDecorToolbar`. Menu/home dispatch routes through the
 // host (a WindowCallback = the Window/Activity) via the panel methods onCreatePanelMenu /
 // onPreparePanel / onMenuItemSelected / onMenuOpened / onPanelClosed.
-class ToolbarActionBar : public ActionBar{
+class CDROID_PUBLIC_API ToolbarActionBar : public ActionBar{
 public:
     // windowCallback is the owning Activity (CDROID's Window plays androidx's Window.Callback role).
     ToolbarActionBar(Toolbar* toolbar, const std::string& title, WindowCallback* windowCallback);

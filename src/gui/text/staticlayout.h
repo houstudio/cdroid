@@ -1,11 +1,12 @@
 #ifndef __STATIC_LAYOUT_H__
 #define __STATIC_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <core/pools.h>
 #include <text/layout.h>
 #include <text/textutils.h>
 #include <text/measuredparagraph.h>
 namespace cdroid{
-class StaticLayout :public Layout {
+class CDROID_PUBLIC_API StaticLayout :public Layout {
 public:
     class Builder;
 private:
@@ -152,7 +153,7 @@ private:
     std::vector<int> mRightIndents;
 };
 
-class StaticLayout::Builder {
+class CDROID_PUBLIC_API StaticLayout::Builder {
 private:
     friend class StaticLayout;
     Builder()=default;

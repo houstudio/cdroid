@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TIMEZONE_H__
 #define __TIMEZONE_H__
+#include <core/cdroidefs.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -38,7 +39,7 @@ class Locale;
  * Ownership: getTimeZone()/getDefault() return pointers into the process-
  * lifetime registry -- treat them as borrowed, never delete.  setDefault()
  * keeps the pointer (AOSP also just stores a reference). */
-class TimeZone{
+class CDROID_PUBLIC_API TimeZone{
 public:
     /** java.util.TimeZone constants. */
     enum { SHORT = 0, LONG = 1 };

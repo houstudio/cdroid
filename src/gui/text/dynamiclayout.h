@@ -1,5 +1,6 @@
 #ifndef __DYNAMIC_LAYOUT_H__
 #define __DYNAMIC_LAYOUT_H__
+#include <core/cdroidefs.h>
 #include <set>
 #include <core/pools.h>
 #include <text/staticlayout.h>
@@ -11,14 +12,14 @@
 #include <text/method/offsetmapping.h>
 namespace cdroid{
 class Editable;
-class DynamicLayout :public Layout {
+class CDROID_PUBLIC_API DynamicLayout :public Layout {
 private:
     static constexpr int PRIORITY = 128;
     static constexpr int BLOCK_MINIMUM_CHARACTER_LENGTH = 400;
 public:
     static constexpr int INVALID_BLOCK_INDEX = -1;
 public:
-    class Builder {
+    class CDROID_PUBLIC_API Builder {
     private:
         friend DynamicLayout;
         CharSequence* mBase;
@@ -132,7 +133,7 @@ private:
     // span stays classified as borrowed. The SpanWatcher overrides carry the
     // interface signatures; the TextWatcher side is dispatched through the
     // std::function members (bound in the ctor to the member functions below).
-    class ChangeWatcher : virtual public TextWatcher, virtual public SpanWatcher,
+    class CDROID_PUBLIC_API ChangeWatcher : virtual public TextWatcher, virtual public SpanWatcher,
                           virtual public NoCopySpan {
     private:
         DynamicLayout* mLayout;

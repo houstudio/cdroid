@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CONTEXTIMPL_H__
 #define __CONTEXTIMPL_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <string>
 #include <memory>
@@ -33,7 +34,7 @@ class AssetManager2;   // androidfw/assetmanager2.h
 // plus the string-key asset/image access built on them. App (the Application
 // role) derives from this instead of Context directly; AOSP's Application is a
 // stateless ContextWrapper around a ContextImpl.
-class ContextImpl:public Context{
+class CDROID_PUBLIC_API ContextImpl:public Context{
 protected:
     std::unordered_map<std::string, struct zip*> mResources;
     // The arsc table engine (AM2). App owns the cdroid::AssetManager that owns

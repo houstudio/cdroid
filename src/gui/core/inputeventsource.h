@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __INPUT_EVENT_SOURCE_H__
 #define __INPUT_EVENT_SOURCE_H__
+#include <core/cdroidefs.h>
 #include <cdinput.h>
 #include <queue>
 #include <string>
@@ -29,7 +30,7 @@
 
 namespace cdroid{
 
-class InputEventSource:public EventHandler{
+class CDROID_PUBLIC_API InputEventSource:public EventHandler{
 public:
     typedef std::function<void(bool)>ScreenSaver;
     /*Reader backend. Thread (default) = the dedicated evdev reader thread

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ESPRESSOEXCEPTION_H
 #define CDROID_ESPRESSO_ESPRESSOEXCEPTION_H
+#include <core/cdroidefs.h>
 
 /*
  * The android.support.test.espresso exception family, as thrown by the
@@ -20,7 +21,7 @@ class View;
 namespace espresso {
 
 /** android.support.test.espresso.EspressoException — marker interface → base class. */
-class EspressoException : public std::runtime_error {
+class CDROID_PUBLIC_API EspressoException : public std::runtime_error {
 public:
     explicit EspressoException(const std::string& message) : std::runtime_error(message) {}
 };
@@ -29,7 +30,7 @@ public:
  * android.support.test.espresso.PerformException — indicates that a
  * ViewAction failed.
  */
-class PerformException : public EspressoException {
+class CDROID_PUBLIC_API PerformException : public EspressoException {
 public:
     class Builder;
     explicit PerformException(const std::string& message) : EspressoException(message) {}
@@ -46,7 +47,7 @@ private:
     std::exception_ptr mCause;
 };
 
-class PerformException::Builder {
+class CDROID_PUBLIC_API PerformException::Builder {
 public:
     Builder& withActionDescription(const std::string& actionDescription) {
         mActionDescription = actionDescription;
@@ -78,7 +79,7 @@ private:
  * android.support.test.espresso.InjectEventSecurityException — an unchecked
  * security exception thrown during a motion/key event injection.
  */
-class InjectEventSecurityException : public std::runtime_error {
+class CDROID_PUBLIC_API InjectEventSecurityException : public std::runtime_error {
 public:
     explicit InjectEventSecurityException(const std::string& message)
         : std::runtime_error(message) {}
@@ -88,7 +89,7 @@ public:
  * android.support.test.espresso.NoMatchingViewException — indicates that the
  * given view matcher did not match any view in the view hierarchy.
  */
-class NoMatchingViewException : public EspressoException {
+class CDROID_PUBLIC_API NoMatchingViewException : public EspressoException {
 public:
     class Builder;
     explicit NoMatchingViewException(const std::string& message) : EspressoException(message) {}
@@ -99,7 +100,7 @@ private:
     std::string mViewHierarchy;
 };
 
-class NoMatchingViewException::Builder {
+class CDROID_PUBLIC_API NoMatchingViewException::Builder {
 public:
     Builder& withViewMatcher(MatcherPtr<View> viewMatcher) {
         mViewMatcher = std::move(viewMatcher);
@@ -120,7 +121,7 @@ private:
  * android.support.test.espresso.AmbiguousViewMatcherException — indicates the
  * view matcher matched multiple views in the hierarchy.
  */
-class AmbiguousViewMatcherException : public EspressoException {
+class CDROID_PUBLIC_API AmbiguousViewMatcherException : public EspressoException {
 public:
     class Builder;
     explicit AmbiguousViewMatcherException(const std::string& message) : EspressoException(message) {}
@@ -129,7 +130,7 @@ private:
     friend class Builder;
 };
 
-class AmbiguousViewMatcherException::Builder {
+class CDROID_PUBLIC_API AmbiguousViewMatcherException::Builder {
 public:
     Builder& withViewMatcher(MatcherPtr<View> viewMatcher) {
         mViewMatcher = std::move(viewMatcher);
@@ -151,7 +152,7 @@ private:
  * android.support.test.espresso.NoMatchingRootException — no root matched the
  * given root matcher.
  */
-class NoMatchingRootException : public EspressoException {
+class CDROID_PUBLIC_API NoMatchingRootException : public EspressoException {
 public:
     explicit NoMatchingRootException(const std::string& message) : EspressoException(message) {}
 };
@@ -160,7 +161,7 @@ public:
  * android.support.test.espresso.NoActivityResumedException — kept for API
  * parity; CDROID has no Activity lifecycle, KeyEventAction never throws it.
  */
-class NoActivityResumedException : public EspressoException {
+class CDROID_PUBLIC_API NoActivityResumedException : public EspressoException {
 public:
     explicit NoActivityResumedException(const std::string& message) : EspressoException(message) {}
 };
@@ -169,7 +170,7 @@ public:
  * android.support.test.espresso.AppNotIdleException — the master idling
  * policy timed out while loopUntil was pumping the main thread.
  */
-class AppNotIdleException : public EspressoException {
+class CDROID_PUBLIC_API AppNotIdleException : public EspressoException {
 public:
     explicit AppNotIdleException(const std::string& message) : EspressoException(message) {}
 };
@@ -178,13 +179,13 @@ public:
  * android.support.test.espresso.IdlingResourceTimeoutException — dynamic
  * idling resources did not idle within their policy timeout.
  */
-class IdlingResourceTimeoutException : public EspressoException {
+class CDROID_PUBLIC_API IdlingResourceTimeoutException : public EspressoException {
 public:
     explicit IdlingResourceTimeoutException(const std::string& message) : EspressoException(message) {}
 };
 
 /** junit.framework.AssertionFailedError. */
-class AssertionFailedError : public std::runtime_error {
+class CDROID_PUBLIC_API AssertionFailedError : public std::runtime_error {
 public:
     explicit AssertionFailedError(const std::string& message)
         : std::runtime_error(message), mCause(nullptr) {}

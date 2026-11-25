@@ -17,12 +17,13 @@
  *********************************************************************************/
 #ifndef __ABS_SEEK_BAR_H__
 #define __ABS_SEEK_BAR_H__
+#include <core/cdroidefs.h>
 #include <widget/progressbar.h>
 #include <core/porterduff.h>
 
 namespace cdroid{
 
-class AbsSeekBar:public ProgressBar{
+class CDROID_PUBLIC_API AbsSeekBar:public ProgressBar{
 private:
     bool mSplitTrack;
     bool mHasThumbTint;

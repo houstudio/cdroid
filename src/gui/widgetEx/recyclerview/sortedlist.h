@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SORTED_LIST_H__
 #define __SORTED_LIST_H__
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <stdexcept>
@@ -77,7 +78,7 @@ public:
      * A callback implementation that can attach sorted list events to an
      * Adapter (androidx.recyclerview.widget.SortedList.Callback<T2>).
      */
-    class Callback : public ListUpdateCallback {
+    class CDROID_PUBLIC_API Callback : public ListUpdateCallback {
     public:
         /** Compared to Java's Comparator.compare. */
         virtual int compare(const T& o1, const T& o2) = 0;
@@ -98,7 +99,7 @@ public:
      * A callback wrapper that batches change notifications while the list is
      * being modified (androidx.recyclerview.widget.SortedList.BatchedCallback).
      */
-    class BatchedCallback : public Callback {
+    class CDROID_PUBLIC_API BatchedCallback : public Callback {
     private:
         // Java lets the outer class touch nested-private members; C++ needs
         // the explicit grant for endBatchedUpdates' restore.

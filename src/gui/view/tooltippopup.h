@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __TOOLTIPPOPUP_H__
 #define __TOOLTIPPOPUP_H__
+#include <core/cdroidefs.h>
 #include <widget/popupwindow.h>
 #include <widget/textview.h>
 #include <core/rect.h>
@@ -32,7 +33,7 @@ namespace cdroid {
  * TYPE_APPLICATION_ABOVE_SUB_PANEL window; the port's equivalent floating
  * window is PopupWindow (NOT_FOCUSABLE | NOT_TOUCHABLE), same as the rest of
  * the port's above-app surfaces. */
-class TooltipPopup {
+class CDROID_PUBLIC_API TooltipPopup {
 public:
     explicit TooltipPopup(Context* context);
     ~TooltipPopup();

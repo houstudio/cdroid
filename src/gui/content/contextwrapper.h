@@ -1,5 +1,6 @@
 #ifndef __CONTEXT_WRAPPER_H__
 #define __CONTEXT_WRAPPER_H__
+#include <core/cdroidefs.h>
 #include <core/context.h>
 #include <stdexcept>
 
@@ -9,7 +10,7 @@ namespace cdroid{
 // to a wrapped base context (mBase). Subclasses (ContextThemeWrapper, Activity)
 // override specific methods (getTheme/getResources) to change behavior while the
 // rest delegate. Essential for per-view theme switching.
-class ContextWrapper : public Context{
+class CDROID_PUBLIC_API ContextWrapper : public Context{
 protected:
     Context* mBase = nullptr;
 public:

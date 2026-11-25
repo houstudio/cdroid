@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __ALPHA_ANIMAION_H__
 #define __ALPHA_ANIMAION_H__
+#include <core/cdroidefs.h>
 #include <animation/animation.h>
 namespace cdroid{
 
-class AlphaAnimation:public Animation{
+class CDROID_PUBLIC_API AlphaAnimation:public Animation{
 private:
     float mFromAlpha;
     float mToAlpha;

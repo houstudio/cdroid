@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __FRAGMENTNAVIGATOR_H__
 #define __FRAGMENTNAVIGATOR_H__
+#include <core/cdroidefs.h>
 /*********************************************************************************
  * Port of androidx.navigation.fragment.FragmentNavigator. A Navigator that swaps
  * Fragments via FragmentTransaction.replace for each destination's className.
@@ -38,11 +39,11 @@
 namespace cdroid{
 class FragmentManager;
 class Fragment;
-class FragmentNavigator : public Navigator{
+class CDROID_PUBLIC_API FragmentNavigator : public Navigator{
 public:
     // androidx @Navigator.Name("fragment") — the class-keyed getNavigator<T>() face.
     static constexpr const char* kNavigatorName = "fragment";
-    class Destination : public NavDestination{
+    class CDROID_PUBLIC_API Destination : public NavDestination{
     public:
         explicit Destination(FragmentNavigator* owner) : NavDestination((Navigator*)owner){}
         // Reads the Fragment class name from XML android:name.

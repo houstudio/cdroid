@@ -15,6 +15,7 @@
  */
 #ifndef __ACHART_TIME_CHART_H__
 #define __ACHART_TIME_CHART_H__
+#include <core/cdroidefs.h>
 
 #include <memory>
 #include <widget/achart/chart/linechart.h>
@@ -24,7 +25,7 @@ class SimpleDateFormat;
 /**
  * The time chart rendering class.
  */
-class TimeChart :public LineChart {
+class CDROID_PUBLIC_API TimeChart :public LineChart {
 public:
     static constexpr long DAY = 24 * 60 * 60 * 1000;
 private:

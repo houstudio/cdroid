@@ -1,5 +1,6 @@
 #ifndef __SPANNABLE_STRING_BUILDER_H__
 #define __SPANNABLE_STRING_BUILDER_H__
+#include <core/cdroidefs.h>
 
 #include <core/predicate.h>
 #include <text/textutils.h>
@@ -12,7 +13,7 @@ namespace cdroid {
 
 class InputFilter;
 
-class SpannableStringBuilder : public SpannableString, virtual public Spannable, virtual public Editable {
+class CDROID_PUBLIC_API SpannableStringBuilder : public SpannableString, virtual public Spannable, virtual public Editable {
 public:
     SpannableStringBuilder() = default;
     explicit SpannableStringBuilder(const std::u16string& text);

@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __TABWIDGET_H__
 #define __TABWIDGET_H__
+#include <core/cdroidefs.h>
 #include <widget/linearlayout.h>
 
 namespace cdroid{
 
-class TabWidget:public LinearLayout{
+class CDROID_PUBLIC_API TabWidget:public LinearLayout{
 public:
     std::string getAccessibilityClassName()const override;
     void onInitializeAccessibilityEventInternal(AccessibilityEvent& event)override;

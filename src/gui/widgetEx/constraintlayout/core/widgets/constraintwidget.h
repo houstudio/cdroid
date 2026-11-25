@@ -26,6 +26,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_WIDGET_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_WIDGETS_CONSTRAINT_WIDGET_H
+#include <core/cdroidefs.h>
 
 #include <climits>
 #include <string>
@@ -42,7 +43,7 @@ class SolverVariable;
 class HorizontalWidgetRun; // analyzer (Stage 3) — graph-solver run, set by DependencyGraph
 class VerticalWidgetRun;
 
-class ConstraintWidget {
+class CDROID_PUBLIC_API ConstraintWidget {
   public:
     // --- match constraint modes ---
     static const int MATCH_CONSTRAINT_SPREAD         = 0;

@@ -15,11 +15,12 @@
  */
 #ifndef __DIAL_RENDERER_H__
 #define __DIAL_RENDERER_H__
+#include <core/cdroidefs.h>
 namespace cdroid{
 /**
  * Dial chart renderer.
  */
-class DialRenderer :public DefaultRenderer {
+class CDROID_PUBLIC_API DialRenderer :public DefaultRenderer {
 public:
     enum Type {
         NEEDLE, ARROW

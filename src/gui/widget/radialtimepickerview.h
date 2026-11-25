@@ -1,5 +1,6 @@
 #ifndef __RADIAL_TIMEPICKER_VIEW_H__
 #define __RADIAL_TIMEPICKER_VIEW_H__
+#include <core/cdroidefs.h>
 #include <array>
 #include <string>
 #include <vector>
@@ -13,7 +14,7 @@ namespace cdroid{
 
 class ColorStateList;
 
-class RadialTimePickerView:public View {
+class CDROID_PUBLIC_API RadialTimePickerView:public View {
 public:
     static constexpr int HOURS = 0;
     static constexpr int MINUTES = 1;
@@ -174,7 +175,7 @@ public:
     PointerIcon* onResolvePointerIcon(MotionEvent& event, int pointerIndex) override;
 };
 
-class RadialTimePickerView::RadialPickerTouchHelper:public ExploreByTouchHelper {
+class CDROID_PUBLIC_API RadialTimePickerView::RadialPickerTouchHelper:public ExploreByTouchHelper {
 private:
     Rect mTempRect;
 

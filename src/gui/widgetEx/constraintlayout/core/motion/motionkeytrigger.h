@@ -23,11 +23,12 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_TRIGGER_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_KEY_TRIGGER_H
+#include <core/cdroidefs.h>
 #include <string>
 #include <widgetEx/constraintlayout/core/motion/motionkey.h>
 #include <widgetEx/constraintlayout/core/motion/typedvalues.h>
 namespace cdroid {
-class MotionKeyTrigger : public MotionKey {
+class CDROID_PUBLIC_API MotionKeyTrigger : public MotionKey {
   public:
     static constexpr int KEY_TYPE = 5;
     MotionKeyTrigger() {

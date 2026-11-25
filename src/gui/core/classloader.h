@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CLASS_LOADER_H__
 #define __CLASS_LOADER_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <memory>
 #include <functional>
@@ -26,7 +27,7 @@
 #endif
 namespace cdroid{
 template<typename BaseClass, typename... Args>
-class ClassLoader {
+class CDROID_PUBLIC_API ClassLoader {
 private:
     std::unordered_map<std::string, std::function<BaseClass*(Args...)>> factory_map;
     ClassLoader() = default;

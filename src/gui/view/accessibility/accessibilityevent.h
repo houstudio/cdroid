@@ -1,8 +1,9 @@
 #ifndef __ACCESSIBILITY_EVENT_H__
 #define __ACCESSIBILITY_EVENT_H__
+#include <core/cdroidefs.h>
 #include <view/accessibility/accessibilityrecord.h>
 namespace cdroid{
-class AccessibilityEvent:public AccessibilityRecord{
+class CDROID_PUBLIC_API AccessibilityEvent:public AccessibilityRecord{
 private:
     static constexpr bool Debug = false;
     static constexpr int MAX_POOL_SIZE = 10;

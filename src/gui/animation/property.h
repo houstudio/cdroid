@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __ANIMATION_PROPERTY_H__
 #define __ANIMATION_PROPERTY_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <core/any.h>
 #include <core/variant.h>
@@ -40,7 +41,7 @@ namespace cdroid{
   #define GET_VARIANT(vt,type) nonstd::any_cast<type>(vt)
 #endif
 
-class Property{
+class CDROID_PUBLIC_API Property{
 public:
     static constexpr int UNDEFINED =-1;
     static constexpr int INT_TYPE = 0;
@@ -62,7 +63,7 @@ public:
     static bool reigsterProperty(const std::string&name,Property*prop);
 };
 
-class FloatProperty:public Property{
+class CDROID_PUBLIC_API FloatProperty:public Property{
 public:
     FloatProperty(const std::string& name):Property(name,FLOAT_TYPE){
     }

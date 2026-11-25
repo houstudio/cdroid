@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __DEFAULTLIFECYCLEOBSERVER_H__
 #define __DEFAULTLIFECYCLEOBSERVER_H__
+#include <core/cdroidefs.h>
 #include <functional>
 #include <lifecycle/lifecycle.h>
 #include <lifecycle/lifecycleeventobserver.h>
@@ -27,7 +28,7 @@ namespace lifecycle{
  * the returned copy — it is the removal handle (copies compare equal by EventSet identity).
  * This replaces the old Lifecycling adapter resolution: the event decomposition happens
  * right here. */
-class DefaultLifecycleObserver{
+class CDROID_PUBLIC_API DefaultLifecycleObserver{
 public:
     std::function<void(LifecycleOwner*)> onCreate;
     std::function<void(LifecycleOwner*)> onStart;

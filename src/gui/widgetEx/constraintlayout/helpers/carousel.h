@@ -28,6 +28,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_HELPERS_CAROUSEL_H
 #define CDROID_CONSTRAINTLAYOUT_HELPERS_CAROUSEL_H
+#include <core/cdroidefs.h>
 
 #include <vector>
 #include <memory>
@@ -41,14 +42,14 @@ namespace cdroid {
 class MotionLayout;
 class View;
 
-class Carousel : public MotionHelper {
+class CDROID_PUBLIC_API Carousel : public MotionHelper {
   public:
     static constexpr int TOUCH_UP_IMMEDIATE_STOP = 1;
     static constexpr int TOUCH_UP_CARRY_ON = 2;
 
     // Supplies the carousel's content. Mirrors AndroidX Carousel.Adapter. Owned by the caller
     // (raw pointer, like RecyclerView::Adapter) — Carousel does not delete it.
-    class Adapter {
+    class CDROID_PUBLIC_API Adapter {
       public:
         virtual ~Adapter() = default;
         virtual int  count() = 0;                              // number of items

@@ -17,10 +17,11 @@
  *********************************************************************************/
 #ifndef __DIALOG_INTERFACE_H__
 #define __DIALOG_INTERFACE_H__
+#include <core/cdroidefs.h>
 #include <view/view.h>
 namespace cdroid{
 class Dialog;
-class DialogInterface{
+class CDROID_PUBLIC_API DialogInterface{
 public:
     enum{
        /** The identifier for the positive button. */

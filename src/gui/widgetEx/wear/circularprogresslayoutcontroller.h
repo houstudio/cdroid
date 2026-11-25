@@ -17,10 +17,11 @@
 */
 #ifndef __CIRCULAR_PROGRESS_LAYOUT_CONTROLLER_H__
 #define __CIRCULAR_PROGRESS_LAYOUT_CONTROLLER_H__
+#include <core/cdroidefs.h>
 #include <core/countdowntimer.h>
 #include <widgetEx/wear/circularprogresslayout.h>
 namespace cdroid{
-class CircularProgressLayoutController {
+class CDROID_PUBLIC_API CircularProgressLayoutController {
 private:
     CircularProgressLayout* mLayout;
     std::unique_ptr<CountDownTimer>mTimer;

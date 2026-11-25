@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __SHARED_ELEMENT_CALLBACK_H__
 #define __SHARED_ELEMENT_CALLBACK_H__
+#include <core/cdroidefs.h>
 #include <string>
 #include <vector>
 #include <map>
@@ -40,7 +41,7 @@ class View;
 // The Activity-flight-only slots (onRejectSharedElements/onSharedElements-
 // Arrived) keep their AOSP contracts as callable stubs; the in-process
 // coordinator never fires them through this class.
-struct SharedElementCallback {
+struct CDROID_PUBLIC_API SharedElementCallback {
     // sharedElementSnapshots is always empty for Fragment transitions.
     std::function<void(std::vector<std::string>& sharedElementNames,
                        std::vector<View*>& sharedElements,

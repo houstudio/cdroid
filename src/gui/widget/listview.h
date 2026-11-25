@@ -17,11 +17,12 @@
  *********************************************************************************/
 #ifndef __LIST_VIEW_H__
 #define __LIST_VIEW_H__
+#include <core/cdroidefs.h>
 #include <widget/abslistview.h>
 #include <widget/headerviewlistadapter.h>
 namespace cdroid{
 
-class FixedViewInfo {/** The view to add to the list */
+class CDROID_PUBLIC_API FixedViewInfo {/** The view to add to the list */
 public:
     View* view;
     /** The data backing the view. This is returned from {@link ListAdapter#getItem(int)}. */
@@ -29,14 +30,14 @@ public:
     /** <code>true</code> if the fixed view should be selectable in the list */
     bool isSelectable;
 };
-class ListView:public AbsListView{
+class CDROID_PUBLIC_API ListView:public AbsListView{
 public:
     static constexpr int NO_POSITION = -1;
     static constexpr int MIN_SCROLL_PREVIEW_PIXELS = 2;
     static constexpr float MAX_SCROLL_FACTOR = 0.33f;
 
 private:
-    class ArrowScrollFocusResult {
+    class CDROID_PUBLIC_API ArrowScrollFocusResult {
     private:
         int mSelectedPosition;
         int mAmountToScroll;
@@ -48,7 +49,7 @@ private:
         int getSelectedPosition(){return mSelectedPosition;}
         int getAmountToScroll() { return mAmountToScroll; }
     };
-    class FocusSelector:public Runnable {
+    class CDROID_PUBLIC_API FocusSelector:public Runnable {
     private:
         // the selector is waiting to set selection on the list view
         static constexpr int STATE_SET_SELECTION = 1;

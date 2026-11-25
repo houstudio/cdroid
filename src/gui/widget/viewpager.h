@@ -18,6 +18,7 @@
 
 #ifndef __VIEW_PAGER_H__
 #define __VIEW_PAGER_H__
+#include <core/cdroidefs.h>
 #include <view/viewgroup.h>
 #include <widget/adapter.h>
 #include <widget/edgeeffect.h>
@@ -26,13 +27,13 @@
 #include <memory>
 namespace cdroid{
 
-class ViewPager:public ViewGroup{
+class CDROID_PUBLIC_API ViewPager:public ViewGroup{
 public:
-    class PageTransformer{
+    class CDROID_PUBLIC_API PageTransformer{
     public:
         virtual void transformPage(View& page, float position)=0;//typedef std::function<void(View&v,float position)>PageTransformer; 
     };
-    class OnPageChangeListener:public virtual EventSet{
+    class CDROID_PUBLIC_API OnPageChangeListener:public virtual EventSet{
     public:
         std::function<void(int,float,int)>onPageScrolled;//void onPageScrolled(int position, float positionOffset, int positionOffsetPixels)
         std::function<void(int)>onPageSelected;//void onPageSelected(int position);
@@ -57,7 +58,7 @@ public:
     /** Indicates that the pager is in the process of settling to a final position.*/
     static constexpr int SCROLL_STATE_SETTLING = 2;
     using OnAdapterChangeListener = CallbackBase<void,ViewPager&,PagerAdapter* /*oldAdapter*/,PagerAdapter* /*newAdapter*/>;
-    class LayoutParams :public ViewGroup::LayoutParams{
+    class CDROID_PUBLIC_API LayoutParams :public ViewGroup::LayoutParams{
     public:
         /* true if this view is a decoration on the pager itself and not
          * a view supplied by the adapter. */
@@ -71,7 +72,7 @@ public:
         LayoutParams(Context* context,const AttributeSet& attrs);
     };
 protected:
-    struct ItemInfo {
+    struct CDROID_PUBLIC_API ItemInfo {
         void* object;
         //Logical position of the item within the pager adapter
         int position;
@@ -158,7 +159,7 @@ private:
 
     /*androidx ViewPager.MyAccessibilityDelegate: scroll actions + page counts
       on events; the anonymous inner class reaches the outer pager directly.*/
-    class MyAccessibilityDelegate:public View::AccessibilityDelegate {
+    class CDROID_PUBLIC_API MyAccessibilityDelegate:public View::AccessibilityDelegate {
     public:
         void onInitializeAccessibilityEvent(View& host, AccessibilityEvent& event)override;
         void onInitializeAccessibilityNodeInfo(View& host, AccessibilityNodeInfo& info)override;
@@ -230,7 +231,7 @@ public:
     ViewPager(Context* context,const AttributeSet* attrs);
     ViewPager(Context* context,const AttributeSet* attrs,int defStyleAttr);
     ~ViewPager()override;
-    class SavedState:public AbsSavedState{
+    class CDROID_PUBLIC_API SavedState:public AbsSavedState{
     public:
         int position;
         Parcelable* adapterState;

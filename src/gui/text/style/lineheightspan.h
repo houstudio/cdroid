@@ -1,5 +1,6 @@
 #ifndef __LINE_HEIGHT_SPAN_H__
 #define __LINE_HEIGHT_SPAN_H__
+#include <core/cdroidefs.h>
 #include <text/parcelablespan.h>
 #include <text/paint.h>
 #include <text/textpaint.h>
@@ -8,7 +9,7 @@
 #include <string>
 namespace cdroid {
 
-class LineHeightSpan : public ParagraphStyle {
+class CDROID_PUBLIC_API LineHeightSpan : public ParagraphStyle {
 public:
     class WithDensity;
     class Standard;
@@ -16,7 +17,7 @@ public:
             int spanstartv, int lineHeight, Paint::FontMetricsInt& fm) const {}
 };
 
-class LineHeightSpan::WithDensity : public LineHeightSpan {
+class CDROID_PUBLIC_API LineHeightSpan::WithDensity : public LineHeightSpan {
 public:
     virtual void chooseHeight(CharSequence* text, int start, int end,
             int spanstartv, int lineHeight,
@@ -26,7 +27,7 @@ public:
 // android-36 LineHeightSpan.Standard: scales ascent/descent so that
 // descent - ascent == height (ratio-anchored on descent; no-op when the
 // original height is not positive).
-class LineHeightSpan::Standard : public LineHeightSpan {
+class CDROID_PUBLIC_API LineHeightSpan::Standard : public LineHeightSpan {
 public:
     // android-36 Preconditions.checkArgument(height > 0, "Height: %d must be positive", height)
     explicit Standard(int height) {

@@ -1,5 +1,6 @@
 #ifndef CDROID_ESPRESSO_ROOTSORACLE_H
 #define CDROID_ESPRESSO_ROOTSORACLE_H
+#include <core/cdroidefs.h>
 
 /*
  * android.support.test.espresso.base.RootsOracle (+ ActiveRootLister) —
@@ -16,7 +17,7 @@
 namespace cdroid {
 namespace espresso {
 
-class RootsOracle {
+class CDROID_PUBLIC_API RootsOracle {
 public:
     using ActiveRootLister = std::vector<Root> (*)();
 

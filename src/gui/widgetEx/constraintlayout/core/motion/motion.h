@@ -31,6 +31,7 @@
  */
 #ifndef CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_H
 #define CDROID_CONSTRAINTLAYOUT_CORE_MOTION_MOTION_H
+#include <core/cdroidefs.h>
 
 #include <functional>
 #include <memory>
@@ -46,7 +47,7 @@
 
 namespace cdroid {
 
-class Motion : public TypedValues {
+class CDROID_PUBLIC_API Motion : public TypedValues {
   public:
     Motion();
     ~Motion()override;

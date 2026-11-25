@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CHOREO_GRAPHER_H__
 #define __CHOREO_GRAPHER_H__
+#include <core/cdroidefs.h>
 #include <core/looper.h>
 #include <core/handler.h>
 #include <drawable/drawable.h>
@@ -31,7 +32,7 @@ namespace cdroid{
  * (原 checkEvents 每 33ms 轮询的变通已移除), 动画回调改由消息准点触发 (AnimationHandler 调度更精准)。
  * 实际画帧由 UIEventSource 独立完成, 与本类正交。
  */
-class Choreographer{
+class CDROID_PUBLIC_API Choreographer{
 public:
     enum CallbackType{
         CALLBACK_INPUT = 0,
@@ -43,7 +44,7 @@ public:
     typedef CallbackBase<void,int64_t>FrameCallback;
     static constexpr long DEFAULT_FRAME_DELAY=33;
 private:
-    class CallbackRecord{
+    class CDROID_PUBLIC_API CallbackRecord{
     public:
         CallbackRecord*next;
         int64_t dueTime;
@@ -55,7 +56,7 @@ private:
         void run(int64_t frameTimeNanos);
         bool compare(void*action,void*token)const;
     };
-    class CallbackQueue{
+    class CDROID_PUBLIC_API CallbackQueue{
     public:
         Choreographer*mChoreographer;
         CallbackRecord*mHead;

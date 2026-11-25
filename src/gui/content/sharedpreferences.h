@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __CDROID_SHARED_PREFERENCES_H__
 #define __CDROID_SHARED_PREFERENCES_H__
+#include <core/cdroidefs.h>
 
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ namespace cdroid {
  * Preferences INI file instead of Android's XML — the on-disk format is an
  * implementation detail of the storage backend (CDROID seam).
  */
-class SharedPreferences {
+class CDROID_PUBLIC_API SharedPreferences {
 public:
     /**
      * Interface definition for a callback to be invoked when a shared
@@ -52,7 +53,7 @@ public:
      * back to the original {@link SharedPreferences} until you call {@link Editor#commit}
      * or {@link Editor#apply}.
      */
-    class Editor {
+    class CDROID_PUBLIC_API Editor {
     public:
         virtual ~Editor() = default;
         /**
@@ -184,7 +185,7 @@ public:
  * foreign AOSP value tags (double/arrays/null) wholesale instead of
  * partially loading them.
  */
-class SharedPreferencesImpl : public SharedPreferences {
+class CDROID_PUBLIC_API SharedPreferencesImpl : public SharedPreferences {
 public:
     // Pimpl state (AOSP mFile/mBackupFile/mLock/mMap/... fields); public
     // name so the .cc's helpers can name the type.
