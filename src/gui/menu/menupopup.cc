@@ -18,6 +18,7 @@
 #include <menu/menuitem.h>
 #include <menu/menuview.h>
 #include <menu/menupopup.h>
+#include <stdexcept>
 #include <menu/menuadapter.h>
 #include <widget/headerviewlistadapter.h>
 namespace cdroid{
@@ -37,7 +38,7 @@ void MenuPopup::initForMenu(Context* context, MenuBuilder* menu){
 }
 
 ViewGroup* MenuPopup::getMenuView(ViewGroup* root) {
-    throw /*new UnsupportedOperationException*/("MenuPopups manage their own views");
+    throw std::logic_error("MenuPopups manage their own views");
 }
 
 bool MenuPopup::expandItemActionView(MenuBuilder& menu, MenuItemImpl& item){

@@ -93,6 +93,7 @@ class CDROID_PUBLIC_API NoMatchingViewException : public EspressoException {
 public:
     class Builder;
     explicit NoMatchingViewException(const std::string& message) : EspressoException(message) {}
+    NoMatchingViewException(NoMatchingViewException&& other) = default;
 
 private:
     friend class Builder;

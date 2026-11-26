@@ -556,8 +556,17 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
                         default:
                             throw std::logic_error("EXTRA has unknown type");//new URISyntaxException(uri, "EXTRA has unknown type", i);
                     }
-                } catch (std::exception& e) {
-                    //throw new URISyntaxException(uri, "EXTRA value can't be parsed", i);
+                } catch (std::invalid_argument& e) {
+                    // AOSP Intent.java:8576: catch (NumberFormatException e)
+                    //   -> throw new URISyntaxException(uri, "EXTRA value can't be parsed", i)
+                    // std::sto* throws invalid_argument for a malformed value (the
+                    // NumberFormatException analog); rethrow as the parse failure the
+                    // caller expects, not a silent skip.
+                    throw std::logic_error("EXTRA value can't be parsed");
+                } catch (std::out_of_range& e) {
+                    // std::stoll/stoi second failure mode (value out of range) —
+                    // Java's parse overflows into NumberFormatException too.
+                    throw std::logic_error("EXTRA value can't be parsed");
                 }
 
                 char ch = uri.at(i);
