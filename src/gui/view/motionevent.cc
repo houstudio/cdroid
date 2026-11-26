@@ -396,9 +396,11 @@ void MotionEvent::copyFrom(const MotionEvent& other, bool keepHistory) {
         const size_t pointerCount = other.getPointerCount();
         const size_t historySize = other.getHistorySize();
 
+        // Copy the CURRENT sample block to slots [0, N) (AOSP copyFrom): the old
+        // resize-then-append left default-ctor slots in the read positions.
         mSamplePointerCoords.resize(pointerCount);
-        for(int i=0;i<pointerCount;i++)
-            mSamplePointerCoords.emplace_back(other.mSamplePointerCoords.at(historySize*pointerCount+i));
+        for (size_t i = 0; i < pointerCount; i++)
+            mSamplePointerCoords[i] = other.mSamplePointerCoords.at(historySize * pointerCount + i);
     }
 }
 

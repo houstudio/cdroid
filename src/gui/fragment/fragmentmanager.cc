@@ -434,6 +434,8 @@ void FragmentManager::reclaimFragment(Fragment* f){
     delete fsm;  // ~FragmentStateManager is compiler-generated; it does NOT delete mFragment.
     mActive.erase(f->mWho);  // defensive (removeFragment already erased for the hard-remove path)
     mAdded.erase(std::remove(mAdded.begin(), mAdded.end(), f), mAdded.end());
+    // Else the next dispatchCreateOptionsMenu calls onDestroyOptionsMenu on freed memory.
+    mCreatedMenus.erase(std::remove(mCreatedMenus.begin(), mCreatedMenus.end(), f), mCreatedMenus.end());
     // NOTE: deliberately does NOT touch f->mView. ~Fragment doesn't either, and by now mView is
     // already null (stepDown VIEW_CREATED clears it) or reclaimed by the same effect-end path that
     // invoked this hook. Never calls back into the FSM — no busy-loop, no synchronous-completeEffect

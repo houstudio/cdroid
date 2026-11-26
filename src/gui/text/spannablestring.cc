@@ -159,17 +159,26 @@ int SpannableStringInternal::charAt(int idx) const {
 }
 
 std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int queryStart, int queryEnd, const SpanFilter& filter) const {
+    std::vector<const ParcelableSpan*> result;
+    getSpansInto(queryStart, queryEnd, filter, result);
+    return result;
+}
+
+void SpannableStringInternal::getSpansInto(int queryStart, int queryEnd, const SpanFilter& filter,
+                                           std::vector<const ParcelableSpan*>& result) const {
     /*Zero-priority spans come back in storage (insertion) order, priority
       spans jump ahead of lower priorities — the AOSP SSB public contract
       (priority DESC, insertion ASC). AOSP SSB's @hide 4-arg overload also
       exposes the sort=false flavor (span-start order base); see
       SpannableStringBuilder::getSpans(start, end, kind, bool).*/
-    std::vector<const ParcelableSpan*> result;
-    /*Priorities cached parallel to result: the old loop called getSpanFlags()
-      (an O(n) reverse scan) PER COMPARISON — O(n*k) lookups for k matched
-      spans, quadratic on spanned text. Same insertion predicate, so the
-      public order (priority DESC, insertion ASC) is bit-identical.*/
-    std::vector<int> resultPriority;
+    result.clear();
+    /*Priorities cached parallel to result (stack-SBO: 16 frame ints, heap
+      spill beyond): the old loop called getSpanFlags() (an O(n) reverse
+      scan) PER COMPARISON — quadratic on spanned text. Same insertion
+      predicate, so the public order is bit-identical.*/
+    int prioStack[16];
+    std::vector<int> prioHeap;
+    bool prioOnStack = true;
 
     for (const auto& r : mSpans) {
         if (r.start > queryEnd || r.end < queryStart) {
@@ -187,19 +196,21 @@ std::vector<const ParcelableSpan*> SpannableStringInternal::getSpans(int querySt
         }
 
         const int priority = r.flags & Spanned::SPAN_PRIORITY;
-        auto it = result.begin();
-        auto pit = resultPriority.begin();
-        for (; it != result.end(); ++it, ++pit) {
-            if (priority > *pit) {
-                break;
-            }
+        if (prioOnStack && result.size() >= 16) {
+            prioHeap.assign(prioStack, prioStack + result.size());
+            prioOnStack = false;
         }
-        auto d = it - result.begin();
-        result.insert(it, r.span);
-        resultPriority.insert(resultPriority.begin() + d, priority);
+        const int* prio = prioOnStack ? prioStack : prioHeap.data();
+        size_t d = 0;
+        while (d < result.size() && priority <= prio[d]) d++;
+        if (prioOnStack) {
+            for (size_t j = result.size(); j > d; j--) prioStack[j] = prioStack[j - 1];
+            prioStack[d] = priority;
+        } else {
+            prioHeap.insert(prioHeap.begin() + d, priority);
+        }
+        result.insert(result.begin() + d, r.span);
     }
-
-    return result;
 }
 
 int SpannableStringInternal::getSpanStart(const ParcelableSpan* what) const {

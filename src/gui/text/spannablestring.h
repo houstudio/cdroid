@@ -39,6 +39,12 @@ public:
 public:
     virtual ~Spanned() = default;
     virtual std::vector<const ParcelableSpan*> getSpans(int start, int end, const SpanFilter&) const = 0;
+    // Fill form (clears `out`): lets SpanSet::init reuse a scratch, no temp vector per call.
+    virtual void getSpansInto(int start, int end, const SpanFilter& filter,
+                              std::vector<const ParcelableSpan*>& out) const {
+        auto spans = getSpans(start, end, filter);
+        out.assign(spans.begin(), spans.end());
+    }
     virtual int getSpanStart(const ParcelableSpan* what) const = 0;
     virtual int getSpanEnd(const ParcelableSpan* what) const = 0;
     virtual int getSpanFlags(const ParcelableSpan* what) const = 0;
@@ -126,6 +132,8 @@ public:
     size_t length() const override;
     int charAt(int idx) const override;
     std::vector<const ParcelableSpan*> getSpans(int start, int end, const SpanFilter& filter) const override;
+    void getSpansInto(int start, int end, const SpanFilter& filter,
+                      std::vector<const ParcelableSpan*>& out) const override;
     int getSpanStart(const ParcelableSpan* what) const override;
     int getSpanEnd(const ParcelableSpan* what) const override;
     int getSpanFlags(const ParcelableSpan* what) const override;

@@ -92,16 +92,19 @@ public:
         return it->second;
     }
 
-    std::vector<T*>* getOutgoingEdges(T* node) {
-        std::vector<T*>* result = nullptr;
-        for (auto p:mGraph){//int i = 0, size = mGraph.size(); i < size; i++) {
-            std::vector<T*>* edges = p.second;// mGraph.valueAt(i);
+    // Fill form (clears `out`): the by-pointer form's new'd list leaked at its consumer.
+    void getOutgoingEdges(T* node, std::vector<T*>& out) {
+        out.clear();
+        for (auto p:mGraph) {
+            std::vector<T*>* edges = p.second;
             if (edges && (std::find(edges->begin(),edges->end(),node)!=edges->end())) {
-                if (result == nullptr)
-                    result = new std::vector<T*>;
-                result->push_back(p.first);// mGraph.keyAt(i));
+                out.push_back(p.first);
             }
         }
+    }
+    std::vector<T*>* getOutgoingEdges(T* node) {
+        std::vector<T*>* result = new std::vector<T*>;
+        getOutgoingEdges(node, *result);
         return result;
     }
 

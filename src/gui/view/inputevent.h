@@ -157,7 +157,8 @@ public:
  */
 class CDROID_PUBLIC_API PooledInputEventFactory : public InputEventFactoryInterface {
 public:
-    PooledInputEventFactory(size_t maxPoolSize = 20);
+    /* AOSP cap is 10 (android-36 KeyEvent.java:1856, MotionEvent.java:1795). */
+    PooledInputEventFactory(size_t maxPoolSize = 10);
     virtual ~PooledInputEventFactory();
 
     virtual KeyEvent* createKeyEvent();

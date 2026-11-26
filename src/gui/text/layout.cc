@@ -777,11 +777,14 @@ bool Layout::primaryIsTrailingPrevious(int offset) const{
 std::vector<bool> Layout::primaryIsTrailingPreviousAllLineOffsets(int line) const{
     const int lineStart = getLineStart(line);
     const int lineEnd = getLineEnd(line);
-    auto runs = getLineDirections(line)->mDirections;
+    // Borrow, don't copy: the old `auto runs =` cloned the directions
+    // vector every call (the TextLine::getOffsetToLeftRightOf precedent).
+    const auto& runs = getLineDirections(line)->mDirections;
 
     std::vector<bool> trailing (lineEnd - lineStart + 1);
 
-    std::vector<uint8_t> level (lineEnd - lineStart + 1);
+    std::vector<uint8_t>& level = mCursorLevelScratch;   // grow-only scratch
+    level.assign(lineEnd - lineStart + 1, 0);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
         int limit = start + (runs[i + 1] & RUN_LENGTH_MASK);
@@ -829,7 +832,11 @@ float Layout::getHorizontal(int offset, bool trailing, int line, bool clamped) c
         // consistent across all lines in a paragraph.
         auto tabs = getParagraphSpans(spannedText, start, end, TabStopSpanFilter);
         if (tabs.size() > 0) {
-            tabStops = new TabStops(TAB_INCREMENT, tabs); // XXX should reuse
+            // XXX should reuse (AOSP's own comment) — per-site scratch, reset()
+            // keeps capacity. Single UI thread, like TextLine's pool.
+            static TabStops* sTabStops = new TabStops(TAB_INCREMENT, tabs);
+            sTabStops->reset(TAB_INCREMENT, tabs);
+            tabStops = sTabStops;
         }
     }
 
@@ -839,7 +846,6 @@ float Layout::getHorizontal(int offset, bool trailing, int line, bool clamped) c
             isFallbackLineSpacingEnabled());
     float wid = tl->measure(offset - start, trailing, nullptr);
     TextLine::recycle(tl);
-    delete tabStops;  // AOSP leaks this to GC; TextLine only borrows it
 
     if (clamped && wid > mWidth) {
         wid = mWidth;
@@ -864,7 +870,11 @@ std::vector<float> Layout::getLineHorizontals(int line, bool clamped, bool prima
         // consistent across all lines in a paragraph.
         auto tabs = getParagraphSpans(spannedText, start, end, TabStopSpanFilter);
         if (tabs.size() > 0) {
-            tabStops = new TabStops(TAB_INCREMENT, tabs); // XXX should reuse
+            // XXX should reuse (AOSP's own comment) — per-site scratch, reset()
+            // keeps capacity. Single UI thread, like TextLine's pool.
+            static TabStops* sTabStops = new TabStops(TAB_INCREMENT, tabs);
+            sTabStops->reset(TAB_INCREMENT, tabs);
+            tabStops = sTabStops;
         }
     }
 
@@ -880,7 +890,6 @@ std::vector<float> Layout::getLineHorizontals(int line, bool clamped, bool prima
     }
     std::vector<float> wid = tl->measureAllOffsets(trailings, nullptr);
     TextLine::recycle(tl);
-    delete tabStops;  // AOSP leaks this to GC; TextLine only borrows it
 
     if (clamped) {
         for (int offset = 0; offset < wid.size(); ++offset) {

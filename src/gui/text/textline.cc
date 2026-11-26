@@ -28,6 +28,10 @@ TextLine* TextLine::recycle(TextLine* tl) {
     tl->mSpanned = nullptr;
     tl->mTabs = nullptr;   // borrowed (see ~TextLine) — just drop the reference
     tl->mChars.clear();//mChars = nullptr;
+    tl->mScratchAdvances.clear();
+    tl->mScratchBounds.clear();
+    tl->mScratchExtracted.clear();
+    tl->mScratchTargets.clear();
     tl->mComputed = nullptr;
 
     tl->mMetricAffectingSpanSpanSet->recycle();
@@ -282,21 +286,19 @@ float TextLine::measure(int offset, bool trailing, Paint::FontMetricsInt* fmi,
 }
 
 void TextLine::measureAllBounds(float* bounds, float* advances) {
-    std::vector<float> localAdvances;
     float* adv = advances;
     if (adv == nullptr) {
-        localAdvances.assign(mLen, 0.f);
-        adv = localAdvances.data();
+        mScratchAdvances.assign(mLen, 0.f);
+        adv = mScratchAdvances.data();
     }
 
     const char16_t* buf;
-    std::vector<char16_t> extracted;
     if (mCharsValid) {
         buf = mChars.data();
     } else {
-        extracted.resize(mLen);
-        mText->getChars(mStart, mStart + mLen, extracted.data(), 0);
-        buf = extracted.data();
+        mScratchExtracted.resize(mLen);
+        mText->getChars(mStart, mStart + mLen, mScratchExtracted.data(), 0);
+        buf = mScratchExtracted.data();
     }
 
     float h = 0;
@@ -361,23 +363,22 @@ int TextLine::countClusters(int end) {
     const int n = std::min(end, mLen);
 
     // GraphemeBreak needs per-char advances (for emoji width); get them via measureAllBounds.
-    std::vector<float> bounds(2 * mLen);
-    std::vector<float> advances(mLen);
-    measureAllBounds(bounds.data(), advances.data());
+    mScratchBounds.assign(2 * mLen, 0.f);
+    mScratchAdvances.assign(mLen, 0.f);
+    measureAllBounds(mScratchBounds.data(), mScratchAdvances.data());
 
-    std::vector<char16_t> extracted;
     const uint16_t* buf;
     if (mCharsValid) {
         buf = reinterpret_cast<const uint16_t*>(mChars.data());
     } else {
-        extracted.resize(mLen);
-        mText->getChars(mStart, mStart + mLen, extracted.data(), 0);
-        buf = reinterpret_cast<const uint16_t*>(extracted.data());
+        mScratchExtracted.resize(mLen);
+        mText->getChars(mStart, mStart + mLen, mScratchExtracted.data(), 0);
+        buf = reinterpret_cast<const uint16_t*>(mScratchExtracted.data());
     }
 
     int count = 1;  // the cluster beginning at offset 0
     for (int i = 1; i < n; i++) {
-        if (minikin::GraphemeBreak::isGraphemeBreak(advances.data(), buf, 0, mLen, i)) {
+        if (minikin::GraphemeBreak::isGraphemeBreak(mScratchAdvances.data(), buf, 0, mLen, i)) {
             count++;
         }
     }
@@ -387,8 +388,9 @@ int TextLine::countClusters(int end) {
 std::vector<float> TextLine::measureAllOffsets(const std::vector<bool>& trailing, Paint::FontMetricsInt* fmi) {
     std::vector<float> measurement(mLen + 1);
 
-    std::vector<int> target(mLen + 1);
-    for (int offset = 0; offset < target.size(); ++offset) {
+    mScratchTargets.resize(mLen + 1);
+    std::vector<int>& target = mScratchTargets;
+    for (int offset = 0; offset < (int)target.size(); ++offset) {
         target[offset] = trailing[offset] ? offset - 1 : offset;
     }
     if (target[0] < 0) {

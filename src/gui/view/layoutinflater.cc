@@ -43,9 +43,8 @@ static const uint32_t ATTRS_THEME[] = { (uint32_t)cdroid::internal::R::attr::the
    unified. Old shape: a static unordered_map here plus 115 static
    InflaterRegister lambdas; new shape: one typed registry. */
 typedef cdroid::ClassLoader<cdroid::View, cdroid::Context*, const cdroid::AttributeSet&> WidgetClassLoader;
-static LayoutInflater::ViewInflater findFactory(const std::string& name) {
-    // ClassLoader stores std::function values — findFunction hands the
-    // stored callable back by value (null function == not registered).
+// Borrowed pointer (nullptr == not registered); the singleton map outlives every inflate.
+static const LayoutInflater::ViewInflater* findFactory(const std::string& name) {
     return WidgetClassLoader::instance().findFunction(name);
 }
 static bool hasFactory(const std::string& name) {
@@ -75,7 +74,7 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
        stripped — an exact registration under any spelling wins first. This is
        what lets an app register its own class under the upstream FQCN while
        the framework keeps the bare simple-name key. */
-    if (auto f = findFactory(name)) return f;
+    if (auto f = findFactory(name)) return *f;
 
     const size_t pt = name.rfind('.');
     const std::string sname = (pt != std::string::npos) ? name.substr(pt + 1) : name;
@@ -103,7 +102,7 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
                      " (register the FQCN if this is a custom view)",
                      name.c_str(), sname.c_str());
             }
-            return f2;
+            return *f2;
         }
         return nullptr;
     }
@@ -116,7 +115,7 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
     };
     for (const char* prefix : kClassPrefixes) {
         auto f3 = findFactory(prefix + name);
-        if (f3) return f3;
+        if (f3) return *f3;
     }
     return nullptr;
 }

@@ -70,9 +70,9 @@ public:
     bool registerFunction(const std::string& name, std::function<BaseClass*(Args...)> f) {
         return factory_map.emplace(name, std::move(f)).second;
     }
-    std::function<BaseClass*(Args...)> findFunction(const std::string& name) const {
-        auto it = factory_map.find(name);
-        return it == factory_map.end() ? nullptr : it->second;
+    // Pointer form (nullptr == absent): a by-value return copied 32B per probe.
+    const std::function<BaseClass*(Args...)>* findFunction(const std::string& name) const {
+        return find(name);
     }
     BaseClass* createRaw(const std::string& name, Args... args) const {
         auto it = factory_map.find(name);

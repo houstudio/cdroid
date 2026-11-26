@@ -318,7 +318,7 @@ bool InputEventSource::isScreenSaverActived()const{
 
 int InputEventSource::handleEvents(){
     int ret = 0;
-    std::vector<InputEvent*>events;
+    std::vector<InputEvent*>& events = mScratchEvents;
     WindowManager& wm = WindowManager::getInstance();
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     for(auto it:mDevices){
@@ -358,7 +358,7 @@ void InputEventSource::clearEvents(){
     // Choreographer mode: mRunning plays the same reader-alive role — also
     // drop the pending poll record so it cannot re-arm while we drain.
     stopFramePolling();
-    std::vector<InputEvent*> events;
+    std::vector<InputEvent*>& events = mScratchEvents;
     std::lock_guard<std::recursive_mutex> lock(mtxEvents);
     for (auto& it : mDevices) {
         it.second->drainEvents(events);

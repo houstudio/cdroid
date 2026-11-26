@@ -45,26 +45,39 @@ void DataSetObservable::unregisterObserver(const DataSetObserver& observer) {
     }
 }
 
+// Stack-SBO snapshot dispatch (8 frame slots, heap spill beyond); reverse march per AOSP.
+template<typename F>
+static void dispatchReverse(const std::vector<std::unique_ptr<DataSetObserver>>& regs, F&& fire) {
+    const DataSetObserver* buf[8];
+    std::vector<const DataSetObserver*> spill;
+    const size_t count = regs.size();
+    const DataSetObserver* const* snap;
+    if (count <= 8) {
+        snap = buf;
+        size_t i = 0;
+        for (const auto& obs : regs) buf[i++] = obs.get();
+    } else {
+        spill.reserve(count);
+        for (const auto& obs : regs) spill.push_back(obs.get());
+        snap = spill.data();
+    }
+    for (size_t i = count; i-- > 0; ) fire(*snap[i]);
+}
+
 /* Thin snapshot (raw pointers over the heap slots; mid-notify unregisters
  * retire instead of freeing) + reverse order (Observable.notifyCallbacks). */
 void DataSetObservable::notifyChanged(){
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const DataSetObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onChanged) (*it)->onChanged();
-    }
+    dispatchReverse(mObservers, [](const DataSetObserver& obs){
+        if (obs.onChanged) obs.onChanged();
+    });
 }
 
 void DataSetObservable::notifyInvalidated(){
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const DataSetObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onInvalidated) (*it)->onInvalidated();
-    }
+    dispatchReverse(mObservers, [](const DataSetObserver& obs){
+        if (obs.onInvalidated) obs.onInvalidated();
+    });
 }
 
 /* Adapter/PagerAdapter/BaseExpandableListAdapter delegate to the observable

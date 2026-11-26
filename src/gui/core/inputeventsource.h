@@ -69,6 +69,8 @@ private:
     /*Injected events (injectInputEvent) waiting for the main-looper drain —
       the InputDispatcher injection queue analog; guarded by mtxEvents.*/
     std::queue<InputEvent*> mInjectedEvents;
+    /*Drain scratch (handleEvents/clearEvents, both under mtxEvents).*/
+    std::vector<InputEvent*> mScratchEvents;
 private:
     std::shared_ptr<InputDevice>getDevice(int fd);
     void doEventsConsume();

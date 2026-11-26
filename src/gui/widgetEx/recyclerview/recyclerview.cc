@@ -397,7 +397,7 @@ void RecyclerView::createLayoutManager(Context* context,const std::string& class
             auto ctor = cdroid::ClassLoader<RecyclerView::LayoutManager,
                     Context*, const AttributeSet*, int, int>::instance().findFunction(name);
             if (ctor) {
-                setLayoutManager(ctor(context, attrs, defStyleAttr, defStyleRes));
+                setLayoutManager((*ctor)(context, attrs, defStyleAttr, defStyleRes));
             } else {
                 // java: IllegalStateException "Unable to find LayoutManager".
                 const std::string pos = attrs ? attrs->getPositionDescription() : std::string();
@@ -8148,6 +8148,24 @@ void RecyclerView::SavedState::copyFrom(SavedState& other) {
     mLayoutState = other.mLayoutState;
 }
 
+// Stack-SBO snapshot dispatch (8 frame slots, heap spill beyond); reverse march per AOSP.
+template<typename F>
+static void dispatchReverse(const std::vector<std::unique_ptr<RecyclerView::AdapterDataObserver>>& regs, F&& fire) {
+    const RecyclerView::AdapterDataObserver* buf[8];
+    std::vector<const RecyclerView::AdapterDataObserver*> spill;
+    const size_t count = regs.size();
+    const RecyclerView::AdapterDataObserver* const* snap;
+    if (count <= 8) {
+        snap = buf;
+        size_t i = 0;
+        for (const auto& obs : regs) buf[i++] = obs.get();
+    } else {
+        spill.reserve(count);
+        for (const auto& obs : regs) spill.push_back(obs.get());
+        snap = spill.data();
+    }
+    for (size_t i = count; i-- > 0; ) fire(*snap[i]);
+}
 
 bool RecyclerView::AdapterDataObservable::hasObservers() const{
     return !mObservers.empty();
@@ -8188,22 +8206,16 @@ void RecyclerView::AdapterDataObservable::notifyChanged() {
     // (AOSP Observable.notifyCallbacks; the snapshot copies share the functors,
     // so invocation is identical, and mid-notify register/unregister is safe).
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onChanged) (*it)->onChanged();
-    }
+    dispatchReverse(mObservers, [](const AdapterDataObserver& obs){
+        if (obs.onChanged) obs.onChanged();
+    });
 }
 
 void RecyclerView::AdapterDataObservable::notifyStateRestorationPolicyChanged() {
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onStateRestorationPolicyChanged) (*it)->onStateRestorationPolicyChanged();
-    }
+    dispatchReverse(mObservers, [](const AdapterDataObserver& obs){
+        if (obs.onStateRestorationPolicyChanged) obs.onStateRestorationPolicyChanged();
+    });
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount) {
@@ -8212,46 +8224,34 @@ void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionSta
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeChanged(int positionStart, int itemCount,void* payload) {
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+    dispatchReverse(mObservers, [positionStart, itemCount, payload](const AdapterDataObserver& obs){
         /* AOSP default method: the payload hook falls back to the 2-arg hook
          * when only the latter is implemented. */
-        if((*it)->onItemRangeChangedPayload) (*it)->onItemRangeChangedPayload(positionStart, itemCount, payload);
-        else if((*it)->onItemRangeChanged) (*it)->onItemRangeChanged(positionStart, itemCount);
-    }
+        if (obs.onItemRangeChangedPayload) obs.onItemRangeChangedPayload(positionStart, itemCount, payload);
+        else if (obs.onItemRangeChanged) obs.onItemRangeChanged(positionStart, itemCount);
+    });
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeInserted(int positionStart, int itemCount) {
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onItemRangeInserted) (*it)->onItemRangeInserted(positionStart, itemCount);
-    }
+    dispatchReverse(mObservers, [positionStart, itemCount](const AdapterDataObserver& obs){
+        if (obs.onItemRangeInserted) obs.onItemRangeInserted(positionStart, itemCount);
+    });
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemRangeRemoved(int positionStart, int itemCount) {
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
-        if((*it)->onItemRangeRemoved) (*it)->onItemRangeRemoved(positionStart, itemCount);
-    }
+    dispatchReverse(mObservers, [positionStart, itemCount](const AdapterDataObserver& obs){
+        if (obs.onItemRangeRemoved) obs.onItemRangeRemoved(positionStart, itemCount);
+    });
 }
 
 void RecyclerView::AdapterDataObservable::notifyItemMoved(int fromPosition, int toPosition) {
     NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-    std::vector<const AdapterDataObserver*> observers;
-    observers.reserve(mObservers.size());
-    for (const auto& obs : mObservers) observers.push_back(obs.get());
-    for(auto it = observers.rbegin(); it != observers.rend(); ++it){
+    dispatchReverse(mObservers, [fromPosition, toPosition](const AdapterDataObserver& obs){
         // AOSP hardcodes itemCount = 1 here (moves are single-item).
-        if((*it)->onItemRangeMoved) (*it)->onItemRangeMoved(fromPosition, toPosition, 1);
-    }
+        if (obs.onItemRangeMoved) obs.onItemRangeMoved(fromPosition, toPosition, 1);
+    });
 }
 
 //////////////////////////////////////RecyclerView::State////////////////////////////////////

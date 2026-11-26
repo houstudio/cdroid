@@ -67,17 +67,28 @@ std::vector<const ParcelableSpan*> SpannableStringBuilder::getSpans(
 
     std::vector<const ParcelableSpan*> result;
     result.reserve(matches.size());
+    /* Parallel priority array (stack-SBO): getSpanFlags() is an O(n) reverse
+     * scan — one per comparison made the hoist quadratic. */
+    int prioStack[16];
+    std::vector<int> prioHeap;
+    bool prioOnStack = true;
     for (const auto& m : matches) {
         // Priority spans jump ahead of the first strictly-lower priority;
         // zero-priority (and equal-priority) spans append — stable hoist.
-        auto it = result.begin();
-        for (; it != result.end(); ++it) {
-            const int existingPriority = getSpanFlags(*it) & Spanned::SPAN_PRIORITY;
-            if (m.priority > existingPriority) {
-                break;
-            }
+        if (prioOnStack && result.size() >= 16) {
+            prioHeap.assign(prioStack, prioStack + result.size());
+            prioOnStack = false;
         }
-        result.insert(it, m.span);
+        const int* prio = prioOnStack ? prioStack : prioHeap.data();
+        size_t d = 0;
+        while (d < result.size() && m.priority <= prio[d]) d++;
+        if (prioOnStack) {
+            for (size_t j = result.size(); j > d; j--) prioStack[j] = prioStack[j - 1];
+            prioStack[d] = m.priority;
+        } else {
+            prioHeap.insert(prioHeap.begin() + d, m.priority);
+        }
+        result.insert(result.begin() + d, m.span);
     }
     return result;
 }

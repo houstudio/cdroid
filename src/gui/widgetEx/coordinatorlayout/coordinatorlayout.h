@@ -105,6 +105,7 @@ private:
     bool mNeedsPreDrawListener;
     std::vector<int> mKeylines;
     std::vector<View*> mTempDependenciesList;
+    std::vector<View*> mTempList1;   // upstream mTempList1: performIntercept's top-sorted list
 
     View* mBehaviorTouchView = nullptr;
     View* mNestedScrollingTarget = nullptr;

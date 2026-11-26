@@ -134,6 +134,7 @@ Choreographer::CallbackRecord* Choreographer::obtainCallbackLocked(int64_t dueTi
 
 void Choreographer::recycleCallbackLocked(CallbackRecord* callback) {
     callback->action= nullptr;
+    callback->frameCallback = nullptr;   // release the capture (pool hygiene)
     callback->token = nullptr;
     callback->next  = mCallbackPool;
     mCallbackPool   = callback;

@@ -464,6 +464,8 @@ private:
             bool getStart);
     CharSequence* mText;
     mutable TextPaint mWorkPaint;
+    // Cursor-aim scratch for primaryIsTrailingPreviousAllLineOffsets (per tap); grow-only.
+    mutable std::vector<uint8_t> mCursorLevelScratch;
     int mWidth;
     int mEllipsizedWidth;
     Alignment mAlignment = Alignment::ALIGN_NORMAL;

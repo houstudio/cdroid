@@ -648,10 +648,14 @@ void BitmapDrawable::draw(Canvas&canvas){
         if(getOpacity()==PixelFormat::OPAQUE && !tintFilter){
             canvas.set_operator(Cairo::Context::Operator::SOURCE);
         }
-        Cairo::RefPtr<SurfacePattern>spat = canvas.get_source_for_surface();
-        if(spat){
-            spat->set_filter(filterMode);
-            spat->set_dither(ditherMode);
+        // Inline what get_source_for_surface()+set_filter/set_dither wrap: the
+        // cairomm helper cost a wrapper + control-block malloc per draw.
+        cairo_pattern_t* src = cairo_get_source(canvas.cobj());
+        if (cairo_pattern_get_type(src) == CAIRO_PATTERN_TYPE_SURFACE) {
+            cairo_pattern_set_filter(src, (cairo_filter_t)filterMode);
+#if (CAIRO_VERSION_MINOR>=18)
+            cairo_pattern_set_dither(src, (cairo_dither_t)ditherMode);
+#endif
         }
         canvas.paint_with_alpha(alpha);
     }

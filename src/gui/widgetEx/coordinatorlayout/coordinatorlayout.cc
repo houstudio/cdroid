@@ -293,7 +293,7 @@ bool CoordinatorLayout::performIntercept(MotionEvent& ev,int type) {
     MotionEvent* cancelEvent = nullptr;
     const int action = ev.getActionMasked();
 
-    std::vector<View*> topmostChildList;
+    std::vector<View*>& topmostChildList = mTempList1;   // upstream: mTempList1 reuse
     getTopSortedChildren(topmostChildList);
 
     // Let topmost child views inspect first
@@ -484,7 +484,7 @@ CoordinatorLayout::Behavior* CoordinatorLayout::BehaviorFactory::create(
              className.c_str());
         return nullptr;
     }
-    return ctor(context, attrs);
+    return (*ctor)(context, attrs);
 }
 
 CoordinatorLayout::LayoutParams* CoordinatorLayout::getResolvedLayoutParams(View* child) {
@@ -1201,11 +1201,8 @@ void CoordinatorLayout::dispatchDependentViewsChanged(View& view) {
 }
 
 std::vector<View*> CoordinatorLayout::getDependencies(View& child) {
-    std::vector<View*>* dependencies = mChildDag.getOutgoingEdges(&child);
-    mTempDependenciesList.clear();
-    if (dependencies&&dependencies->size()) {
-        mTempDependenciesList.insert(mTempDependenciesList.end(),dependencies->begin(), dependencies->end());
-    }
+    // Fill form: the old getOutgoingEdges() returned a new'd list that leaked here.
+    mChildDag.getOutgoingEdges(&child, mTempDependenciesList);
     return mTempDependenciesList;
 }
 

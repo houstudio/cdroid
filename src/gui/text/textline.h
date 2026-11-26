@@ -71,6 +71,12 @@ private:
     DecorationInfo mDecorationInfo;
     std::vector<DecorationInfo> mDecorations ;
 
+    // Measurement scratch, grow-only (cleared-not-freed on recycle, the mChars precedent).
+    std::vector<float> mScratchAdvances;      // mLen: measureAllBounds fallback + countClusters
+    std::vector<float> mScratchBounds;        // 2*mLen: countClusters bounds
+    std::vector<char16_t> mScratchExtracted;  // mLen: non-mCharsValid extraction
+    std::vector<int> mScratchTargets;         // mLen+1: measureAllOffsets cursor aims
+
     static TextLine* sCached[3];
 private:
     int charAt(int i) const{

@@ -71,15 +71,24 @@ namespace {
         }
         /* Pointer-snapshot dispatch, FORWARD order (GestureOverlayView.java:475,
          * not Observable's reverse); pointers are non-const because
-         * CallbackBase::operator() is. */
+         * CallbackBase::operator() is. Stack-SBO (8 slots, heap spill beyond). */
         template<typename F> void notify(F&& fire){
             NotifyScope notifyScope(*this);   // graves sweep at the OUTERMOST exit
-            std::vector<T*> observers;
-            observers.reserve(mObservers.size());
-            for (const auto& obs : mObservers) observers.push_back(obs.get());
-            const size_t count = observers.size();
+            T* buf[8];
+            std::vector<T*> spill;
+            const size_t count = mObservers.size();
+            T* const* snap;
+            if (count <= 8) {
+                snap = buf;
+                size_t i = 0;
+                for (const auto& obs : mObservers) buf[i++] = obs.get();
+            } else {
+                spill.reserve(count);
+                for (const auto& obs : mObservers) spill.push_back(obs.get());
+                snap = spill.data();
+            }
             for (size_t i = 0; i < count; i++) {
-                fire(*observers[i]);
+                fire(*snap[i]);
             }
         }
     };

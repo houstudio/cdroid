@@ -1161,8 +1161,11 @@ void GradientDrawable::drawRoundedRect(Canvas& cr,const RectF&rect,double topLef
 void GradientDrawable::prepareStrokeProps(Canvas&canvas) {
     if(mGradientState->mStrokeWidth>0)
         canvas.set_line_width(mGradientState->mStrokeWidth);
-    if((mGradientState->mStrokeDashWidth!=0.f)&&(mGradientState->mStrokeDashGap!=0.f))
-        canvas.set_dash(std::vector<double> {mGradientState->mStrokeDashWidth,mGradientState->mStrokeDashGap},0);
+    if((mGradientState->mStrokeDashWidth!=0.f)&&(mGradientState->mStrokeDashGap!=0.f)) {
+        // cairo_set_dash copies the array: 2 stack doubles replace a heap vector.
+        const double dashes[2] = { mGradientState->mStrokeDashWidth, mGradientState->mStrokeDashGap };
+        cairo_set_dash(canvas.cobj(), dashes, 2, 0);
+    }
     canvas.set_source(mStrokePaint);
 }
 

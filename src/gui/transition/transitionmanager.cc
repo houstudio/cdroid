@@ -197,6 +197,8 @@ class MultiListener: public std::enable_shared_from_this<MultiListener> {
                     // Root drained: the displaced scene tree pinned at Scene::enter is
                     // unreachable now (GC-equivalent moment).
                     releaseDisplacedSceneViews(sceneRoot);
+                    // Upstream's map is WeakReference-held (dies with its last listener); drop the key.
+                    TransitionManager::getRunningTransitions().remove(sceneRoot);
                 }
             }
         };
