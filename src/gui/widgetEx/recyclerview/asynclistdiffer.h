@@ -20,6 +20,9 @@
 #include <core/cdroidefs.h>
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <thread>
 #include <vector>
 #include <core/handler.h>
@@ -40,6 +43,45 @@ public:
 };
 
 /**
+ * Port of Executors.newFixedThreadPool(n): n process-lived workers draining
+ * a shared queue. The pool object is intentionally leaked (never joined:
+ * detached workers over immortal memory, PooledInputEventFactory precedent)
+ * — upstream pools likewise outlive every differ.
+ */
+class FixedThreadPool : public Executor {
+private:
+    std::deque<Runnable> mQueue;
+    std::mutex mMutex;
+    std::condition_variable mSignal;
+
+    void workerLoop() {
+        for (;;) {
+            Runnable command;
+            {
+                std::unique_lock<std::mutex> lock(mMutex);
+                mSignal.wait(lock, [this] { return !mQueue.empty(); });
+                command = std::move(mQueue.front());
+                mQueue.pop_front();
+            }
+            command();
+        }
+    }
+public:
+    explicit FixedThreadPool(int threads) {
+        for (int i = 0; i < threads; i++) {
+            std::thread(&FixedThreadPool::workerLoop, this).detach();
+        }
+    }
+    void execute(Runnable command) override {
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            mQueue.push_back(std::move(command));
+        }
+        mSignal.notify_one();
+    }
+};
+
+/**
  * Port of androidx.recyclerview.widget.AsyncDifferConfig<T>: the immutable
  * configuration object handed to AsyncListDiffer.
  */
@@ -48,9 +90,8 @@ class AsyncDifferConfig {
 public:
     /**
      * Builder for AsyncDifferConfig (upstream AsyncDifferConfig.Builder<T>).
-     * Without a background executor, a shared two-launcher executor is used
-     * (upstream: a static Executors.newFixedThreadPool(2); the no-GC
-     * translation spawns one detached worker thread per task).
+     * Without a background executor, a shared two-worker pool is used
+     * (upstream: a static Executors.newFixedThreadPool(2)).
      */
     class CDROID_PUBLIC_API Builder {
     private:
@@ -94,15 +135,12 @@ private:
           mDiffCallback(diffCallback) {
     }
 
-    /** Shared default background executor (static, process-lived). */
+    /** Shared default background executor (static, process-lived):
+     * upstream AsyncDifferConfig.sDiffExecutor — one pool for every
+     * differ, not a thread per diff. Leaked, never joined. */
     static Executor* defaultBackgroundExecutor() {
-        static class DetachExecutor : public Executor {
-        public:
-            void execute(Runnable command) override {
-                std::thread(command).detach();
-            }
-        } sExecutor;
-        return &sExecutor;
+        static FixedThreadPool* sDiffExecutor = new FixedThreadPool(2);
+        return sDiffExecutor;
     }
 public:
     AsyncDifferConfig(const AsyncDifferConfig<T>&) = default;

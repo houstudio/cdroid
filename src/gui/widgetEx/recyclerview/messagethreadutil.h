@@ -239,13 +239,10 @@ private:
         explicit BackgroundProxy(BackgroundCallback& callback)
             : mCallback(callback),
               mExecutor(nullptr) {
-            static class DetachExecutor : public Executor {
-            public:
-                void execute(Runnable command) override {
-                    std::thread(command).detach();
-                }
-            } sExecutor;
-            mExecutor = &sExecutor;
+            // Upstream: AsyncTask.THREAD_POOL_EXECUTOR — one process-shared
+            // pool, not a thread per task. Leaked, never joined.
+            static FixedThreadPool* sExecutor = new FixedThreadPool(2);
+            mExecutor = sExecutor;
         }
 
         ~BackgroundProxy() override {
