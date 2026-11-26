@@ -322,13 +322,14 @@ std::u16string ResourcesImpl::getText(int id) const {
 }
 
 std::u16string ResourcesImpl::getText(int id, const std::u16string& def) const {
-    /* AOSP getText(id, def): def is returned for a MISSING resource without
-       throwing; a found-but-empty string still returns "" (not def). */
-    try {
-        return getText(id);
-    } catch (const std::runtime_error&) {
-        return def;
-    }
+    /* AOSP Resources.java:664 — a null probe, not a catch: def for a missing
+       resource, "" (not def) for a found-but-empty string. The throwing
+       getText(id) stays (TextView.setText(-1) contract). */
+    TypedValue tv;
+    const bool found = (id != 0) && getValue(id, &tv, true)
+            && tv.type == Res_value::TYPE_STRING;
+    if (!found) return def;
+    return tv.string ? std::u16string(tv.string, tv.stringLen) : std::u16string();
 }
 
 // AOSP Resources.getStringArray/getIntArray/getTextArray → AssetManager

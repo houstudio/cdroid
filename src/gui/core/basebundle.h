@@ -1,6 +1,7 @@
 #ifndef __CDROID_BASEBUNDLE_H__
 #define __CDROID_BASEBUNDLE_H__
 #include <core/cdroidefs.h>
+#include <porting/cdlog.h>   // LOGW (typeWarning; view.h precedent for public headers)
 
 #include <string>
 #include <cstdint>
@@ -29,6 +30,13 @@ protected:
     void put_(const std::string& key, T&& value) {
         if (data_.find(key) == data_.end()) keyOrder_.push_back(key);
         data_[key] = std::forward<T>(value);
+    }
+
+    /* AOSP typeWarning (BaseBundle.java:1147): a wrong-typed get logs and
+     * returns the default — the getters never throw. */
+    static void typeWarning(const std::string& key) {
+        LOGW("Key %s expected a different type; returning the default value.",
+             key.c_str());
     }
 public:
     // Put methods for single values
@@ -135,16 +143,16 @@ public:
     // default when the key is absent (AOSP semantics; the single-arg form
     // above cannot express "missing").
     int getInt(const std::string& key, int def) const {
-        return containsKey(key) ? getValue<int>(key) : def;
+        return getValue<int>(key, def);
     }
     int64_t getLong(const std::string& key, int64_t def) const {
-        return containsKey(key) ? getValue<int64_t>(key) : def;
+        return getValue<int64_t>(key, def);
     }
     float getFloat(const std::string& key, float def) const {
-        return containsKey(key) ? getValue<float>(key) : def;
+        return getValue<float>(key, def);
     }
     bool getBoolean(const std::string& key, bool def) const {
-        return containsKey(key) ? getValue<bool>(key) : def;
+        return getValue<bool>(key, def);
     }
 
     int64_t getLong(const std::string& key) const {
@@ -255,12 +263,13 @@ public:
     T getValue(const std::string& key) const {
         auto it = data_.find(key);
         if (it == data_.end()) {
-            throw std::out_of_range("Key not found: " + key);
+            return T();
         }
         try {
             return any_cast<T>(it->second);
         } catch (const bad_any_cast& e) {
-            throw std::runtime_error("Type mismatch for key: " + key);
+            typeWarning(key);
+            return T();
         }
     }
 
@@ -273,7 +282,8 @@ public:
         try {
             return any_cast<T>(it->second);
         } catch (const bad_any_cast& e) {
-            throw std::runtime_error("Type mismatch for key: " + key);
+            typeWarning(key);
+            return defaultValue;
         }
     }
 

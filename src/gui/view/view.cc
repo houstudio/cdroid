@@ -4756,7 +4756,7 @@ bool View::performAccessibilityActionInternal(int action, Bundle* arguments) {
             const int granularity = arguments->getInt(
                     AccessibilityNodeInfo::ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT);
             // Java's getBoolean(key) defaults to false when the key is absent;
-            // the single-arg CDROID getter throws instead, so pass the default.
+            // both CDROID getter forms now match that AOSP contract.
             const bool extendSelection = arguments->getBoolean(
                     AccessibilityNodeInfo::ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN, false);
             return traverseAtGranularity(granularity, true, extendSelection);
