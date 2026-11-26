@@ -304,7 +304,7 @@ int ListPopupWindow::getHeight() const{
 void ListPopupWindow::setHeight(int height) {
     if ((height < 0) && (LayoutParams::WRAP_CONTENT != height)
             && (LayoutParams::MATCH_PARENT != height)) {
-        throw "Invalid height. Must be a positive value, MATCH_PARENT, or WRAP_CONTENT.";
+        throw std::invalid_argument("Invalid height. Must be a positive value, MATCH_PARENT, or WRAP_CONTENT.");
     }
     mDropDownHeight = height;
 }

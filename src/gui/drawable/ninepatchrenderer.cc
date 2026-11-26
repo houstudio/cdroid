@@ -404,7 +404,7 @@ NinePatchRenderer::NinePatchRenderer(Cairo::RefPtr<ImageSurface> image,
     mAlpha =1.f;
     if (!mResizeDistancesX.size() || !mResizeDistancesY.size()) {
         //throw new ExceptionNot9Patch;
-        throw "Not ninepatch image!";
+        throw std::runtime_error("Not ninepatch image!");
     }
 }
 

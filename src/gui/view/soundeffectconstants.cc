@@ -30,7 +30,7 @@ int SoundEffectConstants::getContantForFocusDirection(int direction) {
     case View::FOCUS_BACKWARD:
     case View::FOCUS_UP:       return SoundEffectConstants::NAVIGATION_UP;
     default:
-    throw "direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, FOCUS_FORWARD, FOCUS_BACKWARD}.";
+    throw std::invalid_argument("direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, FOCUS_FORWARD, FOCUS_BACKWARD}.");
     }
     return SoundEffectConstants::NAVIGATION_DOWN;//NOT REACHED
 }

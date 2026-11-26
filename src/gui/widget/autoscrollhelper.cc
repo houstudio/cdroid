@@ -335,7 +335,7 @@ float AutoScrollHelper::ClampedScroller::interpolateValue(float value) {
 
 void AutoScrollHelper::ClampedScroller::computeScrollDelta() {
     if (mDeltaTime == 0) {
-        throw "Cannot compute scroll delta before calling start()";
+        throw std::logic_error("Cannot compute scroll delta before calling start()");
     }
 
     const int64_t currentTime = AnimationUtils::currentAnimationTimeMillis();

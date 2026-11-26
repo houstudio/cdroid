@@ -196,9 +196,9 @@ PathInterpolator::PathInterpolator(Resources* res,const Resources::Theme* theme,
         initPath(*path);
     }else{
         if (!ta->hasValue(R::styleable::PathInterpolator_controlX1)) {
-            throw "pathInterpolator requires the controlX1 attribute";
+            throw std::invalid_argument("pathInterpolator requires the controlX1 attribute");
         } else if (!ta->hasValue(R::styleable::PathInterpolator_controlY1)) {
-            throw "pathInterpolator requires the controlY1 attribute";
+            throw std::invalid_argument("pathInterpolator requires the controlY1 attribute");
         }
         const float x1 = ta->getFloat(R::styleable::PathInterpolator_controlX1, 0);
         const float y1 = ta->getFloat(R::styleable::PathInterpolator_controlY1, 0);
@@ -207,7 +207,7 @@ PathInterpolator::PathInterpolator(Resources* res,const Resources::Theme* theme,
         const bool hasY2 = ta->hasValue(R::styleable::PathInterpolator_controlY2);
 
         if (hasX2 != hasY2) {
-            throw "pathInterpolator requires both controlX2 and controlY2 for cubic Beziers.";
+            throw std::invalid_argument("pathInterpolator requires both controlX2 and controlY2 for cubic Beziers.");
         }
 
         if (!hasX2) {

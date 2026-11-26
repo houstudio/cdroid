@@ -187,7 +187,7 @@ void AdapterHelper::dispatchAndUpdateViewHolders(UpdateOp* op) {
     // traverse all postpones and revert their changes on this op if necessary, apply updated
     // dispatch to them since now they are after this op.
     if (op->cmd == UpdateOp::ADD || op->cmd == UpdateOp::MOVE) {
-        throw "should not dispatch add or move for pre layout";
+        throw std::logic_error("should not dispatch add or move for pre layout");
     }
     if (_Debug) {
         LOGD("dispatch (pre)%p" ,op);

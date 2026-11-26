@@ -177,7 +177,7 @@ PlotPoint& PlotObject::addPoint(const PointF &p, const std::string &label, doubl
 
 PlotPoint& PlotObject::addPoint(PlotPoint *p){
     if (!p) {
-        throw "PlotPoint cant be nullptr";
+        throw std::invalid_argument("PlotPoint cant be nullptr");
     }
     d->pList.push_back(p);
     p->setPlot(this);

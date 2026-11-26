@@ -1764,8 +1764,8 @@ int AbsListView::getDistance(const Rect& source,const Rect& dest, int direction)
         dY = dest.top + dest.height / 2;
         break;
     default:
-        throw "direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, "
-        "FOCUS_FORWARD, FOCUS_BACKWARD}.";
+        throw std::invalid_argument("direction must be one of {FOCUS_UP, FOCUS_DOWN, FOCUS_LEFT, FOCUS_RIGHT, "
+                "FOCUS_FORWARD, FOCUS_BACKWARD}.");
     }
     const int deltaX = dX - sX;
     const int deltaY = dY - sY;

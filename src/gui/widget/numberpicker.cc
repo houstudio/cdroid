@@ -1680,7 +1680,7 @@ int NumberPicker::makeMeasureSpec(int measureSpec, int maxSize){
     case MeasureSpec::EXACTLY:     return measureSpec;
     case MeasureSpec::AT_MOST:     return MeasureSpec::makeMeasureSpec(std::min(size, maxSize), MeasureSpec::EXACTLY);
     case MeasureSpec::UNSPECIFIED: return MeasureSpec::makeMeasureSpec(maxSize, MeasureSpec::EXACTLY);
-    default:        throw std::string("Unknown measure mode: ")+std::to_string(mode);
+    default:        throw std::runtime_error("Unknown measure mode: " + std::to_string(mode));
     }
 }
 

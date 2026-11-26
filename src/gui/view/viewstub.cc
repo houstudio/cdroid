@@ -57,7 +57,7 @@ void ViewStub::setVisibility(int visibility){
         if (view) {
             view->setVisibility(visibility);
         } else {
-            throw "setVisibility called on un-referenced view";
+            throw std::logic_error("setVisibility called on un-referenced view");
         }
     } else {
         View::setVisibility(visibility);
@@ -111,10 +111,10 @@ View* ViewStub::inflate() {
             if (view && mInflateListener) mInflateListener(*this,*view);
             return view;
         } else {
-            throw "ViewStub must have a valid layoutResource";
+            throw std::logic_error("ViewStub must have a valid layoutResource");
         }
     } else {
-        throw "ViewStub must have a non-null ViewGroup viewParent";
+        throw std::logic_error("ViewStub must have a non-null ViewGroup viewParent");
     }
 }
 
