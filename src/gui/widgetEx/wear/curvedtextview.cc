@@ -76,7 +76,7 @@ CurvedTextView::CurvedTextView(Context* context,const AttributeSet* attrs,int de
 
     // read the other supported TextView attributes
     if (a->hasValue(internal::R::styleable::CurvedTextView_text)) {
-        mText = a->getString(internal::R::styleable::CurvedTextView_text);
+        mText = TextUtils::utf8_utf16(a->getString(internal::R::styleable::CurvedTextView_text));
     }
 
     int textEllipsize = a->getInt(internal::R::styleable::CurvedTextView_ellipsize, 0);
@@ -185,8 +185,7 @@ void CurvedTextView::onConfigurationChanged(Configuration& newConfig){
 void CurvedTextView::onMeasure(int widthMeasureSpec,int heightMeasureSpec){
     View::onMeasure(widthMeasureSpec, heightMeasureSpec);
 
-    const std::u16string u16text = TextUtils::utf8_utf16(mText);
-    mPaint.getTextBounds(u16text, 0, (int) u16text.length(), mBounds);
+    mPaint.getTextBounds(mText, 0, (int) mText.length(), mBounds);
 
     // Note that ascent is negative.
     mPathRadius =
@@ -205,13 +204,16 @@ float CurvedTextView::getWidthSelf(){
     return (float) mBounds.width + getPaddingLeft() + getPaddingRight();
 }
 
-// java:290-316 — the StaticLayout ellipsize probe; the source String and the
-// layout are freed here (Java relies on GC).
-std::string CurvedTextView::ellipsize(int ellipsizedWidth){
-    const std::u16string u16text = TextUtils::utf8_utf16(mText);
-    String* source = new String(u16text);
+// java:290-316 — the StaticLayout ellipsize probe; only the layout is freed
+// here (Java relies on GC). `source` is a borrowed CharSequence: Builder
+// never owns it (recycle() nulls the slot before pooling) and the layout's
+// mOwnsText covers only its own Ellipsizer wrapper — so it rides the stack:
+// one less heap round-trip per call, and exception-safe by construction
+// (delete layout still precedes source's scope exit in every path).
+std::u16string CurvedTextView::ellipsize(int ellipsizedWidth){
+    String source(mText);
     StaticLayout::Builder* layoutBuilder =
-            StaticLayout::Builder::obtain(source, 0, (int) source->length(), &mPaint,
+            StaticLayout::Builder::obtain(&source, 0, (int) source.length(), &mPaint,
                     ellipsizedWidth);
     layoutBuilder->setEllipsize(mEllipsize);
     layoutBuilder->setMaxLines(1);
@@ -219,30 +221,27 @@ std::string CurvedTextView::ellipsize(int ellipsizedWidth){
 
     // Cut text that it's too big even if no ellipsize mode is provided.
     if (mEllipsize == TextUtils::TruncateAt::NONE) {  // null
-        const std::string result = TextUtils::utf16_utf8(u16text.substr(0, layout->getLineEnd(0)));
+        const std::u16string result = mText.substr(0, layout->getLineEnd(0));
         delete layout;
-        delete source;
         return result;
     }
 
     int ellipsisCount = layout->getEllipsisCount(0);
     if (ellipsisCount == 0) {
         delete layout;
-        delete source;
         return mText;
     }
 
     int ellipsisStart = layout->getEllipsisStart(0);
-    std::u16string textToDrawArray = u16text;
+    std::u16string textToDrawArray = mText;
     textToDrawArray[ellipsisStart] = u'\u2026'; // ellipsis "..."
     for (int i = ellipsisStart + 1; i < ellipsisStart + ellipsisCount; i++) {
-        if (i >= 0 && i < (int) u16text.length()) {
+        if (i >= 0 && i < (int) mText.length()) {
             textToDrawArray[i] = u'\uFEFF'; // 0-width space
         }
     }
     delete layout;
-    delete source;
-    return TextUtils::utf16_utf8(textToDrawArray);
+    return textToDrawArray;
 }
 
 // java:318-447
@@ -425,7 +424,8 @@ void CurvedTextView::draw(Canvas& canvas){
 void CurvedTextView::onDraw(Canvas& canvas){
     mPaint.setColor(mTextColor);
     mPaint.setStyle(Paint::Style::FILL);
-    mPaint.drawTextOnPath(canvas, mTextToDraw, mPath, 0.f, 0.f);
+    mPaint.drawTextOnPath(canvas, mTextToDraw.c_str(), 0, (int) mTextToDraw.length(),
+            mPath, 0.f, 0.f);
 }
 
 // java:509-541 — @Nullable String familyName == empty std::string.
@@ -665,13 +665,20 @@ float CurvedTextView::getMaxSweepDegrees() const{
     return mMaxSweepDegrees;
 }
 
-// java:826-847
+// java:826-847 — public API keeps the utf8 shape; the stored text is u16
+// (upstream String), so this lazily materializes the utf8 view per text
+// generation (wear layouts rarely read it back).
 const std::string& CurvedTextView::getText() const{
-    return mText;
+    if (!mTextUtf8Valid) {
+        mTextUtf8 = TextUtils::utf16_utf8(mText);
+        mTextUtf8Valid = true;
+    }
+    return mTextUtf8;
 }
 
 void CurvedTextView::setText(const std::string& value){
-    mText = value;
+    mText = TextUtils::utf8_utf16(value);
+    mTextUtf8Valid = false;
     doUpdate();
 }
 
@@ -769,12 +776,12 @@ void CurvedTextView::setFontVariationSettings(const std::string& value){
 // java:973-983
 void CurvedTextView::onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info){
     View::onInitializeAccessibilityNodeInfo(info);
-    info.setText(mText);
+    info.setText(getText());
 }
 
 void CurvedTextView::onPopulateAccessibilityEvent(AccessibilityEvent& event){
     View::onPopulateAccessibilityEvent(event);
-    event.getText().push_back(mText);
+    event.getText().push_back(getText());
 }
 
 }/*endof namespace*/

@@ -74,7 +74,11 @@ private:
     Rect mBounds;
     Rect mBgBounds;
     bool mDirty = true;
-    std::string mTextToDraw;
+    /* Upstream keeps both as Java String (UTF-16); the u16 storage makes
+     * measure/ellipsize/draw read the text directly instead of re-encoding
+     * per pass. The utf8 twin is a lazy getText() view (public API returns
+     * const std::string&), materialized on first read after each setText. */
+    std::u16string mTextToDraw;
     float mPathRadius = 0.f;
     float mTextSweepDegrees = 0.f;
     float mBackgroundSweepDegrees = MAX_SWEEP_DEGREE;
@@ -85,7 +89,9 @@ private:
     float mAnchorAngleDegrees;
     float mMinSweepDegrees;
     float mMaxSweepDegrees;
-    std::string mText;
+    std::u16string mText;   // upstream: String mText (UTF-16 storage)
+    mutable std::string mTextUtf8;        // lazy getText() view
+    mutable bool mTextUtf8Valid = false;
     float mTextSize = DEFAULT_TEXT_SIZE;
     Typeface* mTypeface = nullptr;
     Typeface* mOriginalTypeface = nullptr;
@@ -103,7 +109,7 @@ private:
     bool mHandlingTouch = false;
 
     float getWidthSelf();
-    std::string ellipsize(int ellipsizedWidth);
+    std::u16string ellipsize(int ellipsizedWidth);
     void updatePathsIfNeeded(bool withBackground);
     void setTypefaceFromAttrs(const std::string& familyName, int typefaceIndex, int style, int weight);
     void resolveStyleAndSetTypeface(Typeface* tf, int style, int weight);
