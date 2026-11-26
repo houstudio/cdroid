@@ -61,7 +61,7 @@ set(REMUSIC_SRCS
     src/localsearchactivity.cc
     src/themestore.cc
     src/converpinyin.cc
-    src/downloadmanager.cc
+    src/downloadmanager.cc   # body is REMUSIC_ONLINE-guarded; compiles empty when OFF
     src/sidebar.cc
     src/sildingfinish.cc
 )

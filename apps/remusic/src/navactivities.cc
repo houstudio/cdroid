@@ -104,16 +104,21 @@ public:
     DownActivity() : HeaderActivity("下载管理") {}
     void onContentReady() override {
         bindList();
+#ifdef REMUSIC_ONLINE
         DownloadManager::get().addListener(this, [this] { bindList(); });
+#endif
     }
     void onDestroy() override {
+#ifdef REMUSIC_ONLINE
         DownloadManager::get().removeListener(this);
+#endif
         HeaderActivity::onDestroy();
     }
 private:
     // DownMusicFragment's list, string rows: "[status/percent] name".
     void bindList() {
         std::vector<std::string> rows;
+#ifdef REMUSIC_ONLINE
         for (const auto& t : DownloadManager::get().tasks()) {
             const char* st = t.status == DownloadManager::DONE ? "完成"
                     : t.status == DownloadManager::FAILED ? "失败"
@@ -129,6 +134,7 @@ private:
         }
         if (rows.empty())
             rows.push_back("在线页播放的曲目,点播放页的下载箭头加入下载");
+#endif
         auto* adapter = new ArrayAdapter<std::string>(
                 getContext(), R::layout::design_drawer_item, 0);
         adapter->addAll(rows);
