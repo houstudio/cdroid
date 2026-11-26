@@ -1727,6 +1727,16 @@ public:
     static const FloatProperty*const SCALE_X;
     static const FloatProperty*const SCALE_Y;
     static const FloatProperty*const TRANSITION_ALPHA;
+
+    /* By-name property resolver for the View-family table (the
+     * ClassLoader<Property> registry VIEW_PROPERTY seeds). Non-View target
+     * families (VectorDrawable nodes) keep their getProperty(name) virtual. */
+    static Property* ofProperty(const std::string& propertyName);
+    /* App-facing registrar: REGISTER_APP_PROPERTY's compile-time twin of the
+     * old runtime reigsterProperty — custom properties join the same table
+     * ofFloat("name") resolves through. Returns false on a name collision. */
+    static bool registerPropertyForName(const std::string& key,
+            const std::function<Property*()>& factory);
 };
 
 class Handler;  // core/handler.h (AttachInfo.mHandler)

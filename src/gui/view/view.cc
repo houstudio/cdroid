@@ -11491,6 +11491,15 @@ AccessibilityNodeInfo* View::AccessibilityDelegate::createAccessibilityNodeInfo(
     return host.createAccessibilityNodeInfoInternal();
 }
 
+/* View's own property table (the per-Class registry, PVH.java:102 shape) —
+ * lives in view.cc: no cross-module reach; the View family resolves here and
+ * other modules (VectorDrawable nodes etc.) keep their own. */
+static ClassLoader<Property>& viewProperties() {
+    static ClassLoader<Property>& table = ClassLoader<Property>::instance();
+    return table;
+}
+#define REGISTER_VIEW_PROPERTY(key, expr) REGISTER_PROPERTY_IN(viewProperties, key, expr)
+
 #define VIEW_PROPERTY(PROPNAME, METHOD, PROJ)               \
 namespace {                                                 \
 class prop_##PROJ : public FloatProperty {                  \
@@ -11503,7 +11512,8 @@ public:                                                     \
 };                                                          \
 static  prop_##PROJ INST_##PROJ;        \
 }                                       \
-const FloatProperty*const View::PROJ =&INST_##PROJ;
+const FloatProperty*const View::PROJ =&INST_##PROJ;         \
+REGISTER_VIEW_PROPERTY(PROPNAME, &INST_##PROJ)
 
 VIEW_PROPERTY("translationX",TranslationX, TRANSLATION_X);
 VIEW_PROPERTY("translationY",TranslationY, TRANSLATION_Y);
@@ -11521,5 +11531,23 @@ VIEW_PROPERTY("y",Y, Y);
 VIEW_PROPERTY("z",Z, Z);
 VIEW_PROPERTY("alpha",Alpha, ALPHA);
 VIEW_PROPERTY("transitionAlpha",TransitionAlpha, TRANSITION_ALPHA);
+
+Property* View::ofProperty(const std::string& propertyName) {
+    if (propertyName.empty()) return nullptr;
+    const auto* f = viewProperties().find(propertyName);
+    return f ? (*f)() : nullptr;
+}
+
+/* Static-init handoff: the animation layer's default by-name resolver (the
+ * string-form PVH paths) cannot reach view.h; View seeds the slot instead. */
+static const bool cdroid_view_default_resolver_seeded = [](){
+    Property::defaultResolver = &View::ofProperty;
+    return true;
+}();
+
+bool View::registerPropertyForName(const std::string& key,
+        const std::function<Property*()>& factory) {
+    return viewProperties().registerFunction(key, factory);
+}
 
 }//endof namespace

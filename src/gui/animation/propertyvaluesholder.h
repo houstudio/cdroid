@@ -41,6 +41,12 @@ class CDROID_PUBLIC_API PropertyValuesHolder{
 public:
     friend class ValueAnimator;
     using PropertySetter = std::function<void(void*target,const std::string&prop,AnimateValue&v)>;
+    /* By-name resolution (AOSP resolves through the per-Class reflection cache,
+     * PVH.java:102). The string-form PVH family resolves property names through
+     * the OWNER class's fromName — the caller injects it; View-family callers
+     * get View::ofProperty by default (every string-form consumer in the tree is
+     * View-family; non-View targets pass their own). */
+    using PropertyResolver = std::function<Property*(const std::string&)>;
     using PropertyGetter = std::function<AnimateValue(void*target,const std::string&prop)>;
     using OnPropertyChangedListener = std::function<void(const std::string&,void*target,float)>;
     class PropertyValues {
@@ -61,6 +67,13 @@ protected:
     int mValueType;
     std::string mPropertyName;
     const Property*mProperty;
+    PropertyResolver mResolver;   // string-form property lookup (owner-class fromName)
+
+public:
+    /* Owner-class property resolver for the string form (AOSP PVH.java:102's
+     * per-Class reflection cache analog). ObjectAnimator injects View::ofProperty
+     * for its by-name paths; other target owners pass their own before setup. */
+    void setPropertyResolver(const PropertyResolver& resolver) { mResolver = resolver; }
     OnPropertyChangedListener mOnPropertyChangedListener;
     PropertyGetter mGetter;
     PropertySetter mSetter;

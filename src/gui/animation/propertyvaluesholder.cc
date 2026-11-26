@@ -37,6 +37,7 @@ PropertyValuesHolder::PropertyValuesHolder(const PropertyValuesHolder&o){
     mProperty = o.mProperty;
     mValueType= o.mValueType;
     mEvaluator= o.mEvaluator;
+    mResolver = o.mResolver;
 }
 
 PropertyValuesHolder::PropertyValuesHolder(const Property*property){
@@ -53,6 +54,11 @@ PropertyValuesHolder::PropertyValuesHolder(const std::string&name){
     mProperty = nullptr;
     mKeyframes = nullptr;
     mEvaluator= evaluator;
+    /* No default: the animation layer cannot reach view.h (dependency
+     * direction). ObjectAnimator's string-form ctors inject View::ofProperty
+     * (every string-form consumer in the tree animates View-family targets);
+     * other owners inject their own resolver. */
+    mResolver = nullptr;
 }
 
 PropertyValuesHolder::~PropertyValuesHolder(){
@@ -88,10 +94,11 @@ void PropertyValuesHolder::setPropertyChangedListener(const OnPropertyChangedLis
 void PropertyValuesHolder::setupSetterAndGetter(void*target){
     if(mPropertyName.empty())return;
     if(mProperty==nullptr){
-        mProperty = Property::fromName(mPropertyName);
+        mProperty = mResolver ? mResolver(mPropertyName)
+                : (Property::defaultResolver ? Property::defaultResolver(mPropertyName) : nullptr);
         if (mProperty == nullptr) {
             // AOSP: loud error, the animation becomes a no-op instead of crashing.
-            LOGE("No property named \"%s\" registered in Property::fromName", mPropertyName.c_str());
+            LOGE("No property named \"%s\" resolved by the owner registry", mPropertyName.c_str());
             return;
         }
         mValueType= mProperty->getType();

@@ -18,6 +18,7 @@
 #include <stdarg.h>
 #include <porting/cdlog.h>
 #include <animation/objectanimator.h>
+#include <view/view.h>   // View::ofProperty (string-form property resolution)
 #include <animation/pathkeyframes.h>   // Path X/Y projections for ofFloat(x, y, path)
 
 namespace cdroid{
@@ -303,7 +304,7 @@ ObjectAnimator* ObjectAnimator::ofObject(void*target,const Property*prop,TypeEva
 
 // By-name: resolve the property via the registry, then delegate to the by-property overload.
 ObjectAnimator* ObjectAnimator::ofObject(void*target,const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values){
-    const Property*prop = Property::fromName(propertyName);
+    const Property*prop = View::ofProperty(propertyName);   // string-form = View family
     return ofObject(target,prop,evaluator,values);
 }
 

@@ -33,7 +33,7 @@
 //  - AOSP setFloatValues(float...) maps to the port's setValues(vector<float>).
 //  - testOfFloat_Property / testSetProperty / testOfInt_Property: the CTS's
 //    custom reflection Properties become the port's REGISTERED properties
-//    (Property::fromName("y") / ("backgroundColor")) — overriding
+//    (View::ofProperty("y") / ("backgroundColor")) — overriding
 //    Property::set/get from this target is blocked by the AnimateValue ABI
 //    seam, so a registered property is the only testable Property object.
 //  - testOfInt_Property: colorAnimator.setEvaluator(new ArgbEvaluator()) is
@@ -345,7 +345,7 @@ TEST_F(PropertyValuesHolderCts, OfFloat) {
 // property; overriding Property::set/get from this target crosses the
 // AnimateValue ABI seam.
 TEST_F(PropertyValuesHolderCts, OfFloat_Property) {
-    Property* yProperty = Property::fromName("y");
+    Property* yProperty = View::ofProperty("y");
     ASSERT_NE(nullptr, yProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofFloat(
             yProperty, std::vector<float>{mStartY, mEndY});
@@ -386,7 +386,7 @@ TEST_F(PropertyValuesHolderCts, OfInt_Property) {
     const int startColor = Color::RED;
     const int endColor = Color::BLUE;
 
-    Property* colorProperty = Property::fromName("backgroundColor");
+    Property* colorProperty = View::ofProperty("backgroundColor");
     ASSERT_NE(nullptr, colorProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofInt(
             colorProperty, std::vector<int>{startColor, endColor});
@@ -425,7 +425,7 @@ TEST_F(PropertyValuesHolderCts, OfInt_Property) {
 // Port of testSetProperty — adapted like OfFloat_Property: the custom
 // reflection Property becomes the registered View "y" property.
 TEST_F(PropertyValuesHolderCts, SetProperty) {
-    Property* yProperty = Property::fromName("y");
+    Property* yProperty = View::ofProperty("y");
     ASSERT_NE(nullptr, yProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofFloat(
             "", std::vector<float>{mStartY, mEndY});

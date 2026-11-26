@@ -16,11 +16,15 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <animation/property.h>
+#include <core/classloader.h>   // the property table rides it (borrowed singletons)
 #include <view/viewgroup.h>
 #include <widget/textview.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 namespace cdroid{
+
+Property::PropertyResolverFn Property::defaultResolver = nullptr;
+
 using namespace cdroid::internal;
 
 Property::Property(const std::string&name){
@@ -194,60 +198,36 @@ public:
 const __CLIP_BOUNDS CLIP_BOUNDS;
 
 }
-static std::unordered_map<std::string,const Property*>props={
-    {"alpha",View::ALPHA},
-    {"bottom",&BOTTOM},
-    {"backgroundColor",&BACKGROUND_COLOR},
-    {"clipBounds",&CLIP_BOUNDS},
-    {"elevation",&ELEVATION},
-    {"left",&LEFT},
-    {"pivotX",&PIVOT_X},
-    {"pivotY",&PIVOT_Y},
-    {"textSize",&TEXT_SIZE},
-    {"right" ,&RIGHT},
-    {"rotation" ,View::ROTATION},
-    {"rotationX",View::ROTATION_X},
-    {"rotationY",View::ROTATION_Y},
-    {"scaleX" ,View::SCALE_X},
-    {"scaleY" ,View::SCALE_Y},
-    {"scrollX",&SCROLL_X},
-    {"scrollY",&SCROLL_Y},
-    {"top",&TOP},
-    {"translationX",View::TRANSLATION_X},
-    {"translationY",View::TRANSLATION_Y},
-    {"translationZ",View::TRANSLATION_Z},
-    {"transitionAlpha",View::TRANSITION_ALPHA},
-    {"x",View::X},
-    {"y",View::Y},
-    {"z",View::Z},
-    {"drawableAlpha",&DrawableAlphaProperty::DRAWABLE_ALPHA},
-    {"childrenAlpha",&ChildrenAlphaProperty::CHILDREN_ALPHA}
-};
+/* Legacy global table: the entries below are View-family properties
+ * (they static_cast the target to View) but their classes historically live
+ * in this TU. View's own table (view.cc) carries the VIEW_PROPERTY family;
+ * this table serves reigsterProperty-era app registrations and keeps the
+ * historic entries until they migrate to their owner TUs. BORROWED
+ * SINGLETONS ONLY (find(), never create()/createRaw()). */
+/* IIFE-seeded at static-init (unconditionally — the old lazy static-local
+ * never fired once fromName/reigsterProperty stopped calling props()): the
+ * entries join ClassLoader<Property>::instance(), the same process-wide
+ * table view.cc's VIEW_PROPERTY seeds, so View::ofProperty finds both. */
+static const bool legacy_props_seeded = [] {
+    ClassLoader<Property>& table = ClassLoader<Property>::instance();
+        table.registerFunction("bottom", []{ return (Property*)&BOTTOM; });
+        table.registerFunction("backgroundColor", []{ return (Property*)&BACKGROUND_COLOR; });
+        table.registerFunction("clipBounds", []{ return (Property*)&CLIP_BOUNDS; });
+        table.registerFunction("elevation", []{ return (Property*)&ELEVATION; });
+        table.registerFunction("left", []{ return (Property*)&LEFT; });
+        table.registerFunction("pivotX", []{ return (Property*)&PIVOT_X; });
+        table.registerFunction("pivotY", []{ return (Property*)&PIVOT_Y; });
+        table.registerFunction("textSize", []{ return (Property*)&TEXT_SIZE; });
+        table.registerFunction("right", []{ return (Property*)&RIGHT; });
+        table.registerFunction("scrollX", []{ return (Property*)&SCROLL_X; });
+        table.registerFunction("scrollY", []{ return (Property*)&SCROLL_Y; });
+        table.registerFunction("top", []{ return (Property*)&TOP; });
+        table.registerFunction("drawableAlpha", []{ return (Property*)&DrawableAlphaProperty::DRAWABLE_ALPHA; });
+    table.registerFunction("childrenAlpha", []{ return (Property*)&ChildrenAlphaProperty::CHILDREN_ALPHA; });
+    return true;
+}();
 
-Property*Property::fromName(const std::string&propertyName){
-    auto it = props.find(propertyName);
-    if(propertyName.empty())
-        return nullptr;
-    if(it!=props.end()){
-        return (Property*)it->second;
-    }
-    LOGD_IF(!propertyName.empty(),"%s =nullptr",propertyName.c_str());
-    return nullptr;
-}
 
-Property*Property::fromName(const std::string&className,const std::string&propertyName){
-    if(className.empty()||className.compare("View")==0)return fromName(propertyName);
-    return nullptr;
-}
-
-bool Property::reigsterProperty(const std::string&propertyName,Property*prop){
-    auto it = props.find(propertyName);
-    if(it==props.end()){
-        props.insert({propertyName,prop});
-        return true;
-    }
-    return false;
-}
 
 
 }/*endof namespace*/
