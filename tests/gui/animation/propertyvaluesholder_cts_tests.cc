@@ -33,9 +33,10 @@
 //  - AOSP setFloatValues(float...) maps to the port's setValues(vector<float>).
 //  - testOfFloat_Property / testSetProperty / testOfInt_Property: the CTS's
 //    custom reflection Properties become the port's REGISTERED properties
-//    (View::ofProperty("y") / ("backgroundColor")) — overriding
-//    Property::set/get from this target is blocked by the AnimateValue ABI
-//    seam, so a registered property is the only testable Property object.
+//    (mBallView->ofProperty("y" / "backgroundColor") — the virtual
+//    target-class lookup; overriding Property::set/get from this target is
+//    blocked by the AnimateValue ABI seam, so a registered property is the
+//    only testable Property object.
 //  - testOfInt_Property: colorAnimator.setEvaluator(new ArgbEvaluator()) is
 //    skipped (setEvaluator takes the AnimateValue-typed TypeEvaluator — ABI
 //    seam). The CTS asserts only channel ranges, which linear packed-int
@@ -345,7 +346,7 @@ TEST_F(PropertyValuesHolderCts, OfFloat) {
 // property; overriding Property::set/get from this target crosses the
 // AnimateValue ABI seam.
 TEST_F(PropertyValuesHolderCts, OfFloat_Property) {
-    Property* yProperty = View::ofProperty("y");
+    const Property* yProperty = mBallView->ofProperty("y");   // virtual: target-class lookup
     ASSERT_NE(nullptr, yProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofFloat(
             yProperty, std::vector<float>{mStartY, mEndY});
@@ -386,7 +387,7 @@ TEST_F(PropertyValuesHolderCts, OfInt_Property) {
     const int startColor = Color::RED;
     const int endColor = Color::BLUE;
 
-    Property* colorProperty = View::ofProperty("backgroundColor");
+    const Property* colorProperty = mBallView->ofProperty("backgroundColor");   // virtual: target-class lookup
     ASSERT_NE(nullptr, colorProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofInt(
             colorProperty, std::vector<int>{startColor, endColor});
@@ -425,7 +426,7 @@ TEST_F(PropertyValuesHolderCts, OfInt_Property) {
 // Port of testSetProperty — adapted like OfFloat_Property: the custom
 // reflection Property becomes the registered View "y" property.
 TEST_F(PropertyValuesHolderCts, SetProperty) {
-    Property* yProperty = View::ofProperty("y");
+    const Property* yProperty = mBallView->ofProperty("y");   // virtual: target-class lookup
     ASSERT_NE(nullptr, yProperty);
     PropertyValuesHolder* pVHolder = PropertyValuesHolder::ofFloat(
             "", std::vector<float>{mStartY, mEndY});

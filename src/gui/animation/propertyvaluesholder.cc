@@ -38,6 +38,7 @@ PropertyValuesHolder::PropertyValuesHolder(const PropertyValuesHolder&o){
     mValueType= o.mValueType;
     mEvaluator= o.mEvaluator;
     mResolver = o.mResolver;
+    mPropertyFromName = o.mPropertyFromName;
 }
 
 PropertyValuesHolder::PropertyValuesHolder(const Property*property){
@@ -54,11 +55,12 @@ PropertyValuesHolder::PropertyValuesHolder(const std::string&name){
     mProperty = nullptr;
     mKeyframes = nullptr;
     mEvaluator= evaluator;
-    /* No default: the animation layer cannot reach view.h (dependency
-     * direction). ObjectAnimator's string-form ctors inject View::ofProperty
-     * (every string-form consumer in the tree animates View-family targets);
-     * other owners inject their own resolver. */
+    /* No default resolver: the animation layer cannot reach view.h (dependency
+     * direction). The default slot resolves through the TARGET's virtual
+     * getProperty() (view.cc seeds it); other target families inject their
+     * own resolver before setup. */
     mResolver = nullptr;
+    mPropertyFromName = true;   // re-resolves through the target's class at every setup
 }
 
 PropertyValuesHolder::~PropertyValuesHolder(){
@@ -77,6 +79,7 @@ const std::string PropertyValuesHolder::getPropertyName()const{
 void PropertyValuesHolder::setProperty(const Property*p){
     mProperty = p;
     mValueType= p?p->getType():Property::UNDEFINED;
+    mPropertyFromName = false;   // typed from here on (AOSP setProperty)
 }
 
 const Property*PropertyValuesHolder::getProperty()const{
@@ -93,14 +96,20 @@ void PropertyValuesHolder::setPropertyChangedListener(const OnPropertyChangedLis
 
 void PropertyValuesHolder::setupSetterAndGetter(void*target){
     if(mPropertyName.empty())return;
-    if(mProperty==nullptr){
-        mProperty = mResolver ? mResolver(mPropertyName)
-                : (Property::defaultResolver ? Property::defaultResolver(mPropertyName) : nullptr);
-        if (mProperty == nullptr) {
+    /* Name-form re-resolves through the CURRENT target's class on every setup
+     * (AOSP PVH.java:809 keeps the name-form mProperty null and re-resolves per
+     * Class; the port stores the resolved Property* but the flag keeps the
+     * channels apart). Typed-form holders (mPropertyFromName false) keep their
+     * Property untouched. */
+    if(mPropertyFromName || mProperty==nullptr){
+        const Property* resolved = mResolver ? mResolver(target, mPropertyName)
+                : (Property::defaultResolver ? Property::defaultResolver(target, mPropertyName) : nullptr);
+        if (resolved == nullptr) {
             // AOSP: loud error, the animation becomes a no-op instead of crashing.
-            LOGE("No property named \"%s\" resolved by the owner registry", mPropertyName.c_str());
+            LOGE("No property named \"%s\" on the animation target", mPropertyName.c_str());
             return;
         }
+        mProperty = resolved;
         mValueType= mProperty->getType();
     }
 }

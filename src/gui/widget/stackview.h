@@ -22,11 +22,17 @@
 #include <widget/adapterviewanimator.h>
 namespace cdroid{
 class ImageView;
+class PropertyValuesHolder;
 class CDROID_PUBLIC_API StackView:public AdapterViewAnimator {
 private:
     class StackFrame;
     class StackSlider;
     class HolographicHelper;
+    /* String-form animator binding for the private StackSlider target
+     * ("YProgress"/"XProgress"; AOSP reflects onto the slider's public
+     * setters). A StackSlider is not a View-family target — the holders this
+     * builds carry a private resolver, never the View-family default. */
+    static PropertyValuesHolder* sliderHolder(const std::string& name, float value);
     static constexpr int DEFAULT_ANIMATION_DURATION = 400;
     static constexpr int MINIMUM_ANIMATION_DURATION = 50;
     static constexpr int STACK_RELAYOUT_DURATION = 100;

@@ -1728,13 +1728,20 @@ public:
     static const FloatProperty*const SCALE_Y;
     static const FloatProperty*const TRANSITION_ALPHA;
 
-    /* By-name property resolver for the View-family table (the
-     * ClassLoader<Property> registry VIEW_PROPERTY seeds). Non-View target
-     * families (VectorDrawable nodes) keep their getProperty(name) virtual. */
-    static Property* ofProperty(const std::string& propertyName);
+    /* By-name property lookup, keyed on the TARGET's runtime class — the
+     * no-reflection stand-in for AOSP's per-Class reflection resolution
+     * (PVH.java:102; ObjectAnimator::initAnimation → setupSetter(target)).
+     * The base queries View's own registry; subclasses owning extra
+     * properties (TextView/ViewGroup/...) override, probe their registry,
+     * then fall back to View::ofProperty — the derived-first inheritance
+     * walk of Class.getMethod. A name the target's class chain does not
+     * declare returns null (AOSP: "not found on target class"). */
+    virtual const Property* ofProperty(const std::string& propertyName) const;
     /* App-facing registrar: REGISTER_APP_PROPERTY's compile-time twin of the
-     * old runtime reigsterProperty — custom properties join the same table
-     * ofFloat("name") resolves through. Returns false on a name collision. */
+     * old runtime reigsterProperty — custom properties join the View base
+     * registry, so every View-family target resolves them (CDROID extension:
+     * AOSP apps pass typed Property objects instead). Returns false on a
+     * name collision. */
     static bool registerPropertyForName(const std::string& key,
             const std::function<Property*()>& factory);
 };

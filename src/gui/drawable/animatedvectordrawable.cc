@@ -273,6 +273,17 @@ void AnimatedVectorDrawable::updateAnimatorProperty(Animator* animator, const st
         if (!targetNameObj) {
             return;
         }
+        /* Holders left name-form below (unknown name, or a value-type mismatch)
+         * resolve at start through this target's own getProperty — the
+         * reflection stand-in for the VGroup class (a benign miss on unknown
+         * names). They must never reach the View-family default resolver: a
+         * VGTarget is not a View. Captured by value — clones copy mResolver,
+         * and the state tree is shared across clones (constant-state pattern). */
+        auto targetResolver = [targetNameObj](void*, const std::string& n) -> const Property* {
+            return targetNameObj.state != nullptr
+                    ? targetNameObj.state->getProperty(n)
+                    : targetNameObj.object->getProperty(n);
+        };
         for (int i = 0; i < holders.size(); i++) {
             PropertyValuesHolder* pvh = holders[i];
             const std::string& propertyName = pvh->getPropertyName();
@@ -294,6 +305,9 @@ void AnimatedVectorDrawable::updateAnimatorProperty(Animator* animator, const st
                     LOGE("Wrong valueType for Property:%s .  Expected type: %d . Actual type defined in resources:%d",
                             propertyName.c_str(),property->getType(),pvh->getValueType());
                 }
+            }
+            if (pvh->getProperty() == nullptr) {
+                pvh->setPropertyResolver(targetResolver);
             }
         }
     } else if (dynamic_cast<AnimatorSet*>(animator)) {

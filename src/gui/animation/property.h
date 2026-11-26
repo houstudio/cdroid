@@ -58,11 +58,19 @@ public:
     virtual void set(void* object,const AnimateValue& value)const;
     const std::string getName()const;
     int getType()const;
-    /* Default by-name resolver slot: view.cc seeds it with View::ofProperty at
-     * static-init (the string-form PVH paths animate View-family targets);
-     * the animation layer itself must not depend on view.h. */
-    using PropertyResolverFn = Property*(*)(const std::string&);
+    /* Default by-name resolver slot: view.cc seeds it at static-init with a
+     * shim that virtual-dispatches the target's ofProperty(const std::string&)
+     * (the vtable is the no-reflection stand-in for AOSP's per-Class reflection
+     * lookup, PVH.java:102). The animation layer itself must not depend on
+     * view.h — callers hand the target through as void*. */
+    using PropertyResolverFn = const Property*(*)(void* target, const std::string&);
     static PropertyResolverFn defaultResolver;
+    /* String-form resolution through the default slot (objectanimator's
+     * ofObject-by-name path; loud miss mirrors AOSP's "not found on target
+     * class" — the animation becomes a no-op instead of crashing). */
+    static const Property* resolveFor(void* target, const std::string& name) {
+        return defaultResolver ? defaultResolver(target, name) : nullptr;
+    }
 };
 
 class CDROID_PUBLIC_API FloatProperty:public Property{

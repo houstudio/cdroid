@@ -26,6 +26,43 @@ DECLARE_WIDGET2(StackView, "android.widget.StackView");
 
 std::shared_ptr<StackView::HolographicHelper> StackView::sHolographicHelper;
 
+/* AOSP animates the private StackSlider by name (StackView.java:258
+ * ofPropertyValuesHolder(animationSlider, ofFloat("YProgress", ...)) — Java
+ * reflection reaches the slider's public setYProgress/setXProgress). The
+ * bindings are local classes inside this member function (the slider is a
+ * private nested class; a member's local classes share its access); the
+ * borrowed singletons are function-local statics, referenced by the
+ * resolver without capture (static storage outlives the call). The holders
+ * carry this private resolver — a StackSlider is never a View-family
+ * target, so its string form must never reach the View-family default. */
+PropertyValuesHolder* StackView::sliderHolder(const std::string& name, float value) {
+    class YProp : public Property {
+    public:
+        YProp():Property("YProgress",FLOAT_TYPE){}
+        void set(void*obj,const AnimateValue& v)const override{
+            ((StackSlider*)obj)->setYProgress(GET_VARIANT(v,float)); }
+        AnimateValue get(void*obj)const override
+            { return ((StackSlider*)obj)->getYProgress(); }
+    };
+    class XProp : public Property {
+    public:
+        XProp():Property("XProgress",FLOAT_TYPE){}
+        void set(void*obj,const AnimateValue& v)const override{
+            ((StackSlider*)obj)->setXProgress(GET_VARIANT(v,float)); }
+        AnimateValue get(void*obj)const override
+            { return ((StackSlider*)obj)->getXProgress(); }
+    };
+    static const YProp YPROGRESS;
+    static const XProp XPROGRESS;
+    PropertyValuesHolder* h = PropertyValuesHolder::ofFloat(name, {value});
+    h->setPropertyResolver([](void*, const std::string& n)->const Property* {
+        if (n == "YProgress") return &YPROGRESS;
+        if (n == "XProgress") return &XPROGRESS;
+        return nullptr;
+    });
+    return h;
+}
+
 StackView::StackView(Context*ctx)
     :StackView(ctx,nullptr){}
 
@@ -108,8 +145,8 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         animationSlider->setView(view);
 
         if (animate) {
-            PropertyValuesHolder* slideInY = PropertyValuesHolder::ofFloat("YProgress",{0.0f});
-            PropertyValuesHolder* slideInX = PropertyValuesHolder::ofFloat("XProgress",{0.0f});
+            PropertyValuesHolder* slideInY = sliderHolder("YProgress", 0.0f);
+            PropertyValuesHolder* slideInX = sliderHolder("XProgress", 0.0f);
             ObjectAnimator* slideIn = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{slideInX, slideInY});
             slideIn->setDuration(duration);
             slideIn->setInterpolator(new LinearInterpolator());
@@ -127,8 +164,8 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         StackSlider* animationSlider = new StackSlider(mStackSlider);
         animationSlider->setView(view);
         if (animate) {
-            PropertyValuesHolder* slideOutY = PropertyValuesHolder::ofFloat("YProgress",{1.0f});
-            PropertyValuesHolder* slideOutX = PropertyValuesHolder::ofFloat("XProgress",{0.0f});
+            PropertyValuesHolder* slideOutY = sliderHolder("YProgress", 1.0f);
+            PropertyValuesHolder* slideOutX = sliderHolder("XProgress", 0.0f);
             ObjectAnimator* slideOut = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{slideOutX, slideOutY});
             slideOut->setDuration(duration);
             slideOut->setInterpolator(new LinearInterpolator());
@@ -692,8 +729,8 @@ void StackView::handlePointerUp(MotionEvent& ev) {
         }
 
         StackSlider* animationSlider = new StackSlider(mStackSlider);
-        PropertyValuesHolder* snapBackY = PropertyValuesHolder::ofFloat("YProgress",{finalYProgress});
-        PropertyValuesHolder* snapBackX = PropertyValuesHolder::ofFloat("XProgress",{0.f});
+        PropertyValuesHolder* snapBackY = sliderHolder("YProgress", finalYProgress);
+        PropertyValuesHolder* snapBackX = sliderHolder("XProgress", 0.f);
         ObjectAnimator* pa = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{snapBackX, snapBackY});
         pa->setDuration(duration);
         pa->setInterpolator(new LinearInterpolator());
@@ -709,8 +746,8 @@ void StackView::handlePointerUp(MotionEvent& ev) {
         }
 
         StackSlider* animationSlider = new StackSlider(mStackSlider);
-        PropertyValuesHolder* snapBackY = PropertyValuesHolder::ofFloat("YProgress",{finalYProgress});
-        PropertyValuesHolder* snapBackX = PropertyValuesHolder::ofFloat("XProgress", {0.0f});
+        PropertyValuesHolder* snapBackY = sliderHolder("YProgress", finalYProgress);
+        PropertyValuesHolder* snapBackX = sliderHolder("XProgress", 0.0f);
         ObjectAnimator* pa = ObjectAnimator::ofPropertyValuesHolder(animationSlider,{snapBackX, snapBackY});
         pa->setDuration(duration);
         pa->start();

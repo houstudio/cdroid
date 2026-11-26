@@ -398,6 +398,9 @@ public:
     int getChildCount()const;
     View*getChildAt(int idx)const;
     int indexOfChild(View* child)const;
+    /* ViewGroup's registry adds "childrenAlpha" (Material ChildrenAlphaProperty
+     * lineage — drives every child's alpha). Base resolution via the View chain. */
+    const Property* ofProperty(const std::string& propertyName) const override;
     void setChildrenDrawingCacheEnabled(bool);
     virtual bool onNestedPrePerformAccessibilityAction(View* target, int action, Bundle* args);
     bool isLayoutModeOptical()const;

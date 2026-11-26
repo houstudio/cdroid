@@ -577,6 +577,9 @@ public:
     void setTextSize(float size);
     void setTextSize(int unit, float size);
     float getTextSize()const;
+    /* TextView's registry adds "textSize" (the string form reflects onto
+     * setTextSize in AOSP). Base resolution via the View chain. */
+    const Property* ofProperty(const std::string& propertyName) const override;
     float getScaledTextSize() const;
     float getTextScaleX()const;
     void setTextScaleX(float);

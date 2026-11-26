@@ -30,7 +30,6 @@ template<typename BaseClass, typename... Args>
 class CDROID_PUBLIC_API ClassLoader {
 private:
     std::unordered_map<std::string, std::function<BaseClass*(Args...)>> factory_map;
-    ClassLoader() = default;
     /* FQCN fold (upstream Context.getClassLoader().loadClass semantics):
        registries key the full upstream package name; a bare class name in
        XML folds to this prefix on a probe miss (RecyclerView::
@@ -38,6 +37,11 @@ private:
        shares one implementation). Empty = no fold. */
     std::string mPackagePrefix;
 public:
+    /* Default-constructible: the process-wide instance() serves the
+       FQCN-keyed rider registries (widget/Behavior/Transition/...), while
+       per-owner property tables (view.cc etc.) own a private ClassLoader
+       keyed by bare property names. */
+    ClassLoader() = default;
     static ClassLoader& instance() {
         static ClassLoader instance;
         return instance;

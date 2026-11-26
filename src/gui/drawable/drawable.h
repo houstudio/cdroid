@@ -35,6 +35,7 @@
 namespace cdroid{
 class ColorStateList;
 class Context;
+class Property;
 class Resources;
 
 class CDROID_PUBLIC_API Animatable {
@@ -127,6 +128,10 @@ protected:
 public:
     Drawable();
     virtual ~Drawable();
+    /* By-name property lookup over Drawable's own registry (the
+     * "drawableAlpha" entry; AOSP animates Drawables with typed Property
+     * objects, so no string-form consumer rides this in-tree). */
+    virtual const Property* ofProperty(const std::string& propertyName) const;
     void setBounds(int x,int y,int w,int h);
     void setBounds(const Rect&r);
     const Rect&getBounds()const;
