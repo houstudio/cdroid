@@ -8839,7 +8839,7 @@ bool View::onKeyShortcut(int keyCode, KeyEvent& event){
     return false;
 }
 
-bool View::onCheckIsTextEditor(){
+bool View::onCheckIsTextEditor() const{
     return false;
 }
 

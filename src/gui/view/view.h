@@ -1561,7 +1561,7 @@ public:
     bool onKeyDown(int keycode,KeyEvent& evt)override;
     bool onKeyLongPress(int keyCode, KeyEvent& event)override;
     bool onKeyMultiple(int keyCode, int count, KeyEvent& event)override;
-    virtual bool onCheckIsTextEditor();
+    virtual bool onCheckIsTextEditor() const;
     virtual bool onUnhandledKeyEvent(KeyEvent& event);
     virtual bool hasUnhandledKeyListener()const;
     void addOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener);

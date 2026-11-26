@@ -717,7 +717,10 @@ public:
     bool onTouchEvent(MotionEvent& event)override;
     bool onKeyDown(int keyCode, KeyEvent& event)override;
     bool onKeyUp(int keyCode, KeyEvent& event)override;
-    bool onCheckIsTextEditor() const;
+    /* override (const matches View's virtual): the pre-fix declaration hid
+     * the base's non-const virtual instead of overriding it, so View*
+     * dispatch never reached this body. */
+    bool onCheckIsTextEditor() const override;
     virtual void onCommitCompletion(CompletionInfo* completion);
     bool useDynamicLayout() const;
     void nullLayouts();
