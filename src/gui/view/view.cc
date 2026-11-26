@@ -25,6 +25,7 @@
 #include <view/tooltippopup.h>
 #include <view/ghostview.h>
 #include <view/viewgroup.h>
+#include <drawable/colordrawable.h>   // backgroundColor property entry
 #include <view/floatingactionmode.h>
 #include <widget/framework_styleable.h>
 #include <content/androidfw/resourcetypes.h>  // Res_value (getFocusableAttribute)
@@ -11491,11 +11492,11 @@ AccessibilityNodeInfo* View::AccessibilityDelegate::createAccessibilityNodeInfo(
     return host.createAccessibilityNodeInfoInternal();
 }
 
-/* View's own property table (the per-Class registry, PVH.java:102 shape) —
- * lives in view.cc: no cross-module reach; the View family resolves here and
- * other modules (VectorDrawable nodes etc.) keep their own. */
+/* View's own property table — one per owner class (the per-Class registry,
+ * PVH.java:102 shape): TextView/ViewGroup/Drawable hold theirs in their TUs.
+ * The base virtual ofProperty queries this one only. */
 static ClassLoader<Property>& viewProperties() {
-    static ClassLoader<Property>& table = ClassLoader<Property>::instance();
+    static ClassLoader<Property> table;
     return table;
 }
 #define REGISTER_VIEW_PROPERTY(key, expr) REGISTER_PROPERTY_IN(viewProperties, key, expr)
@@ -11532,16 +11533,109 @@ VIEW_PROPERTY("z",Z, Z);
 VIEW_PROPERTY("alpha",Alpha, ALPHA);
 VIEW_PROPERTY("transitionAlpha",TransitionAlpha, TRANSITION_ALPHA);
 
-Property* View::ofProperty(const std::string& propertyName) {
+/* Setter-bound entries — AOSP animates these by KVC string (e.g.
+ * ChangeScroll.java's ObjectAnimator.ofInt(view, "scrollX", ...); View.java
+ * defines no Property objects for them). The no-reflection port binds the
+ * names to View's public setters, here in the owner TU. */
+#define DEFINE_FLOATPROPERTY(PROPNAME, METHOD, PROJ)        \
+namespace {                                                 \
+class prop_##PROJ : public Property {                       \
+public:                                                     \
+    prop_##PROJ() : Property(PROPNAME,FLOAT_TYPE) {}        \
+    void set(void*obj,const AnimateValue& v)const override{ \
+        ((View*)obj)->set##METHOD(GET_VARIANT(v,float));    \
+    }                                                       \
+    AnimateValue get(void*obj)const override                \
+            { return ((View*)obj)->get##METHOD(); }         \
+};                                                          \
+static const prop_##PROJ PROJ;        \
+}                                       \
+REGISTER_VIEW_PROPERTY(PROPNAME, (Property*)&PROJ)
+
+#define DEFINE_INTPROPERTY(PROPNAME, METHOD, PROJ)          \
+namespace {                                                 \
+class prop_##PROJ : public Property {                       \
+public:                                                     \
+    prop_##PROJ() : Property(PROPNAME,INT_TYPE) {}          \
+    void set(void*obj,const AnimateValue& v)const override{ \
+        ((View*)obj)->set##METHOD(GET_VARIANT(v,int));      \
+    }                                                       \
+    AnimateValue get(void*obj)const override                \
+            { return ((View*)obj)->get##METHOD(); }         \
+};                                                          \
+static const prop_##PROJ PROJ;        \
+}                                       \
+REGISTER_VIEW_PROPERTY(PROPNAME, (Property*)&PROJ)
+
+DEFINE_FLOATPROPERTY("elevation",Elevation,ELEVATION);
+DEFINE_FLOATPROPERTY("pivotX",PivotX,PIVOT_X);
+DEFINE_FLOATPROPERTY("pivotY",PivotY,PIVOT_Y);
+
+DEFINE_INTPROPERTY("left",Left,LEFT);
+DEFINE_INTPROPERTY("top",Top,TOP);
+DEFINE_INTPROPERTY("right",Right,RIGHT);
+DEFINE_INTPROPERTY("bottom",Bottom,BOTTOM);
+DEFINE_INTPROPERTY("scrollX",ScrollX,SCROLL_X);
+DEFINE_INTPROPERTY("scrollY",ScrollY,SCROLL_Y);
+
+namespace {
+class __BACKGROUND_COLOR:public Property{
+public:
+    __BACKGROUND_COLOR():Property("backgroundColor",COLOR_TYPE){}
+    AnimateValue get(void* object)const override{
+        ColorDrawable*cd = dynamic_cast<ColorDrawable*>(((View*)object)->getBackground());
+        if (cd == nullptr) {
+            LOGE("backgroundColor property: background is not a ColorDrawable");
+            return 0;
+        }
+        return cd->getColor();
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        ColorDrawable*cd = dynamic_cast<ColorDrawable*>(((View*)object)->getBackground());
+        if (cd == nullptr) return;
+        cd->mutate()->setColor(GET_VARIANT(value,int));
+    }
+};
+const __BACKGROUND_COLOR BACKGROUND_COLOR;
+
+class __CLIP_BOUNDS:public Property{
+public:
+    __CLIP_BOUNDS():Property("clipBounds"){}
+    AnimateValue get(void* object)const override{
+        Rect r;
+        ((View*)object)->getClipBounds(r);
+        return r;
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        Rect r = GET_VARIANT(value, Rect);
+        ((View*)object)->setClipBounds(&r);
+    }
+};
+const __CLIP_BOUNDS CLIP_BOUNDS;
+}
+REGISTER_VIEW_PROPERTY("backgroundColor", (Property*)&BACKGROUND_COLOR);
+REGISTER_VIEW_PROPERTY("clipBounds", (Property*)&CLIP_BOUNDS);
+
+/* Base-class lookup: View's own registry only. Derived classes probing their
+ * extra registries fall back here explicitly (the dispatch never re-enters
+ * the base impl on its own). */
+const Property* View::ofProperty(const std::string& propertyName) const {
     if (propertyName.empty()) return nullptr;
     const auto* f = viewProperties().find(propertyName);
     return f ? (*f)() : nullptr;
 }
 
+/* Default-resolver shim: the vtable IS the runtime-class lookup — AOSP
+ * PVH.java:102 keys its cache on target.getClass(); here the virtual
+ * ofProperty dispatch selects the most-derived registry chain. */
+static const Property* viewFamilyProperty(void* target, const std::string& name) {
+    return target ? static_cast<const View*>(target)->ofProperty(name) : nullptr;
+}
+
 /* Static-init handoff: the animation layer's default by-name resolver (the
  * string-form PVH paths) cannot reach view.h; View seeds the slot instead. */
 static const bool cdroid_view_default_resolver_seeded = [](){
-    Property::defaultResolver = &View::ofProperty;
+    Property::defaultResolver = &viewFamilyProperty;
     return true;
 }();
 

@@ -23,6 +23,7 @@
 #include <widget/editorinfo.h>
 #include <widget/accessibilityiterators.h>
 #include <widget/textview.h>
+#include <animation/property.h>   // textSize registry entry (bottom of this TU)
 #include <core/app.h>
 #include <text/method/movementmethod.h>
 #include <text/method/arrowkeymovementmethod.h>
@@ -7751,6 +7752,43 @@ void TextView::ChangeWatcher::onSpanAdded(Spannable& buf, const ParcelableSpan* 
 
 void TextView::ChangeWatcher::onSpanRemoved(Spannable& buf, const ParcelableSpan* what, int s, int e) {
     mTV->spanChange(buf, what, s, -1, e, -1);
+}
+
+/* TextView's registry entry (AOSP has no textSize Property object; the string
+ * form animates via reflection on TextView.setTextSize — this is the
+ * no-reflection binding, registered by the owner TU). */
+static ClassLoader<Property>& textviewProperties() {
+    static ClassLoader<Property> table;   // TextView's own registry (per-owner-class tables)
+    return table;
+}
+
+namespace {
+class __TEXT_SIZE:public Property{
+public:
+    __TEXT_SIZE():Property("textSize",FLOAT_TYPE){}
+    AnimateValue get(void* object)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) {
+            return 0;
+        }
+        return tv->getTextSize();
+    }
+    void set(void* object,const AnimateValue& value)const override{
+        TextView*tv=(TextView*)object;
+        if (tv == nullptr) return;
+        tv->setTextSize(GET_VARIANT(value,float));
+    }
+
+};
+const __TEXT_SIZE TEXT_SIZE;
+}
+REGISTER_PROPERTY_IN(textviewProperties, "textSize", (Property*)&TEXT_SIZE);
+
+/* Derived-first inheritance walk (Class.getMethod semantics): probe
+ * TextView's registry, then the View chain. */
+const Property* TextView::ofProperty(const std::string& propertyName) const {
+    const auto* f = propertyName.empty() ? nullptr : textviewProperties().find(propertyName);
+    return f ? (*f)() : View::ofProperty(propertyName);
 }
 
 }/*endof namespace*/

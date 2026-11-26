@@ -25,6 +25,7 @@
 #include <view/accessibility/accessibilitymanager.h>
 #include <animation/layouttransition.h>
 #include <animation/layoutanimationcontroller.h>
+#include <animation/property.h>   // childrenAlpha registry entry (bottom of this TU)
 #include <transition/transitionmanager.h>
 #include <porting/cdlog.h>
 #include <core/systemclock.h>
@@ -5075,5 +5076,50 @@ void ViewGroup::ChildListForAccessibility::sort(std::vector<ViewGroup::ViewLocat
 
 void ViewGroup::ChildListForAccessibility::clear() {
     mChildren.clear();
+}
+
+/* ViewGroup's registry entry (Material ChildrenAlphaProperty lineage: drives
+ * every child's alpha, caching the value in the mtrl_children_alpha_tag). */
+static ClassLoader<Property>& viewGroupProperties() {
+    static ClassLoader<Property> table;   // ViewGroup's own registry (per-owner-class tables)
+    return table;
+}
+
+namespace {
+class ChildrenAlphaProperty :public Property{
+public:
+    ChildrenAlphaProperty():Property("childrenAlpha",FLOAT_TYPE){}
+    AnimateValue get(void*object) const override{
+        void* tag = ((ViewGroup*)object)->getTag(R::id::mtrl_internal_children_alpha_tag);
+        if (tag!=0) {
+            float fltAlpha;
+            const int intTag = (int)long(tag);
+            memcpy(&fltAlpha,&intTag,sizeof(int));
+            return fltAlpha;
+        } else {
+            return 1.f;
+        }
+    }
+
+    void set(void*object, const AnimateValue& value)const override {
+        int intAlpha;
+        const float fltAlpha = GET_VARIANT(value,float);
+        memcpy(&intAlpha,&fltAlpha,sizeof(int));
+        ((ViewGroup*)object)->setTag(R::id::mtrl_internal_children_alpha_tag, (void*)long(intAlpha));
+        for (int i = 0, count = ((ViewGroup*)object)->getChildCount(); i < count; i++) {
+            View* child = ((ViewGroup*)object)->getChildAt(i);
+            child->setAlpha(fltAlpha);
+        }
+    }
+};
+static const ChildrenAlphaProperty CHILDREN_ALPHA;
+}
+REGISTER_PROPERTY_IN(viewGroupProperties, "childrenAlpha", (Property*)&CHILDREN_ALPHA);
+
+/* Derived-first inheritance walk (Class.getMethod semantics): probe
+ * ViewGroup's registry, then the View chain. */
+const Property* ViewGroup::ofProperty(const std::string& propertyName) const {
+    const auto* f = propertyName.empty() ? nullptr : viewGroupProperties().find(propertyName);
+    return f ? (*f)() : View::ofProperty(propertyName);
 }
 }  // namespace ui

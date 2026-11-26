@@ -23,6 +23,7 @@
 #include <content/typedarray.h>
 #include <widget/framework_styleable.h>
 #include <drawable/drawableinflater.h>
+#include <animation/property.h>   // drawableAlpha registry entry (bottom of this TU)
 
 using namespace Cairo;
 namespace cdroid {
@@ -436,6 +437,35 @@ int Drawable::scaleFromDensity(int pixels, int sourceDensity, int targetDensity,
     if (rounded != 0)     return rounded;
     else if (pixels > 0) return 1;
     else return -1;
+}
+
+/* Drawable's registry entry (Material DrawableAlphaProperty lineage: the
+ * string form "drawableAlpha" animates a Drawable's alpha). */
+static ClassLoader<Property>& drawableProperties() {
+    static ClassLoader<Property> table;   // Drawable's own registry (per-owner-class tables)
+    return table;
+}
+
+namespace {
+class DrawableAlphaProperty:public Property{
+public:
+    DrawableAlphaProperty() :Property("drawableAlpha",INT_TYPE){}
+
+    AnimateValue get(void* object) const override{
+        return ((Drawable*)object)->getAlpha();
+    }
+    void set(void*object, const AnimateValue&v) const override{
+        ((Drawable*)object)->setAlpha(GET_VARIANT(v,int));
+    }
+};
+static const DrawableAlphaProperty DRAWABLE_ALPHA;
+}
+REGISTER_PROPERTY_IN(drawableProperties, "drawableAlpha", (Property*)&DRAWABLE_ALPHA);
+
+const Property* Drawable::ofProperty(const std::string& propertyName) const {
+    if (propertyName.empty()) return nullptr;
+    const auto* f = drawableProperties().find(propertyName);
+    return f ? (*f)() : nullptr;
 }
 
 }
