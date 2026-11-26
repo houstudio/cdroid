@@ -47,7 +47,7 @@ public:
             if (isInPool(instance)) {
                 throw std::logic_error("Already in the pool!");
             }
-            if (mPoolSize < mPool.size()) {
+            if (mPoolSize < (int)mPool.size()) {
                 mPool[mPoolSize++] = instance;
                 return true;
             }
