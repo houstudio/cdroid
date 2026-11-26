@@ -74,7 +74,7 @@ private:
      * separately, per query parameter, with their own value regexes. Without this, every
      * query/fragment placeholder stayed unset and the required-argument check rejected the
      * whole match (the NavDeepLink gui_test regressions, 2026-10-07). */
-    struct CDROID_PUBLIC_API ParamQuery {
+    struct ParamQuery {
         std::vector<std::string> argNames;   // {placeholders} in this param's value pattern
         std::string paramRegex;              // regex for the param VALUE ("" = literal empty)
     };

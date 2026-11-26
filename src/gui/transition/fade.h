@@ -69,7 +69,7 @@ class CDROID_PUBLIC_API Fade: public Visibility {
      * the Animator side is callback-member driven, so this is a plain nested struct whose
      * methods are invoked from Animator::AnimatorListener lambdas.)
      */
-    struct CDROID_PUBLIC_API FadeAnimatorListener {
+    struct FadeAnimatorListener {
         View* mView;
         std::weak_ptr<bool> mViewAlive;   // no-GC seam: bail once ~View ran
         bool mLayerTypeChanged = false;

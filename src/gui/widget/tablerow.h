@@ -8,7 +8,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API TableRow:public LinearLayout{
 public:
-    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams{
+    class LayoutParams:public LinearLayout::LayoutParams{
     public:
         int span;
         int column;

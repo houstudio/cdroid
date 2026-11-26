@@ -47,7 +47,7 @@ public:
     static const int OP_UNSET_PRIMARY_NAV = 9;
     static const int OP_SET_MAX_LIFECYCLE = 10;
 
-    struct CDROID_PUBLIC_API Op{
+    struct Op{
         int mCmd = OP_NULL;
         Fragment* mFragment = nullptr;
         Fragment* mOldFragment = nullptr; // OP_REPLACE: the fragment removed, restored on pop
@@ -88,7 +88,7 @@ public:
     // Declare a shared element (used by shared-element transitions via FragmentTransitionImpl).
     FragmentTransaction& addSharedElement(cdroid::View* sharedElement, const std::string& name);
 
-    struct CDROID_PUBLIC_API SharedElement{ cdroid::View* view = nullptr; std::string name; };
+    struct SharedElement{ cdroid::View* view = nullptr; std::string name; };
     const std::vector<SharedElement>& getSharedElements() const { return mSharedElements; }
 
     bool isEmpty() const { return mOps.empty(); }

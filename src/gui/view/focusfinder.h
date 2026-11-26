@@ -46,7 +46,7 @@ private:
      * this should be a no-op.
      * Port of android-36 FocusFinder.UserSpecifiedFocusComparator.
      */
-    class CDROID_PUBLIC_API UserSpecifiedFocusComparator {
+    class UserSpecifiedFocusComparator {
     public:
         /** android-36 NextFocusGetter: View get(View root, View view). */
         typedef std::function<View*(View*, View*)> NextFocusGetter;

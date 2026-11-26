@@ -255,7 +255,7 @@ public:
     /* androidx Fragment.SavedState: state captured by FragmentManager.saveFragmentInstanceState,
      * re-applied with setInitialSavedState before the fragment is (re)added. CDROID backs it
      * with the FragmentState DTO (the port's round-trip unit) instead of a Bundle. */
-    class CDROID_PUBLIC_API SavedState{
+    class SavedState{
     public:
         explicit SavedState(FragmentState* state);
         ~SavedState();

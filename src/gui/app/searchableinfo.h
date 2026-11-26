@@ -22,7 +22,7 @@ class CDROID_PUBLIC_API SearchableInfo{
 public:
     /* AOSP SearchableInfo.ActionKeyInfo: an action key declared in the
      * searchable's metadata. Nullable members use the empty-string seam. */
-    class CDROID_PUBLIC_API ActionKeyInfo{
+    class ActionKeyInfo{
     public:
         std::string getQueryActionMsg()const{ return {}; }        /* "" == null */
         std::string getSuggestActionMsg()const{ return {}; }      /* "" == null */

@@ -73,7 +73,7 @@ protected:
     // `owned == false` => BORROWED (a NoCopySpan: watcher or selection marker):
     //                     never deleted, never cloned; only its pointer is
     //                     (optionally) shared. Mirrors Android's NoCopySpan.
-    struct CDROID_PUBLIC_API SpanRecord {
+    struct SpanRecord {
         ParcelableSpan* span;   // non-const; const is cast away once in addSpan()
         int start;
         int end;

@@ -54,7 +54,7 @@ struct CDROID_PUBLIC_API TypedValues {
     static constexpr int TYPE_TARGET = 101;
 
     // --- KeyAttributes ---
-    struct CDROID_PUBLIC_API AttributesType {
+    struct AttributesType {
         static constexpr const char* NAME = "KeyAttributes";
         static constexpr int TYPE_CURVE_FIT     = 301;
         static constexpr int TYPE_VISIBILITY    = 302;
@@ -101,7 +101,7 @@ struct CDROID_PUBLIC_API TypedValues {
     };
 
     // --- KeyCycle ---
-    struct CDROID_PUBLIC_API CycleType {
+    struct CycleType {
         static constexpr const char* NAME = "KeyCycle";
         static constexpr int TYPE_CURVE_FIT         = 401;
         static constexpr int TYPE_VISIBILITY        = 402;
@@ -138,7 +138,7 @@ struct CDROID_PUBLIC_API TypedValues {
     };
 
     // --- KeyTrigger ---
-    struct CDROID_PUBLIC_API TriggerType {
+    struct TriggerType {
         static constexpr const char* NAME = "KeyTrigger";
         static constexpr const char* VIEW_TRANSITION_ON_CROSS            = "viewTransitionOnCross";
         static constexpr const char* VIEW_TRANSITION_ON_POSITIVE_CROSS   = "viewTransitionOnPositiveCross";
@@ -170,7 +170,7 @@ struct CDROID_PUBLIC_API TypedValues {
     };
 
     // --- KeyPosition ---
-    struct CDROID_PUBLIC_API PositionType {
+    struct PositionType {
         static constexpr const char* NAME = "KeyPosition";
         static constexpr const char* S_TRANSITION_EASING = "transitionEasing";
         static constexpr const char* S_DRAWPATH          = "drawPath";
@@ -196,7 +196,7 @@ struct CDROID_PUBLIC_API TypedValues {
     };
 
     // --- Motion (per-widget transition defaults) ---
-    struct CDROID_PUBLIC_API MotionType {
+    struct MotionType {
         static constexpr const char* NAME = "Motion";
         static constexpr const char* S_STAGGER                    = "Stagger";
         static constexpr const char* S_PATH_ROTATE                = "PathRotate";
@@ -230,7 +230,7 @@ struct CDROID_PUBLIC_API TypedValues {
     };
 
     // --- Custom attribute types ---
-    struct CDROID_PUBLIC_API Custom {
+    struct Custom {
         static constexpr const char* NAME = "Custom";
         static constexpr const char* S_INT = "integer";
         static constexpr const char* S_FLOAT = "float";

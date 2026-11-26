@@ -37,7 +37,7 @@ public:
     static constexpr float MAX_SCROLL_FACTOR = 0.33f;
 
 private:
-    class CDROID_PUBLIC_API ArrowScrollFocusResult {
+    class ArrowScrollFocusResult {
     private:
         int mSelectedPosition;
         int mAmountToScroll;
@@ -49,7 +49,7 @@ private:
         int getSelectedPosition(){return mSelectedPosition;}
         int getAmountToScroll() { return mAmountToScroll; }
     };
-    class CDROID_PUBLIC_API FocusSelector:public Runnable {
+    class FocusSelector:public Runnable {
     private:
         // the selector is waiting to set selection on the list view
         static constexpr int STATE_SET_SELECTION = 1;

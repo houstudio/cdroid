@@ -101,7 +101,7 @@ struct CDROID_PUBLIC_API FragmentState{
 // the op list directly (no Parcel). Built from a BackStackRecord at save time; used to rebuild a
 // BackStackRecord at restore time (the per-op fragment resolved by mWho against re-created fragments).
 struct CDROID_PUBLIC_API BackStackRecordState{
-    struct CDROID_PUBLIC_API OpState{
+    struct OpState{
         int cmd = 0;                                       // FragmentTransaction OP_* code
         std::string fragmentWho;                           // mWho of the op's fragment ("" if none)
         int enterAnim = 0, exitAnim = 0, popEnterAnim = 0, popExitAnim = 0;

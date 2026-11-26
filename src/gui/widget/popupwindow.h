@@ -30,7 +30,7 @@ public:
     static constexpr int INPUT_METHOD_NOT_NEEDED = 2;
     DECLARE_UIEVENT(void,OnDismissListener);
 private:
-    class CDROID_PUBLIC_API PopupDecorView:public Window{
+    class PopupDecorView:public Window{
     public:
         PopupDecorView(Context*ctx,int w,int h,int type);
     private:
@@ -78,7 +78,7 @@ private:
         void startExitTransition(Transition* transition, View* anchorRoot,
                 const Rect& epicenter, Transition::TransitionListener endListener);
     };
-    class CDROID_PUBLIC_API PopupBackgroundView:public FrameLayout{
+    class PopupBackgroundView:public FrameLayout{
     public:
         PopupBackgroundView(Context* context);
     };

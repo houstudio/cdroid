@@ -177,7 +177,7 @@ public:
     //AutofillValue getAutofillValue()override;
     void onPopulateAccessibilityEvent(AccessibilityEvent& event)override;
 
-    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
+    class SavedState:public View::BaseSavedState {
     private:
         int mSelectedYear;
         int mSelectedMonth;

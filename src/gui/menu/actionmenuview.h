@@ -12,7 +12,7 @@ public:
     static constexpr int MIN_CELL_SIZE = 56; // dips
     static constexpr int GENERATED_ITEM_PADDING = 4; // dips
 
-    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams {
+    class LayoutParams:public LinearLayout::LayoutParams {
     public:
         bool isOverflowButton;
         bool expandable;
@@ -27,7 +27,7 @@ public:
         LayoutParams(int width, int height, bool isOverflowButton);
     };
 
-    struct CDROID_PUBLIC_API ActionMenuChildView {
+    struct ActionMenuChildView {
         virtual bool needsDividerBefore()=0;
         virtual bool needsDividerAfter()=0;
     };

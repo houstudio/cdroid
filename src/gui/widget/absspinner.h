@@ -24,7 +24,7 @@ namespace cdroid{
 class CDROID_PUBLIC_API AbsSpinner:public AdapterView{
 public:
     /* AOSP AbsSpinner.SavedState (36:384): selectedId + position. */
-    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
+    class SavedState:public View::BaseSavedState {
     public:
         long selectedId;
         int position;
@@ -34,7 +34,7 @@ public:
         void writeToParcel(Parcel& out,int flags)override;
     };
 protected:
-    class CDROID_PUBLIC_API RecycleBin{
+    class RecycleBin{
     private:
         SparseArray<View*> mScrapHeap;
         AbsSpinner*ABS;

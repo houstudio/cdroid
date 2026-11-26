@@ -75,7 +75,7 @@ public:
      * subclasses this; here it wires the callbacks below with lambdas and is
      * set by value (copies share EventSet mID). No class pointer.
      */
-    class CDROID_PUBLIC_API OnPreferenceChangeInternalListener : public EventSet {
+    class OnPreferenceChangeInternalListener : public EventSet {
     public:
         /** Called when this preference has changed. */
         std::function<void(Preference&)> onPreferenceChange;
@@ -97,7 +97,7 @@ public:
     /**
      * A base class for managing the instance state of a Preference.
      */
-    class CDROID_PUBLIC_API BaseSavedState : public AbsSavedState {
+    class BaseSavedState : public AbsSavedState {
     public:
         BaseSavedState(Parcel& source) : AbsSavedState(source) {}
         explicit BaseSavedState(Parcelable* superState) : AbsSavedState(superState) {}

@@ -25,7 +25,7 @@ class CDROID_PUBLIC_API ScaleDrawable:public DrawableWrapper{
 private:
     static constexpr int MAX_LEVEL = 10000;
 private:
-    class CDROID_PUBLIC_API ScaleState:public DrawableWrapperState{
+    class ScaleState:public DrawableWrapperState{
     private:
         static constexpr float DO_NOT_SCALE = -1.f;
     public:

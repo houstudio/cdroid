@@ -43,7 +43,7 @@ public:
     using PropertySetter = std::function<void(void*target,const std::string&prop,AnimateValue&v)>;
     using PropertyGetter = std::function<AnimateValue(void*target,const std::string&prop)>;
     using OnPropertyChangedListener = std::function<void(const std::string&,void*target,float)>;
-    class CDROID_PUBLIC_API PropertyValues {
+    class PropertyValues {
     public:
         int type;
         std::string propertyName;

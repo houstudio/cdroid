@@ -26,7 +26,7 @@ protected:
     class Tuple;
 private:
     friend class AnimatorInflater;
-    class CDROID_PUBLIC_API StateListAnimatorConstantState: public std::enable_shared_from_this<StateListAnimatorConstantState>,public ConstantState<StateListAnimator*>{
+    class StateListAnimatorConstantState: public std::enable_shared_from_this<StateListAnimatorConstantState>,public ConstantState<StateListAnimator*>{
     protected:
         // Owns the source animator (AOSP relies on GC); see Animator's
         // AnimatorConstantState for the ownership contract.

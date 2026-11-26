@@ -1676,7 +1676,7 @@ using NameHashMap = std::unordered_map<std::string, std::size_t>;
 class CDROID_PUBLIC_API ParseResult
 {
   public:
-  class CDROID_PUBLIC_API Iterator
+  class Iterator
   {
     public:
     using iterator_category = std::forward_iterator_tag;

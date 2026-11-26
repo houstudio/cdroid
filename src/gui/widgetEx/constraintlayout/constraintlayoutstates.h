@@ -45,7 +45,7 @@ class XmlPullParser;
 class CDROID_PUBLIC_API ConstraintLayoutStates {
   public:
     // A size-banded entry: applies when the layout's dimensions fall in [min,max] (NaN = unbounded).
-    struct CDROID_PUBLIC_API Variant {
+    struct Variant {
         float mMinWidth  = NAN;
         float mMinHeight = NAN;
         float mMaxWidth  = NAN;
@@ -56,7 +56,7 @@ class CDROID_PUBLIC_API ConstraintLayoutStates {
     };
 
     // One logical state: a default ConstraintSet plus ordered Variants (first match wins).
-    struct CDROID_PUBLIC_API State {
+    struct State {
         int mId = -1;
         std::vector<Variant> mVariants;
         int mConstraintID = -1;

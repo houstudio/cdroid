@@ -39,7 +39,7 @@ public:
     DECLARE_UIEVENT(bool,OnMenuItemClickListener,MenuItem&);
     DECLARE_UIEVENT(void,OnDismissListener,PopupMenu&);
 private:
-    class CDROID_PUBLIC_API MenuForwardingListener:public ForwardingListener{
+    class MenuForwardingListener:public ForwardingListener{
     private:
         PopupMenu*mPopupMenu;
         std::shared_ptr<bool> mAlive;

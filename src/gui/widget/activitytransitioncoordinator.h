@@ -55,7 +55,7 @@ public:
 private:
     // Caller-side shared element: borrowed view + the screen bounds and pixels captured at
     // startActivity (AOSP captures the exit scene before the new window covers it).
-    struct CDROID_PUBLIC_API SharedElementSource {
+    struct SharedElementSource {
         View* view = nullptr;    // lives in the CALLER's tree (borrowed)
         /* Per-view liveness: the caller WINDOW may outlive this view by a
          * whole scene roundtrip (CDROID deletes removed views; AOSP's GC
@@ -70,13 +70,13 @@ private:
     /* Enter-fade bookkeeping keyed by VIEW, not index: children can be
      * added/removed during the 300ms flight, and an index-keyed restore
      * writes one child's recorded alpha onto another. */
-    struct CDROID_PUBLIC_API ChildAlpha {
+    struct ChildAlpha {
         View* view;
         std::weak_ptr<bool> alive;
         float base;
     };
     // One ghost in flight, in the host's (enter) or the caller's (return) overlay.
-    struct CDROID_PUBLIC_API SceneFlight {
+    struct SceneFlight {
         View* ghost = nullptr;  // FIT_XY ImageView over the snapshot, owned by the flight
         Rect from;              // start bounds, host-of-the-ghost local coords
         Rect to;                // end bounds, same space

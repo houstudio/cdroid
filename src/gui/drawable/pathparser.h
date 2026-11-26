@@ -28,7 +28,7 @@ public:
      * associated with each verb stored in PathData. This data can then be used to
      * generate commands to manipulate a Path.
      */
-    class CDROID_PUBLIC_API PathData {
+    class PathData {
     private:
         friend PathParser;
         void* mNativePathData;

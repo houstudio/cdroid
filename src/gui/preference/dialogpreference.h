@@ -36,7 +36,7 @@ public:
      * Interface for PreferenceFragments to implement to allow
      * DialogPreferences to find the preference that launched the dialog.
      */
-    class CDROID_PUBLIC_API TargetFragment {
+    class TargetFragment {
     public:
         virtual ~TargetFragment() = default;
         virtual Preference* findPreference(const std::string& key) const = 0;

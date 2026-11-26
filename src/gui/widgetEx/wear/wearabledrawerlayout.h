@@ -39,7 +39,7 @@ class NestedScrollingParentHelper;
 class CDROID_PUBLIC_API WearableDrawerLayout: public FrameLayout, public FlingWatcherFactory::FlingListener {
 public:
     /** Listener for monitoring events about drawers. (lines 919-941) */
-    class CDROID_PUBLIC_API DrawerStateCallback {
+    class DrawerStateCallback {
     public:
         virtual ~DrawerStateCallback() = default;
 
@@ -56,7 +56,7 @@ public:
     };
 
     /** Base class for top and bottom drawer dragger callbacks. (lines 970-1042) */
-    class CDROID_PUBLIC_API DrawerDraggerCallback:public ViewDragHelper::Callback {
+    class DrawerDraggerCallback:public ViewDragHelper::Callback {
     protected:
         /** The enclosing WearableDrawerLayout (Java inner classes get this implicitly). */
         WearableDrawerLayout* mDrawerLayout;
@@ -76,7 +76,7 @@ public:
     };
 
     /** For communicating with top drawer view dragger. (lines 1047-1118) */
-    class CDROID_PUBLIC_API TopDrawerDraggerCallback:public DrawerDraggerCallback {
+    class TopDrawerDraggerCallback:public DrawerDraggerCallback {
     public:
         explicit TopDrawerDraggerCallback(WearableDrawerLayout* drawerLayout);
 
@@ -92,7 +92,7 @@ public:
     };
 
     /** For communicating with bottom drawer view dragger. (lines 1123-1189) */
-    class CDROID_PUBLIC_API BottomDrawerDraggerCallback:public DrawerDraggerCallback {
+    class BottomDrawerDraggerCallback:public DrawerDraggerCallback {
     public:
         explicit BottomDrawerDraggerCallback(WearableDrawerLayout* drawerLayout);
 

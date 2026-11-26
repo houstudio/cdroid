@@ -36,12 +36,12 @@ private:
     std::vector<int64_t> mMeasureSpecCache;
     std::vector<int64_t> mMeasuredSizeCache;
 
-    struct CDROID_PUBLIC_API Order{
+    struct Order{
         int index;
         int order;
     };
 public:
-    struct CDROID_PUBLIC_API FlexLinesResult {
+    struct FlexLinesResult {
         std::vector<FlexLine> mFlexLines;
         int mChildState;
         void reset() {

@@ -24,7 +24,7 @@ class CDROID_PUBLIC_API ArcLayout:public ViewGroup {
 public:
     // virtual since the androidx interface methods are implemented by children
     // (CurvedTextView); no base definitions exist — implementers override all five.
-    struct CDROID_PUBLIC_API Widget {
+    struct Widget {
         virtual ~Widget();   // key function: emits the interface vtable here
         virtual float getSweepAngleDegrees() = 0;
         virtual void setSweepAngleDegrees(float sweepAngleDegrees) = 0;
@@ -33,7 +33,7 @@ public:
         virtual bool isPointInsideClickArea(float x, float y) = 0;
     };
 
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams {
+    class LayoutParams:public ViewGroup::MarginLayoutParams {
     public:
         static constexpr int VERTICAL_ALIGN_OUTER = 0;
         static constexpr int VERTICAL_ALIGN_CENTER = 1;
@@ -72,7 +72,7 @@ private:
     static constexpr bool DEFAULT_LAYOUT_DIRECTION_IS_CLOCKWISE = true; // clockwise
     static constexpr int DEFAULT_ANCHOR_TYPE = ANCHOR_START;
 
-    class CDROID_PUBLIC_API ChildArcAngles {
+    class ChildArcAngles {
     public:
         float leftMarginAsAngle;
         float rightMarginAsAngle;

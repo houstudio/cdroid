@@ -33,7 +33,7 @@ protected:
     friend class WindowManager;
     friend class View;  // View::invalidateInternal/requestLayout → Window::scheduleTraversals
     friend class GraphDevice;
-    class CDROID_PUBLIC_API InvalidateOnAnimationRunnable:public Runnable{
+    class InvalidateOnAnimationRunnable:public Runnable{
     private:
         bool mPosted;
         Window*mOwner;

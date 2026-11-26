@@ -31,7 +31,7 @@ class CDROID_PUBLIC_API MultiPagePresenter : public WearableNavigationDrawerPres
 public:
     /** Controls the user interface of a multi-page WearableNavigationDrawerView.
         (lines 42-69) */
-    class CDROID_PUBLIC_API Ui {
+    class Ui {
     public:
         virtual ~Ui() = default;
 

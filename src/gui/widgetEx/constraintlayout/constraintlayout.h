@@ -48,7 +48,7 @@ class SharedValues;
 
 class CDROID_PUBLIC_API ConstraintLayout : public ViewGroup, private BasicMeasure::Measurer {
   public:
-    class CDROID_PUBLIC_API LayoutParams : public ViewGroup::MarginLayoutParams {
+    class LayoutParams : public ViewGroup::MarginLayoutParams {
       public:
         static constexpr int UNSET      = -1;
         static constexpr int GONE_UNSET = INT_MIN;

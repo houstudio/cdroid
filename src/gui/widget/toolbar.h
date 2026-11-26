@@ -37,7 +37,7 @@ class Menu;
 class MenuInflater;
 class CDROID_PUBLIC_API Toolbar:public ViewGroup{
 public:
-    class CDROID_PUBLIC_API LayoutParams:public ActionBar::LayoutParams{
+    class LayoutParams:public ActionBar::LayoutParams{
     public:
         static constexpr int CUSTOM = 0;
         static constexpr int SYSTEM = 1;

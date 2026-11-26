@@ -61,7 +61,7 @@ public:
     /* Indicates that a check should occur along all axes*/
     static constexpr int DIRECTION_ALL = DIRECTION_HORIZONTAL | DIRECTION_VERTICAL;
 
-    class CDROID_PUBLIC_API Callback{
+    class Callback{
     public:
         virtual ~Callback()=default;
         virtual void onViewDragStateChanged(int state);

@@ -12,7 +12,7 @@ class CDROID_PUBLIC_API PrecomputedText :public Spannable {
 private:
     static constexpr char LINE_FEED = '\n';
 public:
-    class CDROID_PUBLIC_API Params {
+    class Params {
     public:
         static constexpr int UNUSABLE = 0;
         static constexpr int NEED_RECOMPUTE = 1;
@@ -44,7 +44,7 @@ public:
         int checkResultUsable(const TextPaint& paint,const TextDirectionHeuristic* textDir, int strategy,  int frequency,const LineBreakConfig&lbc) const;
     };
 
-    class CDROID_PUBLIC_API ParagraphInfo {
+    class ParagraphInfo {
     public:
         int paragraphEnd;
         MeasuredParagraph* measured;

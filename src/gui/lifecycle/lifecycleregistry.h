@@ -58,7 +58,7 @@ public:
 private:
     // Couples an observer (BY VALUE — its EventSet identity is the removal key) with its
     // bring-up state. No raw observer pointers, no adapter ownership.
-    struct CDROID_PUBLIC_API ObserverWithState{
+    struct ObserverWithState{
         LifecycleEventObserver observer;
         State state;
     };

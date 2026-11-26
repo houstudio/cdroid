@@ -13,7 +13,7 @@ class PrecomputedText;
 class SpanSet;   // members below use it pointer-only (text/spanset.h)
 class CDROID_PUBLIC_API TextLine {
 private:
-    class CDROID_PUBLIC_API DecorationInfo {
+    class DecorationInfo {
     public:
         bool isStrikeThruText=false;
         bool isUnderlineText=false;
@@ -125,7 +125,7 @@ private:
 public:
     // Carries per-line information filled during measure()/metrics().
     // NB: cluster counting is not yet wired to minikin; setClusterCount is currently unused.
-    class CDROID_PUBLIC_API LineInfo {
+    class LineInfo {
     private:
         int mClusterCount = 0;
     public:

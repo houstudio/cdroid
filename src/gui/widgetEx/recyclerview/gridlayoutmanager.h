@@ -29,7 +29,7 @@ public:
     static constexpr int DEFAULT_SPAN_COUNT = -1;
     class SpanSizeLookup;
     class DefaultSpanSizeLookup;
-    class CDROID_PUBLIC_API LayoutParams:public RecyclerView::LayoutParams {
+    class LayoutParams:public RecyclerView::LayoutParams {
     public:
         static constexpr int INVALID_SPAN_ID = -1;
     protected:

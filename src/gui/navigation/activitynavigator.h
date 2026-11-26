@@ -96,7 +96,7 @@ class CDROID_PUBLIC_API ActivityNavigator::Extras : public Navigator::Extras{
 public:
     explicit Extras(int flags) : mFlags(flags) {}
     int getFlags() const { return mFlags; }
-    class CDROID_PUBLIC_API Builder{
+    class Builder{
     public:
         Builder& addFlags(int flags){ mFlags |= flags; return *this; }
         // androidx setActivityOptions(ActivityOptionsCompat) — CDROID has no activity options; no-op.

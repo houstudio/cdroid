@@ -43,7 +43,7 @@ private:
     static constexpr int DEFAULT_RAMP_UP_DURATION = 500;
     static constexpr int DEFAULT_RAMP_DOWN_DURATION = 500;
 
-    class CDROID_PUBLIC_API ClampedScroller{
+    class ClampedScroller{
     private:
         int mRampUpDuration;
         int mRampDownDuration;

@@ -22,7 +22,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API BoxInsetLayout:public ViewGroup {
 public:
-    class CDROID_PUBLIC_API LayoutParams:public FrameLayout::LayoutParams {
+    class LayoutParams:public FrameLayout::LayoutParams {
     public:
         static constexpr int BOX_NONE = 0x0;
         static constexpr int BOX_LEFT = 0x01;

@@ -35,7 +35,7 @@ class MutableCreationExtras;
 class CDROID_PUBLIC_API CreationExtras{
 public:
     /** Identity key; compared by address. */
-    struct CDROID_PUBLIC_API Key{ virtual ~Key(){} };
+    struct Key{ virtual ~Key(){} };
 
     CreationExtras() = default;
     virtual ~CreationExtras() = default;

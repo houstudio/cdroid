@@ -13,7 +13,7 @@ namespace cdroid{
  */
 class CDROID_PUBLIC_API GraphicalView :public View {
 public:
-    class CDROID_PUBLIC_API ChartListener:public EventSet{
+    class ChartListener:public EventSet{
     public:
         std::function<void(GraphicalView&,SeriesSelection&selection)>onSelectChanged;
         std::function<void(GraphicalView&view,float zoomRate,bool isZoomIm)>onZoom;

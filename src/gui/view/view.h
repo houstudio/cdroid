@@ -509,7 +509,7 @@ public:
     DECLARE_UIEVENT(WindowInsets, OnApplyWindowInsetsListener,View&,const WindowInsets&);
     typedef CallbackBase<void,View&,int,int,int,int,int,int,int,int>OnLayoutChangeListener;
     typedef CallbackBase<bool,View&,KeyEvent&>OnUnhandledKeyEventListener;
-    struct CDROID_PUBLIC_API OnAttachStateChangeListener:public EventSet{
+    struct OnAttachStateChangeListener:public EventSet{
         std::function<void(View&)>onViewAttachedToWindow;
         std::function<void(View&)>onViewDetachedFromWindow;
     };
@@ -772,7 +772,7 @@ protected:
     Context* mContext;
     LayoutParams* mLayoutParams;
     TransformationInfo* mTransformationInfo;
-    struct CDROID_PUBLIC_API KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
+    struct KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
     SparseArray<KeyedTagEntry>* mKeyedTags;
     Animation* mCurrentAnimation;
     std::vector<int>* mDrawableState = nullptr;   // AOSP int[] mDrawableState = null (View.java:5404)
@@ -1732,7 +1732,7 @@ public:
 class Handler;  // core/handler.h (AttachInfo.mHandler)
 class CDROID_PUBLIC_API View::AttachInfo{
 public:
-    class CDROID_PUBLIC_API InvalidateInfo{
+    class InvalidateInfo{
     public:
         View* target;
         nsecs_t time;

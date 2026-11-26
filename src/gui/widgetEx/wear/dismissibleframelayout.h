@@ -26,7 +26,7 @@ class SwipeDismissController;
 class BackButtonDismissController;
 class CDROID_PUBLIC_API DismissibleFrameLayout:public FrameLayout {
 public:
-    class CDROID_PUBLIC_API Callback:public EventSet{
+    class Callback:public EventSet{
     public:
         std::function<void(DismissibleFrameLayout&)> onDismissStarted;
         std::function<void(DismissibleFrameLayout&)>onDismissCanceled;

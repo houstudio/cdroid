@@ -77,7 +77,7 @@ class CDROID_PUBLIC_API Visibility: public Transition {
      * Information about the visibility change between start and end values.
      * (android: private static nested class — kept nested.)
      */
-    struct CDROID_PUBLIC_API VisibilityInfo {
+    struct VisibilityInfo {
         bool visibilityChange = false;
         bool fadeIn = false;
         int startVisibility = -1;
@@ -96,7 +96,7 @@ class CDROID_PUBLIC_API Visibility: public Transition {
      * sides). Logic lives in the disappearHideWhenNotCanceled/disappearSuppressLayout helpers
      * in visibility.cc. (android: private static nested.)
      */
-    struct CDROID_PUBLIC_API DisappearState {
+    struct DisappearState {
         View* mView = nullptr;
         int mFinalVisibility = View::VISIBLE;
         ViewGroup* mParent = nullptr;

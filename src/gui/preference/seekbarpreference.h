@@ -70,7 +70,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "SeekBarPreference"; }
 
-    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
+    class SavedState : public Preference::BaseSavedState {
     public:
         int mSeekBarValue;
         int mMin;

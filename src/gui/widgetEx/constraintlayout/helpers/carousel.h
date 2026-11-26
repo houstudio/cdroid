@@ -49,7 +49,7 @@ class CDROID_PUBLIC_API Carousel : public MotionHelper {
 
     // Supplies the carousel's content. Mirrors AndroidX Carousel.Adapter. Owned by the caller
     // (raw pointer, like RecyclerView::Adapter) — Carousel does not delete it.
-    class CDROID_PUBLIC_API Adapter {
+    class Adapter {
       public:
         virtual ~Adapter() = default;
         virtual int  count() = 0;                              // number of items

@@ -43,7 +43,7 @@ public:
     /* Rows are animated first.*/
     static constexpr int PRIORITY_ROW    = 2;
     
-    class CDROID_PUBLIC_API AnimationParameters:public LayoutAnimationController::AnimationParameters {
+    class AnimationParameters:public LayoutAnimationController::AnimationParameters {
     public:
         /**The view group's column to which the view belongs.*/
         int column;

@@ -49,7 +49,7 @@ protected:
     void onRestoreInstanceState(Parcelable& state) override;
 public:
     /** Called when an item in the navigation menu is selected. */
-    class CDROID_PUBLIC_API OnNavigationItemSelectedListener {
+    class OnNavigationItemSelectedListener {
     public:
         virtual ~OnNavigationItemSelectedListener() = default;
         virtual bool onNavigationItemSelected(MenuItem* item) = 0;
@@ -59,7 +59,7 @@ public:
      * User interface state that is stored by NavigationView for implementing
      * onSaveInstanceState().
      */
-    class CDROID_PUBLIC_API SavedState : public AbsSavedState {
+    class SavedState : public AbsSavedState {
     public:
         Bundle menuState;
         SavedState(Parcelable* superState);

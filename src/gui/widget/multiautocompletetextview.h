@@ -33,7 +33,7 @@ public:
     /* AOSP :223-241. Token offsets are in the port's UTF-8 string face
      * (ASCII-identical to AOSP char offsets; ',' and ' ' are single-byte in
      * UTF-8 so scanning is safe on multibyte text). */
-    class CDROID_PUBLIC_API Tokenizer {
+    class Tokenizer {
     public:
         virtual ~Tokenizer() = default;
         /* Returns the start of the token that ends at offset cursor. */
@@ -48,7 +48,7 @@ public:
 
     /* AOSP :244-282. Simple Tokenizer for lists where the items are
      * separated by a comma and one or more spaces. */
-    class CDROID_PUBLIC_API CommaTokenizer : public Tokenizer {
+    class CommaTokenizer : public Tokenizer {
     public:
         int findTokenStart(const std::string& text, int cursor) const override;
         int findTokenEnd(const std::string& text, int cursor) const override;

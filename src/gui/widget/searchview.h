@@ -44,24 +44,24 @@ class CDROID_PUBLIC_API SearchView : public LinearLayout, public CollapsibleActi
 public:
     /* AOSP SearchView.OnQueryTextListener (36:205-230): the callbacks return
      * true when THEY consumed the event (SearchView then skips its default). */
-    struct CDROID_PUBLIC_API OnQueryTextListener{
+    struct OnQueryTextListener{
         std::function<bool(const std::string&)> onQueryTextSubmit;
         std::function<bool(const std::string&)> onQueryTextChange;
     };
 
     /* AOSP SearchView.OnCloseListener (36:232-241). */
-    struct CDROID_PUBLIC_API OnCloseListener{
+    struct OnCloseListener{
         std::function<bool()> onClose;   /* true = consumed, stay expanded */
     };
 
     /* AOSP SearchView.OnSuggestionListener (36:247-267). */
-    struct CDROID_PUBLIC_API OnSuggestionListener{
+    struct OnSuggestionListener{
         std::function<bool(int)> onSuggestionSelect;
         std::function<bool(int)> onSuggestionClick;
     };
 
     /* AOSP SearchView.SavedState (36:1419-1454). */
-    class CDROID_PUBLIC_API SavedState : public BaseSavedState{
+    class SavedState : public BaseSavedState{
     public:
         bool isIconified;
         SavedState(Parcelable* superState):BaseSavedState(superState), isIconified(false){}
@@ -74,7 +74,7 @@ public:
      * search_view.xml <view class="android.widget.SearchView$SearchAutoComplete">
      * tag; the inflater folds the package prefix — same key scheme as
      * NumberPicker's CustomEditText). */
-    class CDROID_PUBLIC_API SearchAutoComplete : public AutoCompleteTextView{
+    class SearchAutoComplete : public AutoCompleteTextView{
     private:
         int mThreshold;                      // 36:1937
         SearchView* mSearchView = nullptr;   // 36:1938

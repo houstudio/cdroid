@@ -60,7 +60,7 @@ public:
     /* AOSP GroupMetadata (ExpandableListConnector.java:875): metadata about an
      * expanded group to help convert from a flat list position to either
      * a) group position for groups, or b) child position for children. */
-    class CDROID_PUBLIC_API GroupMetadata:public Parcelable{
+    class GroupMetadata:public Parcelable{
     public:
         static constexpr int REFRESH = -1;
 
@@ -96,7 +96,7 @@ public:
      * contains an expandable list position (can refer to either a group or
      * child) and some extra information regarding the referred item (such as
      * where to insert into the flat list, etc.) */
-    class CDROID_PUBLIC_API PositionMetadata{
+    class PositionMetadata{
     public:
         static constexpr int MAX_POOL_SIZE = 5;
 

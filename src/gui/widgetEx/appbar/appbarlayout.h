@@ -34,7 +34,7 @@ public:
     /** Callback on vertical offset change. */
     using OnOffsetChangedListener = CallbackBase<void, AppBarLayout&, int>;
 
-    class CDROID_PUBLIC_API LayoutParams : public LinearLayout::LayoutParams {
+    class LayoutParams : public LinearLayout::LayoutParams {
     public:
         static constexpr int SCROLL_FLAG_NO_SCROLL = 0;
         static constexpr int SCROLL_FLAG_SCROLL = 0x1;
@@ -52,7 +52,7 @@ public:
     };
 
     /** The scrolling Behavior (attached automatically per AttachedBehavior). */
-    class CDROID_PUBLIC_API Behavior : public CoordinatorLayout::Behavior {
+    class Behavior : public CoordinatorLayout::Behavior {
     protected:
         int mOffsetDelta = 0;
         bool mSkipNestedPreScroll = false;
@@ -61,7 +61,7 @@ public:
         // the CoordinatorLayout presenting the bar as a ScrollView with collapse/
         // expand actions. material's helpers (getChildWithScrollingBehavior,
         // childrenHaveScrollFlags) live on the anonymous class here.
-        class CDROID_PUBLIC_API AccessibilityDelegate : public View::AccessibilityDelegate {
+        class AccessibilityDelegate : public View::AccessibilityDelegate {
         private:
             Behavior* mBehavior;
             CoordinatorLayout* mParent;
@@ -97,7 +97,7 @@ public:
     };
 
     /** Pin a sibling below the header (material ScrollingViewBehavior). */
-    class CDROID_PUBLIC_API ScrollingViewBehavior : public CoordinatorLayout::Behavior {
+    class ScrollingViewBehavior : public CoordinatorLayout::Behavior {
     protected:
         int mOverlayTop = 0;
     public:

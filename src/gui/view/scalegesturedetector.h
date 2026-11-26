@@ -35,7 +35,7 @@ public:
      *  <li>One {@link OnScaleGestureListener#onScaleEnd(ScaleGestureDetector)}
      * </ul>
      */
-    struct CDROID_PUBLIC_API OnScaleGestureListener {
+    struct OnScaleGestureListener {
         std::function<bool(ScaleGestureDetector&)> onScale;
         std::function<bool(ScaleGestureDetector&)> onScaleBegin;
 

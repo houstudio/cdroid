@@ -64,7 +64,7 @@ public:
          */
         WRONG = 2
     };
-    class CDROID_PUBLIC_API DotState {
+    class DotState {
     public:
         float mScale = 1.0f;
         float mTranslateY = 0.0f;
@@ -74,7 +74,7 @@ public:
         float mLineEndY = FLT_MIN;//std::numeric_limits<float>::min();//Float.MIN_VALUE;
         ValueAnimator* mLineAnimator;
     };
-    class CDROID_PUBLIC_API Dot{
+    class Dot{
     private:
 	friend PatternLockView;
 	PatternLockView*mPLV;
@@ -86,7 +86,7 @@ public:
         int getRow();
         int getColumn();
     };
-    struct CDROID_PUBLIC_API PatternLockViewListener {
+    struct PatternLockViewListener {
         CallbackBase<void> onStarted;
         CallbackBase<void,const std::vector<Dot*>&> onProgress;
         CallbackBase<void,const std::vector<Dot*>&> onComplete;

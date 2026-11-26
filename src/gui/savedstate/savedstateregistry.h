@@ -20,7 +20,7 @@ class SavedStateRegistryOwner;
 
 class CDROID_PUBLIC_API SavedStateRegistry{
 public:
-    class CDROID_PUBLIC_API SavedStateProvider{
+    class SavedStateProvider{
     public:
         virtual ~SavedStateProvider() = default;
         // Returns a heap-owned SavedState (caller owns).

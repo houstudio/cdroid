@@ -30,7 +30,7 @@ class CDROID_PUBLIC_API BarcodeView:public View{
 public:
     enum BorderType{NO_BORDER=0, TOP=1 , BIND=2, BOX=4};
     enum AspectRatioMode{IgnoreAspectRatio=0, KeepAspectRatio=1, CenterBarCode=2};
-    class CDROID_PUBLIC_API ZintSeg {
+    class ZintSeg {
     public:
 	std::string mText;//`seg->source` and `seg->length`
         int mECI; //`seg->eci`

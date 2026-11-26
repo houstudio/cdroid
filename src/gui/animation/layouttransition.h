@@ -28,7 +28,7 @@ namespace cdroid{
 class ViewGroup;
 class CDROID_PUBLIC_API LayoutTransition{
 public:
-    struct CDROID_PUBLIC_API TransitionListener:public EventSet{
+    struct TransitionListener:public EventSet{
         std::function<void(LayoutTransition&, ViewGroup* /*container*/,View* /*view*/, int/*transitionType*/)> startTransition;
         std::function<void(LayoutTransition&, ViewGroup* /*container*/,View* /*view*/, int/*transitionType*/)> endTransition;
     };

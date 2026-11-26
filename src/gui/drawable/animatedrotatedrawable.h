@@ -24,7 +24,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API AnimatedRotateDrawable:public DrawableWrapper,public Animatable{
 private:
-    class CDROID_PUBLIC_API AnimatedRotateState:public DrawableWrapperState{
+    class AnimatedRotateState:public DrawableWrapperState{
     public:
         std::vector<int> mThemeAttrs;
         float mPivotX;

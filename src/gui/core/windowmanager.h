@@ -71,7 +71,7 @@ public:
     // ViewGroup.LayoutParams (the previous duplicate declaration here shadowed
     // the base members — reads and writes hit different ints). Java field
     // defaults are zero; gravity 0 == NO_GRAVITY.
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::LayoutParams{
+    class LayoutParams:public ViewGroup::LayoutParams{
     public:
         /* AOSP WindowManager.LayoutParams softInputMode constants (values and
          * semantics match android.view.WindowManager.LayoutParams). */

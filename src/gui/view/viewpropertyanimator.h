@@ -25,9 +25,9 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API ViewPropertyAnimator{
 protected:
-    class CDROID_PUBLIC_API AnimatorEventListener:public Animator::AnimatorListener{
+    class AnimatorEventListener:public Animator::AnimatorListener{
     };
-    class CDROID_PUBLIC_API NameValuesHolder {
+    class NameValuesHolder {
     public:
         int mNameConstant;
         float mFromValue;
@@ -38,7 +38,7 @@ protected:
             mDeltaValue = deltaValue;
         }
     };
-    class CDROID_PUBLIC_API PropertyBundle{
+    class PropertyBundle{
     public:
         int mPropertyMask;
         std::vector<NameValuesHolder> mNameValuesHolder;

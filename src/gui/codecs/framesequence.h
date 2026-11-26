@@ -35,7 +35,7 @@ public:
 public:
     typedef std::function<bool(const uint8_t*,uint32_t)>Verifier;
     typedef std::function<FrameSequence*(std::istream&)> Factory;
-    struct CDROID_PUBLIC_API Registry{
+    struct Registry{
         Factory factory;
         Verifier verifier;
         uint32_t magicSize;

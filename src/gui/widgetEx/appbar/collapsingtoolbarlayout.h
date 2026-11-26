@@ -14,7 +14,7 @@ public:
     static constexpr int TITLE_COLLAPSE_MODE_SCALE = 0;
     static constexpr int TITLE_COLLAPSE_MODE_FADE = 1;
 
-    class CDROID_PUBLIC_API LayoutParams : public FrameLayout::LayoutParams {
+    class LayoutParams : public FrameLayout::LayoutParams {
     public:
         static constexpr int COLLAPSE_MODE_OFF = 0;
         static constexpr int COLLAPSE_MODE_PIN = 1;

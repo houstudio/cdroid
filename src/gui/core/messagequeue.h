@@ -42,7 +42,7 @@ namespace cdroid{
 class CDROID_PUBLIC_API MessageQueue : public LooperCallback{
 public:
     /** IdleHandler, MessageQueue.java:2281-2290 */
-    class CDROID_PUBLIC_API IdleHandler{
+    class IdleHandler{
     public:
         virtual ~IdleHandler() = default;
         /** @return true to keep, false to auto-remove */
@@ -50,7 +50,7 @@ public:
     };
 
     /** OnFileDescriptorEventListener, MessageQueue.java:2295-2365 */
-    class CDROID_PUBLIC_API OnFileDescriptorEventListener{
+    class OnFileDescriptorEventListener{
     public:
         static constexpr int EVENT_INPUT = 1 << 0;   // :2312
         static constexpr int EVENT_OUTPUT = 1 << 1;  // :2328
@@ -118,7 +118,7 @@ public:
 
 private:
     /** FileDescriptorRecord, MessageQueue.java:2367-2379 */
-    struct CDROID_PUBLIC_API FileDescriptorRecord{
+    struct FileDescriptorRecord{
         int fd = 0;
         int events = 0;
         OnFileDescriptorEventListener* listener = nullptr;

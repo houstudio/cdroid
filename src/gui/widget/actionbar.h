@@ -28,7 +28,7 @@ public:
     static constexpr int DISPLAY_SHOW_TITLE  = 0x8;
     static constexpr int DISPLAY_SHOW_CUSTOM = 0x10;
 
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
+    class LayoutParams:public ViewGroup::MarginLayoutParams{
     public:
         int gravity = Gravity::NO_GRAVITY;
         LayoutParams(Context* c,const AttributeSet& attrs);
@@ -40,7 +40,7 @@ public:
     };
 
     // CDROID-style listener (matches the MenuBuilder::Callback pattern).
-    class CDROID_PUBLIC_API OnMenuVisibilityListener:public EventSet{
+    class OnMenuVisibilityListener:public EventSet{
     public:
         std::function<void(bool)> onMenuVisibilityChanged;
     };

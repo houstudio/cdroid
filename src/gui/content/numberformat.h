@@ -132,7 +132,7 @@ private:
     std::string fNegativeSuffix;
     std::string fPattern;
     
-    struct CDROID_PUBLIC_API PatternInfo {
+    struct PatternInfo {
         std::string positivePattern;
         std::string negativePattern;
         int minimumIntegerDigits = 1;

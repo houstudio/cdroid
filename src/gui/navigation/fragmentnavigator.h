@@ -43,7 +43,7 @@ class CDROID_PUBLIC_API FragmentNavigator : public Navigator{
 public:
     // androidx @Navigator.Name("fragment") — the class-keyed getNavigator<T>() face.
     static constexpr const char* kNavigatorName = "fragment";
-    class CDROID_PUBLIC_API Destination : public NavDestination{
+    class Destination : public NavDestination{
     public:
         explicit Destination(FragmentNavigator* owner) : NavDestination((Navigator*)owner){}
         // Reads the Fragment class name from XML android:name.

@@ -44,7 +44,7 @@ public:
     typedef CallbackBase<void,int64_t>FrameCallback;
     static constexpr long DEFAULT_FRAME_DELAY=33;
 private:
-    class CDROID_PUBLIC_API CallbackRecord{
+    class CallbackRecord{
     public:
         CallbackRecord*next;
         int64_t dueTime;
@@ -56,7 +56,7 @@ private:
         void run(int64_t frameTimeNanos);
         bool compare(void*action,void*token)const;
     };
-    class CDROID_PUBLIC_API CallbackQueue{
+    class CallbackQueue{
     public:
         Choreographer*mChoreographer;
         CallbackRecord*mHead;

@@ -71,7 +71,7 @@ class CDROID_PUBLIC_API ConstraintSet {
 
     // The per-view layout model (Java: ConstraintSet.Layout). Holds every constraint field; maps
     // bidirectionally to ConstraintLayout::LayoutParams via Constraint::applyTo / fillFrom.
-    struct CDROID_PUBLIC_API Layout {
+    struct Layout {
         int mWidth = 0;
         int mHeight = 0;
         int guideBegin = -1, guideEnd = -1;
@@ -110,7 +110,7 @@ class CDROID_PUBLIC_API ConstraintSet {
     };
 
     // View transforms (Java: ConstraintSet.Transform). Applied to the View (not LayoutParams).
-    struct CDROID_PUBLIC_API Transform {
+    struct Transform {
         float rotation = 0, rotationX = 0, rotationY = 0;
         float scaleX = 1, scaleY = 1;
         float translationX = 0, translationY = 0, translationZ = 0;
@@ -124,7 +124,7 @@ class CDROID_PUBLIC_API ConstraintSet {
     };
 
     // Per-view property set (Java: ConstraintSet.PropertySet). visibility/alpha live here.
-    struct CDROID_PUBLIC_API PropertySet {
+    struct PropertySet {
         int visibility = 0 /*View::VISIBLE*/;
         float alpha = 1.0f;
         int mVisibilityMode = 0;
@@ -133,7 +133,7 @@ class CDROID_PUBLIC_API ConstraintSet {
     };
 
     // Per-view motion config (Java: ConstraintSet.Motion). Drives the Motion controller.
-    struct CDROID_PUBLIC_API Motion {
+    struct Motion {
         int mAnimateRelativeTo = -1;
         int mAnimateCircleAngleTo = -1;
         std::string mTransitionEasing;   // empty = default (named easing or spline string)
@@ -152,7 +152,7 @@ class CDROID_PUBLIC_API ConstraintSet {
     // A parsed <CustomAttribute> (Java: ConstraintSet + ConstraintAttribute). CDROID has no
     // reflection, so applyTo handles only a whitelisted set of common attributes (textColor,
     // progress — direct-int setters); others are stored but not applied (TODO).
-    struct CDROID_PUBLIC_API CustomAttribute {
+    struct CustomAttribute {
         enum Type { INTEGER, COLOR, FLOAT, STRING, BOOLEAN };
         std::string name;
         Type type = INTEGER;
@@ -175,7 +175,7 @@ class CDROID_PUBLIC_API ConstraintSet {
     void loadCustomAttribute(Context* ctx, const AttributeSet& parser);
 
     // Java: ConstraintSet.Constraint — one per referenced view id.
-    struct CDROID_PUBLIC_API Constraint {
+    struct Constraint {
         Layout layout;
         Transform transform;
         PropertySet propertySet;

@@ -19,7 +19,7 @@ private:
 public:
     static constexpr int INVALID_BLOCK_INDEX = -1;
 public:
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     private:
         friend DynamicLayout;
         CharSequence* mBase;
@@ -133,7 +133,7 @@ private:
     // span stays classified as borrowed. The SpanWatcher overrides carry the
     // interface signatures; the TextWatcher side is dispatched through the
     // std::function members (bound in the ctor to the member functions below).
-    class CDROID_PUBLIC_API ChangeWatcher : virtual public TextWatcher, virtual public SpanWatcher,
+    class ChangeWatcher : virtual public TextWatcher, virtual public SpanWatcher,
                           virtual public NoCopySpan {
     private:
         DynamicLayout* mLayout;

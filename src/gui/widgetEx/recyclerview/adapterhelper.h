@@ -25,7 +25,7 @@ class CDROID_PUBLIC_API AdapterHelper{
 public:
     static constexpr int POSITION_TYPE_INVISIBLE = 0;
     static constexpr int POSITION_TYPE_NEW_OR_LAID_OUT = 1;
-    class CDROID_PUBLIC_API UpdateOp {
+    class UpdateOp {
     public:
         static constexpr int ADD = 1;
         static constexpr int REMOVE = 1 << 1;
@@ -42,7 +42,7 @@ public:
         UpdateOp(int cmd, int positionStart, int itemCount, void* payload);
         const std::string toString()const;
     };	
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         std::function<RecyclerView::ViewHolder*(int)> findViewHolder;//(int position)
         std::function<void(int,int)> offsetPositionsForRemovingInvisible;//(int positionStart, int itemCount);
         std::function<void(int,int)> offsetPositionsForRemovingLaidOutOrNewView;//(int positionStart, int itemCount);

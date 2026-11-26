@@ -57,7 +57,7 @@ class CDROID_PUBLIC_API MotionWidget : public TypedValues {
     static constexpr int GONE_UNSET = INT_MIN;
 
     // Per-widget motion configuration (easing / arc / path-rotate / stagger / quantize...).
-    struct CDROID_PUBLIC_API Motion {
+    struct Motion {
         std::string mAnimateRelativeTo;
         std::string mTransitionEasing;
         int mPathMotionArc = UNSET;

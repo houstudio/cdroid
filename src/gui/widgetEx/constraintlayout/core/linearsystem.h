@@ -81,7 +81,7 @@ class CDROID_PUBLIC_API LinearSystem {
     /**
      * Nested Row interface (Java: interface LinearSystem.Row). ArrayRow implements it.
      */
-    class CDROID_PUBLIC_API Row {
+    class Row {
       public:
         virtual ~Row() = default;
         virtual SolverVariable* getPivotCandidate(LinearSystem* system, bool* avoid) = 0;

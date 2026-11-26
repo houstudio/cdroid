@@ -41,7 +41,7 @@ public:
     using OnAnimationUpdateListener = CallbackBase<void,DynamicAnimation&,float/*value*/,float/*velocity*/>;
 
     // Internal state for value/velocity pair.
-    class CDROID_PUBLIC_API MassState {
+    class MassState {
     public:
         float mValue;
         float mVelocity;

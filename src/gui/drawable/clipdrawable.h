@@ -28,7 +28,7 @@ public:
     static constexpr int HORIZONTAL = 1;
     static constexpr int VERTICAL = 2;
 private:
-    class CDROID_PUBLIC_API ClipState:public DrawableWrapperState{
+    class ClipState:public DrawableWrapperState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

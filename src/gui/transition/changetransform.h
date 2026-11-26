@@ -63,7 +63,7 @@ class CDROID_PUBLIC_API ChangeTransform: public Transition {
     void captureValues(TransitionValues& transitionValues);
 
     // android: private static nested Transforms — the 8 view transform properties.
-    struct CDROID_PUBLIC_API Transforms {
+    struct Transforms {
         float translationX, translationY, translationZ;
         float scaleX, scaleY;
         float rotationX, rotationY, rotationZ;

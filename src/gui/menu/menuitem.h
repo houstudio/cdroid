@@ -40,7 +40,7 @@ public:
 
     using  OnMenuItemClickListener= std::function<bool(MenuItem&)>;
 
-    struct CDROID_PUBLIC_API OnActionExpandListener {
+    struct OnActionExpandListener {
         std::function<bool(MenuItem&)> onMenuItemActionExpand;
         std::function<bool(MenuItem&)> onMenuItemActionCollapse;
     };

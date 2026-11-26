@@ -53,7 +53,7 @@ public:
      * back to the original {@link SharedPreferences} until you call {@link Editor#commit}
      * or {@link Editor#apply}.
      */
-    class CDROID_PUBLIC_API Editor {
+    class Editor {
     public:
         virtual ~Editor() = default;
         /**

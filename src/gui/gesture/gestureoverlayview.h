@@ -29,13 +29,13 @@ public:
     static constexpr int ORIENTATION_HORIZONTAL = 0;
     static constexpr int ORIENTATION_VERTICAL = 1;
 public:
-    class CDROID_PUBLIC_API OnGesturingListener:public EventSet {
+    class OnGesturingListener:public EventSet {
     public:
         CallbackBase<void,GestureOverlayView&> onGesturingStarted;
         CallbackBase<void,GestureOverlayView&> onGesturingEnded;
     };
 
-    class CDROID_PUBLIC_API OnGestureListener:public EventSet{
+    class OnGestureListener:public EventSet{
     public:
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGestureStarted;
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGesture;
@@ -43,7 +43,7 @@ public:
         CallbackBase<void,GestureOverlayView&,MotionEvent&> onGestureCancelled;
     };
 
-    class CDROID_PUBLIC_API  OnGesturePerformedListener:public EventSet{
+    class  OnGesturePerformedListener:public EventSet{
     public:
         CallbackBase<void,GestureOverlayView&, Gesture&> onGesturePerformed;
     };

@@ -40,7 +40,7 @@ public:
     class LazySpanLookup;
     class Span;
     class BitSet;
-    class CDROID_PUBLIC_API LayoutParams:public RecyclerView::LayoutParams {
+    class LayoutParams:public RecyclerView::LayoutParams {
     public:
         static constexpr int INVALID_SPAN_ID = -1;
         // Package scope to be able to access from tests.
@@ -294,7 +294,7 @@ public:
 
     FullSpanItem* getFirstFullSpanItemInRange(int minPos, int maxPos, int gapDir, bool hasUnwantedGapAfter);
 
-    class CDROID_PUBLIC_API FullSpanItem:public Parcelable {
+    class FullSpanItem:public Parcelable {
         int mPosition;
         int mGapDir;
 	std::vector<int>mGapPerSpan;

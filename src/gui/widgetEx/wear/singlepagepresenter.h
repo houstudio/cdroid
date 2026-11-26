@@ -33,7 +33,7 @@ class CDROID_PUBLIC_API SinglePagePresenter : public WearableNavigationDrawerPre
 public:
     /** Controls the user interface of a single-page WearableNavigationDrawerView.
         (lines 47-90) */
-    class CDROID_PUBLIC_API Ui {
+    class Ui {
     public:
         virtual ~Ui() = default;
 

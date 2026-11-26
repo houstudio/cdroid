@@ -34,7 +34,7 @@ public:
      * this interface. If you only want to listen for a subset it might
      * be easier to extend {@link SimpleOnGestureListener}.
      */
-    struct CDROID_PUBLIC_API OnGestureListener {
+    struct OnGestureListener {
 
         /**
          * Notified when a tap occurs with the down {@link MotionEvent}
@@ -105,7 +105,7 @@ public:
      * The listener that is used to notify when a double-tap or a confirmed
      * single-tap occur.
      */
-    struct CDROID_PUBLIC_API OnDoubleTapListener {
+    struct OnDoubleTapListener {
         /**
          * Notified when a single-tap occurs.
          * <p>

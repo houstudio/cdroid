@@ -85,7 +85,7 @@ private:
 private:
     class WeeksAdapter;
     class WeekView;
-    class CDROID_PUBLIC_API ScrollStateRunnable{
+    class ScrollStateRunnable{
     private:
         CalendarViewLegacyDelegate*mDelegate;
         AbsListView* mView;

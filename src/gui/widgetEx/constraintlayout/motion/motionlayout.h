@@ -162,7 +162,7 @@ class CDROID_PUBLIC_API MotionLayout : public ConstraintLayout {
     // Nested under MotionLayout (faithful to AndroidX) but expressed as an EventSet + CallbackBase
     // callback object (CDROID style, like Animator::AnimatorListener): assign lambdas to the events
     // you need, then addTransitionListener(it). A helper like Carousel holds one and registers it.
-    class CDROID_PUBLIC_API TransitionListener : public EventSet {
+    class TransitionListener : public EventSet {
       public:
         CallbackBase<void, MotionLayout*, int, int, float> onTransitionChange;
         CallbackBase<void, MotionLayout*, int>             onTransitionCompleted;

@@ -32,7 +32,7 @@ enum TileMode{
 };
 class CDROID_PUBLIC_API BitmapDrawable:public Drawable{
 private:
-    class CDROID_PUBLIC_API BitmapState:public std::enable_shared_from_this<BitmapState>,public ConstantState{
+    class BitmapState:public std::enable_shared_from_this<BitmapState>,public ConstantState{
     public:
         float mBaseAlpha;
         int mAlpha;

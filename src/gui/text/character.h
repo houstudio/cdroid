@@ -90,7 +90,7 @@ private: static const uint8_t DIRECTIONALITY[];
     // END Android-added: Use ICU.
 
 public:
-    class CDROID_PUBLIC_API Subset  {
+    class Subset  {
     private:
         std::string name;
     protected:
@@ -112,7 +112,7 @@ public:
     // See http://www.unicode.org/Public/UNIDATA/Blocks.txt
     // for the latest specification of Unicode Blocks.
 public:
-    class CDROID_PUBLIC_API UnicodeBlock:public Subset {
+    class UnicodeBlock:public Subset {
     private:
         static constexpr int NUM_ENTITIES = 684;
         // Name registry: (name/alias, block) pairs appended by the static
@@ -450,7 +450,7 @@ public:
     };
 
 public:
-    class CDROID_PUBLIC_API UnicodeScript {
+    class UnicodeScript {
     public:
     enum Script{
         COMMON,

@@ -33,7 +33,7 @@ class FrameSequenceState;
 /*for drawing animated images (like GIFi/apng/webp)*/
 class CDROID_PUBLIC_API AnimatedImageDrawable:public Drawable,public Animatable2{
 private:
-    class CDROID_PUBLIC_API AnimatedImageState:public std::enable_shared_from_this<AnimatedImageState>,public ConstantState{
+    class AnimatedImageState:public std::enable_shared_from_this<AnimatedImageState>,public ConstantState{
     public:
         bool mAutoMirrored;
         int mFrameCount;
@@ -94,7 +94,7 @@ private:
     // was never submitted with. The worker sets each task's own promise
     // exactly once; a task dropped by a purge is satisfied on drop so no
     // waiter can hang.
-    struct CDROID_PUBLIC_API DecodeTask{
+    struct DecodeTask{
         AnimatedImageDrawable* instance;
         int frameIndex;
         int prevFrame;

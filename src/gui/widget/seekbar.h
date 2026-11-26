@@ -23,7 +23,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API SeekBar:public AbsSeekBar{
 public:
-    struct CDROID_PUBLIC_API OnSeekBarChangeListener{
+    struct OnSeekBarChangeListener{
         std::function<void(SeekBar& seekBar,int progress,bool fromUser)> onProgressChanged;
         std::function<void(SeekBar& seekBar)>onStartTrackingTouch;
         std::function<void(SeekBar& seekBar)>onStopTrackingTouch;

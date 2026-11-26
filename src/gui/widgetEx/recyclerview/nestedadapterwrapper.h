@@ -33,7 +33,7 @@ namespace cdroid {
 class CDROID_PUBLIC_API NestedAdapterWrapper {
 public:
     /** Implemented by the ConcatAdapterController. */
-    class CDROID_PUBLIC_API Callback {
+    class Callback {
     public:
         virtual ~Callback() = default;
         virtual void onChanged(NestedAdapterWrapper& wrapper) = 0;

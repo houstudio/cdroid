@@ -27,7 +27,7 @@ namespace cdroid{
 class CDROID_PUBLIC_API CoordinatorLayout:public ViewGroup{// implements NestedScrollingParent2 {
 public:
     class Behavior;
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams {
+    class LayoutParams:public ViewGroup::MarginLayoutParams {
     private:
         bool mDidBlockInteraction;
         bool mDidAcceptNestedScrollTouch;
@@ -226,7 +226,7 @@ public:
 
     bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate)override;
 
-    struct CDROID_PUBLIC_API AttachedBehavior {
+    struct AttachedBehavior {
         std::function<Behavior*()> getBehavior;
     };
 
@@ -239,7 +239,7 @@ public:
      * '.'-segment matches one (upstream XML values are FQCNs such as
      * "com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior").
      */
-    class CDROID_PUBLIC_API BehaviorFactory {
+    class BehaviorFactory {
     public:
         typedef std::function<Behavior*(Context*, const AttributeSet*)> Constructor;
         static void registerBehavior(const std::string& className, const Constructor& ctor);

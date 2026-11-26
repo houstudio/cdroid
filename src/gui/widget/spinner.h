@@ -28,7 +28,7 @@ class DialogInterface;
 class CDROID_PUBLIC_API Spinner:public AbsSpinner{
 public:
     /* AOSP Spinner.SavedState (36:954): AbsSpinner.SavedState + showDropdown. */
-    class CDROID_PUBLIC_API SavedState:public AbsSpinner::SavedState {
+    class SavedState:public AbsSpinner::SavedState {
     public:
         bool showDropdown;
         SavedState(Parcelable* superState):AbsSpinner::SavedState(superState), showDropdown(false) {}
@@ -36,7 +36,7 @@ public:
         void writeToParcel(Parcel& out,int flags)override;
     };
 private:
-    class CDROID_PUBLIC_API SpinnerPopup {
+    class SpinnerPopup {
     public:
         virtual ~SpinnerPopup()=default;
         virtual void setAdapter(Adapter* adapter)=0;
@@ -70,7 +70,7 @@ private:
         //virtual int measureContentWidth(Adapter*,Drawable*);
     };
 
-    class CDROID_PUBLIC_API DialogPopup:public SpinnerPopup{
+    class DialogPopup:public SpinnerPopup{
     private:
         Spinner *mSpinner;
         Adapter *mListAdapter = nullptr;
@@ -108,7 +108,7 @@ private:
         void setContentWidth(int width)override;
     };
 
-    class CDROID_PUBLIC_API DropdownPopup:public ListPopupWindow,public SpinnerPopup{
+    class DropdownPopup:public ListPopupWindow,public SpinnerPopup{
         // LPW's retire hook is protected; pull it in for the SpinnerPopup face.
         using ListPopupWindow::retireAdapterReference;
     private:
@@ -150,7 +150,7 @@ private:
         void setContentWidth(int width)override;
         ListView*getListView();
     };
-    class CDROID_PUBLIC_API SpinnerForwardingListener:public ForwardingListener{
+    class SpinnerForwardingListener:public ForwardingListener{
     private:
         DropdownPopup*mDropDown;
     public:

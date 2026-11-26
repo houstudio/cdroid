@@ -138,7 +138,7 @@ public:
 
 template<typename S>
 ViewMatchers::Ptr ViewMatchers::isAssignableFrom() {
-    class CDROID_PUBLIC_API IsAssignableFrom : public TypeSafeMatcher<View> {
+    class IsAssignableFrom : public TypeSafeMatcher<View> {
     public:
         bool matchesSafely(const View& view) const override {
             return dynamic_cast<const S*>(&view) != nullptr;

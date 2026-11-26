@@ -218,7 +218,7 @@ private:
     static const nsecs_t HORIZON = 100*1000000; //100ms
     // Number of samples to keep.
     static const uint32_t HISTORY_SIZE = 20;
-    struct CDROID_PUBLIC_API Movement {
+    struct Movement {
         nsecs_t eventTime;
         float position ;
     };
@@ -242,7 +242,7 @@ public:
 
 private:
     // Current state estimate for a particular pointer.
-    struct CDROID_PUBLIC_API State {
+    struct State {
         nsecs_t updateTime;
         uint32_t degree;
         float pos, vel, accel;
@@ -279,7 +279,7 @@ private:
     // The minimum duration between samples when estimating velocity.
     static const nsecs_t MIN_DURATION = 10 * 1000000; // 10 ms
 
-    struct CDROID_PUBLIC_API Movement {
+    struct Movement {
         nsecs_t eventTime;
         float position;
     };
@@ -304,7 +304,7 @@ private:
     // Number of samples to keep.
     static constexpr size_t HISTORY_SIZE = 20;
 
-    struct CDROID_PUBLIC_API Movement {
+    struct Movement {
         nsecs_t eventTime;
         float position;
     };

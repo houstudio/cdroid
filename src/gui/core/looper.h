@@ -73,7 +73,7 @@ public:
 class CDROID_PUBLIC_API Looper{
 private:
     using SequenceNumber = uint64_t;
-    struct CDROID_PUBLIC_API Request {
+    struct Request {
         int fd;
         int ident;
         int events;
@@ -81,13 +81,13 @@ private:
         Looper_callbackFunc callback2;
         void* data;
     };
-    struct CDROID_PUBLIC_API Response {
+    struct Response {
         SequenceNumber seq;
         int events;
         Request request;
     };
 
-    struct CDROID_PUBLIC_API MessageEnvelope {
+    struct MessageEnvelope {
         MessageEnvelope() : uptime(0),handler(nullptr){}
         MessageEnvelope(nsecs_t u, MessageHandler* h,
             const Message& m) : uptime(u), handler(h), message(m) {

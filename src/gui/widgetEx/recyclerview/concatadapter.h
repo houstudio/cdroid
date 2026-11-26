@@ -39,7 +39,7 @@ class ConcatAdapterController;
 class CDROID_PUBLIC_API ConcatAdapter : public RecyclerView::Adapter {
 public:
     /** Holds the configuration for the ConcatAdapter. */
-    class CDROID_PUBLIC_API Config {
+    class Config {
     public:
         enum StableIdMode {
             /** All adapters do not have stable ids. */
@@ -67,7 +67,7 @@ public:
             : isolateViewTypes(isolateViewTypes), stableIdMode(stableIdMode) {
         }
 
-        class CDROID_PUBLIC_API Builder {
+        class Builder {
         private:
             bool mIsolateViewTypes = DEFAULT.isolateViewTypes;
             StableIdMode mStableIdMode = DEFAULT.stableIdMode;

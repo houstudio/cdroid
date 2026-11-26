@@ -44,7 +44,7 @@ public:
     static constexpr int FLAG_CVE_LT_PVE = LT << CVE_PVE_POS;
     static constexpr int MASK = GT | EQ | LT;
 
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         //CallbackBase<int>getChildCount;
         //CallbackBase<View*>getParent;
         CallbackBase<View*,int>getChildAt;
@@ -53,7 +53,7 @@ public:
         CallbackBase<int,View*>getChildStart;
         CallbackBase<int,View*>getChildEnd;
     };
-    class CDROID_PUBLIC_API BoundFlags {
+    class BoundFlags {
         int mBoundFlags;
         int mRvStart, mRvEnd, mChildStart, mChildEnd;
     public:

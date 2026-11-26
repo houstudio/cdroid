@@ -34,7 +34,7 @@ class NestedAdapterWrapper;
 class CDROID_PUBLIC_API ViewTypeStorage {
 public:
     /** Provides the view type mapping for one NestedAdapterWrapper. */
-    class CDROID_PUBLIC_API ViewTypeLookup {
+    class ViewTypeLookup {
     public:
         virtual ~ViewTypeLookup() = default;
         virtual int localToGlobal(int localType) = 0;
@@ -63,7 +63,7 @@ private:
 
     void removeWrapper(NestedAdapterWrapper& wrapper);
 
-    class CDROID_PUBLIC_API WrapperViewTypeLookup : public ViewTypeLookup {
+    class WrapperViewTypeLookup : public ViewTypeLookup {
     private:
         SharedIdRangeViewTypeStorage& mStorage;
         NestedAdapterWrapper& mWrapper;
@@ -99,7 +99,7 @@ private:
 
     void removeWrapper(NestedAdapterWrapper& wrapper);
 
-    class CDROID_PUBLIC_API WrapperViewTypeLookup : public ViewTypeLookup {
+    class WrapperViewTypeLookup : public ViewTypeLookup {
     private:
         IsolatedViewTypeStorage& mStorage;
         NestedAdapterWrapper& mWrapper;

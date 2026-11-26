@@ -105,14 +105,14 @@ public:
         FLAG_START_TRACKING = 0x40000000,
         FLAG_TAINTED        = 0x80000000,
     };
-    class CDROID_PUBLIC_API Callback{
+    class Callback{
     public:
         virtual bool onKeyDown(int keyCode, KeyEvent& event)=0;
         virtual bool onKeyLongPress(int keyCode, KeyEvent& event)=0;
         virtual bool onKeyUp(int keyCode, KeyEvent& event)=0;
         virtual bool onKeyMultiple(int keyCode, int count, KeyEvent& event)=0;
     };
-    class CDROID_PUBLIC_API DispatcherState{
+    class DispatcherState{
     protected:
         int mDownKeyCode;
         void* mDownTarget;
@@ -181,7 +181,7 @@ public:
     // Ported from Android KeyCharacterMap.KeyData (a deprecated introp struct still
     // used by DialerKeyListener.lookup): the display label, number, and the char
     // produced under [none, shift, alt, shift+alt]. Filled by getKeyData().
-    struct CDROID_PUBLIC_API KeyData {
+    struct KeyData {
         static constexpr int META_LENGTH = 4;
         char16_t displayLabel = 0;
         char16_t number = 0;

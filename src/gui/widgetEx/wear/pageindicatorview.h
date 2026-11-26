@@ -259,7 +259,7 @@ private:
     // EventSet hooks dispatch through the object itself, so it must outlive the
     // animation — one stable by-value member replaces the per-call anonymous
     // instance (and sidesteps the non-virtual-dtor delete).
-    class CDROID_PUBLIC_API FadeInAnimatorListener: public SimpleAnimatorListener {
+    class FadeInAnimatorListener: public SimpleAnimatorListener {
     private:
         PageIndicatorView* mView;
     public:

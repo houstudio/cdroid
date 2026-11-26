@@ -69,7 +69,7 @@ public:
     /** Object.toString() — a debug representation (see file header). */
     std::string toString() const;
 
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     public:
         Builder& withDataFunction(std::shared_ptr<DataFunction> dataFunction) {
             mDataFunction = std::move(dataFunction);

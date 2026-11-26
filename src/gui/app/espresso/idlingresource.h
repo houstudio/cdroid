@@ -27,7 +27,7 @@ namespace espresso {
 class CDROID_PUBLIC_API IdlingResource {
 public:
     /** Called by Espresso on a background thread; keep it cheap. */
-    class CDROID_PUBLIC_API ResourceCallback {
+    class ResourceCallback {
     public:
         virtual ~ResourceCallback() = default;
         /** Called when the resource transitions to idle. */

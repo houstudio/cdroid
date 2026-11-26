@@ -43,7 +43,7 @@ class CDROID_PUBLIC_API PriorityGoalRow : public ArrayRow {
      * (Java inner class GoalVariableAccessor; nested here, friended so it can
      * call the outer removeGoal().)
      */
-    class CDROID_PUBLIC_API GoalVariableAccessor {
+    class GoalVariableAccessor {
       public:
         SolverVariable* mVariable = nullptr;
         PriorityGoalRow* mRow;

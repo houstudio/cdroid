@@ -28,7 +28,7 @@ class View;
 class Context;
 class CDROID_PUBLIC_API ViewTreeObserver{
 public:
-    class CDROID_PUBLIC_API OnWindowAttachListener:public EventSet{
+    class OnWindowAttachListener:public EventSet{
     public:
        CallbackBase <void> onWindowAttached;
        CallbackBase <void> onWindowDetached;
@@ -42,7 +42,7 @@ public:
     typedef CallbackBase <void> OnScrollChangedListener;
     typedef CallbackBase <void> OnWindowShownListener;
 
-    class CDROID_PUBLIC_API InternalInsetsInfo{
+    class InternalInsetsInfo{
     public:
         static constexpr int TOUCHABLE_INSETS_FRAME = 0;
         static constexpr int TOUCHABLE_INSETS_CONTENT = 1;

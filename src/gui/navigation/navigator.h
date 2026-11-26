@@ -38,7 +38,7 @@ class NavigatorState;
 
 class CDROID_PUBLIC_API Navigator{
 public:
-    class CDROID_PUBLIC_API Extras{ public: virtual ~Extras(){} };
+    class Extras{ public: virtual ~Extras(){} };
 
     Navigator() = default;
     virtual ~Navigator() = default;

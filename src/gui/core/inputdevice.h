@@ -202,7 +202,7 @@ public:
     InputDeviceInfo(const InputDeviceInfo& other);
     ~InputDeviceInfo();
 
-    struct CDROID_PUBLIC_API MotionRange {
+    struct MotionRange {
         int32_t axis;
         uint32_t source;
         float min;

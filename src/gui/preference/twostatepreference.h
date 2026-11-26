@@ -74,7 +74,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "TwoStatePreference"; }
 
-    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
+    class SavedState : public Preference::BaseSavedState {
     public:
         bool mChecked;
         SavedState(Parcel& source);

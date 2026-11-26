@@ -64,7 +64,7 @@ public:
         INDICATOR_ANIMATION_MODE_FADE = 2
     };
     class TabView;
-    class CDROID_PUBLIC_API Tab{
+    class Tab{
     private:
         friend class TabView;
         friend class TabLayout;
@@ -111,7 +111,7 @@ public:
         void reset();
     };
 
-    class CDROID_PUBLIC_API TabView:public LinearLayout{
+    class TabView:public LinearLayout{
     private:
         static constexpr int CUSTOM_ID_TEXT =0;
         static constexpr int CUSTOM_ID_ICON =1;
@@ -150,14 +150,14 @@ public:
         Tab* getTab();
     };
 
-    class CDROID_PUBLIC_API OnTabSelectedListener:public EventSet{
+    class OnTabSelectedListener:public EventSet{
     public:
         std::function<void(Tab&)>onTabSelected;
         std::function<void(Tab&)>onTabUnselected;
         std::function<void(Tab&)>onTabReselected;
     };
 
-    class CDROID_PUBLIC_API TabItem:public View{
+    class TabItem:public View{
     public:
        std::string mText;
        Drawable* mIcon;
@@ -166,7 +166,7 @@ public:
        virtual ~TabItem();
     };
 
-    class CDROID_PUBLIC_API TabLayoutOnPageChangeListener:public ViewPager::OnPageChangeListener{
+    class TabLayoutOnPageChangeListener:public ViewPager::OnPageChangeListener{
     protected:
         friend class TabLayout;
         TabLayout*mTabLayout;
@@ -184,7 +184,7 @@ private:
     class TabIndicatorInterpolator;
     class FadeTabIndicatorInterpolator;
     class ElasticTabIndicatorInterpolator;
-    class CDROID_PUBLIC_API AdapterChangeListener:public ViewPager::OnAdapterChangeListener{
+    class AdapterChangeListener:public ViewPager::OnAdapterChangeListener{
     private:
         TabLayout* mTabLayout;
         bool mAutoRefresh;
@@ -192,7 +192,7 @@ private:
         AdapterChangeListener(TabLayout* tabLayout);
         void setAutoRefresh(bool autoRefresh);
     };
-    class CDROID_PUBLIC_API SlidingTabIndicator:public LinearLayout{
+    class SlidingTabIndicator:public LinearLayout{
     private:
         friend TabLayout;
         int  mSelectedIndicatorHeight;

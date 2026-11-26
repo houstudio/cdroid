@@ -38,14 +38,14 @@ private:
 public: 
     static constexpr long DURATION_INFINITE = -1;
     
-    class CDROID_PUBLIC_API AnimatorListener:public EventSet{
+    class AnimatorListener:public EventSet{
     public:
         CallbackBase<void,Animator& /*animation*/, bool/*isReverse*/>onAnimationStart;
         CallbackBase<void,Animator& /*animation*/, bool/*isReverse*/>onAnimationEnd;
         CallbackBase<void,Animator& /*animation*/>onAnimationCancel;
         CallbackBase<void,Animator& /*animation*/>onAnimationRepeat;
     };
-    class CDROID_PUBLIC_API AnimatorPauseListener:public EventSet{
+    class AnimatorPauseListener:public EventSet{
     public:
          CallbackBase<void,Animator&> onAnimationPause;
          CallbackBase<void,Animator&> onAnimationResume;

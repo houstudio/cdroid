@@ -71,7 +71,7 @@ private:
     std::recursive_mutex mLock;
     Delayer mDelayer;
 protected:
-    class CDROID_PUBLIC_API FilterResults{
+    class FilterResults{
     public:
         std::vector<void*>values;
         int count = 0; // AOSP `new FilterResults()` zero-count parity (exception path)

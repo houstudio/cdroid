@@ -26,7 +26,7 @@ public:
      * 20dp — so when the spec carries these the slide starts/ends at the
      * authored offset, and the edge-based full-offscreen formula is only the
      * fallback for specs without usable deltas (programmatic edge slides). */
-    struct CDROID_PUBLIC_API SlideDelta {
+    struct SlideDelta {
         int type = Animation::ABSOLUTE;   // ABSOLUTE px / RELATIVE_TO_SELF x size / RELATIVE_TO_PARENT x parent
         float value = 0.f;
         bool authored = false;            // extracted from a resource's translate child

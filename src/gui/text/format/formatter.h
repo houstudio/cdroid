@@ -39,7 +39,7 @@ public:
     static constexpr int FLAG_IEC_UNITS = 1 << 3;
 
     /** @hide */
-    struct CDROID_PUBLIC_API BytesResult {
+    struct BytesResult {
         const std::string value;
         const std::string units;
         const int64_t roundedBytes;

@@ -23,7 +23,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API ColorDrawable:public Drawable{
 private:
-    class CDROID_PUBLIC_API ColorState:public std::enable_shared_from_this<ColorState>,public ConstantState{
+    class ColorState:public std::enable_shared_from_this<ColorState>,public ConstantState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

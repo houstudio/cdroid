@@ -34,11 +34,11 @@ class PageTransformerAdapter;
 class AccessibilityViewCommand;
 class CDROID_PUBLIC_API ViewPager2:public ViewGroup {
 public:
-    class CDROID_PUBLIC_API PageTransformer {
+    class PageTransformer {
     public:
         virtual void transformPage(View& var1, float var2)=0;
     };	
-    class CDROID_PUBLIC_API OnPageChangeCallback:public EventSet{
+    class OnPageChangeCallback:public EventSet{
     public:
         CallbackBase<void,int,float,int> onPageScrolled;//(int position, float positionOffset, int positionOffsetPixels);
         CallbackBase<void,int>onPageSelected;//(int position);
@@ -198,7 +198,7 @@ private:
     // androidx has two anonymous AccessibilityViewCommands calling
     // setCurrentItemFromAccessibilityCommand(currentItem ± 1); collapsed here
     // into one command class carrying the direction.
-    class CDROID_PUBLIC_API PageActionCommand : public AccessibilityViewCommand {
+    class PageActionCommand : public AccessibilityViewCommand {
     public:
         PageActionCommand(PageAwareAccessibilityProvider* provider, int direction);
         bool perform(View& view, CommandArguments* arguments) override;

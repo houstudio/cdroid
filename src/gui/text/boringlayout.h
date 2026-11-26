@@ -23,7 +23,7 @@ private:
 
     static bool hasAnyInterestingChars(CharSequence* text, int textLength);
 public:
-    class CDROID_PUBLIC_API Metrics :public Paint::FontMetricsInt {
+    class Metrics :public Paint::FontMetricsInt {
     friend BoringLayout;
     private:
         RectF mDrawingBounds;

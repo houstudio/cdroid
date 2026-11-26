@@ -98,7 +98,7 @@ private:
      * Describes a unique combination of layout resource, widget layout
      * resource, and class name (PreferenceResourceDescriptor).
      */
-    struct CDROID_PUBLIC_API PreferenceResourceDescriptor {
+    struct PreferenceResourceDescriptor {
         int mLayoutResId;
         int mWidgetLayoutResId;
         std::string mClassName;

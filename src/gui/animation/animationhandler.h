@@ -26,12 +26,12 @@ namespace cdroid{
 class ObjectAnimator;
 class CDROID_PUBLIC_API AnimationHandler{
 public:
-    class CDROID_PUBLIC_API AnimationFrameCallback{
+    class AnimationFrameCallback{
     public:
         virtual bool doAnimationFrame(int64_t)=0;
         virtual void commitAnimationFrame(int64_t)=0;
     };
-    class CDROID_PUBLIC_API AnimationFrameCallbackProvider {
+    class AnimationFrameCallbackProvider {
     public:
         virtual ~AnimationFrameCallbackProvider()=default;
         virtual void postFrameCallback(const Choreographer::FrameCallback& callback)=0;
@@ -46,7 +46,7 @@ public:
         virtual void setFrameDelay(long delay)=0;
     };
 private:
-    class CDROID_PUBLIC_API MyFrameCallbackProvider :public AnimationFrameCallbackProvider {
+    class MyFrameCallbackProvider :public AnimationFrameCallbackProvider {
     public:
         void postFrameCallback(const Choreographer::FrameCallback& callback)override;
         void postCommitCallback(Runnable& runnable, void* token)override;

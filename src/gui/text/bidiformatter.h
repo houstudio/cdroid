@@ -41,7 +41,7 @@ public:
     /**
      * A class for building a BidiFormatter with non-default options.
      */
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     public:
         /**
          * Constructor. Uses the default locale's directionality.
@@ -99,7 +99,7 @@ public:
      * methods. Port of BidiFormatter.DirectionalityEstimator (@hide,
      * @VisibleForTesting).
      */
-    class CDROID_PUBLIC_API DirectionalityEstimator {
+    class DirectionalityEstimator {
     public:
         /**
          * Return Character directionality. Same as Character::getDirectionality

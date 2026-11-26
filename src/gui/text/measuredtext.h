@@ -49,7 +49,7 @@ public:
     private static native void nGetBounds(long nativePtr, char[] buf, int start, int end, Rect& rect);
     private static native float nGetCharWidthAt(long nativePtr, int offset);
     private static native long nGetExtent(long nativePtr, char[] buf, int start, int end);*/
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     private:
         void* mNativePtr;
         // Borrowed/shared paragraph buffer — shared_ptr keeps it alive without

@@ -106,7 +106,7 @@ public:
     void setFinalY(int newY);
     bool isScrollingInDirection(float xvel, float yvel);
 
-    class CDROID_PUBLIC_API ViscousFluidInterpolator:public Interpolator{
+    class ViscousFluidInterpolator:public Interpolator{
     private:
         static constexpr float VISCOUS_FLUID_SCALE = 8.0f;
         static float VISCOUS_FLUID_NORMALIZE;

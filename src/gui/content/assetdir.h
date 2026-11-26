@@ -42,7 +42,7 @@ private:
     friend class AssetManager2;   // match AOSP friend list
 
     // Information about one file in the asset hierarchy.
-    class CDROID_PUBLIC_API FileInfo {
+    class FileInfo {
     public:
         FileInfo() {}
         explicit FileInfo(const std::string& path) : mFileName(path) {}

@@ -46,7 +46,7 @@ class CDROID_PUBLIC_API LocalFloatingToolbarPopup : public FloatingToolbarPopup 
 public:
     /** Represents the identity of a MenuItem rendered in a FloatingToolbarPopup.
      *  Ported from AOSP public static final class MenuItemRepr. */
-    class CDROID_PUBLIC_API MenuItemRepr {
+    class MenuItemRepr {
     public:
         int itemId = 0;
         int groupId = 0;
@@ -200,7 +200,7 @@ private:
     // =================================================================================
 
     /** A custom ListView for the overflow panel. Ported from AOSP OverflowPanel. */
-    class CDROID_PUBLIC_API OverflowPanel : public ListView {
+    class OverflowPanel : public ListView {
     public:
         using ListView::awakenScrollBars;   // expose protected base (AOSP overrides to expose)
         explicit OverflowPanel(LocalFloatingToolbarPopup* popup);
@@ -213,7 +213,7 @@ private:
     /** Adapter backing the overflow ListView. AOSP uses an anonymous
      *  ArrayAdapter<MenuItem> with an overridden getView that delegates to
      *  OverflowPanelViewHelper; this nested class is the C++ equivalent. */
-    class CDROID_PUBLIC_API OverflowItemAdapter : public Adapter {
+    class OverflowItemAdapter : public Adapter {
     public:
         explicit OverflowItemAdapter(LocalFloatingToolbarPopup* popup) : mPopup(popup) {}
         int getCount() const override;
@@ -231,7 +231,7 @@ private:
 
     /** A helper for generating views for the overflow panel.
      *  Ported from AOSP OverflowPanelViewHelper. */
-    class CDROID_PUBLIC_API OverflowPanelViewHelper {
+    class OverflowPanelViewHelper {
     public:
         OverflowPanelViewHelper(Context* context, int iconTextSpacing);
         ~OverflowPanelViewHelper();

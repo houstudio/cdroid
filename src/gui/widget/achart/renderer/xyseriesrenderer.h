@@ -26,7 +26,7 @@ namespace cdroid{
  */
 class CDROID_PUBLIC_API XYSeriesRenderer :public SimpleSeriesRenderer {
 public:
-    class CDROID_PUBLIC_API FillOutsideLine{
+    class FillOutsideLine{
     public:
         enum Type {
             NONE, BOUNDS_ALL, BOUNDS_BELOW, BOUNDS_ABOVE, BELOW, ABOVE

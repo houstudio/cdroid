@@ -23,7 +23,7 @@ namespace cdroid{
 class DismissibleFrameLayout;
 class CDROID_PUBLIC_API DismissController {
 public:
-    struct CDROID_PUBLIC_API OnDismissListener {
+    struct OnDismissListener {
         std::function<void()> onDismissStarted;
         std::function<void()> onDismissCanceled;
         std::function<void()> onDismissed;

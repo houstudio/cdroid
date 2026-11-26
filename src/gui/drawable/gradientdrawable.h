@@ -63,7 +63,7 @@ private:
     static constexpr float DEFAULT_INNER_RADIUS_RATIO = 3.0f;
     static constexpr float DEFAULT_THICKNESS_RATIO = 9.0f;
 private:
-    class CDROID_PUBLIC_API GradientState:public std::enable_shared_from_this<GradientState>,public ConstantState{
+    class GradientState:public std::enable_shared_from_this<GradientState>,public ConstantState{
     public:
        int mChangingConfigurations;
        // AOSP GradientState.mThemeAttrs: ?attr ids captured at inflate time

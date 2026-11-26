@@ -60,7 +60,7 @@ public:
      * comparison callbacks with lambdas and is set by value (copies share
      * EventSet mID). No class pointer.
      */
-    class CDROID_PUBLIC_API PreferenceComparisonCallback : public EventSet {
+    class PreferenceComparisonCallback : public EventSet {
     public:
         /** Whether the two Preferences represent the same item. */
         std::function<bool(const Preference&, const Preference&)> arePreferenceItemsTheSame;

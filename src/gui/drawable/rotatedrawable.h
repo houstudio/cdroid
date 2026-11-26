@@ -25,7 +25,7 @@ class CDROID_PUBLIC_API RotateDrawable:public DrawableWrapper{
 private:
     static constexpr int MAX_LEVEL = 10000;
 private:
-    class CDROID_PUBLIC_API RotateState:public DrawableWrapperState{
+    class RotateState:public DrawableWrapperState{
     public:
        float mFromDegrees;
        float mToDegrees;

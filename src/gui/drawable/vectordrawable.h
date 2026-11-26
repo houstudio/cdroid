@@ -112,7 +112,7 @@ public:
     void setAntiAlias(bool aa);
     void inflate(Resources& r,XmlPullParser&,const AttributeSet&,const Resources::Theme* theme)override;
 public:
-    class CDROID_PUBLIC_API VObject {
+    class VObject {
         friend VectorDrawableState;
         friend VGroup;
         hwui::Tree* mTreePtr = nullptr;
@@ -140,7 +140,7 @@ public:
     // the C++ spelling of AnimatedVectorDrawable's instanceof dispatch
     // (java:840-848); the "unsupported type" branch is unrepresentable by
     // construction — only these two ever enter the map.
-    struct CDROID_PUBLIC_API VGTarget {
+    struct VGTarget {
         VObject* object = nullptr;
         VectorDrawableState* state = nullptr;
         VGTarget() = default;

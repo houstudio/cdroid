@@ -33,13 +33,13 @@ class Resources;       // content — obtainAttributes host (AOSP parse(parser, 
 class CDROID_PUBLIC_API FontResourcesParser{
 public:
     // A class represents single entry of font-family in xml file.
-    class CDROID_PUBLIC_API FamilyResourceEntry{
+    class FamilyResourceEntry{
     public:
         virtual ~FamilyResourceEntry() = default;
     };
 
     // A class represents font provider based font-family element in xml file.
-    class CDROID_PUBLIC_API ProviderResourceEntry : public FamilyResourceEntry{
+    class ProviderResourceEntry : public FamilyResourceEntry{
     public:
         ProviderResourceEntry(const std::string& authority, const std::string& pkg,
                 const std::string& query, int certsId,
@@ -63,7 +63,7 @@ public:
     };
 
     // A class represents font element in xml file which points a file in resource.
-    class CDROID_PUBLIC_API FontFileResourceEntry{
+    class FontFileResourceEntry{
     public:
         static constexpr int RESOLVE_BY_FONT_TABLE = -1;
         static constexpr int UPRIGHT = 0;
@@ -87,7 +87,7 @@ public:
     };
 
     // A class represents file based font-family element in xml file.
-    class CDROID_PUBLIC_API FontFamilyFilesResourceEntry : public FamilyResourceEntry{
+    class FontFamilyFilesResourceEntry : public FamilyResourceEntry{
     public:
         FontFamilyFilesResourceEntry(std::vector<FontFileResourceEntry> entries)
             : mEntries(std::move(entries)) {}

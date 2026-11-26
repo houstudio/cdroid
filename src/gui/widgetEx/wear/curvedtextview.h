@@ -55,7 +55,7 @@ private:
     static constexpr float ANCHOR_DEGREE_OFFSET = -90.f;
 
     /** Set of attribute that can be defined in a Text Appearance. (java:633-646) */
-    struct CDROID_PUBLIC_API TextAppearanceAttributes {
+    struct TextAppearanceAttributes {
         RefPtr<ColorStateList> mTextColor;   // @Nullable -> nullptr-able RefPtr
         float mTextSize = DEFAULT_TEXT_SIZE;
         std::string mFontFamily;             // @Nullable -> empty string

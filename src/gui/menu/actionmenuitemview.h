@@ -32,7 +32,7 @@ public:
     };*/
 private:
     static constexpr int MAX_ICON_SIZE = 32; // dp
-    class CDROID_PUBLIC_API ActionMenuItemForwardingListener:public ForwardingListener {
+    class ActionMenuItemForwardingListener:public ForwardingListener {
     public:
         ActionMenuItemForwardingListener(View*);
         ShowableListMenu getPopup() override;

@@ -29,7 +29,7 @@ private:
     /** Within a call to removeViewIfHidden. */
     static constexpr int REMOVE_STATUS_IN_REMOVE_IF_HIDDEN = 2;
 public:
-    struct CDROID_PUBLIC_API Callback{
+    struct Callback{
         std::function<int()>getChildCount;
         std::function<void(View*,int)> addView;//(View* child, int index);
         std::function<int(View*)> indexOfChild;//(View* view);

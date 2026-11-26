@@ -32,7 +32,7 @@ namespace cdroid {
 class CDROID_PUBLIC_API HyperSpline {
   public:
     // A natural cubic polynomial a + b*u + c*u^2 + d*u^3.
-    class CDROID_PUBLIC_API Cubic {
+    class Cubic {
       public:
         Cubic(double a, double b, double c, double d) : mA(a), mB(b), mC(c), mD(d) {}
         double eval(double u) const {

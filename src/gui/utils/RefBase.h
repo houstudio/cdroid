@@ -598,7 +598,7 @@ public:
     template<typename TYPE> static inline
     void move_references(sp<TYPE>* dest, sp<TYPE> const* src, size_t n) {
 
-        class CDROID_PUBLIC_API Renamer : public ReferenceRenamer {
+        class Renamer : public ReferenceRenamer {
             sp<TYPE>* d_;
             sp<TYPE> const* s_;
             virtual void operator()(size_t i) const {
@@ -618,7 +618,7 @@ public:
     template<typename TYPE> static inline
     void move_references(wp<TYPE>* dest, wp<TYPE> const* src, size_t n) {
 
-        class CDROID_PUBLIC_API Renamer : public ReferenceRenamer {
+        class Renamer : public ReferenceRenamer {
             wp<TYPE>* d_;
             wp<TYPE> const* s_;
             virtual void operator()(size_t i) const {

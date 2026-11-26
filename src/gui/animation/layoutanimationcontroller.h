@@ -27,7 +27,7 @@ public:
     static constexpr int ORDER_NORMAL  = 0;
     static constexpr int ORDER_REVERSE = 1;
     static constexpr int ORDER_RANDOM  = 2;
-    class CDROID_PUBLIC_API AnimationParameters {
+    class AnimationParameters {
     /* The number of children in the view group containing the view to which
      * these parameters are attached.*/
     public: int count;

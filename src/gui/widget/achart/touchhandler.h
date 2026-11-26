@@ -15,7 +15,7 @@ class CDROID_PUBLIC_API TouchHandler {
 public:
     using MoveListener = CallbackBase<void>;/*moveApplied*/
     using PanListener = CallbackBase<void>;/*panApplied*/
-    class CDROID_PUBLIC_API ZoomEvent {
+    class ZoomEvent {
     private:
         /** A flag to be used to know if this is a zoom in or out. */
         bool mZoomIn;
@@ -34,7 +34,7 @@ public:
             return mZoomRate;
         }
     };
-    class CDROID_PUBLIC_API ZoomListener:public EventSet{
+    class ZoomListener:public EventSet{
     public:
         /**
          * Called when a zoom change is triggered.

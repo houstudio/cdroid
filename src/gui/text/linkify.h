@@ -49,7 +49,7 @@ public:
     static bool addLinks(TextView* text, int mask);
 
 private:
-    struct CDROID_PUBLIC_API LinkSpec { std::string url; int start = 0; int end = 0; };
+    struct LinkSpec { std::string url; int start = 0; int end = 0; };
 
     static constexpr int PHONE_NUMBER_MINIMUM_DIGITS = 5;
 

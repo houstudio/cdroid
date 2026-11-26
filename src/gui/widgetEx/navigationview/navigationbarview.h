@@ -55,13 +55,13 @@ public:
         ITEM_ICON_GRAVITY_START=1
     };
     /** Called when an item is selected. */
-    class CDROID_PUBLIC_API OnItemSelectedListener {
+    class OnItemSelectedListener {
     public:
         virtual ~OnItemSelectedListener() = default;
         virtual bool onNavigationItemSelected(MenuItem* item) = 0;
     };
     /** Called when the currently selected item is reselected. */
-    class CDROID_PUBLIC_API OnItemReselectedListener {
+    class OnItemReselectedListener {
     public:
         virtual ~OnItemReselectedListener() = default;
         virtual void onNavigationItemReselected(MenuItem* item) = 0;

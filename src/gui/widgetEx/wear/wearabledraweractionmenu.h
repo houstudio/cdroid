@@ -42,7 +42,7 @@ public:
     /** Package-private upstream (lines 217-226). WearableActionDrawerView is the only
         implementor and installs itself at construction time; the struct-of-callbacks shape
         follows MenuBuilder::Callback. */
-    struct CDROID_PUBLIC_API WearableActionDrawerMenuListener {
+    struct WearableActionDrawerMenuListener {
         std::function<void(int position)> menuItemChanged;
         std::function<void(int position)> menuItemAdded;
         std::function<void(int position)> menuItemRemoved;
@@ -51,7 +51,7 @@ public:
 
     /** (lines 228-474) Setting/getting title and icon, getItemId and
         setOnMenuItemClickListener carry behavior; the rest throw or are inert like upstream. */
-    class CDROID_PUBLIC_API WearableActionDrawerMenuItem: public MenuItem{
+    class WearableActionDrawerMenuItem: public MenuItem{
     public:
         /** Private interface upstream (lines 470-473); the menu installs one callback that maps
             the changed item back to its index. Nullable (items accept a null listener). */

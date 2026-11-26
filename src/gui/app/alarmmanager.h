@@ -102,7 +102,7 @@ public:
 
     /** Immutable description of a scheduled "alarm clock" event
      *  (AlarmManager.java:1389-1472; Parcelable plumbing omitted). */
-    class CDROID_PUBLIC_API AlarmClockInfo{
+    class AlarmClockInfo{
     public:
         AlarmClockInfo(int64_t triggerTime, PendingIntent* showIntent);
         int64_t getTriggerTime() const;

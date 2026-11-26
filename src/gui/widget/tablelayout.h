@@ -25,7 +25,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API TableLayout:public LinearLayout{
 public:
-    class CDROID_PUBLIC_API LayoutParams:public LinearLayout::LayoutParams{
+    class LayoutParams:public LinearLayout::LayoutParams{
     public:
         LayoutParams();
         LayoutParams(Context* c, const AttributeSet&attrs);

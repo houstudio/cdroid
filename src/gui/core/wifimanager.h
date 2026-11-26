@@ -33,14 +33,14 @@ public:
     static constexpr int WIFI_STATE_ENABLING =2;
     static constexpr int WIFI_STATE_ENABLED  =3;
     static constexpr int WIFI_STATE_UNKNOWN  =4;
-    struct CDROID_PUBLIC_API WifiNetwork {
+    struct WifiNetwork {
         std::string ssid;
         std::string bssid;
         int signalLevel;
         std::string flags;
     };
 
-    struct CDROID_PUBLIC_API ConnectionInfo {
+    struct ConnectionInfo {
         std::string ssid;
         std::string bssid;
         std::string ipAddress;

@@ -43,7 +43,7 @@ class CDROID_PUBLIC_API ArrayRow : public LinearSystem::Row {
      * Interface for the variable store of a row (Java: ArrayRow.ArrayRowVariables).
      * Implemented by ArrayLinkedVariables (and SolverVariableValues).
      */
-    class CDROID_PUBLIC_API ArrayRowVariables {
+    class ArrayRowVariables {
       public:
         virtual ~ArrayRowVariables() = default;
         virtual int getCurrentSize() = 0;

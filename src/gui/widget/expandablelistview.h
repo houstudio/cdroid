@@ -93,7 +93,7 @@ public:
     /** Extra menu information specific to an ExpandableListView provided to
      * the OnCreateContextMenuListener callback when a context menu is brought
      * up for this AdapterView. (ExpandableListView.java:1290) */
-    class CDROID_PUBLIC_API ExpandableListContextMenuInfo:public ContextMenuInfo{
+    class ExpandableListContextMenuInfo:public ContextMenuInfo{
     public:
         ExpandableListContextMenuInfo(View* targetView, int64_t packedPosition, long id);
 
@@ -116,7 +116,7 @@ public:
      * same base AbsSpinner::SavedState uses). Owns its GroupMetadata copies:
      * AOSP aliases the connector's live list (GC); the port deep-copies (see
      * ExpandableListConnector::getExpandedGroupMetadataList). */
-    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState{
+    class SavedState:public View::BaseSavedState{
     public:
         std::vector<ExpandableListConnector::GroupMetadata*> expandedGroupMetadataList;
 

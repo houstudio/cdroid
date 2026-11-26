@@ -40,7 +40,7 @@ public:
     // exit animations — the view teardown is synchronous (ViewRootImpl.die ->
     // dispatchDetachedFromWindow); only the visual lingers, owned by the
     // compositor alone. No view tree, no input, no focus behind it.
-    class CDROID_PUBLIC_API GhostLayer {
+    class GhostLayer {
     public:
         Cairo::RefPtr<Cairo::ImageSurface> snapshot; // window content at removal
         Rect bounds;         // resting bounds at removal (screen space)

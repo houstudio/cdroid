@@ -164,7 +164,7 @@ private:
      * Helper class taking care of painting a shadow behind the displayed image.
      * TODO(amad): Replace this with elevation, when moving to support/wearable?
      */
-    class CDROID_PUBLIC_API OvalShadowPainter {
+    class OvalShadowPainter {
     public:
         OvalShadowPainter(float shadowWidth, float shadowVisibility,
                 float innerCircleRadius, float innerCircleBorderWidth);

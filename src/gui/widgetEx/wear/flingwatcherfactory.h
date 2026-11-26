@@ -27,7 +27,7 @@ class CDROID_PUBLIC_API FlingWatcherFactory{
 public:
     /** Notified when a fling completes and the view has settled. Polling may be used to determine
      *  when the fling has completed, so there may be up to a 100ms delay. */
-    class CDROID_PUBLIC_API FlingListener{
+    class FlingListener{
     public:
         virtual ~FlingListener() = default;
         virtual void onFlingComplete(View& view) = 0;
@@ -35,7 +35,7 @@ public:
 
     /** Watches a given view to detect the end of a fling. Will notify a FlingListener when the
      *  end is found. */
-    class CDROID_PUBLIC_API FlingWatcher{
+    class FlingWatcher{
     public:
         virtual ~FlingWatcher() = default;
         virtual void watch() = 0;

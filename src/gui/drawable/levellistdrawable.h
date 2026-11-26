@@ -22,7 +22,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API LevelListDrawable:public DrawableContainer{
 private:
-    class CDROID_PUBLIC_API LevelListState:public DrawableContainerState{
+    class LevelListState:public DrawableContainerState{
     public:
         std::vector<int>mLows;
         std::vector<int>mHighs;

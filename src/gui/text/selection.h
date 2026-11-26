@@ -19,7 +19,7 @@ private:
     static int findEdge(Spannable* text, Layout* layout, int dir);
     static int chooseHorizontal(Layout* layout, int direction, int off1, int off2);
 public:
-    class CDROID_PUBLIC_API MemoryTextWatcher:public TextWatcher {
+    class MemoryTextWatcher:public TextWatcher {
     public:
         MemoryTextWatcher() {
             // AOSP afterTextChanged: drop the memory marker and detach this
@@ -157,7 +157,7 @@ public:
     static bool moveToLeftEdge(Spannable* text, Layout* layout);
     static bool moveToRightEdge(Spannable* text, Layout* layout);
 
-    class CDROID_PUBLIC_API PositionIterator {
+    class PositionIterator {
     public:
         //static int DONE = BreakIterator::DONE;
         virtual int preceding(int position) const = 0;

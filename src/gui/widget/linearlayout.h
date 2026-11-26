@@ -33,7 +33,7 @@ public:
         SHOW_DIVIDER_MIDDLE=2,
         SHOW_DIVIDER_END=4
     };
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
+    class LayoutParams:public ViewGroup::MarginLayoutParams{
     public:
         float weight;
         int gravity = -1;

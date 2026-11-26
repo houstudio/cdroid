@@ -48,7 +48,7 @@ public:
     static constexpr int LAYOUT_SYNC =5;
     static constexpr int LAYOUT_MOVE_SELECTION =6;
 
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::LayoutParams{
+    class LayoutParams:public ViewGroup::LayoutParams{
     private:
         void init();
     public:
@@ -64,7 +64,7 @@ public:
         LayoutParams(int w,int h,int vt);
         LayoutParams(Context*ctx,const AttributeSet&atts);
     };
-    struct CDROID_PUBLIC_API OnScrollListener{
+    struct OnScrollListener{
         static constexpr int SCROLL_STATE_IDLE=0;
         static constexpr int SCROLL_STATE_TOUCH_SCROLL =1;
         static constexpr int SCROLL_STATE_FLING =2;
@@ -76,11 +76,11 @@ public:
     // 对标 AOSP AbsListView.MultiChoiceModeListener extends ActionMode.Callback: 在 4 个
     // ActionMode 回调之外, 多一个 onItemCheckedStateChanged (选中项增减时派发)。仅
     // CHOICE_MODE_MULTIPLE_MODAL 且 mChoiceActionMode 活跃时派发 (与 Android 一致)。
-    struct CDROID_PUBLIC_API MultiChoiceModeListener : public ActionMode::Callback {
+    struct MultiChoiceModeListener : public ActionMode::Callback {
         std::function<void(ActionMode& mode, int position, long id, bool checked)> onItemCheckedStateChanged;
     };
 protected:
-    class CDROID_PUBLIC_API ListItemAccessibilityDelegate:public AccessibilityDelegate{
+    class ListItemAccessibilityDelegate:public AccessibilityDelegate{
     private:
        // Borrowed back-pointer (AOSP's inner class holds AbsListView.this).
        AbsListView* mHost;
@@ -89,7 +89,7 @@ protected:
        void onInitializeAccessibilityNodeInfo(View& host, AccessibilityNodeInfo& info)override;
        bool performAccessibilityAction(View& host, int action, Bundle* arguments)override;
     };
-    class CDROID_PUBLIC_API AbsPositionScroller:public Runnable {
+    class AbsPositionScroller:public Runnable {
     public:
         virtual void start(int position)=0;
         virtual void start(int position, int boundPosition)=0;
@@ -97,7 +97,7 @@ protected:
         virtual void startWithOffset(int position, int offset, int duration)=0;
         virtual void stop()=0;
     };
-    class CDROID_PUBLIC_API PositionScroller:public AbsPositionScroller{
+    class PositionScroller:public AbsPositionScroller{
     private:
         friend AbsListView;
         static constexpr int SCROLL_DURATION = 200;    
@@ -307,7 +307,7 @@ protected:
     VelocityTracker* mVelocityTracker;
     HapticScrollFeedbackProvider*mHapticScrollFeedbackProvider;
     ActionMode* mChoiceActionMode = nullptr;
-    class CDROID_PUBLIC_API MultiChoiceModeWrapper : public ActionMode::Callback {
+    class MultiChoiceModeWrapper : public ActionMode::Callback {
     public:
         void setHost(AbsListView* host) { mHost = host; }
         void setWrapped(const MultiChoiceModeListener& wrapped);

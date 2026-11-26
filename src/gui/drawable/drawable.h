@@ -50,7 +50,7 @@ public:
 
 class CDROID_PUBLIC_API Animatable2:public Animatable{
 public:
-    class CDROID_PUBLIC_API AnimationCallback:public EventSet{
+    class AnimationCallback:public EventSet{
     public:
         CallbackBase<void,Drawable&> onAnimationStart;
         CallbackBase<void,Drawable&> onAnimationEnd;
@@ -68,14 +68,14 @@ enum PixelFormat{
 
 class CDROID_PUBLIC_API Drawable{
 public:
-    class CDROID_PUBLIC_API Callback{
+    class Callback{
     public:
         virtual ~Callback()=default;
         virtual void invalidateDrawable(Drawable& who)=0;
         virtual void scheduleDrawable(Drawable& who,const Runnable& what, int64_t when)=0;
         virtual void unscheduleDrawable(Drawable& who,const Runnable& what)=0;
     };
-    class CDROID_PUBLIC_API ConstantState{
+    class ConstantState{
     public:
         std::string mResource;
     public:

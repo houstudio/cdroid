@@ -79,7 +79,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "ListPreference"; }
 
-    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
+    class SavedState : public Preference::BaseSavedState {
     public:
         std::string mValue;
         SavedState(Parcel& source);

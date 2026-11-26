@@ -40,7 +40,7 @@ private:
 public:
     /** Adapter for ViewPager used in the multi-page UI. (lines 125-170;
         private static final class upstream) */
-    class CDROID_PUBLIC_API NavigationPagerAdapter : public PagerAdapter {
+    class NavigationPagerAdapter : public PagerAdapter {
     private:
         /** Borrowed — the app owns the WearableNavigationDrawerAdapter. */
         WearableNavigationDrawerAdapter* mAdapter;

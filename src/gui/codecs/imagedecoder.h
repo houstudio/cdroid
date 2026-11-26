@@ -33,7 +33,7 @@ class CDROID_PUBLIC_API ImageDecoder{
 public:
     typedef std::function<int(const uint8_t*,uint32_t)>Verifier;
     typedef std::function<std::unique_ptr<ImageDecoder>(std::istream&)> Factory;
-    struct CDROID_PUBLIC_API Registry{
+    struct Registry{
         Factory factory;
         Verifier verifier;
         uint32_t magicSize;
@@ -62,7 +62,7 @@ public:
     // and npOl (rounded-rect outline) ride along as Android-native siblings.
     // nullptr when the image carries no npTc chunk; consumed to build a
     // NinePatch from the chunk instead of scanning the guide border.
-    struct CDROID_PUBLIC_API NinePatchData {
+    struct NinePatchData {
         std::vector<uint8_t> npTc, npLb, npOl;
         bool empty() const { return npTc.empty(); }
     };

@@ -26,7 +26,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API ShapeDrawable:public Drawable{
 private:
-    class CDROID_PUBLIC_API ShapeState:public std::enable_shared_from_this<ShapeState>,public ConstantState{
+    class ShapeState:public std::enable_shared_from_this<ShapeState>,public ConstantState{
     public:
         Shape*mShape;
         cdroid::RefPtr<ColorStateList> mTint;

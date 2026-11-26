@@ -36,7 +36,7 @@ private:
     friend MenuItemImpl;
     friend SubMenuBuilder;
 public:
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         std::function<bool(MenuBuilder&,MenuItem&)> onMenuItemSelected;
         std::function<void(MenuBuilder&)> onMenuModeChange;
     };

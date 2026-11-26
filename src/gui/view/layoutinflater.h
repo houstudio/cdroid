@@ -39,7 +39,7 @@ public:
     typedef std::function<View*(View*,const std::string&,Context*,const AttributeSet&)>Factory2;
 private:
 
-    class CDROID_PUBLIC_API FactoryMerger {
+    class FactoryMerger {
     private:
         Factory mF1, mF2;
         Factory2 mF12,mF22;

@@ -22,7 +22,7 @@
 namespace cdroid{
 
 class CDROID_PUBLIC_API RoundRectDrawableWithShadow:public Drawable {
-    struct CDROID_PUBLIC_API RoundRectHelper {
+    struct RoundRectHelper {
         virtual void drawRoundRect(Canvas& canvas,const RectF& bounds, float cornerRadius/*,Paint paint*/)=0;
     };
 private:

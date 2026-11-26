@@ -25,7 +25,7 @@ namespace cdroid{
 class NinePatchRenderer;
 class CDROID_PUBLIC_API NinePatchDrawable:public Drawable{
 private:
-    class CDROID_PUBLIC_API NinePatchState:public std::enable_shared_from_this<NinePatchState>,public ConstantState{
+    class NinePatchState:public std::enable_shared_from_this<NinePatchState>,public ConstantState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

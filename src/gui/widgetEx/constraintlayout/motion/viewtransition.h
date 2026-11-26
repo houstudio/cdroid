@@ -150,7 +150,7 @@ class CDROID_PUBLIC_API ViewTransition {
     // advanced by wall-clock time: mutate() steps it forward (or in reverse once the finger lifts),
     // writing each interpolated frame onto the target view. Self-registers with the controller and
     // self-removes when it reaches its end (or, for actionDownUp, holds at 100% until released).
-    class CDROID_PUBLIC_API Animate {
+    class Animate {
       public:
         Animate(ViewTransitionController* controller, Motion* mc, View* view,
                 int duration, int upDuration, int mode,

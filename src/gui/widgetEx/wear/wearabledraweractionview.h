@@ -80,7 +80,7 @@ public:
 
 private:
     /** View holder for the drawer title. (lines 377-384) */
-    class CDROID_PUBLIC_API TitleViewHolder: public RecyclerView::ViewHolder{
+    class TitleViewHolder: public RecyclerView::ViewHolder{
     public:
         TextView* textView;
 
@@ -88,7 +88,7 @@ private:
     };
 
     /** View holder for an action row. (lines 466-479) */
-    class CDROID_PUBLIC_API ActionItemViewHolder: public RecyclerView::ViewHolder{
+    class ActionItemViewHolder: public RecyclerView::ViewHolder{
     public:
         View* view;
         ImageView* iconView;
@@ -98,7 +98,7 @@ private:
     };
 
     /** Binds the Menu into the action list RecyclerView. (lines 386-464) */
-    class CDROID_PUBLIC_API ActionListAdapter: public RecyclerView::Adapter{
+    class ActionListAdapter: public RecyclerView::Adapter{
     public:
         static constexpr int TYPE_ACTION = 0;
         static constexpr int TYPE_TITLE = 1;

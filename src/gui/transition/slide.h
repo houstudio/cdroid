@@ -56,7 +56,7 @@ class CDROID_PUBLIC_API Slide: public Visibility {
   private:
     // android: CalculateSlide interface + Horizontal/Vertical abstract bases + 6 impls.
     // C++: a struct of two callables (getGoneX/getGoneY); the 6 instances are static.
-    struct CDROID_PUBLIC_API CalculateSlide {
+    struct CalculateSlide {
         std::function<float(ViewGroup*, View*, float)> getGoneX;
         std::function<float(ViewGroup*, View*, float)> getGoneY;
     };

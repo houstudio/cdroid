@@ -28,7 +28,7 @@ public:
      * The class that stores the text update information that from index `where`,
      * `after` characters will replace the old text that has length `before`.
      */
-    class CDROID_PUBLIC_API TextUpdate {
+    class TextUpdate {
     public:
         /** The start index of the text update range, inclusive. */
         int where;

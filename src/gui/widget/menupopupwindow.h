@@ -27,7 +27,7 @@ public:
     void onItemHoverEnter(MenuBuilder& menu,MenuItem& item);
     void onItemHoverExit(MenuBuilder& menu, MenuItem& item);
 
-    class CDROID_PUBLIC_API MenuDropDownListView:public DropDownListView {
+    class MenuDropDownListView:public DropDownListView {
         int mAdvanceKey;
         int mRetreatKey;
     private:

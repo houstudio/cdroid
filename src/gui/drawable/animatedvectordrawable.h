@@ -114,7 +114,7 @@ class CDROID_PUBLIC_API AnimatedVectorDrawable::AnimatedVectorDrawableState:publ
     public std::enable_shared_from_this<AnimatedVectorDrawableState>{
 private:
     friend AnimatedVectorDrawable;
-    class CDROID_PUBLIC_API PendingAnimator {
+    class PendingAnimator {
     public:
         int animResId;
         float pathErrorScale;

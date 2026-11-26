@@ -100,7 +100,7 @@ public:
      * The payload variant member keeps AOSP's "default method falls back to
      * the 2-arg hook" semantics — implemented by AdapterDataObservable, which
      * fires the payload callback when set and the 2-arg one otherwise. */
-    class CDROID_PUBLIC_API AdapterDataObserver:public EventSet{
+    class AdapterDataObserver:public EventSet{
     public:
         std::function<void()> onChanged;
         std::function<void(int positionStart,int itemCount)> onItemRangeChanged;
@@ -123,9 +123,9 @@ public:
     friend class LinearLayoutManager;  // androidx package-private access (a11y scroll-to-position)
     friend RecyclerViewAccessibilityDelegate;
     DECLARE_UIEVENT(bool,OnFlingListener,int,int);
-    class CDROID_PUBLIC_API ItemAnimator{
+    class ItemAnimator{
     public:
-        class CDROID_PUBLIC_API ItemHolderInfo {
+        class ItemHolderInfo {
         public:
             int left;
             int top;
@@ -200,7 +200,7 @@ public:
         void dispatchAnimationsFinished();/*final*/
         virtual ItemHolderInfo* obtainHolderInfo();
     };
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams{
+    class LayoutParams:public ViewGroup::MarginLayoutParams{
     protected:
         friend RecyclerView;
         RecyclerView::ViewHolder* mViewHolder;
@@ -232,7 +232,7 @@ public:
         int getBindingAdapterPosition()const;
     };
 public:/*public classes*/
-    class CDROID_PUBLIC_API OnScrollListener:public EventSet{
+    class OnScrollListener:public EventSet{
     public:
         std::function<void(RecyclerView&,int)>onScrollStateChanged;//(RecyclerView& recyclerView, int newState){};
         std::function<void(RecyclerView&,int,int)>onScrolled;//(RecyclerView& recyclerView, int dx, int dy){};
@@ -243,13 +243,13 @@ public:/*public classes*/
      * callable, bool-testable, identity-comparable for add/remove. Fired from
      * setAdapterInternal when the adapter swaps. */
     typedef CallbackBase<void,Adapter*,Adapter*> OnAdapterChangeListener;
-    struct CDROID_PUBLIC_API OnChildAttachStateChangeListener:public EventSet {
+    struct OnChildAttachStateChangeListener:public EventSet {
         std::function<void(View&)>onChildViewAttachedToWindow;
         std::function<void(View&)>onChildViewDetachedFromWindow;
     };
     typedef CallbackBase<int,int,int>ChildDrawingOrderCallback;
     typedef std::function<View*(Recycler&,int,int)>ViewCacheExtension;
-    class CDROID_PUBLIC_API OnItemTouchListener:public EventSet{
+    class OnItemTouchListener:public EventSet{
     public:
         /* Plain callables; identity comparison (==) is EventSet's job. */
         std::function<bool(RecyclerView&,MotionEvent&)>onInterceptTouchEvent;//(RecyclerView& rv,MotionEvent& e);
@@ -351,7 +351,7 @@ private:/*private variables*/
      * than RETIREMENT_GRACE_MS ago are reclaimed at the next
      * removeAllViewsInLayout / by the dtor, so a long-lived RecyclerView
      * cannot accumulate one subtree per clear. */
-    struct CDROID_PUBLIC_API RetiredRow {
+    struct RetiredRow {
         View* view;
         int64_t parkedAtMs;   // SystemClock::elapsedRealtime() at park time
     };
@@ -917,11 +917,11 @@ protected:
     virtual bool shouldMeasureTwice();
     bool hasFlexibleChildInBothOrientations();
 public:
-    class CDROID_PUBLIC_API LayoutPrefetchRegistry{
+    class LayoutPrefetchRegistry{
     public:
         virtual void addPosition(int layoutPosition, int pixelDistance)=0;
     };
-    struct CDROID_PUBLIC_API Properties {
+    struct Properties {
         /** @attr ref androidx.recyclerview.R.styleable#RecyclerView_android_orientation */
         int orientation;
         /** @attr ref androidx.recyclerview.R.styleable#RecyclerView_spanCount */
@@ -1098,7 +1098,7 @@ class CDROID_PUBLIC_API RecyclerView::RecycledViewPool{
 private:
     friend RecyclerView::Recycler;
 protected:
-    class CDROID_PUBLIC_API ScrapData {
+    class ScrapData {
     public:
         std::vector<ViewHolder*> mScrapHeap;
         int mMaxScrap = DEFAULT_MAX_SCRAP;
@@ -1437,7 +1437,7 @@ private:
     // outer snapshot still holds (AOSP leans on GC there). Gate the sweep to
     // the OUTERMOST notify's exit instead.
     int mNotifyDepth = 0;
-    struct CDROID_PUBLIC_API NotifyScope {
+    struct NotifyScope {
         AdapterDataObservable& host;
         explicit NotifyScope(AdapterDataObservable& h) : host(h) { ++host.mNotifyDepth; }
         ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }

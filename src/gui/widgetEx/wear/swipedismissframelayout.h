@@ -24,7 +24,7 @@ class CDROID_PUBLIC_API SwipeDismissFrameLayout:public DismissibleFrameLayout {
 public:
     static constexpr float DEFAULT_DISMISS_DRAG_WIDTH_RATIO = 0.33f;
 
-    class CDROID_PUBLIC_API Callback:public EventSet{
+    class Callback:public EventSet{
     public:
         std::function<void(SwipeDismissFrameLayout&)> onSwipeStarted;
         std::function<void(SwipeDismissFrameLayout&)> onSwipeCanceled;

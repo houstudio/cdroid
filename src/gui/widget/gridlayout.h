@@ -48,14 +48,14 @@ public:
     class Alignment;
     class BaselineAlignment;
 protected:
-    class CDROID_PUBLIC_API MutableInt{
+    class MutableInt{
     public:
         int value;
         MutableInt(){reset();}
         MutableInt(int v){value=v;}
         void reset(){value=INT_MIN;}
     };
-    class CDROID_PUBLIC_API Interval{
+    class Interval{
     public:
         int min;
         int max;
@@ -66,7 +66,7 @@ protected:
         int hashCode()const;
         bool operator<(const Interval &l1) const;
     };
-    class CDROID_PUBLIC_API Arc{
+    class Arc{
     public:
         Interval span;
         const MutableInt* value = nullptr;
@@ -74,7 +74,7 @@ protected:
         Arc();
         Arc(const Interval& span,const MutableInt* value);
     };
-    class CDROID_PUBLIC_API Bounds{
+    class Bounds{
     public:
         friend class BaselineAlignment;
         int before;
@@ -89,7 +89,7 @@ protected:
         void include(GridLayout* gl,View* c,std::shared_ptr<Spec> spec,const Axis* axis, int size);
     };
 public:
-    class CDROID_PUBLIC_API Alignment{
+    class Alignment{
     public:
         virtual ~Alignment()=default;
         virtual int getGravityOffset(View*view,int dellDelta)const=0;
@@ -101,7 +101,7 @@ public:
         int hashCode()const;
     };
     static const Alignment*UNDEFINED_ALIGNMENT,*LEADING,*TRAILING,*TOP,*BOTTOM,*START,*END,*BASELINE,*LEFT,*RIGHT,*CENTER,*FILL;
-    class CDROID_PUBLIC_API Spec{
+    class Spec{
     public:
         static const std::shared_ptr<Spec> UNDEFINED;
         static constexpr float DEFAULT_WEIGHT =0.0f;
@@ -193,7 +193,7 @@ protected:
     };
 
 protected:
-    class CDROID_PUBLIC_API Axis{
+    class Axis{
     private:
         static constexpr int NEW = 0;
         static constexpr int PENDING = 1;
@@ -274,7 +274,7 @@ protected:
         void layout(int);
     };
 public:
-    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
+    class LayoutParams:public MarginLayoutParams{
     private:
         static constexpr int DEFAULT_WIDTH = WRAP_CONTENT;
         static constexpr int DEFAULT_HEIGHT= WRAP_CONTENT;

@@ -37,7 +37,7 @@ public:
     static constexpr int UNDERLINE = 1;
     DECLARE_UIEVENT(void,OnValueChangeListener,NumberPicker&,int,int);
     DECLARE_UIEVENT(const std::string,Formatter,int);
-    struct CDROID_PUBLIC_API OnScrollListener {
+    struct OnScrollListener {
         static constexpr int SCROLL_STATE_IDLE =0;
         static constexpr int SCROLL_STATE_TOUCH_SCROLL =1;
         static constexpr int SCROLL_STATE_FLING =2;
@@ -151,7 +151,7 @@ private:
        input EditText's filter — numeric mode caps typing at mMaxValue (and
        at the max value's digit length), displayed-values mode prefix-matches
        entries (typing 'a'/'p' selects AM/PM). */
-    class CDROID_PUBLIC_API InputTextFilter : public NumberKeyListener {
+    class InputTextFilter : public NumberKeyListener {
     public:
         InputTextFilter() = default;
         explicit InputTextFilter(NumberPicker* owner) : mOwner(owner) {}

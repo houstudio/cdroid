@@ -28,13 +28,13 @@ public:
     static constexpr int POSITION_MATRIX_FLAG = 0x01;    // must match flags in SkPathMeasure.h
     static constexpr int TANGENT_MATRIX_FLAG  = 0x02;
 private:
-    struct CDROID_PUBLIC_API Segment {
+    struct Segment {
         enum Type { Line, Cubic };
         int32_t type:2;
         int32_t ptIndex:30;
         double distance;
     };
-    struct CDROID_PUBLIC_API Contour {
+    struct Contour {
         size_t segmentStart;
         size_t segmentEnd;
         double length;

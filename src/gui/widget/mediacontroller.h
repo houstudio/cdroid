@@ -14,7 +14,7 @@ public:
     /* AOSP MediaController.MediaPlayerControl (MediaController.java:772-790):
        an app-implemented player handle. The controller BORROWS it — never
        freed here; null maps to AOSP's null mPlayer (early returns / NPEs). */
-    class CDROID_PUBLIC_API MediaPlayerControl {
+    class MediaPlayerControl {
     public:
         virtual void    start()=0;
         virtual void    pause()=0;

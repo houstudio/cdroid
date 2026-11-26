@@ -42,7 +42,7 @@ class CDROID_PUBLIC_API DialogFragmentNavigator : public Navigator{
 public:
     // androidx @Navigator.Name("dialog") — the class-keyed getNavigator<T>() face.
     static constexpr const char* kNavigatorName = "dialog";
-    class CDROID_PUBLIC_API Destination : public NavDestination{
+    class Destination : public NavDestination{
     public:
         explicit Destination(DialogFragmentNavigator* owner) : NavDestination((Navigator*)owner){}
         void onInflate(cdroid::Context* context, const AttributeSet& attrs) override;

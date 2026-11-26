@@ -392,7 +392,7 @@ public:
      * identity in AOSP. Here the sentinel role is carried by the per-field
      * cache flags in AbstractPart / the Uri subclasses (see uri.cc).
      **********************************************************************/
-    class CDROID_PUBLIC_API NotCachedHolder {
+    class NotCachedHolder {
     public:
         static const std::string NOT_CACHED;
     };
@@ -401,7 +401,7 @@ public:
      * Support for part implementations. (AOSP: package-private
      * AbstractPart/Part/PathPart.)
      **********************************************************************/
-    class CDROID_PUBLIC_API AbstractPart {
+    class AbstractPart {
     public:
         virtual ~AbstractPart();
         virtual std::string getEncoded() const = 0;
@@ -425,7 +425,7 @@ public:
      * Immutable wrapper of encoded and decoded versions of a URI part. Lazily
      * creates the encoded or decoded version from the other.
      */
-    class CDROID_PUBLIC_API Part : public AbstractPart {
+    class Part : public AbstractPart {
     public:
         /** A part with null values. AOSP: static final Part NULL. */
     CDROID_PUBLIC_API     static std::shared_ptr<const Part> NULL_();
@@ -463,7 +463,7 @@ public:
      * Immutable wrapper of encoded and decoded versions of a path part.
      * Lazily creates the encoded or decoded version from the other.
      */
-    class CDROID_PUBLIC_API PathPart : public AbstractPart {
+    class PathPart : public AbstractPart {
     public:
         /** A part with null values. AOSP: static final PathPart NULL. */
     CDROID_PUBLIC_API     static std::shared_ptr<const PathPart> NULL_();
@@ -514,7 +514,7 @@ public:
      * Wrapper for path segment array. (AOSP: PathSegments extends
      * AbstractList<String>.)
      **********************************************************************/
-    class CDROID_PUBLIC_API PathSegments {
+    class PathSegments {
     public:
     CDROID_PUBLIC_API     static std::shared_ptr<const PathSegments> EMPTY();
 
@@ -530,7 +530,7 @@ public:
     /**
      * Builds PathSegments.
      */
-    class CDROID_PUBLIC_API PathSegmentsBuilder {
+    class PathSegmentsBuilder {
     public:
     CDROID_PUBLIC_API     void add(const std::string& segment);
     CDROID_PUBLIC_API     std::shared_ptr<const PathSegments> build();
@@ -553,7 +553,7 @@ public:
      *
      * Use Uri::buildUpon() to obtain a builder representing an existing URI.
      **********************************************************************/
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     public:
     CDROID_PUBLIC_API     Builder();
 
@@ -655,7 +655,7 @@ protected:
      * Support for hierarchical URIs. (AOSP: private abstract
      * AbstractHierarchicalUri extends Uri.)
      **********************************************************************/
-    class CDROID_PUBLIC_API Uri::AbstractHierarchicalUri : public Uri {
+    class Uri::AbstractHierarchicalUri : public Uri {
     public:
         virtual std::string getLastPathSegment() const;
         virtual std::string getEncodedUserInfo() const;
@@ -681,7 +681,7 @@ protected:
      * hierarchical, but we extend AbstractHierarchicalUri in case we need
      * the hierarchical functionality. (AOSP: private static class StringUri.)
      */
-    class CDROID_PUBLIC_API Uri::StringUri : public Uri::AbstractHierarchicalUri {
+    class Uri::StringUri : public Uri::AbstractHierarchicalUri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 1;
@@ -773,7 +773,7 @@ protected:
     /**
      * Opaque URI. (AOSP: private static class OpaqueUri extends Uri.)
      */
-    class CDROID_PUBLIC_API Uri::OpaqueUri : public Uri {
+    class Uri::OpaqueUri : public Uri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 2;
@@ -831,7 +831,7 @@ protected:
      * Hierarchical Uri. (AOSP: private static class HierarchicalUri extends
      * AbstractHierarchicalUri.)
      */
-    class CDROID_PUBLIC_API Uri::HierarchicalUri : public Uri::AbstractHierarchicalUri {
+    class Uri::HierarchicalUri : public Uri::AbstractHierarchicalUri {
     public:
         /** Used in parcelling. */
         static constexpr int TYPE_ID = 3;

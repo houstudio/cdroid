@@ -22,7 +22,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API CountDownTimer {
 public:
-    struct CDROID_PUBLIC_API TimerListener{
+    struct TimerListener{
         std::function<void(int64_t)>onTick;
         std::function<void()>onFinish;
     };

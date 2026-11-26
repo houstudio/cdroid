@@ -38,7 +38,7 @@ private:
     int  mOriginalDuration = 0;
     int  mAlpha = 0;        // no-arg ctor path leaves these uninit otherwise
 
-    class CDROID_PUBLIC_API TransitionState:public LayerDrawable::LayerState{
+    class TransitionState:public LayerDrawable::LayerState{
     public:
         TransitionState(TransitionState* orig, TransitionDrawable* owner, Resources* res);
         TransitionDrawable*newDrawable()override;

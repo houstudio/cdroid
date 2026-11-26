@@ -90,7 +90,7 @@ public:
         return true;
     }
 
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         std::function<bool(ActionMode&,Menu&)> onCreateActionMode;//(ActionMode& mode, Menu& menu);
 
         std::function<bool(ActionMode&,Menu&)>onPrepareActionMode;//(ActionMode& mode, Menu& menu);
@@ -110,7 +110,7 @@ public:
      * {@link ActionMode#TYPE_FLOATING} to ensure the positioning doesn't obscure app content. If
      * an app fails to provide a subclass of this class, a default implementation will be used.
      */
-    class CDROID_PUBLIC_API Callback2:public ActionMode::Callback {
+    class Callback2:public ActionMode::Callback {
     public:
         /**
          * Called when an ActionMode needs to be positioned on screen, potentially occluding view

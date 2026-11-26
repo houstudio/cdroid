@@ -37,7 +37,7 @@ public:
      * resource id, R.xml.<name>; 0 = none). The layout lives here (a UI
      * concern), not on InputMethod (an engine), so the engine stays decoupled
      * from the keyboard UI. */
-    struct CDROID_PUBLIC_API ImMethod{
+    struct ImMethod{
         std::string name;
         InputMethod* method;
         int layout;

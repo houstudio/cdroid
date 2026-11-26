@@ -49,7 +49,7 @@ public:
         return mVirtualKeys;
     }
 private:
-    class CDROID_PUBLIC_API Parser {
+    class Parser {
         VirtualKeyMap* mMap;
         Tokenizer* mTokenizer;
     public:

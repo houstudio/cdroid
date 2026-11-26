@@ -23,7 +23,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API OpReorderer{
 public:
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         std::function<AdapterHelper::UpdateOp*(int,int,int,void*)> obtainUpdateOp;//(int cmd, int startPosition, int itemCount, Object payload);
         std::function<void(AdapterHelper::UpdateOp*)> recycleUpdateOp;//(AdapterHelper::UpdateOp* op);
     };

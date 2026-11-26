@@ -24,7 +24,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API DrawableContainer:public Drawable,Drawable::Callback{
 protected:
-    class CDROID_PUBLIC_API DrawableContainerState:public std::enable_shared_from_this<DrawableContainerState>,public ConstantState{
+    class DrawableContainerState:public std::enable_shared_from_this<DrawableContainerState>,public ConstantState{
     private:
         Drawable*prepareDrawable(Drawable* child);
     public:

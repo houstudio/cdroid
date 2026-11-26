@@ -14,7 +14,7 @@ namespace cdroid{
 // weight/style/index/axis, and aliases.
 
 struct CDROID_PUBLIC_API FontConfig {
-    struct CDROID_PUBLIC_API Font {
+    struct Font {
         std::string fontName;                 // filename text inside <font>, trimmed
         std::string fileName;                 // resolved: fontDir + fontName
         int weight = 400;                      // <font weight="...">
@@ -22,12 +22,12 @@ struct CDROID_PUBLIC_API FontConfig {
         int index = 0;                         // TTC face index
         std::vector<FontVariationAxis> axes;  // <axis> children
     };
-    struct CDROID_PUBLIC_API Family {
+    struct Family {
         std::string name;   // non-empty => named family (sans-serif/serif/...); empty => fallback
         std::string lang;   // BCP47 lang tag, mainly for fallback families
         std::vector<Font> fonts;
     };
-    struct CDROID_PUBLIC_API Alias {
+    struct Alias {
         std::string name;   // alias name, e.g. "sans-serif-medium"
         std::string to;     // target family name, e.g. "sans-serif"
         int weight = 0;

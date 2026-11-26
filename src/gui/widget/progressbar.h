@@ -31,7 +31,7 @@ class CDROID_PUBLIC_API ProgressBar:public View{
 public:
     /* AOSP ProgressBar.SavedState (36:2256-2293): progress +
      * secondaryProgress over View.BaseSavedState. */
-    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
+    class SavedState:public View::BaseSavedState {
     public:
         int progress;
         int secondaryProgress;

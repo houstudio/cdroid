@@ -62,7 +62,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "MultiSelectListPreference"; }
 
-    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
+    class SavedState : public Preference::BaseSavedState {
     public:
         std::set<std::string> mValues;
         SavedState(Parcel& source);

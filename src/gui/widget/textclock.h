@@ -35,7 +35,7 @@ public:
      * broadcast channel). The AOSP pair register/unregisterFormatChangeObserver
      * is not carried: CDROID has no settings store (12/24-hour derives from
      * the locale), so there is nothing to observe. */
-    class CDROID_PUBLIC_API ClockEventDelegate {
+    class ClockEventDelegate {
     private:
         Context* mContext;
     public:
@@ -78,7 +78,7 @@ private:
     ClockEventDelegate* mClockEventDelegate;
     // AOSP mIntentReceiver (TextClock.java:169-180): the anonymous
     // BroadcastReceiver, as a nested class with the ported onReceive.
-    class CDROID_PUBLIC_API IntentReceiver : public BroadcastReceiver {
+    class IntentReceiver : public BroadcastReceiver {
     public:
         void onReceive(Context* context, Intent& intent) override;
         TextClock* mOwner = nullptr;   // the enclosing clock (set at attach)

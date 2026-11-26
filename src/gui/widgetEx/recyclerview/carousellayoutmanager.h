@@ -15,7 +15,7 @@ public:
     static constexpr int MAX_VISIBLE_ITEMS = 3;
 
     typedef CallbackBase<void,int>OnCenterItemSelectionListener;
-    struct CDROID_PUBLIC_API ItemTransformation {
+    struct ItemTransformation {
         float mScaleX;
         float mScaleY;
         float mTranslationX;

@@ -28,7 +28,7 @@ public:
     static constexpr int PADDING_MODE_INNER=1;
     static constexpr int PADDING_MODE_STACK=2;
 protected:
-    class CDROID_PUBLIC_API ChildDrawable{
+    class ChildDrawable{
     public:
         bool canApplyTheme()const;
     public:
@@ -45,7 +45,7 @@ protected:
         void setDensity(int targetDensity);
         void applyDensityScaling(int sourceDensity, int targetDensity);
     };
-    class CDROID_PUBLIC_API LayerState:public std::enable_shared_from_this<LayerState>,public ConstantState{ 
+    class LayerState:public std::enable_shared_from_this<LayerState>,public ConstantState{ 
     public:
         int mDensity;
         int mPaddingTop,mPaddingBottom;

@@ -22,7 +22,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API AnimationScaleListDrawable:public DrawableContainer,public Animatable {
 protected:
-    class CDROID_PUBLIC_API AnimationScaleListState:public DrawableContainerState {
+    class AnimationScaleListState:public DrawableContainerState {
         // AOSP int[] mThemeAttrs: theme-dependent attr ids, shallow-copied from
         // the source state on clone (AOSP never assigns it at inflate here, so
         // it stays empty unless a subclass fills it; kept for parity).

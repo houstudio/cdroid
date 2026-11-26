@@ -38,7 +38,7 @@ private:
     static constexpr int STYLE_PATTERNED = 1;
     static constexpr bool FORCE_PATTERNED_STYLE = true;
 private:
-    class CDROID_PUBLIC_API RippleState:public LayerDrawable::LayerState{
+    class RippleState:public LayerDrawable::LayerState{
     public:
         std::vector<int>mTouchThemeAttrs;
         int mMaxRadius;

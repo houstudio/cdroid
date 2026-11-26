@@ -35,7 +35,7 @@ public:
     static constexpr int THEME_HOLO_LIGHT           = 3;
     static constexpr int THEME_DEVICE_DEFAULT_DARK  = 4;
     static constexpr int THEME_DEVICE_DEFAULT_LIGHT = 5;
-    class CDROID_PUBLIC_API Builder{
+    class Builder{
     private:
         AlertController::AlertParams* P;
     public:

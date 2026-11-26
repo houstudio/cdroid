@@ -25,7 +25,7 @@ class Handler;  // core/handler.h: executeActions 把预挂 runnable 转投到�
 
 class CDROID_PUBLIC_API HandlerActionQueue {
 private:
-    class CDROID_PUBLIC_API HandlerAction {
+    class HandlerAction {
     public:
         Runnable action;
         long delay;

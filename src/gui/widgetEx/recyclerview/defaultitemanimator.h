@@ -43,7 +43,7 @@ protected:
     std::vector<RecyclerView::ViewHolder*> mRemoveAnimations;
     std::vector<RecyclerView::ViewHolder*> mChangeAnimations;
 
-    class CDROID_PUBLIC_API MoveInfo {
+    class MoveInfo {
     public:
         RecyclerView::ViewHolder* holder;
         int fromX, fromY, toX, toY;
@@ -51,7 +51,7 @@ protected:
         MoveInfo(RecyclerView::ViewHolder* holder, int fromX, int fromY, int toX, int toY);
     };
 
-    class CDROID_PUBLIC_API ChangeInfo {
+    class ChangeInfo {
     public:
         RecyclerView::ViewHolder* oldHolder, *newHolder;
         int fromX, fromY, toX, toY ,useCount;

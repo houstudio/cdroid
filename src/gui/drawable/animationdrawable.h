@@ -22,7 +22,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API AnimationDrawable:public DrawableContainer,public Animatable{
 private:
-    class CDROID_PUBLIC_API AnimationState:public DrawableContainer::DrawableContainerState{
+    class AnimationState:public DrawableContainer::DrawableContainerState{
     public:
         bool mOneShot; 
         std::vector<int>mDurations;

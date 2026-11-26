@@ -33,7 +33,7 @@ namespace lifecycle{
 
 class CDROID_PUBLIC_API ViewModelProvider{
 public:
-    class CDROID_PUBLIC_API Factory{
+    class Factory{
     public:
         virtual ~Factory() = default;
         virtual ViewModel* create(const std::string& modelClass, CreationExtras& extras) = 0;

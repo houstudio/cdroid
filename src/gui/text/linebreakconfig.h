@@ -26,7 +26,7 @@ private:
     int mLineBreakWordStyle=LINE_BREAK_WORD_STYLE_NONE;
     int mHyphenation = HYPHENATION_UNSPECIFIED;
 public:
-    class CDROID_PUBLIC_API Builder {
+    class Builder {
     private:
         int mLineBreakStyle = LineBreakConfig::LINE_BREAK_STYLE_UNSPECIFIED;
         int mLineBreakWordStyle = LineBreakConfig::LINE_BREAK_WORD_STYLE_UNSPECIFIED;

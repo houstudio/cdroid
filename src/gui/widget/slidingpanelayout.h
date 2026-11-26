@@ -38,7 +38,7 @@ public:
     /* The user cannot swipe between list and detail panes, though the app can open or close the
      * detail pane programmatically. */
     static constexpr int LOCK_MODE_LOCKED = 3;
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::MarginLayoutParams {
+    class LayoutParams:public ViewGroup::MarginLayoutParams {
     public:
         float weight = 0;
         bool slideable=false;
@@ -52,7 +52,7 @@ public:
         LayoutParams(Context* c, const AttributeSet& attrs);
     };
 
-    struct CDROID_PUBLIC_API PanelSlideListener:public EventSet{
+    struct PanelSlideListener:public EventSet{
         std::function<void(View&/*panel*/,float/*slideOffset*/)>onPanelSlide;
         std::function<void(View&/*panel*/)>onPanelOpened;
         std::function<void(View&/*panel*/)>onPanelClosed;

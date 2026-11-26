@@ -24,7 +24,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API StateListDrawable:public DrawableContainer{
 protected:
-    class CDROID_PUBLIC_API StateListState:public DrawableContainerState{
+    class StateListState:public DrawableContainerState{
     public:
         // AOSP mThemeAttrs: ?attr ids captured at inflate, re-resolved by applyTheme.
         std::vector<int> mThemeAttrs;

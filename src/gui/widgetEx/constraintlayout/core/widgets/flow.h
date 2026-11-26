@@ -92,7 +92,7 @@ class CDROID_PUBLIC_API Flow : public VirtualLayout {
 
     // A single chain row. Java's non-static inner class; holds a Flow back-pointer to reach the
     // owning Flow's gap/padding/displayed-widgets helpers (mirrors Flow.this access).
-    class CDROID_PUBLIC_API WidgetsList {
+    class WidgetsList {
       public:
         WidgetsList(Flow* flow, int orientation,
                     ConstraintAnchor* left, ConstraintAnchor* top,

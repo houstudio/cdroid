@@ -13,7 +13,7 @@ public:
     /**
      * Called by menu implementation to notify another component of open/close events.
      */
-    struct CDROID_PUBLIC_API Callback {
+    struct Callback {
         /**
          * Called when a menu is closing.
          * @param menu

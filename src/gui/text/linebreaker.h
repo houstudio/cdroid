@@ -26,7 +26,7 @@ public:
         JUSTIFICATION_MODE_INTER_CHARACTER=2
     };
 public:
-    class CDROID_PUBLIC_API ParagraphConstraints {
+    class ParagraphConstraints {
     private:
         float mWidth = 0;
         float mFirstWidth = 0;
@@ -71,7 +71,7 @@ public:
         }
     };
 
-    class CDROID_PUBLIC_API Result {
+    class Result {
     private:
         friend LineBreaker;
         static constexpr int TAB_MASK = 0x20000000;

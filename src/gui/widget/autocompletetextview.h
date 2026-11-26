@@ -51,7 +51,7 @@ public:
     /* AOSP AutoCompleteTextView.Validator: makes sure the text entered in
      * this TextView complies with a format; when the user leaves with an
      * invalid value performValidation() asks it to fix the text. */
-    class CDROID_PUBLIC_API Validator{
+    class Validator{
     public:
         virtual ~Validator() = default;
         virtual bool isValid(const std::string& text) const = 0;

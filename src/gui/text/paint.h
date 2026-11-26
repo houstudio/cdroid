@@ -31,14 +31,14 @@ public:
         END_HYPHEN_EDIT_INSERT_UCAS_HYPHEN = 0x05,
         END_HYPHEN_EDIT_INSERT_ZWJ_AND_HYPHEN = 0x06
     };
-    struct CDROID_PUBLIC_API FontMetrics {
+    struct FontMetrics {
         float top;
         float ascent;
         float descent;
         float bottom;
         float leading;
     };
-    struct CDROID_PUBLIC_API FontMetricsInt {
+    struct FontMetricsInt {
         int top;
         int ascent;
         int descent;

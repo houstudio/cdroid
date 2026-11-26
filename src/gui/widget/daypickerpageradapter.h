@@ -28,7 +28,7 @@ public:
     DECLARE_UIEVENT(void,OnDaySelectedListener,DayPickerPagerAdapter& view,Calendar& day);
 private:
     static constexpr int MONTHS_IN_YEAR=12;
-    class CDROID_PUBLIC_API ViewHolder {
+    class ViewHolder {
     public:
         int position;
         View* container;

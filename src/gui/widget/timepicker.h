@@ -147,7 +147,7 @@ public:
     //AutofillValue getAutofillValue() override;
     //void resetAutofilledValue() { mAutofilledValue = 0; }override
 
-    class CDROID_PUBLIC_API SavedState:public View::BaseSavedState {
+    class SavedState:public View::BaseSavedState {
     private:
         int mHour;
         int mMinute;

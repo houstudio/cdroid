@@ -39,14 +39,14 @@ public:
         INVALID_POSITION =-1,
         SYNC_MAX_DURATION_MILLIS=100
     };
-    struct CDROID_PUBLIC_API OnItemSelectedListener{
+    struct OnItemSelectedListener{
         std::function<void(AdapterView&parent, View& view, int position, long id)>onItemSelected;
         std::function<void(AdapterView&parent)>onNothingSelected;
     };
     typedef std::function<void (AdapterView& parent,View& view, int position, long id)>OnItemClickListener;
     typedef std::function<bool (AdapterView& parent,View& view, int position, long id)>OnItemLongClickListener;
     
-    class CDROID_PUBLIC_API AdapterContextMenuInfo:public ContextMenuInfo {
+    class AdapterContextMenuInfo:public ContextMenuInfo {
     public: 
         AdapterContextMenuInfo(View* targetView, int position, long id);
         /**

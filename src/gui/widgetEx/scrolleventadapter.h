@@ -30,7 +30,7 @@ private:
     static constexpr int STATE_IN_PROGRESS_FAKE_DRAG = 4;
     static constexpr int NO_POSITION = -1;
 private:
-    class CDROID_PUBLIC_API ScrollEventValues {
+    class ScrollEventValues {
     public:
         int mPosition;
         float mOffset;

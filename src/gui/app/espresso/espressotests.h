@@ -25,7 +25,7 @@ namespace espresso {
 
 class CDROID_PUBLIC_API EspressoTestRegistry {
 public:
-    struct CDROID_PUBLIC_API Entry {
+    struct Entry {
         std::string name;
         std::function<void()> fn;
     };

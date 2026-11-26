@@ -77,7 +77,7 @@ class CDROID_PUBLIC_API MotionScene {
     }
 
     // A click handler: when `targetId` is clicked, perform `clickAction` on the transition.
-    struct CDROID_PUBLIC_API OnClick {
+    struct OnClick {
         int targetId = UNSET;
         int clickAction = 0; // flag: toggle / transitionToEnd / transitionToStart / jumpToEnd / jumpToStart
     };
@@ -86,7 +86,7 @@ class CDROID_PUBLIC_API MotionScene {
     // auto-complete on release. Drag drives progress linearly over the layout's (or anchor's)
     // dimension; release settles via spring (SpringStopEngine) or continuous-velocity fling
     // (StopLogicEngine) carrying the gesture velocity, with nestedScrollFlags honored.
-    struct CDROID_PUBLIC_API OnSwipe {
+    struct OnSwipe {
         static constexpr int DRAG_UP = 0, DRAG_DOWN = 1, DRAG_LEFT = 2, DRAG_RIGHT = 3,
                              DRAG_START = 4, DRAG_END = 5;
         static constexpr int SIDE_TOP = 0, SIDE_LEFT = 1, SIDE_RIGHT = 2, SIDE_BOTTOM = 3,
@@ -116,7 +116,7 @@ class CDROID_PUBLIC_API MotionScene {
     };
 
     // One transition between two ConstraintSets. (Java: MotionScene.Transition.)
-    class CDROID_PUBLIC_API Transition {
+    class Transition {
       public:
         // clickAction flag values (match attrs.xml OnClick clickAction flags).
         static constexpr int FLAG_TOGGLE             = 0x0011;

@@ -39,7 +39,7 @@ public:
     // objects). GetString() hands out the resource's private pool buffers —
     // treat them as READ-ONLY: an in-place mutation would poison the cache
     // for every later caller.
-    struct CDROID_PUBLIC_API LocaleResource {
+    struct LocaleResource {
         explicit LocaleResource(const Locale& locale);
         // DataResource frees its pool in the destructor; a copied pair would
         // double-free it. The cache hands out shared_ptr exactly so nobody

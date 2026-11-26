@@ -32,7 +32,7 @@ namespace cdroid {
 class CDROID_PUBLIC_API StableIdStorage {
 public:
     /** Provided by the storage to a NestedAdapterWrapper. */
-    class CDROID_PUBLIC_API StableIdLookup {
+    class StableIdLookup {
     public:
         virtual ~StableIdLookup() = default;
         virtual long localToGlobal(long localId) = 0;
@@ -51,7 +51,7 @@ public:
 /** Stable id storage when ConcatAdapter is configured to have no stable ids. */
 class CDROID_PUBLIC_API NoStableIdStorage : public StableIdStorage {
 private:
-    class CDROID_PUBLIC_API NoIdLookup : public StableIdLookup {
+    class NoIdLookup : public StableIdLookup {
     public:
         long localToGlobal(long /*localId*/) override {
             return RecyclerView::NO_ID;
@@ -69,7 +69,7 @@ public:
  */
 class CDROID_PUBLIC_API SharedPoolStableIdStorage : public StableIdStorage {
 private:
-    class CDROID_PUBLIC_API SameIdLookup : public StableIdLookup {
+    class SameIdLookup : public StableIdLookup {
     public:
         long localToGlobal(long localId) override {
             return localId;
@@ -93,7 +93,7 @@ private:
         return mNextStableId++;
     }
 
-    class CDROID_PUBLIC_API WrapperStableIdLookup : public StableIdLookup {
+    class WrapperStableIdLookup : public StableIdLookup {
     private:
         IsolatedStableIdStorage& mStorage;
         LongSparseArray<int64_t> mLocalToGlobalLookup;

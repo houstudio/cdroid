@@ -55,7 +55,7 @@ void scheduleViewReclaim(ViewGroup* cont, View* view, Fragment* fragment,
 class CDROID_PUBLIC_API SpecialEffectsController{
 public:
     class Effect; // forward (defined below Operation)
-    class CDROID_PUBLIC_API Operation{
+    class Operation{
     public:
         enum class State{ REMOVED, VISIBLE, GONE, INVISIBLE };
         enum class LifecycleImpact{ NONE, ADDING, REMOVING };
@@ -86,7 +86,7 @@ public:
         std::function<void()> mReclaimHook;
     };
 
-    class CDROID_PUBLIC_API Effect{
+    class Effect{
     public:
         Effect(Operation* op) : mOperation(op){}
         virtual ~Effect(){}
@@ -140,7 +140,7 @@ private:
     // so the fragment's mView slot may still point at the parked tree — the reclaim
     // clears the slot or a later ~Fragment derefs freed memory (empirically: app-exit
     // drain ordering, SubBFragment crash).
-    struct CDROID_PUBLIC_API DeferredExitView {
+    struct DeferredExitView {
         View* view;
         Fragment* fragment;
         std::weak_ptr<bool> fragmentAlive;

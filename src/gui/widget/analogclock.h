@@ -35,7 +35,7 @@ private:
      * clock's own per-part tint record, NOT View's background TintInfo.
      * C++: nested class. No BlendMode class in the port, so mTintBlendMode is
      * the int face (BlendMode::Mode values from core/porterduff.h; -1 == null). */
-    class CDROID_PUBLIC_API TintInfo{
+    class TintInfo{
     public:
         bool mHasTintList = false;                  // AOSP :900
         cdroid::RefPtr<ColorStateList> mTintList;   // AOSP :901
@@ -63,7 +63,7 @@ private:
     Runnable mTick;
     // AOSP AnalogClock.java:790-800 receiver + delegate state over
     // Context.registerReceiver (see TextClock::ClockEventDelegate).
-    class CDROID_PUBLIC_API IntentReceiver : public BroadcastReceiver {
+    class IntentReceiver : public BroadcastReceiver {
     public:
         void onReceive(Context* context, Intent& intent) override;
         AnalogClock* mOwner = nullptr;

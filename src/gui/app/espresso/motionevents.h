@@ -20,7 +20,7 @@ class UiController;
 class CDROID_PUBLIC_API MotionEvents {
 public:
     /** Holds the result of a down motion. */
-    struct CDROID_PUBLIC_API DownResultHolder {
+    struct DownResultHolder {
         MotionEvent* down;
         bool longPress;
     };

@@ -32,7 +32,7 @@ class Bundle;
 class CDROID_PUBLIC_API AccessibilityViewCommand {
 public:
     /** Object containing arguments passed into an AccessibilityViewCommand. */
-    class CDROID_PUBLIC_API CommandArguments {
+    class CommandArguments {
     public:
         virtual ~CommandArguments() = default;
         void setBundle(Bundle* bundle);
@@ -50,46 +50,46 @@ public:
 
     /** Arguments for AccessibilityNodeInfo::AccessibilityAction
         ACTION_NEXT_AT_MOVEMENT_GRANULARITY / ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY. */
-    class CDROID_PUBLIC_API MoveAtGranularityArguments : public CommandArguments {
+    class MoveAtGranularityArguments : public CommandArguments {
     public:
         int getGranularity() const;
         bool getExtendSelection() const;
     };
 
     /** Arguments for ACTION_NEXT_HTML_ELEMENT / ACTION_PREVIOUS_HTML_ELEMENT. */
-    class CDROID_PUBLIC_API MoveHtmlArguments : public CommandArguments {
+    class MoveHtmlArguments : public CommandArguments {
     public:
         std::string getHTMLElement() const;
     };
 
     /** Arguments for ACTION_SET_SELECTION. */
-    class CDROID_PUBLIC_API SetSelectionArguments : public CommandArguments {
+    class SetSelectionArguments : public CommandArguments {
     public:
         int getStart() const;
         int getEnd() const;
     };
 
     /** Arguments for ACTION_SET_TEXT. */
-    class CDROID_PUBLIC_API SetTextArguments : public CommandArguments {
+    class SetTextArguments : public CommandArguments {
     public:
         std::string getText() const;
     };
 
     /** Arguments for ACTION_SCROLL_TO_POSITION. */
-    class CDROID_PUBLIC_API ScrollToPositionArguments : public CommandArguments {
+    class ScrollToPositionArguments : public CommandArguments {
     public:
         int getRow() const;
         int getColumn() const;
     };
 
     /** Arguments for ACTION_SET_PROGRESS. */
-    class CDROID_PUBLIC_API SetProgressArguments : public CommandArguments {
+    class SetProgressArguments : public CommandArguments {
     public:
         float getProgress() const;
     };
 
     /** Arguments for ACTION_MOVE_WINDOW. */
-    class CDROID_PUBLIC_API MoveWindowArguments : public CommandArguments {
+    class MoveWindowArguments : public CommandArguments {
     public:
         int getX() const;
         int getY() const;

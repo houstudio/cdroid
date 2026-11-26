@@ -24,7 +24,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API AbsoluteLayout:public ViewGroup{
 public:
-    class CDROID_PUBLIC_API LayoutParams:public ViewGroup::LayoutParams{
+    class LayoutParams:public ViewGroup::LayoutParams{
     public:
         int x;
         int y;

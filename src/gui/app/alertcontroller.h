@@ -45,7 +45,7 @@ public:
     // the posted teardown runs.
     void unbindListAdapter();
     DECLARE_UIEVENT(void,OnPrepareListViewListener,ListView&);
-    class CDROID_PUBLIC_API RecycleListView:public ListView {
+    class RecycleListView:public ListView {
     private:
         friend class AlertController;
         int mPaddingTopNoTitle;
@@ -57,7 +57,7 @@ public:
         RecycleListView(Context* context,const AttributeSet* attrs);
         void setHasDecor(bool hasTitle, bool hasButtons);
     };
-    class CDROID_PUBLIC_API AlertParams {
+    class AlertParams {
     public:
         Context* mContext;
         // True when mContext is a ContextThemeWrapper owned by this AlertParams

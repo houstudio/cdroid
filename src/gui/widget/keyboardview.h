@@ -16,7 +16,7 @@ class PopupWindow;
 
 class CDROID_PUBLIC_API KeyboardView:public View{
 public:
-    class CDROID_PUBLIC_API  OnKeyboardActionListener {
+    class  OnKeyboardActionListener {
     public:
         /**Called when the user presses a key. This is sent before the {@link #onKey} is called.
          * For keys that repeat, this is only called once.
@@ -82,7 +82,7 @@ private:
     static constexpr int MAX_NEARBY_KEYS = 12;
     static constexpr int MULTITAP_INTERVAL =800;
 
-    class CDROID_PUBLIC_API SwipeTracker{
+    class SwipeTracker{
     protected:
         static constexpr int NUM_PAST =4 ;
         static constexpr int LONGEST_PAST_TIME = 200;

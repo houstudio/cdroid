@@ -87,7 +87,7 @@ public:
     // A deferred commit, mirroring androidx FragmentManager: commit() enqueues a record and
     // scheduleCommit() posts mExecCommit to the host Handler; the real executeOps()+state
     // sweep runs on the next main-loop iteration (execPendingActions).
-    class CDROID_PUBLIC_API OpGenerator{
+    class OpGenerator{
     public:
         virtual ~OpGenerator() = default;
         // Append this generator's BackStackRecord(s) to records and whether each is a pop.

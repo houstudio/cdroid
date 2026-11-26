@@ -72,7 +72,7 @@ private:
     bool scrollOnce(AccessibilityNodeInfo* root);
 
     // --- script mode ---
-    struct CDROID_PUBLIC_API Command {
+    struct Command {
         std::string verb;        // wait/wait-absent/click/long-click/scroll/set-progress/set-text/tap/perform/assert/assert-absent/dump/sleep/back/sclick
         bool byText = true;      // selector kind: text= / id=
         bool exact = false;      // quoted selector: exact label match (AOSP By.text(Pattern "^...$"));
@@ -112,7 +112,7 @@ private:
      * STACKED targets (dial-style UIs layer clickables at identical bounds):
      * without it "find cursor, take next" always hits the first twin and the
      * sweep pins on one node forever (hauswirt's "2/11" 40-click loop). */
-    struct CDROID_PUBLIC_API TargetKey {
+    struct TargetKey {
         std::string cls;
         int left = 0, top = 0;
         int rank = 0;  // Nth node with this cls+left+top in the sorted snapshot
@@ -179,7 +179,7 @@ private:
     static constexpr long LONGPRESS_TIMEOUT_MS = 400;
     static constexpr long GAP_THRESHOLD_MS = 200;
     static constexpr long GAP_SLEEP_CAP_MS = 5000;
-    struct CDROID_PUBLIC_API Gesture {
+    struct Gesture {
         bool down = false;
         float x0 = 0, y0 = 0;     // ACTION_DOWN position
         float x = 0, y = 0;       // latest position

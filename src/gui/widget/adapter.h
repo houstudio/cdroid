@@ -60,7 +60,7 @@ private:
     std::vector<std::unique_ptr<DataSetObserver>> mObservers;
     std::vector<std::unique_ptr<DataSetObserver>> mRetiredObservers;
     int mNotifyDepth = 0;
-    struct CDROID_PUBLIC_API NotifyScope {
+    struct NotifyScope {
         DataSetObservable& host;
         explicit NotifyScope(DataSetObservable& h) : host(h) { ++host.mNotifyDepth; }
         ~NotifyScope() { if (--host.mNotifyDepth == 0) host.mRetiredObservers.clear(); }

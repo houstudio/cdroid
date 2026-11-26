@@ -24,7 +24,7 @@
 namespace cdroid{
 class CDROID_PUBLIC_API ViewInfoStore {
 protected:
-    class CDROID_PUBLIC_API InfoRecord {
+    class InfoRecord {
         static constexpr int FLAG_DISAPPEARED = 1;
         static constexpr int FLAG_APPEAR = 1 << 1;
         static constexpr int FLAG_PRE  = 1 << 2;
@@ -46,7 +46,7 @@ protected:
         InfoRecord();
     };
 public:
-    struct CDROID_PUBLIC_API ProcessCallback {
+    struct ProcessCallback {
         std::function<void(RecyclerView::ViewHolder*,RecyclerView::ItemAnimator::ItemHolderInfo*,
 			RecyclerView::ItemAnimator::ItemHolderInfo*)> processDisappeared;
 	    //(RecyclerView::ViewHolder* viewHolder,RecyclerView::ItemAnimator::ItemHolderInfo* preInfo, RecyclerView::ItemAnimator::ItemHolderInfo* postInfo);

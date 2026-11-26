@@ -35,7 +35,7 @@ private:
     Runnable mPendingCheckForTap;
     int mTouchMode = TOUCH_MODE_NONE;
 
-    class CDROID_PUBLIC_API ViewAndMetaData {
+    class ViewAndMetaData {
     public:
         View* view;
         int relativeIndex;
@@ -120,7 +120,7 @@ public:
     void deferNotifyDataSetChanged();
     virtual void advance();
 
-    class CDROID_PUBLIC_API SavedState : public View::BaseSavedState {
+    class SavedState : public View::BaseSavedState {
     public:
         int whichChild;
         SavedState(Parcelable& superState, int whichChild);

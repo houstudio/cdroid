@@ -22,7 +22,7 @@ namespace cdroid{
 class RecyclerView;
 class CDROID_PUBLIC_API GapWorker{
 protected:
-    class CDROID_PUBLIC_API Task {
+    class Task {
     public:
         bool neededNextFrame;
         int viewVelocity;
@@ -68,7 +68,7 @@ protected:
     /**
      * Prefetch information associated with a specific RecyclerView.
      */
-    class CDROID_PUBLIC_API LayoutPrefetchRegistryImpl:public RecyclerView::LayoutManager::LayoutPrefetchRegistry {
+    class LayoutPrefetchRegistryImpl:public RecyclerView::LayoutManager::LayoutPrefetchRegistry {
         int mPrefetchDx=0;
         int mPrefetchDy=0;
         int mCount;

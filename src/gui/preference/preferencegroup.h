@@ -43,7 +43,7 @@ public:
      * PreferenceFragment#scrollToPreference can determine the correct scroll
      * position to request.
      */
-    class CDROID_PUBLIC_API PreferencePositionCallback {
+    class PreferencePositionCallback {
     public:
         virtual ~PreferencePositionCallback() = default;
         /** Returns the adapter position of the first Preference with the key. */
@@ -125,7 +125,7 @@ public:
 
     std::string getPreferenceClassName() const override { return "PreferenceGroup"; }
 
-    class CDROID_PUBLIC_API SavedState : public Preference::BaseSavedState {
+    class SavedState : public Preference::BaseSavedState {
     public:
         int mInitialExpandedChildrenCount;
         SavedState(Parcel& source);

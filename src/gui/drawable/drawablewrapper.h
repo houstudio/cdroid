@@ -25,7 +25,7 @@ namespace cdroid{
 
 class CDROID_PUBLIC_API DrawableWrapper:public Drawable,public Drawable::Callback{
 protected:
-    class CDROID_PUBLIC_API DrawableWrapperState:public std::enable_shared_from_this<DrawableWrapperState>,public ConstantState{
+    class DrawableWrapperState:public std::enable_shared_from_this<DrawableWrapperState>,public ConstantState{
     public:
         int mDensity;
         int mSrcDensityOverride;

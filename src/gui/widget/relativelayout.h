@@ -50,7 +50,7 @@ public:
     static constexpr int ALIGN_PARENT_END         = 21;
     static constexpr int VERB_COUNT               = 22;
 
-    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
+    class LayoutParams:public MarginLayoutParams{
     private:
         int mRules[VERB_COUNT];
         int mInitialRules[VERB_COUNT];
@@ -80,9 +80,9 @@ public:
         const int* getRules();
     };
 private:
-    class CDROID_PUBLIC_API DependencyGraph{
+    class DependencyGraph{
     public:
-        class CDROID_PUBLIC_API Node{
+        class Node{
         public:
             View*view;
             /*The list of dependents for this node; a dependent is a node
@@ -103,7 +103,7 @@ private:
         void getSortedViews(std::vector<View*>&sorted,const int* rules,size_t ruleCount);
         std::list<Node*> findRoots(const int* rulesFilter,size_t ruleCount);
     };
-    struct CDROID_PUBLIC_API TopToBottomLeftToRightComparator{
+    struct TopToBottomLeftToRightComparator{
         bool operator()(const View* lhs, const View* rhs)const;
     };
 private:

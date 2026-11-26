@@ -37,7 +37,7 @@ public:
     // A CharSequence wrapper that renders every char of the source as DOT. It
     // reads the source live, so edits to the underlying Editable show up without
     // re-running getTransformation.
-    class CDROID_PUBLIC_API PasswordCharSequence : public CharSequence {
+    class PasswordCharSequence : public CharSequence {
     public:
         explicit PasswordCharSequence(CharSequence* source) : mSource(source) {}
         size_t length() const override { return mSource ? mSource->length() : 0; }

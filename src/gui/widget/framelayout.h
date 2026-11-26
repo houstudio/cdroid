@@ -25,7 +25,7 @@ class CDROID_PUBLIC_API FrameLayout:public ViewGroup{
 private:
     static constexpr int DEFAULT_CHILD_GRAVITY = (Gravity::TOP | Gravity::START);
 public:
-    class CDROID_PUBLIC_API LayoutParams:public MarginLayoutParams{
+    class LayoutParams:public MarginLayoutParams{
     public:
         enum{
             UNSPECIFIED_GRAVITY=-1
