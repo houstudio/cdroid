@@ -171,6 +171,11 @@ private:
     /* The backdrop-damage branch's covered/vacated scratches — same lazy
      * member-reuse discipline; branch-local lifetimes, reset each pass. */
     Cairo::RefPtr<Cairo::Region> mBackdropCovered;
+    /* Alpha-fade compose scratches (per fading window per pass; same
+     * clear-not-free discipline as the dim/ghost members above). */
+    Cairo::RefPtr<Cairo::Region> mFadeLowerRgn;
+    Cairo::RefPtr<Cairo::Region> mFadeScaledRgn;
+    Cairo::RefPtr<Cairo::Region> mFadePart;
     Cairo::RefPtr<Cairo::Region> mBackdropVacated;
     /* Ghost-clear scratches (per-ghost uncovered/covered pair, rebuilt in
      * place each ghost — same discipline as the mBackdrop* pair above) and

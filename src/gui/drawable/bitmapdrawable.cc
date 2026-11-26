@@ -544,13 +544,24 @@ void BitmapDrawable::draw(Canvas&canvas){
                         (double)source->get_height() / std::max(1, mBitmapHeight));
         pat->set_matrix(patMatrix);
         if(mBitmapState->mTileModeX!=TileMode::DISABLED){
-            RefPtr<Surface> subs = ImageSurface::create(Surface::Format::ARGB32,mBounds.width,mBitmapHeight);
-            RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(subs);
-            subcanvas->rectangle(0,0,mBounds.width,mBitmapHeight);
-            setPatternByTileMode(pat,mBitmapState->mTileModeX);
-            subcanvas->set_source(pat);
-            subcanvas->fill();
-
+            /* Memoized strip: rebuild only when bitmap/tile-modes/dims change
+             * (was a full strip surface + context per draw). */
+            BitmapState::TileStripMemo& memo = mBitmapState->mTileStripMemo;
+            if (!memo.strip || memo.from != source.get()
+                    || memo.keyW != mBounds.width || memo.keyH != mBitmapHeight
+                    || memo.modeX != mBitmapState->mTileModeX
+                    || memo.modeY != mBitmapState->mTileModeY) {
+                memo.strip = ImageSurface::create(Surface::Format::ARGB32,mBounds.width,mBitmapHeight);
+                RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(memo.strip);
+                subcanvas->rectangle(0,0,mBounds.width,mBitmapHeight);
+                setPatternByTileMode(pat,mBitmapState->mTileModeX);
+                subcanvas->set_source(pat);
+                subcanvas->fill();
+                memo.from = source.get();
+                memo.keyW = mBounds.width; memo.keyH = mBitmapHeight;
+                memo.modeX = mBitmapState->mTileModeX; memo.modeY = mBitmapState->mTileModeY;
+            }
+            RefPtr<ImageSurface>& subs = memo.strip;
             RefPtr<SurfacePattern>pats= SurfacePattern::create(subs);
             canvas.set_source(pats);
             if( (mBounds.height>mBitmapHeight) && (mBitmapState->mTileModeY==TileMode::DISABLED) )
@@ -559,14 +570,22 @@ void BitmapDrawable::draw(Canvas&canvas){
             canvas.rectangle(mBounds.left,mBounds.top,mBounds.width,mBounds.height);
             canvas.fill();
         }else{
-            RefPtr<Surface> subs = ImageSurface::create(Surface::Format::ARGB32,mBitmapWidth,mBounds.height);
-            RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(subs);
-           
-            subcanvas->rectangle(0,0,mBitmapWidth,mBounds.height);
-            setPatternByTileMode(pat,mBitmapState->mTileModeY);
-            subcanvas->set_source(pat);
-            subcanvas->fill();
-
+            BitmapState::TileStripMemo& memo = mBitmapState->mTileStripMemo;
+            if (!memo.strip || memo.from != source.get()
+                    || memo.keyW != mBitmapWidth || memo.keyH != mBounds.height
+                    || memo.modeX != mBitmapState->mTileModeX
+                    || memo.modeY != mBitmapState->mTileModeY) {
+                memo.strip = ImageSurface::create(Surface::Format::ARGB32,mBitmapWidth,mBounds.height);
+                RefPtr<Cairo::Context> subcanvas = Cairo::Context::create(memo.strip);
+                subcanvas->rectangle(0,0,mBitmapWidth,mBounds.height);
+                setPatternByTileMode(pat,mBitmapState->mTileModeY);
+                subcanvas->set_source(pat);
+                subcanvas->fill();
+                memo.from = source.get();
+                memo.keyW = mBitmapWidth; memo.keyH = mBounds.height;
+                memo.modeX = mBitmapState->mTileModeX; memo.modeY = mBitmapState->mTileModeY;
+            }
+            RefPtr<ImageSurface>& subs = memo.strip;
             RefPtr<SurfacePattern>pats = SurfacePattern::create(subs); 
             canvas.set_source(pats);
             if( (mBounds.width>mBitmapWidth) && (mBitmapState->mTileModeX==TileMode::DISABLED))

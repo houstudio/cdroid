@@ -1029,7 +1029,9 @@ void GraphDevice::composeSurfaces(){
                  * holds the PREVIOUS fade frame; OVER onto that compounds
                  * exponentially instead of fading linearly. Clear first. */
                 {
-                    Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
+                    Cairo::RefPtr<Cairo::Region>& lowerRgn = mFadeLowerRgn;
+                    if (!lowerRgn) lowerRgn = Cairo::Region::create();
+                    else if (!lowerRgn->empty()) lowerRgn->subtract(lowerRgn);
                     for (int j = 0; j < i; j++) {
                         if (wins[j]->getVisibility() != View::VISIBLE) continue;
                         Rect lb = wBounds[j];
@@ -1049,8 +1051,10 @@ void GraphDevice::composeSurfaces(){
                     RectangleInt sr2 = {};
                     sr2.x = fdx; sr2.y = fdy;
                     sr2.width = (uint32_t)fdw; sr2.height = (uint32_t)fdh;
-                    Cairo::RefPtr<Cairo::Region> scaledRgn =
-                        Cairo::Region::create(sr2);
+                    Cairo::RefPtr<Cairo::Region>& scaledRgn = mFadeScaledRgn;
+                    if (!scaledRgn) scaledRgn = Cairo::Region::create();
+                    else if (!scaledRgn->empty()) scaledRgn->subtract(scaledRgn);
+                    scaledRgn->do_union(sr2);
                     scaledRgn->subtract(lowerRgn);
                     for (int j = 0; j < scaledRgn->get_num_rectangles(); j++) {
                         const RectangleInt cr = scaledRgn->get_rectangle(j);
@@ -1100,7 +1104,9 @@ void GraphDevice::composeSurfaces(){
                  * cleared rects below (rc offset by rcw.left/top, view
                  * space) are kept in the SAME space so the subtraction is
                  * consistent; the primary-space helper would mix them. */
-                Cairo::RefPtr<Cairo::Region> lowerRgn = Cairo::Region::create();
+                Cairo::RefPtr<Cairo::Region>& lowerRgn = mFadeLowerRgn;
+                if (!lowerRgn) lowerRgn = Cairo::Region::create();
+                else if (!lowerRgn->empty()) lowerRgn->subtract(lowerRgn);
                 for (int j = 0; j < i; j++) {
                     if (wins[j]->getVisibility() != View::VISIBLE) continue;
                     Rect lb = wBounds[j];
@@ -1118,7 +1124,10 @@ void GraphDevice::composeSurfaces(){
                 for (int j = 0; j < rgn->get_num_rectangles(); j++) {
                     RectangleInt rc = rgn->get_rectangle(j);
                     rc.x += rcw.left; rc.y += rcw.top;
-                    Cairo::RefPtr<Cairo::Region> part = Cairo::Region::create(rc);
+                    Cairo::RefPtr<Cairo::Region>& part = mFadePart;
+                    if (!part) part = Cairo::Region::create();
+                    else if (!part->empty()) part->subtract(part);
+                    part->do_union(rc);
                     part->subtract(lowerRgn);
                     for (int k = 0; k < part->get_num_rectangles(); k++) {
                         const RectangleInt cr = part->get_rectangle(k);

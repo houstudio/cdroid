@@ -70,6 +70,16 @@ private:
          * TINT_CACHE_MAX_PIXELS are never memoized (re-baked per frame) — on
          * 64/128MB targets RAM beats CPU. MULTIPLY-style filters are not
          * idempotent, so the copy — never tint mBitmap itself. */
+        /* Tile-path intermediate strip, memoized (same discipline as TintMemo):
+         * pure function of (bitmap identity, tile modes, strip dims); rebuilt
+         * only when the view bounds change size — not once per draw. */
+        struct CDROID_PUBLIC_API TileStripMemo {
+            Cairo::RefPtr<Cairo::ImageSurface> strip;
+            Cairo::ImageSurface* from = nullptr;   // bitmap identity
+            int keyW = 0, keyH = 0;                // strip dims
+            int modeX = -9, modeY = -9;            // both tile modes
+        };
+        TileStripMemo mTileStripMemo;
         struct CDROID_PUBLIC_API TintMemo {
             Cairo::RefPtr<Cairo::ImageSurface> cache;
             Cairo::RefPtr<Cairo::ImageSurface> from;
