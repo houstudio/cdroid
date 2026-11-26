@@ -298,8 +298,8 @@ int32_t GFXBlit(GFXHANDLE dstsurface, const GFXRect* dstrect, GFXHANDLE srcsurfa
     int dx = dstrect ? dstrect->x : 0;   /* mutable: the clamp below adjusts */
     int dy = dstrect ? dstrect->y : 0;
     if (dstrect != NULL) {
-        const uint32_t sw = srcrect ? srcrect->w : ((FBSURFACE*)srcsurface)->width;
-        const uint32_t sh = srcrect ? srcrect->h : ((FBSURFACE*)srcsurface)->height;
+        const uint32_t sw = srcrect ? srcrect->w : ((xcb_image_t*)srcsurface)->width;
+        const uint32_t sh = srcrect ? srcrect->h : ((xcb_image_t*)srcsurface)->height;
         if (dstrect->w != sw || dstrect->h != sh)
             return E_ERROR;   /* scaling needs a scaler - not on this backend */
     }
