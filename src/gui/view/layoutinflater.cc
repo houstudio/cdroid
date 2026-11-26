@@ -407,7 +407,8 @@ View* LayoutInflater::createViewFromTag(View* parent,const std::string& name, Co
         return view;
     }catch(std::exception&e){
         LOGE("%s:Error %s",name.c_str(),e.what());
-        throw e;
+        throw;   // bare rethrow: `throw e` sliced to the static type, dropping
+                 // the derived type downstream handlers match on
     }
 }
 

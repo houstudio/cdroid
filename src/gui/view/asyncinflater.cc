@@ -116,7 +116,7 @@ void AsyncLayoutInflater::InflateThread::runInner() {
     try {
         request->view = request->inflater->mInflater->inflate(
                 request->resid, request->parent, false);
-    } catch (std::exception ex) {
+    } catch (std::exception& ex) {   // by reference: by-value caught a sliced copy
         // Probably a Looper failure, retry on the UI thread
         LOGW("Failed to inflate resource in the background! Retrying on the UI thread");
     }
