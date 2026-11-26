@@ -3071,4 +3071,8 @@ void StaggeredGridLayoutManager::BitSet::recalculateWordsInUse() {
     wordsInUse = i+1; // The new logical size
 }
 
+// Registered where it lives (recyclerview.h's one-line macro; the registry
+// itself is the shared ClassLoader — see core/classloader.h).
+REGISTER_LAYOUTMANAGER(StaggeredGridLayoutManager, "androidx.recyclerview.widget.StaggeredGridLayoutManager");
+
 }/*endof namespace*/

@@ -125,7 +125,7 @@ WearableActionDrawerView::WearableActionDrawerView(Context* context, const Attri
 
     mActionList = new RecyclerView(context);
     mActionList->setId((int) internal::R::id::action_list);
-    mActionList->setLayoutManager(std::make_unique<LinearLayoutManager>(context));
+    mActionList->setLayoutManager(new LinearLayoutManager(context));
     mActionListAdapter = new ActionListAdapter(*this, getMenu());
     // Do not bind the mActionListAdapter to the action list here. We will bind it when/if the
     // drawer is first opened to avoid the inflation cost in the case that the drawer is never

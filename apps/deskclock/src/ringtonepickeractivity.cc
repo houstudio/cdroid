@@ -219,8 +219,7 @@ void RingtonePickerActivity::onCreate(Bundle* savedInstanceState) {
                             RingtoneViewHolder::VIEW_TYPE_CUSTOM_SOUND});
 
     mRecyclerView = (RecyclerView*) findViewById(R::id::ringtone_content);
-    mRecyclerView->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(
-            new LinearLayoutManager(getContext())));
+    mRecyclerView->setLayoutManager(new LinearLayoutManager(getContext()));
     mRecyclerView->setAdapter(mRingtoneAdapter);
     mRecyclerView->setItemAnimator(nullptr);
 

@@ -53,40 +53,53 @@ public:
     bool isRegistered(const std::string& name) const {
         return factory_map.find(name) != factory_map.end();
     }
+
+    /* Name-keyed access for riding registries (LayoutInflater's widget
+       table is ClassLoader<View, Context*, const AttributeSet&> in disguise):
+       raw function-pointer factories — half the per-registration static
+       tax of a std::function-carrying lambda (no _M_invoke/_M_manager
+       instantiations). The class-template parameter exists only to keep
+       the registrar a distinct type per factory shape. */
+    typedef BaseClass*(*RawFactory)(Args...);
+    bool registerFactory(const std::string& name, RawFactory factory) {
+        return factory_map.emplace(name, factory).second;
+    }
+    /* std::function insert/lookup for callers whose factory is a closure
+       (LayoutInflater::registerInflater's public API keeps taking
+       ViewInflater by value). Same table, both callable shapes. */
+    bool registerFunction(const std::string& name, std::function<BaseClass*(Args...)> f) {
+        return factory_map.emplace(name, std::move(f)).second;
+    }
+    std::function<BaseClass*(Args...)> findFunction(const std::string& name) const {
+        auto it = factory_map.find(name);
+        return it == factory_map.end() ? nullptr : it->second;
+    }
+    BaseClass* createRaw(const std::string& name, Args... args) const {
+        auto it = factory_map.find(name);
+        return (it != factory_map.end()) ? (it->second)(std::forward<Args>(args)...) : nullptr;
+    }
+    bool hasFactory(const std::string& name) const {
+        return factory_map.find(name) != factory_map.end();
+    }
+    /* Pointer-to-stored-factory lookup for C++03-style call sites that hand
+       the callable around (LayoutInflater::ViewInflater*). Null when
+       absent; the pointee lives as long as the singleton. */
+    const std::function<BaseClass*(Args...)>* find(const std::string& name) const {
+        auto it = factory_map.find(name);
+        return it == factory_map.end() ? nullptr : &it->second;
+    }
+    /* Duplicate-key tolerant insert for the alias rules that must not
+       clobber an occupied simple name (registerInflater's contract). */
+    bool insertIfAbsent(const std::string& name, RawFactory factory) {
+        return factory_map.emplace(name, factory).second;
+    }
+    bool insertFunctionIfAbsent(const std::string& name, std::function<BaseClass*(Args...)> f) {
+        return factory_map.emplace(name, std::move(f)).second;
+    }
 };
 
-#define REGISTER_CLASS_NOARG(ClassName, BaseClass) \
-    static BaseClass* create##ClassName##Factory() { \
-        return new ClassName(); \
-    } \
-    static const bool registered##ClassName = cdroid::ClassLoader<BaseClass>::instance().template registerClass<ClassName>(#ClassName, create##ClassName##Factory);
 
-#define REGISTER_CLASS_1ARG(ClassName, BaseClass, ArgType) \
-    static BaseClass* create##ClassName##Factory(ArgType arg) { \
-        return new ClassName(arg); \
-    } \
-    static const bool registered##ClassName = cdroid::ClassLoader<BaseClass, ArgType>::instance().template registerClass<ClassName>(#ClassName, create##ClassName##Factory);
 
-#define REGISTER_CLASS_2ARG(ClassName, BaseClass, ArgType1, ArgType2) \
-    static BaseClass* create##ClassName##Factory(ArgType1 arg1, ArgType2 arg2) { \
-        return new ClassName(arg1, arg2); \
-    } \
-    static const bool registered##ClassName = cdroid::ClassLoader<BaseClass, ArgType1, ArgType2>::instance().template registerClass<ClassName>(#ClassName, create##ClassName##Factory);
-
-#define REGISTER_CLASS_3ARG(ClassName, BaseClass, ArgType1, ArgType2, ArgType3) \
-    static BaseClass* create##ClassName##Factory(ArgType1 arg1, ArgType2 arg2, ArgType3 arg3) { \
-        return new ClassName(arg1, arg2, arg3); \
-    } \
-    static const bool registered##ClassName = cdroid::ClassLoader<BaseClass, ArgType1, ArgType2, ArgType3>::instance().template registerClass<ClassName>(#ClassName, create##ClassName##Factory);
-
-#define REGISTER_CLASS_FULL(ClassName, BaseClass, FactoryName, ...) \
-    static BaseClass* create##FactoryName(__VA_ARGS__) { \
-        return new ClassName(__VA_ARGS__); \
-    } \
-    static const bool registered##FactoryName = cdroid::ClassLoader<BaseClass, ##__VA_ARGS__>::instance().template registerClass<ClassName>(#ClassName, create##FactoryName);
-
-#define DECLARE_MYWIDGET(ClassName)\
-    REGISTER_CLASS_2ARG(ClassName,View,Context*,const AttributeSet*)
 
 } /*namespace cdroid*/
 #endif/*__CLASS_LOADER_H__*/

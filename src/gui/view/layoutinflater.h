@@ -18,6 +18,7 @@
 #ifndef __LAYOUT_INFLATE_H__
 #define __LAYOUT_INFLATE_H__
 #include <core/cdroidefs.h>
+#include <core/classloader.h>   // the unified registry DECLARE_WIDGET rides on
 #include <core/attributeset.h>
 #include <core/context.h>
 #include <content/contextthemewrapper.h>
@@ -147,7 +148,29 @@ public:
    namespace-qualified names into scope with a using-declaration first.
    Default styles are per-class ctor constants (each widget's 2-arg ctor
    delegates them, AOSP shape), never registration inputs. */
-#define DECLARE_WIDGET(T) static cdroid::InflaterRegister<T> widget_inflater_##T(#T);
-#define DECLARE_WIDGET2(T,key) static cdroid::InflaterRegister<T> widget_inflater_##T(key);
+/* DECLARE_WIDGET(T)/DECLARE_WIDGET2(T,key) expand to a ClassRegistrar<T> —
+   the unified ClassLoader registry rides underneath (no second registrar
+   type): raw-factory form, half the per-registration static tax of the old
+   std::function lambda. Signature-compatible with the InflaterRegister
+   expansion; T must be a simple identifier (same as before). */
+/* The IIFE routes through registerInflater — NOT a direct
+   ClassLoader::registerFunction — so the library-FQCN simple-name alias rule
+   (kLibraryPrefixes, PhoneLayoutInflater shorthand) applies to every
+   registration exactly as it did under InflaterRegister. Routing around it
+   dropped the alias for DECLARE_WIDGET2 FQCN keys and deskclock aborted with
+   bad_function_call on <RecyclerView> tags (peer review MUST-FIX, caught by a
+   live run the 426-case gate never reached). */
+#define DECLARE_WIDGET(T) \
+    static const bool widget_inflater_##T##_registered = [](){ \
+        cdroid::LayoutInflater::registerInflater(#T, \
+            [](cdroid::Context* c, const cdroid::AttributeSet& a) -> cdroid::View* { \
+                return new T(c, &a); }); \
+        return true; }();
+#define DECLARE_WIDGET2(T,key) \
+    static const bool widget_inflater_##T##_registered = [](){ \
+        cdroid::LayoutInflater::registerInflater(key, \
+            [](cdroid::Context* c, const cdroid::AttributeSet& a) -> cdroid::View* { \
+                return new T(c, &a); }); \
+        return true; }();
 }//endof namespace
 #endif

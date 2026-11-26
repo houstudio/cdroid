@@ -286,7 +286,7 @@ int main(int argc, const char* argv[]) {
 
     Window* window = new Window(0, 0, -1, -1);
     RecyclerView* rv = new RecyclerView(&App::getInstance());
-    rv->setLayoutManager(std::make_unique<LinearLayoutManager>(&app));
+    rv->setLayoutManager(new LinearLayoutManager(&app));
     rv->setItemAnimator(new DefaultItemAnimator());
     window->addView(rv);
 

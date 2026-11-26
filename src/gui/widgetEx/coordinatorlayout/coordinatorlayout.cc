@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/classloader.h>   // unified behavior registry
 #include <unordered_map>
 #include <functional>
 
@@ -29,13 +30,16 @@ namespace cdroid{
 using namespace cdroid::internal;
 
 namespace {
-// Single UI thread (see ActivityFactory); a function-local static map is sufficient.
-std::unordered_map<std::string,
-        std::function<CoordinatorLayout::Behavior*(Context*, const AttributeSet*)>>&
-behaviorRegistry() {
-    static std::unordered_map<std::string,
-            std::function<CoordinatorLayout::Behavior*(Context*, const AttributeSet*)>> r;
-    return r;
+/* The Behavior registry is ClassLoader<Behavior, Context*, const
+ * AttributeSet&> (core/classloader.h) — the SAME registry the widget table
+ * rides on; the factory-static map this file carried since 2024 was a third
+ * parallel registration world. Unifying it completes classloader.h's founding
+ * mission (f703ff1ec introduced it to replace the DefaultBehavior reflection
+ * path). */
+cdroid::ClassLoader<cdroid::CoordinatorLayout::Behavior,
+        cdroid::Context*, const cdroid::AttributeSet*>& behaviorClassLoader() {
+    return cdroid::ClassLoader<cdroid::CoordinatorLayout::Behavior,
+            cdroid::Context*, const cdroid::AttributeSet*>::instance();
 }
 } // namespace
 
@@ -460,28 +464,27 @@ CoordinatorLayout::Behavior* CoordinatorLayout::parseBehavior(Context* context,c
 
 void CoordinatorLayout::BehaviorFactory::registerBehavior(
         const std::string& className, const BehaviorFactory::Constructor& ctor) {
-    behaviorRegistry()[className] = ctor;
+    behaviorClassLoader().registerFunction(className, ctor);
 }
 
 CoordinatorLayout::Behavior* CoordinatorLayout::BehaviorFactory::create(
         const std::string& className, Context* context, const AttributeSet* attrs) {
-    auto& reg = behaviorRegistry();
-    auto it = reg.find(className);
-    if (it == reg.end()) {
+    auto ctor = behaviorClassLoader().findFunction(className);
+    if (!ctor) {
         // Fully-qualified names (the upstream XML convention) match on their
         // last '.'-segment: "com.google.android.material.appbar.AppBarLayout
         // $ScrollingViewBehavior" -> "AppBarLayout$ScrollingViewBehavior".
         const size_t dot = className.rfind('.');
         if (dot != std::string::npos) {
-            it = reg.find(className.substr(dot + 1));
+            ctor = behaviorClassLoader().findFunction(className.substr(dot + 1));
         }
     }
-    if (it == reg.end() || !it->second) {
+    if (!ctor) {
         LOGW("CoordinatorLayout: no Behavior registered for '%s' (REGISTER_BEHAVIOR it?)",
              className.c_str());
         return nullptr;
     }
-    return it->second(context, attrs);
+    return ctor(context, attrs);
 }
 
 CoordinatorLayout::LayoutParams* CoordinatorLayout::getResolvedLayoutParams(View* child) {

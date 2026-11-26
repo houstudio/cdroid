@@ -131,7 +131,7 @@ int main(int argc, const char* argv[]) {
     FlexboxLayoutManager* lm = new FlexboxLayoutManager(&app,
             (int) FlexDirection::ROW, (int) FlexWrap::WRAP);
     lm->setAlignItems((int) AlignItems::FLEX_START);
-    rv->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(lm));
+    rv->setLayoutManager(lm);
     rv->setAdapter(new FlexAdapter(items, bgs));
     rv->setVerticalScrollBarEnabled(true);
     rv->setOverScrollMode(View::OVER_SCROLL_ALWAYS);

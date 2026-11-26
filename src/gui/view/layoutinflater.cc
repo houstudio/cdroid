@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/classloader.h>
 #include <view/viewgroup.h>
 #include <view/layoutinflater.h>
 #include <widget/internal_R.h>
@@ -36,7 +37,20 @@ static constexpr const char* ATTR_LAYOUT = "layout";
 // attr-id array (trailing 0), the C++ analog of AOSP's int[].
 static const uint32_t ATTRS_THEME[] = { (uint32_t)cdroid::internal::R::attr::theme, 0 };
 
-static std::unordered_map<std::string,LayoutInflater::ViewInflater> mFlateMapper;
+/* The one true widget registry: ClassLoader<View, Context*, const
+   AttributeSet&> (core/classloader.h). LayoutInflater's alias/folding rules
+   live in getInflater/registerInflater — unchanged; only the storage is
+   unified. Old shape: a static unordered_map here plus 115 static
+   InflaterRegister lambdas; new shape: one typed registry. */
+typedef cdroid::ClassLoader<cdroid::View, cdroid::Context*, const cdroid::AttributeSet&> WidgetClassLoader;
+static LayoutInflater::ViewInflater findFactory(const std::string& name) {
+    // ClassLoader stores std::function values — findFunction hands the
+    // stored callable back by value (null function == not registered).
+    return WidgetClassLoader::instance().findFunction(name);
+}
+static bool hasFactory(const std::string& name) {
+    return WidgetClassLoader::instance().hasFactory(name);
+}
 /* CDROID seam: from() delegates to the per-Context lazy member (the AOSP
  * ContextImpl.getSystemService(LAYOUT_INFLATER_SERVICE) shape) — the former
  * process-wide static cache keyed by raw Context* retired: it never dropped
@@ -57,13 +71,11 @@ LayoutInflater*LayoutInflater::from(Context*context) {
 }
 
 LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name) {
-    auto& maps = mFlateMapper;
     /* AOSP createViewFromTag: a dotted tag names a precise class and is never
        stripped — an exact registration under any spelling wins first. This is
        what lets an app register its own class under the upstream FQCN while
        the framework keeps the bare simple-name key. */
-    auto it = maps.find(name);
-    if (it != maps.end()) return it->second;
+    if (auto f = findFactory(name)) return f;
 
     const size_t pt = name.rfind('.');
     const std::string sname = (pt != std::string::npos) ? name.substr(pt + 1) : name;
@@ -84,14 +96,14 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
         for (const auto& prefix : kFoldingPackages) {
             if (name.compare(0, prefix.size(), prefix) == 0) { folding = true; break; }
         }
-        auto it2 = maps.find(sname);
-        if (it2 != maps.end()) {
+        auto f2 = findFactory(sname);
+        if (f2) {
             if (!folding) {
                 LOGW("inflater: '%s' has no exact registration; folding onto '%s'"
                      " (register the FQCN if this is a custom view)",
                      name.c_str(), sname.c_str());
             }
-            return it2->second;
+            return f2;
         }
         return nullptr;
     }
@@ -103,22 +115,21 @@ LayoutInflater::ViewInflater LayoutInflater::getInflater(const std::string&name)
         "android.widget.", "android.webkit.", "android.app.", "android.view."
     };
     for (const char* prefix : kClassPrefixes) {
-        auto it3 = maps.find(prefix + name);
-        if (it3 != maps.end()) return it3->second;
+        auto f3 = findFactory(prefix + name);
+        if (f3) return f3;
     }
     return nullptr;
 }
 
 bool LayoutInflater::registerInflater(const std::string&name,LayoutInflater::ViewInflater inflater) {
-    auto& maps = mFlateMapper;
-    auto flaterIter = maps.find(name);
+    const bool occupied = hasFactory(name);
 
     /*disable widget inflater's hack*/
-    if(flaterIter!=maps.end() ){
-        LOGW("%s is registed to %p",name.c_str(),static_cast<void*>(&flaterIter->second));
+    if(occupied){
+        LOGW("%s is already registered",name.c_str());
         return false;
     }
-    maps.insert({name,inflater});
+    WidgetClassLoader::instance().registerFunction(name, inflater);
     /* Library FQCNs also answer to their simple name (XML shorthand) — the
        registry analog of PhoneLayoutInflater's prefix list. Only for packages
        the core itself ports, and only while the simple name is free: insert
@@ -132,7 +143,7 @@ bool LayoutInflater::registerInflater(const std::string&name,LayoutInflater::Vie
     if (pt != std::string::npos) {
         for (const auto& prefix : kLibraryPrefixes) {
             if (name.compare(0, prefix.size(), prefix) == 0) {
-                maps.insert({name.substr(pt + 1), inflater});
+                WidgetClassLoader::instance().insertFunctionIfAbsent(name.substr(pt + 1), inflater);
                 break;
             }
         }

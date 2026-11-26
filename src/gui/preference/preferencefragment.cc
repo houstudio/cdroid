@@ -439,8 +439,7 @@ RecyclerView* PreferenceFragment::onCreateRecyclerView(LayoutInflater* inflater,
     RecyclerView* recyclerView = static_cast<RecyclerView*>(
             inflater->inflate((int)internal::R::layout::preference_recyclerview, parent, false));
 
-    recyclerView->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(
-            onCreateLayoutManager()));
+    recyclerView->setLayoutManager(onCreateLayoutManager());
 
     return recyclerView;
 }

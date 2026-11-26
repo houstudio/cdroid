@@ -81,7 +81,7 @@ static void armListChurn(Window* w, App& app, RecyclerView* rv, ProbeListAdapter
             delete sRv;
             delete sAdapter;
             sRv = new RecyclerView(&app);
-            sRv->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(new GridLayoutManager(&app, 1)));
+            sRv->setLayoutManager(new GridLayoutManager(&app, 1));
             sAdapter = new ProbeListAdapter();
             sRv->setAdapter(sAdapter);
             w->addView(sRv);
@@ -336,7 +336,7 @@ int main(int argc, const char* argv[]) {
     } else if (listRounds > 0) {
         Window* w = new Window(0, 0, -1, -1);
         auto* rv = new RecyclerView(&app);
-        rv->setLayoutManager(std::unique_ptr<RecyclerView::LayoutManager>(new GridLayoutManager(&app, 1)));
+        rv->setLayoutManager(new GridLayoutManager(&app, 1));
         auto* adapter = new ProbeListAdapter();
         rv->setAdapter(adapter);
         w->addView(rv);

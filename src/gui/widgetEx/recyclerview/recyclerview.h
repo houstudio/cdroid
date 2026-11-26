@@ -17,6 +17,7 @@
  *********************************************************************************/
 #ifndef __RECYCLER_VIEW_H__
 #define __RECYCLER_VIEW_H__
+#include <core/classloader.h>   // unified registry (REGISTER_LAYOUTMANAGER)
 #include <core/cdroidefs.h>
 #include <memory>
 #include <vector>
@@ -428,7 +429,9 @@ protected:
     Rect mTempRect2;
     RectF mTempRectF;
     Adapter* mAdapter;
-    std::unique_ptr<LayoutManager> mLayout;
+    /* Owned raw pointer (uniform owned-setter mode — see setLayoutManager);
+     * deleted in the dtor / on replacement. */
+    LayoutManager* mLayout = nullptr;
     RecyclerListener mRecyclerListener;
     /* Value copy of the listener currently intercepting the gesture
      * (EventSet copies share the mID identity, so == and dispatch behave
@@ -603,9 +606,11 @@ public:
     void addOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener);
     void removeOnChildAttachStateChangeListener(const OnChildAttachStateChangeListener& listener);
     void clearOnChildAttachStateChangeListeners();
-    void setLayoutManager(std::unique_ptr<LayoutManager> layout);
-    [[deprecated("This function is deprecated,USE std::unique_ptr version.")]]
-     void setLayoutManager(LayoutManager*layout);
+    /* Takes ownership (the RecyclerView owns and deletes the manager in
+     * its destructor / on replacement — the original owned mode; raw pointer
+     * keeps the whole setLayoutManager family uniform with the rest of the
+     * widget's owning setters). */
+    void setLayoutManager(LayoutManager*layout);
     LayoutManager* getLayoutManager()const;
     void setOnFlingListener(const OnFlingListener& onFlingListener);
     OnFlingListener getOnFlingListener();
@@ -1507,4 +1512,21 @@ public:
 };
 
 }/*endof namespace*/
+
+/* One-line LayoutManager registration, colocated with the manager's own .cc —
+ * app-defined managers register where they live, not inside RecyclerView.
+ * Upstream reflects the 4-arg ctor (Context, AttributeSet, defStyleAttr,
+ * defStyleRes); the key is the androidx full name getFullClassName() builds
+ * ('.'-relative and bare names resolve there, as before). Rides the SAME
+ * ClassLoader registry as the widget and Behavior families (core/classloader.h). */
+#define REGISTER_LAYOUTMANAGER(Class, key)                                              \
+    static const bool cdroid_lm_##__COUNTER__ = [](){                                  \
+        cdroid::ClassLoader<cdroid::RecyclerView::LayoutManager,                       \
+                cdroid::Context*, const cdroid::AttributeSet*, int, int>::instance()   \
+            .registerFunction(key,                                                     \
+                [](cdroid::Context* c, const cdroid::AttributeSet* a, int da, int dr)  \
+                        -> cdroid::RecyclerView::LayoutManager* {                       \
+                    return new Class(c, a, da, dr); });                                 \
+        return true; }()
+
 #endif/*__RECYCLER_VIEW_H__*/

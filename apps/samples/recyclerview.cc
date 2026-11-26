@@ -135,7 +135,7 @@ int main(int argc,const char*argv[]){
     Window*w=new Window(0,0,-1,-1);
     w->setBackgroundColor(0xFF112233);
     RecyclerView*rv=new RecyclerView(&App::getInstance());
-    rv->setLayoutManager(std::make_unique<GridLayoutManager>(&app,spanCount));
+    rv->setLayoutManager(new GridLayoutManager(&app,spanCount));
     rv->getLayoutManager()->setItemPrefetchEnabled(true);
     auto ps = new LinearSnapHelper();//PagerSnapHelper();
     ps->attachToRecyclerView(rv);

@@ -99,7 +99,7 @@ void ViewPager2::initialize(Context* context,const AttributeSet* attrs) {
     mRecyclerView->setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
 
     //mLayoutManager = new LinearLayoutManagerImpl(context,this);
-    mRecyclerView->setLayoutManager(std::make_unique<LinearLayoutManagerImpl>(context,this));
+    mRecyclerView->setLayoutManager(new LinearLayoutManagerImpl(context,this));
     mLayoutManager = (LinearLayoutManagerImpl*)mRecyclerView->getLayoutManager();
     mRecyclerView->setScrollingTouchSlop(RecyclerView::TOUCH_SLOP_PAGING);
     setOrientation(context, attrs);

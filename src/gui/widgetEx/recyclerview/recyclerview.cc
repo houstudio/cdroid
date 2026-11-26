@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/classloader.h>   // unified LayoutManager registry
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widgetEx/recyclerview/recyclerview.h>
@@ -145,7 +146,7 @@ RecyclerView::~RecyclerView(){
         mVelocityTracker->recycle();
     delete mChildHelper;
     delete mState;
-    //delete mLayout;
+    delete mLayout;
     delete mAdapterHelper;
     delete mViewInfoStore;
     delete mViewFlinger;
@@ -376,18 +377,10 @@ void RecyclerView::setAccessibilityDelegate(RecyclerViewAccessibilityDelegate* a
 
 // java createLayoutManager resolves the class by reflection — the 4-arg ctor
 // (Context, AttributeSet, defStyleAttr, defStyleRes) first, then the no-arg
-// ctor. CDROID has no reflection; the built-in managers register their 4-arg
-// ctor by the androidx full name that getFullClassName() builds.
-static const std::unordered_map<std::string,
-        std::function<RecyclerView::LayoutManager*(Context*,const AttributeSet*,int,int)>>
-        layoutManagerParsers = {
-    {"androidx.recyclerview.widget.LinearLayoutManager",
-        [](Context* c,const AttributeSet* a,int da,int dr){ return new LinearLayoutManager(c,a,da,dr); }},
-    {"androidx.recyclerview.widget.GridLayoutManager",
-        [](Context* c,const AttributeSet* a,int da,int dr){ return new GridLayoutManager(c,a,da,dr); }},
-    {"androidx.recyclerview.widget.StaggeredGridLayoutManager",
-        [](Context* c,const AttributeSet* a,int da,int dr){ return new StaggeredGridLayoutManager(c,a,da,dr); }},
-};
+// ctor. CDROID has no reflection; each built-in manager registers itself in
+// its own .cc via REGISTER_LAYOUTMANAGER (recyclerview.h) — the SAME
+// ClassLoader registry the widget and Behavior tables ride on (app-defined
+// managers register the same way, without touching this file).
 
 /**
  * Instantiate and set a LayoutManager, if specified in the attributes.
@@ -401,10 +394,10 @@ void RecyclerView::createLayoutManager(Context* context,const std::string& class
         name = (b == std::string::npos) ? std::string() : name.substr(b, e - b + 1);
         if (!name.empty()) {
             name = getFullClassName(context, name);
-            auto it = layoutManagerParsers.find(name);
-            if (it != layoutManagerParsers.end()) {
-                setLayoutManager(std::unique_ptr<LayoutManager>(
-                        it->second(context, attrs, defStyleAttr, defStyleRes)));
+            auto ctor = cdroid::ClassLoader<RecyclerView::LayoutManager,
+                    Context*, const AttributeSet*, int, int>::instance().findFunction(name);
+            if (ctor) {
+                setLayoutManager(ctor(context, attrs, defStyleAttr, defStyleRes));
             } else {
                 // java: IllegalStateException "Unable to find LayoutManager".
                 const std::string pos = attrs ? attrs->getPositionDescription() : std::string();
@@ -745,17 +738,7 @@ void RecyclerView::clearOnChildAttachStateChangeListeners() {
     if (mOnChildAttachStateListeners) mOnChildAttachStateListeners->clear();
 }
 
-void RecyclerView::setLayoutManager(LayoutManager* layout){
-    LOGD("This function is deprecated,USE setLayoutManager(std::unique_ptr<LayoutManager>layout>).");
-    /* Same-pointer guard (survey latent-UAF): wrapping an already-installed
-     * raw layout in a second unique_ptr double-frees at teardown. */
-    if (mLayout.get() == layout) {
-        return;
-    }
-    setLayoutManager(std::unique_ptr<LayoutManager>(layout));
-}
-
-void RecyclerView::setLayoutManager(std::unique_ptr<LayoutManager> layout) {
+void RecyclerView::setLayoutManager(LayoutManager* layout) {
     if (layout == mLayout) {
         return;
     }
@@ -775,15 +758,16 @@ void RecyclerView::setLayoutManager(std::unique_ptr<LayoutManager> layout) {
             mLayout->dispatchDetachedFromWindow(*this, *mRecycler);
         }
         mLayout->setRecyclerView(nullptr);
+        delete mLayout;   /* owned raw: replace frees the previous manager */
     } else {
         mRecycler->clear();
     }
     // this is just a defensive measure for faulty item animators.
     mChildHelper->removeAllViewsUnfiltered();
-    mLayout = std::move(layout);
+    mLayout = layout;   /* takes ownership */
     if (mLayout != nullptr) {
         if (mLayout->mRecyclerView != nullptr) {
-            FATAL("LayoutManager %p is already attached to a RecyclerView:",layout.get());
+            FATAL("LayoutManager %p is already attached to a RecyclerView:",(void*)layout);
         }
         mLayout->setRecyclerView(this);
         if (mIsAttached) {
@@ -871,7 +855,7 @@ bool RecyclerView::removeAnimatingView(View* view) {
 }
 
 RecyclerView::LayoutManager* RecyclerView::getLayoutManager() const{
-    return mLayout.get();
+    return mLayout;
 }
 
 RecyclerView::RecycledViewPool& RecyclerView::getRecycledViewPool() {
