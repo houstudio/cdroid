@@ -575,7 +575,7 @@ void setupLists(View* page) {
     RecyclerView* rv = (RecyclerView*)page->findViewById(widgetsDemo::R::id::list_rv);
     if (!rv || rv->getAdapter() != nullptr) return;
 
-    rv->setLayoutManager(std::make_unique<LinearLayoutManager>(&App::getInstance()));
+    rv->setLayoutManager(new LinearLayoutManager(page->getContext()));
 
     DemoListAdapter* adapter = new DemoListAdapter();
     static const char* names[] = {
