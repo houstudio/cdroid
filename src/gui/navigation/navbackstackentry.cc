@@ -30,7 +30,10 @@ NavBackStackEntry::NavBackStackEntry(NavDestination* destination, Bundle* argume
     , mArguments(arguments){
     mId = generateId();
     mLifecycleRegistry = new lifecycle::LifecycleRegistry(this);
-    mViewModelStore = new lifecycle::ViewModelStore();
+    // No eager store: upstream's viewModelStore is a computed property on the
+    // injected provider (NavBackStackEntry.kt:172-187, getOrCreate per id on the
+    // provider side); with no provider wiring the port lazily materializes a
+    // member on first getViewModelStore() instead.
     mSavedStateRegistryController = new savedstate::SavedStateRegistryController(this);
 }
 
@@ -48,6 +51,8 @@ lifecycle::Lifecycle& NavBackStackEntry::getLifecycle(){
 }
 
 lifecycle::ViewModelStore& NavBackStackEntry::getViewModelStore(){
+    // Null-until-set (upstream getOrCreate shape, NavViewModelStoreProvider.kt).
+    if (!mViewModelStore) mViewModelStore = new lifecycle::ViewModelStore();
     return *mViewModelStore;
 }
 

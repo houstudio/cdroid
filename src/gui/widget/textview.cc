@@ -7271,10 +7271,11 @@ void TextView::onInitializeAccessibilityEventInternal(AccessibilityEvent& event)
     event.setPassword(isPassword);
 
     if (event.getEventType() == AccessibilityEvent::TYPE_VIEW_TEXT_SELECTION_CHANGED) {
-        std::string text = getText();
         event.setFromIndex(Selection::getSelectionStart(mText));
         event.setToIndex(Selection::getSelectionEnd(mText));
-        event.setItemCount(text.length());
+        // AOSP: event.setItemCount(mText.length()) — UTF-16 units, no local copy;
+        // the null guard is the port's mText-may-be-unset adaptation.
+        event.setItemCount(mText ? (int)mText->length() : 0);
     }
 }
 

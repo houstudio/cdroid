@@ -850,14 +850,14 @@ void CalendarViewLegacyDelegate::WeekView::init(int weekNumber, int selectedWeek
     // Allocate space for caching the day numbers and focus values. Java did
     // new String[mNumCells] / new boolean[mNumCells]; size the vectors before
     // the indexed writes below (otherwise out-of-bounds UB).
-    mDayNumbers.assign(mNumCells, std::string());
+    mDayNumbers.assign(mNumCells, std::u16string());
     mFocusDay.assign(mNumCells, false);
 
     // If we're showing the week number calculate it based on Monday
     int i = 0;
     if (mCV->mShowWeekNumber) {
         // AOSP: String.format(Locale.getDefault(), "%d", week) — localized digits.
-        mDayNumbers[0] = formatDayWithLocale(mTempDate.get(Calendar::WEEK_OF_YEAR));
+        mDayNumbers[0] = TextUtils::utf8_utf16(formatDayWithLocale(mTempDate.get(Calendar::WEEK_OF_YEAR)));
         i++;
     }
 
@@ -876,9 +876,11 @@ void CalendarViewLegacyDelegate::WeekView::init(int weekNumber, int selectedWeek
         mHasUnfocusedDay &= !isFocusedDay;
         // do not draw dates outside the valid range to avoid user confusion
         if (mTempDate.before(mCV->mMinDate) || mTempDate.after(mCV->mMaxDate)) {
-            mDayNumbers[i] = "";
+            mDayNumbers[i] = std::u16string();
         } else {
-            mDayNumbers[i] = formatDayWithLocale(mTempDate.get(Calendar::DAY_OF_MONTH));
+            // transcode once per bind here (AOSP stores the formatted String);
+            // the draw loop reads u16 directly.
+            mDayNumbers[i] = TextUtils::utf8_utf16(formatDayWithLocale(mTempDate.get(Calendar::DAY_OF_MONTH)));
         }
         mTempDate.add(Calendar::DAY_OF_MONTH, 1);
     }
@@ -1053,11 +1055,10 @@ void CalendarViewLegacyDelegate::WeekView::drawWeekNumbersAndDates(Canvas& canva
     // Day numbers are rendered through mMonthNumDrawPaint (setTextAlign CENTER,
     // routes through minikin for font fallback), matching SimpleMonthView, instead
     // of direct cairo canvas text calls.
-    auto drawText = [this, &canvas, y](Paint& paint, int color, const std::string& text, int centerX) {
+    auto drawText = [this, &canvas, y](Paint& paint, int color, const std::u16string& text, int centerX) {
         paint.setColor(color);
-        const std::u16string u16 = TextUtils::utf8_utf16(text);
-        paint.drawTextRun(canvas, (const char16_t*) u16.c_str(),
-                0, u16.length(), 0, 0, centerX, y, false);
+        paint.drawTextRun(canvas, text.c_str(),
+                0, text.length(), 0, 0, centerX, y, false);
     };
 
     // AOSP: week numbers draw with mDrawPaint (centered, mDateTextSize, not bold);

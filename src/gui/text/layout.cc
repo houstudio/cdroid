@@ -22,8 +22,8 @@ const Layout::TextInclusionStrategy Layout::INCLUSION_STRATEGY_CONTAINS_CENTER =
         [](const RectF& s, const RectF& a) { return a.contains(s.centerX(), s.centerY()); };
 const Layout::TextInclusionStrategy Layout::INCLUSION_STRATEGY_CONTAINS_ALL =
         [](const RectF& s, const RectF& a) { return a.contains(s); };
-const Directions Layout::DIRS_ALL_LEFT_TO_RIGHT({ 0, RUN_LENGTH_MASK });
-const Directions Layout::DIRS_ALL_RIGHT_TO_LEFT({ 0, RUN_LENGTH_MASK | RUN_RTL_FLAG });
+const Directions Layout::DIRS_ALL_LEFT_TO_RIGHT(std::vector<int>{ 0, RUN_LENGTH_MASK });
+const Directions Layout::DIRS_ALL_RIGHT_TO_LEFT(std::vector<int>{ 0, RUN_LENGTH_MASK | RUN_RTL_FLAG });
 
 namespace{
    const auto TabStopSpanFilter = make_span_filter<TabStopSpan>();
@@ -665,7 +665,7 @@ bool Layout::isLevelBoundary(int offset) const{
         return false;
     }
 
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     int lineEnd = getLineEnd(line);
     if (offset == lineStart || offset == lineEnd) {
@@ -692,7 +692,7 @@ bool Layout::isRtlCharAt(int offset) const{
     if (dirs == &DIRS_ALL_RIGHT_TO_LEFT) {
         return  true;
     }
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
@@ -712,7 +712,7 @@ int64_t Layout::getRunRange(int offset) const{
     if (dirs == &DIRS_ALL_LEFT_TO_RIGHT || dirs == &DIRS_ALL_RIGHT_TO_LEFT) {
         return TextUtils::packRangeInLong(0, getLineEnd(line));
     }
-    auto& runs = dirs->mDirections;
+    auto runs = dirs->runs();
     int lineStart = getLineStart(line);
     for (int i = 0; i < runs.size(); i += 2) {
         int start = lineStart + runs[i];
@@ -729,7 +729,7 @@ bool Layout::primaryIsTrailingPrevious(int offset) const{
     int line = getLineForOffset(offset);
     int lineStart = getLineStart(line);
     int lineEnd = getLineEnd(line);
-    auto runs = getLineDirections(line)->mDirections;
+    auto runs = getLineDirections(line)->runs();
 
     int levelAt = -1;
     for (int i = 0; i < runs.size(); i += 2) {
@@ -779,7 +779,7 @@ std::vector<bool> Layout::primaryIsTrailingPreviousAllLineOffsets(int line) cons
     const int lineEnd = getLineEnd(line);
     // Borrow, don't copy: the old `auto runs =` cloned the directions
     // vector every call (the TextLine::getOffsetToLeftRightOf precedent).
-    const auto& runs = getLineDirections(line)->mDirections;
+    const auto runs = getLineDirections(line)->runs();
 
     std::vector<bool> trailing (lineEnd - lineStart + 1);
 
@@ -1121,10 +1121,11 @@ int Layout::getOffsetForHorizontal(int line, float horiz, bool primary) const{
     int best = lineStartOffset;
     float bestdist = std::abs(horizontal.get(lineStartOffset) - horiz);
 
-    for (int i = 0; i < dirs->mDirections.size(); i += 2) {
-        int here = lineStartOffset + dirs->mDirections[i];
-        int there = here + (dirs->mDirections[i+1] & RUN_LENGTH_MASK);
-        bool isRtl = (dirs->mDirections[i+1] & RUN_RTL_FLAG) != 0;
+    const auto runs = dirs->runs();
+    for (int i = 0; i < runs.size(); i += 2) {
+        int here = lineStartOffset + runs[i];
+        int there = here + (runs[i+1] & RUN_LENGTH_MASK);
+        bool isRtl = (runs[i+1] & RUN_RTL_FLAG) != 0;
         int swap = isRtl ? -1 : 1;
 
         if (there > max)
@@ -1430,9 +1431,10 @@ void Layout::addSelection(int line, int start, int end,
         lineend--;
     }
 
-    for (int i = 0; i < dirs->mDirections.size(); i += 2) {
-        int here = linestart + dirs->mDirections[i];
-        int there = here + (dirs->mDirections[i + 1] & RUN_LENGTH_MASK);
+    const auto runs = dirs->runs();
+    for (int i = 0; i < runs.size(); i += 2) {
+        int here = linestart + runs[i];
+        int there = here + (runs[i + 1] & RUN_LENGTH_MASK);
 
         if (there > lineend) {
             there = lineend;
@@ -1449,7 +1451,7 @@ void Layout::addSelection(int line, int start, int end,
                 float left = std::min(h1, h2);
                 float right = std::max(h1, h2);
 
-                const int layout = ((dirs->mDirections[i + 1] & RUN_RTL_FLAG) != 0)
+                const int layout = ((runs[i + 1] & RUN_RTL_FLAG) != 0)
                                 ? TEXT_SELECTION_LAYOUT_RIGHT_TO_LEFT
                                 : TEXT_SELECTION_LAYOUT_LEFT_TO_RIGHT;
 

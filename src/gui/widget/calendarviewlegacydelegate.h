@@ -290,7 +290,9 @@ class CDROID_PUBLIC_API CalendarViewLegacyDelegate::WeekView:public View {
 private:
     friend CalendarViewLegacyDelegate;
     CalendarViewLegacyDelegate*mCV;
-    std::vector<std::string> mDayNumbers;
+    // AOSP WeekView keeps String[] mDayNumbers (UTF-16) built once per bind;
+    // u16 here moves the day-number transcode out of the per-draw loop.
+    std::vector<std::u16string> mDayNumbers;
 
     std::vector<bool> mFocusDay;
 

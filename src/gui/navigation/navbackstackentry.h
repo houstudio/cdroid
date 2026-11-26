@@ -78,7 +78,7 @@ private:
     std::string mId;
     Bundle* mArguments;
     lifecycle::LifecycleRegistry* mLifecycleRegistry;
-    lifecycle::ViewModelStore* mViewModelStore;
+    lifecycle::ViewModelStore* mViewModelStore = nullptr;
     savedstate::SavedStateRegistryController* mSavedStateRegistryController;
     // androidx hostLifecycleState/maxLifecycle both default to INITIALIZED (:121, :131); the
     // old RESUMED default made the max cap a silent no-op until the controller drove both.

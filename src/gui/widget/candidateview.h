@@ -49,6 +49,9 @@ private:
     bool mScrolled;
     bool mTypedWordValid;
     std::vector<std::string>mSuggestions;
+    // Draw-side u16 mirror of mSuggestions (Java String is UTF-16; AOSP's draw
+    // loop transcodes nothing per frame) — filled at setSuggestions boundary.
+    std::vector<std::u16string>mSuggestionTexts;
     Drawable*mSelectionHighlight;
     GestureDetector* mGestureDetector;
     Paint mPaint;

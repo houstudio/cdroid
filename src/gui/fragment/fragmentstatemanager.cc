@@ -403,6 +403,12 @@ void FragmentStateManager::stepDown(){
                     // (clone) ends, then moveToExpectedState → onDestroyView. completeEffect already
                     // fired synchronously inside executePendingOperations, so the FSM re-enter guard
                     // lets stepDown continue CREATED→INITIALIZING here without touching the view.
+                    // The shared-element map dies with the view it points into:
+                    // upstream keeps it function-scoped inside FragmentTransition
+                    // (FragmentStateManager.java has no such field); a retained
+                    // fragment re-entering without fresh names must not feed a
+                    // stale tree to the default enter transition.
+                    mSharedElements.clear();
                     mFragment->mState = Fragment::CREATED;
                     break;
                 } else {
@@ -414,6 +420,9 @@ void FragmentStateManager::stepDown(){
                 }
             }
             mFragment->performDestroyView();
+            // Same view-death scope as the SEC branch above: the mapping must not
+            // outlive the view (upstream shape is call-scoped, FragmentTransition.kt:82).
+            mSharedElements.clear();
             // Fall-through = sole ownership of mView (the SEC path breaks above and
             // hands the view to scheduleViewReclaim). ~Fragment never sees it again
             // — mView is nulled right below — so free it HERE or the whole

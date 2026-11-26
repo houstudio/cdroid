@@ -96,8 +96,14 @@ void FragmentManager::attachController(FragmentHostCallback* host, FragmentConta
 // as Fragment.SavedState for later re-application (FragmentStatePagerAdapter et al).
 Fragment::SavedState* FragmentManager::saveFragmentInstanceState(Fragment* fragment){
     if (fragment->mState > Fragment::INITIALIZING) {
-        if (FragmentStateManager* fsm = getOrCreateStateManager(fragment)) {
-            return new Fragment::SavedState(fsm->saveState());
+        // Upstream looks up only and throws on a fragment not currently in this
+        // manager (FragmentManager.java:1466-1474); the port's documented
+        // tolerance (header: "null if not yet added") returns null instead.
+        // Never mint an FSM here — a cross-manager save would park an orphan
+        // in mStateManagers for this manager's lifetime.
+        auto it = mStateManagers.find(fragment);
+        if (it != mStateManagers.end()) {
+            return new Fragment::SavedState(it->second->saveState());
         }
     }
     return nullptr;

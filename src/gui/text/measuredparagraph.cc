@@ -23,12 +23,22 @@ void MeasuredParagraph::recycle() {
     if (!sPool.release(this)) delete this;
 }
 
+// AOSP pooled-array limit: backing arrays above 10000 elements are released,
+// not kept (AutoGrowArray.java:36 MAX_CAPACITY_TO_BE_KEPT).
+static constexpr size_t MAX_CAPACITY_TO_BE_KEPT = 10000;
+
 void  MeasuredParagraph::release() {
     reset();
-    mLevels.clear();//clearWithReleasingLargeArray();
-    mWidths.clear();//clearWithReleasingLargeArray();
-    mFontMetrics.clear();//clearWithReleasingLargeArray();
-    mSpanEndCache.clear();//clearWithReleasingLargeArray();
+    // clearWithReleasingLargeArray() (AutoGrowArray.java:119): clear + drop the
+    // backing array when oversized, so pool slots don't pin a huge paragraph.
+    mLevels.clear();
+    mWidths.clear();
+    mFontMetrics.clear();
+    mSpanEndCache.clear();
+    if (mLevels.capacity() > MAX_CAPACITY_TO_BE_KEPT) mLevels = std::vector<uint8_t>();
+    if (mWidths.capacity() > MAX_CAPACITY_TO_BE_KEPT) mWidths = std::vector<float>();
+    if (mFontMetrics.capacity() > MAX_CAPACITY_TO_BE_KEPT) mFontMetrics = std::vector<int>();
+    if (mSpanEndCache.capacity() > MAX_CAPACITY_TO_BE_KEPT) mSpanEndCache = std::vector<int>();
 }
 
 void  MeasuredParagraph::reset() {
@@ -38,8 +48,10 @@ void  MeasuredParagraph::reset() {
     delete mMeasuredText;
     mMeasuredText = nullptr;
     // Keep a uniquely-owned buffer (pool-style capacity reuse); a buffer still
-    // shared with a live MeasuredText is left untouched for its owner.
-    if (mCopiedBuffer && mCopiedBuffer.use_count() != 1) mCopiedBuffer.reset();
+    // shared with a live MeasuredText is left untouched for its owner. An
+    // oversized uniquely-owned buffer is released instead (AutoGrowArray.java:36).
+    if (mCopiedBuffer && (mCopiedBuffer.use_count() != 1
+            || mCopiedBuffer->capacity() > MAX_CAPACITY_TO_BE_KEPT)) mCopiedBuffer.reset();
     mWholeWidth = 0;
     mLevels.clear();
     mWidths.clear();

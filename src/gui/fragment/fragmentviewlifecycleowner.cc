@@ -18,16 +18,18 @@
 #include <fragment/fragmentviewlifecycleowner.h>
 namespace cdroid{
 
-FragmentViewLifecycleOwner::FragmentViewLifecycleOwner(Fragment* /*fragment*/){
+FragmentViewLifecycleOwner::FragmentViewLifecycleOwner(Fragment* /*fragment*/,
+        lifecycle::ViewModelStore* viewModelStore){
     mLifecycleRegistry = new lifecycle::LifecycleRegistry(this);
-    mViewModelStore = new lifecycle::ViewModelStore();
+    // Borrowed (upstream FVLO.java:53-61 final field; ~Fragment owns the free).
+    mViewModelStore = viewModelStore;
     mSavedStateRegistryController = new savedstate::SavedStateRegistryController(this);
 }
 
 FragmentViewLifecycleOwner::~FragmentViewLifecycleOwner(){
     delete mLifecycleRegistry;
-    if(mViewModelStore) mViewModelStore->clear();
-    delete mViewModelStore;
+    // Not here: the store is borrowed from the Fragment (~Fragment deletes it;
+    // upstream never clears it at destroyView either).
     delete mSavedStateRegistryController;
 }
 

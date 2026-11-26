@@ -124,20 +124,19 @@ void CandidateView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
     setMeasuredDimension(measuredWidth, resolveSize(desiredHeight, heightMeasureSpec));
 }
 
-static void drawText(Canvas& canvas,const std::string& text,const Rect&r,Paint&paint) {
-    std::u16string u16s=TextUtils::utf8_utf16(text);
+static void drawText(Canvas& canvas,const std::u16string& text,const Rect&r,Paint&paint) {
     auto fm = paint.getFontMetricsInt();
     /* Center on the em box (ascent..descent): pairing the full font extents
      * (top..bottom) with a -ascent baseline lands CJK glyphs ~0.2em above
      * center, the "text hugs the top" look. */
     auto textHeight = (fm.descent - fm.ascent);
-    // Measure the u16 we already built — the std::string overload would
-    // transcode the SAME text a second time internally (paint.cc measure path).
-    auto textWidth = paint.measureText(u16s.c_str(),0,(int)u16s.length());
+    // Measure the same u16 we draw — the std::string overload would transcode
+    // the text a second time internally (paint.cc measure path).
+    auto textWidth = paint.measureText(text.c_str(),0,(int)text.length());
     int x = r.left + (r.width - textWidth)/2;
     int y = r.top + (r.height - textHeight)/2;
     y-=fm.ascent;
-    paint.drawTextRun(canvas,u16s.c_str(),0,u16s.length(),0,0,x,y,false);
+    paint.drawTextRun(canvas,text.c_str(),0,text.length(),0,0,x,y,false);
 }
 
 void CandidateView::onDrawInternal(Canvas* canvas) {
@@ -160,11 +159,11 @@ void CandidateView::onDrawInternal(Canvas* canvas) {
     bool scrolled = mScrolled;
     bool typedWordValid = mTypedWordValid;
     Rect suggestionRect;
-    Cairo::RefPtr<Cairo::ImageSurface>image = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,1,1);
-    Cairo::RefPtr<Cairo::Context>mContext = Cairo::Context::create(image);
     for (int i = 0; i < count; i++) {
-	    std::string suggestion = mSuggestions.at(i);
-        const int wordWidth = mPaint.measureText(suggestion) + X_GAP * 2;
+        // Cache-borrowed u16: zero copy, zero per-draw transcode (AOSP draws
+        // its String suggestions directly).
+        const std::u16string& suggestion = mSuggestionTexts[i];
+        const int wordWidth = mPaint.measureText(suggestion.c_str(),0,(int)suggestion.length()) + X_GAP * 2;
 
         mWordX[i] = x;
         mWordWidth[i] = wordWidth;
@@ -246,6 +245,12 @@ void CandidateView::setSuggestions(const std::vector<std::string>& suggestions, 
     scrollTo(0, 0);
     setMaxSuggestion(suggestions.size());
     mSuggestions = suggestions;
+    // Fill the draw-side u16 mirror once per update (the per-draw transcode
+    // chain was the churn source).
+    mSuggestionTexts.resize(mSuggestions.size());
+    for (size_t k = 0; k < mSuggestions.size(); ++k) {
+        mSuggestionTexts[k] = TextUtils::utf8_utf16(mSuggestions[k]);
+    }
     mTargetScrollX = 0;
     // Compute the total width
     onDrawInternal(nullptr);
@@ -255,6 +260,7 @@ void CandidateView::setSuggestions(const std::vector<std::string>& suggestions, 
 
 void CandidateView::clear() {
     mSuggestions.clear();
+    mSuggestionTexts.clear();// keep the u16 mirror in lockstep
     mTouchX = OUT_OF_BOUNDS;
     mSelectedIndex = -1;
     invalidate(true);

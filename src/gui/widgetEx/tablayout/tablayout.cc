@@ -334,12 +334,28 @@ void TabLayout::removeOnTabSelectedListener(const OnTabSelectedListener& listene
     }
 }
 
+// Upstream: private static final Pools.Pool<Tab> tabPool = new Pools.SynchronizedPool<>(16)
+// (TabLayout.java:204). The static pool dtor frees its contents at exit.
+Pools::SynchronizedPool<TabLayout::Tab> TabLayout::sTabPool(16);
+
 void TabLayout::clearOnTabSelectedListeners() {
     mSelectedListeners.clear();
 }
 
+TabLayout::Tab* TabLayout::createTabFromPool(){
+    Tab* tab = sTabPool.acquire();
+    if (tab == nullptr) {
+        tab = new Tab();
+    }
+    return tab;
+}
+
+bool TabLayout::releaseFromTabPool(Tab* tab){
+    return sTabPool.release(tab);
+}
+
 TabLayout::Tab* TabLayout::newTab(){
-    Tab* tab =new Tab();
+    Tab* tab = createTabFromPool();//TabLayout.java:1006 newTab -> createTabFromPool
     tab->mParent = this;
     tab->mView = createTabView(tab);
     if (tab->mId != View::NO_ID) {
@@ -372,7 +388,9 @@ void TabLayout::removeTabAt(int position){
     Tab* removedTab =(position<mTabs.size()&&position>=0)?mTabs.at(position):nullptr;
     if (removedTab) {
         removedTab->reset();
-        delete removedTab;
+        // Upstream reset()+releaseFromTabPool() (TabLayout.java:1082-1084); the
+        // pool drops the tab when full (GC's role upstream).
+        if (!releaseFromTabPool(removedTab)) delete removedTab;
         mTabs.erase(mTabs.begin()+position);
     }
 
@@ -402,7 +420,8 @@ void TabLayout::removeAllTabs(){
     while (!mTabs.empty()){
         auto it= mTabs.begin();
         Tab* tab = (*it);
-        delete tab;
+        tab->reset();// upstream resets before pool release (TabLayout.java:1113-1115)
+        if (!releaseFromTabPool(tab)) delete tab;
         mTabs.erase(it);
     }
     mSelectedTab = nullptr;
@@ -740,7 +759,7 @@ void TabLayout::updateAllTabs(){
 }
 
 TabLayout::TabView*TabLayout::createTabView(TabLayout::Tab* tab){
-    TabView* tabView =nullptr;// mTabViewPool != null ? mTabViewPool.acquire() : null;
+    TabView* tabView = mTabViewPool.acquire();//TabLayout.java:1721 tabViewPool.acquire()
     if (tabView == nullptr) {
         tabView = new TabView(getContext(),nullptr,this);
     }
@@ -891,8 +910,9 @@ void TabLayout::removeTabViewAt(int position){
     mSlidingTabIndicator->removeViewAt(position);
     if (view) {
         view->reset();
-        delete view;
-        //mTabViewPool.release(view);
+        // Upstream reset()+tabViewPool.release() (TabLayout.java:1910-1911);
+        // the pool frees the view when full (GC's role upstream).
+        if (!mTabViewPool.release(view)) delete view;
     }
     requestLayout();
 }
@@ -1306,6 +1326,7 @@ void TabLayout::Tab::updateView() {
 }
 
 void TabLayout::Tab::reset() {
+    mId     = View::NO_ID;// upstream resets the id too (TabLayout.java:2508)
     mParent = nullptr;
     mView   = nullptr;
     mTag    = nullptr;

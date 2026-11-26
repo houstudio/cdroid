@@ -66,7 +66,9 @@ Fragment::Fragment(){
     mWho = generateWho();
     mLifecycleRegistry = new lifecycle::LifecycleRegistry(this);
     mSavedStateRegistryController = new savedstate::SavedStateRegistryController(this);
-    mViewModelStore = new lifecycle::ViewModelStore();
+    // No eager store: upstream has no per-fragment field at all (Fragment.java:434
+    // delegates to the manager's lazy per-who store); the port keeps a member but
+    // materializes it only on first getViewModelStore().
     mChildFragmentManager.reset(new FragmentManager());
 }
 
@@ -177,6 +179,9 @@ lifecycle::Lifecycle& Fragment::getLifecycle(){
 }
 
 lifecycle::ViewModelStore& Fragment::getViewModelStore(){
+    // Null-until-set (the campaign lazy-pointer rule; upstream creates the
+    // per-who store lazily on first request, FragmentManagerViewModel.java:172-175).
+    if (!mViewModelStore) mViewModelStore = new lifecycle::ViewModelStore();
     return *mViewModelStore;
 }
 
@@ -261,8 +266,9 @@ void Fragment::performCreateView(cdroid::LayoutInflater* inflater, cdroid::ViewG
     // exit-effect path freed without clearing the slot — checking the view's OWN members is
     // already an invalid read on a corpse, so capture the flag while the view is alive.
     mViewFlag = mView ? mView->getAliveFlag() : std::weak_ptr<bool>();
-    // The view-scoped lifecycle owner is created with the view.
-    if(!mViewLifecycleOwner) mViewLifecycleOwner = new FragmentViewLifecycleOwner(this);
+    // The view-scoped lifecycle owner is created with the view, borrowing the
+    // Fragment's single store (Fragment.java:3080 passes getViewModelStore()).
+    if(!mViewLifecycleOwner) mViewLifecycleOwner = new FragmentViewLifecycleOwner(this, &getViewModelStore());
     mViewLifecycleOwner->handleLifecycleEvent(lifecycle::Lifecycle::Event::ON_CREATE);
 }
 

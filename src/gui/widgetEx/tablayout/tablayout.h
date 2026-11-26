@@ -24,6 +24,7 @@
 #include <widget/imageview.h>
 #include <widget/viewpager.h>
 #include <animation/animator.h>
+#include <core/pools.h>
 namespace cdroid{
 
 class CDROID_PUBLIC_API TabLayout:public HorizontalScrollView{
@@ -265,6 +266,9 @@ private:
     int getDefaultHeight()const;
     int getTabMinWidth()const;
 protected:
+    // Upstream pool doors (TabLayout.java:1018/:1027).
+    Tab* createTabFromPool();
+    bool releaseFromTabPool(Tab* tab);
     static constexpr int FIXED_WRAP_GUTTER_MIN = 16; //dps
     static constexpr int MOTION_NON_ADJACENT_OFFSET = 24;
     int  mTabPaddingStart;
@@ -300,6 +304,11 @@ protected:
     OnTabSelectedListener mCurrentVpSelectedListener;
     ViewPager* mViewPager;
     std::vector<Tab*>mTabs;
+    // Restored upstream pools (TabLayout.java:204 static Tab pool = 16,
+    // :509 instance TabView pool = 12): reset() precedes every release and
+    // every acquire site re-binds, upstream's recycle contract.
+    static Pools::SynchronizedPool<Tab> sTabPool;
+    Pools::SimplePool<TabView> mTabViewPool{12};
     PagerAdapter* mPagerAdapter;
     DataSetObserver mPagerAdapterObserver;   // value; onChanged set = registered
     AdapterChangeListener* mAdapterChangeListener;
