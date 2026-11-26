@@ -19,6 +19,7 @@
 #include <widgetEx/wear/wearablenavigationdrawerview.h>
 #include <widgetEx/wear/wearablenavigationdraweradapter.h>
 #include <widgetEx/wear/pageindicatorview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widget/viewpager.h>
 #include <widget/imageview.h>

@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <core/build.h>
 #include <widget/drawerlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <porting/cdlog.h>
 namespace cdroid{

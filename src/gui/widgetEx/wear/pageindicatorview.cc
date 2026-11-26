@@ -18,6 +18,7 @@
 #include <cmath>
 #include <algorithm>
 #include <widget/adapter.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <widgetEx/wear/pageindicatorview.h>
 

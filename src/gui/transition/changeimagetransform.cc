@@ -16,6 +16,8 @@
 #include <animation/valueanimator.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeImageTransform, "android.transition.ChangeImageTransform");
+
 
 namespace {
 

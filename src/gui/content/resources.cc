@@ -11,6 +11,7 @@
 #include <content/typedarray.h>
 #include <core/xmlpullparser.h>
 #include <text/textutils.h>            // utf16_utf8 (parseBundleExtra)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>         // internal::R::attr::name/value
 #include <content/xmlblock.h>            // XmlBlock::Parser (the binary downcast below)
 #include <content/androidfw/assetmanager2.h>   // AM2 engine + cdroid::Theme

@@ -24,6 +24,7 @@
 #include <core/looper.h>
 #include <view/layoutinflater.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/drawable.h>
 #include <algorithm>

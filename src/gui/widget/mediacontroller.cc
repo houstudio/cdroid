@@ -3,6 +3,7 @@
 #include <widget/progressbar.h>
 #include <view/layoutinflater.h>
 #include <view/gravity.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <cstdio>
 

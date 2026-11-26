@@ -18,6 +18,7 @@
 #include <animation/rotateanimation.h>
 #include <content/typedarray.h>
 #include <content/typedvalue.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <utils/mathutils.h>
 

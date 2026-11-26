@@ -11,10 +11,13 @@
 #include <core/attributeset.h>
 #include <core/context.h>
 #include <core/path.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 
 namespace cdroid {
+REGISTER_PATHMOTION(ArcMotion, "android.transition.ArcMotion");
+
 
 ArcMotion::ArcMotion() {
     mMaximumTangent = toTangent(DEFAULT_MAX_ANGLE_DEGREES);

@@ -20,6 +20,7 @@
 #include <lifecycle/lifecycleowner.h>
 #include <core/handler.h>
 #include <algorithm>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <navigation/navigatorstate.h>
 #include <fragment/fragment.h>

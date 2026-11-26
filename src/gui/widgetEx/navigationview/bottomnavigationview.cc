@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <widgetEx/navigationview/bottomnavigationview.h>
 #include <widgetEx/navigationview/bottomnavigationmenuview.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <content/typedarray.h>
 

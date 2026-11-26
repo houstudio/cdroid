@@ -18,6 +18,7 @@
 #include <widgetEx/navigationview/navigationmenupresenter.h>
 #include <widgetEx/navigationview/navigationmenuitemview.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/textview.h>
 #include <widget/framelayout.h>

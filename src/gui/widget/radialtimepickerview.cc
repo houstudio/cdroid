@@ -6,6 +6,7 @@
  * through Paint::drawTextRun (which honors Paint::Align), shapes/colors are
  * drawn straight onto the cairo context (Canvas is-a Cairo::Context).
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <widget/radialtimepickerview.h>
 #include <content/numberformat.h>
 #include <content/Locale.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <core/calendar.h>

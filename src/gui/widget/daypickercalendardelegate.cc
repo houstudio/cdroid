@@ -15,6 +15,7 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/daypickercalendardelegate.h>
 #include <memory>
@@ -22,6 +23,7 @@
 #include <widget/daypickerview.h>
 #include <widget/yearpickerview.h>
 #include <widget/viewanimator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/layoutinflater.h>
 #include <view/view.h>

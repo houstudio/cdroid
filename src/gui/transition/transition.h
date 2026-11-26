@@ -407,4 +407,20 @@ private:
 };
 
 } // namespace cdroid
+
+/* Upstream TransitionInflater.createCustom (TransitionInflater.java:199)
+ * loads a custom <transition class="..."> / <pathMotion class="..."> subclass
+ * by reflection; the port's no-reflection stand-in is the ClassLoader registry
+ * (same shape as DECLARE_WIDGET / REGISTER_BEHAVIOR). App subclasses opt in
+ * with REGISTER_TRANSITION / REGISTER_PATHMOTION from their own TU. */
+#include <core/classloader.h>
+#define REGISTER_TRANSITION(Class, key)                                                \
+    static const bool cdroid_transition_##__COUNTER__ = [](){                         \
+        ::cdroid::ClassLoader<::cdroid::Transition, ::cdroid::Context*,                \
+                ::cdroid::AttributeSet*>::instance().registerFunction(key,       \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a)                  \
+                    -> ::cdroid::Transition* {                                        \
+                return new Class(c, a); });       \
+        return true; }()
+
 #endif // __CDROID_TRANSITION_TRANSITION_H__

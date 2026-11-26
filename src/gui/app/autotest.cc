@@ -8,6 +8,7 @@
 #include <core/windowmanager.h>
 #include <core/tokenizer.h>
 #include <widget/cdwindow.h>   // Window (createAccessibilityNodeInfo, TYPE_SYSTEM_WINDOW)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>   // R::id::accessibilityAction* (frozen framework ids)
 #include <view/accessibility/accessibilityevent.h>
 #include <view/accessibility/accessibilitynodeinfo.h>

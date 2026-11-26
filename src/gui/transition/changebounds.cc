@@ -33,12 +33,15 @@
 #include <content/typedarray.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 #include <transition/transitionlisteneradapter.h>
 #include <transition/transitionutils.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeBounds, "android.transition.ChangeBounds");
+
 
 namespace {
 

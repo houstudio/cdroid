@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <navigation/navigation.h>
 #include <navigation/navcontroller.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <cstdio>
 #include <stdexcept>

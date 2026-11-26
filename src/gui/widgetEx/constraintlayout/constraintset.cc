@@ -19,6 +19,7 @@
 /*
  * Ported to C++ for CDROID from androidx.constraintlayout.widget.ConstraintSet.
  */
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <core/context.h>
 #include <content/typedarray.h>

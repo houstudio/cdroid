@@ -17,6 +17,7 @@
  *********************************************************************************/
 #include <preference/preferenceviewholder.h>
 #include <preference/androidresources.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <widget/textview.h>
 #include <drawable/drawable.h>

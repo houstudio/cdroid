@@ -34,6 +34,8 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Fade, "android.transition.Fade");
+
 
 namespace {
 

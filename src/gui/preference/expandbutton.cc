@@ -18,6 +18,7 @@
 #include <preference/expandbutton.h>
 #include <preference/preferencegroup.h>
 #include <preference/preferenceviewholder.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 
 namespace cdroid {

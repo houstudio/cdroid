@@ -22,8 +22,10 @@
 // cdwindow.cc with the other window/decor concerns.
 #include <widget/cdwindow.h>
 #include <widget/activitytransitioncoordinator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <cmath>   // lroundf (sub-pixel surface translation)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedvalue.h>
 #include <core/windowmanager.h>

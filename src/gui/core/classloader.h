@@ -31,10 +31,25 @@ class CDROID_PUBLIC_API ClassLoader {
 private:
     std::unordered_map<std::string, std::function<BaseClass*(Args...)>> factory_map;
     ClassLoader() = default;
+    /* FQCN fold (upstream Context.getClassLoader().loadClass semantics):
+       registries key the full upstream package name; a bare class name in
+       XML folds to this prefix on a probe miss (RecyclerView::
+       getFullClassName idiom, hoisted here so every riding registry
+       shares one implementation). Empty = no fold. */
+    std::string mPackagePrefix;
 public:
     static ClassLoader& instance() {
         static ClassLoader instance;
         return instance;
+    }
+
+    /* Registries keyed by an upstream package set the fold prefix once. */
+    void setPackagePrefix(const std::string& prefix) { mPackagePrefix = prefix; }
+    std::string foldName(const std::string& name) const {
+        if (!mPackagePrefix.empty() && name.find('.') == std::string::npos) {
+            return mPackagePrefix + name;
+        }
+        return name;
     }
 
     template<typename DerivedClass>
@@ -44,6 +59,7 @@ public:
 
     std::unique_ptr<BaseClass> create(const std::string& name, Args... args) {
         auto it = factory_map.find(name);
+        if (it == factory_map.end()) it = factory_map.find(foldName(name));
         if (it != factory_map.end()) {
             return std::unique_ptr<BaseClass>((it->second)(std::forward<Args>(args)...));
         }
@@ -76,6 +92,7 @@ public:
     }
     BaseClass* createRaw(const std::string& name, Args... args) const {
         auto it = factory_map.find(name);
+        if (it == factory_map.end()) it = factory_map.find(foldName(name));
         return (it != factory_map.end()) ? (it->second)(std::forward<Args>(args)...) : nullptr;
     }
     bool hasFactory(const std::string& name) const {

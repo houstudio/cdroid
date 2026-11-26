@@ -19,6 +19,7 @@
 #include <core/handler.h>
 #include <menu/menudialoghelper.h>
 #include <menu/listmenupresenter.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 namespace cdroid{
 

@@ -18,6 +18,7 @@
 #include <widgetEx/wear/wearabledrawerview.h>
 #include <view/motionevent.h>
 #include <widgetEx/wear/wearabledrawercontroller.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <view/layoutinflater.h>
 #include <widget/imageview.h>

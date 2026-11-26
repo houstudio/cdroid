@@ -18,6 +18,7 @@
 #include <iomanip>
 #include <text/textwatcher.h>
 #include <text/editable.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <text/textutils.h>
 #include <utils/mathutils.h>

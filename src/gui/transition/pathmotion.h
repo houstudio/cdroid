@@ -52,4 +52,15 @@ class CDROID_PUBLIC_API PathMotion {
 };
 
 } // namespace cdroid
+
+#include <core/classloader.h>
+#define REGISTER_PATHMOTION(Class, key)                                               \
+    static const bool cdroid_pathmotion_##__COUNTER__ = [](){                         \
+        ::cdroid::ClassLoader<::cdroid::PathMotion, ::cdroid::Context*,                \
+                ::cdroid::AttributeSet*>::instance().registerFunction(key,       \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a)                  \
+                    -> ::cdroid::PathMotion* {                                         \
+                return new Class(c, a); });        \
+        return true; }()
+
 #endif // __CDROID_TRANSITION_PATHMOTION_H__

@@ -13,10 +13,13 @@
 #include <core/pathmeasure.h>
 #include <content/typedarray.h>
 #include <drawable/pathparser.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 #include <porting/cdlog.h>
 namespace cdroid {
+REGISTER_PATHMOTION(PatternPathMotion, "android.transition.PatternPathMotion");
+
 
 PatternPathMotion::PatternPathMotion() {
     mPatternPath.lineTo(1, 0);

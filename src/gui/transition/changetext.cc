@@ -29,6 +29,8 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeText, "android.transition.ChangeText");
+
 
 namespace {
 

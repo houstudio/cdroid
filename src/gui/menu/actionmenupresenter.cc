@@ -23,6 +23,7 @@
 #include <menu/actionmenuview.h>
 #include <menu/actionmenuitemview.h>
 #include <menu/actionmenupresenter.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/handler.h>
 #include <core/looper.h>

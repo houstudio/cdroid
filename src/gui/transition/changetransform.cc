@@ -4,6 +4,7 @@
  * (LGPL 2.1+) — ported from android-36 android.transition.ChangeTransform.
  *********************************************************************************/
 #include <transition/changetransform.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 #include <animation/animator.h>
@@ -18,6 +19,8 @@
 #include <transition/transitionlisteneradapter.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(ChangeTransform, "android.transition.ChangeTransform");
+
 
 ChangeTransform::ChangeTransform(Context* context, AttributeSet* attrs)
     : Transition(context, attrs) {

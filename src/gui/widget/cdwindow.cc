@@ -23,6 +23,7 @@
 #include <menu/menudialoghelper.h>    // ~Window: mContextMenuHelper (dismiss only)
 #include <widget/actionbar.h>
 #include <widget/activitytransitioncoordinator.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <menu/menuinflater.h>
 #include <view/accessibility/accessibilitymanager.h>

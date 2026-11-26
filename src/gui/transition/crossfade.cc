@@ -22,6 +22,8 @@
 #include <view/viewoverlay.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Crossfade, "android.transition.Crossfade");
+
 
 namespace {
 

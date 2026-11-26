@@ -29,6 +29,7 @@
 #include <core/systemclock.h>
 #include <gui_features.h>
 #include <content/i18nbridge.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <content/i18n/date_time_format.h>
 #include <content/i18n/types.h>

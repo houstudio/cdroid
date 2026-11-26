@@ -20,6 +20,7 @@
 #include <animation/animationutils.h>
 #include <animation/layoutanimationcontroller.h>
 #include <content/typedarray.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <random>
 

@@ -24,10 +24,13 @@
 #include <core/context.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(TransitionSet, "android.transition.TransitionSet");
+
 
 // android: anonymous TransitionListener in runAnimators (sequential) that starts the next
 // child when the previous one ends. Now wired inline in runAnimators as an EventSet

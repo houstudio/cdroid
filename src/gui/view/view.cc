@@ -15,12 +15,13 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
-#include <widget/internal_R.h>
 #include <cstring>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <view/view.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
+#include <widget/internal_R.h>
 #include <view/tooltippopup.h>
 #include <view/ghostview.h>
 #include <view/viewgroup.h>

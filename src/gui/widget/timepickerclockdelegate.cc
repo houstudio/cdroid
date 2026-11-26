@@ -1,3 +1,4 @@
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <climits>
 #include <widget/timepicker.h>
@@ -7,6 +8,7 @@
 #include <text/format/dateutils.h>
 #include <content/dateformat.h>   // getBestDateTimePattern (hour format / separator / am-pm order)
 #include <text/textutils.h>   // getLayoutDirectionFromLocale (setAmPmStart)
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <content/typedarray.h>
 #include <drawable/colorstatelist.h>

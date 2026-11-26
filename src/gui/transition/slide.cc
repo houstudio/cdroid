@@ -15,12 +15,15 @@
 #include <content/typedarray.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 
 #include <transition/sidepropagation.h>
 #include <transition/translationanimationcreator.h>
 
 namespace cdroid {
+REGISTER_TRANSITION(Slide, "android.transition.Slide");
+
 
 namespace {
 DecelerateInterpolator sDecelerate;

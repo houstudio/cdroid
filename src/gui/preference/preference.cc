@@ -24,7 +24,9 @@
 #include <preference/preferenceviewholder.h>
 #include <preference/androidresources.h>
 #include <content/sharedpreferences.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <view/view.h>
 #include <view/viewgroup.h>

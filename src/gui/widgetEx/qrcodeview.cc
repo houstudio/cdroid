@@ -18,6 +18,7 @@
 #include <widgetEx/qrcodeview.h>
 #if ENABLE(QRCODE)
 #include <widgetEx/qrcodegen.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 #include <content/typedarray.h>
 #include <float.h>
@@ -247,21 +248,29 @@ void QRCodeView::ensureEncoded(){
 void QRCodeView::encode(){
     const float wx = getWidth() - getPaddingLeft()- getPaddingRight();
     const float wy = getHeight()- getPaddingTop() - getPaddingBottom();
-    qrcodegen::QrCode qr0 = qrcodegen::QrCode::encodeText(mText.c_str(),static_cast<qrcodegen::QrCode::Ecc>(mEccLevel));
-    mQrCodeWidth = qr0.getSize();
-    mZoom = std::min(wx,wy)/mQrCodeWidth;
-    mQRImage = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,mQrCodeWidth,mQrCodeWidth);
+    try {
+        qrcodegen::QrCode qr0 = qrcodegen::QrCode::encodeText(mText.c_str(),
+                static_cast<qrcodegen::QrCode::Ecc>(mEccLevel));
+        mQrCodeWidth = qr0.getSize();
+        mZoom = std::min(wx,wy)/mQrCodeWidth;
+        mQRImage = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,mQrCodeWidth,mQrCodeWidth);
 
-    const uint32_t image_stride = mQRImage->get_stride()/4;
-    uint32_t*qimg = (uint32_t*)mQRImage->get_data();
-    for(int32_t y = 0,idx = 0; y < mQrCodeWidth; y++){
-        for(int32_t x = 0; x < mQrCodeWidth; x++){
-            qimg[x] = qr0.getModule(x, y)?mDotColor:mBarBgColor;
+        const uint32_t image_stride = mQRImage->get_stride()/4;
+        uint32_t*qimg = (uint32_t*)mQRImage->get_data();
+        for(int32_t y = 0,idx = 0; y < mQrCodeWidth; y++){
+            for(int32_t x = 0; x < mQrCodeWidth; x++){
+                qimg[x] = qr0.getModule(x, y)?mDotColor:mBarBgColor;
+            }
+            idx += mQrCodeWidth;
+            qimg += image_stride;
         }
-        idx += mQrCodeWidth;
-        qimg += image_stride;
+        mQRImage->mark_dirty();
+    } catch (const std::exception& e) {   // data_too_long: empty draw (onDraw's mZoom guard no-ops)
+        LOGW("QRCodeView: encode failed: %s", e.what());
+        mQRImage = nullptr;
+        mQrCodeWidth = 0;
+        mZoom = 0;
     }
-    mQRImage->mark_dirty();
 }
 
 bool QRCodeView::onTouchEvent(MotionEvent&evt){

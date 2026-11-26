@@ -19,9 +19,11 @@
 /*
  * Ported to C++ for CDROID from androidx.constraintlayout.motion.widget.MotionLayout.
  */
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widgetEx/constraintlayout/motion/motionlayout.h>
+#include <core/cdroidefs.h>   // CDROID_PUBLIC_API (widgetex_styleable.h is this TU's first cdroid header)
 #include <widgetEx/widgetex_styleable.h>
 
 #include <algorithm> // std::find (removeTransitionListener)

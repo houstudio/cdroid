@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstddef>
 namespace cdroid {
-namespace internal { namespace R { namespace attr {
+namespace internal { namespace R CDROID_PUBLIC_API { namespace attr {
     // Standalone widgetEx-declared attrs (top-level <attr> in attrs.xml;
     // ids pinned in the component res/values/public.xml, 0x02 shared-lib)
     constexpr uint32_t animateCircleAngleTo = 0x02010071;
@@ -187,18 +187,18 @@ namespace internal { namespace R { namespace attr {
     constexpr uint32_t anchorAngleDegrees = 0x020101a7;
     constexpr uint32_t anchorPosition = 0x020101a8;
     constexpr uint32_t clockwise = 0x020101a9;
-} } } // namespace internal::R::attr
-namespace internal { namespace R { namespace array {
+} } } // internal::R::attr
+namespace internal { namespace R CDROID_PUBLIC_API { namespace array {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t circular_progress_layout_color_scheme_colors = 0x02020000;
-} } } // namespace internal::R::array
-namespace internal { namespace R { namespace color {
+} } } // internal::R::array
+namespace internal { namespace R CDROID_PUBLIC_API { namespace color {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t circular_progress_layout_background_color = 0x02030000;
-} } } // namespace internal::R::color
-namespace internal { namespace R { namespace dimen {
+} } } // internal::R::color
+namespace internal { namespace R CDROID_PUBLIC_API { namespace dimen {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t circular_progress_layout_stroke_width = 0x02050000;
@@ -207,8 +207,8 @@ namespace internal { namespace R { namespace dimen {
     constexpr uint32_t ws_action_drawer_item_top_padding = 0x02050015;
     constexpr uint32_t ws_wearable_drawer_view_elevation = 0x02050014;
     constexpr uint32_t ws_wrv_curve_default_x_offset = 0x02050013;
-} } } // namespace internal::R::dimen
-namespace internal { namespace R { namespace drawable {
+} } } // internal::R::dimen
+namespace internal { namespace R CDROID_PUBLIC_API { namespace drawable {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t confirmation_animation = 0x0204003a;
@@ -220,13 +220,13 @@ namespace internal { namespace R { namespace drawable {
     constexpr uint32_t ws_ic_expand_more_white_22 = 0x02040041;
     constexpr uint32_t ws_ic_more_horiz_24dp_wht = 0x02040042;
     constexpr uint32_t ws_ic_more_vert_24dp_wht = 0x02040043;
-} } } // namespace internal::R::drawable
-namespace internal { namespace R { namespace fraction {
+} } } // internal::R::drawable
+namespace internal { namespace R CDROID_PUBLIC_API { namespace fraction {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t confirmation_overlay_text_inset_margin = 0x020a0000;
-} } } // namespace internal::R::fraction
-namespace internal { namespace R { namespace id {
+} } } // internal::R::fraction
+namespace internal { namespace R CDROID_PUBLIC_API { namespace id {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t action_list = 0x020600be;
@@ -254,8 +254,8 @@ namespace internal { namespace R { namespace id {
     constexpr uint32_t ws_navigation_drawer_item_text = 0x020600c2;
     constexpr uint32_t ws_navigation_drawer_page_indicator = 0x020600c0;
     constexpr uint32_t ws_navigation_drawer_view_pager = 0x020600bf;
-} } } // namespace internal::R::id
-namespace internal { namespace R { namespace layout {
+} } } // internal::R::id
+namespace internal { namespace R CDROID_PUBLIC_API { namespace layout {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t ws_action_drawer_item_view = 0x02080003;
@@ -274,8 +274,8 @@ namespace internal { namespace R { namespace layout {
     constexpr uint32_t ws_single_page_nav_drawer_peek_view = 0x0208000e;
     constexpr uint32_t ws_single_page_nav_drawer_text = 0x0208000f;
     constexpr uint32_t ws_wearable_drawer_view = 0x02080001;
-} } } // namespace internal::R::layout
-namespace internal { namespace R { namespace string {
+} } } // internal::R::layout
+namespace internal { namespace R CDROID_PUBLIC_API { namespace string {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t confirmation_overlay_a11y_description_fail = 0x02070003;
@@ -286,8 +286,8 @@ namespace internal { namespace R { namespace string {
     constexpr uint32_t nav_app_bar_open_drawer_description = 0x02070011;
     constexpr uint32_t ws_action_drawer_content_description = 0x02070001;
     constexpr uint32_t ws_navigation_drawer_content_description = 0x02070000;
-} } } // namespace internal::R::string
-namespace internal { namespace R { namespace style {
+} } } // internal::R::string
+namespace internal { namespace R CDROID_PUBLIC_API { namespace style {
     // Resources pinned in the component res/values/public.xml
     // (0x02 shared-lib); the R constants widget code references by id.
     constexpr uint32_t Base_Widget_Design_TabLayout = 0x02090005;
@@ -302,8 +302,8 @@ namespace internal { namespace R { namespace style {
     constexpr uint32_t WsSinglePageNavDrawerIconStyle = 0x0209000a;
     constexpr uint32_t WsWearableActionDrawerItemText = 0x0209000b;
     constexpr uint32_t WsWearableActionDrawerTitleText = 0x0209000c;
-} } } // namespace internal::R::style
-namespace internal { namespace R { namespace styleable {
+} } } // internal::R::style
+namespace internal { namespace R CDROID_PUBLIC_API { namespace styleable {
     // CoordinatorLayout (2 attrs)
     extern const uint32_t CoordinatorLayout[];
     constexpr int CoordinatorLayout_keylines = 0;
@@ -1158,6 +1158,6 @@ namespace internal { namespace R { namespace styleable {
     constexpr int ArcLayout_anchorPosition = 1;
     constexpr int ArcLayout_clockwise = 2;
 
-} } } // namespace internal::R::styleable
+} } } // internal::R::styleable
 } // namespace cdroid
 #endif // __WIDGETEX_STYLEABLE_H__

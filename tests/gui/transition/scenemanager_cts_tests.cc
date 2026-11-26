@@ -4,14 +4,15 @@
 // TransitionManagerTest, TransitionInflaterTest, CaptureValuesTest}.java),
 // the scene / manager / inflater / capture quartet.
 //
-// Not ported (TransitionInflaterTest): testInflationConstructors and the
-// verifyCustomTransitionProperties / verifyCustomPathMotion / verifyTargetClass
-// legs of testInflation — the port's TransitionInflater throws on
-// <transition class="..."> / <pathMotion class="..."> (no reflection;
-// transitioninflater.cc:83-95) and targetClass only LOGWs
-// (transitioninflater.cc:150), so custom_transition.xml, custom_path_motion.xml,
-// transition_constructors.xml and target_classes.xml cannot inflate. Kept as a
-// named GTEST_SKIP stub for the audit trail.
+// Not ported (TransitionInflaterTest): the verifyTargetClass leg of
+// testInflation — targetClass needs a class registry enumeration the
+// ClassLoader table does not expose yet (transitioninflater.cc LOGWs).
+// testInflationConstructors and the verifyCustomTransitionProperties /
+// verifyCustomPathMotion legs are LIVE since the TransitionInflater
+// ClassLoader wave: <transition class="..."> / <pathMotion class="...">
+// resolve through ClassLoader<Transition/PathMotion> (the no-reflection
+// stand-in for Context.getClassLoader().loadClass), and this TU registers
+// the upstream test's nested subclasses under their Java FQCNs.
 //
 // Port divergences adapted around (each leg is noted inline):
 //  - Scene.getSceneForLayout(int) is a LOGW no-op (scene.h:35-40); the string
@@ -772,11 +773,100 @@ TEST(TransitionManagerCts, Go_nullParameter_exitAction) {
  * TransitionInflaterTest -> TransitionInflaterCts
  *********************************************************************************/
 
-// Port of testInflationConstructors: <transition class="..."> needs reflection;
-// the port's inflater throws on it (transitioninflater.cc:83).
+namespace {
+/* The upstream test's nested classes (TransitionInflaterTest.java:229-300):
+ * InflationFade..InflationTransitionSet extend each stock transition with a
+ * (Context, AttributeSet) ctor and nothing else; CustomTransition/
+ * CustomPathMotion override one method to assert the XML-built instance is
+ * the registered subclass. The XML assets carry the upstream Java FQCNs
+ * (androidx.transition.TransitionInflaterTest$InflationFade ...), so the
+ * ClassLoader registration keys use those exact strings — that is the point
+ * of the test: XML class="..." resolves through the registry, the no-
+ * reflection stand-in for Context.getClassLoader().loadClass(). */
+#define TRANSITION_INFLATOR_SUBCLASS(Base, Name)                        \
+    class Name : public Base {                                          \
+    public:                                                             \
+        Name(Context* context, AttributeSet* attrs) : Base(context, attrs) {} \
+    }
+TRANSITION_INFLATOR_SUBCLASS(Fade, InflationFade);
+TRANSITION_INFLATOR_SUBCLASS(ChangeBounds, InflationChangeBounds);
+TRANSITION_INFLATOR_SUBCLASS(Slide, InflationSlide);
+TRANSITION_INFLATOR_SUBCLASS(TransitionSet, InflationTransitionSet);
+TRANSITION_INFLATOR_SUBCLASS(ChangeImageTransform, InflationChangeImageTransform);
+TRANSITION_INFLATOR_SUBCLASS(ChangeTransform, InflationChangeTransform);
+TRANSITION_INFLATOR_SUBCLASS(AutoTransition, InflationAutoTransition);
+TRANSITION_INFLATOR_SUBCLASS(ChangeClipBounds, InflationChangeClipBounds);
+TRANSITION_INFLATOR_SUBCLASS(ChangeScroll, InflationChangeScroll);
+TRANSITION_INFLATOR_SUBCLASS(Explode, InflationExplode);
+#undef TRANSITION_INFLATOR_SUBCLASS
+
+class CustomTransition : public Transition {
+public:
+    CustomTransition(Context* context, AttributeSet* attrs) : Transition(context, attrs) {}
+    // The stock transitions' empty captures (no values to capture by default).
+    void captureStartValues(TransitionValues&) override {}
+    void captureEndValues(TransitionValues&) override {}
+    Transition* clone() const override {
+        CustomTransition* c = new CustomTransition(*this);
+        copyCloneFields(c);
+        return c;
+    }
+};
+
+class CustomPathMotion : public PathMotion {
+public:
+    CustomPathMotion(Context* context, AttributeSet* attrs) : PathMotion(context, attrs) {}
+    Path getPath(float, float, float, float) override {
+        return Path();   // never queried by the test beyond the type assert
+    }
+};
+
+/* XML class="..." FQCN -> registered C++ subclass. The IIFE rides the same
+ * .init_array registration the framework's own subclasses use. */
+#define TRANSITION_INFLATOR_REGISTER(Class, Fqcn) \
+    static const bool cdroid_test_transition_##Class = [](){ \
+        ::cdroid::ClassLoader<::cdroid::Transition, ::cdroid::Context*, \
+                ::cdroid::AttributeSet*>::instance().registerFunction(Fqcn, \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a) -> ::cdroid::Transition* { \
+                return new Class(c, a); }); \
+        return true; }();
+#define PATHMOTION_INFLATOR_REGISTER(Class, Fqcn) \
+    static const bool cdroid_test_pathmotion_##Class = [](){ \
+        ::cdroid::ClassLoader<::cdroid::PathMotion, ::cdroid::Context*, \
+                ::cdroid::AttributeSet*>::instance().registerFunction(Fqcn, \
+            [](::cdroid::Context* c, ::cdroid::AttributeSet* a) -> ::cdroid::PathMotion* { \
+                return new Class(c, a); }); \
+        return true; }();
+TRANSITION_INFLATOR_REGISTER(InflationFade, "androidx.transition.TransitionInflaterTest$InflationFade");
+TRANSITION_INFLATOR_REGISTER(InflationChangeBounds, "androidx.transition.TransitionInflaterTest$InflationChangeBounds");
+TRANSITION_INFLATOR_REGISTER(InflationSlide, "androidx.transition.TransitionInflaterTest$InflationSlide");
+TRANSITION_INFLATOR_REGISTER(InflationTransitionSet, "androidx.transition.TransitionInflaterTest$InflationTransitionSet");
+TRANSITION_INFLATOR_REGISTER(InflationChangeImageTransform, "androidx.transition.TransitionInflaterTest$InflationChangeImageTransform");
+TRANSITION_INFLATOR_REGISTER(InflationChangeTransform, "androidx.transition.TransitionInflaterTest$InflationChangeTransform");
+TRANSITION_INFLATOR_REGISTER(InflationAutoTransition, "androidx.transition.TransitionInflaterTest$InflationAutoTransition");
+TRANSITION_INFLATOR_REGISTER(InflationChangeClipBounds, "androidx.transition.TransitionInflaterTest$InflationChangeClipBounds");
+TRANSITION_INFLATOR_REGISTER(InflationChangeScroll, "androidx.transition.TransitionInflaterTest$InflationChangeScroll");
+TRANSITION_INFLATOR_REGISTER(InflationExplode, "androidx.transition.TransitionInflaterTest$InflationExplode");
+TRANSITION_INFLATOR_REGISTER(CustomTransition, "androidx.transition.TransitionInflaterTest$CustomTransition");
+PATHMOTION_INFLATOR_REGISTER(CustomPathMotion, "androidx.transition.TransitionInflaterTest$CustomPathMotion");
+#undef TRANSITION_INFLATOR_REGISTER
+#undef PATHMOTION_INFLATOR_REGISTER
+} // namespace
+
+// Port of testInflationConstructors (TransitionInflaterTest.java:45): the
+// ten <transition class="...Fqcn..."> entries each resolve through the
+// ClassLoader registry and land in a TransitionSet.
 TEST(TransitionInflaterCts, InflationConstructors) {
-    GTEST_SKIP() << "transition_constructors.xml uses <transition class=...> tags; "
-                    "TransitionInflater throws (no reflection in CDROID)";
+    App& app = App::getInstance();
+    TransitionInflater* inflater = TransitionInflater::from(&app);
+    Transition* transition = inflater->inflateTransition(
+            gui_test::R::transition::transition_constructors);
+    ASSERT_NE(transition, nullptr);
+    auto* set = dynamic_cast<TransitionSet*>(transition);
+    ASSERT_NE(set, nullptr);
+    EXPECT_EQ(10, set->getTransitionCount());
+    delete transition;
+    delete inflater;
 }
 
 // Port of testInflation over the copied XMLs (custom_transition /
@@ -867,6 +957,13 @@ TEST(TransitionInflaterCts, Inflation) {
         EXPECT_NE(dynamic_cast<Fade*>(set->getTransitionAt(1)), nullptr);
         delete t;
     }
+    { // verifyCustomTransitionProperties (TransitionInflaterTest.java:
+      // inflate lands the registered subclass, not just any Transition)
+        Transition* t = inflater->inflateTransition(gui_test::R::transition::custom_transition);
+        ASSERT_NE(t, nullptr);
+        EXPECT_NE(dynamic_cast<CustomTransition*>(t), nullptr);
+        delete t;
+    }
     { // verifyTargetIds
         Transition* t = inflater->inflateTransition(gui_test::R::transition::target_ids);
         ASSERT_NE(t, nullptr);
@@ -890,6 +987,16 @@ TEST(TransitionInflaterCts, Inflation) {
         EXPECT_NEAR(1.f, arcMotion->getMinimumVerticalAngle(), 0.01f);
         EXPECT_NEAR(2.f, arcMotion->getMinimumHorizontalAngle(), 0.01f);
         EXPECT_NEAR(53.f, arcMotion->getMaximumAngle(), 0.01f);
+        delete t;
+    }
+    { // verifyCustomPathMotion (TransitionInflaterTest.java: custom_path_motion.xml
+      // registers CustomPathMotion under its FQCN; <pathMotion class="..."> resolves
+      // through the ClassLoader registry)
+        Transition* t = inflater->inflateTransition(gui_test::R::transition::custom_path_motion);
+        ASSERT_NE(t, nullptr);
+        PathMotion* motion = t->getPathMotion();
+        ASSERT_NE(motion, nullptr);
+        EXPECT_NE(dynamic_cast<CustomPathMotion*>(motion), nullptr);
         delete t;
     }
     { // verifyPatternPathMotion: "M0 0 L0 100 L100 100" measures 200.
