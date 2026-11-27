@@ -1272,4 +1272,11 @@ void Editor::sendUpdateSelection() {
     }
 }
 
+// Android: Editor.java:657 — forgets the undo/redo history through the
+// android.content.UndoManager machinery. CDROID has no undo/redo stack yet
+// (InputConnection domain is out of scope), so the body stays empty for now;
+// the call site in TextView::setText is already wired for a future port.
+void Editor::forgetUndoRedo() {
+}
+
 }  // namespace cdroid

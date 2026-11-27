@@ -2197,7 +2197,7 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
     PrecomputedText* precomputed =dynamic_cast<PrecomputedText*>(text);
     if ( (type == BufferType::EDITABLE) || (getKeyListener() != nullptr)|| needEditableForNotification) {
         createEditorIfNeeded();
-        // TODO(editor): mEditor->forgetUndoRedo(); -- deferred: needs undo/redo stack.
+        mEditor->forgetUndoRedo();
         // Wrap the buffer in an Editable (Android's mEditableFactory.newEditable) so
         // that Editor/Selection can operate on it. SpannableStringBuilder(CharSequence*)
         // COPIES the source content + clones spans (spannablestring.cc), so wrapping

@@ -160,6 +160,7 @@ public:
     void invalidateCursor();
     void invalidateTextDisplayList();
     void sendUpdateSelection();   // Android: InputMethodManager.updateSelection (IME — deferred)
+    void forgetUndoRedo();       // Android: Editor.forgetUndoRedo (undo/redo stack — deferred, empty)
     bool hasInsertionController() const{
         return mInsertionControllerEnabled;
     }
