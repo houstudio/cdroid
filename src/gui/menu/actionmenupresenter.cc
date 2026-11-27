@@ -59,6 +59,19 @@ ActionMenuPresenter::~ActionMenuPresenter() {
     if (mOverflowButton != nullptr && mOverflowButton->getParent() == nullptr) {
         delete mOverflowButton;
     }
+
+    // In-flight item animations: AOSP lets GC reclaim the infos (and their
+    // animators) whenever the presenter dies; here each animator is
+    // cancel()ed first so the AnimationHandler drops it, then the info
+    // frees itself and its animator. The vector is emptied BEFORE the
+    // cancels - each cancel fires its end listener, which would otherwise
+    // erase from the vector this loop walks.
+    std::vector<ItemAnimationInfo*> running = mRunningItemAnimations;
+    mRunningItemAnimations.clear();
+    for (ItemAnimationInfo* info : running) {
+        info->animator->cancel();
+        delete info;
+    }
 }
 
 ActionMenuPresenter::ActionMenuPresenter(Context* context)
@@ -286,7 +299,9 @@ void ActionMenuPresenter::runItemAnimations() {
                 als.onAnimationEnd =[this](Animator&animation,bool isReverse){
                     for (auto it= mRunningItemAnimations.begin();it!=mRunningItemAnimations.end(); it++) {
                         if ((*it)->animator == &animation) {
+                            ItemAnimationInfo* done = *it;
                             mRunningItemAnimations.erase(it);
+                            delete done;   // frees the animator too (info dtor)
                             break;
                         }
                     }
@@ -315,7 +330,9 @@ void ActionMenuPresenter::runItemAnimations() {
             als.onAnimationEnd=[this,menuItemLayoutInfoPre](Animator&animation,bool isReverse){
                 for (auto it=mRunningItemAnimations.begin();it!=mRunningItemAnimations.end(); it++) {
                     if ((*it)->animator == &animation) {
+                        ItemAnimationInfo* done = *it;
                         mRunningItemAnimations.erase(it);
+                        delete done;   // frees the animator too (info dtor)
                         break;
                     }
                 }
@@ -347,7 +364,9 @@ void ActionMenuPresenter::runItemAnimations() {
             als.onAnimationEnd=[this](Animator&animation,bool isReverse){
                 for (auto it=mRunningItemAnimations.begin(); it != mRunningItemAnimations.end(); it++) {
                     if ((*it)->animator == &animation) {
+                        ItemAnimationInfo* done = *it;
                         mRunningItemAnimations.erase(it);
+                        delete done;   // frees the animator too (info dtor)
                         break;
                     }
                 }
@@ -648,6 +667,13 @@ bool ActionMenuPresenter::flagActionItems() {
                 seenGroups.put(groupId, true);
             }
             item->setIsActionButton(true);
+            /* AOSP's GC discards this measure-only probe view once
+             * flagActionItems returns; here the probe is freed on the spot -
+             * unless getItemView handed back the item's OWN setActionView
+             * instance (that one belongs to the item, not to us). */
+            if (item->getActionView() == nullptr || item->hasCollapsibleActionView()) {
+                delete v;
+            }
         } else if (item->requestsActionButton()) {
             // Items in a group with other items that already have an action slot
             // can break the max actions rule, but not the width limit.
@@ -672,6 +698,12 @@ bool ActionMenuPresenter::flagActionItems() {
                 widthLimit -= measuredWidth;
                 if (firstActionWidth == 0) {
                     firstActionWidth = measuredWidth;
+                }
+                /* Same measure-only probe ownership as the requires arm
+                 * above: free the fresh view; the item's own actionView
+                 * instance (when one is set) is the item's to keep. */
+                if (item->getActionView() == nullptr || item->hasCollapsibleActionView()) {
+                    delete v;
                 }
 
                 if (mStrictWidthLimit) {
@@ -965,5 +997,16 @@ ActionMenuPresenter::ItemAnimationInfo::ItemAnimationInfo(int id, MenuItemLayout
     menuItemLayoutInfo = info;
     animator = anim;
     this->animType = animType;
+}
+
+ActionMenuPresenter::ItemAnimationInfo::~ItemAnimationInfo() {
+    /* GC-equivalent ownership (header note). The animator is deleted here
+     * on every path: from the end listener this runs mid-dispatch, which
+     * the port's endAnimation is built for (listener snapshot; cancel()/
+     * doAnimationFrame touch nothing but locals after endAnimation) and
+     * layouttransition.cc's end callbacks already do the same; from the
+     * presenter's teardown sweep the animator was cancel()ed first, so it
+     * is inert and unregistered from the AnimationHandler. */
+    delete animator;
 }
 }/*endof namespace*/

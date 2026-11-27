@@ -240,6 +240,11 @@ public:
     static constexpr int FADE_OUT = 2;
 public:
     ItemAnimationInfo(int id, MenuItemLayoutInfo* info, Animator* anim, int animType);
+    /* AOSP's ItemAnimationInfo holds the animator and both drop together
+     * when the end listener removes the info from mRunningItemAnimations
+     * (GC does the reclamation there). Here the info owns the animator and
+     * its dtor IS that reclamation. */
+    ~ItemAnimationInfo();
 };
 }/*endof namespace*/
 #endif/*__ACTION_MENU_PRESENTER_H__*/

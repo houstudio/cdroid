@@ -291,4 +291,43 @@ TEST_F(ActionMenuViewCts, PopupTheme) {
     pumpFor(50);
 }
 
+// CDROID rider (no AOSP counterpart — GC hides this there): the presenter's
+// item-change animations (ActionMenuPresenter.runItemAnimations) arm
+// MOVE/FADE_IN/FADE_OUT ObjectAnimators per menu edit and the end listener
+// drops each ItemAnimationInfo. AOSP lets GC reclaim info+animator; the port
+// leaked both per edit until the info dtor took ownership. Drive all three
+// arms and churn past ITEM_ANIMATION_DURATION (150ms) so every end listener
+// fires — a green run plus a clean vg pass IS the leak gate.
+TEST_F(ActionMenuViewCts, ItemAnimationsChurn) {
+    Menu* menu = mActionMenuView->getMenu();
+    addToolbarMenu(menu);
+    pumpFor(150);   // items bound + first layout settles
+
+    // ITEM_ANIMATION_DURATION is 150ms (ActionMenuPresenter, AOSP :65) —
+    // private there, spelled out here.
+    const int settle = 150 + 100;
+
+    // FADE_OUT + MOVE: removing one of the ALWAYS items fades it out and
+    // shifts the remaining one left.
+    menu->removeItem(ID_EDIT);
+    pumpFor(settle);   // end listener fired
+
+    // FADE_IN: a fresh item grows the menu again.
+    menu->add(0, 0x1009, 6, "Extra")
+            ->setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    pumpFor(settle);
+
+    // Second churn round while the previous round's listeners already ran —
+    // exercises the re-arm path (old info freed, new info created).
+    menu->removeItem(0x1009);
+    menu->add(0, 0x100a, 7, "Later")
+            ->setShowAsAction(MenuItem::SHOW_AS_ACTION_ALWAYS);
+    pumpFor(settle);
+
+    // The menu stays consistent after the churn.
+    EXPECT_EQ(6, menu->size());
+    EXPECT_NE(nullptr, menu->findItem(ID_HIGHLIGHT));
+    EXPECT_EQ(nullptr, menu->findItem(ID_EDIT));
+}
+
 }  // namespace
