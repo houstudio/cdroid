@@ -114,6 +114,62 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- StackView -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:padding="@dimen/card_padding"
+            android:layout_marginBottom="@dimen/card_gap">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sec_stackview"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/section_size" />
+            <StackView
+                android:id="@+id/stack_view"
+                android:layout_width="match_parent"
+                android:layout_height="160dp"
+                android:layout_marginTop="@dimen/row_gap"
+                android:loopViews="true">
+                <!-- cards come from the adapter set in setupFlipper:
+                     AdapterViewAnimator never displays bare XML children
+                     (showOnly early-returns without one, AOSP parity). -->
+            </StackView>
+            <TextView
+                android:id="@+id/stack_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/text_disabled"
+                android:textSize="11sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+                <Button
+                    android:id="@+id/stack_prev"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:layout_marginRight="8dp"
+                    android:background="@drawable/btn_outline"
+                    android:textColor="@color/accent"
+                    android:text="@string/flip_prev" />
+                <Button
+                    android:id="@+id/stack_next"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_primary"
+                    android:textColor="#FFFFFFFF"
+                    android:text="@string/flip_next" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- TextSwitcher -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -232,6 +288,91 @@
                     android:background="@drawable/btn_primary"
                     android:textColor="#FFFFFFFF"
                     android:text="@string/flip_auto_stop" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ViewAnimator: bare XML children flipped by code. Unlike the
+             AdapterViewAnimator family (StackView), the ViewAnimator family
+             (ViewFlipper/TextSwitcher and this base) has no adapter window -
+             displayedChild indexes the real child list, so XML children
+             show up directly. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:padding="@dimen/card_padding"
+            android:layout_marginBottom="@dimen/card_gap">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/sec_viewanimator"
+                android:textColor="@color/text_secondary"
+                android:textSize="@dimen/section_size" />
+            <ViewAnimator
+                android:id="@+id/van_switcher"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/row_gap"
+                android:inAnimation="@anim/va_slide_in_right"
+                android:outAnimation="@anim/va_slide_out_left">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:padding="16dp"
+                    android:background="@drawable/stack_tile_blue"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp"
+                    android:text="@string/va_child1" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:padding="16dp"
+                    android:background="@drawable/stack_tile_violet"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp"
+                    android:text="@string/va_child2" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:padding="16dp"
+                    android:background="@drawable/stack_tile_teal"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="16sp"
+                    android:text="@string/va_child3" />
+            </ViewAnimator>
+            <TextView
+                android:id="@+id/van_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/text_disabled"
+                android:textSize="11sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="8dp">
+                <Button
+                    android:id="@+id/van_prev"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:layout_marginRight="8dp"
+                    android:background="@drawable/btn_outline"
+                    android:textColor="@color/accent"
+                    android:text="@string/flip_prev" />
+                <Button
+                    android:id="@+id/van_next"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/btn_primary"
+                    android:textColor="#FFFFFFFF"
+                    android:text="@string/flip_next" />
             </LinearLayout>
         </LinearLayout>
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mirrors AOSP frameworks/base/core/res/res/anim/slide_out_left.xml:
+     old child slides out to the left while fading out. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <translate android:fromXDelta="0" android:toXDelta="-50%p"
+        android:duration="400" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.0"
+        android:duration="400" />
+</set>

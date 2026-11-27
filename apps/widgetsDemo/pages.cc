@@ -19,6 +19,7 @@
 #include <widget/abslistview.h>
 #include <widget/listview.h>
 #include <widget/gridview.h>
+#include <widget/stackview.h>
 #include <drawable/gradientdrawable.h>
 #include <drawable/colordrawable.h>
 #include <widget/edittext.h>
@@ -51,6 +52,7 @@
 #include <widget/viewflipper.h>
 #include <widget/textswitcher.h>
 #include <widget/imageswitcher.h>
+#include <widget/viewanimator.h>
 #include <algorithm>
 #include <cmath>
 #include <widgetEx/constraintlayout/motion/motionlayout.h>
@@ -962,6 +964,22 @@ void setupMotion(View* page) {
 void setupFlipper(View* page) {
     Context* ctx = page->getContext();
 
+    // StackView demo tiles/cards — stack_tile_* are ~70% translucent so the
+    // overlapping layers of the stack read through each other. Six cards:
+    // StackView's first-show path only lights the view whose relative index
+    // == getNumActiveViews()-1 (AOSP StackView.java:241); with fewer cards
+    // than NUM_ACTIVE_VIEWS the display slot never fills.
+    static const int kStackTiles[] = {
+        widgetsDemo::R::drawable::stack_tile_blue, widgetsDemo::R::drawable::stack_tile_violet,
+        widgetsDemo::R::drawable::stack_tile_teal, widgetsDemo::R::drawable::stack_tile_blue,
+        widgetsDemo::R::drawable::stack_tile_violet, widgetsDemo::R::drawable::stack_tile_teal,
+    };
+    static const int kStackCards[] = {
+        widgetsDemo::R::string::stack_card1, widgetsDemo::R::string::stack_card2,
+        widgetsDemo::R::string::stack_card3, widgetsDemo::R::string::stack_card4,
+        widgetsDemo::R::string::stack_card5, widgetsDemo::R::string::stack_card6,
+    };
+
     ViewFlipper* vf = (ViewFlipper*)page->findViewById(widgetsDemo::R::id::flipper);
     TextView* status = (TextView*)page->findViewById(widgetsDemo::R::id::flip_status);
     auto updateStatus = [vf, status, ctx](View& v) {
@@ -1149,6 +1167,107 @@ void setupFlipper(View* page) {
                     : widgetsDemo::R::string::flip_auto_start));
             if (*iswAuto) iswAnim->start();
             else iswAnim->cancel();
+        });
+    }
+
+    // ViewAnimator: the non-adapter sibling of the AdapterViewAnimator
+    // family. Its XML children display directly — displayedChild indexes the
+    // real child list, unlike StackView/ViewFlipper where showOnly() walks
+    // adapter windows. The in/out animations come from the XML attributes
+    // (va_slide_in_right / va_slide_out_left exercise AnimationUtils through
+    // the AdapterViewAnimator_inAnimation attr path).
+    ViewAnimator* van = (ViewAnimator*)page->findViewById(widgetsDemo::R::id::van_switcher);
+    TextView* vanStatus = (TextView*)page->findViewById(widgetsDemo::R::id::van_status);
+    if (van) {
+        const int vanCount = van->getChildCount();
+        auto vanUpdate = [van, vanStatus, vanCount, ctx]() {
+            if (vanStatus) {
+                vanStatus->setText(ctx->getString(widgetsDemo::R::string::va_status_fmt,
+                        van->getDisplayedChild() + 1, vanCount));
+            }
+        };
+        vanUpdate();
+        Button* vb = (Button*)page->findViewById(widgetsDemo::R::id::van_next);
+        if (vb) vb->setOnClickListener([van, vanUpdate](View&) {
+            van->showNext();
+            vanUpdate();
+        });
+        vb = (Button*)page->findViewById(widgetsDemo::R::id::van_prev);
+        if (vb) vb->setOnClickListener([van, vanUpdate](View&) {
+            van->showPrevious();
+            vanUpdate();
+        });
+    }
+
+    // StackView: swipe-driven card stack. StackView is an AdapterViewAnimator:
+    // XML children never display (showOnly early-returns without an adapter,
+    // AOSP parity) — the cards come from an adapter, like every AOSP demo.
+    // The slide-in/out transitions ride the YProgress/XProgress name-form
+    // animators (StackView::sliderHolder's private resolver) — this page is
+    // their first in-tree runtime exercise.
+    StackView* sv = (StackView*)page->findViewById(widgetsDemo::R::id::stack_view);
+    TextView* svStatus = (TextView*)page->findViewById(widgetsDemo::R::id::stack_status);
+    auto svUpdate = [sv, svStatus, ctx]() {
+        if (sv && svStatus) {
+            svStatus->setText(ctx->getString(widgetsDemo::R::string::stack_status_fmt,
+                    sv->getDisplayedChild() + 1, (int)sizeof(kStackTiles) / (int)sizeof(kStackTiles[0])));
+        }
+    };
+    if (sv) {
+        class StackCards : public Adapter {
+            Context* mCtx;
+        public:
+            explicit StackCards(Context* ctx) : mCtx(ctx) {}
+            int getCount() const override {
+                return (int)(sizeof(kStackTiles) / sizeof(kStackTiles[0]));
+            }
+            void* getItem(int position) const override {
+                return (void*)(long)position;
+            }
+            View* getView(int position, View* convertView, ViewGroup* parent) override {
+                (void)parent;
+                TextView* tv = (TextView*)convertView;
+                if (tv == nullptr) {
+                    tv = new TextView(mCtx);
+                    /* StackView rewrites LayoutParams to 0x0 (AOSP parity —
+                     * visuals ride the transforms) and measures children
+                     * AT_MOST; a content-wrapping size gives that pass real
+                     * dimensions to measure (0x0 collapses the perspective
+                     * spread to the full surface width). */
+                    tv->setLayoutParams(new ViewGroup::LayoutParams(
+                            ViewGroup::LayoutParams::WRAP_CONTENT,
+                            ViewGroup::LayoutParams::WRAP_CONTENT));
+                    /* Full-surface cards like every AOSP StackView usage: the
+                     * AT_MOST measure must come out close to childWidth so
+                     * the perspective spread stays the default 10% instead
+                     * of degenerating to (width - tinyCard). */
+                    tv->setMinWidth(1120);
+                    tv->setMinHeight(150);
+                    tv->setGravity(Gravity::CENTER);
+                    tv->setTextColor(0xFFFFFFFF);
+                    tv->setTextSize(TypedValue::COMPLEX_UNIT_SP, 18.0f);
+                }
+                tv->setBackgroundResource(kStackTiles[position]);
+                tv->setText(mCtx->getString(kStackCards[position]));
+                return tv;
+            }
+        };
+        sv->setAdapter(new StackCards(ctx));
+        sv->updateClickFeedback();
+        svUpdate();
+        /* AOSP StackView consumes touches itself (tap = performItemClick on
+         * the current card, swipe = stack slide), so a plain View click
+         * listener never fires; the prev/next buttons drive showPrevious()/
+         * showNext() through the AdapterViewAnimator animation path. */
+        Button* sb = (Button*)page->findViewById(widgetsDemo::R::id::stack_prev);
+        if (sb) sb->setOnClickListener([sv, svUpdate](View&) {
+            sv->showPrevious();
+            svUpdate();
+        });
+        sb = (Button*)page->findViewById(widgetsDemo::R::id::stack_next);
+        if (sb) sb->setOnClickListener([sv, svUpdate](View&) {
+            sv->showNext();
+            svUpdate();
         });
     }
 }

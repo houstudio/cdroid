@@ -96,10 +96,21 @@
     <string name="flip_next">Next</string>
     <string name="flip_auto_stop">Pause auto</string>
     <string name="flip_auto_start">Resume auto</string>
+    <string name="sec_stackview">StackView · card stack</string>
+    <string name="stack_card1">Card 1</string>
+    <string name="stack_card2">Card 2</string>
+    <string name="stack_card3">Card 3</string>
+    <string name="stack_card4">Card 4</string>
+    <string name="stack_status_fmt">StackView · card %1$d / %2$d · tap the arrows to flip the stack</string>
     <string name="sec_textswitcher">TextSwitcher · 2 s auto carousel</string>
     <string name="flip_ts_next">Next message</string>
     <string name="sec_imageswitcher">ImageSwitcher · 2 s auto switch</string>
     <string name="flip_isw_next">Next image</string>
+    <string name="sec_viewanimator">ViewAnimator · XML children + slide in/out</string>
+    <string name="va_child1">Bare child 1 · XML direct children</string>
+    <string name="va_child2">Bare child 2 · no adapter involved</string>
+    <string name="va_child3">Bare child 3 · displayedChild indexing</string>
+    <string name="va_status_fmt">ViewAnimator · child %1$d / %2$d</string>
     <string name="sec_ad_lv">ListView · ArrayAdapter</string>
     <string name="sec_ad_gv">GridView · 4-column grid</string>
     <string name="sec_ad_spinner">Spinner · spinnerMode contrast</string>
@@ -224,4 +235,6 @@
     <string name="ad_fb_gv_fmt">GridView tap: %1$s · position %2$d</string>
     <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) selected: %1$s</string>
     <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) selected: %1$s</string>
+    <string name="stack_card5">Card 5</string>
+    <string name="stack_card6">Card 6</string>
 </resources>

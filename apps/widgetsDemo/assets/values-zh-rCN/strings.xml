@@ -79,10 +79,21 @@
     <string name="flip_next">下一页</string>
     <string name="flip_auto_stop">暂停自动</string>
     <string name="flip_auto_start">开始自动</string>
+    <string name="sec_stackview">StackView · 卡片堆叠</string>
+    <string name="stack_card1">卡片 1</string>
+    <string name="stack_card2">卡片 2</string>
+    <string name="stack_card3">卡片 3</string>
+    <string name="stack_card4">卡片 4</string>
+    <string name="stack_status_fmt">StackView · 第 %1$d / %2$d 张 · 点箭头翻动卡片堆叠</string>
     <string name="sec_textswitcher">TextSwitcher · 2 秒自动轮播</string>
     <string name="flip_ts_next">下一条消息</string>
     <string name="sec_imageswitcher">ImageSwitcher · 2 秒自动切换</string>
     <string name="flip_isw_next">下一张图片</string>
+    <string name="sec_viewanimator">ViewAnimator · XML 直子 + 滑入滑出</string>
+    <string name="va_child1">直子 1 · XML 裸子元素</string>
+    <string name="va_child2">直子 2 · 无需 adapter</string>
+    <string name="va_child3">直子 3 · displayedChild 索引</string>
+    <string name="va_status_fmt">ViewAnimator · 第 %1$d / %2$d 个</string>
     <string name="sec_ad_gv">GridView · 四列网格</string>
     <string name="sec_ad_spinner">Spinner · spinnerMode 对照</string>
     <string name="ad_feedback_hint">点击列表行、网格或 Spinner 选项，反馈会显示在这里…</string>
@@ -122,4 +133,6 @@
     <string name="ad_fb_gv_fmt">GridView 点击: %1$s · position %2$d</string>
     <string name="ad_fb_spinner_dialog_fmt">Spinner (dialog) 选中: %1$s</string>
     <string name="ad_fb_spinner_dropdown_fmt">Spinner (dropdown) 选中: %1$s</string>
+    <string name="stack_card5">卡片 5</string>
+    <string name="stack_card6">卡片 6</string>
 </resources>
