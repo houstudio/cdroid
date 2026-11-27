@@ -23,17 +23,35 @@
 #include <animation/animationhandler.h>
 namespace cdroid{
 
+
 class CDROID_PUBLIC_API AnimatorSet:public Animator,public AnimationHandler::AnimationFrameCallback{
 public:
     class Builder; // public: callers name it as AnimatorSet::Builder* (play() return); defined below
 private:
     class Node;
-    class SeekState;
+    class SeekState{
+    private:
+        AnimatorSet*mAnimSet;
+        int64_t mPlayTime;
+        bool mSeekingInReverse;
+    public:
+        SeekState(AnimatorSet*set);
+        void reset();
+        void setPlayTime(int64_t playTime, bool inReverse);
+        void updateSeekDirection(bool inReverse);
+        int64_t getPlayTime()const;
+        int64_t getPlayTimeNormalized()const;
+        bool isActive()const;
+    };
     class AnimationEvent;
 private:
     std::vector<Node*> mPlayingSet;
     std::unordered_map<Animator*, Node*> mNodeMap;
-    std::vector<AnimationEvent*> mEvents;
+    /* RC Wave 2 knife-4: events by value (AOSP java:291 List<AnimationEvent>
+     * of objects GC'd; the port's heap events needed delete loops in the
+     * dtor AND at every sortAnimationEvents rebuild). Node*+int members —
+     * cheap to move, the loops retire. */
+    std::vector<AnimationEvent> mEvents;
     std::vector<Node*> mNodes;
     std::vector<Builder*> mBuilders; // owned Builder helpers from play(); freed in dtor
     AnimatorListener mDummyListener;
@@ -68,14 +86,17 @@ private:
     int64_t mFirstFrame = -1;
     int64_t mPauseTime = -1;
     // Indicates whether the animation is reversing.
-    SeekState* mSeekState;
+    /* RC Wave 2 knife-4: direct member (AOSP java:106 final SeekState
+     * mSeekState = new SeekState(this) — a GC'd inline field there; the
+     * port's heap pointer needed dtor deletes and null-checks). */
+    SeekState mSeekState;
 private:
     AnimatorSet(const AnimatorSet&);
     void forceToEnd();
     void initAnimation();
     void start(bool inReverse, bool selfPulse);
     static bool isEmptySet(AnimatorSet* set);
-    static bool AnimationEventCompare(const AnimationEvent* e1,const AnimationEvent* e2);
+    static bool AnimationEventCompare(const AnimationEvent& e1,const AnimationEvent& e2);
     void updateAnimatorsDuration();
     void skipToStartValue(bool inReverse);
     /* notifyStartListeners/notifyEndListeners: the B2 base family
@@ -204,19 +225,5 @@ public:
     int64_t getTime()const;
 };
 
-class CDROID_PUBLIC_API AnimatorSet::SeekState{
-private:
-    AnimatorSet*mAnimSet;
-    int64_t mPlayTime;
-    bool mSeekingInReverse;
-public:
-    SeekState(AnimatorSet*set);
-    void reset();
-    void setPlayTime(int64_t playTime, bool inReverse);
-    void updateSeekDirection(bool inReverse);
-    int64_t getPlayTime()const;
-    int64_t getPlayTimeNormalized()const;
-    bool isActive()const;
-};
 }/*endof namespace*/
 #endif//__AIMATORSET_H__

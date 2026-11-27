@@ -533,7 +533,12 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
         pendingAnimations.erase(ita);   // sp entry releases the old clone
     }
     // Cache the animation in case we need to cancel it later
-    pendingAnimations.insert({child,anim});
+    /* AOSP HashMap.put (java:866) is last-write-wins; std insert on a
+     * duplicate key SILENTLY FAILS and frees the fresh clone in the temp
+     * pair's unwind — then start() registers freed memory (the Wave-2
+     * knife-4 tail mine, root-caused by the neighbor review). operator[]
+     * assignment is the C++14 put: the fresh clone always lands. */
+    pendingAnimations[child] = anim;
     // For the animations which don't get started, we have to have a means of
     // removing them from the cache, lest we leak them and their target objects.
     // We run an animator for the default duration+100 (an arbitrary time, but one
@@ -630,7 +635,7 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
             pendingAnimations.erase(it);   // sp entry releases its reference
         }
         // Cache the animation in case we need to cancel it later
-        currentChangingAnimations.insert({child,anim});//put(child, anim);
+        currentChangingAnimations[child] = anim;  // AOSP put: java:951
 
         parent->requestTransitionStart(this);
 
@@ -805,7 +810,7 @@ void LayoutTransition::runAppearingTransition(ViewGroup* parent,View* child){
     };
     anim->addListener(lis);
 
-    currentAppearingAnimations.insert({child,anim});
+    currentAppearingAnimations[child] = anim;      // AOSP put: java:1193
     anim->start();
 }
 
@@ -845,7 +850,7 @@ void LayoutTransition::runDisappearingTransition(ViewGroup* parent,View* child){
     if (dynamic_cast<ObjectAnimator*>(anim)) {
         ((ObjectAnimator*) anim)->setCurrentPlayTime(0);
     }
-    currentDisappearingAnimations.insert({child,anim});
+    currentDisappearingAnimations[child] = anim;  // AOSP put: java:1243
     anim->start();
 }
 

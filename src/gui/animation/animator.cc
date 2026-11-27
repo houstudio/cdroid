@@ -301,8 +301,25 @@ void Animator::notifyEndListeners(bool isReverse) {
 
 /* AOSP Animator.java:689-699 — the post-notify arm (java:82 flag, default
  * FALSE) is not ported; the completeEndAnimation call is inline as the
- * flagless path always is. */
+ * flagless path always is. The sp self-pin around the dispatch is the GC
+ * reachability window translation: AOSP keeps the animator reachable for
+ * the whole end unwind (an in-dispatch listener dropping the last holder
+ * cannot collect it mid-call); without the pin, an end listener erasing
+ * the last sp slot (LayoutTransition's current-map entries) freed the
+ * animator INSIDE its own end dispatch, and the post-dispatch field resets
+ * (completeEndAnimation:655's mReversing) wrote freed memory.
+ *
+ * CONDITIONAL pin: adopt this animator only when it is already sp-held
+ * (count > 0). A count of 0 means a raw holder owns it with an explicit
+ * delete in its future — sp<T>(T*) is adopting, so pinning a count-0
+ * animator makes this temporary the LAST reference and deletes the
+ * object at scope exit, out from under the holder (the gdb probe: a
+ * raw-held AnimatorSet died inside end()'s dispatch and the test's
+ * `delete set` double-freed). Raw new/delete pairs never route through
+ * the counter (the Wave-1 invariant); the raw holder is itself the
+ * reachability guarantee across this call. */
 void Animator::notifyEndListenersFromEndAnimation(bool isReversing) {
+    sp<Animator> selfPin(getStrongCount() > 0 ? this : nullptr);
     completeEndAnimation(isReversing);
 }
 

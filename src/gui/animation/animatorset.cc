@@ -22,7 +22,7 @@
 
 namespace cdroid{
 
-AnimatorSet::AnimatorSet():Animator(){
+AnimatorSet::AnimatorSet():Animator(),mSeekState(this){
     mDelayAnim = ValueAnimator::ofFloat({0.f, 1.f});
     mDelayAnim->setDuration(0);
     mRootNode  = new Node(mDelayAnim);
@@ -35,7 +35,6 @@ AnimatorSet::AnimatorSet():Animator(){
     mShouldResetValuesAtStart = !isPreO;
     mEndCanBeCalled = !isPreO;
     mTotalDuration = 0;
-    mSeekState = new SeekState(this);
     mDummyListener.onAnimationEnd=[this](Animator&animation,bool isReverse){
         auto it = mNodeMap.find(&animation);
         if(it==mNodeMap.end()){
@@ -45,7 +44,8 @@ AnimatorSet::AnimatorSet():Animator(){
     };
 }
 
-AnimatorSet::AnimatorSet(const AnimatorSet&other){
+AnimatorSet::AnimatorSet(const AnimatorSet&other)
+  :Animator(),mSeekState(this){
     const int nodeCount = other.mNodes.size();
     mStarted = false;
     mLastFrameTime = -1;
@@ -53,7 +53,6 @@ AnimatorSet::AnimatorSet(const AnimatorSet&other){
     mLastEventId = -1;
     mPaused = false;
     mPauseTime = -1;
-    mSeekState = new SeekState(this);
     mSelfPulse = true;
     mStartListenersCalled = false;
     mReversing = false;
@@ -62,6 +61,14 @@ AnimatorSet::AnimatorSet(const AnimatorSet&other){
     // super.clone() carries the flag; without this every cloned set read an
     // indeterminate bool in forceToEnd() (UB).
     mEndCanBeCalled = other.mEndCanBeCalled;
+    /* AOSP super.clone() carries the WHOLE field set (java:1505-1584);
+     * the port's copy-ctor dropped four of them — a cloned set with
+     * startDelay/duration/interpolator/totalDuration lost all four
+     * (updateAnimatorsDuration then re-zeroed the delay anim's window). */
+    mStartDelay = other.mStartDelay;
+    mDuration = other.mDuration;   // audit B2: java:1512 setDuration round-trips
+    mInterpolator = other.mInterpolator;
+    mTotalDuration = other.mTotalDuration;
     mDependencyDirty = true;
 
     mDummyListener.onAnimationEnd=[this](Animator&animation,bool isReverse){
@@ -140,12 +147,15 @@ AnimatorSet::~AnimatorSet(){
     }
     for(auto nd:mNodes)
         delete nd;
-    for(auto e:mEvents)delete e;
+    /* mEvents is a value vector now (header note); mSeekState is a member.
+     * The child-Animator dtor loop above stays THIS WAVE: the ownership
+     * verdict (AOSP never deletes user children vs the port's takeover)
+     * is the one pending knife-4 reversal under user review — landing the
+     * structural half first, per the audit's split. */
     for(auto b:mBuilders) delete b;
     mNodeMap.clear();
     mNodes.clear();
     mBuilders.clear();
-    delete mSeekState;
 }
 
 void AnimatorSet::playTogether(const std::vector<Animator*>&items){
@@ -229,11 +239,14 @@ void AnimatorSet::cancel(){
                 if(ls.onAnimationCancel)ls.onAnimationCancel(*this);
             }
         }
-        // lost clone vs AOSP AnimatorSet.java:423 (android-12 clones mPlayingSet before
-        // the child cancels), snapshot-then-dispatch: a child listener may clear/grow it.
-        std::vector<Node*> playingSet = mPlayingSet;
-        for (Node* node : playingSet) {
-            node->mAnimation->cancel();
+        /* AOSP callOnPlayingSet (java:446-454): cached-size index walk over
+         * the LIVE list — mid-walk additions wait out of the cached size;
+         * removals don't strand (the finished-sweep below is the remover).
+         * The old full-snapshot copy retired (audit: one AOSP pattern, the
+         * file had two idioms). */
+        const size_t playingCount = mPlayingSet.size();
+        for (size_t i = 0; i < playingCount; i++) {
+            mPlayingSet.at(i)->mAnimation->cancel();
         }
         mPlayingSet.clear();
         endAnimation();
@@ -283,15 +296,15 @@ void AnimatorSet::end() {
             // MEMBER to -1 mid-sweep, so looping on the member lets reentry
             // clobber the iteration (truncation, or a full re-scan from -1).
             for (int eventId = mLastEventId - 1; eventId >= 0; eventId--) {
-                AnimationEvent* event = mEvents.at(eventId);
-                Animator* anim = event->mNode->mAnimation;
+                AnimationEvent& event = mEvents.at(eventId);
+                Animator* anim = event.mNode->mAnimation;
                 auto it=mNodeMap.find(anim);
                 if (it->second->mEnded) {
                     continue;
                 }
-                if (event->mEvent == AnimationEvent::ANIMATION_END) {
+                if (event.mEvent == AnimationEvent::ANIMATION_END) {
                     anim->reverse();
-                } else if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+                } else if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
                         && anim->isStarted()) {
                     // Make sure anim hasn't finished before calling end() so that we don't end
                     // already ended animations, which will cause start and end callbacks to be
@@ -309,15 +322,15 @@ void AnimatorSet::end() {
             for (int eventId = mLastEventId + 1; eventId < (int)mEvents.size(); eventId++) {
                 // Avoid potential reentrant loop caused by child animators manipulating
                 // AnimatorSet's lifecycle (i.e. not a recommended approach).
-                AnimationEvent* event = mEvents.at(eventId);
-                Animator* anim = event->mNode->mAnimation;
+                AnimationEvent& event = mEvents.at(eventId);
+                Animator* anim = event.mNode->mAnimation;
                 auto it = mNodeMap.find(anim);
                 if (it->second->mEnded) {
                     continue;
                 }
-                if (event->mEvent == AnimationEvent::ANIMATION_START) {
+                if (event.mEvent == AnimationEvent::ANIMATION_START) {
                     anim->start();
-                } else if ((event->mEvent == AnimationEvent::ANIMATION_END) && anim->isStarted()) {
+                } else if ((event.mEvent == AnimationEvent::ANIMATION_END) && anim->isStarted()) {
                     // Make sure anim hasn't finished before calling end() so that we don't end
                     // already ended animations, which will cause start and end callbacks to be
                     // triggered again.
@@ -415,11 +428,11 @@ void AnimatorSet::pause() {
     if (!previouslyPaused && mPaused) {
         mPauseTime = -1;
         // android-36 callOnPlayingSet(Animator::pause): pause propagates to the
-        // playing children (their pause state + pause listeners).
-        // snapshot-then-dispatch: a child pause listener may mutate mPlayingSet mid-walk.
-        std::vector<Node*> playingSet = mPlayingSet;
-        for (Node* node : playingSet) {
-            node->mAnimation->pause();
+        // playing children (their pause state + pause listeners). AOSP
+        // cached-size index walk (java:446-454), same as cancel().
+        const size_t playingCount = mPlayingSet.size();
+        for (size_t i = 0; i < playingCount; i++) {
+            mPlayingSet.at(i)->mAnimation->pause();
         }
     }
 }
@@ -431,11 +444,11 @@ void AnimatorSet::resume() {
         if (mPauseTime >= 0) {
             addAnimationCallback(0);
         }
-        // android-36 callOnPlayingSet(Animator::resume)
-        // snapshot-then-dispatch: a child resume listener may mutate mPlayingSet mid-walk.
-        std::vector<Node*> playingSet = mPlayingSet;
-        for (Node* node : playingSet) {
-            node->mAnimation->resume();
+        // android-36 callOnPlayingSet(Animator::resume): cached-size index
+        // walk (java:446-454), same as cancel()/pause().
+        const size_t playingCount = mPlayingSet.size();
+        for (size_t i = 0; i < playingCount; i++) {
+            mPlayingSet.at(i)->mAnimation->resume();
         }
     }
 }
@@ -544,14 +557,14 @@ void AnimatorSet::skipToEndValue(bool inReverse) {
     // the right value in the end.
     if (inReverse) {
         for (int i = int(mEvents.size() - 1); i >= 0; i--) {
-            if (mEvents.at(i)->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
-                mEvents.at(i)->mNode->mAnimation->skipToEndValue(true);
+            if (mEvents.at(i).mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
+                mEvents.at(i).mNode->mAnimation->skipToEndValue(true);
             }
         }
     } else {
         for (int i = 0; i < mEvents.size(); i++) {
-            if (mEvents.at(i)->mEvent == AnimationEvent::ANIMATION_END) {
-                mEvents.at(i)->mNode->mAnimation->skipToEndValue(false);
+            if (mEvents.at(i).mEvent == AnimationEvent::ANIMATION_END) {
+                mEvents.at(i).mNode->mAnimation->skipToEndValue(false);
             }
         }
     }
@@ -639,10 +652,10 @@ const std::vector<int64_t>& AnimatorSet::ensureChildStartAndEndTimes() {
 void AnimatorSet::getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset) {
     const size_t eventsSize = mEvents.size();
     for (size_t i = 0; i < eventsSize; i++) {
-        AnimationEvent* event = mEvents[i];
-        if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
-                && event->mNode->mStartTime != DURATION_INFINITE) {
-            event->mNode->mAnimation->getStartAndEndTimes(times, offset + event->mNode->mStartTime);
+        AnimationEvent& event = mEvents[i];
+        if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+                && event.mNode->mStartTime != DURATION_INFINITE) {
+            event.mNode->mAnimation->getStartAndEndTimes(times, offset + event.mNode->mStartTime);
         }
     }
 }
@@ -656,9 +669,9 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
     if (lastPlayTime > currentPlayTime) {
         notifyStartListeners(true);
         for (int i = (int)mEvents.size() - 1; i >= 0; i--) {
-            AnimationEvent* event = mEvents[i];
-            Node* node = event->mNode;
-            if (event->mEvent == AnimationEvent::ANIMATION_END
+            AnimationEvent& event = mEvents[i];
+            Node* node = event.mNode;
+            if (event.mEvent == AnimationEvent::ANIMATION_END
                     && node->mStartTime != DURATION_INFINITE) {
                 Animator* animator = node->mAnimation;
                 const int64_t start = node->mStartTime;
@@ -666,7 +679,12 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
                         ? INT64_MAX : node->mEndTime;
                 if (currentPlayTime <= start && start < lastPlayTime) {
                     animator->animateSkipToEnds(0, lastPlayTime - node->mStartTime);
-                    std::remove(mPlayingSet.begin(), mPlayingSet.end(), node);
+                    /* AOSP mPlayingSet.remove (java:957) — a true erase;
+                     * the bare std::remove only shifted the entry to the
+                     * tail, poisoning the doAnimationFrame finished check
+                     * and re-pulsing skipped nodes. */
+                    mPlayingSet.erase(std::remove(mPlayingSet.begin(), mPlayingSet.end(), node),
+                            mPlayingSet.end());
                 } else if (start <= currentPlayTime && currentPlayTime <= end) {
                     animator->animateSkipToEnds(currentPlayTime - node->mStartTime,
                             lastPlayTime - node->mStartTime);
@@ -680,9 +698,9 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
         notifyStartListeners(false);
         const size_t eventsSize = mEvents.size();
         for (size_t i = 0; i < eventsSize; i++) {
-            AnimationEvent* event = mEvents[i];
-            Node* node = event->mNode;
-            if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+            AnimationEvent& event = mEvents[i];
+            Node* node = event.mNode;
+            if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
                     && node->mStartTime != DURATION_INFINITE) {
                 Animator* animator = node->mAnimation;
                 const int64_t start = node->mStartTime;
@@ -691,7 +709,9 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
                 if (lastPlayTime < end && end <= currentPlayTime) {
                     animator->animateSkipToEnds(end - node->mStartTime,
                             lastPlayTime - node->mStartTime);
-                    std::remove(mPlayingSet.begin(), mPlayingSet.end(), node);
+                    /* AOSP mPlayingSet.remove (java:961) — true erase. */
+                    mPlayingSet.erase(std::remove(mPlayingSet.begin(), mPlayingSet.end(), node),
+                            mPlayingSet.end());
                 } else if (start <= currentPlayTime && currentPlayTime <= end) {
                     animator->animateSkipToEnds(currentPlayTime - node->mStartTime,
                             lastPlayTime - node->mStartTime);
@@ -729,9 +749,9 @@ void AnimatorSet::animateValuesInRange(int64_t currentPlayTime, int64_t lastPlay
 
     const size_t eventsSize = mEvents.size();
     for (size_t i = 0; i < eventsSize; i++) {
-        AnimationEvent* event = mEvents[i];
-        Node* node = event->mNode;
-        if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+        AnimationEvent& event = mEvents[i];
+        Node* node = event.mNode;
+        if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
                 && node->mStartTime != DURATION_INFINITE) {
             Animator* animator = node->mAnimation;
             const int64_t start = node->mStartTime;
@@ -785,26 +805,26 @@ void AnimatorSet::setCurrentPlayTime(int64_t playTime){
     // unqualified arm throws on every paused+reversing seek), and the seek
     // state + animateBasedOnPlayTime run unconditionally so a running set
     // seeks eagerly and the next frame reconciles.
-    const int64_t lastPlayTime = mSeekState->getPlayTime();
+    const int64_t lastPlayTime = mSeekState.getPlayTime();
     if (!isStarted() || isPaused()) {
         if (mReversing && !isStarted()) {
             throw std::logic_error("Error: Something went wrong. mReversing should not be set when AnimatorSet is not started.");
         }
-        if (!mSeekState->isActive()) {
+        if (!mSeekState.isActive()) {
             findLatestEventIdForTime(0);
             // Set all the values to start values.
             initChildren();
             skipToStartValue(mReversing);
-            mSeekState->setPlayTime(0, mReversing);
+            mSeekState.setPlayTime(0, mReversing);
         }
     }
-    mSeekState->setPlayTime(playTime, mReversing);
+    mSeekState.setPlayTime(playTime, mReversing);
     animateBasedOnPlayTime(playTime, lastPlayTime, mReversing);
 }
 
 int64_t AnimatorSet::getCurrentPlayTime() {
-    if (mSeekState->isActive()) {
-        return mSeekState->getPlayTime();
+    if (mSeekState.isActive()) {
+        return mSeekState.getPlayTime();
     }
     if (mLastFrameTime == -1) {
         // Not yet started or during start delay
@@ -857,14 +877,14 @@ bool AnimatorSet::doAnimationFrame(int64_t frameTime){
     }
 
     // Continue at seeked position
-    if (mSeekState->isActive()) {
-        mSeekState->updateSeekDirection(mReversing);
+    if (mSeekState.isActive()) {
+        mSeekState.updateSeekDirection(mReversing);
         if (mReversing) {
-            mFirstFrame = int64_t(frameTime - mSeekState->getPlayTime() * durationScale);
+            mFirstFrame = int64_t(frameTime - mSeekState.getPlayTime() * durationScale);
         } else {
-            mFirstFrame = int64_t(frameTime - (mSeekState->getPlayTime() + mStartDelay) * durationScale);
+            mFirstFrame = int64_t(frameTime - (mSeekState.getPlayTime() + mStartDelay) * durationScale);
         }
-        mSeekState->reset();
+        mSeekState.reset();
     }
 
     if (!mReversing && (frameTime < (mFirstFrame + mStartDelay * durationScale))) {
@@ -887,11 +907,11 @@ bool AnimatorSet::doAnimationFrame(int64_t frameTime){
     mLastEventId = latestId;
 
     // Pump a frame to the on-going animators
-    // snapshot-then-dispatch: a child listener firing inside pulseFrame may
-    // mutate mPlayingSet (reverse()/cancel() re-entry) — same hazard the
-    // startAnimation pump at :964 guards against.
-    std::vector<Node*> playingSet = mPlayingSet;
-    for (Node* node:playingSet){
+    /* AOSP doAnimationFrame (java:1213): LIVE cached-size index loop —
+     * mid-walk child additions (a listener starting another child) are
+     * picked up same-frame there; the old full snapshot lost them. */
+    for (size_t i = 0; i < mPlayingSet.size(); i++) {
+        Node* node = mPlayingSet.at(i);
         if (!node->mEnded) {
             pulseFrame(node, getPlayTimeForNode(unscaledPlayTime, node));
         }
@@ -936,9 +956,9 @@ void AnimatorSet::handleAnimationEvents(int startId, int latestId, int64_t playT
     if (mReversing) {
         startId = startId == -1 ? int(mEvents.size()) : startId;
         for (int i = startId - 1; i >= latestId; i--) {
-            AnimationEvent* event = mEvents.at(i);
-            Node* node = event->mNode;
-            if (event->mEvent == AnimationEvent::ANIMATION_END) {
+            AnimationEvent& event = mEvents.at(i);
+            Node* node = event.mNode;
+            if (event.mEvent == AnimationEvent::ANIMATION_END) {
                 if (node->mAnimation->isStarted()) {
                     // If the animation has already been started before its due time (i.e.
                     // the child animator is being manipulated outside of the AnimatorSet), we
@@ -947,20 +967,20 @@ void AnimatorSet::handleAnimationEvents(int startId, int latestId, int64_t playT
                     node->mAnimation->cancel();
                 }
                 node->mEnded = false;
-                mPlayingSet.push_back(event->mNode);
+                mPlayingSet.push_back(event.mNode);
                 node->mAnimation->startWithoutPulsing(true);
                 pulseFrame(node, 0);
-            } else if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED && !node->mEnded) {
+            } else if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED && !node->mEnded) {
                 // end event:
                 pulseFrame(node, getPlayTimeForNode(playTime, node));
             }
         }
     } else {
         for (int i = startId + 1; i <= latestId; i++) {
-            AnimationEvent* event = mEvents.at(i);
-            Node* node = event->mNode;
-            if (event->mEvent == AnimationEvent::ANIMATION_START) {
-                mPlayingSet.push_back(event->mNode);
+            AnimationEvent& event = mEvents.at(i);
+            Node* node = event.mNode;
+            if (event.mEvent == AnimationEvent::ANIMATION_START) {
+                mPlayingSet.push_back(event.mNode);
                 if (node->mAnimation->isStarted()) {
                     // If the animation has already been started before its due time (i.e.
                     // the child animator is being manipulated outside of the AnimatorSet), we
@@ -971,7 +991,7 @@ void AnimatorSet::handleAnimationEvents(int startId, int latestId, int64_t playT
                 node->mEnded = false;
                 node->mAnimation->startWithoutPulsing(false);
                 pulseFrame(node, 0);
-            } else if ((event->mEvent == AnimationEvent::ANIMATION_END) && !node->mEnded) {
+            } else if ((event.mEvent == AnimationEvent::ANIMATION_END) && !node->mEnded) {
                 // start event:
                 pulseFrame(node, getPlayTimeForNode(playTime, node));
             }
@@ -1011,10 +1031,10 @@ void AnimatorSet::startAnimation() {
     // Register animation callback
     addAnimationCallback(0);
 
-    if ((mSeekState->getPlayTimeNormalized() == 0) && mReversing) {
+    if ((mSeekState.getPlayTimeNormalized() == 0) && mReversing) {
         // Maintain old behavior, if seeked to 0 then call reverse, we'll treat the case
         // the same as no seeking at all.
-        mSeekState->reset();
+        mSeekState.reset();
     }
     // Set the child animators to the right end:
     if (mShouldResetValuesAtStart) {
@@ -1027,8 +1047,8 @@ void AnimatorSet::startAnimation() {
         } else {
             // If not all children are initialized and play direction is forward
             for (int i = int(mEvents.size() - 1); i >= 0; i--) {
-                if (mEvents.at(i)->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
-                    Animator* anim = mEvents.at(i)->mNode->mAnimation;
+                if (mEvents.at(i).mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
+                    Animator* anim = mEvents.at(i).mNode->mAnimation;
                     // Only reset the animations that have been initialized to start value,
                     // so that if they are defined without a start value, they will get the
                     // values set at the right time (i.e. the next animation run)
@@ -1040,18 +1060,18 @@ void AnimatorSet::startAnimation() {
         }
     }
 
-    if (mReversing || (mStartDelay == 0) || mSeekState->isActive()) {
+    if (mReversing || (mStartDelay == 0) || mSeekState.isActive()) {
         int64_t playTime = 0;
         // If no delay, we need to call start on the first animations to be consistent with old
         // behavior.
-        if (mSeekState->isActive()) {
-            mSeekState->updateSeekDirection(mReversing);
-            playTime = mSeekState->getPlayTime();
+        if (mSeekState.isActive()) {
+            mSeekState.updateSeekDirection(mReversing);
+            playTime = mSeekState.getPlayTime();
         }
         int toId = findLatestEventIdForTime(playTime);
         handleAnimationEvents(-1, toId, playTime);
 
-        if (mSeekState->isActive()) {
+        if (mSeekState.isActive()) {
             // Pump a frame to the on-going animators (android-36:1399-1406) —
             // without it a seeked start/reset snaps mid-flight children back to
             // their pulseFrame(node, 0) value for one frame. Must run before
@@ -1096,15 +1116,15 @@ int AnimatorSet::findLatestEventIdForTime(int64_t currentPlayTime) {
         currentPlayTime = getTotalDuration() - currentPlayTime;
         mLastEventId = (mLastEventId == -1) ? size : mLastEventId;
         for (int j = (mLastEventId - 1); j >= 0; j--) {
-            AnimationEvent* event = mEvents.at(j);
-            if (event->getTime() >= currentPlayTime) {
+            AnimationEvent& event = mEvents.at(j);
+            if (event.getTime() >= currentPlayTime) {
                 latestId = j;
             }
         }
     } else {
         for (int i = (mLastEventId + 1); i < size; i++) {
-            AnimationEvent* event = mEvents.at(i);
-            if ((event->getTime() != DURATION_INFINITE)&&(event->getTime() <= currentPlayTime)) {
+            AnimationEvent& event = mEvents.at(i);
+            if ((event.getTime() != DURATION_INFINITE)&&(event.getTime() <= currentPlayTime)) {
                 latestId = i;
             }
         }
@@ -1119,7 +1139,7 @@ void AnimatorSet::endAnimation() {
     mLastEventId = -1;
     mPaused = false;
     mPauseTime = -1;
-    mSeekState->reset();
+    mSeekState.reset();
     mPlayingSet.clear();
 
     // No longer receive callbacks
@@ -1127,10 +1147,21 @@ void AnimatorSet::endAnimation() {
     // Call end listener — Animator.notifyEndListeners once-gate: fires only
     // when start listeners were called (no spurious end on end()-without-
     // start, no double end on double end()); the flag is consumed here.
-    notifyEndListeners(mReversing);
-    removeDummyListener();
-    mSelfPulse = true;
-    mReversing = false;
+    // The sp self-pin is the GC reachability window for the end dispatch
+    // (see Animator::notifyEndListenersFromEndAnimation's note) — an
+    // end listener dropping the set's last external reference must not
+    // free the set mid-unwind before the post-dispatch resets below.
+    // CONDITIONAL for the same reason as the base's pin: a count-0 set is
+    // raw-held with an explicit delete in its holder's future; adopting
+    // it here would delete it at block exit (gdb probe: SeekedThenEnd's
+    // `delete set` double-freed). Pin only the already-sp-held sets.
+    {
+        sp<AnimatorSet> selfPin(getStrongCount() > 0 ? this : nullptr);
+        notifyEndListeners(mReversing);
+        removeDummyListener();
+        mSelfPulse = true;
+        mReversing = false;
+    }
 }
 
 void AnimatorSet::removeAnimationCallback() {
@@ -1226,22 +1257,22 @@ void AnimatorSet::createDependencyGraph(){
     updatePlayTime(mRootNode, visited);
 
     sortAnimationEvents();
-    mTotalDuration = mEvents.at(mEvents.size() - 1)->getTime();
+    mTotalDuration = mEvents.at(mEvents.size() - 1).getTime();
 }
 
-bool AnimatorSet::AnimationEventCompare(const AnimationEvent* e1, const AnimationEvent* e2){
-    const auto t1 = e1->getTime();
-    const auto t2 = e2->getTime();
-    //LOGD("t1=%lld t2=%lld events=%d/%d",t1,t2,e1->mEvent,e2->mEvent);
+bool AnimatorSet::AnimationEventCompare(const AnimationEvent& e1, const AnimationEvent& e2){
+    const auto t1 = e1.getTime();
+    const auto t2 = e2.getTime();
+    //LOGD("t1=%lld t2=%lld events=%d/%d",t1,t2,e1.mEvent,e2.mEvent);
     if (t1 == t2) {
         // For events that happen at the same time, we need them to be in the sequence
         // (end, start, start delay ended)
-        if ((e2->mEvent + e1->mEvent) == (AnimationEvent::ANIMATION_START
+        if ((e2.mEvent + e1.mEvent) == (AnimationEvent::ANIMATION_START
                 + AnimationEvent::ANIMATION_DELAY_ENDED)) {
             // Ensure start delay happens after start
-            return e1->mEvent < e2->mEvent;
+            return e1.mEvent < e2.mEvent;
         } else {
-            return e2->mEvent < e1->mEvent;
+            return e2.mEvent < e1.mEvent;
         }
     }
     if (t2 == DURATION_INFINITE) {
@@ -1257,26 +1288,27 @@ bool AnimatorSet::AnimationEventCompare(const AnimationEvent* e1, const Animatio
 void AnimatorSet::sortAnimationEvents(){
     // Sort the list of events in ascending order of their time
     // Create the list including the delay animation.
-    for(auto e:mEvents)delete e;
     mEvents.clear();
     for (int i = 1; i < mNodes.size(); i++) {
         Node* node = mNodes.at(i);
-        mEvents.push_back(new AnimationEvent(node, AnimationEvent::ANIMATION_START));
-        mEvents.push_back(new AnimationEvent(node, AnimationEvent::ANIMATION_DELAY_ENDED));
-        mEvents.push_back(new AnimationEvent(node, AnimationEvent::ANIMATION_END));
+        mEvents.push_back(AnimationEvent(node, AnimationEvent::ANIMATION_START));
+        mEvents.push_back(AnimationEvent(node, AnimationEvent::ANIMATION_DELAY_ENDED));
+        mEvents.push_back(AnimationEvent(node, AnimationEvent::ANIMATION_END));
     }
-    std::sort(mEvents.begin(),mEvents.end(),AnimationEventCompare);
+    /* AOSP List.sort is TimSort (stable) — java:1729; std::sort is
+     * introsort (unstable), same-time same-type events could swap. */
+    std::stable_sort(mEvents.begin(),mEvents.end(),AnimationEventCompare);
 
     const size_t eventSize = mEvents.size();
     // For the same animation, start event has to happen before end.
     for (size_t i = 0; i < eventSize;) {
-        AnimationEvent* event = mEvents.at(i);
-        if (event->mEvent == AnimationEvent::ANIMATION_END) {
+        AnimationEvent& event = mEvents.at(i);
+        if (event.mEvent == AnimationEvent::ANIMATION_END) {
             bool needToSwapStart = false;
-            if (event->mNode->mStartTime == event->mNode->mEndTime) {
+            if (event.mNode->mStartTime == event.mNode->mEndTime) {
                 needToSwapStart = true;
-            } else if (event->mNode->mEndTime == event->mNode->mStartTime
-                    + event->mNode->mAnimation->getStartDelay()) {
+            } else if (event.mNode->mEndTime == event.mNode->mStartTime
+                    + event.mNode->mAnimation->getStartDelay()) {
                 // Swapping start delay
                 needToSwapStart = false;
             } else {
@@ -1290,11 +1322,11 @@ void AnimatorSet::sortAnimationEvents(){
                 if ((startEventId < eventSize) && (startDelayEndId < eventSize)) {
                     break;
                 }
-                if (mEvents.at(j)->mNode == event->mNode) {
-                    if (mEvents.at(j)->mEvent == AnimationEvent::ANIMATION_START) {
+                if (mEvents.at(j).mNode == event.mNode) {
+                    if (mEvents.at(j).mEvent == AnimationEvent::ANIMATION_START) {
                         // Found start event
                         startEventId = j;
-                    } else if (mEvents.at(j)->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
+                    } else if (mEvents.at(j).mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
                         startDelayEndId = j;
                     }
                 }
@@ -1316,13 +1348,13 @@ void AnimatorSet::sortAnimationEvents(){
             // the start event index.
             if (needToSwapStart) {
                 auto it = mEvents.begin()+startEventId;
-                AnimationEvent* startEvent = *it;
+                AnimationEvent startEvent = *it;
                 mEvents.erase(it);//remove(startEventId);
                 mEvents.insert(mEvents.begin()+i, startEvent);
                 i++;
             }
             auto it = mEvents.begin()+startDelayEndId;
-            AnimationEvent* startDelayEndEvent = *it;
+            AnimationEvent startDelayEndEvent = *it;
             mEvents.erase(it);//remove(startDelayEndId);
             mEvents.insert(mEvents.begin()+i, startDelayEndEvent);
             i += 2;
@@ -1331,17 +1363,17 @@ void AnimatorSet::sortAnimationEvents(){
         }
     }
 
-    if (!mEvents.empty() && (mEvents.at(0)->mEvent != AnimationEvent::ANIMATION_START)) {
+    if (!mEvents.empty() && (mEvents.at(0).mEvent != AnimationEvent::ANIMATION_START)) {
         throw std::logic_error("Sorting went bad, the start event should always be at index 0");
     }
 
     // Add AnimatorSet's start delay node to the beginning
-    mEvents.insert(mEvents.begin(), new AnimationEvent(mRootNode, AnimationEvent::ANIMATION_END));
-    mEvents.insert(mEvents.begin(), new AnimationEvent(mRootNode, AnimationEvent::ANIMATION_DELAY_ENDED));
-    mEvents.insert(mEvents.begin(), new AnimationEvent(mRootNode, AnimationEvent::ANIMATION_START));
+    mEvents.insert(mEvents.begin(), AnimationEvent(mRootNode, AnimationEvent::ANIMATION_END));
+    mEvents.insert(mEvents.begin(), AnimationEvent(mRootNode, AnimationEvent::ANIMATION_DELAY_ENDED));
+    mEvents.insert(mEvents.begin(), AnimationEvent(mRootNode, AnimationEvent::ANIMATION_START));
 
-    if ((mEvents.at(mEvents.size() - 1)->mEvent == AnimationEvent::ANIMATION_START)
-            || (mEvents.at(mEvents.size() - 1)->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED)) {
+    if ((mEvents.at(mEvents.size() - 1).mEvent == AnimationEvent::ANIMATION_START)
+            || (mEvents.at(mEvents.size() - 1).mEvent == AnimationEvent::ANIMATION_DELAY_ENDED)) {
         throw std::logic_error("Something went wrong, the last event is not an end event");
     }
 }

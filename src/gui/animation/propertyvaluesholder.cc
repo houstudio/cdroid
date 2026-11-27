@@ -112,6 +112,25 @@ void PropertyValuesHolder::setupSetterAndGetter(void*target){
         mProperty = resolved;
         mValueType= mProperty->getType();
     }
+    /* AOSP setupSetterAndGetter's fill loop (java:818-826 property arm /
+     * :836-857 reflection arm): keyframes with no value — or whose value
+     * was set on a previous start (valueWasSetOnStart) — take the target's
+     * current value here, BEFORE the animation runs. This retires the
+     * ObjectAnimator initAnimation :53 setupStartValue compensation call
+     * and the setupValue hasValue guard (audit B11's interlocked trio):
+     * middle keyframes without explicit values get filled, and re-runs
+     * re-baseline start-derived keyframes exactly like AOSP. */
+    if (mProperty != nullptr) {
+        auto& keyframes = mKeyframes->getKeyframes();
+        const size_t keyframeCount = keyframes.size();
+        for (size_t i = 0; i < keyframeCount; i++) {
+            Keyframe* kf = keyframes[i];
+            if (!kf->hasValue() || kf->valueWasSetOnStart()) {
+                kf->setValue(mProperty->get(target));
+                kf->setValueWasSetOnStart(true);
+            }
+        }
+    }
 }
 
 AnimateValue& PropertyValuesHolder::evaluator(float fraction,AnimateValue&out, const AnimateValue& from, const AnimateValue& to){
@@ -266,12 +285,12 @@ void PropertyValuesHolder::setAnimatedValue(void*target){
     }
 }
 
-// AOSP setupValue: only fill keyframes that carry no value — XML-provided
-// start/end values win; path-sampled keyframes are never overwritten by a
-// property getter either (this replaces the old mPathBased guard).
+/* AOSP setupValue (java:884-905): unconditional overwrite — the keyframe
+ * takes the target's CURRENT value (Wave 2 audit B11: the hasValue guard
+ * inverted java:884-887; setupStartValues re-baselines on every call, the
+ * valueWasSetOnStart flag is what tracks start-derived fills instead). */
 void PropertyValuesHolder::setupValue(void*target,int position){
     Keyframe*keyframe = mKeyframes->getKeyframes()[position];
-    if(keyframe->hasValue())return;
     if(mProperty){
         keyframe->setValue(mProperty->get(target));
     }else if(mGetter){

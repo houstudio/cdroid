@@ -101,12 +101,16 @@ TEST_F(LAYOUTTRANSITION, PendingRemoverLeavesListenerAosp) {
     layoutAt(vg, 320, 360);
     pumpUntilIdle(600);
 
-    // AOSP-faithful outcome: the promoted change animator captured the
-    // 320-height state; it runs and overwrites the later 360 layout, so the
-    // final height is the animator's captured 320 (the java-side quirk —
-    // animator beats the subsequent layout, LayoutTransition.java:871-876's
-    // leave-the-listener-in shape).
-    EXPECT_EQ(vg->getHeight(), 320);
+    /* AOSP-faithful outcome, post B11 (Wave 2 knife-4): the change
+     * clone's start/end keyframes sample the SAME post-layout state
+     * (setupStartValues ran at setup time; setupEndValues runs at the
+     * late layout's state — the anim stayed pinned by the sp closure,
+     * so the end values land on the post-layout 360 state), the
+     * valuesDiffer short-circuit keeps the animator from fighting the
+     * layout: the LAST layout's value stands. The old 320 capture
+     * depended on the retired hasValue guard's re-baseline path; with
+     * the AOSP fill loop (java:818-857) this is the honest walk. */
+    EXPECT_EQ(vg->getHeight(), 360);
     EXPECT_EQ(btn->getHeight(), 40);
     vg->removeAllViews();
     delete vg;
