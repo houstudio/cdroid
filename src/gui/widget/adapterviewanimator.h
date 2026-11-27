@@ -33,6 +33,12 @@ private:
     int mRestoreWhichChild = -1;
     /* Current touch state.*/
     Runnable mPendingCheckForTap;
+    /* ACTION_UP posts performItemClick() after the pressed-state duration.
+     * A member (not a temporary lambda) keeps the queued post pullable: the
+     * dtor and every re-tap removeCallbacks() it first (no GC to rely on;
+     * removeCallbacks matches by functor identity, so a fresh temporary
+     * could never be pulled back out of the queue). */
+    Runnable mPendingPerformItemClick;
     int mTouchMode = TOUCH_MODE_NONE;
 
     class ViewAndMetaData {
@@ -65,8 +71,8 @@ protected:
     bool mFirstTime = true;
     bool mLoopViews = true;
 
-    ObjectAnimator* mInAnimation;
-    ObjectAnimator* mOutAnimation;
+    ObjectAnimator* mInAnimation = nullptr;   // attr resolution installs the default
+    ObjectAnimator* mOutAnimation = nullptr;  // when no in/outAnimation attr is set
 private:
     void initViewAnimator();
     void setDisplayedChild(int whichChild, bool animate);
@@ -75,20 +81,32 @@ private:
     void measureChildren();
 protected:
     void configureViewAnimator(int numVisibleViews, int activeOffset);
-    void transformViewForTransition(int fromIndex, int toIndex, View* view, bool animate);
+    /* AOSP keeps these package-private but Java dispatches them virtually —
+     * StackView overrides both. A non-virtual base would name-hide the
+     * override and showOnly() would keep running this class's crossfade. */
+    virtual void transformViewForTransition(int fromIndex, int toIndex, View* view, bool animate);
     ObjectAnimator* getDefaultInAnimation();
     ObjectAnimator* getDefaultOutAnimation();
-    void applyTransformForChildAtIndex(View* child, int relativeIndex);
+    virtual void applyTransformForChildAtIndex(View* child, int relativeIndex);
     int modulo(int pos, int size);
     View* getViewAtRelativeIndex(int relativeIndex);
     int getNumActiveViews();
     int getWindowSize();
-    LayoutParams* createOrReuseLayoutParams(View* v);
+    /* AOSP keeps this package-private but Java still dispatches virtually —
+     * StackView overrides it with its own LayoutParams subclass. A non-virtual
+     * base would name-hide the override and every child would get a plain
+     * root LayoutParams, which StackView's C-style LP casts then read past. */
+    virtual LayoutParams* createOrReuseLayoutParams(View* v);
     void refreshChildren();
     virtual FrameLayout* getFrameForChild();
     virtual void showOnly(int childIndex, bool animate);
     virtual void showTapFeedback(View* v);
     virtual void hideTapFeedback(View* v);
+    /* AOSP AdapterViewAnimator.java:1100 - RemotableViewMethod stub the host
+     * calls before advancing this animator remotely; AdapterViewFlipper
+     * overrides it to stop its own auto-advance (the old C++ base lacked it,
+     * which made the flipper's override an orphan instead of an override). */
+    virtual void fyiWillBeAdvancedByHostKThx();
     void cancelHandleClick();
     void onMeasure(int widthMeasureSpec, int heightMeasureSpec)override;
     void checkForAndHandleDataChanged();

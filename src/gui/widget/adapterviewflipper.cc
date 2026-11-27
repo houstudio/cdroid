@@ -63,6 +63,12 @@ void AdapterViewFlipper::onDetachedFromWindow() {
     updateRunning(true);
 }
 
+AdapterViewFlipper::~AdapterViewFlipper() {
+    /* Same UAF guard as ViewFlipper: detach handles the detach-while-
+     * attached path only; a direct delete must pull the pending post. */
+    removeCallbacks(mFlipRunnable);
+}
+
 void AdapterViewFlipper::onWindowVisibilityChanged(int visibility) {
     AdapterViewAnimator::onWindowVisibilityChanged(visibility);
     mVisible = (visibility == VISIBLE);

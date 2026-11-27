@@ -30,6 +30,10 @@ private:
     bool mVisible = false;
     bool mAdvancedByHost = false;
     Runnable mFlipRunnable;
+public:
+    /* Same dtor guard as ViewFlipper: a directly-deleted flipper must pull
+     * its pending delayed post before the captured `this` dies. */
+    ~AdapterViewFlipper() override;
 private:
     void updateRunning(bool flipNow);
 protected:
@@ -60,7 +64,7 @@ public:
     void setAutoStart(bool autoStart);
     bool isAutoStart() const;
 
-    void fyiWillBeAdvancedByHostKThx() ;//override;
+    void fyiWillBeAdvancedByHostKThx() override;
     std::string getAccessibilityClassName() const override;
 };
 }/*endof namespace*/

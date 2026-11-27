@@ -53,6 +53,14 @@ void ViewFlipper::onAttachedToWindow(){
     }
 }
 
+ViewFlipper::~ViewFlipper() {
+    /* Detach cancels the pending post on the detach-while-attached path;
+     * a directly-deleted flipper never gets one - pull the last post here
+     * before the captured `this` dies (the UAF shape the Java GC makes
+     * impossible). */
+    removeCallbacks(mFlipRunnable);
+}
+
 void ViewFlipper::onDetachedFromWindow(){
     ViewAnimator::onDetachedFromWindow();
     mVisible = false;

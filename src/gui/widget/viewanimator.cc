@@ -109,7 +109,22 @@ void ViewAnimator::showOnly(int childIndex, bool animate) {
        } else {
            if (animate && mOutAnimation != nullptr && child->getVisibility() == View::VISIBLE) {
                child->startAnimation(mOutAnimation->clone());
-           } else if (child->getAnimation() == mInAnimation){
+           } else if (child->getVisibility() == View::VISIBLE && mInAnimation != nullptr
+                   && child->getAnimation() != nullptr) {
+               /* AOSP compares identity (child.getAnimation() == mInAnimation)
+                * because it passes the SAME instance; CDROID must pass clones
+                * (View owns/deletes mCurrentAnimation, double-free otherwise),
+                * so identity never matches. The faithful anchor: the child
+                * being demoted here is the displayed one, so any animation it
+                * still holds can only be its (running or ended) in-clone -
+                * clear it, else the ended clone keeps the GONE child inside
+                * dispatchDraw's animate-or-visible set and its final
+                * fully-opaque frame ghosts on screen. A long-hidden child
+                * holding an ended out-clone is NOT cleared, same as AOSP -
+                * its ghost is invisible (alpha-0 end state). The template's
+                * hasStarted()/hasEnded() flags never move (only the running
+                * clone's getTransformation sets them), so anchoring on the
+                * template would be another dead guard. */
                child->clearAnimation();
            }
            child->setVisibility(View::GONE);
