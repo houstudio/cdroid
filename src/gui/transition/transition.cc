@@ -128,12 +128,10 @@ Transition::~Transition() {
     }
     delete mStartValuesList;
     delete mEndValuesList;
-    // Own the animators created in createAnimators (java GC reclaims them; CDROID must not).
-    // By ~Transition all of them have ended (the clone is drained only after end()), so they
-    // are no longer in runningAnimators/mCurrentAnimators — safe to delete here.
-    for (Animator* a : mOwnedAnimators) {
-        delete a;
-    }
+    // The animators createAnimators spawned ride sp<Animator> slots now
+    // (see the header note) — the vector releases them here, no loop. By
+    // ~Transition they have all ended (the clone is drained only after
+    // end()), so nothing is registered with the running-animators ledger.
     // mListeners (when materialized) holds TransitionListener by value (EventSet +
     // CallbackBase); the unique_ptr frees the vector, the vector frees them.
 }

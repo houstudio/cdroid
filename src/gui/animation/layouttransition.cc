@@ -29,11 +29,11 @@ const TimeInterpolator* LayoutTransition::sChangingAppearingInterpolator   = DEC
 const TimeInterpolator* LayoutTransition::sChangingDisappearingInterpolator= DECEL_INTERPOLATOR;
 const TimeInterpolator* LayoutTransition::sChangingInterpolator            = DECEL_INTERPOLATOR;
 
-Animator* LayoutTransition::defaultChange   = nullptr ;
-Animator* LayoutTransition::defaultChangeIn = nullptr ;
-Animator* LayoutTransition::defaultChangeOut= nullptr ;
-Animator* LayoutTransition::defaultFadeIn = nullptr;
-Animator* LayoutTransition::defaultFadeOut= nullptr;
+sp<Animator> LayoutTransition::defaultChange;
+sp<Animator> LayoutTransition::defaultChangeIn;
+sp<Animator> LayoutTransition::defaultChangeOut;
+sp<Animator> LayoutTransition::defaultFadeIn;
+sp<Animator> LayoutTransition::defaultFadeOut;
 
 LayoutTransition::LayoutTransition() {
     if (defaultChangeIn == nullptr) {
@@ -84,27 +84,26 @@ LayoutTransition::~LayoutTransition(){
     if (mCleanupParent && mAttachStateCleanup) {
         mCleanupParent->removeOnAttachStateChangeListener(*mAttachStateCleanup);
     }
-    std::vector<Animator*> inFlight;
+    /* Cancel in-flight animators before teardown (AOSP relies on GC): the
+     * end listeners still reference this, so `this` must outlive the cancel
+     * dispatch — cancel() inside the dtor body is exactly that window.
+     * The in-flight copy holds sp references (pinned alive for the loop,
+     * even when a cancel's end listener erases the map entry mid-walk). */
+    std::vector<sp<Animator>> inFlight;
     for (auto& it : currentChangingAnimations)     inFlight.push_back(it.second);
     for (auto& it : currentAppearingAnimations)    inFlight.push_back(it.second);
     for (auto& it : currentDisappearingAnimations) inFlight.push_back(it.second);
-    for (Animator* remover : mPendingAnimRemovers) inFlight.push_back(remover);
-    for (Animator* anim : inFlight) anim->cancel();
-    // Sweep whatever never started (cancel() no-ops on those).
-    for (auto& it : pendingAnimations)             delete it.second;
-    for (auto& it : currentChangingAnimations)     delete it.second;
-    for (auto& it : currentAppearingAnimations)    delete it.second;
-    for (auto& it : currentDisappearingAnimations) delete it.second;
+    for (auto& remover : mPendingAnimRemovers) inFlight.push_back(remover);
+    for (auto& anim : inFlight) anim->cancel();
+    // The sp-typed maps/slots release whatever never started on clear —
+    // the old sweep-delete loops and the "!=default" slot guards retired
+    // (a slot release just drops a reference; the static sp keeps the
+    // defaults process-alive).
     pendingAnimations.clear();
     currentChangingAnimations.clear();
     currentAppearingAnimations.clear();
     currentDisappearingAnimations.clear();
     mPendingAnimRemovers.clear();
-    if(mChangingAppearingAnim!=defaultChangeIn)delete mChangingAppearingAnim;
-    if(mChangingDisappearingAnim!=defaultChangeOut)delete mChangingDisappearingAnim;
-    if(mChangingAnim!=defaultChange)delete mChangingAnim;
-    if(mAppearingAnim!=defaultFadeIn)delete mAppearingAnim;
-    if(mDisappearingAnim!=defaultFadeOut)delete mDisappearingAnim;
 }
 
 void LayoutTransition::setDuration(int64_t duration) {
@@ -155,15 +154,15 @@ int64_t LayoutTransition::getDuration(int transitionType) const{
 Animator* LayoutTransition::getAnimator(int transitionType) const {
     switch (transitionType) {
     case CHANGE_APPEARING:
-        return mChangingAppearingAnim;
+        return mChangingAppearingAnim.get();
     case CHANGE_DISAPPEARING:
-        return mChangingDisappearingAnim;
+        return mChangingDisappearingAnim.get();
     case CHANGING:
-        return mChangingAnim;
+        return mChangingAnim.get();
     case APPEARING:
-        return mAppearingAnim;
+        return mAppearingAnim.get();
     case DISAPPEARING:
-        return mDisappearingAnim;
+        return mDisappearingAnim.get();
     }
     return nullptr;
 }
@@ -329,36 +328,33 @@ const TimeInterpolator* LayoutTransition::getInterpolator(int transitionType)con
 void LayoutTransition::setAnimator(int transitionType, Animator* animator) {
     /* Guarded takeover (survey cat-1): the dtor frees each slot UNLESS it is
      * the static default animator (defaultChangeIn/Out/Change/FadeIn/FadeOut
-     * are lazily-newed singletons, never owned). The setter mirrors that:
-     * identity-guarded, and the shared defaults are never freed here. */
+     * are lazily-newed singletons, never owned). RC Wave 2: the slots are
+     * sp-typed — the identity guard stays (AOSP keeps it too), the guarded
+     * deletes retired (a slot assignment releases the previous reference;
+     * the static sp pins the defaults process-alive). */
     switch (transitionType) {
     case CHANGE_APPEARING:
         if (mChangingAppearingAnim != animator) {
-            if (mChangingAppearingAnim != nullptr && mChangingAppearingAnim != defaultChangeIn) delete mChangingAppearingAnim;
             mChangingAppearingAnim = animator;
         }
         break;
     case CHANGE_DISAPPEARING:
         if (mChangingDisappearingAnim != animator) {
-            if (mChangingDisappearingAnim != nullptr && mChangingDisappearingAnim != defaultChangeOut) delete mChangingDisappearingAnim;
             mChangingDisappearingAnim = animator;
         }
         break;
     case CHANGING:
         if (mChangingAnim != animator) {
-            if (mChangingAnim != nullptr && mChangingAnim != defaultChange) delete mChangingAnim;
             mChangingAnim = animator;
         }
         break;
     case APPEARING:
         if (mAppearingAnim != animator) {
-            if (mAppearingAnim != nullptr && mAppearingAnim != defaultFadeIn) delete mAppearingAnim;
             mAppearingAnim = animator;
         }
         break;
     case DISAPPEARING:
         if (mDisappearingAnim != animator) {
-            if (mDisappearingAnim != nullptr && mDisappearingAnim != defaultFadeOut) delete mDisappearingAnim;
             mDisappearingAnim = animator;
         }
         break;
@@ -368,16 +364,16 @@ void LayoutTransition::setAnimator(int transitionType, Animator* animator) {
 Animator* LayoutTransition::getAnimator(int transitionType){
     switch (transitionType) {
     case CHANGE_APPEARING:
-        return mChangingAppearingAnim;
+        return mChangingAppearingAnim.get();
     case CHANGE_DISAPPEARING:
-        return mChangingDisappearingAnim;
+        return mChangingDisappearingAnim.get();
     case CHANGING:
-        return mChangingAnim;
+        return mChangingAnim.get();
         break;
     case APPEARING:
-        return mAppearingAnim;
+        return mAppearingAnim.get();
     case DISAPPEARING:
-        return mDisappearingAnim;
+        return mDisappearingAnim.get();
     }
     return nullptr;
 }
@@ -392,19 +388,19 @@ void LayoutTransition::runChangeTransition(ViewGroup* parent, View* newView, int
     int64_t duration;
     switch (changeReason) {
     case APPEARING:
-        baseAnimator = mChangingAppearingAnim;
+        baseAnimator = mChangingAppearingAnim.get();
         duration = mChangingAppearingDuration;
-        parentAnimator = defaultChangeIn;
+        parentAnimator = defaultChangeIn.get();
         break;
     case DISAPPEARING:
-        baseAnimator = mChangingDisappearingAnim;
+        baseAnimator = mChangingDisappearingAnim.get();
         duration = mChangingDisappearingDuration;
-        parentAnimator = defaultChangeOut;
+        parentAnimator = defaultChangeOut.get();
         break;
     case CHANGING:
-        baseAnimator = mChangingAnim;
+        baseAnimator = mChangingAnim.get();
         duration = mChangingDuration;
-        parentAnimator = defaultChange;
+        parentAnimator = defaultChange.get();
         break;
     default:
         // Shouldn't reach here
@@ -524,15 +520,17 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
     if ((child->getWidth() == 0) && (child->getHeight() == 0)) {
         return;
     }
+    /* RC Wave 2: the running clone adopts straight into the sp-typed
+     * pending map (count 0 -> 1); the replaced entry's old clone is
+     * released by the erase instead of the manual delete. */
     Animator* anim = baseAnimator->clone();
     anim->setTarget(child);
     anim->setupStartValues();
     auto ita = pendingAnimations.find(child);
     if (ita != pendingAnimations.end()) {
-        Animator*currentAnimator=ita->second;
+        Animator* currentAnimator = ita->second.get();
         currentAnimator->cancel();
-        pendingAnimations.erase(ita);
-        delete currentAnimator;
+        pendingAnimations.erase(ita);   // sp entry releases the old clone
     }
     // Cache the animation in case we need to cancel it later
     pendingAnimations.insert({child,anim});
@@ -544,33 +542,35 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
     ValueAnimator* pendingAnimRemover = ValueAnimator::ofFloat({0.f, 1.f});
     pendingAnimRemover->setDuration(duration + 100);
     mPendingAnimRemovers.push_back(pendingAnimRemover);
+    /* AOSP pendingAnimRemover end callback (LayoutTransition.java:871-876)
+     * does exactly ONE thing: pendingAnimations.remove(child). No self-delete,
+     * no listener detach — GC owns every object there. RC Wave 2: the sp-typed
+     * entries release on erase, so this is again the single action; the
+     * remover itself rides the sp-typed mPendingAnimRemovers (its own end
+     * listener's erase releases it — the listener snapshot in endAnimation
+     * keeps the dispatch safe). The layout listener stays on the child until
+     * it fires (AOSP leaves it in place too): its closure pins the clone via
+     * sp, so a late layout pass sees a live animator instead of the raw
+     * capture's freed memory. */
     Animator::AnimatorListener al;
-    al.onAnimationEnd=[this,child](Animator&anim,bool){
+    al.onAnimationEnd=[this,child](Animator& anim,bool){
         auto itr = std::find(mPendingAnimRemovers.begin(), mPendingAnimRemovers.end(), &anim);
         if (itr != mPendingAnimRemovers.end()) mPendingAnimRemovers.erase(itr);
-        auto it = pendingAnimations.find(child);
-        delete &anim;
-        if(it != pendingAnimations.end()){
-            delete it->second;
-            pendingAnimations.erase(it);
-            // The layout listener still registered on the child captured that
-            // now-deleted animator — the pending window is over, so detach it.
-            // (AOSP leaves the listener in place; GC makes that harmless there.
-            // If the animation was promoted to currentChangingAnimations, the
-            // entry is already erased and this block stays out of the way.)
-            auto itl = layoutChangeListenerMap.find(child);
-            if (itl != layoutChangeListenerMap.end()) {
-                child->removeOnLayoutChangeListener(itl->second);
-                layoutChangeListenerMap.erase(itl);
-            }
-        }
+        pendingAnimations.erase(child);
     };
     pendingAnimRemover->addListener(al);
     pendingAnimRemover->start();
 
     View::OnLayoutChangeListener listener;
-    listener = [this,anim,parent,child,changeReason,duration](View& v, int left, int top, int width, int height,
+    /* RC Wave 2: the listener rides the child until the next layout pass,
+     * which can fire AFTER the pendingAnimRemover window has closed and
+     * dropped the pending entry — AOSP's GC kept the clone alive for the
+     * listener; the closure's sp pin does that job here (raw capture
+     * promoted freed memory — the crash was an incStrong on a dead block). */
+    sp<Animator> pinnedAnim(anim);
+    listener = [this,pinnedAnim,parent,child,changeReason,duration](View& v, int left, int top, int width, int height,
                     int oldLeft, int oldTop, int oldWidth, int oldHeight){
+        Animator* anim = pinnedAnim.get();
 
         anim->setupEndValues();
         if (dynamic_cast<ValueAnimator*>(anim)) {
@@ -615,19 +615,19 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
         anim->setStartDelay(startDelay);
         anim->setDuration(duration);
 
-        //Animator* prevAnimation = currentChangingAnimations.get(child);
         auto it = currentChangingAnimations.find(child);
-        if (it!=currentChangingAnimations.end()){//prevAnimation != nullptr) {
-            Animator* prevAnimation = it->second;
+        if (it!=currentChangingAnimations.end()){
+            Animator* prevAnimation = it->second.get();
             prevAnimation->cancel();
-            //delete prevAnimation;
+            // RC Wave 2: no delete — the promoted insert below replaces the
+            // sp entry, releasing the previous clone.
         }
         // AOSP removes the pending entry without deleting it: ownership of the
-        // promoted animator moves to currentChangingAnimations (deleted on
+        // promoted animator moves to currentChangingAnimations (released on
         // animation end); the pendingAnimRemover no longer finds it.
         it = pendingAnimations.find(child);
         if (it!=pendingAnimations.end()) {
-            pendingAnimations.erase(it);
+            pendingAnimations.erase(it);   // sp entry releases its reference
         }
         // Cache the animation in case we need to cancel it later
         currentChangingAnimations.insert({child,anim});//put(child, anim);
@@ -663,9 +663,12 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
     };
 
     al.onAnimationEnd = [this,parent,child,changeReason](Animator& animator,bool) {
+        // RC Wave 2: erasing the sp-typed entry IS the release (the manual
+        // delete retired). The promoted clone's last reference dies here —
+        // unless the pending map still holds one, which the promote step
+        // above already removed, so this is it.
         auto it = currentChangingAnimations.find(child);
         currentChangingAnimations.erase(it);
-        delete &animator;
         if (hasListeners()) {
             std::vector<TransitionListener> listeners = mListeners;
             for (TransitionListener& listener:listeners) {
@@ -681,9 +684,9 @@ void LayoutTransition::setupChangeAnimation(ViewGroup* parent, int changeReason,
 }
 
 void LayoutTransition::startChangingAnimations(){
-    std::unordered_map<View*,Animator*>currentAnimCopy = currentChangingAnimations;
+    std::unordered_map<View*,sp<Animator>>currentAnimCopy = currentChangingAnimations;
     for (auto ita : currentAnimCopy) {
-        Animator*anim = ita.second;
+        Animator*anim = ita.second.get();
         if(dynamic_cast<ObjectAnimator*>(anim)){
             ((ObjectAnimator*)anim)->setCurrentPlayTime(0);
         }
@@ -692,9 +695,9 @@ void LayoutTransition::startChangingAnimations(){
 }
 
 void LayoutTransition::endChangingAnimations(){
-    std::unordered_map<View*,Animator*>currentAnimCopy = currentChangingAnimations;
+    std::unordered_map<View*,sp<Animator>>currentAnimCopy = currentChangingAnimations;
     for (auto ita : currentAnimCopy) {
-        Animator*anim = ita.second;
+        Animator*anim = ita.second.get();
         anim->start();
         anim->cancel();
     }
@@ -725,7 +728,7 @@ bool LayoutTransition::isRunning()const {
 }
 
 void LayoutTransition::cancel(){
-    std::unordered_map<View*,Animator*>currentAnimCopy = currentChangingAnimations;
+    std::unordered_map<View*,sp<Animator>>currentAnimCopy = currentChangingAnimations;
     for (auto it:currentAnimCopy) {
         it.second->cancel();
     }
@@ -743,7 +746,7 @@ void LayoutTransition::cancel(){
 }
 
 void LayoutTransition::cancel(int transitionType){
-    std::unordered_map<View*,Animator*>currentAnimCopy;
+    std::unordered_map<View*,sp<Animator>>currentAnimCopy;
     switch (transitionType) {
     case CHANGE_APPEARING:
     case CHANGE_DISAPPEARING:
@@ -793,7 +796,7 @@ void LayoutTransition::runAppearingTransition(ViewGroup* parent,View* child){
     lis.onAnimationEnd = [this,parent,child](Animator& anim,bool reverse){
         auto it = currentAppearingAnimations.find(child);
         if(it!=currentAppearingAnimations.end()){
-            delete it->second;
+            // RC Wave 2: the sp-typed entry's erase IS the release.
             currentAppearingAnimations.erase(it);
         }
         std::vector<TransitionListener>listeners = mListeners;
@@ -829,7 +832,7 @@ void LayoutTransition::runDisappearingTransition(ViewGroup* parent,View* child){
     lis.onAnimationEnd = [this,parent,child,preAnimAlpha](Animator& anim,bool reverse){
         auto it = currentDisappearingAnimations.find(child);
         if(it!=currentDisappearingAnimations.end()){
-            delete it->second;
+            // RC Wave 2: the sp-typed entry's erase IS the release.
             currentDisappearingAnimations.erase(it);
         }
         child->setAlpha(preAnimAlpha);

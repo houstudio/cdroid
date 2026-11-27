@@ -27,6 +27,7 @@
 #include <vector>
 
 #include <core/callbackbase.h>   // EventSet, CallbackBase (TransitionListener value type)
+#include <utils/StrongPointer.h>  // sp<Animator> mOwnedAnimators (RC Wave 2)
 #include <core/rect.h>       // Rect (getEpicenter return type)
 
 #include <transition/arraymap.h>                 // ArrayMap
@@ -313,7 +314,14 @@ class CDROID_PUBLIC_API Transition {
     // reset to null when emptied by removal. The vector is freed with the slot.
     std::unique_ptr<std::vector<TransitionListener>> mListeners;
     std::vector<Animator*> mAnimators;
-    std::vector<Animator*> mOwnedAnimators; // created by createAnimators; owned, freed in ~Transition
+    /* AOSP lets GC reclaim the animators createAnimators spawned; the port's
+     * answer used to be this raw vector plus a manual delete loop in
+     * ~Transition (and a conditional delete when a running twin makes a
+     * fresh spawn redundant). RC Wave 2: the vector holds sp<Animator> —
+     * the loop and the conditional delete retire, and a transition
+     * handing an animator to another holder (or vice versa) shares instead
+     * of double-freeing. */
+    std::vector<sp<Animator>> mOwnedAnimators; // created by createAnimators; sp-owned
     std::shared_ptr<TransitionPropagation> mPropagation; // shared: TransitionSet shares one across children
     EpicenterCallback* mEpicenterCallback = nullptr;
     ArrayMap<std::string, std::string> mNameOverrides; // empty == null (value semantics; copy-safe)

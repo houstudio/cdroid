@@ -23,6 +23,7 @@
 #include <view/view.h>
 #include <view/viewtreeobserver.h>
 #include <animation/animator.h>
+#include <utils/StrongPointer.h>   // sp<Animator> slots/maps (RC Wave 2)
 
 namespace cdroid{
 class ViewGroup;
@@ -73,21 +74,30 @@ private:
     const TimeInterpolator* mChangingDisappearingInterpolator = sChangingDisappearingInterpolator;
     const TimeInterpolator* mChangingInterpolator             = sChangingInterpolator;
 
-    static Animator* defaultChange;
-    static Animator* defaultChangeIn;
-    static Animator* defaultChangeOut;
-    static Animator* defaultFadeIn;
-    static Animator* defaultFadeOut;
-    Animator* mDisappearingAnim = nullptr;
-    Animator* mAppearingAnim    = nullptr;
-    Animator* mChangingAppearingAnim = nullptr;
-    Animator* mChangingDisappearingAnim = nullptr;
-    Animator* mChangingAnim = nullptr;
+    /* RC Wave 2: the five static defaults go sp as well as the slots — the
+     * static sp's own reference is the process-lifetime pin (count >= 1,
+     * never reaches 0), which is exactly the GC role AOSP gives these
+     * singletons (LayoutTransition.java:161-163). Instance slots hold the
+     * same object through the sp regime: the dtor's old "!=default guard
+     * deletes non-default slots" retired — a slot release just drops a
+     * reference. Running clones ride the sp-typed maps below (count-0
+     * adoptions), so the pending->current handoffs share instead of
+     * double-freeing. */
+    static sp<Animator> defaultChange;
+    static sp<Animator> defaultChangeIn;
+    static sp<Animator> defaultChangeOut;
+    static sp<Animator> defaultFadeIn;
+    static sp<Animator> defaultFadeOut;
+    sp<Animator> mDisappearingAnim;
+    sp<Animator> mAppearingAnim;
+    sp<Animator> mChangingAppearingAnim;
+    sp<Animator> mChangingDisappearingAnim;
+    sp<Animator> mChangingAnim;
 
-    std::unordered_map<View*, Animator*> pendingAnimations;
-    std::unordered_map<View*, Animator*> currentChangingAnimations;
-    std::unordered_map<View*, Animator*> currentAppearingAnimations;
-    std::unordered_map<View*, Animator*> currentDisappearingAnimations;
+    std::unordered_map<View*, sp<Animator>> pendingAnimations;
+    std::unordered_map<View*, sp<Animator>> currentChangingAnimations;
+    std::unordered_map<View*, sp<Animator>> currentAppearingAnimations;
+    std::unordered_map<View*, sp<Animator>> currentDisappearingAnimations;
     std::unordered_map<View*, View::OnLayoutChangeListener> layoutChangeListenerMap;
     // C++ teardown bookkeeping (AOSP leans on GC here): the one-shot cleanup
     // listener pair from runChangeTransition and the pendingAnimRemovers from
@@ -96,7 +106,7 @@ private:
     ViewTreeObserver* mCleanupObserver = nullptr;
     std::shared_ptr<ViewTreeObserver::OnPreDrawListener> mPreDrawCleanup;
     std::shared_ptr<View::OnAttachStateChangeListener> mAttachStateCleanup;
-    std::vector<Animator*> mPendingAnimRemovers;
+    std::vector<sp<Animator>> mPendingAnimRemovers;
 public :
     /**
      * A flag indicating the animation that runs on those items that are changing
