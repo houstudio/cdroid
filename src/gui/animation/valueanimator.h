@@ -38,7 +38,12 @@ private:
     bool mReversing;
     bool mRunning = false;
     bool mStarted = false;
-    bool mStartListenersCalled = false;
+    /* AOSP keeps ONE mStartListenersCalled (Animator.java:102, the base's
+     * protected field — the audit's B1 name-hiding bug: this private shadow
+     * made ValueAnimator write the shadow while Animator::pause() read the
+     * base copy, so the two never synced and pause()'s seek arm was dead
+     * for every ValueAnimator). Shadow removed; the five use sites in the
+     * .cc resolve to the base field (same access AnimatorSet already uses). */
     bool mAnimationEndRequested = false;
     bool mSelfPulse = true;
     bool mSuppressSelfPulseRequested = false;
