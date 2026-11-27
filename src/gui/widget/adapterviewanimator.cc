@@ -22,6 +22,7 @@
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <animation/animatorinflater.h>
+#include <stdexcept>   // std::runtime_error (the ClassCastException translation)
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -619,11 +620,29 @@ void AdapterViewAnimator::setOutAnimation(ObjectAnimator* outAnimation) {
 }
 
 void AdapterViewAnimator::setInAnimation(Context* context, int resourceID) {
-    setInAnimation((ObjectAnimator*) AnimatorInflater::loadAnimator(context, resourceID));
+    // AdapterViewAnimator.java:922 performs a CHECKED cast — loading a <set>
+    // animator crashes the app there. A C-style cast would instead reinterpret
+    // an AnimatorSet object and let every later virtual call run through the
+    // wrong vtable, so translate the check with dynamic_cast and the library's
+    // RuntimeException convention (ClassCastException -> std::runtime_error).
+    Animator* loaded = AnimatorInflater::loadAnimator(context, resourceID);
+    ObjectAnimator* animation = dynamic_cast<ObjectAnimator*>(loaded);
+    if (loaded != nullptr && animation == nullptr) {
+        delete loaded;  // AOSP's GC reclaims it; do not leak on the throw path.
+        throw std::runtime_error("ClassCastException: inAnimation resource must resolve to a single object animator, not a <set>");
+    }
+    setInAnimation(animation);
 }
 
 void AdapterViewAnimator::setOutAnimation(Context* context, int resourceID) {
-    setOutAnimation((ObjectAnimator*) AnimatorInflater::loadAnimator(context, resourceID));
+    // Same checked cast as setInAnimation (AdapterViewAnimator.java:932).
+    Animator* loaded = AnimatorInflater::loadAnimator(context, resourceID);
+    ObjectAnimator* animation = dynamic_cast<ObjectAnimator*>(loaded);
+    if (loaded != nullptr && animation == nullptr) {
+        delete loaded;
+        throw std::runtime_error("ClassCastException: outAnimation resource must resolve to a single object animator, not a <set>");
+    }
+    setOutAnimation(animation);
 }
 
 void AdapterViewAnimator::setAnimateFirstView(bool animate) {

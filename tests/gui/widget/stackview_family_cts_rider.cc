@@ -60,6 +60,7 @@
 #include <widget/textview.h>
 #include <widget/framelayout.h>
 #include <core/systemclock.h>
+#include "R.h"   // gui_test::R::anim::test_animator (the <set> fixture)
 
 using namespace cdroid;
 
@@ -286,6 +287,30 @@ TEST_F(StackViewFamilyRider, FyiStopsAutoAdvance) {
 
     flipper->setAdapter(nullptr);
     detach(flipper);
+}
+
+// AdapterViewAnimator.java:922/:932 perform CHECKED casts on the resId
+// setters — feeding a <set> animator crashes the app with
+// ClassCastException there. The port's C-style cast reinterpreted the
+// AnimatorSet through the wrong vtable (silent UB); the dynamic_cast
+// translation throws std::runtime_error instead. This probe pins the
+// throw (and, under it, that the loaded-but-rejected animator is not
+// leaked on the throw path — the suite's vg leg would catch a leak).
+TEST_F(StackViewFamilyRider, SetAnimationRejectsSetResource) {
+    AdapterViewAnimator animator(&App::getInstance());
+    // The ctor installs default in/out animations (the no-attr path), so
+    // the observable AOSP contract is "the throw path never reaches the
+    // single-arg setter": the slots keep their pre-throw state.
+    ObjectAnimator* const inBefore = animator.getInAnimation();
+    ObjectAnimator* const outBefore = animator.getOutAnimation();
+    // test_animator.xml is a <set> of 3 objectAnimators (the
+    // AnimatorInflaterCts.loadAnimator fixture).
+    EXPECT_THROW(animator.setInAnimation(&App::getInstance(),
+                    gui_test::R::anim::test_animator), std::runtime_error);
+    EXPECT_THROW(animator.setOutAnimation(&App::getInstance(),
+                    gui_test::R::anim::test_animator), std::runtime_error);
+    EXPECT_EQ(inBefore, animator.getInAnimation());
+    EXPECT_EQ(outBefore, animator.getOutAnimation());
 }
 
 }  // namespace
