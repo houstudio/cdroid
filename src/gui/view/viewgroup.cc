@@ -3673,8 +3673,18 @@ Animation::AnimationListener ViewGroup::getLayoutAnimationListener(){
 
 void ViewGroup::setLayoutTransition(LayoutTransition* transition) {
     if (mTransition != nullptr) {
-        mTransition->cancel();
-        mTransition->removeTransitionListener(mLayoutTransitionListener);
+        LayoutTransition* previous = mTransition;
+        previous->cancel();
+        previous->removeTransitionListener(mLayoutTransitionListener);
+        /* GC translation for the handoff: AOSP keeps the replaced transition
+         * alive, so the pending layout listeners it left on OUR children are
+         * harmless zombies the GC eventually reclaims. A C++ app deletes the
+         * replaced transition (else it leaks), and the transition's own dtor
+         * sweep only reaches window-attached children — a standalone tree
+         * would fire the stale `this` capture on freed memory at the next
+         * layout. At THIS point every child in its map is ours and alive:
+         * detach them here. */
+        previous->detachLayoutChangeListeners();
     }
     mTransition = transition;
     if (mTransition != nullptr) {

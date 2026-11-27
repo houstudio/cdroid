@@ -133,3 +133,58 @@ TEST_F(LAYOUTTRANSITION, PendingRemoverLeavesListenerAosp) {
     delete existing;
     delete btn;
 }
+
+/* The Wave-2-era handoff ledger item, as a death proof. AOSP
+ * setLayoutTransition cancels the previous transition but leaves its PENDING
+ * layout listeners on the group's children — harmless there, because the GC
+ * keeps the replaced transition alive. The C++ app is expected to delete it,
+ * and the ~LayoutTransition sweep only reaches window-attached children, so
+ * on this standalone tree the stale closure (capturing the freed
+ * transition's `this`) fires at the next layout pass — unless the handoff
+ * point itself detaches them (setLayoutTransition -> detachLayoutChange
+ * Listeners: at that moment every child in the old map is the group's own
+ * and provably alive). */
+TEST_F(LAYOUTTRANSITION, HandoffDuringPendingWindowDetachesOldListeners) {
+    App& app = App::getInstance();
+    LinearLayout* vg = new LinearLayout(&app);
+    vg->setOrientation(LinearLayout::VERTICAL);
+    LinearLayout* existing = new LinearLayout(&app);
+    /* Weighted so every relayout of the tree CHANGES this child's bounds —
+       an empty wrap-content child would sit at a stable 0 height and never
+       fire its layout listener, leaving the death proof vacuous. */
+    vg->addView(existing, new LinearLayout::LayoutParams(
+            LinearLayout::LayoutParams::MATCH_PARENT, 0, 1.f));
+    LayoutTransition* ltA = new LayoutTransition();
+    ltA->setDuration(100);
+    vg->setLayoutTransition(ltA);
+
+    layoutAt(vg, 320, 240);
+    // Arm the pending window: the add leaves a layout listener on `existing`
+    // capturing ltA (setupChangeAnimation).
+    Button* btn = new Button(&app); btn->setText("Add");
+    vg->addView(btn, new LinearLayout::LayoutParams(
+            LinearLayout::LayoutParams::MATCH_PARENT, 40));
+
+    // Handoff BEFORE any promotion/pump — right inside the pending window —
+    // then free the replaced transition the way an app avoiding the leak
+    // would. dtor sweep cannot help here: the tree is not window-attached.
+    LayoutTransition* ltB = new LayoutTransition();
+    vg->setLayoutTransition(ltB);
+    delete ltA;
+
+    // The relayouts are the trigger: `existing`'s bounds change each pass, so
+    // its stale listener (were it still registered) would run its captured
+    // `this` on freed memory.
+    layoutAt(vg, 320, 300);
+    layoutAt(vg, 320, 360);
+    pumpUntilIdle(600);
+
+    // Layout stands on its own now — no old-transition animator fights it.
+    EXPECT_EQ(vg->getHeight(), 360);
+    EXPECT_EQ(btn->getHeight(), 40);
+
+    vg->removeAllViews();
+    delete vg;          // frees ltB through mTransition
+    delete existing;
+    delete btn;
+}

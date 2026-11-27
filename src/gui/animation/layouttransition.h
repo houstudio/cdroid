@@ -172,6 +172,15 @@ public:
     bool isRunning()const;
     void cancel();
     void cancel(int transitionType);
+    /* Port seam (no AOSP counterpart): ViewGroup::setLayoutTransition calls
+     * this on the transition being replaced, while its pending layout
+     * listeners are still provably alive — they hang on that group's own
+     * children. AOSP leaves the old transition's child listeners in place and
+     * lets the GC keep the transition alive; C++ apps delete the replaced
+     * transition, and the ~LayoutTransition sweep only touches window-attached
+     * children, so an unattached (standalone) tree would keep firing the stale
+     * closure on freed memory. */
+    void detachLayoutChangeListeners();
     void addChild(ViewGroup* parent, View* child);
     void removeChild(ViewGroup* parent, View* child);
     void layoutChange(ViewGroup* parent);

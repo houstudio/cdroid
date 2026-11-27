@@ -762,7 +762,7 @@ void LayoutTransition::cancel(){
         it.second->cancel();
     }
     currentChangingAnimations.clear();
-   
+
     currentAnimCopy = currentAppearingAnimations;
     for(auto it:currentAnimCopy)
         it.second->end();
@@ -772,6 +772,18 @@ void LayoutTransition::cancel(){
     for(auto it:currentAnimCopy)
         it.second->end();
     currentDisappearingAnimations.clear();
+}
+
+void LayoutTransition::detachLayoutChangeListeners(){
+    // Called from ViewGroup::setLayoutTransition on the transition being
+    // replaced — see the header note. The children here are the group's own
+    // (alive by construction at the handoff point), and cancel() has already
+    // retired the started animators whose end callbacks would race this
+    // detach. Mirrors the ~LayoutTransition sweep's remove-and-clear pair.
+    for (auto& it : layoutChangeListenerMap) {
+        it.first->removeOnLayoutChangeListener(it.second);
+    }
+    layoutChangeListenerMap.clear();
 }
 
 void LayoutTransition::cancel(int transitionType){
