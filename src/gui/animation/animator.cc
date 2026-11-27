@@ -102,10 +102,12 @@ bool Animator::isStarted() {
 }
 
 std::shared_ptr<Animator::AnimatorConstantState> Animator::createConstantState(){
-    // Ownership transfer: the constant state adopts this animator. The weak
-    // back-ref must be assigned here, after construction — shared_from_this()
-    // inside the constructor throws bad_weak_ptr (weak_this is only set once
-    // the shared_ptr has taken ownership, i.e. after the ctor returns).
+    // Ownership transfer: the constant state adopts this animator (the ACS
+    // ctor takes the raw pointer into its sp<Animator> slot - RC Wave 2's
+    // single regime crossing). The weak back-ref must be assigned here,
+    // after construction — shared_from_this() inside the constructor throws
+    // bad_weak_ptr (weak_this is only set once the shared_ptr has taken
+    // ownership, i.e. after the ctor returns).
     std::shared_ptr<AnimatorConstantState> cs = std::make_shared<AnimatorConstantState>(this);
     mConstantState = cs;
     return cs;
