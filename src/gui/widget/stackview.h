@@ -87,6 +87,15 @@ private:
      * ever outstanding, releaseSnapBack() swaps/kills it. */
     ObjectAnimator* mSnapBackAnimator = nullptr;
     StackSlider* mSnapBackSlider = nullptr;
+    /* AOSP transformViewForTransition's slide-out posts an anonymous
+     * `view.setAlpha(0)` on STACK_RELAYOUT_DURATION (StackView.java:310)
+     * and lets GC pin the demoted view until it fires. C++ has no GC - the
+     * animator's flush can delete that frame inside the 100ms window, so
+     * the StackView owns the runnable in this member slot (a fresh
+     * temporary lambda could never be pulled back by removeCallbacks -
+     * functor-identity matching) and re-arms it on every slide-out; the
+     * dtor and every re-arm pull the previous post first. */
+    Runnable mPendingSlideOutClear;
     bool mFirstLayoutHappened = false;
     long mLastInteractionTime = 0;
     long mLastScrollTime = 0;
@@ -148,6 +157,13 @@ public:
     StackView(Context* context,const  AttributeSet* attrs);
     ~StackView()override;
     void transformViewForTransition(int fromIndex, int toIndex, View* view, bool animate) override;
+
+    /* AOSP StackView.java:531 - empty override. Here it is the pre-delete
+     * notification for a frame the base flush is about to free
+     * (relativeIndex == -1, called before `delete viewToRemove`): pull the
+     * slide-out alpha post this class armed for that view, else the 100ms
+     * callback lands on the freed frame (GC pins it in AOSP). */
+    void applyTransformForChildAtIndex(View* child, int relativeIndex) override;
 
     void showNext() override;
     void showPrevious() override;

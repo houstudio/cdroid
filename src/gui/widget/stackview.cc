@@ -115,6 +115,10 @@ void StackView::initStackView() {
 }
 
 StackView::~StackView(){
+    /* Pull any outstanding slide-out alpha post before dying - its target
+     * frame may already be gone (the base flush freed it) or may outlive
+     * this StackView in teardown order. */
+    removeCallbacks(mPendingSlideOutClear);
     if(mVelocityTracker){
         mVelocityTracker->recycle();
         mVelocityTracker = nullptr;
@@ -220,9 +224,18 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
         view->setVisibility(VISIBLE);
     } else if (toIndex == -1) {
         if (animate) {
-            postDelayed([view]() {
-                view->setAlpha(0);
-            }, STACK_RELAYOUT_DURATION);
+            /* AOSP StackView.java:306-310 posts an anonymous
+             * `view.setAlpha(0)` on STACK_RELAYOUT_DURATION and lets GC pin
+             * the demoted view until it fires. C++ has no GC: the animator's
+             * flush can delete that frame inside the 100ms window
+             * (back-to-back showNext/setDisplayedChild), so the runnable
+             * lives in the StackView member slot (GC-equivalent ownership)
+             * and every re-arm plus the StackView dtor pull the previous
+             * post first - a fresh temporary lambda could never be pulled
+             * back by removeCallbacks (functor-identity matching). */
+            removeCallbacks(mPendingSlideOutClear);
+            mPendingSlideOutClear = [view]() { view->setAlpha(0); };
+            postDelayed(mPendingSlideOutClear, STACK_RELAYOUT_DURATION);
         } else {
             view->setAlpha(0.f);
         }
@@ -325,6 +338,18 @@ void StackView::showPrevious() {
         }
     }
     AdapterViewAnimator::showPrevious();
+}
+
+void StackView::applyTransformForChildAtIndex(View* child, int relativeIndex) {
+    /* AOSP StackView.java:531 is an empty override; the C++ port gives it
+     * the pre-delete job (header note): the base flush calls this with
+     * relativeIndex == -1 right before freeing the frame, so the pending
+     * slide-out alpha post this class armed for that frame comes out of
+     * the queue first. Other indices are the "child being added" path -
+     * AOSP's empty body. */
+    if (relativeIndex == -1) {
+        removeCallbacks(mPendingSlideOutClear);
+    }
 }
 
 void StackView::showOnly(int childIndex, bool animate) {
