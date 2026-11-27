@@ -80,6 +80,14 @@ public:
     virtual bool pulseAnimationFrame(int64_t frameTime);
     virtual void startWithoutPulsing(bool inReverse);
     virtual void animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse);
+    /* AOSP android-36 seek family (Animator.java:603-627): the monolithic
+     * animateBasedOnPlayTime splits into a range-walk + skip pair, plus the
+     * start/end-time collection. Default bodies are empty like java's;
+     * ValueAnimator and AnimatorSet override (the ValueAnimator arm lives in
+     * its animateBasedOnPlayTime rewrite). */
+    virtual void animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime);
+    virtual void animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime);
+    virtual void getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset);
 public:
     virtual ~Animator();
     virtual void start();
@@ -104,6 +112,38 @@ public:
     void addPauseListener(const AnimatorPauseListener& listener);
     void removePauseListener(const AnimatorPauseListener& listener);
     void removeAllListeners();
+    /* AOSP Animator.java:636-667 — the notify* dispatch family lives in the
+     * base so every subclass shares ONE snapshot implementation (the port
+     * had six copy-pasted snapshot loops in ValueAnimator). package-private
+     * there; protected here for the same family reach. The snapshot IS the
+     * GC translation: AOSP iterates a live ArrayList via callOnList's
+     * toArray copy (java:739) — listeners added/removed mid-dispatch never
+     * reach the running loop. AOSP's mCachedList array-reuse arm
+     * (java:734-746) is omitted: a fresh vector per call, same Wave-1
+     * exemption note as the other snapshot loops. */
+    /* AOSP AnimatorCaller codes (Animator.java:66-70) */
+    static constexpr int ON_START = 0, ON_END = 1, ON_CANCEL = 2, ON_REPEAT = 3;
+    static constexpr int ON_PAUSE = 4, ON_RESUME = 5;
+    void notifyListeners(int which, bool isReverse);
+    void notifyPauseListeners(int which);
+    void notifyStartListeners(bool isReversing);
+    void notifyEndListeners(bool isReverse);
+    /* AOSP Animator.java:689-699 notifyEndListenersFromEndAnimation: the
+     * end-of-animation dispatch point. The sPostNotifyEndListenerEnabled arm
+     * (java:82, defaults FALSE — AOSP itself ships it off) is not ported:
+     * the flagless path is the always-taken one, completeEndAnimation runs
+     * inline (java:697). */
+    void notifyEndListenersFromEndAnimation(bool isReversing);
+    /* AOSP Animator.java:702-708 completeEndAnimation (@CallSuper): the
+     * notify-end dispatch with the reset-flags contract. ValueAnimator
+     * overrides it to reset mRunning/mStarted BEFORE the dispatch and
+     * mReversing AFTER (ValueAnimator.java:1325-1334); AnimatorSet gets the
+     * same extension point the AOSP monolith had inlined. */
+    virtual void completeEndAnimation(bool isReversing);
+private:
+    void callOnList(std::vector<AnimatorListener>& list, int which, bool isReverse);
+    void callOnList(std::vector<AnimatorPauseListener>& list, int which);
+public:
     virtual int getChangingConfigurations();
     void setChangingConfigurations(int configs);
     void appendChangingConfigurations(int configs);

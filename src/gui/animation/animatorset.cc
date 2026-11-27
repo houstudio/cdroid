@@ -557,6 +557,12 @@ void AnimatorSet::skipToEndValue(bool inReverse) {
     }
 }
 
+/* AOSP android-36 AnimatorSet.java:836-890 — the seek boundary walk.
+ * (Wave 2 audit knife-4 B4: replaces the android-12 monolith whose
+ * ~30-line once-gate emulation accumulated three patch layers; the gates
+ * now live where AOSP puts them — animateSkipToEnds' trailing
+ * notifyEndListeners :942/:975 and animateValuesInRange's leading
+ * notifyStartListeners :984-992 — driven by the per-boundary stepping.) */
 void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse){
     if( (currentPlayTime<0) || (lastPlayTime<-1)){
         // android-35:830 — the inactive seek sentinel (-1) is legal here.
@@ -566,80 +572,178 @@ void AnimatorSet::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPl
         if (getTotalDuration() == DURATION_INFINITE) {
             throw std::logic_error("Cannot reverse AnimatorSet with infinite duration");
         }
-        // android-35/36/37.2 all use the plain total here; the "- mStartDelay"
-        // was an android-12 leftover that shifted every reverse seek position.
+        // java:847-853: convert the play times to the forward direction
+        // (plain total; the "- mStartDelay" the old code carried was an
+        // android-12 leftover).
         int64_t duration = getTotalDuration();
         currentPlayTime = std::min(currentPlayTime, duration);
         currentPlayTime = duration - currentPlayTime;
         lastPlayTime = duration - lastPlayTime;
-        inReverse = false;
     }
-    // android-36 feeds the start/end once-gate from the seek path
-    // (animateValuesInRange:981-992, animateSkipToEnds:942/975): a first seek
-    // virtually starts the set, and a boundary seek virtually ends it.
-    // Without this the gate would silence seek->end()/seek->cancel(), which
-    // AOSP documents as start+end / cancel+end (AnimatorSet.java:1069-1073),
-    // and Animator::pause() on a seeked-but-unstarted set would no-op
-    // (Animator.java:206 consults mStartListenersCalled for exactly this).
-    // Both gates below consult the PRE-SEEK flag: AOSP's per-boundary
-    // stepping walks lastPlayTime forward, so its final-step start gate never
-    // re-arms after the same seek's end gate consumed the flag — this
-    // single-pass port must not re-arm either.
-    const bool startedBeforeSeek = mStartListenersCalled;
-    // Skip all values to start, and iterate mEvents to get animations to the right fraction.
-    skipToStartValue(false);
 
-    std::vector<Node*> unfinishedNodes;
-    // Assumes forward playing from here on.
-    for (AnimationEvent* event:mEvents){
-        if (event->getTime() > currentPlayTime) {
-            break;
+    const std::vector<int64_t>& startEndTimes = ensureChildStartAndEndTimes();
+    int index = findNextIndex(lastPlayTime, startEndTimes);
+    const int endIndex = findNextIndex(currentPlayTime, startEndTimes);
+
+    // java:864-870: step through the boundaries in order so an animator
+    // finishing earlier never has its value overridden by a later finisher.
+    if (currentPlayTime >= lastPlayTime) {
+        while (index < endIndex) {
+            const int64_t playTime = startEndTimes[index];
+            if (lastPlayTime != playTime) {
+                animateSkipToEnds(playTime, lastPlayTime);
+                animateValuesInRange(playTime, lastPlayTime);
+                lastPlayTime = playTime;
+            }
+            index++;
         }
-
-        // This animation started prior to the current play time, and won't finish before the
-        // play time, add to the unfinished list.
-        if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
-            if (event->mNode->mEndTime == DURATION_INFINITE
-                    || event->mNode->mEndTime > currentPlayTime) {
-                unfinishedNodes.push_back(event->mNode);
+    } else {
+        while (index > endIndex) {
+            index--;
+            const int64_t playTime = startEndTimes[index];
+            if (lastPlayTime != playTime) {
+                animateSkipToEnds(playTime, lastPlayTime);
+                animateValuesInRange(playTime, lastPlayTime);
+                lastPlayTime = playTime;
             }
         }
-        // For animations that do finish before the play time, end them in the sequence that
-        // they would in a normal run.
-        if (event->mEvent == AnimationEvent::ANIMATION_END) {
-            // Skip to the end of the animation.
-            event->mNode->mAnimation->skipToEndValue(false);
+    }
+    if (currentPlayTime != lastPlayTime) {
+        animateSkipToEnds(currentPlayTime, lastPlayTime);
+        animateValuesInRange(currentPlayTime, lastPlayTime);
+    }
+}
+
+/* AOSP java:896-906 */
+int AnimatorSet::findNextIndex(int64_t playTime, const std::vector<int64_t>& startEndTimes) const {
+    // std::lower_bound == Arrays.binarySearch's insertion semantics; the
+    // exact-hit case advances past it (java:903-904).
+    const auto it = std::lower_bound(startEndTimes.begin(), startEndTimes.end(), playTime);
+    const int index = (int)(it - startEndTimes.begin());
+    if (it != startEndTimes.end() && *it == playTime) {
+        return index + 1;
+    }
+    return index;
+}
+
+/* AOSP java:1020-1029 */
+const std::vector<int64_t>& AnimatorSet::ensureChildStartAndEndTimes() {
+    if (mChildStartAndStopTimes.empty()) {
+        getStartAndEndTimes(mChildStartAndStopTimes, 0);
+        std::sort(mChildStartAndStopTimes.begin(), mChildStartAndStopTimes.end());
+    }
+    return mChildStartAndStopTimes;
+}
+
+/* AOSP java:1031-1042 */
+void AnimatorSet::getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset) {
+    const size_t eventsSize = mEvents.size();
+    for (size_t i = 0; i < eventsSize; i++) {
+        AnimationEvent* event = mEvents[i];
+        if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+                && event->mNode->mStartTime != DURATION_INFINITE) {
+            event->mNode->mAnimation->getStartAndEndTimes(times, offset + event->mNode->mStartTime);
+        }
+    }
+}
+
+/* AOSP java:908-978 — reverse walk (END events back-to-front) or forward
+ * walk (DELAY_ENDED front-to-back); the notify arms at :942/:975 are the
+ * once-gates the old emulation approximated. */
+void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime) {
+    initAnimation();
+
+    if (lastPlayTime > currentPlayTime) {
+        notifyStartListeners(true);
+        for (int i = (int)mEvents.size() - 1; i >= 0; i--) {
+            AnimationEvent* event = mEvents[i];
+            Node* node = event->mNode;
+            if (event->mEvent == AnimationEvent::ANIMATION_END
+                    && node->mStartTime != DURATION_INFINITE) {
+                Animator* animator = node->mAnimation;
+                const int64_t start = node->mStartTime;
+                const int64_t end = node->mTotalDuration == DURATION_INFINITE
+                        ? INT64_MAX : node->mEndTime;
+                if (currentPlayTime <= start && start < lastPlayTime) {
+                    animator->animateSkipToEnds(0, lastPlayTime - node->mStartTime);
+                    std::remove(mPlayingSet.begin(), mPlayingSet.end(), node);
+                } else if (start <= currentPlayTime && currentPlayTime <= end) {
+                    animator->animateSkipToEnds(currentPlayTime - node->mStartTime,
+                            lastPlayTime - node->mStartTime);
+                }
+            }
+        }
+        if (currentPlayTime <= 0) {
+            notifyEndListeners(true);
+        }
+    } else {
+        notifyStartListeners(false);
+        const size_t eventsSize = mEvents.size();
+        for (size_t i = 0; i < eventsSize; i++) {
+            AnimationEvent* event = mEvents[i];
+            Node* node = event->mNode;
+            if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+                    && node->mStartTime != DURATION_INFINITE) {
+                Animator* animator = node->mAnimation;
+                const int64_t start = node->mStartTime;
+                const int64_t end = node->mTotalDuration == DURATION_INFINITE
+                        ? INT64_MAX : node->mEndTime;
+                if (lastPlayTime < end && end <= currentPlayTime) {
+                    animator->animateSkipToEnds(end - node->mStartTime,
+                            lastPlayTime - node->mStartTime);
+                    std::remove(mPlayingSet.begin(), mPlayingSet.end(), node);
+                } else if (start <= currentPlayTime && currentPlayTime <= end) {
+                    animator->animateSkipToEnds(currentPlayTime - node->mStartTime,
+                            lastPlayTime - node->mStartTime);
+                }
+            }
+        }
+        /* INTENTIONAL DIVERGENCE from AOSP (Wave 2 audit): java:975 is a
+         * bare currentPlayTime >= getTotalDuration() — the infinite set's
+         * DURATION_INFINITE (-1) sentinel leaks into that compare, so
+         * AOSP fires an ON_END on the FIRST boundary step of a forward
+         * seek in a started infinite set. A sentinel leak, not a design;
+         * the old port's INFINITE break carried the same intent. The
+         * guard keeps the end gate for finite sets only. */
+        if (getTotalDuration() != DURATION_INFINITE && currentPlayTime >= getTotalDuration()) {
+            notifyEndListeners(false);
+        }
+    }
+}
+
+/* AOSP java:980-1018 — the leading start-gate + the per-child in-range
+ * drive. */
+void AnimatorSet::animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime) {
+    initAnimation();
+
+    if (lastPlayTime < 0 || (lastPlayTime == 0 && currentPlayTime > 0)) {
+        notifyStartListeners(false);
+    } else {
+        const int64_t duration = getTotalDuration();
+        if (duration >= 0
+                && (lastPlayTime > duration
+                        || (lastPlayTime == duration && currentPlayTime < duration))) {
+            notifyStartListeners(true);
         }
     }
 
-    // Seek unfinished animation to the right time.
-    for (Node*node:unfinishedNodes) {
-        int64_t playTime = getPlayTimeForNode(currentPlayTime, node, inReverse);
-        if (!inReverse) {
-            playTime -= node->mAnimation->getStartDelay();
+    const size_t eventsSize = mEvents.size();
+    for (size_t i = 0; i < eventsSize; i++) {
+        AnimationEvent* event = mEvents[i];
+        Node* node = event->mNode;
+        if (event->mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
+                && node->mStartTime != DURATION_INFINITE) {
+            Animator* animator = node->mAnimation;
+            const int64_t start = node->mStartTime;
+            const int64_t end = node->mTotalDuration == DURATION_INFINITE
+                    ? INT64_MAX : node->mEndTime;
+            if ((start < currentPlayTime && currentPlayTime < end)
+                    || (start == currentPlayTime && lastPlayTime < start)
+                    || (end == currentPlayTime && lastPlayTime > end)) {
+                animator->animateValuesInRange(currentPlayTime - node->mStartTime,
+                        std::max((int64_t)-1, lastPlayTime - node->mStartTime));
+            }
         }
-        node->mAnimation->animateBasedOnPlayTime(playTime, lastPlayTime, inReverse);
-    }
-
-    // Boundary ends (animateSkipToEnds' trailing notifyEndListeners), then
-    // the start gate (animateValuesInRange's leading notifyStartListeners),
-    // both gated on the pre-seek flag captured above.
-    const int64_t totalDuration = getTotalDuration();
-    const bool endsAtSeek = (lastPlayTime > currentPlayTime && currentPlayTime <= 0)
-            || (lastPlayTime <= currentPlayTime && totalDuration != DURATION_INFINITE
-                    && currentPlayTime >= totalDuration);
-    const bool startsAtSeek = lastPlayTime < 0
-            || (lastPlayTime == 0 && currentPlayTime > 0)
-            || (totalDuration != DURATION_INFINITE
-                    && (lastPlayTime > totalDuration
-                            || (lastPlayTime == totalDuration
-                                    && currentPlayTime < totalDuration)));
-    if (startedBeforeSeek) {
-        if (endsAtSeek) {
-            notifyEndListeners(lastPlayTime > currentPlayTime);
-        }
-    } else if (startsAtSeek) {
-        notifyStartListeners(lastPlayTime >= 0 && lastPlayTime > currentPlayTime);
     }
 }
 
@@ -896,27 +1000,10 @@ int64_t AnimatorSet::getPlayTimeForNode(int64_t overallPlayTime, AnimatorSet::No
     }
 }
 
-void AnimatorSet::notifyStartListeners(bool isReversing) {
-    const bool startListenersCalled = mStartListenersCalled;
-    mStartListenersCalled = true;
-    if (mListeners && !startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (AnimatorListener&ls:tmpListeners) {
-            if(ls.onAnimationStart)ls.onAnimationStart(*this, isReversing);
-        }
-    }
-}
-
-void AnimatorSet::notifyEndListeners(bool isReversing) {
-    const bool startListenersCalled = mStartListenersCalled;
-    mStartListenersCalled = false;
-    if (mListeners && startListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (Animator::AnimatorListener& ls:tmpListeners){
-            if(ls.onAnimationEnd)ls.onAnimationEnd(*this, isReversing);
-        }
-    }
-}
+/* RC Wave 2 knife-4 (audit "duplicated in ValueAnimator and AnimatorSet"):
+ * the notifyStart/EndListeners copies removed — the B2 base family (the
+ * AOSP java:653-667 gates) is the single implementation now; the calls
+ * resolve through inheritance. */
 
 void AnimatorSet::startAnimation() {
     addDummyListener();

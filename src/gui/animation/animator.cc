@@ -52,29 +52,16 @@ void Animator::pause() {
         // iterating a snapshot): a listener may remove itself (or call
         // removeAllListeners()) mid-callback, and with the lazy heap slot the
         // removal DELETES the very buffer this loop would otherwise walk.
-        // Snapshot-then-dispatch — the fourth member of the
-        // dispatch-loop-by-value = GC-equivalence family (2026-11-25 fix,
-        // flagged by the pool x callback UAF audit; the original range-for
-        // over the live buffer was a latent UAF the lazification would have
-        // turned from UB into a guaranteed wild pointer).
-        if (mPauseListeners) {
-            std::vector<AnimatorPauseListener> tmpListeners = *mPauseListeners; // snapshot
-            for (auto l:tmpListeners) {
-                if(l.onAnimationPause)l.onAnimationPause(*this);
-            }
-        }
+        // AOSP pause() dispatch (Animator.java:211).
+        notifyPauseListeners(Animator::ON_PAUSE);
     }
 }
 
 void Animator::resume() {
     if (mPaused) {
         mPaused = false;
-        // Same AOSP clone-before-dispatch as pause() (Animator.java:resume).
-        if (mPauseListeners) {
-            std::vector<AnimatorPauseListener> tmpListeners = *mPauseListeners; // snapshot
-            for (auto l:tmpListeners)
-                if(l.onAnimationResume)l.onAnimationResume(*this);
-        }
+        // AOSP resume() dispatch (Animator.java:228).
+        notifyPauseListeners(Animator::ON_RESUME);
     }
 }
 
@@ -114,12 +101,14 @@ std::shared_ptr<Animator::AnimatorConstantState> Animator::createConstantState()
 }
 
 void Animator::addListener(const AnimatorListener& listener) {
-    // Same-identity dedup: remove is single-entry, a duplicate registration
-    // strands one copy (the 11-05 attach-listener creep class).
+    /* AOSP addListener (Animator.java:343-348): unconditional add — a
+     * duplicate registration is legal and double-notifies; removeListener
+     * (java:360) removes one copy per call. The old same-identity dedup arm
+     * was a no-GC-era patch (11-05 creep fix) whose functor-pointer compare
+     * missed re-assigned lambdas anyway — a half-guard. Retired per the
+     * audit's A2 verdict: a half-guard is less faithful than no guard. */
     if (!mListeners) {
         mListeners.reset(new std::vector<AnimatorListener>());
-    } else if (std::find(mListeners->begin(), mListeners->end(), listener) != mListeners->end()) {
-        return;
     }
     mListeners->push_back(listener);
 }
@@ -247,4 +236,105 @@ Animator* Animator::AnimatorConstantState::newInstance() {
     return clone;
 }
 
+/* AOSP Animator.java:739-748 callOnList — the snapshot IS the GC translation
+ * there (list.toArray before dispatch); the port copies the vector before
+ * the loop for the same mid-dispatch mutation safety. AOSP's mCachedList
+ * array-reuse arm is omitted (fresh vector per call — the wave's standing
+ * exemption). The caller codes mirror AOSP's AnimatorCaller enum
+ * (Animator.java:66-70: ON_START/END/CANCEL/REPEAT + pause pair). */
+void Animator::callOnList(std::vector<AnimatorListener>& list, int which, bool isReverse) {
+    const size_t size = list.size();
+    if (size == 0) return;
+    std::vector<AnimatorListener> snapshot = list;
+    for (size_t i = 0; i < snapshot.size(); i++) {
+        AnimatorListener& l = snapshot[i];
+        switch (which) {
+        case ON_START:  if (l.onAnimationStart)  l.onAnimationStart(*this, isReverse); break;
+        case ON_END:    if (l.onAnimationEnd)    l.onAnimationEnd(*this, isReverse);   break;
+        case ON_CANCEL: if (l.onAnimationCancel) l.onAnimationCancel(*this);          break;
+        case ON_REPEAT: if (l.onAnimationRepeat)  l.onAnimationRepeat(*this);          break;
+        }
+    }
+}
+
+void Animator::callOnList(std::vector<AnimatorPauseListener>& list, int which) {
+    const size_t size = list.size();
+    if (size == 0) return;
+    std::vector<AnimatorPauseListener> snapshot = list;
+    for (size_t i = 0; i < snapshot.size(); i++) {
+        AnimatorPauseListener& l = snapshot[i];
+        if (which == ON_PAUSE)  { if (l.onAnimationPause)  l.onAnimationPause(*this);  }
+        else                    { if (l.onAnimationResume) l.onAnimationResume(*this); }
+    }
+}
+
+/* AOSP Animator.java:636-641 */
+void Animator::notifyListeners(int which, bool isReverse) {
+    if (mListeners) callOnList(*mListeners, which, isReverse);
+}
+
+/* AOSP Animator.java:649-651 */
+void Animator::notifyPauseListeners(int which) {
+    if (mPauseListeners) callOnList(*mPauseListeners, which);
+}
+
+/* AOSP Animator.java:653-660 — flag flips BEFORE the dispatch (the port's
+ * ValueAnimator copy flipped after; single-thread equivalent but the AOSP
+ * order re-entrant-correct: a listener starting the animator again sees the
+ * gate closed). */
+void Animator::notifyStartListeners(bool isReversing) {
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = true;
+    if (mListeners && !startListenersCalled) {
+        notifyListeners(ON_START, isReversing);
+    }
+}
+
+/* AOSP Animator.java:662-667 */
+void Animator::notifyEndListeners(bool isReverse) {
+    const bool startListenersCalled = mStartListenersCalled;
+    mStartListenersCalled = false;
+    if (mListeners && startListenersCalled) {
+        notifyListeners(ON_END, isReverse);
+    }
+}
+
+/* AOSP Animator.java:689-699 — the post-notify arm (java:82 flag, default
+ * FALSE) is not ported; the completeEndAnimation call is inline as the
+ * flagless path always is. */
+void Animator::notifyEndListenersFromEndAnimation(bool isReversing) {
+    completeEndAnimation(isReversing);
+}
+
+/* AOSP Animator.java:702-708 (@CallSuper) */
+void Animator::completeEndAnimation(bool isReversing) {
+    // The base's flag flip + gated ON_END dispatch; subclasses override to
+    // add their resets around it (ValueAnimator.java:1325-1334) and pass the
+    // caller-captured reversing flag through (the base has no mReversing —
+    // AOSP Animator.java:707 calls notifyEndListeners with the parameter).
+    notifyEndListeners(isReversing);
+}
+
+/* AOSP Animator.java:603/609 — default-empty seek bodies. */
+void Animator::animateValuesInRange(int64_t /*currentPlayTime*/, int64_t /*lastPlayTime*/) {
+}
+
+void Animator::animateSkipToEnds(int64_t /*currentPlayTime*/, int64_t /*lastPlayTime*/) {
+}
+
+/* AOSP Animator.java:615-627 — the leaf default contributes its own start
+ * and end times (offset-shifted); the LongArray dedupes. */
+void Animator::getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset) {
+    const int64_t startTime = offset + getStartDelay();
+    if (std::find(times.begin(), times.end(), startTime) == times.end()) {
+        times.push_back(startTime);
+    }
+    const int64_t duration = getTotalDuration();
+    if (duration != DURATION_INFINITE) {
+        const int64_t endTime = duration + offset;
+        if (std::find(times.begin(), times.end(), endTime) == times.end()) {
+            times.push_back(endTime);
+        }
+    }
+}
 }//endof namespace

@@ -78,12 +78,8 @@ private:
     static bool AnimationEventCompare(const AnimationEvent* e1,const AnimationEvent* e2);
     void updateAnimatorsDuration();
     void skipToStartValue(bool inReverse);
-    // Animator.notifyStartListeners/notifyEndListeners once-gates
-    // (Animator.java:653-667): fire start/end exactly once per run cycle;
-    // called from start()/endAnimation() and fed from the seek path
-    // (animateBasedOnPlayTime) as in android-36.
-    void notifyStartListeners(bool isReversing);
-    void notifyEndListeners(bool isReversing);
+    /* notifyStartListeners/notifyEndListeners: the B2 base family
+     * (java:653-667 once-gates) — the local copies removed in this wave. */
     void initChildren();
     void handleAnimationEvents(int startId, int latestId, int64_t playTime);
     void pulseFrame(Node* node, int64_t animPlayTime);
@@ -103,7 +99,18 @@ private:
     Node* getNodeForAnimation(Animator* anim);
 protected:
     void skipToEndValue(bool inReverse)override;
+    /* AOSP android-36 seek family (Wave 2 audit knife-4 B4): the boundary
+     * walk (java:836-890) plus the five helpers replace the android-12
+     * monolith and its hand-rolled once-gate emulation. */
     void animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse)override;
+    void animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime)override;
+    void animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime)override;
+    void getStartAndEndTimes(std::vector<int64_t>& times, int64_t offset)override;
+private:
+    int findNextIndex(int64_t playTime, const std::vector<int64_t>& startEndTimes) const;
+    const std::vector<int64_t>& ensureChildStartAndEndTimes();
+    std::vector<int64_t> mChildStartAndStopTimes;   // AOSP java:190 (cached, reset on rebuild)
+protected:
     bool isInitialized()override;
     void startWithoutPulsing(bool)override;
 public:

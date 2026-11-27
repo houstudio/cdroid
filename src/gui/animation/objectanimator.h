@@ -27,7 +27,11 @@ namespace cdroid{
 class CDROID_PUBLIC_API ObjectAnimator:public ValueAnimator{
 private:
     void* mTarget;
-    std::string mTargetClass;
+    /* mTargetClass removed (RC Wave 2 audit B10): 4d7b0965a threaded it
+     * through setTarget/setup*, 7082e0aad reverted the PVH side and missed
+     * this one — the declaration was the last reference in the tree. AOSP
+     * ObjectAnimator.java:74-80 carries only mTarget/mPropertyName/
+     * mProperty/mAutoCancel. */
     std::string mPropertyName;
     const Property* mProperty;
     bool mAutoCancel;

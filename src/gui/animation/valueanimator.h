@@ -88,6 +88,13 @@ private:
     bool shouldPlayBackward(int iteration, bool inReverse);
     bool isPulsingInternal();
     void notifyStartListeners();
+    /* AOSP ValueAnimator.java:1325-1334 — the completeEndAnimation override
+     * (reset run flags before the base's end dispatch, mReversing after). */
+    void completeEndAnimation(bool isReversing) override;
+    /* AOSP ValueAnimator.java:1441/1486 — the seek-family overrides the
+     * set walk dispatches into. */
+    void animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime) override;
+    void animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime) override;
     void start(bool playBackwards);
     void startAnimation();
     void endAnimation();

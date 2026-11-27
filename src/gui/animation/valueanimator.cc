@@ -80,32 +80,32 @@ ValueAnimator::ValueAnimator(const ValueAnimator&o){
     // every cloned animator (AVD animators are always cloned on start).
     mInterpolator = o.mInterpolator ? o.mInterpolator : sDefaultInterpolator;
     mDuration   = o.mDuration;
-    mReversing  = false; // clone()/newInstance() semantics: fresh runtime state
+    // (mReversing=false is the ctor head's first block — the audit's
+    // duplicate-assignment note; dropped here.)
     mRepeatMode = o.mRepeatMode;
     mRepeatCount= o.mRepeatCount;
     mStartDelay = o.mStartDelay;
     mDurationScale = o.mDurationScale;
-    // Born-clean clone (GC-equivalent semantics): AOSP Animator.clone()
-    // shallow-copies the listener lists and lets the GC reclaim whatever
-    // web those copied listeners form once the clones die. C++ has no
-    // collector: the copied EventSets (per-listener CB boxes + lambdas
-    // capturing animators) weave exactly the self-referential web the GC
-    // would have collected, and it ratchets — the 13h census animator
-    // clone family (+575 obj/h, the InUse staircase). AOSP itself strips
-    // a set's internal listeners when cloning children
-    // (AnimatorSet.java:1545); every in-tree clone consumer (AVD
-    // prepareLocalAnimator, AnimatorConstantState::newInstance callers)
-    // re-attaches the wiring it needs, so clones are born without
-    // inherited listeners. mListeners/mPauseListeners intentionally NOT
-    // copied here; mUpdateListeners is never copied either (ctor above
-    // never did, and clone() below no longer re-attaches it).
+    /* INTENTIONAL DIVERGENCE from AOSP clone (Wave 2 audit A1, user-held):
+     * AOSP Animator.clone() shallow-copies the listener lists
+     * (Animator.java:481-486) and ValueAnimator.clone copies
+     * mUpdateListeners (java:1673-1675); this port does NOT — clones are
+     * born clean. Why: C++ has no collector, and the copied EventSets
+     * (lambdas capturing animators) weave the self-referential web the GC
+     * would have reclaimed — the 13h census ratchet (+575 obj/h InUse
+     * staircase). AOSP itself strips a set's INTERNAL listeners when
+     * cloning children (AnimatorSet.java:1545), so the born-clean policy
+     * extends that arm to every clone; all in-tree clone consumers (AVD
+     * prepareLocalAnimator, AnimatorConstantState::newInstance callers)
+     * re-attach the wiring they need. Observable difference from AOSP: a
+     * listener registered on the source does NOT fire on its clones. */
     auto& oldValues = o.mValues;
     if (oldValues.size()) {
         const int numValues = (int)oldValues.size();
         for (int i = 0; i < numValues; ++i) {
             PropertyValuesHolder* newValuesHolder = new PropertyValuesHolder(*oldValues[i]);//.clone();
             mValues.push_back(newValuesHolder);
-            mValuesMap.insert({newValuesHolder->getPropertyName(), newValuesHolder});
+            mValuesMap[newValuesHolder->getPropertyName()] = newValuesHolder;
         }
     }
 }
@@ -210,7 +210,10 @@ void ValueAnimator::setValues(const std::vector<PropertyValuesHolder*>&values){
     mValuesMap.clear();
     for(auto prop:values){
         PropertyValuesHolder*valuesHolder = prop;
-        mValuesMap.insert({valuesHolder->getPropertyName(),valuesHolder});
+        /* AOSP HashMap.put (ValueAnimator.java:624) is last-write-wins; the
+         * std::map insert is first-wins, so a duplicate holder name served
+         * getAnimatedValue(name) the STALE holder. */
+        mValuesMap[valuesHolder->getPropertyName()] = valuesHolder;
     }
     mInitialized = false;
 }
@@ -402,11 +405,10 @@ int ValueAnimator::getRepeatMode()const{
 }
 
 void ValueAnimator::addUpdateListener(const AnimatorUpdateListener& listener){
-    // Same-identity dedup (remove is single-entry; 11-05 creep class).
+    /* AOSP (ValueAnimator.java:1019-1024): unconditional add — same verdict
+     * as the base addListener arm (see there). */
     if (!mUpdateListeners) {
         mUpdateListeners.reset(new std::vector<AnimatorUpdateListener>());
-    } else if (std::find(mUpdateListeners->begin(), mUpdateListeners->end(), listener) != mUpdateListeners->end()) {
-        return;
     }
     mUpdateListeners->push_back(listener);
 }
@@ -447,14 +449,13 @@ void ValueAnimator::setEvaluator(TypeEvaluator value){
     }
 }
 
+/* RC Wave 2 knife-3 B2: the body IS the base's notifyStartListeners
+ * (Animator.java:653-660 — flag first, then gated dispatch); the local
+ * copy-pasted snapshot loop retired. Port-side convenience only: the
+ * AOSP android-36 ValueAnimator has NO notifyStartListeners of its own
+ * (every java caller goes through the base family). */
 void ValueAnimator::notifyStartListeners() {
-    if (mListeners && !mStartListenersCalled) {
-        std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (auto& l:tmpListeners){
-            if(l.onAnimationStart)l.onAnimationStart(*this, mReversing);
-        }
-    }
-    mStartListenersCalled = true;
+    Animator::notifyStartListeners(mReversing);
 }
 
 void ValueAnimator::start(bool playBackwards){
@@ -513,21 +514,25 @@ void ValueAnimator::startWithoutPulsing(bool inReverse){
 }
 
 void ValueAnimator::cancel(){
+    /* AOSP cancel (ValueAnimator.java:1184-1187): if end has already been
+     * requested, this call is a no-op until the animation starts again.
+     * (The consumePendingEndListeners arm rides the post-notify subsystem,
+     * Animator.java:82 flag default-off — not ported, plain return.) */
     if (mAnimationEndRequested) {
         return;
     }
     // Only cancel if the animation is actually running or has been started and is about
     // to run
     // Only notify listeners if the animator has actually started
-    if ((mStarted || mRunning) && mListeners) {
+    /* AOSP java:1192: the third arm — mStartListenersCalled also counts as
+     * "started" (a sought-but-not-yet-run animator has its start listeners
+     * out; cancel must reach them). */
+    if ((mStarted || mRunning || mStartListenersCalled) && mListeners) {
         if (!mRunning) {// If it's not yet running, then start listeners weren't called. Call them now.
             notifyStartListeners();
         }
-        std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (auto& ls:tmpListeners) {
-            if(ls.onAnimationCancel)
-                ls.onAnimationCancel(*this);
-        }
+        // AOSP cancel (ValueAnimator.java:1199): the base's ON_CANCEL dispatch.
+        notifyListeners(Animator::ON_CANCEL, false);
     }
     endAnimation();
 }
@@ -541,6 +546,12 @@ void ValueAnimator::end(){
         initAnimation();
     }
     animateValue(shouldPlayBackward(mRepeatCount, mReversing) ? 0.f : 1.f);
+    /* AOSP end (ValueAnimator.java:1216-1218): if that final frame already
+     * requested the end, stop here — the pending machinery (absent with the
+     * post-notify flag) reduces to not double-driving endAnimation. */
+    if (mAnimationEndRequested) {
+        return;
+    }
     endAnimation();
 }
 
@@ -604,6 +615,11 @@ void ValueAnimator::startAnimation(){
 }
 
 void ValueAnimator::endAnimation(){
+    /* AOSP ValueAnimator.java:1297-1322 — the head keeps the port's shape
+     * (guard, removeAnimationCallback, end-requested flag, pause reset,
+     * catch-up start notification), then the tail hands the end dispatch to
+     * the base's notifyEndListenersFromEndAnimation -> completeEndAnimation
+     * virtual chain (the overrides below reset the run flags around it). */
     if (mAnimationEndRequested) {
         return;
     }
@@ -616,21 +632,27 @@ void ValueAnimator::endAnimation(){
         // If it's not yet running, then start listeners weren't called. Call them now.
         notifyStartListeners();
     }
-    mRunning = false;
-    mStarted = false;
-    mStartListenersCalled = false;
     mLastFrameTime = -1;
     mFirstFrameTime = -1;
     mStartTime = -1;
+    notifyEndListenersFromEndAnimation(mReversing);
+}
+
+/* AOSP ValueAnimator.java:1325-1334 — mRunning/mStarted reset BEFORE the
+ * end dispatch (isStarted()/isRunning() read false inside the end
+ * listeners, ValueAnimator.java:1326-1328's contract), mReversing AFTER
+ * (the end callbacks need the captured flag; the base dispatch passes
+ * isReversing through). */
+void ValueAnimator::completeEndAnimation(bool isReversing) {
+    mRunning = false;
+    mStarted = false;
+    Animator::completeEndAnimation(isReversing);
     // mReversing needs to be reset *after* notifying the listeners for the end callbacks.
-    const bool lastReversing = mReversing;
-    mReversing = false;/*onAnimationEnd maybe destroied this animator*/
-    if (notify && mListeners) {
-        std::vector<AnimatorListener>tmpListeners = *mListeners;
-        for (auto& l:tmpListeners) {
-            if(l.onAnimationEnd)l.onAnimationEnd(*this, lastReversing);
-        }
-    }
+    /* The inline reset comment above stays for the AOSP anchor; the raw
+     * member flip is safe here because no code between the dispatch and
+     * this line dereferences a listener-held animator (the snapshot loop
+     * completed inside the base call). */
+    mReversing = false;
 }
 
 void ValueAnimator::commitAnimationFrame(int64_t frameTime){
@@ -658,10 +680,7 @@ bool ValueAnimator::animateBasedOnTime(int64_t currentTime){
         } else if (newIteration && !lastIterationFinished) {
             // Time to repeat
             if (mListeners) {
-                std::vector<AnimatorListener>tmpListeners = *mListeners;
-                for (auto& l:tmpListeners) {
-                    if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
-                }
+                notifyListeners(Animator::ON_REPEAT, false);
             }
         } else if (lastIterationFinished) {
             done = true;
@@ -673,16 +692,45 @@ bool ValueAnimator::animateBasedOnTime(int64_t currentTime){
     return done;
 }
 
-void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool inReverse){
+/* AOSP android-36 shape (Wave 2 audit C1): the old body was the
+ * android-26 monolith — no start-notification arms, no duration clamp,
+ * no mStartDelay double-subtract, unguarded iteration, >= with
+ * skipToEndValue and the inReverse-flagged fraction call. This is the
+ * animateValuesInRange translation (ValueAnimator.java:1441-1483) under
+ * the legacy method name (the AnimatorSet seek path still calls this
+ * entry; android-36 splits the seek family across animateValuesInRange +
+ * animateSkipToEnds, ported with AnimatorSet's rewrite).
+ */
+void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t lastPlayTime, bool /*inReverse*/){
     if ((currentPlayTime < 0) || (lastPlayTime < -1)) {
         // android-35:1421 — the inactive seek sentinel (-1) is legal here.
         throw std::logic_error("Error: Play time should never be negative.");
     }
     initAnimation();
+    const int64_t duration = getTotalDuration();
+    /* java:1452-1457: forward-entry start notification (the catch-up for
+     * entering mid-run), and the over-the-end rewind notification (the
+     * child-seek boundary events AnimatorSet's walk depends on). */
+    if (lastPlayTime < 0 || (lastPlayTime == 0 && currentPlayTime > 0)) {
+        Animator::notifyStartListeners(false);
+    } else if (lastPlayTime > duration
+            || (lastPlayTime == duration && currentPlayTime < duration)) {
+        Animator::notifyStartListeners(true);
+    }
+    if (duration >= 0) {
+        lastPlayTime = std::min(duration, lastPlayTime);
+    }
+    /* java:1458-1459: both times are delay-adjusted (the old code compared
+     * raw play times — a delayed child seeked wrong across its window). */
+    lastPlayTime -= mStartDelay;
+    currentPlayTime -= mStartDelay;
+
     // Check whether repeat callback is needed only when repeat count is non-zero
     if (mRepeatCount > 0) {
-        int iteration = (int) (currentPlayTime / mDuration);
-        int lastIteration = (int) (lastPlayTime / mDuration);
+        /* java:1463-1464: Math.max(0, ...) guards the division below zero
+         * (the old code fed negative seek times straight in). */
+        int iteration = std::max(0, (int) (currentPlayTime / mDuration));
+        int lastIteration = std::max(0, (int) (lastPlayTime / mDuration));
 
         // Clamp iteration to [0, mRepeatCount]
         iteration = std::min(iteration, mRepeatCount);
@@ -690,20 +738,49 @@ void ValueAnimator::animateBasedOnPlayTime(int64_t currentPlayTime, int64_t last
 
         if (iteration != lastIteration) {
             if (mListeners) {
-                std::vector<AnimatorListener>tmpListeners = *mListeners;
-                for (auto& l:tmpListeners) {
-                    if(l.onAnimationRepeat)l.onAnimationRepeat(*this);
-                }
+                notifyListeners(Animator::ON_REPEAT, false);
             }
         }
     }
-    if ((mRepeatCount != INFINITE) && (currentPlayTime >= ((mRepeatCount + 1) * mDuration))) {
-        skipToEndValue(inReverse);
+    if ((mRepeatCount != INFINITE) && (currentPlayTime > ((mRepeatCount + 1) * mDuration))) {
+        /* java:1475-1476: strictly-greater + the loud failure (AOSP throws
+         * IllegalStateException; the port's throw kept the sentinel arm).
+         * The old >= arm skipped to end silently on an exact boundary. */
+        throw std::logic_error("Can't animate a value outside of the duration");
     } else {
         // Find the current fraction:
-        float fraction = currentPlayTime / (float) mDuration;
-        fraction = getCurrentIterationFraction(fraction, inReverse);
+        float fraction = std::max((int64_t)0, currentPlayTime) / (float) mDuration;
+        /* java:1480: AOSP passes hard-coded false here (the reverse
+         * handling lives in animateSkipToEnds' caller math, not the
+         * fraction mapper). */
+        fraction = getCurrentIterationFraction(fraction, false);
         animateValue(fraction);
+    }
+}
+
+/* AOSP ValueAnimator.java:1441 — the set-walk entry; the body lives in
+ * the animateBasedOnPlayTime rewrite above (the legacy entry keeps the old
+ * name for the pre-seek paths; both carry the same android-36 semantics). */
+void ValueAnimator::animateValuesInRange(int64_t currentPlayTime, int64_t lastPlayTime) {
+    animateBasedOnPlayTime(currentPlayTime, lastPlayTime, false);
+}
+
+/* AOSP ValueAnimator.java:1486-1500 — skip the ends when the range fully
+ * crosses a boundary (into-zero or out-past-duration); the gate pair rides
+ * the base's notify arms. */
+void ValueAnimator::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTime) {
+    const bool inReverse = currentPlayTime < lastPlayTime;
+    bool doSkip;
+    if (currentPlayTime <= 0 && lastPlayTime > 0) {
+        doSkip = true;
+    } else {
+        const int64_t duration = getTotalDuration();
+        doSkip = duration >= 0 && currentPlayTime >= duration && lastPlayTime < duration;
+    }
+    if (doSkip) {
+        Animator::notifyStartListeners(inReverse);
+        skipToEndValue(inReverse);
+        notifyEndListeners(inReverse);
     }
 }
 
@@ -826,7 +903,8 @@ void ValueAnimator::animateValue(float fraction) {
     // membership matches the old by-value copy exactly: additions wait for
     // the next frame; removals still fire this frame (the scratch holds its
     // own references, the GC-liveness Java gets for free).
-    const size_t numListeners = mUpdateListeners ? mUpdateListeners->size() : 0;
+    const size_t numListeners = (mSeekFraction >= 0 || mStartListenersCalled)
+            && mUpdateListeners ? mUpdateListeners->size() : 0;
     if (numListeners > 0) {
         // Materialize the reusable snapshot on the first frame that has listeners;
         // the capacity is then reused across frames as before.
