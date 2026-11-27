@@ -2,8 +2,10 @@
 #include <cdgraph.h>
 #include <cdlog.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <cdinput.h>
 #include <core/eventcodes.h>
 #include <X11/Xlib.h>
@@ -12,7 +14,7 @@
 #include <pixman.h>
 typedef struct {
     Display*display;
-    Window*window;
+    Window window;
     GLXContext glc;
     int width;
     int height;
@@ -61,7 +63,8 @@ static void InjectKey(unsigned long etime,int type, int code, int value) {
 
 static void InjectABS(unsigned long etime, int type, int axis, int value);
 static void DrawScene(int width, int height);
-static unsigned int xglThreadProc(void * param);
+static int isExtensionSupported(const char* name);
+static void* xglThreadProc(void * param);
 
 int32_t GFXInit() {
     if(devs[0].display)return E_OK;
@@ -316,6 +319,22 @@ static void DrawScene(int width,int height) {
     glXSwapBuffers(devs[0].display, devs[0].window);
 }
 
+static int isExtensionSupported(const char* name) {
+    const char* extensions;
+    const char* found;
+    size_t len;
+    if (!name || !(len = strlen(name)))return 0;
+    /* glGetString(GL_EXTENSIONS) needs a current context; reports 0 before one exists */
+    extensions = (const char*)glGetString(GL_EXTENSIONS);
+    if (!extensions)return 0;
+    for (found = extensions; (found = strstr(found, name)) != NULL; found += len) {
+        if (((found == extensions) || (found[-1] == ' ')) &&
+                ((found[len] == ' ') || (found[len] == '\0')))
+            return 1;
+    }
+    return 0;
+}
+
 static struct{int xkey;int key;}X11KEY2CD[]={
    {XK_0,7},{XK_1,8},{XK_2,9},{XK_3,10},{XK_4,11},{XK_5,12},{XK_6,13},{XK_7,14},{XK_8,15},{XK_9,16},
    {XK_F1,131},{XK_F2,132},{XK_F3,133},{XK_F4,134},{XK_F5,135},{XK_F6,136},{XK_F7,137},{XK_F8,138}, {XK_F9,139},{XK_F10,140},{XK_F11,141},{XK_F12,142},
@@ -326,7 +345,7 @@ static struct{int xkey;int key;}X11KEY2CD[]={
    {XK_z,54},{XK_x,52},{XK_c,31},{XK_v,50},{XK_b,30},{XK_n,42},{XK_m,41}
 };
 
-static unsigned int xglThreadProc(void * param)
+static void* xglThreadProc(void * param)
 {
     int width = 1280, height = 720;
     Colormap cmap;
@@ -338,7 +357,6 @@ static unsigned int xglThreadProc(void * param)
         env = strpbrk(env, "xX*,");
         if (env)height = atoi(env + 1);
     }
-    LOGI("====GL_EXT_bgra=%d", isExtensionSupported("GL_EXT_bgra"));
     devs[0].display = XOpenDisplay(NULL);
     devs[0].width = width;
     devs[0].height = height;
@@ -363,6 +381,7 @@ static unsigned int xglThreadProc(void * param)
     devs[0].glc = glXCreateContext(devs[0].display, vi, NULL, GL_TRUE);
 
     glXMakeCurrent(devs[0].display, devs[0].window, devs[0].glc);
+    LOGI("====GL_EXT_bgra=%d", isExtensionSupported("GL_EXT_bgra"));
     XMapWindow(devs[0].display, devs[0].window);
 
     
@@ -424,7 +443,7 @@ static unsigned int xglThreadProc(void * param)
             break;
         case DestroyNotify:
             LOGD("====X11Window::Destroied");
-            return 0;
+            return NULL;
         case UnmapNotify:
             LOGD("===UnmapNotify ");
             break;
@@ -440,6 +459,6 @@ end:
     XDestroyWindow(devs[0].display, devs[0].window);
     XCloseDisplay(devs[0].display);
     LOGD("XGL Thread Exited");
-    return 0;
+    return NULL;
 }
 
