@@ -686,7 +686,9 @@ void TimePickerClockDelegate::onPopulateAccessibilityEvent(AccessibilityEvent& e
     mTempCalendar.set(Calendar::MINUTE, getMinute());
     const std::string selectedDateUtterance = DateUtils::formatDateTime(mDelegator->getContext(),
             mTempCalendar.getTimeInMillis(), flags);
-    event.getText().push_back(selectedDateUtterance);
+    const std::string selectionMode = getCurrentItemShowing() == HOUR_INDEX
+            ? mSelectHours : mSelectMinutes;
+    event.getText().push_back(selectedDateUtterance + " " + selectionMode);
 }
 
 View* TimePickerClockDelegate::getHourView() {

@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <stdexcept>
 #include <porting/cdlog.h>
 
 //https://gitee.com/awang/WheelView/blob/master/src/com/wangjie/wheelview/WheelView.java
@@ -2083,7 +2084,11 @@ void NumberPicker::removeAllCallbacks(){
 
 int NumberPicker::getSelectedPos(const std::string& value){
     if (mDisplayedValues.size()==0){
-        return std::strtol(value.c_str(),nullptr,10);
+        try {
+            return TextUtils::parseInt(value);
+        } catch (std::invalid_argument& e) {
+            // Ignore as if it's not a number we don't care
+        }
     } else {
         for (int i = 0; i < mDisplayedValues.size(); i++) {
             // Don't force the user to type in jan when ja will do
@@ -2093,7 +2098,11 @@ int NumberPicker::getSelectedPos(const std::string& value){
         }
         /* The user might have typed in a number into the month field i.e.
         * 10 instead of OCT so support that too.*/
-        return std::strtol(value.c_str(),nullptr,10);//Integer.parseInt(value);
+        try {
+            return TextUtils::parseInt(value);
+        } catch (std::invalid_argument& e) {
+            // Ignore as if it's not a number we don't care
+        }
     }
     return mMinValue;
 }

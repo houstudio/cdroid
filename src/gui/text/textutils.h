@@ -87,6 +87,9 @@ public:
     static bool isEmpty(const std::string&);
     static std::string trim(std::string&);
     static long strtol(const std::string&value);
+    // Integer.parseInt translated: whole-string base-10 parse; throws
+    // std::invalid_argument where Java throws NumberFormatException.
+    static int parseInt(const std::string& value);
     static std::string& replace(std::string&str,const std::string&sfind,const std::string&sreplace);
     static bool startWith(const std::string&str,const std::string&head);
     static bool endWith(const std::string&str,const std::string&tail);

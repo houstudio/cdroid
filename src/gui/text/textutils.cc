@@ -2,6 +2,8 @@
 #include <sstream>
 #include <cstdarg>
 #include <cassert>
+#include <climits>
+#include <stdexcept>
 #include <core/predicate.h>
 #include <text/character.h>
 #include <text/spannablestringbuilder.h>
@@ -384,6 +386,51 @@ long TextUtils::strtol(const std::string&value){
     if((value[0]=='0')&&((value[1]=='x')||(value[1]=='X')))
         return std::strtoul(value.c_str()+2,nullptr,16);
     return std::strtoul(value.c_str(),nullptr,10);
+}
+
+// Integer.parseInt(s) translated: the whole string must be a base-10 integer,
+// else NumberFormatException -> std::invalid_argument (the JDK throws the same
+// exception type for malformed input and for overflow; std::stoi instead
+// silently accepts prefixes like "5x" and " 5"). Digits go through
+// Character.digit, whose CDROID digitImpl is ASCII-only — a divergence the
+// TimePicker stack already assumes elsewhere (updateHourFormat defers
+// DecimalFormatSymbols.getDigitStrings with "assume ASCII digits"). The JDK's
+// negative accumulation (avoids surprises near MAX_VALUE) is kept, widened to
+// long long because C++ signed overflow is UB where Java wraps.
+int TextUtils::parseInt(const std::string& s) {
+    const std::u16string text = utf8_utf16(s);
+    const size_t len = text.length();
+    if (len == 0) {
+        throw std::invalid_argument("parseInt: empty string");
+    }
+
+    bool negative = false;
+    size_t i = 0;
+    if (text[0] < u'0') { // Possible leading "+" or "-"
+        if (text[0] == u'-') {
+            negative = true;
+        } else if (text[0] != u'+') {
+            throw std::invalid_argument(s);
+        }
+        if (len == 1) { // Cannot have lone "+" or "-"
+            throw std::invalid_argument(s);
+        }
+        i = 1;
+    }
+
+    const long long limit = negative ? INT_MIN : -(long long)INT_MAX;
+    long long result = 0;
+    while (i < len) {
+        const int digit = Character::digit(text[i++], 10);
+        if (digit < 0 || result < limit / 10) {
+            throw std::invalid_argument(s);
+        }
+        result = result * 10 - digit;
+        if (result < limit) {
+            throw std::invalid_argument(s);
+        }
+    }
+    return negative ? (int)result : (int)-result;
 }
 
 void TextUtils::stringAppendV(std::string& dst, const char* format, va_list ap) {
