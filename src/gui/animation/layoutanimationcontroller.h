@@ -19,6 +19,8 @@
 #define __LAYOUT_ANIMATION_CONTROLLER_H__
 #include <core/cdroidefs.h>
 #include <animation/animation.h>
+// sp<Animation> mAnimation below — the refcounted holder seam.
+#include <utils/StrongPointer.h>
 
 namespace cdroid{
 class View;
@@ -42,7 +44,7 @@ private:
     int64_t mDuration;
     int64_t mMaxDelay; 
 protected:
-    Animation* mAnimation;
+    sp<Animation> mAnimation;
     const Interpolator* mInterpolator;
 
     virtual int64_t getDelayForView(View* view);

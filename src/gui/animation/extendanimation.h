@@ -66,6 +66,14 @@ public:
 
     ExtendAnimation(int fromL, int fromT, int fromR, int fromB, int toL, int toT, int toR, int toB);
 
+    // AOSP's Animation.clone() is a Java shallow copy, so the Extend fields
+    // ride along without any subclass override there. The port's base clone
+    // copy-constructs Animation only — without this override the returned
+    // object is sliced to the base and drops the insets/state, so any clone
+    // path (layoutAnimation on an <extend> resource) silently loses the
+    // extension. Covariant return; the default (compiler-generated) copy
+    // constructor copies the full object.
+    ExtendAnimation* clone() const override;
 
     bool willChangeTransformationMatrix() const override;
 

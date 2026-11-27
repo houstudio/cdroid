@@ -923,9 +923,8 @@ View::~View(){
     delete mBackgroundTint;
     delete mLayoutParams;
     delete mRoundScrollbarRenderer;
-    // One Animation serves exactly one View (it holds per-run state), so the View
-    // owns its current animation and frees it here.
-    delete mCurrentAnimation;
+    // One Animation serves exactly one View (it holds per-run state); the View's
+    // sp<Animation> member releases its single reference here.
     delete mTransformationInfo;
     delete mStateListAnimator;
     delete mOverlay;
@@ -1590,7 +1589,7 @@ bool View::gatherTransparentRegion(const Cairo::RefPtr<Cairo::Region>& region){
 }
 
 Animation* View::getAnimation()const{
-    return mCurrentAnimation;
+    return mCurrentAnimation.get();
 }
 
 void View::startAnimation(Animation* animation) {
@@ -1603,20 +1602,22 @@ void View::startAnimation(Animation* animation) {
 void View::clearAnimation() {
     if (mCurrentAnimation ) {
         mCurrentAnimation->detach();
-        delete mCurrentAnimation;
     }
+    // Assigning null through sp<Animation> releases the previous reference
+    // (the View keeps the same single-reference ownership it had with the
+    // raw delete) while detach() still runs before the release.
     mCurrentAnimation = nullptr;
     invalidateParentIfNeeded();
     invalidate();
 }
 
 void View::setAnimation(Animation* animation) {
-    // The View owns its current animation (one Animation per View); free the previous
-    // one on overwrite. Guard against re-setting the same instance.
-    if (animation != mCurrentAnimation) {
-        delete mCurrentAnimation;
+    // sp<Animation>::operator=(T*) incs the new pointer and releases the old
+    // one on overwrite; the same-instance guard stays (behavior-equivalent
+    // under sp assignment, kept for a zero-diff port of the raw-pointer form).
+    if (mCurrentAnimation != animation) {
+        mCurrentAnimation = animation;
     }
-    mCurrentAnimation = animation;
     if (animation) {
         // If the screen is off assume the animation start time is now instead of
         // the next frame we draw. Keeping the START_ON_FIRST_FRAME start time
@@ -2320,7 +2321,8 @@ void View::onDetachedFromWindowInternal() {
     destroyDrawingCache();
 
     cleanupDraw();
-    delete mCurrentAnimation;
+    // sp<Animation> assignment releases the current animation (same single
+    // reference the raw delete held).
     mCurrentAnimation = nullptr;
 
     if ((mViewFlags & TOOLTIP) == TOOLTIP) {

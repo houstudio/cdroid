@@ -20,6 +20,7 @@
 #include <view/viewgroup.h>
 #include <animation/animationutils.h>
 #include <animation/gridlayoutanimationcontroller.h>
+#include <animation/interpolators.h>   // LinearInterpolator::Instance
 #include <content/typedarray.h>
 #include <content/typedvalue.h>   // TypedValue (Description::parseValue)
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
@@ -116,7 +117,11 @@ int64_t GridLayoutAnimationController::getDelayForView(View* view){
     int64_t viewDelay;
 
     if (mInterpolator == nullptr) {
-        mInterpolator = new LinearInterpolator();
+        // AOSP news a LinearInterpolator (GC frees it with the controller);
+        // the port's dtor treats mInterpolator as a borrow, so a bare new
+        // here leaks. The process-resident singleton serves the same
+        // identity-2 interpolation without any lifetime to manage.
+        mInterpolator = LinearInterpolator::Instance;
     }
 
     switch (mDirectionPriority) {

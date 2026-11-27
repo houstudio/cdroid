@@ -67,7 +67,7 @@ LayoutAnimationController::LayoutAnimationController(Animation* animation)
 }
 
 LayoutAnimationController::~LayoutAnimationController(){
-    delete mAnimation;
+    // sp<Animation> mAnimation releases its reference here.
     // mInterpolator is NOT freed: it came from AnimationUtils::loadInterpolator
     // (the process-resident interpolator cache — the ownership contract in
     // animationutils.h says cached loads are borrows) or from a bare
@@ -87,13 +87,16 @@ void LayoutAnimationController::setAnimation(Context* context,int resourceID){
 }
 
 void LayoutAnimationController::setAnimation(Animation* animation){
-    if(mAnimation)delete mAnimation;
+    // sp<Animation>::operator=(T*) incs the new pointer and releases the old
+    // one on overwrite — this also closes the raw form's re-set trap (no
+    // same-instance or null guard existed; the delete-then-deref on a
+    // re-set pointer was a pre-existing hazard the sp assignment removes).
     mAnimation = animation;
     mAnimation->setFillBefore(true);
 }
 
 Animation* LayoutAnimationController::getAnimation(){
-    return mAnimation;
+    return mAnimation.get();
 }
 
 void LayoutAnimationController::setInterpolator(Context* context,int resourceID){

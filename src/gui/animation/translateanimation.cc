@@ -140,4 +140,15 @@ void TranslateYAnimation::applyTransformation(float interpolatedTime, Transforma
     LOGV("time= %f y=%.f",interpolatedTime,dy);
 }
 
+TranslateXAnimation* TranslateXAnimation::clone() const {
+    // Slice guard — see the header note; the compiler-generated copy
+    // constructor carries the full TranslateAnimation state.
+    return new TranslateXAnimation(*this);
+}
+
+TranslateYAnimation* TranslateYAnimation::clone() const {
+    // Same slice guard as TranslateXAnimation::clone.
+    return new TranslateYAnimation(*this);
+}
+
 }

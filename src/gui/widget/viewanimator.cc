@@ -51,8 +51,7 @@ ViewAnimator::ViewAnimator(Context* context,const AttributeSet* pAttrs,int defSt
     initViewAnimator(context, pAttrs);
 }
 ViewAnimator::~ViewAnimator(){
-    delete mInAnimation;
-    delete mOutAnimation;
+    // sp<Animation> members release their references here.
 }
 
 void ViewAnimator::initViewAnimator(Context* context, const AttributeSet* attrs) {
@@ -202,25 +201,27 @@ View* ViewAnimator::getCurrentView() const{
 }
 
 Animation* ViewAnimator::getInAnimation()const{
-    return mInAnimation;
+    return mInAnimation.get();
 }
 
 void ViewAnimator::setInAnimation(Animation* inAnimation){
+    // sp<Animation>::operator=(T*) incs the new pointer and releases the old
+    // one on overwrite; the same-instance guard stays (behavior-equivalent
+    // under sp assignment, kept for a zero-diff port of the raw-pointer form).
     if (mInAnimation != inAnimation){
-        delete mInAnimation;
+        mInAnimation = inAnimation;
     }
-    mInAnimation = inAnimation;
 }
 
 Animation* ViewAnimator::getOutAnimation()const{
-    return mOutAnimation;
+    return mOutAnimation.get();
 }
 
 void ViewAnimator::setOutAnimation(Animation* outAnimation){
+    // Same sp<Animation> assignment seam as setInAnimation above.
     if (mOutAnimation != outAnimation){
-        delete mOutAnimation;
+        mOutAnimation = outAnimation;
     }
-    mOutAnimation = outAnimation;
 }
 
 void ViewAnimator::setInAnimation(Context* context, int resourceID) {

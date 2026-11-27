@@ -123,7 +123,13 @@ Animation* AnimationUtils::createAnimationFromXml(Context* c, XmlPullParser& par
         } else if(name.compare("extend")==0){
             anim = new ExtendAnimation(c,attrs);
         } else {
+            // AOSP throws InflateException here, so an unknown tag never
+            // reaches addAnimation. The port logs instead of throwing; skip
+            // the add too, else the stale `anim` from the previous round (or
+            // a null on the first round) would be re-added to the set —
+            // the previous pointer twice is a double-free in ~AnimationSet.
             LOGW("Unknown animation name:%s",name.c_str());
+            continue;
         }
         if (parent != nullptr) {
             parent->addAnimation(anim);

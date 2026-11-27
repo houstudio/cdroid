@@ -19,6 +19,9 @@
 #define __VIEW_ANIMATOR_H__
 #include <core/cdroidefs.h>
 #include <widget/framelayout.h>
+// sp<Animation> mIn/mOutAnimation below — the refcounted holder seam.
+#include <animation/animation.h>
+#include <utils/StrongPointer.h>
 namespace cdroid{
 
 class CDROID_PUBLIC_API ViewAnimator:public FrameLayout{
@@ -26,8 +29,8 @@ protected:
     int mWhichChild = 0;
     bool mFirstTime = true;
     bool mAnimateFirstTime = true;
-    Animation  *mInAnimation;
-    Animation  *mOutAnimation;
+    sp<Animation> mInAnimation;
+    sp<Animation> mOutAnimation;
 private:
     void initViewAnimator(Context* context,const AttributeSet* attrs);
 protected:

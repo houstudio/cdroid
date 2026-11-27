@@ -240,17 +240,21 @@ TEST_F(AlphaAnimationTest, ApplyTransformation) {
     animation.applyTransformation(1.0f, transformation);
     EXPECT_NEAR(1.0f, transformation.getAlpha(), 0.0001f);
 
-    animation = MyAlphaAnimation(0.2f, 0.9f);
+    // AOSP reassigns the reference here (animation = new MyAlphaAnimation);
+    // an Animation has no value-assign semantics (Java never did, and the
+    // refcount base deletes the implicit operator=), so the second phase
+    // gets its own stack instance.
+    MyAlphaAnimation secondAnimation(0.2f, 0.9f);
     transformation = Transformation();
     EXPECT_NEAR(1.0f, transformation.getAlpha(), 0.0001f);
 
-    animation.applyTransformation(0.0f, transformation);
+    secondAnimation.applyTransformation(0.0f, transformation);
     EXPECT_NEAR(0.2f, transformation.getAlpha(), 0.0001f);
 
-    animation.applyTransformation(0.5f, transformation);
+    secondAnimation.applyTransformation(0.5f, transformation);
     EXPECT_NEAR(0.55f, transformation.getAlpha(), 0.0001f);
 
-    animation.applyTransformation(1.0f, transformation);
+    secondAnimation.applyTransformation(1.0f, transformation);
     EXPECT_NEAR(0.9f, transformation.getAlpha(), 0.0001f);
 }
 

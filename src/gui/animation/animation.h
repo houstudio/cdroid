@@ -21,10 +21,17 @@
 #include <core/context.h>
 
 #include <animation/transformation.h>
+// Refcount base for the sp<Animation> holders (View::mCurrentAnimation,
+// ViewAnimator::mIn/mOutAnimation, LayoutAnimationController::mAnimation).
+// Same libutils LightRefBase AOSP's GC semantics map onto: a raw new/delete
+// pair never routes through the counter (mCount stays 0), so all raw-side
+// holders (AnimationSet children, fragment AnimationEffect, ProgressBar,
+// AnimGuard) stay untouched and legal.
+#include <utils/LightRefBase.h>
 
 namespace cdroid{
 class TypedValue;
-class CDROID_PUBLIC_API Animation{
+class CDROID_PUBLIC_API Animation : public LightRefBase<Animation>{
 public:
     static constexpr int INFINITE=-1;
     static constexpr int RESTART = 1;

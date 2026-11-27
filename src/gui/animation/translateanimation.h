@@ -55,6 +55,9 @@ protected:
 public:
     TranslateXAnimation(float fromXDelta, float toXDelta);
     TranslateXAnimation(int fromXType, float fromXValue, int toXType, float toYValue);
+    // Base-class clone slices in C++ (AOSP's Java super.clone() copies the
+    // whole object with no subclass override); copy-construct the full type.
+    TranslateXAnimation* clone() const override;
 };
 
 class CDROID_PUBLIC_API TranslateYAnimation :public TranslateAnimation{
@@ -63,6 +66,8 @@ protected:
 public:
     TranslateYAnimation(float fromYDelta, float toYDelta);
     TranslateYAnimation(int fromYType, float fromYValue, int toYType, float toYValue);
+    // Same slice guard as TranslateXAnimation above.
+    TranslateYAnimation* clone() const override;
 };
 
 }//end namespace

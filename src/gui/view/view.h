@@ -63,6 +63,8 @@
 #include <view/inputeventconsistencyverifier.h>
 #include <view/viewoutlineprovider.h>
 #include <animation/animation.h>
+// sp<Animation> mCurrentAnimation below — the refcounted holder seam.
+#include <utils/StrongPointer.h>
 #include <animation/statelistanimator.h>
 #include <animation/animatorinflater.h>
 #include <drawable/drawables.h>
@@ -774,7 +776,7 @@ protected:
     TransformationInfo* mTransformationInfo;
     struct KeyedTagEntry { void* ptr = nullptr; std::function<void(void*)> dtor; };
     SparseArray<KeyedTagEntry>* mKeyedTags;
-    Animation* mCurrentAnimation;
+    sp<Animation> mCurrentAnimation;
     std::vector<int>* mDrawableState = nullptr;   // AOSP int[] mDrawableState = null (View.java:5404)
     ViewOutlineProvider mOutlineProvider;
     HapticScrollFeedbackProvider* mScrollFeedbackProvider;
