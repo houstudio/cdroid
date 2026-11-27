@@ -97,6 +97,8 @@
     <string name="flip_auto_stop">Pause auto</string>
     <string name="flip_auto_start">Resume auto</string>
     <string name="sec_stackview">StackView · card stack</string>
+    <string name="sec_avaflipper">AdapterViewFlipper · adapter-driven auto flip</string>
+    <string name="avaf_status_fmt">AdapterViewFlipper · card %1$d / %2$d · 2 s auto-advance</string>
     <string name="stack_card1">Card 1</string>
     <string name="stack_card2">Card 2</string>
     <string name="stack_card3">Card 3</string>

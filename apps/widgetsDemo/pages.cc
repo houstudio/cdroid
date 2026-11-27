@@ -20,6 +20,7 @@
 #include <widget/listview.h>
 #include <widget/gridview.h>
 #include <widget/stackview.h>
+#include <widget/adapterviewflipper.h>
 #include <drawable/gradientdrawable.h>
 #include <drawable/colordrawable.h>
 #include <widget/edittext.h>
@@ -1268,6 +1269,65 @@ void setupFlipper(View* page) {
         if (sb) sb->setOnClickListener([sv, svUpdate](View&) {
             sv->showNext();
             svUpdate();
+        });
+    }
+
+    // AdapterViewFlipper: the adapter-driven auto-flipper, and the second
+    // runtime consumer of the AdapterViewAnimator window machinery after the
+    // StackView cards above (same showOnly -> transformViewForTransition
+    // pipeline, base alpha crossfade). autoStart + flipInterval come from the
+    // XML attrs, so the flipper self-advances once attached; the buttons ride
+    // showPrevious()/showNext() on top of the timer.
+    AdapterViewFlipper* avf = (AdapterViewFlipper*)page->findViewById(
+            widgetsDemo::R::id::avaflipper);
+    TextView* avfStatus = (TextView*)page->findViewById(
+            widgetsDemo::R::id::avaflipper_status);
+    if (avf) {
+        class AvafCards : public Adapter {
+            Context* mCtx;
+        public:
+            explicit AvafCards(Context* ctx) : mCtx(ctx) {}
+            int getCount() const override {
+                return (int)(sizeof(kStackCards) / sizeof(kStackCards[0]));
+            }
+            void* getItem(int position) const override {
+                return (void*)(long)position;
+            }
+            View* getView(int position, View* convertView, ViewGroup* parent) override {
+                (void)parent;
+                TextView* tv = (TextView*)convertView;
+                if (tv == nullptr) {
+                    tv = new TextView(mCtx);
+                    tv->setLayoutParams(new ViewGroup::LayoutParams(
+                            ViewGroup::LayoutParams::MATCH_PARENT,
+                            ViewGroup::LayoutParams::MATCH_PARENT));
+                    tv->setGravity(Gravity::CENTER);
+                    tv->setTextColor(0xFFFFFFFF);
+                    tv->setTextSize(TypedValue::COMPLEX_UNIT_SP, 18.0f);
+                }
+                tv->setBackgroundResource(kStackTiles[position]);
+                tv->setText(mCtx->getString(kStackCards[position]));
+                return tv;
+            }
+        };
+        avf->setAdapter(new AvafCards(ctx));
+        auto avfUpdate = [avf, avfStatus, ctx]() {
+            if (avfStatus) {
+                avfStatus->setText(ctx->getString(widgetsDemo::R::string::avaf_status_fmt,
+                        avf->getDisplayedChild() + 1,
+                        (int)(sizeof(kStackCards) / sizeof(kStackCards[0]))));
+            }
+        };
+        avfUpdate();
+        Button* ab = (Button*)page->findViewById(widgetsDemo::R::id::avaf_prev);
+        if (ab) ab->setOnClickListener([avf, avfUpdate](View&) {
+            avf->showPrevious();
+            avfUpdate();
+        });
+        ab = (Button*)page->findViewById(widgetsDemo::R::id::avaf_next);
+        if (ab) ab->setOnClickListener([avf, avfUpdate](View&) {
+            avf->showNext();
+            avfUpdate();
         });
     }
 }
