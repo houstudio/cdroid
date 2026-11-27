@@ -1337,6 +1337,10 @@ TEST_F(AnimatorSetCts, ManipulateChildOutsideOfSet) {
     // children, so exactly one of the two sets may be deleted: `show` is
     // intentionally leaked here (bounded, single case) — deleting it as well
     // would double-free fadeIn.
+    // RC Wave 2 note: once the ownership verdict (knife-4 final segment —
+    // Node holds sp<Animator>, AOSP sharing becomes legal) lands, this
+    // deliberate leak RETIRES: both sets delete, the shared child rides the
+    // refcount. Tracked with the 2,000B vg definite this case contributes.
     View* view = new View(&App::getInstance());
     view->setLayoutParams(new ViewGroup::LayoutParams(100, 100));
     GUIEnvironment::content()->addView(view, 0);

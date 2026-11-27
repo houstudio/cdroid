@@ -56,8 +56,12 @@ TEST_F(LAYOUTTRANSITION, TopOfParentHierarchySurvivesAdd) {
     layoutAt(top, 320, 240);
     // Add -> runChangeTransition -> parent-hierarchy walk past the top.
     Button* btn = new Button(&app); btn->setText("Add");
-    middle->addView(btn, new ViewGroup::LayoutParams(
-            ViewGroup::LayoutParams::MATCH_PARENT, 40));
+    // LinearLayout's own LayoutParams type: feeding a bare
+    // ViewGroup::LayoutParams makes addViewInner copy-convert it (AOSP
+    // java:5297-5299; the port keeps the source caller-owned) and strands
+    // the source object.
+    middle->addView(btn, new LinearLayout::LayoutParams(
+            LinearLayout::LayoutParams::MATCH_PARENT, 40));
     // Size-changing relayout of the whole tree fires the change listeners.
     layoutAt(top, 320, 280);
     layoutAt(top, 320, 300);
@@ -65,8 +69,14 @@ TEST_F(LAYOUTTRANSITION, TopOfParentHierarchySurvivesAdd) {
 
     EXPECT_EQ(top->getHeight(), 300);
     EXPECT_EQ(btn->getHeight(), 40);
+    // removeAllViews detaches without deleting (viewgroup.cc:2291); the
+    // test owns the tree. Kill the ROOT first — ~ViewGroup deletes the
+    // LayoutTransition BEFORE the children (viewgroup.cc:253 < :257-259),
+    // so the LT's listener sweep (layouttransition.cc:118) still sees live
+    // children — then free the detached ones (which no LT references).
     top->removeAllViews();
     delete top;
+    delete middle;
 }
 
 // AOSP pendingRemover behavior (java:871-876): the end callback only drops
@@ -88,8 +98,9 @@ TEST_F(LAYOUTTRANSITION, PendingRemoverLeavesListenerAosp) {
 
     layoutAt(vg, 320, 240);
     Button* btn = new Button(&app); btn->setText("Add");
-    vg->addView(btn, new ViewGroup::LayoutParams(
-            ViewGroup::LayoutParams::MATCH_PARENT, 40));
+    // Same as above: the LinearLayout's own type, no stranded source.
+    vg->addView(btn, new LinearLayout::LayoutParams(
+            LinearLayout::LayoutParams::MATCH_PARENT, 40));
     // Drain past duration+100ms with the animator still pending (no relayout
     // during the pending window, so the promotion never happened yet).
     pumpFor(500);
@@ -113,5 +124,12 @@ TEST_F(LAYOUTTRANSITION, PendingRemoverLeavesListenerAosp) {
     EXPECT_EQ(vg->getHeight(), 360);
     EXPECT_EQ(btn->getHeight(), 40);
     vg->removeAllViews();
+    // Same as above: root first (LT sweep sees live children), then the
+    // detached children. btn too — removeAllViews only detaches it; left
+    // undeleted it strands its whole island (theme SLA clone via the cache's
+    // newInstance + the measured BoringLayout/TextLine chain — the 18,692B
+    // vg definite this case contributed).
     delete vg;
+    delete existing;
+    delete btn;
 }

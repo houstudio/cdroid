@@ -104,6 +104,30 @@ LayoutTransition::~LayoutTransition(){
     currentAppearingAnimations.clear();
     currentDisappearingAnimations.clear();
     mPendingAnimRemovers.clear();
+    /* A LT that dies inside its pending window holds layout listeners
+     * registered on the children (setupChangeAnimation's :688 insert) —
+     * AOSP leaves those to the GC. Detaching here closes the port's
+     * dangling-`this` window: a child that outlives the LT and relayouts
+     * would run the closure's captured `this` on freed memory. In tree
+     * teardown ~ViewGroup deletes mTransition BEFORE the children
+     * (viewgroup.cc:253 < :257-259), so the child pointers in the map are
+     * alive and the detach is legal; the dangling cases are caller misuse
+     * orders (a child freed while its group's LT still lives). The
+     * isAttachedToWindow guard keeps the sweep to window-attached
+     * children; anything else takes the map-clear path only — a freed
+     * child fires no more layout events, so its stale capture is
+     * unreachable either way.
+     * (The 24B definite pair chased alongside this hazard was NOT this
+     * map: the tests fed bare ViewGroup::LayoutParams to LinearLayout's
+     * addView, whose copy-conversion strands the caller-owned source —
+     * fixed in the tests by constructing LinearLayout::LayoutParams
+     * directly, AOSP ViewGroup.java:5297-5299.) */
+    for (auto& it : layoutChangeListenerMap) {
+        if (it.first->isAttachedToWindow()) {
+            it.first->removeOnLayoutChangeListener(it.second);
+        }
+    }
+    layoutChangeListenerMap.clear();
 }
 
 void LayoutTransition::setDuration(int64_t duration) {

@@ -337,9 +337,21 @@ public:
         refreshSummary();
         if(g.selected==suite) rebuildDetail();
 
-        // reset the test screen for the next case (the results pane is a sibling → untouched)
+        // reset the test screen for the next case (the results pane is a sibling → untouched).
+        // removeAllViews DETACHES WITHOUT DELETING (viewgroup.cc:2291) — like
+        // the case-8 family's bare removeWindow below, the detached views
+        // (and their SLA clones / listeners / LayoutParams) were orphaned
+        // whole: every case stranded its content subtree in vg. The test
+        // harness owns the stage content; free it on detach.
         ViewGroup*content=GUIEnvironment::content();
-        if(content) content->removeAllViews();
+        if(content){
+            const int n=content->getChildCount();
+            for(int i=0;i<n;i++){
+                View*child=content->getChildAt(i);
+                content->removeViewInLayout(child); // detach without delete
+                delete child;                       // the harness owns it
+            }
+        }
         // drop stray windows (dialogs / edge windows) the case may have
         // created — Window::close() is the whole story: removeWindow +
         // onDestroy + posted delete, transition-aware (finishClose). The old
