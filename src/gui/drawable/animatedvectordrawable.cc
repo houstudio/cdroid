@@ -412,7 +412,7 @@ AnimatedVectorDrawable::AnimatedVectorDrawableState::AnimatedVectorDrawableState
 
         if (!copy->mAnimators.empty()) {
             // AOSP shares the same Animator references between states (GC);
-            // shared_ptr keeps that exact sharing semantics without a GC.
+            // sp keeps that exact sharing semantics without a GC.
             mAnimators = copy->mAnimators;
         }
 
@@ -431,7 +431,7 @@ AnimatedVectorDrawable::AnimatedVectorDrawableState::AnimatedVectorDrawableState
 }
 
 AnimatedVectorDrawable::AnimatedVectorDrawableState::~AnimatedVectorDrawableState(){
-    // The animators are shared_ptr (shared with state copies, AOSP semantics);
+    // The animators are sp (shared with state copies, AOSP GC semantics);
     // the last reference frees them - the pre-fix raw-vector version leaked
     // them (valgrind: AnimatorInflater records, ~50KB with the animator-set
     // node graphs per drawable recreation).
@@ -461,7 +461,7 @@ void AnimatedVectorDrawable::AnimatedVectorDrawableState::addPendingAnimator(int
 }
 
 void AnimatedVectorDrawable::AnimatedVectorDrawableState::addTargetAnimator(const std::string& targetName, Animator* animator) {
-    mAnimators.push_back(std::shared_ptr<Animator>(animator));   // adopts the raw inflate result
+    mAnimators.push_back(sp<Animator>(animator));   // adopts the raw inflate result
     mTargetNameMap.emplace(animator, targetName);
 
     LOGV_IF(DBG_ANIMATION_VECTOR_DRAWABLE,"add animator %p for target ",animator,targetName.c_str());

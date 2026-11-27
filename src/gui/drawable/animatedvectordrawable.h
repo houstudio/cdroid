@@ -132,8 +132,11 @@ private:
     std::vector<PendingAnimator> mPendingAnims;
     /** Fully inflated animators awaiting cloning into an AnimatorSet. */
     // Shared with every state copy (AOSP copies share the same Animator
-    // references and relies on GC); shared_ptr is the no-GC equivalent.
-    std::vector<std::shared_ptr<Animator>> mAnimators;
+    // references and relies on GC). sp is the no-GC equivalent — the deferred
+    // RC Wave 2 knife-2 leg: Animator is LightRefBase now, so the state's
+    // sharing domain rides the same counting system as every other animator
+    // holder (no shared_ptr-over-LightRefBase fork).
+    std::vector<sp<Animator>> mAnimators;
     /** Map of animators to their target object names */
     std::unordered_map<Animator*, std::string> mTargetNameMap;
 public:
