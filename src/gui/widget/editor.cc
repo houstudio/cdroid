@@ -772,9 +772,13 @@ int Editor::commitText(const std::wstring& text) {
     }
     if (mComposingStart >= 0) {
         composingLen = mComposingEnd - mComposingStart;
-        if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
-        if (composingLen > 0) editable->Delete(mComposingStart, mComposingEnd);
+        /* Capture `where` BEFORE the removeSpan/Delete watcher storms: they
+         * can fire the same focus handoff -> IMM finishComposing re-entry as
+         * setComposingText's storms (which resets mComposingStart to -1), and
+         * reading it after the storm would feed that -1 to insert() below. */
         where = mComposingStart;
+        if (mComposingSpan) { editable->removeSpan(mComposingSpan); mComposingSpan = nullptr; }
+        if (composingLen > 0) editable->Delete(where, mComposingEnd);
         mComposingStart = mComposingEnd = -1;
     } else {
         where = insertPosition();
@@ -831,6 +835,22 @@ void Editor::setComposingText(const std::wstring& text) {
      * buffer; the port frees the old one immediately) and clamp the region
      * to it before inserting. */
     if ((editable = mTextView->getEditableText()) == nullptr) return;
+    /* Re-entrancy guard, Delete-storm variant (same mechanism as the tail
+     * guard below): the Delete above reverts the field to its last VALID
+     * text (e.g. "12x" -> "12"), the watcher re-parses THAT, a field
+     * handoff runs, THIS editor loses focus -> IMM hideSoftInput ->
+     * finishComposingText RE-ENTERS on this same Editor and resets the
+     * composing cache to -1 — while this call sits between its Delete and
+     * insert. Without the guard the -1 flows straight into insert() and
+     * u16string::replace throws ("__pos = -1 > size()"). AOSP cannot
+     * interleave here (its InputConnection is cross-process/async); the
+     * in-process IMM's synchronous focus handoff is port-specific, so every
+     * storm phase must re-validate the cache. */
+    if (mComposingStart < 0) {
+        LOGW("setComposingText: composing cache reset by the Delete storm "
+             "(handoff -> IMM finishComposing) - finalize only");
+        return;
+    }
     if (mComposingStart > (int)editable->length()) mComposingStart = (int)editable->length();
     if (mComposingEnd > mComposingStart) mComposingEnd = mComposingStart;
     if (!u16.empty())
@@ -849,6 +869,24 @@ void Editor::setComposingText(const std::wstring& text) {
      * throws, and a swallowed insert (superseded by the swap) leaves
      * nothing to underline anyway. */
     if ((editable = mTextView->getEditableText()) == nullptr) return;
+    /* Re-entrancy guard (the STEP-907 crash, repro'd via the TimePicker
+     * text-input dialog): the insert's watcher storm can run a watcher's
+     * focus handoff -> requestFocus(next field) -> THIS editor loses focus
+     * -> IMM hideSoftInputFromView -> the IME controller's finishComposing
+     * -> Editor::finishComposingText RE-ENTRANTLY on this same Editor —
+     * which resets mComposingStart/mComposingEnd to -1 while THIS call is
+     * still in flight. The one-way clamps below only LOWER the bounds, so
+     * start=-1/end=0 (-1 + u16.size()) sails through to setSpan and throws
+     * "setSpan starts before 0". AOSP has no cross-call cache (composing
+     * lives in the buffer's SPAN_COMPOSING flags), so this double-entry
+     * window is port-specific; the honest translation of "the composing
+     * was finalized mid-flight" is to stop: the re-entrant finish already
+     * removed any span, there is nothing left to underline. */
+    if (mComposingStart < 0) {
+        LOGW("setComposingText: composing reset re-entrantly mid-call "
+             "(focus handoff -> IMM finishComposing) - finalize only");
+        return;
+    }
     if (mComposingEnd > (int)editable->length()) mComposingEnd = (int)editable->length();
     if (mComposingStart > mComposingEnd) mComposingStart = mComposingEnd;
     mComposingSpan = new UnderlineSpan();
