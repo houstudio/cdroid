@@ -386,33 +386,33 @@ TEST_F(ViewAnimatorCts, ToggleButton_TextOnOff) {
     tb.setChecked(false);
 }
 
-// Out-of-suite rider (CDROID clone-adaptation regression guard, added with
-// the ViewAnimator-family wave): AOSP's showOnly clears a demoted child via
-// the identity compare child.getAnimation() == mInAnimation, which works
-// because Java hands the SAME instance to startAnimation. The port must
-// hand clones (View owns/deletes mCurrentAnimation), so identity never
-// matches — the guard has to anchor on the demoted child instead. Two past
-// versions of that guard were dead (the raw identity compare, then a
-// template hasStarted()/hasEnded() window — the template never runs, so
-// its flags never move); this case pins the live one: a demoted child
-// still holding an in-animation clone must come out with no animation at
-// all, else the ended clone keeps the GONE child inside dispatchDraw's
-// animate-or-visible set and its final fully-opaque frame ghosts on screen.
-TEST_F(ViewAnimatorCts, ClearsDemotedChildInAnimationClone) {
+// Out-of-suite rider (CDROID shared-animation adaptation guard; rewritten
+// with the RC Wave-1 knife 2): AOSP's showOnly hands the SAME in-animation
+// instance to the promoted child and clears a demoted child via the
+// identity compare child.getAnimation() == mInAnimation (ViewAnimator.java
+// :167/:174). Under sp<Animation> the shared hand-off is legal again, so
+// this case pins the AOSP identity semantics: the promoted child runs the
+// template itself, and the demoted child holding the same template comes
+// out cleared. A/B note: against the knife-1 state (clone-per-use still in
+// showOnly) the identity assertion fails — the promoted child holds a
+// clone, not the template — so this rider doubles as the knife-2 tripwire.
+TEST_F(ViewAnimatorCts, SharedInAnimationIdentity) {
     ViewAnimator* va = makeAnimator(2);
     // In-animation only: with no out-animation the demoted child takes the
-    // else-if arm, not the startAnimation(out) arm.
+    // else-if identity arm, not the startAnimation(out) arm.
     va->setInAnimation(new AlphaAnimation(0.f, 1.f));
 
-    va->showNext();   // child 1 shown (in-clone attached to it)
+    va->showNext();   // child 1 shown, running the template instance itself
     ASSERT_EQ(1, va->getDisplayedChild());
-    ASSERT_TRUE(va->getChildAt(1)->getAnimation() != nullptr);  // flip 1 attached the in-clone
-    va->showNext();   // wraps to child 0; child 1 demoted holding that in-clone
+    // AOSP shares the template: the child's animation IS the in-animation.
+    ASSERT_EQ(va->getInAnimation(), va->getChildAt(1)->getAnimation());
+    va->showNext();   // wraps to child 0; child 1 demoted holding the template
     ASSERT_EQ(0, va->getDisplayedChild());
-    // The guard under test: showOnly's else-if arm must have cleared it.
+    // The promoted child now runs the same template instance.
+    ASSERT_EQ(va->getInAnimation(), va->getChildAt(0)->getAnimation());
+    // The identity guard must have cleared the demoted child (it held the
+    // same instance the promoted child just took).
     ASSERT_TRUE(va->getChildAt(1)->getAnimation() == nullptr);
-    // The newly displayed child keeps its fresh in-clone (no over-clear).
-    ASSERT_TRUE(va->getChildAt(0)->getAnimation() != nullptr);
     detach(va);
 }
 
