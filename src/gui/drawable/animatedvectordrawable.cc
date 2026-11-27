@@ -510,10 +510,12 @@ void AnimatedVectorDrawable::AnimatedVectorDrawableState::prepareLocalAnimators(
             if (firstAnim != nullptr) break;
         }
         if (firstAnim != nullptr) {
-            AnimatorSet::Builder* builder = animatorSet->play(firstAnim);
+            /* play() returns the transient helper by value now (AOSP
+             * java:403-408 shape; no set-side storage to outlive). */
+            AnimatorSet::Builder builder = animatorSet->play(firstAnim);
             for (++i; i < count; ++i) {
                 Animator* nextAnim = prepareLocalAnimator(i);
-                if (nextAnim != nullptr) builder->with(nextAnim);
+                if (nextAnim != nullptr) builder.with(nextAnim);
             }
         }
     }

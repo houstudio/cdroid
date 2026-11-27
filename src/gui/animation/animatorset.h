@@ -53,7 +53,6 @@ private:
      * cheap to move, the loops retire. */
     std::vector<AnimationEvent> mEvents;
     std::vector<Node*> mNodes;
-    std::vector<Builder*> mBuilders; // owned Builder helpers from play(); freed in dtor
     AnimatorListener mDummyListener;
     bool mDependencyDirty = false;
 
@@ -144,7 +143,7 @@ public:
     int getChangingConfigurations()override;
     void setInterpolator(const TimeInterpolator*)override;
     const TimeInterpolator*getInterpolator()const override;
-    Builder* play(Animator* anim);
+    Builder play(Animator* anim);
     void cancel()override;
     void end()override;
     bool isRunning()override;
@@ -173,8 +172,15 @@ public:
 
 class CDROID_PUBLIC_API AnimatorSet::Builder{
 private:
-    AnimatorSet*mAnimSet;
-    Node*mCurrentNode;
+    /* RC Wave 2 knife-4 final segment: AOSP's play() Builder is a transient
+     * chaining helper (java:2201-2219, zero set-side storage). The port's
+     * heap Builder + mBuilders accumulation was a leak-patch-on-leak (the
+     * 06bd21a40 fix for the leak its own heap Builder introduced); this is
+     * the by-value translation: the returned object is a stack/transient
+     * handle (two pointers — cheap to move/copy, AOSP's own shape), the
+     * set never stores it, and the dtor segment retires. */
+    AnimatorSet* mAnimSet;
+    Node* mCurrentNode;
 public:
     Builder(AnimatorSet*set,Animator* anim);
     Builder& with(Animator* anim);
@@ -185,7 +191,13 @@ public:
 
 class CDROID_PUBLIC_API AnimatorSet::Node{
 public:
-    Animator* mAnimation;
+    /* RC Wave 2 knife-4 final segment: the node holds its child Animator by
+     * sp — AOSP's "the set NEVER deletes user children" becomes true here
+     * (AnimatorSet.java never frees a child; a child shared between two
+     * sets, or user-managed alongside a set, is legal). Raw holders keep
+     * working untouched (mCount stays 0 for them); the OLD port answer —
+     * ~AnimatorSet deleting every nd.first — retired with this change. */
+    sp<Animator> mAnimation;
     std::vector<Node*>mChildNodes;
     bool mEnded = false;
     bool mParentsAdded = false;

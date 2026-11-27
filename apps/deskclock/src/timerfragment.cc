@@ -697,8 +697,8 @@ void TimerFragment::animateTimerRemove(const data::Timer& timerToRemove) {
     fadeIn->setInterpolator(AccelerateInterpolator::Instance);
 
     AnimatorSet* animatorSet = new AnimatorSet();
-    AnimatorSet::Builder* builder = animatorSet->play(fadeOut);
-    builder->before(fadeIn);
+    /* By-value transient helper (AOSP java:403-408). */
+    animatorSet->play(fadeOut).before(fadeIn);
     /* AOSP drops this set after start() (GC reclaims it); the port owns it —
      * replace any predecessor first, like mPageFlipAnimator's pattern
      * (plain delete, no cancel: the dtor unregisters mid-run). */

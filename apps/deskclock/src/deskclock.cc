@@ -152,12 +152,12 @@ void DeskClock::onCreate(Bundle* savedInstanceState) {
     delete mHideAnimation;
     mHideAnimation = new AnimatorSet();
     mHideAnimation->setDuration(duration);
-    mHideAnimation->play(hideFabAnimation)->with(leftHideAnimation).with(rightHideAnimation);
+    mHideAnimation->play(hideFabAnimation).with(leftHideAnimation).with(rightHideAnimation);
 
     delete mShowAnimation;
     mShowAnimation = new AnimatorSet();
     mShowAnimation->setDuration(duration);
-    mShowAnimation->play(showFabAnimation)->with(leftShowAnimation).with(rightShowAnimation);
+    mShowAnimation->play(showFabAnimation).with(leftShowAnimation).with(rightShowAnimation);
 
     // Build the reusable animation that hides and shows only the fab. The
     // combined sets use DEDICATED child copies: AOSP shares the instances
@@ -186,14 +186,14 @@ void DeskClock::onCreate(Bundle* savedInstanceState) {
     delete mUpdateFabOnlyAnimation;
     mUpdateFabOnlyAnimation = new AnimatorSet();
     mUpdateFabOnlyAnimation->setDuration(duration);
-    mUpdateFabOnlyAnimation->play(fabOnlyShowAnimation)->after(fabOnlyHideAnimation);
+    mUpdateFabOnlyAnimation->play(fabOnlyShowAnimation).after(fabOnlyHideAnimation);
 
     // Build the reusable animation that hides and shows only the buttons
     // (dedicated copies — see the fab-only comment above).
     delete mUpdateButtonsOnlyAnimation;
     mUpdateButtonsOnlyAnimation = new AnimatorSet();
     mUpdateButtonsOnlyAnimation->setDuration(duration);
-    mUpdateButtonsOnlyAnimation->play(buttonsLeftShowAnimation)->with(buttonsRightShowAnimation)
+    mUpdateButtonsOnlyAnimation->play(buttonsLeftShowAnimation).with(buttonsRightShowAnimation)
             .after(buttonsLeftHideAnimation).after(buttonsRightHideAnimation);
 
     // Customize the view pager.

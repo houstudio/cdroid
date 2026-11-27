@@ -90,11 +90,11 @@ AnimatorSet::AnimatorSet(const AnimatorSet&other)
         nodeClone->mAnimation->removeListener(mDummyListener);
         clonesMap.insert({node, nodeClone});
         mNodes.push_back(nodeClone);
-        mNodeMap.insert({nodeClone->mAnimation, nodeClone});
+        mNodeMap.insert({nodeClone->mAnimation.get(), nodeClone});
     }
 
     mRootNode = clonesMap.find(other.mRootNode)->second;
-    mDelayAnim = (ValueAnimator*) this->mRootNode->mAnimation;
+    mDelayAnim = (ValueAnimator*) this->mRootNode->mAnimation.get();
 
     // Now that we've cloned all of the nodes, we're ready to walk through their
     // dependencies, mapping the old dependencies to the new nodes
@@ -142,20 +142,21 @@ AnimatorSet::~AnimatorSet(){
     // (the handler's reference keeps a running set reachable); mirror that by
     // unregistering on destruction, exactly like ~ValueAnimator does.
     removeAnimationCallback();
-    for(auto nd:mNodeMap){
-        delete nd.first;
-    }
+    /* AOSP NEVER deletes user children (AnimatorSet.java frees nothing;
+     * GC owns them). Node's sp<Animator> now carries that contract: each
+     * node releases its child — a child another holder still shares (a
+     * second set, or app code alongside) simply survives, and the OLD
+     * "delete every nd.first" takeover loop is retired. mDummyListener's
+     * raw [this] capture is safe in this order: cancel() has already
+     * ended every running child above (its end listener fired while this
+     * was alive — the dtor-cancel sequence, not the reference-cycle
+     * translation the review banned). */
     for(auto nd:mNodes)
         delete nd;
-    /* mEvents is a value vector now (header note); mSeekState is a member.
-     * The child-Animator dtor loop above stays THIS WAVE: the ownership
-     * verdict (AOSP never deletes user children vs the port's takeover)
-     * is the one pending knife-4 reversal under user review — landing the
-     * structural half first, per the audit's split. */
-    for(auto b:mBuilders) delete b;
+    /* mEvents is a value vector; mSeekState is a member; mBuilders is gone
+     * (the header note). */
     mNodeMap.clear();
     mNodes.clear();
-    mBuilders.clear();
 }
 
 void AnimatorSet::playTogether(const std::vector<Animator*>&items){
@@ -174,7 +175,7 @@ void AnimatorSet::playSequentially(const std::vector<Animator*>&items){
         play(items[0]);
     } else {
         for (int i = 0; i < int(size - 1); ++i) {
-            play(items[i])->before(items[i + 1]);
+            play(items[i]).before(items[i + 1]);
         }
     }
 }
@@ -185,7 +186,7 @@ std::vector<Animator*> AnimatorSet::getChildAnimations()const{
     for (size_t i = 0; i < size; i++) {
         Node* node = mNodes.at(i);
         if (node != mRootNode) {
-            childList.push_back(node->mAnimation);
+            childList.push_back(node->mAnimation.get());
         }
     }
     return childList;
@@ -193,7 +194,7 @@ std::vector<Animator*> AnimatorSet::getChildAnimations()const{
 
 void AnimatorSet::setTarget(void*target){
     for (auto node:mNodes){//int i = 0; i < size; i++) {
-        Animator* animation = node->mAnimation;
+        Animator* animation = node->mAnimation.get();
         if (dynamic_cast<AnimatorSet*>(animation)) {
             ((AnimatorSet*)animation)->setTarget(target);
         } else if (dynamic_cast<ObjectAnimator*>(animation)) {
@@ -219,16 +220,13 @@ const TimeInterpolator* AnimatorSet::getInterpolator() const{
     return mInterpolator;
 }
 
-AnimatorSet::Builder* AnimatorSet::play(Animator* anim){
-    if(anim!=nullptr){
-        // The Builder is a transient chaining helper; this AnimatorSet owns it and frees
-        // it in the dtor, so callers (playSequentially, fastscroller, AnimatedVectorDrawable)
-        // never need to delete the returned pointer.
-        Builder* builder = new Builder(this,anim);
-        mBuilders.push_back(builder);
-        return builder;
-    }
-    return nullptr;
+AnimatorSet::Builder AnimatorSet::play(Animator* anim){
+    /* AOSP play() (java:403-408): a transient chaining helper — by value,
+     * zero set-side storage (the heap Builder + mBuilders accumulation
+     * was the leak-patch-on-leak this wave retires; see the header note).
+     * The null arm returns a detached helper (AOSP throws; the port's
+     * existing null-tolerance contract — callers test the node instead). */
+    return Builder(this, anim);
 }
 
 void AnimatorSet::cancel(){
@@ -297,7 +295,7 @@ void AnimatorSet::end() {
             // clobber the iteration (truncation, or a full re-scan from -1).
             for (int eventId = mLastEventId - 1; eventId >= 0; eventId--) {
                 AnimationEvent& event = mEvents.at(eventId);
-                Animator* anim = event.mNode->mAnimation;
+                Animator* anim = event.mNode->mAnimation.get();
                 auto it=mNodeMap.find(anim);
                 if (it->second->mEnded) {
                     continue;
@@ -323,7 +321,7 @@ void AnimatorSet::end() {
                 // Avoid potential reentrant loop caused by child animators manipulating
                 // AnimatorSet's lifecycle (i.e. not a recommended approach).
                 AnimationEvent& event = mEvents.at(eventId);
-                Animator* anim = event.mNode->mAnimation;
+                Animator* anim = event.mNode->mAnimation.get();
                 auto it = mNodeMap.find(anim);
                 if (it->second->mEnded) {
                     continue;
@@ -673,7 +671,7 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
             Node* node = event.mNode;
             if (event.mEvent == AnimationEvent::ANIMATION_END
                     && node->mStartTime != DURATION_INFINITE) {
-                Animator* animator = node->mAnimation;
+                Animator* animator = node->mAnimation.get();
                 const int64_t start = node->mStartTime;
                 const int64_t end = node->mTotalDuration == DURATION_INFINITE
                         ? INT64_MAX : node->mEndTime;
@@ -702,7 +700,7 @@ void AnimatorSet::animateSkipToEnds(int64_t currentPlayTime, int64_t lastPlayTim
             Node* node = event.mNode;
             if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
                     && node->mStartTime != DURATION_INFINITE) {
-                Animator* animator = node->mAnimation;
+                Animator* animator = node->mAnimation.get();
                 const int64_t start = node->mStartTime;
                 const int64_t end = node->mTotalDuration == DURATION_INFINITE
                         ? INT64_MAX : node->mEndTime;
@@ -753,7 +751,7 @@ void AnimatorSet::animateValuesInRange(int64_t currentPlayTime, int64_t lastPlay
         Node* node = event.mNode;
         if (event.mEvent == AnimationEvent::ANIMATION_DELAY_ENDED
                 && node->mStartTime != DURATION_INFINITE) {
-            Animator* animator = node->mAnimation;
+            Animator* animator = node->mAnimation.get();
             const int64_t start = node->mStartTime;
             const int64_t end = node->mTotalDuration == DURATION_INFINITE
                     ? INT64_MAX : node->mEndTime;
@@ -1048,7 +1046,7 @@ void AnimatorSet::startAnimation() {
             // If not all children are initialized and play direction is forward
             for (int i = int(mEvents.size() - 1); i >= 0; i--) {
                 if (mEvents.at(i).mEvent == AnimationEvent::ANIMATION_DELAY_ENDED) {
-                    Animator* anim = mEvents.at(i).mNode->mAnimation;
+                    Animator* anim = mEvents.at(i).mNode->mAnimation.get();
                     // Only reset the animations that have been initialized to start value,
                     // so that if they are defined without a start value, they will get the
                     // values set at the right time (i.e. the next animation run)
@@ -1195,7 +1193,7 @@ void AnimatorSet::createDependencyGraph(){
         // Check whether any duration of the child animations has changed
         bool durationChanged = false;
         for (int i = 0; i < mNodes.size(); i++) {
-            Animator* anim = mNodes.at(i)->mAnimation;
+            Animator* anim = mNodes.at(i)->mAnimation.get();
             if (mNodes.at(i)->mTotalDuration != anim->getTotalDuration()) {
                 durationChanged = true;
                 break;
@@ -1595,7 +1593,15 @@ bool AnimatorSet::SeekState::isActive()const{
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
 AnimatorSet::Builder::Builder(AnimatorSet*set,Animator* anim) {
+    /* Null set = the detached placeholder (fastscroller's loop seed and
+     * play(nullptr)'s return): nothing to chain, AOSP's null-tolerance
+     * shape (java:405 guards anim != null; the port keeps the handle
+     * inert rather than throwing). */
     mAnimSet = set;
+    if (mAnimSet == nullptr) {
+        mCurrentNode = nullptr;
+        return;
+    }
     mAnimSet->mDependencyDirty = true;
     mCurrentNode = mAnimSet->getNodeForAnimation(anim);
 }

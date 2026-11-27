@@ -352,7 +352,7 @@ TEST_F(AnimatorSetCts, PlayBeforeAfter) {
     zAnimator->setDuration(50);
 
     AnimatorSet* set = new AnimatorSet();
-    set->play(yAnimator)->before(zAnimator).after(xAnimator);
+    set->play(yAnimator).before(zAnimator).after(xAnimator);
 
     // play(y).before(z).after(x) == sequential x -> y -> z.
     verifySequentialPlayOrder(set, {xAnimator, yAnimator, zAnimator}, {"x", "y", "z"});
@@ -776,7 +776,7 @@ TEST_F(AnimatorSetCts, CloneGraphOwnsItsNodes) {
     yAnimator->setDuration(50);
 
     AnimatorSet* source = new AnimatorSet();
-    source->play(xAnimator)->with(yAnimator);  // sibling link x <-> y
+    source->play(xAnimator).with(yAnimator);  // sibling link x <-> y
     source->start();  // createDependencyGraph fills siblings/parents
     pumpFor(80);
     source->end();
@@ -1225,8 +1225,8 @@ TEST_F(AnimatorSetCts, SeekingInfinite) {
     a1->setInterpolator(nullptr);
     a2->setInterpolator(nullptr);
     a3->setInterpolator(nullptr);
-    set->play(a1)->before(a2);
-    set->play(a1)->before(a3);
+    set->play(a1).before(a2);
+    set->play(a1).before(a3);
 
     set->setCurrentPlayTime(50);
     ASSERT_NEAR(50.f, animatedFloat(*a1), EPSILON);
@@ -1356,11 +1356,16 @@ TEST_F(AnimatorSetCts, ManipulateChildOutsideOfSet) {
     updateListener = [&updates](ValueAnimator&) { updates++; };
     fadeIn->addUpdateListener(updateListener);
 
-    AnimatorSet* show = new AnimatorSet();  // deliberately never deleted (see above)
+    /* Ownership landed (knife-4 final): the set NEVER deletes user children
+     * — each node holds sp<Animator>, so the shared fadeIn rides the
+     * refcount between BOTH sets (AOSP AnimatorSet.java semantics). The
+     * old "deliberately never deleted" leak retires with this wave: both
+     * sets delete, the child survives on the other's reference. */
+    AnimatorSet* show = new AnimatorSet();
     show->play(fadeIn);
 
     AnimatorSet* hideNShow = new AnimatorSet();
-    hideNShow->play(fadeIn)->after(fadeOut);
+    hideNShow->play(fadeIn).after(fadeOut);
 
     show->start();
     pumpUntil([&] { return updates >= 2; }, 300);
@@ -1378,7 +1383,10 @@ TEST_F(AnimatorSetCts, ManipulateChildOutsideOfSet) {
     // hideNShow ran fadeOut then fadeIn, so the view must end fully opaque.
     EXPECT_FLOAT_EQ(1.f, view->getAlpha());
 
-    delete hideNShow;  // owns fadeIn and fadeOut (the shared child)
+    /* Both sets delete legally now (sp refcount owns the shared child);
+     * delete order is free — the retire note on the old comment. */
+    delete show;
+    delete hideNShow;
     GUIEnvironment::content()->removeView(view);
     pumpFor(50);
     delete view;

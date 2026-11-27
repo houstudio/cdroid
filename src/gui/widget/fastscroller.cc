@@ -849,8 +849,10 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
     resizePreview->setDuration(DURATION_RESIZE);
 
     mPreviewAnimation = new AnimatorSet();
-    AnimatorSet::Builder* builder = mPreviewAnimation->play(hideShowing);
-    builder->with(showTarget).with(resizePreview);
+    /* play() hands back the transient helper by value (AOSP java:403-408):
+     * a named handle — the conditional scale chains below still ride it. */
+    AnimatorSet::Builder builder = mPreviewAnimation->play(hideShowing);
+    builder.with(showTarget).with(resizePreview);
 
     // The current preview size is unaffected by hidden or showing. It's
     // used to set starting scales for things that need to be scaled down.
@@ -864,7 +866,7 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
         target->setScaleX((float) previewWidth / targetWidth);
         Animator* scaleAnim = animateScaleX(target, 1.f);
         scaleAnim->setDuration(DURATION_RESIZE);
-        builder->with(scaleAnim);
+        builder.with(scaleAnim);
     } else {
         target->setScaleX(1.f);
     }
@@ -875,7 +877,7 @@ bool FastScroller::transitionPreviewLayout(int sectionIndex) {
         float scale = (float) targetWidth / showingWidth;
         Animator* scaleAnim = animateScaleX(showing, scale);
         scaleAnim->setDuration(DURATION_RESIZE);
-        builder->with(scaleAnim);
+        builder.with(scaleAnim);
     }
     mPreviewAnimation->start();
     return TextUtils::isEmpty(text);
@@ -1210,14 +1212,18 @@ bool FastScroller::isPointInsideY(float y) {
 
 Animator* FastScroller::groupAnimatorOfFloat(const std::string&propName, float value,const std::vector<View*>&views){
     AnimatorSet* animSet = new AnimatorSet();
-    AnimatorSet::Builder* builder = nullptr;
-
+    bool first = true;
+    /* The helper is a by-value transient now (AOSP java:403-408): keep the
+     * LAST one alive across the loop — its node chain is the set's graph;
+     * earlier copies are plain two-pointer handles, safe to drop. */
+    AnimatorSet::Builder builder(nullptr, nullptr);
     for (int i = int(views.size() - 1); i >= 0; i--) {
         Animator* anim = ObjectAnimator::ofFloat(views[i],propName, {value});
-        if (builder == nullptr) {
+        if (first) {
             builder = animSet->play(anim);
+            first = false;
         } else {
-            builder->with(anim);
+            builder.with(anim);
         }
     }
     return animSet;

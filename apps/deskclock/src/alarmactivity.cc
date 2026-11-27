@@ -452,7 +452,7 @@ Animator* AlarmActivity::getAlertAnimator(View& source, int titleResId,
     fadeAnimator->addListener(fadeListener);
 
     auto* alertAnimator = new AnimatorSet();
-    alertAnimator->play(revealAnimator)->before(fadeAnimator);
+    alertAnimator->play(revealAnimator).before(fadeAnimator);
     Animator::AnimatorListener endListener;
     endListener.onAnimationEnd = [this, accessibilityText](Animator& a, bool isReverse) {
         mAlertView->announceForAccessibility(accessibilityText);
