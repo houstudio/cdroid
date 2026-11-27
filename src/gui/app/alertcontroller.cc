@@ -131,7 +131,9 @@ void AlertController::setTitle(const std::string& title) {
 void AlertController::setCustomTitle(View* customTitleView) {
     // Same pending-only invariant as setView: setupTitle nulls the field on
     // transfer, so a non-null old value never entered the window tree.
-    delete mCustomTitleView;
+    // Same-pointer guard as setView(View*): re-setting the identical view is
+    // a no-op ref change under Java GC, not a transfer of a new object.
+    if (mCustomTitleView != customTitleView) delete mCustomTitleView;
     mCustomTitleView = customTitleView;
 }
 
@@ -152,18 +154,26 @@ void AlertController::setView(int layoutResId) {
     mViewSpacingSpecified = false;
 }
 
+
 /**
   * Set the view to display in the dialog.
  */
 void AlertController::setView(View* view) {
-    delete mView;  // see setView(int): non-null means still pending
+    // Same-pointer guard: AOSP apps legitimately setView the SAME view twice
+    // (deskclock LabelDialogFragment does builder.setView(box) then
+    // dialog.setView(box, padding,...) — one object, two calls). Java's GC
+    // semantics make the second call a no-op ref change; the pending-owning
+    // delete below must not free what is being handed back in (the crash:
+    // second setView deleted the first's pointer, re-hung it dangling, and
+    // show()'s addView aborted with "child already has a parent").
+    if (mView != view) delete mView;  // see setView(int): non-null means still pending
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = false;
 }
 
 void AlertController::setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,int viewSpacingBottom){
-    delete mView;  // see setView(int): non-null means still pending
+    if (mView != view) delete mView;  // same-pointer guard: see setView(View*)
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = true;
