@@ -1359,7 +1359,9 @@ int  NumberPicker::getSelectedTextSize()const{
 
 void NumberPicker::setSelectedTextSize(int textSize) {
     mTextSize2 = textSize;
-    mInputText->setTextSize(textSize);
+    // AOSP NumberPicker.java:1755 — the input text takes raw pixels; the
+    // single-arg TextView overload is SP-scaled, which would double-convert.
+    mInputText->setTextSize(TypedValue::COMPLEX_UNIT_PX, textSize);
     requestLayout();
     invalidate();
 }

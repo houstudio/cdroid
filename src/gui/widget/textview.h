@@ -111,6 +111,7 @@ private:
     int mBreakStrategy = Layout::BREAK_STRATEGY_SIMPLE;
     int mHyphenationFrequency = Layout::HYPHENATION_FREQUENCY_NONE;
     int mJustificationMode = Layout::JUSTIFICATION_MODE_NONE;
+    int mTextSizeUnit = -1;   // AOSP TextView.java:864 (-1 = unset)
     // Packed bools (uint32_t bitfield group — 25 bits of one 4-byte unit);
     // all private, declared together. Deterministic ones are zeroed/set in the
     // ctor (C++14 bitfields carry no NSDMI).
@@ -327,6 +328,8 @@ private:
     void invalidateCursor(int a, int b, int c);
     void setRawTextSize(float size, bool shouldRequestLayout);
     void setTextSizeInternal(int unit, float size, bool shouldRequestLayout);
+    // AOSP TextView.java:4741 — null context falls to the system resources.
+    const DisplayMetrics& getDisplayMetricsOrSystem() const;
     void applyTextAppearance(class TextAppearanceAttributes *atts);
     void setText(CharSequence* text, BufferType type, bool notifyBefore, int oldlen);
     void sendBeforeTextChanged(CharSequence& text, int start, int before, int after);
@@ -577,6 +580,9 @@ public:
     void setTextSize(float size);
     void setTextSize(int unit, float size);
     float getTextSize()const;
+    // AOSP TextView.java:4783 — the unit the developer's textSize was defined
+    // in (resource or setTextSize(int,float) argument). -1 = never set.
+    int getTextSizeUnit()const;
     /* TextView's registry adds "textSize" (the string form reflects onto
      * setTextSize in AOSP). Base resolution via the View chain. */
     const Property* ofProperty(const std::string& propertyName) const override;

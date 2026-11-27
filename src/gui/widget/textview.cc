@@ -80,6 +80,7 @@ class TextAppearanceAttributes {
     cdroid::RefPtr<ColorStateList> mTextColorHint;
     cdroid::RefPtr<ColorStateList> mTextColorLink;
     int mTextSize = -1;   // AOSP 4195: -1 = unset (ctor seeds 15)
+    int mTextSizeUnit = -1;   // AOSP 4196: complex unit of the textSize attr
     std::string mFontFamily;
     Typeface* mFontTypeface = nullptr;   // AOSP: JVM null default (uninit garbage flowed into setTypeface)
     int mTypefaceIndex = -1;
@@ -133,6 +134,13 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
             break;
         case R::styleable::TextAppearance_textSize:
             mTextSize = a->getDimensionPixelSize(i, mTextSize);
+            // AOSP 4365-4366: peekValue(...).getComplexUnit() — the unit the
+            // resource declared the size in (getTextSizeUnit surface).
+            {
+                TypedValue tv;
+                a->peekValue(i, &tv);
+                mTextSizeUnit = tv.getComplexUnit();
+            }
             break;
         case R::styleable::TextAppearance_textStyle:
             mTextStyle = a->getInt(i, Typeface::NORMAL);
@@ -1454,7 +1462,11 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
 
     if (attr->mTextColorHighlight) setHighlightColor(attr->mTextColorHighlight);
 
-    if (attr->mTextSize != -1) setRawTextSize(attr->mTextSize, true /* shouldRequestLayout */);
+    // AOSP TextView.java:4476-4479 — the unit latches alongside the size.
+    if (attr->mTextSize != -1) {
+        mTextSizeUnit = attr->mTextSizeUnit;
+        setRawTextSize(attr->mTextSize, true /* shouldRequestLayout */);
+    }
 
     if (!attr->mTextLocales.isEmpty()) {
         setTextLocales(attr->mTextLocales);   // AOSP applyTextStyle (TextView.java:4482)
@@ -1782,8 +1794,12 @@ void TextView::setTextAppearance(int resId) {
     setTextAppearance(mContext,resId);
 }
 
+// AOSP TextView.java:4754-4758 — remember the developer's unit, convert to
+// pixels against the live display metrics.
 void TextView::setTextSizeInternal(int unit, float size, bool shouldRequestLayout) {
-    setRawTextSize(size,shouldRequestLayout);
+    mTextSizeUnit = unit;
+    setRawTextSize(applyDimension(unit, size, getDisplayMetricsOrSystem()),
+            shouldRequestLayout);
 }
 
 void TextView::setTextSize(int unit, float size) {
@@ -1795,8 +1811,23 @@ void TextView::setTextSize(int unit, float size) {
     }
 }
 
+// AOSP TextView.java:4719-4721 — the single-arg overload defaults to SP.
 void TextView::setTextSize(float size) {
-    return setTextSize(0,size);
+    setTextSize(TypedValue::COMPLEX_UNIT_SP, size);
+}
+
+// AOSP TextView.java:4783
+int TextView::getTextSizeUnit()const {
+    return mTextSizeUnit;
+}
+
+// AOSP TextView.java:4741-4752 — Resources.getSystem() is the App singleton
+// here (App is-a Context, the process-wide system resources).
+const DisplayMetrics& TextView::getDisplayMetricsOrSystem()const {
+    if (mContext != nullptr) {
+        return mContext->getDisplayMetrics();
+    }
+    return App::getInstance().getDisplayMetrics();
 }
 
 float TextView::getTextSize()const {

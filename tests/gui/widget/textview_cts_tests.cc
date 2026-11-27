@@ -611,6 +611,14 @@ TEST_F(TextViewCts, AccessTextSize) {
     tv->setTextSize(200.f);
     ASSERT_NEAR(applyDimension(TypedValue::COMPLEX_UNIT_SP, 200.f, metrics),
             tv->getTextSize(), 0.01f);
+
+    // Port-only rider (AOSP TextView.java:864/4755/4783): the developer's unit
+    // latches with the size. The single-arg overload's SP default is invisible
+    // at density 1.0 (applyDimension is the identity there), so pin the
+    // observable unit instead.
+    ASSERT_EQ(TypedValue::COMPLEX_UNIT_SP, tv->getTextSizeUnit());
+    tv->setTextSize(TypedValue::COMPLEX_UNIT_DIP, 20.f);
+    ASSERT_EQ(TypedValue::COMPLEX_UNIT_DIP, tv->getTextSizeUnit());
     delete tv;
 }
 
