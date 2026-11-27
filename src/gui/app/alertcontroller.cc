@@ -129,6 +129,9 @@ void AlertController::setTitle(const std::string& title) {
 
 /**@see AlertDialog.Builder#setCustomTitle(View)*/
 void AlertController::setCustomTitle(View* customTitleView) {
+    // Same pending-only invariant as setView: setupTitle nulls the field on
+    // transfer, so a non-null old value never entered the window tree.
+    delete mCustomTitleView;
     mCustomTitleView = customTitleView;
 }
 
@@ -140,6 +143,10 @@ void AlertController::setMessage(const std::string& message) {
 }
 
 void AlertController::setView(int layoutResId) {
+    // AOSP keeps the previous custom view alive for GC to reclaim. In this
+    // port the transfer point (setupCustomContent) nulls mView, so a non-null
+    // value here is a view that never reached the window tree — free it.
+    delete mView;
     mView = nullptr;
     mViewLayoutResId = layoutResId;
     mViewSpacingSpecified = false;
@@ -149,12 +156,14 @@ void AlertController::setView(int layoutResId) {
   * Set the view to display in the dialog.
  */
 void AlertController::setView(View* view) {
+    delete mView;  // see setView(int): non-null means still pending
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = false;
 }
 
 void AlertController::setView(View* view, int viewSpacingLeft, int viewSpacingTop, int viewSpacingRight,int viewSpacingBottom){
+    delete mView;  // see setView(int): non-null means still pending
     mView = view;
     mViewLayoutResId = 0;
     mViewSpacingSpecified = true;
@@ -392,6 +401,10 @@ void AlertController::setupCustomContent(ViewGroup* customPanel){
          * dialog). Pass the accepted type — the params ride the view. */
         custom->addView(customView, new FrameLayout::LayoutParams(
                 LayoutParams::MATCH_PARENT, LayoutParams::MATCH_PARENT));
+        // Transferred: from here the window's content tree owns customView
+        // (AOSP keeps mView pointing at the installed view and lets GC sort
+        // it out; nulling here makes "pending" observable for the dtor).
+        mView = nullptr;
 
         if (mViewSpacingSpecified) {
             custom->setPadding(mViewSpacingLeft, mViewSpacingTop, mViewSpacingRight, mViewSpacingBottom);
@@ -418,6 +431,9 @@ void AlertController::setupTitle(ViewGroup* topPanel) {
         if (mCustomTitleView->getLayoutParams() != lp) {
             delete lp;
         }
+        // Transferred: the topPanel tree owns the custom title from here
+        // (see the pending note in setupCustomContent).
+        mCustomTitleView = nullptr;
 
             // Hide the title template
         View* titleTemplate = mWindow->findViewById(R::id::title_template);
@@ -721,6 +737,17 @@ AlertController::~AlertController() {
     // destructor must not touch mListView — on the dismiss path the tree is
     // already deleted and the pointer is dangling.
     if (mOwnsAdapter) delete mAdapter;  // AOSP relies on GC for the list adapter
+
+    // AOSP lets GC reclaim the pending custom view/title of a dialog that was
+    // constructed but never shown: installContent only runs from onCreate,
+    // i.e. at show time (AlertDialog.java:436-439), so an unshown dialog's
+    // setView payload stays unreferenced by any tree. The transfer points
+    // (setupCustomContent / setupTitle) null these fields, so anything still
+    // set here never left the controller — free it now. After a real show the
+    // fields are null and the window's tree teardown (see ~AlertDialog) owns
+    // the installed views; deleting them there would be a double-free.
+    delete mView;
+    delete mCustomTitleView;
 }
 
 void AlertController::unbindListAdapter() {

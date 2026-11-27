@@ -412,7 +412,7 @@ TEST_F(NumberPickerCts, EnterKey) {
     // Explicit geometry so the tap lands in the upper virtual-button region
     // (the CTS picker is ~180dip tall; h/6 is above mStartDividerStart).
     GUIEnvironment::content()->addView(picker,
-            new ViewGroup::LayoutParams(200, 300));
+            new FrameLayout::LayoutParams(200, 300));
     pumpFor(150);
 
     picker->setMinValue(10);
@@ -469,7 +469,7 @@ TEST_F(NumberPickerCts, EnterKey) {
 TEST_F(NumberPickerCts, DISABLED_EnterKeyNumpadEnter) {
     NumberPicker* picker = new NumberPicker(ctx());
     GUIEnvironment::content()->addView(picker,
-            new ViewGroup::LayoutParams(200, 300));
+            new FrameLayout::LayoutParams(200, 300));
     pumpFor(150);
 
     picker->setMinValue(10);

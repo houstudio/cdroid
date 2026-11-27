@@ -117,6 +117,10 @@ private:
     Window* mWindow;
 
     std::string mTitle;
+    /* Custom view set through setView. Pending ownership: the controller owns
+     * it until setupCustomContent transfers it into the window tree (nulls the
+     * field); ~AlertController frees whatever never transferred — the AOSP GC
+     * translation for a dialog constructed but never shown. */
     View* mView;
 
     int mViewLayoutResId = 0;
@@ -146,6 +150,8 @@ private:
     TextView* mTitleView;
     //MovementMethod mMessageMovementMethod;
     int  mMessageHyphenationFrequency;
+    /* Same pending-ownership contract as mView (setupTitle transfers, the
+     * dtor frees an untransferred view). */
     View* mCustomTitleView;
 
     bool mForceInverseBackground;
