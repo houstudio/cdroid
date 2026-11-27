@@ -130,13 +130,16 @@ TEST_F(DIALOG,PopupWindowDropdownAnimations){
    pumpFor(100);
 
    /* The decor is the popup's Window subclass: the dropdown default ENTER animation is
-      installed (Animation.DropDownDown -> alpha sets -> FADE), NOT the app theme's
-      Animation.Activity slides. */
+      installed (Animation.DropDownDown -> grow_fade_in: scale 0.9->1.0 @decelerate_quint +
+      alpha @decelerate_cubic -> SCALE with the fade riding along), NOT the app theme's
+      Animation.Activity slides. AOSP's own DropDownDown carries the same grow_fade_in
+      (frameworks res); the port distilled the pair to a bare FADE only while window-level
+      SCALE was not yet expressible — 812ea7101 restored the classic grow shape. */
    Window*decor=(Window*)popup->getContentView()->getRootView();
    ASSERT_NE(decor,nullptr);
    ActivityTransition*enter=decor->getEnterTransition();
    ASSERT_NE(enter,nullptr);
-   EXPECT_EQ(enter->getType(),ActivityTransition::Type::FADE);
+   EXPECT_EQ(enter->getType(),ActivityTransition::Type::SCALE);
    /* AOSP semantics: BOTH enter and exit install (the dropdown pair). The exit defers the
       decor teardown - and the dismiss listener - to the animation end (the no-GC contract:
       owners free borrowed state in or after onDismiss; the menu chain's fire-and-forget
@@ -202,8 +205,9 @@ TEST_F(DIALOG,ListPopupWindowBorrowedAdapterDismiss){
 
 /* The REAL overflow-menu chain: MenuPopupHelper -> CascadingMenuPopup ->
    MenuPopupWindow(ListPopupWindow) -> PopupWindow(decor). The popup must animate in with the
-   dropdown default (grow_fade_in -> FADE): alpha snaps to 0 and the enter animation fades the
-   surface to 1 (observed mid-fade right after the first pump window). */
+   dropdown default (grow_fade_in -> SCALE, alpha riding along): alpha snaps to 0 and the
+   enter animation grows the surface in while fading to 1 (observed mid-fade right after
+   the first pump window). */
 TEST_F(DIALOG,MenuPopupEnterAnimation){
    App&app=App::getInstance();
    TextView*anchor=new TextView(&app); anchor->setText("menu anchor");
@@ -226,7 +230,7 @@ TEST_F(DIALOG,MenuPopupEnterAnimation){
    ASSERT_NE(decor,nullptr);
    ActivityTransition*enter=decor->getEnterTransition();
    ASSERT_NE(enter,nullptr);
-   EXPECT_EQ(enter->getType(),ActivityTransition::Type::FADE);
+   EXPECT_EQ(enter->getType(),ActivityTransition::Type::SCALE);
    const float midFade=decor->getAlpha();
    EXPECT_GE(midFade,0.0f);
    EXPECT_LE(midFade,1.0f);
@@ -673,7 +677,12 @@ TEST_F(DIALOG,OutsideTouchCancels){
    ASSERT_TRUE(dlg->isShowing());
    pumpFor(300);   // show(): measure + relayoutWindow places the centered frame
 
-   const Rect b=dlg->getWindow()->getBound();
+   /* On-screen geometry: since the coordinate unification (decc49bc4) the root
+      View rect stays window-local (0,0,w,h) and the on-screen frame lives in
+      the WindowManager's records — read the screen rect via the public
+      getBoundsOnScreen (AttachInfo maps window coords onto the display). */
+   Rect b;
+   dlg->getWindow()->getBoundsOnScreen(b);
    ASSERT_TRUE(b.contains(400,300));        // dialog frame covers the center...
    ASSERT_FALSE(b.contains(20,20));         // ...and not the corner we tap
 
@@ -723,13 +732,19 @@ TEST_F(DIALOG,PopupWindowOutsideTouchDismisses){
    bool dismissed=false;
    popup->setOnDismissListener([&dismissed](){ dismissed=true; });
    popup->showAsDropDown(anchor,0,0);
-   pumpFor(100);
+   /* Tap like a human, not like a doubled host stream: PopupDecorView swallows
+      an outside/BACK within 150ms of show (POPUP_SHOW_ECHO_GRACE_MS, 03225a13a
+      — a real board's duplicated pointer stream re-delivers the show tap), so
+      the injection must land past that grace window or the OUTSIDE is consumed
+      as echo. */
+   pumpFor(300);
 
    Window*decor=(Window*)popup->getContentView()->getRootView();
    ASSERT_NE(decor,nullptr);
    EXPECT_TRUE(decor->getAttributes().flags
            & WindowManager::LayoutParams::FLAG_WATCH_OUTSIDE_TOUCH);
-   const Rect b=decor->getBound();
+   Rect b;
+   decor->getBoundsOnScreen(b);      // on-screen frame; the root View rect is window-local
    ASSERT_TRUE(b.top>=40);            // dropdown opens BELOW the 48px anchor
    ASSERT_FALSE(b.contains(20,20));   // the corner we tap is outside the frame
 
@@ -738,7 +753,8 @@ TEST_F(DIALOG,PopupWindowOutsideTouchDismisses){
    ev->setSource(InputDevice::SOURCE_TOUCHSCREEN);
    WindowManager::getInstance().processEvent(*ev);
    ev->recycle();
-   pumpFor(200);
+   pumpFor(600);   // OUTSIDE -> dismiss() -> shrink_fade_out exit; the dismiss
+                   // listener rides the DEFERRED teardown (fires at anim end).
 
    EXPECT_TRUE(dismissed);
    EXPECT_FALSE(popup->isShowing());

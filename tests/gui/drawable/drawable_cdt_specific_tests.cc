@@ -246,7 +246,10 @@ TEST_F(DRAWABLE_CDT,rectshape){
 
 TEST_F(DRAWABLE_CDT,roundrect){
     cdroid::Rect rect={2,2,2,2};
-    std::vector<float>out={40,30,50,30};
+    /* AOSP contract (RoundRectShape.java:44): a non-null outer-radii array
+       carries 8 floats = 4 corners x/y (tl tr br bl); the old 4-value fixture
+       predates the port's android-36 range check and now throws. */
+    std::vector<float>out={40,30,50,30,40,30,50,30};
     std::vector<float>in={};//{30,20,30,20};
     RoundRectShape*rs=new RoundRectShape(out,rect,in);
     rs->setStrokeColor(0xFFFF0000);
@@ -266,7 +269,7 @@ TEST_F(DRAWABLE_CDT,roundrect){
 
 TEST_F(DRAWABLE_CDT,roundrectshape){
     cdroid::Rect rect={2,2,2,2};
-    std::vector<float>out={40,30,50,30};
+    std::vector<float>out={40,30,50,30,40,30,50,30};   // 8 floats, see roundrect
     std::vector<float>in={};//{30,20,30,20};
     RoundRectShape*rs=new RoundRectShape(out,rect,in);
     rs->setStrokeColor(0xFFFF0000);

@@ -380,8 +380,12 @@ public:
    the gtest filter). */
 const char*const VISUAL_SUITES[]={
     "LAYOUT","EDITTEXT","EDGEEFFECT","WIDGET","APP","DIALOG","CDCONTEXT",
-    "FOCUS","ANIMATOR","ANIMATORINFLATOR","DRAWABLE_CDT","SCENE","IMAGE",
+    "FOCUS","ANIMATORINFLATOR","DRAWABLE_CDT","SCENE",
     "BaseKeyListenerTest","MultiTapKeyListenerTest",
+    /* Retired members (ANIMATOR hand-written cases -> AnimatorCts family,
+       IMAGE = hand-written image_unittests -> ImageViewCts) were dropped after
+       the banner had warned "unknown suite" on every run — the replacements
+       live in the pure (default) set. */
 };
 
 std::string visualFilter(){
