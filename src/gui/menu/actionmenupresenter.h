@@ -22,6 +22,7 @@
 #include <menu/basemenupresenter.h>
 #include <menu/menubuilder.h>
 #include <widget/imagebutton.h>
+#include <animation/animator.h>
 namespace cdroid{
 class ActionMenuView;
 class ActionMenuItemView;
@@ -233,13 +234,13 @@ class CDROID_PUBLIC_API ActionMenuPresenter::ItemAnimationInfo {
 public:
     int id;
     MenuItemLayoutInfo* menuItemLayoutInfo;
-    Animator* animator;
+    sp<Animator> animator;   // AOSP: GC-owned; sp drop frees after the end unwind
     int animType;
     static constexpr int MOVE = 0;
     static constexpr int FADE_IN = 1;
     static constexpr int FADE_OUT = 2;
 public:
-    ItemAnimationInfo(int id, MenuItemLayoutInfo* info, Animator* anim, int animType);
+    ItemAnimationInfo(int id, MenuItemLayoutInfo* info, sp<Animator> anim, int animType);
     /* AOSP's ItemAnimationInfo holds the animator and both drop together
      * when the end listener removes the info from mRunningItemAnimations
      * (GC does the reclamation there). Here the info owns the animator and

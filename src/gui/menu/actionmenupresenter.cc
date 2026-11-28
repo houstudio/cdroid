@@ -61,11 +61,9 @@ ActionMenuPresenter::~ActionMenuPresenter() {
     }
 
     // In-flight item animations: AOSP lets GC reclaim the infos (and their
-    // animators) whenever the presenter dies; here each animator is
-    // cancel()ed first so the AnimationHandler drops it, then the info
-    // frees itself and its animator. The vector is emptied BEFORE the
-    // cancels - each cancel fires its end listener, which would otherwise
-    // erase from the vector this loop walks.
+    // animators). The vector is emptied BEFORE the cancels — each cancel
+    // fires its end listener, which would otherwise erase from the vector
+    // this loop walks. The info's sp frees its animator.
     std::vector<ItemAnimationInfo*> running = mRunningItemAnimations;
     mRunningItemAnimations.clear();
     for (ItemAnimationInfo* info : running) {
@@ -992,21 +990,16 @@ ActionMenuPresenter::MenuItemLayoutInfo::MenuItemLayoutInfo(View* view, bool pre
     this->view = view;
 }
 
-ActionMenuPresenter::ItemAnimationInfo::ItemAnimationInfo(int id, MenuItemLayoutInfo* info, Animator* anim, int animType) {
+ActionMenuPresenter::ItemAnimationInfo::ItemAnimationInfo(int id, MenuItemLayoutInfo* info, sp<Animator> anim, int animType) {
     this->id = id;
     menuItemLayoutInfo = info;
-    animator = anim;
+    animator = std::move(anim);
     this->animType = animType;
 }
 
 ActionMenuPresenter::ItemAnimationInfo::~ItemAnimationInfo() {
-    /* GC-equivalent ownership (header note). The animator is deleted here
-     * on every path: from the end listener this runs mid-dispatch, which
-     * the port's endAnimation is built for (listener snapshot; cancel()/
-     * doAnimationFrame touch nothing but locals after endAnimation) and
-     * layouttransition.cc's end callbacks already do the same; from the
-     * presenter's teardown sweep the animator was cancel()ed first, so it
-     * is inert and unregistered from the AnimationHandler. */
-    delete animator;
+    // animator is sp-held: released here (the end-listener's `delete done`
+    // path) after the end unwind — the base's conditional self-pin owns
+    // the dispatch window.
 }
 }/*endof namespace*/
