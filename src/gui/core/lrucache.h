@@ -11,6 +11,7 @@
 
 #include <core/cdroidefs.h>
 #include <list>
+#include <unordered_map>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -72,13 +73,13 @@ private:
         K first;
         V second;
     };
-    std::list<Entry> mMap;              // access order, front = eldest
+    // LinkedHashMap parity: the hash index beside the access-ordered list.
+    // get/put/remove are O(1); the list alone carries the order.
+    // K needs std::hash<K> and operator== (Java's LinkedHashMap requires
+    // equals/hashCode — same contract).
+    std::unordered_map<K, typename std::list<Entry>::iterator> mIndex;
 
-    // No index map: get() walks the list (O(n), fine for the small framework
-    // caches this class targets; the landed DrawableCache keeps its own hash
-    // index). Java's LinkedHashMap is hash-indexed — port consumers wanting
-    // O(1) get keep their own index beside the cache, exactly like
-    // resourcesimpl.cc's DrawableCache does today.
+    std::list<Entry> mMap;              // access order, front = eldest
 
 protected:
     mutable std::mutex mMutex;
@@ -227,6 +228,7 @@ public:
                 key = mMap.front().first;
                 value = mMap.front().second;
                 mMap.pop_front();
+                mIndex.erase(key);
                 mSize -= safeSizeOf(key, value);
                 mEvictionCount++;
             }
@@ -385,50 +387,43 @@ private:
 
     // --- the LinkedHashMap access-order machinery, mutex held ---
     V findByKey(const K& key) {
-        for (auto it = mMap.begin(); it != mMap.end(); ++it) {
-            if (it->first == key) {
-                // accessOrder=true: move to the tail (most recent)
-                mMap.splice(mMap.end(), mMap, it);
-                return mMap.back().second;
-            }
-        }
-        return nullptr;
+        const auto idx = mIndex.find(key);
+        if (idx == mIndex.end()) return nullptr;
+        // accessOrder=true: move to the tail (most recent)
+        mMap.splice(mMap.end(), mMap, idx->second);
+        idx->second = std::prev(mMap.end());
+        return mMap.back().second;
     }
 
     V putLocked(const K& key, V value) {
-        for (auto it = mMap.begin(); it != mMap.end(); ++it) {
-            if (it->first == key) {
-                V previous = it->second;
-                // replace: drop the node, re-append as newest (access order)
-                mMap.erase(it);
-                mMap.push_back(Entry{key, value});
-                return previous;
-            }
+        const auto idx = mIndex.find(key);
+        if (idx != mIndex.end()) {
+            V previous = idx->second->second;
+            mMap.erase(idx->second);           // re-append as newest (access order)
+            mMap.push_back(Entry{key, value});
+            idx->second = std::prev(mMap.end());
+            return previous;
         }
         mMap.push_back(Entry{key, value});
+        mIndex.emplace(key, std::prev(mMap.end()));
         return nullptr;
     }
 
     void unputLocked(const K& key, V previous) {
         // get()'s create-conflict undo: restore the pre-existing value.
-        for (auto it = mMap.begin(); it != mMap.end(); ++it) {
-            if (it->first == key) {
-                it->second = previous;
-                return;
-            }
+        const auto idx = mIndex.find(key);
+        if (idx != mIndex.end()) {
+            idx->second->second = previous;
         }
-        mMap.push_back(Entry{key, previous});
     }
 
     V eraseByKey(const K& key) {
-        for (auto it = mMap.begin(); it != mMap.end(); ++it) {
-            if (it->first == key) {
-                V previous = it->second;
-                mMap.erase(it);
-                return previous;
-            }
-        }
-        return nullptr;
+        const auto idx = mIndex.find(key);
+        if (idx == mIndex.end()) return nullptr;
+        V previous = idx->second->second;
+        mMap.erase(idx->second);
+        mIndex.erase(idx);
+        return previous;
     }
 };
 

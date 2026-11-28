@@ -21,6 +21,7 @@
 #include <sstream>
 
 // androidfw native readers — hidden from resourcesimpl.h (the facade contract).
+#include <core/lrucache.h>                // LruCache (DrawableCache base)
 #include <content/androidfw/resourcetypes.h>  // ResTable_config, Res_value, pakPathCandidates
 #include <content/androidfw/assetmanager2.h>  // AM2 engine (ResolvedBag, SelectedValue)
 #include <content/androidfw/LocaleData.h>     // localeDataComputeScript (arsc locale config)
@@ -731,121 +732,91 @@ static void PruneRetiredThemedGenerationsCb(EntryMap& entries, uint64_t& prunedV
     }
 }
 
-class ResourcesImpl::DrawableCache {
+class ResourcesImpl::DrawableCache : public cdroid::LruCache<uint64_t,
+        std::shared_ptr<Drawable::ConstantState>*> {
 public:
-    DrawableCache() {
+    DrawableCache()
+        : LruCache(16 /*placeholder; resized from RAM below*/) {
         // 1/16 of physical RAM (Android's LruCache bitmap guidance); clamp to
         // [8MB, 64MB] so tiny and huge boards both get a sane budget.
         const long pages = sysconf(_SC_PHYS_PAGES);
         const long pageSize = sysconf(_SC_PAGE_SIZE);
         const uint64_t bytes = (pages > 0 && pageSize > 0)
                 ? (uint64_t)pages * (uint64_t)pageSize / 16 : 0;
-        mBudget = bytes ? std::min<uint64_t>(std::max<uint64_t>(bytes, 8u << 20), 64u << 20)
-                        : (16u << 20);
+        const uint64_t budget = bytes
+                ? std::min<uint64_t>(std::max<uint64_t>(bytes, 8u << 20), 64u << 20)
+                : (16u << 20);
+        LruCache::resize((int)std::min<uint64_t>(budget, 0x7fffffff));
     }
 
-    void clear() {   // AOSP onConfigurationChange drops entries
-        std::lock_guard<std::mutex> lock(mMutex);
-        mEntries.clear();
-        mLru.clear();
-        mBytes = 0;
-    }
+    // AOSP onConfigurationChange drops entries
+    void clear() { evictAll(); }
 
     // Test hook: shrink the budget so the eviction path is observable on big
     // hosts (the real budget is 1/16 RAM clamped [8,64]MB — x64 boards never
     // fill it with framework drawables). Returns the previous budget.
-    uint64_t setBudgetForTest(uint64_t bytes) { std::lock_guard<std::mutex> lock(mMutex); const uint64_t old = mBudget; mBudget = bytes; return old; }
-    uint64_t cachedBytesForTest() const { std::lock_guard<std::mutex> lock(mMutex); return mBytes; }
-    size_t cachedCountForTest() const { std::lock_guard<std::mutex> lock(mMutex); return mEntries.size(); }
+    uint64_t setBudgetForTest(uint64_t bytes) {
+        const uint64_t old = (uint64_t)LruCache::maxSize();
+        LruCache::resize((int)std::min<uint64_t>(bytes, 0x7fffffff));
+        return old;
+    }
+    uint64_t cachedBytesForTest() const { return (uint64_t)LruCache::size(); }
+    size_t cachedCountForTest() const { return LruCache::snapshot().size(); }
 
     std::shared_ptr<Drawable::ConstantState> get(uint64_t key) {
-        std::lock_guard<std::mutex> lock(mMutex);
-        auto it = mEntries.find(key);
-        if (it == mEntries.end()) return nullptr;
-        // LRU bump: move to the back (most recently used).
-        it->second.lruIt->second = mLru.back().second + 1;   // monotonic stamp
-        mLru.splice(mLru.end(), mLru, it->second.lruIt);
-        it->second.lruIt = std::prev(mLru.end());
-        return it->second.cs;
+        std::shared_ptr<Drawable::ConstantState>* p = LruCache::get(key);
+        return p ? *p : std::shared_ptr<Drawable::ConstantState>();
     }
 
     void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
         if (!cs) return;
-        const uint64_t bytes = 16 + estimateBytes(cs);
-        std::lock_guard<std::mutex> lock(mMutex);
-        auto it = mEntries.find(key);
-        if (it != mEntries.end()) {   // replace: drop the old entry's accounting
-            mBytes -= it->second.bytes;
-            mLru.erase(it->second.lruIt);
-            mEntries.erase(it);
-        }
-        mLru.emplace_back(key, mLru.empty() ? 1 : mLru.back().second + 1);
-        Entry e{cs, bytes, std::prev(mLru.end())};
-        mEntries.emplace(key, std::move(e));
-        mBytes += bytes;
-        evictIfNeeded();
+        // The cache owns one heap slot per entry (the LruCache value contract
+        // is a pointer; the shared_ptr lives in it, so eviction drops the
+        // ref — the entryRemoved override frees the slot).
+        std::shared_ptr<Drawable::ConstantState>* slot =
+                new std::shared_ptr<Drawable::ConstantState>(cs);
+        // The base put fires entryRemoved for any replaced previous slot —
+        // entryRemoved owns the free (AOSP remove(): "if (previous != null)
+        // entryRemoved"); the caller must not also delete the return value.
+        (void)LruCache::put(key, slot);
         pruneRetired();
     }
 
 private:
-    struct Entry {
-        std::shared_ptr<Drawable::ConstantState> cs;
-        uint64_t bytes;
-        std::list<std::pair<uint64_t, uint64_t>>::iterator lruIt;   // (key, stamp)
-    };
-
-    // MAJOR-1/MAJOR-2 (review): the plain-map prune decodes the generation
-    // at >>32, but THIS cache's key packs it at <<48 (drawableCacheKey) —
-    // every themed entry would look retired and die once the 64-entry gate
-    // opened. And erasing from mEntries alone orphans the LRU node and leaks
-    // the byte accounting. Use the callback variant with this cache's own key
-    // decoder and full bookkeeping on erase.
+    // The retired-generation prune (ThemedResourceCache.pruneLocked), riding
+    // the LruCache's hashed remove: same lazy gates as the plain-map variant
+    // (registry revision advanced AND >= 64 entries — AOSP shouldPrune), key
+    // layout = generation<<48 (MAJOR-1 note above). The base class's
+    // accounting unwinds per remove; entryRemoved frees the slot.
     void pruneRetired() {
-        PruneRetiredThemedGenerationsCb(mEntries, mPrunedVersion,
-            [](uint64_t key, const std::unordered_set<uint32_t>& live) {
-                const uint32_t generation = static_cast<uint32_t>(key >> 48);
-                return generation != 0 && live.count(generation) == 0;
-            },
-            [this](Entry& e) {
-                mBytes -= e.bytes;
-                mLru.erase(e.lruIt);
-            });
-    }
-
-    static uint64_t estimateBytes(const std::shared_ptr<Drawable::ConstantState>& cs) {
-        return cs->estimateMemoryBytes();
-    }
-
-    void evictIfNeeded() {
-        while (mBytes > mBudget && mLru.size() > 1) {   // never evict the just-put entry
-            const uint64_t victim = mLru.front().first;
-            auto it = mEntries.find(victim);
-            if (it == mEntries.end()) { mLru.pop_front(); continue; }
-            mBytes -= it->second.bytes;
-            mEntries.erase(it);
-            mLru.pop_front();
+        static constexpr size_t kPruneThreshold = 64;
+        const uint64_t version = Theme::CacheGenerationRegistryVersion();
+        if (version == mPrunedVersion) return;
+        if (snapshot().size() < kPruneThreshold) return;
+        mPrunedVersion = version;
+        std::unordered_set<uint32_t> live;
+        Theme::CollectLiveCacheGenerations(live);
+        std::vector<uint64_t> doomed;
+        for (const auto& kv : snapshot()) {
+            const uint32_t generation = static_cast<uint32_t>(kv.first >> 48);
+            if (generation != 0 && live.count(generation) == 0) doomed.push_back(kv.first);
+        }
+        for (uint64_t key : doomed) {
+            (void)LruCache::remove(key);   // entryRemoved frees the slot
         }
     }
 
-    // Java's ThemedResourceCache holds WeakReferences that the GC keeps alive
-    // until memory pressure — a C++ weak_ptr dies the instant the caller's
-    // prototype goes away, so the "load → clone → delete" pattern
-    // (Context.getDrawable → newDrawable → delete proto) re-decoded the whole
-    // image on every lookup (PNG inflate + per-pixel transparency scan).
-    // The behavioral translation of GC-soft is strong refs + pressure
-    // eviction: a byte-budgeted LRU (Android's own LruCache bitmap guidance,
-    // 1/16 RAM clamped [8,64]MB). Configuration change clears the table;
-    // retired theme generations prune via the callback variant above.
-    // AOSP guards ThemedResourceCache with synchronized — CDROID reads can
-    // arrive from AsyncLayoutInflater worker threads, so the three mutation
-    // points (get/put/clear) share this short-critical-section mutex; it is
-    // NOT recursive: prune/evict run under put's lock.
-    std::unordered_map<uint64_t, Entry> mEntries;
-    std::list<std::pair<uint64_t, uint64_t>> mLru;   // front = least recent
-    uint64_t mBytes = 0;
-    uint64_t mBudget;
     uint64_t mPrunedVersion = 0;
-    mutable std::mutex mMutex;
+
+protected:
+    int sizeOf(const uint64_t&, std::shared_ptr<Drawable::ConstantState>* value) override {
+        return (int)std::min<uint64_t>(16 + (*value)->estimateMemoryBytes(), 0x7fffffff);
+    }
+
+    void entryRemoved(bool, const uint64_t&, std::shared_ptr<Drawable::ConstantState>* oldValue,
+            std::shared_ptr<Drawable::ConstantState>*) override {
+        delete oldValue;   // free the slot; the shared_ptr's dtor drops the ref
+    }
 };
 
 class ResourcesImpl::ColorStateListCache {
