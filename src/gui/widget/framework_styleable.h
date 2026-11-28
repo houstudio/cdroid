@@ -1882,6 +1882,18 @@ namespace internal { namespace R CDROID_PUBLIC_API { namespace styleable {
     extern const uint32_t EditTextPreference[];
     constexpr int EditTextPreference_useSimpleSummaryProvider = 0;
 
+    // LockPatternView (9 attrs)
+    extern const uint32_t LockPatternView[];
+    constexpr int LockPatternView_aspect = 0;
+    constexpr int LockPatternView_dotActivatedColor = 1;
+    constexpr int LockPatternView_dotColor = 2;
+    constexpr int LockPatternView_enlargeVertexEntryArea = 3;
+    constexpr int LockPatternView_errorColor = 4;
+    constexpr int LockPatternView_keepDotActivated = 5;
+    constexpr int LockPatternView_pathColor = 6;
+    constexpr int LockPatternView_regularColor = 7;
+    constexpr int LockPatternView_successColor = 8;
+
     // ListPreference (3 attrs)
     extern const uint32_t ListPreference[];
     constexpr int ListPreference_entries = 0;

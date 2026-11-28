@@ -193,7 +193,7 @@ endif(ENABLE_DAYTIME_WIDGETS)
 list(APPEND WIDGET_SOURCES
     widget/slidingpanelayout.cc
     widget/mediacontroller.cc
-    widget/patternlockview.cc
+    widget/lockpatternview.cc
 
     widget/actionbar.cc
     widget/toolbar.cc

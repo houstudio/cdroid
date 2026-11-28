@@ -333,6 +333,9 @@ namespace internal { namespace R { namespace styleable {
     const uint32_t CheckBoxPreference[] = { 0x010101ef, 0x010101f0, 0x010101f1, 0 };
     const uint32_t DialogPreference[] = { 0x010101f2, 0x010101f3, 0x010101f4, 0x010101f5, 0x010101f6, 0x010101f7, 0 };
     const uint32_t EditTextPreference[] = { 0x010d012a, 0 };
+    const uint32_t LockPatternView[] = {
+        0x010d0019, 0x010d0042, 0x010d0043, 0x010d0050, 0x010d0051, 0x010d007d, 0x010d00b4,
+        0x010d00e2, 0x010d0106, 0 };
     const uint32_t ListPreference[] = { 0x010100b2, 0x010101f8, 0x010d012a, 0 };
     const uint32_t MultiSelectListPreference[] = { 0x010100b2, 0x010101f8, 0 };
     const uint32_t SwitchPreference[] = { 0x010101ef, 0x010101f0, 0x010101f1, 0x0101036b, 0x0101036c, 0 };

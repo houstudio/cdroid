@@ -181,6 +181,7 @@ PreferenceHeader
 CheckBoxPreference
 DialogPreference
 EditTextPreference
+LockPatternView
 ListPreference
 MultiSelectListPreference
 SwitchPreference
