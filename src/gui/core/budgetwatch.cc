@@ -72,8 +72,8 @@ void BudgetWatch::forceSoft() {
     // --trim-level=soft: one SOFT broadcast (RUNNING_MODERATE - the level
     // the tick's soft arm uses), synchronously, same dispatch shape as
     // forceTrim below.
-    CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_RUNNING_MODERATE);
-    App::getInstance().onTrimMemory(ComponentCallbacks2::TRIM_MEMORY_RUNNING_MODERATE);
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE);
+    App::getInstance().onTrimMemory(CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE);
 }
 
 void BudgetWatch::forceTrim() {
@@ -81,8 +81,8 @@ void BudgetWatch::forceTrim() {
     // registry copies its listener list under the lock and dispatches outside
     // it — same thread is fine. Then the app-level face (AOSP order: caches
     // first, Application.onTrimMemory after).
-    CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
-    App::getInstance().onTrimMemory(ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+    App::getInstance().onTrimMemory(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
 }
 
 void BudgetWatch::arm() {
@@ -107,12 +107,12 @@ void BudgetWatch::tick() {
             // A second consecutive over-budget tick: hard level (AOSP's
             // "once a level is received it may not receive lower ones").
             s.hard++;
-            CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
-            App::getInstance().onTrimMemory(ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
+            CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+            App::getInstance().onTrimMemory(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
         } else {
             s.soft++;
-            CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_RUNNING_MODERATE);
-            App::getInstance().onTrimMemory(ComponentCallbacks2::TRIM_MEMORY_RUNNING_MODERATE);
+            CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE);
+            App::getInstance().onTrimMemory(CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE);
         }
         s.overBudgetLastTick = true;
     } else {

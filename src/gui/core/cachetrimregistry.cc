@@ -13,93 +13,72 @@ namespace cdroid {
 // ---- CacheTrimRegistry -------------------------------------------------------
 
 std::mutex CacheTrimRegistry::sMutex;
-std::vector<std::weak_ptr<CacheTrimRegistry::Node>> CacheTrimRegistry::sListeners;
+std::vector<CacheTrimRegistry::Listener> CacheTrimRegistry::sListeners;
 
-std::shared_ptr<void> CacheTrimRegistry::registerListener(Listener listener) {
-    auto node = std::make_shared<Node>();
-    node->listener = std::move(listener);
+void CacheTrimRegistry::registerListener(const Listener& listener) {
+    if (listener == nullptr) return;   // AOSP registers nothing for a null callback
     std::lock_guard<std::mutex> lock(sMutex);
-    sListeners.emplace_back(node);
-    return node;   // the shared_ptr<Node> IS the registration handle
+    sListeners.push_back(listener);   // identity-sharing copy (CallbackBase)
 }
 
-void CacheTrimRegistry::unregisterListener(const std::shared_ptr<void>& handle) {
-    // The handle is the shared_ptr<Node>; find the matching weak_ptr and drop
-    // it. The Node itself dies when the handle (or our reference) goes.
+void CacheTrimRegistry::unregisterListener(const Listener& listener) {
+    // Identity match (CallbackBase operator==): every registration whose
+    // functor shares the caller's identity is detached - a listener may have
+    // been registered twice, and AOSP's unregister detaches the object, not
+    // one slot of it.
     std::lock_guard<std::mutex> lock(sMutex);
-    for (auto it = sListeners.begin(); it != sListeners.end(); ++it) {
-        // Owner-equivalence: same control block.
-        if (!handle.owner_before(*it) && !it->owner_before(handle)) {
-            sListeners.erase(it);
-            return;
-        }
-    }
+    sListeners.erase(std::remove_if(sListeners.begin(), sListeners.end(),
+            [&listener](const Listener& l) { return l == listener; }),
+            sListeners.end());
 }
 
 void CacheTrimRegistry::trim(int level) {
-    // Copy the LIVE nodes under the lock; dispatch outside it (AOSP semantics:
+    // Snapshot the table under the lock; dispatch outside it (AOSP semantics:
     // a listener unregistering itself mid-dispatch is legal and affects the
-    // next trim).
-    std::vector<std::shared_ptr<Node>> live;
+    // NEXT trim, not this dispatch).
+    std::vector<Listener> live;
     {
         std::lock_guard<std::mutex> lock(sMutex);
-        live.reserve(sListeners.size());
-        for (auto it = sListeners.begin(); it != sListeners.end();) {
-            std::shared_ptr<Node> node = it->lock();
-            if (node) {
-                live.push_back(std::move(node));
-                ++it;
-            } else {
-                it = sListeners.erase(it);   // handle dropped: reap now
-            }
-        }
+        live = sListeners;
     }
-    for (const auto& node : live) {
-        node->listener(level);
+    for (auto& listener : live) {
+        listener(level);   // CallbackBase::operator() is non-const (tree-wide)
     }
 }
 
 size_t CacheTrimRegistry::listenerCount() {
     std::lock_guard<std::mutex> lock(sMutex);
-    size_t n = 0;
-    for (auto& w : sListeners) {
-        if (!w.expired()) ++n;
-    }
-    return n;
+    return sListeners.size();
 }
 
 // ---- CacheRegistry ------------------------------------------------------------
 
 std::mutex CacheRegistry::sMutex;
-std::vector<CacheRegistry::Node> CacheRegistry::sCaches;
+std::vector<CacheReportEntry> CacheRegistry::sCaches;
 
-void CacheRegistry::add(const std::string& name,
-        std::function<uint64_t()> bytes, std::function<void(int)> trim) {
+void CacheRegistry::add(const CacheReportEntry& entry) {
     std::lock_guard<std::mutex> lock(sMutex);
-    // Replace-or-append by name (AOSP registerComponentCallbacks on the same
-    // object twice stays one entry; here the NAME is the identity).
+    // Replace-or-append by EventSet identity (registering the same cache
+    // object twice stays one entry; the identity is the mID the copies share,
+    // the name is a log label only).
     for (auto& n : sCaches) {
-        if (n.name == name) {
-            n.bytes = std::move(bytes);
-            n.trim = std::move(trim);
+        if (n == entry) {
+            n = entry;   // re-registration refreshes the slots
             return;
         }
     }
-    sCaches.push_back(Node{name, std::move(bytes), std::move(trim)});
+    sCaches.push_back(entry);   // copy shares the EventSet identity
 }
 
-void CacheRegistry::remove(const std::string& name) {
+void CacheRegistry::remove(const CacheReportEntry& entry) {
     std::lock_guard<std::mutex> lock(sMutex);
-    for (auto it = sCaches.begin(); it != sCaches.end(); ++it) {
-        if (it->name == name) {
-            sCaches.erase(it);
-            return;
-        }
-    }
+    sCaches.erase(std::remove_if(sCaches.begin(), sCaches.end(),
+            [&entry](const CacheReportEntry& n) { return n == entry; }),
+            sCaches.end());
 }
 
 void CacheRegistry::trimAll(int level) {
-    std::vector<Node> snapshot;
+    std::vector<CacheReportEntry> snapshot;
     {
         std::lock_guard<std::mutex> lock(sMutex);
         snapshot = sCaches;   // copy the functors out; dispatch outside the lock
@@ -110,7 +89,7 @@ void CacheRegistry::trimAll(int level) {
 }
 
 uint64_t CacheRegistry::totalBytes() {
-    std::vector<Node> snapshot;
+    std::vector<CacheReportEntry> snapshot;
     {
         std::lock_guard<std::mutex> lock(sMutex);
         snapshot = sCaches;

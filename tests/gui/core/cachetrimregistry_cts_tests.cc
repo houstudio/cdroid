@@ -35,99 +35,97 @@ protected:
 // ComponentCallbacks2 levels preserve AOSP numeric values — caches switch on
 // these; a renumbering would silently re-route every future switch.
 TEST_F(TrimRegistryTest, TrimLevelsMatchAOSPValues) {
-    EXPECT_EQ(5,  ComponentCallbacks2::TRIM_MEMORY_RUNNING_MODERATE);
-    EXPECT_EQ(10, ComponentCallbacks2::TRIM_MEMORY_RUNNING_LOW);
-    EXPECT_EQ(15, ComponentCallbacks2::TRIM_MEMORY_RUNNING_CRITICAL);
-    EXPECT_EQ(20, ComponentCallbacks2::TRIM_MEMORY_UI_HIDDEN);
-    EXPECT_EQ(40, ComponentCallbacks2::TRIM_MEMORY_BACKGROUND);
-    EXPECT_EQ(60, ComponentCallbacks2::TRIM_MEMORY_MODERATE);
-    EXPECT_EQ(80, ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
+    EXPECT_EQ(5,  CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE);
+    EXPECT_EQ(10, CacheTrimRegistry::TRIM_MEMORY_RUNNING_LOW);
+    EXPECT_EQ(15, CacheTrimRegistry::TRIM_MEMORY_RUNNING_CRITICAL);
+    EXPECT_EQ(20, CacheTrimRegistry::TRIM_MEMORY_UI_HIDDEN);
+    EXPECT_EQ(40, CacheTrimRegistry::TRIM_MEMORY_BACKGROUND);
+    EXPECT_EQ(60, CacheTrimRegistry::TRIM_MEMORY_MODERATE);
+    EXPECT_EQ(80, CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
 }
 
-// Register -> trim reaches the listener with the level; drop the handle ->
-// the listener detaches (AOSP unregisterComponentCallbacks).
+// Register -> trim reaches the listener with the level; unregister by the
+// IDENTITY copy -> the listener detaches (AOSP unregisterComponentCallbacks).
 TEST_F(TrimRegistryTest, RegisterReceivesAndDetachStops) {
     std::atomic<int> got{-1};
-    std::atomic<int> afterDetach{0};
-    size_t before;
-    {
-        auto handle = CacheTrimRegistry::registerListener(
-                [&](int level) { got = level; });
-        before = CacheTrimRegistry::listenerCount();
-        CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_BACKGROUND);
-        EXPECT_EQ(ComponentCallbacks2::TRIM_MEMORY_BACKGROUND, got.load());
-    }   // handle dropped = unregistered
-    CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_COMPLETE);
-    // No further dispatch to the dead listener; count back to baseline.
+    CacheTrimRegistry::Listener listener([&](int level) { got = level; });
+    CacheTrimRegistry::registerListener(listener);
+    const size_t before = CacheTrimRegistry::listenerCount();
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_BACKGROUND);
+    EXPECT_EQ(CacheTrimRegistry::TRIM_MEMORY_BACKGROUND, got.load());
+    CacheTrimRegistry::unregisterListener(listener);   // identity detach
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_COMPLETE);
+    // No further dispatch to the detached listener; count back to baseline.
     EXPECT_GE(before, 1u);
-    EXPECT_LT(CacheTrimRegistry::listenerCount(), before + 1);
-    (void)afterDetach;
+    EXPECT_LT(CacheTrimRegistry::listenerCount(), before);
 }
 
-// Explicit unregister with the handle (AOSP's unregisterComponentCallbacks
-// counterpart), not just scope-drop.
+// Unregister with a DIFFERENT-identity lambda is a no-op (identity model:
+// CallbackBase compares shared functor identity, not behavior).
 TEST_F(TrimRegistryTest, ExplicitUnregister) {
     size_t before = CacheTrimRegistry::listenerCount();
-    auto handle = CacheTrimRegistry::registerListener([](int) {});
+    CacheTrimRegistry::Listener a([](int) {});
+    CacheTrimRegistry::registerListener(a);
     EXPECT_EQ(before + 1, CacheTrimRegistry::listenerCount());
-    CacheTrimRegistry::unregisterListener(handle);
+    CacheTrimRegistry::unregisterListener(a);
+    EXPECT_EQ(before, CacheTrimRegistry::listenerCount());
+    // A fresh lambda never shares a with a's identity: no-op.
+    CacheTrimRegistry::unregisterListener(CacheTrimRegistry::Listener([](int) {}));
     EXPECT_EQ(before, CacheTrimRegistry::listenerCount());
 }
 
 // All levels broadcast through: the seven AOSP levels reach listeners as-is.
 TEST_F(TrimRegistryTest, AllLevelsDispatch) {
     std::vector<int> levels;
-    auto handle = CacheTrimRegistry::registerListener(
-            [&](int level) { levels.push_back(level); });
+    CacheTrimRegistry::Listener listener([&](int level) { levels.push_back(level); });
+    CacheTrimRegistry::registerListener(listener);
     for (int lv : {5, 10, 15, 20, 40, 60, 80}) {
         CacheTrimRegistry::trim(lv);
     }
     EXPECT_EQ((std::vector<int>{5, 10, 15, 20, 40, 60, 80}), levels);
+    CacheTrimRegistry::unregisterListener(listener);
 }
 
 // A listener unregistering ITSELF from inside its own callback is legal
 // (AOSP dispatch semantics); it affects the NEXT trim, not this dispatch.
 TEST_F(TrimRegistryTest, SelfUnregisterInsideDispatch) {
-    std::shared_ptr<void> handle;
     int calls = 0;
-    handle = CacheTrimRegistry::registerListener([&](int) {
+    CacheTrimRegistry::Listener listener([&](int) {
         calls++;
-        if (handle) {
-            CacheTrimRegistry::unregisterListener(handle);
-            handle = nullptr;
-        }
+        CacheTrimRegistry::unregisterListener(listener);   // self-detach by identity
     });
-    CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_UI_HIDDEN);
-    CacheTrimRegistry::trim(ComponentCallbacks2::TRIM_MEMORY_UI_HIDDEN);
+    CacheTrimRegistry::registerListener(listener);
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_UI_HIDDEN);
+    CacheTrimRegistry::trim(CacheTrimRegistry::TRIM_MEMORY_UI_HIDDEN);
     EXPECT_EQ(1, calls) << "the self-unregistered listener received a second trim";
 }
 
 // Registration order is the dispatch order (AOSP's list order).
 TEST_F(TrimRegistryTest, DispatchOrderIsRegistrationOrder) {
     std::vector<int> seq;
-    std::vector<std::shared_ptr<void>> handles;
+    std::vector<CacheTrimRegistry::Listener> listeners;
     for (int i : {1, 2, 3}) {
-        handles.push_back(CacheTrimRegistry::registerListener(
-                [&, i](int) { seq.push_back(i); }));
+        listeners.push_back(CacheTrimRegistry::Listener([&, i](int) { seq.push_back(i); }));
+        CacheTrimRegistry::registerListener(listeners.back());
     }
     CacheTrimRegistry::trim(20);
     EXPECT_EQ((std::vector<int>{1, 2, 3}), seq);
     CacheTrimRegistry::trim(20);
     EXPECT_EQ((std::vector<int>{1, 2, 3, 1, 2, 3}), seq);
+    for (auto& l : listeners) CacheTrimRegistry::unregisterListener(l);
 }
 
 // Cross-thread register/unregister during dispatch stays consistent
 // (registry lock vs dispatch outside it).
 TEST_F(TrimRegistryTest, ConcurrentRegisterDuringTrim) {
     std::atomic<int> received{0};
-    auto keeper = CacheTrimRegistry::registerListener(
-            [&](int) { received++; });
-    std::vector<std::shared_ptr<void>> churn;
+    CacheTrimRegistry::Listener keeper([&](int) { received++; });
+    CacheTrimRegistry::registerListener(keeper);
     std::thread churner([&] {
         for (int i = 0; i < 200; ++i) {
-            churn.push_back(CacheTrimRegistry::registerListener([](int) {}));
-            CacheTrimRegistry::unregisterListener(churn.back());
-            churn.pop_back();
+            CacheTrimRegistry::Listener ephemeral([](int) {});
+            CacheTrimRegistry::registerListener(ephemeral);
+            CacheTrimRegistry::unregisterListener(ephemeral);
         }
     });
     for (int i = 0; i < 200; ++i) {
@@ -142,43 +140,66 @@ TEST_F(TrimRegistryTest, ConcurrentRegisterDuringTrim) {
 class CacheRegistryTest : public testing::Test {};
 
 TEST_F(CacheRegistryTest, AddReportTrimRemove) {
-    const std::string name = "test-cache-alpha";
     uint64_t reported = 1234;
     int trimmed = -1;
-    CacheRegistry::add(name,
-            [&] { return reported; },
-            [&](int level) { trimmed = level; });
-    EXPECT_EQ(1u + 0u + 0u + (uint64_t)CacheRegistry::cacheCount() - CacheRegistry::cacheCount() + 1u - 1u,
-              (uint64_t)CacheRegistry::cacheCount()) << "sanity";
-    EXPECT_LT(name.size(), 64u);
+    CacheReportEntry entry;
+    entry.name = "test-cache-alpha";
+    entry.bytes = [&] { return reported; };
+    entry.trim = [&](int level) { trimmed = level; };
+    const size_t before = CacheRegistry::cacheCount();
+    CacheRegistry::add(entry);
+    EXPECT_EQ(before + 1, CacheRegistry::cacheCount());
 
-    const uint64_t before = CacheRegistry::totalBytes();
-    (void)before;
-    CacheRegistry::trimAll(ComponentCallbacks2::TRIM_MEMORY_MODERATE);
-    EXPECT_EQ(ComponentCallbacks2::TRIM_MEMORY_MODERATE, trimmed);
+    CacheRegistry::trimAll(CacheTrimRegistry::TRIM_MEMORY_MODERATE);
+    EXPECT_EQ(CacheTrimRegistry::TRIM_MEMORY_MODERATE, trimmed);
 
-    CacheRegistry::remove(name);
+    CacheRegistry::remove(entry);
+    EXPECT_EQ(before, CacheRegistry::cacheCount());
 }
 
-// Same-name add replaces (registering the same cache twice stays one entry).
-TEST_F(CacheRegistryTest, SameNameReplaces) {
+// Same-OBJECT add replaces (registering the same cache twice stays one entry);
+// a DIFFERENT object with the same NAME is a distinct cache (identity, not
+// the log label, is the key).
+TEST_F(CacheRegistryTest, SameObjectReplaces) {
     int a = 0, b = 0;
-    CacheRegistry::add("dup-cache", [&] { return 1u; }, [&](int) { a++; });
+    CacheReportEntry first;
+    first.name = "dup-cache";
+    first.bytes = [&] { return 1u; };
+    first.trim = [&](int) { a++; };
+    CacheRegistry::add(first);
     const size_t afterFirst = CacheRegistry::cacheCount();
-    CacheRegistry::add("dup-cache", [&] { return 2u; }, [&](int) { b++; });
-    EXPECT_EQ(afterFirst, CacheRegistry::cacheCount())
-            << "re-adding an existing name created a second entry";
+
+    CacheReportEntry second;   // same name, different EventSet identity
+    second.name = "dup-cache";
+    second.bytes = [&] { return 2u; };
+    second.trim = [&](int) { b++; };
+    CacheRegistry::add(second);
+    EXPECT_EQ(afterFirst + 1, CacheRegistry::cacheCount())
+            << "a different cache object with a reused name must be its own entry";
+
     CacheRegistry::trimAll(20);
-    EXPECT_EQ(1, b) << "the replaced entry's callback did not fire";
-    EXPECT_EQ(0, a) << "the stale entry's callback also fired";
-    CacheRegistry::remove("dup-cache");
+    EXPECT_EQ(1, a);
+    EXPECT_EQ(1, b);
+
+    // Re-adding the SAME object refreshes its slots in place (one entry).
+    CacheReportEntry refreshed;   // copies of FIRST share its identity
+    refreshed = first;
+    refreshed.bytes = [&] { return 3u; };
+    CacheRegistry::add(refreshed);
+    EXPECT_EQ(afterFirst + 1, CacheRegistry::cacheCount())
+            << "re-registering the same cache object created a second entry";
+
+    CacheRegistry::remove(first);
+    CacheRegistry::remove(second);
     EXPECT_EQ(afterFirst - 1, CacheRegistry::cacheCount());
 }
 
-// remove of an absent name is a no-op.
+// remove of an unregistered identity is a no-op.
 TEST_F(CacheRegistryTest, RemoveAbsentIsNoOp) {
     const size_t n = CacheRegistry::cacheCount();
-    CacheRegistry::remove("no-such-cache-ever");
+    CacheReportEntry stranger;
+    stranger.name = "no-such-cache-ever";
+    CacheRegistry::remove(stranger);
     EXPECT_EQ(n, CacheRegistry::cacheCount());
 }
 

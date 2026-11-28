@@ -26,6 +26,7 @@
 #define __CDROID_CORE_TRIMREGISTRY_H__
 
 #include <core/cdroidefs.h>
+#include <core/callbackbase.h>   // OnTrimMemory: the tree's listener functor
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -33,25 +34,11 @@
 
 namespace cdroid {
 
-/** ComponentCallbacks2 constants (android-36 ComponentCallbacks2.java:112-173).
- * Numeric values preserved: caches switch on these levels. */
-struct ComponentCallbacks2 {
-    static constexpr int TRIM_MEMORY_RUNNING_MODERATE = 5;
-    static constexpr int TRIM_MEMORY_RUNNING_LOW = 10;
-    static constexpr int TRIM_MEMORY_RUNNING_CRITICAL = 15;
-    static constexpr int TRIM_MEMORY_UI_HIDDEN = 20;
-    static constexpr int TRIM_MEMORY_BACKGROUND = 40;
-    static constexpr int TRIM_MEMORY_MODERATE = 60;
-    static constexpr int TRIM_MEMORY_COMPLETE = 80;
-
-    /** The trim callback face (ComponentCallbacks2.onTrimMemory, :191). The
-     * name is the AOSP method: implement onTrimMemory(level) and release by
-     * level. Semantics per AOSP javadoc: levels are not a strict progression;
-     * the process may receive any level at any time, and once a level is
-     * received it may not receive lower ones. */
-    using OnTrimMemory = std::function<void(int level)>;
-};
-
+/* The trim levels (android-36 ComponentCallbacks2.java:112-173) live as
+ * CacheTrimRegistry nesting per the tree's single-face rule: the AOSP class
+ * is a constants+typedef bag only (no virtual, no state) - an independent
+ * struct in the port added a second name for the same face. Numeric values
+ * preserved: caches switch on these levels. */
 /** The process-wide trim broadcaster. Sources (the budgetwatch pressure loop,
  * a CLI --trim-level, the future MemoryLimiter) call trim(level); every
  * registered listener receives it. This registry itself carries no policy —
@@ -63,17 +50,38 @@ struct ComponentCallbacks2 {
  * AOSP's dispatch semantics). */
 class CDROID_PUBLIC_API CacheTrimRegistry {
 public:
-    using Listener = ComponentCallbacks2::OnTrimMemory;
+    /* The seven AOSP trim levels (ComponentCallbacks2.java:112-173), numeric
+     * values preserved. Semantics per AOSP javadoc: levels are not a strict
+     * progression; the process may receive any level at any time, and once a
+     * level is received it may not receive lower ones. */
+    static constexpr int TRIM_MEMORY_RUNNING_MODERATE = 5;
+    static constexpr int TRIM_MEMORY_RUNNING_LOW      = 10;
+    static constexpr int TRIM_MEMORY_RUNNING_CRITICAL = 15;
+    static constexpr int TRIM_MEMORY_UI_HIDDEN        = 20;
+    static constexpr int TRIM_MEMORY_BACKGROUND       = 40;
+    static constexpr int TRIM_MEMORY_MODERATE         = 60;
+    static constexpr int TRIM_MEMORY_COMPLETE         = 80;
 
-    /** Register a trim listener; the handle keeps it alive. AOSP
-     * Context.registerComponentCallbacks holds a strong ref until the
-     * unregistering counterpart.
-     * @return a registration handle; drop it (or call unregister) to detach. */
-    static std::shared_ptr<void> registerListener(Listener listener);
+    /** The trim callback face (AOSP onTrimMemory(level), the ComponentCallbacks2
+     * method whose name this keeps). CallbackBase: copies share the functor
+     * identity like every other listener slot in this tree (Handler callbacks,
+     * View listeners) - the std::function value-erasure had no remove/compare
+     * face at all. */
+    using OnTrimMemory = CallbackBase<void, int>;
+    using Listener = OnTrimMemory;
 
-    /** The unregistering counterpart (AOSP unregisterComponentCallbacks).
-     * Idempotent: unregistering an already-detached handle is a no-op. */
-    static void unregisterListener(const std::shared_ptr<void>& handle);
+    /** Register a trim listener (AOSP registerComponentCallbacks). The
+     * registry's node copy shares the functor identity with the caller's
+     * original (CallbackBase semantics), so a later unregisterListener with
+     * an identity-equal copy detaches it. No handle: registration is
+     * identity-owned, the unregistering counterpart is the only detach. */
+    static void registerListener(const Listener& listener);
+
+    /** The unregistering counterpart (AOSP unregisterComponentCallbacks):
+     * detach by LISTENER IDENTITY - CallbackBase copies share the functor,
+     * and every registry node holding an identity-equal copy is removed.
+     * Idempotent: unregistering an unregistered listener is a no-op. */
+    static void unregisterListener(const Listener& listener);
 
     /** Dispatch one trim level to every live listener, in registration
      * order. Listeners are copied out first: self-unregistration from
@@ -83,13 +91,13 @@ public:
     /** Test/inspection hook: how many listeners are registered. */
     static size_t listenerCount();
 
-    struct Node {
-        Listener listener;
-    };
-
 private:
     static std::mutex sMutex;
-    static std::vector<std::weak_ptr<Node>> sListeners;   // weak: the handle owns
+    /* Strong listener table (the handle/weak_ptr machinery retired with the
+     * handle-less register: identity in, identity out - the vector owns the
+     * registrations for the process lifetime, like every other EventSet-style
+     * listener table in this tree). */
+    static std::vector<Listener> sListeners;
     CacheTrimRegistry() = delete;   // static face only
 };
 
@@ -97,10 +105,16 @@ private:
  * that can report its bytes and trim by level. The trim registry broadcasts
  * levels; THIS face lets the (future) pressure loop ask each registered cache
  * what it holds — the accounting half of the broadcast. */
-struct CDROID_PUBLIC_API CacheReportEntry {
+/** The per-cache listener the registry stores: the cache's accounting and
+ * trim faces bundled as ONE EventSet object (the tree's listener-family
+ * convention — AnimatorListener/DrawerListener shape: identity-comparable,
+ * copies share the aggregate). The user's sketch: plain std::function slots
+ * on an EventSet body — the EventSet identity is the remove key, the
+ * CallbackBase slots stay private to the registry's dispatch. */
+struct CDROID_PUBLIC_API CacheReportEntry : public EventSet {
     std::string name;                                   // cache identity (logs/dumps)
     std::function<uint64_t()> bytes;                    // current footprint
-    std::function<void(int level)> trim;                // ComponentCallbacks2 level
+    std::function<void(int level)> trim;                 // trim level
 };
 
 /** The cache registry proper: named caches with bytes() + trim(level).
@@ -109,25 +123,17 @@ struct CDROID_PUBLIC_API CacheReportEntry {
  * framework registers today. */
 class CDROID_PUBLIC_API CacheRegistry {
 public:
-    static void add(const std::string& name,
-                    std::function<uint64_t()> bytes,
-                    std::function<void(int)> trim);
-    static void remove(const std::string& name);
+    static void add(const CacheReportEntry& entry);
+    static void remove(const CacheReportEntry& entry);   // by EventSet identity (name alone is a log label)
     /** Broadcast one trim level to every registered cache. */
     static void trimAll(int level);
     /** Test/inspection: total bytes across registered caches. */
     static uint64_t totalBytes();
     static size_t cacheCount();
 
-    struct Node {
-        std::string name;
-        std::function<uint64_t()> bytes;
-        std::function<void(int)> trim;
-    };
-
 private:
     static std::mutex sMutex;
-    static std::vector<Node> sCaches;
+    static std::vector<CacheReportEntry> sCaches;
     CacheRegistry() = delete;
 };
 
