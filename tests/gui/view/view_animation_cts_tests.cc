@@ -77,15 +77,18 @@ protected:
 
 // CTS testAnimation.
 TEST_F(ViewAnimationCts, Animation) {
-    Animation* animation = newAnimation();
+    // The test holds the strong reference, AOSP-test parity: after the run ends
+    // the view drops its own reference (Wave 1 sp) and the CTS probes below
+    // still read a live object instead of racing the frame that clears it.
+    sp<Animation> animation(newAnimation());
     // set null animation
     mMockView->setAnimation(nullptr);
     ASSERT_EQ(nullptr, mMockView->getAnimation());
 
-    mMockView->setAnimation(animation);
+    mMockView->setAnimation(animation.get());
     mMockView->invalidate();
 
-    assertRunAnimation(mMockView, animation);
+    assertRunAnimation(mMockView, animation.get());
 }
 
 // CTS testStartAnimationNull: expects NullPointerException.
@@ -96,30 +99,35 @@ TEST_F(ViewAnimationCts, StartAnimationNull) {
 
 // CTS testStartAnimation.
 TEST_F(ViewAnimationCts, StartAnimation) {
-    Animation* animation = newAnimation();
-    mMockView->startAnimation(animation);
-    ASSERT_EQ(animation, mMockView->getAnimation());
+    // Strong test-side reference: the hasStarted/hasEnded probes after the
+    // run (the :105-family read-after-end) stay on live memory by ownership.
+    sp<Animation> animation(newAnimation());
+    mMockView->startAnimation(animation.get());
+    ASSERT_EQ(animation.get(), mMockView->getAnimation());
 
-    pumpUntil([animation] { return animation->hasStarted(); }, TIME_OUT);
+    pumpUntil([&animation] { return animation->hasStarted(); }, TIME_OUT);
     ASSERT_TRUE(animation->hasStarted());
-    pumpUntil([animation] { return animation->hasEnded(); }, DURATION + TIME_OUT);
+    pumpUntil([&animation] { return animation->hasEnded(); }, DURATION + TIME_OUT);
     ASSERT_TRUE(animation->hasEnded());
 }
 
 // CTS testClearBeforeAnimation.
 TEST_F(ViewAnimationCts, ClearBeforeAnimation) {
-    Animation* animation = newAnimation();
+    // Strong test-side reference: the clearAnimation below drops the view's
+    // reference only; the hasStarted probe after it reads the test's own live
+    // object (the :140-family arm).
+    sp<Animation> animation(newAnimation());
     ASSERT_FALSE(animation->hasStarted());
 
-    mMockView->setAnimation(animation);
+    mMockView->setAnimation(animation.get());
 
-    ASSERT_EQ(animation, mMockView->getAnimation());
+    ASSERT_EQ(animation.get(), mMockView->getAnimation());
 
     // CTS probes mAnimation.hasStarted() after the sleep; the port's
     // clearAnimation DELETES the animation, so the probe is taken before
     // the clear (nothing arms a start between setAnimation and clear).
     ASSERT_FALSE(animation->hasStarted());
-    mMockView->clearAnimation();
+    mMockView->clearAnimation();   // drops the view's reference; the test's sp keeps the object
     mMockView->invalidate();
     pumpFor(TIME_OUT);
     ASSERT_EQ(nullptr, mMockView->getAnimation());
@@ -131,17 +139,20 @@ TEST_F(ViewAnimationCts, ClearBeforeAnimation) {
 // those probes must run before the clear, so the run is driven to its end
 // first.
 TEST_F(ViewAnimationCts, ClearDuringAnimation) {
-    Animation* animation = newAnimation();
-    mMockView->startAnimation(animation);
+    // Strong test-side reference: drive the run to its end first, then the
+    // post-clear probes (hasStarted/hasEnded after the owning clear used to
+    // read freed memory) stay on the test's own live object.
+    sp<Animation> animation(newAnimation());
+    mMockView->startAnimation(animation.get());
     ASSERT_NE(nullptr, mMockView->getAnimation());
 
-    pumpUntil([animation] { return animation->hasStarted(); }, TIME_OUT);
+    pumpUntil([&animation] { return animation->hasStarted(); }, TIME_OUT);
 
-    pumpUntil([animation] { return animation->hasEnded(); }, DURATION + TIME_OUT);
+    pumpUntil([&animation] { return animation->hasEnded(); }, DURATION + TIME_OUT);
     ASSERT_TRUE(animation->hasStarted());
     ASSERT_TRUE(animation->hasEnded());
 
-    mMockView->clearAnimation();
+    mMockView->clearAnimation();   // drops the view's reference; the test's sp keeps the object
     pumpFor(TIME_OUT);
     ASSERT_EQ(nullptr, mMockView->getAnimation());
 }

@@ -517,14 +517,19 @@ TEST_F(LegacyAnimationCts, RunAccelerateAlpha) {
 
     AttachedAnimWindow host(mCtx);
 
-    Animation* anim = AnimationUtils::loadAnimation(mCtx, gui_test::R::anim::accelerate_alpha);
+    // Strong test-side reference (the :527-family read-after-end arm): the
+    // view drops its own reference when the run ends; the hasStarted/hasEnded
+    // probes below read the test's live object by ownership, not by racing
+    // the clearing frame. AOSP parity — the Java test holds the reference.
+    sp<Animation> anim(AnimationUtils::loadAnimation(mCtx, gui_test::R::anim::accelerate_alpha));
     EXPECT_EQ(Animation::START_ON_FIRST_FRAME, anim->getStartTime());
     EXPECT_FALSE(anim->hasStarted());
-    // AnimationTestUtils.assertRunAnimation adaptation: the view owns `anim`
-    // from startAnimation() and frees it in the fixture teardown.
-    host.animWindow->startAnimation(anim);
-    pumpUntil([anim] { return anim->hasStarted(); }, 1000);
-    pumpUntil([anim] { return anim->hasEnded(); }, ACCELERATE_ALPHA_DURATION + 1500);
+    // AnimationTestUtils.assertRunAnimation adaptation: the view holds `anim`
+    // from startAnimation() until the run ends; the fixture teardown clears
+    // any survivor.
+    host.animWindow->startAnimation(anim.get());
+    pumpUntil([&anim] { return anim->hasStarted(); }, 1000);
+    pumpUntil([&anim] { return anim->hasEnded(); }, ACCELERATE_ALPHA_DURATION + 1500);
     EXPECT_TRUE(anim->hasStarted());
     EXPECT_TRUE(anim->hasEnded());
 }
@@ -1091,16 +1096,19 @@ static void assertGetTransformation(AnimationSet& animationSet, int64_t currentT
 // against the manually composed children expectation.
 TEST_F(LegacyAnimationSetCts, GetTransformation) {
     AttachedAnimWindow host(mCtx);
-    AnimationSet* animationSet = createAnimationSet();
+    // Strong test-side reference (the :1104-family arm): the getStartTime/
+    // getDuration/getTransformation reads after the run ends stay on the
+    // test's live object once the view drops its reference.
+    sp<AnimationSet> animationSet(createAnimationSet());
     animationSet->setDuration(2000);
     animationSet->initialize(host.animWindow->getWidth(), host.animWindow->getHeight(),
             host.parent->getWidth(), host.parent->getHeight());
 
-    // AnimationTestUtils.assertRunAnimation adaptation: the view owns the set
-    // (and through it, the children) from startAnimation() on.
-    host.animWindow->startAnimation(animationSet);
-    pumpUntil([animationSet] { return animationSet->hasStarted(); }, 1000);
-    pumpUntil([animationSet] { return animationSet->hasEnded(); },
+    // AnimationTestUtils.assertRunAnimation adaptation: the view holds the set
+    // (and through it, the children) from startAnimation() until the run ends.
+    host.animWindow->startAnimation(animationSet.get());
+    pumpUntil([&animationSet] { return animationSet->hasStarted(); }, 1000);
+    pumpUntil([&animationSet] { return animationSet->hasEnded(); },
             animationSet->getDuration() + 1500);
     const int64_t startTime = animationSet->getStartTime();
 
