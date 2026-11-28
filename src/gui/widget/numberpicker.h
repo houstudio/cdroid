@@ -168,10 +168,11 @@ private:
         NumberPicker* mOwner = nullptr;
     };
     InputTextFilter mInputTextFilter;   // borrowed by the Editable (never freed by it)
-    /* Teardown guard for the input's focus listener (the AutoCompleteTextView
-     * pattern): a focus loss fired while the child tree detaches during
-     * ~NumberPicker must not run validateInputTextView on the dying picker. */
-    std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
+    /* The input's focus listener is guarded through the BASE View liveness
+     * handle (getAliveFlag): a focus loss fired while the child tree detaches
+     * during ~NumberPicker must not run validateInputTextView on the dying
+     * picker. The dtor flips the base token first (the member wheel this
+     * used to be postdated getAliveFlag by six weeks). */
 private:
     void initView();
     float getMaxTextSize()const;

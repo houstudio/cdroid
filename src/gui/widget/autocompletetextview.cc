@@ -33,7 +33,6 @@ AutoCompleteTextView::AutoCompleteTextView(Context* ctx, const AttributeSet* att
 AutoCompleteTextView::AutoCompleteTextView(Context* ctx, const AttributeSet* attrs,
         int defStyleAttr, int defStyleRes, const Resources::Theme* popupTheme)
     :EditText(ctx, attrs, defStyleAttr){   // CDROID EditText has no defStyleRes leg (seam)
-    mAliveFlag = std::make_shared<bool>(true);
     mPopupContext = ctx;
     mOwnsPopupContext = false;
     mThreshold = 2;
@@ -145,7 +144,10 @@ AutoCompleteTextView::~AutoCompleteTextView(){
      * touches the popup may follow. The app-facing dismiss listener must NOT
      * delete this view from inside the callback (infra still runs after it —
      * see docs/menu-popup-dismiss-ownership.md). */
-    *mAliveFlag = false;
+    /* Liveness now rides the base View token (getAliveFlag): flip it early —
+     * the same dying-view gate the member wheel provided, plus coverage of
+     * the ~ViewGroup child-removal window before ~View drops the base flag. */
+    if (auto alive = getAliveFlag().lock()) *alive = false;
     /* NOTE: do NOT touch mAdapter here (no quiesce): the adapter is BORROWED
      * and suites legitimately delete it before this view leaves scope, so a
      * dereference dangles (the MactvCts.PerformFiltering crash). The stale-
@@ -252,8 +254,9 @@ void AutoCompleteTextView::setOnDismissListener(const OnDismissListener& dismiss
      * dismiss fires with the alive flag down, so app code never runs on a
      * dying view. */
     mOnDismissListener = dismissListener;
-    mPopup->setOnDismissListener([this, alive = mAliveFlag]() {
-        if (!*alive) return;
+    mPopup->setOnDismissListener([this, alive = getAliveFlag()]() {
+        auto flag = alive.lock();
+        if (!flag || !*flag) return;
         if (mOnDismissListener) mOnDismissListener();
     });
 }
@@ -268,13 +271,15 @@ void AutoCompleteTextView::setAdapter(Adapter* adapter){
          * AOSP; the port's value copy guards itself with the alive flag, so
          * the copy that outlives this view inside the adapter's EventSet is
          * a no-op instead of a dangling call. */
-        mObserver.onChanged = [this, alive = mAliveFlag]() {
-            if (!*alive || mAdapter == nullptr) return;
+        mObserver.onChanged = [this, alive = getAliveFlag()]() {
+            auto flag = alive.lock();
+            if (!flag || !*flag || mAdapter == nullptr) return;
             /* AOSP posts updateRunnable: showing the popup from inside the
              * observer iteration would mutate the observer list under it. */
             Runnable r;
             r = [this, alive]() {
-                if (!*alive || mAdapter == nullptr) return;
+                auto f2 = alive.lock();
+                if (!f2 || !*f2 || mAdapter == nullptr) return;
                 updateDropDownForFilter(mAdapter->getCount());
             };
             post(r);
@@ -448,8 +453,9 @@ void AutoCompleteTextView::performFiltering(const std::string& text, int /*keyCo
     if (mFilter == nullptr) return;
     /* AOSP passes `this` (the FilterListener); the port passes a guarded
      * lambda so a result arriving after this view died is a no-op. */
-    mFilter->filter(text, [this, alive = mAliveFlag](int count) {
-        if (!*alive) return;
+    mFilter->filter(text, [this, alive = getAliveFlag()](int count) {
+        auto flag = alive.lock();
+        if (!flag || !*flag) return;
         onFilterComplete(count);
     });
 }

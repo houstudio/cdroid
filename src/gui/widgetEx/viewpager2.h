@@ -214,6 +214,12 @@ private:
      * live adapter in onAttachAdapter, unregistered in onDetachAdapter (the
      * swap path); ~PageAwareAccessibilityProvider only lowers the token. */
     RecyclerView::AdapterDataObserver mDataSetChangeObserver;
+    /* Provider-private liveness token, deliberately NOT the pager's base
+     * getAliveFlag: the observer VALUE copies are registered into the
+     * caller-owned adapter and must no-op from the moment the PROVIDER dies
+     * (inside ~ViewPager2, well before the pager's ~View flips the base
+     * token) — the provider's own death is the guarded lifetime, so the
+     * token belongs to the provider. */
     std::shared_ptr<bool> mObserverAlive = std::make_shared<bool>(true);
     void addCollectionInfo(AccessibilityNodeInfo& info);
     void addScrollActions(AccessibilityNodeInfo& info);

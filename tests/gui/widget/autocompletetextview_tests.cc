@@ -7,6 +7,7 @@
 #include <guienvironment.h>
 #include <widget/autocompletetextview.h>
 #include <widget/adapter.h>
+#include <widget/framelayout.h>   // content() host: the accepted LP type
 #include <widget/internal_R.h>
 #include <cdlog.h>
 
@@ -33,9 +34,12 @@ public:
 };
 
 AutoCompleteTextView* addToStage(AutoCompleteTextView* v){
+    // The content host is a FrameLayout: a bare ViewGroup::LayoutParams gets
+    // copy-converted on add and the caller-owned source is stranded (the
+    // 24B definite pair this suite carried). Construct the accepted type.
     GUIEnvironment::content()->addView(v,
-        new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT,
-                                     ViewGroup::LayoutParams::WRAP_CONTENT));
+        new FrameLayout::LayoutParams(FrameLayout::LayoutParams::MATCH_PARENT,
+                                      FrameLayout::LayoutParams::WRAP_CONTENT));
     v->requestFocus();
     pumpFor(30);
     return v;

@@ -79,7 +79,11 @@ private:
     /* Stale-runnable guard (the AbsListView/PopupWindow mAliveFlag pattern):
      * a queued mDeferHide outlives this scroller when the host list detaches
      * (detach clears mAttachInfo, so View::removeCallbacks can no longer
-     * reach the REAL queue the message sits on). */
+     * reach the REAL queue the message sits on). This is a NON-View helper's
+     * private token, deliberately NOT the host's base getAliveFlag: a helper
+     * flipping the host's shared token from its own dtor would break the
+     * single-writer rule the base flag follows (the sweep that proposed the
+     * swap was self-rejected on this ground). */
     std::shared_ptr<bool> mAliveFlag = std::make_shared<bool>(true);
     ViewGroupOverlay* mOverlay;
     TextView* mPrimaryText;

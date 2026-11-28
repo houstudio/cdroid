@@ -62,11 +62,12 @@ public:
 private:
     static constexpr int EXPAND_MAX = 3;               // AOSP:105
 
-    /* Liveness token for every callback installed on OTHER objects (the
-     * popup's dismiss chain, the adapter's observer copy, the Filter's
-     * result listener): a dead view no-ops instead of dangling — the port's
-     * stand-in for AOSP's GC pinning (WeakReference PopupDataSetObserver). */
-    std::shared_ptr<bool> mAliveFlag;
+    /* Liveness for every callback installed on OTHER objects (the popup's
+     * dismiss chain, the adapter's observer copy, the Filter's result
+     * listener) rides the BASE View liveness handle (getAliveFlag): a dead
+     * view no-ops instead of dangling — the port's stand-in for AOSP's GC
+     * pinning (WeakReference PopupDataSetObserver). The dtor flips the base
+     * token early, covering the ~ViewGroup child-removal window. */
 
     Context* mPopupContext;            // AOSP:108 (owned only when wrapped below)
     bool mOwnsPopupContext = false;

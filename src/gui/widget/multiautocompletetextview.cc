@@ -49,7 +49,9 @@ MultiAutoCompleteTextView::MultiAutoCompleteTextView(Context* context, const Att
 }
 
 MultiAutoCompleteTextView::~MultiAutoCompleteTextView() {
-    *mAlive = false;
+    /* The base class's dtor already flips its token early for the same
+     * dying-view gate; nothing further to do here (the subclass's separate
+     * wheel existed only because the base's old member was private). */
 }
 
 void MultiAutoCompleteTextView::setTokenizer(Tokenizer* t) {
@@ -70,8 +72,9 @@ void MultiAutoCompleteTextView::performFiltering(const std::string& text, int ke
             /* AOSP passes null (reset to the unfiltered list); the port's
              * Filter face takes a constraint string — empty is the reset
              * idiom, guarded by the alive flag like the base class. */
-            f->filter(std::string(), [this, alive = mAlive](int count) {
-                if (!*alive) return;
+            f->filter(std::string(), [this, alive = getAliveFlag()](int count) {
+                auto flag = alive.lock();
+                if (!flag || !*flag) return;
                 onFilterComplete(count);
             });
         }
@@ -82,8 +85,9 @@ void MultiAutoCompleteTextView::performFiltering(const std::string& text, int ke
 void MultiAutoCompleteTextView::performFiltering(const std::string& text, int start,
                                                  int end, int keyCode) {
     (void)keyCode;
-    getFilter()->filter(text.substr(start, end - start), [this, alive = mAlive](int count) {
-        if (!*alive) return;
+    getFilter()->filter(text.substr(start, end - start), [this, alive = getAliveFlag()](int count) {
+        auto flag = alive.lock();
+        if (!flag || !*flag) return;
         onFilterComplete(count);
     });
 }

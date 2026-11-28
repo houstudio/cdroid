@@ -227,8 +227,12 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
          loss  -> setSelection(0,0) + validateInputTextView
          edits -> InputTextFilter (max-value cap / displayed-value prefix). */
     mInputText->setOnFocusChangeListener(
-            [this, alive = mAliveFlag](View& v, bool hasFocus) {
-        if (!*alive) return;   // dying picker: no teardown-time validation
+            [this, alive = getAliveFlag()](View& v, bool hasFocus) {
+        // Liveness rides the base View handle: lock() fails only after the
+        // picker is fully destroyed (never during its own teardown, where
+        // the early flip below already bails us out).
+        auto flag = alive.lock();
+        if (!flag || !*flag) return;   // dying picker: no teardown-time validation
         if (hasFocus) {
             mInputText->selectAll();
         } else {
@@ -324,7 +328,11 @@ void NumberPicker::onDetachedFromWindow() {
 }
 
 NumberPicker::~NumberPicker(){
-    *mAliveFlag = false;   // FIRST: the input's focus listener bails on a dying picker
+    /* FIRST, as before: the input's focus listener bails on a dying picker.
+     * The flip now goes through the base View token (getAliveFlag), so the
+     * ~ViewGroup child-removal window is covered too — the base flag would
+     * otherwise only drop at the top of ~View. */
+    if (auto alive = getAliveFlag().lock()) *alive = false;
     delete mPressedStateHelper;
     delete mDividerDrawable;
     delete mItemBackground;

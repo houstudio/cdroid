@@ -83,10 +83,10 @@ protected:
 
 private:
     Tokenizer* mTokenizer = nullptr;
-    /* Liveness token for the Filter result callbacks this subclass installs
-     * (AOSP passes `this` as the FilterListener under GC); mirrors the base
-     * class's private mAliveFlag without widening its access. */
-    std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);
+    /* The Filter result callbacks this subclass installs are guarded by the
+     * BASE View liveness handle (getAliveFlag), inherited public — the
+     * separate member this used to carry existed only because the base
+     * class's old token was private. */
 };
 
 } //endof namespace cdroid
