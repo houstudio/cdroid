@@ -79,6 +79,10 @@ ActionMenuPresenter::ActionMenuPresenter(Context* context)
     mOpenSubMenuId = 0;
     mWidthLimitSet = false;
     mStrictWidthLimit= false;
+    // AOSP field default (ActionMenuPresenter.java:79): Java false. Missed by
+    // this ctor's manual defaults; flagActionItems() reads it before any
+    // setExpandedActionViewsExclusive() call on the never-configured path.
+    mExpandedActionViewsExclusive = false;
     mReserveOverflow = false;
     mPendingOverflowIconSet = false;
     mOverflowButton= nullptr;

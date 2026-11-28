@@ -86,6 +86,12 @@ DrawableContainer::DrawableContainerState::DrawableContainerState(const Drawable
     mExitFadeDuration = 0;
     mTintList = nullptr;
     mColorFilter = nullptr;
+    // AOSP field default (DrawableContainer.java:732: BlendMode mBlendMode ==
+    // null), ported with the widget-wide -1 == null sentinel. The copy arm
+    // below only runs after this early return, so the fresh path (e.g.
+    // AnimationScaleListState/AnimatedStateListState make_shared) never
+    // reached an initialization and setTintMode() compared garbage.
+    mTintMode = -1;
     if(orig == nullptr)
         return;
 

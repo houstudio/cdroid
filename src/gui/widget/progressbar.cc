@@ -51,21 +51,29 @@ public:
     int mProgressBackgroundBlendMode;
     int mSecondaryProgressBlendMode;
 
-    bool mHasIndeterminateTint;
-    bool mHasIndeterminateTintMode;
+    int mHasIndeterminateTint:1;
+    int mHasIndeterminateTintMode:1;
 
-    bool mHasProgressTint;
-    bool mHasProgressTintMode;
+    int mHasProgressTint:1;
+    int mHasProgressTintMode:1;
 
-    bool mHasProgressBackgroundTint;
-    bool mHasProgressBackgroundTintMode;
+    int mHasProgressBackgroundTint:1;
+    int mHasProgressBackgroundTintMode:1;
 
-    bool mHasSecondaryProgressTint;
-    bool mHasSecondaryProgressTintMode;
+    int mHasSecondaryProgressTint:1;
+    int mHasSecondaryProgressTintMode:1;
  public:
     ProgressTintInfo() {
         mIndeterminateBlendMode = mProgressBlendMode
             = mProgressBackgroundBlendMode = mSecondaryProgressBlendMode = -1;
+        // AOSP TintInfo (ProgressBar.java:2416-2436): Java field defaults -
+        // every has-flag defaults to false. A layout that sets only one tint
+        // family leaves the rest at garbage, yet the ctor-tail
+        // applyProgressTints()/applyIndeterminateTint() reads all of them.
+        mHasIndeterminateTint = mHasIndeterminateTintMode
+            = mHasProgressTint = mHasProgressTintMode
+            = mHasProgressBackgroundTint = mHasProgressBackgroundTintMode
+            = mHasSecondaryProgressTint = mHasSecondaryProgressTintMode = false;
     }
 };
 
