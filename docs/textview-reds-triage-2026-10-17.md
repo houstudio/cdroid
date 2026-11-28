@@ -41,3 +41,24 @@
 
 ## 终局裁决 1017 午(用户令)
 **AccessMaxLines = 永久 expected-red,不修**。根因已解剖入档:同一字体浮点 ascent(≈-14.6)经两条 int 转换路径——Paint::getFontMetricsInt(cairo get_extents→截断,-14)vs MeasuredText::getFontMetricsInt(minikin 排版级,-15)——差 1px;首行 19+末行 20=39 > 2×19=38。AOSP 单源单取整故恒等。修=统一取整,全树文本高度漂移 1px 级回归,用户裁定不值得。**TextViewCts 至此收卷:11 存量红→1 永久注记红**。
+
+
+## 追加 1128 复勘(字体环境漂移重开:根因更正,裁定不变)
+
+新 fonts.xml 快照下数字漂移(lineHeight 19→16,溢出 1px→9px),旧根因不再描述现实,重勘一遍。
+fm 四元组实测:`top=-18 ascent=-13 descent=3 bottom=7 leading=0`(getLineHeight=round(mult*(descent-ascent)+add)=16);
+line boxes:line0=21(descent−top,includePad 首行)、line1=16(==lineHeight)、line2=20(bottom−ascent,includePad 末行);lineTop(2)=37。
+
+- **41 的构成既非 padding 也非取整差**——是 AOSP `StaticLayout.java:1251-1255`"last visible line stores
+  the height as if it was ellipsized"臂:`mMaxLineHeight = v + (bottom − above) = 21 + (7−(−13)) = 41`;
+  `TextView.getDesiredHeight → layout.getHeight(cap=true)`(@hide API)取 41。
+  端口 `staticlayout.cc:780` 逐字携带此臂,**AOSP 对同一几何同样量出 41**。
+- **AOSP CTS 为何绿**:`testAccessMaxLines` 跑在 `@UiThreadTest` 下——不发生 traversal 帧,
+  `getHeight()` 读的是 activity 初次布局的陈旧高度(小),断言空洞通过,从未对真实布局几何验证过。
+  端口 harness 泵真实帧→断言变活→按 AOSP-真几何红。identity(height ≤ maxLines×lineHeight)在
+  includeFontPadding=true 且 fm.top<fm.ascent 的任何字体上结构性不成立(Roboto 度量推算亦 35>32)。
+- 1017 版根因(1px Paint/minikin ascent 双路径取整差)**已不复现**:当前两侧同读同一 fm 四元组;
+  旧记 39/38 属旧 fonts.xml 快照,归档不改写。
+- **裁定不变:永久 expected-red,不修**;框架两臂 AOSP 逐字无罪。测试要绿只有两条路,均不值:
+  ①复刻空洞(去泵读陈旧高度——端口夹具没有 CTS activity 的前置小文本布局,陈旧值=57 反而更红);
+  ②改写断言为 AOSP-真 cap 语义(`getHeight() == getLayout()->getHeight(true)`)。
