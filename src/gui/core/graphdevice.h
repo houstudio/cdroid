@@ -98,14 +98,6 @@ private:
      * seat is up): show/dismiss edges trigger the full-recompose expansion
      * in composeSurfaces. */
     bool mDimComposing = false;
-    /* 1x1 opaque-black scratch for the FLAG_DIM_BEHIND fill's MIDDLE tier:
-     * backends with no blending fill but a filter-controlled scaler
-     * (GFX_SCALE_NEAREST on the GE blit path) still get the hardware route
-     * by stretching it; only when that fails too does the cairo fallback
-     * paint the primary buffer directly (invisible on xlib's server-side
-     * pixmap — there the GFXFillRect/XRender tier wins instead). Lazily
-     * created on the first dim seat; freed in ~GraphDevice. */
-    void* mDimTile = nullptr;
     /* Current veil opacity: animates 0 -> dimAmount on the show edge and
      * back to 0 on dismiss (AOSP's DimLayer rides the window animation);
      * equals the seat's dimAmount at rest. One shared timeline — every

@@ -165,7 +165,6 @@ GraphDevice::~GraphDevice(){
     delete mDimAnimator;
     mDimAnimator = nullptr;
     delete mPrimaryContext;
-    if (mDimTile != nullptr) GFXDestroySurface(mDimTile);
     GFXDestroySurface(mPrimarySurface);
     LOGD("%p Destroied",this);
 }
@@ -473,29 +472,19 @@ void GraphDevice::dimVeilRect(int x, int y, int w, int h, float veil) {
         if (!clampRectToScreen(r, mScreenWidth, mScreenHeight)) return;
         x = r.x; y = r.y; w = r.width; h = r.height;
     }
+    /* Two-tier veil (the 1x1 NEAREST-stretch tier retired: NEAREST is not
+     * reliable on vendor GEs, and 1x1 sources hit minimum-rect hardware
+     * constraints). Tier 1 — the blended constant fill; the alpha byte IS
+     * the veil. */
     if (mPrimarySurface != nullptr) {
         const GFXRect d = { x, y, (uint32_t)w, (uint32_t)h };
-        /* Tier 1 — the blended constant fill: no source surface, no
-         * scaling, no interpolation, so chips without scaler-filter
-         * control stay correct (the 1x1-tile stretch bilinear'd into a
-         * gradient wherever the GE exposed no NEAREST knob). The alpha
-         * byte IS the veil. */
         const uint32_t dimColor = ((uint32_t)(veil * 255.f + 0.5f) << 24);
         if (GFXFillRect(mPrimarySurface, &d, dimColor, GOP_SRC_OVER) == E_OK)
             return;
-        /* Tier 2 — the legacy 1x1 NEAREST stretch: backends with no
-         * blending fill but a filter-controlled scaler (MI_GFX eMode
-         * class) keep their hardware route here. */
-        if (mDimTile != nullptr) {
-            const GFXBlitOpt dimOpt = { GOP_SRC_OVER, (uint8_t)(veil * 255.f + 0.5f), GFX_SCALE_NEAREST };
-            const GFXRect dimSrc = { 0, 0, 1, 1 };
-            if (GFXBlit(mPrimarySurface, &d, mDimTile, &dimSrc, &dimOpt) == E_OK)
-                return;
-        }
     }
-    /* Tier 3 — blend AND scale-rejecting backends (plain fb and friends
-     * refuse both): the cairo veil straight on the primary buffer —
-     * correct wherever the buffer IS the presentation target. */
+    /* Tier 2 — fill-rejecting backends (plain fb and friends): the cairo
+     * veil straight on the primary buffer — correct wherever the buffer IS
+     * the presentation target. */
     mPrimaryContext->save();
     mPrimaryContext->reset_clip();
     mPrimaryContext->rectangle(x, y, w, h);
@@ -747,20 +736,6 @@ void GraphDevice::composeSurfaces(){
          * frame (WindowState.applyDims); the veil glides to the new target
          * from its current alpha instead of keeping the stale one. */
         animateDimVeil(mDimVeil, dimAmount);
-    }
-    /* Lazy 1x1 opaque-black scratch for the veil's tier-2 blit route;
-     * created on first use so dim-less apps never pay a backend surface
-     * slot, and backends whose tier-1 fill wins never touch it after. */
-    if (dimIdx >= 0 && mDimTile == nullptr && mPrimarySurface != nullptr) {
-        if (GFXCreateSurface(0, &mDimTile, 1, 1, GPF_ARGB, 0) == E_OK) {
-            void* tileBuf = nullptr;
-            uint32_t tilePitch = 0;
-            if (GFXLockSurface(mDimTile, &tileBuf, &tilePitch) == E_OK
-                    && tileBuf != nullptr) {
-                *(uint32_t*)tileBuf = 0xFF000000;   /* premultiplied opaque black */
-            }
-            GFXUnlockSurface(mDimTile);
-        }
     }
     /* Below-seat damage accumulator — member scratch, lazily materialized
      * and cleared where the veil coverage refreshes (dim-less passes never
