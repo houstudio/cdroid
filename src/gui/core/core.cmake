@@ -51,6 +51,8 @@ SET(CORE_SOURCES
     core/keylayoutmap.cc
     #core/layout.cc
     core/looper.cc
+    core/cachetrimregistry.cc   # CacheTrimRegistry/CacheRegistry: memlimiter P2 (unwired)
+    core/memorytag.cc           # MemoryTag accounting: memlimiter P0 (unwired)
     core/message.cc
     core/messagequeue.cc
     core/parcel.cc
