@@ -31,7 +31,7 @@ private:
     int  mTransitionState;
     bool mReverse = false;
     bool mCrossFade = false;
-    int64_t mStartTimeMillis;
+    int64_t mStartTimeMillis = 0;
     int  mFrom = 0;
     int  mTo = 0;
     int  mDuration = 0;
