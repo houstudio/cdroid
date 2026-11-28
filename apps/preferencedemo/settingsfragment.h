@@ -24,13 +24,9 @@
 
 namespace cdroid { class BluetoothPan; }   // pointer member only
 
-/** Fire-and-forget dialog shells. CDROID dialogs are owner-managed
- *  (dialog.h: dismiss does not delete), so a Builder chain whose result is
- *  dropped leaks the shell on every show. Free it from the dismiss
- *  listener, in a looper post: by then the button path's posted
- *  auto-dismiss has already dequeued, so this post lands behind the
- *  window teardown — Spinner's DialogPopup::dismiss posted-delete shape. */
-void showAutoDelete(cdroid::AlertDialog* dialog);
+/* The former showAutoDelete fire-and-forget shells are retired: every
+ * dialog the screens show is now a DialogFragment
+ * (prefdialogfragments.h), which owns its AlertDialog. */
 
 /** Resolve a theme color (fallback = the hardcoded Material Light value).
  *  Attrs like textColorPrimary resolve to a ColorStateList reference — the

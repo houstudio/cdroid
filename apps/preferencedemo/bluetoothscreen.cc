@@ -1,5 +1,6 @@
 /*! Bluetooth screens (AOSP Settings bluetooth; classes in bluetooth/). */
 #include "settingsfragment.h"
+#include "prefdialogfragments.h"
 #include <preference/switchpreference.h>
 #include <widget/toast.h>
 #include <app/alertdialog.h>
@@ -102,22 +103,17 @@ void SettingsFragment::refreshBluetoothStatus() {
 
 void SettingsFragment::showDeviceRenameDialog() {
     // LocalDeviceNameDialogFragment shape: rename the local adapter alias.
-    cdroid::Context* ctx = requireContext();
-    if (ctx == nullptr) return;
     preferencedemo::LocalBluetoothAdapter* adapter =
             preferencedemo::LocalBluetoothManager::getInstance()->getBluetoothAdapter();
-    auto* input = new cdroid::EditText(ctx);
-    input->setText(adapter->getName());
-    showAutoDelete(cdroid::AlertDialog::Builder(ctx)
-        .setTitle("设备名称")
-        .setView(input)
-        .setPositiveButton("保存", [this, input](cdroid::DialogInterface&, int) {
-            preferencedemo::LocalBluetoothManager::getInstance()
-                    ->getBluetoothAdapter()->setName(std::string(input->getText()));
-            refreshBluetoothStatus();
-        })
-        .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-        .create());
+    preferencedemo::showPrefDialog(getParentFragmentManager(),
+        preferencedemo::RenameDialogFragment::newInstance(
+            "设备名称", adapter->getName(), "保存",
+            [this](const std::string& name) {
+                preferencedemo::LocalBluetoothManager::getInstance()
+                        ->getBluetoothAdapter()->setName(name);
+                refreshBluetoothStatus();
+            }),
+        "bt_rename_dialog");
 }
 
 // preferencedemo::BluetoothCallback (main thread).
@@ -168,46 +164,39 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
     static cdroid::Handler sBtHandler(cdroid::Looper::getMainLooper());
     sBtHandler.post([this, alive = mBtAlive, device, pairingVariant, passkey]() mutable {
         if (!*alive) return;
-        cdroid::Context* c = requireContext();
-        if (c == nullptr) return;
         cdroid::BluetoothAdapter& bt = cdroid::BluetoothAdapter::getDefaultAdapter();
         const std::string display = device.getName().empty()
                 ? device.getAddress() : device.getName();
         using cdroid::BluetoothDevice;
         if (pairingVariant == BluetoothDevice::PAIRING_VARIANT_PIN
                 || pairingVariant == BluetoothDevice::PAIRING_VARIANT_PIN_16_DIGITS) {
-            auto* input = new cdroid::EditText(c);
-            input->setHint("PIN");
-            showAutoDelete(cdroid::AlertDialog::Builder(c)
-                .setTitle("输入 " + display + " 的 PIN")
-                .setView(input)
-                .setPositiveButton("配对", [input](cdroid::DialogInterface&, int) {
-                    cdroid::BluetoothAdapter::getDefaultAdapter()
-                        .replyPairingPin(std::string(input->getText()));
-                })
-                .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {
-                    cdroid::BluetoothAdapter::getDefaultAdapter()
-                        .cancelPairingUserInput();
-                })
-                .create());
+            preferencedemo::showPrefDialog(getParentFragmentManager(),
+                preferencedemo::TextInputDialogFragment::newInstance(
+                    "输入 " + display + " 的 PIN", "PIN", "配对",
+                    [](const std::string& pin) {
+                        cdroid::BluetoothAdapter::getDefaultAdapter()
+                            .replyPairingPin(pin);
+                    },
+                    []() {
+                        cdroid::BluetoothAdapter::getDefaultAdapter()
+                            .cancelPairingUserInput();
+                    }),
+                "bt_pairing_dialog");
         } else if (pairingVariant == BluetoothDevice::PAIRING_VARIANT_PASSKEY) {
-            auto* input = new cdroid::EditText(c);
-            input->setHint("6 位数字密钥");
-            showAutoDelete(cdroid::AlertDialog::Builder(c)
-                .setTitle("输入 " + display + " 的密钥")
-                .setView(input)
-                .setPositiveButton("配对", [input](cdroid::DialogInterface&, int) {
-                    const std::string t = std::string(input->getText());
-                    try { cdroid::BluetoothAdapter::getDefaultAdapter()
-                            .replyPairingPasskey((uint32_t)std::stoul(t)); }
-                    catch (...) { cdroid::BluetoothAdapter::getDefaultAdapter()
-                            .cancelPairingUserInput(); }
-                })
-                .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {
-                    cdroid::BluetoothAdapter::getDefaultAdapter()
-                        .cancelPairingUserInput();
-                })
-                .create());
+            preferencedemo::showPrefDialog(getParentFragmentManager(),
+                preferencedemo::TextInputDialogFragment::newInstance(
+                    "输入 " + display + " 的密钥", "6 位数字密钥", "配对",
+                    [](const std::string& t) {
+                        try { cdroid::BluetoothAdapter::getDefaultAdapter()
+                                .replyPairingPasskey((uint32_t)std::stoul(t)); }
+                        catch (...) { cdroid::BluetoothAdapter::getDefaultAdapter()
+                                .cancelPairingUserInput(); }
+                    },
+                    []() {
+                        cdroid::BluetoothAdapter::getDefaultAdapter()
+                            .cancelPairingUserInput();
+                    }),
+                "bt_pairing_dialog");
         } else if (pairingVariant == BluetoothDevice::PAIRING_VARIANT_PASSKEY_CONFIRMATION
                 || pairingVariant == BluetoothDevice::PAIRING_VARIANT_CONSENT) {
             // Numeric comparison: the user must compare the code on both
@@ -217,18 +206,19 @@ void SettingsFragment::onPairingRequest(const cdroid::BluetoothDevice& device,
                     && passkey != 0) {
                 message += "\n核对双方设备显示的数字: " + std::to_string(passkey);
             }
-            showAutoDelete(cdroid::AlertDialog::Builder(c)
-                .setTitle("配对请求")
-                .setMessage(message)
-                .setPositiveButton("配对", [](cdroid::DialogInterface&, int) {
-                    cdroid::BluetoothAdapter::getDefaultAdapter()
-                        .replyPairingConfirmation(true);
-                })
-                .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {
-                    cdroid::BluetoothAdapter::getDefaultAdapter()
-                        .replyPairingConfirmation(false);
-                })
-                .create());
+            preferencedemo::showPrefDialog(getParentFragmentManager(),
+                preferencedemo::ConfirmDialogFragment::newInstance(
+                    "配对请求", message, "配对",
+                    [](cdroid::DialogInterface&, int) {
+                        cdroid::BluetoothAdapter::getDefaultAdapter()
+                            .replyPairingConfirmation(true);
+                    },
+                    "取消",
+                    [](cdroid::DialogInterface&, int) {
+                        cdroid::BluetoothAdapter::getDefaultAdapter()
+                            .replyPairingConfirmation(false);
+                    }),
+                "bt_pairing_dialog");
         } else {
             bt.cancelPairingUserInput();
         }

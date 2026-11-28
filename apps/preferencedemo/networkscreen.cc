@@ -1,5 +1,6 @@
 /*! Network & internet screen (cdnet): wifi status/picker/details, ethernet. */
 #include "settingsfragment.h"
+#include "prefdialogfragments.h"
 #include <connectivitymanager.h>
 #include <preference/switchpreference.h>
 #include <preference/edittextpreference.h>
@@ -292,105 +293,84 @@ void SettingsFragment::showWifiPicker() {
         return;
     }
 
-    // Rows built in code (the same shape the printerdemo Wi-Fi page uses):
-    // one TextView per ScanResult, wired for the connect flow below.
-    auto* list = new cdroid::LinearLayout(ctx);
-    list->setOrientation(cdroid::LinearLayout::VERTICAL);
-    cdroid::AlertDialog* dialog = cdroid::AlertDialog::Builder(ctx)
-        .setTitle("选择网络")
-        .setView(list)
-        .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-        .create();
-    // OWNER-MANAGED DIALOG, shown only AFTER all rows are attached: the
-    // CDROID dialog window sizes to the content at show() and does not grow
-    // when children land later — rows added post-show measured with a
-    // one-row budget (row#1 48px, rows #2..#7 AT_MOST(0) = 0px), the
-    // "single empty row" picker. (AOSP relayouts grown content; that
-    // framework gap is tracked separately.)
-    /* Rows must carry the DIALOG's theme, not the fragment's: on a dark app
-     * theme the fragment-context textColorPrimary is white, while this
-     * AlertDialog resolves the light dialogTheme — rows built with the
-     * fragment ctx rendered white-on-white (the "blank picker"). */
-    cdroid::Context* dctx = dialog->getContext();
+    // The picker is a DialogFragment now (prefdialogfragments.h): rows carry
+    // the DIALOG's themed context (white-on-white otherwise), the dialog
+    // sizes to the fully-populated list at show, and the row tap dismisses
+    // before the connect flow opens.
+    std::vector<preferencedemo::WifiPickerDialogFragment::Network> networks;
     for (const cdroid::ScanResult& r : kept) {
-        const bool secured = r.capabilities.find("WPA") != std::string::npos
-                          || r.capabilities.find("WEP") != std::string::npos
-                          || r.capabilities.find("SAE") != std::string::npos;
-        auto* row = new cdroid::TextView(dctx);
-        row->setText(r.SSID + (secured ? "  🔒" : "") + "   "
-                     + std::to_string(r.level) + " dBm");
-        /* Code-built TextViews carry no textAppearance, and the theme chain
-         * is of no help here either: Theme.Dialog inherits the dark base,
-         * so textColorPrimary resolves WHITE while the panel paints light
-         * (invisible rows), and on this tree textColorPrimaryInverse ALSO
-         * resolves 0xFFFFFFFF (field-probed). The dialog-context TextView
-         * DEFAULT color renders dark on the light panel (bisected on the
-         * x64 repro: rows without setTextColor painted, themed ones did
-         * not) — so set nothing. Framework fix (Theme.Dialog text attrs)
-         * stays on the theming backlog. */
-        row->setTextSize(15);
-        row->setPadding(48, 28, 48, 28);
-        row->setClickable(true);
-        row->setOnClickListener([this, r, secured, dialog](cdroid::View&) {
-            dialog->dismiss();  // the showAutoDelete listener frees it
-            cdroid::WifiConfiguration cfg;
-            cfg.SSID = "\"" + r.SSID + "\"";
-            if (!secured) {
-                /* ActionListener is a value-typed listener now (const ref +
-                 * function slots): an empty one is the old null-listener
-                 * no-op. */
-                cdroid::WifiManager::getInstance().connect(cfg,
-                        cdroid::WifiManager::ActionListener());
-                cdroid::Toast::makeText(requireContext(), "连接 " + r.SSID + " …",
-                                        cdroid::Toast::LENGTH_SHORT)->show();
-                return;
-            }
-            cdroid::Context* c = requireContext();
-            if (c == nullptr) return;
-            auto* input = new cdroid::EditText(c);
-            input->setHint("密码");
-            showAutoDelete(cdroid::AlertDialog::Builder(c)
-                .setTitle("连接 " + r.SSID)
-                .setView(input)
-                .setPositiveButton("连接",
-                    [this, input, cfg](cdroid::DialogInterface&, int) {
-                    cdroid::WifiConfiguration withPsk = cfg;
-                    withPsk.preSharedKey = "\"" + std::string(input->getText()) + "\"";
-                    cdroid::WifiManager::getInstance().connect(withPsk,
-                            cdroid::WifiManager::ActionListener());
-                    cdroid::Toast::makeText(requireContext(), "连接 …",
-                                            cdroid::Toast::LENGTH_SHORT)->show();
-                })
-                .setNegativeButton("取消", [](cdroid::DialogInterface&, int) {})
-                .create());
-        });
-        list->addView(row);
+        networks.push_back({r.SSID, r.capabilities, r.level});
     }
-    showAutoDelete(dialog);   // shows the fully-populated dialog (frees on dismiss)
+    preferencedemo::showPrefDialog(getParentFragmentManager(),
+        preferencedemo::WifiPickerDialogFragment::newInstance(networks,
+            [this](const preferencedemo::WifiPickerDialogFragment::Network& r) {
+                cdroid::WifiConfiguration cfg;
+                cfg.SSID = "\"" + r.SSID + "\"";
+                const bool secured = r.capabilities.find("WPA") != std::string::npos
+                                  || r.capabilities.find("WEP") != std::string::npos
+                                  || r.capabilities.find("SAE") != std::string::npos;
+                if (!secured) {
+                    /* ActionListener is a value-typed listener now (const ref +
+                     * function slots): an empty one is the old null-listener
+                     * no-op. */
+                    cdroid::WifiManager::getInstance().connect(cfg,
+                            cdroid::WifiManager::ActionListener());
+                    cdroid::Toast::makeText(requireContext(), "连接 " + r.SSID + " …",
+                                            cdroid::Toast::LENGTH_SHORT)->show();
+                    return;
+                }
+                preferencedemo::showPrefDialog(getParentFragmentManager(),
+                    preferencedemo::TextInputDialogFragment::newInstance(
+                        "连接 " + r.SSID, "密码", "连接",
+                        [this, cfg](const std::string& password) {
+                            cdroid::WifiConfiguration withPsk = cfg;
+                            withPsk.preSharedKey = "\"" + password + "\"";
+                            cdroid::WifiManager::getInstance().connect(withPsk,
+                                    cdroid::WifiManager::ActionListener());
+                            cdroid::Toast::makeText(requireContext(), "连接 …",
+                                                    cdroid::Toast::LENGTH_SHORT)->show();
+                        },
+                        std::function<void()>()),
+                    "wifi_password_dialog");
+            }),
+        "wifi_picker_dialog");
 }
 
+namespace {
+/* The details dialog: the body text is captured as a VALUE at show time
+ * (networkDetailsText() runs while the host is alive; the fragment holds
+ * plain data, so nothing outlives anything). The body itself is built in
+ * onDialogCreated with the DIALOG's themed context — the same
+ * white-on-white rule the old site carried (both textColorPrimary and
+ * textColorPrimaryInverse resolve white in this theme chain; the TextView
+ * default color is the one dark-on-light choice that works). */
+class NetworkDetailsDialogFragment : public preferencedemo::ConfirmDialogFragment {
+    std::string mBody;
+public:
+    static NetworkDetailsDialogFragment* newInstance(const std::string& body) {
+        auto* f = new NetworkDetailsDialogFragment();
+        f->mTitle = "网络详情";
+        f->mPositiveText = "确定";
+        f->mBody = body;
+        return f;
+    }
+protected:
+    void onDialogCreated(cdroid::AlertDialog& dialog) override {
+        cdroid::TextView* body = new cdroid::TextView(dialog.getContext());
+        body->setText(mBody);
+        body->setTextSize(13);
+        body->setPadding(48, 36, 48, 8);
+        cdroid::ScrollView* scroll = new cdroid::ScrollView(dialog.getContext());
+        scroll->addView(body);
+        dialog.setView(scroll);
+    }
+};
+} // namespace
+
 void SettingsFragment::showNetworkDetails() {
-    cdroid::Context* ctx = requireContext();
-    if (ctx == nullptr) return;
-    auto* dialog = cdroid::AlertDialog::Builder(ctx)
-        .setTitle("网络详情")
-        .setPositiveButton("确定", [](cdroid::DialogInterface&, int) {})
-        .create();
-    /* Same dialog-theme rule as the Wi-Fi picker rows: build the body with
-     * the dialog's themed context or the text renders invisible on the
-     * light dialog surface under a dark app theme. */
-    cdroid::Context* dctx = dialog->getContext();
-    auto* body = new cdroid::TextView(dctx);
-    body->setText(networkDetailsText());
-    body->setTextSize(13);
-    body->setPadding(48, 36, 48, 8);
-    /* Same as the picker rows: both textColorPrimary and
-     * textColorPrimaryInverse resolve white in this theme chain — the
-     * TextView default color is the only dark-on-light choice that works. */
-    auto* scroll = new cdroid::ScrollView(dctx);
-    scroll->addView(body);
-    dialog->setView(scroll);
-    showAutoDelete(dialog);
+    preferencedemo::showPrefDialog(getParentFragmentManager(),
+        NetworkDetailsDialogFragment::newInstance(networkDetailsText()),
+        "network_details_dialog");
 }
 
 void SettingsFragment::buildEthernetSection() {

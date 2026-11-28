@@ -5,6 +5,7 @@
  * (they need the complete SettingsActivity type).
  *********************************************************************************/
 #include "settingsfragment.h"
+#include "prefdialogfragments.h"
 
 #include <R.h>
 #include <core/handler.h>
@@ -39,13 +40,9 @@
 
 using namespace cdroid;  // the app code uses bare framework names
 
-void showAutoDelete(cdroid::AlertDialog* dialog) {
-    dialog->setOnDismissListener([dialog](cdroid::Dialog&) {
-        cdroid::Handler* h = new cdroid::Handler();
-        h->post([h, dialog]() { delete dialog; delete h; });
-    });
-    dialog->show();
-}
+/* showAutoDelete retired: every former call site now shows a
+ * prefdialogfragments.h DialogFragment (the fragment owns the dialog —
+ * the fire-and-forget shell leak class is gone at the source). */
 
 int themeColor(cdroid::Context& ctx, int attr, int fallback) {
     cdroid::TypedValue v;
@@ -464,14 +461,15 @@ void SettingsFragment::watchTwoStateToggles(cdroid::PreferenceGroup* group) {
 }
 
 void SettingsFragment::confirmFactoryReset() {
-    showAutoDelete(cdroid::AlertDialog::Builder(requireContext())
-        .setTitle("Erase all data?")
-        .setMessage("This will reset all settings on this device. This action cannot be undone.")
-        .setPositiveButton("Erase all data",
-            [this](cdroid::Dialog&, int) {
+    preferencedemo::showPrefDialog(getParentFragmentManager(),
+        preferencedemo::ConfirmDialogFragment::newInstance(
+            "Erase all data?",
+            "This will reset all settings on this device. This action cannot be undone.",
+            "Erase all data",
+            [this](cdroid::DialogInterface&, int) {
                 cdroid::Toast::makeText(requireContext(), "Reset (demo)",
                         cdroid::Toast::LENGTH_SHORT)->show();
-            })
-        .setNegativeButton("Cancel", nullptr)
-        .create());
+            },
+            "Cancel"),
+        "factory_reset_dialog");
 }
