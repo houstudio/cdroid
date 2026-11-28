@@ -822,6 +822,32 @@ void Window::draw(){
             && !isDirty() ){
         return;
     }
+    /* Stale-canvas grow guard (the IME restore black-band case): getCanvas()
+     * allocates ONCE at the then-current size, so a window whose canvas was
+     * first allocated while it was SHRUNK (onSoftInputShown's layout, the
+     * adjustResize semantics) keeps that small canvas after the restore —
+     * every draw writes the band out of bounds and compose (which clamps
+     * blits to the real surface size) can never paint it, while the
+     * backdrop's unclaimed-region clear fills it opaque black. resize()'s
+     * realloc (:890) is the established swap path; detect the mismatch here
+     * and let getCanvas() re-allocate at the full bounds. Rotation-aware
+     * sizing mirrors the getCanvas() allocation math below. */
+    if (mAttachInfo && mAttachInfo->mCanvas) {
+        const int rotation  = WindowManager::getInstance().getDefaultDisplay().getRotation();
+        const bool swapped  = (rotation == Display::ROTATION_90) || (rotation == Display::ROTATION_270);
+        const int wantW     = swapped ? getHeight() : getWidth();
+        const int wantH     = swapped ? getWidth()  : getHeight();
+        /* getCanvas() allocates an ImageSurface-backed canvas; the dimension
+         * readers live on ImageSurface (the Surface base has none). The
+         * shared_ptr keeps the surface alive across the reads (a bare .get()
+         * of get_target()'s temporary dangled — cairo crash on the Switchers
+         * page, the first cut of this guard). */
+        Cairo::RefPtr<Cairo::ImageSurface> img = std::dynamic_pointer_cast<Cairo::ImageSurface>(
+                mAttachInfo->mCanvas->get_target());
+        if (img && (img->get_width() < wantW || img->get_height() < wantH)) {
+            mAttachInfo->mCanvas = nullptr;   // getCanvas() re-allocates at full size
+        }
+    }
     RefPtr<Canvas>canvas = getCanvas();
     mAttachInfo->mDrawingTime = SystemClock::uptimeMillis();
 
