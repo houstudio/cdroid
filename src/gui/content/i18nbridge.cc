@@ -313,11 +313,27 @@ std::string I18nBridge::measureUnitWide(const Locale& locale, int value, const c
     }
     if (!covered) return std::string();
 
-    // No query re-spelling needed: the miner mirrors script-carrying pool
-    // keys under their bare language tag (zh-Hans -> zh), so the engine's
-    // mask-math fallback resolves a script-less zh-CN natively.
+    /* Script inference, zh family (the engine does none of its own): the
+     * pool's zh-TW/zh-HK/zh-MO rows carry the Hant script bit in their
+     * config masks, but a script-less Locale("zh","TW") builds a mask
+     * WITHOUT the script field — the exact-mask lookup misses, and
+     * GetFallbackMask's script==nullptr arm falls back to the BARE zh row
+     * (Hans data): zh-TW formatted in simplified Chinese. The same region
+     * family table measureJoin uses decides the script; forLanguageTag
+     * parses it, so the engine's mask lands on the Hant row. zh with no
+     * region keeps the bare-zh (Hans) row — the miner mirrors it on
+     * purpose (zh == zh-Hans). */
+    Locale effective = locale;
+    const std::string lang = locale.getLanguage();
+    if (lang == "zh" && locale.getScript().empty()) {
+        const std::string& region = locale.getCountry();
+        if (region == "TW" || region == "HK" || region == "MO") {
+            effective = Locale::forLanguageTag("zh-Hant-" + region);
+        }
+    }
+
     i18n::I18nStatus status = i18n::I18nStatus::ISUCCESS;
-    i18n::LocaleInfo info = toLocaleInfo(locale);
+    i18n::LocaleInfo info = toLocaleInfo(effective);
     i18n::MeasureFormat engine(info, status);
     if (status != 0) return std::string();
     std::string unitStr(unit);
