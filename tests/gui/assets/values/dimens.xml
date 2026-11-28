@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/tests/widget/res/values/dimens.xml:50-52, the testBaseline
+     entries the textview_baseline layout block references. -->
+<resources>
+    <dimen name="textview_firstBaselineToTopHeight">100dp</dimen>
+    <dimen name="textview_lastBaselineToBottomHeight">30dp</dimen>
+    <dimen name="textview_lineHeight">60dp</dimen>
+
+    <!-- AOSP CTS widget res values/dimens.xml:40-46 (verbatim): the paddings
+         read by textview_compound_drawable_ltr/rtl in
+         layout/textview_compound_drawables.xml. -->
+    <dimen name="textview_padding_left">4dip</dimen>
+    <dimen name="textview_padding_right">6dip</dimen>
+    <dimen name="textview_padding_top">2dip</dimen>
+    <dimen name="textview_padding_bottom">4dip</dimen>
+    <dimen name="textview_drawable_padding">2dip</dimen>
+</resources>

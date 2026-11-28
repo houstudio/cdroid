@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/textview_layout.xml:404-440: the
+     textview_textappearance_attrs1-4 blocks (testXmlTextAppearance,
+     TextViewTest.java:5265) plus the allcaps_password block
+     (AttributeReading_allCapsAndPassword): the style-vs-textAppearance
+     override matrix. Style references keep the AOSP dotted names; R.h mangles
+     them to underscores (TextAppearance.Xml1 -> TextAppearance_Xml1). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/textview_textappearance_attrs1"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        style="@null"
+        android:textAppearance="@style/TextAppearance.Xml1" />
+
+    <TextView
+        android:id="@+id/textview_textappearance_attrs2"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        style="@null"
+        android:textAppearance="@style/TextAppearance.Xml2" />
+
+    <TextView
+        android:id="@+id/textview_textappearance_attrs3"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        android:textAppearance="@style/TextAppearance.Xml2"
+        style="@style/TextAppearance.Xml3" />
+
+    <TextView
+        android:id="@+id/textview_textappearance_attrs4"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        style="@style/TextAppearance.Xml3" />
+
+    <TextView
+        android:id="@+id/textview_textappearance_attrs_allcaps_password"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/sample_text"
+        style="@style/AllCapsPassword" />
+</LinearLayout>

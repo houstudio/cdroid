@@ -50,4 +50,18 @@
     <!-- bools.xml -->
     <bool name="trueRes">true</bool>
     <bool name="falseRes">false</bool>
+
+    <!-- view res strings.xml:63,147-149,180-185 (UsingViewsTest fixture
+         using_views_layout.xml; id_ok above already serves the layout's
+         @string/id_ok; menu1..menu6 serve menu/menu_regular.xml). -->
+    <string name="id_cancel">Cancel</string>
+    <string name="country">Country:</string>
+    <string name="symbol">Symbol:</string>
+    <string name="country_warning">No such country registered</string>
+    <string name="menu1">menu one</string>
+    <string name="menu2">menu two</string>
+    <string name="menu3">menu three</string>
+    <string name="menu4">menu four</string>
+    <string name="menu5">menu five</string>
+    <string name="menu6">menu six</string>
 </resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/layout/textview_layout.xml:31-44, the R.id.textview_textAttr
+     block verbatim (testTextAttr, TextViewTest.java:3493): the XML-attribute
+     battery read back after inflation. The textColor* attrs reference the
+     color drawables in values/colors.xml; textAppearance/fontFamily pin @null. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/textview_textAttr"
+    android:fontFamily="@null"
+    android:text="@string/text_view_hello"
+    android:textColor="@drawable/black"
+    android:textColorHighlight="@drawable/yellow"
+    android:textColorHint="@drawable/red"
+    android:textColorLink="@drawable/blue"
+    android:textScaleX="1.2"
+    android:typeface="normal"
+    android:textSize="20px"
+    android:textStyle="normal"
+    android:textAppearance="@null"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"/>

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ported from AOSP CTS cts/tests/tests/content/res/values/attrs.xml (Style1),
-     used by ResourcesTest.testObtainAttributes. -->
+     used by ResourcesTest.testObtainAttributes. The top-level attrs below are
+     verbatim from AOSP CTS cts/tests/tests/view/res/values/attrs.xml:128-146
+     (themeType/themeOverrideAttr for LayoutInflaterTest.testOverrideTheme,
+     includeLayout for testInclude). -->
 <resources>
     <declare-styleable name="Style1">
         <attr name="Type1" format="integer">
@@ -11,4 +14,11 @@
             <enum name="type2" value="100" />
         </attr>
     </declare-styleable>
+
+    <!-- Integer used to uniquely identify theme overrides. -->
+    <attr name="themeType" format="integer"/>
+    <!-- Theme reference used to override parent theme. -->
+    <attr name="themeOverrideAttr" format="reference"/>
+    <!-- Used by LayoutInflaterTest to specify layout from ?attr. -->
+    <attr name="includeLayout" format="reference" />
 </resources>

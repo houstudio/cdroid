@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the TextView CTS XML fixtures. text_view_hello: AOSP CTS
+     widget/view res values/strings.xml:29 verbatim (textview_textattr.xml).
+     sample_text: AOSP CTS view res values/strings.xml:166 verbatim, embedded
+     newline included (textview_textappearance.xml). -->
+<resources>
+    <string name="text_view_hello">Hello! Text view!</string>
+    <string name="sample_text">Sample text goes here. I wanted something creative and whimsical
+but then I just got bored...</string>
+</resources>

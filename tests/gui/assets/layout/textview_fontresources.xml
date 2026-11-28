@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS tests/tests/widget/res/layout/textview_layout.xml:301-360, the
+     font-resource TextView blocks verbatim (testFontResources family), lifted
+     into their own compact layout for the gui_test pak. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/textview_fontresource_fontfamily"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/samplefont" />
+
+    <TextView
+        android:id="@+id/textview_fontxmlresource_fontfamily"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/samplexmlfont" />
+
+    <!-- This is here to test that the TextView constructor ignores references to
+     non Font resource types in the fontFamily attribute.-->
+    <TextView
+        android:id="@+id/textview_fontxmlresource_nonFontReference"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@style/TextView_FontResource" />
+
+    <TextView
+        android:id="@+id/textview_fontresource_style"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        style="@style/TextView_FontResource" />
+
+    <TextView
+        android:id="@+id/textview_fontxmlresource_style"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        style="@style/TextView_FontXmlResource" />
+
+    <TextView
+        android:id="@+id/textview_fontresource_textAppearance"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextView_FontResource" />
+
+    <TextView
+        android:id="@+id/textview_fontxmlresource_textAppearance"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextView_FontXmlResource" />
+
+    <TextView
+        android:id="@+id/textview_fontxmlresource_withStyle"
+        android:text="@string/text_view_hello"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/samplexmlfont"
+        android:textStyle="italic"/>
+
+</LinearLayout>
