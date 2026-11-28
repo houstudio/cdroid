@@ -689,6 +689,9 @@ bool LockPatternView::performHapticFeedback(int feedbackConstant, int flags) {
 // ---- fade/cell activation animations (LockPatternView.java:883-1071) -----------
 
 void LockPatternView::startFadePatternAnimation() {
+    // AOSP java:883 fire-and-forget (GC reclaims the set); the slot keeps it
+    // reachable — a fresh fade replaces (and ends) a still-running one.
+    if (mFadePatternAnimation) mFadePatternAnimation->cancel();
     AnimatorSet* animatorSet = new AnimatorSet();
     animatorSet->play(createFadePatternAnimation().get());
     Animator::AnimatorListener fadeListener;
@@ -699,6 +702,7 @@ void LockPatternView::startFadePatternAnimation() {
     };
     animatorSet->addListener(fadeListener);
     animatorSet->start();
+    mFadePatternAnimation = animatorSet;
 }
 
 sp<Animator> LockPatternView::createFadePatternAnimation() {

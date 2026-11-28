@@ -194,6 +194,7 @@ private:
     bool mFadePattern = true;
     bool mFadeClear = false;
     int mFadeAnimationAlpha = ALPHA_MAX_VALUE;
+    sp<Animator> mFadePatternAnimation;   // AOSP: fire-and-forget, GC-owned; we hold it
     Path mPatternPath;
 
     float mSquareWidth = 0;
