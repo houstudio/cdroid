@@ -10,9 +10,10 @@
 //  - AlignmentSpan.Standard: a plain Layout::Alignment holder.
 //
 // Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
-// is absent from the port's spans; those CTS cases are kept as named
-// GTEST_SKIP stubs (same convention as paragraphmarginspans_cts_tests.cc),
-// and the cloneViaParcel half of LocaleSpanTest.verifyGetLocales with them.
+// landed with the span parcel faces; the former skip stubs now run the AOSP
+// bodies (round-trip idiom per stackview_family_cts_rider.cc). The
+// cloneViaParcel half of LocaleSpanTest.verifyGetLocales stays unexercised
+// (the batch runs the named parcel cases only).
 //
 // KNOWN PORT DIVERGENCE (assert kept faithfully -> expected red): AOSP
 // Paint is born with a null typeface; the port's Paint::Paint() seeds
@@ -50,7 +51,7 @@ TEST(TypefaceSpanCts, ConstructorFromTypeface) {
 }
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block
-// is covered by the skipped WriteToParcel case below).
+// is covered by the WriteToParcel case below).
 TEST(TypefaceSpanCts, Constructor) {
     TypefaceSpan t(FAMILY);
     (void) t;
@@ -101,19 +102,27 @@ TEST(TypefaceSpanCts, UpdateDrawState) {
 // updateDrawState take TextPaint& — not representable, skipped by omission
 // (see header).
 
-// Port of testDescribeContents (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(TypefaceSpanCts, DescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    TypefaceSpan typefaceSpan(FAMILY);
+    (void) typefaceSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId (no parcel surface on the port's spans).
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(TypefaceSpanCts, GetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    TypefaceSpan typefaceSpan(FAMILY);
+    (void) typefaceSpan.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (round-trips the family string; the borrowed
+// typeface goes out as a null marker only — see metricaffectingspan.cc).
 TEST(TypefaceSpanCts, WriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    TypefaceSpan typefaceSpan(FAMILY);
+    typefaceSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    TypefaceSpan restored(parcel);
+    ASSERT_EQ(FAMILY, restored.getFamily());
 }
 
 // ---- LocaleSpan ----
@@ -138,14 +147,18 @@ TEST(LocaleSpanCts, GetLocales) {
 // null LocaleList; the ctor takes const LocaleList& — not representable,
 // skipped by omission (see header).
 
-// Port of testDescribeContents_doesNotThrowException (no parcel surface).
+// Port of testDescribeContents_doesNotThrowException (AOSP just calls the
+// method).
 TEST(LocaleSpanCts, DescribeContents_doesNotThrowException) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    LocaleSpan localeSpan(LocaleList::getEmptyLocaleList());
+    (void) localeSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId_doesNotThrowException (no parcel surface).
+// Port of testGetSpanTypeId_doesNotThrowException (AOSP just calls the
+// method).
 TEST(LocaleSpanCts, GetSpanTypeId_doesNotThrowException) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    LocaleSpan localeSpan(LocaleList::getEmptyLocaleList());
+    (void) localeSpan.getSpanTypeId();
 }
 
 // Port of testUpdateDrawState.
@@ -183,7 +196,7 @@ TEST(LocaleSpanCts, UpdateMeasureState) {
 // ---- AlignmentSpan.Standard ----
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block
-// is covered by the skipped WriteToParcel case below).
+// is covered by the WriteToParcel case below).
 TEST(AlignmentSpanCts, Constructor) {
     AlignmentSpan::Standard a(Layout::ALIGN_CENTER);
     (void) a;
@@ -201,19 +214,48 @@ TEST(AlignmentSpanCts, GetAlignment) {
     ASSERT_EQ(Layout::ALIGN_CENTER, center.getAlignment());
 }
 
-// Port of testDescribeContents (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(AlignmentSpanCts, DescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    AlignmentSpan::Standard standard(Layout::ALIGN_NORMAL);
+    (void) standard.describeContents();
 }
 
-// Port of testGetSpanTypeId (no parcel surface on the port's spans).
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(AlignmentSpanCts, GetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    AlignmentSpan::Standard standard(Layout::ALIGN_NORMAL);
+    (void) standard.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (round-trips each alignment in turn; the port
+// writes the alignment INT — INTENTIONAL DIVERGENCE from AOSP's enum-name
+// string, see alignmentspan.h).
 TEST(AlignmentSpanCts, WriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    {
+        cdroid::Parcel parcel;
+        AlignmentSpan::Standard s(Layout::ALIGN_NORMAL);
+        s.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        AlignmentSpan::Standard standard(parcel);
+        ASSERT_EQ(Layout::ALIGN_NORMAL, standard.getAlignment());
+    }
+
+    {
+        cdroid::Parcel parcel;
+        AlignmentSpan::Standard s(Layout::ALIGN_OPPOSITE);
+        s.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        AlignmentSpan::Standard standard(parcel);
+        ASSERT_EQ(Layout::ALIGN_OPPOSITE, standard.getAlignment());
+    }
+
+    {
+        cdroid::Parcel parcel;
+        AlignmentSpan::Standard s(Layout::ALIGN_CENTER);
+        s.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        AlignmentSpan::Standard standard(parcel);
+        ASSERT_EQ(Layout::ALIGN_CENTER, standard.getAlignment());
+    }
 }
 
 }  // namespace

@@ -10,9 +10,9 @@
 //    on the port (AOSP verifies the MockURLSpanTestActivity launch through
 //    Instrumentation/ActivityMonitor — no Activity infra here).
 //
-// Parcel surface (writeToParcel/parcel ctor) is absent from the port's
-// spans; parcel cases across the span suites are skipped by omission (see
-// paragraphmarginspans_cts_tests.cc for the named skip stubs).
+// Parcel surface (writeToParcel/parcel ctor) landed with the span parcel
+// faces; the former URLSpan skip stubs now run the AOSP bodies (round-trip
+// idiom per stackview_family_cts_rider.cc).
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <string>
@@ -118,7 +118,7 @@ TEST(MiscSpansCts, ClickableSpanUpdateDrawState) {
 static const std::string URL_SPAN_TEST_URL = "ctstesttext://urlSpan/test";
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block
-// is covered by the skipped URLSpanWriteToParcel stub below).
+// is covered by the URLSpanWriteToParcel case below).
 TEST(MiscSpansCts, URLSpanConstructor) {
     URLSpan urlSpan(URL_SPAN_TEST_URL);
     (void) urlSpan;
@@ -141,18 +141,26 @@ TEST(MiscSpansCts, URLSpanOnClick) {
 // the port's onClick takes View& (a reference), so the null call is not a
 // representable call — skipped by omission.
 
-// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(MiscSpansCts, URLSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    URLSpan urlSpan(URL_SPAN_TEST_URL);
+    (void) urlSpan.describeContents();
 }
 
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(MiscSpansCts, URLSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    URLSpan urlSpan(URL_SPAN_TEST_URL);
+    (void) urlSpan.getSpanTypeId();
 }
 
+// Port of testWriteToParcel (AOSP round-trips the URL string).
 TEST(MiscSpansCts, URLSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    URLSpan urlSpan(URL_SPAN_TEST_URL);
+    urlSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    URLSpan u(parcel);
+    ASSERT_EQ(URL_SPAN_TEST_URL, u.getURL());
 }
 
 // Review follow-up convention (see paragraphmarginspans_cts_tests.cc): the

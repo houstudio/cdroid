@@ -34,8 +34,8 @@
 //   references, so the null call is not representable).
 //
 // Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
-// is absent from the port's spans; those CTS cases are kept as named
-// GTEST_SKIP stubs for the audit trail.
+// landed with the span parcel faces; the former skip stubs now run the AOSP
+// bodies (round-trip idiom per stackview_family_cts_rider.cc).
 #include <gtest/gtest.h>
 #include <unistd.h>  // usleep — AOSP Thread.sleep(2) in the creation-time case
 #include <cdroid.h>
@@ -230,8 +230,8 @@ static ColorStateList makeTextColorStateList() {
 }
 
 // Port of testConstructor — only the value-ctor forms port: the Context
-// appearance ctors (no theme/style resolution on the port) and the parcel
-// round-trip half (see the skipped WriteToParcel stub below) are dropped.
+// appearance ctors (no theme/style resolution on the port) are dropped;
+// the parcel round-trip half is covered by the WriteToParcel case below.
 // AOSP's new TextAppearanceSpan(null, -1, -1, null, null) becomes the empty
 // family with two null color lists.
 TEST(TextAppearanceSpanCts, Constructor) {
@@ -318,18 +318,32 @@ TEST(TextAppearanceSpanCts, UpdateDrawState) {
     ASSERT_EQ(expected, tp.linkColor);
 }
 
-// Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP constructs from a Context style; the
+// value ctor with null color tables is the portable analog — the bare call
+// is all AOSP observes).
 TEST(TextAppearanceSpanCts, DescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    TextAppearanceSpan textAppearanceSpan("sans", 1, 6, nullptr, nullptr);
+    (void) textAppearanceSpan.describeContents();
 }
 
+// Port of testGetSpanTypeId (same Context-ctor note as DescribeContents).
 TEST(TextAppearanceSpanCts, GetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    TextAppearanceSpan textAppearanceSpan("sans", 1, 6, nullptr, nullptr);
+    (void) textAppearanceSpan.getSpanTypeId();
 }
 
+// Port of testWriteToParcel (AOSP constructs with null color tables and
+// asserts family only; the port's borrowed ColorStateLists go out as
+// null/non-null markers — the list payload stays deferred, see
+// textappearancespan.h).
 TEST(TextAppearanceSpanCts, WriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    const std::string family = "sans";
+    TextAppearanceSpan textAppearanceSpan(family, 1, 6, nullptr, nullptr);
+    textAppearanceSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    TextAppearanceSpan newSpan(parcel);
+    ASSERT_EQ(family, newSpan.getFamily());
 }
 
 // Review follow-up convention (see paragraphmarginspans_cts_tests.cc): the

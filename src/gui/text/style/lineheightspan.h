@@ -1,6 +1,8 @@
 #ifndef __LINE_HEIGHT_SPAN_H__
 #define __LINE_HEIGHT_SPAN_H__
 #include <core/cdroidefs.h>
+#include <core/parcel.h>
+#include <text/textutils.h>
 #include <text/parcelablespan.h>
 #include <text/paint.h>
 #include <text/textpaint.h>
@@ -37,6 +39,11 @@ public:
         }
         mHeight = height;
     }
+    // android-36 LineHeightSpan.Standard.java:52-90 — parcel face.
+    explicit Standard(Parcel& src) { mHeight = src.readInt(); }
+    int getSpanTypeId() const { return TextUtils::LINE_HEIGHT_SPAN; }
+    int describeContents() const { return 0; }
+    void writeToParcel(Parcel& dest, int flags) const { dest.writeInt(mHeight); }
     int getHeight() const { return mHeight; }
     void chooseHeight(CharSequence* text, int start, int end,
             int spanstartv, int lineHeight, Paint::FontMetricsInt& fm) const override {

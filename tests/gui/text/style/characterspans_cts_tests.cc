@@ -3,9 +3,8 @@
 // spans.
 //
 // Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
-// is absent from the port's spans; those CTS cases are kept as named
-// GTEST_SKIP stubs for the audit trail (same convention as
-// paragraphmarginspans_cts_tests.cc).
+// landed with the span parcel faces; the former skip stubs now run the AOSP
+// bodies (round-trip idiom per stackview_family_cts_rider.cc).
 //
 // StrikethroughSpan testDoesntAffectWidth keeps the StaticLayout measurement
 // (StaticLayout.Builder.obtain pattern per underlinespan_tests.cc); the
@@ -25,7 +24,7 @@ namespace {
 // ---- ForegroundColorSpan ----
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block is
-// covered by the skipped WriteToParcel case below).
+// covered by the WriteToParcel case below).
 TEST(CharacterSpansCts, ForegroundColorConstructor) {
     ForegroundColorSpan f(Color::GREEN);
     (void) f;
@@ -59,25 +58,43 @@ TEST(CharacterSpansCts, ForegroundColorUpdateDrawState) {
 // updateDrawState takes TextPaint& (a reference), so a null paint is not a
 // representable call — the case is not portable and is skipped by omission.
 
-// Port of testDescribeContents (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(CharacterSpansCts, ForegroundColorDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    ForegroundColorSpan foregroundColorSpan(Color::RED);
+    (void) foregroundColorSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId (no parcel surface on the port's spans).
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(CharacterSpansCts, ForegroundColorGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    ForegroundColorSpan foregroundColorSpan(Color::RED);
+    (void) foregroundColorSpan.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (AOSP round-trips RED, then MAGENTA).
 TEST(CharacterSpansCts, ForegroundColorWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    {
+        cdroid::Parcel parcel;
+        ForegroundColorSpan foregroundColorSpan(Color::RED);
+        foregroundColorSpan.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        ForegroundColorSpan f(parcel);
+        ASSERT_EQ(Color::RED, f.getForegroundColor());
+    }
+
+    {
+        cdroid::Parcel parcel;
+        ForegroundColorSpan foregroundColorSpan(Color::MAGENTA);
+        foregroundColorSpan.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        ForegroundColorSpan f(parcel);
+        ASSERT_EQ(Color::MAGENTA, f.getForegroundColor());
+    }
 }
 
 // ---- BackgroundColorSpan ----
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block is
-// covered by the skipped WriteToParcel case below).
+// covered by the WriteToParcel case below).
 TEST(CharacterSpansCts, BackgroundColorConstructor) {
     BackgroundColorSpan b(Color::GREEN);
     (void) b;
@@ -109,25 +126,43 @@ TEST(CharacterSpansCts, BackgroundColorGetBackgroundColor) {
     ASSERT_EQ(Color::GRAY, gray.getBackgroundColor());
 }
 
-// Port of testDescribeContents (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(CharacterSpansCts, BackgroundColorDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    BackgroundColorSpan backgroundColorSpan(Color::RED);
+    (void) backgroundColorSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId (no parcel surface on the port's spans).
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(CharacterSpansCts, BackgroundColorGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    BackgroundColorSpan backgroundColorSpan(Color::RED);
+    (void) backgroundColorSpan.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (AOSP round-trips RED, then MAGENTA).
 TEST(CharacterSpansCts, BackgroundColorWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    {
+        cdroid::Parcel parcel;
+        BackgroundColorSpan backgroundColorSpan(Color::RED);
+        backgroundColorSpan.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        BackgroundColorSpan b(parcel);
+        ASSERT_EQ(Color::RED, b.getBackgroundColor());
+    }
+
+    {
+        cdroid::Parcel parcel;
+        BackgroundColorSpan backgroundColorSpan(Color::MAGENTA);
+        backgroundColorSpan.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        BackgroundColorSpan b(parcel);
+        ASSERT_EQ(Color::MAGENTA, b.getBackgroundColor());
+    }
 }
 
 // ---- StrikethroughSpan ----
 
 // Port of testConstructor (the parcel-ctor half inside the AOSP try block is
-// covered by the skipped WriteToParcel case below).
+// covered by the WriteToParcel case below).
 TEST(CharacterSpansCts, StrikethroughConstructor) {
     StrikethroughSpan strikethroughSpan;
     (void) strikethroughSpan;
@@ -149,19 +184,27 @@ TEST(CharacterSpansCts, StrikethroughUpdateDrawState) {
 // updateDrawState takes TextPaint& (a reference), so a null paint is not a
 // representable call — the case is not portable and is skipped by omission.
 
-// Port of testDescribeContents (no parcel surface on the port's spans).
+// Port of testDescribeContents (AOSP just calls the method).
 TEST(CharacterSpansCts, StrikethroughDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    StrikethroughSpan strikethroughSpan;
+    (void) strikethroughSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId (no parcel surface on the port's spans).
+// Port of testGetSpanTypeId (AOSP just calls the method).
 TEST(CharacterSpansCts, StrikethroughGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    StrikethroughSpan strikethroughSpan;
+    (void) strikethroughSpan.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (state-less span: AOSP writes, rewinds, and
+// re-constructs — no observable state beyond the round-trip completing).
 TEST(CharacterSpansCts, StrikethroughWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    StrikethroughSpan strikethroughSpan;
+    strikethroughSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    StrikethroughSpan restored(parcel);
+    (void) restored;
 }
 
 // Measures the width of some potentially-spanned text, assuming it's not too wide.

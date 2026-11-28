@@ -1,6 +1,8 @@
 #ifndef __LINE_BACKGROUND_SPAN_H__
 #define __LINE_BACKGROUND_SPAN_H__
 #include <core/cdroidefs.h>
+#include <core/parcel.h>
+#include <text/textutils.h>
 #include <text/parcelablespan.h>
 namespace cdroid {
 
@@ -28,6 +30,11 @@ public:
 class CDROID_PUBLIC_API LineBackgroundSpan::Standard : public LineBackgroundSpan {
 public:
     explicit Standard(int color) : mColor(color) {}
+    // android-36 LineBackgroundSpan.Standard.java:41-71 — parcel face.
+    explicit Standard(Parcel& src) : mColor(src.readInt()) {}
+    int getSpanTypeId() const { return TextUtils::LINE_BACKGROUND_SPAN; }
+    int describeContents() const { return 0; }
+    void writeToParcel(Parcel& dest, int flags) const { dest.writeInt(mColor); }
     int getColor() const { return mColor; }
     int getLineBackground() const override { return mColor; }
     Standard* clone() const override { return new Standard(*this); }

@@ -6,8 +6,9 @@
 //     value-span suites (ctor/getter + updateMeasureState/updateDrawState).
 //
 // Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
-// is absent from the port's spans; those CTS cases are kept as named
-// GTEST_SKIP stubs (same pattern as paragraphmarginspans_cts_tests.cc).
+// landed with the span-parcel wave (commit 5221b632c): those CTS cases are
+// real round-trip ports below (write, setDataPosition(0), re-construct from
+// the parcel — the Parcel-ctor face).
 //
 // The @Test(expected=NullPointerException) *Null variants (StyleSpan/
 // AbsoluteSizeSpan/RelativeSizeSpan/ScaleXSpan/SubscriptSpan/SuperscriptSpan
@@ -49,7 +50,7 @@ TEST(MetricSpansCts, MetricAffectingSpanGetUnderlying) {
 // ---- StyleSpan (StyleSpanTest) ----
 
 // Port of testConstructor (the parcel round-trip inside the AOSP try block
-// is covered by the skipped WriteToParcel case below).
+// is covered by the WriteToParcel case below).
 TEST(MetricSpansCts, StyleSpanConstructor) {
     StyleSpan styleSpan(2);
     StyleSpan negative(-2);
@@ -158,22 +159,29 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withFontWeightAdjustment)
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, StyleSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    StyleSpan styleSpan(Typeface::BOLD);
+    styleSpan.describeContents();
 }
 
 TEST(MetricSpansCts, StyleSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    StyleSpan styleSpan(Typeface::BOLD);
+    styleSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, StyleSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    StyleSpan styleSpan(Typeface::BOLD);
+    styleSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    StyleSpan newSpan(parcel);
+    EXPECT_EQ(Typeface::BOLD, newSpan.getStyle());
 }
 
 // ---- AbsoluteSizeSpan (AbsoluteSizeSpanTest) ----
 
-// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// Port of testConstructor (parcel round-trip half dropped — see the
 // WriteToParcel case below).
 TEST(MetricSpansCts, AbsoluteSizeSpanConstructor) {
     AbsoluteSizeSpan zero(0);
@@ -227,22 +235,41 @@ TEST(MetricSpansCts, AbsoluteSizeSpanUpdateDrawState) {
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, AbsoluteSizeSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    AbsoluteSizeSpan absoluteSizeSpan(2);
+    absoluteSizeSpan.describeContents();
 }
 
 TEST(MetricSpansCts, AbsoluteSizeSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    AbsoluteSizeSpan absoluteSizeSpan(2);
+    absoluteSizeSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, AbsoluteSizeSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    // AOSP obtains a fresh parcel per arm (Parcel.obtain/recycle pairs).
+    {
+        cdroid::Parcel parcel;
+        AbsoluteSizeSpan asp(2);
+        asp.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        AbsoluteSizeSpan absoluteSizeSpan(parcel);
+        EXPECT_EQ(2, absoluteSizeSpan.getSize());
+    }
+
+    {
+        cdroid::Parcel parcel;
+        AbsoluteSizeSpan asp(-5);
+        asp.writeToParcel(parcel, 0);
+        parcel.setDataPosition(0);
+        AbsoluteSizeSpan absoluteSizeSpan(parcel);
+        EXPECT_EQ(-5, absoluteSizeSpan.getSize());
+    }
 }
 
 // ---- RelativeSizeSpan (RelativeSizeSpanTest) ----
 
-// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// Port of testConstructor (parcel round-trip half dropped — see the
 // WriteToParcel case below).
 TEST(MetricSpansCts, RelativeSizeSpanConstructor) {
     RelativeSizeSpan relativeSizeSpan(1.0f);
@@ -297,22 +324,30 @@ TEST(MetricSpansCts, RelativeSizeSpanUpdateDrawState) {
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, RelativeSizeSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    RelativeSizeSpan relativeSizeSpan(2.0f);
+    relativeSizeSpan.describeContents();
 }
 
 TEST(MetricSpansCts, RelativeSizeSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    RelativeSizeSpan relativeSizeSpan(2.0f);
+    relativeSizeSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, RelativeSizeSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    const float proportion = 3.0f;
+    RelativeSizeSpan relativeSizeSpan(proportion);
+    relativeSizeSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    RelativeSizeSpan newSpan(parcel);
+    EXPECT_FLOAT_EQ(proportion, newSpan.getSizeChange());
 }
 
 // ---- ScaleXSpan (ScaleXSpanTest) ----
 
-// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// Port of testConstructor (parcel round-trip half dropped — see the
 // WriteToParcel case below).
 TEST(MetricSpansCts, ScaleXSpanConstructor) {
     ScaleXSpan scaleXSpan(1.5f);
@@ -360,22 +395,30 @@ TEST(MetricSpansCts, ScaleXSpanGetScaleX) {
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, ScaleXSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    ScaleXSpan scaleXSpan(5.0f);
+    scaleXSpan.describeContents();
 }
 
 TEST(MetricSpansCts, ScaleXSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    ScaleXSpan scaleXSpan(5.0f);
+    scaleXSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, ScaleXSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    const float proportion = 3.0f;
+    ScaleXSpan scaleXSpan(proportion);
+    scaleXSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    ScaleXSpan newSpan(parcel);
+    EXPECT_FLOAT_EQ(proportion, newSpan.getScaleX());
 }
 
 // ---- SubscriptSpan (SubscriptSpanTest) ----
 
-// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// Port of testConstructor (parcel round-trip half dropped — see the
 // WriteToParcel case below).
 TEST(MetricSpansCts, SubscriptSpanConstructor) {
     SubscriptSpan subscriptSpan;
@@ -411,22 +454,31 @@ TEST(MetricSpansCts, SubscriptSpanUpdateDrawState) {
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, SubscriptSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    SubscriptSpan subscriptSpan;
+    subscriptSpan.describeContents();
 }
 
 TEST(MetricSpansCts, SubscriptSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    SubscriptSpan subscriptSpan;
+    subscriptSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, SubscriptSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    // State-less span: AOSP writes, rewinds and constructs back, asserting
+    // nothing (no observable state) — the round-trip completing is the test.
+    cdroid::Parcel parcel;
+    SubscriptSpan subscriptSpan;
+    subscriptSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    SubscriptSpan fromParcel(parcel);
+    (void) fromParcel;
 }
 
 // ---- SuperscriptSpan (SuperscriptSpanTest) ----
 
-// Port of testConstructor (parcel round-trip half dropped — see the skipped
+// Port of testConstructor (parcel round-trip half dropped — see the
 // WriteToParcel case below).
 TEST(MetricSpansCts, SuperscriptSpanConstructor) {
     SuperscriptSpan superscriptSpan;
@@ -462,17 +514,26 @@ TEST(MetricSpansCts, SuperscriptSpanUpdateDrawState) {
 }
 
 // Port of testDescribeContents / testGetSpanTypeId / testWriteToParcel
-// (no parcel surface on the port's spans).
+// (the parcel face is per-class, android-36 field-for-field).
 TEST(MetricSpansCts, SuperscriptSpanDescribeContents) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    SuperscriptSpan superscriptSpan;
+    superscriptSpan.describeContents();
 }
 
 TEST(MetricSpansCts, SuperscriptSpanGetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    SuperscriptSpan superscriptSpan;
+    superscriptSpan.getSpanTypeId();
 }
 
 TEST(MetricSpansCts, SuperscriptSpanWriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    // State-less span: AOSP writes, rewinds and constructs back, asserting
+    // nothing (no observable state) — the round-trip completing is the test.
+    cdroid::Parcel parcel;
+    SuperscriptSpan superscriptSpan;
+    superscriptSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    SuperscriptSpan fromParcel(parcel);
+    (void) fromParcel;
 }
 
 }  // namespace

@@ -5,8 +5,9 @@
 //  - Annotation: plain key/value owned ParcelableSpan; getKey/getValue
 //    round-trip the ctor.
 //  - EasyEditSpan: only the no-arg ctor half of the CTS testConstructor is
-//    portable — the PendingIntent ctor (no PendingIntent in the port) and
-//    the parcel-ctor half are dropped (see frameworkGaps). The ported
+//    portable — the PendingIntent ctor (no PendingIntent in the port) is
+//    dropped (see frameworkGaps); the parcel-ctor half rides the
+//    WriteToParcel case below. The ported
 //    delete-enable flag (default true, android-36 EasyEditSpan.java:68) and
 //    the clone overrides are exercised per the exemplar follow-up
 //    convention (paragraphmarginspans_cts_tests.cc): AOSP new
@@ -17,8 +18,8 @@
 //    updateDrawState writes tp.bgColor (android-36:92).
 //
 // Parcel surface (writeToParcel/parcel ctor/getSpanTypeId/describeContents)
-// is absent from the port's spans (see parcelablespan.h); those CTS cases
-// are kept as named GTEST_SKIP stubs for the audit trail.
+// landed with the span parcel faces; the former skip stubs now run the AOSP
+// bodies (round-trip idiom per stackview_family_cts_rider.cc).
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <string>
@@ -64,14 +65,25 @@ TEST(AnnotationCts, GetKey) {
     ASSERT_EQ(KEY2, annotation2.getKey());
 }
 
-// Port of testGetSpanTypeId (no parcel metadata on the port's spans).
+// Port of testGetSpanTypeId (the return value is a hidden value; AOSP only
+// asserts it isn't 0).
 TEST(AnnotationCts, GetSpanTypeId) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    Annotation annotation(KEY1, VALUE1);
+    ASSERT_NE(0, annotation.getSpanTypeId());
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (round-trips KEY1/VALUE1; AOSP also asserts
+// describeContents == 0).
 TEST(AnnotationCts, WriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel dest;
+    Annotation annotation(KEY1, VALUE1);
+    annotation.writeToParcel(dest, 0);
+    dest.setDataPosition(0);
+    Annotation out(dest);
+    ASSERT_EQ(annotation.getKey(), out.getKey());
+    ASSERT_EQ(annotation.getValue(), out.getValue());
+
+    ASSERT_EQ(0, out.describeContents());
 }
 
 // Exemplar follow-up convention: the clone() override is the load-bearing
@@ -92,26 +104,36 @@ TEST(AnnotationCts, CloneThroughCopyAnnotation) {
 
 // Port of testConstructor — only the no-arg ctor is portable. AOSP also
 // constructs EasyEditSpan(PendingIntent.getActivity(...)) (no PendingIntent
-// in the port) and EasyEditSpan(Parcel) (no parcel ctor); dropped halves
-// recorded in the header note above.
+// in the port); the parcel-ctor half is covered by the WriteToParcel case
+// below.
 TEST(EasyEditSpanCts, Constructor) {
     EasyEditSpan span;
     (void) span;
 }
 
-// Port of testDescribeContents_doesNotThrowException (no parcel surface).
+// Port of testDescribeContents_doesNotThrowException (AOSP just calls the
+// method).
 TEST(EasyEditSpanCts, DescribeContents_doesNotThrowException) {
-    GTEST_SKIP() << "port spans have no describeContents";
+    EasyEditSpan easyEditSpan;
+    (void) easyEditSpan.describeContents();
 }
 
-// Port of testGetSpanTypeId_doesNotThrowException (no parcel metadata).
+// Port of testGetSpanTypeId_doesNotThrowException (AOSP just calls the
+// method).
 TEST(EasyEditSpanCts, GetSpanTypeId_doesNotThrowException) {
-    GTEST_SKIP() << "port spans have no getSpanTypeId";
+    EasyEditSpan easyEditSpan;
+    (void) easyEditSpan.getSpanTypeId();
 }
 
-// Port of testWriteToParcel (no parcel surface on the port's spans).
+// Port of testWriteToParcel (AOSP writes, rewinds, and re-constructs —
+// no assertion beyond the round-trip completing).
 TEST(EasyEditSpanCts, WriteToParcel) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    cdroid::Parcel parcel;
+    EasyEditSpan easyEditSpan;
+    easyEditSpan.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    EasyEditSpan restored(parcel);
+    (void) restored;
 }
 
 // Not covered by the android-16 CTS (which predates the flag asserts):
@@ -151,10 +173,16 @@ TEST(SuggestionRangeSpanCts, Constructor) {
     ASSERT_EQ(0, span.getBackgroundColor());
 }
 
-// Port of testSerializationDeserialization (parcel round-trip; no parcel
-// surface on the port's spans).
+// Port of testSerializationDeserialization (AOSP's CREATOR maps to the
+// direct parcel ctor — round-trips the background color).
 TEST(SuggestionRangeSpanCts, SerializationDeserialization) {
-    GTEST_SKIP() << "port spans have no writeToParcel/parcel ctor";
+    SuggestionRangeSpan original;
+    original.setBackgroundColor(1);
+    cdroid::Parcel parcel;
+    original.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    SuggestionRangeSpan restored(parcel);
+    ASSERT_EQ(original.getBackgroundColor(), restored.getBackgroundColor());
 }
 
 // Port of testSetAndGetBackgroundColor.
