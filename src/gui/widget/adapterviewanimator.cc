@@ -79,7 +79,14 @@ AdapterViewAnimator::ViewAndMetaData::ViewAndMetaData(View* view, int relativeIn
 }
 
 void AdapterViewAnimator::initViewAnimator(){
-    mPendingCheckForTap = [this](){
+    /* AOSP's anonymous checkForTap runnable pins the animator for GC while
+     * queued (AdapterViewAnimator.java:600ish); the no-GC counterpart is
+     * the animator's own base View liveness handle. The dtor/UP pulls stay
+     * as belt; assigned ONCE here so the identity-matching pulls keep one
+     * functor block. */
+    mPendingCheckForTap = [selfAlive = getAliveFlag(), this](){
+        auto flag = selfAlive.lock();
+        if (!flag || !*flag) return;
         if (mTouchMode == TOUCH_MODE_DOWN_IN_CURRENT_VIEW) {
             View* v = getCurrentView();
             showTapFeedback(v);
@@ -482,7 +489,19 @@ bool AdapterViewAnimator::onTouchEvent(MotionEvent& ev){
                     removeCallbacks(mPendingPerformItemClick);
                     const int tapPosition = viewData ? viewData->adapterPosition : 0;
                     const long tapItemId = viewData ? viewData->itemId : 0;
-                    mPendingPerformItemClick = [this, v, tapPosition, tapItemId]() {
+                    /* The guard rides the TAPPED FRAME's flag — the mirror of
+                     * mPendingSlideOutClear (8895f9676): the reachable death
+                     * order is this alive + frame flush-freed (two flips
+                     * inside the pressed-state window park the tapped frame in
+                     * mPreviousViews and the next showOnly deletes it — the
+                     * flush hook there only pulls the slide-out post). Frame
+                     * alive => this alive in every order the family can
+                     * reach (frames are internal-only children). The re-tap
+                     * and dtor pulls stay as belt. */
+                    auto frameAlive = v->getAliveFlag();
+                    mPendingPerformItemClick = [this, v, frameAlive, tapPosition, tapItemId]() {
+                        auto flag = frameAlive.lock();
+                        if (!flag || !*flag) return;
                         performItemClick(*v, tapPosition, tapItemId);
                     };
                     postDelayed(mPendingPerformItemClick,
@@ -561,7 +580,16 @@ void AdapterViewAnimator::onMeasure(int widthMeasureSpec, int heightMeasureSpec)
 void AdapterViewAnimator::checkForAndHandleDataChanged() {
     const bool dataChanged = mDataChanged;
     if (dataChanged) {
-        post([this](){
+        /* AOSP posts a FRESH anonymous runnable per data change (java:747)
+         * and removes nothing — two rapid change cycles queue two posts that
+         * both fire there. Keep the temporary shape (a member slot +
+         * pull-before-rearm would silently drop the first post) and guard it
+         * with this animator's own base View liveness handle: the flag alone
+         * is the GC substitute — a temporary can never be matched by
+         * removeCallbacks' functor identity, so there is no belt here. */
+        post([selfAlive = getAliveFlag(), this](){
+            auto flag = selfAlive.lock();
+            if (!flag || !*flag) return;
             handleDataChanged();
             // if the data changes, mWhichChild might be out of the bounds of the adapter
             // in this case, we reset mWhichChild to the beginning

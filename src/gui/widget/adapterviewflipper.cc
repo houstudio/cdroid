@@ -42,8 +42,16 @@ mAutoStart = ta->getBoolean(R::styleable::AdapterViewFlipper_autoStart, false);
 
 // A view flipper should cycle through the views
 mLoopViews = true;
-mFlipRunnable = [this](){
-    if (mRunning) showNext();
+/* AOSP's anonymous Runnable pins the flipper for GC while it sits in the
+ * main Looper's queue (the inner reference IS the liveness). The no-GC
+ * counterpart: capture the flipper's own base View liveness handle and
+ * lock-check before touching anything — every removeCallbacks pull below
+ * stays as belt. Assigned ONCE here (all ctors funnel into this body) so the
+ * member and any queued copy share one functor control block, which the
+ * identity-matching removeCallbacks relies on. */
+mFlipRunnable = [selfAlive = getAliveFlag(), this]() {
+    auto flag = selfAlive.lock();
+    if (flag && *flag && mRunning) showNext();
 };
 
 }

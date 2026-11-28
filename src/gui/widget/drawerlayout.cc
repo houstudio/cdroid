@@ -1589,8 +1589,16 @@ DrawerLayout::ViewDragCallback::ViewDragCallback(DrawerLayout*dl,int gravity){
     mDL = dl;
     mAbsGravity = gravity;
     mDragger = nullptr;
-    mPeekRunnable=[this](){
-        peekDrawer();
+    /* AOSP's mPeekRunnable inner Runnable pins the DrawerLayout for GC while
+     * the post sits in the queue (DrawerLayout.java:1100ish); the no-GC
+     * counterpart guards the DEREFERENCED object — the whole run chain
+     * (peekDrawer -> mDragger -> mDL members) dies with the layout, and the
+     * callback itself dies inside ~DrawerLayout. Captured ONCE here so the
+     * cancelPeekDrawer/removeCallbacks identity match keeps one functor
+     * block. */
+    mPeekRunnable=[dlAlive = dl->getAliveFlag(), this](){
+        auto flag = dlAlive.lock();
+        if (flag && *flag) peekDrawer();
     };
 }
 

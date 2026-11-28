@@ -45,6 +45,10 @@ private:
     static constexpr int SCROLLBAR_FULL_OPAQUE = 255;
 private:
     bool mCanceled;/*used by AniamtionUpdateListener*/
+    /* Scroller-private liveness token (the non-View-helper form; see the
+     * mHideRunnable construction note) — flipped first in ~FastScroller so a
+     * queued hide copy no-ops instead of touching the freed scroller. */
+    std::shared_ptr<bool> mAlive;
     int mScrollbarMinimumRange;
     int mMargin;
 

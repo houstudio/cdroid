@@ -1477,8 +1477,16 @@ std::string ProgressBar::getAccessibilityClassName()const {
 
 void ProgressBar::scheduleAccessibilityEventSender() {
     if (mAccessibilityEventSender == nullptr) {
-        mAccessibilityEventSender = [this]() {
-            sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_SELECTED);
+        /* AOSP's mAccessibilityEventSender inner Runnable pins the bar for GC
+         * while queued; the no-GC counterpart is the bar's own base View
+         * liveness handle. Built exactly once here (re-arms reuse the same
+         * functor, keeping removeCallbacks' identity match intact); the
+         * onDetachedFromWindow pull stays as belt. */
+        mAccessibilityEventSender = [selfAlive = getAliveFlag(), this]() {
+            auto flag = selfAlive.lock();
+            if (flag && *flag) {
+                sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_SELECTED);
+            }
         };
     } else {
         removeCallbacks(mAccessibilityEventSender);

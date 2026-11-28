@@ -35,7 +35,15 @@ ViewFlipper::ViewFlipper(Context* context,const AttributeSet* attrs):ViewFlipper
 
 ViewFlipper::ViewFlipper(Context* context,const AttributeSet* pAttrs,int defStyleAttr)
   :ViewAnimator(context,pAttrs, defStyleAttr){
-    mFlipRunnable = [this](){doFlip();};
+    /* AOSP's anonymous Runnable pins the flipper for GC (ViewFlipper.java
+     * :135-160); the no-GC counterpart is the flipper's own base View
+     * liveness handle — the dtor/detach pulls stay as belt. Assigned ONCE
+     * here (single-assignment member; identity-matching removeCallbacks
+     * needs one shared functor control block). */
+    mFlipRunnable = [selfAlive = getAliveFlag(), this]() {
+        auto flag = selfAlive.lock();
+        if (flag && *flag) doFlip();
+    };
     // AOSP reads the ViewFlipper styleable; this tree declares the same two
     // attrs under AdapterViewFlipper with identical ids and order.
     auto ta = context->obtainStyledAttributes(pAttrs, R::styleable::AdapterViewFlipper, defStyleAttr);

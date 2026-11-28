@@ -36,7 +36,15 @@ RecyclerView::FastScroller::FastScroller(RecyclerView*recyclerView, StateListDra
     mVerticalThumbDrawable->setAlpha(SCROLLBAR_FULL_OPAQUE);
     mVerticalTrackDrawable->setAlpha(SCROLLBAR_FULL_OPAQUE);
 
-    mHideRunnable =[this](){
+    /* AOSP's mHideRunnable inner Runnable pins the FastScroller for GC while
+     * it sits in the RecyclerView's queue; the no-GC counterpart is a
+     * scroller-private liveness token (the non-View-helper form — the same
+     * single-writer verdict as the widget-side FastScroller: a helper must
+     * not flip the host's shared base flag from its own dtor). Flipped first
+     * in ~FastScroller; the cancelHide/detach pulls stay as belt. */
+    mAlive = std::make_shared<bool>(true);
+    mHideRunnable =[alive = mAlive, this](){
+        if (!*alive) return;
         hide(HIDE_DURATION_MS);
     };
     Animator::AnimatorListener asl;
@@ -83,6 +91,9 @@ RecyclerView::FastScroller::FastScroller(RecyclerView*recyclerView, StateListDra
 }
 
 RecyclerView::FastScroller::~FastScroller(){
+    /* FIRST: flip the private token so a queued hide copy (belt-pulls cannot
+     * reach it once the host detached) no-ops after the scroller dies. */
+    if (mAlive) *mAlive = false;
     if(mRecyclerView){
         mRecyclerView->detachItemDecoration(this); // detach only: remove deletes
     }

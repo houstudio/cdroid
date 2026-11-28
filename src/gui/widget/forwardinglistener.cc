@@ -36,13 +36,25 @@ ForwardingListener::ForwardingListener(View* src){
 
     mScaledTouchSlop = ViewConfiguration::get(src->getContext()).getScaledTouchSlop();
     mTapTimeout = ViewConfiguration::getTapTimeout();
-    mDisallowIntercept =[this](){
+    /* AOSP's two inner Runnables pin the SOURCE view for GC while they sit in
+     * its queue (ForwardingListener.java:60-110); the no-GC counterpart is
+     * the source's own base View liveness handle — the whole deref chain
+     * (mSrc -> parent -> this-listener members) is the queue owner's and the
+     * holder's: every owner (Spinner/MenuItem/PopupMenu) deletes the listener
+     * while the src is either alive or fully destroyed (flag flipped). The
+     * detach pull below stays as belt. */
+    auto srcAlive = src->getAliveFlag();
+    mDisallowIntercept =[this, srcAlive](){
+        auto flag = srcAlive.lock();
+        if (!flag || !*flag) return;
         ViewGroup* parent = mSrc->getParent();
         if (parent != nullptr) {
             parent->requestDisallowInterceptTouchEvent(true);
         }
     };
-    mTriggerLongPress = [this](){
+    mTriggerLongPress = [this, srcAlive](){
+        auto flag = srcAlive.lock();
+        if (!flag || !*flag) return;
         onLongPress();
     };
     // Use a medium-press timeout. Halfway between tap and long-press.

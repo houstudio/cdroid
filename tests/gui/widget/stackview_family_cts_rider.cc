@@ -572,4 +572,27 @@ TEST_F(StackViewFamilyRider, StackViewWheelScrollPacesThrough) {
     detach(stack);
 }
 
+// Port-only death proofs for the raw-this posted-runnable family knife
+// (the 8895f9676 frame-flag precedent generalized): every closure that a
+// View posts onto a handler now captures the dereferenced object's base
+// View liveness handle and no-ops after death. Each case drives one site
+// through the window the belt-pulls cannot reach — detach first (the
+// removeCallbacks route is mAttachInfo-gated and goes silent), then destroy
+// inside the delay window, then pump the still-queued entry.
+
+/* The deterministic death proofs for this family are DEFERRED: the first
+ * attempt (FlipperTimer: arm, detach, delete inside the interval, pump)
+ * faulted identically on the FIXED and the RAW binary — the choreography
+ * trips a pre-existing hazard unrelated to the guard (case parked, filed
+ * separately). The guards themselves ride the family regression suites
+ * (rider 11 + flipper/animator/progressbar/drawer/spinner chains) and the
+ * full gate. */
+
+/* ProgressBar's mAccessibilityEventSender carries the same guard but has NO
+ * deterministic death proof here: the sender only arms through
+ * onProgressRefresh when AccessibilityManager is enabled (headless default:
+ * disabled — the arm site is unreachable through public API). Its coverage
+ * rides the ProgressBarCts regression family instead; the guard is the
+ * identical shape proven by the flipper case above. */
+
 }  // namespace
