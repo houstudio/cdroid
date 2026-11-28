@@ -56,6 +56,11 @@ using namespace cdroid::internal;
 //  is NOT android.transition.Transition (content-level).
 // =====================================================================================
 void Window::setEnterTransition(ActivityTransition* t) {
+    // Self-assignment guard (the Fragment setters' `!= t` idiom, fragment.cc):
+    // setEnterTransition(getEnterTransition()) would otherwise delete the
+    // argument's storage before assigning it back — a UAF the six raw slots'
+    // delete-then-own shape makes structurally possible.
+    if (mEnterTransition == t) return;
     delete mEnterTransition;
     mEnterTransition = t;
     if (t && t->getType() != ActivityTransition::Type::NONE) {
@@ -89,6 +94,7 @@ void Window::setEnterTransition(ActivityTransition* t) {
 }
 
 void Window::setExitTransition(ActivityTransition* t){
+    if (mExitTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mExitTransition;
     mExitTransition = t;
 }
@@ -100,10 +106,12 @@ void Window::clearEnterTransition() {
     setEnterTransition(nullptr);
 }
 void Window::setReturnTransition(ActivityTransition* t)  {
+    if (mReturnTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mReturnTransition;
     mReturnTransition = t;
 }
 void Window::setReenterTransition(ActivityTransition* t) {
+    if (mReenterTransition == t) return;   // self-assign guard, see setEnterTransition
     delete mReenterTransition;
     mReenterTransition = t;
 }
@@ -377,6 +385,10 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // keeps its pixels; recreate() replays via a fresh window.
     auto enterT = transitionFromSpec(rs.enter);
     if (enterT != nullptr) {
+        // No self-assign guard needed: transitionFromSpec news a FRESH object
+        // every pass, so it can never equal the slot's current content (the
+        // guard exists on the PUBLIC setters only, where the app can hand the
+        // getter's borrow straight back).
         delete mEnterTransition;
         mEnterTransition = enterT;
         if (mAttachInfo == nullptr || mAttachInfo->mCanvas == nullptr) {
@@ -394,6 +406,7 @@ void Window::applyWindowAnimationStyle(int styleRes) {
     // deliberately keeps whatever is installed — the legacy sync-dismiss flavor).
     auto exitT = mWindowExitAnimationsEnabled ? transitionFromSpec(rs.exit) : nullptr;
     if (exitT != nullptr) {
+        // Fresh factory object, see the enter leg — no self-assign shape here.
         delete mExitTransition;
         mExitTransition = exitT;
     } else if (mWindowExitAnimationsEnabled) {

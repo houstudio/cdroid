@@ -185,9 +185,14 @@ void PopupWindow::init(){
 }
 
 // Fragment/MenuPopupWindow API surface (androidx kept these for L popup
-// content transitions). STORED ONLY: popup motion runs on the WINDOW level
-// (setWindowAnimations from computeAnimationResource, wired in invokePopup);
-// no consumer renders these android.transition objects on CDROID.
+// content transitions). BORROWED, never owned — AOSP's fields are plain Java
+// references and the GC reclaims whatever the APP handed over; the port keeps
+// the app as the sole owner ( PopupWindow never deletes these). The decor
+// CONSUMES them by cloning at request time (startEnterTransition /
+// startExitTransition clone, run the clone, and free it) — the stored original
+// stays the app's. An app passing `new Transition(...)` owns the pair it
+// registered and frees it after the popup dies (or shares one instance
+// across popups, which is legal under this contract).
 void PopupWindow::setEnterTransition(Transition* enterTransition) {
     mEnterTransition = enterTransition;
 }

@@ -324,12 +324,7 @@ Window::~Window(){
     }
     mDestroyed = true;  // the transition end-callback skips finishClose during teardown
     cancelTransitionAnimator();
-    if (mSwipeBackAnimator != nullptr) {
-        ValueAnimator* a = mSwipeBackAnimator;
-        mSwipeBackAnimator = nullptr;
-        a->cancel();
-        delete a;
-    }
+    cancelSwipeBackAnimator();
     delete mSwipeDismissDetector;
     // Shared-element coordinator: its dtor cancels its animator safely (own mTornDown guard)
     // and returns any ghosts still parked in the caller's overlay. Runs while this window's
@@ -1942,12 +1937,7 @@ bool Window::onInterceptTouchEvent(MotionEvent& event){
             mSwipeDismissLastX = event.getRawX();
             mSwipeDismissLastT = SystemClock::uptimeMillis();
             mSwipeDismissVelocity = 0.f;
-            if (mSwipeBackAnimator != nullptr) {
-                ValueAnimator* a = mSwipeBackAnimator;
-                mSwipeBackAnimator = nullptr;
-                a->cancel();
-                delete a;
-            }
+            cancelSwipeBackAnimator();
             return true;
         }
     }
@@ -2019,14 +2009,9 @@ void Window::springBackSurface(){
     if (getTranslationX() == 0 && getTranslationY() == 0) return;
     /* Replace any in-flight spring (a new drag interrupting the previous
      * spring-back): the plain `mSwipeBackAnimator = anim` overwrite leaked
-     * the previous animator — same null-cancel-delete discipline as the
-     * interception site above. */
-    if (mSwipeBackAnimator != nullptr) {
-        ValueAnimator* prev = mSwipeBackAnimator;
-        mSwipeBackAnimator = nullptr;
-        prev->cancel();
-        delete prev;
-    }
+     * the previous animator — the shared cancelSwipeBackAnimator carries the
+     * null-cancel-delete discipline (see cdwindow.h) for every overwrite site. */
+    cancelSwipeBackAnimator();
     const float from = getTranslationX();
     ValueAnimator* anim = ValueAnimator::ofFloat(std::vector<float>{0.f, 1.f});
     anim->setDuration(200);
@@ -2035,6 +2020,18 @@ void Window::springBackSurface(){
     });
     mSwipeBackAnimator = anim;
     anim->start();
+}
+
+/* Cancel + free the in-flight spring-back animator — see cdwindow.h. Same
+ * null-first protocol as cancelTransitionAnimator: the member is cleared
+ * BEFORE cancel() so the onAnimationEnd the cancel fires (and any re-entrant
+ * springBack) reads nullptr, never the dying animator. */
+void Window::cancelSwipeBackAnimator() {
+    if (mSwipeBackAnimator == nullptr) return;
+    ValueAnimator* a = mSwipeBackAnimator;
+    mSwipeBackAnimator = nullptr;
+    a->cancel();
+    delete a;
 }
 
 void Window::dispatchInvalidateOnAnimation(View*view){

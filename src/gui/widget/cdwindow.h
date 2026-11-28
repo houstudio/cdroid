@@ -142,6 +142,13 @@ private:
     int64_t mSwipeDismissLastT = 0;
     float mSwipeDismissVelocity = 0.f;   // px/s at release
     ValueAnimator* mSwipeBackAnimator = nullptr; // owned; surface spring-back
+    /* Cancel + free the in-flight spring (the springBack/intercept/dtor trio's
+     * shared null-first cancel-then-delete). Null-first matters: cancel() fires
+     * onAnimationEnd — the swipe path's update listener reads the window, but
+     * the member must already read null so a re-entrant springBack doesn't see
+     * the dying animator as current. Centralized so a future fourth overwrite
+     * site cannot grow the plain-assign leak the :2020 comment records. */
+    void cancelSwipeBackAnimator();
     void loadThemeSwipeToDismiss();
     void handleSwipeDismissTouch(MotionEvent& event);
     void springBackSurface();
