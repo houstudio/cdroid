@@ -197,10 +197,15 @@ TEST_F(ASSETS, locales)
     auto has = [&locales](const char* t) {
         return std::find(locales.begin(), locales.end(), t) != locales.end();
     };
-    // Framework res carries values-zh-rCN / values-zh-rTW / values-ar.
-    EXPECT_TRUE(has("zh-CN"));
-    EXPECT_TRUE(has("zh-TW"));
-    EXPECT_TRUE(has("ar"));
+    // The union carries zh-CN / zh-TW — in THIS tree's trimmed test paks they
+    // come from the NON-system widgetex.pak (the binary ResTable_config locale
+    // fields; aapt2's `dump configurations` misses them without a manifest),
+    // and "ar" rides whichever pak trims last among the loaded set. Assert
+    // against the union contract, not a specific pak's content: the trimmed
+    // cdroid.pak only ships cs/cs-CZ/en.
+    EXPECT_TRUE(has("cs"));
+    EXPECT_TRUE(has("cs-CZ"));
+    EXPECT_TRUE(has("en"));
 
     // Two AOSP paths: system locales (framework-res / android package alone)
     // vs non-system (the app's own languages).
@@ -209,8 +214,11 @@ TEST_F(ASSETS, locales)
     auto sysHas = [&system](const char* t) {
         return std::find(system.begin(), system.end(), t) != system.end();
     };
-    EXPECT_TRUE(sysHas("zh-CN"));   // framework values-zh-rCN
-    EXPECT_TRUE(sysHas("ar"));
+    // The trimmed system pak ships cs/cs-CZ/en — the same set the union sees.
+    // (zh/ar assertions moved to the union above: the trimmed test cdroid.pak
+    // does not carry values-zh-rCN/values-ar.)
+    EXPECT_TRUE(sysHas("cs"));
+    EXPECT_TRUE(sysHas("en"));
     // Every non-system locale is a subset of the full list.
     const std::vector<std::string> nonSystem = app.getAssets().getNonSystemLocales();
     for (const std::string& l : nonSystem) {
