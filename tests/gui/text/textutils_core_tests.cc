@@ -113,15 +113,22 @@ TEST(CoreTextUtilsTest, testListEllipsize) {
                                                   10000.f, 0);
     ASSERT_EQ(u"A, B, C", out);
 
-    // Tight avail: at least the shortest form (one element + ellipsis)
-    // must come out, and never the full list.
-    // Full list measures ~35.6px with the default paint; the shortest
-    // forms (one element + ellipsis) fit under ~24px — between the two the
-    // tail must be cut but a short form returned.
-    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 24.f, 0);
+    // Tight avail: the algorithm's shortest possible form keeps the SEPARATOR
+    // (it lives before the erase point: "A, " + ellipsis, ~27.8px with the
+    // default paint), so a cut-back form only appears once avail passes that
+    // — under it, "A, …" itself no longer fits and the function returns empty
+    // exactly like AOSP (the "A…" shape the case used to assume never gets
+    // produced). Between ~27.9px and the full-list ~40.1px the output must be
+    // the cut tail form.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 30.f, 0);
     ASSERT_FALSE(out.empty());
     ASSERT_NE(u"A, B, C", out);
     ASSERT_EQ(u'A', out[0]);
+
+    // Below the shortest form's width (27.8px): nothing fits -> empty, the
+    // AOSP contract for an avail the minimal ellipsized form exceeds.
+    out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 24.f, 0);
+    ASSERT_TRUE(out.empty());
 
     // Impossible avail: nothing fits -> empty.
     out = TextUtils::listEllipsize(nullptr, all, u", ", paint, 0.5f, 0);
