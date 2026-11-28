@@ -220,7 +220,6 @@ ProgressBar::~ProgressBar() {
     // it with the bar (vg definite 88B/bar, found by the tint-bar CTS
     // batch).
     delete mProgressTintInfo;
-    delete mLastProgressAnimator;
     delete mAnimation;
     delete mTransformation;
 }
@@ -605,24 +604,21 @@ void ProgressBar::doRefreshProgress(int id, int progress, bool fromUser,bool cal
     const bool isPrimary = id == R::id::progress;
     LOGV_IF(isPrimary,"setProgress %d->%d animate=%d",id,progress,animate);
     if (isPrimary && animate) {
-        Animator::AnimatorListener animListener;
         ObjectAnimator* animator = ObjectAnimator::ofFloat(this,&VISUAL_PROGRESS/*"visual_progress"*/, {scale});
         animator->setAutoCancel(true);
         animator->setDuration(PROGRESS_ANIM_DURATION);
         animator->setInterpolator(DecelerateInterpolator::Instance);
         AnimatorListenerAdapter animtorListener;
         animtorListener.onAnimationEnd=[this](Animator&anim,bool) {
-            delete mLastProgressAnimator;
-            mLastProgressAnimator = nullptr;
+            mLastProgressAnimator = nullptr;   // AOSP ProgressBar.java:1575
         };
         animator->addListener(animtorListener);
         animator->start();
         mLastProgressAnimator = animator;
     } else {
-        if(isPrimary && mLastProgressAnimator) {
+        if (isPrimary && mLastProgressAnimator) {   // AOSP java:1577-1583
             mLastProgressAnimator->cancel();
-            delete mLastProgressAnimator;
-            mLastProgressAnimator = nullptr;
+            mLastProgressAnimator = nullptr;        // sp drop frees after the cancel unwind
         }
         setVisualProgress(id, scale);
     }

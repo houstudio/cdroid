@@ -64,7 +64,7 @@ private:
     Runnable mAccessibilityEventSender;
     Animator::AnimatorListener mAnimtorListener;
     class ProgressTintInfo*mProgressTintInfo;
-    ObjectAnimator*mLastProgressAnimator;
+    sp<ObjectAnimator>mLastProgressAnimator;
     const Interpolator* mInterpolator;
 public:
     // android-36 public surface (was a private field): borrowed like the
