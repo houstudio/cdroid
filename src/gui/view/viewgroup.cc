@@ -214,6 +214,13 @@ void ViewGroup::initGroup(){
     };
 }
 
+/* AOSP ViewGroup.java:388: the descendantFocusability attr's enum-index to
+ * flag-constant mapping (beforeDescendants=0/afterDescendants=1/
+ * blocksDescendants=2). */
+static constexpr int DESCENDANT_FOCUSABILITY_FLAGS[] = {
+    ViewGroup::FOCUS_BEFORE_DESCENDANTS, ViewGroup::FOCUS_AFTER_DESCENDANTS,
+    ViewGroup::FOCUS_BLOCK_DESCENDANTS};
+
 void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
     auto ta = ctx->obtainStyledAttributes(atts, R::styleable::ViewGroup);
 
@@ -229,7 +236,14 @@ void ViewGroup::initFromAttributes(Context*ctx,const AttributeSet*atts){
             case R::styleable::ViewGroup_clipChildren:          setClipChildren(ta->getBoolean(i, true)); break;
             case R::styleable::ViewGroup_clipToPadding:         setClipToPadding(ta->getBoolean(i, true)); break;
             case R::styleable::ViewGroup_layoutAnimation:       { const int r=ta->getResourceId(i,0); if(r) setLayoutAnimation(AnimationUtils::loadLayoutAnimation(ctx,r)); } break;
-            case R::styleable::ViewGroup_descendantFocusability: setDescendantFocusability(ta->getInt(i, (int)FOCUS_BEFORE_DESCENDANTS)); break;
+            case R::styleable::ViewGroup_descendantFocusability:
+                /* AOSP ViewGroup.java:777 verbatim: the attr is an ENUM INDEX
+                 * (aapt2 compiles beforeDescendants/afterDescendants/
+                 * blocksDescendants to 0/1/2) and goes through the flags table
+                 * to reach the real constants. The old raw-int pass fed the
+                 * index straight to the setter and tripped its guard. */
+                setDescendantFocusability(DESCENDANT_FOCUSABILITY_FLAGS[ta->getInt(i, 0)]);
+                break;
             case R::styleable::ViewGroup_animateLayoutChanges:  if(ta->getBoolean(i,false)) setLayoutTransition(new LayoutTransition()); break;
             case R::styleable::ViewGroup_layoutMode:            setLayoutMode(ta->getInt(i, (int)LAYOUT_MODE_UNDEFINED)); break;
             case R::styleable::ViewGroup_addStatesFromChildren: setAddStatesFromChildren(ta->getBoolean(i, false)); break;
