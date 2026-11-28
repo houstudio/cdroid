@@ -917,6 +917,22 @@ protected:
         scrollRequest();
         pumpUntil([&idle]() { return idle; }, timeoutMs);
         mListView->setOnScrollListener(AbsListView::OnScrollListener());
+        if (idle) {
+            /* Port-harness settle drain (no AOSP counterpart needed): on real
+             * Android the latch fires from endFling and the vsync pacing has
+             * already completed any edge-bounce springback, so the list is at
+             * rest (overscroll baseline 0, glow released) when the next
+             * request starts. The port's pump can deliver the IDLE while a
+             * straggler mini-fling generation and its edge bounce are still
+             * queued; a fresh smoothScrollToPositionFromTop would then
+             * interrupt the live bounce mid-flight and inherit the stretched
+             * bottom glow — whose non-zero distance makes
+             * consumeFlingInStretch swallow every delta (the
+             * SmoothScrollToPositionFromTopWithTime 2100-vs-2140 family).
+             * Drain after the latch so any queued generation settles fully
+             * before the caller reads geometry or issues the next scroll. */
+            pumpUntilIdle(300);
+        }
         return idle;
     }
 
