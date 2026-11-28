@@ -454,10 +454,26 @@ std::string TypedArray::getString(size_t idx) const {
     // resolve it here (same as getText) — android:contentDescription="@string/…"
     // and every other string attr read via getString otherwise read as empty.
     if (v.type == TypedValue::TYPE_REFERENCE || v.type == TypedValue::TYPE_DYNAMIC_REFERENCE) {
-        if (mResources) return mResources->getString((int)v.data);
+        if (mResources) {
+            /* android-36 TypedArray.getString (:263-285): a kept reference
+             * whose target is NOT a string never throws — the non-string
+             * value goes through TypedValue.coerceToString and the caller
+             * sees the literal "@0x7f…" form (the TextView ctor's
+             * nonFontReference robustness probe survives on exactly this:
+             * fontFamily="@style/…" must NOT abort the inflate). Try the
+             * string resolution, and on a non-string target fall through to
+             * the coercion instead of letting Resources::getString throw. */
+            const int savedType = v.type; (void)savedType;
+            try {
+                return mResources->getString((int)v.data);
+            } catch (const std::exception&) {
+                // Not a string-backed resource: coerce (TypedValue.coerceToString).
+                return v.coerceToString();
+            }
+        }
         return "";
     }
-    if (v.type != TypedValue::TYPE_STRING) return "";
+    if (v.type != TypedValue::TYPE_STRING) return v.coerceToString();
     const char16_t* s = nullptr;
     size_t len = 0;
     if (mVals[idx].stringBlock == -2 && mXml) {

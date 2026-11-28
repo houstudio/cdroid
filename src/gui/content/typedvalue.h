@@ -71,7 +71,14 @@ public:
     const char16_t* string = nullptr;   // TYPE_STRING payload (borrowed)
     size_t stringLen = 0;
 
-    int   getComplexUnit();
+    int   getComplexUnit() const;
+    /* android-36 TypedValue.coerceToString (:778-806): the string form of a
+     * non-string value — references as "@<data>", attributes as "?<data>",
+     * colors as "#<hex>", ints as decimal, floats/dimensions/fractions in
+     * their printed forms. TypedArray.getString rides this for a kept
+     * reference whose target is not a string (the TextView ctor's
+     * nonFontReference probe must survive, not throw). */
+    std::string coerceToString() const;
     // AOSP android.util.TypedValue has no factory from the native Res_value —
     // the fill happens in the JNI glue, not in this class. The CDROID glue
     // lives at the TypedArray StyledAttr boundary (typedarray.cc).

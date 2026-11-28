@@ -4,6 +4,8 @@
 #include "typedvalue.h"
 
 #include <cstring>
+#include <cstdio>
+#include <string>
 
 namespace cdroid {
 
@@ -13,7 +15,7 @@ constexpr float RADIX_MULTS[] = {
     1.0f / (1 << 15) * MANTISSA_MULT, 1.0f / (1 << 23) * MANTISSA_MULT
 };
 
-int TypedValue::getComplexUnit() {
+int TypedValue::getComplexUnit() const {
     return COMPLEX_UNIT_MASK & (data >> COMPLEX_UNIT_SHIFT);
 }
 
@@ -72,6 +74,56 @@ float applyDimension(int unit, float value, const DisplayMetrics& m) {
     case TypedValue::COMPLEX_UNIT_MM:  return value * m.xdpi * (1.0f / 25.4f);
     default:                           return 0.0f;
     }
+}
+
+// android-36 TypedValue.coerceToString (TypedValue.java:778-806), verbatim
+// arms: NULL -> empty (the C++ null analog), REFERENCE -> "@<data>",
+// ATTRIBUTE -> "?<data>", FLOAT/DIMENSION/FRACTION -> the printed value
+// with its unit suffixes, INT_HEX -> "0x<hex>", BOOLEAN -> "true"/"false",
+// colors -> "#<hex>", other ints -> decimal.
+std::string TypedValue::coerceToString() const {
+    char buf[32];
+    switch (type) {
+    case TYPE_NULL:
+        return std::string();
+    case TYPE_REFERENCE:
+        return "@" + std::to_string(data);
+    case TYPE_ATTRIBUTE:
+        return "?" + std::to_string(data);
+    case TYPE_FLOAT:
+        snprintf(buf, sizeof(buf), "%g", getFloat());
+        return std::string(buf);
+    case TYPE_DIMENSION: {
+        static const char* DIM_UNIT_STRS[] = {"px","dip","sp","pt","in","mm"};
+        char b[48];
+        const int unit = COMPLEX_UNIT_MASK & (data >> COMPLEX_UNIT_SHIFT);
+        snprintf(b, sizeof(b), "%g%s", complexToFloat(data),
+                 DIM_UNIT_STRS[unit]);
+        return std::string(b);
+    }
+    case TYPE_FRACTION: {
+        static const char* FRAC_UNIT_STRS[] = {"%", "%p"};
+        char b[48];
+        const int unit = COMPLEX_UNIT_MASK & (data >> COMPLEX_UNIT_SHIFT);
+        snprintf(b, sizeof(b), "%g%s", complexToFloat(data) * 100,
+                 FRAC_UNIT_STRS[unit]);
+        return std::string(b);
+    }
+    case TYPE_INT_HEX:
+        snprintf(buf, sizeof(buf), "0x%x", data);
+        return std::string(buf);
+    case TYPE_INT_BOOLEAN:
+        return data != 0 ? "true" : "false";
+    default:
+        break;
+    }
+    if (type >= TYPE_FIRST_COLOR_INT && type <= TYPE_LAST_COLOR_INT) {
+        snprintf(buf, sizeof(buf), "#%x", data);
+        return std::string(buf);
+    } else if (type >= TYPE_FIRST_INT && type <= TYPE_LAST_INT) {
+        return std::to_string(data);
+    }
+    return std::string();
 }
 
 } // namespace cdroid

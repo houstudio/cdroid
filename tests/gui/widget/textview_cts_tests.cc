@@ -22,18 +22,20 @@
 //    the test pak; the portable programmatic legs were folded into the sibling
 //    setter cases (noted per case in the body). The font-family wave opened
 //    BaselineAttributes against the fixture pak (f137b377d, layout/
-//    textview_baseline + dimens); the fontResources family and
-//    deprecated-setText-Appearance stay skipped on two precisely-named
-//    framework gaps (the fontFamily @style-reference inflate abort and the
-//    readTextAppearance face fabrication for family-less appearances — see
-//    their case bodies); the fallback/attr wave (2026-11-28) opened
-//    FallbackLineSpacing_textAppearance_set_get live (layout/
-//    textview_fallbacklinespacing_layout + the TextAppearance_Fallback-
-//    LineSpacing{True,False} styles) and kept readsFromLayoutXml/
-//    readsFromStyleXml and the allCapsAndPassword arm skipped on the
-//    ctor-ordering fallbackLineSpacing clobber (textview.cc:574) and the
-//    missing android:password ctor arm (TextView.java:1862-1877) — see their
-//    case bodies; textAttr + the remaining textAppearance cases ride part 3.
+//    textview_baseline + dimens); the fallback/attr wave (2026-11-28) opened
+//    FallbackLineSpacing_textAppearance_set_get live. The gap-clearing wave
+//    (same day) then landed the four named framework seams — the
+//    readTextAppearance face-fabricator tail removed (family-less
+//    appearances keep getTypeface()==null), TypedArray::getString coercing a
+//    non-string reference target to the "@<data>" literal instead of
+//    throwing (the nonFontReference probe no longer aborts the inflate),
+//    the targetSdk>=P fallbackLineSpacing default seeded before the attr
+//    reads, and the android:password ctor arm (monospace face +
+//    PasswordTransformationMethod, TextView.java:1862-1877) — opening the
+//    seven testFontResources cases, testDeprecatedSetTextAppearance, both
+//    FallbackLineSpacing reads arms and the allCapsAndPassword arm; each
+//    case body pins the seam it rides. textAttr + the remaining
+//    textAppearance cases ride part 3.
 //  - framework-surface gaps carry their android-36 signatures in the skip
 //    bodies (queue for user authorization; see the part-1 report).
 //
@@ -2228,30 +2230,46 @@ TEST_F(TextViewCts, Debug) {
                     "28144 debug() family)";
 }
 
+// CTS testDeprecatedSetTextAppearance (TextViewTest.java:5200), verbatim
+// against the fixture pak (R.style.TextAppearance_{All,Colors,NotColors,Style}
+// + the <drawable> colors). Runs live since the readTextAppearance
+// face-fabricator tail was removed: the family-less TextAppearance_Style leg
+// rides the both-null setTypefaceFromAttrs branch (android-36
+// TextView.java:2415 -> setTypeface(null)), so getTypeface() comes back null
+// where the old tail pre-filled DEFAULT.
 TEST_F(TextViewCts, DeprecatedSetTextAppearance) {
-    // AOSP testDeprecatedSetTextAppearance (TextViewTest.java:5200). Runtime
-    // state 2026-11-28: the fixtures are in the pak (R.style.TextAppearance_
-    // {All,Colors,NotColors,Style} + the <drawable> colors) and the first
-    // three legs pass verbatim (colors via Resources.getColor, 20px/17px
-    // sizes, BOLD/NORMAL styles). The last leg — TextAppearance_Style (only
-    // textStyle=normal) must leave getTypeface() NULL — hits a framework gap:
-    // the port's TextAppearanceAttributes::readTextAppearance tail fabricates
-    // Typeface::create(mFontFamily, mTextStyle) whenever no font resource
-    // resolved (textview.cc tail of readTextAppearance), and for an EMPTY
-    // mFontFamily that synthesizes the DEFAULT face, so android-36's
-    // both-null setTypefaceFromAttrs path (TextView.java:2415: null typeface
-    // + null familyName -> default branch -> setTypeface(null)) never fires
-    // and getTypeface() comes back non-null. AOSP readTextAppearance
-    // (TextView.java:4325) leaves mFontTypeface null when the appearance has
-    // no fontFamily at all — the tail exists to model Java's familyName !=
-    // null, so it should fire only on the non-empty plain-string path.
-    // Guard the tail on !mFontFamily.empty() and this case runs verbatim.
-    GTEST_SKIP() << "TextAppearance_Style leg: the readTextAppearance tail "
-                    "(textview.cc) fabricates a DEFAULT Typeface for "
-                    "family-less appearances where android-36 leaves "
-                    "mFontTypeface null (TextView.java:4325) — getTypeface() "
-                    "is non-null, the CTS expects null; the other three legs "
-                    "pass verbatim against the pak fixtures";
+    TextView* tv = createTextView();
+
+    tv->setTextAppearance(&App::getInstance(), gui_test::R::style::TextAppearance_All);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::black),
+            tv->getCurrentTextColor());
+    EXPECT_NEAR(20.f, tv->getTextSize(), 0.01f);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+            tv->getCurrentHintTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+            tv->getLinkTextColors()->getDefaultColor());
+
+    tv->setTextAppearance(&App::getInstance(), gui_test::R::style::TextAppearance_Colors);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::black),
+            tv->getCurrentTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+            tv->getCurrentHintTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::yellow),
+            tv->getLinkTextColors()->getDefaultColor());
+
+    tv->setTextAppearance(&App::getInstance(), gui_test::R::style::TextAppearance_NotColors);
+    EXPECT_NEAR(17.f, tv->getTextSize(), 0.01f);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::NORMAL, tv->getTypeface()->getStyle());
+
+    // TextAppearance_Style carries only textStyle=normal — AOSP's both-null
+    // path leaves getTypeface() null (the seam-1 observable).
+    tv->setTextAppearance(&App::getInstance(), gui_test::R::style::TextAppearance_Style);
+    EXPECT_EQ(nullptr, tv->getTypeface());
+
+    delete tv;
 }
 
 TEST_F(TextViewCts, DidTouchFocusSelect) {
@@ -2520,28 +2538,52 @@ TEST_F(TextViewCts, BackStopsActionMode) {
 
 // CTS testFallbackLineSpacing_readsFromLayoutXml (TextViewTest.java:9101):
 // the true/default/false arms of layout/textview_fallbacklinespacing_layout.
-// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): the ctor assigns
-// "mUseFallbackLineSpacing = true" AFTER applyTextAppearance (textview.cc:574)
-// instead of before the attr reads (AOSP seeds the targetSdk>=P default at
-// TextView.java:1666-1672, so an explicit attr/style overrides it), clobbering
-// the XML-read value. The true/default arms read true and pass; the false arm
-// comes back true — one-assert red. The setter/getter case is live below.
+// Runs live since the targetSdk>=P default is seeded at ctor-entry BEFORE the
+// attr reads (android-36 seeds it in initView, TextView.java:1666-1672), so
+// android:fallbackLineSpacing="false" survives the read — the old late
+// "mUseFallbackLineSpacing = true" assignment after applyTextAppearance
+// clobbered it (the false arm read true, one-assert red).
 TEST_F(TextViewCts, FallbackLineSpacing_readsFromLayoutXml) {
-    GTEST_SKIP() << "the fallbackLineSpacing=false XML arm is clobbered: the "
-                    "ctor re-assigns the targetSdk>=P default AFTER "
-                    "applyTextAppearance (textview.cc:574) where AOSP seeds "
-                    "it BEFORE the attr reads (TextView.java:1666)";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_fallbacklinespacing_layout, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_true));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isFallbackLineSpacing());
+
+    tv = dynamic_cast<TextView*>(root->findViewById(gui_test::R::id::textview_default));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isFallbackLineSpacing());
+
+    // The seam observable: the explicit false attr sticks.
+    tv = dynamic_cast<TextView*>(root->findViewById(gui_test::R::id::textview_false));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->isFallbackLineSpacing());
 }
 
 // CTS testFallbackLineSpacing_readsFromStyleXml (TextViewTest.java:9129):
 // the style= arms (@style/TextAppearance.FallbackLineSpacingTrue, the empty
-// TextAppearance base, FallbackLineSpacingFalse). Same single-arm gap as
-// FallbackLineSpacing_readsFromLayoutXml: style_true/style_default pass, the
-// style_false arm is clobbered to true.
+// TextAppearance base, FallbackLineSpacingFalse). Same seam as
+// readsFromLayoutXml: the style-read false now survives the seeded default.
 TEST_F(TextViewCts, FallbackLineSpacing_readsFromStyleXml) {
-    GTEST_SKIP() << "same ctor-ordering gap as FallbackLineSpacing_"
-                    "readsFromLayoutXml (textview.cc:574): the style-read "
-                    "false arm comes back true";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_fallbacklinespacing_layout, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_style_true));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isFallbackLineSpacing());
+
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_style_default));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isFallbackLineSpacing());
+
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_style_false));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->isFallbackLineSpacing());
 }
 
 TEST_F(TextViewCts, FallbackLineSpacing_set_get) {
@@ -2597,76 +2639,145 @@ TextView* findFontResourceView(int id, std::unique_ptr<View>& root) {
     if (!root) return nullptr;
     return dynamic_cast<TextView*>(root->findViewById(id));
 }
+
+// The nonFontReference probe view (textview_layout.xml:324, AOSP's own
+// ctor-robustness arm): its android:fontFamily="@style/TextView_FontResource"
+// must NOT abort the ctor — android-36 TypedArray.getString coerces a kept
+// non-string reference to the "@<data>" literal, and Typeface.create over that
+// unknown family lands on Typeface.DEFAULT (the same face the
+// restrictedContext case pins for this view). Each family case re-checks it,
+// so every run proves the whole-layout inflate survived the probe.
+void verifyNonFontReferenceProbe(View* root) {
+    TextView* probe = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_fontxmlresource_nonFontReference));
+    EXPECT_NE(nullptr, probe);
+    EXPECT_EQ(Typeface::DEFAULT, probe->getTypeface());
+}
 }  // namespace
 
-// The testFontResources family (AOSP TextViewTest.java:9011-9072): fixtures
-// landed in the pak (f137b377d — layout/textview_fontresources,
-// R.font.samplefont/samplexmlfont, R.style.TextView_Font{,Xml}Resource) and
-// the machinery every case needs is verified working (2026-11-28 runtime
-// probes: per-path font cache identity for the raw .ttf AND the XML
-// font-family, the nested @font/samplefont resolution, the per-style
-// Typeface.create variants cached with getStyle()==ITALIC), but the layout's
-// VERBATIM CTS nonFontReference block (textview_layout.xml:324 — AOSP's own
-// ctor-robustness probe: "the TextView constructor ignores references to non
-// Font resource types") aborts the whole inflate in the port. Its
-// android:fontFamily="@style/TextView_FontResource" makes readTextAppearance
-// fall through to TypedArray::getString, which resolves the reference via
-// Resources::getString and THROWS for the non-string (style-bag) target
-// (typedarray.cc:457, resources.cc:120) — the first two fixture views
-// construct cleanly, then the probe view kills the inflate with "Resources.
-// getString(id): resource not found 0x2131951629". android-36
-// TypedArray.getString never resolves a kept reference — it coerces to
-// "@" + data (TypedValue.coerceToString) — so the AOSP constructor survives
-// with a default face. One seam fix there (coerce instead of throw when the
-// referenced resource is not a string) opens all seven cases below; until
-// the framework carries it they stay skipped so the suite runs green.
+// The testFontResources family (AOSP TextViewTest.java:9011-9072), running
+// live since TypedArray::getString stopped throwing on a non-string reference
+// target (it now coerces via TypedValue::coerceToString to the "@<data>"
+// literal, like android-36 TypedArray.getString): the nonFontReference probe
+// view no longer aborts the layout inflate, so each case inflates the WHOLE
+// textview_fontresources tree — AOSP's setContentView'd activity content —
+// and finds its view inside it. Typeface identity is pointer equality:
+// Resources::getFont and the XML resolution share the per-path font cache
+// (raw .ttf and XML font-family alike; samplefont's family reads
+// "Computerfont"), and the italic variant of FontResourcesXml_setInXmlWithStyle
+// is the cached Typeface.create(base, ITALIC) style-select.
 
+// CTS testFontResources_setInXmlFamilyName (TextViewTest.java:9011).
 TEST_F(TextViewCts, FontResources_setInXmlFamilyName) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\" "
-                    "— the element-view @font resolution itself constructs "
-                    "cleanly and the cache identity is probe-verified";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontresource_fontfamily, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplefont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
+// CTS testFontResourcesXml_setInXmlFamilyName (TextViewTest.java:9018).
 TEST_F(TextViewCts, FontResourcesXml_setInXmlFamilyName) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\" "
-                    "— the XML font-family itself parses and caches "
-                    "probe-verified";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontxmlresource_fontfamily, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplexmlfont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
+// CTS testFontResources_setInXmlStyle (TextViewTest.java:9025): the style's
+// android:fontFamily=@font/samplefont item resolves the same cached face.
 TEST_F(TextViewCts, FontResources_setInXmlStyle) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\"";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontresource_style, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplefont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
+// CTS testFontResourcesXml_setInXmlStyle (TextViewTest.java:9032).
 TEST_F(TextViewCts, FontResourcesXml_setInXmlStyle) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\"";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontxmlresource_style, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplexmlfont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
+// CTS testFontResources_setInXmlTextAppearance (TextViewTest.java:9039): the
+// nested @font/samplefont inside the textAppearance style resolves.
 TEST_F(TextViewCts, FontResources_setInXmlTextAppearance) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\"";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontresource_textAppearance, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplefont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
+// CTS testFontResourcesXml_setInXmlWithStyle (TextViewTest.java:9046): the
+// italic arm — Typeface.create(expected, ITALIC) is the cached style-select
+// over the XML family, distinct from the base face. Both views come from the
+// same inflated tree, like AOSP's activity content.
 TEST_F(TextViewCts, FontResourcesXml_setInXmlWithStyle) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above); the ITALIC style-variant identity the case "
-                    "asserts (Typeface.create(base, ITALIC), assertNotEquals "
-                    "the base, getStyle()==ITALIC) is probe-verified against "
-                    "R.font.samplexmlfont";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontxmlresource_fontfamily, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplexmlfont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
+
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_fontxmlresource_withStyle));
+    ASSERT_NE(nullptr, tv);
+
+    Typeface* resultTypeface = tv->getTypeface();
+    EXPECT_NE(resultTypeface, expected);
+    EXPECT_EQ(Typeface::create(expected, Typeface::ITALIC), resultTypeface);
+    ASSERT_NE(nullptr, resultTypeface);
+    EXPECT_EQ(Typeface::ITALIC, resultTypeface->getStyle());
 }
 
+// CTS testFontResourcesXml_setInXmlTextAppearance (TextViewTest.java:9065).
 TEST_F(TextViewCts, FontResourcesXml_setInXmlTextAppearance) {
-    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
-                    "above): TypedArray::getString throws on the fontFamily "
-                    "@style reference where android-36 coerces to \"@<data>\"";
+    std::unique_ptr<View> root;
+    TextView* tv = findFontResourceView(
+            gui_test::R::id::textview_fontxmlresource_textAppearance, root);
+    ASSERT_NE(nullptr, tv);
+    verifyNonFontReferenceProbe(root.get());
+
+    Typeface* expected = App::getInstance().getResources().getFont(
+            gui_test::R::font::samplexmlfont);
+    ASSERT_NE(nullptr, expected);
+    EXPECT_EQ(expected, tv->getTypeface());
 }
 
 TEST_F(TextViewCts, FontResourcesXml_restrictedContext) {
@@ -3444,20 +3555,28 @@ TEST_F(TextViewCts, AllCaps_SpansArePreserved) {
 
 // CTS testAttributeReading_allCapsAndPassword (TextViewTest.java:5324): the
 // AllCapsPassword style carries allCaps + password on one TextView, so the
-// password transformation wins and isAllCaps() reads false.
-// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): the port's XML ctor
-// has no android:password arm — AOSP, after applyTextAppearance, forces the
-// monospace typeface and overrides the transformation with
-// PasswordTransformationMethod.getInstance() (TextView.java:1862-1877); the
-// port only routes the password flag into Editor::adjustInputType
-// (textview.cc:573), so the AllCaps transformation from the style survives and
-// isAllCaps() comes back true — one-assert red.
+// password transformation wins and isAllCaps() reads false. Runs live since
+// the ctor gained the android:password arm (android-36 TextView.java:1862-
+// 1877): the monospace typeface is forced before applyTextAppearance and
+// PasswordTransformationMethod is installed right after it, replacing the
+// style's AllCaps transformation.
 TEST_F(TextViewCts, AttributeReading_allCapsAndPassword) {
-    GTEST_SKIP() << "the ctor never installs PasswordTransformationMethod "
-                    "for android:password (AOSP TextView.java:1862-1877 also "
-                    "enforces the monospace typeface), so the AllCapsPassword "
-                    "view keeps its AllCaps transformation and isAllCaps() "
-                    "reads true";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_textappearance, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_textappearance_attrs_allcaps_password));
+    ASSERT_NE(nullptr, tv);
+
+    // This TextView has all caps & password, therefore all caps should be
+    // ignored. (CTS comment, verbatim.)
+    EXPECT_FALSE(tv->isAllCaps());
+
+    // Seam rider: the transformation the password arm installs is the
+    // PasswordTransformationMethod singleton — the observable that replaced
+    // the style's AllCapsTransformationMethod.
+    EXPECT_TRUE(dynamic_cast<PasswordTransformationMethod*>(
+            tv->getTransformationMethod()) != nullptr);
 }
 
 // --------------------------------------------------------------------------

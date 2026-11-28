@@ -210,12 +210,15 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
             break;
         }
     }
-    // AOSP leaves mFontTypeface null unless a font resource resolved it (the
-    // face is created in setTypefaceFromAttrs); keep the pre-resolved face
-    // only for the plain-string path, never clobbering a resource font.
-    if (mFontTypeface == nullptr) {
-        mFontTypeface = Typeface::create(mFontFamily, mTextStyle);
-    }
+    /* android-36 readTextAppearance (TextView.java:4325-4450) ends here
+     * with mFontTypeface still null unless a FONT RESOURCE resolved it —
+     * the face decision happens exactly once, in the ctor's
+     * setTypefaceFromAttrs call (both-null -> the typefaceIndex switch /
+     * DEFAULT_TYPEFACE -> setTypeface(nullptr) -> getTypeface()==null, the
+     * AOSP null contract). The old fabricator tail
+     * (Typeface::create(mFontFamily, mTextStyle) for an unset family)
+     * pre-filled the DEFAULT face and made that branch unreachable, failing
+     * the TextAttr/SetTextAppearance CTS arms. */
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -549,7 +552,27 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         auto taElem = ctx->obtainStyledAttributes(pAttrs, R::styleable::TextAppearance, defStyleAttr);
         attributes.readTextAppearance(ctx, taElem.get());
     }
+    /* AOSP TextView.java:1862-1877: a password (attr or input-type) forces the
+     * monospace face BEFORE the appearance is applied (the appearance's own
+     * typeface read happens later through setTypefaceFromAttrs, whose
+     * mTypefaceIndex switch then lands on MONOSPACE), and the password
+     * transformation is installed right AFTER applyTextAppearance. The
+     * input-type-derived booleans live in the ctor tail further down; AOSP
+     * derives them straight from the attr-read inputType, so compute them
+     * here too (the tail reuses these copies). */
+    const int variation0 = inputType & (EditorInfo::TYPE_MASK_CLASS | EditorInfo::TYPE_MASK_VARIATION);
+    const bool passwordInputType = variation0 == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_PASSWORD);
+    const bool webPasswordInputType = variation0 == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_WEB_PASSWORD);
+    const bool numberPasswordInputType = variation0 == (EditorInfo::TYPE_CLASS_NUMBER | EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD);
+    const bool isMonospaceEnforced = password || passwordInputType || webPasswordInputType
+                                   || numberPasswordInputType;
+    if (isMonospaceEnforced) {
+        attributes.mTypefaceIndex = MONOSPACE;
+    }
     applyTextAppearance(&attributes);
+    if (password) {
+        setTransformationMethod(PasswordTransformationMethod::getInstance());
+    }
     setMarqueeRepeatLimit(marqueeRepeatLimit);
     // If not explicitly specified this view is important for accessibility.
     if (getImportantForAccessibility() == IMPORTANT_FOR_ACCESSIBILITY_AUTO) {
@@ -571,13 +594,15 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     setJustificationMode(justificationMode);
     setTextIsSelectable(textIsSelectable);
     if (hasImeOptions) setImeOptions(imeOptions); // lazily creates the Editor
-    mUseFallbackLineSpacing = true; // Android: targetSdk >= P (BORINGLAYOUT_FALLBACK_LINESPACING)
+    /* targetSdk >= P default (BORINGLAYOUT_FALLBACK_LINESPACING) — AOSP
+     * seeds the default BEFORE the attr reads (TextView.java:1666-1672), so
+     * an explicit android:fallbackLineSpacing="false" survives; the old
+     * assignment here (after the reads) clobbered it. */
 
     BufferType bufferType = BufferType::EDITABLE;
     const int variation = inputType & (EditorInfo::TYPE_MASK_CLASS | EditorInfo::TYPE_MASK_VARIATION);
-    const bool passwordInputType = variation== (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_PASSWORD);
-    const bool webPasswordInputType = variation == (EditorInfo::TYPE_CLASS_TEXT | EditorInfo::TYPE_TEXT_VARIATION_WEB_PASSWORD);
-    const bool numberPasswordInputType = variation == (EditorInfo::TYPE_CLASS_NUMBER | EditorInfo::TYPE_NUMBER_VARIATION_PASSWORD);
+    // passwordInputType/webPasswordInputType/numberPasswordInputType already
+    // derived above the applyTextAppearance password arm — same inputType.
     bool singleLine = mSingleLine;
     // Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
     // Android gathers these into locals first, then resolves a KeyListener below.

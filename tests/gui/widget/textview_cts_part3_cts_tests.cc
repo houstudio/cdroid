@@ -62,12 +62,14 @@
 //    style-vs-textAppearance override matrix incl. shadow layers and the
 //    monospace/serif identity checks) inflate their fixtures through the
 //    binary XmlBlock::Parser.
-//    Fixture opened but kept skipped on a REAL FRAMEWORK GAP (run 2026-11-28,
-//    one-assert reds each, see the skip bodies): testTextAttr and
-//    testSetTextAppearance — readTextAppearance's tail materializes
-//    Typeface::create("", NORMAL) -> DEFAULT for an unset fontFamily
-//    (textview.cc:217-219) where AOSP resolves a null typeface
-//    (TextView.java:2415), so the null-typeface arms read DEFAULT.
+//    testTextAttr (layout/textview_textattr, the XML-attribute battery incl.
+//    the null-typeface contract) and testSetTextAppearance (the
+//    TextAppearance_All/Colors/NotColors/Style style battery) also run live
+//    since the 1128 gap fix: readTextAppearance's tail no longer fabricates a
+//    DEFAULT face for an unset fontFamily, so setTypefaceFromAttrs'
+//    both-null branch lands setTypeface(nullptr) exactly as AOSP
+//    (TextView.java:2415) — both ran as one-assert reds against the old
+//    fabricator (textview.cc:217-219) on 2026-11-28.
 //    Still skipped on plain test-asset gaps (no android-36 signature):
 //    testTextAttr_zeroTextSize (the textview_textAttr_zeroTextSize block is
 //    not in the pak), testXmlIsSingleLineFalse (the fixture is in the pak, a
@@ -88,9 +90,9 @@
 //  - SetText3 / SetText: the setText(-1) NotFoundException arm —
 //    ResourcesImpl::getString returns "" for an unknown id (resourcesimpl.cc:298),
 //    no throw.
-//  - SetTextAppearance*: n/a (kept skipped: the fixture opened, but the
-//    TextAppearance_Style null-typeface arm trips the readTextAppearance
-//    materializer divergence, textview.cc:217-219).
+//  - SetTextAppearance: n/a (runs live since the 1128 readTextAppearance
+//    fix; part 1's testDeprecatedSetTextAppearance still skips on the same
+//    fixed seam — its skip body documents the tail that no longer exists).
 //  - SetFirstBaselineToTopHeight_negative / SetLastBaselineToBottomHeight_negative /
 //    SetLineHeight_negative: the port setters have no IllegalArgumentException
 //    validation (textview.cc:3106 setLineHeight, setFirstBaselineToTopHeight).
@@ -1378,25 +1380,78 @@ TEST_F(TextViewCts3, Selection) {
 // CTS testTextAttr (TextViewTest.java:3493): the R.id.textview_textAttr block
 // of res/layout/textview_layout.xml:31-44 (fixture pak f137b377d lifts it into
 // layout/textview_textattr) — the XML-attribute battery read back after
-// inflation.
-// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): everything reads
-// back green (text, the textColor*/hint/link colors through
-// Resources.getColor, textScaleX 1.2 + its three setter legs, textSize 20px)
-// EXCEPT the null-typeface contract: readTextAppearance's tail materializes
-// "if (mFontTypeface == nullptr) mFontTypeface = Typeface::create(mFontFamily,
-// mTextStyle)" (textview.cc:217-219) even when no fontFamily was specified, so
-// Typeface::create("", NORMAL) falls back to Typeface::DEFAULT and the
-// typeface=normal + fontFamily=@null view reports a non-null DEFAULT face
-// where AOSP's setTypefaceFromAttrs(null, "", DEFAULT_TYPEFACE...) resolves
-// null (TextView.java:2415-2443; the CTS comment documents the null
-// contract). One-assert red; the port's materializer comment itself notes the
-// AOSP behavior it deviates from.
+// inflation. Ran 2026-11-28 as a one-assert red: readTextAppearance's tail
+// materialized a DEFAULT face for the unset fontFamily (the old
+// textview.cc:217-219 fabricator) where AOSP resolves null. That tail is gone
+// (the 1128 gap fix): with typeface=normal, fontFamily=@null (aapt2 compiles
+// it to a TYPE_REFERENCE data=0, which TypedArray::getString reads back as
+// the empty family) and textStyle=normal, setTypefaceFromAttrs takes the
+// both-null branch -> setTypeface(nullptr) — the CTS comment's null contract
+// (TextView.java:2415). All other arms were green then and stay untouched.
 TEST_F(TextViewCts3, TextAttr) {
-    GTEST_SKIP() << "readTextAppearance fabricates mFontTypeface for an empty "
-                    "fontFamily (textview.cc:217-219, Typeface::create(\"\",..)"
-                    " -> DEFAULT), so the typeface=normal/fontFamily=@null "
-                    "view reports a non-null typeface where AOSP resolves "
-                    "null (TextView.java:2415, the CTS null contract)";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_textattr, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_textAttr));
+    ASSERT_NE(nullptr, tv);
+
+    // getText
+    EXPECT_EQ(App::getInstance().getString(gui_test::R::string::text_view_hello),
+              std::string(tv->getText()));
+
+    // getCurrentTextColor
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::black),
+              tv->getCurrentTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+              tv->getCurrentHintTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+              (int) tv->getHintTextColors()->getDefaultColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+              (int) tv->getLinkTextColors()->getDefaultColor());
+
+    // getTextScaleX
+    EXPECT_NEAR(1.2f, tv->getTextScaleX(), 0.01f);
+
+    // setTextScaleX
+    tv->setTextScaleX(2.4f);
+    EXPECT_NEAR(2.4f, tv->getTextScaleX(), 0.01f);
+
+    tv->setTextScaleX(0.f);
+    EXPECT_NEAR(0.f, tv->getTextScaleX(), 0.01f);
+
+    tv->setTextScaleX(-2.4f);
+    EXPECT_NEAR(-2.4f, tv->getTextScaleX(), 0.01f);
+
+    // getTextSize
+    EXPECT_NEAR(20.f, tv->getTextSize(), 0.01f);
+
+    // getTypeface: null if android:typeface is set to normal, and
+    // android:style is not set or is set to normal, and
+    // android:fontFamily is not set (the CTS comment's null contract).
+    EXPECT_EQ(nullptr, tv->getTypeface());
+
+    tv->setTypeface(Typeface::DEFAULT);
+    EXPECT_EQ(Typeface::DEFAULT, tv->getTypeface());
+    // null type face
+    tv->setTypeface(nullptr);
+    EXPECT_EQ(nullptr, tv->getTypeface());
+
+    // default type face, bold style; note: the type face changes after the
+    // set call.
+    tv->setTypeface(Typeface::DEFAULT, Typeface::BOLD);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+
+    // null type face, BOLD style
+    tv->setTypeface(nullptr, Typeface::BOLD);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+
+    // old type face, null style
+    tv->setTypeface(Typeface::DEFAULT, 0);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::NORMAL, tv->getTypeface()->getStyle());
 }
 
 // CTS testTextAttr_zeroTextSize (TextViewTest.java:3552).
@@ -1851,22 +1906,50 @@ TEST_F(TextViewCts3, SetLineHeightNegativePx) {
 // CTS testSetTextAppearance (TextViewTest.java:5231): setTextAppearance(int)
 // over the values/styles.xml TextAppearance_* family (fixture pak f137b377d);
 // the "colors" are the CTS's <drawable> color values, compared exactly as the
-// CTS does — through Resources.getColor.
-// FRAMEWORK GAP (run 2026-11-28): every arm reads back green — All's
-// black/20px/BOLD/red-hint/blue-link/yellow-highlight, Colors' permutation,
-// NotColors' 17px/NORMAL — EXCEPT the TextAppearance_Style tail: AOSP's
-// textStyle-only style leaves a null typeface (setTypefaceFromAttrs(null, "",
-// -1, NORMAL) -> setTypeface(null, 0)), but the port's readTextAppearance tail
-// materializes Typeface::create("", NORMAL) -> DEFAULT (textview.cc:217-219),
-// so getTypeface() returns DEFAULT instead of null. Same root cause as
-// TextAttr's typeface arm — the same face-fabrication divergence that keeps
-// part 1's testDeprecatedSetTextAppearance skipped (its case body names the
-// gap).
+// CTS does — through Resources.getColor. Ran 2026-11-28 as a one-assert red:
+// every arm was green except the TextAppearance_Style tail — the old
+// readTextAppearance fabricator (textview.cc:217-219) materialized a DEFAULT
+// face for the family-less style where AOSP's setTypefaceFromAttrs(null, "",
+// -1, NORMAL) -> setTypeface(null, 0) leaves null. The fabricator is gone
+// (the 1128 gap fix), so the tail reads back null and the full AOSP body runs
+// verbatim. Same root cause as TextAttr's typeface arm above (and once part
+// 1's testDeprecatedSetTextAppearance is re-opened against the same fix, its
+// last leg will read the same way).
 TEST_F(TextViewCts3, SetTextAppearance) {
-    GTEST_SKIP() << "the TextAppearance_Style tail expects a null typeface, "
-                    "but readTextAppearance fabricates Typeface::create(\"\","
-                    "NORMAL) -> DEFAULT for the empty family (textview.cc:217-"
-                    "219), same root cause as TextAttr";
+    TextView* tv = createTextView();
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_All);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::black),
+              tv->getCurrentTextColor());
+    EXPECT_NEAR(20.f, tv->getTextSize(), 0.01f);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+              tv->getCurrentHintTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+              (int) tv->getLinkTextColors()->getDefaultColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::yellow),
+              tv->getHighlightColor());
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_Colors);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::black),
+              tv->getCurrentTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+              tv->getCurrentHintTextColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::yellow),
+              (int) tv->getLinkTextColors()->getDefaultColor());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+              tv->getHighlightColor());
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_NotColors);
+    EXPECT_NEAR(17.f, tv->getTextSize(), 0.01f);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(Typeface::NORMAL, tv->getTypeface()->getStyle());
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_Style);
+    EXPECT_EQ(nullptr, tv->getTypeface());
+
+    delete tv;
 }
 
 // CTS testXmlTextAppearance (TextViewTest.java:5265): the
