@@ -173,6 +173,25 @@ def content2bytes(all_metas, string_pool, dat_save_path):
     meta_offset = header_size + locale_index_size * locale_num
     total_locale_index2bts = bytes()
     total_meta2bts = bytes()
+    # Implicit upstream contract made explicit (global_i18n_lite generate_dat.py has
+    # the same no-sort write; upstream's shipped dat is ordered only because its
+    # locales.json tag list happens to be mask-ascending): the runtime resolves
+    # locale rows through DataResource::BinarySearchLocale, a plain binary search
+    # that requires the mask table ascending — and duplicates break it just as
+    # badly (he/iw aliased to one mask must never be two rows). Refuse to emit a
+    # table the runtime cannot fully address.
+    emitted_masks = [get_mask(key) for key in all_metas.keys()]
+    if len(set(emitted_masks)) != len(emitted_masks):
+        dupes = [key for key in all_metas.keys()
+                 if emitted_masks.count(get_mask(key)) > 1]
+        raise SystemExit("generate_i18dat: duplicate locale masks (aliases like "
+                         "he/iw must appear once): %s" % ", ".join(sorted(dupes)))
+    if emitted_masks != sorted(emitted_masks):
+        raise SystemExit("generate_i18dat: locales.json tag order is not "
+                         "mask-ascending — BinarySearchLocale would miss rows. "
+                         "Sort the 'locales' list by get_mask() (see upstream "
+                         "global_i18n_lite's shipped locales.json for the "
+                         "reference order).")
     for key, val in all_metas.items():
         locale_mask2bts = get_mask(key)
         locale_meta_offset = meta_offset + meta_data_size * meta_acc
