@@ -580,13 +580,38 @@ TEST_F(StackViewFamilyRider, StackViewWheelScrollPacesThrough) {
 // removeCallbacks route is mAttachInfo-gated and goes silent), then destroy
 // inside the delay window, then pump the still-queued entry.
 
-/* The deterministic death proofs for this family are DEFERRED: the first
- * attempt (FlipperTimer: arm, detach, delete inside the interval, pump)
- * faulted identically on the FIXED and the RAW binary — the choreography
- * trips a pre-existing hazard unrelated to the guard (case parked, filed
- * separately). The guards themselves ride the family regression suites
- * (rider 11 + flipper/animator/progressbar/drawer/spinner chains) and the
- * full gate. */
+/* AdapterViewFlipper mFlipRunnable: NOT a death proof — a vacuous-pass
+ * audit, kept as the documentation of why. Every reachable destroy path
+ * cancels the timer BEFORE the view dies: the detach sequence itself runs
+ * onWindowVisibilityChanged(GONE) -> updateRunning(false) -> the
+ * removeCallbacks pull (AOSP AdapterViewFlipper.java:98-103/:201-216, the
+ * port wires both legs), and a delete-while-attached still has the dtor
+ * belt with mAttachInfo live. AOSP leans on GC for the one remaining
+ * window (post queued on a handler the view no longer reaches); the port
+ * adds the liveness guard for it, but no choreography in this harness can
+ * produce that window deterministically (the first attempt faulted on
+ * both binaries and the neighbor's probe traced it to the case's own
+ * double-delete; with the choreography split properly both binaries pass —
+ * vacuous, because the pull already won). The guard is verified instead by
+ * the family regression suites and the full gate. */
+TEST_F(StackViewFamilyRider, FlipperTimerCancelOnEveryDestroyPath) {
+    auto* flipper = attach(new AdapterViewFlipper(&App::getInstance()));
+    flipper->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+    flipper->setFlipInterval(300);
+
+    auto adapter = std::make_unique<FixedItems>(2, 10);
+    flipper->setAdapter(adapter.get());
+    relayout(flipper);
+    ASSERT_EQ(0, flipper->getDisplayedChild());
+
+    flipper->startFlipping();
+    ASSERT_TRUE(flipper->isFlipping());
+    GUIEnvironment::content()->removeView(flipper);   // detach runs the pull
+    pumpFor(50);
+    delete flipper;
+    pumpFor(500);   // nothing fires: the timer was cancelled at detach
+    SUCCEED();
+}
 
 /* ProgressBar's mAccessibilityEventSender carries the same guard but has NO
  * deterministic death proof here: the sender only arms through
