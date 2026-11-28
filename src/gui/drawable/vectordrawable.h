@@ -211,6 +211,13 @@ public:
     Drawable* newDrawable()override;
     Drawable* newDrawable(Resources* res)override;
     int getChangingConfigurations()const override;
+    // The byte-budget eyes for the 3x3 cache family: the RASTER caches ride
+    // the state's hwui::Tree (mCache + mStagingCache bitmaps, up to 2 x 16MB
+    // at the 2048² clamp), not the 64B ConstantState shell the base default
+    // reports. The pixel counters are maintained by the draw() accounting
+    // path (:119-120); report BOTH slots' live bytes so the DrawableCache
+    // budget sees a VD's true weight.
+    uint64_t estimateMemoryBytes()const override;
     bool isStateful()const;
     bool hasFocusStateSpecified()const;
     void setViewportSize(float viewportWidth, float viewportHeight);

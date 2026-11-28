@@ -18,6 +18,7 @@
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/ninepatchdrawable.h>
+#include <core/memorytag.h>   // NinePatchState pixel accounting (memlimiter P0)
 #include <drawable/ninepatchrenderer.h>
 #include <codecs/imagedecoder.h>
 #include <content/asset.h>
@@ -28,6 +29,13 @@
 #include <porting/cdlog.h>
 #include <fstream>
 using namespace Cairo;
+
+// memlimiter P0: the .9.png source-pixels tag (MemoryTagBySurface's
+// RefPtr-shared contract — state copies take references, pixels charge once).
+static cdroid::MemoryTag* ninePatchPixelsTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.ninepatch");
+    return tag;
+}
 namespace cdroid{
 using namespace cdroid::internal;
 //https://github.com/soramimi/QtNinePatch/blob/master/NinePatch.cpp
@@ -438,7 +446,14 @@ void NinePatchDrawable::NinePatchState::setBitmap(RefPtr<ImageSurface>bitmap,con
         const std::vector<uint8_t>*npTc,const std::vector<uint8_t>*npLb,
         const std::vector<uint8_t>*npOl){
     if(bitmap){
+        // memlimiter P0: the previous image's holder releases here (the
+        // renderer drop below is the last reference for a non-shared swap).
+        if (mNinePatch && mNinePatch->mImage) {
+            MemoryTagBySurface::release(ninePatchPixelsTag(), mNinePatch->mImage->cobj());
+        }
         mNinePatch = RefPtr<NinePatchRenderer>(new NinePatchRenderer(bitmap,npTc,npLb,npOl));
+        MemoryTagBySurface::charge(ninePatchPixelsTag(), bitmap->cobj(),
+                (uint64_t)bitmap->get_stride() * bitmap->get_height());
         mPadding   = mNinePatch->getPadding();
         mOpticalInsets = mNinePatch->getOpticalInsets();
     }

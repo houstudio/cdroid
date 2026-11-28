@@ -16,12 +16,21 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <drawable/hwvectordrawable.h>
+#include <core/memorytag.h>   // Tree raster-cache accounting (memlimiter P0)
 #include <drawable/hwvectordrawableutils.h>
 #include <drawable/hwpathparser.h>
 #include <core/pathmeasure.h>
 #include <porting/cdlog.h>
 #include <float.h>
 #include <sys/mman.h>
+
+// memlimiter P0: the VD raster-cache tag. Tree cache bitmaps are NEVER shared
+// (mmap/malloc per Cache slot, freed in ~Cache) — plain add/sub is exact here,
+// no surface-guard needed.
+static cdroid::MemoryTag* vdRasterTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.vd-raster");
+    return tag;
+}
 namespace cdroid{
 namespace hwui{
 const int Tree::MAX_CACHED_BITMAP_SIZE = 2048;
@@ -506,6 +515,13 @@ void Tree::updateBitmapCache(Bitmap& bitmap, bool useStagingData) {
 }
 
 Tree::Cache::~Cache() {
+    // memlimiter P0: unwind the raster accounting while the dimensions are
+    // still readable (the reset below destroys the surface).
+    if (bitmap && mmapBuffer == nullptr) {
+        vdRasterTag()->sub((uint64_t)bitmap->get_width() * bitmap->get_height() * 4);
+    } else if (mmapBuffer != nullptr) {
+        vdRasterTag()->sub(mmapBytes);
+    }
     // Drop the cairo surface BEFORE unmapping its pixels: the RefPtr release
     // destroys the (for_data) image surface, which never touches the buffer,
     // and the mapping stays valid for the surface's whole lifetime.
@@ -540,12 +556,15 @@ bool Tree::allocateBitmapIfNeeded(Cache& cache, int width, int height) {
                 cache.bitmap = Cairo::ImageSurface::create(
                         static_cast<unsigned char*>(buf),
                         Cairo::Surface::Format::ARGB32, width, height, width * 4);
+                vdRasterTag()->add(bytes);
                 return true;
             }
         }
         cache.bitmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32,width, height);//Bitmap::allocateHeapBitmap(info);
+        vdRasterTag()->add(bytes);
         return true;
     }
+    vdRasterTag()->add((uint64_t)width * height * 4);   // the reused slot stays on the books
     return false;
 }
 

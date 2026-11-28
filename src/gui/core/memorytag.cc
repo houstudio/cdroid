@@ -3,6 +3,7 @@
  *********************************************************************************/
 #include <core/memorytag.h>
 #include <utility>
+#include <unordered_map>
 
 namespace cdroid {
 
@@ -81,6 +82,59 @@ void MemoryTagRegistry::resetCountersForTest() {
         n->tag->highWaterBytes.store(0);
         n->tag->highWaterObjects.store(0);
     }
+}
+
+// ---- MemoryTagBySurface -----------------------------------------------------
+
+namespace {
+struct SurfaceKey {
+    MemoryTag* tag;
+    const void* surface;
+    bool operator==(const SurfaceKey& o) const {
+        return tag == o.tag && surface == o.surface;
+    }
+};
+struct SurfaceKeyHash {
+    size_t operator()(const SurfaceKey& k) const {
+        return std::hash<const void*>()(k.surface)
+                ^ (std::hash<const void*>()(k.tag) << 1);
+    }
+};
+struct SurfaceCharge {
+    uint64_t bytes;
+    uint32_t refs = 0;   // RefPtr-shared surfaces: charge per adoption, release per drop
+};
+std::mutex gSurfaceMutex;
+std::unordered_map<SurfaceKey, SurfaceCharge, SurfaceKeyHash> gSurfaceCharges;
+} // namespace
+
+void MemoryTagBySurface::charge(MemoryTag* tag, const void* surface, uint64_t bytes) {
+    if (tag == nullptr || surface == nullptr || bytes == 0) return;
+    std::lock_guard<std::mutex> lock(gSurfaceMutex);
+    SurfaceKey key{tag, surface};
+    auto it = gSurfaceCharges.find(key);
+    if (it != gSurfaceCharges.end()) {
+        // RefPtr-shared re-adoption: the pixel allocation is already on the
+        // books; track the additional holder so the release side balances.
+        it->second.refs++;
+        return;
+    }
+    gSurfaceCharges.emplace(key, SurfaceCharge{bytes, 1u});
+    tag->add(bytes);
+}
+
+void MemoryTagBySurface::release(MemoryTag* tag, const void* surface) {
+    if (tag == nullptr || surface == nullptr) return;
+    std::lock_guard<std::mutex> lock(gSurfaceMutex);
+    SurfaceKey key{tag, surface};
+    auto it = gSurfaceCharges.find(key);
+    if (it == gSurfaceCharges.end()) return;
+    if (it->second.refs > 1) {
+        it->second.refs--;   // shared pixel: one holder drops, the rest remain
+        return;
+    }
+    tag->sub(it->second.bytes);
+    gSurfaceCharges.erase(it);
 }
 
 } // namespace cdroid

@@ -112,5 +112,26 @@ private:
     uint64_t mBytes;
 };
 
+/** Charge a tag by SURFACE pointer: pixel surfaces are RefPtr-shared across
+ * state copies (AOSP's GC + registerNativeAllocation sees one native
+ * allocation; the C++ port must dedupe or shared pixels charge once per owner).
+ * The guard set remembers the charged pointer; a second adoption of the same
+ * surface is a no-op, and releasing the last tag reference for a pointer
+ * uncharges it. Designed for the big-memory drawables (BitmapState,
+ * NinePatchState) whose bitmaps ride shared_ptr copies. */
+class CDROID_PUBLIC_API MemoryTagBySurface {
+public:
+    /** Charge `bytes` to `tag` for `surface`. RefPtr-shared surfaces: the
+     * PIXEL ALLOCATION charges once (the first adoption); every additional
+     * holder (state copies) takes a reference — the tag balance unwinds only
+     * when the LAST holder releases. This mirrors AOSP's native-allocation
+     * lifetime (registerNativeAllocation sees one allocation, freed once by
+     * the last RefPtr drop). */
+    static void charge(MemoryTag* tag, const void* surface, uint64_t bytes);
+    /** Drop one holder's reference for (tag, surface); the last drop
+     * uncharges the pixels. Uncharging a never-charged pair is a no-op. */
+    static void release(MemoryTag* tag, const void* surface);
+};
+
 } // namespace cdroid
 #endif/*__CDROID_CORE_MEMORYTAG_H__*/

@@ -279,4 +279,47 @@ TEST_F(MemoryTagTest, ConcurrentAddSubConverges) {
     EXPECT_EQ(0u, t->currentObjects());
 }
 
+// ---- MemoryTagBySurface (the shared-pixel guard) ---------------------------
+
+class MemoryTagBySurfaceTest : public testing::Test {
+protected:
+    void SetUp() override {
+        MemoryTagRegistry::resetCountersForTest();
+    }
+};
+
+// First adoption charges; the second adoption of the SAME surface (a RefPtr
+// state copy) takes a reference, not a second charge.
+TEST_F(MemoryTagBySurfaceTest, SharedSurfaceChargesOnce) {
+    MemoryTag* t = MemoryTagRegistry::findOrCreate("test-surface-tag");
+    int fakeSurface = 0;
+    MemoryTagBySurface::charge(t, &fakeSurface, 1000);
+    EXPECT_EQ(1000u, t->currentBytes());
+    MemoryTagBySurface::charge(t, &fakeSurface, 1000);   // state copy
+    EXPECT_EQ(1000u, t->currentBytes()) << "re-adoption double-charged shared pixels";
+    MemoryTagBySurface::release(t, &fakeSurface);        // one holder drops
+    EXPECT_EQ(1000u, t->currentBytes()) << "the last-holder rule uncharged early";
+    MemoryTagBySurface::release(t, &fakeSurface);        // last holder
+    EXPECT_EQ(0u, t->currentBytes());
+}
+
+// Two distinct surfaces are two charges.
+TEST_F(MemoryTagBySurfaceTest, DistinctSurfacesBothCharge) {
+    MemoryTag* t = MemoryTagRegistry::findOrCreate("test-surface-tag-2");
+    int a = 0, b = 0;
+    MemoryTagBySurface::charge(t, &a, 100);
+    MemoryTagBySurface::charge(t, &b, 200);
+    EXPECT_EQ(300u, t->currentBytes());
+    MemoryTagBySurface::release(t, &a);
+    EXPECT_EQ(200u, t->currentBytes());
+}
+
+// Release of a never-charged pair is a no-op (drop safety).
+TEST_F(MemoryTagBySurfaceTest, ReleaseUnknownIsNoOp) {
+    MemoryTag* t = MemoryTagRegistry::findOrCreate("test-surface-tag-3");
+    int a = 0;
+    MemoryTagBySurface::release(t, &a);
+    EXPECT_EQ(0u, t->currentBytes());
+}
+
 } // namespace

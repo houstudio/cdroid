@@ -18,6 +18,7 @@
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/bitmapdrawable.h>
+#include <core/memorytag.h>   // BitmapState pixel accounting (memlimiter P0)
 #include <codecs/imagedecoder.h>
 #include <content/typedarray.h>
 #include <core/context.h>
@@ -31,6 +32,17 @@
 #include <cdlog.h>
 
 using namespace Cairo;
+
+// memlimiter P0: the bitmap-pixels tag. Allocations charge by surface pointer
+// (RefPtr-shared pixels charge once per pixel allocation; state copies take
+// references — MemoryTagBySurface's contract).
+static cdroid::MemoryTag* bitmapPixelsTag() {
+    static cdroid::MemoryTag* tag = cdroid::MemoryTagRegistry::findOrCreate("drawable.bitmap");
+    return tag;
+}
+static uint64_t surfaceBytes(const cdroid::RefPtr<Cairo::ImageSurface>& bmp) {
+    return (bmp && bmp->get_data()) ? (uint64_t)bmp->get_stride() * bmp->get_height() : 0;
+}
 namespace cdroid{
 using namespace cdroid::internal;
 
@@ -55,6 +67,8 @@ BitmapDrawable::BitmapState::BitmapState(){
 BitmapDrawable::BitmapState::BitmapState(RefPtr<ImageSurface>bitmap)
     :BitmapState(){
     mBitmap = bitmap;
+    MemoryTagBySurface::charge(bitmapPixelsTag(), mBitmap ? mBitmap->cobj() : nullptr,
+            surfaceBytes(mBitmap));
     /* Untagged surfaces (runtime-baked, or decoders that don't stamp —
      * JPEG/GIF) resolve in getTransparency via a one-time pixel scan, so
      * an opaque JPEG keeps the OPAQUE fast path while a baked ring is
@@ -93,6 +107,7 @@ BitmapDrawable::BitmapState::BitmapState(const BitmapState&bitmapState){
 }
 
 BitmapDrawable::BitmapState::~BitmapState(){
+    MemoryTagBySurface::release(bitmapPixelsTag(), mBitmap ? mBitmap->cobj() : nullptr);
     mBitmap = nullptr;
     LOGV("%p %s",this,mResource.c_str());
 }
@@ -171,6 +186,8 @@ RefPtr<ImageSurface> BitmapDrawable::getBitmap()const{
 
 void BitmapDrawable::setBitmap(RefPtr<ImageSurface>bmp){
     mBitmapState->mBitmap = bmp;
+    MemoryTagBySurface::charge(bitmapPixelsTag(), bmp ? bmp->cobj() : nullptr,
+            surfaceBytes(bmp));
     mBitmapState->mTransparency = ImageDecoder::getTransparency(bmp);
     // Density rides the Bitmap in AOSP, so a bitmap swap brings its own; the
     // ImageSurface stand-in carries none — never keep the previous bitmap's
