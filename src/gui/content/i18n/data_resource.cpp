@@ -219,6 +219,73 @@ bool DataResource::ReadHeader()
     return true;
 }
 
+int32_t DataResource::FindBestMatchLocale(unsigned char *locales)
+{
+    // Mask-domain translation of AOSP ResTable_config::isLocaleBetterThan
+    // (ResourceTypes.cpp:2423-2509). AOSP's scorer runs over arsc entries whose
+    // language matches the request and ranks script > region > identical-form;
+    // here the entries are the dat table's locale rows (mask = lang|script|region
+    // bit packs, EMask layout) and the request is the query mask.
+    //
+    // Caller contract: rows whose LANG field differs from the query never win —
+    // they are skipped outright (AOSP filters non-matching locales out before
+    // scoring; match()-side filtering is the language equality here).
+    //
+    // Alias note: AOSP 12 native's langsAreEquivalent only pairs tl<->fil
+    // (ResourceTypes.cpp:1055); the he->iw / id->in normalization happens in
+    // Java BEFORE the native call. Here LocaleInfo::GetMask normalizes all four
+    // pairs (he/iw, id/in, fil/tl, mai/md - ChangeLanguageCode) at the mask
+    // layer itself, so alias queries and their canonical rows produce
+    // identical LANG fields - the language gate covers every alias pair
+    // without a langsAreEquivalent of its own.
+    const uint32_t kLangMask = 0xFE7F0000u;      // bits 25..31 + 18..24
+    const uint32_t kScriptMask = 0x0003C000u;    // bits 17..14
+    const uint32_t kRegionMask = 0x00003FFFu;    // bits 13..0
+
+    const uint32_t queryLang = localeMask & kLangMask;
+    const uint32_t queryScript = localeMask & kScriptMask;
+    const uint32_t queryRegion = localeMask & kRegionMask;
+
+    int32_t best = -1;
+    bool bestHasScript = false;  // AOSP: script match outweighs region match
+    bool bestHasRegion = false;
+
+    for (uint32_t i = 0; i < localesCount; ++i) {
+        const uint32_t rowMask = ConvertUint(locales + i * GLOBAL_LOCALE_MASK_ITEM_SIZE);
+        if ((rowMask & kLangMask) != queryLang) continue;   // language gate
+
+        const uint32_t rowScript = rowMask & kScriptMask;
+        const uint32_t rowRegion = rowMask & kRegionMask;
+        const bool scriptMatches = (rowScript == queryScript);
+        const bool regionMatches = (rowRegion == queryRegion);
+
+        // AOSP ordering translated: (1) script match beats script mismatch;
+        // (2) region match beats region mismatch; (3) all else equal, the row
+        // with FEWER specified fields is the broader, safer fallback.
+        //
+        // INTENTIONAL DIVERGENCE: AOSP's region tier ranks by the data-driven
+        // ancestor-chain proximity of localeDataCompareRegions (the live port
+        // at androidfw/LocaleData.cpp:135); this scorer ranks by a binary
+        // region-equality plus broadest-row preference. The two agree whenever
+        // the table carries a bare-language row (both walk toward it); they
+        // can diverge only when two same-language rows BOTH carry non-matching
+        // regions - no such pair exists in the current 351-row table. If the
+        // dat table ever grows dense regional rows, bridging to the androidfw
+        // live implementation is the upgrade path.
+        const bool better = (best < 0)
+            || (scriptMatches && !bestHasScript)
+            || (scriptMatches == bestHasScript && regionMatches && !bestHasRegion)
+            || (scriptMatches == bestHasScript && regionMatches == bestHasRegion
+                    && (rowScript | rowRegion) == 0);
+        if (better) {
+            best = static_cast<int32_t>(i);
+            bestHasScript = scriptMatches;
+            bestHasRegion = regionMatches;
+        }
+    }
+    return best;
+}
+
 bool DataResource::PrepareData()
 {
     uint32_t localeSize = localesCount * GLOBAL_LOCALE_MASK_ITEM_SIZE;
@@ -228,6 +295,11 @@ bool DataResource::PrepareData()
     char *locales = const_cast<char *>(s_data + localeBase);
 
     int32_t localeIndex = BinarySearchLocale(localeMask, reinterpret_cast<unsigned char*>(locales));
+    if (localeIndex < 0) {
+        // Exact-mask miss: score the table for the best language-sharing row
+        // (AOSP isLocaleBetterThan) before falling to the coarse mask tiers.
+        localeIndex = FindBestMatchLocale(reinterpret_cast<unsigned char*>(locales));
+    }
     int32_t fallbackLocaleIndex = -1;
     int32_t defaultLocaleIndex = -1;
     GetFallbackAndDefaultLocaleIndex(fallbackLocaleIndex, defaultLocaleIndex, locales);

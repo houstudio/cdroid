@@ -137,6 +137,12 @@ private:
     static uint32_t GetFallbackMask(const LocaleInfo &src);
     bool ReadHeader();
     bool PrepareData();
+    // AOSP isLocaleBetterThan (ResourceTypes.cpp:2423) translated to the mask
+    // domain: among the locale table's rows that share the query's language,
+    // prefer the script match, then the region match, then fewer specified
+    // fields. Used when the exact-mask binary search misses, replacing the
+    // single coarse GetFallbackMask tier for the primary row.
+    int32_t FindBestMatchLocale(unsigned char *locales);
     int32_t BinarySearchLocale(const uint32_t mask, unsigned char *locales);
     bool GetStringFromStringPool(char *configs, const uint32_t configsSize, LocaleDataType type);
     uint32_t ConvertUint(unsigned char *src);
