@@ -94,7 +94,17 @@ private:
      * the StackView owns the runnable in this member slot (a fresh
      * temporary lambda could never be pulled back by removeCallbacks -
      * functor-identity matching) and re-arms it on every slide-out; the
-     * dtor and every re-arm pull the previous post first. */
+     * dtor and every re-arm pull the previous post first.
+     * The pulls only work while ATTACHED: View::removeCallbacks routes
+     * through mAttachInfo->mHandler and is a silent no-op once the view
+     * is detached, so a slide-out post that outlives its target fired on
+     * the freed frame. The closure self-defends through the FRAME's base
+     * View liveness handle (view->getAliveFlag(), flipped at the top of
+     * ~View): the guard rides the dereferenced object — the no-GC
+     * counterpart of AOSP's anonymous Runnable capturing the view for GC
+     * to pin. The queued entry locks the weak flag and no-ops after death
+     * in every order (parent dtor chain, flush delete, same-address
+     * reuse). */
     Runnable mPendingSlideOutClear;
     bool mFirstLayoutHappened = false;
     long mLastInteractionTime = 0;

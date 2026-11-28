@@ -50,6 +50,46 @@
 //        window getCurrentView() returns the internal StackFrame wrapper, so
 //        child pointer identity is meaningless) — the displayed-child index
 //        and the flip-state flags carry the assertion load instead.
+//
+// Port-only rider rows closing the family's remaining API surface (the
+// "family residual" backlog from the 1128 recon; AOSP has NO CTS case for
+// any of these — the contracts below are cited to the android-36 source):
+//   AdvanceIsShowNext — AdapterViewAnimator.advance (AdapterViewAnimator.java
+//        :1090-1092) is exactly `showNext()`; AdapterViewFlipper adds no
+//        override in android-36 (the flip TIMER is the auto-advance runner,
+//        not advance()). The port mirrors both (adapterviewanimator.cc:692-694,
+//        adapterviewflipper has no advance).
+//   InOutAnimationSlotsFireThroughBaseTransition — the BASE
+//        transformViewForTransition (AdapterViewAnimator.java:270-278) fires
+//        mInAnimation on the entering view (fromIndex == -1) and mOutAnimation
+//        on the leaving view (toIndex == -1) via setTarget+start, and IGNORES
+//        its `animate` parameter (even setAdapter's animate=false pass fires
+//        the default fade). StackView overrides the method, so the slot path
+//        is exercised on a BARE AdapterViewAnimator here. A reinforcement
+//        leg drives the animate=false arm directly: re-setAdapter ->
+//        showOnly(0,false) (:976) must still re-target the in-slot onto the
+//        new entering frame (target identity carries the assertion).
+//   SavedStateRestoresDisplayedChild — SavedState carries whichChild
+//        (AdapterViewAnimator.java:782-822); onRestoreInstanceState
+//        (:833-852) assigns mWhichChild directly (setDisplayedChild alone
+//        would no-op on a null adapter) and re-displays with animate=false.
+//        The port's Parcel is write-forward only (no setDataPosition — see
+//        SpinnerStateCts.ParcelWritePath), so the round-trip rides the
+//        SavedState object itself plus a clean writeToParcel pass.
+//   StackViewWheelScrollPacesThrough — StackView.onGenericMotionEvent
+//        (StackView.java:586-603) reads AXIS_VSCROLL only: vscroll < 0 ->
+//        pacedScroll(false) -> showNext (forward), vscroll > 0 -> showPrevious;
+//        pacedScroll (:605-616) rate-caps at MIN_TIME_BETWEEN_SCROLLS = 100ms
+//        and silently DROPS wheel events inside the window (nothing queues).
+//        The port mirrors this 1:1 (stackview.cc:527-546).
+//   setAnimateFirstView — deliberately NOT a behavioral case: mAnimateFirstTime
+//        is a write-only dead flag in EVERY AOSP source on this machine
+//        (android-12/35/36/37.2: declared AdapterViewAnimator.java:65, written
+//        only by the setter :946-948, read NOWHERE, no getter, and showOnly has
+//        no mFirstTime/mAnimateFirstTime branch; mFirstTime itself is
+//        declared-never-read dead code). The port's dead flag IS the parity —
+//        there is no observable to assert beyond slot storage, which
+//        SetAnimationRejectsSetResource already covers structurally.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <guienvironment.h>
@@ -60,6 +100,8 @@
 #include <widget/textview.h>
 #include <widget/framelayout.h>
 #include <core/systemclock.h>
+#include <animation/objectanimator.h>
+#include <core/parcel.h>
 #include "R.h"   // gui_test::R::anim::test_animator (the <set> fixture)
 
 using namespace cdroid;
@@ -239,18 +281,25 @@ TEST_F(StackViewFamilyRider, FlipperChoreography) {
 
     // Leg 2: start flipping and wait past one interval — the window advances.
     flipper->startFlipping();
-    ASSERT_TRUE(flipper->isFlipping());
-    // SystemClock.sleep(flipInterval + 200) maps to pumpUntil(predicate,
-    // interval + 200) — event-driven with the CTS sleep as the bound.
-    pumpUntil([&] { return flipper->getDisplayedChild() != 0; }, 400 + 200);
-    ASSERT_NE(0, flipper->getDisplayedChild());   // flip interval fired
+    ASSERT_TRUE(flipper->isFlipping());   // synchronous: keep fatal
+    /* SystemClock.sleep(flipInterval + 200) maps to pumpUntil(predicate,
+     * interval + 1000) — event-driven; the patience bound is generous for
+     * vg-slow dispatch (the CTS sleep value +200 proved too tight and a
+     * fatal miss here skipped the teardown below, stranding a running
+     * flipper on a freed adapter — a real vg abort). */
+    pumpUntil([&] { return flipper->getDisplayedChild() != 0; }, 400 + 1000);
+    /* Wall-clock-sensitive mid-body assertions go EXPECT: a fatal return
+     * here skips the trailing setAdapter(nullptr)+detach, and the TearDown
+     * pump then fires the flip runnable into the freed adapter
+     * ("pure virtual method called" — observed under vg). */
+    EXPECT_NE(0, flipper->getDisplayedChild());   // flip interval fired
 
     // Leg 3: stop flipping — the flag clears and the index freezes.
     flipper->stopFlipping();
-    ASSERT_FALSE(flipper->isFlipping());
+    ASSERT_FALSE(flipper->isFlipping());   // synchronous: keep fatal
     const int frozen = flipper->getDisplayedChild();
     pumpFor(400 + 100);
-    ASSERT_EQ(frozen, flipper->getDisplayedChild());
+    EXPECT_EQ(frozen, flipper->getDisplayedChild());
 
     flipper->setAdapter(nullptr);
     detach(flipper);
@@ -272,18 +321,25 @@ TEST_F(StackViewFamilyRider, FyiStopsAutoAdvance) {
     relayout(flipper);
 
     flipper->startFlipping();
-    ASSERT_TRUE(flipper->isFlipping());
-    // Baseline: the timer advances on its own.
-    pumpUntil([&] { return flipper->getDisplayedChild() != 0; }, 300 + 200);
-    ASSERT_NE(0, flipper->getDisplayedChild());
+    ASSERT_TRUE(flipper->isFlipping());   // synchronous: keep fatal
+    // Baseline: the timer advances on its own. Patience +1000 (vg-slow
+    // dispatch missed the old +200 bound; see the comment in
+    // FlipperChoreography for the fatal-skip-teardown hazard this guards).
+    pumpUntil([&] { return flipper->getDisplayedChild() != 0; }, 300 + 1000);
+    /* Mid-body wall-clock assertions go EXPECT: a fatal return would skip
+     * the trailing setAdapter(nullptr)+detach, and the still-running flip
+     * runnable then fires showNext into the freed adapter from TearDown's
+     * pump ("pure virtual method called" — the vg abort this case produced
+     * before these went soft). */
+    EXPECT_NE(0, flipper->getDisplayedChild());
 
     // Host advance notification: the runner stops, so the displayed child
     // freezes even though mStarted (isFlipping) stays true — AOSP parity.
     flipper->fyiWillBeAdvancedByHostKThx();
     const int frozen = flipper->getDisplayedChild();
     pumpFor(300 + 200);
-    ASSERT_EQ(frozen, flipper->getDisplayedChild());
-    ASSERT_TRUE(flipper->isFlipping());   // mStarted survives fyi (AOSP :221)
+    EXPECT_EQ(frozen, flipper->getDisplayedChild());
+    EXPECT_TRUE(flipper->isFlipping());   // mStarted survives fyi (AOSP :221)
 
     flipper->setAdapter(nullptr);
     detach(flipper);
@@ -311,6 +367,209 @@ TEST_F(StackViewFamilyRider, SetAnimationRejectsSetResource) {
                     gui_test::R::anim::test_animator), std::runtime_error);
     EXPECT_EQ(inBefore, animator.getInAnimation());
     EXPECT_EQ(outBefore, animator.getOutAnimation());
+}
+
+// advance() == showNext() (AdapterViewAnimator.java:1090-1092 — the AppWidget
+// host entry; AdapterViewFlipper adds no override in android-36, the flip
+// timer is the auto-advance runner, not this method).
+TEST_F(StackViewFamilyRider, AdvanceIsShowNext) {
+    auto* flipper = attach(new AdapterViewFlipper(&App::getInstance()));
+    flipper->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+
+    auto adapter = std::make_unique<FixedItems>(3, 10);
+    flipper->setAdapter(adapter.get());
+    relayout(flipper);
+    ASSERT_EQ(0, flipper->getDisplayedChild());
+
+    // The host advance entry moves the displayed child forward exactly once —
+    // same observable as one showNext() tick.
+    flipper->advance();
+    relayout(flipper);
+    EXPECT_EQ(1, flipper->getDisplayedChild());
+
+    flipper->advance();
+    relayout(flipper);
+    EXPECT_EQ(2, flipper->getDisplayedChild());
+
+    flipper->setAdapter(nullptr);
+    detach(flipper);
+}
+
+// The in/out slot contract: the BASE transformViewForTransition fires the
+// slot ObjectAnimator on the entering/leaving view via setTarget+start and
+// ignores `animate` (AdapterViewAnimator.java:270-278). StackView overrides
+// the method (its transform honors `animate`), so this case drives a BARE
+// AdapterViewAnimator — the slot-firing path the override never reaches.
+// Slot ownership note: setInAnimation/setOutAnimation adopt the animator
+// (the member is deleted on replace/teardown), matching AOSP's plain field
+// store under GC.
+TEST_F(StackViewFamilyRider, InOutAnimationSlotsFireThroughBaseTransition) {
+    auto* animator = attach(new AdapterViewAnimator(&App::getInstance()));
+    animator->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+
+    auto adapter = std::make_unique<FixedItems>(4, 10);
+    animator->setAdapter(adapter.get());
+    relayout(animator);
+    ASSERT_EQ(0, animator->getDisplayedChild());
+
+    // Custom slots with a long duration so the mid-flight state is sampleable
+    // (the ctor defaults finish in 200ms — faster than the pump window).
+    ObjectAnimator* inAnim =
+            ObjectAnimator::ofFloat(nullptr, "alpha", {0.f, 1.f});
+    inAnim->setDuration(10000);
+    animator->setInAnimation(inAnim);
+    ObjectAnimator* outAnim =
+            ObjectAnimator::ofFloat(nullptr, "alpha", {1.f, 0.f});
+    outAnim->setDuration(10000);
+    animator->setOutAnimation(outAnim);
+    // Slot storage is verbatim (AOSP :885-887/:909-911 plain field stores).
+    EXPECT_EQ(inAnim, animator->getInAnimation());
+    EXPECT_EQ(outAnim, animator->getOutAnimation());
+
+    // Forward flip: the entering view takes the IN slot (fromIndex == -1).
+    animator->showNext();
+    ASSERT_TRUE(inAnim->isRunning());
+    View* entering = static_cast<View*>(inAnim->getTarget());
+    ASSERT_NE(nullptr, entering);
+    pumpFor(80);   // mid-flight, 10s animator: alpha stays below 1
+    EXPECT_LT(entering->getAlpha(), 1.0f);
+
+    // Second flip: the previous view leaves (toIndex == -1) on the OUT slot.
+    animator->showNext();
+    ASSERT_TRUE(outAnim->isRunning());
+    View* leaving = static_cast<View*>(outAnim->getTarget());
+    ASSERT_NE(nullptr, leaving);
+    pumpFor(80);
+    EXPECT_LT(leaving->getAlpha(), 1.0f);   // fading OUT from 1.0
+
+    /* Reinforcement leg (neighbor review): the "ignores animate" contract
+     * has exactly one undriven arm — setAdapter's showOnly(0, false)
+     * (AdapterViewAnimator.java:976). Re-installing an adapter must STILL
+     * fire the in-slot onto the new window's entering frame: the base
+     * transition never reads its animate parameter (:270-278). isRunning()
+     * alone is vacuous here (the 10s animator from leg 1 is still going), so
+     * the load-bearing assertion is the TARGET identity: setTarget ran and
+     * now points at the new adapter's displayed frame. The flush deleted
+     * the previous window's frames, so `entering`/`leaving` are NOT touched
+     * from here on — only the slot animators and the live current view. */
+    auto adapterB = std::make_unique<FixedItems>(4, 10);
+    animator->setAdapter(adapterB.get());
+    relayout(animator);
+    ASSERT_TRUE(inAnim->isRunning());                    // fired through animate=false
+    EXPECT_NE(nullptr, inAnim->getTarget());
+    EXPECT_EQ(animator->getCurrentView(), inAnim->getTarget());   // setTarget ran
+
+    animator->setAdapter(nullptr);
+    detach(animator);   // frees the adopted slot animators with the view
+}
+
+// SavedState round-trip: whichChild survives save/restore and the restored
+// display comes up WITHOUT animation (AdapterViewAnimator.java:833-852 —
+// onRestoreInstanceState assigns mWhichChild directly and re-displays with
+// animate=false). The port's Parcel is write-forward only (no
+// setDataPosition), so the round-trip rides the SavedState object itself
+// plus a clean writeToParcel pass (the SpinnerStateCts.ParcelWritePath
+// idiom).
+TEST_F(StackViewFamilyRider, SavedStateRestoresDisplayedChild) {
+    auto* saver = attach(new AdapterViewAnimator(&App::getInstance()));
+    saver->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+
+    auto adapterA = std::make_unique<FixedItems>(4, 10);
+    saver->setAdapter(adapterA.get());
+    relayout(saver);
+    saver->setDisplayedChild(2);
+    relayout(saver);
+    ASSERT_EQ(2, saver->getDisplayedChild());   // real window state to save
+
+    Parcelable* saved = saver->onSaveInstanceState();
+    ASSERT_NE(nullptr, saved);
+    auto* ss = dynamic_cast<AdapterViewAnimator::SavedState*>(saved);
+    ASSERT_NE(nullptr, ss);
+    EXPECT_EQ(2, ss->whichChild);               // the carried field
+    // Clean write pass over the port's write-forward Parcel.
+    cdroid::Parcel parcel;
+    ss->writeToParcel(parcel, 0);
+
+    saver->setAdapter(nullptr);
+    detach(saver);
+
+    // Restore leg: a fresh animator starts at child 0; the saved state must
+    // move it to the saved index with no animation (the restore leg's
+    // animate=false — observable as "it just appears", asserted by index).
+    auto* restorer = attach(new AdapterViewAnimator(&App::getInstance()));
+    restorer->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+    auto adapterB = std::make_unique<FixedItems>(4, 10);
+    restorer->setAdapter(adapterB.get());
+    relayout(restorer);
+    ASSERT_EQ(0, restorer->getDisplayedChild());
+
+    restorer->onRestoreInstanceState(*saved);
+    pumpUntilIdle();
+    EXPECT_EQ(2, restorer->getDisplayedChild());
+    View* shown = restorer->getCurrentView();
+    ASSERT_TRUE(shown != nullptr);
+
+    delete saved;
+    restorer->setAdapter(nullptr);
+    detach(restorer);
+}
+
+// The wheel leg: StackView.onGenericMotionEvent reads AXIS_VSCROLL only and
+// routes through pacedScroll's 100ms throttle (StackView.java:586-616 —
+// vscroll < 0 forward/showNext, vscroll > 0 backward/showPrevious, events
+// inside the throttle window are silently DROPPED). The port mirrors the
+// gate chain: SOURCE_CLASS_POINTER + ACTION_SCROLL + AXIS_VSCROLL.
+TEST_F(StackViewFamilyRider, StackViewWheelScrollPacesThrough) {
+    auto* stack = attach(new StackView(&App::getInstance()));
+    stack->setLayoutParams(new FrameLayout::LayoutParams(480, 400));
+
+    auto adapter = std::make_unique<FixedItems>(6, 10);
+    stack->setAdapter(adapter.get());
+    relayout(stack);
+    ASSERT_EQ(0, stack->getDisplayedChild());
+
+    // A wheel scroll event with AXIS_VSCROLL = -1.0 (one notch forward).
+    // PointerProperties/PointerCoords are namespace-level structs (the
+    // MotionEvent::obtain pointer-array overload takes them by address).
+    auto scrollEvent = [](float vscroll) {
+        PointerProperties props;
+        PointerCoords coords;
+        coords.setAxisValue(MotionEvent::AXIS_VSCROLL, vscroll);
+        const nsecs_t now = SystemClock::uptimeMillis();
+        MotionEvent* ev = MotionEvent::obtain(now, now,
+                MotionEvent::ACTION_SCROLL, 1, &props, &coords,
+                0, 0, 1.f, 1.f, 0, 0, InputDevice::SOURCE_CLASS_POINTER, 0);
+        return ev;
+    };
+
+    // Forward: vscroll < 0 -> showNext. pacedScroll updates mWhichChild
+    // synchronously (showNext -> setDisplayedChild -> showOnly), so the
+    // index asserts without waiting for the slide animation to finish.
+    MotionEvent* forward = scrollEvent(-1.f);
+    stack->dispatchGenericMotionEvent(*forward);
+    forward->recycle();
+    EXPECT_EQ(1, stack->getDisplayedChild());
+
+    // Inside the 100ms throttle window the event is silently dropped — the
+    // index must NOT move (pacedScroll's rate cap, StackView.java:605-616).
+    // The second event must land in the SAME loop turn as the first: any
+    // pump between them waits out the slide animation (several hundred ms),
+    // which is past the throttle window — the event would legitimately
+    // fire there, and the case would assert the wrong premise.
+    MotionEvent* throttled = scrollEvent(-1.f);
+    stack->dispatchGenericMotionEvent(*throttled);
+    throttled->recycle();
+    EXPECT_EQ(1, stack->getDisplayedChild());
+
+    // Past the window, reverse: vscroll > 0 -> showPrevious.
+    pumpFor(150);
+    MotionEvent* backward = scrollEvent(1.f);
+    stack->dispatchGenericMotionEvent(*backward);
+    backward->recycle();
+    EXPECT_EQ(0, stack->getDisplayedChild());
+
+    stack->setAdapter(nullptr);
+    detach(stack);
 }
 
 }  // namespace

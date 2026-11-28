@@ -117,7 +117,9 @@ void StackView::initStackView() {
 StackView::~StackView(){
     /* Pull any outstanding slide-out alpha post before dying - its target
      * frame may already be gone (the base flush freed it) or may outlive
-     * this StackView in teardown order. */
+     * this StackView in teardown order. (No-op once detached — the queued
+     * entry self-defends through the base View alive flag; see the header
+     * note on mPendingSlideOutClear.) */
     removeCallbacks(mPendingSlideOutClear);
     if(mVelocityTracker){
         mVelocityTracker->recycle();
@@ -234,7 +236,23 @@ void StackView::transformViewForTransition(int fromIndex, int toIndex, View* vie
              * post first - a fresh temporary lambda could never be pulled
              * back by removeCallbacks (functor-identity matching). */
             removeCallbacks(mPendingSlideOutClear);
-            mPendingSlideOutClear = [view]() { view->setAlpha(0); };
+            /* The guard rides the FRAME's alive flag — the dereferenced
+             * object itself, not this StackView (neighbor review: a parent
+             * flag misses the detached-but-alive window, where a second
+             * showOnly's flush deletes the frame while the parent lives and
+             * the queued closure would pass the parent gate into freed
+             * memory). AOSP's anonymous Runnable captures the view for GC to
+             * pin; the frame's base View liveness handle is the no-GC
+             * counterpart: frame alive <=> dereferenceable, and every death
+             * order (parent dtor chain, flush delete, same-address reuse —
+             * the old control block locks null) collapses the flag first.
+             * The dtor's removeCallbacks stays as belt only. */
+            auto frameAlive = view->getAliveFlag();
+            mPendingSlideOutClear = [frameAlive, view]() {
+                if (auto flag = frameAlive.lock()) {
+                    if (*flag) view->setAlpha(0);
+                }
+            };
             postDelayed(mPendingSlideOutClear, STACK_RELAYOUT_DURATION);
         } else {
             view->setAlpha(0.f);
