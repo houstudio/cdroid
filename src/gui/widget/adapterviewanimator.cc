@@ -63,6 +63,8 @@ AdapterViewAnimator::~AdapterViewAnimator(){
      * fire into freed memory. */
     removeCallbacks(mPendingCheckForTap);
     removeCallbacks(mPendingPerformItemClick);
+    if (mInAnimation) mInAnimation->cancel();
+    if (mOutAnimation) mOutAnimation->cancel();
     delete mInAnimation;
     delete mOutAnimation;
     for(auto v:mViewsMap)
@@ -635,6 +637,7 @@ ObjectAnimator* AdapterViewAnimator::getOutAnimation() {
 
 void AdapterViewAnimator::setInAnimation(ObjectAnimator* inAnimation) {
     if (mInAnimation != inAnimation){
+        if (mInAnimation) mInAnimation->cancel();   // may be mid-run in the AnimationHandler
         delete mInAnimation;
     }
     mInAnimation = inAnimation;
@@ -642,6 +645,7 @@ void AdapterViewAnimator::setInAnimation(ObjectAnimator* inAnimation) {
 
 void AdapterViewAnimator::setOutAnimation(ObjectAnimator* outAnimation) {
     if (mOutAnimation != outAnimation){
+        if (mOutAnimation) mOutAnimation->cancel();
         delete mOutAnimation;
     }
     mOutAnimation = outAnimation;
