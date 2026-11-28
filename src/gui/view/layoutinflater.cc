@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <core/classloader.h>
+#include <content/typedvalue.h>
 #include <view/viewgroup.h>
 #include <view/layoutinflater.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
@@ -359,7 +360,13 @@ View* LayoutInflater::onCreateView(View* parent, const std::string& name,const A
 }
 
 View* LayoutInflater::onCreateView(Context* viewContext, View* parent, const std::string& name,const AttributeSet& attrs){
-    return onCreateView(parent,name,attrs);
+    /* AOSP onCreateView(Context,...) threads the (possibly themed) view
+     * context into createView via mConstructorArgs[0]; the port's
+     * constructor-threading equivalent is the context-arg createView below.
+     * The old delegation to onCreateView(parent,name,attrs) dropped the
+     * wrapper entirely (every themed tag constructed under the inflater's
+     * own context - the testOverrideTheme view_outer failure). */
+    return createView(viewContext, name, "android.view.", attrs);
 }
 
 View* LayoutInflater::createViewFromTag(View* parent,const std::string& name, Context* context,const AttributeSet& attrs,bool ignoreThemeAttr) {
@@ -508,11 +515,58 @@ void LayoutInflater::parseInclude(XmlPullParser& parser, Context* context, View*
         auto ta = context->obtainStyledAttributes(&attrs, ATTRS_THEME);
         int themeResId = ta->getResourceId(0, 0);
         bool hasThemeOverride = themeResId != 0;
+        /* AOSP parseInclude (LayoutInflater.java:1074-1078): the theme
+         * override wraps the context IMMEDIATELY — the included layout's own
+         * root then inflates under the wrapper, and the themed arm passes
+         * ignoreThemeAttr=true so the child tag's own theme attr (if any) is
+         * ignored (the developer mental model: <include> overrides it). The
+         * old code computed the flag but never wrapped, so the included root
+         * constructed under the parent's bare context. */
+        if (hasThemeOverride) {
+            ContextThemeWrapper* themed = nullptr;
+            for (size_t i = 0; i < mThemeContexts.size(); i++) {
+                if (mThemeContextResIds[i] == themeResId
+                        && mThemeContextParents[i] == context) {
+                    themed = mThemeContexts[i].get();
+                    break;
+                }
+            }
+            if (themed == nullptr) {
+                mThemeContextResIds.push_back(themeResId);
+                mThemeContextParents.push_back(context);
+                mThemeContexts.emplace_back(new ContextThemeWrapper(context, themeResId));
+                themed = mThemeContexts.back().get();
+            }
+            context = themed;
+        }
         int layout = attrs.getAttributeResourceValue(std::string(), ATTR_LAYOUT, 0);
-        if (layout==0) {
-            throw std::logic_error("You must specify a layout in the include tag: <include layout=\"@layout/layoutID\" />");
-            // Attempt to resolve the "?attr/name" string to an attribute within the default (e.g. application) package.
-            // layout = context.getResources().getIdentifier(value.substring(1), "attr", context.getPackageName());
+        /* AOSP LayoutInflater.java:1068-1081: a zero from the binary attr
+         * means the layout points at a THEME ATTRIBUTE ("?attr/name") —
+         * resolve the identifier through the package attr table. */
+        if (layout == 0) {
+            const std::string value = attrs.getAttributeValue(std::string(), ATTR_LAYOUT);
+            if (!value.empty() && value[0] == '?') {
+                layout = context->getResources().getIdentifier(
+                        value.substr(1), "attr", context->getPackageName());
+            }
+            if (value.empty()) {
+                throw std::logic_error("You must specify a layout in the include tag: <include layout=\"@layout/layoutID\" />");
+            }
+        }
+        /* AOSP :1084-1087 — the resolved id may itself be a theme attribute
+         * reference: run it through the (possibly overridden) theme so
+         * <include layout="?attr/includeLayout"/> with the style item pointing
+         * at a layout lands on the real LAYOUT resource id. */
+        if (layout != 0) {
+            TypedValue tempValue;
+            if (context->getTheme().resolveAttribute(layout, &tempValue, true)) {
+                layout = tempValue.resourceId != 0 ? (int)tempValue.resourceId : layout;
+            }
+        }
+        if (layout == 0) {
+            const std::string value2 = attrs.getAttributeValue(std::string(), ATTR_LAYOUT);
+            throw std::logic_error("You must specify a valid layout reference. The layout ID "
+                    + value2 + " is not valid.");
         }
         int type;
         auto childParser = context->getResources().getXml(layout);

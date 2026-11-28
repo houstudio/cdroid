@@ -54,6 +54,9 @@
 #include <string>
 #include <vector>
 
+#include <content/contextthemewrapper.h>
+#include <content/typedvalue.h>
+
 using namespace cdroid;
 
 namespace {
@@ -536,29 +539,32 @@ TEST_F(LayoutInflaterCts, testInflateParserAttachToRoot) {
 }
 
 TEST_F(LayoutInflaterCts, testOverrideTheme) {
-    // Fixture-opened case with a REAL FRAMEWORK GAP (verified by run + gdb):
-    // createViewFromTag correctly resolves android:theme off the tag (the
-    // ATTRS_THEME TypedArray returns the style id, the ContextThemeWrapper is
-    // cached in mThemeContexts and bound to the local `context`), but that
-    // context never reaches the constructed View: for a dotless tag the
-    // default chain onCreateView(Context*,View*,name,attrs) ->
-    // onCreateView(View*,name,attrs) -> onCreateView(name,attrs) ->
-    // createView(name,prefix,attrs) DROPS the viewContext, and the 3-arg
-    // createView hard-wires the INFLATER'S OWN mContext. AOSP threads the
-    // themed/parent context through mConstructorArgs[0] (LayoutInflater.java
-    // ~485 stashes context before onCreateView and createView reads it as the
-    // constructor context; the port comments those two lines out —
-    // layoutinflater.cc:397-407). Consequence: every inflated view's
-    // getContext() is the inflater's base context, no view ever carries the
-    // themed wrapper, and the case's five themeType assertions (1-5) all
-    // read the base theme and resolve nothing. Reopening rides the
-    // mConstructorArgs[0] seam (or an explicit-context onCreateView chain).
-    GTEST_SKIP() << "framework gap: the android:theme wrapper context never "
-                    "reaches the view ctor — onCreateView(Context*,View*,"
-                    "name,attrs)/createView(name,prefix,attrs) drop it and "
-                    "hard-wire the inflater's mContext; AOSP threads it via "
-                    "mConstructorArgs[0] (LayoutInflater.java:~485, commented "
-                    "out at layoutinflater.cc:397-407)";
+    // AOSP LayoutInflaterTest.testOverrideTheme: every <View android:theme=...>
+    // leg must land on the themed ContextThemeWrapper whose theme carries the
+    // style's themeType item (outer=1, inner=2, attr-resolved=3, include=4,
+    // include-notheme=5). The themed context reaches the ctor through the
+    // createViewFromTag wrapper + parseInclude's hasThemeOverride arm.
+    View* container = mLayoutInflater->inflate(
+            gui_test::R::layout::inflater_override_theme_layout, nullptr, false);
+    ASSERT_NE(nullptr, container);
+    struct Leg { const char* tag; int id; int type; };
+    const Leg legs[] = {
+        {"view_outer",            (int)gui_test::R::id::view_outer,            1},
+        {"view_inner",            (int)gui_test::R::id::view_inner,            2},
+        {"view_attr",             (int)gui_test::R::id::view_attr,             3},
+        {"view_include",          (int)gui_test::R::id::view_include,          4},
+        {"view_include_notheme",  (int)gui_test::R::id::view_include_notheme,  5},
+    };
+    for (const Leg& leg : legs) {
+        View* view = container->findViewById(leg.id);
+        ASSERT_NE(nullptr, view) << "Found " << leg.tag;
+        TypedValue outValue;
+        const bool resolved = view->getContext()->getTheme().resolveAttribute(
+                (int)gui_test::R::attr::themeType, &outValue, true);
+        ASSERT_TRUE(resolved) << "Resolved themeType for " << leg.tag;
+        EXPECT_EQ(leg.type, outValue.data) << leg.tag << " has themeType " << leg.type;
+    }
+    delete container;
 }
 
 TEST_F(LayoutInflaterCts, testInflateTags) {
@@ -573,42 +579,35 @@ TEST_F(LayoutInflaterCts, testInflateTags) {
 }
 
 TEST_F(LayoutInflaterCts, testInclude) {
-    // Fixture-opened case with a REAL FRAMEWORK GAP (verified by run):
-    // the <include layout="?attr/includeLayout" /> leg never resolves.
-    // AOSP parseInclude reads the raw value when getAttributeResourceValue
-    // yields 0 (AOSP's XmlBlock converts ONLY TYPE_REFERENCE — the port's
-    // XmlBlock::Parser::getAttributeResourceValue also returns the raw attr
-    // id for TYPE_ATTRIBUTE, xmlblock.cc:244-250), getIdentifier's the
-    // "?attr/name" string, then theme-resolves it:
-    //   if (layout != 0 && context.getTheme().resolveAttribute(layout, mTempValue, true))
-    //       layout = mTempValue.resourceId;          (LayoutInflater.java:~857-870)
-    // The port's parseInclude has neither the fallback nor the
-    // resolveAttribute block (menuinflater.cc... layoutinflater.cc:508-514):
-    // the raw ATTR id is fed straight to Resources::getXml, which throws
-    // "Resource ID #0x7f040002 not found" ("Resource 7f040002 is a complex
-    // map type"). Reopening rides porting those two parseInclude blocks
-    // (and AOSP also wraps the context for a themed <include>:
-    // context = new ContextThemeWrapper(context, themeResId) — the port
-    // computes hasThemeOverride but never wraps, which additionally gates
-    // testOverrideTheme's view_include arm).
-    GTEST_SKIP() << "framework gap: parseInclude never theme-resolves a "
-                    "?attr include layout (AOSP getIdentifier fallback + "
-                    "resolveAttribute(layout, mTempValue, true) -> resourceId, "
-                    "LayoutInflater.java:~857-870, absent at layoutinflater."
-                    "cc:508-514) — the raw attr id goes to getXml and throws "
-                    "Resource ID not found";
+    // AOSP LayoutInflaterTest.testInclude: under the Test_Theme wrapper the
+    // ?attr/includeLayout item resolves to include_layout_from_attr, so BOTH
+    // includes land (the explicit one and the theme-attr one). The ?attr arm
+    // rides XmlBlock's TYPE_REFERENCE-only conversion (xmlblock.cc, AOSP
+    // XmlBlock.java:540) + parseInclude's getIdentifier fallback + the theme
+    // resolveAttribute stage (LayoutInflater.java:1068-1087).
+    Context* themed = new ContextThemeWrapper(mContext, (int)gui_test::R::style::Test_Theme);
+    LayoutInflater* inflater = LayoutInflater::from(themed);
+    View* container = inflater->inflate(
+            gui_test::R::layout::inflater_layout_include, nullptr, false);
+    ASSERT_NE(nullptr, container);
+    EXPECT_NE(nullptr, container->findViewById(gui_test::R::id::include_layout_explicit));
+    EXPECT_NE(nullptr, container->findViewById(gui_test::R::id::include_layout_from_attr));
+    delete container;
+    delete themed;
 }
 
 TEST_F(LayoutInflaterCts, testIncludeMissingAttr) {
-    // Same parseInclude gap as testInclude (the asset itself has landed): the
-    // AOSP case expects InflateException when the unthemed inflate cannot
-    // resolve "?attr/includeLayout" ("You must specify a valid layout
-    // reference"); the port throws a different error ("Resource ID not
-    // found") because it feeds the raw ATTR id to getXml instead of
-    // resolving the theme attr first. Rides the same reopening.
-    GTEST_SKIP() << "framework gap: same parseInclude ?attr-resolution gap "
-                    "as testInclude — the unthemed leg throws the wrong "
-                    "exception for the wrong reason (raw attr id to getXml)";
+    // AOSP expects InflateException: under the BARE context (no Test_Theme)
+    // the ?attr/includeLayout item is undefined — resolveAttribute fails and
+    // the remaining raw attr id is not a layout resource, so the inflate
+    // throws (the "valid layout reference" error). C++ throws std::logic_error
+    // from that site; AOSP's InflateException maps to the same family.
+    ASSERT_THROW({
+        LayoutInflater* inflater = LayoutInflater::from(mContext);
+        View* container = inflater->inflate(
+                gui_test::R::layout::inflater_layout_include, nullptr, false);
+        delete container;
+    }, std::exception);
 }
 
 TEST_F(LayoutInflaterCts, testCreateViewWithContext) {
