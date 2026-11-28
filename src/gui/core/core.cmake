@@ -53,6 +53,7 @@ SET(CORE_SOURCES
     core/looper.cc
     core/cachetrimregistry.cc   # CacheTrimRegistry/CacheRegistry: memlimiter P2 (unwired)
     core/memorytag.cc           # MemoryTag accounting: memlimiter P0 (unwired)
+    core/budgetwatch.cc         # BudgetWatch pressure loop: memlimiter P1 (the --mem-budget/--trim-level/--mem-report CLI face)
     core/message.cc
     core/messagequeue.cc
     core/parcel.cc

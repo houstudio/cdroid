@@ -16,10 +16,13 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <sys/stat.h>
-#include <core/app.h>
 #include <core/timezone.h>     // tzdata blob bootstrap (raw/tzdata.dat)
 #include <transition/transition.h>  // App-exit clone sweep (deleteOrphanedClones)
 #include <animation/valueanimator.h>   // --animator-scale (global duration scale)
+#include <core/app.h>
+#include <core/memorytag.h>
+#include <core/cachetrimregistry.h>
+#include <core/budgetwatch.h>
 #include <core/queuedwork.h>   // exit-path flush of async writes
 #include <content/typedarray.h>   // TypedArray (constructed in obtainStyledAttributes)
 #include <content/typedvalue.h>   // TypedValue (typed currency of this layer)
@@ -117,6 +120,9 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     bool debug= false,showFPS = false, help = false, noIme = false, helperBindAll = false, inputConsistency = false;
     int artemisHelperPort = 0, shotQuality = 80, shotScale = 2;
     std::string autoTest, autoTestRecord, testScript, orientation, uiMode, inputMode, helperBind, shotFormat;
+    // memlimiter knobs (BudgetWatch): the pressure budget + one-shot trims.
+    uint64_t memBudget = 0;
+    std::string memBudgetArg, trimLevel, memReport;
     std::string logo, datapath;
     LogParseModules(argc,argv);
     mInst = this;
@@ -129,6 +135,17 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
         ("animator-scale","global animator duration scale (1.0 = normal; 0 disables "
          "animations — the adb settings global animator_duration_scale semantics)",
          cxxopts::value<float>(animatorScale)->default_value("1.0"))
+        ("mem-budget","memory pressure budget in bytes (the BudgetWatch line; the "
+         "process trims caches when its anonymous RSS crosses it — e.g. 256M, 1G; "
+         "off by default)",
+         cxxopts::value<std::string>(memBudgetArg))
+        ("trim-level","force one trim broadcast at startup (soft|hard) — the manual "
+         "pressure probe: broadcasts RUNNING_MODERATE/COMPLETE to the caches then "
+         "continues normally",
+         cxxopts::value<std::string>(trimLevel))
+        ("mem-report","dump the memory-tag ledger + cache footprints to stdout, "
+         "then exit (the soak attribution face)",
+         cxxopts::value<std::string>(memReport))
         ("density","UI Density",cxxopts::value<int>(density))
         ("orientation","force resource orientation (land|landscape|port|portrait; "
          "default: launcher manifest's screenOrientation > screen shape)",
@@ -364,6 +381,49 @@ App::App(int argc,const char*argv[]):mQuitFlag(false),mExitCode(0){
     // --animator-scale: ValueAnimator scales every animation's duration by it
     // (0 disables — ValueAnimator's scaled-duration disable branch).
     if(animatorScale != 1.0f) ValueAnimator::setDurationScale(animatorScale);
+    // --mem-budget: the memlimiter pressure line (off unless set). Accepts the
+    // K/M/G suffixes the soak scripts use.
+    if(!memBudgetArg.empty()) {
+        const char* p = memBudgetArg.c_str();
+        uint64_t v = strtoull(p, nullptr, 10);
+        for(const char* q=p;*q;q++){
+            if(*q=='K'||*q=='k') v*=1024;
+            else if(*q=='M'||*q=='m') v*=1024*1024;
+            else if(*q=='G'||*q=='g') v*=1024*1024*1024;
+        }
+        memBudget = v;
+    }
+    if(memBudget) BudgetWatch::setBudget(memBudget);
+    // --trim-level=force: one manual broadcast at startup (the probe arm).
+    if(trimLevel=="soft") BudgetWatch::forceSoft();
+    else if(trimLevel=="hard"||trimLevel=="force") BudgetWatch::forceTrim();
+    // --mem-report: dump and exit (the soak attribution face).
+    if(!memReport.empty()) {
+        /* --mem-report: dump the memory-tag ledger + cache footprints, then
+         * exit (the soak attribution face). The option's value selects the
+         * sink: a path (write the dump there) or "-" (stdout). */
+        FILE* out = (memReport == "-") ? stdout : fopen(memReport.c_str(), "w");
+        if (out != nullptr) {
+            fprintf(out, "=== memory-tag ledger (MemoryTagRegistry::report) ===\n");
+            fprintf(out, "%-32s %14s %10s %14s\n", "tag", "bytes", "objects", "highWater");
+            for (const auto& e : MemoryTagRegistry::report()) {
+                fprintf(out, "%-32s %14llu %10llu %14llu\n",
+                        e.name.c_str(), (unsigned long long)e.bytes,
+                        (unsigned long long)e.objects,
+                        (unsigned long long)e.highWaterBytes);
+            }
+            fprintf(out, "\n=== cache footprints (CacheRegistry) ===\n");
+            fprintf(out, "registered caches: %zu, total bytes: %llu\n",
+                    CacheRegistry::cacheCount(),
+                    (unsigned long long)CacheRegistry::totalBytes());
+            fprintf(out, "\nprocess footprint (BudgetWatch::currentFootprint): %llu bytes\n",
+                    (unsigned long long)BudgetWatch::currentFootprint());
+            fflush(out);
+            if (out != stdout) fclose(out);
+        }
+        mQuitFlag = true;   // dump-and-exit: nothing else should run
+        return;
+    }
     // --input-mode: fix the InputEventSource reader backend before its lazy
     // init (the first checkEvents) — thread is the stock behavior;
     // choreographer polls InputGetEvents(0ms) per frame on CALLBACK_INPUT

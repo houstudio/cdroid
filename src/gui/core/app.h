@@ -168,6 +168,14 @@ public:
     // the per-activity dispatch/recreate. Override to react app-wide.
     virtual void onConfigurationChanged(const Configuration& newConfig){(void)newConfig;}
 
+    // AOSP Application.onTrimMemory (Application.java:288, ComponentCallbacks2):
+    // the app-level memory-pressure callback, invoked by the in-process
+    // pressure source (BudgetWatch — the system_server role lives here) after
+    // the framework caches have received the broadcast. Override to release
+    // app-owned memory by level. The default body is empty exactly like
+    // AOSP's.
+    virtual void onTrimMemory(int level){(void)level;}
+
     // --- PackageManager face (from the app pak's compiled manifest) ---
     // AOSP ApplicationInfo.theme / ActivityInfo lookups.
     int getApplicationTheme() const { return mApplicationTheme; }
