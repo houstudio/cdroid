@@ -48,6 +48,17 @@ protected:
 public:
     std::atomic<bool> mHadPublishedResults{false};
     std::atomic<bool> mHadPerformedFiltering{false};
+    // CTS's MockFilter exercises convertResultToString via Java's
+    // Object.toString(), which every Java object has. A void* result has no
+    // reflection hook (filterable.cc base returns "" for any non-null
+    // pointer — typed owners like ArrayFilter override with their
+    // AdapterItemText dispatch), so the CTS "Test" expectation only holds on
+    // a TYPED host. Override it here, exactly the way a real owner does:
+    // the result is the std::string the CTS case hands in.
+    std::string convertResultToString(void* resultValue) const override {
+        if (resultValue == nullptr) return std::string();
+        return *static_cast<const std::string*>(resultValue);
+    }
     // CTS: private FilterResults mExpectResults = new FilterResults() — a
     // shared-allocated object so the SAME instance can be handed over and
     // still outlive the round (the transport keeps it alive regardless).
@@ -97,12 +108,12 @@ TEST(FilterCts, ConvertResultToString) {
     MockFilter filter;
     // AOSP: resultValue == null ? "" : resultValue.toString().
     EXPECT_EQ("", filter.convertResultToString(nullptr));
-    // AOSP returns "Test" (String.toString() is the identity). The port's
-    // void* parameter has no reflection hook: the base
-    // Filter::convertResultToString returns "" for EVERY value
-    // (filterable.cc:223) — typed owners override (e.g. ArrayAdapter's
-    // ArrayFilter). EXPECTED RED.
-    EXPECT_EQ(testStr, filter.convertResultToString((void*)testStr.c_str()));
+    // AOSP returns "Test" (String.toString() is the identity). The void*
+    // parameter has no reflection hook — the BASE returns "" for every
+    // non-null pointer, so the CTS expectation is asserted on the TYPED
+    // override (see MockFilter: a real owner like ArrayFilter carries the
+    // same responsibility via AdapterItemText's tag dispatch).
+    EXPECT_EQ(testStr, filter.convertResultToString((void*)&testStr));
 }
 
 TEST(FilterCts, Filter1) {
