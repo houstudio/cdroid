@@ -38,11 +38,16 @@ ForwardingListener::ForwardingListener(View* src){
     mTapTimeout = ViewConfiguration::getTapTimeout();
     /* AOSP's two inner Runnables pin the SOURCE view for GC while they sit in
      * its queue (ForwardingListener.java:60-110); the no-GC counterpart is
-     * the source's own base View liveness handle — the whole deref chain
-     * (mSrc -> parent -> this-listener members) is the queue owner's and the
-     * holder's: every owner (Spinner/MenuItem/PopupMenu) deletes the listener
-     * while the src is either alive or fully destroyed (flag flipped). The
-     * detach pull below stays as belt. */
+     * the source's own base View liveness handle — it covers the src's death
+     * (and every same-lifetime owner: Spinner/ActionMenuItemView/
+     * OverflowMenuButton hold the listener themselves). The LISTENER's death
+     * is a mixed-ownership window PopupMenu has: the listener belongs to the
+     * menu while the src is the app's anchor view, so a deleted menu leaves
+     * queued entries that would dispatch onLongPress() through a freed
+     * listener while the src flag still reads true — that window is closed
+     * by the dtor pulls below (the one place src-alive AND attached makes
+     * removeCallbacks able to reach the real queue). The detach pull stays
+     * as belt. */
     auto srcAlive = src->getAliveFlag();
     mDisallowIntercept =[this, srcAlive](){
         auto flag = srcAlive.lock();
@@ -62,10 +67,18 @@ ForwardingListener::ForwardingListener(View* src){
 }
 
 ForwardingListener::~ForwardingListener() {
-    // The registration on mSrc outlives nobody: drop it so the view never
-    // holds lambdas capturing a dead this.
+    /* The registration on mSrc outlives nobody: drop it so the view never
+     * holds lambdas capturing a dead this. Pull the two queued posts too
+     * (neighbor-review finding): the closures dereference THIS LISTENER
+     * (mSrc read / virtual onLongPress), and PopupMenu's mixed ownership
+     * (listener=menu's, src=app's anchor) makes listener-death-while-src-
+     * alive reachable — src flag passes, freed listener faults. In that
+     * window the src is alive and attached, so these pulls reach the real
+     * queue; in every other order the srcAlive guard already covers it. */
     if (mSrc != nullptr) {
         mSrc->removeOnAttachStateChangeListener(mAttachStateListener);
+        mSrc->removeCallbacks(mDisallowIntercept);
+        mSrc->removeCallbacks(mTriggerLongPress);
     }
 }
 

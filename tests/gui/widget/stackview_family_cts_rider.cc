@@ -593,6 +593,6 @@ TEST_F(StackViewFamilyRider, StackViewWheelScrollPacesThrough) {
  * onProgressRefresh when AccessibilityManager is enabled (headless default:
  * disabled — the arm site is unreachable through public API). Its coverage
  * rides the ProgressBarCts regression family instead; the guard is the
- * identical shape proven by the flipper case above. */
+ * identical shape carried by the flipper/animator stations. */
 
 }  // namespace
