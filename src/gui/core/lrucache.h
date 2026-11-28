@@ -72,6 +72,15 @@ private:
     struct Entry {
         K first;
         V second;
+        /* INTENTIONAL DIVERGENCE from android-37.2 LruCache.java: AOSP
+         * re-calls sizeOf(key, value) at removal and relies on the sizeOf
+         * contract ("the size must not change while the value is in the
+         * cache"). The port's DrawableCache sizeOf deliberately reads LIVE
+         * byte accounting that grows after the put (VectorDrawableState's
+         * raster bake lands on first draw), so the cache instead latches the
+         * put-time charge here and subtracts exactly the latch — add-what-you-
+         * charge accounting. A re-put re-charges the (possibly grown) value. */
+        int chargedSize = 0;
     };
     // LinkedHashMap parity: the hash index beside the access-ordered list.
     // get/put/remove are O(1); the list alone carries the order.
@@ -154,12 +163,14 @@ public:
         {
             std::lock_guard<std::mutex> lock(mMutex);
             mCreateCount++;
-            mapValue = putLocked(key, createdValue);
+            const int createdCharge = safeSizeOf(key, createdValue);
+            int previousCharge = 0;
+            mapValue = putLocked(key, createdValue, createdCharge, &previousCharge);
             if (mapValue != nullptr) {
-                // There was a conflict so undo that last put
-                unputLocked(key, mapValue);
+                // There was a conflict so undo that last put (value AND latch)
+                unputLocked(key, mapValue, previousCharge);
             } else {
-                mSize += safeSizeOf(key, createdValue);
+                mSize += createdCharge;
             }
         }
 
@@ -185,10 +196,12 @@ public:
         {
             std::lock_guard<std::mutex> lock(mMutex);
             mPutCount++;
-            mSize += safeSizeOf(key, value);
-            previous = putLocked(key, value);
+            const int charge = safeSizeOf(key, value);
+            int previousCharge = 0;
+            previous = putLocked(key, value, charge, &previousCharge);
+            mSize += charge;
             if (previous != nullptr) {
-                mSize -= safeSizeOf(key, previous);
+                mSize -= previousCharge;   // the replaced entry's put-time latch
             }
         }
 
@@ -227,9 +240,9 @@ public:
 
                 key = mMap.front().first;
                 value = mMap.front().second;
+                mSize -= mMap.front().chargedSize;   // the put-time latch
                 mMap.pop_front();
                 mIndex.erase(key);
-                mSize -= safeSizeOf(key, value);
                 mEvictionCount++;
             }
 
@@ -245,9 +258,10 @@ public:
         V previous;
         {
             std::lock_guard<std::mutex> lock(mMutex);
-            previous = eraseByKey(key);
+            int previousCharge = 0;
+            previous = eraseByKey(key, &previousCharge);
             if (previous != nullptr) {
-                mSize -= safeSizeOf(key, previous);
+                mSize -= previousCharge;   // the removed entry's put-time latch
             }
         }
 
@@ -395,32 +409,40 @@ private:
         return mMap.back().second;
     }
 
-    V putLocked(const K& key, V value) {
+    V putLocked(const K& key, V value, int charge, int* previousCharge = nullptr) {
         const auto idx = mIndex.find(key);
         if (idx != mIndex.end()) {
             V previous = idx->second->second;
+            if (previousCharge != nullptr) {
+                *previousCharge = idx->second->chargedSize;
+            }
             mMap.erase(idx->second);           // re-append as newest (access order)
-            mMap.push_back(Entry{key, value});
+            mMap.push_back(Entry{key, value, charge});
             idx->second = std::prev(mMap.end());
             return previous;
         }
-        mMap.push_back(Entry{key, value});
+        mMap.push_back(Entry{key, value, charge});
         mIndex.emplace(key, std::prev(mMap.end()));
         return nullptr;
     }
 
-    void unputLocked(const K& key, V previous) {
-        // get()'s create-conflict undo: restore the pre-existing value.
+    void unputLocked(const K& key, V previous, int charge) {
+        // get()'s create-conflict undo: restore the pre-existing value AND
+        // its put-time charge (putLocked handed it back in previousCharge).
         const auto idx = mIndex.find(key);
         if (idx != mIndex.end()) {
             idx->second->second = previous;
+            idx->second->chargedSize = charge;
         }
     }
 
-    V eraseByKey(const K& key) {
+    V eraseByKey(const K& key, int* charged = nullptr) {
         const auto idx = mIndex.find(key);
         if (idx == mIndex.end()) return nullptr;
         V previous = idx->second->second;
+        if (charged != nullptr) {
+            *charged = idx->second->chargedSize;
+        }
         mMap.erase(idx->second);
         mIndex.erase(idx);
         return previous;

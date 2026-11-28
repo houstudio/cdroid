@@ -259,9 +259,19 @@ TEST_F(LruCacheCts, EvictionWithCustomSizes) {
     assertSnapshot(cache, {{"j", "JJJ"}});
 }
 
-// testEvictionThrowsWhenSizesAreInconsistent (java:252-274): value mutated
-// behind the cache's back -> sizeOf drift -> IllegalStateException on evict.
-TEST_F(LruCacheCts, EvictionThrowsWhenSizesAreInconsistent) {
+/* testEvictionThrowsWhenSizesAreInconsistent (java:252-274) — INTENTIONAL
+ * DIVERGENCE, re-pinned to the port's contract: AOSP re-calls sizeOf at
+ * removal, so a value mutated behind the cache's back drifts size and the
+ * eviction throws IllegalStateException (java:273). The port's cache LATCHES
+ * each entry's put-time charge (see lrucache.h Entry::chargedSize — the
+ * DrawableCache byte budget deliberately reads live raster accounting that
+ * grows post-put, VectorDrawableState's bake on first draw; the AOSP
+ * invariant kept killing printerdemo/widgetsDemo on every locale churn).
+ * So the drift this AOSP case manufactures is now TOLERATED: nothing throws,
+ * the accounting subtracts exactly the put-time charge, and evictAll returns
+ * size() to a clean 0. The trimToSize invariant check stays as an internal
+ * tripwire (it can only trip on a genuine cache bug now, not sizeOf drift). */
+TEST_F(LruCacheCts, LatchedChargeToleratesMutatedValueSizes) {
     class FirstIntCache : public LruCache<String, String*> {
     public:
         using LruCache::LruCache;
@@ -273,10 +283,14 @@ TEST_F(LruCacheCts, EvictionThrowsWhenSizesAreInconsistent) {
     FirstIntCache cache(4);
     String a("4");
     cache.put("a", &a);
-    a[0] = '1';              // get the cache size out of sync
     EXPECT_EQ(4, cache.size());
+    a[0] = '1';              // same mutation the AOSP case uses to drift size
+    EXPECT_EQ(4, cache.size());   // the latch still carries the put-time 4
     String two("2");
-    EXPECT_THROW(cache.put("b", &two), std::logic_error);   // evict detects the drift
+    cache.put("b", &two);   // 4(latched a) + 2 > 4: evicts a by its LATCH, no throw
+    EXPECT_EQ(2, cache.size());   // exact accounting, never negative
+    cache.evictAll();        // "may be -1 to evict even 0-sized elements"
+    EXPECT_EQ(0, cache.size());   // clean zero — the invariant holds by construction
 }
 
 // testEvictionThrowsWhenSizesAreNegative (java:275-294)
