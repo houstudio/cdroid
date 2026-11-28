@@ -21,6 +21,7 @@
 #include <core/rect.h>
 #include <cairomm/region.h>   // Cairo::Region (computeVisibleRegion)
 #include <cairomm/context.h>
+#include <utils/StrongPointer.h>
 #include <mutex>
 #include <condition_variable>
 #include <map>
@@ -30,7 +31,8 @@
 #endif
 
 namespace cdroid{
-class Animator;  // drives a ghost's exit animation (freed by removeGhost, off-dispatch)
+class Animator;  // drives a ghost's exit animation; sp-held, the last drop frees
+                 // (the base's conditional self-pin covers the end dispatch)
 
 class CDROID_PUBLIC_API GraphDevice{
 public:
@@ -48,7 +50,15 @@ public:
         float dx = 0, dy = 0;  // compose-time translation (SLIDE exit, sub-pixel)
         float sx = 1.f, sy = 1.f;  // inherited compose-only scale (SCALE exit)
         Rect lastRect;       // bounds at the previous compose (swept damage)
-        Animator* animator = nullptr; // drives alpha/dx/dy; freed by removeGhost
+        // Bare declaration (no = nullptr NSDMI): sp(T*)'s ctor would need a
+        // complete Animator here, and this header ships without animation
+        // includes. Drives alpha/dx/dy; the last sp drop frees it — the
+        // Wave-2 conditional self-pin (Animator::notifyEndListenersFromEndAnimation)
+        // holds it through the end dispatch, so removeGhost can run from the
+        // dispatch itself. NOTE: the pin covers the ON_END family only; any
+        // future onCancel hook that resets this slot frees mid-cancel-dispatch
+        // (the ghost listener registers onAnimationEnd alone today).
+        sp<Animator> animator;
         // The REMOVED window's own GFX surface, ADOPTED zero-copy at exit
         // (Window::captureGhost detaches it from the dying Canvas): its
         // pixels are already final, it already has the pool kbuffer the GE

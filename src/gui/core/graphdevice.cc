@@ -1573,14 +1573,16 @@ void GraphDevice::removeGhost(GhostLayer* g) {
     g->alpha = 0.f;
     composeSurfaces();
     g->alpha = savedAlpha;
-    if (g->animator != nullptr) {
-        Animator* a = g->animator;
-        g->animator = nullptr;
+    if (g->animator) {
+        // Move FIRST (Wave-1 iron rule): a bare slot-null would decStrong the
+        // last ref right here — UAF under cancel() — and the moved-from member
+        // is already null for ~GhostLayer below.
+        sp<Animator> a = std::move(g->animator);
         a->cancel();   // may re-enter removeGhost — the erase above made it a no-op
-        // Never free the animator mid-dispatch: this runs FROM its end callback
-        // (same discipline as Window::finishClose's posted deletes).
-        Handler* h = new Handler();
-        h->post([h, a]() { delete a; delete h; });
+        // No posted delete anymore: when this runs FROM the animator's own end
+        // callback, the base's conditional self-pin (notifyEndListenersFromEndAnimation)
+        // holds a second ref for the whole dispatch unwind — the local's release
+        // frees only after that unwind, off the dispatch stack as before.
     }
     delete g;
     composeSurfaces();
@@ -1589,15 +1591,15 @@ void GraphDevice::removeGhost(GhostLayer* g) {
 void GraphDevice::clearGhosts() {
     // Process teardown: no compose, no posts — cancel and free (the looper may
     // already be quitting). cancel() re-fires the end listener -> removeGhost,
-    // which no-ops on the already-emptied list.
+    // which no-ops on the already-emptied list. The local sp frees the animator
+    // at scope exit — after cancel()'s dispatch has fully unwound, the old
+    // cancel-then-delete discipline with the delete spelled by the dtor.
     std::vector<GhostLayer*> ghosts;
     ghosts.swap(mGhosts);
     for (GhostLayer* g : ghosts) {
-        if (g->animator != nullptr) {
-            Animator* a = g->animator;
-            g->animator = nullptr;
+        if (g->animator) {
+            sp<Animator> a = std::move(g->animator);
             a->cancel();   // after cancel() returns, the dispatch stack is unwound
-            delete a;      // — ~Window's cancel-then-delete discipline
         }
         delete g;
     }

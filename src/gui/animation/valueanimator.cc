@@ -648,10 +648,12 @@ void ValueAnimator::completeEndAnimation(bool isReversing) {
     mStarted = false;
     Animator::completeEndAnimation(isReversing);
     // mReversing needs to be reset *after* notifying the listeners for the end callbacks.
-    /* The inline reset comment above stays for the AOSP anchor; the raw
-     * member flip is safe here because no code between the dispatch and
-     * this line dereferences a listener-held animator (the snapshot loop
-     * completed inside the base call). */
+    /* This post-dispatch write is what the end-dispatch reachability window
+     * exists for: an in-dispatch end listener that drops the animator's last
+     * sp (GraphDevice's ghost slot does exactly this) must not free the
+     * object before this line runs — the base's conditional selfPin
+     * (Animator::notifyEndListenersFromEndAnimation) is the guarantee,
+     * engaged whenever the count is >0 at dispatch entry. */
     mReversing = false;
 }
 
