@@ -2830,6 +2830,7 @@ RecyclerView::ItemAnimator* RecyclerView::detachItemAnimator() {
 }
 
 void RecyclerView::setItemAnimator(ItemAnimator* animator) {
+    if (animator == mItemAnimator) return;   // self-assign: delete-then-assign-back UAF
     if (mItemAnimator != nullptr) {
         mItemAnimator->endAnimations();
         mItemAnimator->setListener(nullptr);
