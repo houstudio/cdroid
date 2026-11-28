@@ -1245,6 +1245,17 @@ TEST_F(ViewGroupCts, testDispatchTouchEvent) {
     mMockTextView->layout(0, 0, screenWidth, screenHeight);
     EXPECT_TRUE(mMockViewGroup->dispatchTouchEvent(*me));
     EXPECT_EQ(me, mMotionEvent);
+    /* The consumed DOWN leaves mMockTextView as the group's touch target (no
+     * UP ever comes). TearDown's removeViewInternal -> cancelTouchTarget then
+     * synthesizes an ACTION_CANCEL into the child (gdb-proven: the dispatch
+     * fires from TearDown, tests file :82 detachFromParent), and this listener
+     * captures a BODY-LOCAL by reference - the stale write lands in the dead
+     * TestBody frame, a layout-dependent stack smash on builds where the
+     * recycled slot sits on an active frame's canary. Drop the listener
+     * before the body dies: the teardown cancel then lands on the default
+     * no-op. (AOSP's CTS needs no such hygiene - Java captures keep the
+     * local alive; the port's capture-by-reference is the no-GC hazard.) */
+    mMockTextView->setOnTouchListener(nullptr);
     delete me;
 }
 
