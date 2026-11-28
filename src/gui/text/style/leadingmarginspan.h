@@ -10,6 +10,7 @@ class Canvas;
 class Layout;
 class CharSequence;
 class Drawable;
+class Parcel;
 class CDROID_PUBLIC_API LeadingMarginSpan : public ParagraphStyle {
 public:
     class Standard;
@@ -30,6 +31,15 @@ public:
     explicit Standard(int every) : mFirst(every), mRest(every) {}
     int getLeadingMargin(bool first) const override { return first ? mFirst : mRest; }
     Standard* clone() const override { return new Standard(*this); }
+
+    /*Parcel face (android-36 LeadingMarginSpan.java:123/133/137/146-148). The
+      port's ParcelableSpan root carries no parcel metadata (spans do NOT
+      inherit core Parcelable), so the AOSP surface is per-class. Field order
+      matches AOSP field-for-field: first, rest.*/
+    explicit Standard(Parcel& src);
+    int getSpanTypeId() const;             // android-36:133 TextUtils::LEADING_MARGIN_SPAN
+    int describeContents() const;          // android-36:137
+    void writeToParcel(Parcel& dest, int flags) const;   // android-36:146 (first, rest)
 private:
     int mFirst;
     int mRest;
@@ -72,6 +82,15 @@ public:
 
     BulletSpan* clone() const override { return new BulletSpan(*this); }
 
+    /*Parcel face (android-36 BulletSpan.java:137-141/151/156/167-171), field
+      order matches AOSP field-for-field: gapWidth, wantColor, color,
+      bulletRadius (AOSP writes the bool as an int — writeInt(wantColor ? 1
+      : 0), readInt() != 0).*/
+    explicit BulletSpan(Parcel& src);
+    int getSpanTypeId() const;             // android-36:151 TextUtils::BULLET_SPAN
+    int describeContents() const;          // android-36:156
+    void writeToParcel(Parcel& dest, int flags) const;   // android-36:167
+
 private:
     int mGapWidth;
     int mBulletRadius;
@@ -110,6 +129,13 @@ public:
     }
 
     QuoteSpan* clone() const override { return new QuoteSpan(*this); }
+
+    /*Parcel face (android-36 QuoteSpan.java:119-122/134/139/152-155), field
+      order matches AOSP field-for-field: color, stripeWidth, gapWidth.*/
+    explicit QuoteSpan(Parcel& src);
+    int getSpanTypeId() const;             // android-36:134 TextUtils::QUOTE_SPAN
+    int describeContents() const;          // android-36:139
+    void writeToParcel(Parcel& dest, int flags) const;   // android-36:152
 
 private:
     int mColor;

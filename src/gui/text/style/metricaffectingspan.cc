@@ -1,5 +1,6 @@
 #include <core/typeface.h>
 #include <core/systemclock.h>
+#include <core/parcel.h>
 #include <content/Locale.h>
 #include <text/textpaint.h>
 #include <text/textutils.h>
@@ -19,6 +20,26 @@ CharacterStyle* CharacterStyle::wrap(CharacterStyle* cs) {
     return new CharacterStylePassthrough(cs);
 }
 
+// android-36 AbsoluteSizeSpan.java:60-91 — parcel face. AOSP marshals the
+// dip flag as the 1/0 int (readInt() != 0), not a boolean.
+AbsoluteSizeSpan::AbsoluteSizeSpan(Parcel& src) {
+    mSize = src.readInt();
+    mDip = src.readInt() != 0;
+}
+
+int AbsoluteSizeSpan::getSpanTypeId() const {
+    return TextUtils::ABSOLUTE_SIZE_SPAN;
+}
+
+int AbsoluteSizeSpan::describeContents() const {
+    return 0;
+}
+
+void AbsoluteSizeSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeInt(mSize);
+    dest.writeInt(mDip ? 1 : 0);
+}
+
 void AbsoluteSizeSpan::updateDrawState(TextPaint& paint) const {
     updateMeasureState(paint);
 }
@@ -29,6 +50,23 @@ void AbsoluteSizeSpan::updateMeasureState(TextPaint& paint) const {
         size *= paint.density;
     }
     paint.setTextSize(size);
+}
+
+// android-36 RelativeSizeSpan.java:54-83 — parcel face.
+RelativeSizeSpan::RelativeSizeSpan(Parcel& src) {
+    mProportion = src.readFloat();
+}
+
+int RelativeSizeSpan::getSpanTypeId() const {
+    return TextUtils::RELATIVE_SIZE_SPAN;
+}
+
+int RelativeSizeSpan::describeContents() const {
+    return 0;
+}
+
+void RelativeSizeSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeFloat(mProportion);
 }
 
 void RelativeSizeSpan::updateDrawState(TextPaint& paint) const {
@@ -46,14 +84,22 @@ public:
     virtual void draw(Canvas& canvas,const CharSequence* text, int start, int end, float x, int top, int y, int bottom,const Paint& paint)const=0;
 };*/
 
-//class SubscriptSpan :public MetricAffectingSpan {
-//SubscriptSpan() { }
-/*int getSpanTypeId() {
-    return getSpanTypeIdInternal();
+// android-36 SubscriptSpan.java:52-79 — parcel face (state-less span: the
+// parcel ctor and writeToParcel read/write nothing).
+SubscriptSpan::SubscriptSpan(Parcel& src) {
 }
-int getSpanTypeIdInternal() {
+
+int SubscriptSpan::getSpanTypeId() const {
     return TextUtils::SUBSCRIPT_SPAN;
-}*/
+}
+
+int SubscriptSpan::describeContents() const {
+    return 0;
+}
+
+void SubscriptSpan::writeToParcel(Parcel& dest, int flags) const {
+}
+
 void SubscriptSpan::updateDrawState(TextPaint& textPaint)const {
     textPaint.baselineShift -= (int) (textPaint.ascent() / 2);
 }
@@ -62,13 +108,22 @@ void SubscriptSpan::updateMeasureState(TextPaint& textPaint)const {
 }
 
 
-//class SuperscriptSpan :public MetricAffectingSpan {
-/*int getSpanTypeId() {
-    return getSpanTypeIdInternal();
+// android-36 SuperscriptSpan.java:49-76 — parcel face (state-less span: the
+// parcel ctor and writeToParcel read/write nothing).
+SuperscriptSpan::SuperscriptSpan(Parcel& src) {
 }
-int getSpanTypeIdInternal() {
-    return TextUtils.SUPERSCRIPT_SPAN;
-}*/
+
+int SuperscriptSpan::getSpanTypeId() const {
+    return TextUtils::SUPERSCRIPT_SPAN;
+}
+
+int SuperscriptSpan::describeContents() const {
+    return 0;
+}
+
+void SuperscriptSpan::writeToParcel(Parcel& dest, int flags) const {
+}
+
 void SuperscriptSpan::updateDrawState(TextPaint& textPaint)const {
     textPaint.baselineShift += (int) (textPaint.ascent() / 2);
 }
@@ -76,7 +131,25 @@ void SuperscriptSpan::updateMeasureState(TextPaint& textPaint)const {
     textPaint.baselineShift += (int) (textPaint.ascent() / 2);
 }
 
-//class StyleSpan:public MetricAffectingSpan{
+// android-36 StyleSpan.java:86-117 — parcel face.
+StyleSpan::StyleSpan(Parcel& src) {
+    mStyle = src.readInt();
+    mFontWeightAdjustment = src.readInt();
+}
+
+int StyleSpan::getSpanTypeId() const {
+    return TextUtils::STYLE_SPAN;
+}
+
+int StyleSpan::describeContents() const {
+    return 0;
+}
+
+void StyleSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeInt(mStyle);
+    dest.writeInt(mFontWeightAdjustment);
+}
+
 void StyleSpan::apply(Paint& paint, int style, int fontWeightAdjustment){
     int oldStyle =0;
     Typeface* old = paint.getTypeface();
@@ -129,6 +202,23 @@ void TypefaceSpan::updateMeasureState(TextPaint& paint) const {
     }
 }
 
+// android-36 ScaleXSpan.java:57-86 — parcel face.
+ScaleXSpan::ScaleXSpan(Parcel& src) {
+    mProportion = src.readFloat();
+}
+
+int ScaleXSpan::getSpanTypeId() const {
+    return TextUtils::SCALE_X_SPAN;
+}
+
+int ScaleXSpan::describeContents() const {
+    return 0;
+}
+
+void ScaleXSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeFloat(mProportion);
+}
+
 void ScaleXSpan::updateDrawState(TextPaint& ds) const {
     updateMeasureState(ds);
 }
@@ -150,6 +240,55 @@ void LocaleSpan::updateMeasureState(TextPaint& paint) const {
 
 void LocaleSpan::apply(Paint& paint, const LocaleList& locales) {
     paint.setTextLocales(locales);
+}
+
+// ---- TypefaceSpan parcel face (android-36 TypefaceSpan.java:86-122) ----
+
+// AOSP's second arm, LeakyTypefaceStorage.readTypefaceFromParcel, is
+// DEFERRED: mTypeface is a borrowed pointer with no parcel identity, so
+// only the null/non-null marker written by writeToParcel is consumed and
+// the face stays unset.
+TypefaceSpan::TypefaceSpan(Parcel& src) : mFamily(src.readString()) {
+    (void) src.readInt();   // typeface marker — borrowed face not restorable
+}
+
+int TypefaceSpan::getSpanTypeId() const {
+    return TextUtils::TYPEFACE_SPAN;
+}
+
+int TypefaceSpan::describeContents() const {
+    return 0;
+}
+
+void TypefaceSpan::writeToParcel(Parcel& dest, int flags) const {
+    // writeToParcelInternal (TypefaceSpan.java:119-122): family first.
+    dest.writeString(mFamily);
+    // DEFERRED: LeakyTypefaceStorage.writeTypefaceToParcel(mTypeface, dest)
+    // — the borrowed face goes out as a null/non-null marker only.
+    dest.writeInt(mTypeface != nullptr ? 1 : 0);
+}
+
+// ---- LocaleSpan parcel face (android-36 LocaleSpan.java:68-95) ----
+
+// AOSP delegates to LocaleList.CREATOR.createFromParcel; the port's
+// LocaleList has no parcel surface, so the comma-joined language tags are
+// the wire form — forLanguageTags reconstructs the list losslessly
+// ("" round-trips as the empty list).
+LocaleSpan::LocaleSpan(Parcel& src)
+        : mLocales(LocaleList::forLanguageTags(src.readString())) {
+}
+
+int LocaleSpan::getSpanTypeId() const {
+    return TextUtils::LOCALE_SPAN;
+}
+
+int LocaleSpan::describeContents() const {
+    return 0;
+}
+
+void LocaleSpan::writeToParcel(Parcel& dest, int flags) const {
+    // writeToParcelInternal (LocaleSpan.java:93-95): mLocales.writeToParcel.
+    dest.writeString(mLocales.toLanguageTags());
 }
 
 }/*endof namespace*/

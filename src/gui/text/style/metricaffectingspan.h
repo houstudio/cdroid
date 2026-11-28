@@ -6,6 +6,7 @@
 #include <text/parcelablespan.h>
 #include <content/LocaleList.h>
 namespace cdroid{
+class Parcel;   // fwd: the per-class parcel face (ctor/writeToParcel) takes it by ref
 
 /*AOSP: `MetricAffectingSpan extends CharacterStyle implements UpdateLayout` —
   DynamicLayout's ChangeWatcher reflows exactly when a span is an UpdateLayout
@@ -47,6 +48,12 @@ public:
     explicit AbsoluteSizeSpan(int size) : mSize(size), mDip(false) {}
     AbsoluteSizeSpan(int size, bool dip) : mSize(size), mDip(dip) {}
 
+    // android-36 AbsoluteSizeSpan.java:60-91 — parcel face.
+    explicit AbsoluteSizeSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
+
     int getSize() const { return mSize; }
     bool getDip() const { return mDip; }
 
@@ -62,6 +69,12 @@ class CDROID_PUBLIC_API RelativeSizeSpan : public MetricAffectingSpan {
 public:
     explicit RelativeSizeSpan(float proportion) : mProportion(proportion) {}
 
+    // android-36 RelativeSizeSpan.java:54-83 — parcel face.
+    explicit RelativeSizeSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
+
     float getSizeChange() const { return mProportion; }
 
     void updateDrawState(TextPaint& paint) const override;
@@ -74,12 +87,12 @@ private:
 class CDROID_PUBLIC_API SubscriptSpan :public MetricAffectingSpan {
 public:
     SubscriptSpan() { }
-    /*int getSpanTypeId() {
-        return getSpanTypeIdInternal();
-    }
-    int getSpanTypeIdInternal() {
-        return TextUtils::SUBSCRIPT_SPAN;
-    }*/
+    // android-36 SubscriptSpan.java:52-79 — parcel face (state-less: the
+    // parcel ctor and writeToParcel read/write nothing).
+    explicit SubscriptSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
     void updateDrawState(TextPaint& textPaint)const override;
     void updateMeasureState(TextPaint& textPaint)const override;
     SubscriptSpan* clone() const override { return new SubscriptSpan(*this); }
@@ -88,12 +101,12 @@ public:
 class CDROID_PUBLIC_API SuperscriptSpan :public MetricAffectingSpan {
 public:
     SuperscriptSpan() { }
-    /*int getSpanTypeId() {
-        return getSpanTypeIdInternal();
-    }
-    int getSpanTypeIdInternal() {
-        return TextUtils::SUPERSCRIPT_SPAN;
-    }*/
+    // android-36 SuperscriptSpan.java:49-76 — parcel face (state-less: the
+    // parcel ctor and writeToParcel read/write nothing).
+    explicit SuperscriptSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
     void updateDrawState(TextPaint& textPaint)const override;
     void updateMeasureState(TextPaint& textPaint)const override;
     SuperscriptSpan* clone() const override { return new SuperscriptSpan(*this); }
@@ -107,6 +120,11 @@ private:
 public:
     StyleSpan(int style):StyleSpan(style,0){}
     StyleSpan(int style, int fontWeightAdjustment) : mStyle(style), mFontWeightAdjustment(fontWeightAdjustment) {}
+    // android-36 StyleSpan.java:86-117 — parcel face.
+    explicit StyleSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
     int getStyle() const{
         return mStyle;
     }
@@ -127,6 +145,12 @@ public:
     const std::string& getFamily() const { return mFamily; }
     Typeface* getTypeface() const { return mTypeface; }
 
+    // android-36 TypefaceSpan.java:86-122 — parcel face.
+    explicit TypefaceSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
+
     void updateDrawState(TextPaint& paint) const override;
     void updateMeasureState(TextPaint& paint) const override;
     TypefaceSpan* clone() const override { return new TypefaceSpan(*this); }
@@ -139,6 +163,13 @@ private:
 class CDROID_PUBLIC_API ScaleXSpan : public MetricAffectingSpan {
 public:
     explicit ScaleXSpan(float proportion) : mProportion(proportion) {}
+
+    // android-36 ScaleXSpan.java:57-86 — parcel face.
+    explicit ScaleXSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
+
     float getScaleX() const { return mProportion; }
 
     void updateDrawState(TextPaint& ds) const override;
@@ -159,6 +190,12 @@ public:
 
     const LocaleList& getLocales() const { return mLocales; }
     Locale getLocale() const { return mLocales.get(0); }   // deprecated in AOSP
+
+    // android-36 LocaleSpan.java:68-95 — parcel face.
+    explicit LocaleSpan(Parcel& src);
+    int getSpanTypeId() const;
+    int describeContents() const;
+    void writeToParcel(Parcel& dest, int flags) const;
 
     void updateDrawState(TextPaint& paint) const override;
     void updateMeasureState(TextPaint& paint) const override;

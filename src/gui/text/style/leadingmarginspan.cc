@@ -1,9 +1,87 @@
 #include <core/canvas.h>
+#include <core/parcel.h>
 #include <drawable/drawable.h>
 #include <text/style/leadingmarginspan.h>
 #include <text/spannablestring.h>
 #include <text/layout.h>
+#include <text/textutils.h>
 namespace cdroid {
+
+// ---- parcel face: LeadingMarginSpan::Standard (android-36
+// LeadingMarginSpan.java:123/133/137/146-148) ----
+// Bodies live here (not inline in the header) so the header only needs the
+// `class Parcel;` forward declaration — core/parcel.h stays out of every
+// leadingmarginspan.h includer's closure.
+
+LeadingMarginSpan::Standard::Standard(Parcel& src) {
+    mFirst = src.readInt();
+    mRest = src.readInt();
+}
+
+int LeadingMarginSpan::Standard::getSpanTypeId() const {
+    return TextUtils::LEADING_MARGIN_SPAN;
+}
+
+int LeadingMarginSpan::Standard::describeContents() const {
+    return 0;
+}
+
+void LeadingMarginSpan::Standard::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeInt(mFirst);
+    dest.writeInt(mRest);
+}
+
+// ---- parcel face: BulletSpan (android-36 BulletSpan.java:137-141/151/156/
+// 167-171) ----
+// AOSP reads/writes in the order gapWidth, wantColor, color, bulletRadius —
+// deliberately NOT the port's member declaration order, so a mem-initializer
+// list would read in the wrong order (members initialize in declaration
+// order); the ctor body keeps the AOSP byte order.
+
+BulletSpan::BulletSpan(Parcel& src) {
+    mGapWidth = src.readInt();
+    mWantColor = src.readInt() != 0;
+    mColor = src.readInt();
+    mBulletRadius = src.readInt();
+}
+
+int BulletSpan::getSpanTypeId() const {
+    return TextUtils::BULLET_SPAN;
+}
+
+int BulletSpan::describeContents() const {
+    return 0;
+}
+
+void BulletSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeInt(mGapWidth);
+    dest.writeInt(mWantColor ? 1 : 0);
+    dest.writeInt(mColor);
+    dest.writeInt(mBulletRadius);
+}
+
+// ---- parcel face: QuoteSpan (android-36 QuoteSpan.java:119-122/134/139/
+// 152-155) ----
+
+QuoteSpan::QuoteSpan(Parcel& src) {
+    mColor = src.readInt();
+    mStripeWidth = src.readInt();
+    mGapWidth = src.readInt();
+}
+
+int QuoteSpan::getSpanTypeId() const {
+    return TextUtils::QUOTE_SPAN;
+}
+
+int QuoteSpan::describeContents() const {
+    return 0;
+}
+
+void QuoteSpan::writeToParcel(Parcel& dest, int flags) const {
+    dest.writeInt(mColor);
+    dest.writeInt(mStripeWidth);
+    dest.writeInt(mGapWidth);
+}
 
 DrawableMarginSpan::DrawableMarginSpan(Drawable* drawable)
     : DrawableMarginSpan(drawable, 0) {}
