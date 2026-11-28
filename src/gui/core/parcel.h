@@ -78,10 +78,26 @@ private:
     // see libbinder's binder/Status.h
     static constexpr int EX_TRANSACTION_FAILED = -129;
 private:
+    /* In-memory byte buffer — the port's Parcel carries no binder process,
+     * so the stream is its own storage (write appends at mDataPos, read
+     * advances it; setDataPosition rewinds for the round-trip tests:
+     * writeToParcel then read back through the Parcel-ctor). The scalars
+     * are little-endian fixed width; strings are length-prefixed UTF-8
+     * (the tree's I/O-boundary convention — no binder wire format to
+     * stay compatible with). */
+    std::vector<uint8_t> mData;
+    size_t mDataPos = 0;
+    void ensureAppend(size_t n);
+    void readRaw(void* out, size_t n);
 
 public:
     static Parcel* obtain();
     void recycle();
+    /* Round-trip plumbing (AOSP Parcel surface): position/dataSize let a
+     * test rewind between the write pass and the read pass. */
+    size_t dataPosition() const { return mDataPos; }
+    size_t dataSize() const { return mData.size(); }
+    void setDataPosition(size_t pos);
     uint8_t readByte();
     int32_t readInt();
     int64_t readLong();
