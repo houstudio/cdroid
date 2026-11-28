@@ -3,9 +3,6 @@
 // margin setters/getters, relative (start/end) margins, direction resolution.
 //
 // Not portable here:
-//  - the AttributeSet constructor form of testConstructor (reads
-//    R.layout.viewgroup_margin_layout via XmlResourceParser) — resource not
-//    in the gui test pak; trailing GTEST_SKIP.
 //  - testVerticalHorizontalMargins inflates
 //    R.layout.viewgroup_margin_layout_verticalhorizontal and asserts child
 //    bounds against R.dimen.margin* — resources not in the pak; skipped.
@@ -15,6 +12,8 @@
 #include <view/layoutparams.h>
 #include <view/viewgroup.h>
 #include <widget/linearlayout.h>
+#include <core/xmlpullparser.h>
+#include "R.h"
 
 using namespace cdroid;
 
@@ -38,8 +37,23 @@ protected:
 
 TEST_F(ViewGroupMarginLayoutParamsCts, testConstructor) {
     // AOSP first block: MarginLayoutParams(mContext, parser) over
-    // R.layout.viewgroup_margin_layout — resource not in the test pak
-    // (trailing GTEST_SKIP). The remaining three ctor forms run verbatim.
+    // R.layout.viewgroup_margin_layout (XmlResourceParser + XmlUtils.
+    // beginDocument(p, "LinearLayout") — the fixture landed in the A-wave
+    // pak assets). assertNotNull only; the AOSP body makes no width/height
+    // assertions on the XML-parsed instance.
+    auto parser = App::getInstance().getResources().getLayout(
+            gui_test::R::layout::viewgroup_margin_layout);
+    ASSERT_TRUE(parser);
+    int type;
+    while ((type = parser->next()) != XmlPullParser::START_TAG
+            && type != XmlPullParser::END_DOCUMENT) {
+    }
+    ASSERT_EQ(XmlPullParser::START_TAG, type);
+    ASSERT_EQ("LinearLayout", parser->getName());
+    MarginLayoutParams xmlLp(mContext, *parser);
+    // (AOSP assertNotNull(mMarginLayoutParams): the ctor completed.)
+
+    // The remaining three ctor forms run verbatim.
     mMarginLayoutParams = new MarginLayoutParams(320, 480);
     ASSERT_NE(nullptr, mMarginLayoutParams);
     EXPECT_EQ(320, mMarginLayoutParams->width);
@@ -62,10 +76,6 @@ TEST_F(ViewGroupMarginLayoutParamsCts, testConstructor) {
     EXPECT_EQ(480, mMarginLayoutParams->height);
     delete mMarginLayoutParams;
     mMarginLayoutParams = nullptr;
-
-    GTEST_SKIP() << "MarginLayoutParams(Context, AttributeSet) needs "
-                    "R.layout.viewgroup_margin_layout, not present in the gui "
-                    "test pak";
 }
 
 TEST_F(ViewGroupMarginLayoutParamsCts, testSetMargins) {

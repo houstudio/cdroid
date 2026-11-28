@@ -55,17 +55,26 @@
 //      - testSendAccessibilityContentChangeTypeErrorAndInvalid — a11y-family
 //        standard skip (UiAutomation event subscription).
 //
-// C. XML/style fixture gaps (API often present, fixture not). The CTS arms
-//    read attributes from aapt2-compiled test-app layouts/styles; this
-//    test-only wave cannot add assets, and the port's text-XML
-//    AttributeSet is dropped by Theme::obtainStyledAttributes
-//    (resources.cc:593-608 — only the binary XmlBlock::Parser feeds
-//    ApplyStyle), so an in-memory XML stand-in cannot read attributes either.
-//    Skipped, no android-36 signature (this is a test-asset gap, not an API
-//    gap): testTextAttr, testTextAttr_zeroTextSize, testXmlIsSingleLineTrue,
-//    testXmlIsSingleLineFalse, testDeprecatedSetTextAppearance,
-//    testSetTextAppearance (R.style.TextAppearance_* styles), testXmlTextAppearance,
-//    testXmlTypefaceFontFamilyHierarchy, testUseBoundsForWidth_ByXml_{false,true},
+// C. XML/style fixture cases. The fixture pak wave (f137b377d) landed the
+//    aapt2-compiled layouts/styles; this batch opened what runs green live:
+//    testXmlIsSingleLineTrue (layout/textview_singleline) and
+//    testXmlTextAppearance (layout/textview_textappearance, the full
+//    style-vs-textAppearance override matrix incl. shadow layers and the
+//    monospace/serif identity checks) inflate their fixtures through the
+//    binary XmlBlock::Parser.
+//    Fixture opened but kept skipped on a REAL FRAMEWORK GAP (run 2026-11-28,
+//    one-assert reds each, see the skip bodies): testTextAttr and
+//    testSetTextAppearance — readTextAppearance's tail materializes
+//    Typeface::create("", NORMAL) -> DEFAULT for an unset fontFamily
+//    (textview.cc:217-219) where AOSP resolves a null typeface
+//    (TextView.java:2415), so the null-typeface arms read DEFAULT.
+//    Still skipped on plain test-asset gaps (no android-36 signature):
+//    testTextAttr_zeroTextSize (the textview_textAttr_zeroTextSize block is
+//    not in the pak), testXmlIsSingleLineFalse (the fixture is in the pak, a
+//    one-line mirror of the live true arm, unclaimed),
+//    testXmlTypefaceFontFamilyHierarchy (its block rides a
+//    res/layout/textview_layout.xml arm not lifted into the pak),
+//    testUseBoundsForWidth_ByXml_{false,true},
 //    testUseLocalePreferredLineHeightForMinimum{True,False}{TextView,EditText}.
 //    The DEFAULT halves of the useLocalePreferredLineHeightForMinimum family
 //    are ported live (they assert the no-attr default, which a code-built
@@ -79,7 +88,9 @@
 //  - SetText3 / SetText: the setText(-1) NotFoundException arm —
 //    ResourcesImpl::getString returns "" for an unknown id (resourcesimpl.cc:298),
 //    no throw.
-//  - SetTextAppearance*: n/a (skipped, fixture gap).
+//  - SetTextAppearance*: n/a (kept skipped: the fixture opened, but the
+//    TextAppearance_Style null-typeface arm trips the readTextAppearance
+//    materializer divergence, textview.cc:217-219).
 //  - SetFirstBaselineToTopHeight_negative / SetLastBaselineToBottomHeight_negative /
 //    SetLineHeight_negative: the port setters have no IllegalArgumentException
 //    validation (textview.cc:3106 setLineHeight, setFirstBaselineToTopHeight).
@@ -132,6 +143,7 @@
 #include <drawable/colordrawable.h>
 #include <view/gravity.h>
 #include <view/keyevent.h>
+#include <view/layoutinflater.h>
 #include <view/motionevent.h>
 #include <view/view.h>
 #include <view/viewconfiguration.h>
@@ -144,6 +156,7 @@
 #include <widget/internal_R.h>
 
 #include <guienvironment.h>
+#include "R.h"
 
 using namespace cdroid;
 
@@ -1362,21 +1375,37 @@ TEST_F(TextViewCts3, Selection) {
     delete tv;
 }
 
-// CTS testTextAttr (TextViewTest.java:3493).
+// CTS testTextAttr (TextViewTest.java:3493): the R.id.textview_textAttr block
+// of res/layout/textview_layout.xml:31-44 (fixture pak f137b377d lifts it into
+// layout/textview_textattr) — the XML-attribute battery read back after
+// inflation.
+// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): everything reads
+// back green (text, the textColor*/hint/link colors through
+// Resources.getColor, textScaleX 1.2 + its three setter legs, textSize 20px)
+// EXCEPT the null-typeface contract: readTextAppearance's tail materializes
+// "if (mFontTypeface == nullptr) mFontTypeface = Typeface::create(mFontFamily,
+// mTextStyle)" (textview.cc:217-219) even when no fontFamily was specified, so
+// Typeface::create("", NORMAL) falls back to Typeface::DEFAULT and the
+// typeface=normal + fontFamily=@null view reports a non-null DEFAULT face
+// where AOSP's setTypefaceFromAttrs(null, "", DEFAULT_TYPEFACE...) resolves
+// null (TextView.java:2415-2443; the CTS comment documents the null
+// contract). One-assert red; the port's materializer comment itself notes the
+// AOSP behavior it deviates from.
 TEST_F(TextViewCts3, TextAttr) {
-    GTEST_SKIP() << "XML-attribute fixture: R.id.textview_textAttr reads "
-                    "text/textColor/textScaleX/typeface attrs from an aapt2 "
-                    "layout (res/layout/textview_layout.xml:32); no compiled "
-                    "fixture exists in the gui_test pak and the port's "
-                    "text-XML AttributeSet is dropped by Theme::"
-                    "obtainStyledAttributes (resources.cc:593)";
+    GTEST_SKIP() << "readTextAppearance fabricates mFontTypeface for an empty "
+                    "fontFamily (textview.cc:217-219, Typeface::create(\"\",..)"
+                    " -> DEFAULT), so the typeface=normal/fontFamily=@null "
+                    "view reports a non-null typeface where AOSP resolves "
+                    "null (TextView.java:2415, the CTS null contract)";
 }
 
 // CTS testTextAttr_zeroTextSize (TextViewTest.java:3552).
 TEST_F(TextViewCts3, TextAttrZeroTextSize) {
-    GTEST_SKIP() << "XML-attribute fixture: android:textSize=\"0sp\" arm of "
-                    "res/layout/textview_layout.xml:48; same compiled-layout "
-                    "gap as TextAttr";
+    GTEST_SKIP() << "XML-attribute fixture: the android:textSize=\"0sp\" arm "
+                    "(res/layout/textview_layout.xml:48, R.id."
+                    "textview_textAttr_zeroTextSize) — that block was not "
+                    "lifted into the gui_test pak (TextAttr's own block was; "
+                    "see layout/textview_textattr)";
 }
 
 // CTS testSetLetterSpacingChangesTextWidth (TextViewTest.java:3751).
@@ -1566,19 +1595,25 @@ TEST_F(TextViewCts3, SingleLine) {
     delete layout;
 }
 
-// CTS testXmlIsSingleLineTrue (TextViewTest.java:4633).
+// CTS testXmlIsSingleLineTrue (TextViewTest.java:4633): the singleLine=true
+// arm of layout/textview_singleline (fixture pak f137b377d).
 TEST_F(TextViewCts3, XmlIsSingleLineTrue) {
-    GTEST_SKIP() << "XML-attribute fixture: android:singleLine=\"true\" arm of "
-                    "R.layout.textview_singleline; no compiled fixture in the "
-                    "gui_test pak (text-XML sets are dropped by Theme::"
-                    "obtainStyledAttributes, resources.cc:593)";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_singleline, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_singleline_true));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isSingleLine());
 }
 
 // CTS testXmlIsSingleLineFalse (TextViewTest.java:4644).
 TEST_F(TextViewCts3, XmlIsSingleLineFalse) {
-    GTEST_SKIP() << "XML-attribute fixture: android:singleLine=\"false\" arm "
-                    "of R.layout.textview_singleline; same compiled-layout gap "
-                    "as XmlIsSingleLineTrue";
+    GTEST_SKIP() << "fixture is in the pak (layout/textview_singleline, the "
+                    "same file XmlIsSingleLineTrue inflates, R.id."
+                    "textview_singleline_false) — a one-line mirror of the "
+                    "live true arm, still unclaimed by a conversion batch";
 }
 
 // CTS testSetMaxLinesException (TextViewTest.java:4746) — a regression guard:
@@ -1813,18 +1848,99 @@ TEST_F(TextViewCts3, SetLineHeightNegativePx) {
                     "(android-36 TextView.java:6584)";
 }
 
-// CTS testSetTextAppearance (TextViewTest.java:5231).
+// CTS testSetTextAppearance (TextViewTest.java:5231): setTextAppearance(int)
+// over the values/styles.xml TextAppearance_* family (fixture pak f137b377d);
+// the "colors" are the CTS's <drawable> color values, compared exactly as the
+// CTS does — through Resources.getColor.
+// FRAMEWORK GAP (run 2026-11-28): every arm reads back green — All's
+// black/20px/BOLD/red-hint/blue-link/yellow-highlight, Colors' permutation,
+// NotColors' 17px/NORMAL — EXCEPT the TextAppearance_Style tail: AOSP's
+// textStyle-only style leaves a null typeface (setTypefaceFromAttrs(null, "",
+// -1, NORMAL) -> setTypeface(null, 0)), but the port's readTextAppearance tail
+// materializes Typeface::create("", NORMAL) -> DEFAULT (textview.cc:217-219),
+// so getTypeface() returns DEFAULT instead of null. Same root cause as
+// TextAttr's typeface arm — the same face-fabrication divergence that keeps
+// part 1's testDeprecatedSetTextAppearance skipped (its case body names the
+// gap).
 TEST_F(TextViewCts3, SetTextAppearance) {
-    GTEST_SKIP() << "style fixture: R.style.TextAppearance_* — same gap as "
-                    "DeprecatedSetTextAppearance";
+    GTEST_SKIP() << "the TextAppearance_Style tail expects a null typeface, "
+                    "but readTextAppearance fabricates Typeface::create(\"\","
+                    "NORMAL) -> DEFAULT for the empty family (textview.cc:217-"
+                    "219), same root cause as TextAttr";
 }
 
-// CTS testXmlTextAppearance (TextViewTest.java:5265).
+// CTS testXmlTextAppearance (TextViewTest.java:5265): the
+// textview_textappearance_attrs1-4 arms of res/layout/textview_layout.xml
+// (fixture pak f137b377d lifts them into layout/textview_textappearance) —
+// the style-vs-textAppearance override matrix.
 TEST_F(TextViewCts3, XmlTextAppearance) {
-    GTEST_SKIP() << "XML-attribute fixture: the textview_textappearance_attrs1-4 "
-                    "arms of res/layout/textview_layout.xml (textAppearance "
-                    "attr + style override); no compiled fixture in the "
-                    "gui_test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_textappearance, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+
+    // attrs1: textAppearance=@style/TextAppearance.Xml1 (22px italic sans +
+    // allCaps + letterSpacing + fontFeatureSettings).
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_textappearance_attrs1));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_NEAR(22.f, tv->getTextSize(), 0.01f);
+    Typeface* italicSans = Typeface::create(Typeface::SANS_SERIF, Typeface::ITALIC);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(italicSans, tv->getTypeface());
+    EXPECT_EQ(Typeface::ITALIC, tv->getTypeface()->getStyle());
+    EXPECT_TRUE(tv->isAllCaps());
+    EXPECT_NEAR(2.4f, tv->getLetterSpacing(), 0.01f);
+    EXPECT_EQ("smcp", tv->getFontFeatureSettings());
+
+    // attrs2: textAppearance=@style/TextAppearance.Xml2 (monospace family +
+    // shadow layer).
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_textappearance_attrs2));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::red),
+              tv->getShadowColor());
+    EXPECT_NEAR(10.3f, tv->getShadowDx(), 0.01f);
+    EXPECT_NEAR(0.5f, tv->getShadowDy(), 0.01f);
+    EXPECT_NEAR(3.3f, tv->getShadowRadius(), 0.01f);
+
+    // This TextView has both a TextAppearance and a style, so the style
+    // should override.
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_textappearance_attrs3));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_NEAR(32.f, tv->getTextSize(), 0.01f);
+    Typeface* boldSerif = Typeface::create(Typeface::SERIF, Typeface::BOLD);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(boldSerif, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+    EXPECT_FALSE(tv->isAllCaps());
+    EXPECT_NEAR(2.6f, tv->getLetterSpacing(), 0.01f);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+              tv->getShadowColor());
+    EXPECT_NEAR(1.3f, tv->getShadowDx(), 0.01f);
+    EXPECT_NEAR(10.5f, tv->getShadowDy(), 0.01f);
+    EXPECT_NEAR(5.3f, tv->getShadowRadius(), 0.01f);
+
+    // This TextView has no TextAppearance and has a style, so the style
+    // should be applied.
+    tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_textappearance_attrs4));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_NEAR(32.f, tv->getTextSize(), 0.01f);
+    ASSERT_NE(nullptr, tv->getTypeface());
+    EXPECT_EQ(boldSerif, tv->getTypeface());
+    EXPECT_EQ(Typeface::BOLD, tv->getTypeface()->getStyle());
+    EXPECT_FALSE(tv->isAllCaps());
+    EXPECT_NEAR(2.6f, tv->getLetterSpacing(), 0.01f);
+    EXPECT_EQ(App::getInstance().getResources().getColor(gui_test::R::drawable::blue),
+              tv->getShadowColor());
+    EXPECT_NEAR(1.3f, tv->getShadowDx(), 0.01f);
+    EXPECT_NEAR(10.5f, tv->getShadowDy(), 0.01f);
+    EXPECT_NEAR(5.3f, tv->getShadowRadius(), 0.01f);
+
+    // Note: text, link and hint colors can't be tested due to the default
+    // style overriding values b/63923542 (CTS comment, verbatim).
 }
 
 // CTS testXmlTypefaceFontFamilyHierarchy (TextViewTest.java:5315).

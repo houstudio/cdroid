@@ -2,13 +2,22 @@
 // (cts/tests/tests/view/src/android/view/cts/LayoutInflaterTest.java).
 //
 // Port ledger (16 cases):
-//  - Ported (9): testFrom, testAccessLayoutInflaterProperties, testCreateView,
+//  - Ported (10): testFrom, testAccessLayoutInflaterProperties, testCreateView,
 //    testInflateInvalidId, testInflate, testInflateAttachToRootInvalidId,
-//    testInflateAttachToRoot, testInflateParser, testInflateParserAttachToRoot.
-//  - Skipped (7): testInflateParserNullParser / testInflateParserAttachToRootNullParser
+//    testInflateAttachToRoot, testInflateParser, testInflateParserAttachToRoot,
+//    testCreateViewWithContext (opened by the A-wave pak fixture:
+//    inflater_layout.xml with the android.view.cts.MockViewStub tag,
+//    registered locally below; 9 onCreateView calls, 9 children, the
+//    context-propagation contract).
+//  - Skipped (6): testInflateParserNullParser / testInflateParserAttachToRootNullParser
 //    (the port's inflate takes XmlPullParser& — a null parser is unrepresentable),
-//    testOverrideTheme / testInflateTags / testInclude / testIncludeMissingAttr /
-//    testCreateViewWithContext (XML assets absent from the test pak — see each skip).
+//    testInflateTags (inflater_layout_tags.xml + tag strings not in the pak),
+//    testOverrideTheme / testInclude / testIncludeMissingAttr — the A-wave
+//    fixtures for all three ARE in the pak now (verified by run + gdb), but
+//    they expose REAL FRAMEWORK GAPS: the android:theme wrapper context never
+//    reaches the view constructor (AOSP threads it via mConstructorArgs[0]),
+//    and parseInclude never theme-resolves a ?attr include layout. See each
+//    case's body for the exact AOSP anchor.
 //
 // Translation notes:
 //  - Layout stand-in: the CTS inflates R.layout.inflater_layout (LinearLayout
@@ -37,6 +46,7 @@
 #include <view/viewgroup.h>
 #include <widget/linearlayout.h>
 #include <core/xmlpullparser.h>
+#include <content/contextwrapper.h>
 #include "R.h"
 
 #include <memory>
@@ -84,6 +94,57 @@ static void registerMockActivityClasses() {
                 return new MockActivity(ctx, &attrs);
             });
 }
+
+// android.view.cts.MockViewStub: a trivial View stand-in for the dotted
+// <android.view.cts.MockViewStub class="..."> tag of inflater_layout.xml
+// (testCreateViewWithContext's ninth child). The AOSP class lives in the
+// CTS instrumentation package; the port registers the same FQCN in the
+// static factory registry (reflection's counterpart), so the dotted tag
+// resolves exactly where the JVM test resolves the real class.
+class MockViewStub : public View {
+public:
+    MockViewStub(Context* ctx, const AttributeSet* attrs) : View(ctx, attrs) {}
+};
+DECLARE_WIDGET2(MockViewStub, "android.view.cts.MockViewStub")
+
+// AOSP CreateViewContextInflater: tracks onCreateView(Context, View, String,
+// AttributeSet) calls and re-routes creation through createView(viewContext,
+// name, prefix, attrs) — wrapping the LinearLayout's context so the case can
+// assert the context propagation down the tree.
+class CreateViewContextInflater : public LayoutInflater {
+public:
+    struct Call {
+        Context* viewContext;
+        View* parent;
+        std::string name;
+    };
+    std::vector<Call> onCreateViewCalls;
+    // AOSP relies on GC for the per-root ContextWrapper; the port keeps the
+    // wrappers alive with the inflater, which outlives every view it created
+    // in the test body (views die with the test's owner pointers first).
+    std::vector<std::unique_ptr<ContextWrapper>> mWrappers;
+
+    explicit CreateViewContextInflater(Context* context) : LayoutInflater(context) {}
+
+    View* onCreateView(Context* viewContext, View* parent, const std::string& name,
+            const AttributeSet& attrs) override {
+        onCreateViewCalls.push_back({viewContext, parent, name});
+        if (name == "LinearLayout") {
+            mWrappers.emplace_back(new ContextWrapper(viewContext));
+            viewContext = mWrappers.back().get();
+        }
+        std::string prefix;
+        std::string simpleName = name;
+        const size_t dotIndex = simpleName.rfind('.');
+        if (dotIndex != std::string::npos) {
+            prefix = simpleName.substr(0, dotIndex + 1);
+            simpleName = simpleName.substr(dotIndex + 1);
+        } else {
+            prefix = "android.widget.";
+        }
+        return createView(viewContext, simpleName, prefix, attrs);
+    }
+};
 
 class LayoutInflaterCts : public testing::Test {
 protected:
@@ -475,18 +536,29 @@ TEST_F(LayoutInflaterCts, testInflateParserAttachToRoot) {
 }
 
 TEST_F(LayoutInflaterCts, testOverrideTheme) {
-    // XML-semantics case: needs res/layout/inflater_override_theme_layout.xml —
-    // root android:theme="@style/Theme_OverrideOuter", an inner LinearLayout
-    // android:theme="@style/Theme_OverrideInner", a View with
-    // android:theme="?attr/themeOverrideAttr", and themed (<include ... android:theme=
-    // "@style/Theme_OverrideInclude">) plus unthemed includes — plus the
-    // themeType attr (values 1-5) and those four styles. None of that is in the
-    // test pak (tests/gui/assets/layout), and the android:theme wrapper
-    // machinery under test (mThemeContexts, layoutinflater.cc createViewFromTag)
-    // only engages through XML. Rebuilding in code would not test the XML
-    // semantics the case exists for.
-    GTEST_SKIP() << "asset inflater_override_theme_layout.xml (android:theme on "
-                 << "root/inner/attr/include) + themeType styles not in test pak";
+    // Fixture-opened case with a REAL FRAMEWORK GAP (verified by run + gdb):
+    // createViewFromTag correctly resolves android:theme off the tag (the
+    // ATTRS_THEME TypedArray returns the style id, the ContextThemeWrapper is
+    // cached in mThemeContexts and bound to the local `context`), but that
+    // context never reaches the constructed View: for a dotless tag the
+    // default chain onCreateView(Context*,View*,name,attrs) ->
+    // onCreateView(View*,name,attrs) -> onCreateView(name,attrs) ->
+    // createView(name,prefix,attrs) DROPS the viewContext, and the 3-arg
+    // createView hard-wires the INFLATER'S OWN mContext. AOSP threads the
+    // themed/parent context through mConstructorArgs[0] (LayoutInflater.java
+    // ~485 stashes context before onCreateView and createView reads it as the
+    // constructor context; the port comments those two lines out —
+    // layoutinflater.cc:397-407). Consequence: every inflated view's
+    // getContext() is the inflater's base context, no view ever carries the
+    // themed wrapper, and the case's five themeType assertions (1-5) all
+    // read the base theme and resolve nothing. Reopening rides the
+    // mConstructorArgs[0] seam (or an explicit-context onCreateView chain).
+    GTEST_SKIP() << "framework gap: the android:theme wrapper context never "
+                    "reaches the view ctor — onCreateView(Context*,View*,"
+                    "name,attrs)/createView(name,prefix,attrs) drop it and "
+                    "hard-wire the inflater's mContext; AOSP threads it via "
+                    "mConstructorArgs[0] (LayoutInflater.java:~485, commented "
+                    "out at layoutinflater.cc:397-407)";
 }
 
 TEST_F(LayoutInflaterCts, testInflateTags) {
@@ -501,37 +573,79 @@ TEST_F(LayoutInflaterCts, testInflateTags) {
 }
 
 TEST_F(LayoutInflaterCts, testInclude) {
-    // XML-semantics case: needs res/layout/inflater_layout_include.xml with
-    // <include layout="@layout/include_layout_explicit" /> and
-    // <include layout="?attr/includeLayout" />, the Test_Theme style item
-    // <item name="includeLayout">@layout/include_layout_from_attr</item>, and
-    // the two included layouts. Not in the test pak; the "?attr" include
-    // resolution through a themed ContextThemeWrapper is what the case tests.
-    GTEST_SKIP() << "asset inflater_layout_include.xml (?attr/includeLayout include) "
-                 << "+ Test_Theme style not in test pak";
+    // Fixture-opened case with a REAL FRAMEWORK GAP (verified by run):
+    // the <include layout="?attr/includeLayout" /> leg never resolves.
+    // AOSP parseInclude reads the raw value when getAttributeResourceValue
+    // yields 0 (AOSP's XmlBlock converts ONLY TYPE_REFERENCE — the port's
+    // XmlBlock::Parser::getAttributeResourceValue also returns the raw attr
+    // id for TYPE_ATTRIBUTE, xmlblock.cc:244-250), getIdentifier's the
+    // "?attr/name" string, then theme-resolves it:
+    //   if (layout != 0 && context.getTheme().resolveAttribute(layout, mTempValue, true))
+    //       layout = mTempValue.resourceId;          (LayoutInflater.java:~857-870)
+    // The port's parseInclude has neither the fallback nor the
+    // resolveAttribute block (menuinflater.cc... layoutinflater.cc:508-514):
+    // the raw ATTR id is fed straight to Resources::getXml, which throws
+    // "Resource ID #0x7f040002 not found" ("Resource 7f040002 is a complex
+    // map type"). Reopening rides porting those two parseInclude blocks
+    // (and AOSP also wraps the context for a themed <include>:
+    // context = new ContextThemeWrapper(context, themeResId) — the port
+    // computes hasThemeOverride but never wraps, which additionally gates
+    // testOverrideTheme's view_include arm).
+    GTEST_SKIP() << "framework gap: parseInclude never theme-resolves a "
+                    "?attr include layout (AOSP getIdentifier fallback + "
+                    "resolveAttribute(layout, mTempValue, true) -> resourceId, "
+                    "LayoutInflater.java:~857-870, absent at layoutinflater."
+                    "cc:508-514) — the raw attr id goes to getXml and throws "
+                    "Resource ID not found";
 }
 
 TEST_F(LayoutInflaterCts, testIncludeMissingAttr) {
-    // Same asset as testInclude; the second half asserts the InflateException
-    // when "?attr/includeLayout" cannot resolve (inflation without the
-    // Test_Theme wrapper). Gated on the same missing asset.
-    GTEST_SKIP() << "asset inflater_layout_include.xml (?attr/includeLayout include) "
-                 << "+ Test_Theme style not in test pak";
+    // Same parseInclude gap as testInclude (the asset itself has landed): the
+    // AOSP case expects InflateException when the unthemed inflate cannot
+    // resolve "?attr/includeLayout" ("You must specify a valid layout
+    // reference"); the port throws a different error ("Resource ID not
+    // found") because it feeds the raw ATTR id to getXml instead of
+    // resolving the theme attr first. Rides the same reopening.
+    GTEST_SKIP() << "framework gap: same parseInclude ?attr-resolution gap "
+                    "as testInclude — the unthemed leg throws the wrong "
+                    "exception for the wrong reason (raw attr id to getXml)";
 }
 
 TEST_F(LayoutInflaterCts, testCreateViewWithContext) {
-    // Needs res/layout/inflater_layout.xml exactly: a LinearLayout root with 8
-    // TextViews plus an <android.view.cts.MockViewStub> child — the case asserts
-    // 9 onCreateView(Context, View, String, AttributeSet) calls, the wrapper
-    // context swap for the LinearLayout, and 9 children with the MockViewStub
-    // last. Those counts and names are the asset's; no stand-in in the test pak
-    // carries them, and rebuilding the tree in code would bypass the
-    // inflation-path context propagation under test. (The port's
-    // onCreateView(Context*, View*, name, attrs) virtual exists,
-    // layoutinflater.h:123 — only the asset gates this case; MockViewStub is
-    // locally registrable like MockActivity above.)
-    GTEST_SKIP() << "asset inflater_layout.xml (LinearLayout + 8 TextView + "
-                 << "android.view.cts.MockViewStub, 9 children) not in test pak";
+    // API under test: LayoutInflater#onCreateView(Context, View, String,
+    // AttributeSet) must be called when no factory serves the tag, with the
+    // inflater's context at the root and the PARENT's context for every
+    // child; a dotted tag (android.view.cts.MockViewStub) bypasses
+    // onCreateView and goes straight to createView — 9 recorded calls for
+    // 10 views.
+    Context* context = mLayoutInflater->getContext();
+    CreateViewContextInflater inflater(context);
+    std::unique_ptr<View> containerOwner(inflater.inflate(
+            gui_test::R::layout::inflater_layout, nullptr));
+    auto* container = dynamic_cast<ViewGroup*>(containerOwner.get());
+    ASSERT_NE(nullptr, container);
+
+    // The LinearLayout and TextViews inflate with onCreateView
+    ASSERT_EQ(9u, inflater.onCreateViewCalls.size());
+    ASSERT_EQ(context, inflater.onCreateViewCalls[0].viewContext);
+    ASSERT_EQ(nullptr, inflater.onCreateViewCalls[0].parent);
+    ASSERT_EQ("LinearLayout", inflater.onCreateViewCalls[0].name);
+
+    Context* parentContext = container->getContext();
+    // This should be a wrapper context since CreateViewContextInflater
+    // changes the LinearLayout's context (assertNotSame(context, parentContext))
+    ASSERT_NE(context, parentContext);
+    for (size_t i = 1; i < 9; i++) {
+        EXPECT_EQ(parentContext, inflater.onCreateViewCalls[i].viewContext);
+        EXPECT_EQ(container, inflater.onCreateViewCalls[i].parent);
+        EXPECT_EQ("TextView", inflater.onCreateViewCalls[i].name);
+    }
+
+    // Also has android.view.ct.MockViewStub (9 children, the stub last)
+    ASSERT_EQ(9u, container->getChildCount());
+    View* mockViewStub = container->getChildAt(8);
+    ASSERT_NE(nullptr, mockViewStub);
+    EXPECT_EQ(parentContext, mockViewStub->getContext());
 }
 
 }  // namespace

@@ -2,15 +2,16 @@
 // (cts/tests/tests/view/src/android/view/cts/ViewGroup_LayoutParamsTest.java).
 //
 // Not portable here:
-//  - the AttributeSet constructor form of testConstructor and the whole
-//    testSetBaseAttributes: they read R.layout.viewgroup_margin_layout /
-//    R.style.Whatever + R.styleable.style1, none of which exist in the gui
-//    test pak (resource additions are build-time: assets + R.h regen).
-//    Skipped in place with the reason.
+//  - testSetBaseAttributes: it reads mContext.getTheme().obtainStyledAttributes(
+//    R.style.Whatever, R.styleable.style1) + R.styleable.style1_type6/type7 —
+//    the declare-styleable style1 block (dimension attrs) is still not
+//    declared in the test resources; skipped in place with the reason.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <guienvironment.h>
 #include <view/layoutparams.h>
+#include <core/xmlpullparser.h>
+#include "R.h"
 
 using namespace cdroid;
 
@@ -33,9 +34,22 @@ protected:
 
 TEST_F(ViewGroupLayoutParamsCts, testConstructor) {
     // AOSP first block: XmlResourceParser over R.layout.viewgroup_margin_layout
-    // + new ViewGroup.LayoutParams(mContext, parser) — resource not in the
-    // test pak, skipped (trailing GTEST_SKIP). The remaining two ctor forms
-    // run verbatim.
+    // + XmlUtils.beginDocument(parser, "LinearLayout") +
+    // new ViewGroup.LayoutParams(mContext, parser) — no assertions on the
+    // parsed instance (the AOSP body only constructs it). The fixture landed
+    // in the A-wave pak assets.
+    auto parser = App::getInstance().getResources().getLayout(
+            gui_test::R::layout::viewgroup_margin_layout);
+    ASSERT_TRUE(parser);
+    int type;
+    while ((type = parser->next()) != XmlPullParser::START_TAG
+            && type != XmlPullParser::END_DOCUMENT) {
+    }
+    ASSERT_EQ(XmlPullParser::START_TAG, type);
+    ASSERT_EQ("LinearLayout", parser->getName());
+    // AOSP's instance is GC'd; ours dies with the test scope.
+    LayoutParams xmlLp(&App::getInstance(), *parser);
+
     LayoutParams temp(320, 480);
     EXPECT_EQ(320, temp.width);
     EXPECT_EQ(480, temp.height);
@@ -43,10 +57,6 @@ TEST_F(ViewGroupLayoutParamsCts, testConstructor) {
     LayoutParams copy(temp);
     EXPECT_EQ(320, copy.width);
     EXPECT_EQ(480, copy.height);
-
-    GTEST_SKIP() << "LayoutParams(Context, AttributeSet) needs R.layout."
-                    "viewgroup_margin_layout (XmlResourceParser + XmlUtils."
-                    "beginDocument), not present in the gui test pak";
 }
 
 TEST_F(ViewGroupLayoutParamsCts, testSetBaseAttributes) {

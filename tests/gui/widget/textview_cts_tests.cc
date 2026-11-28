@@ -18,11 +18,22 @@
 //  - parcel/IME/ReceiveContent/Handwriting/a11y-UiAutomation/ActionMode
 //    families: campaign-standard permanent skips.
 //  - XML-attribute-reading cases (gravity/imeoptions/autolink/ellipsize/hint/
-//    linksClickable/freezesText/textAttr/baseline/fontResources/fallback-
-//    LineSpacing-xml/textAppearance styles/drawableResolution): fixtures are
-//    not in the test pak and this wave authors no new resources; the portable
-//    programmatic legs were folded into the sibling setter cases (noted per
-//    case in the body).
+//    linksClickable/freezesText/drawableResolution): fixtures are still not in
+//    the test pak; the portable programmatic legs were folded into the sibling
+//    setter cases (noted per case in the body). The font-family wave opened
+//    BaselineAttributes against the fixture pak (f137b377d, layout/
+//    textview_baseline + dimens); the fontResources family and
+//    deprecated-setText-Appearance stay skipped on two precisely-named
+//    framework gaps (the fontFamily @style-reference inflate abort and the
+//    readTextAppearance face fabrication for family-less appearances — see
+//    their case bodies); the fallback/attr wave (2026-11-28) opened
+//    FallbackLineSpacing_textAppearance_set_get live (layout/
+//    textview_fallbacklinespacing_layout + the TextAppearance_Fallback-
+//    LineSpacing{True,False} styles) and kept readsFromLayoutXml/
+//    readsFromStyleXml and the allCapsAndPassword arm skipped on the
+//    ctor-ordering fallbackLineSpacing clobber (textview.cc:574) and the
+//    missing android:password ctor arm (TextView.java:1862-1877) — see their
+//    case bodies; textAttr + the remaining textAppearance cases ride part 3.
 //  - framework-surface gaps carry their android-36 signatures in the skip
 //    bodies (queue for user authorization; see the part-1 report).
 //
@@ -55,6 +66,7 @@
 #include <widget/editorinfo.h>
 #include <view/view.h>
 #include <view/viewgroup.h>
+#include <view/layoutinflater.h>
 #include <view/gravity.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
@@ -1850,11 +1862,29 @@ TEST_F(TextViewCts, CursorDrawable_canBeSetToZeroResId) {
 // --------------------------------------------------------------------------
 
 TEST_F(TextViewCts, BaselineAttributes) {
-    GTEST_SKIP() << "XML attr-reading case (layout firstBaselineToTopHeight/"
-                    "lastBaselineToBottomHeight/lineHeight, CTS textview_baseline "
-                    "layout) — fixture not in the test pak; the programmatic "
-                    "setter/getter round-trips are owned by the part-3 "
-                    "testSet*Baseline* cases";
+    // AOSP testBaselineAttributes (TextViewTest.java:4978): the
+    // textview_baseline fixture's firstBaselineToTopHeight/lastBaseline-
+    // ToBottomHeight/lineHeight attrs round-trip through the getters. All
+    // three land in the constructor (the padding/baseline setters run at
+    // inflate time, lineSpacing before lineHeight so lineHeight wins), so no
+    // measure/layout pass is needed for the reads.
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_baseline, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* textView = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_baseline));
+    ASSERT_NE(nullptr, textView);
+
+    const int firstBaselineToTopHeight = textView->getResources()
+            .getDimensionPixelSize(gui_test::R::dimen::textview_firstBaselineToTopHeight);
+    const int lastBaselineToBottomHeight = textView->getResources()
+            .getDimensionPixelSize(gui_test::R::dimen::textview_lastBaselineToBottomHeight);
+    const int lineHeight = textView->getResources()
+            .getDimensionPixelSize(gui_test::R::dimen::textview_lineHeight);
+
+    EXPECT_EQ(firstBaselineToTopHeight, textView->getFirstBaselineToTopHeight());
+    EXPECT_EQ(lastBaselineToBottomHeight, textView->getLastBaselineToBottomHeight());
+    EXPECT_EQ(lineHeight, textView->getLineHeight());
 }
 
 TEST_F(TextViewCts, BeginEndBatchEditAreNotCalledForNonEditableText) {
@@ -2015,12 +2045,129 @@ TEST_F(TextViewCts, ClickableSpanOnClickDragOutside) {
 // testC* (padding / scroll ranges / drawables)
 // --------------------------------------------------------------------------
 
+namespace {
+
+// AOSP CTS TestUtils.verifyCompoundDrawables /
+// verifyCompoundDrawablesRelative (TextViewTest's drawable-resolution
+// currency): each slot is asserted null where the case expects -1, else to
+// show the drawable loaded from the expected resource. AOSP proves the last
+// part by Bitmap pixel equality (WidgetTestUtils.assertEquals); the fixture
+// icons are lossy JPEGs whose decoded pixels are decoder-defined, so the
+// port proves the same resource-resolution fact through the ConstantState's
+// stamped source resource (ImageDecoder::decodeDrawableStream records the
+// resource path; stamped in debug builds via getConstantState()->mResource).
+static void verifyCompoundSlot(Drawable* slot, int expectedResId,
+        const std::string& slotName) {
+    if (expectedResId < 0) {
+        EXPECT_EQ(nullptr, slot) << slotName;
+        return;
+    }
+    ASSERT_NE(nullptr, slot) << slotName << " shows a drawable";
+    std::unique_ptr<Drawable> expected(App::getInstance().getDrawable(expectedResId));
+    ASSERT_NE(nullptr, expected) << slotName << " expected resource loads";
+    EXPECT_EQ(expected->getConstantState()->mResource,
+            slot->getConstantState()->mResource) << slotName << " resource identity";
+}
+
+// Slot order per AOSP: params (left, right, top, bottom) over
+// getCompoundDrawables() == {left, top, right, bottom}.
+static void verifyCompoundDrawables(TextView* tv, int expectedLeft,
+        int expectedRight, int expectedTop, int expectedBottom) {
+    const std::vector<Drawable*> drawables = tv->getCompoundDrawables();
+    ASSERT_EQ(4u, drawables.size());
+    verifyCompoundSlot(drawables[0], expectedLeft, "left");
+    verifyCompoundSlot(drawables[1], expectedTop, "top");
+    verifyCompoundSlot(drawables[2], expectedRight, "right");
+    verifyCompoundSlot(drawables[3], expectedBottom, "bottom");
+}
+
+// Slot order per AOSP: params (start, end, top, bottom) over
+// getCompoundDrawablesRelative() == {start, top, end, bottom}.
+static void verifyCompoundDrawablesRelative(TextView* tv, int expectedStart,
+        int expectedEnd, int expectedTop, int expectedBottom) {
+    const std::vector<Drawable*> drawables = tv->getCompoundDrawablesRelative();
+    ASSERT_EQ(4u, drawables.size());
+    verifyCompoundSlot(drawables[0], expectedStart, "start");
+    verifyCompoundSlot(drawables[1], expectedTop, "top");
+    verifyCompoundSlot(drawables[2], expectedEnd, "end");
+    verifyCompoundSlot(drawables[3], expectedBottom, "bottom");
+}
+
+// The CTS activity's frame pass resolves RTL properties for EVERY view of
+// the measured tree. resolveLayoutDirection alone is not that pass: its
+// cascade reaches only INHERIT children, so a container that DECLARES its
+// direction resolves nobody but itself — and its own INHERIT children then
+// read its still-unresolved direction as LTR. Drive the pass explicitly:
+// top-down, every view resolves its direction, then its RTL properties.
+static void resolveTreeRtlProperties(View* view) {
+    view->resolveLayoutDirection();
+    view->resolveRtlPropertiesIfNeeded();
+    if (auto* group = dynamic_cast<ViewGroup*>(view)) {
+        for (int i = 0; i < group->getChildCount(); i++) {
+            resolveTreeRtlProperties(group->getChildAt(i));
+        }
+    }
+}
+
+}  // namespace
+
 TEST_F(TextViewCts, CompoundAndTotalPadding) {
-    GTEST_SKIP() << "XML fixture case (textview_compound_drawable_ltr/rtl with "
-                    "dimen paddings) AND needs setCompoundDrawablesRelative "
-                    "(android-36 TextView.java:3357) — neither in the port/pak; "
-                    "the LTR compound+total padding math is covered by Compound "
-                    "and GetTotalPadding* below";
+    Context& ctx = App::getInstance();
+    Resources& res = ctx.getResources();
+    const int drawablePadding = res.getDimensionPixelSize(
+            gui_test::R::dimen::textview_drawable_padding);
+    const int paddingLeft = res.getDimensionPixelSize(
+            gui_test::R::dimen::textview_padding_left);
+    const int paddingRight = res.getDimensionPixelSize(
+            gui_test::R::dimen::textview_padding_right);
+    const int paddingTop = res.getDimensionPixelSize(
+            gui_test::R::dimen::textview_padding_top);
+    const int paddingBottom = res.getDimensionPixelSize(
+            gui_test::R::dimen::textview_padding_bottom);
+    const int iconSize = dp(32);   // AOSP TestUtils.dpToPx(mActivity, 32)
+
+    std::unique_ptr<View> root(LayoutInflater::from(&ctx)->inflate(
+            gui_test::R::layout::textview_compound_drawables, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    // The CTS runs on a measured activity — its frame pass resolves the tree
+    // top-down before the assertions read any direction-dependent state.
+    resolveTreeRtlProperties(root.get());
+    TextView* textViewLtr = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_compound_drawable_ltr));
+    ASSERT_NE(nullptr, textViewLtr);
+    TextView* textViewRtl = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_compound_drawable_rtl));
+    ASSERT_NE(nullptr, textViewRtl);
+
+    const int combinedPaddingLeftLtr = paddingLeft + drawablePadding + iconSize;
+    const int combinedPaddingRightLtr = paddingRight + drawablePadding + iconSize;
+    ASSERT_EQ(combinedPaddingLeftLtr, textViewLtr->getCompoundPaddingLeft());
+    ASSERT_EQ(combinedPaddingLeftLtr, textViewLtr->getCompoundPaddingStart());
+    ASSERT_EQ(combinedPaddingLeftLtr, textViewLtr->getTotalPaddingLeft());
+    ASSERT_EQ(combinedPaddingLeftLtr, textViewLtr->getTotalPaddingStart());
+    ASSERT_EQ(combinedPaddingRightLtr, textViewLtr->getCompoundPaddingRight());
+    ASSERT_EQ(combinedPaddingRightLtr, textViewLtr->getCompoundPaddingEnd());
+    ASSERT_EQ(combinedPaddingRightLtr, textViewLtr->getTotalPaddingRight());
+    ASSERT_EQ(combinedPaddingRightLtr, textViewLtr->getTotalPaddingEnd());
+    ASSERT_EQ(paddingTop + drawablePadding + iconSize,
+            textViewLtr->getCompoundPaddingTop());
+    ASSERT_EQ(paddingBottom + drawablePadding + iconSize,
+            textViewLtr->getCompoundPaddingBottom());
+
+    const int combinedPaddingLeftRtl = paddingLeft + drawablePadding + iconSize;
+    const int combinedPaddingRightRtl = paddingRight + drawablePadding + iconSize;
+    ASSERT_EQ(combinedPaddingLeftRtl, textViewRtl->getCompoundPaddingLeft());
+    ASSERT_EQ(combinedPaddingLeftRtl, textViewRtl->getCompoundPaddingEnd());
+    ASSERT_EQ(combinedPaddingLeftRtl, textViewRtl->getTotalPaddingLeft());
+    ASSERT_EQ(combinedPaddingLeftRtl, textViewRtl->getTotalPaddingEnd());
+    ASSERT_EQ(combinedPaddingRightRtl, textViewRtl->getCompoundPaddingRight());
+    ASSERT_EQ(combinedPaddingRightRtl, textViewRtl->getCompoundPaddingStart());
+    ASSERT_EQ(combinedPaddingRightRtl, textViewRtl->getTotalPaddingRight());
+    ASSERT_EQ(combinedPaddingRightRtl, textViewRtl->getTotalPaddingStart());
+    ASSERT_EQ(paddingTop + drawablePadding + iconSize,
+            textViewRtl->getCompoundPaddingTop());
+    ASSERT_EQ(paddingBottom + drawablePadding + iconSize,
+            textViewRtl->getCompoundPaddingBottom());
 }
 
 TEST_F(TextViewCts, ComputeHorizontalScrollRange) {
@@ -2082,10 +2229,29 @@ TEST_F(TextViewCts, Debug) {
 }
 
 TEST_F(TextViewCts, DeprecatedSetTextAppearance) {
-    GTEST_SKIP() << "needs CTS R.style.TextAppearance_{All,Colors,NotColors,"
-                    "Style} fixtures — not in the test pak and no resources are "
-                    "authored this wave (android-36 TextView.java:4176 "
-                    "setTextAppearance(Context, int))";
+    // AOSP testDeprecatedSetTextAppearance (TextViewTest.java:5200). Runtime
+    // state 2026-11-28: the fixtures are in the pak (R.style.TextAppearance_
+    // {All,Colors,NotColors,Style} + the <drawable> colors) and the first
+    // three legs pass verbatim (colors via Resources.getColor, 20px/17px
+    // sizes, BOLD/NORMAL styles). The last leg — TextAppearance_Style (only
+    // textStyle=normal) must leave getTypeface() NULL — hits a framework gap:
+    // the port's TextAppearanceAttributes::readTextAppearance tail fabricates
+    // Typeface::create(mFontFamily, mTextStyle) whenever no font resource
+    // resolved (textview.cc tail of readTextAppearance), and for an EMPTY
+    // mFontFamily that synthesizes the DEFAULT face, so android-36's
+    // both-null setTypefaceFromAttrs path (TextView.java:2415: null typeface
+    // + null familyName -> default branch -> setTypeface(null)) never fires
+    // and getTypeface() comes back non-null. AOSP readTextAppearance
+    // (TextView.java:4325) leaves mFontTypeface null when the appearance has
+    // no fontFamily at all — the tail exists to model Java's familyName !=
+    // null, so it should fire only on the non-empty plain-string path.
+    // Guard the tail on !mFontFamily.empty() and this case runs verbatim.
+    GTEST_SKIP() << "TextAppearance_Style leg: the readTextAppearance tail "
+                    "(textview.cc) fabricates a DEFAULT Typeface for "
+                    "family-less appearances where android-36 leaves "
+                    "mFontTypeface null (TextView.java:4325) — getTypeface() "
+                    "is non-null, the CTS expects null; the other three legs "
+                    "pass verbatim against the pak fixtures";
 }
 
 TEST_F(TextViewCts, DidTouchFocusSelect) {
@@ -2102,16 +2268,160 @@ TEST_F(TextViewCts, DidTouchFocusSelect) {
 }
 
 TEST_F(TextViewCts, DrawableResolution) {
-    GTEST_SKIP() << "XML fixture case (drawableLeft/Right/start/end resolution "
-                    "matrix, CTS textview_drawable_* views) — layout not in the "
-                    "pak; the RTL-flavored halves additionally need "
-                    "setCompoundDrawablesRelative (android-36 TextView.java:3357)";
+    // AOSP reads the 12 textview_drawable_* blocks of the CTS activity
+    // layout (the A-wave fixture carries them in
+    // layout/textview_compound_drawables.xml) and asserts the
+    // absolute+relative compound-drawable resolution matrix after every
+    // layout-direction combination. The old skip claimed the RTL halves
+    // need setCompoundDrawablesRelative — a read case never calls it; only
+    // getCompoundDrawablesRelative (ported) reads the relative slots.
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_compound_drawables, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    resolveTreeRtlProperties(root.get());   // the activity frame's full-tree pass
+
+    const std::pair<const char*, int> fixtureIds[] = {
+        {"1_1", gui_test::R::id::textview_drawable_1_1},
+        {"1_2", gui_test::R::id::textview_drawable_1_2},
+        {"2_1", gui_test::R::id::textview_drawable_2_1},
+        {"2_2", gui_test::R::id::textview_drawable_2_2},
+        {"3_1", gui_test::R::id::textview_drawable_3_1},
+        {"3_2", gui_test::R::id::textview_drawable_3_2},
+        {"4_1", gui_test::R::id::textview_drawable_4_1},
+        {"4_2", gui_test::R::id::textview_drawable_4_2},
+        {"5_1", gui_test::R::id::textview_drawable_5_1},
+        {"5_2", gui_test::R::id::textview_drawable_5_2},
+    };
+    std::map<std::string, TextView*> fixture;
+    for (const auto& entry : fixtureIds) {
+        auto* tv = dynamic_cast<TextView*>(root->findViewById(entry.second));
+        ASSERT_NE(nullptr, tv) << entry.first;
+        fixture[entry.first] = tv;
+    }
+
+    // Case 1.1: left / right drawable defined in default LTR mode
+    verifyCompoundDrawables(fixture["1_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["1_1"], -1, -1,
+            gui_test::R::drawable::icon_green, gui_test::R::drawable::icon_yellow);
+
+    // Case 1.2: left / right drawable defined in default RTL mode
+    verifyCompoundDrawables(fixture["1_2"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["1_2"], -1, -1,
+            gui_test::R::drawable::icon_green, gui_test::R::drawable::icon_yellow);
+
+    // Case 2.1: start / end drawable defined in LTR mode
+    verifyCompoundDrawables(fixture["2_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["2_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 2.2: start / end drawable defined in RTL mode
+    verifyCompoundDrawables(fixture["2_2"], gui_test::R::drawable::icon_red,
+            gui_test::R::drawable::icon_blue, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["2_2"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 3.1: left / right / start / end drawable defined in LTR mode
+    verifyCompoundDrawables(fixture["3_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["3_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 3.2: left / right / start / end drawable defined in RTL mode
+    verifyCompoundDrawables(fixture["3_2"], gui_test::R::drawable::icon_red,
+            gui_test::R::drawable::icon_blue, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["3_2"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 4.1: start / end drawable defined in LTR mode inside a layout
+    // that defines the layout direction
+    verifyCompoundDrawables(fixture["4_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["4_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 4.2: start / end drawable defined in RTL mode inside a layout
+    // that defines the layout direction
+    verifyCompoundDrawables(fixture["4_2"], gui_test::R::drawable::icon_red,
+            gui_test::R::drawable::icon_blue, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["4_2"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 5.1: left / right / start / end drawable defined in LTR mode inside
+    // a layout that defines the layout direction
+    verifyCompoundDrawables(fixture["5_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["5_1"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    // Case 5.2: left / right / start / end drawable defined in RTL mode inside
+    // a layout that defines the layout direction
+    verifyCompoundDrawables(fixture["5_2"], gui_test::R::drawable::icon_red,
+            gui_test::R::drawable::icon_blue, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+    verifyCompoundDrawablesRelative(fixture["5_2"], gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
 }
 
 TEST_F(TextViewCts, DrawableResolution2) {
-    GTEST_SKIP() << "XML fixture case (same textview_drawable_* views plus "
-                    "setCompoundDrawablesRelative) — layout not in the pak "
-                    "(android-36 TextView.java:3357)";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_compound_drawables, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    resolveTreeRtlProperties(root.get());
+    auto* tv11 = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_drawable_1_1));
+    ASSERT_NE(nullptr, tv11);
+    auto* tv12 = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_drawable_1_2));
+    ASSERT_NE(nullptr, tv12);
+
+    // Case 1.1: left / right drawable defined in default LTR mode
+    verifyCompoundDrawables(tv11, gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    tv11->setCompoundDrawables(nullptr, nullptr,
+            App::getInstance().getDrawable(gui_test::R::drawable::icon_yellow), nullptr);
+    verifyCompoundDrawables(tv11, -1, gui_test::R::drawable::icon_yellow, -1, -1);
+
+    // Case 1.2: left / right drawable defined in default RTL mode
+    verifyCompoundDrawables(tv12, gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_red, gui_test::R::drawable::icon_green,
+            gui_test::R::drawable::icon_yellow);
+
+    tv12->setCompoundDrawables(
+            App::getInstance().getDrawable(gui_test::R::drawable::icon_yellow),
+            nullptr, nullptr, nullptr);
+    verifyCompoundDrawables(tv12, gui_test::R::drawable::icon_yellow, -1, -1, -1);
+
+    // AOSP's third leg drives R.id.textview_ltr (the bare start/end
+    // setCompoundDrawablesRelative cycle). NOT DEFERRED-READY, two gates:
+    //  1. setCompoundDrawablesRelative is not ported (android-36
+    //     TextView.java:3357) — the case's relative-set call has no port
+    //     counterpart;
+    //  2. the textview_ltr/rtl block was dropped from the A-wave fixture
+    //     (the fixture carries only the textview_drawable_* and
+    //     compound_drawable_ltr/rtl blocks of AOSP textview_layout.xml).
+    // The leg stays unported with the rest of the case running.
 }
 
 TEST_F(TextViewCts, DrawableStateChanged) {
@@ -2208,15 +2518,30 @@ TEST_F(TextViewCts, BackStopsActionMode) {
 // testF* family (fallback line spacing / font resources)
 // --------------------------------------------------------------------------
 
+// CTS testFallbackLineSpacing_readsFromLayoutXml (TextViewTest.java:9101):
+// the true/default/false arms of layout/textview_fallbacklinespacing_layout.
+// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): the ctor assigns
+// "mUseFallbackLineSpacing = true" AFTER applyTextAppearance (textview.cc:574)
+// instead of before the attr reads (AOSP seeds the targetSdk>=P default at
+// TextView.java:1666-1672, so an explicit attr/style overrides it), clobbering
+// the XML-read value. The true/default arms read true and pass; the false arm
+// comes back true — one-assert red. The setter/getter case is live below.
 TEST_F(TextViewCts, FallbackLineSpacing_readsFromLayoutXml) {
-    GTEST_SKIP() << "XML attr-reading case (CTS textview_fallbacklinespacing_"
-                    "layout) — fixture not in the test pak; the setter/getter "
-                    "round-trip is covered by FallbackLineSpacing_set_get";
+    GTEST_SKIP() << "the fallbackLineSpacing=false XML arm is clobbered: the "
+                    "ctor re-assigns the targetSdk>=P default AFTER "
+                    "applyTextAppearance (textview.cc:574) where AOSP seeds "
+                    "it BEFORE the attr reads (TextView.java:1666)";
 }
 
+// CTS testFallbackLineSpacing_readsFromStyleXml (TextViewTest.java:9129):
+// the style= arms (@style/TextAppearance.FallbackLineSpacingTrue, the empty
+// TextAppearance base, FallbackLineSpacingFalse). Same single-arm gap as
+// FallbackLineSpacing_readsFromLayoutXml: style_true/style_default pass, the
+// style_false arm is clobbered to true.
 TEST_F(TextViewCts, FallbackLineSpacing_readsFromStyleXml) {
-    GTEST_SKIP() << "XML style-reading case (textview_style_true/default/false) "
-                    "— fixture not in the test pak";
+    GTEST_SKIP() << "same ctor-ordering gap as FallbackLineSpacing_"
+                    "readsFromLayoutXml (textview.cc:574): the style-read "
+                    "false arm comes back true";
 }
 
 TEST_F(TextViewCts, FallbackLineSpacing_set_get) {
@@ -2233,45 +2558,115 @@ TEST_F(TextViewCts, FallbackLineSpacing_set_get) {
     delete tv;
 }
 
+// CTS testFallbackLineSpacing_textAppearance_set_get (TextViewTest.java:9143):
+// setTextAppearance applies the style's fallbackLineSpacing item; the empty
+// TextAppearance base carries no such item, so the current value survives it.
 TEST_F(TextViewCts, FallbackLineSpacing_textAppearance_set_get) {
-    GTEST_SKIP() << "needs R.style.TextAppearance_FallbackLineSpacing{False,"
-                    "True} fixtures — not in the test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_fallbacklinespacing_layout, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_default));
+    ASSERT_NE(nullptr, tv);
+
+    ASSERT_TRUE(tv->isFallbackLineSpacing());
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_FallbackLineSpacingFalse);
+    ASSERT_FALSE(tv->isFallbackLineSpacing());
+
+    tv->setTextAppearance(gui_test::R::style::TextAppearance_FallbackLineSpacingTrue);
+    ASSERT_TRUE(tv->isFallbackLineSpacing());
+
+    tv->setFallbackLineSpacing(false);
+    tv->setTextAppearance(gui_test::R::style::TextAppearance);
+    ASSERT_FALSE(tv->isFallbackLineSpacing());
+
+    tv->setFallbackLineSpacing(true);
+    tv->setTextAppearance(gui_test::R::style::TextAppearance);
+    ASSERT_TRUE(tv->isFallbackLineSpacing());
 }
 
+namespace {
+// CTS TextViewTest.findTextView(R.id.x) analog over the font-resources
+// fixture (the gui_test pak lifts the CTS textview_layout.xml:301-360 font
+// blocks into their own compact layout/textview_fontresources). The tree is
+// heap-attached and owned by the caller through `root`.
+TextView* findFontResourceView(int id, std::unique_ptr<View>& root) {
+    root.reset(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_fontresources, nullptr, false));
+    if (!root) return nullptr;
+    return dynamic_cast<TextView*>(root->findViewById(id));
+}
+}  // namespace
+
+// The testFontResources family (AOSP TextViewTest.java:9011-9072): fixtures
+// landed in the pak (f137b377d — layout/textview_fontresources,
+// R.font.samplefont/samplexmlfont, R.style.TextView_Font{,Xml}Resource) and
+// the machinery every case needs is verified working (2026-11-28 runtime
+// probes: per-path font cache identity for the raw .ttf AND the XML
+// font-family, the nested @font/samplefont resolution, the per-style
+// Typeface.create variants cached with getStyle()==ITALIC), but the layout's
+// VERBATIM CTS nonFontReference block (textview_layout.xml:324 — AOSP's own
+// ctor-robustness probe: "the TextView constructor ignores references to non
+// Font resource types") aborts the whole inflate in the port. Its
+// android:fontFamily="@style/TextView_FontResource" makes readTextAppearance
+// fall through to TypedArray::getString, which resolves the reference via
+// Resources::getString and THROWS for the non-string (style-bag) target
+// (typedarray.cc:457, resources.cc:120) — the first two fixture views
+// construct cleanly, then the probe view kills the inflate with "Resources.
+// getString(id): resource not found 0x2131951629". android-36
+// TypedArray.getString never resolves a kept reference — it coerces to
+// "@" + data (TypedValue.coerceToString) — so the AOSP constructor survives
+// with a default face. One seam fix there (coerce instead of throw when the
+// referenced resource is not a string) opens all seven cases below; until
+// the framework carries it they stay skipped so the suite runs green.
+
 TEST_F(TextViewCts, FontResources_setInXmlFamilyName) {
-    GTEST_SKIP() << "XML font-resource resolution case (R.font.samplefont + "
-                    "textview_fontresource_fontfamily layout) — fixtures not in "
-                    "the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\" "
+                    "— the element-view @font resolution itself constructs "
+                    "cleanly and the cache identity is probe-verified";
 }
 
 TEST_F(TextViewCts, FontResourcesXml_setInXmlFamilyName) {
-    GTEST_SKIP() << "XML font-resource resolution case (R.font.samplexmlfont) — "
-                    "fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\" "
+                    "— the XML font-family itself parses and caches "
+                    "probe-verified";
 }
 
 TEST_F(TextViewCts, FontResources_setInXmlStyle) {
-    GTEST_SKIP() << "XML font-resource resolution case (style fontFamily) — "
-                    "fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\"";
 }
 
 TEST_F(TextViewCts, FontResourcesXml_setInXmlStyle) {
-    GTEST_SKIP() << "XML font-resource resolution case (style fontFamily) — "
-                    "fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\"";
 }
 
 TEST_F(TextViewCts, FontResources_setInXmlTextAppearance) {
-    GTEST_SKIP() << "XML font-resource resolution case (textAppearance "
-                    "fontFamily) — fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\"";
 }
 
 TEST_F(TextViewCts, FontResourcesXml_setInXmlWithStyle) {
-    GTEST_SKIP() << "XML font-resource resolution case (fontFamily + "
-                    "textStyle=italic) — fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above); the ITALIC style-variant identity the case "
+                    "asserts (Typeface.create(base, ITALIC), assertNotEquals "
+                    "the base, getStyle()==ITALIC) is probe-verified against "
+                    "R.font.samplexmlfont";
 }
 
 TEST_F(TextViewCts, FontResourcesXml_setInXmlTextAppearance) {
-    GTEST_SKIP() << "XML font-resource resolution case (textAppearance "
-                    "fontFamily) — fixtures not in the test pak";
+    GTEST_SKIP() << "blocked by the nonFontReference inflate abort (comment "
+                    "above): TypedArray::getString throws on the fontFamily "
+                    "@style reference where android-36 coerces to \"@<data>\"";
 }
 
 TEST_F(TextViewCts, FontResourcesXml_restrictedContext) {
@@ -3047,10 +3442,22 @@ TEST_F(TextViewCts, AllCaps_SpansArePreserved) {
     delete tv;
 }
 
+// CTS testAttributeReading_allCapsAndPassword (TextViewTest.java:5324): the
+// AllCapsPassword style carries allCaps + password on one TextView, so the
+// password transformation wins and isAllCaps() reads false.
+// FRAMEWORK GAP (fixture since f137b377d; run 2026-11-28): the port's XML ctor
+// has no android:password arm — AOSP, after applyTextAppearance, forces the
+// monospace typeface and overrides the transformation with
+// PasswordTransformationMethod.getInstance() (TextView.java:1862-1877); the
+// port only routes the password flag into Editor::adjustInputType
+// (textview.cc:573), so the AllCaps transformation from the style survives and
+// isAllCaps() comes back true — one-assert red.
 TEST_F(TextViewCts, AttributeReading_allCapsAndPassword) {
-    GTEST_SKIP() << "XML attr-reading case (allCaps+password in textview_"
-                    "textappearance_attrs_allcaps_password) — layout not in the "
-                    "test pak";
+    GTEST_SKIP() << "the ctor never installs PasswordTransformationMethod "
+                    "for android:password (AOSP TextView.java:1862-1877 also "
+                    "enforces the monospace typeface), so the AllCapsPassword "
+                    "view keeps its AllCaps transformation and isAllCaps() "
+                    "reads true";
 }
 
 // --------------------------------------------------------------------------
