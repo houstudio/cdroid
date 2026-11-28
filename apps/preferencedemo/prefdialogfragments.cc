@@ -130,20 +130,24 @@ Dialog* WifiPickerDialogFragment::onCreateDialog(Bundle* savedInstanceState) {
     builder.setTitle("选择网络");
     builder.setNegativeButton("取消", [](DialogInterface&, int) {});
 
-    /* Rows built in code BEFORE create() and attached to the dialog's themed
-     * context: the CDROID dialog window sizes to content at show() and does
-     * not grow later (the old site's show-after-attach ordering), and rows
-     * must carry the dialog's theme, not the fragment's (the blank-picker
-     * rule from the old site, kept verbatim — no setTextColor, no
-     * textAppearance; the TextView default is the one dark-on-light color
-     * that works in this theme chain). */
+    /* Create FIRST: the rows must carry the DIALOG's themed context
+     * (dialog->getContext() = the ContextThemeWrapper), NOT the fragment
+     * host ctx — the bisected blank-picker rule from the old site: rows
+     * built with the fragment ctx render white-on-white under a dark app
+     * theme (the dialog resolves the light dialogTheme). No setTextColor,
+     * no textAppearance either: the TextView default is the one
+     * dark-on-light color that works in this theme chain. The list rides
+     * AlertController's pending-view path (setView parks it, installed at
+     * show) so the dialog still sizes to the fully-populated content. */
+    AlertDialog* dialog = builder.create();
+    Context* dctx = dialog->getContext();
     LinearLayout* list = nullptr;
     for (const Network& r : mNetworks) {
         if (list == nullptr) {
-            list = new LinearLayout(ctx);
+            list = new LinearLayout(dctx);
             list->setOrientation(LinearLayout::VERTICAL);
         }
-        TextView* row = new TextView(ctx);
+        TextView* row = new TextView(dctx);
         const bool secured = r.capabilities.find("WPA") != std::string::npos
                           || r.capabilities.find("WEP") != std::string::npos
                           || r.capabilities.find("SAE") != std::string::npos;
@@ -162,8 +166,8 @@ Dialog* WifiPickerDialogFragment::onCreateDialog(Bundle* savedInstanceState) {
         });
         list->addView(row);
     }
-    if (list != nullptr) builder.setView(list);
-    return builder.create();
+    if (list != nullptr) dialog->setView(list);
+    return dialog;
 }
 
 void showPrefDialog(FragmentManager* manager, DialogFragment* fragment,
