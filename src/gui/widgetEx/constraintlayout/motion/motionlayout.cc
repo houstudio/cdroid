@@ -74,7 +74,6 @@ MotionLayout::~MotionLayout() {
     stopSpringAnimation(); // remove any posted spring frame callback so it never fires on a dead this
     for (auto& kv : mMotions) delete kv.second;
     mMotions.clear();
-    delete mAnimator;
 }
 
 // Read a view's current frame + transforms into a MotionWidget (View -> MotionWidget bridge).
@@ -220,16 +219,12 @@ void MotionLayout::animateTo(float target) {
         return;
     }
     stopSpringAnimation(); // a ValueAnimator transition supersedes any running spring
-    // Retire the outgoing animator's listener BEFORE cancel(): cancel fires onAnimationEnd
-    // synchronously, and that must not read as a completion (AndroidX tells the events apart
-    // by listener identity; the generation token covers queued ticks as well).
+    // The generation token still guards queued ticks against a superseded
+    // completion; the slot release itself ends any outgoing animator.
     ++mAnimatorGeneration;
     const int64_t gen = mAnimatorGeneration;
     const float start = mProgress;
-    if (mAnimator != nullptr) {
-        mAnimator->cancel();
-        delete mAnimator;
-    }
+    mAnimator = nullptr;   // ends/releases any outgoing animator (slot re-assigned below)
     mAnimator = ValueAnimator::ofFloat({start, target});
     mAnimator->setDuration(mTransitionDuration);
     mAnimator->addUpdateListener([this, start, target](ValueAnimator& a) {
@@ -324,11 +319,7 @@ void MotionLayout::animateToWithSpring(float target, float startVelocity,
         return;
     }
     stopSpringAnimation();              // cancel any running spring frame loop
-    if (mAnimator != nullptr) {         // a ValueAnimator-driven transition is mutually exclusive
-        mAnimator->cancel();
-        delete mAnimator;
-        mAnimator = nullptr;
-    }
+    mAnimator = nullptr;                // a ValueAnimator-driven transition is mutually exclusive
     mSpringEngine = std::make_unique<SpringStopEngine>();
     mSpringEngine->springConfig(mProgress, target, startVelocity, mass, stiffness, damping,
                                 stopThreshold, boundary);
@@ -374,10 +365,7 @@ void MotionLayout::animateToWithStopLogic(float target, float startVelocity,
         return;
     }
     stopSpringAnimation(); // a ValueAnimator transition supersedes any running spring
-    if (mAnimator != nullptr) {
-        mAnimator->cancel();
-        delete mAnimator;
-    }
+    mAnimator = nullptr;
     mStopEngine = std::make_unique<StopLogicEngine>();
     // The transition duration (seconds) bounds the profile's max time.
     const float maxTimeSec = mTransitionDuration / 1000.0f;
