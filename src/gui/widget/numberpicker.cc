@@ -22,6 +22,7 @@
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <text/inputtype.h>
+#include <core/inputmethodmanager.h>
 #include <widget/editorinfo.h>
 #include <view/accessibility/accessibilitymanager.h>
 #include <core/color.h>
@@ -576,6 +577,7 @@ bool NumberPicker::onInterceptTouchEvent(MotionEvent& event){
     mIgnoreMoveEvents = false;
     mPerformClickOnTap = false;
     removeAllCallbacks();
+    hideSoftInput();   // AOSP :908 — a fresh gesture parks the field before the tap decides
     if(isHorizontalMode()){
         mLastDownOrMoveEventX = mLastDownEventX = event.getX();
         mLastDownEventTime = event.getEventTime();
@@ -1031,16 +1033,33 @@ bool NumberPicker::performLongClick() {
 }
 
 void NumberPicker::showSoftInput(){
-    if(mHasSelectorWheel){
-	   mInputText->setVisibility(View::VISIBLE);
+    /* AOSP NumberPicker.java:1320 — visibility alone is only half the story:
+     * the tap must also focus the input and SHOW the IME for it (both lines
+     * the port was missing; a bare setVisibility left touch-taps with a
+     * visible-but-unfocused field and no keyboard, while TAB — which focuses
+     * through the navigation path — popped the IME via the TextView
+     * onFocusChanged chain). peekInstance() keeps the getSystemService(null)
+     * arm: no singleton yet -> the whole body is a no-op (getInstance()
+     * would fabricate one). */
+    if(InputMethodManager* imm = InputMethodManager::peekInstance()){
+        if(mHasSelectorWheel){
+            mInputText->setVisibility(View::VISIBLE);
+        }
+        mInputText->requestFocus();
+        imm->showSoftInput(mInputText, 0);
     }
 }
 
 void NumberPicker::hideSoftInput(){
-    if (mInputText->getInputType() != InputType::TYPE_NULL) {
-        if(mHasSelectorWheel){
-            mInputText->setVisibility(View::INVISIBLE);
-        }
+    /* AOSP NumberPicker.java:1333 — hide the IME for the input, then park
+     * the field (the old inputType!=TYPE_NULL gate was an invention: the
+     * field is TYPE_CLASS_NUMBER from the ctor, so the gate never tripped,
+     * and AOSP has no such condition). Same null arm as showSoftInput. */
+    if(InputMethodManager* imm = InputMethodManager::peekInstance()){
+        imm->hideSoftInputFromView(mInputText, 0);
+    }
+    if(mHasSelectorWheel){
+        mInputText->setVisibility(View::INVISIBLE);
     }
 }
 
@@ -1741,6 +1760,9 @@ void NumberPicker::setValueInternal(int current, bool notifyChng){
 }
 
 void NumberPicker::changeValueByOne(bool increment){
+    if(mHasSelectorWheel){
+        hideSoftInput();   // AOSP :1871 — wheel-driven changes close the input session
+    }
     if (!moveToFinalScrollerPosition(mFlingScroller)) {
         moveToFinalScrollerPosition(mAdjustScroller);
     }
