@@ -20,6 +20,7 @@
 #include <core/cdroidefs.h>
 #include <set>
 #include <animation/valueanimator.h>
+#include <utils/StrongPointer.h>
 
 namespace cdroid{
 
@@ -83,13 +84,17 @@ private:
     Runnable mPendingOnStartAction;
     Runnable mPendingOnEndAction;
 
-    std::unordered_map<Animator*, PropertyBundle> mAnimatorMap;
+    // Raw-pointer keys (identity), sp ownership in the VALUE of mAnimatorMap
+    // (AOSP: GC-owned animators; erase releases after the end unwind — the
+    // base's conditional self-pin holds the dispatch window).
+    struct AnimatorMapEntry { sp<Animator> owner; PropertyBundle bundle; };
+    std::unordered_map<Animator*, AnimatorMapEntry> mAnimatorMap;
     std::unordered_map<Animator*, Runnable> mAnimatorSetupMap;
     std::unordered_map<Animator*, Runnable> mAnimatorCleanupMap;
     std::unordered_map<Animator*, Runnable> mAnimatorOnStartMap;
     std::unordered_map<Animator*, Runnable> mAnimatorOnEndMap;
 private:
-    static std::set<Animator*>map2set(const std::unordered_map<Animator*,PropertyBundle>&amap);
+    static std::set<Animator*>map2set(const std::unordered_map<Animator*,AnimatorMapEntry>&amap);
     void animateProperty(int constantName, float toValue);
     void animatePropertyBy(int constantName, float byValue);
     void animatePropertyBy(int constantName, float startValue, float byValue);
