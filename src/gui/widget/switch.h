@@ -2,6 +2,7 @@
 #define __SWITCH_H__
 #include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
+#include <animation/objectanimator.h>
 
 namespace cdroid{
 class AllCapsTransformationMethod;
@@ -93,7 +94,7 @@ private:
     CharSequence* mOnTransformed;
     CharSequence* mOffTransformed;
     //TransformationMethod2 mSwitchTransformationMethod;
-    ObjectAnimator* mPositionAnimator;
+    sp<ObjectAnimator> mPositionAnimator;
     friend class THUMB_POS;
 private:
     void init();

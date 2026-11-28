@@ -129,7 +129,6 @@ void Switch::init(){
 Switch::~Switch(){
     delete mThumbDrawable;
     delete mTrackDrawable;
-    delete mPositionAnimator;
     // Delete the layouts before their text: a Layout dtor may deref its text.
     delete mOnLayout;
     delete mOffLayout;
@@ -691,13 +690,10 @@ void Switch::animateThumbToCheckedState(bool newCheckedState){
     animator->setDuration(THUMB_ANIMATION_DURATION);
     animator->setAutoCancel(true);
     animtorListener.onAnimationEnd=[this](Animator&anim,bool){
-        // Delete THE ENDING animator (AOSP: anonymous, GC-owned). Never delete
-        // through the field: a rapid re-toggle assigns mPositionAnimator = the
-        // NEW animator BEFORE start() auto-cancels the old one, so the old
-        // animator's end-listener would free the brand-new one mid-start()
-        // (valgrind: invalid writes in ValueAnimator::start, SIGSEGV).
+        // AOSP: null only (the animator is GC-owned). The identity guard
+        // covers a re-assign made inside this dispatch (the slot then holds
+        // a different animator than the one ending).
         if (mPositionAnimator == &anim) mPositionAnimator = nullptr;
-        delete &anim;
     };
     animator->addListener(animtorListener);
     mPositionAnimator = animator;
@@ -1054,8 +1050,6 @@ void Switch::jumpDrawablesToCurrentState() {
 
     if (mPositionAnimator && mPositionAnimator->isStarted()) {
         mPositionAnimator->end();
-        delete mPositionAnimator;
-        mPositionAnimator = nullptr;
     }
 }
 
