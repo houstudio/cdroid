@@ -102,8 +102,12 @@ protected:
         pumpFor(50);
         mButton = new Button(&App::getInstance());
         mButton->setText("Button:0");
-        mView->addView(mButton, new ViewGroup::LayoutParams(
-                ViewGroup::LayoutParams::MATCH_PARENT, 40));
+        // LinearLayout's own LayoutParams type: feeding a bare
+        // ViewGroup::LayoutParams makes addViewInner copy-convert it (AOSP
+        // java:5297-5299; the port keeps the source caller-owned) and strands
+        // the source object here — 24B leaked on every SetUp.
+        mView->addView(mButton, new LinearLayout::LayoutParams(
+                LinearLayout::LayoutParams::MATCH_PARENT, 40));
         pumpFor(50);
         mLayoutTransition = new LayoutTransition();
     }
@@ -148,8 +152,9 @@ protected:
     Button* clickButton() {
         Button* newButton = new Button(&App::getInstance());
         newButton->setText("Button:" + std::to_string(++mCount));
-        mView->addView(newButton, 0, new ViewGroup::LayoutParams(
-                ViewGroup::LayoutParams::MATCH_PARENT, 40));
+        // Same as SetUp: the LinearLayout's own type, no stranded source.
+        mView->addView(newButton, 0, new LinearLayout::LayoutParams(
+                LinearLayout::LayoutParams::MATCH_PARENT, 40));
         pumpFor(100);
         mLastButton = newButton;
         return newButton;

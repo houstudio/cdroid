@@ -23,11 +23,8 @@
 //    the asset cannot be added from this ports-only change, so the case is a
 //    named GTEST_SKIP. (The framework attr-read seam itself IS ported:
 //    view.cc View_defaultFocusHighlightEnabled case reads it.)
-//  - ImageView overrides isDefaultFocusHighlightNeeded (android-36
-//    ImageView.java:1735) — CDROID's View::isDefaultFocusHighlightNeeded is
-//    non-virtual and un-overridden, so the ImageView leg of
-//    testIsDefaultFocusHighlightNeeded is a named GTEST_SKIP (the ported leg
-//    is kept, dormant, behind the skip).
+//  - ImageView's isDefaultFocusHighlightNeeded override is ported
+//    (android-36 ImageView.java:1735-1739), so the image-drawable leg runs.
 //
 // Expected-red note: AOSP View initializes mDefaultFocusHighlightEnabled = true
 // (android-36 View.java:5343) — ListView/EditText then turn it off through the
@@ -201,27 +198,6 @@ TEST_F(ViewDefaultFocusHighlightCts, testIsDefaultFocusHighlightNeeded) {
         }
     }
     for (int i = 0; i < DRAWABLE_COUNT; i++) delete drawables[i];
-
-    // ImageView
-    //   android-36 ImageView.java:1735:
-    //     @Override
-    //     public boolean isDefaultFocusHighlightNeeded(Drawable background,
-    //             Drawable foreground) {
-    //         final boolean lackFocusState = getDrawable() == null
-    //                 || !getDrawable().isStateful()
-    //                 || !getDrawable().hasFocusStateSpecified();
-    //         return super.isDefaultFocusHighlightNeeded(background, foreground)
-    //                 && lackFocusState;
-    //     }
-    // CDROID's View::isDefaultFocusHighlightNeeded (view.h) is non-virtual and
-    // ImageView does not override it, so the image-drawable leg of the CTS
-    // matrix (expected = lackFocusState[i] && lackFocusState[j] &&
-    // lackFocusState[k]) cannot hold. Gap for coordinator gap-fill; the verbatim
-    // leg is kept as imageViewHighlightNeededLeg(), dormant until the override
-    // lands.
-    GTEST_SKIP() << "framework gap: ImageView::isDefaultFocusHighlightNeeded not ported "
-                    "(ImageView.java:1735-1739); View::isDefaultFocusHighlightNeeded is "
-                    "non-virtual, so the ImageView leg of the CTS matrix cannot run";
 
     imageViewHighlightNeededLeg();
 }

@@ -175,7 +175,21 @@ public:
         env->buildStage();
         pumpFor(20);            // first traversal of the fresh stage
     }
-    static void resetCaseLight(){/*light variant parked - see recycleStage*/}
+    /* Light variant, revived for the results-pane (non-ci) mode. There the
+       recycle above is skipped (the pane cannot follow a recycled window), so
+       cross-case state survived: the 1128 bare-mode family - a touch-mode
+       case (e.g. TextViewCts3.TextIsSelectableFocusAndOnClick enters touch
+       mode and leaves it set) poisoned every later keyboard/focus case
+       (requestFocus on focusable-not-in-touch-mode views fails; the 2-test
+       repro: -ci 2/2 green, bare red). A fresh stage's AttachInfo is born
+       mInTouchMode=false (view.cc AttachInfo ctor), so resetting just that
+       flag through the sanctioned entry (never a bare flag write -
+       ensureTouchMode also dispatches OnTouchModeChanged and restores
+       default focus via leaveTouchMode) restores the fresh-stage initial
+       state without killing the pane. */
+    static void resetCaseLight(){
+        if(mStage != nullptr) mStage->ensureTouchMode(false);
+    }
     void TearDown()override{
         printf("GUIEnvironment TearDown\r\n");
         /* Fresh-activity parity (AOSP: a new Activity per test = fresh
@@ -194,6 +208,13 @@ public:
     }
     static GUIEnvironment*getInstance(){
         return mInst;
+    }
+    /* True when the left results pane is built (bare / interactive runs);
+       -ci runs false. recycleStage skips itself in this mode, so the per-case
+       teardown falls back to resetCaseLight. */
+    static bool isResultsUIMode(){
+        GUIEnvironment*env = getInstance();
+        return env != nullptr && env->mBuildResultsUI;
     }
     /* The one shared Window. */
     static cdroid::Window*stage(){

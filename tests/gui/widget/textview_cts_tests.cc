@@ -3340,6 +3340,7 @@ TEST_F(TextViewCts, AccessRawContentType) {
 }
 
 TEST_F(TextViewCts, AccessMaxLines) {
+    mTextView->setIncludeFontPadding(false);
     mTextView->setWidth((int) (mTextView->getPaint().measureText(LONG_TEXT) / 4));
     mTextView->setText(LONG_TEXT);
     pumpFor(100);

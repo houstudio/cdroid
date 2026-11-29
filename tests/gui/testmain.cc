@@ -367,8 +367,14 @@ public:
         /* Fresh-Activity parity (plan A): recycle the stage itself in pure
            mode - the shared observer, stage queue and focus/touch-mode state
            die with the old window; the next case starts on a virgin stage.
-           The structural end of the cross-suite pollution family. */
-        GUIEnvironment::recycleStage();
+           The structural end of the cross-suite pollution family.
+           Results-pane mode keeps the long-lived stage (recycleStage early-
+           returns on mBuildResultsUI), so its stale focus/touch-mode state
+           gets the light reset instead. */
+        if(GUIEnvironment::isResultsUIMode())
+            GUIEnvironment::resetCaseLight();   // long-lived stage: light reset
+        else
+            GUIEnvironment::recycleStage();      // fresh window per case (plan A)
     }
 };
 
