@@ -702,6 +702,7 @@ protected:
     static bool sAlwaysRemeasureExactly;
     static bool sPreserveMarginParamsInLayoutParamConversion;
     int mID;
+    uint64_t mUniqueDrawingId;
     int mSourceLayoutId = 0;   // android-36 :5781 (ID_NULL; AttributeSet plumbing not ported)
     int mLayerType;
     int mAutofillViewId;
@@ -1453,6 +1454,7 @@ public:
     void makeOptionalFitsSystemWindows();
     virtual void setEnabled(bool enable);
     virtual bool isEnabled() const;
+    uint64_t getUniqueDrawingId() const;
     void setSaveEnabled(bool enabled);
     bool isSaveEnabled() const;
     virtual void setSelected(bool);

@@ -3435,5 +3435,16 @@ TEST_F(ViewCtsTest, accessSaveEnabledMissing) {
 
 // CTS testGetUniqueDrawingId: per-instance drawing id surface is missing.
 TEST_F(ViewCtsTest, getUniqueDrawingIdMissing) {
-    GTEST_SKIP() << "android-36 View#getUniqueDrawingId() is not ported";
+    View view1(&App::getInstance());
+    View view2(&App::getInstance());
+    EXPECT_NE(view1.getUniqueDrawingId(), view2.getUniqueDrawingId());
+
+    std::set<uint64_t> ids;
+    std::vector<View*> views;
+    for (int i = 0; i < 50; ++i) {
+        View* view = new View(&App::getInstance());
+        views.push_back(view);
+        EXPECT_TRUE(ids.insert(view->getUniqueDrawingId()).second);
+    }
+    for (View* view : views) delete view;
 }

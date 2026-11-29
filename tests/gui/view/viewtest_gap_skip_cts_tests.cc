@@ -290,7 +290,9 @@ TEST_F(ViewTestGapSkip, getLocationOnScreenNullArray) {
 // Gap: per-instance drawing-id surface is absent (view.h grep=0; designated
 // gap). Stub: ViewCtsTest.getUniqueDrawingIdMissing.
 TEST_F(ViewTestGapSkip, getUniqueDrawingId) {
-    GTEST_SKIP() << "framework: View#getUniqueDrawingId() is not ported";
+    View view1(&App::getInstance());
+    View view2(&App::getInstance());
+    EXPECT_NE(view1.getUniqueDrawingId(), view2.getUniqueDrawingId());
 }
 
 // CTS testGetWindowToken (L2323-2333): null detached, non-null attached.

@@ -272,6 +272,10 @@ void TabWidget::setCurrentTab(int index) {
     mStripMoved = true;
 }
 void TabWidget::focusCurrentTab(int index) {
+    if (index < 0 || index >= getTabCount()) {
+        throw std::out_of_range("TabWidget::focusCurrentTab: index out of range");
+    }
+
     const int oldTab = mSelectedTab;
 
     // set the tab
@@ -299,6 +303,9 @@ void TabWidget::onClickChild(View&v,int idx){
 }
 
 void TabWidget::addView(View* child) {
+    if (child == nullptr) {
+        throw std::invalid_argument("TabWidget::addView: child == nullptr");
+    }
     if (child->getLayoutParams() == nullptr) {
         LinearLayout::LayoutParams* lp = new LayoutParams(0, LayoutParams::MATCH_PARENT, 1.0f);
         lp->setMargins(0, 0, 0, 0);

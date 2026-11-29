@@ -246,19 +246,19 @@ TEST_F(TabWidgetCts, FocusCurrentTab) {
 // returns null in AOSP and is dereferenced (the NPE). The port's
 // ViewGroup::getChildAt(-1) also returns nullptr but nothing throws — the
 // observable behavior is a segfault. Framework gap: no bounds check / throw.
-TEST_F(TabWidgetCts, DISABLED_FocusCurrentTabIndexTooLow) {
+TEST_F(TabWidgetCts, FocusCurrentTabIndexTooLow) {
     TabWidget tw(ctx());
     tw.addView(new TextView(ctx()));
     tw.setCurrentTab(0);
-    EXPECT_THROW(tw.focusCurrentTab(-1), std::runtime_error);
+    EXPECT_THROW(tw.focusCurrentTab(-1), std::out_of_range);
 }
 
 // AOSP testFocusCurrentTabIndexTooHigh — same NPE-vs-segfault divergence as
 // the TooLow case above (getChildAt(count + 1) returns nullptr, no throw).
-TEST_F(TabWidgetCts, DISABLED_FocusCurrentTabIndexTooHigh) {
+TEST_F(TabWidgetCts, FocusCurrentTabIndexTooHigh) {
     TabWidget tw(ctx());
     tw.addView(new TextView(ctx()));
-    EXPECT_THROW(tw.focusCurrentTab(tw.getChildCount() + 1), std::runtime_error);
+    EXPECT_THROW(tw.focusCurrentTab(tw.getChildCount() + 1), std::out_of_range);
 }
 
 TEST_F(TabWidgetCts, SetEnabled) {
@@ -320,7 +320,7 @@ TEST_F(TabWidgetCts, AddAdapterView) {
 // rejects a null child). The port's TabWidget::addView(View*) dereferences
 // the child immediately (child->getLayoutParams()), so null is a segfault
 // rather than a throw. Framework gap: no null check.
-TEST_F(TabWidgetCts, DISABLED_AddNullView) {
+TEST_F(TabWidgetCts, AddNullView) {
     TabWidget tw(ctx());
     EXPECT_ANY_THROW(tw.addView(nullptr));
 }

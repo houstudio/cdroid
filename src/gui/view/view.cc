@@ -18,6 +18,8 @@
 #include <cstring>
 #include <algorithm>
 #include <cfloat>
+#include <atomic>
+#include <cstdint>
 #include <cmath>
 #include <view/view.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
@@ -741,6 +743,8 @@ void View::initView(){
     mViewCount ++;
     LOGV_IF(View::VIEW_DEBUG,"mViewCount=%d",mViewCount);
     mID = mLabelForId = NO_ID;
+    static std::atomic<uint64_t> sUniqueDrawingId(1);
+    mUniqueDrawingId = sUniqueDrawingId.fetch_add(1);
     mLongClickX = NAN;
     mLongClickY = NAN;
     mAutofillViewId = NO_ID;
@@ -6042,6 +6046,10 @@ bool View::canTakeFocus()const{
 
 void View::setSaveEnabled(bool enabled) {
     setFlags(enabled ? 0 : SAVE_DISABLED, SAVE_DISABLED_MASK);
+}
+
+uint64_t View::getUniqueDrawingId() const {
+    return mUniqueDrawingId;
 }
 
 bool View::isSaveEnabled() const {
