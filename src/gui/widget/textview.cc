@@ -285,6 +285,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     bool hasMaxEms=false,hasEms=false,hasMinEms=false,hasWidth=false;
     int maxEmsV=-1,emsV=-1,minEmsV=-1,widthV=-1;
     bool includeFontPadding=true, cursorVisible=true, enabledAttr=isEnabled();
+    bool useBoundsForWidth = mUseBoundsForWidth;
     int autoLink = mAutoLinkMask;
     bool linksClickable = true;
     int hyphenationFrequency = mHyphenationFrequency;
@@ -415,6 +416,9 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
             break;
         case R::styleable::TextView_cursorVisible:
             cursorVisible = ta->getBoolean(i, true);
+            break;
+        case R::styleable::TextView_useBoundsForWidth:
+            useBoundsForWidth = ta->getBoolean(i, false);
             break;
         case R::styleable::TextView_useLocalePreferredLineHeightForMinimum:
             // AOSP TextView ctor (TextView.java:1650).
@@ -586,6 +590,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     if (hasWidth)  setWidth(widthV);
 
     if (!includeFontPadding) setIncludeFontPadding(false);
+    setUseBoundsForWidth(useBoundsForWidth);
     if (!cursorVisible) setCursorVisible(false);
     setEnabled(enabledAttr);
     setAutoLinkMask(autoLink);

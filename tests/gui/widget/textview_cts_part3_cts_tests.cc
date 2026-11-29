@@ -1665,10 +1665,14 @@ TEST_F(TextViewCts3, XmlIsSingleLineTrue) {
 
 // CTS testXmlIsSingleLineFalse (TextViewTest.java:4644).
 TEST_F(TextViewCts3, XmlIsSingleLineFalse) {
-    GTEST_SKIP() << "fixture is in the pak (layout/textview_singleline, the "
-                    "same file XmlIsSingleLineTrue inflates, R.id."
-                    "textview_singleline_false) — a one-line mirror of the "
-                    "live true arm, still unclaimed by a conversion batch";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_singleline, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+
+    TextView* tv = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::textview_singleline_false));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->isSingleLine());
 }
 
 // CTS testSetMaxLinesException (TextViewTest.java:4746) — a regression guard:
@@ -2573,16 +2577,24 @@ TEST_F(TextViewCts3, SetGetJustify) {
 
 // CTS testUseBoundsForWidth_ByXml_false (TextViewTest.java:7112).
 TEST_F(TextViewCts3, UseBoundsForWidthByXmlFalse) {
-    GTEST_SKIP() << "XML-attribute fixture: android:useBoundsForWidth arm; "
-                    "the accessors are ported (setUseBoundsForWidth/"
-                    "getUseBoundsForWidth) but no compiled layout fixture "
-                    "exists in the gui_test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::use_bounds_for_width_false));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->getUseBoundsForWidth());
 }
 
 // CTS testUseBoundsForWidth_ByXml_true (TextViewTest.java:7118).
 TEST_F(TextViewCts3, UseBoundsForWidthByXmlTrue) {
-    GTEST_SKIP() << "XML-attribute fixture: android:useBoundsForWidth arm; "
-                    "same compiled-layout gap as UseBoundsForWidthByXmlFalse";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::use_bounds_for_width_true));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->getUseBoundsForWidth());
 }
 
 // CTS testShiftDrawingOffsetForStartOverhang_ByXml_false (TextViewTest.java:7124).
@@ -2609,17 +2621,24 @@ TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumDefaultTextView) {
 
 // CTS testUseLocalePreferredLineHeightForMinimumTrueTextView (TextViewTest.java:7143).
 TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumTrueTextView) {
-    GTEST_SKIP() << "XML-attribute fixture: android:"
-                    "useLocalePreferredLineHeightForMinimum=\"true\" arm; the "
-                    "setter is ported but no compiled layout fixture exists "
-                    "in the gui_test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::useLocalePreferredLineHeightForMinimumTrueTextView));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isLocalePreferredLineHeightForMinimumUsed());
 }
 
 // CTS testUseLocalePreferredLineHeightForMinimumFalseTextView (TextViewTest.java:7150).
 TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumFalseTextView) {
-    GTEST_SKIP() << "XML-attribute fixture: android:"
-                    "useLocalePreferredLineHeightForMinimum=\"false\" arm; "
-                    "same compiled-layout gap as the True arm";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::useLocalePreferredLineHeightForMinimumFalseTextView));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->isLocalePreferredLineHeightForMinimumUsed());
 }
 
 // CTS testUseLocalePreferredLineHeightForMinimumDefaultEditText
@@ -2632,16 +2651,24 @@ TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumDefaultEditText) {
 
 // CTS testUseLocalePreferredLineHeightForMinimumTrueEditText (TextViewTest.java:7164).
 TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumTrueEditText) {
-    GTEST_SKIP() << "XML-attribute fixture: android:"
-                    "useLocalePreferredLineHeightForMinimum arm on an "
-                    "EditText; no compiled layout fixture in the gui_test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::useLocalePreferredLineHeightForMinimumTrueEditText));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->isLocalePreferredLineHeightForMinimumUsed());
 }
 
 // CTS testUseLocalePreferredLineHeightForMinimumFalseEditText (TextViewTest.java:7171).
 TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumFalseEditText) {
-    GTEST_SKIP() << "XML-attribute fixture: android:"
-                    "useLocalePreferredLineHeightForMinimum arm on an "
-                    "EditText; same compiled-layout gap";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::useLocalePreferredLineHeightForMinimumFalseEditText));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->isLocalePreferredLineHeightForMinimumUsed());
 }
 
 // CTS testSetAndGetCustomSelectionActionModeCallback (TextViewTest.java:7178).

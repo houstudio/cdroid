@@ -103,7 +103,8 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         # target repacked on every build — and repacked AGAIN each time CMake
         # restarted ninja). New res files require a reconfigure (glob
         # snapshots at configure time).
-        file(GLOB_RECURSE _pak_res_files LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
+        file(GLOB_RECURSE _pak_res_files CONFIGURE_DEPENDS
+             LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
         add_custom_command(
             OUTPUT "${PakPath}"
             COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py --shared-lib
@@ -194,22 +195,26 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # Build the dependency set for the OUTPUT rule below: the app's res tree,
     # the builder script, plus every input the branch above baked into
     # extra_args (aapt2 jars, the framework/widgetex link apks, filter jsons,
-    # overlays). Editing any of them repacks exactly this pak; nothing else.
-    file(GLOB_RECURSE _pak_res_files LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
+    # overlays). CONFIGURE_DEPENDS refreshes the res tree for newly added or
+    # removed files, so PAK/R.h regenerate without a manual CMake reconfigure.
+    file(GLOB_RECURSE _pak_res_files CONFIGURE_DEPENDS
+         LIST_DIRECTORIES FALSE "${ResourceDIR}/*")
     set(_pak_dep_extra "")
     set(_pak_byproducts "")
     set(_pak_extra_outputs "")
     if(EXISTS "${CDROID_SDK_RES}")
         list(APPEND _pak_dep_extra "${CDROID_AAPT2}" "${CDROID_ANDROID_JAR}")
         if("${project}" STREQUAL "cdroid")
-            file(GLOB_RECURSE _sdk_res_files LIST_DIRECTORIES FALSE "${CDROID_SDK_RES}/*")
+            file(GLOB_RECURSE _sdk_res_files CONFIGURE_DEPENDS
+                 LIST_DIRECTORIES FALSE "${CDROID_SDK_RES}/*")
             list(APPEND _pak_dep_extra ${_sdk_res_files})
             if(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
                 list(APPEND _pak_dep_extra "${CDROID_SDK_RES_FILTER}")
             endif()
             if(CDROID_OVERLAY)
                 if(IS_DIRECTORY "${CDROID_OVERLAY}")
-                    file(GLOB_RECURSE _ovl_files LIST_DIRECTORIES FALSE "${CDROID_OVERLAY}/*")
+                    file(GLOB_RECURSE _ovl_files CONFIGURE_DEPENDS
+                         LIST_DIRECTORIES FALSE "${CDROID_OVERLAY}/*")
                     list(APPEND _pak_dep_extra ${_ovl_files})
                 else()
                     list(APPEND _pak_dep_extra "${CDROID_OVERLAY}")
@@ -328,7 +333,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # a reconfigure just means no private pak (the shared FULL pak serves —
     # benign, only fatter).
     set(_app_has_locales FALSE)
-    file(GLOB _app_values_dirs LIST_DIRECTORIES TRUE RELATIVE "${ResourceDIR}"
+    file(GLOB _app_values_dirs CONFIGURE_DEPENDS LIST_DIRECTORIES TRUE RELATIVE "${ResourceDIR}"
             "${ResourceDIR}/values-*")
     foreach(_d ${_app_values_dirs})
         # NOTE: cmake's regex has NO {n,m} interval syntax — the old

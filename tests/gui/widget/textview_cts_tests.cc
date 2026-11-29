@@ -1842,9 +1842,11 @@ TEST_F(TextViewCts, CursorDrawable_canBeSet_toDrawable) {
 }
 
 TEST_F(TextViewCts, CursorDrawable_canBeSet_toDrawableResource) {
-    GTEST_SKIP() << "setTextCursorDrawable(@DrawableRes int) is not ported "
-                    "(android-36 TextView.java:4130; only the Drawable overload "
-                    "TextView.java:4113 exists in the port)";
+    TextView* tv = createTextView();
+    tv->setTextCursorDrawable(gui_test::R::drawable::cts_vector_icon);
+    ASSERT_NE(nullptr, tv->getTextCursorDrawable());
+    tv->setTextCursorDrawable(nullptr);
+    delete tv;
 }
 
 TEST_F(TextViewCts, CursorDrawable_canBeSetToNull) {
@@ -1855,8 +1857,13 @@ TEST_F(TextViewCts, CursorDrawable_canBeSetToNull) {
 }
 
 TEST_F(TextViewCts, CursorDrawable_canBeSetToZeroResId) {
-    GTEST_SKIP() << "setTextCursorDrawable(0) needs the @DrawableRes int "
-                    "overload (android-36 TextView.java:4130) — not ported";
+    TextView* tv = createTextView();
+    tv->setTextCursorDrawable(gui_test::R::drawable::cts_vector_icon);
+    ASSERT_NE(nullptr, tv->getTextCursorDrawable());
+
+    tv->setTextCursorDrawable(0);
+    EXPECT_EQ(nullptr, tv->getTextCursorDrawable());
+    delete tv;
 }
 
 // --------------------------------------------------------------------------
