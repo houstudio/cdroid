@@ -1253,7 +1253,10 @@ void setupFlipper(View* page) {
                 return tv;
             }
         };
-        sv->setAdapter(new StackCards(ctx));
+        StackCards* adapter = new StackCards(ctx);
+        sv->setAdapter(adapter);
+        sv->setTag(View::generateViewId(), adapter,
+                   [](void* p) { delete static_cast<StackCards*>(p); });
         sv->updateClickFeedback();
         svUpdate();
         /* AOSP StackView consumes touches itself (tap = performItemClick on
@@ -1310,7 +1313,10 @@ void setupFlipper(View* page) {
                 return tv;
             }
         };
-        avf->setAdapter(new AvafCards(ctx));
+        AvafCards* adapter = new AvafCards(ctx);
+        avf->setAdapter(adapter);
+        avf->setTag(View::generateViewId(), adapter,
+                    [](void* p) { delete static_cast<AvafCards*>(p); });
         auto avfUpdate = [avf, avfStatus, ctx]() {
             if (avfStatus) {
                 avfStatus->setText(ctx->getString(widgetsDemo::R::string::avaf_status_fmt,
