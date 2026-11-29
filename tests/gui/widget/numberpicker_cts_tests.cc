@@ -365,10 +365,8 @@ TEST_F(NumberPickerCts, SetGetTextColor) {
     EXPECT_EQ(Color::RED, picker.getTextColor());
 }
 
-// CTS testSetGetTextColor (input-text half). DISABLED: framework gap — the
-// port's setTextColor (numberpicker.cc:1275) does not propagate to the input
-// EditText, which keeps its themed colors.
-TEST_F(NumberPickerCts, DISABLED_SetGetTextColorPropagatesToInputText) {
+// CTS testSetGetTextColor (input-text half): verify propagation to the input EditText.
+TEST_F(NumberPickerCts, SetGetTextColorPropagatesToInputText) {
     NumberPicker picker(ctx());
     EditText* inputText = picker.getSelectedText();
     ASSERT_NE(nullptr, inputText);
@@ -390,10 +388,8 @@ TEST_F(NumberPickerCts, SetGetTextSize) {
     EXPECT_EQ(20, picker.getTextSize());
 }
 
-// CTS testSetGetTextSize (input-text half). DISABLED: framework gap — the
-// port's setTextSize (numberpicker.cc:1291) does not propagate to the input
-// EditText.
-TEST_F(NumberPickerCts, DISABLED_SetGetTextSizePropagatesToInputText) {
+// CTS testSetGetTextSize (input-text half): verify PX propagation to the input EditText.
+TEST_F(NumberPickerCts, SetGetTextSizePropagatesToInputText) {
     NumberPicker picker(ctx());
     EditText* inputText = picker.getSelectedText();
     ASSERT_NE(nullptr, inputText);

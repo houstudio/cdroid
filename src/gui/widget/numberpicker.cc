@@ -1350,6 +1350,8 @@ void NumberPicker::setTextColor(int color,int color2){
     // The onDraw gradient shader (mPat) bakes the colors in when first built;
     // a runtime color change must drop it or the wheel keeps the old gradient.
     mPat = nullptr;
+    mSelectorWheelPaint.setColor(color);
+    mInputText->setTextColor(color);
     invalidate();
 }
 
@@ -1363,6 +1365,8 @@ void NumberPicker::setTextSize(int size){
 void NumberPicker::setTextSize(int size,int size2){
     mTextSize  = size;
     mTextSize2 = size2;
+    mSelectorWheelPaint.setTextSize(size2);
+    mInputText->setTextSize(TypedValue::COMPLEX_UNIT_PX, size);
     requestLayout();
     invalidate();
 }

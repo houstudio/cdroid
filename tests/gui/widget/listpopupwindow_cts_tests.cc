@@ -747,13 +747,13 @@ TEST_F(ListPopupWindowCts, AccessEpicenterBounds) {
     pumpFor(100);
 }
 
-// Framework gap kept executable-but-disabled: PopupWindow::mSoftInputMode is
-// never initialized (popupwindow.h:85 has the AOSP initializer commented
+// PopupWindow soft-input default is initialized to SOFT_INPUT_STATE_UNCHANGED.
+// Keep this executable arm as a regression for default and setter round-trip:
 // out; android-36 PopupWindow.java:178 defaults it to
 // SOFT_INPUT_STATE_UNCHANGED), so the first assertion below reads
 // indeterminate garbage. The set/get arms are sound — re-enable once the
 // field carries its AOSP default.
-TEST_F(ListPopupWindowCts, DISABLED_AccessSoftInputMethodMode) {
+TEST_F(ListPopupWindowCts, AccessSoftInputMethodMode) {
     show();
 
     // AOSP re-checks the default on a FRESH popup (it builds a second

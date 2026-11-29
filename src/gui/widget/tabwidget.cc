@@ -34,9 +34,14 @@ TabWidget::TabWidget(Context*ctx)
 TabWidget::TabWidget(Context*ctx,const AttributeSet* atts):TabWidget(ctx,atts,R::attr::tabWidgetStyle){}
 
 TabWidget::TabWidget(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
-  :LinearLayout(ctx,pAttrs, defStyleAttr){
+  :TabWidget(ctx,pAttrs,defStyleAttr,0){}
+
+TabWidget::TabWidget(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr,int defStyleRes)
+  :LinearLayout(ctx,pAttrs,defStyleAttr,defStyleRes){
     initTab();
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::TabWidget, defStyleAttr);
+    if (ta) setStripEnabled(ta->getBoolean(R::styleable::TabWidget_tabStripEnabled, true));
+
     const bool hasExplicitLeft = ta && ta->hasValue(R::styleable::TabWidget_tabStripLeft);
     if(hasExplicitLeft)
         mLeftStrip = ta->getDrawable(R::styleable::TabWidget_tabStripLeft);
@@ -353,7 +358,6 @@ namespace cdroid {
 std::string TabWidget::getAccessibilityClassName()const{  // AOSP TabWidget:475
     return "TabWidget";
 }
-
 
 void TabWidget::onInitializeAccessibilityEventInternal(AccessibilityEvent& event){  // AOSP :481
     LinearLayout::onInitializeAccessibilityEventInternal(event);

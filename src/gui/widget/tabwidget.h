@@ -55,6 +55,7 @@ public:
     TabWidget(Context*ctx);   // AOSP TabWidget(Context)
     TabWidget(Context*ctx,const AttributeSet*atts);
     TabWidget(Context*ctx,const AttributeSet* attrs,int defStyleAttr);
+    TabWidget(Context*ctx,const AttributeSet* attrs,int defStyleAttr,int defStyleRes);
     ~TabWidget()override;
     View*getChildTabViewAt(int index);
     int getTabCount()const;

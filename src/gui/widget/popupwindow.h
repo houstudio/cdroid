@@ -125,7 +125,7 @@ private:
     bool mOwnsContentView = false;
 
     int mInputMethodMode = INPUT_METHOD_FROM_FOCUSABLE;
-    int mSoftInputMode;//= WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED;
+    int mSoftInputMode = WindowManager::LayoutParams::SOFT_INPUT_STATE_UNCHANGED;
     int mSplitTouchEnabled = -1;   // -1 = unset sentinel (computeFlags: only explicit true counts)
     bool mFocusable;
     bool mTouchable;

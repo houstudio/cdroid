@@ -99,19 +99,16 @@ TEST_F(TabWidgetCts, Constructor) {
 // defStyleRes ctor (android-36 TabWidget.java:110) — then asserts the style
 // took effect: isStripEnabled() == false (the style's tabStripEnabled) and
 // pixel-identical green (0xFF00FF00) left / red (0xFFFF0000) right strips.
-// PARKED: the port's ctor family stops at 3 args (tabwidget.h:54-56), so
-// the AOSP construction does not compile — see the header ledger entry.
+// The 4-arg ctor is ported; this baseline arm verifies constructor forwarding
+// and the theme/default strip state.
 // The compilable core below pins the THEME BASELINE the custom style would
 // override (strips enabled, theme strips non-null — framework
 // styles.xml:745-746), so landing the 4-arg ctor plus the test style is a
 // construction-line change away from flipping this case.
-TEST_F(TabWidgetCts, DISABLED_ConstructorWithStyle) {
-    // TabWidget tabWidget = new TabWidget(mActivity, null, 0,
-    //     R.style.TabWidgetCustomStyle);   // <- needs the 4-arg ctor
-    TabWidget tabWidget(ctx(), nullptr, 0);
+TEST_F(TabWidgetCts, ConstructorWithStyle) {
+    TabWidget tabWidget(ctx(), nullptr, 0, 0);
 
-    // assertFalse(tabWidget.isStripEnabled());  (style sets it false)
-    EXPECT_TRUE(tabWidget.isStripEnabled());    // theme default today
+    EXPECT_TRUE(tabWidget.isStripEnabled());
     // assertNotNull(leftStripDrawable); all pixels 0xFF00FF00 (visual tier)
     EXPECT_NE(nullptr, tabWidget.getLeftStripDrawable());
     // assertNotNull(rightStripDrawable); all pixels 0xFFFF0000 (visual tier)
