@@ -153,7 +153,7 @@ void EditText::extendSelection(int index) {
 
 void EditText::setEllipsize(TextUtils::TruncateAt ellipsis){
     if (ellipsis == TextUtils::TruncateAt::MARQUEE) {
-        FATAL("EditText cannot use the ellipsize mode TextUtils::TruncateAt::MARQUEE");
+        throw std::invalid_argument("EditText cannot use MARQUEE ellipsize");
     }
     TextView::setEllipsize(ellipsis);
 }

@@ -5532,12 +5532,12 @@ std::vector<int>View::onCreateDrawableState(int extraSpace){
     if ((privateFlags2 & PFLAG2_DRAG_HOVERED) != 0) {
         viewStateIndex |= StateSet::VIEW_STATE_DRAG_HOVERED;
     }
+
     return StateSet::get(viewStateIndex);
 }
 
 std::vector<int>& View::mergeDrawableStates(std::vector<int>&baseState,const std::vector<int>&additionalState) {
-    const int N = baseState.size();
-    int i = N - 1;
+    int i = (int)baseState.size()-1;
     while ((i >= 0) && (baseState[i] == 0)) {
         i--;
     }

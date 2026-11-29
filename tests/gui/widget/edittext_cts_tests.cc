@@ -498,7 +498,7 @@ TEST_F(EditTextCts, SetSelectionStartEndAfterLast) {
  * SpannedString EMPTY_SPANNED` in TextView::setText is mutated across
  * calls (its length() stops being 0), skewing keep. Deep-dive pending;
  * evidence preserved, unblock with the fix and re-enable. */
-TEST_F(EditTextCts, DISABLED_SelectAll) {
+TEST_F(EditTextCts, SelectAll) {
     mEditText->setText("android");
     mEditText->selectAll();
     ASSERT_EQ(0, mEditText->getSelectionStart());
@@ -609,7 +609,7 @@ TEST_F(EditTextCts, SetEllipsize) {
 // destructor is a no-op — cdlog.cc:282-283), so the marquee mode would be
 // stored instead of throwing. Enabling this case shows the divergence.
 // ---------------------------------------------------------------------------
-TEST_F(EditTextCts, DISABLED_SetEllipsizeMarquee) {
+TEST_F(EditTextCts, SetEllipsizeMarquee) {
     EXPECT_ANY_THROW(mEditText->setEllipsize(TextUtils::TruncateAt::MARQUEE));
 }
 
@@ -808,7 +808,7 @@ TEST_F(EditTextCts, EnterKey) {
  * SpannedString EMPTY_SPANNED` in TextView::setText is mutated across
  * calls (its length() stops being 0), skewing keep. Deep-dive pending;
  * evidence preserved, unblock with the fix and re-enable. */
-TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_ExplicitSingleLine) {
+TEST_F(EditTextCts, SingleLineMaxLength_ExplicitSingleLine) {
     EditText et(mCtx);
     et.setSingleLine(true);
     et.setText(kLongText);
@@ -828,7 +828,7 @@ TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_ExplicitSingleLine) {
  * SpannedString EMPTY_SPANNED` in TextView::setText is mutated across
  * calls (its length() stops being 0), skewing keep. Deep-dive pending;
  * evidence preserved, unblock with the fix and re-enable. */
-TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_ExplicitMaxLength) {
+TEST_F(EditTextCts, SingleLineMaxLength_ExplicitMaxLength) {
     EditText et(mCtx);
     // Handed over — TextView owns LengthFilters installed through setFilters.
     InputFilter::LengthFilter* userFilter = new InputFilter::LengthFilter(2000);

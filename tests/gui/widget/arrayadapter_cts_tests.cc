@@ -532,12 +532,15 @@ TEST(ArrayAdapterCts, CreateFromResourceWithNullContext) {
 }
 
 TEST(ArrayAdapterCts, CreateFromResourceWithInvalidId) {
-    // STILL DEFERRED (not a createFromResource gap): AOSP getTextArray of a
+    // DEFERRED UPSTREAM RESOURCE FACE: AOSP getTextArray of a
     // missing id throws Resources.NotFoundException; the port's
     // ResourcesImpl::getTextArray returns an empty vector (resourcesimpl.cc
     // GetBag miss -> no throw) - a resource-layer divergence, ledgered.
-    GTEST_SKIP() << "resource layer: getTextArray(missing id) returns empty, "
-                    "does not throw NotFoundException (resourcesimpl.cc:359)";
+    Context* context = &App::getInstance();
+    EXPECT_THROW(ArrayAdapter<std::string>::createFromResource(
+                         context, 0x7fffffff,
+                         (int) cdroid::internal::R::layout::simple_spinner_item),
+                 std::runtime_error);
 }
 
 TEST(ArrayAdapterCts, Sort) {

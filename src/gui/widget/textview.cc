@@ -2226,6 +2226,23 @@ void TextView::setText(CharSequence* text, TextView::BufferType type, bool notif
         if (text != original) freeOrphan(original);
     }
 
+    // AOSP TextView.setText(CharSequence, BufferType) applies every installed
+    // InputFilter before wrapping the result in Editable/Spannable.
+    {
+        SpannedString empty(u"");
+        for (size_t i = 0; i < mFilters.size(); ++i) {
+            InputFilter* filter = mFilters[i];
+            if (filter == nullptr) continue;
+            CharSequence* original = text;
+            CharSequence* filtered = filter->filter(text, 0, text->length(),
+                    &empty, 0, 0);
+            if (filtered != nullptr && filtered != text) {
+                text = filtered;
+                freeOrphan(original);
+            }
+        }
+    }
+
     if (!mUserSetTextScaleX) mTextPaint.setTextScaleX(1.0f);
 
     // Marquee-via-span trigger (AOSP 7355-7365): if the text has a MARQUEE
@@ -5148,11 +5165,11 @@ void TextView::applySingleLine(bool singleLine, bool applyTransformation, bool c
          * live text: build the truncated copy through the new filter chain
          * and adopt it via the kept-guarded setText. */
         CharSequence* text = mText;
-        static SpannedString EMPTY_SPANNED(u"");
+        SpannedString emptySpanned(u"");
         bool changed = false;
         for (InputFilter* filter : newFilters) {
             CharSequence* out = filter->filter(text, 0, text->length(),
-                    &EMPTY_SPANNED, 0, 0);
+                    &emptySpanned, 0, 0);
             if (out != nullptr && out != text) {
                 /* owned replacement (LengthFilter news a String); the old
                  * intermediate is superseded - free non-mText intermediates. */

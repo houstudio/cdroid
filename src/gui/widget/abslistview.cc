@@ -600,10 +600,14 @@ int AbsListView::getCheckedItemPosition()const {
 }
 
 int AbsListView::getCheckedItemPositions(SparseBooleanArray&array) {
-    if (mChoiceMode != CHOICE_MODE_NONE) {
-        return mCheckStates->size();
+    array.clear();
+    if (mChoiceMode == CHOICE_MODE_NONE || mCheckStates == nullptr) {
+        return 0;
     }
-    return 0;
+    for (size_t i = 0; i < mCheckStates->size(); ++i) {
+        array.put(mCheckStates->keyAt(i), mCheckStates->valueAt(i));
+    }
+    return (int)array.size();
 }
 
 int AbsListView::getCheckedItemIds(std::vector<long>&ids)const {

@@ -354,7 +354,10 @@ std::vector<std::string> ResourcesImpl::getStringArray(int id) const {
     std::vector<std::string> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
     out.reserve(count);
@@ -378,7 +381,10 @@ std::vector<std::u16string> ResourcesImpl::getTextArray(int id) const {
     std::vector<std::u16string> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
     out.reserve(count);
@@ -399,7 +405,10 @@ std::vector<int> ResourcesImpl::getIntArray(int id) const {
     std::vector<int> out;
     AssetManager2& am2 = getAssets()->getAssetManager2();
     auto bagResult = am2.GetBag((uint32_t)id);
-    if (!bagResult.has_value()) return out;
+    if (!bagResult.has_value()) {
+        throw std::runtime_error("Resources array resource not found: id=0x" +
+                std::to_string((uint32_t)id));
+    }
     const ResolvedBag* bag = *bagResult;
     const size_t count = bag->entry_count;
     out.resize(count, 0);   // Java int[] is zero-initialized; non-int entries stay 0

@@ -897,7 +897,7 @@ TEST_F(ListViewCts, AccessItemChecked) {
 // never fills its out-array — it only returns the size — so every
 // array.get(n) assertion would read an empty snapshot. Framework gap; the
 // executable case above covers the same state through isItemChecked.
-TEST_F(ListViewCts, DISABLED_AccessItemCheckedGetCheckedPositionsArray) {
+TEST_F(ListViewCts, AccessItemCheckedGetCheckedPositionsArray) {
     mListView->setChoiceMode(ListView::CHOICE_MODE_MULTIPLE);
     mListView->setItemChecked(1, true);
     SparseBooleanArray array;
