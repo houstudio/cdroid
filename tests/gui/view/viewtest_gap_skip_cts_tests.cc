@@ -38,7 +38,16 @@ protected:
 // ViewCtsTest.focusChangeHooks). AOSP keeps mOnFocusChangeListener and returns
 // it — one accessor + the member already stores the listener.
 TEST_F(ViewTestGapSkip, accessOnFocusChangeListener) {
-    GTEST_SKIP() << "framework: View#getOnFocusChangeListener() is not ported";
+    View view(&App::getInstance());
+    EXPECT_FALSE(view.getOnFocusChangeListener());
+
+    bool changed = false;
+    View::OnFocusChangeListener listener = [&changed](View&, bool) { changed = true; };
+    view.setOnFocusChangeListener(listener);
+    ASSERT_TRUE(view.getOnFocusChangeListener());
+
+    view.getOnFocusChangeListener()(view, true);
+    EXPECT_TRUE(changed);
 }
 
 // CTS testAccessSaveEnabled (L1774-1783): flag default + setter.
@@ -51,7 +60,10 @@ TEST_F(ViewTestGapSkip, accessOnFocusChangeListener) {
 // SAVE_ENABLED mViewFlags bit + saveHierarchyState honoring it). Consistent
 // stub already recorded as ViewCtsTest.accessSaveEnabledMissing.
 TEST_F(ViewTestGapSkip, accessSaveEnabled) {
-    GTEST_SKIP() << "framework: View#setSaveEnabled(boolean)/isSaveEnabled() are not ported";
+    View view(&App::getInstance());
+    EXPECT_TRUE(view.isSaveEnabled());
+    view.setSaveEnabled(false);
+    EXPECT_FALSE(view.isSaveEnabled());
 }
 
 // CTS testGetTouchables (L2575-2594): plain 0 -> clickable self -> disabled 0.
@@ -68,7 +80,16 @@ TEST_F(ViewTestGapSkip, accessSaveEnabled) {
 // over it. Stub recorded as ViewCtsTest.getTouchablesMissing; the plain-0 arm
 // is live in ViewCtsTest.addTouchables-style coverage.
 TEST_F(ViewTestGapSkip, getTouchables) {
-    GTEST_SKIP() << "framework: View#getTouchables() is not ported (addTouchables exists)";
+    View view(&App::getInstance());
+    EXPECT_EQ(0u, view.getTouchables().size());
+
+    view.setClickable(true);
+    std::vector<View*> touchables = view.getTouchables();
+    ASSERT_EQ(1u, touchables.size());
+    EXPECT_EQ(&view, touchables[0]);
+
+    view.setEnabled(false);
+    EXPECT_EQ(0u, view.getTouchables().size());
 }
 
 // CTS testOnFocusChanged (L3500-3517): requestFocus fires onFocusChanged AND

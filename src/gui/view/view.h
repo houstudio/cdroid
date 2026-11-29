@@ -1213,7 +1213,8 @@ public:
     virtual void setOnLongClickListener(const OnLongClickListener& l);
     void setOnContextClickListener(const OnContextClickListener& l);
     void setOnCreateContextMenuListener(const OnCreateContextMenuListener& l);
-    virtual void setOnFocusChangeListener(const OnFocusChangeListener& listtener); 
+    virtual void setOnFocusChangeListener(const OnFocusChangeListener& listtener);
+    OnFocusChangeListener getOnFocusChangeListener() const;
     virtual void setOnScrollChangeListener(const OnScrollChangeListener& l);
     void  addOnLayoutChangeListener(const OnLayoutChangeListener& listener);
     void  removeOnLayoutChangeListener(const OnLayoutChangeListener& listener);
@@ -1452,6 +1453,8 @@ public:
     void makeOptionalFitsSystemWindows();
     virtual void setEnabled(bool enable);
     virtual bool isEnabled() const;
+    void setSaveEnabled(bool enabled);
+    bool isSaveEnabled() const;
     virtual void setSelected(bool);
     bool isSelected()const;
     bool fitSystemWindowsInt(Rect& insets);
@@ -1535,7 +1538,8 @@ public:
     View*findUserSetNextFocus(View*root,int direction)const;
     View*findUserSetNextKeyboardNavigationCluster(View*root,int direction)const;
     View*findKeyboardNavigationCluster()const;
-    virtual void addTouchables(std::vector<View*>& views);
+    virtual void addTouchables(std::vector<View*>& views) const;
+    std::vector<View*> getTouchables() const;
     virtual void addFocusables(std::vector<View*>& views,int direction);
     virtual void addFocusables(std::vector<View*>& views,int direction,int focusableMode);
 

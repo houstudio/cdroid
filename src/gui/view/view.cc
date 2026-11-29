@@ -3334,6 +3334,11 @@ void View::setOnFocusChangeListener(const OnFocusChangeListener& listtener){
     getListenerInfo()->mOnFocusChangeListener = listtener;
 }
 
+View::OnFocusChangeListener View::getOnFocusChangeListener() const{
+    return mListenerInfo != nullptr ? mListenerInfo->mOnFocusChangeListener
+                                    : OnFocusChangeListener();
+}
+
 void View::addOnLayoutChangeListener(const OnLayoutChangeListener& listener){
     auto& listeners = getListenerInfo()->mOnLayoutChangeListeners;
     if (std::find(listeners.begin(), listeners.end(), listener) != listeners.end()) return;
@@ -6035,6 +6040,14 @@ bool View::canTakeFocus()const{
             && (/*sCanFocusZeroSized ||*/ !isLayoutValid() || hasSize());
 }
 
+void View::setSaveEnabled(bool enabled) {
+    setFlags(enabled ? 0 : SAVE_DISABLED, SAVE_DISABLED_MASK);
+}
+
+bool View::isSaveEnabled() const {
+    return (mViewFlags & SAVE_DISABLED_MASK) != SAVE_DISABLED;
+}
+
 void View::setFlags(int flags,int mask) {
     const bool accessibilityEnabled = AccessibilityManager::getInstance(mContext).isEnabled();
     const bool oldIncludeForAccessibility = accessibilityEnabled && includeForAccessibility();
@@ -8184,7 +8197,13 @@ void View::updateFocusedInCluster(View* oldFocus,int direction){
     }
 }
 
-void View::addTouchables(std::vector<View*>& views){
+std::vector<View*> View::getTouchables() const{
+    std::vector<View*> result;
+    addTouchables(result);
+    return result;
+}
+
+void View::addTouchables(std::vector<View*>& views) const{
     const int viewFlags = mViewFlags;
     if (((viewFlags & CLICKABLE) == CLICKABLE || (viewFlags & LONG_CLICKABLE) == LONG_CLICKABLE
             || (viewFlags & CONTEXT_CLICKABLE) == CONTEXT_CLICKABLE)

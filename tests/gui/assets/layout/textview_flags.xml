@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/use_bounds_for_width_false"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useBoundsForWidth="false" />
+
+    <TextView
+        android:id="@+id/use_bounds_for_width_true"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useBoundsForWidth="true" />
+
+    <TextView
+        android:id="@+id/useLocalePreferredLineHeightForMinimumDefaultTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample" />
+
+    <TextView
+        android:id="@+id/useLocalePreferredLineHeightForMinimumTrueTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useLocalePreferredLineHeightForMinimum="true" />
+
+    <TextView
+        android:id="@+id/useLocalePreferredLineHeightForMinimumFalseTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useLocalePreferredLineHeightForMinimum="false" />
+
+    <EditText
+        android:id="@+id/useLocalePreferredLineHeightForMinimumDefaultEditText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample" />
+
+    <EditText
+        android:id="@+id/useLocalePreferredLineHeightForMinimumTrueEditText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useLocalePreferredLineHeightForMinimum="true" />
+
+    <TextView
+        android:id="@+id/shift_draw_offset_false"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:shiftDrawingOffsetForStartOverhang="false" />
+
+    <TextView
+        android:id="@+id/shift_draw_offset_true"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:shiftDrawingOffsetForStartOverhang="true" />
+
+    <EditText
+        android:id="@+id/useLocalePreferredLineHeightForMinimumFalseEditText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="sample"
+        android:useLocalePreferredLineHeightForMinimum="false" />
+
+</LinearLayout>

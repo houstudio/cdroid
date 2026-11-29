@@ -245,6 +245,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     initView();
     // Bitfields carry no C++14 NSDMI — restore the old in-class determinism.
     mUseBoundsForWidth = false;
+    mShiftDrawingOffsetForStartOverhang = false;
     mUseFallbackLineSpacing = true;   // Android: targetSdk >= P default
     mListenerChanged = false;
     mIsPrimePointerFromHandleView = false;   // the ninth ex-NSDMI bit (first read at the :4590 prime-pointer compare)
@@ -286,6 +287,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     int maxEmsV=-1,emsV=-1,minEmsV=-1,widthV=-1;
     bool includeFontPadding=true, cursorVisible=true, enabledAttr=isEnabled();
     bool useBoundsForWidth = mUseBoundsForWidth;
+    bool shiftDrawingOffsetForStartOverhang = mShiftDrawingOffsetForStartOverhang;
     int autoLink = mAutoLinkMask;
     bool linksClickable = true;
     int hyphenationFrequency = mHyphenationFrequency;
@@ -419,6 +421,9 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
             break;
         case R::styleable::TextView_useBoundsForWidth:
             useBoundsForWidth = ta->getBoolean(i, false);
+            break;
+        case R::styleable::TextView_shiftDrawingOffsetForStartOverhang:
+            shiftDrawingOffsetForStartOverhang = ta->getBoolean(i, false);
             break;
         case R::styleable::TextView_useLocalePreferredLineHeightForMinimum:
             // AOSP TextView ctor (TextView.java:1650).
@@ -591,6 +596,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
 
     if (!includeFontPadding) setIncludeFontPadding(false);
     setUseBoundsForWidth(useBoundsForWidth);
+    setShiftDrawingOffsetForStartOverhang(shiftDrawingOffsetForStartOverhang);
     if (!cursorVisible) setCursorVisible(false);
     setEnabled(enabledAttr);
     setAutoLinkMask(autoLink);
@@ -1995,6 +2001,17 @@ void TextView::setJustificationMode(int justificationMode) {
         invalidate();
     }
 }
+void TextView::setShiftDrawingOffsetForStartOverhang(bool shift) {
+    if (mShiftDrawingOffsetForStartOverhang != shift) {
+        mShiftDrawingOffsetForStartOverhang = shift;
+        if (mLayout != nullptr) {
+            nullLayouts();
+            requestLayout();
+            invalidate();
+        }
+    }
+}
+
 void TextView::setUseBoundsForWidth(bool useBoundsForWidth) {
     if (mUseBoundsForWidth != useBoundsForWidth) {
         mUseBoundsForWidth = useBoundsForWidth;
@@ -3331,6 +3348,11 @@ int TextView::getLineHeight()const {
     return (int)std::round(lineHeightF);
 }
 
+void TextView::setLineHeight(int unit, float lineHeight) {
+    if (lineHeight < 0) throw std::invalid_argument("lineHeight must be >= 0");
+    setLineHeight((int) std::round(applyDimension(unit, lineHeight, getDisplayMetricsOrSystem())));
+}
+
 void TextView::setLineHeight(int lineHeight) {
     /* AOSP setLineHeightPx:6553-6555. */
     if (lineHeight < 0) throw std::invalid_argument("lineHeight must be >= 0");
@@ -3434,7 +3456,8 @@ bool TextView::suggestedSizeFitsInSpace(int suggestedSizeInPx,const RectF& avail
     .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
     .setTextDirection(getTextDirectionHeuristic())
     .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
-    .setUseBoundsForWidth(mUseBoundsForWidth);
+    .setUseBoundsForWidth(mUseBoundsForWidth)
+    .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang);
 
     // AOSP leans on GC for this probe layout; the port owns it — RAII frees it
     // on every exit (all three return paths below used to leak one per call).
@@ -3768,6 +3791,7 @@ void TextView::makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics
             .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
             .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
             .setUseBoundsForWidth(mUseBoundsForWidth)
+            .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
             .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
             if (shouldEllipsize) {
                 builder->setEllipsize(mEllipsize)
@@ -3825,6 +3849,7 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setJustificationMode(mJustificationMode)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
         .setUseBoundsForWidth(mUseBoundsForWidth)
+        .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
         .setMinimumFontMetrics(getResolvedMinimumFontMetrics())
         // android-36 :11110 passes null when a key listener is present —
         // feed the null sentinel, not NONE (review 3c A2).
@@ -3883,6 +3908,7 @@ Layout* TextView::makeSingleLayout(int wantWidth, BoringLayout::Metrics* boring,
         .setMaxLines(mMaxMode == LINES ? mMaximum : INT_MAX)
         .setLineBreakConfig(LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle))
         .setUseBoundsForWidth(mUseBoundsForWidth)
+        .setShiftDrawingOffsetForStartOverhang(mShiftDrawingOffsetForStartOverhang)
         .setMinimumFontMetrics(getResolvedMinimumFontMetrics());
         if (shouldEllipsize) {
             builder->setEllipsize(effectiveEllipsize)
@@ -5885,6 +5911,12 @@ void TextView::setInputType(int inputType) {
     if (imm != nullptr && imm->isActive(this)) {
         imm->setInputType(inputType);
     }
+}
+
+void TextView::setRawInputType(int inputType) {
+    if (inputType == EditorInfo::TYPE_NULL && mEditor == nullptr) return;
+    createEditorIfNeeded();
+    mEditor->mInputType = inputType;
 }
 
 int TextView::getInputType()const {

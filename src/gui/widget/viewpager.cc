@@ -972,6 +972,13 @@ void* ViewPager::getCurrent()const{
     return itemInfo ? itemInfo->object:nullptr;
 }
 
+ViewPager::ItemInfo* ViewPager::infoForChild(View* child) const{
+    for (ItemInfo* ii : mItems) {
+        if (ii->object == child) return ii;
+    }
+    return nullptr;
+}
+
 ViewPager::ItemInfo* ViewPager::infoForChild(View* child){
     for (int i = 0; i < mItems.size(); i++) {
         ItemInfo* ii = mItems[i];
@@ -2184,7 +2191,7 @@ void ViewPager::addFocusables(std::vector<View*>& views, int direction, int focu
     }
 }
 
-void ViewPager::addTouchables(std::vector<View*>& views){
+void ViewPager::addTouchables(std::vector<View*>& views) const{
     for (auto child:mChildren){
         if (child->getVisibility() == VISIBLE) {
             ItemInfo* ii = infoForChild(child);

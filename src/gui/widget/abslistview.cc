@@ -2870,7 +2870,7 @@ bool AbsListView::onTouchEvent(MotionEvent& ev) {
     return true;
 }
 
-void AbsListView::addTouchables(std::vector<View*>& views) {
+void AbsListView::addTouchables(std::vector<View*>& views) const {
     const int count = getChildCount();
     const int firstPosition = mFirstPosition;
     if (mAdapter == nullptr) {

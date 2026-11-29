@@ -3341,9 +3341,20 @@ TEST_F(TextViewCts, AccessContentType) {
 }
 
 TEST_F(TextViewCts, AccessRawContentType) {
-    GTEST_SKIP() << "setRawInputType(int) is not ported (android-36 TextView."
-                    "java:7892; textview.cc:5513 documents the seam) — only the "
-                    "listener-rebuilding setInputType exists";
+    TextView* tv = createTextView();
+
+    tv->setRawInputType(EditorInfo::TYPE_NULL);
+    ASSERT_EQ(EditorInfo::TYPE_NULL, tv->getInputType());
+
+    tv->setRawInputType(InputType::TYPE_CLASS_TEXT);
+    ASSERT_EQ(InputType::TYPE_CLASS_TEXT, tv->getInputType());
+
+    KeyListener* listener = tv->getKeyListener();
+    tv->setRawInputType(InputType::TYPE_CLASS_PHONE);
+    ASSERT_EQ(InputType::TYPE_CLASS_PHONE, tv->getInputType());
+    ASSERT_EQ(listener, tv->getKeyListener());
+
+    delete tv;
 }
 
 TEST_F(TextViewCts, AccessMaxLines) {

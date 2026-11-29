@@ -467,7 +467,7 @@ public:
     void onNestedScroll(View* target, int dxConsumed, int dyConsumed,int dxUnconsumed, int dyUnconsumed)override;
     bool onNestedFling(View* target, float velocityX, float velocityY, bool consumed)override;
     void requestDisallowInterceptTouchEvent(bool disallowIntercept)override;
-    void addTouchables(std::vector<View*>& views)override;
+    void addTouchables(std::vector<View*>& views) const override;
     View* getSelectedView()override;
     LayoutParams*generateLayoutParams(const AttributeSet& attrs)const override;
     void setSelectionFromTop(int position, int y);

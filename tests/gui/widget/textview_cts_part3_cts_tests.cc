@@ -1876,9 +1876,25 @@ TEST_F(TextViewCts3, SetLineHeight) {
 
 // CTS testSetLineHeightInUnits (TextViewTest.java:5120).
 TEST_F(TextViewCts3, SetLineHeightInUnits) {
-    GTEST_SKIP() << "TextView.setLineHeight(int unit, float size) not ported "
-                    "(android-36 TextView.java:6584; only the px-int overload "
-                    "textview.h:544 exists)";
+    TextView* tv = createTextView();
+    tv->setText(new String("This is some random text"));
+    tv->setTextSize(TypedValue::COMPLEX_UNIT_SP, 10.f);
+
+    tv->setLineSpacing(50.f, 0.2f);
+    tv->setLineHeight(TypedValue::COMPLEX_UNIT_PX, 200.f);
+    EXPECT_EQ(200, tv->getLineHeight());
+
+    tv->setLineHeight(TypedValue::COMPLEX_UNIT_SP, 200.f);
+    const float spHeight = applyDimension(TypedValue::COMPLEX_UNIT_SP, 200.f,
+            App::getInstance().getDisplayMetrics());
+    EXPECT_NEAR(spHeight, tv->getLineHeight(), 0.5f);
+
+    tv->setLineHeight(TypedValue::COMPLEX_UNIT_DIP, 200.f);
+    const float dipHeight = applyDimension(TypedValue::COMPLEX_UNIT_DIP, 200.f,
+            App::getInstance().getDisplayMetrics());
+    EXPECT_NEAR(dipHeight, tv->getLineHeight(), 0.5f);
+
+    delete tv;
 }
 
 // CTS testSetLineHeight_negative (TextViewTest.java:5176) — expects
@@ -1891,20 +1907,23 @@ TEST_F(TextViewCts3, SetLineHeightNegative) {
 
 // CTS testSetLineHeight_negativeSp (TextViewTest.java:5182).
 TEST_F(TextViewCts3, SetLineHeightNegativeSp) {
-    GTEST_SKIP() << "TextView.setLineHeight(int unit, float size) not ported "
-                    "(android-36 TextView.java:6584)";
+    TextView* tv = createTextView();
+    EXPECT_ANY_THROW(tv->setLineHeight(TypedValue::COMPLEX_UNIT_SP, -1.f));
+    delete tv;
 }
 
 // CTS testSetLineHeight_negativeDp (TextViewTest.java:5188).
 TEST_F(TextViewCts3, SetLineHeightNegativeDp) {
-    GTEST_SKIP() << "TextView.setLineHeight(int unit, float size) not ported "
-                    "(android-36 TextView.java:6584)";
+    TextView* tv = createTextView();
+    EXPECT_ANY_THROW(tv->setLineHeight(TypedValue::COMPLEX_UNIT_DIP, -1.f));
+    delete tv;
 }
 
 // CTS testSetLineHeight_negativePx (TextViewTest.java:5194).
 TEST_F(TextViewCts3, SetLineHeightNegativePx) {
-    GTEST_SKIP() << "TextView.setLineHeight(int unit, float size) not ported "
-                    "(android-36 TextView.java:6584)";
+    TextView* tv = createTextView();
+    EXPECT_ANY_THROW(tv->setLineHeight(TypedValue::COMPLEX_UNIT_PX, -1.f));
+    delete tv;
 }
 
 // CTS testSetTextAppearance (TextViewTest.java:5231): setTextAppearance(int)
@@ -2599,16 +2618,24 @@ TEST_F(TextViewCts3, UseBoundsForWidthByXmlTrue) {
 
 // CTS testShiftDrawingOffsetForStartOverhang_ByXml_false (TextViewTest.java:7124).
 TEST_F(TextViewCts3, ShiftDrawingOffsetForStartOverhangByXmlFalse) {
-    GTEST_SKIP() << "TextView.getShiftDrawingOffsetForStartOverhang not "
-                    "ported (android-36 TextView.java:5023; StaticLayout."
-                    "Builder::setShiftDrawingOffsetForStartOverhang exists "
-                    "but the TextView attr seam does not) + XML fixture";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::shift_draw_offset_false));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_FALSE(tv->getShiftDrawingOffsetForStartOverhang());
 }
 
 // CTS testShiftDrawingOffsetForStartOverhang_ByXml_true (TextViewTest.java:7130).
 TEST_F(TextViewCts3, ShiftDrawingOffsetForStartOverhangByXmlTrue) {
-    GTEST_SKIP() << "TextView.getShiftDrawingOffsetForStartOverhang not "
-                    "ported (android-36 TextView.java:5023) + XML fixture";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_flags, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::shift_draw_offset_true));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_TRUE(tv->getShiftDrawingOffsetForStartOverhang());
 }
 
 // CTS testUseLocalePreferredLineHeightForMinimumDefaultTextView

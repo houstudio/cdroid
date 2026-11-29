@@ -194,6 +194,7 @@ private:
     void enableLayers(bool enable);
 protected:
     ItemInfo* infoForChild(View* child);
+    ItemInfo* infoForChild(View* child) const;
     ItemInfo* infoForAnyChild(View* child);
     ItemInfo* infoForPosition(int position)const;
     // AOSP ViewPager helper: resolve the page View for an opaque adapter key by
@@ -276,7 +277,7 @@ public:
     bool arrowScroll(int direction);
     bool canScrollHorizontally(int direction)override;
     void addFocusables(std::vector<View*>& views, int direction, int focusableMode)override;
-    void addTouchables(std::vector<View*>& views)override;
+    void addTouchables(std::vector<View*>& views) const override;
     LayoutParams* generateLayoutParams(const AttributeSet& attrs);
 
     bool beginFakeDrag();

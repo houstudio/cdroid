@@ -3425,7 +3425,12 @@ TEST_F(ViewCtsTest, accessDrawingCacheQualityMissing) {
 
 // CTS testAccessSaveEnabled: save-enabled flag surface is missing.
 TEST_F(ViewCtsTest, accessSaveEnabledMissing) {
-    GTEST_SKIP() << "android-36 View#setSaveEnabled(boolean)/isSaveEnabled() are not ported";
+    View view(&App::getInstance());
+    EXPECT_TRUE(view.isSaveEnabled());
+    view.setSaveEnabled(false);
+    EXPECT_FALSE(view.isSaveEnabled());
+    view.setSaveEnabled(true);
+    EXPECT_TRUE(view.isSaveEnabled());
 }
 
 // CTS testGetUniqueDrawingId: per-instance drawing id surface is missing.

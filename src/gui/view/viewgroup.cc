@@ -2527,7 +2527,7 @@ void ViewGroup::dispatchWindowFocusChanged(bool hasFocus) {
     }
 }
 
-void ViewGroup::addTouchables(std::vector<View*>&views){
+void ViewGroup::addTouchables(std::vector<View*>&views) const{
     View::addTouchables(views);
 
     for (View*child:mChildren){

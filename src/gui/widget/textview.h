@@ -116,6 +116,7 @@ private:
     // all private, declared together. Deterministic ones are zeroed/set in the
     // ctor (C++14 bitfields carry no NSDMI).
     uint32_t mUseBoundsForWidth : 1;
+    uint32_t mShiftDrawingOffsetForStartOverhang : 1;
     uint32_t mHideHint : 1;
     uint32_t mSingleLine : 1;
     uint32_t mIncludePad : 1;
@@ -534,6 +535,7 @@ public:
     void setKeyListener(KeyListener* input);
     KeyListener* getKeyListener()const;
     void setInputType(int inputType);
+    void setRawInputType(int inputType);
     int  getInputType()const;
     int getImeOptions()const;
     bool isInputMethodTarget()const;
@@ -573,6 +575,7 @@ public:
     void setEditableFactory(const Editable::Factory& factory);
     int getLineHeight()const;
     void setLineHeight(int height);
+    void setLineHeight(int unit, float height);
     void setLineBreakStyle(int lineBreakStyle);
     int getLineBreakStyle()const;
     void setLineBreakWordStyle(int lineBreakWordStyle);
@@ -605,6 +608,8 @@ public:
     int getJustificationMode() const;
     void setUseBoundsForWidth(bool useBoundsForWidth);
     bool getUseBoundsForWidth() const { return mUseBoundsForWidth; }
+    void setShiftDrawingOffsetForStartOverhang(bool shift);
+    bool getShiftDrawingOffsetForStartOverhang() const { return mShiftDrawingOffsetForStartOverhang; }
     void setTextColor(int color);
     void setTextColor(const cdroid::RefPtr<ColorStateList>& colors);
     Layout* getLayout()const;
