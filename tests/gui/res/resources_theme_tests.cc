@@ -335,9 +335,10 @@ TEST_F(RESOURCES_THEME, appSetThemeUpdatesApplicationTheme) {
 TEST_F(RESOURCES_THEME, viewScrollbarThumbFollowsTheme) {
     App& app = App::getInstance();
     for (int pass = 0; pass < 3; pass++) {
-        app.setTheme((int)(pass == 0 ? gui_test::R::style::ctdThemeLight
-                          : pass == 1 ? gui_test::R::style::ctdThemeDark
-                                      : cdroid::internal::R::style::Theme));
+        const int themeId = pass == 0 ? gui_test::R::style::ctdThemeLight
+                            : pass == 1 ? gui_test::R::style::ctdThemeDark
+                                        : cdroid::internal::R::style::Theme;
+        app.setTheme(themeId);
         View* root = LayoutInflater::from(&app)->inflate(
                 gui_test::R::layout::ctd_themed_text, nullptr, false);
         ASSERT_NE(root, nullptr);

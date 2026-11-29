@@ -3,7 +3,12 @@
      block verbatim (testTextAttr, TextViewTest.java:3493): the XML-attribute
      battery read back after inflation. The textColor* attrs reference the
      color drawables in values/colors.xml; textAppearance/fontFamily pin @null. -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+<TextView
     android:id="@+id/textview_textAttr"
     android:fontFamily="@null"
     android:text="@string/text_view_hello"
@@ -18,3 +23,12 @@
     android:textAppearance="@null"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"/>
+
+<TextView
+    android:id="@+id/textview_textAttr_zeroTextSize"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:text="zero"
+    android:textSize="0sp" />
+
+</LinearLayout>

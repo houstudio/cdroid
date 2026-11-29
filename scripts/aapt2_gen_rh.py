@@ -143,10 +143,8 @@ def main():
         f.write('namespace R{\n')
         for tns in sorted(by_type):
             f.write('    namespace %s{\n' % tns)
-            f.write('        enum : int {\n')
             for key in sorted(by_type[tns]):
-                f.write('            %s = %s,\n' % (key, by_type[tns][key]))
-            f.write('        };\n')
+                f.write('        static constexpr int %s = %s;\n' % (key, by_type[tns][key]))
             f.write('    }/*namespace %s*/\n\n' % tns)
 
         # R::styleable from the app's declare-styleables (--attrs). Arrays are

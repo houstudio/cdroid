@@ -1456,11 +1456,19 @@ TEST_F(TextViewCts3, TextAttr) {
 
 // CTS testTextAttr_zeroTextSize (TextViewTest.java:3552).
 TEST_F(TextViewCts3, TextAttrZeroTextSize) {
-    GTEST_SKIP() << "XML-attribute fixture: the android:textSize=\"0sp\" arm "
-                    "(res/layout/textview_layout.xml:48, R.id."
-                    "textview_textAttr_zeroTextSize) — that block was not "
-                    "lifted into the gui_test pak (TextAttr's own block was; "
-                    "see layout/textview_textattr)";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_textattr, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_textAttr_zeroTextSize));
+    ASSERT_NE(nullptr, tv);
+    EXPECT_NEAR(0.f, tv->getTextSize(), 0.01f);
+
+    tv->setTextSize(20.f);
+    EXPECT_GT(tv->getTextSize(), 0.f);
+    tv->setTextSize(0.f);
+    EXPECT_NEAR(0.f, tv->getTextSize(), 0.01f);
 }
 
 // CTS testSetLetterSpacingChangesTextWidth (TextViewTest.java:3751).

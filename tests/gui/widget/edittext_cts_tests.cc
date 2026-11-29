@@ -723,28 +723,28 @@ TEST_F(EditTextCts, CursorDrag) {
     // CTS getScreenCoords: primaryHorizontal + 1 (rounding compensation),
     // vertical center of the offset's line — view-local here since the drag
     // is dispatched straight to the view.
-    const auto coords = [&](int offset) {
-        const float x = layout->getPrimaryHorizontal(offset) + 1.f;
-        const int line = layout->getLineForOffset(offset);
-        const float y = (layout->getLineTop(line) + layout->getLineBottom(line)) / 2.f;
-        return std::make_pair(x, y);
-    };
     const int from = (int)text.find("y?");   // 23
     const int to = (int)text.find("el");     // 1
-    const auto pFrom = coords(from);
-    const auto pTo = coords(to);
+
+    const int fromLine = layout->getLineForOffset(from);
+    const float fromX = layout->getPrimaryHorizontal(from) + 1.f;
+    const float fromY = (layout->getLineTop(fromLine) + layout->getLineBottom(fromLine)) / 2.f;
+
+    const int toLine = layout->getLineForOffset(to);
+    const float toX = layout->getPrimaryHorizontal(to) + 1.f;
+    const float toY = (layout->getLineTop(toLine) + layout->getLineBottom(toLine)) / 2.f;
 
     // Drag: DOWN at "y?", MOVEs interpolated toward "el", UP at "el". The
     // caret must land where the finger is lifted (Editor::onTouchUpEvent
     // collapses the selection at the lifted position).
-    sendTouch(mEditText, MotionEvent::ACTION_DOWN, pFrom.first, pFrom.second, 0);
+    sendTouch(mEditText, MotionEvent::ACTION_DOWN, fromX, fromY, 0);
     for (int i = 1; i <= 4; ++i) {
         const float t = i / 4.f;
         sendTouch(mEditText, MotionEvent::ACTION_MOVE,
-                  pFrom.first + (pTo.first - pFrom.first) * t,
-                  pFrom.second + (pTo.second - pFrom.second) * t, i * 10);
+                  fromX + (toX - fromX) * t,
+                  fromY + (toY - fromY) * t, i * 10);
     }
-    sendTouch(mEditText, MotionEvent::ACTION_UP, pTo.first, pTo.second, 50);
+    sendTouch(mEditText, MotionEvent::ACTION_UP, toX, toY, 50);
     pumpFor(80);
 
     ASSERT_EQ(to, mEditText->getSelectionStart());
