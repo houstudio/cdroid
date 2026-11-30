@@ -4992,4 +4992,8 @@ void AbsListView::onRestoreInstanceState(Parcelable& state) {
 
     requestLayout();   // AOSP AbsListView.java:1984 — the next layout applies the sync
 }
+
+// AOSP AbsListView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(AbsListView::SavedState, AbsListViewSavedState,
+        "android.widget.AbsListView$SavedState")
 }//namespace

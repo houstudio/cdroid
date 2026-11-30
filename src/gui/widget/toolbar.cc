@@ -1668,4 +1668,45 @@ ActionMenuItemView* ToolbarUtils::getActionMenuItemView(Toolbar* toolbar, int me
 #endif
     return nullptr;
 }
+
+// AOSP Toolbar.java:1542 — the expanded-item id and overflow-open flag ride
+// their own SavedState.
+Parcelable* Toolbar::onSaveInstanceState() {
+    SavedState* state = new SavedState(ViewGroup::onSaveInstanceState());
+
+    if (mExpandedMenuPresenter != nullptr && mExpandedMenuPresenter->mCurrentExpandedItem != nullptr) {
+        state->expandedMenuItemId = mExpandedMenuPresenter->mCurrentExpandedItem->getItemId();
+    }
+
+    state->isOverflowOpen = isOverflowMenuShowing();
+
+    state->setParcelName("android.widget.Toolbar$SavedState");
+    return state;
+}
+
+// AOSP Toolbar.java:1555.
+void Toolbar::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        ViewGroup::onRestoreInstanceState(state);
+        return;
+    }
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
+
+    Menu* menu = mMenuView != nullptr ? mMenuView->peekMenu() : nullptr;
+    if (ss->expandedMenuItemId != 0 && mExpandedMenuPresenter != nullptr && menu != nullptr) {
+        MenuItem* item = menu->findItem(ss->expandedMenuItemId);
+        if (item != nullptr) {
+            item->expandActionView();
+        }
+    }
+
+    if (ss->isOverflowOpen) {
+        postShowOverflowMenu();
+    }
+}
+
+// AOSP Toolbar.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(Toolbar::SavedState, ToolbarSavedState,
+        "android.widget.Toolbar$SavedState")
 }//namespace

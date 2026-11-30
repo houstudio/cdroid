@@ -141,6 +141,11 @@ void EditText::setSelection(int index) {
     if (Spannable* e = getEditableText()) Selection::setSelection(e, index);
 }
 
+// AOSP EditText.java:154.
+bool EditText::getFreezesText()const {
+    return true;
+}
+
 void EditText::selectAll() {
     // Android EditText.selectAll: Selection::selectAll(&getText());
     if (Spannable* e = getEditableText()) Selection::selectAll(e);

@@ -1948,56 +1948,49 @@ bool CoordinatorLayout::LayoutParams::shouldDodge(View* other, int layoutDirecti
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 void CoordinatorLayout::onRestoreInstanceState(Parcelable& state) {
-#if 0
-    if (!(state instanceof SavedState)) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
         ViewGroup::onRestoreInstanceState(state);
         return;
     }
 
-    SavedState ss = (SavedState) state;
-    ViewGroup::onRestoreInstanceState(ss.getSuperState());
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
 
-    SparseArray<Parcelable> behaviorStates = ss.behaviorStates;
+    SparseArray<Parcelable*>& behaviorStates = ss->behaviorStates;
 
-    for (int i = 0, count = getChildCount(); i < count; i++) {
+    for (size_t i = 0, count = getChildCount(); i < count; i++) {
         View* child = getChildAt(i);
-        int childId = child.getId();
+        int childId = child->getId();
         LayoutParams* lp = getResolvedLayoutParams(child);
         Behavior* b = lp->getBehavior();
 
-        if (childId != NO_ID && b != null) {
-            Parcelable savedState = behaviorStates.get(childId);
-            if (savedState != null) {
-                b.onRestoreInstanceState(this, child, savedState);
+        if (childId != View::NO_ID && b != nullptr) {
+            Parcelable* savedState = behaviorStates.get(childId);
+            if (savedState != nullptr) {
+                b->onRestoreInstanceState(*this, *child, *savedState);
             }
         }
     }
-#endif
 }
 
 Parcelable* CoordinatorLayout::onSaveInstanceState() {
-#if 0
-    SavedState ss = new SavedState(super.onSaveInstanceState());
-    SparseArray<Parcelable> behaviorStates ;
-    for (int i = 0, count = getChildCount(); i < count; i++) {
-        final View child = getChildAt(i);
-        final int childId = child.getId();
-        final LayoutParams lp = (LayoutParams) child.getLayoutParams();
-        final Behavior b = lp.getBehavior();
+    SavedState* ss = new SavedState(ViewGroup::onSaveInstanceState());
+    for (size_t i = 0, count = getChildCount(); i < count; i++) {
+        View* child = getChildAt(i);
+        const int childId = child->getId();
+        auto* lp = dynamic_cast<LayoutParams*>(child->getLayoutParams());
+        Behavior* b = lp != nullptr ? lp->getBehavior() : nullptr;
 
-        if (childId != NO_ID && b != null) {
+        if (childId != View::NO_ID && b != nullptr) {
             // If the child has an ID and a Behavior, let it save some state...
-            Parcelable state = b.onSaveInstanceState(this, child);
-            if (state != null) {
-                behaviorStates.append(childId, state);
+            Parcelable* state = b->onSaveInstanceState(*this, *child);
+            if (state != nullptr) {
+                ss->behaviorStates.append(childId, state);
             }
         }
     }
-    ss.behaviorStates = behaviorStates;
+    ss->setParcelName("androidx.coordinatorlayout.widget.CoordinatorLayout$SavedState");
     return ss;
-#else
-    return nullptr;
-#endif
 }
 
  bool  CoordinatorLayout::requestChildRectangleOnScreen(View* child, Rect& rectangle, bool immediate) {
@@ -2029,67 +2022,8 @@ void CoordinatorLayout::setupForInsets() {
     }
 }
 /////////////////////////////////////////////////////////////////////////////////////////////
-#if 0
-protected static class SavedState extends AbsSavedState {
-    SparseArray<Parcelable> behaviorStates;
-
-    public SavedState(Parcel source, ClassLoader loader) {
-        super(source, loader);
-
-        final int size = source.readInt();
-
-        final int[] ids = new int[size];
-        source.readIntArray(ids);
-
-        final Parcelable[] states = source.readParcelableArray(loader);
-
-        behaviorStates = new SparseArray<>(size);
-        for (int i = 0; i < size; i++) {
-            behaviorStates.append(ids[i], states[i]);
-        }
-    }
-
-    public SavedState(Parcelable superState) {
-        super(superState);
-    }
-
-    @Override
-    public void writeToParcel(Parcel dest, int flags) {
-        super.writeToParcel(dest, flags);
-
-        final int size = behaviorStates != null ? behaviorStates.size() : 0;
-        dest.writeInt(size);
-
-        final int[] ids = new int[size];
-        final Parcelable[] states = new Parcelable[size];
-
-        for (int i = 0; i < size; i++) {
-            ids[i] = behaviorStates.keyAt(i);
-            states[i] = behaviorStates.valueAt(i);
-        }
-        dest.writeIntArray(ids);
-        dest.writeParcelableArray(states, flags);
-
-    }
-
-public static final Creator<SavedState> CREATOR =
-        new ClassLoaderCreator<SavedState>() {
-            @Override
-            public SavedState createFromParcel(Parcel in, ClassLoader loader) {
-                return new SavedState(in, loader);
-            }
-
-            @Override
-            public SavedState createFromParcel(Parcel in) {
-                return new SavedState(in, null);
-            }
-
-            @Override
-            public SavedState[] newArray(int size) {
-                return new SavedState[size];
-            }
-        };
-};/*endof class SavedState*/
-#endif
+// AOSP CoordinatorLayout.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CoordinatorLayout::SavedState, CoordinatorLayoutSavedState,
+        "androidx.coordinatorlayout.widget.CoordinatorLayout$SavedState")
 }
 /*endof namespace*/

@@ -349,6 +349,7 @@ protected:
     CharSequence*mText;
     CharSequence*mHint;
     Spannable*mSpannable;
+    bool mFreezesText = false;   // AOSP TextView.mFreezesText (Java default false)
     PrecomputedText* mPrecomputed;
     CharSequence*mTransformed;
     ChangeWatcher* mChangeWatcher;
@@ -475,6 +476,14 @@ public:
     int getSelectionStartTransformed() const;
     int getSelectionEndTransformed() const;
     bool hasSelection()const;
+    // AOSP setFreezesText/getFreezesText (TextView.java:7197/:7210) — the
+    // freezesText gate decides whether onSaveInstanceState carries the text.
+    // EditText overrides the getter to hard-true (EditText.java:154).
+    void setFreezesText(bool freezesText);
+    virtual bool getFreezesText()const;
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    Parcelable* onSaveInstanceState()override;      // AOSP public (TextView.java:7055)
+    void onRestoreInstanceState(Parcelable& state)override;   // :7125
     // Accessibility text-traversal hooks (android-36 TextView.java:16099+):
     // iterable text = mText, selection mirrors the real Selection spans, and
     // LINE/PAGE granularities resolve against the current Layout.
@@ -889,6 +898,26 @@ public:
     void onSpanChanged(Spannable& buf,const ParcelableSpan* what, int s, int e, int st, int en)override;
     void onSpanAdded(Spannable& buf, const ParcelableSpan* what, int s, int e)override;
     void onSpanRemoved(Spannable& buf, const ParcelableSpan* what, int s, int e)override;
+};
+
+/* AOSP TextView.SavedState (TextView.java:16215): selStart/selEnd, the text
+ * (only while freezesText), frozenWithFocus, error, editorState. The port has
+ * no setError / Editor.saveInstanceState surface yet (the a11y #if 0 block
+ * in TextView::onInitializeAccessibilityNodeInfoInternal is the same seam),
+ * so those two stay null sentinels on the wire — the AOSP field order and
+ * null tags are kept. */
+class CDROID_PUBLIC_API TextView::SavedState:public View::BaseSavedState {
+public:
+    int selStart = -1;
+    int selEnd = -1;
+    bool frozenWithFocus = false;
+    CharSequence* text = nullptr;      // owned (the freezesText copy)
+    CharSequence* error = nullptr;     // owned; always null today
+    Parcelable* editorState = nullptr; // owned; always null today
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    explicit SavedState(Parcel& in);
+    ~SavedState() override;
+    void writeToParcel(Parcel& out, int flags) override;
 };
 
 }  // namespace cdroid

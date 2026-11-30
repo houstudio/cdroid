@@ -748,21 +748,32 @@ void ActionMenuPresenter::onCloseMenu(MenuBuilder* menu, bool allMenusAreClosing
 }
 
 Parcelable* ActionMenuPresenter::onSaveInstanceState() {
-    //SavedState* state = new SavedState();
-    //state->openSubMenuId = mOpenSubMenuId;
-    return nullptr;//state;
+    // AOSP ActionMenuPresenter.java:774 — a bare SavedState, no super chain.
+    SavedState* state = new SavedState();
+    state->openSubMenuId = mOpenSubMenuId;
+    state->setParcelName("android.widget.ActionMenuPresenter$SavedState");
+    return state;
 }
 
 void ActionMenuPresenter::onRestoreInstanceState(Parcelable& state) {
-    /*SavedState& saved = (SavedState&) state;
-    if (saved.openSubMenuId > 0) {
-        MenuItem* item = mMenu->findItem(saved.openSubMenuId);
+    // AOSP casts raw (a wrong type would CCE); the port lenient-casts and
+    // skips — same observable result for the states this presenter writes.
+    auto* saved = dynamic_cast<SavedState*>(&state);
+    if (saved == nullptr) return;
+    if (saved->openSubMenuId > 0 && mMenu != nullptr) {
+        MenuItem* item = mMenu->findItem(saved->openSubMenuId);
         if (item != nullptr) {
-            SubMenuBuilder* subMenu = (SubMenuBuilder*) item->getSubMenu();
-            onSubMenuSelected(subMenu);
+            SubMenuBuilder* subMenu = dynamic_cast<SubMenuBuilder*>(item->getSubMenu());
+            if (subMenu != nullptr) {
+                onSubMenuSelected(subMenu);
+            }
         }
-    }*/
+    }
 }
+
+// AOSP ActionMenuPresenter.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(ActionMenuPresenter::SavedState, ActionMenuPresenterSavedState,
+        "android.widget.ActionMenuPresenter$SavedState")
 
 void ActionMenuPresenter::onSubUiVisibilityChanged(bool isVisible) {
     if (isVisible) {

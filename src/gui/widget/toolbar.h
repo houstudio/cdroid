@@ -94,9 +94,9 @@ private:
     int mTitleTextColor;
     int mSubtitleTextColor;
 
-    bool mEatingTouch;
-    std::vector<View*> mHiddenViews;
     bool mCollapsible;
+    bool mEatingTouch;
+    std::vector<View*> mHiddenViews; 
     Runnable mShowOverflowMenuRunnable;
     MenuItem::OnMenuItemClickListener mOnMenuItemClickListener;
     //ToolbarWidgetWrapper mWrapper;
@@ -165,6 +165,11 @@ public:
     void onRtlPropertiesChanged(int layoutDirection)override;
     bool canShowOverflowMenu()const;
     bool isOverflowMenuShowing()const;
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    // AOSP protected pair made public with the View base (Toolbar.java:1542/
+    // :1555); CTS drives them directly.
+    Parcelable* onSaveInstanceState()override;
+    void onRestoreInstanceState(Parcelable& state)override;
     bool isOverflowMenuShowPending()const;
     bool showOverflowMenu();
     bool hideOverflowMenu();
@@ -266,6 +271,22 @@ public:
     static ActionMenuView*getActionMenuView(Toolbar* toolbar);
     static ImageButton*getNavigationIconButton(Toolbar* toolbar);
     static ActionMenuItemView*getActionMenuItemView(Toolbar* toolbar, int menuItemId);
+};
+
+/* AOSP Toolbar.SavedState (Toolbar.java:2366): the expanded action-view item
+ * id and the overflow-open flag that survive save/restore. */
+class CDROID_PUBLIC_API Toolbar::SavedState:public View::BaseSavedState {
+public:
+    int expandedMenuItemId = 0;
+    bool isOverflowOpen = false;
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    explicit SavedState(Parcel& source) : View::BaseSavedState(source),
+            expandedMenuItemId(source.readInt()), isOverflowOpen(source.readInt() != 0) {}
+    void writeToParcel(Parcel& out, int flags)override{
+        View::BaseSavedState::writeToParcel(out, flags);
+        out.writeInt(expandedMenuItemId);
+        out.writeInt(isOverflowOpen ? 1 : 0);
+    }
 };
 
 }/*endof namespace*/

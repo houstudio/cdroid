@@ -105,8 +105,126 @@ bool AppBarLayout::Behavior::onLayoutChild(CoordinatorLayout& parent, View& chil
     AppBarLayout* abl = dynamic_cast<AppBarLayout*>(&child);
     if (abl != nullptr) {
         addAccessibilityDelegateIfNeeded(parent, *abl);
+        // Material BaseBehavior.onLayoutChild's restoration arm (AppBarLayout
+        // .java:1913-1929): a pending savedState (arriving through
+        // CoordinatorLayout's behaviorStates) re-applies the scroll posture —
+        // fullyScrolled / fullyExpanded / else the first-visible child's
+        // shown percentage. The port has no pendingAction machinery, so the
+        // state arm is the first priority, as in material's order.
+        if (mSavedState != nullptr) {
+            if (mSavedState->fullyScrolled) {
+                // Keep fully scrolled.
+                abl->setOffset(-abl->getTotalScrollRange());
+            } else if (mSavedState->fullyExpanded) {
+                // Keep fully expanded.
+                abl->setOffset(0);
+            } else {
+                // Not fully scrolled: restore the visible percentage of the child.
+                View* c = abl->getChildAt(mSavedState->firstVisibleChildIndex);
+                if (c != nullptr) {
+                    int offset = -c->getBottom();
+                    if (mSavedState->firstVisibleChildAtMinimumHeight) {
+                        // + abl.getTopInset() — the inset machinery is not
+                        // ported (appbarlayout.cc range note), so 0 here.
+                        offset += c->getMinimumHeight();
+                    } else {
+                        offset += (int)(c->getHeight() * mSavedState->firstVisibleChildPercentageShown + 0.5f);
+                    }
+                    abl->setOffset(offset);
+                }
+            }
+            // Material keeps the state until a new restore replaces it; the
+            // port's range-invalidation model (invalidateScrollRanges) is not
+            // ported, so the pending state is consumed on its one application
+            // — no stale offset jumps back on a later layout.
+            delete mSavedState;
+            mSavedState = nullptr;
+        }
     }
     return true;
+}
+
+AppBarLayout::Behavior::~Behavior() {
+    delete mSavedState;
+}
+
+// Material AppBarLayout.java:2382 — snapshot the scroll posture.
+AppBarLayout::Behavior::SavedState* AppBarLayout::Behavior::saveScrollState(
+        Parcelable* superState, AppBarLayout& abl) {
+    const int offset = abl.getCurrentOffset();   // material: getTopAndBottomOffset()
+
+    // Try and find the first visible child...
+    for (size_t i = 0, count = abl.getChildCount(); i < count; i++) {
+        View* child = abl.getChildAt(i);
+        const int visBottom = child->getBottom() + offset;
+
+        if (child->getTop() + offset <= 0 && visBottom >= 0) {
+            SavedState* ss = new SavedState(
+                    superState == nullptr ? &AbsSavedState::EMPTY_STATE : superState);
+            ss->fullyExpanded = offset == 0;
+            ss->fullyScrolled = !ss->fullyExpanded && -offset >= abl.getTotalScrollRange();
+            ss->firstVisibleChildIndex = (int)i;
+            // + abl.getTopInset() — the inset machinery is not ported, so 0.
+            ss->firstVisibleChildAtMinimumHeight = visBottom == child->getMinimumHeight();
+            ss->firstVisibleChildPercentageShown = visBottom / (float)child->getHeight();
+            return ss;
+        }
+    }
+    return nullptr;
+}
+
+// Material AppBarLayout.java:2395.
+void AppBarLayout::Behavior::restoreScrollState(SavedState* state, bool force) {
+    if (mSavedState == nullptr || force) {
+        delete mSavedState;
+        if (state != nullptr) {
+            // Deep copy: the incoming state stays owned by the
+            // CoordinatorLayout SavedState's SparseArray (its dtor frees it);
+            // this member owning an alias would double-free.
+            SavedState* copy = new SavedState(&AbsSavedState::EMPTY_STATE);
+            copy->fullyScrolled = state->fullyScrolled;
+            copy->fullyExpanded = state->fullyExpanded;
+            copy->firstVisibleChildIndex = state->firstVisibleChildIndex;
+            copy->firstVisibleChildPercentageShown = state->firstVisibleChildPercentageShown;
+            copy->firstVisibleChildAtMinimumHeight = state->firstVisibleChildAtMinimumHeight;
+            mSavedState = copy;
+        } else {
+            mSavedState = nullptr;
+        }
+    }
+}
+
+// Material AppBarLayout.java:2355.
+Parcelable* AppBarLayout::Behavior::onSaveInstanceState(CoordinatorLayout& parent, View& child) {
+    Parcelable* superState = CoordinatorLayout::Behavior::onSaveInstanceState(parent, child);
+    auto* abl = dynamic_cast<AppBarLayout*>(&child);
+    if (abl == nullptr) return superState;
+    SavedState* scrollState = saveScrollState(superState, *abl);
+    if (scrollState != nullptr) {
+        scrollState->setParcelName(
+                "com.google.android.material.appbar.AppBarLayout$Behavior$SavedState");
+    }
+    return scrollState == nullptr ? superState : scrollState;
+}
+
+// Material AppBarLayout.java:2362.
+void AppBarLayout::Behavior::onRestoreInstanceState(
+        CoordinatorLayout& parent, View& child, Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss != nullptr) {
+        restoreScrollState(ss, true);
+        // Material passes the pending savedState's superState (== the
+        // incoming state's, set two lines up); the base virtual is a no-op
+        // but the hand-up keeps the chain shape.
+        if (ss->getSuperState() != nullptr) {
+            CoordinatorLayout::Behavior::onRestoreInstanceState(parent, child, *ss->getSuperState());
+        } else {
+            CoordinatorLayout::Behavior::onRestoreInstanceState(parent, child, state);
+        }
+    } else {
+        CoordinatorLayout::Behavior::onRestoreInstanceState(parent, child, state);
+        restoreScrollState(nullptr, true);   // material: savedState = null
+    }
 }
 
 // Material HeaderBehavior.addAccessibilityDelegateIfNeeded: the CoordinatorLayout
@@ -446,5 +564,9 @@ DECLARE_WIDGET2(AppBarLayout, "com.google.android.material.appbar.AppBarLayout")
 REGISTER_BEHAVIOR(AppBarLayout::Behavior, AppBarLayout_Behavior, "AppBarLayout$Behavior");
 REGISTER_BEHAVIOR(AppBarLayout::ScrollingViewBehavior, AppBarLayout_ScrollingViewBehavior,
                  "AppBarLayout$ScrollingViewBehavior");
+
+// Material AppBarLayout.Behavior.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(AppBarLayout::Behavior::SavedState, AppBarLayoutBehaviorSavedState,
+        "com.google.android.material.appbar.AppBarLayout$Behavior$SavedState")
 
 }//namespace cdroid

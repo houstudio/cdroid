@@ -37,6 +37,9 @@ protected:
     void drawableStateChanged()override;
     void drawableHotspotChanged(float x, float y)override;
 public:
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    Parcelable* onSaveInstanceState()override;      // AOSP public (CheckedTextView.java:549)
+    void onRestoreInstanceState(Parcelable& state)override;   // :559
     CheckedTextView(Context*ctx);   // AOSP CheckedTextView(Context)
     CheckedTextView(Context* context,const AttributeSet* attrs);
     CheckedTextView(Context* context,const AttributeSet* attrs,int defStyleAttr);
@@ -62,6 +65,21 @@ public:
     std::string getAccessibilityClassName()const override;
     void onInitializeAccessibilityEventInternal(AccessibilityEvent& event)override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
+};
+
+/* AOSP CheckedTextView.SavedState (CheckedTextView.java:505): the checked
+ * flag that survives save/restore. */
+class CDROID_PUBLIC_API CheckedTextView::SavedState:public View::BaseSavedState {
+public:
+    bool checked = false;
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    /* AOSP reads the boxed Boolean through in.readValue(null) — the port's
+     * parcel surface takes the bool directly (in-memory channel). */
+    explicit SavedState(Parcel& in) : View::BaseSavedState(in), checked(in.readBoolean()) {}
+    void writeToParcel(Parcel& out, int flags)override{
+        View::BaseSavedState::writeToParcel(out, flags);
+        out.writeBoolean(checked);
+    }
 };
 }//endof namespace
 

@@ -63,7 +63,6 @@ private:
     static constexpr int MIN_FLING_VELOCITY = 400; // dips per second
 private:
     class DragHelperCallback;
-    class SavedState;
     class AccessibilityDelegate;
     class TouchBlocker;
     class DisableLayerRunnable;
@@ -125,9 +124,12 @@ protected:
     ViewGroup::LayoutParams* generateDefaultLayoutParams()const override;
     ViewGroup::LayoutParams* generateLayoutParams(const ViewGroup::LayoutParams* p)const override;
     bool checkLayoutParams(const ViewGroup::LayoutParams* p)const override;
+public:
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    // AOSP pair is public on androidx SlidingPaneLayout (Kotlin: no modifier)
+    // — CTS drives them directly.
     Parcelable* onSaveInstanceState() override;
     void onRestoreInstanceState(Parcelable& state)override;
-public:
     SlidingPaneLayout(Context*ctx);   // AOSP SlidingPaneLayout(Context)
     SlidingPaneLayout(Context* context, const AttributeSet* attrs);
     SlidingPaneLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
@@ -200,7 +202,9 @@ public:
     int mLockMode;
 public:
     SavedState(Parcelable* superState);
-    //SavedState(Parcel in, ClassLoader loader);
+    /* AOSP 1.2's (Parcel, ClassLoader) ctor — the port's parcel channel has
+     * no class loader (the creator registry plays that role). */
+    SavedState(Parcel& in);
     void writeToParcel(Parcel& out, int flags)override;
 };
 

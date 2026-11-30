@@ -30,7 +30,12 @@ class CDROID_PUBLIC_API ActionMenuPresenter:public BaseMenuPresenter{//implement
 private:
     static constexpr int ITEM_ANIMATION_DURATION = 150;
     static constexpr bool ACTIONBAR_ANIMATIONS_ENABLED = false;
+    /* AOSP keeps SavedState private (Java's CREATOR protocol is reachable
+     * regardless); the port's creator registration is a namespace-scope
+     * struct that must name the type, so the name rides public. */
+public:
     class SavedState;
+private:
     class OverflowMenuButton;
     class OverflowPopup;
     class ActionButtonSubmenu;
@@ -145,25 +150,18 @@ public:
     void setMenuView(ActionMenuView* menuView);
 };/*endof ActionMenuPresenter*/
 
-/*class ActionMenuPresenter::SavedState:public BaseSavedState{// implements Parcelable {
+/* AOSP ActionMenuPresenter.SavedState (ActionMenuPresenter.java:814): a bare
+ * Parcelable (NOT AbsSavedState upstream — no superState rides along) holding
+ * the open submenu's item id. */
+class CDROID_PUBLIC_API ActionMenuPresenter::SavedState:public Parcelable {
 public:
-    int openSubMenuId;
-public:
-    SavedState() {
-    }
-
-    SavedState(Parcel& in) override{
-        openSubMenuId = in.readInt();
-    }
-
-    int describeContents() override{
-        return 0;
-    }
-
-    void writeToParcel(Parcel& dest, int flags) {
+    int openSubMenuId = 0;
+    SavedState() = default;
+    explicit SavedState(Parcel& in) : openSubMenuId(in.readInt()) {}
+    void writeToParcel(Parcel& dest, int flags) override {
         dest.writeInt(openSubMenuId);
     }
-};*/
+};
 
 class CDROID_PUBLIC_API ActionMenuPresenter::OverflowMenuButton:public ImageButton,ActionMenuView::ActionMenuChildView {
 private:

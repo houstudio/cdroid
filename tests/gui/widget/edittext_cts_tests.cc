@@ -58,10 +58,13 @@
 //        continues (edittext.cc:131-135; the cdlog FatalMessage dtor is a
 //        no-op — cdlog.cc:282-283), so the port would set MARQUEE instead of
 //        throwing.
-//   testOnSaveInstanceState_saves... (4 cases) DISABLED_OnSaveInstanceState*
-//        TextView.SavedState + setFreezesText/getFreezesText are not ported
-//        (AOSP TextView.java:575/7197/7055/7125). Same disposition as the
-//        TextViewTest part2/part3 accessFreezesText family. Gap G1.
+//   testOnSaveInstanceState_saves... (4 cases) EXECUTABLE
+//        OnSaveInstanceState_TextStateFreezesText{True,False} +
+//        SelectionStateFreezesText{False,True}: TextView.SavedState +
+//        setFreezesText/getFreezesText are ported (TextView.java:7197/:7210,
+//        write :7055 / restore :7125). EditText.getFreezesText() is
+//        hard-true (EditText.java:154) — the false arms still carry the
+//        buffer, matching AOSP.
 //   testHyphenationFrequencyDefaultValue . EXECUTABLE HyphenationFrequencyDefaultValue
 //        Non-watch arm (the port targets non-watch; member default
 //        HYPHENATION_FREQUENCY_NONE — textview.h:111). The isWatch() arm has
@@ -619,31 +622,77 @@ TEST_F(EditTextCts, SetEllipsizeMarquee) {
 
 // ---------------------------------------------------------------------------
 // testOnSaveInstanceState_* (EditTextTest.java:340-406) — 4 cases.
-// TextView.SavedState + setFreezesText/getFreezesText are not ported
-// (textview.h has no freezesText member; AOSP TextView.java:575/7197, the
-// saved-state write at :7055 / restore at :7125). The TextViewTest part2/
-// part3 waves skipped the same seam ("setFreezesText/getFreezesText
-// (:7197/:7210)"). Restoring through the base View::onSaveInstanceState
-// state cannot reproduce text/selection, so the AOSP assertions fail.
+// TextView.SavedState + setFreezesText/getFreezesText are ported
+// (TextView.java:7197/:7210, saved-state write :7055 / restore :7125);
+// EditText.getFreezesText() is hard-true (EditText.java:154), so even the
+// setFreezesText(false) arms carry the buffer — exactly the AOSP trick the
+// four cases ride.
 // ---------------------------------------------------------------------------
-TEST_F(EditTextCts, DISABLED_OnSaveInstanceState_TextStateFreezesTextTrue) {
-    // mEditText->setFreezesText(true); mEditText->setText("This is a test str");
-    // EditText second(mCtx); second.setFreezesText(true);
-    // second.onRestoreInstanceState(mEditText->onSaveInstanceState());
-    // -> TextUtils.equals(mEditText->getText(), second.getText())
+TEST_F(EditTextCts, OnSaveInstanceState_TextStateFreezesTextTrue) {
+    const std::string testStr = "This is a test str";
+    EditText first(mCtx);
+    first.setFreezesText(true);
+    first.setText(testStr);
+
+    EditText second(mCtx);
+    second.setFreezesText(true);
+
+    std::unique_ptr<Parcelable> state(first.onSaveInstanceState());
+    second.onRestoreInstanceState(*state);
+
+    EXPECT_EQ(first.getText().toUTF8(), second.getText().toUTF8());
 }
 
-TEST_F(EditTextCts, DISABLED_OnSaveInstanceState_TextStateFreezesTextFalse) {
-    // Same seam (gap G1): even with freezesText=false AOSP still persists the
-    // editable buffer through TextView.SavedState.
+TEST_F(EditTextCts, OnSaveInstanceState_TextStateFreezesTextFalse) {
+    // setFreezesText(false) is a no-op on an EditText — getFreezesText()
+    // overrides to hard-true (EditText.java:154), so the buffer still rides
+    // the SavedState (AOSP passes the same way).
+    const std::string testStr = "This is a test str";
+    EditText first(mCtx);
+    first.setFreezesText(false);
+    first.setText(testStr);
+
+    EditText second(mCtx);
+    second.setFreezesText(false);
+
+    std::unique_ptr<Parcelable> state(first.onSaveInstanceState());
+    second.onRestoreInstanceState(*state);
+
+    EXPECT_EQ(first.getText().toUTF8(), second.getText().toUTF8());
 }
 
-TEST_F(EditTextCts, DISABLED_OnSaveInstanceState_SelectionStateFreezesTextFalse) {
-    // AOSP also round-trips selStart/selEnd (2, len-2) — needs the seam.
+TEST_F(EditTextCts, OnSaveInstanceState_SelectionStateFreezesTextFalse) {
+    const std::string testStr = "This is a test str";
+    EditText first(mCtx);
+    first.setFreezesText(false);
+    first.setText(testStr);
+    first.setSelection(2, (int)testStr.length() - 2);
+
+    EditText second(mCtx);
+    second.setFreezesText(false);
+
+    std::unique_ptr<Parcelable> state(first.onSaveInstanceState());
+    second.onRestoreInstanceState(*state);
+
+    EXPECT_EQ(first.getSelectionStart(), second.getSelectionStart());
+    EXPECT_EQ(first.getSelectionEnd(), second.getSelectionEnd());
 }
 
-TEST_F(EditTextCts, DISABLED_OnSaveInstanceState_SelectionStateFreezesTextTrue) {
-    // Same seam (gap G1).
+TEST_F(EditTextCts, OnSaveInstanceState_SelectionStateFreezesTextTrue) {
+    const std::string testStr = "This is a test str";
+    EditText first(mCtx);
+    first.setFreezesText(true);
+    first.setText(testStr);
+    first.setSelection(2, (int)testStr.length() - 2);
+
+    EditText second(mCtx);
+    second.setFreezesText(true);
+
+    std::unique_ptr<Parcelable> state(first.onSaveInstanceState());
+    second.onRestoreInstanceState(*state);
+
+    EXPECT_EQ(first.getSelectionStart(), second.getSelectionStart());
+    EXPECT_EQ(first.getSelectionEnd(), second.getSelectionEnd());
 }
 
 // ---------------------------------------------------------------------------

@@ -12,9 +12,9 @@
 //  - testCheckMarkTintBlendMode — no BlendMode seam; the port exposes a single
 //    int-encoded setCheckMarkTintMode (see CheckMarkTinting below).
 //
-// Expected red (ported faithfully, framework gap recorded):
-//  - testAccessInstanceState — CheckedTextView.SavedState save/restore is not
-//    ported; the base View restore leaves the checked flag untouched.
+//  - testAccessInstanceState — now green: CheckedTextView.SavedState is
+//    ported (AOSP CheckedTextView.java:505/549/559); the checked flag
+//    survives the round-trip and the restore relayouts.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/checkedtextview.h>
@@ -330,28 +330,25 @@ TEST_F(CheckedTextViewCts, SetCheckMarkByMixedTypes) {
     ASSERT_NE(nullptr, mCheckedTextView->getCheckMarkDrawable());
 }
 
-// EXPECTED RED: AOSP CheckedTextView.SavedState (CheckedTextView.java:505,
-// onSaveInstanceState:549, onRestoreInstanceState:559) is not ported — the
-// base View save/restore never touches the checked flag (nor relayouts, the
-// TextView restore half that drives isLayoutRequested in AOSP).
-// DEFERRED (framework): CheckedTextView.SavedState + the state pair are not
-// ported (AOSP CheckedTextView.java:505/549/559); the checked flag does not
-// survive the base View round-trip. Same widget SavedState family item as
-// ProgressBar's case.
-TEST_F(CheckedTextViewCts, DISABLED_AccessInstanceState) {
+// CheckedTextView.SavedState (CheckedTextView.java:505, save :549, restore
+// :559): the checked flag survives the round-trip and the restore relayouts.
+TEST_F(CheckedTextViewCts, AccessInstanceState) {
     ASSERT_FALSE(mCheckedTextView->isChecked());
     // CTS also asserts getFreezesText() == false twice; TextView
     // set/getFreezesText (TextView.java:7197/7210) is not ported — adapted out.
 
     Parcelable* state = mCheckedTextView->onSaveInstanceState();
-    ASSERT_NE(nullptr, state);   // base View::onSaveInstanceState result
+    ASSERT_NE(nullptr, state);
+    ASSERT_NE(nullptr, dynamic_cast<CheckedTextView::SavedState*>(state));
 
     mCheckedTextView->setChecked(true);
 
     mCheckedTextView->onRestoreInstanceState(*state);
     ASSERT_FALSE(mCheckedTextView->isChecked());
     ASSERT_TRUE(mCheckedTextView->isLayoutRequested());
-    // state may be the static EMPTY_STATE sentinel — never delete it here.
+    // A fresh SavedState; its dtor chain guards the EMPTY_STATE super
+    // sentinel (~AbsSavedState never frees it).
+    delete state;
 }
 
 // CTS testCheckMarkTinting: pixel-asserts (assertAllPixelsOfColor) the tinted

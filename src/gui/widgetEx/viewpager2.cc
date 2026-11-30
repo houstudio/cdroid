@@ -259,7 +259,11 @@ void ViewPager2::onRestoreInstanceState(Parcelable& state) {
     }
 
     SavedState& ss = (SavedState&) state;
-    //ViewGroup::onRestoreInstanceState(ss.getSuperState());
+    // androidx ViewPager2.java:341 hands the superState up the chain; the
+    // commented-out line was the gap (parity nit from the save/restore census).
+    if (auto* super = ss.getSuperState()) {
+        ViewGroup::onRestoreInstanceState(*super);
+    }
     mPendingCurrentItem = ss.mCurrentItem;
     mPendingAdapterState = ss.mAdapterState;
 }

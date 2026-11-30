@@ -168,9 +168,12 @@ protected:
     LayoutParams* generateDefaultLayoutParams()const override;
     bool checkLayoutParams(const ViewGroup::LayoutParams* p)const override;
 
+public:
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    // AOSP protected pair made public with the View base's convention
+    // (CoordinatorLayout.java:3473/:3481) — CTS drives them directly.
     void onRestoreInstanceState(Parcelable& state)override;
     Parcelable* onSaveInstanceState() override;
-public:
     CoordinatorLayout(Context*ctx);   // AOSP CoordinatorLayout(Context)
     CoordinatorLayout(Context* context,const AttributeSet* attrs);
     CoordinatorLayout(Context* context,const AttributeSet* attrs,int defStyleAttr);
@@ -325,7 +328,11 @@ public:
     }
     virtual void onRestoreInstanceState(CoordinatorLayout& parent, View& child, Parcelable& state) {
     }
-    Parcelable* onSaveInstanceState(CoordinatorLayout& parent, View& child) { 
+    /* Java's is a real override point (CoordinatorLayout.onSaveInstanceState
+     * dispatches through it); the port's twin onRestoreInstanceState was
+     * already virtual — the missing `virtual` here made every Behavior's
+     * save a static call, so no subclass state ever reached the wire. */
+    virtual Parcelable* onSaveInstanceState(CoordinatorLayout& parent, View& child) {
         return nullptr;
     }
     virtual bool getInsetDodgeRect(CoordinatorLayout& parent, View& child, Rect& rect) {
@@ -333,68 +340,39 @@ public:
     }
 };
 
-#if 0
-class CDROID_PUBLIC_API CoordinatorLayout::SavedState extends AbsSavedState {
-    SparseArray<Parcelable> behaviorStates;
-
-    public SavedState(Parcel source, ClassLoader loader) {
-        super(source, loader);
-
-        final int size = source.readInt();
-
-        final int[] ids = new int[size];
-        source.readIntArray(ids);
-
-        final Parcelable[] states = source.readParcelableArray(loader);
-
-        behaviorStates = new SparseArray<>(size);
+/* AOSP CoordinatorLayout.SavedState (CoordinatorLayout.java:3537): the
+ * per-child Behavior states, keyed by child id. The port owns the
+ * Parcelable* values (Java GC absorbs them; ~SavedState frees them).
+ * Wire note: AOSP writes the ids array then the Parcelable array
+ * (writeParcelableArray); the port's in-memory parcel channel has no
+ * writeParcelableArray surface, so each entry rides as {id, parcelable}
+ * pairs after the size — observable round-trip behavior is identical. */
+class CDROID_PUBLIC_API CoordinatorLayout::SavedState:public AbsSavedState {
+public:
+    SparseArray<Parcelable*> behaviorStates;
+    explicit SavedState(Parcelable* superState) : AbsSavedState(superState) {}
+    explicit SavedState(Parcel& source) : AbsSavedState(source) {
+        const int size = source.readInt();
         for (int i = 0; i < size; i++) {
-            behaviorStates.append(ids[i], states[i]);
+            const int id = source.readInt();
+            behaviorStates.append(id, source.readParcelable());
         }
     }
-
-    public SavedState(Parcelable superState) {
-        super(superState);
+    ~SavedState() override {
+        for (size_t i = 0; i < behaviorStates.size(); i++) {
+            delete behaviorStates.valueAt(i);
+        }
     }
-
-    @Override
-    public void writeToParcel(Parcel dest, int flags) {
-        super.writeToParcel(dest, flags);
-
-        final int size = behaviorStates != null ? behaviorStates.size() : 0;
+    void writeToParcel(Parcel& dest, int flags) override {
+        AbsSavedState::writeToParcel(dest, flags);
+        const int size = (int)behaviorStates.size();
         dest.writeInt(size);
-
-        final int[] ids = new int[size];
-        final Parcelable[] states = new Parcelable[size];
-
         for (int i = 0; i < size; i++) {
-            ids[i] = behaviorStates.keyAt(i);
-            states[i] = behaviorStates.valueAt(i);
+            dest.writeInt(behaviorStates.keyAt(i));
+            dest.writeParcelable(behaviorStates.valueAt(i), flags);
         }
-        dest.writeIntArray(ids);
-        dest.writeParcelableArray(states, flags);
-
     }
-
-    public static final Creator<SavedState> CREATOR =
-            new ClassLoaderCreator<SavedState>() {
-                @Override
-                public SavedState createFromParcel(Parcel in, ClassLoader loader) {
-                    return new SavedState(in, loader);
-                }
-
-                @Override
-                public SavedState createFromParcel(Parcel in) {
-                    return new SavedState(in, null);
-                }
-
-                @Override
-                public SavedState[] newArray(int size) {
-                    return new SavedState[size];
-                }
-            };
-}
-#endif
+};
 }/*endof namespace*/
 
 /** Registers a CoordinatorLayout::Behavior constructor under the given class-name

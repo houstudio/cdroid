@@ -74,14 +74,11 @@
 //        stores (left, top, width, height) — right()/bottom() are derived
 //        METHODS (core/rect.h:59-66), the same values AOSP's l/t/r/b fields
 //        carry because setBounds takes (x, y, w, h) here.
-//   testAccessInstanceState .......... DISABLED_ AccessInstanceState
-//        AOSP CompoundButton.SavedState (CompoundButton.java:626, save:673,
-//        restore:683) is not ported — compoundbutton.{h,cc} carry no
-//        onSaveInstanceState/onRestoreInstanceState override, so the base
-//        View pair (EMPTY_STATE) never touches the checked flag. Same
-//        widget-SavedState family gap as CheckedTextView's
-//        DISABLED_AccessInstanceState. getFreezesText (TextView.java:7197/
-//        7210) has no port face — adapted out (checkedtextview precedent).
+//   testAccessInstanceState .......... EXECUTABLE AccessInstanceState
+//        CompoundButton.SavedState (CompoundButton.java:626, save:673,
+//        restore:683) is ported — the checked flag rides the state and the
+//        restore relayouts. getFreezesText (TextView.java:7197/7210) has no
+//        port face — adapted out (checkedtextview precedent).
 //   testVerifyDrawable ............... EXECUTABLE VerifyDrawable
 //        (MockCompoundButton exposure; nullptr matches the null background —
 //        View::verifyDrawable, view.cc:5380)
@@ -485,26 +482,26 @@ TEST_F(CompoundButtonCts, OnDraw) {
     EXPECT_EQ((viewHeight - drawableHeight) / 2 + drawableHeight, bounds.bottom());
 }
 
-// EXPECTED RED: AOSP CompoundButton.SavedState (CompoundButton.java:626,
-// onSaveInstanceState:673, onRestoreInstanceState:683 — the checked flag +
-// requestLayout on restore) is not ported; the base View pair never touches
-// the checked flag (same widget-SavedState family gap as CheckedTextView's
-// DISABLED_AccessInstanceState and pre-port ProgressBar).
-TEST_F(CompoundButtonCts, DISABLED_AccessInstanceState) {
+// CompoundButton.SavedState (CompoundButton.java:626, save :673, restore
+// :683): the checked flag survives the round-trip and the restore relayouts.
+TEST_F(CompoundButtonCts, AccessInstanceState) {
     ASSERT_FALSE(mButton->isChecked());
     // CTS also asserts getFreezesText() == false twice — TextView
     // set/getFreezesText (TextView.java:7197/7210) is not ported; adapted
     // out (checkedtextview_cts_tests.cc precedent).
 
     Parcelable* state = mButton->onSaveInstanceState();
-    ASSERT_NE(nullptr, state);   // the base View result (EMPTY_STATE)
+    ASSERT_NE(nullptr, state);
+    ASSERT_NE(nullptr, dynamic_cast<CompoundButton::SavedState*>(state));
 
     mButton->setChecked(true);
 
     mButton->onRestoreInstanceState(*state);
     ASSERT_FALSE(mButton->isChecked());
     ASSERT_TRUE(mButton->isLayoutRequested());
-    // state may be the static EMPTY_STATE sentinel — never delete it here.
+    // A fresh SavedState; its dtor chain guards the EMPTY_STATE super
+    // sentinel (~AbsSavedState never frees it).
+    delete state;
 }
 
 TEST_F(CompoundButtonCts, VerifyDrawable) {

@@ -1203,15 +1203,23 @@ SlidingPaneLayout::LayoutParams::LayoutParams(Context* c, const AttributeSet& at
 SlidingPaneLayout::SavedState::SavedState(Parcelable* superState):AbsSavedState(superState){
 }
 
-/*SlidingPaneLayout::SavedState::SavedState(Parcel& in, ClassLoader loader) {
-    super(in, loader);
+/* AOSP 1.2's (Parcel, ClassLoader) ctor — the port's parcel channel has no
+ * class loader (the creator registry plays that role). Order matches the
+ * writeToParcel below: isOpen then lockMode. */
+SlidingPaneLayout::SavedState::SavedState(Parcel& in):AbsSavedState(in) {
     isOpen = in.readInt() != 0;
-}*/
+    mLockMode = in.readInt();
+}
 
 void SlidingPaneLayout::SavedState::writeToParcel(Parcel& out, int flags) {
     AbsSavedState::writeToParcel(out, flags);
     out.writeInt(isOpen ? 1 : 0);
+    out.writeInt(mLockMode);
 }
+
+// AOSP SlidingPaneLayout.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(SlidingPaneLayout::SavedState, SlidingPaneSavedState,
+        "androidx.slidingpanelayout.widget.SlidingPaneLayout$SavedState")
 
 
 //class AccessibilityDelegate extends AccessibilityDelegate {

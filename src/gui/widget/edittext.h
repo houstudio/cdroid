@@ -49,6 +49,10 @@ public:
     void setSelection(int index);
     void selectAll();
     void extendSelection(int index);
+    /* AOSP EditText.getFreezesText (EditText.java:154): hard-true — an
+     * EditText always freezes its text, so setFreezesText(false) is a no-op
+     * (the EditTextTest round-trips ride exactly that). */
+    bool getFreezesText()const override;
     void setEllipsize(TextUtils::TruncateAt ellipsis)override;
     void setText(CharSequence* text, BufferType type)override;
     Editable& getText() override;

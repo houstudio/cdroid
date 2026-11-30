@@ -414,5 +414,32 @@ void RadioButton::onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo& info)
     }
 }
 
+// AOSP CompoundButton.java:673 — the checked flag rides its own SavedState.
+Parcelable* CompoundButton::onSaveInstanceState() {
+    Parcelable* superState = Button::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.CompoundButton$SavedState");
+
+    ss->checked = isChecked();
+    return ss;
+}
+
+// AOSP CompoundButton.java:683.
+void CompoundButton::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        Button::onRestoreInstanceState(state);
+        return;
+    }
+    Button::onRestoreInstanceState(*ss->getSuperState());
+    setChecked(ss->checked);
+    requestLayout();
+}
+
+// AOSP CompoundButton.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CompoundButton::SavedState, CompoundButtonSavedState,
+        "android.widget.CompoundButton$SavedState")
+
 }/*endof namespace*/
 

@@ -7945,4 +7945,155 @@ const Property* TextView::ofProperty(const std::string& propertyName) const {
     return f ? (*f)() : View::ofProperty(propertyName);
 }
 
+// AOSP TextView.java:7197/7210.
+void TextView::setFreezesText(bool freezesText) {
+    mFreezesText = freezesText;
+}
+bool TextView::getFreezesText()const {
+    return mFreezesText;
+}
+
+// ---- TextView.SavedState (AOSP TextView.java:16215) -----------------------
+
+TextView::SavedState::SavedState(Parcel& in) : View::BaseSavedState(in) {
+    selStart = in.readInt();
+    selEnd = in.readInt();
+    frozenWithFocus = (in.readInt() != 0);
+    if (in.readInt() != 0) {
+        // AOSP TextUtils.CHAR_SEQUENCE_CREATOR — the port's channel is the
+        // UTF-8 string (String's I/O-boundary form).
+        text = new String(in.readCharSequence());
+    }
+    if (in.readInt() != 0) {   // error: no setError surface in the port yet
+    }
+    if (in.readInt() != 0) {   // editorState: Editor.saveInstanceState not ported
+    }
+}
+
+TextView::SavedState::~SavedState() {
+    delete text;
+    delete error;
+    delete editorState;
+}
+
+void TextView::SavedState::writeToParcel(Parcel& out, int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeInt(selStart);
+    out.writeInt(selEnd);
+    out.writeInt(frozenWithFocus ? 1 : 0);
+    // AOSP TextUtils.writeToParcel(text, out, flags): a null tag then the
+    // payload. The port's CharSequence channel is the UTF-8 string.
+    if (text == nullptr) {
+        out.writeInt(0);
+    } else {
+        out.writeInt(1);
+        out.writeCharSequence(text->toUTF8());
+    }
+    out.writeInt(0);   // error == null (no setError surface in the port yet)
+    out.writeInt(0);   // editorState == null (Editor.saveInstanceState not ported)
+}
+
+// AOSP TextView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(TextView::SavedState, TextViewSavedState,
+        "android.widget.TextView$SavedState")
+
+// AOSP TextView.java:7055 — save text while freezesText, selection when set.
+Parcelable* TextView::onSaveInstanceState() {
+    Parcelable* superState = View::onSaveInstanceState();
+
+    // Save state if we are forced to
+    const bool freezesText = getFreezesText();
+    bool hasSelection = false;
+    int start = -1;
+    int end = -1;
+
+    if (mText != nullptr) {
+        start = getSelectionStart();
+        end = getSelectionEnd();
+        if (start >= 0 || end >= 0) {
+            // Or save state if there is a selection
+            hasSelection = true;
+        }
+    }
+
+    if (freezesText || hasSelection) {
+        SavedState* ss = new SavedState(superState);
+        ss->setParcelName("android.widget.TextView$SavedState");
+
+        if (freezesText) {
+            if (dynamic_cast<Spanned*>(mText) != nullptr) {
+                // AOSP copies through SpannableStringBuilder and drops the
+                // misspelled/suggestion spans; the port's Editor has no
+                // suggestion machinery, so the copy keeps every span.
+                ss->text = new SpannableStringBuilder(mText);
+            } else {
+                // AOSP: ss.text = mText.toString() — a fresh String copy
+                // (CharSequence::toString returns a caller-owned String).
+                ss->text = mText->toString();
+            }
+        }
+
+        if (hasSelection) {
+            // XXX Should also save the current scroll position!
+            ss->selStart = start;
+            ss->selEnd = end;
+        }
+
+        if (isFocused() && start >= 0 && end >= 0) {
+            ss->frozenWithFocus = true;
+        }
+
+        // ss->error = getError(): no setError surface in the port yet (the
+        // a11y #if 0 block in onInitializeAccessibilityNodeInfoInternal is
+        // the same seam). ss->editorState = mEditor->saveInstanceState():
+        // Editor's state surface is not ported. Both ride as null sentinels.
+        return ss;
+    }
+
+    return superState;
+}
+
+// AOSP TextView.java:7125.
+void TextView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
+        View::onRestoreInstanceState(state);
+        return;
+    }
+
+    View::onRestoreInstanceState(*ss->getSuperState());
+
+    // XXX restore buffer type too, as well as lots of other stuff
+    if (ss->text != nullptr) {
+        // AOSP hands the state's reference to setText (GC absorbs the
+        // aliasing); the port transfers single-use ownership instead — the
+        // state object is consumed, matching every restore's call shape.
+        CharSequence* toSet = ss->text;
+        ss->text = nullptr;
+        setText(toSet);
+    }
+
+    if (ss->selStart >= 0 && ss->selEnd >= 0) {
+        if (mSpannable != nullptr) {
+            const int len = (int)mText->length();
+
+            if (ss->selStart > len || ss->selEnd > len) {
+                // AOSP logs the out-of-range cursor and drops the restore
+                // (TextView.java:7143-7151); keep the observable result.
+            } else {
+                Selection::setSelection(mSpannable, ss->selStart, ss->selEnd);
+
+                if (ss->frozenWithFocus) {
+                    createEditorIfNeeded();
+                    mEditor->mFrozenWithFocus = true;
+                }
+            }
+        }
+    }
+
+    // ss->error (AOSP posts setError after the first layout pass) and
+    // ss->editorState (mEditor->restoreInstanceState): neither surface is
+    // ported — both stay null sentinels on the wire.
+}
+
 }/*endof namespace*/

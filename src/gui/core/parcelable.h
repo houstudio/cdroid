@@ -78,11 +78,11 @@ private:
 
 /* CREATOR registration: Java's `public static final Parcelable.Creator<T>
  * CREATOR` resolved by name at read time; the port registers a factory under
- * the AOSP class name. Put REGISTER_PARCEL_CREATOR(Class, "aosp.pkg.Class")
- * in the class's .cc; the returned objects carry the name (writeParcelable-
- * Creator writes it) and every constructor-side name seed goes through
- * setParcelName — the READ side's factory sets it so plain `new Class` also
- * round-trips. */
+ * the AOSP class name. Both macros define a namespace-scope static registrar
+ * whose ctor runs before main (the DECLARE_WIDGET / REGISTER_BEHAVIOR
+ * idiom) — they are for the class's .cc ONLY: a header-side expansion would
+ * register once per including TU. The registered objects carry the name
+ * (setParcelName) so writeParcelableCreator writes it. */
 #define REGISTER_PARCEL_CREATOR(CLS, NAME)                              \
     static struct CLS##_ParcelCreatorRegistration {                     \
         CLS##_ParcelCreatorRegistration() {                             \
@@ -94,5 +94,21 @@ private:
             });                                                          \
         }                                                                \
     } CLS##_parcelCreatorRegistration;
+
+/* Nested-class form (AOSP's SavedState inner classes): the class token is
+ * a qualified name (DrawerLayout::SavedState) that cannot be token-pasted,
+ * so the registrar tag rides a separate TAG argument. Constructs through
+ * the Parcel ctor — AOSP's CREATOR: new SavedState(in). Same .cc-only rule. */
+#define REGISTER_PARCEL_CREATOR_NESTED(CLS, TAG, NAME)                   \
+    static struct TAG##_ParcelCreatorRegistration {                      \
+        TAG##_ParcelCreatorRegistration() {                              \
+            ::cdroid::Parcel::registerCreator(NAME, [](::cdroid::Parcel& p) \
+                    -> ::cdroid::Parcelable* {                           \
+                auto* obj = new CLS(p);                                  \
+                obj->setParcelName(NAME);                                \
+                return obj;                                              \
+            });                                                           \
+        }                                                                 \
+    } TAG##_parcelCreatorRegistration;
 }/*endof namespace*/
 #endif

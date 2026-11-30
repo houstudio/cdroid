@@ -1880,4 +1880,71 @@ DrawerLayout::LayoutParams::LayoutParams(const ViewGroup::MarginLayoutParams& so
     gravity = Gravity::NO_GRAVITY;
 }
 
+// androidx DrawerLayout.java:2032 — the open drawer's gravity and the lock
+// modes ride their own SavedState.
+Parcelable* DrawerLayout::onSaveInstanceState() {
+    Parcelable* superState = ViewGroup::onSaveInstanceState();
+    SavedState* ss = new SavedState(superState);
+
+    const int childCount = (int)getChildCount();
+    for (int i = 0; i < childCount; i++) {
+        View* child = getChildAt(i);
+        auto* lp = dynamic_cast<LayoutParams*>(child->getLayoutParams());
+        if (lp == nullptr) continue;
+        // Is the current child fully opened (that is, not closing)?
+        bool isOpenedAndNotClosing = (lp->openState == LayoutParams::FLAG_IS_OPENED);
+        // Is the current child opening?
+        bool isClosedAndOpening = (lp->openState == LayoutParams::FLAG_IS_OPENING);
+        if (isOpenedAndNotClosing || isClosedAndOpening) {
+            // If one of the conditions above holds, save the child's gravity
+            // so that we open that child during state restore.
+            ss->openDrawerGravity = lp->gravity;
+            break;
+        }
+    }
+
+    ss->lockModeLeft = mLockModeLeft;
+    ss->lockModeRight = mLockModeRight;
+    ss->lockModeStart = mLockModeStart;
+    ss->lockModeEnd = mLockModeEnd;
+
+    ss->setParcelName("androidx.drawerlayout.widget.DrawerLayout$SavedState");
+    return ss;
+}
+
+// androidx DrawerLayout.java:1999.
+void DrawerLayout::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP instanceof arm)
+        ViewGroup::onRestoreInstanceState(state);
+        return;
+    }
+
+    ViewGroup::onRestoreInstanceState(*ss->getSuperState());
+
+    if (ss->openDrawerGravity != Gravity::NO_GRAVITY) {
+        View* toOpen = findDrawerWithGravity(ss->openDrawerGravity);
+        if (toOpen != nullptr) {
+            openDrawer(toOpen);
+        }
+    }
+
+    if (ss->lockModeLeft != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeLeft, Gravity::LEFT);
+    }
+    if (ss->lockModeRight != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeRight, Gravity::RIGHT);
+    }
+    if (ss->lockModeStart != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeStart, Gravity::START);
+    }
+    if (ss->lockModeEnd != LOCK_MODE_UNDEFINED) {
+        setDrawerLockMode(ss->lockModeEnd, Gravity::END);
+    }
+}
+
+// androidx DrawerLayout.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(DrawerLayout::SavedState, DrawerLayoutSavedState,
+        "androidx.drawerlayout.widget.DrawerLayout$SavedState")
+
 }

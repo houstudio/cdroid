@@ -309,4 +309,31 @@ void CheckedTextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNod
     info.setChecked(mChecked);
 }
 
+// AOSP CheckedTextView.java:549 — the checked flag rides its own SavedState.
+Parcelable* CheckedTextView::onSaveInstanceState() {
+    Parcelable* superState = TextView::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.CheckedTextView$SavedState");
+
+    ss->checked = isChecked();
+    return ss;
+}
+
+// AOSP CheckedTextView.java:559.
+void CheckedTextView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        TextView::onRestoreInstanceState(state);
+        return;
+    }
+    TextView::onRestoreInstanceState(*ss->getSuperState());
+    setChecked(ss->checked);
+    requestLayout();
+}
+
+// AOSP CheckedTextView.SavedState.CREATOR.
+REGISTER_PARCEL_CREATOR_NESTED(CheckedTextView::SavedState, CheckedTextViewSavedState,
+        "android.widget.CheckedTextView$SavedState")
+
 }

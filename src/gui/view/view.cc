@@ -6764,6 +6764,14 @@ void View::getWindowVisibleDisplayFrame(Rect& outRect){
         outRect.top += insets.top;
         outRect.width -= (insets.width+insets.left);
         outRect.height-= (insets.height+insets.top);
+        /* AOSP ViewRootImpl gets this rect from WMS per window, already
+         * excluding system decor (the containing-frame policy). The port's
+         * display-size shortcut gains that policy layer here: intersect with
+         * the registered content frame so every popup clamp
+         * (PopupWindow::findDropDownPosition / getMaxAvailableHeight, the
+         * cascading-menu and tooltip helpers) respects the decor area.
+         * Unregistered = full display — a no-op intersection. */
+        outRect.intersect(WindowManager::getInstance().getContentFrame());
         return;
     }
     // The view is not attached to a display so we don't have a context.
@@ -6773,6 +6781,9 @@ void View::getWindowVisibleDisplayFrame(Rect& outRect){
     Point sz;
     WindowManager::getInstance().getDefaultDisplay().getSize(sz);
     outRect.set(0,0,sz.x,sz.y);
+    /* Same policy layer as the attached branch: the WMS answer never includes
+     * system decor, and a registered content frame is the decor exclusion. */
+    outRect.intersect(WindowManager::getInstance().getContentFrame());
 }
 
 void View::getWindowDisplayFrame(Rect& outRect) {
@@ -6787,6 +6798,12 @@ void View::getWindowDisplayFrame(Rect& outRect) {
     Point sz;
     WindowManager::getInstance().getDefaultDisplay().getSize(sz);
     outRect.set(0,0,sz.x,sz.y);
+    /* Deliberately NO content-frame intersect (r2-critic GAP 2): AOSP
+     * View.java:17228-17235 defines this as the FULL display frame
+     * "WITHOUT ANY INSETS" — the exact contrast with the inset-aware
+     * getWindowVisibleDisplayFrame above. Its framework consumer
+     * (PopupWindow::getMaxAvailableHeight) implements
+     * ignoreBottomDecorations by sourcing bottom() from this full frame. */
 }
 
 void View::dispatchConfigurationChanged(Configuration& newConfig){
@@ -11446,16 +11463,8 @@ void View::BaseSavedState::writeToParcel(Parcel& out, int flags) {
  * ViewTest.testConstructors/CREATOR round-trips through it. The superState
  * arm reads back as null (AbsSavedState's writeParcelable of EMPTY_STATE
  * serializes the empty name = VAL_NULL's observable result). */
-static struct BaseSavedStateCreatorRegistration {
-    BaseSavedStateCreatorRegistration() {
-        Parcel::registerCreator("android.view.View$BaseSavedState",
-                [](Parcel& p) -> Parcelable* {
-            View::BaseSavedState* obj = new View::BaseSavedState(p);
-            obj->setParcelName("android.view.View$BaseSavedState");
-            return obj;
-        });
-    }
-} baseSavedStateCreatorRegistration;
+REGISTER_PARCEL_CREATOR_NESTED(View::BaseSavedState, ViewBaseSavedState,
+        "android.view.View$BaseSavedState")
 
 ///////////////////////////////////////////////////////////////////////////
 
