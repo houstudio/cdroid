@@ -1235,8 +1235,17 @@ TEST_F(ViewCtsTest, locations) {
     v.getLocationInWindow(win);
     int scr[2] = {0, 0};
     v.getLocationOnScreen(scr);
-    EXPECT_EQ(win[0], scr[0]);
-    EXPECT_EQ(win[1], scr[1]);
+    /* AOSP ViewTest.java:2420/2455 never equates the two systems — it checks
+       same-system consistency between sibling views. The port's old equality
+       held only while windows sat at the display origin; with a registered
+       content frame the host starts at cf.left (split-pane harness). The
+       faithful invariant: screen = window + the host window's own screen
+       origin (getLocationOnScreen of the root == the window origin, (0,0)
+       when nothing is registered — reducing to the old assertion in -ci). */
+    int hostScr[2] = {-1, -1};
+    host->getLocationOnScreen(hostScr);
+    EXPECT_EQ(win[0] + hostScr[0], scr[0]);
+    EXPECT_EQ(win[1] + hostScr[1], scr[1]);
     EXPECT_GE(win[0], 0);
     EXPECT_GE(win[1], 0);
     host->removeView(&v);

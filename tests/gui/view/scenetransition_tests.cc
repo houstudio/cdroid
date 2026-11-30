@@ -53,10 +53,20 @@ public:
 };
 REGISTER_ACTIVITY(SceneTargetWindow);
 
+/* Topmost APPLICATION-layer window, not the list's back(): mWindows sorts by
+   window_type<<16, so in the pane harness (visual mode) a TYPE_STATUS_BAR
+   results pane sits at the back and the old idiom returned the PANE, closing
+   it on the next transition (and breaking every "newest window" assertion).
+   AOSP compares activity windows; skip the system-layer satellites (pane,
+   IME, toasts). In -ci there is no pane, and skipping an up-IME is the same
+   fix for the pre-existing fragility. */
 Window* newestWindow(){
     std::vector<Window*> windows;
     WindowManager::getInstance().getWindows(windows);
-    return windows.empty() ? nullptr : windows.back();
+    for (auto it = windows.rbegin(); it != windows.rend(); ++it)
+        if ((*it)->getAttributes().type < Window::TYPE_SYSTEM_WINDOW)
+            return *it;
+    return nullptr;
 }
 } // namespace
 

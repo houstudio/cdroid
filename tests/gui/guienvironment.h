@@ -35,14 +35,19 @@ inline const bool installed = []{
 #include <vector>
 
 void pumpFor(int ms);   // defined below (recycleStage uses it)
+/* Results-pane geometry — the single tunable (extension point for wider/narrower
+   panes and future layout variants; the content frame derives from it). */
+constexpr int PANEL_WIDTH = 320;
+
 class GUIEnvironment: public testing::Environment{
 private:
     int argc;
     const char**argv;
     bool mBuildResultsUI;
     static GUIEnvironment*mInst;
-    static cdroid::Window*       mStage;  // the one shared Window (full screen)
-    static cdroid::LinearLayout* mPanel;  // left results pane; interior built in testmain
+    static cdroid::Window*       mStage;  // the right-container Window (visual mode)
+    static cdroid::Window*       mPane;   // left results pane WINDOW (system layer; visual mode only)
+    static cdroid::LinearLayout* mPanel;  // left results pane interior; built in testmain
     static cdroid::ViewGroup*    mContent;// right test-screen pane
 public:
     /* buildResultsUI=false (-ci): skip the left results pane — its per-case
@@ -99,9 +104,63 @@ public:
                 }
             }
         }
+        /* Left results pane as its OWN system-layer window, and a registered
+           WindowManager content frame between them (AOSP status-bar + WMS
+           containing-frame policy — the pane is never covered, dimmed, or
+           painted over by test satellites):
+             pane Window  (TYPE_STATUS_BAR, x=0, w=PANEL_WIDTH)  = left strip
+             contentFrame = display minus the pane frame          = right container
+             stage Window (0,0,-1,-1 → resolves INTO the frame)  = test screen
+           ORDER IS LOAD-BEARING (r2-critic GAP 1): the pane must exist (its
+           height resolves against the UNSET frame = full display) BEFORE the
+           frame is registered, and the frame must be registered BEFORE the
+           stage's negative dims resolve. The stage ctor therefore sits BELOW
+           this block — building it above resolves (0,0,-1,-1) against the
+           unset frame and seeds the bare-mode stage full-display (the exact
+           reversal failure the plan forbids).
+           Extensibility (user directive): the frame is runtime-mutable and
+           derived by per-edge trimming of the pane's frame, so a future
+           "hide pane / right fills display" variant = pane INVISIBLE +
+           setContentFrame(full display) + relayoutWindow per MATCH_PARENT
+           window — mechanism already in place, driver deliberately not built
+           (no dead code this round). Right-pane / top-bar variants change
+           only the pane's geometry; the trim below follows any strip edge. */
+        if(mBuildResultsUI){
+            /* themeWindowAnimations=false (the 7-arg ctor): the themed flavor
+               arms activity_open_enter — the exact first-case pump-starvation
+               bug the stage's clearEnterTransition below documents. Belt and
+               braces: those calls follow too. */
+            mPane = new cdroid::Window(&cdroid::App::getInstance(), 0, 0, PANEL_WIDTH, -1,
+                                       cdroid::Window::TYPE_STATUS_BAR, false);
+            mPane->clearEnterTransition();
+            mPane->setExitTransition(nullptr);
+            /* Never takes window focus (AOSP status bar); still touchable
+               inside its frame for manual suite inspection. */
+            mPane->setFlags(cdroid::WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE,
+                            cdroid::WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE);
+            mPanel = new cdroid::LinearLayout(&cdroid::App::getInstance());
+            mPanel->setOrientation(cdroid::LinearLayout::VERTICAL);
+            mPane->addView(mPanel, new cdroid::ViewGroup::LayoutParams(-1, -1));
+            /* Content frame = display minus the pane frame, as PER-EDGE
+               trimming of the pane's bounding box (direction-agnostic: a
+               left strip trims cf.left, a right strip trims cf.width, a top
+               bar trims cf.top, a bottom bar trims cf.height — any strip
+               variant needs only its pane geometry to change).
+               Registered as a LIVE PROVIDER (user directive, rotation
+               correctness): the derivation re-runs at every getContentFrame
+               call against the CURRENT display size and the pane's CURRENT
+               frame — a setDisplayRotation mid-run swaps Display::getSize
+               and the frame follows automatically; a frozen Rect would go
+               stale the moment the display config changed. */
+            registerContentFrame();
+        } /* else: no pane window, no registration — -ci keeps the full-display
+             behavior of every seam, bit-identical (hard gate R1). */
+
         /* The single shared Window ("stage"). Tests add their views to its
-           content area (see content()), not to the Window directly. -1/-1 =
-           the display's full size (see Window ctor). */
+           content area (see content()), not to the Window directly. -1/-1
+           resolves against the registered content frame (full display when
+           nothing is registered — see the pane block above and the Window
+           ctor): visual mode = the right container, -ci = full display. */
         mStage = new cdroid::Window(0, 0, -1, -1);
         /* The default theme arms activity_open_enter (slide + fade-along) on
            every activity-style window. Per animator tick BOTH legs composite
@@ -121,34 +180,17 @@ public:
         mStage->clearEnterTransition();
         mStage->setExitTransition(nullptr);
 
-        /* Root tree — side-by-side panes. A DrawerLayout drawer used to
-           overlay the test screen, hiding the UI under inspection; a
-           permanent split keeps both visible at once:
-             Window
-             └─ LinearLayout (horizontal)
-                ├─ results LinearLayout (fixed 320px) = left pane
-                └─ content  FrameLayout  (weight 1)   = right pane, test screen
-           The results interior (header + suite list + detail) is built lazily
-           by GuiTestListener in testmain.cc. */
+        /* Root tree — the -ci shape BIT-IDENTICAL to the pre-pane harness
+           (r2 finding): Window → LinearLayout(horizontal) → content(weight 1,
+           index 0). In visual mode the stage frame already IS the right
+           container (the cf registration above), so the content fills exactly
+           it; the results pane lives in its own window, not in this tree. */
         cdroid::LinearLayout* root = new cdroid::LinearLayout(&cdroid::App::getInstance());
         root->setOrientation(cdroid::LinearLayout::HORIZONTAL);
-
-        if(mBuildResultsUI){
-            mPanel = new cdroid::LinearLayout(&cdroid::App::getInstance());
-            mPanel->setOrientation(cdroid::LinearLayout::VERTICAL);
-            const int panelWidth = 320; // tweakable
-            root->addView(mPanel, 0,
-                new cdroid::LinearLayout::LayoutParams(panelWidth, -1));
-        } /* else: mPanel stays nullptr — -ci mode, no results pane */
-
         mContent = new cdroid::FrameLayout(&cdroid::App::getInstance());
         mContent->setBackgroundColor(0xFF23282E); // the "canvas": distinct from the dark panel
-        /* Index 0 when there is no panel (-ci): addView(v, 1) into a childless
-           parent is an out-of-range insert (silent heap corruption, delayed
-           crash) — the index must stay within [0, childCount]. */
-        root->addView(mContent, mBuildResultsUI ? 1 : 0,
+        root->addView(mContent, 0,
             new cdroid::LinearLayout::LayoutParams(0, -1, 1.0f));
-
         mStage->addView(root);
             }
     /* Plan A (fresh-Activity parity): close the stage and build a new one.
@@ -189,15 +231,23 @@ public:
        state without killing the pane. */
     static void resetCaseLight(){
         if(mStage != nullptr) mStage->ensureTouchMode(false);
+        /* The pane window keeps its own AttachInfo (per-window touch mode) —
+           a stray in-strip pointer event flips it and the suite-list
+           auto-follow dies, so the light reset covers BOTH windows. */
+        if(mPane != nullptr) mPane->ensureTouchMode(false);
     }
     void TearDown()override{
         printf("GUIEnvironment TearDown\r\n");
         /* Fresh-activity parity (AOSP: a new Activity per test = fresh
          * observer): drop the shared stage observer's accumulated listeners
          * so a later suite's touch/focus/scroll transitions cannot invoke
-         * this case's dead stack captures (cross-suite pollution crashes). */
+         * this case's dead stack captures (cross-suite pollution crashes).
+         * The pane window's observer is swept too (same rationale). */
         if (mStage != nullptr) {
             mStage->getViewTreeObserver()->clearAllListeners();
+        }
+        if (mPane != nullptr) {
+            mPane->getViewTreeObserver()->clearAllListeners();
         }
     }
     int getArgc()const{
@@ -219,6 +269,43 @@ public:
     /* The one shared Window. */
     static cdroid::Window*stage(){
         return mStage;
+    }
+    /* The left results-pane WINDOW (nullptr in -ci). Never closed by the
+       per-case sweep (system layer — the sweep is app-layer typed). */
+    static cdroid::Window*paneWindow(){
+        return mPane;
+    }
+    /* (Re)install the harness's live content-frame provider — display minus
+       the pane's CURRENT frame, re-derived on every read (rotation-proof).
+       buildStage calls it; a test that overrides the frame restores the
+       harness state by calling it again. No-op when the pane does not exist
+       (-ci): the frame stays cleared, full display everywhere. */
+    static void registerContentFrame(){
+        if(mPane == nullptr) return;
+        cdroid::Window*pane = mPane;
+        cdroid::WindowManager::getInstance().setContentFrame([pane](){
+            cdroid::Point dsp;
+            cdroid::WindowManager::getInstance().getDefaultDisplay().getSize(dsp);
+            const cdroid::Rect pf = pane->mWindowFrame;
+            cdroid::Rect cf = cdroid::Rect::Make(0, 0, dsp.x, dsp.y);
+            if (pf.width > 0 && pf.height > 0) {
+                if (pf.left <= 0 && pf.right() < dsp.x) {
+                    cf.left = pf.right();          // left strip: shift origin
+                    cf.width -= pf.right();        // AND shrink the SIZE (Rect
+                }                                 // width is a size, not an
+                else if (pf.right() >= dsp.x && pf.left > 0) {
+                    cf.width = pf.left;            // right strip: width = gap
+                }
+                if (pf.top <= 0 && pf.bottom() < dsp.y) {
+                    cf.top = pf.bottom();          // top bar: shift origin
+                    cf.height -= pf.bottom();      // AND shrink the SIZE
+                }
+                else if (pf.bottom() >= dsp.y && pf.top > 0) {
+                    cf.height = pf.top;            // bottom bar: height = gap
+                }
+            }
+            return cf;
+        });
     }
     /* Where every test case adds its views (the right pane). Cleared between
        cases by the listener — the results panel is a sibling, so it is left

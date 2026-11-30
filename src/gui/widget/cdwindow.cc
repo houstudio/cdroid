@@ -185,8 +185,28 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     }
     Point size;
     WindowManager::getInstance().getDefaultDisplay().getSize(size);
-    if(width<0)  width = size.x;
-    if(height<0) height= size.y;
+    /* AOSP WindowManager.LayoutParams.x/y are offsets within the window's
+     * containing frame, and negative (FILL) sizes resolve to that frame
+     * (WindowState.computeFrame). Application-layer windows place against the
+     * registered content frame (display minus system decor — see
+     * WindowManager::setContentFrame); UNREGISTERED = the full display at
+     * (0,0), the historical behavior every app/sample keeps, bit-identical.
+     * System-layer windows (IME, status bar) keep the raw display: AOSP
+     * places them by their own policy against the display — the IME docks
+     * display-wide regardless of decor (gui_test's keyboard exception), and
+     * the harness's status-bar pane IS the decor. Popups overwrites their
+     * ctor seed later via invokePopup's absolute moveWindow, so the
+     * relocation never fights the anchor math. */
+    if (window_type < TYPE_SYSTEM_WINDOW) {
+        const Rect cf = WindowManager::getInstance().getContentFrame();
+        if(width<0)  width = cf.width;
+        if(height<0) height= cf.height;
+        x += cf.left;
+        y += cf.top;
+    } else {
+        if(width<0)  width = size.x;
+        if(height<0) height= size.y;
+    }
     mWindowAttributes.x = x;
     mWindowAttributes.y = y;
     // initWindow() already mirrors window_type into LayoutParams.type for
@@ -200,6 +220,17 @@ Window::Window(Context*ctx,int x,int y,int width,int height,int type, bool theme
     setFrame(0, 0, width, height);
     mPendingRgn->do_union({0,0,width,height});
     WindowManager::getInstance().addWindow(this);
+    /* The ctor seed must ALSO sync AttachInfo.mWindowLeft/Top (AFTER
+     * addWindow — it creates the AttachInfo): moveWindow does that for
+     * every later move, but the seed path used to leave them at (0,0), so
+     * views created in an off-origin window (the content-frame harness:
+     * stage at cf.left) reported window-local coords as their screen
+     * position — every getLocationOnScreen/getBoundsOnScreen/popup-anchor
+     * read was short by the frame origin. */
+    if (mAttachInfo != nullptr) {
+        mAttachInfo->mWindowLeft = x;
+        mAttachInfo->mWindowTop = y;
+    }
     mAttachInfo->mPlaySoundEffect = std::bind(&Window::playSoundImpl,this,std::placeholders::_1);
     // Theme dressing (windowAnimationStyle pair AND windowBackground/fallback) —
     // AOSP's generateLayout belongs to app/activity windows; popup decors and

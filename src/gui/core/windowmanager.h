@@ -60,6 +60,15 @@ private:
     // the drain brackets around the sweep run those posts safely instead.
     static bool sTearingDown;
     std::vector< Display > mDisplays;
+    /* AOSP WindowState.computeFrame's CONTAINING FRAME (the policy container:
+     * display minus system decor). Stored as a LIVE PROVIDER, never a frozen
+     * Rect (user directive, rotation correctness): WMS re-asks the policy for
+     * the frame on every recompute — rotation swaps Display::getSize at read
+     * time, so a Rect frozen at registration goes stale the moment the
+     * display config changes. Empty provider = "full display" = the
+     * historical behavior every non-harness caller (apps, samples, -ci
+     * gui_test) keeps, bit-identical, resolved live at each call. */
+    std::function<Rect()> mContentFrameSource;
     /* adjustResize backups: window -> its pre-IME frame (restored on hide). */
     std::unordered_map<Window*, Rect> mSoftInputBackup;
 private:
@@ -169,6 +178,20 @@ public:
     void setDisplayRotation(int display,int rotation);
     int  getDisplayRotation(int display=0)const;
     Display&getDefaultDisplay();
+    /* AOSP WindowState.computeFrame's containing frame — the policy container
+     * every application window is placed/sized against. AOSP derives it from
+     * the display minus system decor (status bar, IME insets policy lives
+     * elsewhere); CDROID's relayoutWindow collapsed it to the raw display,
+     * which this seam restores. Registration is the embedder's policy act
+     * (the gui_test harness subtracts its status-bar-layer results pane);
+     * a null/empty source = the full display = the historical behavior every
+     * app/sample keeps, bit-identical. The source is re-derived at EVERY
+     * getContentFrame call (AOSP re-asks the policy per recompute): rotation
+     * (Display::getSize swaps at read time), display resizing, decor moves
+     * and future layout variants (hide the pane) are all correct by
+     * construction — nothing frozen ever goes stale. */
+    void setContentFrame(std::function<Rect()> source);
+    Rect getContentFrame();
     void addWindow(Window*w);
     void removeWindow(Window*w);
     void moveWindow(Window*w,int x,int y);

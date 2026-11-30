@@ -815,6 +815,22 @@ void GraphDevice::composeSurfaces(){
         vacated->subtract(covered);
         if (fillBackdrop(vacated)) commitedRects++;
     }
+    /* AOSP z-policy for the compose tail: exit-animation ghosts and the
+     * departing dim veil are task-layer animation surfaces — on Android they
+     * stay BELOW system decor (status bar, IME) for their whole life (the
+     * code's own DimLayer/exit-surface notes). This pass used to paint both
+     * AFTER every window, which is correct only while no system-layer window
+     * sits above an exiting one — the harness's status-bar pane broke that
+     * assumption (a fading ghost blitted straight over it). Split the window
+     * loop at the first system-layer window (ascending layer order —
+     * everything from there up is system decor): app-layer windows, then the
+     * tail animations, then system decor on top. No registered frame / no
+     * pane: the split is still exact AOSP (IME, toasts, alerts), and with
+     * zero system windows it degenerates to the historical order. */
+    int sysIdx = (int)wins.size();
+    for (int i = 0; i < (int)wins.size(); i++) {
+        if (wins[i]->window_type >= Window::TYPE_SYSTEM_WINDOW) { sysIdx = i; break; }
+    }
     for(int i = 0;i < wSurfaces.size();i++){
         Rect rcw = wBounds[i];
         // Compose-time visual translation (the SLIDE activity transition's only output —
@@ -1251,18 +1267,18 @@ void GraphDevice::composeSurfaces(){
             mPrimaryContext->fill();
         }
         rgn->subtract(rgn);
-    }/*endif for wSurfaces.size*/
+        if (i + 1 == sysIdx) {
+            /* Compose tail (AOSP: below system decor, above every app window —
+             * see the sysIdx note above). Runs when the last app-layer window
+             * has blitted; skipped when sysIdx == size (no system window — the
+             * loop ends and the tail runs after it, the historical order). */
     /* Departing veil (fade-out): the seat is gone but the fade still owns a
      * residual alpha. Veil exactly the area the seat USED to dim — the
      * below-seat footprints kept in mDimCoverage (primary space, so it is
      * right under every rotation) — until the alpha reaches 0. Layers
      * that sat ABOVE the seat were never veiled and are not touched
      * (AOSP: the dim layer stays below the dimming window's z for its
-     * whole life, exit fade included).
-     * NB this paints after the window loop, so a window that has moved
-     * INTO the old coverage since the seat left is veiled for the 200ms;
-     * the in-loop fill cannot run without a seat and that transient is
-     * the lesser deviation. */
+     * whole life, exit fade included). */
     if (dimIdx < 0 && mDimAnimator != nullptr && mDimVeil > 0.001f
             && mDimCoverage && !mDimCoverage->empty()) {
         /* No applied-subtract: with the seat gone the host's visible is
@@ -1278,10 +1294,13 @@ void GraphDevice::composeSurfaces(){
     }
     // Compositor ghosts: snapshots of REMOVED windows playing their exit
     // animation (AOSP: WMS keeps animating the surface after the view detach).
-    // Painted after every window — popups/activity windows sit at the top of
-    // their stacks when they exit, so no z-interleaving is needed. NB: like the
-    // window fade path above, this blit is un-rotated (rotated-display exit
-    // fades/slides fall back to the resting orientation).
+    // Painted after every app-layer window — popups/activity windows sit at
+    // the top of their stacks when they exit, so no z-interleaving is needed
+    // — but BELOW system decor (the status-bar-layer pane must never be
+    // covered by a fading ghost; AOSP exit surfaces stay under system
+    // windows for their whole life). NB: like the window fade path above,
+    // this blit is un-rotated (rotated-display exit fades/slides fall back
+    // to the resting orientation).
     if (mPrimaryContext != nullptr) {
         for (GhostLayer* g : mGhosts) {
             if (!g->snapshot) continue;
@@ -1428,27 +1447,22 @@ void GraphDevice::composeSurfaces(){
                 m.xx = ghostSrc.w ? (double)ghostDst.w / ghostSrc.w : 1.0;
                 m.yx = 0; m.xy = 0;
                 m.yy = ghostSrc.h ? (double)ghostDst.h / ghostSrc.h : 1.0;
-                /* The pattern places snapshot (0,0) at (x0,y0); the source
-                 * crop starts at grRot, so pull the origin back by the crop
-                 * offset (scale-adjusted) to land snapshot(grRot) at
-                 * ghostDst. */
-                m.x0 = ghostDst.x - (double)ghostSrc.x * m.xx;
-                m.y0 = ghostDst.y - (double)ghostSrc.y * m.yy;
+                m.x0 = ghostDst.x;  m.y0 = ghostDst.y;
                 pat->set_matrix(m);
                 pat->set_extend(Cairo::Pattern::Extend::PAD);
             } else {
-                mPrimaryContext->set_source(g->snapshot,
-                        g->bounds.left + g->dx, g->bounds.top + g->dy);
+                /* 1:1 unrotated: full-surface paint at the ghost rect */
+                mPrimaryContext->rectangle(gr.left, gr.top, gr.width, gr.height);
+                mPrimaryContext->clip();
+                mPrimaryContext->set_source(g->snapshot, 0, 0);
             }
-            if (g->alpha < 1.f) {
-                mPrimaryContext->paint_with_alpha(g->alpha);
-            } else {
-                mPrimaryContext->paint();
-            }
+            mPrimaryContext->paint();
             mPrimaryContext->restore();
             commitedRects++;
         }
     }
+        }
+    }/*endif for wSurfaces.size*/
     /* FPS banner: the LAST composited layer (above every window and the exit
      * ghosts — a debug overlay presents on top), composited once per
      * FPS_CHECKTIME: trackFPS draws + reports only when the text changed, and

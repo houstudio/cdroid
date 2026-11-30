@@ -214,6 +214,23 @@ Display& WindowManager::getDefaultDisplay(){
     return mDisplays.at(Display::DEFAULT_DISPLAY);
 }
 
+void WindowManager::setContentFrame(std::function<Rect()> source){
+    mContentFrameSource = std::move(source);
+    LOGI("setContentFrame(%s)", mContentFrameSource ? "live provider" : "cleared");
+}
+
+Rect WindowManager::getContentFrame(){
+    /* The registered source is re-derived on EVERY call (AOSP asks the policy
+     * per recompute — rotation swaps Display::getSize at read time, so a
+     * frozen Rect would go stale the moment the display config changes).
+     * No source = the full display, resolved live — the historical
+     * behavior, bit-identical. */
+    if (mContentFrameSource) return mContentFrameSource();
+    Point ds;
+    getDefaultDisplay().getSize(ds);
+    return Rect::Make(0, 0, ds.x, ds.y);
+}
+
 void WindowManager::resortLayers(){
     std::sort(mWindows.begin(),mWindows.end(),[](Window*w1,Window*w2){
         return (w2->mLayer - w1->mLayer)>0;
@@ -498,9 +515,13 @@ void WindowManager::moveWindow(Window*w,int x,int y){
 
 void WindowManager::relayoutWindow(Window*w){
     WindowManager::LayoutParams& attrs = w->getAttributes();
-    Point ds;
-    getDefaultDisplay().getSize(ds);
-    const Rect display = Rect::Make(0, 0, ds.x, ds.y);
+    /* AOSP WindowState.computeFrame: windows place against the CONTAINING
+     * frame — display minus system decor (the policy-inset layer) — never the
+     * raw display. Unregistered embedders keep the full display
+     * (bit-identical historical behavior); a registered frame confines every
+     * MATCH_PARENT/wrap placement to the content area. The Gravity pair and
+     * the margin fractions below track this container verbatim. */
+    const Rect display = getContentFrame();
     const int pw = display.width, ph = display.height;
 
     // AOSP WindowState.applyGravityAndUpdateFrame: MATCH_PARENT resolves to the

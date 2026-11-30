@@ -33,6 +33,7 @@ namespace cdroid{ class Window; }
 
 GUIEnvironment* GUIEnvironment::mInst=nullptr;
 Window*         GUIEnvironment::mStage=nullptr;
+Window*         GUIEnvironment::mPane=nullptr;
 LinearLayout*   GUIEnvironment::mPanel=nullptr;
 ViewGroup*      GUIEnvironment::mContent=nullptr;
 
@@ -252,9 +253,10 @@ void ensureReady(const testing::UnitTest*unit){
     /* CDROID's AttachInfo defaults mInTouchMode=true (Android defaults false).
        With no input in this harness the ListView stays in touch mode, which
        makes setSelectionFromTop() skip setting the selected position and so it
-       never scrolls. Force the whole tree out of touch mode so the suite list
-       auto-scrolls to the running case. */
+       never scrolls. Force BOTH windows out of touch mode so the suite list
+       auto-scrolls to the running case (the list lives in the pane window). */
     if(Window*s=GUIEnvironment::stage()) s->ensureTouchMode(false);
+    if(Window*p=GUIEnvironment::paneWindow()) p->ensureTouchMode(false);
     if(unit){
         for(int i=0;i<unit->total_test_suite_count();i++){
             const testing::TestSuite*ts=unit->GetTestSuite(i);
@@ -357,11 +359,20 @@ public:
         // onDestroy + posted delete, transition-aware (finishClose). The old
         // bare removeWindow never freed them: every case leaked its window
         // object plus the WindowManager addWindow token record (case-8 family).
+        /* Identity gate via the paneWindow() accessor (r2-critic GAP 3): in
+           -ci paneWindow() is nullptr, so the predicate collapses to today's
+           `w != stage` sweep EXACTLY — toasts, accent popups and stray IME
+           windows keep being closed there. A window-type gate would exempt
+           them in every mode and change -ci behavior (R1 violation). The
+           accessor form stays current if the pane is ever rebuilt, and the
+           pane itself is the only other exemption in bare mode. */
         std::vector<Window*>wins;
         WindowManager&wm=WindowManager::getInstance();
         Window*stage=GUIEnvironment::stage();
+        Window*pane=GUIEnvironment::paneWindow();
         if(wm.getWindows(wins)>0){
-            for(auto* w: wins) if(w!=stage) w->close();
+            for(auto* w: wins)
+                if(w!=stage && w!=pane) w->close();
         }
         pumpFor(5);
         /* Fresh-Activity parity (plan A): recycle the stage itself in pure

@@ -360,6 +360,15 @@ public:
         TYPE_SYSTEM_ALERT = 2003,
         TYPE_KEYGUARD     = 2004,
         TYPE_TOAST        = 2005,
+        /* AOSP TYPE_INPUT_METHOD = FIRST_SYSTEM_WINDOW+11 = 2011
+         * (android-36 WindowManager.java:2449) — the IME layer, ABOVE the
+         * status bar (2000) and toasts (2005) as in AOSP. The in-process
+         * IMEWindow used the generic TYPE_SYSTEM_WINDOW bucket, which sorted
+         * it BELOW the status bar — the opposite of AOSP, where the keyboard
+         * covers the status-bar area's lower strip (every key stays
+         * visible/touchable). AOSP literal value: the relative order of every
+         * existing constant is untouched. */
+        TYPE_INPUT_METHOD = 2011,
     }WindowType;
     Window(int x,int y,int w,int h,int type=TYPE_APPLICATION);
     // AOSP PhoneWindow(context): themed (ContextThemeWrapper) dialog contexts

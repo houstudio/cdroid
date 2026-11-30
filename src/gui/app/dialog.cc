@@ -126,7 +126,11 @@ void Dialog::show(){
     const int horzMargin = lp->leftMargin+ lp->rightMargin;
     const int vertMargin = lp->topMargin + lp->bottomMargin;
     Point pt;
-    WindowManager::getInstance().getDefaultDisplay().getSize(pt);
+    /* AOSP ViewRootImpl.measureHierarchy measures against the window's
+     * containing frame (display minus system decor) — never the raw display.
+     * Unregistered content frame = full display = the historical behavior. */
+    const Rect cf = WindowManager::getInstance().getContentFrame();
+    pt.set(cf.width, cf.height);
     LOGD("size=%dx%d margin=%d,%d",pt.x,pt.y,horzMargin,vertMargin);
     /* AOSP floating dialogs measure WRAP_CONTENT on BOTH axes
      * (PhoneWindow.generateLayout: windowIsFloating -> setLayout(

@@ -374,18 +374,21 @@ protected:
              * clamps an underflowing popup to displayFrame.left in
              * tryFitHorizontal (verified against PopupWindow.java:1783 -
              * same order, same arithmetic), so the faithful expectation
-             * under ANY anchor geometry is the clamped value.) */
-            Point displaySize;
-            WindowManager::getInstance().getDefaultDisplay().getSize(displaySize);
-            const int leftmostX = 0 + listViewInWindowXY[0];   // displayFrame.left
+             * under ANY anchor geometry is the clamped value.)
+             * displayFrame = the registered content frame (r2 step 10): the
+             * framework clamps popups against getWindowVisibleDisplayFrame,
+             * which intersects the content frame — its left edge is cf.left
+             * in the split-pane harness, 0 in -ci (full display, identical
+             * to the old hardcoded value). */
+            const Rect cf = WindowManager::getInstance().getContentFrame();
+            const int leftmostX = cf.left + listViewInWindowXY[0];   // displayFrame.left
             if (expectedListViewOnScreenX < leftmostX) {
                 expectedListViewOnScreenX = leftmostX;
             }
         } else {
             // On narrow screens the popup can reach the edge of the screen.
-            Point displaySize;
-            WindowManager::getInstance().getDefaultDisplay().getSize(displaySize);
-            const int rightmostX = displaySize.x - mPopupWindow->getWidth()
+            const Rect cf = WindowManager::getInstance().getContentFrame();
+            const int rightmostX = cf.right() - mPopupWindow->getWidth()
                     + listViewInWindowXY[0];
             if (expectedListViewOnScreenX > rightmostX) {
                 expectedListViewOnScreenX = rightmostX;

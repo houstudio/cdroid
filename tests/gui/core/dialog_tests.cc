@@ -223,10 +223,15 @@ TEST_F(DIALOG,MenuPopupEnterAnimation){
    helper->show();
    pumpFor(50);
 
-   // The menu popup's decor window is the newest entry in the WindowManager list.
+   // The menu popup's decor window is the newest APPLICATION-layer entry in
+   // the WindowManager list (mWindows sorts by window_type<<16; the harness's
+   // status-bar pane sorts at the back in visual mode, so back() is the pane
+   // — AOSP compares activity/decor windows, skip system-layer satellites).
    std::vector<Window*>windows;
    WindowManager::getInstance().getWindows(windows);
-   Window*decor=windows.empty()?nullptr:windows.back();
+   Window*decor=nullptr;
+   for(auto it=windows.rbegin();it!=windows.rend();++it)
+      if((*it)->getAttributes().type < Window::TYPE_SYSTEM_WINDOW){ decor=*it; break; }
    ASSERT_NE(decor,nullptr);
    ActivityTransition*enter=decor->getEnterTransition();
    ASSERT_NE(enter,nullptr);
@@ -680,14 +685,23 @@ TEST_F(DIALOG,OutsideTouchCancels){
    /* On-screen geometry: since the coordinate unification (decc49bc4) the root
       View rect stays window-local (0,0,w,h) and the on-screen frame lives in
       the WindowManager's records — read the screen rect via the public
-      getBoundsOnScreen (AttachInfo maps window coords onto the display). */
+      getBoundsOnScreen (AttachInfo maps window coords onto the display).
+      Probe points are STAGE-DERIVED (r2 step 10): the corner tap must land
+      inside the stage and outside the dialog frame. In -ci the stage sits at
+      (0,0) and the corner is (20,20) — the historical literal; in the
+      split-pane harness the stage starts at the content frame's left edge,
+      so the corner lands in the right container and never on the pane
+      window (which would swallow the gesture before the dialog sees it). */
    Rect b;
    dlg->getWindow()->getBoundsOnScreen(b);
-   ASSERT_TRUE(b.contains(400,300));        // dialog frame covers the center...
-   ASSERT_FALSE(b.contains(20,20));         // ...and not the corner we tap
+   Rect sb;
+   GUIEnvironment::stage()->getBoundsOnScreen(sb);
+   const int cornerX=sb.left+20, cornerY=sb.top+20;
+   ASSERT_TRUE(b.contains(sb.left+sb.width/2, sb.top+sb.height/2)); // center...
+   ASSERT_FALSE(b.contains(cornerX,cornerY));   // ...and not the corner we tap
 
    const nsecs_t now=SystemClock::uptimeMillis();
-   MotionEvent*ev=MotionEvent::obtain(now,now,MotionEvent::ACTION_DOWN,20.f,20.f,0);
+   MotionEvent*ev=MotionEvent::obtain(now,now,MotionEvent::ACTION_DOWN,(float)cornerX,(float)cornerY,0);
    ev->setSource(InputDevice::SOURCE_TOUCHSCREEN);
    WindowManager::getInstance().processEvent(*ev);   // public entry: key policy -> onMotion
    ev->recycle();
@@ -695,7 +709,7 @@ TEST_F(DIALOG,OutsideTouchCancels){
    EXPECT_FALSE(canceled);   // DOWN is consumed by the modal dialog: no cancel yet
 
    const nsecs_t up=SystemClock::uptimeMillis();
-   MotionEvent*ev2=MotionEvent::obtain(up,up,MotionEvent::ACTION_UP,20.f,20.f,0);
+   MotionEvent*ev2=MotionEvent::obtain(up,up,MotionEvent::ACTION_UP,(float)cornerX,(float)cornerY,0);
    ev2->setSource(InputDevice::SOURCE_TOUCHSCREEN);
    WindowManager::getInstance().processEvent(*ev2);  // same gesture -> same window
    ev2->recycle();
@@ -746,10 +760,17 @@ TEST_F(DIALOG,PopupWindowOutsideTouchDismisses){
    Rect b;
    decor->getBoundsOnScreen(b);      // on-screen frame; the root View rect is window-local
    ASSERT_TRUE(b.top>=40);            // dropdown opens BELOW the 48px anchor
-   ASSERT_FALSE(b.contains(20,20));   // the corner we tap is outside the frame
+   /* STAGE-DERIVED corner (r2 step 10): in -ci = (20,20), the historical
+      literal; split-pane harness = inside the right container, outside the
+      dropdown frame AND outside the pane window (the pane would otherwise
+      eat the DOWN and the popup's ACTION_OUTSIDE chain dies). */
+   Rect sb;
+   GUIEnvironment::stage()->getBoundsOnScreen(sb);
+   const int cornerX=sb.left+20, cornerY=sb.top+20;
+   ASSERT_FALSE(b.contains(cornerX,cornerY));   // the corner we tap is outside the frame
 
    const nsecs_t now=SystemClock::uptimeMillis();
-   MotionEvent*ev=MotionEvent::obtain(now,now,MotionEvent::ACTION_DOWN,20.f,20.f,0);
+   MotionEvent*ev=MotionEvent::obtain(now,now,MotionEvent::ACTION_DOWN,(float)cornerX,(float)cornerY,0);
    ev->setSource(InputDevice::SOURCE_TOUCHSCREEN);
    WindowManager::getInstance().processEvent(*ev);
    ev->recycle();

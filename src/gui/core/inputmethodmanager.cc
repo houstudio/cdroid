@@ -703,7 +703,7 @@ public:
    }
 };
 
-IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_SYSTEM_WINDOW){
+IMEWindow::IMEWindow(int w,int h,int layoutResId):Window(0,0,w,h,TYPE_INPUT_METHOD){
     // The IME window stays focusable (default). It only consumes input events
     // while VISIBLE; hiding it via setVisibility(INVISIBLE) removes it from both
     // touch routing and key dispatch in WindowManager, so a dismissed keyboard
