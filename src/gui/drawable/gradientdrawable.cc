@@ -930,9 +930,18 @@ bool GradientDrawable::ensureValidRect() {
             // seed mPositions for 2-3 colors; for any other count mPositions is empty and indexing it
             // per color below would read out of bounds. Android distributes stops evenly by default.
             const size_t n = gradientColors.size();
-            std::vector<float> positions;
-            if(st.mPositions.size() == n) positions = st.mPositions;
-            else { positions.resize(n); for(size_t i=0;i<n;i++) positions[i] = (n>1)?(float)i/(n-1):0.f; }
+            /* Matched stops are only READ below (nothing mutates the state in
+             * this scope), so borrow the state's vector — the old copy paid a
+             * malloc per ensureValidRect pass, i.e. per frame for a useLevel
+             * gradient. The mismatch arm still builds fresh even stops. */
+            std::vector<float> evenPositions;
+            const std::vector<float>* positions;
+            if (st.mPositions.size() == n) positions = &st.mPositions;
+            else {
+                evenPositions.resize(n);
+                for(size_t i=0;i<n;i++) evenPositions[i] = (n>1)?(float)i/(n-1):0.f;
+                positions = &evenPositions;
+            }
             const RectF r = mRect;
             float x0, y0;
 
@@ -985,7 +994,7 @@ bool GradientDrawable::ensureValidRect() {
                 RefPtr<Cairo::LinearGradient>pat = LinearGradient::create(x0, y0, x1, y1);
                 for(int i=0; i<gradientColors.size(); i++) {
                     Color c((uint32_t)gradientColors[i]);
-                    pat->add_color_stop_rgba(positions[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
+                    pat->add_color_stop_rgba((*positions)[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
                 }
                 mFillPaint = pat;
             } else if (st.mGradient == RADIAL_GRADIENT) {
@@ -1013,7 +1022,7 @@ bool GradientDrawable::ensureValidRect() {
                 RefPtr<Cairo::RadialGradient>pat = RadialGradient::create( x0, y0, 0,x0,y0,radius);
                 for(int i=0; i<gradientColors.size(); i++) {
                     Color c((uint32_t)gradientColors[i]);
-                    pat->add_color_stop_rgba(positions[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
+                    pat->add_color_stop_rgba((*positions)[i],c.red(),c.green(),c.blue(),(c.alpha()*mAlpha)/255.f);
                 }//gradientColors, null, Shader.TileMode.CLAMP));
                 mFillPaint = pat;
             } else if (st.mGradient == SWEEP_GRADIENT) {

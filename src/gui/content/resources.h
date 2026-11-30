@@ -169,6 +169,14 @@ public:
     // entries). The theme reaches ResourcesImpl as the raw engine handle
     // (getTheme()._engineHandle()) for ComplexColor inflation and themed cache
     // isolation (AOSP ThemedResourceCache semantics).
+    /* C++ ownership divergence from AOSP: Java hands back the SAME cached
+     * instance and GC absorbs the caller's dropped references; here every
+     * call (cache hit and miss alike) returns a FRESH heap drawable built
+     * from the cached ConstantState — the CALLER OWNS it and must delete it
+     * (or transfer it to an owner-taking setter). The in-tree widgets all
+     * follow this contract; do NOT write AOSP-style "cached, borrowed, do
+     * not delete" consumers against it (vg 848B/ripple, cts_rippledrawable
+     * test header did exactly that). */
     cdroid::Drawable*       getDrawable(int id, const Theme* theme = nullptr) const;
     cdroid::Drawable*       getDrawableForDensity(int id, int density, const Theme* theme = nullptr) const;
     std::shared_ptr<ColorStateList> getColorStateList(int id, const Theme* theme = nullptr) const;

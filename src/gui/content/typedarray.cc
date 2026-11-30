@@ -653,6 +653,9 @@ size_t TypedArray::getIndex(size_t n) const {
 }
 
 // --- High-level resource access (reach into cdroid::Assets via mContext) ---
+// Same caller-owns contract as Resources::getDrawable (resources.h): every
+// call returns a fresh heap drawable — delete it or hand it to an
+// owner-taking setter. (AOSP borrows the cached instance; GC absorbs it.)
 
 Drawable* TypedArray::getDrawable(size_t idx) const {
     if (!mResources) return nullptr;

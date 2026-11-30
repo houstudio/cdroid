@@ -46,8 +46,9 @@ public:
     void unscheduleDrawable(Drawable&, const Runnable&) override {}
 };
 
-// Loads a cached, resource-inflated RippleDrawable. getDrawable() returns a borrowed (cached)
-// instance — do not delete.
+// Loads a resource-inflated RippleDrawable. getDrawable() returns a CALLER-OWNED
+// fresh instance (see resources.h — the C++ ownership divergence from AOSP's
+// borrowed-cached+GC contract); each test deletes its copy.
 RippleDrawable* loadRippleDrawable(int resId) {
     return dynamic_cast<RippleDrawable*>(App::getInstance().getDrawable(resId));
 }
@@ -70,6 +71,7 @@ TEST_F(CtsRippleDrawableTest, testRadiusAttr) {
     RippleDrawable* drawable = loadRippleDrawable(gui_test::R::drawable::cts_ripple_radius);
     ASSERT_NE(nullptr, drawable);
     EXPECT_EQ(10, drawable->getRadius());
+    delete drawable;   // caller-owned (resources.h contract)
 }
 
 TEST_F(CtsRippleDrawableTest, testSetColor) {
@@ -93,6 +95,7 @@ TEST_F(CtsRippleDrawableTest, testEffectColorInflation) {
     RippleDrawable* drawable = loadRippleDrawable(gui_test::R::drawable::cts_ripple_effect);
     ASSERT_NE(nullptr, drawable);
     EXPECT_EQ(COLOR_YELLOW, drawable->getEffectColor()->getDefaultColor());
+    delete drawable;   // caller-owned (resources.h contract)
 }
 
 TEST_F(CtsRippleDrawableTest, testGetConstantState) {
