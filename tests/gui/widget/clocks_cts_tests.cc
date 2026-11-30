@@ -39,7 +39,7 @@ TEST_F(DigitalClockCts, DISABLED_Constructor) {
 // CTS testConstructorWithNullContext (DigitalClockTest.java:86-91, AOSP
 // expects NullPointerException): no class, and the port's shared ctor chains
 // dereference a null context unguarded anyway (the pointer-UB ledger).
-TEST_F(DigitalClockCts, DISABLED_ConstructorWithNullContext) {
+TEST_F(DigitalClockCts, ConstructorWithNullContext) {
     GTEST_SKIP() << "framework gap: android.widget.DigitalClock is not"
                     " ported (src/gui/widget carries TextClock only)";
 }

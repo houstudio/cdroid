@@ -122,8 +122,8 @@ TEST_F(ViewFlipperCts, Constructor) {
 // CTS testConstructorNullContext: AOSP expects NullPointerException; the
 // port's ctor chain derefs the null Context* unguarded — pointer UB, not a
 // throwable (the shared null-context ledger entry).
-TEST_F(ViewFlipperCts, DISABLED_ConstructorNullContext) {
-    ViewFlipper bad(nullptr, nullptr);
+TEST_F(ViewFlipperCts, ConstructorNullContext) {
+    EXPECT_THROW({ ViewFlipper bad(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testSetFlipInterval: 0 and -1 must not throw (no runtime validation
