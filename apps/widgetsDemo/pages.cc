@@ -3,6 +3,7 @@
 #include <R.h>
 #include <widget/R.h>
 #include <core/systemclock.h>
+#include <core/handler.h>   // the adapter page's save/restore showcase
 #include <text/String.h>
 #include <text/html.h>
 #include <text/spannablestringbuilder.h>
@@ -511,6 +512,38 @@ void setupAdapter(View* page) {
                     widgetsDemo::R::string::ad_fb_lv_fmt,
                     ((TextView&)v).getText().toUTF8(), position));
         });
+    }
+
+    // Save/restore showcase: the classic-list ListView's AbsListView
+    // .SavedState round trip — pick a row, save the state, move back to
+    // the top, restore; the selection rides the SavedState back (the same
+    // round trip an AOSP activity recreation takes). Self-driven a beat
+    // after the page opens; the verdict lands in the log.
+    if (lv && lv->getCount() > 3) {
+        static cdroid::Handler sSaverDemoDriver(cdroid::Looper::getMainLooper());
+        sSaverDemoDriver.postDelayed([lv](){
+            lv->setSelection(5);
+            cdroid::Parcelable* state = lv->onSaveInstanceState();
+            const int savedSel = lv->getSelectedItemPosition();
+            lv->setSelection(0);
+            lv->onRestoreInstanceState(*state);
+            delete state;
+            // Restore arms the sync (mNeedSync); the next traversal consumes
+            // it — a fragment-pager page gets no layout pass until asked, so
+            // drive one (the CTS ListView case pumps the same way). Zero-size
+            // UNSPECIFIED specs leave fillSpecific with no rows to sync
+            // through, so a real page-sized pass it is.
+            lv->requestLayout();
+            const int w = lv->getMeasuredWidth() > 0 ? lv->getMeasuredWidth() : 320;
+            const int h = lv->getMeasuredHeight() > 0 ? lv->getMeasuredHeight() : 240;
+            lv->measure(View::MeasureSpec::makeMeasureSpec(w, View::MeasureSpec::EXACTLY),
+                        View::MeasureSpec::makeMeasureSpec(h, View::MeasureSpec::EXACTLY));
+            lv->layout(0, 0, w, h);
+            sSaverDemoDriver.post([lv, savedSel](){
+                LOGD("saved-state round trip: list selection %d -> %d (expect %d)",
+                        0, lv->getSelectedItemPosition(), savedSel);
+            });
+        }, 1200);
     }
 
     GridView* gv = (GridView*)page->findViewById(widgetsDemo::R::id::ad_gv);
