@@ -68,6 +68,7 @@
 #include <text/inputtype.h>
 #include <text/layout.h>
 #include <text/linebreakconfig.h>
+#include "R.h"   // LineBreakStyle_strict / LineBreakWordStyle_phrase / LineBreakConfig_loose_phrase
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/basekeylistener.h>  // KeyListener::Capitalize
 #include <text/method/keylistener.h>
@@ -867,17 +868,25 @@ TEST_F(TextViewCts2, LineBreakConfigEqualsReturnFalseIfValueOfConfigIsDifferent)
     }
 }
 
-// CTS testLineBreakConfigWithTextAppearance (TextViewTest.java:9312): needs
-// the CTS app styles R.style.LineBreakStyle_strict / LineBreakWordStyle_phrase
-// / LineBreakConfig_loose_phrase (android:lineBreakStyle /
-// android:lineBreakWordStyle style attrs) overriding a view-set config.
+// CTS testLineBreakConfigWithTextAppearance (TextViewTest.java:9312).
 TEST_F(TextViewCts2, LineBreakConfigWithTextAppearance) {
-    GTEST_SKIP() << "not portable: needs the CTS app style items "
-                    "R.style.LineBreakStyle_strict / LineBreakWordStyle_phrase / "
-                    "LineBreakConfig_loose_phrase driving setTextAppearance(int) "
-                    "(TextView::setTextAppearance is ported, textview.h:421; the "
-                    "test tree has no such styles and framework resources are "
-                    "never invented)";
+    TextView* textView = createTextView();
+    std::unique_ptr<TextView> owner(textView);
+    textView->setLineBreakStyle(LineBreakConfig::LINE_BREAK_STYLE_LOOSE);
+    textView->setLineBreakWordStyle(LineBreakConfig::LINE_BREAK_WORD_STYLE_NONE);
+
+    // Override the line break config via TextAppearance.
+    textView->setTextAppearance(gui_test::R::style::LineBreakStyle_strict);
+    EXPECT_EQ(LineBreakConfig::LINE_BREAK_STYLE_STRICT, textView->getLineBreakStyle());
+
+    textView->setTextAppearance(gui_test::R::style::LineBreakWordStyle_phrase);
+    EXPECT_EQ(LineBreakConfig::LINE_BREAK_WORD_STYLE_PHRASE,
+              textView->getLineBreakWordStyle());
+
+    textView->setTextAppearance(gui_test::R::style::LineBreakConfig_loose_phrase);
+    EXPECT_EQ(LineBreakConfig::LINE_BREAK_STYLE_LOOSE, textView->getLineBreakStyle());
+    EXPECT_EQ(LineBreakConfig::LINE_BREAK_WORD_STYLE_PHRASE,
+              textView->getLineBreakWordStyle());
 }
 
 // CTS testLineBreakStyleEquals_returnsFalseIfStyleIsDifferent

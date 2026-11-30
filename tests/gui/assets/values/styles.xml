@@ -160,4 +160,19 @@
         <item name="android:shadowRadius">5.3</item>
         <item name="android:elegantTextHeight">false</item>
     </style>
+
+    <!-- AOSP CTS widget res values/styles.xml:454-465 verbatim: the line-break
+         TextAppearance fixtures (testLineBreakConfigWithTextAppearance). -->
+    <style name="LineBreakStyle_strict">
+        <item name="android:lineBreakStyle">strict</item>
+    </style>
+
+    <style name="LineBreakWordStyle_phrase">
+        <item name="android:lineBreakWordStyle">phrase</item>
+    </style>
+
+    <style name="LineBreakConfig_loose_phrase">
+        <item name="android:lineBreakStyle">loose</item>
+        <item name="android:lineBreakWordStyle">phrase</item>
+    </style>
 </resources>

@@ -95,6 +95,10 @@ class TextAppearanceAttributes {
     bool mAllCaps = false;
     bool mHasElegant = false;
     bool mElegant = false;
+    int mHasLineBreakStyle:1;        // TextAppearance_lineBreakStyle (:4437)
+    int mHasLineBreakWordStyle:1;    // TextAppearance_lineBreakWordStyle (:4442)
+    int mLineBreakStyle:31;
+    int mLineBreakWordStyle:31;
     bool mHasFallbackLineSpacing = false;
     bool mFallbackLineSpacing = false;
     bool mHasLetterSpacing = false;
@@ -206,6 +210,14 @@ void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a
             }
             break;
         }
+        case R::styleable::TextAppearance_lineBreakStyle:   // android-36 :4437
+            mHasLineBreakStyle = 1;
+            mLineBreakStyle = a->getInt(i, mLineBreakStyle);
+            break;
+        case R::styleable::TextAppearance_lineBreakWordStyle:   // :4442
+            mHasLineBreakWordStyle = 1;
+            mLineBreakWordStyle = a->getInt(i, mLineBreakWordStyle);
+            break;
         default:
             break;
         }
@@ -1541,6 +1553,32 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
     }
     if (!attr->mFontFeatureSettings.empty()) {
         setFontFeatureSettings(attr->mFontFeatureSettings);
+    }
+    if (attr->mHasLineBreakStyle || attr->mHasLineBreakWordStyle) {
+        updateLineBreakConfigFromTextAppearance(attr->mHasLineBreakStyle,
+                attr->mHasLineBreakWordStyle, attr->mLineBreakStyle,
+                attr->mLineBreakWordStyle);
+    }
+}
+
+/* android-36 TextView.java:4539 — apply the TextAppearance's line-break
+ * style/word-style when either was specified. */
+void TextView::updateLineBreakConfigFromTextAppearance(
+        bool isLineBreakStyleSpecified, bool isLineBreakWordStyleSpecified,
+        int lineBreakStyle, int lineBreakWordStyle) {
+    bool updated = false;
+    if (isLineBreakStyleSpecified && mLineBreakStyle != lineBreakStyle) {
+        mLineBreakStyle = lineBreakStyle;
+        updated = true;
+    }
+    if (isLineBreakWordStyleSpecified && mLineBreakWordStyle != lineBreakWordStyle) {
+        mLineBreakWordStyle = lineBreakWordStyle;
+        updated = true;
+    }
+    if (updated && mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
     }
 }
 

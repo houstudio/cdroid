@@ -740,6 +740,8 @@ public:
     virtual void onCommitCompletion(CompletionInfo* completion);
     bool useDynamicLayout() const;
     void nullLayouts();
+    void updateLineBreakConfigFromTextAppearance(bool isLineBreakStyleSpecified,
+            bool isLineBreakWordStyleSpecified, int lineBreakStyle, int lineBreakWordStyle);
     void makeNewLayout(int wantWidth, int hintWidth, BoringLayout::Metrics* boring,
                     BoringLayout::Metrics* hintBoring,int ellipsisWidth, bool bringIntoView);
 
