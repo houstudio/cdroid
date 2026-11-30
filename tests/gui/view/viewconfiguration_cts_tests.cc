@@ -93,43 +93,45 @@ TEST(ViewConfigurationCts, Constructor) {
 // AOSP testGetTextCursorBlinkIntervalMillisInstanceMethod — flag-gated
 // (FLAG_TEXT_CURSOR_BLINK_INTERVAL) instance method not ported.
 TEST(ViewConfigurationCts, GetTextCursorBlinkIntervalMillisInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: int ViewConfiguration#"
-            "getTextCursorBlinkIntervalMillis() (must return 0 or >= 333ms)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    const int blinkIntervalMs = vc.getTextCursorBlinkIntervalMillis();
+    // 0 (no blink) or >= 333 (the photosensitive-safe minimum).
+    EXPECT_TRUE(blinkIntervalMs == 0 || blinkIntervalMs >= 333);
 }
 
 // AOSP testGetDoubleTapTimeoutMillisInstanceMethod — flag-gated
 // (FLAG_VIEWCONFIGURATION_APIS) instance method not ported.
 TEST(ViewConfigurationCts, GetDoubleTapTimeoutMillisInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: int ViewConfiguration#"
-            "getDoubleTapTimeoutMillis() (must return > 0)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    EXPECT_GT(vc.getDoubleTapTimeoutMillis(), 0);
 }
 
 // AOSP testGetTapTimeoutMillisInstanceMethod — flag-gated
 // (FLAG_VIEWCONFIGURATION_APIS) instance method not ported.
 TEST(ViewConfigurationCts, GetTapTimeoutMillisInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: int ViewConfiguration#"
-            "getTapTimeoutMillis() (must return > 0)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    EXPECT_GT(vc.getTapTimeoutMillis(), 0);
 }
 
 // AOSP testScrollFrictionAmountInstanceMethod — flag-gated
 // (FLAG_VIEWCONFIGURATION_APIS) instance method not ported.
 TEST(ViewConfigurationCts, ScrollFrictionAmountInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: float ViewConfiguration#"
-            "getScrollFrictionAmount() (must return > 0)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    EXPECT_GT(vc.getScrollFrictionAmount(), 0.f);
 }
 
 // AOSP testGetLongPressTimeoutMillisInstanceMethod — flag-gated
 // (FLAG_VIEWCONFIGURATION_APIS) instance method not ported.
 TEST(ViewConfigurationCts, GetLongPressTimeoutMillisInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: int ViewConfiguration#"
-            "getLongPressTimeoutMillis() (must return > 0)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    EXPECT_GT(vc.getLongPressTimeoutMillis(), 0);
 }
 
 // AOSP testGetMultiPressTimeoutMillisInstanceMethod — flag-gated
 // (FLAG_VIEWCONFIGURATION_APIS) instance method not ported.
 TEST(ViewConfigurationCts, GetMultiPressTimeoutMillisInstanceMethod) {
-    GTEST_SKIP() << "android-36 surface missing: int ViewConfiguration#"
-            "getMultiPressTimeoutMillis() (must return > 0)";
+    ViewConfiguration vc = ViewConfiguration::get(&App::getInstance());
+    EXPECT_GT(vc.getMultiPressTimeoutMillis(), 0);
 }
 
 // AOSP testExceptionsThrown: getScaledMinimumScalingSpan() on a context-less

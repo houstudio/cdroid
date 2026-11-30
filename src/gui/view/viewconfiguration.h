@@ -247,6 +247,15 @@ public:
      * @hide
      */
     static constexpr int getMultiPressTimeout(){return DEFAULT_MULTI_PRESS_TIMEOUT;}
+    /* android-37.1 *Millis instance twins (FLAG_VIEWCONFIGURATION_APIS): no
+     * Settings.Secure table in the port — each returns its static twin's
+     * constant. */
+    int getLongPressTimeoutMillis()const{ return getLongPressTimeout(); }
+    int getMultiPressTimeoutMillis()const{ return getMultiPressTimeout(); }
+    int getTapTimeoutMillis()const{ return TAP_TIMEOUT; }
+    int getDoubleTapTimeoutMillis()const{ return DOUBLE_TAP_TIMEOUT; }
+    float getScrollFrictionAmount()const{ return SCROLL_FRICTION; }
+    int getTextCursorBlinkIntervalMillis()const;
 
     /**
      * @return the time before the first key repeat in milliseconds.
