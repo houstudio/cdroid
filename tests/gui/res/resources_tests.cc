@@ -375,11 +375,17 @@ TEST_F(RESOURCES_CTS, getIdentifier) {
 // CTS testGetIntArray: integer array with reference entry resolves; a
 // string-array through the int face stays zero-filled but keeps its length.
 TEST_F(RESOURCES_CTS, getIntArray) {
-    EXPECT_TRUE(mResources.getIntArray(-1).empty());
-    const std::vector<int> fromIntegers = mResources.getIntArray(gui_test::R::array::integers);
-    EXPECT_EQ((std::vector<int>{0, 1, 101}), fromIntegers);
+    /* AOSP CTS ResourcesTest.java:799-805: an invalid id throws
+     * NotFoundException (Resources.getIntArray:701 wraps the native null in a
+     * throw) — the port's runtime_error is the same contract, so assert the
+     * throw, not an empty vector. */
+    const int NO_EXIST_ID = -1;
+    EXPECT_THROW(mResources.getIntArray(NO_EXIST_ID), std::runtime_error);
+    // expected value is defined in res/values/arrays.xml
     const std::vector<int> fromStrings = mResources.getIntArray(gui_test::R::array::strings);
     EXPECT_EQ((std::vector<int>{0, 0, 0}), fromStrings);
+    const std::vector<int> fromIntegers = mResources.getIntArray(gui_test::R::array::integers);
+    EXPECT_EQ((std::vector<int>{0, 1, 101}), fromIntegers);
 }
 
 // CTS testGetQuantityText: Czech plural rules (few/other) via a locale switch.
