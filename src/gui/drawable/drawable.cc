@@ -18,6 +18,7 @@
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
 #include <drawable/drawable.h>
+#include <cairomm/pattern.h>
 #include <porting/cdlog.h>
 #include <core/windowmanager.h>
 #include <content/typedarray.h>
@@ -250,6 +251,68 @@ void Drawable::endTintGroup(Canvas& canvas, const Rect& filterRect, ColorFilter*
     canvas.set_operator(Cairo::Context::Operator::OVER);
     canvas.paint();
     canvas.restore();
+}
+
+bool Drawable::drawTintedUniformRect(Canvas& canvas, const Rect& r,
+        const Cairo::RefPtr<Cairo::Pattern>& fill, ColorFilter* filter) {
+    if (!filter) return false;
+    /* Zero extents: the group path clips to this rect too — nothing either way.
+     * NEGATIVE extents fall through on purpose: cairo rectangle() flip-fills a
+     * negative-size rect, exactly what the group path paints (beginTintGroup's
+     * clip and the callers' paths traverse the swapped rect too) — skipping
+     * them here would be a visible divergence from the group. */
+    if (r.width == 0 || r.height == 0) return true;
+    if (!fill || fill->get_type() != Cairo::Pattern::Type::SOLID) return false;
+    /* Edges on the pixel grid: under a fractional transform (scale/rotate/
+     * fractional translation) the rect boundary antialiases, and there the
+     * group's mode(S, a*D) and the paint form a*mode(S, D) differ. Identity and
+     * integer translations keep r's OWN edges at full coverage. What this gate
+     * does NOT guard: an ambient clip in partial-coverage pixels (an AA arc
+     * clip — ImageView::setCornerRadii) — there the two paths LEGITIMATELY
+     * diverge (single mask here = AOSP's paint-riding semantics,
+     * ColorDrawable.java:113; the group re-applies the clip mask three times,
+     * giving an a^2 falloff that is a port artifact, not Android). Binary
+     * clips (a = 0 or 1) are unaffected. */
+    const Cairo::Matrix m = canvas.get_matrix();
+    if (!(m.xx == 1.0 && m.yx == 0.0 && m.xy == 0.0 && m.yy == 1.0
+          && m.x0 == std::floor(m.x0) && m.y0 == std::floor(m.y0)))
+        return false;
+    /* One 1x1 probe per THREAD: the framework renders on the UI thread only
+     * (the input thread never draws), but an app may draw a tinted drawable on
+     * a private canvas from a worker thread — a shared probe would serialize
+     * two cairo_t's into one. thread_local restores the group path's
+     * any-thread-its-own-canvas safety. Running the filter->apply() that the
+     * group path would run makes this isomorphic rather than a formula
+     * transcription: every ColorFilter subtype works with no per-type special
+     * case. The per-pixel filters reach their pixels through
+     * cairo_get_group_target, which returns the probe surface itself with no
+     * group pushed. */
+    thread_local const Cairo::RefPtr<Cairo::ImageSurface> probe =
+        Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 1, 1);
+    thread_local Canvas probeCanvas(probe);
+    thread_local const Cairo::RefPtr<Cairo::SurfacePattern> probePattern = []{
+        auto p = Cairo::SurfacePattern::create(probe);
+        p->set_extend(Cairo::Pattern::Extend::REPEAT);
+        p->set_filter(Cairo::SurfacePattern::Filter::NEAREST);
+        return p;
+    }();
+    probeCanvas.set_operator(Cairo::Context::Operator::SOURCE);
+    probeCanvas.set_source_rgba(0, 0, 0, 0);
+    probeCanvas.paint();                  /* a previous draw's result must not leak into D */
+    probeCanvas.set_operator(Cairo::Context::Operator::OVER);
+    probeCanvas.set_source(fill);
+    probeCanvas.rectangle(0, 0, 1, 1);
+    probeCanvas.fill();
+    filter->apply(probeCanvas, Rect{0, 0, 1, 1});
+    /* Composite with OVER to match endTintGroup's composite-back exactly;
+     * save/restore leaves the ambient operator as the group path's restore(). */
+    canvas.save();
+    canvas.set_operator(Cairo::Context::Operator::OVER);
+    canvas.set_source(probePattern);
+    canvas.rectangle(r.left, r.top, r.width, r.height);
+    canvas.fill();
+    canvas.restore();
+    return true;
 }
 
 void Drawable::setTintList(const RefPtr<ColorStateList>& tint) {

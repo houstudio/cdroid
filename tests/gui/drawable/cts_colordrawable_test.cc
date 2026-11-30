@@ -1,8 +1,8 @@
-// AOSP CTS drawable test port (ColorDrawableTest.java). Pure-logic cases only — render/pixel
-// cases (testDraw, testSetColorFilter, testSetTint — all use Bitmap.getPixel via
-// DrawableTestUtils.getPixel) and the XML-inflate case (testInflate parses colordrawable_test.xml
-// via Resources/XmlPullParser and CDROID's inflate takes (parser, attrs) with no Resources arg) are
-// NOT ported. CDROID's ColorDrawable has NO default constructor — CTS's `new ColorDrawable()`
+// AOSP CTS drawable test port (ColorDrawableTest.java). The pixel cases (testDraw,
+// testSetColorFilter, testSetTint — Bitmap.getPixel via DrawableTestUtils.getPixel) are ported on
+// Cairo ImageSurface readback; the XML-inflate case (testInflate parses colordrawable_test.xml via
+// Resources/XmlPullParser and CDROID's inflate takes (parser, attrs) with no Resources arg) is NOT
+// ported. CDROID's ColorDrawable has NO default constructor — CTS's `new ColorDrawable()`
 // (Android default = transparent color 0) maps to ColorDrawable(0). The alpha-modulation arithmetic
 // (CTS testAccessAlpha) is reproduced verbatim by CDROID's setAlpha/applyAlpha and passes as-is.
 //
@@ -118,7 +118,7 @@ TEST_F(CtsColorDrawableTest, testGetOpacity) {
 
 TEST_F(CtsColorDrawableTest, testGetColorFilter) {
     // Logic-only half of CTS testGetColorFilter: setting a ColorFilter then retrieving it returns
-    // the same instance. (CTS's testSetColorFilter/setTint are pixel-based and not ported.)
+    // the same instance. (CTS's testSetColorFilter/setTint are pixel-based and ported below.)
     ColorDrawable d(0xFFFFFFFF);
     // ColorFilter is abstract; allocate a concrete PorterDuffColorFilter through a ColorFilter
     // base pointer (RefPtr<ColorFilter> == std::shared_ptr<ColorFilter>).
@@ -127,4 +127,62 @@ TEST_F(CtsColorDrawableTest, testGetColorFilter) {
 
     // RefPtr (shared_ptr) compares by stored pointer; .get() yields the raw ColorFilter*.
     EXPECT_EQ(colorFilter.get(), d.getColorFilter().get());
+}
+
+namespace {
+/* CTS DrawableTestUtils.getPixel on Cairo: draw into a fresh ARGB32 ImageSurface
+ * sized max(1, intrinsic)+offset, read the requested pixel. Bitmap.getPixel
+ * returns an UN-premultiplied color, so un-premultiply the surface's
+ * premultiplied pixel (identity for the opaque colors the CTS cases use).
+ * CDROID's setBounds is (x, y, w, h) — AOSP's (l, t, r, b) at x==y==0 is the
+ * same rect. */
+int getPixel(Drawable& d, int x, int y) {
+    int width = d.getIntrinsicWidth();
+    int height = d.getIntrinsicHeight();
+    if (width < 1) width = 1;    // Math.max(1, intrinsic) — ColorDrawable has none (-1)
+    if (height < 1) height = 1;
+    auto bitmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width + x, height + y);
+    Canvas canvas(bitmap);
+    d.setBounds(x, y, width, height);
+    d.draw(canvas);
+    bitmap->flush();
+    const uint32_t p = *(const uint32_t*)((const uint8_t*)bitmap->get_data()
+            + y * bitmap->get_stride() + x * 4);
+    const int a = (p >> 24) & 0xFF;
+    if (a == 0 || a == 255) return (int)p;
+    const int r = (((p >> 16) & 0xFF) * 255 / a) << 16;
+    const int g = (((p >>  8) & 0xFF) * 255 / a) <<  8;
+    const int b =   ((p        & 0xFF) * 255 / a);
+    return (a << 24) | r | g | b;
+}
+} // namespace
+
+TEST_F(CtsColorDrawableTest, testDraw) {
+    // CTS testDraw: a 1x1 white fill lands as a white pixel.
+    ColorDrawable d(Color::WHITE);
+    EXPECT_EQ((uint32_t)Color::WHITE, (uint32_t)getPixel(d, 0, 0));
+}
+
+TEST_F(CtsColorDrawableTest, testSetColorFilter) {
+    // CTS testSetColorFilter: the filter repaints the content — black SRC_OVER
+    // replaces the white base on the single draw pass (both overloads build the
+    // same mColorFilter the paint-riding AOSP path would use).
+    ColorDrawable d(Color::WHITE);
+    EXPECT_EQ((uint32_t)Color::WHITE, (uint32_t)getPixel(d, 0, 0));
+
+    d.setColorFilter(Color::BLACK, PorterDuff::Mode::SRC_OVER);
+    EXPECT_EQ((uint32_t)Color::BLACK, (uint32_t)getPixel(d, 0, 0));
+
+    d.setColorFilter(std::make_shared<PorterDuffColorFilter>(Color::BLACK, PorterDuff::Mode::SRC_OVER));
+    EXPECT_EQ((uint32_t)Color::BLACK, (uint32_t)getPixel(d, 0, 0));
+}
+
+TEST_F(CtsColorDrawableTest, testSetTint) {
+    // CTS testSetTint: a black SRC_OVER tint repaints the white content.
+    ColorDrawable d(Color::WHITE);
+    EXPECT_EQ((uint32_t)Color::WHITE, (uint32_t)getPixel(d, 0, 0));
+
+    d.setTint(Color::BLACK);
+    d.setTintMode(PorterDuff::Mode::SRC_OVER);
+    EXPECT_EQ((uint32_t)Color::BLACK, (uint32_t)getPixel(d, 0, 0));
 }

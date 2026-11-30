@@ -1190,7 +1190,22 @@ void GradientDrawable::draw(Canvas&canvas) {
     float rad = 0.0f;
 
     if( (mFillPaint==nullptr) && (st->mImagePattern==nullptr) && (haveStroke==false) )return;
-    
+
+    /* AOSP builds a layer only behind useLayer (stroke + alpha + filter,
+     * GradientDrawable.java:756) — a plain solid rect takes the filter on the
+     * fill paint directly. Bypass the tint group for exactly that content:
+     * RECTANGLE, no corners, no stroke paint (a stroke insets mRect by a
+     * possibly fractional half-width), solid fill, fill visible. */
+    if (mColorFilter || mTintFilter) {
+        if (st->mShape == RECTANGLE && mStrokePaint == nullptr
+                && st->mRadiusArray.empty() && st->mRadius <= 0.f
+                && mFillPaint != nullptr && haveFill
+                && drawTintedUniformRect(canvas,
+                        Rect{(int)mRect.left, (int)mRect.top, (int)mRect.width, (int)mRect.height},
+                        mFillPaint,
+                        mColorFilter ? mColorFilter.get() : mTintFilter.get()))
+            return;
+    }
     canvas.save();
     ColorFilter* tintFilter = beginTintGroup(canvas, mBounds, mTintFilter.get());
     if(mFillPaint)

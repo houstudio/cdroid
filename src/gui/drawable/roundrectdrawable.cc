@@ -18,6 +18,7 @@
 #include <drawable/roundrectdrawable.h>
 #include <drawable/gradientdrawable.h>
 #include <drawable/roundrectdrawablewithshadow.h>
+#include <cairomm/pattern.h>
 namespace cdroid{
 RoundRectDrawable::RoundRectDrawable(const RefPtr<ColorStateList>& backgroundColor, float radius) {
     mRadius = radius;
@@ -50,6 +51,18 @@ float RoundRectDrawable::getPadding() const{
 }
 
 void RoundRectDrawable::draw(Canvas& canvas) {
+    /* AOSP androidx RoundRectDrawable: the filter rides the paint for one
+     * drawRoundRect — the group below is CDROID's emulation for the rounded
+     * case. With no corner radius the shape is a pixel-aligned uniform rect
+     * and takes the once-filtered constant directly. */
+    ColorFilter* const filter = mColorFilter ? mColorFilter.get() : mTintFilter.get();
+    if (filter && mRadius <= 0.f) {
+        const uint32_t c = mStateColor;
+        if (drawTintedUniformRect(canvas, mBoundsI, Cairo::SolidPattern::create_rgba(
+                ((c>>16)&0xFF)/255.f, ((c>>8)&0xFF)/255.f, (c&0xFF)/255.f, ((c>>24)&0xFF)/255.f),
+                filter))
+            return;
+    }
     // The Drawable tint contract: the tint filter must visibly apply (the
     // sibling ShapeDrawable/GradientDrawable pattern — group, paint, ungroup).
     // This was silently missing: the filter was built on every setter but

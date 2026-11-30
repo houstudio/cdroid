@@ -19,6 +19,7 @@
 #include <widget/internal_R.h>
 #include <drawable/colordrawable.h>
 #include <drawable/colormatrix.h>
+#include <cairomm/pattern.h>
 #include <core/context.h>
 #include <content/typedarray.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
@@ -214,6 +215,18 @@ void ColorDrawable::getOutline(Outline& outline) {
 void ColorDrawable::draw(Canvas&canvas){
     LOGV("%p color=%x  bounds=%d,%d-%d,%d mTintFilter=%p",this,mColorState->mUseColor,
 	mBounds.left,mBounds.top,mBounds.width,mBounds.height,mTintFilter);
+    /* AOSP ColorDrawable.java:113: the filter rides mPaint through the single
+     * drawRect — no offscreen layer. The content is always a pixel-aligned
+     * uniform rect, so it takes the once-filtered constant directly; a
+     * transformed canvas (the bypass declines) falls through to the group. */
+    ColorFilter* const filter = mColorFilter ? mColorFilter.get() : mTintFilter.get();
+    if (filter) {
+        const uint32_t c = mColorState->mUseColor;
+        if (drawTintedUniformRect(canvas, mBounds, Cairo::SolidPattern::create_rgba(
+                ((c>>16)&0xFF)/255.f, ((c>>8)&0xFF)/255.f, (c&0xFF)/255.f, ((c>>24)&0xFF)/255.f),
+                filter))
+            return;
+    }
     canvas.save();
     ColorFilter* tintFilter = beginTintGroup(canvas, mBounds, mTintFilter.get());
     if((mColorState->mUseColor>>24)||tintFilter){

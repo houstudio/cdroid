@@ -13,8 +13,11 @@
 #include <widget/internal_R.h>
 #include <cdroid.h>
 #include <drawable/drawables.h>
+#include <drawable/roundrectdrawable.h>
+#include <drawable/roundrectdrawablewithshadow.h>
 #include <drawable/ninepatchdrawable.h>
 #include <drawable/animatedstatelistdrawable.h>
+#include <functional>
 #include <core/systemclock.h>
 #include <core/graphdevice.h>
 #include <view/view.h>
@@ -384,3 +387,519 @@ TEST_F(DRAWABLE_CDT,animaterotate){
 
 
 
+
+///////////////////////////////////////////////////////////////////////////////////////
+/* Drawable::drawTintedUniformRect: the uniform-solid tint fast path — the port of
+ * AOSP's paint-riding filter for ColorDrawable/GradientDrawable/RoundRectDrawable
+ * (the begin/endTintGroup group is CDROID's emulation for when cairo has no paint
+ * filter). The reference below draws the group emulation by hand — the exact
+ * definition of the pre-bypass behavior — and the production draw() must match
+ * it byte for byte across every filter mode and alpha combination, including
+ * where the bypass declines (rounded corners, scaled canvas: production then
+ * runs the very group emulated here, so a wrong gate shows up as a diff too). */
+
+namespace {
+// beginTintGroup/endTintGroup verbatim, with the caller's content drawn into the
+// group. filter must carry the same values the tint path built.
+void drawTintGroupReference(Canvas& canvas, const Rect& bounds,
+        const std::function<void(Canvas&)>& drawContent, ColorFilter* filter) {
+    canvas.save();
+    canvas.rectangle(bounds.left, bounds.top, bounds.width, bounds.height);
+    canvas.clip();
+    canvas.push_group();
+    drawContent(canvas);
+    filter->apply(canvas, bounds);
+    canvas.pop_group_to_source();
+    canvas.set_operator(Cairo::Context::Operator::OVER);
+    canvas.paint();
+    canvas.restore();
+}
+
+// The solid pattern set_color(uint32_t) programs internally (r/255.f, g/255.f,
+// b/255.f, a/255.f) — byte-identical content on both sides of every A/B.
+Cairo::RefPtr<Cairo::SolidPattern> solidOf(uint32_t argb) {
+    return Cairo::SolidPattern::create_rgba(((argb >> 16) & 0xFF) / 255.f,
+            ((argb >> 8) & 0xFF) / 255.f, (argb & 0xFF) / 255.f, ((argb >> 24) & 0xFF) / 255.f);
+}
+
+void fillRect(Canvas& c, const Cairo::RefPtr<Cairo::Pattern>& src, const Rect& r) {
+    c.set_source(src);
+    c.rectangle(r.left, r.top, r.width, r.height);
+    c.fill();
+}
+
+int bytesDiffer(const Cairo::RefPtr<Cairo::ImageSurface>& a,
+                const Cairo::RefPtr<Cairo::ImageSurface>& b) {
+    a->flush(); b->flush();
+    if (a->get_width() != b->get_width() || a->get_height() != b->get_height()) return INT_MAX;
+    int diff = 0;
+    for (int y = 0; y < a->get_height(); y++) {
+        const uint32_t* ra = (const uint32_t*)((const uint8_t*)a->get_data() + y * a->get_stride());
+        const uint32_t* rb = (const uint32_t*)((const uint8_t*)b->get_data() + y * b->get_stride());
+        for (int x = 0; x < a->get_width(); x++) if (ra[x] != rb[x]) diff++;
+    }
+    return diff;
+}
+
+// Off-origin bounds inside a 16x16 canvas — coordinate slips cannot hide.
+const Rect TINT_TEST_BOUNDS{2, 3, 10, 8};
+
+// One A/B for ColorDrawable: production draw() (tint path) vs the hand-drawn
+// group reference. Returns the number of differing pixels.
+int colorTintAB(uint32_t content, uint32_t tint, int mode) {
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    ColorDrawable d(content);
+    d.setBounds(TINT_TEST_BOUNDS.left, TINT_TEST_BOUNDS.top,
+                TINT_TEST_BOUNDS.width, TINT_TEST_BOUNDS.height);
+    d.setTintList(ColorStateList::valueOf(tint));
+    d.setTintMode(mode);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(tint, mode);
+    const Rect& B = TINT_TEST_BOUNDS;
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(content), B); }, f.get());
+    return bytesDiffer(sa, sb);
+}
+} // namespace
+
+TEST(DrawableTintBypass, ColorDrawableAllModesAlphasMatchGroup) {
+    const uint32_t tints[]    = {0xFFFF0000, 0x800000FF, 0x00000000};
+    const uint32_t contents[] = {0xFFFFFFFF, 0x80808080, 0x00000000};
+    for (int mode = PorterDuff::CLEAR; mode <= PorterDuff::LIGHTEN; mode++) {
+        for (uint32_t tint : tints) {
+            for (uint32_t content : contents) {
+                EXPECT_EQ(0, colorTintAB(content, tint, mode)) << std::hex
+                    << "mode=" << mode << " tint=0x" << tint << " content=0x" << content;
+            }
+        }
+    }
+}
+
+TEST(DrawableTintBypass, ColorDrawableColorFilterBeatsTintAndMatchesGroup) {
+    // the mColorFilter arm (ImageView-style setColorFilter beats the tint list)
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    ColorDrawable d(0xFF204080);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0xFF00FF00));   // must be overridden by the filter
+    d.setColorFilter(std::make_shared<PorterDuffColorFilter>(0xCCFF3366, PorterDuff::MULTIPLY));
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0xCCFF3366, PorterDuff::MULTIPLY);
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF204080), B); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, ColorDrawableIntegerTranslationStaysExact) {
+    // int translation (the scrolled-background case) keeps rect edges on the
+    // grid — the bypass still applies and must stay byte-exact.
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    ca.translate(3, 5);
+    cb.translate(3, 5);
+    ColorDrawable d(0xFF3366CC);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0x80FF0000));
+    d.setTintMode(PorterDuff::SRC_OVER);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0x80FF0000, PorterDuff::SRC_OVER);
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF3366CC), B); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, ColorDrawableScaledCanvasFallsBackToGroup) {
+    // Fractional scale must decline the bypass: at the antialiased boundary the
+    // group's mode(S, a*D) and the paint form a*mode(S, D) differ (a semi tint
+    // SRC_OVER makes the divergence visible); production then runs the group,
+    // equal to the reference by construction. A gate mistake diffs here.
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 32, 32);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 32, 32);
+    Canvas ca(sa), cb(sb);
+    ca.scale(1.5, 1.5);
+    cb.scale(1.5, 1.5);
+    ColorDrawable d(0xFF3366CC);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0x80FF8800));
+    d.setTintMode(PorterDuff::SRC_OVER);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0x80FF8800, PorterDuff::SRC_OVER);
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF3366CC), B); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, GradientDrawableSolidRectMatchesGroup) {
+    // solid <shape> rect: the content is the fill paint GradientDrawable itself
+    // builds (setColor: SolidPattern::create_rgba(Color(c).red()/green()/blue()
+    // /alpha()) — replicated exactly).
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    GradientDrawable d;
+    d.setColor(0xFF00AA55);
+    d.setTintList(ColorStateList::valueOf(0xCCFF3366));
+    d.setTintMode(PorterDuff::MULTIPLY);   // the per-pixel filter path, through the probe
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.draw(ca);
+    Color c(0xFF00AA55);
+    auto content = Cairo::SolidPattern::create_rgba(c.red(), c.green(), c.blue(), c.alpha());
+    auto f = std::make_shared<PorterDuffColorFilter>(0xCCFF3366, PorterDuff::MULTIPLY);
+    drawTintGroupReference(cb, B, [&](Canvas& cc){ fillRect(cc, content, B); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, GradientDrawableRoundedCornersFallBack) {
+    // a corner radius is not uniform-rect content — the bypass must decline and
+    // the production group must match the reference.
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    GradientDrawable d;
+    d.setColor(0xFF00AA55);
+    d.setCornerRadius(4.f);
+    d.setTintList(ColorStateList::valueOf(0xCCFF3366));
+    d.setTintMode(PorterDuff::MULTIPLY);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.draw(ca);
+    Color c(0xFF00AA55);
+    auto content = Cairo::SolidPattern::create_rgba(c.red(), c.green(), c.blue(), c.alpha());
+    auto f = std::make_shared<PorterDuffColorFilter>(0xCCFF3366, PorterDuff::MULTIPLY);
+    const RectF rf{(float)B.left, (float)B.top, (float)B.width, (float)B.height};
+    drawTintGroupReference(cb, B, [&](Canvas& cc){
+        GradientDrawable::drawRoundedRect(cc, rf, 4, 4, 4, 4);
+        cc.set_source(content);   /* path stays — fill() covers the rounded path only
+                                     (an extra rectangle subpath would union the corners in) */
+        cc.fill();
+    }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, RoundRectDrawableZeroRadiusMatchesGroup) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    RoundRectDrawable d(ColorStateList::valueOf(0xFF804020), 0.f);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0xFF00CC66));
+    d.setTintMode(PorterDuff::SRC_IN);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0xFF00CC66, PorterDuff::SRC_IN);
+    drawTintGroupReference(cb, B, [&](Canvas& cc){ fillRect(cc, solidOf(0xFF804020), B); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, RoundRectDrawableRoundedFallsBack) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    RoundRectDrawable d(ColorStateList::valueOf(0xFF804020), 6.f);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0xFF00CC66));
+    d.setTintMode(PorterDuff::SRC_IN);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0xFF00CC66, PorterDuff::SRC_IN);
+    const RectF rf{(float)B.left, (float)B.top, (float)B.width, (float)B.height};
+    drawTintGroupReference(cb, B, [&](Canvas& cc){
+        GradientDrawable::drawRoundedRect(cc, rf, 6, 6, 6, 6);
+        cc.set_source(solidOf(0xFF804020));
+        cc.fill();   /* rounded path only — no extra rectangle subpath (see GD test) */
+    }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, ColorDrawableColorMatrixFilterMatchesGroup) {
+    // The probe runs the very filter->apply() the group would (isomorphic, no
+    // formula transcription), so it must also hold for the per-pixel
+    // ColorMatrix/Lighting filters — not just the PorterDuff operator paints.
+    // The matrix below is arbitrary non-trivial (off-diagonal + offsets +
+    // alpha row) — any clamping or premul slip shows up as an A/B diff.
+    const float cm[20] = {1.5f, 0.2f, 0.1f, 0.05f, 10.f,
+                          0.1f, 0.5f, 0.2f, 0.05f, 20.f,
+                          0.2f, 0.1f, 1.9f, 0.05f, 30.f,
+                          0.0f, 0.0f, 0.0f, 1.0f,  0.f};
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    ColorDrawable d(0xFF40A0C0);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setColorFilter(std::make_shared<ColorMatrixColorFilter>(cm));
+    d.draw(ca);
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF40A0C0), B); },
+                           std::make_shared<ColorMatrixColorFilter>(cm).get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, ColorDrawableLightingFilterMatchesGroup) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    ColorDrawable d(0xFF40A0C0);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setColorFilter(std::make_shared<LightingColorFilter>(0xFF8040C0, 0x10203040));
+    d.draw(ca);
+    drawTintGroupReference(cb, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF40A0C0), B); },
+                           std::make_shared<LightingColorFilter>(0xFF8040C0, 0x10203040).get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+namespace {
+/* The A/B cases above prove equivalence, not activation: if the gate were
+ * dead (every draw fell through to the group) both sides would run the group
+ * and still match byte for byte. Expose the protected helper through a
+ * subclass and pin the gate's admits/declines directly. */
+class UniformRectGateProbe : public Drawable {
+public:
+    using Drawable::drawTintedUniformRect;
+    void draw(Canvas&) override {}
+};
+} // namespace
+
+TEST(DrawableTintBypass, GateAdmitsAndDeclinesAsDesigned) {
+    auto s = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas c(s);
+    auto f = std::make_shared<PorterDuffColorFilter>(0xFFFF0000, PorterDuff::SRC_IN);
+    const Rect r{2, 3, 10, 8};
+
+    // no filter / no fill: decline (caller falls to the untinted path)
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), nullptr));
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, nullptr, f.get()));
+    // gradient content is not a uniform solid: decline
+    auto grad = Cairo::LinearGradient::create(0, 0, 16, 16);
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, grad, f.get()));
+    // the nominal admit: solid + identity
+    EXPECT_TRUE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), f.get()));
+    // empty rect is handled in place (nothing to draw either way)
+    EXPECT_TRUE(UniformRectGateProbe::drawTintedUniformRect(c, Rect{0, 0, 0, 0}, solidOf(0xFF00FF00), f.get()));
+    // NEGATIVE extents flip-fill (cairo rectangle() mirrors — group parity,
+    // pinned byte-exact by RoundRectDrawablePaddingInsetAdmitsAndMatchesGroup)
+    EXPECT_TRUE(UniformRectGateProbe::drawTintedUniformRect(c, Rect{0, 0, 4, -4}, solidOf(0xFF00FF00), f.get()));
+    // scale / rotation / fractional translation antialias the edges: decline
+    c.scale(2, 2);
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), f.get()));
+    c.set_identity_matrix();
+    c.rotate_degrees(30);
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), f.get()));
+    c.set_identity_matrix();
+    c.translate(2.5, 0);
+    EXPECT_FALSE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), f.get()));
+    // integer translation keeps the grid: admit
+    c.set_identity_matrix();
+    c.translate(3, 4);
+    EXPECT_TRUE(UniformRectGateProbe::drawTintedUniformRect(c, r, solidOf(0xFF00FF00), f.get()));
+}
+
+///////////////////////////////////////////////////////////////////////////////////////
+/* B-1 fringe pin (c4 adversarial review): an ambient AA arc clip is invisible to the
+ * CTM gate (matrix stays identity), and there the two paths LEGITIMATELY diverge —
+ * the group re-applies the clip mask three times (content paint + filter paint +
+ * composite-back), an a^2-style falloff that is the group emulation's own artifact,
+ * while the bypass applies it once = AOSP's paint-riding semantics
+ * (ColorDrawable.java:113). Pinned three ways under the same clip:
+ *   - production == single-mask reference EVERYWHERE (the bypass is the AOSP form),
+ *   - production != group reference SOMEWHERE (the regime is actually exercised),
+ *   - the divergent pixels are confined to the arc fringe (partial coverage).
+ * Opaque tint chosen deliberately: the filtered constant K equals the tint exactly
+ * (opaque src over any dst = src), so the single-mask reference is a plain solid
+ * fill — no premul round trip, and OVER == SOURCE for an opaque constant. */
+TEST(DrawableTintBypass, AmbientArcClipFringeMatchesSingleMask) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    const uint32_t TINT = 0xFFFF8800;    // opaque: K == TINT, no premul subtleties
+    auto checkerboard = [](const Cairo::RefPtr<Cairo::ImageSurface>& s) {
+        Canvas c(s);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                if ((x + y) & 1) {
+                    c.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+                    c.rectangle(x, y, 1, 1);
+                    c.fill();
+                }
+    };
+    auto sa  = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);  // production
+    auto sg  = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);  // group reference
+    auto sm  = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);  // single-mask reference
+    Canvas ca(sa), cg(sg), cm(sm);
+    for (auto* s : {&sa, &sg, &sm}) checkerboard(*s);
+
+    // production: tinted ColorDrawable under the AA arc clip (bypass engages —
+    // the matrix is identity, the gate cannot see the clip)
+    {
+        ca.save();
+        ca.move_to(8, 0.5);
+        ca.arc(8, 8, 7.5, -M_PI / 2, M_PI * 1.5);
+        ca.close_path();
+        ca.clip();                            // AA arc clip — partial coverage in the fringe
+        ColorDrawable d(0xFF3070C0);
+        d.setBounds(B.left, B.top, B.width, B.height);
+        d.setTintList(ColorStateList::valueOf(TINT));
+        d.setTintMode(PorterDuff::SRC_OVER);
+        d.draw(ca);
+        ca.restore();
+    }
+    // group reference: what begin/endTintGroup would have produced (a^2 form)
+    {
+        auto f = std::make_shared<PorterDuffColorFilter>(TINT, PorterDuff::SRC_OVER);
+        cg.save();
+        cg.move_to(8, 0.5);
+        cg.arc(8, 8, 7.5, -M_PI / 2, M_PI * 1.5);
+        cg.close_path();
+        cg.clip();
+        drawTintGroupReference(cg, B, [&](Canvas& c){ fillRect(c, solidOf(0xFF3070C0), B); }, f.get());
+        cg.restore();
+    }
+    // single-mask reference: the AOSP paint-riding form — one fill of the
+    // filtered constant through the same clip (K == the opaque tint here).
+    {
+        cm.save();
+        cm.move_to(8, 0.5);
+        cm.arc(8, 8, 7.5, -M_PI / 2, M_PI * 1.5);
+        cm.close_path();
+        cm.clip();
+        cm.set_source(solidOf(TINT));         // OVER like the bypass; opaque K: OVER == SOURCE
+        cm.rectangle(B.left, B.top, B.width, B.height);
+        cm.fill();
+        cm.restore();
+    }
+
+    int maskDiff = 0, groupFringeDiff = 0, groupDiffOutsideFinge = 0;
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+            const auto px = [&](const Cairo::RefPtr<Cairo::ImageSurface>& s) {
+                return *(const uint32_t*)((const uint8_t*)s->get_data() + y * s->get_stride() + x * 4);
+            };
+            if (px(sa) != px(sm)) maskDiff++;
+            if (px(sa) != px(sg)) {
+                // a divergent-vs-group pixel must sit on the arc fringe: inside the
+                // circle by < 2px (antialias width) or outside by < 2px
+                const double dist = std::hypot(x + 0.5 - 8.0, y + 0.5 - 8.0) - 7.5;
+                if (std::fabs(dist) < 2.0) groupFringeDiff++;
+                else groupDiffOutsideFinge++;
+            }
+        }
+    EXPECT_EQ(0, maskDiff);            // bypass == AOSP single-mask form everywhere
+    EXPECT_GT(groupFringeDiff, 0);     // the divergence vs the group is real and live
+    EXPECT_EQ(0, groupDiffOutsideFinge); // and confined to the arc fringe
+}
+
+/* C-6 gate-decline regression pins (c4 adversarial review): gate-rejected
+ * GradientDrawable configurations must take the group path and stay byte-exact
+ * against it. */
+TEST(DrawableTintBypass, GradientDrawableStrokeDeclinesToGroup) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    GradientDrawable d;
+    d.setColor(0xFF3366AA);
+    d.setStroke(2, 0xFFCC3355);            // stroke paint present -> gate declines
+    d.setTintList(ColorStateList::valueOf(0x80FF0000));
+    d.setTintMode(PorterDuff::SRC_OVER);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.draw(ca);
+    Color c(0xFF3366AA);
+    auto content = Cairo::SolidPattern::create_rgba(c.red(), c.green(), c.blue(), c.alpha());
+    auto f = std::make_shared<PorterDuffColorFilter>(0x80FF0000, PorterDuff::SRC_OVER);
+    // draw() insets mRect by half the 2px stroke -> content rect B inset by 1,
+    // then fill_preserve + 2px stroke (prepareStrokeProps: width mStrokeWidth,
+    // no dash). Group clips to mBounds.
+    const Rect in{B.left + 1, B.top + 1, B.width - 2, B.height - 2};
+    drawTintGroupReference(cb, B, [&](Canvas& cc){
+        cc.rectangle(in.left, in.top, in.width, in.height);
+        cc.set_source(content);
+        cc.fill_preserve();
+        cc.set_line_width(2);
+        cc.set_source(solidOf(0xFFCC3355));
+        cc.stroke();
+    }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+TEST(DrawableTintBypass, GradientDrawableOvalDeclinesToGroup) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    GradientDrawable d;
+    d.setColor(0xFF3366AA);
+    d.setShape(GradientDrawable::OVAL);    // non-RECTANGLE -> gate declines
+    d.setTintList(ColorStateList::valueOf(0x80FF0000));
+    d.setTintMode(PorterDuff::SRC_OVER);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.draw(ca);
+    Color c(0xFF3366AA);
+    auto content = Cairo::SolidPattern::create_rgba(c.red(), c.green(), c.blue(), c.alpha());
+    auto f = std::make_shared<PorterDuffColorFilter>(0x80FF0000, PorterDuff::SRC_OVER);
+    drawTintGroupReference(cb, B, [&](Canvas& cc){
+        const float cx = B.left + B.width / 2.f, cy = B.top + B.height / 2.f;
+        cc.translate(cx, cy);
+        cc.scale(double(B.width) / double(B.height), 1.f);
+        cc.begin_new_sub_path();
+        cc.arc(0, 0, B.height / 2.f, 0, M_PI * 2.f);
+        cc.set_source(content);
+        cc.fill();
+    }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+/* setPadding insets mBoundsI by ceil(h/vInset) — still an integer rect, so the
+ * zero-radius gate still ADMITS; this pins the inset-bounds admit against the
+ * group reference built on the same inset rect. */
+TEST(DrawableTintBypass, RoundRectDrawablePaddingInsetAdmitsAndMatchesGroup) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    RoundRectDrawable d(ColorStateList::valueOf(0xFF804020), 0.f);
+    d.setPadding(4.f, true, true);
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0xFF00CC66));
+    d.setTintMode(PorterDuff::SRC_IN);
+    d.draw(ca);
+    // mBoundsI after updateBounds: B inset by ceil of calculate*Padding(4, radius 0)
+    const float vIn = RoundRectDrawableWithShadow::calculateVerticalPadding(4.f, 0.f, true);
+    const float hIn = RoundRectDrawableWithShadow::calculateHorizontalPadding(4.f, 0.f, true);
+    const int dx = (int)std::ceil(hIn), dy = (int)std::ceil(vIn);
+    const Rect bi{B.left + dx, B.top + dy, B.width - 2 * dx, B.height - 2 * dy};
+    auto f = std::make_shared<PorterDuffColorFilter>(0xFF00CC66, PorterDuff::SRC_IN);
+    drawTintGroupReference(cb, bi, [&](Canvas& cc){ fillRect(cc, solidOf(0xFF804020), bi); }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}
+
+/* Negative corner radius (user-pinned semantics): androidx RoundRectDrawable.setRadius
+ * has NO negative guard (CDROID's setRadius matches — no guard), and every renderer
+ * agrees a non-positive radius means SQUARE corners: Skia devolves xRad <= 0 to
+ * setRect (SkRRect::setRectXY), CDROID's drawRoundedRect clamps each corner
+ * radius <= FLT_EPSILON to 0, and the bypass gate admits mRadius <= 0 as a plain
+ * rect. GradientDrawable cannot reach a stored negative radius at all — its
+ * GradientState::setCornerRadius clamps radius < 0 to 0 (AOSP verbatim). This pins
+ * the negative value end to end: production (gate admits, bypass fills the plain
+ * rect) must byte-match the group reference (drawRoundedRect's degenerate-arc
+ * square path). */
+TEST(DrawableTintBypass, RoundRectDrawableNegativeRadiusRendersSquare) {
+    const Rect& B = TINT_TEST_BOUNDS;
+    auto sa = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    auto sb = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 16, 16);
+    Canvas ca(sa), cb(sb);
+    RoundRectDrawable d(ColorStateList::valueOf(0xFF804020), -6.f);   // negative, no guard
+    d.setBounds(B.left, B.top, B.width, B.height);
+    d.setTintList(ColorStateList::valueOf(0xFF00CC66));
+    d.setTintMode(PorterDuff::SRC_IN);
+    d.draw(ca);
+    auto f = std::make_shared<PorterDuffColorFilter>(0xFF00CC66, PorterDuff::SRC_IN);
+    const RectF rf{(float)B.left, (float)B.top, (float)B.width, (float)B.height};
+    drawTintGroupReference(cb, B, [&](Canvas& cc){
+        GradientDrawable::drawRoundedRect(cc, rf, -6, -6, -6, -6);   // group path verbatim: negative radii
+        cc.set_source(solidOf(0xFF804020));
+        cc.fill();
+    }, f.get());
+    EXPECT_EQ(0, bytesDiffer(sa, sb));
+}

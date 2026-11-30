@@ -121,6 +121,31 @@ protected:
      * called only when begin returned non-null, with the same filter. */
     ColorFilter* beginTintGroup(Canvas& canvas, const Rect& clipRect, ColorFilter* filter);
     void endTintGroup(Canvas& canvas, const Rect& filterRect, ColorFilter* filter);
+
+    /* AOSP rides the tint/color filter on the paint's single fill — ColorDrawable
+     * sets it on mPaint then drawRect()s once (ColorDrawable.java:113), and
+     * GradientDrawable only builds an offscreen layer behind useLayer (the
+     * stroke+alpha+filter case, GradientDrawable.java:756). cairo has no paint
+     * filter, so begin/endTintGroup emulate it with a bounds-sized group.
+     * When the content of r is one uniform solid (a rect filled through a SOLID
+     * pattern) and the canvas matrix keeps r's edges on the pixel grid, that
+     * group's output is the single color mode(S, D) repeated — compute it once on
+     * a cached 1x1 probe running this very filter->apply(), then fill r with the
+     * probe pixel as a REPEAT source (premultiplied bits flow untouched; a
+     * set_color() round trip would straighten and re-premultiply them).
+     * Returns false — the caller falls back to begin/endTintGroup — when the
+     * content is not solid or the matrix would antialias the edges (there the
+     * group's mode(S, a*D) and the paint form a*mode(S, D) legitimately differ).
+     * Zero-extent rects draw nothing (handled in place); NEGATIVE-extent rects
+     * flip-fill, byte-matching the group path on the swapped region.
+     * The gate guards r's OWN edges only: under an ambient clip in partial-
+     * coverage pixels (an AA arc clip, e.g. ImageView::setCornerRadii) the two
+     * paths legitimately diverge — this one applies the clip mask once
+     * (AOSP's paint-riding semantics), the group re-applies it three times
+     * (an a^2 falloff the group emulation introduces, not Android).
+     * Thread-safe by construction: the probe surface/context are thread_local. */
+    static bool drawTintedUniformRect(Canvas& canvas, const Rect& r,
+            const Cairo::RefPtr<Cairo::Pattern>& fill, ColorFilter* filter);
     virtual bool onStateChange(const std::vector<int>&/*state*/) { return false; }
     virtual bool onLevelChange(int /*level*/) { return false; }
     virtual bool onLayoutDirectionChanged(int /*layoutDirection*/){return false; }

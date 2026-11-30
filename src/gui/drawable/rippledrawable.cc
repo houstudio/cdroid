@@ -611,9 +611,13 @@ void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
     const float x = mHotspotBounds.left + mHotspotBounds.width / 2.f;
     const float y = mHotspotBounds.top + mHotspotBounds.height / 2.f;
     canvas.translate(x, y);
-    int color = Color::MAGENTA;
+    /* AOSP android-36 RippleDrawable.java:996: the fallback color is
+     * Color.BLACK (MAGENTA is the EFFECT color's own fallback, :998) —
+     * this default is only visible when mColor is null, which inflate's
+     * verifyRequiredAttributes already rejects. */
+    int color = Color::BLACK;
     if(mState->mColor)
-        color = mState->mColor->getColorForState(getState(),0xFF000000);// AOSP falls back to Color.BLACK
+        color = mState->mColor->getColorForState(getState(), Color::BLACK);
     canvas.set_color(color);
 
     /*AOSP's paint alpha = colorAlpha * opacity, set inside each component's
