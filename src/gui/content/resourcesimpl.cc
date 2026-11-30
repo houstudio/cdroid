@@ -105,8 +105,6 @@ ResourcesImpl::ResourcesImpl(AssetManager* am, const ResTable_config* config,
     mStateListAnimatorCache = std::make_unique<StateListAnimatorCache>();
 }
 
-ResourcesImpl::~ResourcesImpl() {
-}
 
 
 // AOSP ResourcesImpl.updateConfigurationImpl → mAssets.setConfigurationInternal:
@@ -742,7 +740,7 @@ static void PruneRetiredThemedGenerationsCb(EntryMap& entries, uint64_t& prunedV
 }
 
 class ResourcesImpl::DrawableCache : public cdroid::LruCache<uint64_t,
-        std::shared_ptr<Drawable::ConstantState>*> {
+    std::shared_ptr<Drawable::ConstantState>> {
 public:
     DrawableCache()
         : LruCache(16 /*placeholder; resized from RAM below*/) {
@@ -773,21 +771,14 @@ public:
     size_t cachedCountForTest() const { return LruCache::snapshot().size(); }
 
     std::shared_ptr<Drawable::ConstantState> get(uint64_t key) {
-        std::shared_ptr<Drawable::ConstantState>* p = LruCache::get(key);
-        return p ? *p : std::shared_ptr<Drawable::ConstantState>();
+        return LruCache::get(key);
     }
 
     void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
         if (!cs) return;
-        // The cache owns one heap slot per entry (the LruCache value contract
-        // is a pointer; the shared_ptr lives in it, so eviction drops the
-        // ref — the entryRemoved override frees the slot).
-        std::shared_ptr<Drawable::ConstantState>* slot =
-                new std::shared_ptr<Drawable::ConstantState>(cs);
-        // The base put fires entryRemoved for any replaced previous slot —
-        // entryRemoved owns the free (AOSP remove(): "if (previous != null)
-        // entryRemoved"); the caller must not also delete the return value.
-        (void)LruCache::put(key, slot);
+        // A shared value is copied under the cache lock on lookup and releases
+        // its reference on replacement, eviction, or cache destruction.
+        (void)LruCache::put(key, cs);
         pruneRetired();
     }
 
@@ -796,7 +787,7 @@ private:
     // the LruCache's hashed remove: same lazy gates as the plain-map variant
     // (registry revision advanced AND >= 64 entries — AOSP shouldPrune), key
     // layout = generation<<48 (MAJOR-1 note above). The base class's
-    // accounting unwinds per remove; entryRemoved frees the slot.
+    // accounting and shared ownership unwind per remove.
     void pruneRetired() {
         static constexpr size_t kPruneThreshold = 64;
         const uint64_t version = Theme::CacheGenerationRegistryVersion();
@@ -811,20 +802,15 @@ private:
             if (generation != 0 && live.count(generation) == 0) doomed.push_back(kv.first);
         }
         for (uint64_t key : doomed) {
-            (void)LruCache::remove(key);   // entryRemoved frees the slot
+            (void)LruCache::remove(key);
         }
     }
 
     uint64_t mPrunedVersion = 0;
 
 protected:
-    int sizeOf(const uint64_t&, std::shared_ptr<Drawable::ConstantState>* value) override {
-        return (int)std::min<uint64_t>(16 + (*value)->estimateMemoryBytes(), 0x7fffffff);
-    }
-
-    void entryRemoved(bool, const uint64_t&, std::shared_ptr<Drawable::ConstantState>* oldValue,
-            std::shared_ptr<Drawable::ConstantState>*) override {
-        delete oldValue;   // free the slot; the shared_ptr's dtor drops the ref
+    int sizeOf(const uint64_t&, std::shared_ptr<Drawable::ConstantState> value) override {
+        return (int)std::min<uint64_t>(16 + value->estimateMemoryBytes(), 0x7fffffff);
     }
 };
 
@@ -881,6 +867,13 @@ private:
     std::unordered_map<uint64_t, std::shared_ptr<ConstantState<StateListAnimator*>>> mEntries;
     uint64_t mPrunedVersion = 0;
 };
+
+ResourcesImpl::~ResourcesImpl() {
+    if (mDrawableCache) mDrawableCache->clear();
+    if (mColorStateListCache) mColorStateListCache->clear();
+    if (mAnimatorCache) mAnimatorCache->clear();
+    if (mStateListAnimatorCache) mStateListAnimatorCache->clear();
+}
 
 // AOSP ResourcesImpl.updateConfiguration(config, metrics, compat): apply the
 // new configuration; the change bits drive resource-variant reselection
