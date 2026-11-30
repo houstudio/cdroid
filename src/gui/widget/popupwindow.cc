@@ -24,6 +24,7 @@
 #include <content/typedvalue.h>
 #include <transition/transitionmanager.h>
 #include <view/viewtreeobserver.h>
+#include <core/app.h>   // App::isQuitting — the dismiss quit guard
 #include <cdlog.h>
 namespace cdroid{
 using namespace cdroid::internal;
@@ -1185,6 +1186,24 @@ void PopupWindow::dismiss(){
     // any exit WINDOW animation plays on a compositor ghost snapshot — see
     // Window::close). The listener member itself is NOT cleared — AOSP never
     // clears it; a reused popup keeps notifying.
+    //
+    // Quit-time no-op: ~App tears every window down through the
+    // WindowManager sweep, and Window::close's quit path (the
+    // finishClose quit-detect) deletes the decor INLINE — while the
+    // code below still assumes "the decor lives until its posted
+    // delete" and the onDismiss chain derefs content freed inside our
+    // own close(). Live shape (deskclock --auto-test quit):
+    // ActionMenuView::onDetachedFromWindow during the MAIN window's
+    // teardown -> dismissPopupMenus -> ... -> dismiss ->
+    // dismissImmediate -> close() inline-deletes decor+content ->
+    // ListPopupWindow's onDismiss wrapper -> releaseDropDownList ->
+    // setAdapter on the freed DropDownListView. AOSP never runs menu
+    // teardown at process death (GC, no destructors); the sweep owns
+    // quit. mQuitFlag is armed FIRST in ~App, before any window
+    // teardown fires.
+    if (App::getInstance().isQuitting()) {
+        return;
+    }
     if (!isShowing() || mIsTransitioningToDismiss) {   // AOSP's guards
         return;
     }

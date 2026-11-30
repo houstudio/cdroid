@@ -63,3 +63,18 @@
    fun:_cairo_gstate_ensure_font_face
    fun:_cairo_gstate_ensure_scaled_font
 }
+# The five-app --auto-test legs surfaced a third sibling of the same
+# residue: fontconfig parsing ITS OWN /etc/fonts config at first use —
+# the singleton pattern lives until process exit (one 256B+32B block,
+# identical on every app; freed never). Same family, same classification.
+{
+   fontconfig-config-parse-exit-residue
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:FcPatternObjectInsertElt
+   fun:FcPatternObjectAddWithBinding
+   fun:FcPatternAppend
+   fun:FcParsePattern
+   fun:FcEndElement
+}

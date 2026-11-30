@@ -109,6 +109,14 @@ class TextAppearanceAttributes {
 
 TextAppearanceAttributes::TextAppearanceAttributes() {
     mTextStyle = Typeface::NORMAL;
+    // Bitfields cannot carry NSDMI in C++14 (int f:1 = 0; is C++20), so the
+    // four lineBreak members ride the ctor instead — without these every
+    // applyTextAppearance read an uninitialised has-flag (valgrind:
+    // conditional jump, Toolbar/TextView inflation paths).
+    mHasLineBreakStyle = 0;
+    mHasLineBreakWordStyle = 0;
+    mLineBreakStyle = 0;
+    mLineBreakWordStyle = 0;
 }
 
 void TextAppearanceAttributes::readTextAppearance(Context*ctx,const TypedArray*a) {
@@ -8090,8 +8098,26 @@ Parcelable* TextView::onSaveInstanceState() {
             if (dynamic_cast<Spanned*>(mText) != nullptr) {
                 // AOSP copies through SpannableStringBuilder and drops the
                 // misspelled/suggestion spans; the port's Editor has no
-                // suggestion machinery, so the copy keeps every span.
-                ss->text = new SpannableStringBuilder(mText);
+                // suggestion machinery, so the copy keeps every OWNED span.
+                // The BORROWED records (NoCopySpan: text watchers, selection
+                // markers) are view property — they die with THIS view, and a
+                // fragment-view recreation between save and restore leaves
+                // them dangling inside the saved copy (getSpans at restore
+                // dynamic_casts freed memory — printerdemo --auto-test).
+                // The state must be self-contained; the selection rides the
+                // selStart/selEnd fields instead, so dropping the borrowed
+                // records keeps the observable round trip the AOSP one.
+                // Snapshot-then-remove: getSpans returns a by-value vector
+                // and removeSpan on a borrowed record drops the bookkeeping
+                // only (NoCopySpan is never freed by the container).
+                auto* sp = new SpannableStringBuilder(mText);
+                for (const ParcelableSpan* span :
+                        sp->getSpans(0, (int)sp->length(), SpanFilter())) {
+                    if (dynamic_cast<const NoCopySpan*>(span) != nullptr) {
+                        sp->removeSpan(span);
+                    }
+                }
+                ss->text = sp;
             } else {
                 // AOSP: ss.text = mText.toString() — a fresh String copy
                 // (CharSequence::toString returns a caller-owned String).
