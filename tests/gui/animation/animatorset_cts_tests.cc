@@ -54,15 +54,13 @@
 //  - SeekReverse (re-enabled): animateBasedOnPlayTime's reverse conversion
 //    now uses plain getTotalDuration() (android-35/36/37.2) instead of the
 //    android-12 "getTotalDuration() - mStartDelay" leftover.
-//  - Still disabled on the reverse-seek path:
-//    DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays needs, beyond the
-//    reverse conversion above, the nested-child delay handling below.
-//  - DISABLED_SeekWithNestedAnimatorSetsAndDelays: animatorset.cc's unfinished
-//    loop does `playTime -= node->mAnimation->getStartDelay()` for every child,
-//    but a child AnimatorSet's internal event timeline already includes its own
-//    start delay at its root node — nested set delays are subtracted twice, so
-//    seeking set3(set2 delay 400 -> set1 delay 100 -> anim delay 200) to 850
-//    leaves anim1 at 0 instead of 50 (only becomes reachable at t >= 900).
+//  - SeekWithNestedAnimatorSetsAndDelays + SeekReversedWithNested (both
+//    re-enabled): the old disable blamed a child-set delay double
+//    subtraction (`playTime -= node->mAnimation->getStartDelay()`) that was
+//    android-12's own seek shape — the 579c70c81 android-36 alignment
+//    removed it, and both cases pass on the current tree (verified-value
+//    probes: the nested delay stack subtracts exactly once via
+//    mChildStartAndStopTimes).
 //  - DISABLED_ChildListenersCalled{WhilePaused,Reversed,WithNoStart}: AOSP
 //    main's AnimatorSet dispatches child start/end listeners from
 //    setCurrentPlayTime (mChildStartAndStopTimes + notifyStartListeners/
@@ -1748,24 +1746,20 @@ TEST_F(AnimatorSetCts, SeekBackwardOrder) {
 }
 
 // AOSP seekWithNestedAnimatorSetsAndDelays: set1 (delay 100) plays anim1
-// (delay 200, 0->100); set2 (delay 400) plays set1; set3 plays set2. anim1
-// therefore runs [700,1000] on set3's clock.
-// Framework gap: animatorset.cc's unfinished loop subtracts a child
-// AnimatorSet's own start delay (`playTime -= node->mAnimation
-// ->getStartDelay()`) when handing it play time, but the child set's internal
-// event timeline already models that delay at its root node — nested set
-// delays are subtracted twice. The FIRST setCurrentPlayTime(0) on this
-// unstarted nested set throws "Children must be initialized." today (the
-// initChildren gap); the double subtraction itself then lands anim1 at 0
-// instead of 50 at t=850 once the init gap is fixed (set2 is handed 450,
-// set1's first event sits at 500 internally). Re-enable once the child-set
-// handoff stops double subtracting (AOSP main composes these through
-// mChildStartAndStopTimes). NOTE: (b)-(e) of the seek-gap family are
-// verbatim android-12 — fixing them is porting the post-12 AOSP rewrite,
-// not repairing a regression; the isPaused arm (a) that did deviate from 12
-// landed in 162ad3565 (following the 35/36 shape, not 12's — 12's arm
-// throws on paused+reversing seeks).
-TEST_F(AnimatorSetCts, DISABLED_SeekWithNestedAnimatorSetsAndDelays) {
+// (delay 200, 0->100 values, DEFAULT 300ms duration — ValueAnimator's
+// default, no setDuration call); set2 (delay 400) plays set1; set3 plays
+// set2. anim1 therefore runs [700,1000] on set3's clock: the delay stack
+// 400+100+200 = 700 is subtracted exactly once (mChildStartAndStopTimes =
+// [0,400,500,700,1000]), so seek(850) lands mid-window at 50.
+// Re-enabled: the old disable blamed an unfinished-loop double subtraction
+// (`playTime -= node->mAnimation->getStartDelay()`) plus a "Children must
+// be initialized" throw — both were android-12 lineage (the double
+// subtraction was AOSP-12's own shape, AnimatorSet.java:869), and the
+// 579c70c81 android-36 seek-family alignment removed both along with the
+// 12-shaped loop; the old note's "anim1 at 0 instead of 50" arithmetic
+// assumed duration=100 (the VALUE range, not the duration — 300ms is the
+// default), hence its unreachable-at-850 conclusion.
+TEST_F(AnimatorSetCts, SeekWithNestedAnimatorSetsAndDelays) {
     AnimatorSet* animatorSet1 = new AnimatorSet();
     animatorSet1->setStartDelay(100);
     ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 100.f});
@@ -1801,15 +1795,12 @@ TEST_F(AnimatorSetCts, DISABLED_SeekWithNestedAnimatorSetsAndDelays) {
 }
 
 // AOSP seekReversedWithNestedAnimatorSetsAndDelays: the nested-delayed chain
-// from DISABLED_SeekWithNestedAnimatorSetsAndDelays reversed and paused; a
-// reversed seek of t reproduces the forward state at 1000 - t.
-// Framework gaps: reverse() itself first trips the nested-init gap (the
-// same "Children must be initialized." throw hit via the (d) path), then
-// the reverse conversion difference (documented on DISABLED_SeekReverse —
-// the paused-seek half of that blocker landed in 162ad3565) and the nested
-// child-set delay double subtraction documented on
-// DISABLED_SeekWithNestedAnimatorSetsAndDelays. Re-enable when those land.
-TEST_F(AnimatorSetCts, DISABLED_SeekReversedWithNestedAnimatorSetsAndDelays) {
+// from SeekWithNestedAnimatorSetsAndDelays reversed; a reversed seek of t
+// reproduces the forward state at 1000 - t. Re-enabled together with the
+// forward case: the blockers its old disable listed (nested-init throw,
+// reverse conversion, the 12-shaped child-set delay double subtraction)
+// were all removed by the 579c70c81 android-36 seek-family alignment.
+TEST_F(AnimatorSetCts, SeekReversedWithNestedAnimatorSetsAndDelays) {
     AnimatorSet* animatorSet1 = new AnimatorSet();
     animatorSet1->setStartDelay(100);
     ValueAnimator* animator1 = ValueAnimator::ofFloat({0.f, 100.f});
