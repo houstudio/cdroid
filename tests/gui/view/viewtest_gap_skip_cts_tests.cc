@@ -16,6 +16,7 @@
 // API absence was re-grepped against src/gui/view/view.h on 2026-10-17.
 #include <gtest/gtest.h>
 #include <cdroid.h>
+#include <app/uiautomation.h>
 #include "../guienvironment.h"   // pumpUntilIdle
 using namespace cdroid;
 
@@ -29,10 +30,16 @@ class GapFocusProbeView : public View {
 public:
     explicit GapFocusProbeView(Context* c) : View(c) {}
     int focusChanges() const { return mChanges; }
+    bool resolvedPointerIcon() const { return mResolvedIcon; }
 protected:
     void onFocusChanged(bool, int, Rect*) override { mChanges++; }
+    PointerIcon* onResolvePointerIcon(MotionEvent& e, int i) override {
+        mResolvedIcon = true;
+        return View::onResolvePointerIcon(e, i);
+    }
 private:
     int mChanges = 0;
+    bool mResolvedIcon = false;
 };
 
 // ===========================================================================
@@ -388,8 +395,42 @@ TEST_F(ViewTestGapSkip, keyPreIme) {
 // is not ported (recorded batch 14) — hover cannot be driven synthetically
 // end-to-end.
 TEST_F(ViewTestGapSkip, mouseEventCallsGetPointerIcon) {
-    GTEST_SKIP() << "infra: pointer (mouse) injection family is not ported — hover cannot be"
-                    " driven through the window to the hit view";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapFocusProbeView hit(mCtx);
+    hit.setLayoutParams(new ViewGroup::LayoutParams(100, 100));
+    GapFocusProbeView sibling(mCtx);
+    sibling.setLayoutParams(new ViewGroup::LayoutParams(100, 100));
+    LinearLayout* row = new LinearLayout(mCtx);
+    row->setOrientation(LinearLayout::HORIZONTAL);
+    row->addView(&hit);
+    row->addView(&sibling);
+    host->addView(row);
+    row->measure(MeasureSpec::makeMeasureSpec(200, MeasureSpec::EXACTLY),
+                 MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    row->layout(0, 0, 200, 100);
+    host->layout(0, 0, 200, 100);
+    pumpUntilIdle(200);
+
+    Rect r;
+    hit.getHitRect(r);
+    const int64_t now = SystemClock::uptimeMillis();
+    MotionEvent* hover = MotionEvent::obtain(now, now, MotionEvent::ACTION_HOVER_MOVE,
+            (float)(r.left + r.width / 2), (float)(r.top + r.height / 2), 0);
+    hover->setSource(InputDevice::SOURCE_MOUSE);
+    host->dispatchPointerEvent(*hover);
+    delete hover;
+    pumpUntilIdle(100);
+
+    EXPECT_TRUE(hit.resolvedPointerIcon());
+    EXPECT_FALSE(sibling.resolvedPointerIcon());
+
+    row->removeView(&hit);       // stack children detach before the parent dies
+    row->removeView(&sibling);   // (~ViewGroup deletes its children)
+    host->removeView(row);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
+    delete row;
 }
 
 // CTS testPerformLongClick_withDefaultHapticFeedbackEnabled_performHapticFeedback
@@ -493,13 +534,32 @@ TEST_F(ViewTestGapSkip, onFocusChangedCallsRequestRectangleOnScreen) {
                     " (non-flag arm live in ViewCtsTest)";
 }
 
-// CTS testSetEnabled_receiveEvent (L1757-1773): toggling setEnabled emits an
-// accessibility event with CONTENT_CHANGE_TYPE_ENABLED (via UiAutomation).
-// Gap: the UiAutomation accessibility-event family is not ported — no event
-// bus to observe the change type on.
+// CTS testSetEnabled_receiveEvent (L1757-1773).
 TEST_F(ViewTestGapSkip, setEnabledReceiveEvent) {
-    GTEST_SKIP() << "framework: UiAutomation accessibility-event family is not ported (no"
-                    " CONTENT_CHANGE_TYPE_ENABLED event to observe)";
+    UiAutomation& ui = UiAutomation::getInstance();
+    ui.connect();   // registers the backing service -> a11y enabled
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View mockView(mCtx);
+    host->addView(&mockView);
+    pumpUntilIdle(200);
+    const bool wasEnabled = mockView.isEnabled();
+
+    AccessibilityEvent* event = ui.executeAndWaitForEvent(
+            [&mockView]() { mockView.setEnabled(!mockView.isEnabled()); },
+            [](AccessibilityEvent& e) {
+                return (e.getContentChangeTypes()
+                        & AccessibilityEvent::CONTENT_CHANGE_TYPE_ENABLED)
+                        == AccessibilityEvent::CONTENT_CHANGE_TYPE_ENABLED;
+            },
+            2000 /* DEFAULT_TIMEOUT_MILLIS */);
+
+    EXPECT_NE(nullptr, event) << "no CONTENT_CHANGE_TYPE_ENABLED event observed";
+    mockView.setEnabled(wasEnabled);
+    host->removeView(&mockView);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
+    ui.disconnect();
 }
 
 // CTS testSetGetOutlineShadowColor (L5453-5477): spot/ambient shadow colors
