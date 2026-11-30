@@ -141,6 +141,9 @@ private:
     uint32_t mCursorVisibleFromAttr : 1;
     uint32_t mLocalesChanged : 1;
     uint32_t mUseLocalePreferredLineHeightForMinimum : 1;
+    // AOSP TextView.java:986: the spell-checker locale cache's null-sentinel
+    // flag (false = the Locale above is not yet meaningful).
+    uint32_t mHasSpellCheckerLocale : 1;
     // This is used to reflect the current user preference for changing font weight and making text
     // more bold.
     int mLastInputSource=InputDevice::SOURCE_TOUCHSCREEN;
@@ -156,7 +159,6 @@ private:
     // AOSP TextView.java:986: @Nullable volatile cache of the spell checker's
     // locale (null until the text-services update runs; the flag is the null).
     Locale mSpellCheckerLocaleCache;
-    bool mHasSpellCheckerLocale = false;
     int mAutoLinkMask;
     int mGesturePreviewHighlightStart=-1;
     int mGesturePreviewHighlightEnd=-1;

@@ -254,6 +254,7 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     mCursorVisibleFromAttr = true;
     mLocalesChanged = false;
     mUseLocalePreferredLineHeightForMinimum = false;
+    mHasSpellCheckerLocale = false;
 
     // Phase 2: TypedArray switch-loop (AOSP TextView ctor pattern). Binary AXML
     // gathers typed values in a single pass over SET indices; text XML gathers
