@@ -1125,6 +1125,15 @@ EditText*NumberPicker::getSelectedText()const{
     return mInputText;
 }
 
+/* AOSP NumberPicker.java:1567 (@hide @TestApi). The cache is final and synced
+ * by ensureCachedScrollSelectorValue on every state-changing call, so the read
+ * needs no null arm — the framework comment carries over verbatim. */
+std::string NumberPicker::getDisplayedValueForCurrentSelection()const{
+    auto it = mSelectorIndexToStringCache.find(getValue());
+    return it != mSelectorIndexToStringCache.end()
+            ? TextUtils::utf16_utf8(it->second) : std::string();
+}
+
 Drawable*NumberPicker::getDivider()const{
     return mDividerDrawable;
 }

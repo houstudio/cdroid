@@ -58,10 +58,13 @@ protected:
     // The port has no getDisplayedValueForCurrentSelection() API, so the
     // three SelectionDisplayedValue cases observe the identical contract
     // through the synced input text.
+    /* AOSP NumberPickerTest reads getDisplayedValueForCurrentSelection() — the
+     * selector-wheel cache, NOT the input text. The digit-only InputTextFilter
+     * legitimately strips formatter text ("entry 0" -> "0") from mInputText, so
+     * reading the field fed the assertions digits; the cache carries the real
+     * displayed value. */
     std::string displayedValueForCurrentSelection(NumberPicker& picker) {
-        EditText* inputText = picker.getSelectedText();
-        EXPECT_NE(nullptr, inputText);
-        return std::string(inputText->getText());
+        return picker.getDisplayedValueForCurrentSelection();
     }
 };
 

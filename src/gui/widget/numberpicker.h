@@ -256,6 +256,12 @@ public:
     static Formatter getTwoDigitFormatter();
 
     EditText*getSelectedText()const;
+    /* AOSP NumberPicker.java:1567 (@hide @TestApi): the CTS selection-display
+     * assertions read the selector-wheel cache, NOT the input text — the
+     * digit-only InputTextFilter strips any formatter text down to digits, so
+     * mInputText can never carry "entry N" (AOSP's own behavior; the cache is
+     * synced by every set* call per the framework comment). */
+    std::string getDisplayedValueForCurrentSelection()const;
     Drawable* getDivider()const;
     void setDivider(Drawable*d);
     void setSelectionDivider(Drawable*d);
