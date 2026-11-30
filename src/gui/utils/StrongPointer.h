@@ -23,7 +23,7 @@ namespace cdroid {
 template<typename T> class wp;
 
 // ---------------------------------------------------------------------------
-#define sp_report_race()
+#define sp_report_race() do{}while(0)
 
 #define COMPARE(_op_)                                           \
 inline bool operator _op_ (const sp<T>& o) const {              \
