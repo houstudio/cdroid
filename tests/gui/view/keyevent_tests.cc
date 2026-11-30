@@ -642,8 +642,17 @@ TEST_F(KeyEventCtsTest, GetDisplayLabel) {
 }
 
 TEST_F(KeyEventCtsTest, IsSystem) {
-    GTEST_SKIP() << "framework gap: system-key classifier not ported. android-36 KeyEvent.java:2416: "
-                    "public final boolean isSystem() (native isSystemKey switch) is not ported.";
+    // CTS KeyEventTest.java:543-555 — isSystem() landed with the native
+    // isSystemKey switch (17f83ad46). new KeyEvent(action, code) -> obtain().
+    for (int code : {KeyEvent::KEYCODE_MENU, KeyEvent::KEYCODE_SOFT_RIGHT,
+                     KeyEvent::KEYCODE_HOME, KeyEvent::KEYCODE_BACK}) {
+        KeyEvent* system = KeyEvent::obtain(mDownTime, mEventTime,
+                KeyEvent::ACTION_DOWN, code, 0, 0, 0, 0, 0, 0);
+        EXPECT_TRUE(system->isSystem());
+    }
+    KeyEvent* nonSystem = KeyEvent::obtain(mDownTime, mEventTime,
+            KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_0, 0, 0, 0, 0, 0, 0);
+    EXPECT_FALSE(nonSystem->isSystem());
 }
 
 TEST_F(KeyEventCtsTest, IsPrintingKey) {

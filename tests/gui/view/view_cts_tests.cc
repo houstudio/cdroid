@@ -2653,9 +2653,23 @@ TEST_F(ViewCtsTest, outlineShadowColorsMissing) {
                     "/setOutlineAmbientShadowColor(int)/getOutlineAmbientShadowColor() are not ported";
 }
 
-// CTS testGetTouchables: getTouchables surface is missing.
-TEST_F(ViewCtsTest, getTouchablesMissing) {
-    GTEST_SKIP() << "android-36 View#getTouchables(): public ArrayList<View> getTouchables() is not ported";
+// CTS testGetTouchables (ViewTest.java:2575) — getTouchables() landed in
+// 58b898a11 with the sibling setters this commit opened.
+TEST_F(ViewCtsTest, getTouchables) {
+    View view(mCtx);
+    std::vector<View*> result = view.getTouchables();
+    EXPECT_TRUE(result.empty());
+
+    view.setClickable(true);
+    result = view.getTouchables();
+    EXPECT_EQ(1u, result.size());
+    ASSERT_EQ(1u, result.size());
+    EXPECT_EQ(&view, result[0]);
+
+    view.setEnabled(false);
+    EXPECT_TRUE(view.isClickable());
+    result = view.getTouchables();
+    EXPECT_TRUE(result.empty());
 }
 
 // CTS testRequestRectangleOnScreen_with{Undefined,TextCursor,InputFocus,ScrollOnly}Source

@@ -2936,12 +2936,14 @@ TEST_F(TextViewCts3, MeasureConsistency) {
 }
 
 // CTS setGetShiftDrawingOffsetForStartOverhang (TextViewTest.java:9605) —
-// non-test-prefixed @Test at the file tail.
+// non-test-prefixed @Test at the file tail. The API landed with the
+// StaticLayout.Builder seam (58b898a11 opened the ByXml siblings above).
 TEST_F(TextViewCts3, SetGetShiftDrawingOffsetForStartOverhang) {
-    GTEST_SKIP() << "TextView.setShiftDrawingOffsetForStartOverhang/"
-                    "getShiftDrawingOffsetForStartOverhang not ported "
-                    "(android-36 TextView.java:5003/:5023; only the "
-                    "StaticLayout.Builder seam exists)";
+    std::unique_ptr<TextView> textView(new TextView(&App::getInstance()));
+    textView->setShiftDrawingOffsetForStartOverhang(true);
+    EXPECT_TRUE(textView->getShiftDrawingOffsetForStartOverhang());
+    textView->setShiftDrawingOffsetForStartOverhang(false);
+    EXPECT_FALSE(textView->getShiftDrawingOffsetForStartOverhang());
 }
 
 }  // namespace

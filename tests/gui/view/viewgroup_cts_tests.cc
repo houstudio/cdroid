@@ -111,6 +111,14 @@ public:
         return true;
     }
 
+    // CTS MockTextView (ViewGroupTest.java:3248-3254): the pre-IME and
+    // shortcut stages report consumed — the group's focus-path delegation
+    // asserts against these.
+    bool dispatchKeyEventPreIme(KeyEvent& event) override {
+        (void) event;
+        return true;
+    }
+
     void dispatchRestoreInstanceState(SparseArray<Parcelable*>& container) override {
         isDispatchRestoreInstanceStateCalled = true;
         TextView::dispatchRestoreInstanceState(container);
@@ -135,7 +143,8 @@ public:
         return true;
     }
 
-    // dispatchKeyEventPreIme is not ported to cdroid (View.java:16518).
+    // dispatchKeyEventPreIme landed (View.java:16518, ca1742087) — the
+    // pre-IME override above mirrors CTS MockTextView:3248.
     bool dispatchKeyShortcutEvent(KeyEvent& /*event*/) override {
         return true;
     }
@@ -378,8 +387,12 @@ public:
         return false;
     }
 
-    // (focusableViewAvailable pass-through removed: non-virtual on the
-    // cdroid base; the flag stays "never set" and its case skips.)
+    // focusableViewAvailable went virtual (viewgroup.h:370) — the CTS mock
+    // records the call again; the pass-through forwards up the chain.
+    void focusableViewAvailable(View* v) override {
+        isFocusableViewAvailable = true;
+        ViewGroup::focusableViewAvailable(v);
+    }
 
     View* focusSearch(View* focused, int direction) override {
         if (returnActualFocusSearchResult) {
@@ -1341,13 +1354,16 @@ TEST_F(ViewGroupCts, testFindFocus) {
     EXPECT_EQ(mMockViewGroup, mMockViewGroup->findFocus());
 }
 
-// CTS testFocusableViewAvailable.
+// CTS testFocusableViewAvailable (ViewGroupTest.java:818) — the base went
+// virtual, the mock's recorder is restored.
 TEST_F(ViewGroupCts, testFocusableViewAvailable) {
-    // SKIPPED: observing this requires overriding focusableViewAvailable,
-    // non-virtual on the cdroid base (View); the CTS mock records the call
-    // there. Same observability family as drawableStateChanged/animation
-    // callbacks.
-    GTEST_SKIP() << "non-virtual observability gap: focusableViewAvailable";
+    MockView* child = new MockView(mContext);
+    mMockViewGroup->addView(child);
+
+    child->setDescendantFocusability(ViewGroup::FOCUS_BEFORE_DESCENDANTS);
+    child->focusableViewAvailable(mMockViewGroup);
+
+    EXPECT_TRUE(mMockViewGroup->isFocusableViewAvailable);
 }
 
 // CTS testFocusSearch.
@@ -2675,11 +2691,33 @@ TEST_F(ViewGroupCts, testDebug) {
                     "View.java:28158 protected void debug(int depth))";
 }
 
-// CTS testDispatchKeyEventPreIme.
+// CTS testDispatchKeyEventPreIme (ViewGroupTest.java:2400) — the pre-IME stage
+// landed ca1742087; the ride-along dispatchKeyShortcutEvent virtual exists.
 TEST_F(ViewGroupCts, testDispatchKeyEventPreIme) {
-    GTEST_SKIP() << "View.dispatchKeyEventPreIme(KeyEvent) is not ported to cdroid "
-                    "(android-36 View.java:16518 public boolean dispatchKeyEventPreIme("
-                    "KeyEvent event)); the case's dispatchKeyShortcutEvent leg rides along";
+    KeyEvent* event = KeyEvent::obtain(SystemClock::uptimeMillis(), SystemClock::uptimeMillis(),
+            KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_ENTER, 0, 0, 0, 0, 0, 0);
+    EXPECT_FALSE(mMockViewGroup->dispatchKeyEventPreIme(*event));
+    EXPECT_FALSE(mMockViewGroup->dispatchKeyShortcutEvent(*event));
+
+    mMockViewGroup->addView(mMockTextView);
+    mMockViewGroup->requestChildFocus(mMockTextView, nullptr);
+    mMockViewGroup->layout(0, 0, 100, 200);
+    EXPECT_FALSE(mMockViewGroup->dispatchKeyEventPreIme(*event));
+    EXPECT_FALSE(mMockViewGroup->dispatchKeyShortcutEvent(*event));
+
+    mMockViewGroup->requestChildFocus(mMockTextView, nullptr);
+    mMockTextView->layout(0, 0, 50, 50);
+    EXPECT_TRUE(mMockViewGroup->dispatchKeyEventPreIme(*event));
+    EXPECT_TRUE(mMockViewGroup->dispatchKeyShortcutEvent(*event));
+
+    mMockViewGroup->setStaticTransformationsEnabled(true);
+    Canvas canvas(100, 100);
+    mMockViewGroup->drawChild(canvas, mMockTextView, 100);
+    EXPECT_TRUE(mMockViewGroup->isGetChildStaticTransformationCalled);
+    mMockViewGroup->isGetChildStaticTransformationCalled = false;
+    mMockViewGroup->setStaticTransformationsEnabled(false);
+    mMockViewGroup->drawChild(canvas, mMockTextView, 100);
+    EXPECT_FALSE(mMockViewGroup->isGetChildStaticTransformationCalled);
 }
 
 // CTS testStartActionModeForChildRespectsSubclassModeOnPrimary.

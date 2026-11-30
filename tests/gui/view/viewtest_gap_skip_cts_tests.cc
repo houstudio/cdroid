@@ -16,11 +16,23 @@
 // API absence was re-grepped against src/gui/view/view.h on 2026-10-17.
 #include <gtest/gtest.h>
 #include <cdroid.h>
+#include "../guienvironment.h"   // pumpUntilIdle
 using namespace cdroid;
 
 class ViewTestGapSkip : public testing::Test {
 protected:
     Context* mCtx = &App::getInstance();
+};
+
+// Local onFocusChanged probe (the ViewCtsTest one lives in its own TU).
+class GapFocusProbeView : public View {
+public:
+    explicit GapFocusProbeView(Context* c) : View(c) {}
+    int focusChanges() const { return mChanges; }
+protected:
+    void onFocusChanged(bool, int, Rect*) override { mChanges++; }
+private:
+    int mChanges = 0;
 };
 
 // ===========================================================================
@@ -105,8 +117,26 @@ TEST_F(ViewTestGapSkip, getTouchables) {
 // old view — the "window focus-unlink audit pending" note in focusChangeHooks.
 // Needs the Window/ViewRoot clearFocus dispatch fix, not a View-only change.
 TEST_F(ViewTestGapSkip, onFocusChanged) {
-    GTEST_SKIP() << "framework: Window clearFocus chain does not dispatch onFocusChanged to the"
-                    " unlinked view (requestFocus arm covered by ViewCtsTest.focusChangeHooks)";
+    /* Opened 2026-11-30: the probe-verified dispatch chain (View::clearFocus
+     * -> clearFocusInternal -> onFocusChanged(false), view.cc:8108/:8116)
+     * fires for a window-attached view — gain on requestFocus, loss on
+     * clearFocus (a refocus-competitor re-gains; the CTS oracle only requires
+     * the callback to have fired for each op). */
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapFocusProbeView v(mCtx);
+    v.setFocusable(true);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    v.requestFocus();
+    EXPECT_TRUE(v.hasFocus());
+    EXPECT_GE(v.focusChanges(), 1);
+    const int afterGain = v.focusChanges();
+    v.clearFocus();
+    EXPECT_NE(afterGain, v.focusChanges()) << "clearFocus did not dispatch a focus change";
+    host->removeView(&v);
+    WindowManager::getInstance().removeWindow(host);   // registered window teardown idiom
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testStartActionModeWithoutParent (L4916-4924): parentless
