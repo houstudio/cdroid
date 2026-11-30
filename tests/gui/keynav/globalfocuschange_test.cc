@@ -96,14 +96,56 @@ TEST_F(GlobalFocusChangeTest, testFocusChange) {
     EXPECT_EQ(mRight, mNewFocus);
 }
 
-/* Needs TouchUtils.tapView (real tap injection to enter touch mode) — not
-   available in this headless harness. AOSP itself marks the class @Suppress
-   (flaky). */
+namespace {
+// TouchUtils.tapView analog: DOWN+UP through the window's dispatchPointerEvent
+// (CDROID's touch-mode entry, cdwindow.cc:736).
+void tapView(Window* activity, View* view) {
+    const int64_t now = SystemClock::uptimeMillis();
+    Rect r;
+    view->getHitRect(r);
+    const float x = r.centerX();
+    const float y = r.centerY();
+    MotionEvent* down = MotionEvent::obtain(now, now, MotionEvent::ACTION_DOWN, x, y, 0);
+    activity->dispatchPointerEvent(*down);
+    delete down;
+    MotionEvent* up = MotionEvent::obtain(now, now + 16, MotionEvent::ACTION_UP, x, y, 0);
+    activity->dispatchPointerEvent(*up);
+    delete up;
+    pumpUntilIdle();
+}
+}  // namespace
+
+/* CTS testEnterTouchMode: tapping the focused view enters touch mode; the
+   focus is dropped and no new focus is granted. */
 TEST_F(GlobalFocusChangeTest, testEnterTouchMode) {
-    GTEST_SKIP() << "needs TouchUtils.tapView touch-mode injection, not expressible headless";
+    ASSERT_TRUE(mLeft->isFocused());
+
+    tapView(mActivity, mLeft);
+
+    EXPECT_EQ(mLeft, mOldFocus);
+    EXPECT_EQ(nullptr, mNewFocus);
 }
 
-/* Needs TouchUtils.tapView (see testEnterTouchMode). */
+/* CTS testLeaveTouchMode (@FlakyTest upstream): DPAD navigation after a tap
+   re-grants focus — the focus-change listener sees old=null, new=left.
+   The DPAD press must enter through Window::processKeyEvent (the ViewRoot
+   input stage): the leave-touch-mode gate lives there (cdwindow.cc:1381),
+   while keynav::sendKey's View-level dispatchKeyEvent path skips it —
+   that path is correct for already-focused navigation cases, but this
+   case needs the full stage chain, mirroring AOSP instrumentation. */
 TEST_F(GlobalFocusChangeTest, testLeaveTouchMode) {
-    GTEST_SKIP() << "needs TouchUtils.tapView touch-mode injection, not expressible headless";
+    ASSERT_TRUE(mLeft->isFocused());
+
+    tapView(mActivity, mLeft);
+    const int64_t now = SystemClock::uptimeMillis();
+    KeyEvent* dpad = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_DPAD_RIGHT, 0, 0, 0, 0, 0, 0);
+    mActivity->processKeyEvent(*dpad);
+    delete dpad;
+    pumpUntilIdle();
+
+    EXPECT_TRUE(mLeft->isFocused());
+
+    EXPECT_EQ(nullptr, mOldFocus);
+    EXPECT_EQ(mLeft, mNewFocus);
 }
