@@ -221,6 +221,13 @@ public:
     static constexpr int CONTENT_CHANGE_TYPE_STATE_DESCRIPTION = 0x00000040;
 
     /**
+     * Change type for {@link #TYPE_WINDOW_CONTENT_CHANGED} event:
+     * The source node changed its enabled state
+     * (see {@link android.view.View#setEnabled}).
+     */
+    static constexpr int CONTENT_CHANGE_TYPE_ENABLED = 1 << 12;
+
+    /**
      * Change type for {@link #TYPE_WINDOWS_CHANGED} event:
      * The window was added.
      */

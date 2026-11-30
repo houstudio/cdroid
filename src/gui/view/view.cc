@@ -6574,6 +6574,8 @@ void View::setEnabled(bool enable) {
     if (!enable) {
         cancelPendingInputEvents();
     }
+    notifyViewAccessibilityStateChangedIfNeeded(
+            AccessibilityEvent::CONTENT_CHANGE_TYPE_ENABLED);
 }
 
 bool View::isEnabled() const {
