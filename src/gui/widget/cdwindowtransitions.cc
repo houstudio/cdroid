@@ -487,12 +487,15 @@ void Window::startGhostExit(ActivityTransition* t) {
         GraphDevice::getInstance().removeGhost(ghost);  // frees the animator too
     };
     if (t->getType() == ActivityTransition::Type::FADE) {
-        // Start from the ghost's inherited alpha (mid-fade dismiss continuity).
+        // Start from the ghost's inherited alpha (mid-fade dismiss continuity):
+        // ease inherited -> 0, like the SCALE/SLIDE branches' startAlpha*(1-f)
+        // — a bare (1-f) pops the first frame back to ~1.0 and discards it.
+        const float startAlpha = ghost->alpha;
         ValueAnimator* anim = ValueAnimator::ofFloat(
-                std::vector<float>{ghost->alpha, 0.f});
+                std::vector<float>{startAlpha, 0.f});
         wireTransitionAnimator(anim, t, endListener);
-        anim->addUpdateListener([ghost](ValueAnimator& a) {
-            ghost->alpha = 1.f - a.getAnimatedFraction();
+        anim->addUpdateListener([ghost, startAlpha](ValueAnimator& a) {
+            ghost->alpha = startAlpha * (1.f - a.getAnimatedFraction());
             GraphDevice::getInstance().composeGhosts();
         });
         ghost->animator = anim;

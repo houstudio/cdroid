@@ -221,6 +221,9 @@ public:
     bool needCompose()const;
     GhostLayer* adoptGhost(void* surface, const Rect& bounds);
     void removeGhost(GhostLayer* ghost);
+    /* Read-only view of the in-flight exit ghosts (test/telemetry probe
+     * surface; empty outside an exit animation window). */
+    const std::vector<GhostLayer*>& ghosts() const { return mGhosts; }
     void clearGhosts();
     void composeGhosts();
     Canvas*getPrimaryContext();
