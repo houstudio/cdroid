@@ -735,7 +735,42 @@ bool Window::dispatchPointerEvent(MotionEvent& event) {
     if (action == MotionEvent::ACTION_DOWN || action == MotionEvent::ACTION_SCROLL) {
         ensureTouchMode(true);
     }
+    maybeUpdatePointerIcon(event);
     return View::dispatchPointerEvent(event);
+}
+
+/* AOSP ViewRootImpl.maybeUpdatePointerIcon (ViewRootImpl.java:8270-8296):
+ * single-pointer mouse hovers resolve the hovered view's icon via
+ * updatePointerIcon (the tree walk ViewGroup::onResolvePointerIcon performs);
+ * HOVER_EXIT only resets the cached icon. The stylus arm
+ * (mIsStylusPointerEnabled/HandwritingInitiator) is not ported. */
+void Window::maybeUpdatePointerIcon(MotionEvent& event) {
+    if (event.getPointerCount() != 1) return;
+    const int action = event.getAction();
+    if ((event.getSource() & InputDevice::SOURCE_MOUSE) != InputDevice::SOURCE_MOUSE
+            && !event.isHoverEvent()) {
+        return;
+    }
+    if (action == MotionEvent::ACTION_HOVER_ENTER || action == MotionEvent::ACTION_HOVER_EXIT) {
+        mResolvedPointerIcon = nullptr;   // reset on enter/exit (AOSP comment)
+    }
+    if (action != MotionEvent::ACTION_HOVER_EXIT) {
+        updatePointerIcon(event);
+    }
+}
+
+/* AOSP ViewRootImpl.updatePointerIcon (ViewRootImpl.java:8366). */
+bool Window::updatePointerIcon(MotionEvent& event) {
+    const float x = event.getX();
+    const float y = event.getY();
+    if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight()) return false;
+    PointerIcon* pointerIcon = onResolvePointerIcon(event, 0);
+    if (pointerIcon == nullptr) {
+        pointerIcon = PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_NOT_SPECIFIED);
+    }
+    if (mResolvedPointerIcon == pointerIcon) return true;
+    mResolvedPointerIcon = pointerIcon;
+    return true;
 }
 
 void Window::focusableViewAvailable(View* v) {

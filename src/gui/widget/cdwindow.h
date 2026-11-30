@@ -7,6 +7,7 @@
 #include <core/graphdevice.h>
 #include <view/choreographer.h>
 #include <view/actionmode.h>
+#include <view/pointericon.h>   // mResolvedPointerIcon (ViewRootImpl)
 #include <widget/windowcallback.h>
 #include <core/intent.h>
 #include <widget/activitytransition.h>
@@ -463,6 +464,12 @@ public:
     bool superDispatchGenericMotionEvent(MotionEvent& event);
     bool ensureTouchMode(bool inTouchMode)override;
     bool dispatchPointerEvent(MotionEvent& event)override;
+    /* AOSP ViewRootImpl.maybeUpdatePointerIcon (ViewRootImpl.java:8270):
+     * a single-pointer MOUSE hover resolves the hovered view's pointer icon
+     * (except on HOVER_EXIT, which only resets). */
+    void maybeUpdatePointerIcon(MotionEvent& event);
+    bool updatePointerIcon(MotionEvent& event);   // ViewRootImpl.java:8366
+    PointerIcon* mResolvedPointerIcon = nullptr;   // ViewRootImpl.mResolvedPointerIcon
     void focusableViewAvailable(View* v)override;
     /* AOSP View.setAlpha is overridable and returns void — virtual dispatch
      * here is what routes ObjectAnimator("alpha") (the FADE transition) off
