@@ -43,6 +43,7 @@ FastScroller::FastScroller(AbsListView* listView, int styleResId){
     mScaledTouchSlop = ViewConfiguration::get(context).getScaledTouchSlop();
     mScrollBarStyle  = listView->getScrollBarStyle();
 
+    mShowingPrimary = false;
     mEnabled  = false;
     mLongList = false;
     mAlwaysShow = false;
