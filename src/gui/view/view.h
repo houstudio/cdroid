@@ -2012,7 +2012,7 @@ public:
     // Flags that describe what data in this state is valid
     int mSavedData;
     std::string* mStartActivityRequestWhoSaved = nullptr;
-    ~BaseSavedState(){ delete mStartActivityRequestWhoSaved; }
+    ~BaseSavedState() override { delete mStartActivityRequestWhoSaved; }
     // Owned pointer: default copies would double-delete — copying a
     // BaseSavedState is meaningless (identity is the Parcelable itself).
     BaseSavedState(const BaseSavedState&) = delete;

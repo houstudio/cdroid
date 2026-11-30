@@ -1653,7 +1653,6 @@ void TextView::sendAfterTextChanged(Editable& text) {
 
     // Always notify AutoFillManager - it will return right away if autofill is disabled.
     //notifyAutoFillManagerAfterTextChangedIfNeeded();
-    //hideErrorIfUnchanged();
 }
 
 void TextView::sendOnTextChanged(CharSequence& text, int start, int before, int after) {
@@ -3172,6 +3171,7 @@ void TextView::handleTextChanged(CharSequence& buffer, int start, int before, in
     // setText/setEditable) fires here on every edit, and updateAfterEdit rebuilds
     // the layout + invalidates.
     updateAfterEdit();
+    resetErrorChangedFlag();   // AOSP TextView.java:12950 — before the dispatch
     sendOnTextChanged(buffer, start, before, after);
     onTextChanged(buffer, start, before, after);
     mHideHint = false;
@@ -4702,7 +4702,7 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             beginBatchEdit();
             const bool handled = mEditor->onKeyDown(keyCode, event);
             endBatchEdit();
-            // hideErrorIfUnchanged(); -- not ported
+            hideErrorIfUnchanged();   // AOSP TextView.java:9884
             if (handled) return KEY_DOWN_HANDLED_BY_KEY_LISTENER;
         }
     }
@@ -6860,6 +6860,7 @@ void TextView::onSelectionChanged(int selStart, int selEnd) {
 
 bool TextView::setFrame(int l, int t, int w, int h) {
     const bool result = View::setFrame(l, t, w, h);
+    if (mEditor != nullptr) mEditor->setFrame();   // AOSP TextView.java:8546 — reposition the error popup
     restartMarqueeIfNeeded();
     return result;
 }
@@ -7460,16 +7461,20 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
             info.addAction(mImeEnterA11yAction.get());
         }
     }
-#if 0
-
+    // AOSP TextView.java:14226-14231 (the former #if 0 seam): the editable
+    // state exposes the input type, and a live error marks the node invalid.
+    // The rest of the AOSP tail (movement granularities, copy/paste/share
+    // actions, EXTRA_DATA text locations) is still below in the #if 0.
     if (mEditor != nullptr) {
         info.setInputType(mEditor->mInputType);
 
-        if (mEditor->mError != nullptr) {
+        if (mEditor->getError() != nullptr) {
             info.setContentInvalid(true);
-            info.setError(mEditor->mError);
+            info.setError(mEditor->getError()->toUTF8());
         }
     }
+
+#if 0
 
     if (!TextUtils::isEmpty(mText)) {
         info.addAction(AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY);
@@ -7953,6 +7958,59 @@ bool TextView::getFreezesText()const {
     return mFreezesText;
 }
 
+// ---- TextView error API (AOSP TextView.java:8490-8524, :9932, :9945) ------
+
+// AOSP TextView.java:8490 — borrowed: the Editor owns the live error.
+CharSequence* TextView::getError() {
+    return mEditor != nullptr ? mEditor->getError() : nullptr;
+}
+
+// AOSP TextView.java:8503 — the one-arg doors install the themed error icon
+// (the std::string forms are the port's I/O-boundary convenience).
+void TextView::setError(const std::string& error) {
+    setError(new String(error));
+}
+
+void TextView::setError(const std::string& error, Drawable* icon) {
+    setError(new String(error), icon);
+}
+
+void TextView::setError(CharSequence* error) {
+    if (error == nullptr) {
+        setError((CharSequence*)nullptr, nullptr);
+        return;
+    }
+    Drawable* dr = getContext()->getDrawable(internal::R::drawable::indicator_input_error);
+    dr->setBounds(0, 0, dr->getIntrinsicWidth(), dr->getIntrinsicHeight());
+    setError(error, dr);
+}
+
+// AOSP TextView.java:8524 — the CharSequence TRANSFERS (the Editor copies
+// through TextUtils::stringOrSpannedString and deletes the input — the
+// no-GC translation of Java's borrow).
+void TextView::setError(CharSequence* error, Drawable* icon) {
+    createEditorIfNeeded();
+    mEditor->setError(error, icon);
+    notifyViewAccessibilityStateChangedIfNeeded(
+            AccessibilityEvent::CONTENT_CHANGE_TYPE_ERROR
+            | AccessibilityEvent::CONTENT_CHANGE_TYPE_CONTENT_INVALID);
+}
+
+// AOSP TextView.java:9932 (@hide) — called on every text change dispatch
+// (handleTextChanged); a later setError re-records itself until then.
+void TextView::resetErrorChangedFlag() {
+    if (mEditor != nullptr) mEditor->mErrorWasChanged = false;
+}
+
+// AOSP TextView.java:9945 (@hide) — key handling calls this after the key
+// listener ran: an error nobody re-set during the edit comes down.
+void TextView::hideErrorIfUnchanged() {
+    if (mEditor != nullptr && mEditor->getError() != nullptr
+            && !mEditor->mErrorWasChanged) {
+        setError((CharSequence*)nullptr, nullptr);
+    }
+}
+
 // ---- TextView.SavedState (AOSP TextView.java:16215) -----------------------
 
 TextView::SavedState::SavedState(Parcel& in) : View::BaseSavedState(in) {
@@ -7964,9 +8022,11 @@ TextView::SavedState::SavedState(Parcel& in) : View::BaseSavedState(in) {
         // UTF-8 string (String's I/O-boundary form).
         text = new String(in.readCharSequence());
     }
-    if (in.readInt() != 0) {   // error: no setError surface in the port yet
+    if (in.readInt() != 0) {
+        // AOSP TextUtils.CHAR_SEQUENCE_CREATOR for the error field.
+        error = new String(in.readCharSequence());
     }
-    if (in.readInt() != 0) {   // editorState: Editor.saveInstanceState not ported
+    if (in.readInt() != 0) {   // editorState: Editor.saveInstanceState not ported (undo deferred)
     }
 }
 
@@ -7989,7 +8049,13 @@ void TextView::SavedState::writeToParcel(Parcel& out, int flags) {
         out.writeInt(1);
         out.writeCharSequence(text->toUTF8());
     }
-    out.writeInt(0);   // error == null (no setError surface in the port yet)
+    // AOSP: the error rides the same tagged CharSequence shape.
+    if (error == nullptr) {
+        out.writeInt(0);
+    } else {
+        out.writeInt(1);
+        out.writeCharSequence(error->toUTF8());
+    }
     out.writeInt(0);   // editorState == null (Editor.saveInstanceState not ported)
 }
 
@@ -8043,14 +8109,17 @@ Parcelable* TextView::onSaveInstanceState() {
             ss->frozenWithFocus = true;
         }
 
-        // ss->error = getError(): no setError surface in the port yet (the
-        // a11y #if 0 block in onInitializeAccessibilityNodeInfoInternal is
-        // the same seam). ss->editorState = mEditor->saveInstanceState():
-        // Editor's state surface is not ported. Both ride as null sentinels.
+        // AOSP TextView.java:7110 — ss.error = getError() (a deep copy here;
+        // the state owns its error). ss.editorState = mEditor.saveState():
+        // the undo subsystem is deferred, so editorState stays null.
+        ss->error = TextUtils::stringOrSpannedString(getError());
         return ss;
     }
 
-    return superState;
+    // AOSP's fall-through hands superState to the caller; the port's caller
+    // owns (deletes) the result, so the static EMPTY_STATE sentinel must
+    // never escape — wrap() boxes it in a fresh deletable shell.
+    return AbsSavedState::wrap(superState);
 }
 
 // AOSP TextView.java:7125.
@@ -8091,9 +8160,27 @@ void TextView::onRestoreInstanceState(Parcelable& state) {
         }
     }
 
-    // ss->error (AOSP posts setError after the first layout pass) and
-    // ss->editorState (mEditor->restoreInstanceState): neither surface is
-    // ported — both stay null sentinels on the wire.
+    if (ss->error != nullptr) {
+        // AOSP TextView.java:7163-7172 — display the error after the first
+        // layout pass; an error set anew meanwhile wins (mErrorWasChanged).
+        CharSequence* error = ss->error;   // the post takes the state's copy
+        ss->error = nullptr;
+        post(Runnable([this, error, alive = getAliveFlag()]() {
+            const auto flag = alive.lock();
+            if (!flag || !*flag) {   // the view died before the post fired
+                delete error;
+                return;
+            }
+            if (mEditor == nullptr || !mEditor->mErrorWasChanged) {
+                setError(error, nullptr);   // transfers into the Editor
+            } else {
+                delete error;   // superseded by a newer setError
+            }
+        }));
+    }
+
+    // ss->editorState (mEditor->restoreInstanceState): the undo subsystem is
+    // deferred — the null sentinel on the wire is the terminal shape.
 }
 
 }/*endof namespace*/

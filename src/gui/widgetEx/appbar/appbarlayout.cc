@@ -198,13 +198,18 @@ void AppBarLayout::Behavior::restoreScrollState(SavedState* state, bool force) {
 Parcelable* AppBarLayout::Behavior::onSaveInstanceState(CoordinatorLayout& parent, View& child) {
     Parcelable* superState = CoordinatorLayout::Behavior::onSaveInstanceState(parent, child);
     auto* abl = dynamic_cast<AppBarLayout*>(&child);
-    if (abl == nullptr) return superState;
+    // Not an AppBarLayout: hand the superState to the caller — wrap() keeps
+    // the static EMPTY_STATE sentinel from escaping as a caller-owned result.
+    if (abl == nullptr) return AbsSavedState::wrap(superState);
     SavedState* scrollState = saveScrollState(superState, *abl);
     if (scrollState != nullptr) {
         scrollState->setParcelName(
                 "com.google.android.material.appbar.AppBarLayout$Behavior$SavedState");
+        return scrollState;
     }
-    return scrollState == nullptr ? superState : scrollState;
+    // No scroll posture to save: the superState goes to the caller — wrap()
+    // keeps the EMPTY_STATE sentinel from escaping as a caller-owned result.
+    return AbsSavedState::wrap(superState);
 }
 
 // Material AppBarLayout.java:2362.

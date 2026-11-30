@@ -481,6 +481,20 @@ public:
     // EditText overrides the getter to hard-true (EditText.java:154).
     void setFreezesText(bool freezesText);
     virtual bool getFreezesText()const;
+    /* AOSP TextView.java:8490-8524 — the inline error API. setError
+     * displays the message in a popup while the view has focus (and takes
+     * the error compound drawable slot); the CharSequence door TRANSFERS
+     * (Editor copies through TextUtils::stringOrSpannedString and deletes
+     * the input — the no-GC translation of Java's borrow). resetError-
+     * ChangedFlag/hideErrorIfUnchanged are the AOSP @hide pair (:9932/
+     * :9945) that take the error down when the user types. */
+    CharSequence* getError();
+    void setError(const std::string& error);
+    void setError(const std::string& error, Drawable* icon);
+    void setError(CharSequence* error);
+    void setError(CharSequence* error, Drawable* icon);
+    void resetErrorChangedFlag();
+    void hideErrorIfUnchanged();
     class SavedState;   // defined after the class (AOSP's static inner class)
     Parcelable* onSaveInstanceState()override;      // AOSP public (TextView.java:7055)
     void onRestoreInstanceState(Parcelable& state)override;   // :7125
@@ -779,6 +793,7 @@ public:
     };
 private:
     friend class TextView;
+    friend class Editor;   // Java package-private field access (getErrorX/Y read the sizes)
     Drawable* mShowing[4];
     Drawable* mDrawableStart, *mDrawableEnd, *mDrawableError, *mDrawableTemp;
     Drawable* mDrawableLeftInitial, *mDrawableRightInitial;
@@ -901,19 +916,18 @@ public:
 };
 
 /* AOSP TextView.SavedState (TextView.java:16215): selStart/selEnd, the text
- * (only while freezesText), frozenWithFocus, error, editorState. The port has
- * no setError / Editor.saveInstanceState surface yet (the a11y #if 0 block
- * in TextView::onInitializeAccessibilityNodeInfoInternal is the same seam),
- * so those two stay null sentinels on the wire — the AOSP field order and
- * null tags are kept. */
+ * (only while freezesText), frozenWithFocus, error, editorState. error rides
+ * live now (setError ported); editorState stays a null sentinel — it is the
+ * Editor's UndoManager/UndoInputFilter state (Editor.java:623) and the undo
+ * subsystem is deferred by ruling. */
 class CDROID_PUBLIC_API TextView::SavedState:public View::BaseSavedState {
 public:
     int selStart = -1;
     int selEnd = -1;
     bool frozenWithFocus = false;
     CharSequence* text = nullptr;      // owned (the freezesText copy)
-    CharSequence* error = nullptr;     // owned; always null today
-    Parcelable* editorState = nullptr; // owned; always null today
+    CharSequence* error = nullptr;     // owned (the stringOrSpannedString copy)
+    Parcelable* editorState = nullptr; // owned; always null (undo deferred)
     explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
     explicit SavedState(Parcel& in);
     ~SavedState() override;

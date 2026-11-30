@@ -30,8 +30,8 @@
 //    (~/Android/Sdk/sources/android-36/android/widget/TextView.java):
 //      - getTextMetricsParams/setTextMetricsParams (:5405/:5418) —
 //        testSetText_PrecomputedText, testTextLayoutParam.
-//      - setFreezesText/getFreezesText (:7197/:7210) — testAccessFreezesText,
-//        testSaveInstanceState (also Parcel family).
+//      - setFreezesText/getFreezesText (:7197/:7210) — now ported:
+//        AccessFreezesText + the SaveInstanceState family run live.
 //      - setOnEditorActionListener (:8288) — testSetOnEditorActionListener.
 //      - setExtractedText (:10233, IME family) — testSetExtractedText.
 //      - getFontVariationSettings/setFontVariationSettings (:5213/:5538, also
@@ -1275,12 +1275,217 @@ TEST_F(TextViewCts3, UndoSaveInstanceStateEmpty) {
 // testS* (continued)
 // ---------------------------------------------------------------------------
 
-// CTS testSaveInstanceState (TextViewTest.java:2624).
+// CTS testSaveInstanceState (TextViewTest.java:2624): with freezesText the
+// text survives the save/restore round trip.
 TEST_F(TextViewCts3, SaveInstanceState) {
-    GTEST_SKIP() << "setFreezesText/getFreezesText not ported (android-36 "
-                    "TextView.java:7197 `public void setFreezesText(boolean)`, "
-                    ":7210 `public boolean getFreezesText()`); the saved-state "
-                    "round-trip itself is the Parcel-family adjudication";
+    TextView* original = createTextView();
+    const std::string text = "This is a string";
+    original->setText(text);
+    original->setFreezesText(true);   // needed to actually save state
+    std::unique_ptr<Parcelable> state(original->onSaveInstanceState());
+
+    TextView* restored = createTextView();
+    restored->onRestoreInstanceState(*state);
+    EXPECT_EQ(text, restored->getText().toUTF8());
+    delete restored;
+    delete original;
+}
+
+// CTS testOnSaveInstanceState_whenFreezesTextIsFalse (TextViewTest.java:
+// 2665): no text on the wire while freezesText=false — and textIsSelectable
+// alone does not force a save either.
+TEST_F(TextViewCts3, OnSaveInstanceState_WhenFreezesTextIsFalse) {
+    const std::string text = "This is a string";
+    {   // should not save text when freezesText=false
+        TextView* textView1 = createTextView();
+        textView1->setFreezesText(false);
+        textView1->setText(text);
+
+        TextView* textView2 = createTextView();
+        textView2->setFreezesText(false);
+
+        std::unique_ptr<Parcelable> state(textView1->onSaveInstanceState());
+        textView2->onRestoreInstanceState(*state);
+        EXPECT_EQ("", textView2->getText().toUTF8());
+        delete textView2;
+        delete textView1;
+    }
+
+    {   // should not save text even when textIsSelectable=true
+        TextView* textView1 = createTextView();
+        textView1->setFreezesText(false);
+        textView1->setTextIsSelectable(true);
+        textView1->setText(text);
+
+        TextView* textView2 = createTextView();
+        textView2->setFreezesText(false);
+        textView2->setTextIsSelectable(true);
+
+        std::unique_ptr<Parcelable> state(textView1->onSaveInstanceState());
+        textView2->onRestoreInstanceState(*state);
+        EXPECT_EQ("", textView2->getText().toUTF8());
+        delete textView2;
+        delete textView1;
+    }
+}
+
+// CTS testOnSaveInstanceState_doesNotSaveSelectionWhenDoesNotExist
+// (TextViewTest.java:2673): a plain freezesText view carries no selection.
+TEST_F(TextViewCts3, OnSaveInstanceState_DoesNotSaveSelectionWhenDoesNotExist) {
+    const std::string text = "This is a string";
+    TextView* textView1 = createTextView();
+    textView1->setFreezesText(true);
+    textView1->setText(text);
+
+    TextView* textView2 = createTextView();
+    textView2->setFreezesText(true);
+
+    std::unique_ptr<Parcelable> state(textView1->onSaveInstanceState());
+    textView2->onRestoreInstanceState(*state);
+    EXPECT_EQ(-1, textView2->getSelectionStart());
+    EXPECT_EQ(-1, textView2->getSelectionEnd());
+    delete textView2;
+    delete textView1;
+}
+
+// CTS testOnSaveInstanceState_doesNotRestoreSelectionWhenTextIsAbsent
+// (TextViewTest.java:2694): a selection saved without the text (selectable
+// view, freezesText=false) drops on restore into a textless view —
+// textIsSelectable initializes the selection to 0 and the out-of-range
+// restore leaves it there.
+TEST_F(TextViewCts3, OnSaveInstanceState_DoesNotRestoreSelectionWhenTextIsAbsent) {
+    const std::string text = "This is a string";
+    TextView* textView1 = createTextView();
+    textView1->setFreezesText(false);
+    textView1->setTextIsSelectable(true);
+    textView1->setText(text);
+    Selection::setSelection(dynamic_cast<Spannable*>(&textView1->getText()),
+            2, (int)text.length() - 2);
+
+    TextView* textView2 = createTextView();
+    textView2->setFreezesText(false);
+    textView2->setTextIsSelectable(true);
+
+    std::unique_ptr<Parcelable> state(textView1->onSaveInstanceState());
+    textView2->onRestoreInstanceState(*state);
+    EXPECT_EQ("", textView2->getText().toUTF8());
+    // when textIsSelectable, selection start and end are initialized to 0
+    EXPECT_EQ(0, textView2->getSelectionStart());
+    EXPECT_EQ(0, textView2->getSelectionEnd());
+    delete textView2;
+    delete textView1;
+}
+
+// CTS testOnSaveInstanceState_savesSelectionWhenExists (TextViewTest.java:
+// 2722): a selectable view's selection round-trips with the text.
+TEST_F(TextViewCts3, OnSaveInstanceState_SavesSelectionWhenExists) {
+    const std::string text = "This is a string";
+    TextView* textView1 = createTextView();
+    textView1->setFreezesText(true);
+    textView1->setTextIsSelectable(true);
+    textView1->setText(text);
+    Selection::setSelection(dynamic_cast<Spannable*>(&textView1->getText()),
+            2, (int)text.length() - 2);
+
+    TextView* textView2 = createTextView();
+    textView2->setFreezesText(true);
+    textView2->setTextIsSelectable(true);
+
+    std::unique_ptr<Parcelable> state(textView1->onSaveInstanceState());
+    textView2->onRestoreInstanceState(*state);
+    EXPECT_EQ(textView1->getSelectionStart(), textView2->getSelectionStart());
+    EXPECT_EQ(textView1->getSelectionEnd(), textView2->getSelectionEnd());
+    delete textView2;
+    delete textView1;
+}
+
+// CTS testAccessError (TextViewTest.java:2800): the inline error contract —
+// getError mirrors setError, a key the listener REJECTS leaves the error
+// standing (no text change -> the flag never resets), and a key that edits
+// the text takes the error down (hideErrorIfUnchanged).
+TEST_F(TextViewCts3, AccessError) {
+    ASSERT_EQ(nullptr, mTextView->getError());
+
+    const std::string errorText = "Oops! There is an error";
+
+    mTextView->setError(nullptr);
+    pumpFor(40);
+    ASSERT_EQ(nullptr, mTextView->getError());
+
+    mTextView->setError(errorText, nullptr);
+    pumpFor(40);
+    ASSERT_NE(nullptr, mTextView->getError());
+    EXPECT_EQ(errorText, mTextView->getError()->toUTF8());
+
+    mTextView->setError((CharSequence*)nullptr, nullptr);
+    pumpFor(40);
+    ASSERT_EQ(nullptr, mTextView->getError());
+
+    // A listener that rejects every character: the text never changes, so
+    // the error survives the keystroke.
+    mTextView->setKeyListener(DigitsKeyListener::getInstance(u""));
+    mTextView->setText(new String(""), TextView::BufferType::EDITABLE);
+    mTextView->setError(errorText);
+    mTextView->requestFocus();
+    pumpFor(40);
+
+    KeyEvent* down = KeyEvent::obtain(0, 0, KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_A, 0,
+            0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+    GUIEnvironment::stage()->processKeyEvent(*down);
+    delete down;
+    KeyEvent* up = KeyEvent::obtain(0, 10, KeyEvent::ACTION_UP, KeyEvent::KEYCODE_A, 0,
+            0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+    GUIEnvironment::stage()->processKeyEvent(*up);
+    delete up;
+    pumpFor(40);
+    // a key event that will not change the TextView's text
+    EXPECT_EQ("", mTextView->getText().toUTF8());
+    // The icon and error message will not be reset to null
+    ASSERT_NE(nullptr, mTextView->getError());
+    EXPECT_EQ(errorText, mTextView->getError()->toUTF8());
+
+    // A listener that accepts digits: the edit resets the flag and the
+    // error comes down after the key.
+    mTextView->setKeyListener(DigitsKeyListener::getInstance());
+    mTextView->setText(new String(""), TextView::BufferType::EDITABLE);
+    mTextView->setError(errorText);
+    mTextView->requestFocus();
+    pumpFor(40);
+
+    down = KeyEvent::obtain(0, 0, KeyEvent::ACTION_DOWN, KeyEvent::KEYCODE_1, 0,
+            0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+    GUIEnvironment::stage()->processKeyEvent(*down);
+    delete down;
+    up = KeyEvent::obtain(0, 10, KeyEvent::ACTION_UP, KeyEvent::KEYCODE_1, 0,
+            0, 0, 0, 0, InputDevice::SOURCE_KEYBOARD);
+    GUIEnvironment::stage()->processKeyEvent(*up);
+    delete up;
+    pumpFor(40);
+    // a key event causes changes to the TextView's text
+    EXPECT_EQ("1", mTextView->getText().toUTF8());
+    // the error message and icon will be cleared.
+    EXPECT_EQ(nullptr, mTextView->getError());
+}
+
+// CTS testAccessFreezesText (TextViewTest.java:1355) — code-built
+// adaptation: the layout-fixture arms (freezesText_default/true/false from
+// textview_hint_linksclickable_freezestext) reduce to set/get on a bare
+// TextView, and the ActivityMonitor/URLSpan activity-launch tail is harness
+// the port has no face for (adapted out; the AutoSizeNotSupported precedent).
+TEST_F(TextViewCts3, AccessFreezesText) {
+    EXPECT_FALSE(mTextView->getFreezesText());
+
+    mTextView->setFreezesText(true);
+    EXPECT_TRUE(mTextView->getFreezesText());
+
+    mTextView->setFreezesText(false);
+    EXPECT_FALSE(mTextView->getFreezesText());
+
+    const std::string text = "Hello, TextView.";
+    mTextView->setText(text);
+    mTextView->setFreezesText(true);
+    EXPECT_TRUE(mTextView->getFreezesText());
+    EXPECT_EQ(text, mTextView->getText().toUTF8());
 }
 
 // CTS testSetText (TextViewTest.java:2744): setText(resId, BufferType). Same

@@ -29,6 +29,10 @@
 #include <text/layout.h>
 #include <text/inputtype.h>
 #include <text/parcelablespan.h>
+#include <text/staticlayout.h>   // chooseSize (AOSP Editor.java:1131)
+#include <text/textutils.h>      // stringOrSpannedString (Editor.setError)
+#include <view/layoutinflater.h> // textview_hint inflation (Editor.java:832)
+#include <content/typedvalue.h>  // theme attr resolve (ErrorPopup.getResourceId)
 #include <text/style/characterstyles.h>
 #include <view/keyevent.h>
 #include <view/motionevent.h>
@@ -166,6 +170,228 @@ Editor::~Editor() {
     mSpanController = nullptr;
     delete mInputContentType;
     mInputContentType = nullptr;
+    // The error balloon and the error text (AOSP Editor fields :353/:355,
+    // GC upstream; the port owns both).
+    delete mErrorPopup;
+    delete mError;
+}
+
+// ---- AOSP Editor error machinery (Editor.java:825-966, ErrorPopup :7418) --
+
+Editor::ErrorPopup::ErrorPopup(TextView* v, int width, int height)
+    : PopupWindow(v, width, height), mView(v) {
+    // AOSP first shows with the below background (its dimensions match the
+    // above variant, so the pre-fix show positions correctly).
+    mPopupInlineErrorBackgroundId = getResourceId(mPopupInlineErrorBackgroundId,
+            "errorMessageBackground");
+    mView->setBackgroundResource(mPopupInlineErrorBackgroundId);
+}
+
+// AOSP Editor.java:7435 — swap the balloon background for the side of the
+// anchor it actually landed on.
+void Editor::ErrorPopup::fixDirection(bool above) {
+    mAbove = above;
+
+    if (above) {
+        mPopupInlineErrorAboveBackgroundId = getResourceId(
+                mPopupInlineErrorAboveBackgroundId, "errorMessageAboveBackground");
+    } else {
+        mPopupInlineErrorBackgroundId = getResourceId(
+                mPopupInlineErrorBackgroundId, "errorMessageBackground");
+    }
+    mView->setBackgroundResource(
+            above ? mPopupInlineErrorAboveBackgroundId : mPopupInlineErrorBackgroundId);
+}
+
+// AOSP resolves through Theme styleables (obtainStyledAttributes(Theme)).
+// errorMessageBackground/AboveBackground are private framework attrs (absent
+// from the SDK public table, unpinnable as styleable ids), so the port
+// resolves the attr by NAME — the runtime id the framework pak carries —
+// then through the theme; TypedValue.resourceId holds the drawable the
+// theme item points at (AOSP's TypedArray.getResourceId shape).
+int Editor::ErrorPopup::getResourceId(int currentId, const char* attrName) {
+    if (currentId == 0) {
+        const int attrId = mView->getContext()->getResources().getIdentifier(
+                attrName, "attr", "");
+        if (attrId != 0) {
+            TypedValue value;
+            if (mView->getContext()->getTheme().resolveAttribute(attrId, &value, true)) {
+                currentId = value.resourceId;
+            }
+        }
+    }
+    return currentId;
+}
+
+// AOSP Editor.java:825.
+void Editor::showError() {
+    if (!mTextView->isAttachedToWindow()) {   // AOSP: windowToken == null
+        mShowErrorAfterAttach = true;
+        return;
+    }
+
+    if (mErrorPopup == nullptr) {
+        LayoutInflater* inflater = LayoutInflater::from(mTextView->getContext());
+        TextView* err = (TextView*)inflater->inflate(
+                internal::R::layout::textview_hint, nullptr);
+        if (err == nullptr) return;   // layout asset missing: no balloon
+
+        const float scale = mTextView->getResources().getDisplayMetrics().density;
+        mErrorPopup = new ErrorPopup(err, (int)(200 * scale + 0.5f), (int)(50 * scale + 0.5f));
+        mErrorPopup->setFocusable(false);
+        // The user is entering text, so the input method is needed. We
+        // don't want the popup to be displayed on top of it.
+        mErrorPopup->setInputMethodMode(PopupWindow::INPUT_METHOD_NEEDED);
+    }
+
+    TextView* tv = (TextView*)mErrorPopup->getContentView();
+    chooseSize(*mErrorPopup, *mError, *tv);
+    tv->setText(mError);
+
+    mErrorPopup->showAsDropDown(mTextView, getErrorX(), getErrorY(),
+            Gravity::TOP | Gravity::LEFT);
+    mErrorPopup->fixDirection(mErrorPopup->isAboveAnchor());
+}
+
+// AOSP Editor.java:854 — TextView::setError transfers the CharSequence here;
+// the Editor copies through stringOrSpannedString and deletes the input.
+void Editor::setError(CharSequence* error, Drawable* icon) {
+    delete mError;
+    mError = TextUtils::stringOrSpannedString(error);   // null-safe deep copy
+    delete error;
+    mErrorWasChanged = true;
+
+    if (mError == nullptr) {
+        setErrorIcon(nullptr);
+        if (mErrorPopup != nullptr) {
+            if (mErrorPopup->isShowing()) {
+                mErrorPopup->dismiss();
+            }
+            delete mErrorPopup;
+            mErrorPopup = nullptr;
+        }
+        mShowErrorAfterAttach = false;
+    } else {
+        setErrorIcon(icon);
+        if (mTextView->isFocused()) {
+            showError();
+        }
+    }
+}
+
+// AOSP Editor.java:876 — the error rides the right compound-drawable slot.
+void Editor::setErrorIcon(Drawable* icon) {
+    TextView::Drawables* dr = mTextView->mDrawables;
+    if (dr == nullptr) {
+        mTextView->mDrawables = dr = new TextView::Drawables(mTextView->getContext());
+    }
+    dr->setErrorDrawable(icon, mTextView);
+
+    mTextView->resetResolvedDrawables();
+    mTextView->invalidate();
+    mTextView->requestLayout();
+}
+
+// AOSP Editor.java:888.
+void Editor::hideError() {
+    if (mErrorPopup != nullptr) {
+        if (mErrorPopup->isShowing()) {
+            mErrorPopup->dismiss();
+        }
+    }
+    mShowErrorAfterAttach = false;
+}
+
+// AOSP Editor.java:1131 — size the balloon to the text (capped at the
+// builder's width by the line measurement itself).
+void Editor::chooseSize(PopupWindow& pop, CharSequence& text, TextView& tv) {
+    const int wid = tv.getPaddingLeft() + tv.getPaddingRight();
+    const int ht = tv.getPaddingTop() + tv.getPaddingBottom();
+
+    const int defaultWidthInPixels = tv.getResources().getDimensionPixelSize(
+            internal::R::dimen::textview_error_popup_default_width);
+    // AOSP: setUseLineSpacingFromFallbacks(tv.isFallbackLineSpacingForStaticLayout())
+    // — the TextView fallback-line-spacing face is not ported; the Builder
+    // default applies (same call shape as Switch's measurement).
+    StaticLayout* l = StaticLayout::Builder::obtain(&text, 0, (int)text.length(),
+            const_cast<TextPaint*>(&tv.getPaint()),   // AOSP getPaint is non-const
+            defaultWidthInPixels)->build();
+
+    float max = 0;
+    for (int i = 0; i < l->getLineCount(); i++) {
+        max = std::max(max, l->getLineWidth(i));
+    }
+
+    // Now set the popup size to be big enough for the text plus the border.
+    pop.setWidth(wid + (int)std::ceil(max));
+    pop.setHeight(ht + l->getHeight());
+    delete l;
+}
+
+// AOSP Editor.java:1143 — TextView.setFrame repositions the balloon.
+void Editor::setFrame() {
+    if (mErrorPopup != nullptr) {
+        TextView* tv = (TextView*)mErrorPopup->getContentView();
+        chooseSize(*mErrorPopup, *mError, *tv);
+        mErrorPopup->update(mTextView, getErrorX(), getErrorY(),
+                mErrorPopup->getWidth(), mErrorPopup->getHeight());
+    }
+}
+
+// AOSP Editor.java:904 — the "25" is the distance between the balloon's
+// point and the right edge of its background.
+int Editor::getErrorX() {
+    const float scale = mTextView->getResources().getDisplayMetrics().density;
+
+    const TextView::Drawables* dr = mTextView->mDrawables;
+
+    const int layoutDirection = mTextView->getLayoutDirection();
+    int errorX;
+    int offset;
+    switch (layoutDirection) {
+        default:
+        case View::LAYOUT_DIRECTION_LTR:
+            offset = -(dr != nullptr ? dr->mDrawableSizeRight : 0) / 2
+                    + (int)(25 * scale + 0.5f);
+            errorX = mTextView->getWidth() - mErrorPopup->getWidth()
+                    - mTextView->getPaddingRight() + offset;
+            break;
+        case View::LAYOUT_DIRECTION_RTL:
+            offset = (dr != nullptr ? dr->mDrawableSizeLeft : 0) / 2
+                    - (int)(25 * scale + 0.5f);
+            errorX = mTextView->getPaddingLeft() + offset;
+            break;
+    }
+    return errorX;
+}
+
+// AOSP Editor.java:927 — the "2" is the distance between the point and the
+// top edge of the background. Compound, not extended: the icon is not
+// clipped when the text height is smaller.
+int Editor::getErrorY() {
+    const float scale = mTextView->getResources().getDisplayMetrics().density;
+
+    const int compoundPaddingTop = mTextView->getCompoundPaddingTop();
+    const int vspace = mTextView->getBottom() - mTextView->getTop()
+            - mTextView->getCompoundPaddingBottom() - compoundPaddingTop;
+
+    const TextView::Drawables* dr = mTextView->mDrawables;
+
+    const int layoutDirection = mTextView->getLayoutDirection();
+    int height;
+    switch (layoutDirection) {
+        default:
+        case View::LAYOUT_DIRECTION_LTR:
+            height = (dr != nullptr ? dr->mDrawableHeightRight : 0);
+            break;
+        case View::LAYOUT_DIRECTION_RTL:
+            height = (dr != nullptr ? dr->mDrawableHeightLeft : 0);
+            break;
+    }
+
+    const int icontop = compoundPaddingTop + (vspace - height) / 2;
+
+    return icontop + height - mTextView->getHeight() - (int)(2 * scale + 0.5f);
 }
 
 void Editor::stopTextActionMode() {
@@ -353,6 +579,12 @@ void Editor::replace() {
 //  Lifecycle
 // =====================================================================================
 void Editor::onAttachedToWindow() {
+    // AOSP Editor.java:701 — an error set while detached shows on attach.
+    if (mShowErrorAfterAttach) {
+        showError();
+        mShowErrorAfterAttach = false;
+    }
+
     // Android attaches controller listeners and spell-check helpers here.
     // CDROID does not yet implement those systems. Resume blinking the cursor
     // when the view is reattached, as Android does.
@@ -364,6 +596,11 @@ void Editor::onAttachedToWindow() {
 }
 
 void Editor::onDetachedFromWindow() {
+    // AOSP Editor.java:739 — the balloon does not outlive the attach.
+    if (mError != nullptr) {
+        hideError();
+    }
+
     // Android detaches controllers, hides popups, and cancels pending IME
     // callbacks. CDROID suspends the blink state and hides cursor controllers.
     suspendBlink();
@@ -413,8 +650,16 @@ void Editor::onFocusChanged(bool focused, int /*direction*/, Rect* /*previouslyF
         mFrozenWithFocus = false;
         mSelectionMoved = false;
         mCursorVisible = true;
+        // AOSP Editor.java:1635 — focus shows a pending error.
+        if (mError != nullptr) {
+            showError();
+        }
         resumeBlink();
     } else {
+        // AOSP Editor.java:1641 — focus loss takes the balloon down.
+        if (mError != nullptr) {
+            hideError();
+        }
         mTextView->onEndBatchEdit();
         hideCursorControllers();
         suspendBlink();

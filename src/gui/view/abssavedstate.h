@@ -36,12 +36,20 @@ protected:
     AbsSavedState(Parcelable* superState);
     AbsSavedState(Parcel& source);
 public:
-    /* AOSP GC reclaims the super chain with the wrapper. The port's dtor
-     * frees mSuperState unless it is the static EMPTY_STATE — before this,
-     * every onSaveInstanceState chain leaked its supers (80B per save,
-     * widget-wide; no caller anywhere deletes a super manually, verified
-     * by sweep). */
-    ~AbsSavedState();
+    /* AOSP onSaveInstanceState's fall-through (`return superState`) hands a
+     * possibly-EMPTY_STATE super back to the caller, and AOSP's caller
+     * owns the result (GC). The port's callers own the result too — so the
+     * static sentinel must never escape as one. wrap() boxes a sentinel (or
+     * null, AOSP's EMPTY_STATE default) into a fresh deletable shell whose
+     * super is the sentinel (the dtor's guard skips freeing it); a live
+     * superState passes through unchanged. View-domain fall-throughs use
+     * this (TextView/AppBarLayout); the preference domain's fall-throughs
+     * ride Bundle's borrowed semantics and stay as they are. */
+    static AbsSavedState* wrap(Parcelable* superState) {
+        return (superState == nullptr || superState == &EMPTY_STATE)
+                ? new AbsSavedState(&EMPTY_STATE) : (AbsSavedState*)superState;
+    }
+    virtual ~AbsSavedState();
     Parcelable* getSuperState();
     virtual void writeToParcel(Parcel& dest, int flags);
 };

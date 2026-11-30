@@ -24,6 +24,11 @@
 #include <text/paint.h>
 #include <view/actionmode.h>
 #include <widget/textview.h>
+#include <widget/popupwindow.h>   /* unblocks the shared-tree build: the
+                                     error-popup pass SUBCLASSES PopupWindow
+                                     (Editor::ErrorPopup) — a forward
+                                     declaration cannot back a base class;
+                                     compile fix only, not part of that knife */
 #include <text/method/keylistener.h>
 namespace cdroid {
 class Path;
@@ -101,6 +106,18 @@ private:
     int mComposingStart = -1;
     int mComposingEnd = -1;
     UnderlineSpan* mComposingSpan = nullptr;
+
+    /* AOSP Editor error machinery (Editor.java:353-355, :854 setError,
+     * :825 showError). mError is OWNED here (Java GC; the port takes the
+     * stringOrSpannedString result over, deleting the previous on replace).
+     * mErrorWasChanged: set on every setError, reset in TextView's
+     * sendBeforeTextChanged (resetErrorChangedFlag) — key events that
+     * change the text take the error down (hideErrorIfUnchanged). */
+    CharSequence* mError = nullptr;         // owned
+    class ErrorPopup;                       // PopupWindow subclass (below)
+    ErrorPopup* mErrorPopup = nullptr;      // owned
+    bool mErrorWasChanged = false;
+    bool mShowErrorAfterAttach = false;
 private:
     Spannable* editable() const;
     int insertPosition();
@@ -150,6 +167,20 @@ public:
     void onFocusChanged(bool focused, int direction, Rect* previouslyFocusedRect);
     void onWindowFocusChanged(bool hasWindowFocus);
 
+    /* AOSP Editor error machinery (Editor.java:825-966): the inline
+     * error popup TextView.setError drives. */
+    void setError(CharSequence* error, Drawable* icon);
+    void setFrame();                 // TextView.setFrame repositions the popup
+    CharSequence* getError() const { return mError; }
+private:
+    void showError();                // Editor.java:825
+    void hideError();                // Editor.java:877
+    void setErrorIcon(Drawable* icon);   // Editor.java:876
+    void chooseSize(PopupWindow& pop, CharSequence& text, TextView& tv);  // :1131
+    int getErrorX();                 // :904
+    int getErrorY();                 // :927
+
+public:
     void makeBlink();
     void suspendBlink();
     void resumeBlink();
@@ -240,6 +271,26 @@ public:
     virtual void updatePosition(int xInWindow, int yInWindow,
                                 int oldXInWindow, int oldYInWindow,
                                 bool preX, bool preY) = 0;
+};
+
+/* AOSP Editor.ErrorPopup (Editor.java:7418): the error balloon — a
+ * PopupWindow whose background flips between the below/above variants as
+ * fixDirection reports which side of the anchor it landed on. The theme
+ * attrs (errorMessageBackground / errorMessageAboveBackground) are private
+ * framework attrs (absent from the SDK's public table), so the port
+ * resolves them by NAME through Resources.getIdentifier — the runtime id
+ * the pak actually carries — instead of pinning styleable ids. */
+class CDROID_PUBLIC_API Editor::ErrorPopup : public PopupWindow {
+private:
+    bool mAbove = false;
+    TextView* mView;
+    int mPopupInlineErrorBackgroundId = 0;
+    int mPopupInlineErrorAboveBackgroundId = 0;
+public:
+    ErrorPopup(TextView* v, int width, int height);
+    void fixDirection(bool above);   // Editor.java:7435
+private:
+    int getResourceId(int currentId, const char* attrName);   // by-name resolve
 };
 
 }  // namespace cdroid
