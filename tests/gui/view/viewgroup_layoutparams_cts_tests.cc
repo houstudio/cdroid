@@ -60,14 +60,26 @@ TEST_F(ViewGroupLayoutParamsCts, testConstructor) {
 }
 
 TEST_F(ViewGroupLayoutParamsCts, testSetBaseAttributes) {
-    // Needs mContext.getTheme().obtainStyledAttributes(R.style.Whatever,
-    // R.styleable.style1) + R.styleable.style1_type6/type7. R.style.Whatever
-    // EXISTS (gui_test styles.xml:21); the real gap is the declare-styleable
-    // block (style1 + its dimension attrs) not being declared in the test
-    // resources (attrs need a new declare-styleable + R.h regen).
-    GTEST_SKIP() << "Requires declare-styleable style1 (type6/type7 dimension"
-                    " attributes) not declared in the gui test resources"
-                    " (R.style.Whatever exists)";
+    // CTS ViewGroup_LayoutParamsTest.java:66 — a LayoutParams subclass feeds
+    // setBaseAttributes a style's dimension attrs; width/height take them.
+    struct MockLayoutParams : public LayoutParams {
+        MockLayoutParams(int w, int h) : LayoutParams(w, h) {}
+        using LayoutParams::setBaseAttributes;
+    };
+    MockLayoutParams mockLayoutParams(240, 320);
+
+    Resources& res = App::getInstance().getResources();
+    TypedArrayPtr array = res.obtainStyledAttributes(
+            gui_test::R::style::Whatever, gui_test::R::styleable::style1);
+    ASSERT_NE(nullptr, array);
+    mockLayoutParams.setBaseAttributes(*array,
+            gui_test::R::styleable::style1_type6,
+            gui_test::R::styleable::style1_type7);
+    const int defValue = -1;
+    EXPECT_EQ(array->getDimensionPixelSize(gui_test::R::styleable::style1_type6, defValue),
+              mockLayoutParams.width);
+    EXPECT_EQ(array->getDimensionPixelSize(gui_test::R::styleable::style1_type7, defValue),
+              mockLayoutParams.height);
 }
 
 }  // namespace
