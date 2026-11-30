@@ -792,6 +792,11 @@ void TextView::initView() {
     mMinWidthMode = PIXELS;
     mMaxMode = LINES;
     mMinMode = LINES;
+    // AOSP NSDMI (TextView.java:914 android-12): mOldMaxMode = mMaxMode.
+    // The ownLayout() path can reach onMeasure's read (textview.cc:4115)
+    // without makeNewLayout ever running (its sole write, :3704), so the
+    // constructor must seed it like the Java field initializer does.
+    mOldMaxMode = LINES;
     mDeferScroll = -1;
     mIncludePad = true;
     mSingleLine = false;

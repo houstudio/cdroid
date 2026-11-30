@@ -112,7 +112,7 @@ private:
     int mHyphenationFrequency = Layout::HYPHENATION_FREQUENCY_NONE;
     int mJustificationMode = Layout::JUSTIFICATION_MODE_NONE;
     int mTextSizeUnit = -1;   // AOSP TextView.java:864 (-1 = unset)
-    // Packed bools (uint32_t bitfield group — 25 bits of one 4-byte unit);
+    // Packed bools (uint32_t bitfield group — 27 bits of one 4-byte unit);
     // all private, declared together. Deterministic ones are zeroed/set in the
     // ctor (C++14 bitfields carry no NSDMI).
     uint32_t mUseBoundsForWidth : 1;
