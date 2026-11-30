@@ -150,11 +150,30 @@ TEST(SuggestionSpanCts, GetLocaleObject) {
     ASSERT_EQ(malformed.toString(), span.getLocale());
 }
 
-// Port of testDoesntAffectWidth — measures the "P." line width with/without
-// the span over "P" (Roboto kerning makes the equality observable in AOSP);
-// the StaticLayout-width family is out of scope for this wave.
+// Port of testDoesntAffectWidth (SuggestionSpanTest.java): the span must not
+// change the measured width — StaticLayout.Builder + getLineWidth are ported,
+// so the AOSP textWidth helper translates directly.
 TEST(SuggestionSpanCts, DoesntAffectWidth) {
-    GTEST_SKIP() << "StaticLayout width measurement out of scope for this wave";
+    auto textWidth = [](const std::u16string& text, bool addSpan) {
+        SpannableString spannable(text);
+        if (addSpan) {
+            // Put just the "P" in a suggestion span (heap-allocated: the
+            // container owns owned spans, the suite's CloneThroughCopy idiom).
+            spannable.setSpan(new SuggestionSpan(Locale::US,
+                                   {"suggestion1", "suggestion2"},
+                                   SuggestionSpan::FLAG_AUTO_CORRECTION),
+                    0, 1, Spanned::SPAN_INCLUSIVE_INCLUSIVE);
+        }
+        TextPaint tp;
+        tp.setTextSize(100.0f);   // Large enough so the kerning difference is visible.
+        const int largeWidth = 10000;   // the whole text fits in one line
+        std::unique_ptr<StaticLayout> layout(StaticLayout::Builder::obtain(
+                &spannable, 0, (int)text.size(), &tp, largeWidth)->build());
+        return layout->getLineWidth(0);
+    };
+    const float origLineWidth = textWidth(u"P.", false);
+    const float underlinedLineWidth = textWidth(u"P.", true);
+    EXPECT_FLOAT_EQ(origLineWidth, underlinedLineWidth);
 }
 
 // Port of testGetUnderlineColor_NoUnderline. AOSP reads getUnderlineColor()

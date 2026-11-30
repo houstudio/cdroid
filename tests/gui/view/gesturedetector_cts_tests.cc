@@ -145,13 +145,10 @@ TEST_F(GestureDetectorCts, testConstructor) {
     Handler handler;
     GestureDetector withHandler(mActivity, listener.onGestureListener(), &handler);
     GestureDetector withoutHandler(mActivity, listener.onGestureListener());
-    // Remaining CTS forms are the deprecated listener-first ctors:
-    //   GestureDetector.java:370  public GestureDetector(@NonNull OnGestureListener listener,
-    //                                                       @Nullable Handler handler)
-    //   GestureDetector.java:387  public GestureDetector(@NonNull OnGestureListener listener)
-    GTEST_SKIP() << "framework gap: listener-first GestureDetector ctors not ported "
-                    "(GestureDetector.java:370 / :387); the context-based pair above "
-                    "was constructed";
+    // The deprecated listener-first ctors (GestureDetector.java:370/:387) are
+    // ported now (gesturedetector.h:200/:202).
+    GestureDetector listenerFirstWithHandler(listener.onGestureListener(), &handler);
+    GestureDetector listenerFirst(listener.onGestureListener());
 }
 
 TEST_F(GestureDetectorCts, testConstructorNullListener) {

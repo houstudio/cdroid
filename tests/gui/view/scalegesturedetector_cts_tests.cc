@@ -58,12 +58,10 @@ protected:
 TEST_F(ScaleGestureDetectorCts, testConstructor) {
     ScaleGestureDetector::OnScaleGestureListener simpleListener;
     ScaleGestureDetector detector(mActivity, simpleListener);
-    // CTS also constructs the Handler form — framework gap:
-    //   ScaleGestureDetector.java:201  public ScaleGestureDetector(@NonNull Context context,
-    //           @NonNull OnScaleGestureListener listener, @Nullable Handler handler)
-    GTEST_SKIP() << "framework gap: ScaleGestureDetector(Context, listener, Handler) not "
-                    "ported (ScaleGestureDetector.java:201); the two-argument form above "
-                    "was constructed";
+    // The Handler form (ScaleGestureDetector.java:201) is ported now
+    // (scalegesturedetector.h:112).
+    Handler handler;
+    ScaleGestureDetector withHandler(mActivity, simpleListener, &handler);
 }
 
 TEST_F(ScaleGestureDetectorCts, testAccessStylusScaleEnabled) {

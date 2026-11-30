@@ -62,22 +62,39 @@ TEST_F(KeyboardShortcutInfoCts, testConstructorChecksKeycode) {
             TEST_MODIFIERS)), std::invalid_argument);
 }
 
+// CTS :79 — Parcel got a real byte buffer (6fcd0f9d3), so the
+// writeToParcel + createFromParcel round-trip runs live now.
 TEST_F(KeyboardShortcutInfoCts, testWriteToParcelAndReadCharacter) {
-    GTEST_SKIP() << "android.view.KeyboardShortcutInfo is ported, but its "
-                    "parcel face is write-marker-only (Parcel::writeInt is a "
-                    "no-op stub and reads return nothing, parcel.cc:77-79) - "
-                    "the CTS writeToParcel + CREATOR.createFromParcel "
-                    "round-trip assertions have no read side to run against; "
-                    "the CTS body carries no write-side assertions";
+    Parcel* dest = Parcel::obtain();
+    KeyboardShortcutInfo info(TEST_LABEL, TEST_BASE_CHARACTER, TEST_MODIFIERS);
+    info.writeToParcel(*dest, 0);
+
+    dest->setDataPosition(0);
+    std::unique_ptr<KeyboardShortcutInfo> result(
+            KeyboardShortcutInfo::createFromParcel(*dest));
+
+    EXPECT_EQ(TEST_LABEL, result->getLabel());
+    EXPECT_EQ(TEST_BASE_CHARACTER, result->getBaseCharacter());
+    EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN, result->getKeycode());
+    EXPECT_EQ(TEST_MODIFIERS, result->getModifiers());
+    dest->recycle();
 }
 
+// CTS :95.
 TEST_F(KeyboardShortcutInfoCts, testWriteToParcelAndReadKeycode) {
-    GTEST_SKIP() << "android.view.KeyboardShortcutInfo is ported, but its "
-                    "parcel face is write-marker-only (Parcel::writeInt is a "
-                    "no-op stub and reads return nothing, parcel.cc:77-79) - "
-                    "the CTS writeToParcel + CREATOR.createFromParcel "
-                    "round-trip assertions have no read side to run against; "
-                    "the CTS body carries no write-side assertions";
+    Parcel* dest = Parcel::obtain();
+    KeyboardShortcutInfo info(TEST_LABEL, TEST_KEYCODE, TEST_MODIFIERS);
+    info.writeToParcel(*dest, 0);
+
+    dest->setDataPosition(0);
+    std::unique_ptr<KeyboardShortcutInfo> result(
+            KeyboardShortcutInfo::createFromParcel(*dest));
+
+    EXPECT_EQ(TEST_LABEL, result->getLabel());
+    EXPECT_EQ((char)0, result->getBaseCharacter());   // Character.MIN_VALUE
+    EXPECT_EQ(TEST_KEYCODE, result->getKeycode());
+    EXPECT_EQ(TEST_MODIFIERS, result->getModifiers());
+    dest->recycle();
 }
 
 }  // namespace

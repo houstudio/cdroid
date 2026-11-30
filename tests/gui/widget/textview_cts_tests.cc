@@ -865,16 +865,32 @@ TEST_F(TextViewCts, AccessError) {
 }
 
 TEST_F(TextViewCts, AccessFilters) {
-    // DEFERRED (framework ownership gap, forensics 2026-10-15 night): the
-    // port's TextView filter ownership is mixed - setFilters/dtor DELETE
-    // LengthFilter-cast entries (owned) but the dtor dynamic_casts EVERY
-    // mFilters entry, so any borrowed filter (the CTS's stack AllCaps/
-    // LengthFilter - legal under AOSP GC) is a use-after-scope at teardown
-    // (dynamic_cast on the dead stack object, textview.cc:875); multiple
-    // TextView instances participate (IMM buddy views). Needs the
-    // framework-side filter-ownership alignment (queued).
-    GTEST_SKIP() << "framework TextView filter ownership gap (dtor walks borrowed pointers)";
-}
+    // Opened 2026-11-30: the 2026-10-15 ownership gap is fixed (5ff7473a4 —
+    // the dtor deletes only its two OWNED LengthFilter members and clears
+    // mFilters; borrowed stack filters are legal now, matching AOSP's GC
+    // contract). The CTS key-injection leg lives in part2's typing case;
+    // here: install/round-trip/behavior/teardown-survival of borrowed
+    // filters.
+    TextView* tv = createTextView();   // suite-owned, deleted at scope end
+    std::unique_ptr<TextView> owner(tv);
+    QwertyKeyListener* qwertyKeyListener
+            = QwertyKeyListener::getInstance(false, TextKeyListener::Capitalize::NONE);
+    tv->setKeyListener(qwertyKeyListener);
+    tv->setText(new String(u""), TextView::BufferType::EDITABLE);   // owned transfer
+
+    InputFilter::AllCaps allCaps;              // borrowed: stack
+    InputFilter::LengthFilter lengthFilter(2); // borrowed: stack
+    std::vector<InputFilter*> expected{&allCaps, &lengthFilter};
+    tv->setFilters(expected);
+
+    EXPECT_EQ(expected, tv->getFilters());
+
+    tv->setText(new String(u"a"), TextView::BufferType::EDITABLE);
+    EXPECT_EQ("A", tv->getText().toUTF8());   // capitalized by AllCaps
+    tv->setText(new String(u"abc"), TextView::BufferType::EDITABLE);
+    EXPECT_EQ("AB", tv->getText().toUTF8());  // length filter caps at 2
+}   // owner deletes tv with the borrowed filters still installed — must not
+    // free them (the old dtor's LengthFilter-cast delete crashed here).
 
 TEST_F(TextViewCts, GetFocusedRect) {
     Rect rc;
@@ -3870,16 +3886,9 @@ TEST_F(TextViewCts, AutoSizeCallers_setTextScaleX) {
 }
 
 TEST_F(TextViewCts, AutoSizeCallers_setTypeface) {
-    // env-limited: this build host has NO monospace font (fc-list empty for
-    // mono), so fonts.xml maps sans-serif/serif/monospace onto the SAME
-    // physical file — Typeface::MONOSPACE measures identically to DEFAULT
-    // and the "size must change" assertion cannot hold on any typeface
-    // swap. Framework chain verified live (typeface propagates into the
-    // probe paint; autoSizeText re-runs on layout). Revisit on a host with
-    // a real mono font.
-    GTEST_SKIP() << "env: fonts.xml maps all three generic families to one "
-                    "physical font (no mono font on this host) - typeface "
-                    "swaps cannot change measurement";
+    // env-limited arm RETIRED 2026-11-30: fonts.xml maps monospace to a real
+    // distinct DejaVuSansMono.ttf now (the build host gained mono fonts), so
+    // the typeface swap changes measurement and the auto-size assertion holds.
     TextView* autoSizeTextView = prepareAutoSizeUniformTextView(false);
     std::unique_ptr<TextView> owner(autoSizeTextView);
     StageGuard guard(autoSizeTextView);
