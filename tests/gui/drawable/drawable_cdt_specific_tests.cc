@@ -903,3 +903,255 @@ TEST(DrawableTintBypass, RoundRectDrawableNegativeRadiusRendersSquare) {
     }, f.get());
     EXPECT_EQ(0, bytesDiffer(sa, sb));
 }
+
+///////////////////////////////////////////////////////////////////////////////////////
+/* Ripple mask composition audit (c4 item 1). The port's masked branch composites ALL
+ * ripple circles into one group at their own alpha, then applies the A8 mask ONCE to
+ * the combined result (rippledrawable.cc drawBackgroundAndRipples: push_group,
+ * circles, pop_group_to_source, cairo_mask_surface). AOSP android-12 draws each
+ * circle through the SAME masked paint SEPARATELY — updateRipplePaint()
+ * (android-36 RippleDrawable.java:1238-1250) sets shader = A8-mask
+ * BitmapShader(CLAMP) +
+ * PorterDuffColorFilter(full-alpha color, SRC_IN), so the mask multiplies EACH
+ * circle's alpha before that circle's SRC_OVER onto the canvas
+ * (android-36 RippleBackground.draw:56-62, RippleForeground.drawSoftware — same paint p).
+ *
+ * Single circle: the two forms are identical. OVERLAPPING content (the pressed
+ * state: background halo + touch ripple, always concentric) at PARTIAL mask
+ * coverage diverges — for opaque content over opaque dst, AOSP gives
+ *   Cb*am + Cr*am*(1-am) + Cd*(1-am)^2   (under-circle red still contributes)
+ * while the group form gives
+ *   Cb*am + Cd*(1-am)                     (under-circle contribution lost)
+ * — the mask fringe under-renders. Partial coverage is not just a 1px shape edge:
+ * MASK_CONTENT (non-opaque content) produces it across every content AA pixel.
+ *
+ * Path A transcribes the production ops; Path B replicates AOSP's per-draw form
+ * through the same cairo mask primitive (clip to the circle, masked source paint,
+ * sequential composites). The primitive itself is validated first against plain
+ * fills at the analytic alpha zones (0 and 255). The mask here is an alpha RAMP so
+ * the double-covered region (both circles) meets partial coverage on a broad band. */
+
+namespace {
+Cairo::RefPtr<Cairo::ImageSurface> copySurface(const Cairo::RefPtr<Cairo::ImageSurface>& s) {
+    auto out = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, s->get_width(), s->get_height());
+    Canvas c(out);
+    c.set_source(s, 0, 0);
+    c.set_operator(Cairo::Context::Operator::SOURCE);
+    c.paint();
+    c.set_operator(Cairo::Context::Operator::OVER);
+    return out;
+}
+
+// Opaque black/white checkerboard — every destination pixel known.
+Cairo::RefPtr<Cairo::ImageSurface> opaqueChecker(int w, int h) {
+    auto s = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, w, h);
+    Canvas c(s);
+    c.set_source_rgb(0, 0, 0);
+    c.rectangle(0, 0, w, h);
+    c.fill();
+    c.set_source_rgb(1, 1, 1);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if ((x + y) & 1) { c.rectangle(x, y, 1, 1); c.fill(); }
+    return s;
+}
+
+// A8 mask with a horizontal alpha ramp 0 -> 255 at rampEnd, then flat 255 (PAD).
+Cairo::RefPtr<Cairo::ImageSurface> a8RampMask(int w, int h, int rampEnd) {
+    auto s = Cairo::ImageSurface::create(Cairo::Surface::Format::A8, w, h);
+    Canvas c(s);
+    auto pat = Cairo::LinearGradient::create(0, 0, rampEnd, 0);
+    pat->add_color_stop_rgba(0, 1, 1, 1, 0);
+    pat->add_color_stop_rgba(1, 1, 1, 1, 1);
+    pat->set_extend(Cairo::Pattern::Extend::PAD);
+    c.set_source(pat);
+    c.rectangle(0, 0, w, h);
+    c.fill();
+    return s;
+}
+
+uint8_t maskAlphaAt(const Cairo::RefPtr<Cairo::ImageSurface>& m, int x, int y) {
+    return m->get_data()[y * m->get_stride() + x];
+}
+} // namespace
+
+TEST(RippleMaskSemantics, MaskPrimitiveMatchesPlainFill) {
+    // cairo_mask_surface must be "source modulated by mask alpha, composited OVER":
+    // at alpha 255 it must byte-equal a plain fill of the same source, at alpha 0 the
+    // destination must be untouched. Hard two-zone mask, seam column excluded.
+    const int W = 16, H = 16;
+    auto dst = opaqueChecker(W, H);
+    auto mask = Cairo::ImageSurface::create(Cairo::Surface::Format::A8, W, H);
+    {
+        Canvas m(mask);
+        m.set_source_rgba(1, 1, 1, 1);
+        m.rectangle(0, 0, 8, H);   // left half full alpha, right half stays 0
+        m.fill();
+    }
+    auto masked = copySurface(dst);
+    {
+        Canvas c(masked);
+        c.save();
+        c.set_operator(Cairo::Context::Operator::OVER);
+        c.set_source(solidOf(0x80FF0000));
+        c.mask(mask, 0, 0);
+        c.restore();
+    }
+    auto plain = copySurface(dst);
+    {
+        Canvas c(plain);
+        c.set_source(solidOf(0x80FF0000));
+        c.rectangle(0, 0, 8, H);
+        c.fill();
+    }
+    masked->flush(); plain->flush(); dst->flush();
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const uint32_t pm = *(const uint32_t*)((const uint8_t*)masked->get_data() + y * masked->get_stride() + x * 4);
+            const uint32_t pp = *(const uint32_t*)((const uint8_t*)plain->get_data() + y * plain->get_stride() + x * 4);
+            const uint32_t pd = *(const uint32_t*)((const uint8_t*)dst->get_data() + y * dst->get_stride() + x * 4);
+            if (x < 7)  EXPECT_EQ(pp, pm) << "alpha-255 zone at " << x << "," << y;
+            if (x > 8)  EXPECT_EQ(pd, pm) << "alpha-0 zone at " << x << "," << y;
+        }
+}
+
+namespace {
+// The two compositions over the same dst/mask: A = production group form,
+// B = AOSP per-draw form. Returns {groupResult, perDrawResult}.
+std::pair<Cairo::RefPtr<Cairo::ImageSurface>, Cairo::RefPtr<Cairo::ImageSurface>>
+rippleCompositions(uint32_t underColor, uint32_t overColor,
+                   const Cairo::RefPtr<Cairo::ImageSurface>& dst,
+                   const Cairo::RefPtr<Cairo::ImageSurface>& mask) {
+    const int W = dst->get_width(), H = dst->get_height();
+    // A: one group, both circles at own alpha, mask applied once (production ops)
+    auto sa = copySurface(dst);
+    {
+        Canvas a(sa);
+        a.push_group();
+        a.set_source(solidOf(underColor));
+        a.arc(W / 2., H / 2., 26, 0, 2 * M_PI);
+        a.fill();
+        a.set_source(solidOf(overColor));
+        a.arc(W / 2., H / 2., 18, 0, 2 * M_PI);
+        a.fill();
+        a.pop_group_to_source();
+        a.mask(mask, 0, 0);
+    }
+    // B: per-draw — each circle clipped, masked, composited onto the accumulation
+    auto cur = copySurface(dst);
+    for (const auto& circle : {std::make_pair(underColor, 26.), std::make_pair(overColor, 18.)}) {
+        auto next = copySurface(cur);
+        Canvas c(next);
+        c.save();
+        c.arc(W / 2., H / 2., circle.second, 0, 2 * M_PI);
+        c.clip();
+        c.set_operator(Cairo::Context::Operator::OVER);
+        c.set_source(solidOf(circle.first));
+        c.mask(mask, 0, 0);
+        c.restore();
+        cur = next;
+    }
+    return {sa, cur};
+}
+} // namespace
+
+TEST(RippleMaskSemantics, GroupVsPerDrawSolidContent) {
+    // Opaque circles (the strongest divergence: AOSP keeps the under-circle's
+    // am*(1-am) red slice, the group form drops it).
+    const int W = 64, H = 64;
+    auto dst = opaqueChecker(W, H);
+    auto mask = a8RampMask(W, H, 48);
+    auto [group, perDraw] = rippleCompositions(0xFFFF0000, 0xFF0000FF, dst, mask);
+    group->flush(); perDraw->flush();
+    int agree255 = 0, agree0 = 0, divergent = 0, maxDelta = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const uint32_t a = *(const uint32_t*)((const uint8_t*)group->get_data() + y * group->get_stride() + x * 4);
+            const uint32_t b = *(const uint32_t*)((const uint8_t*)perDraw->get_data() + y * perDraw->get_stride() + x * 4);
+            const uint8_t am = maskAlphaAt(mask, x, y);
+            if (am == 255) { EXPECT_EQ(b, a) << "full-coverage at " << x << "," << y; agree255++; }
+            else if (am == 0) { EXPECT_EQ(b, a) << "zero-coverage at " << x << "," << y; agree0++; }
+            else if (a != b) {
+                divergent++;
+                const int d = std::abs((int)((a >> 16) & 0xFF) - (int)((b >> 16) & 0xFF));
+                maxDelta = std::max(maxDelta, d);
+            }
+        }
+    EXPECT_GT(divergent, 0) << "the two compositions must differ in partial coverage";
+    // Direction at a black dst pixel inside both circles' band: AOSP's result
+    // carries the red under-circle slice the group form loses.
+    const int sampleX = 20, sampleY = 32;   // checker black, am~=106, double-covered
+    const uint32_t a = *(const uint32_t*)((const uint8_t*)group->get_data() + sampleY * group->get_stride() + sampleX * 4);
+    const uint32_t b = *(const uint32_t*)((const uint8_t*)perDraw->get_data() + sampleY * perDraw->get_stride() + sampleX * 4);
+    EXPECT_GT((b >> 16) & 0xFF, (a >> 16) & 0xFF)
+        << "AOSP per-draw must out-render the group form on the under-circle slice";
+    fprintf(stderr, "solid content: agree255=%d agree0=%d divergent=%d maxDelta=%d sample group=%08x perDraw=%08x am=%d\n",
+            agree255, agree0, divergent, maxDelta, a, b, maskAlphaAt(mask, sampleX, sampleY));
+}
+
+TEST(RippleMaskSemantics, GroupVsPerDrawSemiTransparentContent) {
+    // 50% circles — the realistic pressed-state opacities; divergence persists.
+    const int W = 64, H = 64;
+    auto dst = opaqueChecker(W, H);
+    auto mask = a8RampMask(W, H, 48);
+    auto [group, perDraw] = rippleCompositions(0x80FF0000, 0x800000FF, dst, mask);
+    group->flush(); perDraw->flush();
+    int divergent = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const uint32_t a = *(const uint32_t*)((const uint8_t*)group->get_data() + y * group->get_stride() + x * 4);
+            const uint32_t b = *(const uint32_t*)((const uint8_t*)perDraw->get_data() + y * perDraw->get_stride() + x * 4);
+            const uint8_t am = maskAlphaAt(mask, x, y);
+            if (am > 0 && am < 255 && a != b) divergent++;
+        }
+    EXPECT_GT(divergent, 0);
+    fprintf(stderr, "semi-transparent content: divergent=%d\n", divergent);
+}
+
+/* E2E: a real RippleDrawable through the production draw path. MASK_CONTENT (a
+ * translucent content layer -> the content's own alpha rasterizes into the A8
+ * mask, android-36 RippleDrawable.updateMaskShaderIfNeeded:1059-1108), state
+ * driven deterministically (jumpToCurrentState() ends the enter animators
+ * synchronously -> opacity/tween = final, no clock). At enter-final the ripple
+ * sits at the hotspot-bounds CENTER with the half-diagonal target radius
+ * (RippleComponent.getTargetRadius); the content layer is drawn first, so:
+ *   outside the final circle: pure content pixels (alpha 0x80, content RGB)
+ *   inside: content + (masked ripple over content) = alpha ~0xC0
+ *   an UNmasked leak would saturate to 0xFF — asserted away. */
+TEST(RippleMaskSemantics, E2EMaskedRippleConfinedToMaskShape) {
+    const int W = 64, H = 64;
+    // content = translucent color drawable -> non-opaque content => MASK_CONTENT
+    auto content = new ColorDrawable(0x80406080);
+    RippleDrawable d(ColorStateList::valueOf(0xFFFF4040), content, nullptr);
+    d.setBounds(0, 0, W, H);
+    d.setState({(int)cdroid::internal::R::attr::state_enabled});
+    d.setHotspot(24.f, 32.f);
+    d.setState({(int)cdroid::internal::R::attr::state_enabled,
+                (int)cdroid::internal::R::attr::state_pressed});
+    d.jumpToCurrentState();   // enter animations -> final values, synchronously
+
+    auto s = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, W, H);
+    Canvas c(s);
+    d.draw(c);
+    s->flush();
+
+    const float cx = W / 2.f, cy = H / 2.f;                       // hotspot bounds center
+    const float target = std::sqrt(cx * cx + cy * cy);            // half-diagonal, 64x64
+    int touched = 0, rippleLit = 0, outsideTainted = 0, leak = 0;
+    const uint32_t pureContent = 0x80203040u;  // premul of 0x80406080 over empty
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const uint32_t p = *(const uint32_t*)((const uint8_t*)s->get_data() + y * s->get_stride() + x * 4);
+            if (p == 0) continue;
+            touched++;
+            if (((p >> 24) & 0xFF) > 0xD0) leak++;
+            if (std::hypot(x - cx, y - cy) > target + 2.f) {
+                // fully outside the final circle: nothing but content may be here
+                if (p != pureContent) outsideTainted++;
+            } else if (((p >> 24) & 0xFF) > 0x90) rippleLit++;
+        }
+    EXPECT_GT(touched, 0);
+    EXPECT_EQ(0, leak);            // an unmasked ripple would saturate alpha
+    EXPECT_EQ(0, outsideTainted);  // shape confinement: mask edge holds
+    EXPECT_GT(rippleLit, 0);      // the ripple is visibly drawn on top of content
+}

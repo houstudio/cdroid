@@ -78,6 +78,20 @@ void RippleForeground::drawSoftware(Canvas& c,float origAlpha) {
     }
 }
 
+void RippleForeground::drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,double mx,double my){
+    /*Per-draw masked-paint contract (see RippleComponent::drawMasked) —
+      geometry = the tweened touch circle; visibility gated on the animated
+      opacity exactly like drawSoftware.*/
+    const float radius = getCurrentRadius();
+    if (mOpacity > 0.f && radius > 0) {
+        c.save();
+        c.arc(getCurrentX(),getCurrentY(), radius,0,M_PI*2.);
+        c.clip();
+        c.mask(mask,mx,my);
+        c.restore();
+    }
+}
+
 void RippleForeground::pruneSwFinished(Animator* firing) {
     // AOSP walks the list backwards removing finished animators (GC reaps
     // them). C++ owns the animators, so erase them first and only end()/delete

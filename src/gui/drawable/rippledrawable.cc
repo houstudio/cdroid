@@ -602,9 +602,6 @@ void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
     // a mask present means the circles below only show through its shape.
     updateMaskShaderIfNeeded();
     const bool masked = (mMaskBuffer != nullptr);
-    if (masked) {
-        canvas.push_group();
-    }
 
     /*AOSP uses exactCenterX/Y (left + width/2f) — integer centerX can sit
       half a pixel off the visual center on odd-sized bounds.*/
@@ -631,32 +628,44 @@ void RippleDrawable::drawBackgroundAndRipples(Canvas& canvas) {
         canvas.set_color((color & 0x00FFFFFF) | (alpha << 24));
     };
 
+    /*android-36 RippleDrawable.java:1166-1197: EVERY component takes the
+     * ONE masked paint (shader=A8 mask + SRC_IN full-alpha color,
+     * updateRipplePaint :1238-1250) through its own draw — the mask
+     * multiplies each circle's alpha BEFORE its own SRC_OVER. The old
+     * port pushed a group, composited all circles, and masked once: in
+     * partial mask coverage (every content AA pixel under MASK_CONTENT,
+     * rounded MASK_EXPLICIT fringes) that drops the under-circle's
+     * am*(1-am) contribution — the pressed halo+ripple overlap rendered
+     * darker than AOSP (pinned by RippleMaskSemantics.* tests). The
+     * per-draw clip+mask form below is AOSP verbatim AND drops the
+     * per-frame bounds-sized offscreen group from the animation hot path.
+     * The mask anchor in this translated (hotspot-center) user space is
+     * (bounds.left - x, bounds.top - y) — updateRipplePaint's
+     * mMaskMatrix.setTranslate(bounds.left - x, bounds.top - y) exactly
+     * (the port's former group composite anchored (left, top) in the
+     * un-translated space; same device point).*/
+    const Rect b = getBounds();
+    const double mx = masked ? (double)b.left - x : 0.0;
+    const double my = masked ? (double)b.top - y : 0.0;
+
     if (mBackground  && mBackground->isVisible()) {
         modulate(mBackground->getOpacity());
-        mBackground->draw(canvas, 1.f);
+        if (masked) mBackground->drawMasked(canvas, mMaskBuffer, mx, my);
+        else mBackground->draw(canvas, 1.f);
     }
     for (auto ripple:mExitingRipples) {
         modulate(ripple->getOpacity());
-        ripple->draw(canvas,1.f);
+        if (masked) ripple->drawMasked(canvas, mMaskBuffer, mx, my);
+        else ripple->draw(canvas,1.f);
     }
 
     if (active) {
         modulate(active->getOpacity());
-        active->draw(canvas,1.f);
+        if (masked) active->drawMasked(canvas, mMaskBuffer, mx, my);
+        else active->draw(canvas,1.f);
     }
 
     canvas.translate(-x, -y);
-
-    if (masked) {
-        /*The AOSP paint's BitmapShader(CLAMP) + SRC_IN color filter, as a
-          group composite: paint the ripple group through the mask's alpha,
-          the mask surface anchored at the bounds origin. (Previously the
-          only shape confinement was draw()'s rectangle clip — a masked
-          oval halo showed as a square/overflowing box.)*/
-        canvas.pop_group_to_source();
-        const Rect b = getBounds();
-        canvas.mask(mMaskBuffer, (double)b.left, (double)b.top);
-    }
 }
 
 void RippleDrawable::drawMask(Canvas& canvas) {

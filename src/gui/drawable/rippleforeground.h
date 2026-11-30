@@ -89,6 +89,10 @@ public:
     void exit();
     void end();
     void draw(Canvas&,float alpha);
+    /* RippleComponent::drawMasked — the tweened touch circle (AOSP
+     * RippleForeground.drawSoftware through the masked paint); visibility
+     * gated on the animated opacity exactly like drawSoftware. */
+    void drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,double mx,double my)override;
 };
 
 }

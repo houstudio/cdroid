@@ -102,6 +102,18 @@ void RippleBackground::draw(Canvas& c,float paintAlpha){
     c.fill();
 }
 
+void RippleBackground::drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,double mx,double my){
+    /*Per-draw masked-paint contract (see RippleComponent::drawMasked) —
+      geometry = the centered halo circle, the opacity already baked into
+      the caller's color; vs the old group form this keeps the under-circle's
+      am*(1-am) slice in partial coverage (pinned by RippleMaskSemantics).*/
+    c.save();
+    c.arc(0,0,mTargetRadius,0,M_PI*2.f);
+    c.clip();
+    c.mask(mask,mx,my);
+    c.restore();
+}
+
 void RippleBackground::setState(bool focused, bool hovered, bool pressed){
     if (!mFocused) {
         focused = focused && !pressed;

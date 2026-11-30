@@ -47,6 +47,22 @@ public:
     virtual void onBoundsChange();
     void setup(float maxRadius, int densityDpi);
     void getBounds(Rect& bounds);
+
+    /* android-36 draws EVERY ripple component with the ONE masked paint
+     * (RippleDrawable.updateRipplePaint :1238-1250: shader = A8 mask,
+     * BitmapShader + colorFilter = SRC_IN full-alpha color) — the mask
+     * multiplies each component's alpha on ITS OWN draw before that draw's
+     * SRC_OVER (RippleDrawable.java:1166-1197). That per-draw protocol is
+     * the component contract, so it lives here as the C++ form: clip this
+     * component's own geometry (the mask supplies alpha — a plain fill
+     * would paint the whole mask shape), then mask() with the caller's
+     * already-modulated color. (mx, my) is the mask's top-left in the
+     * CURRENT user space — the translation drawBackgroundAndRipples passes
+     * = AOSP's shader localMatrix setTranslate(bounds.left - x,
+     * bounds.top - y). The AOSP base declares no draw of its own, hence
+     * pure. */
+    virtual void drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,
+            double mx,double my)=0;
 };
 
 class CDROID_PUBLIC_API RippleBackground:public RippleComponent{
@@ -67,6 +83,9 @@ public:
     bool isVisible()const;
     float getOpacity()const{return mOpacity;}
     void draw(Canvas& c,float alpha);
+    /* RippleComponent::drawMasked — the centered halo circle (AOSP
+     * RippleBackground.draw:56-62 through the masked paint). */
+    void drawMasked(Canvas& c,const Cairo::RefPtr<Cairo::ImageSurface>& mask,double mx,double my)override;
     void setState(bool focused, bool hovered, bool pressed);
     void jumpToFinal();
 };
