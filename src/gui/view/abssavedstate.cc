@@ -59,9 +59,8 @@ namespace cdroid{
         return mSuperState;
     }
     void AbsSavedState::writeToParcel(Parcel& dest, int flags) {
-        // AOSP AbsSavedState.java:75. Parcel::writeParcelable is write-marker
-        // only here (null -> empty-string marker, no creator registry), so
-        // both branches are observably no-ops on the current parcel surface.
+        // AOSP AbsSavedState.java:75 — the super chain rides writeParcelable
+        // (the name dispatches the read side through the creator registry).
         dest.writeParcelable(mSuperState, flags);
     }
 }

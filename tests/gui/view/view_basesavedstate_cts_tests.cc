@@ -81,17 +81,38 @@ TEST_F(ViewBaseSavedStateCts, testConstructors) {
     View::BaseSavedState s(superState);
     EXPECT_EQ(superState, s.getSuperState());
 
-    // AOSP continues with a writeParcelable round-trip: source positions are
-    // written and read back so that getSuperState() instanceof BaseSavedState.
-    // The port's readParcelable never reconstructs (write-marker only), so
-    // the round-trip portion is deferred with the parcel family.
-    GTEST_SKIP() << "writeParcelable round-trip needs the parcel creator "
-                    "registry (read side), deferred family";
+    // CTS tail (View_BaseSavedStateTest.java:66-70): writeParcelable
+    // round-trip through the creator registry — the super comes back as a
+    // real BaseSavedState (the name dispatches to the registered CREATOR).
+    superState->setParcelName("android.view.View$BaseSavedState");
+    cdroid::Parcel* source = cdroid::Parcel::obtain();
+    source->writeParcelable(superState, 0);
+    source->setDataPosition(0);
+    Parcelable* back = source->readParcelable();
+    ASSERT_NE(nullptr, back);
+    EXPECT_NE(nullptr, dynamic_cast<View::BaseSavedState*>(back));
+    source->recycle();
+    // back chains into the super it read (null-name super); freeing `back`
+    // is the wrapper's own contract — plain delete (no super to free twice).
+    delete back;
 }
 
 TEST_F(ViewBaseSavedStateCts, testCreator) {
-    GTEST_SKIP() << "BaseSavedState.CREATOR (newArray/createFromParcel) is "
-                    "not ported; parcel surface is write-marker only";
+    // The port's CREATOR surface reduces to the registered creator
+    // (createFromParcel) — the registry resolved the name and reconstructed
+    // (covered live by ParcelCreatorRegistry.BaseSavedStateRoundTrip); the
+    // AOSP newArray leg has no C++ expression (typed arrays are std::vectors
+    // constructed in place). Drive the createFromParcel arm directly.
+    View::BaseSavedState original(&AbsSavedState::EMPTY_STATE);
+    original.setParcelName("android.view.View$BaseSavedState");
+    cdroid::Parcel* parcel = cdroid::Parcel::obtain();
+    parcel->writeParcelable(&original, 0);
+    parcel->setDataPosition(0);
+    Parcelable* raw = parcel->readParcelable();
+    ASSERT_NE(nullptr, raw);
+    EXPECT_EQ(0, raw->describeContents());
+    delete raw;
+    parcel->recycle();
 }
 
 TEST_F(ViewBaseSavedStateCts, testWriteToParcel) {

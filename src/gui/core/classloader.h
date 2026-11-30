@@ -56,7 +56,9 @@ public:
         return name;
     }
 
-    template<typename DerivedClass>
+    /* DerivedClass is unused in the body (historical); the default keeps
+     * name-only call sites (the parcel creator registry) compiling. */
+    template<typename DerivedClass = BaseClass>
     bool registerClass(const std::string& name, std::function<BaseClass*(Args...)> factory) {
         return factory_map.emplace(name, factory).second;
     }

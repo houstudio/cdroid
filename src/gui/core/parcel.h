@@ -21,7 +21,9 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include <functional>
 #include <core/bundle.h>
+#include <core/sparsearray.h>   // sparse parcel IO (writeSparseBooleanArray family)
 namespace cdroid{
 class Parcelable;
 class CDROID_PUBLIC_API Parcel{
@@ -119,8 +121,21 @@ public:
     void writeCharSequence(const std::string& val);
     void writeBundle(const Bundle&);
     void writeParcelable(Parcelable*p,int parcelableFlags);
+    void writeParcelableCreator(Parcelable* p);   // AOSP Parcel.java:2857 — the class name
     Parcelable* readParcelable();
+    /* AOSP Parcel.writeParcelable/readParcelable round-trip: reads dispatch
+     * through a name -> factory registry (Java's reflection stand-in; C++ has
+     * none — the class registers its createFromParcel under its AOSP name).
+     * Parcelable::registerCreator once per class, static-init safe. */
+    static void registerCreator(const std::string& name,
+            std::function<Parcelable*(Parcel&)> factory);
     void writeStringArrayList(const std::vector<std::string>&);
+    /* AOSP Parcel.writeSparseBooleanArray/readSparseBooleanArray: the int-key
+     * pairs in stream order. SparseBooleanArray = SparseArrayImpl<int,bool>.
+     * Pointer form = Java's @Nullable — null writes -1, read pairs it (n < 0
+     * reads back null). */
+    void writeSparseBooleanArray(const SparseBooleanArray* val);
+    SparseBooleanArray* readSparseBooleanArray();
 };
 }/*endof namespace*/
 #endif/*__PARCEL_H__*/

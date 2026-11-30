@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <string>
 #include <core/parcel.h>
+#include <core/classloader.h>   // creatorRegistry (ClassLoader<Parcelable, Parcel&>)
 #include <core/parcelable.h>   // Parcelable::writeToParcel dispatch (writeParcelable)
 namespace cdroid{
 
@@ -188,22 +189,76 @@ void Parcel::writeStringArrayList(const std::vector<std::string>& val){
 }
 
 void Parcel::writeParcelable(Parcelable* p, int parcelableFlags) {
+    // AOSP Parcel.java:2842 — null writes an empty name, a live parcelable
+    // writes its class name then its own payload.
     if (p == nullptr) {
         writeString("");
         return;
     }
-    //writeParcelableCreator(p);
-    // The child's writeToParcel now dispatches (36 Parcel.writeParcelable);
-    // every scalar write below it is a no-op marker, so the byte stream is
-    // unchanged - only the child's own write logic becomes observable.
+    writeParcelableCreator(p);
     p->writeToParcel(*this, parcelableFlags);
 }
 
+/* AOSP Parcel.java:2857 — the class name is the dispatch token the read
+ * side resolves through the creator registry. C++ has no getClass(), so the
+ * registered name comes from the class's own registration (see
+ * registerCreator) — writeToParcel callers reach here through the base
+ * pointer, and Parcelable carries the name (set at registration time). */
+void Parcel::writeParcelableCreator(Parcelable* p) {
+    writeString(p->getParcelName());
+}
+
+
+void Parcel::writeSparseBooleanArray(const SparseBooleanArray* val) {
+    // AOSP Parcel.java:1652 — null writes -1, the read side's n < 0 -> null
+    // pairs with it.
+    if (val == nullptr) {
+        writeInt(-1);
+        return;
+    }
+    writeInt((int)val->size());
+    for (size_t i = 0; i < val->size(); i++) {
+        writeInt(val->keyAt(i));
+        writeBoolean(val->valueAt(i));
+    }
+}
+
+SparseBooleanArray* Parcel::readSparseBooleanArray() {
+    // AOSP returns null on a negative count; an owned array on success.
+    const int n = readInt();
+    if (n < 0) return nullptr;
+    SparseBooleanArray* array = new SparseBooleanArray();
+    for (int i = 0; i < n; i++) {
+        const int key = readInt();
+        array->put(key, readBoolean());
+    }
+    return array;
+}
+
+/* The CREATOR registry rides the shared ClassLoader machinery — one
+ * implementation for every name -> factory registry in the tree (the
+ * LayoutInflater widget table is the same template). Java resolves the
+ * class by reflection at read time; the port resolves the name the class
+ * registered at static init. Unknown name = AOSP's unknown-creator path:
+ * null, no throw (BadParcelableException's reflection failures have no C++
+ * analogue). */
+static ClassLoader<Parcelable, Parcel&>& creatorRegistry() {
+    static ClassLoader<Parcelable, Parcel&> registry;
+    return registry;
+}
+
+void Parcel::registerCreator(const std::string& name,
+        std::function<Parcelable*(Parcel&)> factory) {
+    creatorRegistry().registerClass(name, std::move(factory));
+}
+
 Parcelable* Parcel::readParcelable() {
-    // Parcelable serialization is write-marker only (no creator registry),
-    // so reads never reconstruct — same observable result as AOSP's
-    // readParcelable on VAL_NULL / an unknown creator: null.
-    return nullptr;
+    // AOSP Parcel.readParcelable: read the class name, resolve the CREATOR,
+    // delegate. Empty name = VAL_NULL's observable result; an unregistered
+    // name behaves like an un-findable class (null, no throw).
+    const std::string name = readString();
+    if (name.empty()) return nullptr;
+    return creatorRegistry().create(name, *this).release();
 }
 
 }

@@ -1,6 +1,7 @@
 #ifndef __PARCELABLE_H__
 #define __PARCELABLE_H__
 #include <core/cdroidefs.h>
+#include <string>
 namespace cdroid{
 class Parcel;   // cdroid::Parcel (core/parcel.h) - the parcel channel Parcelable writes into
 class CDROID_PUBLIC_API Parcelable {
@@ -56,6 +57,14 @@ public:
     virtual int describeContents(){return 0;}
 
     /**
+     * The dispatch name writeParcelableCreator writes (Java's getClass()
+     * .getName(); C++ has no reflection — the name is the registry key the
+     * class registered its creator under).
+     */
+    const std::string& getParcelName()const{return mParcelName;}
+    void setParcelName(const std::string&name){mParcelName=name;}
+
+    /**
      * Flatten this object in to a Parcel.
      *
      * @param dest The Parcel in which the object should be written.
@@ -63,6 +72,27 @@ public:
      * May be 0 or {@link #PARCELABLE_WRITE_RETURN_VALUE}.
      */
     virtual void writeToParcel(Parcel& dest,int flags){};
+private:
+    std::string mParcelName;
 };
+
+/* CREATOR registration: Java's `public static final Parcelable.Creator<T>
+ * CREATOR` resolved by name at read time; the port registers a factory under
+ * the AOSP class name. Put REGISTER_PARCEL_CREATOR(Class, "aosp.pkg.Class")
+ * in the class's .cc; the returned objects carry the name (writeParcelable-
+ * Creator writes it) and every constructor-side name seed goes through
+ * setParcelName — the READ side's factory sets it so plain `new Class` also
+ * round-trips. */
+#define REGISTER_PARCEL_CREATOR(CLS, NAME)                              \
+    static struct CLS##_ParcelCreatorRegistration {                     \
+        CLS##_ParcelCreatorRegistration() {                             \
+            ::cdroid::Parcel::registerCreator(NAME, [](::cdroid::Parcel& p) \
+                    -> ::cdroid::Parcelable* {                           \
+                auto* obj = CLS::createFromParcel(p);                   \
+                obj->setParcelName(NAME);                               \
+                return obj;                                             \
+            });                                                          \
+        }                                                                \
+    } CLS##_parcelCreatorRegistration;
 }/*endof namespace*/
 #endif

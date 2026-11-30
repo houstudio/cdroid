@@ -19,6 +19,7 @@ KeyboardShortcutInfo::KeyboardShortcutInfo(const std::string& label, Icon* icon,
         throw std::invalid_argument("Invalid keycode " + std::to_string(keycode)
                 + ": must be in [KEYCODE_UNKNOWN, KeyEvent.getMaxKeyCode()]");
     }
+    setParcelName("android.view.KeyboardShortcutInfo");
 }
 
 KeyboardShortcutInfo::KeyboardShortcutInfo(const std::string& label, int keycode,
@@ -39,12 +40,14 @@ KeyboardShortcutInfo::KeyboardShortcutInfo(const std::string& label, Icon* icon,
     if (baseCharacter == '\0') {
         throw std::invalid_argument("baseCharacter must not be Character.MIN_VALUE");
     }
+    setParcelName("android.view.KeyboardShortcutInfo");
 }
 
 KeyboardShortcutInfo::KeyboardShortcutInfo(Parcel& source)
     : mLabel(source.readCharSequence()), mIcon(nullptr),
       mBaseCharacter((char)source.readInt()), mKeycode(source.readInt()),
       mModifiers(source.readInt()) {
+    setParcelName("android.view.KeyboardShortcutInfo");
     // AOSP reads the icon between the label and the base character via
     // source.readParcelable(null, Icon.class); deferred — the port has no
     // android.graphics.drawable.Icon class and Parcel::readParcelable never
@@ -92,5 +95,8 @@ void KeyboardShortcutInfo::writeToParcel(Parcel& dest, int flags) {
 KeyboardShortcutInfo* KeyboardShortcutInfo::createFromParcel(Parcel& source) {
     return new KeyboardShortcutInfo(source);
 }
+
+// AOSP KeyboardShortcutInfo.CREATOR ("android.view.KeyboardShortcutInfo").
+REGISTER_PARCEL_CREATOR(KeyboardShortcutInfo, "android.view.KeyboardShortcutInfo")
 
 }/*endof namespace*/

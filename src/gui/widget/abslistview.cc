@@ -4851,5 +4851,145 @@ bool AbsListView::ListItemAccessibilityDelegate::performAccessibilityAction(View
     }
     return false;
 }
-}//namespace
 
+// ---- AbsListView.SavedState (AOSP AbsListView.java:1797-1887) -------------
+
+AbsListView::SavedState::SavedState(Parcel& in)
+    : View::BaseSavedState(in) {
+    selectedId = in.readLong();
+    firstId = in.readLong();
+    viewTop = in.readInt();
+    position = in.readInt();
+    height = in.readInt();
+    filter = in.readString();
+    inActionMode = in.readByte() != 0;
+    checkedItemCount = in.readInt();
+    checkState = in.readSparseBooleanArray();
+    const int N = in.readInt();
+    if (N > 0) {
+        checkIdState = new LongSparseArray<int>();
+        for (int i = 0; i < N; i++) {
+            const int64_t key = in.readLong();
+            const int value = in.readInt();
+            checkIdState->put(key, value);
+        }
+    }
+}
+
+AbsListView::SavedState::~SavedState() {
+    delete checkState;
+    delete checkIdState;
+}
+
+void AbsListView::SavedState::writeToParcel(Parcel& out, int flags) {
+    View::BaseSavedState::writeToParcel(out, flags);
+    out.writeLong(selectedId);
+    out.writeLong(firstId);
+    out.writeInt(viewTop);
+    out.writeInt(position);
+    out.writeInt(height);
+    out.writeString(filter);
+    out.writeByte(inActionMode ? 1 : 0);
+    out.writeInt(checkedItemCount);
+    out.writeSparseBooleanArray(checkState);   // AOSP passes the nullable field
+    const int N = checkIdState ? (int)checkIdState->size() : 0;
+    out.writeInt(N);
+    for (int i = 0; i < N; i++) {
+        out.writeLong(checkIdState->keyAt(i));
+        out.writeInt(checkIdState->valueAt(i));
+    }
+}
+
+// AOSP AbsListView.onSaveInstanceState (:1889+).
+Parcelable* AbsListView::onSaveInstanceState() {
+    dismissPopup();
+
+    Parcelable* superState = AdapterView::onSaveInstanceState();
+
+    SavedState* ss = new SavedState(superState);
+    ss->setParcelName("android.widget.AbsListView$SavedState");
+
+    const bool haveChildren = getChildCount() > 0 && mItemCount > 0;
+    const int64_t selId = getSelectedItemId();
+    ss->selectedId = selId;
+    ss->height = getHeight();
+
+    if (selId >= 0) {
+        // Remember the selection.
+        ss->position = getSelectedItemPosition();
+        View* v = getChildAt(ss->position - mFirstPosition);
+        ss->viewTop = v ? v->getTop() : 0;
+        ss->firstId = -1;
+    } else if (haveChildren && mFirstPosition > 0) {
+        // Remember the first child.
+        ss->firstId = mAdapter->getItemId(mFirstPosition);
+        View* v = getChildAt(0);
+        ss->viewTop = v ? v->getTop() : 0;
+        int firstPos = mFirstPosition;
+        if (firstPos >= mItemCount) firstPos = mItemCount - 1;
+        ss->position = firstPos;
+    } else {
+        ss->viewTop = 0;
+        ss->firstId = AdapterView::INVALID_POSITION;
+        ss->position = 0;
+    }
+    if (mFiltered && mTextFilter != nullptr) {
+        ss->filter = ((EditText*)mTextFilter)->getText().toUTF8();
+    }
+    ss->inActionMode = mChoiceMode == CHOICE_MODE_MULTIPLE_MODAL && mChoiceActionMode != nullptr;
+    if (mCheckStates != nullptr) {
+        ss->checkState = new SparseBooleanArray(*mCheckStates);
+    }
+    if (mCheckedIdStates != nullptr) {
+        auto* idState = new LongSparseArray<int>();
+        for (size_t i = 0; i < mCheckedIdStates->size(); i++) {
+            idState->put(mCheckedIdStates->keyAt(i), mCheckedIdStates->valueAt(i));
+        }
+        ss->checkIdState = idState;
+    }
+    ss->checkedItemCount = mCheckedItemCount;
+    return ss;
+}
+
+// AOSP AbsListView.onRestoreInstanceState (:1937+).
+void AbsListView::onRestoreInstanceState(Parcelable& state) {
+    auto* ss = dynamic_cast<SavedState*>(&state);
+    if (ss == nullptr) {   // not ours: hand up the chain (AOSP throws; be lenient)
+        AdapterView::onRestoreInstanceState(state);
+        return;
+    }
+    View::BaseSavedState* superState = dynamic_cast<View::BaseSavedState*>(ss->getSuperState());
+    if (superState != nullptr) View::onRestoreInstanceState(*superState);
+    mDataChanged = true;
+    mSyncHeight = ss->height;
+    if (ss->selectedId >= 0) {
+        mNeedSync = true;
+        mSyncRowId = ss->selectedId;
+        mSyncPosition = ss->position;
+        mSpecificTop = ss->viewTop;
+        mSyncMode = SYNC_SELECTED_POSITION;
+    } else if (ss->firstId >= 0) {
+        setSelectedPositionInt(AdapterView::INVALID_POSITION);
+        setNextSelectedPositionInt(AdapterView::INVALID_POSITION);
+        mSelectorPosition = AdapterView::INVALID_POSITION;
+        mNeedSync = true;
+        mSyncRowId = ss->firstId;
+        mSyncPosition = ss->position;
+        mSpecificTop = ss->viewTop;
+        mSyncMode = SYNC_FIRST_POSITION;
+    }
+    setFilterText(ss->filter);
+
+    if (ss->checkState != nullptr) {
+        delete mCheckStates;
+        mCheckStates = new SparseBooleanArray(*ss->checkState);
+    }
+    if (ss->checkIdState != nullptr) {
+        delete mCheckedIdStates;
+        mCheckedIdStates = new LongSparseArray<int>(*ss->checkIdState);
+    }
+    mCheckedItemCount = ss->checkedItemCount;
+
+    requestLayout();   // AOSP AbsListView.java:1984 — the next layout applies the sync
+}
+}//namespace

@@ -13,6 +13,10 @@
 namespace cdroid{
 class ListPopupWindow;
 class CDROID_PUBLIC_API AbsListView:public AdapterView{//,Filter::FilterListener{
+public:
+    class SavedState;   // defined after the class (AOSP's static inner class)
+    Parcelable* onSaveInstanceState()override;      // AOSP public (AbsListView.java:1891)
+    void onRestoreInstanceState(Parcelable& state)override;   // :1989
 private:
     static constexpr float FLING_DESTRETCH_FACTOR = 4.f;
     static constexpr int OVERSCROLL_LIMIT_DIVISOR = 3;
@@ -502,6 +506,27 @@ public:
     void scrollListBy(int y);
     bool canScrollList(int direction);
     void reclaimViews(std::vector<View*>& views);
+};
+
+/* AOSP AbsListView.SavedState (AbsListView.java:1797-1887): the selection/
+ * scroll/choice state that survives save/restore. */
+class CDROID_PUBLIC_API AbsListView::SavedState:public View::BaseSavedState {
+public:
+    int64_t selectedId = -1;
+    int64_t firstId = -1;
+    int viewTop = 0;
+    int position = 0;
+    int height = 0;
+    std::string filter;
+    bool inActionMode = false;
+    int checkedItemCount = 0;
+    SparseBooleanArray* checkState = nullptr;      // owned (parcel ctor/assign)
+    LongSparseArray<int>* checkIdState = nullptr;  // owned
+public:
+    explicit SavedState(Parcelable* superState) : View::BaseSavedState(superState) {}
+    explicit SavedState(Parcel& in);
+    ~SavedState() override;
+    void writeToParcel(Parcel& out, int flags) override;
 };
 
 class CDROID_PUBLIC_API AbsListView::AbsRunnable:public View::ViewRunnable{
