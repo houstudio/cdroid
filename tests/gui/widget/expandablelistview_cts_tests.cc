@@ -8,9 +8,9 @@
 //        (the 3 ctor faces the port has; the 4-arg defStyleRes/style arms
 //        and the two XML-parser arms are not portable — no such ctor, no
 //        parser-built AttributeSets — coverage rides the null-attrs arms)
-//   testConstructorWithNullContext1 ...... DISABLED_ConstructorWithNullContext1
-//   testConstructorWithNullContext2 ...... DISABLED_ConstructorWithNullContext2
-//   testConstructorWithNullContext3 ...... DISABLED_ConstructorWithNullContext3
+//   testConstructorWithNullContext1 ...... ConstructorWithNullContext1
+//   testConstructorWithNullContext2 ...... ConstructorWithNullContext2
+//   testConstructorWithNullContext3 ...... ConstructorWithNullContext3
 //        (AOSP expects NPE; the port's ctor chain derefs the raw Context
 //        pointer — pointer UB, not an exception; same ledger entry as the
 //        ListView suite's null-context trio)
@@ -262,18 +262,24 @@ TEST_F(ExpandableListViewCts, Constructor) {
  * the port's View ctor chain derefs the raw Context pointer unconditionally
  * — pointer UB, not an exception. Kept as a compile-checked divergence case
  * (shared ledger entry with the ListView suite's null-context trio). */
-TEST_F(ExpandableListViewCts, DISABLED_ConstructorWithNullContext1) {
-    ExpandableListView a(nullptr);
+TEST_F(ExpandableListViewCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ExpandableListView w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext2 (same gap as 1).
-TEST_F(ExpandableListViewCts, DISABLED_ConstructorWithNullContext2) {
-    ExpandableListView a(nullptr, nullptr);
+TEST_F(ExpandableListViewCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ExpandableListView w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext3 (same gap as 1).
-TEST_F(ExpandableListViewCts, DISABLED_ConstructorWithNullContext3) {
-    ExpandableListView a(nullptr, nullptr, 0);
+TEST_F(ExpandableListViewCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ExpandableListView w(nullptr, nullptr, 0); }, std::invalid_argument);
 }
 
 // CTS testSetChildDivider: installs a drawable (the scenery bitmap maps to

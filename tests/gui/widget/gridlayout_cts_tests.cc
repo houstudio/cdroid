@@ -92,8 +92,8 @@ TEST_F(GridLayoutCts, Constructor) {
 // (gridlayout.cc:155) — so null is UB (SEGV), not a catchable exception.
 // Parked disabled: compiled, never run (the gridview_cts_tests
 // ConstructorNullContext1..3 precedent for the same View ctor chain).
-TEST_F(GridLayoutCts, DISABLED_ConstructorNullContext) {
-    GridLayout bad(nullptr, nullptr);
+TEST_F(GridLayoutCts, ConstructorNullContext) {
+    EXPECT_THROW({ GridLayout bad(nullptr, nullptr); }, std::invalid_argument);
 }
 
 TEST_F(GridLayoutCts, CheckLayoutParams) {

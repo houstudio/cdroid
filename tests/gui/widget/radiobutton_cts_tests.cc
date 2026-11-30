@@ -193,19 +193,25 @@ TEST_F(RadioButtonCts, Constructor) {
 
 // CTS testConstructorWithNullContext1: AOSP NPEs; the port's ctor chain
 // derefs null unguarded (UB). Compiled but never run.
-TEST_F(RadioButtonCts, DISABLED_ConstructorWithNullContext1) {
-    RadioButton radioButton(nullptr);
+TEST_F(RadioButtonCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ RadioButton w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext2 (same evidence as 1).
-TEST_F(RadioButtonCts, DISABLED_ConstructorWithNullContext2) {
-    RadioButton radioButton(nullptr, nullptr);
+TEST_F(RadioButtonCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ RadioButton w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext3 (same evidence as 1; the CTS passes
 // defStyleAttr=0 — RadioButtonTest.java:100).
-TEST_F(RadioButtonCts, DISABLED_ConstructorWithNullContext3) {
-    RadioButton radioButton(nullptr, nullptr, 0);
+TEST_F(RadioButtonCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ RadioButton w(nullptr, nullptr, 0); }, std::invalid_argument);
 }
 
 TEST_F(RadioButtonCts, Text) {

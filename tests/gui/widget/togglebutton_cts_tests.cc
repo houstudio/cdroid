@@ -112,18 +112,24 @@ TEST_F(ToggleButtonCts, Constructor) {
 
 // CTS testConstructorWithNullContext1: AOSP NPEs; the port's ctor chain
 // derefs null unguarded (UB). Compiled but never run.
-TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext1) {
-    ToggleButton toggle(nullptr);
+TEST_F(ToggleButtonCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ToggleButton w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext2 (same evidence as 1).
-TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext2) {
-    ToggleButton toggle(nullptr, nullptr);
+TEST_F(ToggleButtonCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ToggleButton w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext3 (same evidence as 1).
-TEST_F(ToggleButtonCts, DISABLED_ConstructorWithNullContext3) {
-    ToggleButton toggle(nullptr, nullptr, -1);
+TEST_F(ToggleButtonCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ToggleButton w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 TEST_F(ToggleButtonCts, AccessTextOn) {

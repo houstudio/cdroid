@@ -119,16 +119,22 @@ TEST_F(MactvCts, Constructor) {
 // construction SEGVs (null virtual dispatch) rather than throwing, so the
 // arms cannot assert either the AOSP NPE or a no-crash contract. UB, not a
 // throw: parked as DISABLED_ cases with real compile-checked bodies.
-TEST_F(MactvCts, DISABLED_ConstructorWithNullContext1) {
-    MultiAutoCompleteTextView m(nullptr);
+TEST_F(MactvCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MultiAutoCompleteTextView w(nullptr); }, std::invalid_argument);
 }
 
-TEST_F(MactvCts, DISABLED_ConstructorWithNullContext2) {
-    MultiAutoCompleteTextView m(nullptr, nullptr);
+TEST_F(MactvCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MultiAutoCompleteTextView w(nullptr, nullptr); }, std::invalid_argument);
 }
 
-TEST_F(MactvCts, DISABLED_ConstructorWithNullContext3) {
-    MultiAutoCompleteTextView m(nullptr, nullptr, -1);
+TEST_F(MactvCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MultiAutoCompleteTextView w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 // CTS testMultiAutoCompleteTextView: the per-token threshold arms.

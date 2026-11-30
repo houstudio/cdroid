@@ -38,20 +38,24 @@ TEST(ButtonCts, Constructor) {
 }
 
 TEST(ButtonCts, ConstructorWithNullContext1) {
-    // android-36 Button(Context) is @NonNull; the port ctor dereferences the
-    // pointer unguarded — NullPointerException is unrepresentable (UB).
-    GTEST_SKIP() << "Button(nullptr): null Context* is UB in the port, not an "
-                    "NPE (android-36 Button.java:57)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ Button w(nullptr); }, std::invalid_argument);
 }
+
 
 TEST(ButtonCts, ConstructorWithNullContext2) {
-    GTEST_SKIP() << "Button(nullptr, nullptr): null Context* is UB in the "
-                    "port, not an NPE (android-36 Button.java:62)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ Button w(nullptr, nullptr); }, std::invalid_argument);
 }
 
+
 TEST(ButtonCts, ConstructorWithNullContext3) {
-    GTEST_SKIP() << "Button(nullptr, nullptr, -1): null Context* is UB in the "
-                    "port, not an NPE (android-36 Button.java:67)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ Button w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
+
 
 }  // namespace

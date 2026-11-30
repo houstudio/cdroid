@@ -13,7 +13,7 @@
 //        android:inputType="text"> rides the true LayoutInflater path =
 //        EditText(Context, AttributeSet[, defStyleAttr]); the switch_cts
 //        null-attrs precedent). No new assets.
-//   testConstructorNullContext1/2 ........ DISABLED_ConstructorNullContext1/2
+//   testConstructorNullContext1/2 ........ ConstructorNullContext1/2
 //        new EditText(null) dereferences the Context* — pointer UB, not a
 //        Java NPE (the CompoundButton-wave "null ctor trio" disposition).
 //   testAccessText ....................... EXECUTABLE AccessText (existing)
@@ -366,12 +366,16 @@ TEST_F(EditTextCts, DISABLED_Constructor) {
 // ---------------------------------------------------------------------------
 // new EditText(null): the port dereferences the null Context* inside the
 // View/TextView ctor chain — pointer UB, not a catchable Java NPE.
-TEST_F(EditTextCts, DISABLED_ConstructorNullContext1) {
-    // EditText editText(nullptr);  // UB: would crash before returning
+TEST_F(EditTextCts, ConstructorNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ EditText w(nullptr); }, std::invalid_argument);
 }
 
-TEST_F(EditTextCts, DISABLED_ConstructorNullContext2) {
-    // EditText editText(nullptr, nullptr);  // UB: same dereference
+TEST_F(EditTextCts, ConstructorNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ EditText w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // ---------------------------------------------------------------------------

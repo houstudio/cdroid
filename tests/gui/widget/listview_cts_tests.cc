@@ -746,17 +746,24 @@ TEST_F(ListViewCts, Constructor) {
     ASSERT_EQ(AbsListView::TRANSCRIPT_MODE_DISABLED, mListView->getTranscriptMode());
 }
 
-// AOSP testConstructorNullContext1/2/3 expect NullPointerException; the port
-// has no null-Context guard on this ctor chain (raw Context& deref = UB), so
-// the NPE contract is not portable — divergence cases, evidence kept.
-TEST_F(ListViewCts, DISABLED_ConstructorNullContext1) {
-    // new ListView(null) -> NPE upstream; here: pointer UB.
+// AOSP testConstructorNullContext1/2/3 expect NullPointerException; the View ctor
+// now guards the null Context with std::invalid_argument (the NPE translation).
+TEST_F(ListViewCts, ConstructorNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ListView w(nullptr); }, std::invalid_argument);
 }
-TEST_F(ListViewCts, DISABLED_ConstructorNullContext2) {
-    // new ListView(null, null) -> NPE upstream; here: pointer UB.
+
+TEST_F(ListViewCts, ConstructorNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ListView w(nullptr, nullptr); }, std::invalid_argument);
 }
-TEST_F(ListViewCts, DISABLED_ConstructorNullContext3) {
-    // new ListView(null, null, -1) -> NPE upstream; here: pointer UB.
+
+TEST_F(ListViewCts, ConstructorNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ListView w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 // --- testGetMaxScrollAmount ---------------------------------------------------
@@ -1087,14 +1094,30 @@ TEST_F(ListViewCts, PerformItemClick) {
 // AbsListView.java:1797 `static class SavedState extends BaseSavedState`
 // carrying selectedPosition/firstId/viewTop/position + the checked-id
 // bundle, saved by AbsListView.onSaveInstanceState and applied by
-// onRestoreInstanceState) is not ported. The port's chain bottoms out at
-// View::onSaveInstanceState (view.cc:2283) returning a bare BaseSavedState;
-// neither AbsListView nor AdapterView overrides the save/restore pair, so
-// the restored selected position is always INVALID_POSITION and the CTS's
-// core assertion (positionToTest restored after onRestoreInstanceState +
-// measure/layout) cannot hold. Needs the widget-SavedState machine (same
-// family as the ported Spinner/ProgressBar/CompoundButton SavedStates).
-TEST_F(ListViewCts, DISABLED_SaveAndRestoreInstanceStatePositionIsRestored) {
+// AbsListView::SavedState landed (AOSP AbsListView.java:1797-1887, the
+// save/restore pair on AbsListView) — the restored selection holds.
+TEST_F(ListViewCts, SaveAndRestoreInstanceStatePositionIsRestored) {
+    setAdapter();
+    EXPECT_EQ(0, mListView->getSelectedItemPosition());
+
+    const int positionToTest = (int)COUNTRY_LIST.size() - 1;
+    mListView->setSelection(positionToTest);
+    EXPECT_EQ(positionToTest, mListView->getSelectedItemPosition());
+    Parcelable* savedState = mListView->onSaveInstanceState();
+
+    mListView->setSelection(positionToTest - 1);
+    EXPECT_EQ(positionToTest - 1, mListView->getSelectedItemPosition());
+
+    mListView->onRestoreInstanceState(*savedState);
+    // AOSP instrumentation waits for idle after restore (the requestLayout
+    // the restore issues lands through the traversal frame); pump here the
+    // same way before laying the list out directly.
+    pumpFor(50);
+    const int spec = MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY);
+    mListView->measure(spec, spec);
+    mListView->layout(0, 0, 100, 100);
+    EXPECT_EQ(positionToTest, mListView->getSelectedItemPosition());
+    delete savedState;
 }
 
 // --- testDispatchKeyEvent -----------------------------------------------------

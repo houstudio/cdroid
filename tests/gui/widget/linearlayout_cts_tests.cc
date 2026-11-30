@@ -468,8 +468,8 @@ TEST_F(LinearLayoutCts, Constructor) {
 
 // CTS testConstructorNullContext: AOSP expects NullPointerException; the
 // port's ctor chain derefs the Context* unguarded — null is UB, not an NPE.
-TEST_F(LinearLayoutCts, DISABLED_ConstructorNullContext) {
-    LinearLayout bad(nullptr, nullptr);
+TEST_F(LinearLayoutCts, ConstructorNullContext) {
+    EXPECT_THROW({ LinearLayout bad(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testAccessBaselineAligned: the linear_empty set/get arms + the three

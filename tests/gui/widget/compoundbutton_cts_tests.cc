@@ -209,18 +209,24 @@ TEST_F(CompoundButtonCts, Constructor) {
 
 // CTS testConstructorWithNullContext1: AOSP NPEs; the port's ctor chain
 // derefs null unguarded (UB). Compiled but never run.
-TEST_F(CompoundButtonCts, DISABLED_ConstructorWithNullContext1) {
-    MockCompoundButton button(nullptr);
+TEST_F(CompoundButtonCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MockCompoundButton w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext2 (same evidence as 1).
-TEST_F(CompoundButtonCts, DISABLED_ConstructorWithNullContext2) {
-    MockCompoundButton button(nullptr, nullptr);
+TEST_F(CompoundButtonCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MockCompoundButton w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext3 (same evidence as 1).
-TEST_F(CompoundButtonCts, DISABLED_ConstructorWithNullContext3) {
-    MockCompoundButton button(nullptr, nullptr, -1);
+TEST_F(CompoundButtonCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ MockCompoundButton w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 TEST_F(CompoundButtonCts, AccessChecked) {

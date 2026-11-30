@@ -163,8 +163,8 @@ TEST_F(AdapterViewCts, Constructor) {
 // not a catchable exception. Parked disabled: compiled, never run
 // (gridview_cts_tests' ConstructorNullContext1..3 carry the same evidence
 // for this same chain).
-TEST_F(AdapterViewCts, DISABLED_ConstructorWithNullContext) {
-    MockAdapterView adapterView(nullptr);
+TEST_F(AdapterViewCts, ConstructorWithNullContext) {
+    EXPECT_THROW({ MockAdapterView adapterView(nullptr); }, std::invalid_argument);
 }
 
 // CTS testAddView1: AOSP expects UnsupportedOperationException; the port's

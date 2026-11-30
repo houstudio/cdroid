@@ -161,18 +161,24 @@ TEST_F(CheckBoxCts, Constructor) {
 
 // CTS testConstructorWithNullContext1: AOSP NPEs; the port's ctor chain
 // derefs null unguarded (UB). Compiled but never run.
-TEST_F(CheckBoxCts, DISABLED_ConstructorWithNullContext1) {
-    CheckBox checkBox(nullptr);
+TEST_F(CheckBoxCts, ConstructorWithNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ CheckBox w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext2 (same evidence as 1).
-TEST_F(CheckBoxCts, DISABLED_ConstructorWithNullContext2) {
-    CheckBox checkBox(nullptr, nullptr);
+TEST_F(CheckBoxCts, ConstructorWithNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ CheckBox w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorWithNullContext3 (same evidence as 1).
-TEST_F(CheckBoxCts, DISABLED_ConstructorWithNullContext3) {
-    CheckBox checkBox(nullptr, nullptr, -1);
+TEST_F(CheckBoxCts, ConstructorWithNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ CheckBox w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 TEST_F(CheckBoxCts, Text) {

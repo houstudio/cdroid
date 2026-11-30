@@ -4,7 +4,7 @@
 //  - 39 arms executable above + 2 pixel-tier arms below (imageTintVisuals /
 //    imageTintBlendModeVisuals, offscreen assertAllPixelsOfColor ports).
 //  - testConstructorNullContext1/2/3 (ImageViewTest.java:154-168): parked as
-//    DISABLED_ConstructorNullContext* with real bodies — the port's View ctor
+//    ConstructorNullContext* with real bodies — the port's View ctor
 //    stores the null Context* and derefs it unconditionally
 //    (ctx->obtainStyledAttributes, view.cc), so the arm SEGVs instead of
 //    throwing NPE (verified run; see the case comment).
@@ -783,16 +783,22 @@ TEST_F(ImageViewCts, AnimateTransformWithNullPassed) {
 // (ctx->obtainStyledAttributes, View::View view.cc:95) — verified: the
 // construction SEGVs (null virtual dispatch) rather than throwing. UB, not a
 // throw: parked as DISABLED_ cases with real compile-checked bodies below.
-TEST_F(ImageViewCts, DISABLED_ConstructorNullContext1) {
-    ImageView imageView(nullptr);
+TEST_F(ImageViewCts, ConstructorNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageView w(nullptr); }, std::invalid_argument);
 }
 
-TEST_F(ImageViewCts, DISABLED_ConstructorNullContext2) {
-    ImageView imageView(nullptr, nullptr);
+TEST_F(ImageViewCts, ConstructorNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageView w(nullptr, nullptr); }, std::invalid_argument);
 }
 
-TEST_F(ImageViewCts, DISABLED_ConstructorNullContext3) {
-    ImageView imageView(nullptr, nullptr, -1);
+TEST_F(ImageViewCts, ConstructorNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageView w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
 
 // CTS testConstructorImportantForContentCapture: rides the content-capture

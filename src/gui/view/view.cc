@@ -97,6 +97,15 @@ int View::getFocusableAttribute(const TypedArray& a) {
 // TypedArray getters return ints directly (no string→enum map). The legacy string-keyed
 // fallback has been retired (apps are migrated to binary AXML).
 View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRes){
+    // AOSP: the ctor chain derefs the context immediately — View(Context)
+    // reaches ViewConfiguration.get(context) (View.java:5855-5875), so a
+    // null context surfaces as NullPointerException (CTS ButtonTest.java:
+    // 46-59 pins it). The port's UB-deref becomes the same explicit
+    // contract; std::invalid_argument is the tree's NPE translation
+    // (Toast::Toast, TableLayout::generateLayoutParams).
+    if (ctx == nullptr) {
+        throw std::invalid_argument("View: null context (AOSP NPE)");
+    }
     initView();                       // == this(context)
 
     mContext = ctx;
@@ -2394,6 +2403,7 @@ Parcelable* View::onSaveInstanceState(){
                 mStartActivityRequestWho ? *mStartActivityRequestWho : std::string());
         state->mIsAutofilled = isAutofilled();
         state->mAutofillViewId = mAutofillViewId;
+        state->setParcelName("android.view.View$BaseSavedState");
         return state;
     }
     return &BaseSavedState::EMPTY_STATE;
@@ -11431,6 +11441,21 @@ void View::BaseSavedState::writeToParcel(Parcel& out, int flags) {
     out.writeBoolean(mHideHighlight);
     out.writeInt(mAutofillViewId);
 }
+
+/* AOSP View.BaseSavedState.CREATOR ("android.view.View$BaseSavedState");
+ * ViewTest.testConstructors/CREATOR round-trips through it. The superState
+ * arm reads back as null (AbsSavedState's writeParcelable of EMPTY_STATE
+ * serializes the empty name = VAL_NULL's observable result). */
+static struct BaseSavedStateCreatorRegistration {
+    BaseSavedStateCreatorRegistration() {
+        Parcel::registerCreator("android.view.View$BaseSavedState",
+                [](Parcel& p) -> Parcelable* {
+            View::BaseSavedState* obj = new View::BaseSavedState(p);
+            obj->setParcelName("android.view.View$BaseSavedState");
+            return obj;
+        });
+    }
+} baseSavedStateCreatorRegistration;
 
 ///////////////////////////////////////////////////////////////////////////
 

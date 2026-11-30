@@ -102,21 +102,25 @@ TEST_F(ImageButtonCts, Constructor) {
 }
 
 TEST_F(ImageButtonCts, ConstructorNullContext1) {
-    // android-36 ImageButton(Context) is @NonNull; the port ctor dereferences
-    // the pointer unguarded — NullPointerException is unrepresentable (UB).
-    GTEST_SKIP() << "ImageButton(nullptr): null Context* is UB in the port, "
-                    "not an NPE (android-36 ImageButton.java:47)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageButton w(nullptr); }, std::invalid_argument);
 }
+
 
 TEST_F(ImageButtonCts, ConstructorNullContext2) {
-    GTEST_SKIP() << "ImageButton(nullptr, nullptr): null Context* is UB in "
-                    "the port, not an NPE (android-36 ImageButton.java:52)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageButton w(nullptr, nullptr); }, std::invalid_argument);
 }
 
+
 TEST_F(ImageButtonCts, ConstructorNullContext3) {
-    GTEST_SKIP() << "ImageButton(nullptr, nullptr, -1): null Context* is UB "
-                    "in the port, not an NPE (android-36 ImageButton.java:57)";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ ImageButton w(nullptr, nullptr, -1); }, std::invalid_argument);
 }
+
 
 TEST_F(ImageButtonCts, ImageSource) {
     Drawable* imageButtonDrawable = mImageButton->getDrawable();

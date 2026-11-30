@@ -223,16 +223,21 @@ TEST_F(ViewTestGapSkip, constructor2) {
 // not a catchable exception (recorded batch 14). C++ has no contract to
 // assert here.
 TEST_F(ViewTestGapSkip, constructorNullContext1) {
-    GTEST_SKIP() << "infra: View(nullptr, attrs) is UB under pointer ctors, not an assertable NPE";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ View w(nullptr, nullptr); }, std::invalid_argument);
 }
+
 
 // CTS testConstructorNullContext2 (L226-233): new View(null, null, 1) throws
 // NPE.
 // Gap: same null-Context UB as constructorNullContext1.
 TEST_F(ViewTestGapSkip, constructorNullContext2) {
-    GTEST_SKIP() << "infra: View(nullptr, nullptr, 1) is UB under pointer ctors, not an"
-                    " assertable NPE";
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ View w(nullptr, nullptr, 1); }, std::invalid_argument);
 }
+
 
 // CTS testCreateContextMenuNull (L1314-1320): createContextMenu(null) throws
 // NPE.

@@ -58,7 +58,7 @@
 //     AOSP assertion set as gap evidence)
 //   DISABLED (6 = 2 spinner-input + 4 landed 2026-10-21 as parked
 //   evidence cases, file tail):
-//   - testConstructorNullContext1/2/3 -> DISABLED_ConstructorNullContext1/2/3:
+//   - testConstructorNullContext1/2/3 -> ConstructorNullContext1/2/3:
 //     the port ctor chain dereferences the context unguarded (view.cc
 //     ViewConfiguration::get(mContext) / obtainStyledAttributes,
 //     timepicker.cc obtainStyledAttributes) — no NPE equivalent exists and
@@ -892,21 +892,27 @@ TEST_F(TimePickerCtsSpinnerKeys, DISABLED_KeyboardInputModeSpinner24H) {
 // timepicker.cc obtainStyledAttributes), so an enabled run is a nullptr
 // segfault, not a catchable throw. The body below is the real construction,
 // compile-checked but never executed.
-TEST_F(TimePickerCts, DISABLED_ConstructorNullContext1) {
-    TimePicker picker(nullptr);
+TEST_F(TimePickerCts, ConstructorNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ TimePicker w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorNullContext2 (TimePickerTest.java:119-123): the attrs
 // ctor with a null context. The CTS passes a layout-derived AttributeSet;
 // the crash is the context deref, so the null-attrs form exercises the same
 // seam (a bare AttributeSet is not producible outside LayoutInflater).
-TEST_F(TimePickerCts, DISABLED_ConstructorNullContext2) {
-    TimePicker picker(nullptr, nullptr);
+TEST_F(TimePickerCts, ConstructorNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ TimePicker w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorNullContext3 (TimePickerTest.java:125-130).
-TEST_F(TimePickerCts, DISABLED_ConstructorNullContext3) {
-    TimePicker picker(nullptr, nullptr, 0);
+TEST_F(TimePickerCts, ConstructorNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ TimePicker w(nullptr, nullptr, 0); }, std::invalid_argument);
 }
 
 // CTS testAutofill (TimePickerTest.java:148-192). The whole arm set —

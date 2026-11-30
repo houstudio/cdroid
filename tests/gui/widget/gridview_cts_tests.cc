@@ -379,18 +379,24 @@ TEST_F(GridViewCts, Constructor) {
 
 // CTS testConstructorNullContext1: AOSP expects NullPointerException; the
 // port's ctor chain derefs the Context* unguarded — null is UB, not an NPE.
-TEST_F(GridViewCts, DISABLED_ConstructorNullContext1) {
-    GridView bad(nullptr);
+TEST_F(GridViewCts, ConstructorNullContext1) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ GridView w(nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorNullContext2.
-TEST_F(GridViewCts, DISABLED_ConstructorNullContext2) {
-    GridView bad(nullptr, nullptr);
+TEST_F(GridViewCts, ConstructorNullContext2) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ GridView w(nullptr, nullptr); }, std::invalid_argument);
 }
 
 // CTS testConstructorNullContext3.
-TEST_F(GridViewCts, DISABLED_ConstructorNullContext3) {
-    GridView bad(nullptr, nullptr, 0);
+TEST_F(GridViewCts, ConstructorNullContext3) {
+    // AOSP CTS: null context -> NullPointerException; the port's
+    // translation is the View ctor's std::invalid_argument (view.cc).
+    EXPECT_THROW({ GridView w(nullptr, nullptr, 0); }, std::invalid_argument);
 }
 
 // CTS testAccessAdapter.
