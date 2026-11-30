@@ -824,7 +824,7 @@ void View::initView(){
     mOverScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS;
     mVerticalScrollbarPosition = 0;
     mUserPaddingLeft = mUserPaddingRight  = 0;
-    mUserPaddingTop  = mUserPaddingBottom = 0;
+    mUserPaddingBottom = 0;
     mPrivateFlags  = mPrivateFlags3 = 0;
     mPrivateFlags4 = 0;
     mPrivateFlags |= PFLAG_DRAWABLE_STATE_DIRTY;

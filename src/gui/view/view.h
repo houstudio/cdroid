@@ -725,7 +725,6 @@ protected:
 
     int mUserPaddingLeft; //set by the user to append to the scrollbar's size.
     int mUserPaddingRight;
-    int mUserPaddingTop;
     int mUserPaddingBottom;
     /* Cache the paddingStart set by the user to append to the scrollbar's size. */
     int mUserPaddingStart;
@@ -1771,10 +1770,10 @@ public:
     float mApplicationScale;
     int mWindowLeft;
     int mWindowTop;
-    int mAccessibilityWindowId;
+    int mAccessibilityWindowId = AccessibilityWindowInfo::UNDEFINED_WINDOW_ID;   // AOSP NSDMI (View.java:32372)
     int mAccessibilityFetchFlags;
     int mSystemUiVisibility = 0;
-    int mDisabledSystemUiVisibility;
+    int mDisabledSystemUiVisibility = 0;   // Java int default (View.java:32242 has no initializer)
     int mGlobalSystemUiVisibility;
     int mDisplayState;
     int mWindowVisibility;
@@ -1832,7 +1831,7 @@ public:
 class CDROID_PUBLIC_API View::TintInfo{
 public:
     RefPtr<ColorStateList>mTintList;
-    int mBlendMode;
+    int mBlendMode = -1;   // -1 == null; read chain (View.java:26699+) not ported
     int mTintMode;
     bool mHasTintMode;
     bool mHasTintList;
