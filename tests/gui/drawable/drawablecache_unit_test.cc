@@ -15,6 +15,7 @@
 #include <drawable/drawable.h>
 #include <content/androidfw/assetmanager2.h>   // cdroid::Theme (cacheGeneration) — test-only engine access
 #include <widget/internal_R.h>   // cdroid::internal::R::style (framework theme ids)
+#include <memory>
 
 #include "R.h"
 
@@ -31,6 +32,47 @@ constexpr int kDrawableD = gui_test::R::drawable::cts_ripple_radius;
 class DrawableCacheTest : public testing::Test {};
 
 } // namespace
+
+TEST_F(DrawableCacheTest, CacheKeyDoesNotTruncateDensity) {
+    App& ctx = App::getInstance();
+    Resources& resources = ctx.getResources();
+    constexpr int kDensity = 123;
+    constexpr int kDensityWithSameLow16Bits = kDensity + 0x10000;
+
+    Drawable* lowDensity = resources.getDrawableForDensity(
+        gui_test::R::color::color1, kDensity, nullptr);
+    ASSERT_NE(nullptr, lowDensity);
+    const auto lowDensityState = lowDensity->getConstantState();
+    delete lowDensity;
+
+    Drawable* highDensity = resources.getDrawableForDensity(
+        gui_test::R::color::color1, kDensityWithSameLow16Bits, nullptr);
+    ASSERT_NE(nullptr, highDensity);
+    const auto highDensityState = highDensity->getConstantState();
+    delete highDensity;
+
+    EXPECT_NE(lowDensityState.get(), highDensityState.get())
+        << "density values sharing their low 16 bits must not alias cache entries";
+
+    Drawable* repeatedHighDensity = resources.getDrawableForDensity(
+        gui_test::R::color::color1, kDensityWithSameLow16Bits, nullptr);
+    ASSERT_NE(nullptr, repeatedHighDensity);
+    EXPECT_EQ(highDensityState.get(), repeatedHighDensity->getConstantState().get());
+    delete repeatedHighDensity;
+}
+
+TEST_F(DrawableCacheTest, CacheKeyKeepsResourceTypeBits) {
+    App& ctx = App::getInstance();
+    Resources& resources = ctx.getResources();
+
+    // Both IDs have package 0x7f and entry index 0, but different type bytes.
+    std::unique_ptr<Drawable> color(resources.getDrawable(gui_test::R::color::color1));
+    std::unique_ptr<Drawable> adaptiveIcon(
+            resources.getDrawable(gui_test::R::drawable::adaptive_icon));
+    ASSERT_NE(nullptr, color);
+    ASSERT_NE(nullptr, adaptiveIcon);
+    EXPECT_NE(color->getConstantState().get(), adaptiveIcon->getConstantState().get());
+}
 
 // STRONG-ref hit: same id twice → the ConstantStates are identical (one
 // cached state served both), surviving the first prototype's deletion. Under

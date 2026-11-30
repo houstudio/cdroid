@@ -19,6 +19,7 @@
 #include <unordered_set>
 #include <fstream>
 #include <sstream>
+#include <functional>
 
 // androidfw native readers — hidden from resourcesimpl.h (the facade contract).
 #include <core/lrucache.h>                // LruCache (DrawableCache base)
@@ -45,6 +46,40 @@
 #include <content/fontresourcesparser.h> // <font-family> xml font documents (loadFont)
 #include <animation/animator.h>             // AnimatorCache: ConstantState<Animator*>
 #include <animation/statelistanimator.h>    // StateListAnimatorCache
+
+namespace cdroid {
+namespace detail {
+
+struct DrawableCacheKey {
+    uint32_t themeGeneration;
+    int32_t density;
+    uint32_t resourceId;
+
+    bool operator==(const DrawableCacheKey& other) const noexcept {
+        return themeGeneration == other.themeGeneration
+                && density == other.density
+                && resourceId == other.resourceId;
+    }
+};
+
+} // namespace detail
+} // namespace cdroid
+
+namespace std {
+
+template <>
+struct hash<cdroid::detail::DrawableCacheKey> {
+    size_t operator()(const cdroid::detail::DrawableCacheKey& key) const noexcept {
+        size_t seed = hash<uint32_t>()(key.themeGeneration);
+        seed ^= hash<int32_t>()(key.density) + static_cast<size_t>(0x9e3779b9)
+                + (seed << 6) + (seed >> 2);
+        seed ^= hash<uint32_t>()(key.resourceId) + static_cast<size_t>(0x9e3779b9)
+                + (seed << 6) + (seed >> 2);
+        return seed;
+    }
+};
+
+} // namespace std
 
 using namespace cdroid;
 using cdroid::ResTable_config;
@@ -674,15 +709,15 @@ static uint64_t themedCacheKey(int id, const void* themeEngine) {
     return (theme << 32) | (uint32_t)id;
 }
 
-// AOSP DrawableCache: the drawable cache key carries the density alongside
-// the theme generation (themedCacheKey packs theme+id only — the CSL/animator
-// caches share it and have no density axis). Layout: theme:48 | density:16 |
-// id:32; a uint32 generation never overruns 48 bits.
-static uint64_t drawableCacheKey(int id, int density, const void* themeEngine) {
-    const uint64_t theme = themeEngine
+// Keep the full identity tuple. Packing a 32-bit generation, density, and
+// resource ID into 64 bits truncates at least one axis and can cross-serve
+// drawables after theme churn or for unusual density requests.
+static cdroid::detail::DrawableCacheKey drawableCacheKey(
+    int id, int density, const void* themeEngine) {
+    const uint32_t theme = themeEngine
             ? static_cast<const cdroid::Theme*>(themeEngine)->cacheGeneration()
             : 0;
-    return (theme << 48) | ((uint64_t)(density & 0xFFFF) << 32) | (uint32_t)id;
+    return cdroid::detail::DrawableCacheKey{theme, density, static_cast<uint32_t>(id)};
 }
 
 // AOSP ThemedResourceCache.pruneLocked(): drop entries whose generation no
@@ -712,13 +747,8 @@ static void PruneRetiredThemedGenerations(EntryMap& entries, uint64_t& prunedVer
     }
 }
 
-// Same lazy gates, but the entry callback owns the erasure bookkeeping — the
-// DrawableCache must also drop its LRU node and unwind its byte accounting
-// when the prune retires an entry (MAJOR-2), and its key layout puts the
-// theme generation in the HIGH 16 bits (drawableCacheKey: theme<<48), not at
-// >>32 like the plain map caches — decoding it there would retire every
-// themed entry the moment the 64-entry prune gate opened (MAJOR-1). The
-// generationFor callback lets each cache decode its own key layout.
+// Same lazy gates for caches whose values need an erase callback. shouldDrop
+// owns any cache-specific key interpretation.
 template <typename EntryMap, typename ShouldDrop, typename OnErase>
 static void PruneRetiredThemedGenerationsCb(EntryMap& entries, uint64_t& prunedVersion,
                                             ShouldDrop shouldDrop, OnErase onErase) {
@@ -739,7 +769,7 @@ static void PruneRetiredThemedGenerationsCb(EntryMap& entries, uint64_t& prunedV
     }
 }
 
-class ResourcesImpl::DrawableCache : public cdroid::LruCache<uint64_t,
+class ResourcesImpl::DrawableCache : public cdroid::LruCache<cdroid::detail::DrawableCacheKey,
     std::shared_ptr<Drawable::ConstantState>> {
 public:
     DrawableCache()
@@ -770,11 +800,12 @@ public:
     uint64_t cachedBytesForTest() const { return (uint64_t)LruCache::size(); }
     size_t cachedCountForTest() const { return LruCache::snapshot().size(); }
 
-    std::shared_ptr<Drawable::ConstantState> get(uint64_t key) {
+    std::shared_ptr<Drawable::ConstantState> get(const cdroid::detail::DrawableCacheKey& key) {
         return LruCache::get(key);
     }
 
-    void put(uint64_t key, const std::shared_ptr<Drawable::ConstantState>& cs) {
+    void put(const cdroid::detail::DrawableCacheKey& key,
+            const std::shared_ptr<Drawable::ConstantState>& cs) {
         if (!cs) return;
         // A shared value is copied under the cache lock on lookup and releases
         // its reference on replacement, eviction, or cache destruction.
@@ -796,12 +827,12 @@ private:
         mPrunedVersion = version;
         std::unordered_set<uint32_t> live;
         Theme::CollectLiveCacheGenerations(live);
-        std::vector<uint64_t> doomed;
+        std::vector<cdroid::detail::DrawableCacheKey> doomed;
         for (const auto& kv : snapshot()) {
-            const uint32_t generation = static_cast<uint32_t>(kv.first >> 48);
+            const uint32_t generation = kv.first.themeGeneration;
             if (generation != 0 && live.count(generation) == 0) doomed.push_back(kv.first);
         }
-        for (uint64_t key : doomed) {
+        for (const cdroid::detail::DrawableCacheKey& key : doomed) {
             (void)LruCache::remove(key);
         }
     }
@@ -809,7 +840,8 @@ private:
     uint64_t mPrunedVersion = 0;
 
 protected:
-    int sizeOf(const uint64_t&, std::shared_ptr<Drawable::ConstantState> value) override {
+        int sizeOf(const cdroid::detail::DrawableCacheKey&,
+            std::shared_ptr<Drawable::ConstantState> value) override {
         return (int)std::min<uint64_t>(16 + value->estimateMemoryBytes(), 0x7fffffff);
     }
 };
