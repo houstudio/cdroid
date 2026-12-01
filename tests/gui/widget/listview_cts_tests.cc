@@ -1289,21 +1289,19 @@ TEST_F(ListViewCts, NoSelectableItems) {
 
 // --- testFullDetachHeaderViewOnScroll -----------------------------------------
 
-/* LEDGERED (night 1016): the header never enters the child array - the
- * post-addHeaderView traversal reaches ListView::layoutChildren with
- * mDataChanged ALREADY FALSE (onAdapterDataChanged set it true + called
- * requestLayout; gdb: layout#2 entry dataChanged=false, children=5 = the
- * pre-header data fill), so the dataChanged branch never re-fills with the
- * wrapped adapter and the header view never attaches (mOnAttachCount stays
- * 0 at :1260). The case then aborts before its sever, and TearDown's
- * detach walks the header-wrap's dangling inner adapter (UAF). Root
- * question for the fix pass: who consumes mDataChanged between
- * onAdapterDataChanged and the next layoutChildren. */
-TEST_F(ListViewCts, DISABLED_FullDetachHeaderViewOnScroll) {
+/* Reopened (1202): NOT the 1016 seam. gdb forensics: the flag flows CORRECTLY
+ * (dataChanged=true enters the post-add layout); the failure was the port's
+ * extra pumpFor(100) BETWEEN setAdapter and addHeaderView — AOSP runs both
+ * inside one runOnMainAndDrawSync (no layout in between). With a layout
+ * between them, selection materializes at data row 0; the wrap's
+ * findSyncPosition then re-pins the fill at position 1 (DummyAdapter's
+ * constant rowId 0 matches through the header offset), and fillUp has no
+ * room above the selection row to ever bind position 0 = the header. Same
+ * order as upstream now: setAdapter + addHeaderView before any pump. */
+TEST_F(ListViewCts, FullDetachHeaderViewOnScroll) {
     AttachDetachAwareView* header = new AttachDetachAwareView(&App::getInstance());
     DummyAdapter adapter(1000);
     mListView->setAdapter(&adapter);
-    pumpFor(100);
     mListView->addHeaderView(header);
     pumpFor(150);
     ASSERT_EQ(1, header->mOnAttachCount);
@@ -1327,21 +1325,14 @@ TEST_F(ListViewCts, DISABLED_FullDetachHeaderViewOnScroll) {
 
 // --- testFullDetachHeaderViewOnRelayout ---------------------------------------
 
-/* LEDGERED (night 1016): the header never enters the child array - the
- * post-addHeaderView traversal reaches ListView::layoutChildren with
- * mDataChanged ALREADY FALSE (onAdapterDataChanged set it true + called
- * requestLayout; gdb: layout#2 entry dataChanged=false, children=5 = the
- * pre-header data fill), so the dataChanged branch never re-fills with the
- * wrapped adapter and the header view never attaches (mOnAttachCount stays
- * 0 at :1260). The case then aborts before its sever, and TearDown's
- * detach walks the header-wrap's dangling inner adapter (UAF). Root
- * question for the fix pass: who consumes mDataChanged between
- * onAdapterDataChanged and the next layoutChildren. */
-TEST_F(ListViewCts, DISABLED_FullDetachHeaderViewOnRelayout) {
+/* Reopened (1202): same 1016-reclassification as OnScroll above - the flag
+ * flow was never broken; the port's extra pumpFor(100) between setAdapter
+ * and addHeaderView (upstream runs both in one frame) let selection pin the
+ * refill at the pre-wrap row and the header never bound. AOSP order now. */
+TEST_F(ListViewCts, FullDetachHeaderViewOnRelayout) {
     AttachDetachAwareView* header = new AttachDetachAwareView(&App::getInstance());
     DummyAdapter adapter(1000);
     mListView->setAdapter(&adapter);
-    pumpFor(100);
     mListView->addHeaderView(header);
     pumpFor(150);
     ASSERT_EQ(1, header->mOnAttachCount);
@@ -1361,21 +1352,14 @@ TEST_F(ListViewCts, DISABLED_FullDetachHeaderViewOnRelayout) {
 
 // --- testFullDetachHeaderViewOnScrollForFocus ---------------------------------
 
-/* LEDGERED (night 1016): the header never enters the child array - the
- * post-addHeaderView traversal reaches ListView::layoutChildren with
- * mDataChanged ALREADY FALSE (onAdapterDataChanged set it true + called
- * requestLayout; gdb: layout#2 entry dataChanged=false, children=5 = the
- * pre-header data fill), so the dataChanged branch never re-fills with the
- * wrapped adapter and the header view never attaches (mOnAttachCount stays
- * 0 at :1260). The case then aborts before its sever, and TearDown's
- * detach walks the header-wrap's dangling inner adapter (UAF). Root
- * question for the fix pass: who consumes mDataChanged between
- * onAdapterDataChanged and the next layoutChildren. */
-TEST_F(ListViewCts, DISABLED_FullDetachHeaderViewOnScrollForFocus) {
+/* Reopened (1202): same 1016-reclassification as OnScroll above - the flag
+ * flow was never broken; the port's extra pumpFor(100) between setAdapter
+ * and addHeaderView (upstream runs both in one frame) let selection pin the
+ * refill at the pre-wrap row and the header never bound. AOSP order now. */
+TEST_F(ListViewCts, FullDetachHeaderViewOnScrollForFocus) {
     AttachDetachAwareView* header = new AttachDetachAwareView(&App::getInstance());
     DummyAdapter adapter(1000);
     mListView->setAdapter(&adapter);
-    pumpFor(100);
     mListView->addHeaderView(header);
     pumpFor(150);
     ASSERT_EQ(1, header->mOnAttachCount);

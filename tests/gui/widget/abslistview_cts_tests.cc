@@ -159,12 +159,23 @@ using namespace cdroid;
 
 namespace {
 
-// CTS COUNTRY_LIST (truncated to a screenful — choice semantics do not
-// depend on the full 50-entry list; pointToPosition only needs stable rows).
+// CTS COUNTRY_LIST — the full 61 entries. The old 16-entry truncation fit
+// the 960x720 stage in one screen, so scroll-dependent cases
+// (SelectorOnScreen) hit the cannotScrollUp short-circuit and never
+// scrolled the selection off-screen; the real CTS list overflows a
+// phone viewport and so must ours.
 const std::vector<std::string> COUNTRY_LIST = {
         "Argentina", "Armenia", "Aruba", "Australia", "Belarus", "Belgium",
         "Belize", "Benin", "Botswana", "Brazil", "Cameroon", "China",
-        "Colombia", "Costa Rica", "Cyprus", "Denmark"};
+        "Colombia", "Costa Rica", "Cyprus", "Denmark", "Djibouti", "Ethiopia",
+        "Fiji", "Finland", "France", "Gabon", "Germany", "Ghana", "Haiti",
+        "Honduras", "Iceland", "India", "Indonesia", "Ireland", "Italy",
+        "Japan", "Kiribati", "Laos", "Lesotho", "Liberia", "Malaysia",
+        "Mongolia", "Myanmar", "Nauru", "Norway", "Oman", "Pakistan",
+        "Philippines", "Portugal", "Romania", "Russia", "Rwanda", "Singapore",
+        "Slovakia", "Slovenia", "Somalia", "Swaziland", "Togo", "Tuvalu",
+        "Uganda", "Ukraine", "United States", "Vanuatu", "Venezuela",
+        "Zimbabwe"};
 
 // CTS PositionArrayAdapter over simple_list_item_1: one CheckedTextView-grade
 // row per item; positions are identity ids (hasStableIds semantics by index).
@@ -1870,10 +1881,10 @@ TEST_F(AbsListViewCts, MultiSelectionWithLongPressAndTaps) {
         verifyCheckedState({firstVisiblePosition, positionForInitialSelection});
     }
 
-    // Scroll down (the 16-entry fixture content fits most panes; the scroll
-    // then settles immediately, which the assertions tolerate — the CTS's
-    // own emulateScrollToEnd ends on the last visible row either way).
-    flingTowardsEnd();
+    // Scroll down (AOSP: emulateScrollToEnd — repeated gestures until the
+    // last entry is visible; a single fling covers only half a pane and
+    // the 61-entry list no longer fits).
+    scrollListToEnd((int)COUNTRY_LIST.size() - 1);
     pumpFor(300);
     const int lastListPosition = (int)COUNTRY_LIST.size() - 1;
     if (lastListPosition != positionForInitialSelection) {
@@ -2020,8 +2031,11 @@ TEST_F(AbsListViewCts, SelectedChildViewEnabled) {
     }
 }
 
-/* LEDGERED (1017): selection-materialization family (getSelectedItemPosition == -1 after setSelection + pump) - the same seam as the ACTV/LPW ledgers. */
-TEST_F(AbsListViewCts, DISABLED_SelectorOnScreen) {
+/* Reopened (1201): the 1017 selection-materialization seam healed (selection
+ * materializes, the window-level drag resets touch mode — all earlier asserts
+ * pass). The case then needs an overflowing list to scroll the selection
+ * off-screen, so the fixture now carries the full CTS 61 entries. */
+TEST_F(AbsListViewCts, SelectorOnScreen) {
     // Leave touch-mode (AOSP setInTouchMode(false)).
     setAdapter();
     mListView->requestFocusFromTouch();
