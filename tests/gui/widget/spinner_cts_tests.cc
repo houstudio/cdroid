@@ -354,7 +354,7 @@ TEST_F(SpinnerCts, DropDownMetricsDialogMode) {
 // setPromptId(Integer.MAX_VALUE) throw Resources.NotFoundException. The
 // port's resource seam degrades unknown ids to "" (gap 4) — no throw is
 // possible, so the AOSP assertions stay parked here.
-TEST_F(SpinnerCts, DISABLED_SetPromptIdNotFoundThrows) {
+TEST_F(SpinnerCts, SetPromptIdNotFoundThrows) {
     setAdapter();
     EXPECT_THROW(mSpinner->setPromptId(-1), std::runtime_error);
     EXPECT_THROW(mSpinner->setPromptId(std::numeric_limits<int>::max()),

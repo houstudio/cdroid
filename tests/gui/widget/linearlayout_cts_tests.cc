@@ -544,7 +544,7 @@ TEST_F(LinearLayoutCts, AccessBaselineAlignedChildIndex) {
 // throws IllegalArgumentException for -1 / childCount (android-36
 // LinearLayout.java:654-659); the port's inline setter (linearlayout.h:134)
 // has no bounds check — framework gap, kept compiled and red.
-TEST_F(LinearLayoutCts, DISABLED_AccessBaselineAlignedChildIndex_OutOfRange) {
+TEST_F(LinearLayoutCts, AccessBaselineAlignedChildIndex_OutOfRange) {
     LinearLayout parent(mCtx);
     for (int i = 0; i < 3; i++) parent.addView(new ListView(mCtx));
 

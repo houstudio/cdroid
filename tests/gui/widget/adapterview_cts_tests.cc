@@ -474,7 +474,7 @@ TEST_F(AdapterViewCts, GetPositionForView) {
 // AdapterView::getPositionForView dereferences the argument
 // (`listItem->getParent()` on the null), so the call is a segfault, not an
 // exception. DISABLED pending a framework-side null guard.
-TEST_F(AdapterViewCts, DISABLED_GetPositionForNull) {
+TEST_F(AdapterViewCts, GetPositionForNull) {
     setArrayAdapter();
     measureAndLayout(LAYOUT_WIDTH, LAYOUT_HEIGHT);
     mAdapterView->getPositionForView(nullptr);

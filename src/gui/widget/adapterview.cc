@@ -282,6 +282,10 @@ int AdapterView::lookForSelectablePosition(int position, bool lookDown){
 }
 
 int AdapterView::getPositionForView(View* view){
+    // Port-side null guard: AOSP's try/NPE-on-null translation — the walk
+    // would deref the null; return the not-found sentinel instead (the
+    // "made it up to the window without finding this view" arm).
+    if (view == nullptr) return INVALID_POSITION;
     const int childCount = getChildCount();
     View* listItem = view;
     View* v;

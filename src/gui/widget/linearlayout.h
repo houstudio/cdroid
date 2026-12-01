@@ -18,6 +18,8 @@
 #ifndef UI_LIBUI_LINEARLAYOUT_H_
 #define UI_LIBUI_LINEARLAYOUT_H_
 #include <core/cdroidefs.h>
+#include <stdexcept>
+#include <string>
 
 #include <view/viewgroup.h>
 
@@ -133,7 +135,14 @@ public:
     void setBaselineAligned(bool baselineAligned);
     // AOSP set/getBaselineAlignedChildIndex (the member and getBaseline's
     // bounds logic predate the accessors).
-    void setBaselineAlignedChildIndex(int i) { mBaselineAlignedChildIndex = i; }
+    // android-36 LinearLayout.java:654-660: range-checked.
+    void setBaselineAlignedChildIndex(int i) {
+        if ((i < 0) || (i >= getChildCount())) {
+            throw std::invalid_argument("base aligned child index out of range (0, "
+                    + std::to_string(getChildCount()) + ")");
+        }
+        mBaselineAlignedChildIndex = i;
+    }
     int getBaselineAlignedChildIndex() const { return mBaselineAlignedChildIndex; }
     bool isMeasureWithLargestChildEnabled()const;
     void setMeasureWithLargestChildEnabled(bool enabled);
