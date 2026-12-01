@@ -3347,6 +3347,10 @@ void View::setOnClickListener(const OnClickListener& l){
     getListenerInfo()->mOnClickListener=l;
 }
 
+bool View::hasOnLongClickListeners()const{
+    return mListenerInfo && static_cast<bool>(mListenerInfo->mOnLongClickListener);
+}
+
 bool View::hasOnClickListeners()const{
     return mListenerInfo&&(mListenerInfo->mOnClickListener!=nullptr);
 }

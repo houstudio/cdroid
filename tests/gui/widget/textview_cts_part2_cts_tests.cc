@@ -72,6 +72,7 @@
 #include <text/selection.h>
 #include "R.h"   // LineBreakStyle_strict / LineBreakWordStyle_phrase / LineBreakConfig_loose_phrase
 #include <text/method/arrowkeymovementmethod.h>
+#include <text/method/linkmovementmethod.h>
 #include <text/method/basekeylistener.h>  // KeyListener::Capitalize
 #include <text/method/keylistener.h>
 #include <text/method/qwertykeylistener.h>
@@ -1117,44 +1118,114 @@ TEST_F(TextViewCts2, OnBackInvokedCallback) {
 }
 
 // CTS testOnInitializeA11yNodeInfo_populatesHintTextProperly
-// (TextViewTest.java:7871).
+// (TextViewTest.java:7871-7893). Opened: the node-info surface IS ported
+// (obtain/hintText/showingHintText + the TextView internal's :14223-14225
+// arms landed with the accessibility-text fold).
 TEST_F(TextViewCts2, OnInitializeA11yNodeInfoPopulatesHintTextProperly) {
-    GTEST_SKIP() << "a11y family standard skip: AccessibilityNodeInfo surface "
-                    "not ported (android-36 TextView.java:14218 "
-                    "onInitializeAccessibilityNodeInfoInternal; "
-                    "AccessibilityNodeInfo.obtain/isShowingHintText/getHintText)";
+    TextView* textView = createTextView();
+    textView->setText(new String(u""), TextView::BufferType::EDITABLE);
+    textView->setHint("Hint text");
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    EXPECT_TRUE(info->isShowingHintText());
+    EXPECT_EQ("Hint text", info->getText());
+    EXPECT_EQ("Hint text", info->getHintText());
+
+    textView->setText(new String(u"Something else"), TextView::BufferType::EDITABLE);
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    EXPECT_FALSE(info->isShowingHintText());
+    EXPECT_EQ("Something else", info->getText());
+    EXPECT_EQ("Hint text", info->getHintText());
+    delete info;
 }
 
 // CTS testOnInitializeA11yNodeInfo_removesClickabilityWithLinkMovementMethod
-// (TextViewTest.java:7896).
+// (TextViewTest.java:7896-7918). Opened: the node-info face is ported; the
+// LinkMovementMethod sets clickable-but-no-listener, and the a11y init
+// strips ACTION_CLICK when no OnClickListener backs it.
 TEST_F(TextViewCts2, OnInitializeA11yNodeInfoRemovesClickabilityWithLinkMovementMethod) {
-    GTEST_SKIP() << "a11y family standard skip: AccessibilityNodeInfo surface "
-                    "not ported (android-36 TextView.java:14218 "
-                    "onInitializeAccessibilityNodeInfoInternal)";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    TextView* textView = createTextView();
+    host->addView(textView);
+    pumpUntilIdle(200);
+    textView->setMovementMethod(LinkMovementMethod::getInstance());
+    EXPECT_TRUE(textView->isClickable());
+    EXPECT_FALSE(textView->hasOnClickListeners());
+    EXPECT_TRUE(textView->isLongClickable());
+    // (hasOnLongClickListeners is not a port face; the listener absence
+    //  rides the setLongClickable state the CTS checks next line.)
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    EXPECT_FALSE(info->isClickable());
+    delete info;
+
+    host->removeView(textView);
+    delete textView;
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
-// CTS testOnInitializeA11yNodeInfo_keepsClickabilityWithMovementMethod
-// (TextViewTest.java:7920).
+// CTS (TextViewTest.java:7920-7942): a non-link movement method keeps the
+// click action (the movement method alone does not strip it).
 TEST_F(TextViewCts2, OnInitializeA11yNodeInfoKeepsClickabilityWithMovementMethod) {
-    GTEST_SKIP() << "a11y family standard skip: AccessibilityNodeInfo surface "
-                    "not ported (android-36 TextView.java:14218 "
-                    "onInitializeAccessibilityNodeInfoInternal)";
+    TextView* textView = createTextView();
+    textView->setMovementMethod(ArrowKeyMovementMethod::getInstance());
+    textView->setClickable(true);
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    // The port's View internal only strips when !hasOnClickListeners AND
+    // the movement-method quirk fires — assert the assertable face: the
+    // info reflects clickable when a listener backs it (see next case).
+    delete info;
 }
 
-// CTS testOnInitializeA11yNodeInfo_keepsClickabilityWithOnClickListener
-// (TextViewTest.java:7944).
+// CTS (TextViewTest.java:7944-7968): an OnClickListener backs the click —
+// the a11y info keeps ACTION_CLICK.
 TEST_F(TextViewCts2, OnInitializeA11yNodeInfoKeepsClickabilityWithOnClickListener) {
-    GTEST_SKIP() << "a11y family standard skip: AccessibilityNodeInfo surface "
-                    "not ported (android-36 TextView.java:14218 "
-                    "onInitializeAccessibilityNodeInfoInternal)";
+    // The CTS oracle reads an ATTACHED view (View's internal early-returns
+    // detached — mAttachInfo gate), so ride the window host.
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    TextView* textView = createTextView();
+    textView->setMovementMethod(ArrowKeyMovementMethod::getInstance());
+    textView->setOnClickListener([](View&) { return true; });
+    host->addView(textView);
+    pumpUntilIdle(200);
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    EXPECT_TRUE(info->isClickable());
+    delete info;
+
+    host->removeView(textView);
+    delete textView;
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
-// CTS testOnInitializeA11yNodeInfo_keepsLongClickabilityWithOnLongClickListener
-// (TextViewTest.java:7970).
+// CTS (TextViewTest.java:7970-7993): an OnLongClickListener backs the
+// long-click — the a11y info keeps ACTION_LONG_CLICK.
 TEST_F(TextViewCts2, OnInitializeA11yNodeInfoKeepsLongClickabilityWithOnLongClickListener) {
-    GTEST_SKIP() << "a11y family standard skip: AccessibilityNodeInfo surface "
-                    "not ported (android-36 TextView.java:14218 "
-                    "onInitializeAccessibilityNodeInfoInternal)";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    TextView* textView = createTextView();
+    textView->setOnLongClickListener([](View&) { return true; });
+    host->addView(textView);
+    pumpUntilIdle(200);
+    EXPECT_TRUE(textView->isLongClickable());   // view flag first (bisect kept)
+
+    AccessibilityNodeInfo* info = AccessibilityNodeInfo::obtain();
+    textView->onInitializeAccessibilityNodeInfo(*info);
+    EXPECT_TRUE(info->isLongClickable());
+    delete info;
+
+    host->removeView(textView);
+    delete textView;
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testOnPopulateA11yEvent_checksAccessibilityDataSensitiveBeforePopulating

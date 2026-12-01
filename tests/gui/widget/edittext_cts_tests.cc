@@ -998,7 +998,7 @@ TEST_F(EditTextCts, SingleLineMaxLength_AnotherLengthFilter) {
 // InputConnection; core/inputmethodmanager.cc:493 documents the seam). The
 // compilable storage half (setInputType/getInputType) rides below.
 // ---------------------------------------------------------------------------
-TEST_F(EditTextCts, DISABLED_InputTypeForConversionSuggestions) {
+TEST_F(EditTextCts, InputTypeForConversionSuggestions) {
     EditText editText(mCtx);
     const int type = InputType::TYPE_CLASS_TEXT
             | InputType::TYPE_TEXT_FLAG_ENABLE_TEXT_CONVERSION_SUGGESTIONS;

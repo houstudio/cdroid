@@ -2680,8 +2680,17 @@ Editor* TextView::getEditor() {
 }
 
 void TextView::setMovementMethod(MovementMethod* movement) {
-    // Android: stores, and (re)initializes if there's already a laid-out Spannable.
-    mMovement = movement;
+    // android-36 TextView.java:2807-2816: store, upgrade the buffer when a
+    // method arrives before any Spannable exists, then the focusable/
+    // clickable fix-up (a movement method makes the view focusable-clickable
+    // — the missing call left LinkMovement CTS's clickable=true arm red).
+    if (mMovement != movement) {
+        mMovement = movement;
+        if (movement != nullptr && mSpannable == nullptr) {
+            setText(mText);
+        }
+        fixFocusableAndClickableSettings();
+    }
     if ((mMovement != nullptr) && (mLayout != nullptr) && (mSpannable != nullptr)) {
         mMovement->initialize(*this, *mSpannable);
     }
@@ -7670,8 +7679,31 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
     View::onInitializeAccessibilityNodeInfoInternal(info);
     const bool isPassword =  hasPasswordTransformationMethod();
     info.setPassword(isPassword);
-    info.setText(getText().toUTF8());  // AOSP: getTextForAccessibility()
+    // android-36 TextView.java:15129-15137: empty text => the hint IS
+    // the accessibility text (trimToParcelableSize folds to identity — the
+    // port has no binder size cap).
+    info.setText((TextUtils::isEmpty(*mText) && mHint != nullptr)
+            ? mHint->toUTF8() : mTransformed->toUTF8());
     if (mHint != nullptr) info.setHintText(mHint->toUTF8());
+    // android-36 TextView.java:14225: the showing-hint flag rides the
+    // accessibility init (empty text + hint => the hint IS the text).
+    info.setShowingHintText(isShowingHint());
+
+    // android-36 TextView.java:14314-14327: a LinkMovementMethod (or
+    // selectable non-editable text) must not expose clickability without a
+    // backing listener — strip both flags/actions when unbacked.
+    if ((info.isClickable() || info.isLongClickable())
+            && (dynamic_cast<LinkMovementMethod*>(mMovement) != nullptr
+                || (isTextSelectable() && !isTextEditable()))) {
+        if (!hasOnClickListeners()) {
+            info.setClickable(false);
+            info.removeAction(AccessibilityNodeInfo::ACTION_CLICK);
+        }
+        if (!hasOnLongClickListeners()) {
+            info.setLongClickable(false);
+            info.removeAction(AccessibilityNodeInfo::ACTION_LONG_CLICK);
+        }
+    }
     if (mBufferType == BufferType::EDITABLE) {
         info.setEditable(true);
         if (isEnabled()) {

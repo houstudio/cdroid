@@ -1260,6 +1260,9 @@ public:
     void  setWillNotDraw(bool willNotDraw);
     const Rect getClientRect()const;
     bool  hasOnClickListeners()const;
+    // android-36 View.hasOnLongClickListeners (View.java:10649): the
+    // long-click arm of the listener-presence pair.
+    bool  hasOnLongClickListeners()const;
     virtual void setOnClickListener(const OnClickListener& l);
     virtual void setOnLongClickListener(const OnLongClickListener& l);
     void setOnContextClickListener(const OnContextClickListener& l);
