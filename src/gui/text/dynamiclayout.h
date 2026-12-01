@@ -13,6 +13,10 @@
 namespace cdroid{
 class Editable;
 class CDROID_PUBLIC_API DynamicLayout :public Layout {
+    /* TextView::stripFragileWatcherRecords names the private ChangeWatcher
+     * to strip its records from wrapped buffer copies — the span-record UAF
+     * family's GC-compensation (see TextView's factory comment). */
+    friend class TextView;
 private:
     static constexpr int PRIORITY = 128;
     static constexpr int BLOCK_MINIMUM_CHARACTER_LENGTH = 400;

@@ -169,6 +169,10 @@ private:
     Paint *mGesturePreviewHighlightPaint = nullptr;
     Spannable::Factory mSpannableFactory;
     Editable::Factory mEditableFactory;
+    /* The factories' GC-compensation (see the ctor comment in textview.cc):
+     * strips the framework's own lifetime-fragile watcher records from a
+     * freshly wrapped buffer, while their owners are still alive. */
+    static void stripFragileWatcherRecords(Spannable* wrapped);
     ViewTreeObserver::OnPreDrawListener mOnPreDrawListener;
 
     cdroid::RefPtr<ColorStateList> mTextColor;

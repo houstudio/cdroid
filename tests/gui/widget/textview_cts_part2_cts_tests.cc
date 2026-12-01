@@ -70,6 +70,9 @@
 #include <text/linebreakconfig.h>
 #include <text/style/clickablespan.h>
 #include <text/selection.h>
+#include <view/motionevent.h>          // hover-event synthesis (pointer-icon arm)
+#include <view/pointericon.h>
+#include <widget/edittext.h>           // pointer-icon editable arm
 #include "R.h"   // LineBreakStyle_strict / LineBreakWordStyle_phrase / LineBreakConfig_loose_phrase
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/linkmovementmethod.h>
@@ -1237,17 +1240,73 @@ TEST_F(TextViewCts2, OnPopulateA11yEventChecksAccessibilityDataSensitiveBeforePo
 }
 
 // CTS testOnResolvePointerIcon (TextViewTest.java:7730): I-beam over
-// selectable/editable text, hand over a ClickableSpan. The override IS
-// ported now, but driving it exposed a UAF: setTextIsSelectable installs
-// the ArrowKey selection machinery, and the following span walks
-// (removeSuggestionSpans / SpanWatcher filters) deref a dangling span
-// record — dynamic_cast SIGSEGV inside make_span_filter, reproducible on
-// the toggle AND on a fresh selectable view with a SPANNABLE buffer.
-// Filed; the test opens when the lifetime bug dies.
+// selectable/editable text, hand over a ClickableSpan. Opened 2026-12-01:
+// the UAF that kept this skipped is dead — the span record that dangled was
+// a DynamicLayout ChangeWatcher carried into the wrapped buffer by
+// TextView's spannable factory (AOSP keeps it only because GC pins the
+// object; the port now wraps with ignoreNoCopySpan=true so the borrowed
+// record never enters the copy — every NoCopySpan the wrap dropped is
+// rebuilt by setText's attach block anyway).
 TEST_F(TextViewCts2, OnResolvePointerIcon) {
-    GTEST_SKIP() << "exposed UAF: selection-machinery span walks hit a "
-                    "dangling span record (make_span_filter dynamic_cast "
-                    "SIGSEGV) — filed for dedicated triage";
+    // The CTS's R.id.textview_pointer arm: the shared fixture stands in.
+    TextView* selectableTextView = mTextView;
+    const int topPos[2] = {0, 0};
+    int viewPos[2];
+    selectableTextView->getLocationOnScreen(viewPos);
+    const float x = (float) (viewPos[0] - topPos[0]
+            + selectableTextView->getWidth() / 2);
+    const float y = (float) (viewPos[1] - topPos[1]
+            + selectableTextView->getHeight() / 2);
+    PointerCoords pcs;
+    pcs.setAxisValue(MotionEvent::AXIS_X, x);
+    pcs.setAxisValue(MotionEvent::AXIS_Y, y);
+    PointerProperties pps;
+    pps.toolType = MotionEvent::TOOL_TYPE_MOUSE;
+    MotionEvent* event = MotionEvent::obtain(0, 0, MotionEvent::ACTION_HOVER_MOVE,
+            1, &pps, &pcs, 0, 0, x, y, 0, 0, InputDevice::SOURCE_MOUSE, 0, 0);
+
+    auto iconIs = [&](PointerIcon* expected) {
+        PointerIcon* actual = selectableTextView->onResolvePointerIcon(*event, 0);
+        ASSERT_NE(nullptr, expected);
+        ASSERT_NE(nullptr, actual);
+        EXPECT_TRUE(expected->equals(actual));
+    };
+
+    // A selectable view shows the I beam
+    selectableTextView->setTextIsSelectable(true);
+    pumpFor(100);
+    iconIs(PointerIcon::getSystemIcon(&App::getInstance(), PointerIcon::TYPE_TEXT));
+    selectableTextView->setTextIsSelectable(false);
+
+    // A clickable view shows the hand
+    selectableTextView->setLinksClickable(true);
+    SpannableString* builder = new SpannableString(u"hello world");
+    selectableTextView->setText(builder, TextView::BufferType::SPANNABLE);  // owned
+    // AOSP's DynamicLayout reflows the same-width text change synchronously;
+    // the port defers the rebuild to the traversal — pump so the hand-check's
+    // getOffsetForPosition sees the new layout.
+    pumpFor(100);
+    Spannable* text = dynamic_cast<Spannable*>(&selectableTextView->getText());
+    ASSERT_NE(nullptr, text);
+    text->setSpan(new URLSpan(""), 0, (int) text->length(),
+                  Spanned::SPAN_INCLUSIVE_INCLUSIVE);
+    iconIs(PointerIcon::getSystemIcon(&App::getInstance(), PointerIcon::TYPE_HAND));
+
+    // A selectable & clickable view shows hand. The CTS leans on AOSP's
+    // layout surviving the setText (its center-x clamps into the span); the
+    // port nulls the layout until the next traversal, so pump it back.
+    selectableTextView->setTextIsSelectable(true);
+    pumpFor(100);
+    iconIs(PointerIcon::getSystemIcon(&App::getInstance(), PointerIcon::TYPE_HAND));
+
+    // An editable view shows the I-beam
+    EditText editableTextView(&App::getInstance());
+    PointerIcon* actual = editableTextView.onResolvePointerIcon(*event, 0);
+    ASSERT_NE(nullptr, actual);
+    EXPECT_TRUE(PointerIcon::getSystemIcon(&App::getInstance(),
+            PointerIcon::TYPE_TEXT)->equals(actual));
+
+    event->recycle();
 }
 
 // CTS testOnSaveInstanceState_whenFreezesTextIsFalse

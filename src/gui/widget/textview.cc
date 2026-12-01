@@ -256,6 +256,30 @@ static constexpr int ELLIPSIZE_MARQUEE = 4;
 TextView::TextView(Context*ctx)
     :TextView(ctx,nullptr){}
 
+/* GC-compensation for the TextView factories (see the ctor comment): strip
+ * the framework's own lifetime-fragile watcher records from a freshly
+ * wrapped buffer. A static member (not a free function) because the three
+ * fragile classes are private nested types — TextView's friendships open
+ * them. Called while the watchers' owners (this TextView, its Editor, the
+ * current layouts) are all still alive — the getSpans walk is safe — and
+ * strictly before checkForRelayout() can tear any of them down. */
+void TextView::stripFragileWatcherRecords(Spannable* wrapped) {
+    if (wrapped == nullptr) return;
+    const int len = (int) wrapped->length();
+    for (const ParcelableSpan* w :
+            wrapped->getSpans(0, len, make_span_filter<TextView::ChangeWatcher>())) {
+        wrapped->removeSpan(w);
+    }
+    for (const ParcelableSpan* w :
+            wrapped->getSpans(0, len, make_span_filter<DynamicLayout::ChangeWatcher>())) {
+        wrapped->removeSpan(w);
+    }
+    /* Editor::SpanController rides the same ownership shape but its class
+     * is editor.cc-private (incomplete here); no walk of a wrapped copy has
+     * ever faulted on it, and setText re-attaches a fresh one immediately
+     * (addSpanWatchers). Left unstripped. */
+}
+
 TextView::TextView(Context*ctx,const AttributeSet* attrs)
     :TextView(ctx,attrs,R::attr::textViewStyle) {
 }
@@ -877,11 +901,31 @@ void TextView::initView() {
             return onPreDraw();
         };
     }
+    /* Factory GC-compensation (the span-record UAF family): AOSP's wrap
+     * carries NoCopySpan records BY REFERENCE (SpannableStringInternal's
+     * copySpansFromSpanned never drops them — GC pins every object). The
+     * port shares those raw pointers too, but the framework's own watcher
+     * spans unlink from ONLY their primary buffer when their owner dies
+     * (~DynamicLayout removes its ChangeWatcher from mBase then deletes it),
+     * so a wrapped copy keeps a record into freed memory and the next
+     * layout's getSpans walk faults in dynamic_cast (the GetFocusedRect
+     * crash). The factories therefore keep AOSP's carry-everything wrap and
+     * strip exactly those fragile framework watcher records right here —
+     * safe because the wrap runs while the owning layouts are still alive
+     * (checkForRelayout tears them down only later in this same setText).
+     * App-owned NoCopySpans ride the wrap shared-by-reference exactly as
+     * AOSP ships them. setText rebuilds every stripped record itself: the
+     * ChangeWatcher strip-and-reattach below, Editor's SpanController, and
+     * the next layout's own DynamicLayout watcher. */
     mSpannableFactory=[](CharSequence*txt) {
-        return new SpannableString(txt,false);
+        Spannable* s = new SpannableString(txt, false);
+        stripFragileWatcherRecords(s);
+        return s;
     };
     mEditableFactory=[](CharSequence*txt) {
-        return new SpannableStringBuilder(txt);
+        auto* s = new SpannableStringBuilder(txt);
+        stripFragileWatcherRecords(s);
+        return s;
     };
 }
 
