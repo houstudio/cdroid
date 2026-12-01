@@ -8,7 +8,10 @@ class Parcel;   // cdroid::Parcel (core/parcel.h) - the parcel channel Parcelabl
  * empty tag base: putExtra(String, Serializable)/getSerializableExtra store
  * and cast the borrowed pointer (in-memory semantics; the wire format is the
  * binder-domain deferral). */
-class CDROID_PUBLIC_API Serializable {};
+class CDROID_PUBLIC_API Serializable {
+public:
+    virtual ~Serializable() = default;   // dynamic_cast needs polymorphism
+};
 
 class CDROID_PUBLIC_API Parcelable {
 public:

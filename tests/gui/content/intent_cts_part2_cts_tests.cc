@@ -78,6 +78,7 @@
 //    "#Intent;" fragment (intent.cc:196/236), matching the Java
 //    URISyntaxException expectation.
 #include <gtest/gtest.h>
+#include <text/String.h>
 
 #include <cstdint>
 #include <memory>
@@ -143,6 +144,12 @@ std::string flattenToShortString(const ComponentName& name) {
 
 // CTS TestParcelable (IntentTest.java:2306) — the Parcelable the suite
 // round-trips. CREATOR is parcel-family, omitted.
+class TestSerializable : public Serializable {
+public:
+    std::string Name;
+    bool operator==(const TestSerializable& o) const { return Name == o.Name; }
+};
+
 class TestParcelable : public Parcelable {
 public:
     explicit TestParcelable(int v) : value(v) {}
@@ -178,11 +185,13 @@ TEST_F(IntentCts2, testRemoveExtra) {
     EXPECT_EQ("", mIntent.getStringExtra(TEST_EXTRA_NAME));
 }
 
-// IntentTest.java:173 testGetCharSequenceExtra
+// IntentTest.java testGetCharSequenceExtra. Opened.
 TEST_F(IntentCts2, testGetCharSequenceExtra) {
-    GTEST_SKIP() << "not portable: Intent.getCharSequenceExtra(String name)"
-                    " (android-36 Intent.java:9556) and putExtra(String name,"
-                    " CharSequence value) (Intent.java:10768) are not ported";
+    String expected(u"CharSequencetest");
+    mIntent.putExtra(TEST_EXTRA_NAME, &expected);
+    CharSequence* target = mIntent.getCharSequenceExtra(TEST_EXTRA_NAME);
+    ASSERT_NE(nullptr, target);
+    EXPECT_EQ(expected.toUTF16(), target->toUTF16());
 }
 
 // Registry route (AOSP CREATOR dispatch): writeParcelable writes the class
@@ -550,12 +559,12 @@ TEST_F(IntentCts2, testPutExtra9) {
     EXPECT_EQ(expected, mIntent.getStringExtra(TEST_EXTRA_NAME));
 }
 
-// IntentTest.java:594 testPutExtra10 (CharSequence)
+// IntentTest.java testPutExtra10. Opened: the CharSequence extra pair.
 TEST_F(IntentCts2, testPutExtra10) {
-    GTEST_SKIP() << "not portable: Intent.putExtra(String name, CharSequence"
-                    " value) (android-36 Intent.java:10768) and"
-                    " getCharSequenceExtra(String) (Intent.java:9556) are not"
-                    " ported";
+    String expected(u"testString");
+    EXPECT_EQ(nullptr, mIntent.getCharSequenceExtra(TEST_EXTRA_NAME));
+    mIntent.putExtra(TEST_EXTRA_NAME, &expected);
+    EXPECT_EQ(&expected, mIntent.getCharSequenceExtra(TEST_EXTRA_NAME));
 }
 
 // IntentTest.java:602 testPutExtra11 (Parcelable)
@@ -577,12 +586,15 @@ TEST_F(IntentCts2, testPutExtra12) {
     EXPECT_EQ(expected, mIntent.getParcelableArrayExtra(TEST_EXTRA_NAME));
 }
 
-// IntentTest.java:616 testPutExtra13 (Serializable)
+// IntentTest.java testPutExtra13. Opened: the Serializable extra pair.
 TEST_F(IntentCts2, testPutExtra13) {
-    GTEST_SKIP() << "not portable: Intent.putExtra(String name, Serializable"
-                    " value) (android-36 Intent.java:10932) and"
-                    " getSerializableExtra(String) (Intent.java:9679) are not"
-                    " ported";
+    TestSerializable expected;
+    expected.Name = "testName";
+    mIntent.putExtra(TEST_EXTRA_NAME, &expected);
+    TestSerializable* target =
+            dynamic_cast<TestSerializable*>(mIntent.getSerializableExtra(TEST_EXTRA_NAME));
+    ASSERT_NE(nullptr, target);
+    EXPECT_TRUE(expected == *target);
 }
 
 // IntentTest.java:626 testPutExtra14 (boolean[])
@@ -665,17 +677,15 @@ TEST_F(IntentCts2, testPutExtra24) {
                     " (Intent.java:9913) and android.os.Binder are not ported";
 }
 
-// IntentTest.java:712 testPutParcelableArrayListExtra
+// IntentTest.java testPutParcelableArrayListExtra. Opened: the CTS's
+// putExtra(String, ArrayList<Intent>) rides the vector<Parcelable*> overload.
 TEST_F(IntentCts2, testPutParcelableArrayListExtra) {
-    // Java: ArrayList<Intent> expected; mIntent.putExtra(name, expected) —
-    // resolves to putExtra(String, Serializable) (Intent.java:10932);
-    // getParcelableArrayListExtra (Intent.java:9643) reads it back.
-    GTEST_SKIP() << "not portable: putExtra(String, Serializable) (android-36"
-                    " Intent.java:10932) and getParcelableArrayListExtra(String)"
-                    " (Intent.java:9643) are not ported; putParcelableArrayList"
-                    "Extra (Intent.java:10837) is declared at src/gui/core/"
-                    "intent.h:366 but commented out at intent.cc:1405 (would"
-                    " not link)";
+    Intent intent(TEST_ACTION);
+    std::vector<Parcelable*> expected{&intent};
+    mIntent.putExtra(TEST_EXTRA_NAME, expected);
+    std::vector<Parcelable*> target = mIntent.getParcelableArrayListExtra(TEST_EXTRA_NAME);
+    ASSERT_EQ(1u, target.size());
+    EXPECT_EQ(&intent, target[0]);
 }
 
 // IntentTest.java:719 testToString
@@ -699,12 +709,14 @@ TEST_F(IntentCts2, testGetStringArrayListExtra) {
     EXPECT_EQ(expected, mIntent.getStringArrayListExtra(TEST_EXTRA_NAME));
 }
 
-// IntentTest.java:742 testGetCharSequenceArrayListExtra
+// IntentTest.java testGetCharSequenceArrayListExtra. Opened.
 TEST_F(IntentCts2, testGetCharSequenceArrayListExtra) {
-    GTEST_SKIP() << "not portable: Intent.getCharSequenceArrayListExtra(String"
-                    " name) (android-36 Intent.java:9740) and putCharSequence-"
-                    "ArrayListExtra(String, ArrayList<CharSequence>)"
-                    " (Intent.java:10908) are not ported";
+    String element(u"testCharSequence");
+    std::vector<CharSequence*> expected{&element};
+    mIntent.putCharSequenceArrayListExtra(TEST_EXTRA_NAME, expected);
+    std::vector<CharSequence*> target = mIntent.getCharSequenceArrayListExtra(TEST_EXTRA_NAME);
+    ASSERT_EQ(1u, target.size());
+    EXPECT_EQ(&element, target[0]);
 }
 
 // IntentTest.java:751 testResolveActivityInfo
@@ -1996,12 +2008,15 @@ TEST_F(IntentCts2, testGetStringArrayExtra) {
     EXPECT_EQ(expected, mIntent.getStringArrayExtra(TEST_EXTRA_NAME));
 }
 
-// IntentTest.java:2010 testGetCharSequenceArrayExtra
+// IntentTest.java testGetCharSequenceArrayExtra. Opened (string-array slot:
+// CharSequence[] vs String[] is a toString equivalence in the oracle).
 TEST_F(IntentCts2, testGetCharSequenceArrayExtra) {
-    GTEST_SKIP() << "not portable: Intent.getCharSequenceArrayExtra(String"
-                    " name) (android-36 Intent.java:9880) is not ported (the"
-                    " CTS put leg uses putExtra(String, String[]), which IS"
-                    " ported — the getter is the gap)";
+    mIntent.putExtra(TEST_EXTRA_NAME, std::vector<std::string>{"1d", "2d", "3d"});
+    std::vector<std::string> target = mIntent.getCharSequenceArrayExtra(TEST_EXTRA_NAME);
+    ASSERT_EQ(3u, target.size());
+    EXPECT_EQ("1d", target[0]);
+    EXPECT_EQ("2d", target[1]);
+    EXPECT_EQ("3d", target[2]);
 }
 
 // IntentTest.java:2017 testGetByteArrayExtra
@@ -2184,12 +2199,15 @@ TEST_F(IntentCts2, testGetByteExtra) {
     EXPECT_EQ(expected, mIntent.getByteExtra(TEST_EXTRA_NAME, 1));
 }
 
-// IntentTest.java:2151 testGetSerializableExtra
+// IntentTest.java testGetSerializableExtra. Opened.
 TEST_F(IntentCts2, testGetSerializableExtra) {
-    GTEST_SKIP() << "not portable: Intent.putExtra(String name, Serializable"
-                    " value) (android-36 Intent.java:10932) and"
-                    " getSerializableExtra(String) (Intent.java:9679) are not"
-                    " ported";
+    TestSerializable expected;
+    expected.Name = "testName";
+    mIntent.putExtra(TEST_EXTRA_NAME, &expected);
+    TestSerializable* target =
+            dynamic_cast<TestSerializable*>(mIntent.getSerializableExtra(TEST_EXTRA_NAME));
+    ASSERT_NE(nullptr, target);
+    EXPECT_EQ("testName", target->Name);
 }
 
 // IntentTest.java:2162 testGetSerializableExtraTypeSafe_withMismatchingType_returnsNull
