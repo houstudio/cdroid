@@ -615,8 +615,12 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
             break;
         }
         // --- not supported (deps not ported): AOSP structure preserved, no-op ---
-        case R::styleable::View_outlineSpotShadowColor:      // shadows unsupported
-        case R::styleable::View_outlineAmbientShadowColor:   // shadows unsupported
+        case R::styleable::View_outlineSpotShadowColor:      // View.java:6539
+            setOutlineSpotShadowColor(a->getColor(attr, 0xFF000000));
+            break;
+        case R::styleable::View_outlineAmbientShadowColor:   // View.java:6542
+            setOutlineAmbientShadowColor(a->getColor(attr, 0xFF000000));
+            break;
         case R::styleable::View_forceDarkAllowed:            // RenderNode
         case R::styleable::View_autofillHints:               // AutofillManager not ported
         case R::styleable::View_importantForAutofill:        // AutofillManager not ported
@@ -4279,6 +4283,31 @@ void View::setNextClusterForwardId(int nextClusterForwardId){
     mNextClusterForwardId = nextClusterForwardId;
 }
 
+
+// android-36 View.java:20437-20441/:20466-20470 — the RenderNode slot
+// folds onto the fields; a change invalidates (the view-property inval
+// collapses to the plain form headless).
+void View::setOutlineSpotShadowColor(int color) {
+    if (mOutlineSpotShadowColor != color) {
+        mOutlineSpotShadowColor = color;
+        invalidate();
+    }
+}
+
+int View::getOutlineSpotShadowColor() const {
+    return mOutlineSpotShadowColor;
+}
+
+void View::setOutlineAmbientShadowColor(int color) {
+    if (mOutlineAmbientShadowColor != color) {
+        mOutlineAmbientShadowColor = color;
+        invalidate();
+    }
+}
+
+int View::getOutlineAmbientShadowColor() const {
+    return mOutlineAmbientShadowColor;
+}
 
 PointerIcon* View::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
     // android-36 View.java:30957-30971: the scrollbar arm uses the DEFAULT

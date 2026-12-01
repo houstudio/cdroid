@@ -2655,10 +2655,15 @@ TEST_F(ViewCtsTest, performLongClickXYContextMenu) {
     parent2.removeView(&v2);
 }
 
-// CTS testSetGetOutlineShadowColor: outline shadow color surface is missing.
+// CTS testSetGetOutlineShadowColor: the shadow-color surface landed
+// (RenderNode fold onto two View fields, BLACK defaults, ctor attr pair);
+// full four-preset fixture arm in ViewTestGapSkip.
 TEST_F(ViewCtsTest, outlineShadowColorsMissing) {
-    GTEST_SKIP() << "android-36 View#setOutlineSpotShadowColor(int)/getOutlineSpotShadowColor()"
-                    "/setOutlineAmbientShadowColor(int)/getOutlineAmbientShadowColor() are not ported";
+    View v(mCtx);
+    EXPECT_EQ(0xFF000000, (uint32_t) v.getOutlineSpotShadowColor());
+    EXPECT_EQ(0xFF000000, (uint32_t) v.getOutlineAmbientShadowColor());
+    v.setOutlineSpotShadowColor(0xFFFFFF00);
+    EXPECT_EQ(0xFFFFFF00, (uint32_t) v.getOutlineSpotShadowColor());
 }
 
 // CTS testGetTouchables (ViewTest.java:2575) — getTouchables() landed in

@@ -830,18 +830,39 @@ TEST_F(ViewTestGapSkip, setEnabledReceiveEvent) {
     ui.disconnect();
 }
 
-// CTS testSetGetOutlineShadowColor (L5453-5477): spot/ambient shadow colors
-// round-trip + view_outlineshadowcolor XML presets (default BLACK, red
-// ambient, blue spot, green both).
-// Skeleton:
-//   EXPECT_EQ(Color::BLACK, v->getOutlineSpotShadowColor());
-//   v->setOutlineSpotShadowColor(Color::YELLOW);
-//   EXPECT_EQ(Color::YELLOW, v->getOutlineSpotShadowColor());
-// Gap: outline shadow color surface absent (view.h grep=0). Stub:
-// ViewCtsTest.outlineShadowColorsMissing.
+// CTS testSetGetOutlineShadowColor (ViewTest.java:5453-5477). Opened: the
+// shadow-color surface landed (RenderNode fold, BLACK defaults) + the ctor
+// attr pair; the fixture XML carries the four preset arms.
 TEST_F(ViewTestGapSkip, setGetOutlineShadowColor) {
-    GTEST_SKIP() << "framework: View#set/getOutlineSpotShadowColor +"
-                    " set/getOutlineAmbientShadowColor are not ported";
+    ViewGroup* group = dynamic_cast<ViewGroup*>(LayoutInflater::from(mCtx)->inflate(
+            gui_test::R::layout::view_outlineshadowcolor, nullptr));
+    ASSERT_NE(nullptr, group);
+
+    View* defaultShadow = group->findViewById(gui_test::R::id::default_shadow);
+    ASSERT_NE(nullptr, defaultShadow);
+    EXPECT_EQ(0xFF000000, (uint32_t) defaultShadow->getOutlineSpotShadowColor());
+    EXPECT_EQ(0xFF000000, (uint32_t) defaultShadow->getOutlineAmbientShadowColor());
+    defaultShadow->setOutlineSpotShadowColor(0xFFFFFF00);      // YELLOW
+    defaultShadow->setOutlineAmbientShadowColor(0xFF00FF00);   // GREEN
+    EXPECT_EQ(0xFFFFFF00, (uint32_t) defaultShadow->getOutlineSpotShadowColor());
+    EXPECT_EQ(0xFF00FF00, (uint32_t) defaultShadow->getOutlineAmbientShadowColor());
+
+    View* redAmbientShadow = group->findViewById(gui_test::R::id::red_shadow);
+    ASSERT_NE(nullptr, redAmbientShadow);
+    EXPECT_EQ(0xFFFF0000, (uint32_t) redAmbientShadow->getOutlineAmbientShadowColor());
+    EXPECT_EQ(0xFF000000, (uint32_t) redAmbientShadow->getOutlineSpotShadowColor());
+
+    View* blueSpotShadow = group->findViewById(gui_test::R::id::blue_shadow);
+    ASSERT_NE(nullptr, blueSpotShadow);
+    EXPECT_EQ(0xFF0000FF, (uint32_t) blueSpotShadow->getOutlineSpotShadowColor());
+    EXPECT_EQ(0xFF000000, (uint32_t) blueSpotShadow->getOutlineAmbientShadowColor());
+
+    View* greenShadow = group->findViewById(gui_test::R::id::green_shadow);
+    ASSERT_NE(nullptr, greenShadow);
+    EXPECT_EQ(0xFF00FF00, (uint32_t) greenShadow->getOutlineSpotShadowColor());
+    EXPECT_EQ(0xFF00FF00, (uint32_t) greenShadow->getOutlineAmbientShadowColor());
+
+    delete group;
 }
 
 // CTS testShowContextMenu_withDefaultHapticFeedbackDisabled_performHapticFeedback

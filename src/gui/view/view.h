@@ -541,6 +541,8 @@ private:
     // the velocity twin the value persists across draw passes (CTS asserts
     // it survives the draw).
     float mPreferredFrameRate;
+    int mOutlineSpotShadowColor = 0xFF000000;     // BLACK (RenderNode fold)
+    int mOutlineAmbientShadowColor = 0xFF000000;
     int mNextFocusLeftId;
     int mNextFocusRightId;
     int mNextFocusUpId;
@@ -1745,6 +1747,13 @@ public:
     void setStateListAnimator(StateListAnimator*);
     bool getClipToOutline()const;
     void setClipToOutline(bool clip2Outline);
+    /* android-36 View.java:20437-20481 — outline shadow colors. The
+     * RenderNode storage folds onto two View fields (no RenderNode port);
+     * BLACK defaults per the doc ("or black if nothing was set"). */
+    void setOutlineSpotShadowColor(int color);
+    int getOutlineSpotShadowColor() const;
+    void setOutlineAmbientShadowColor(int color);
+    int getOutlineAmbientShadowColor() const;
     void setOutlineProvider(ViewOutlineProvider provider);
     ViewOutlineProvider getOutlineProvider()const;
     void invalidateOutline();

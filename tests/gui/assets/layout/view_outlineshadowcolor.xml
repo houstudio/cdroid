@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS view_outlineshadowcolor.xml, verbatim slice: default/black,
+     red ambient, blue spot, green both. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content">
+    <View
+        android:id="@+id/default_shadow"
+        android:layout_width="10dp"
+        android:layout_height="10dp"/>
+    <View
+        android:id="@+id/red_shadow"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:outlineAmbientShadowColor="#FFFF0000"/>
+    <View
+        android:id="@+id/blue_shadow"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:outlineSpotShadowColor="#FF0000FF"/>
+    <View
+        android:id="@+id/green_shadow"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
+        android:outlineAmbientShadowColor="#FF00FF00"
+        android:outlineSpotShadowColor="#FF00FF00"/>
+</LinearLayout>
