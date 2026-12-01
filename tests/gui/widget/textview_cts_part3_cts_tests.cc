@@ -1057,11 +1057,14 @@ TEST_F(TextViewCts3, SetText3) {
     }
 }
 
-// CTS testSetText_PrecomputedText (TextViewTest.java:1796).
+// CTS testSetText_PrecomputedText (TextViewTest.java:1796-1802). Opened:
+// getTextMetricsParams landed; PrecomputedText.create rides it.
 TEST_F(TextViewCts3, SetTextPrecomputedText) {
-    GTEST_SKIP() << "TextView.getTextMetricsParams() not ported (android-36 "
-                    "TextView.java:5405 `public @NonNull PrecomputedText.Params "
-                    "getTextMetricsParams()`)";
+    TextView* tv = createTextView();
+    PrecomputedText* measured = PrecomputedText::create(
+            new String(u"This is an example text."), tv->getTextMetricsParams());
+    tv->setText(measured);
+    EXPECT_EQ(u"This is an example text.", tv->getText().toUTF16());
 }
 
 // CTS testSetTextUpdatesHeightAfterRemovingImageSpan (TextViewTest.java:1805).
@@ -3089,11 +3092,30 @@ TEST_F(TextViewCts3, SmartSelectionResetSelection) {
     GTEST_SKIP() << "TextClassifier not ported (android-36 TextView.java:15457)";
 }
 
-// CTS testTextLayoutParam (TextViewTest.java:9165).
+// CTS testTextLayoutParam (TextViewTest.java:9165-9192). Opened: the
+// params pair round-trips the break/hyphenation/line-break state.
 TEST_F(TextViewCts3, TextLayoutParam) {
-    GTEST_SKIP() << "TextView.getTextMetricsParams/setTextMetricsParams not "
-                    "ported (android-36 TextView.java:5405/:5418); only "
-                    "PrecomputedText::Params itself exists";
+    TextView* tv = createTextView();
+    PrecomputedText::Params param = tv->getTextMetricsParams();
+
+    EXPECT_EQ(tv->getBreakStrategy(), param.getBreakStrategy());
+    EXPECT_EQ(tv->getHyphenationFrequency(), param.getHyphenationFrequency());
+
+    tv->setBreakStrategy(tv->getBreakStrategy() == Layout::BREAK_STRATEGY_SIMPLE
+            ? Layout::BREAK_STRATEGY_BALANCED : Layout::BREAK_STRATEGY_SIMPLE);
+    // The changed strategy no longer matches the snapshot.
+    EXPECT_NE(param.getBreakStrategy(), tv->getTextMetricsParams().getBreakStrategy());
+
+    tv->setTextMetricsParams(param);
+    EXPECT_EQ(param.getBreakStrategy(), tv->getTextMetricsParams().getBreakStrategy());
+
+    tv->setLineBreakStyle(LineBreakConfig::LINE_BREAK_STYLE_STRICT);
+    tv->setLineBreakWordStyle(LineBreakConfig::LINE_BREAK_WORD_STYLE_PHRASE);
+    PrecomputedText::Params resultParams = tv->getTextMetricsParams();
+    EXPECT_EQ((int)LineBreakConfig::LINE_BREAK_STYLE_STRICT,
+            resultParams.getLineBreakConfig().getLineBreakStyle());
+    EXPECT_EQ((int)LineBreakConfig::LINE_BREAK_WORD_STYLE_PHRASE,
+            resultParams.getLineBreakConfig().getLineBreakWordStyle());
 }
 
 // CTS testSetGetLineBreakConfig (TextViewTest.java:9245).

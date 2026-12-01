@@ -8325,6 +8325,33 @@ REGISTER_PARCEL_CREATOR_NESTED(TextView::SavedState, TextViewSavedState,
         "android.widget.TextView$SavedState")
 
 // AOSP TextView.java:7055 — save text while freezesText, selection when set.
+// android-36 TextView.java:5405-5411: snapshot the layout-affecting state.
+PrecomputedText::Params TextView::getTextMetricsParams() {
+    // textDir via the resolved heuristic (AOSP :5409 — getTextDirection
+    // Heuristic()); the raw member can be null before any resolution and
+    // MeasuredParagraph's bidi analyze derefs it.
+    return PrecomputedText::Params(mTextPaint,
+            LineBreakConfig::getLineBreakConfig(mLineBreakStyle, mLineBreakWordStyle),
+            getTextDirectionHeuristic(), mBreakStrategy, mHyphenationFrequency);
+}
+
+// android-36 TextView.java:5418-5434: re-apply.
+void TextView::setTextMetricsParams(const PrecomputedText::Params& params) {
+    mTextPaint.set(params.getTextPaint());
+    mUserSetTextScaleX = true;
+    mTextDir = params.getTextDirection();
+    mBreakStrategy = params.getBreakStrategy();
+    mHyphenationFrequency = params.getHyphenationFrequency();
+    const LineBreakConfig& lineBreakConfig = params.getLineBreakConfig();
+    mLineBreakStyle = LineBreakConfig::getResolvedLineBreakStyle(&lineBreakConfig);
+    mLineBreakWordStyle = LineBreakConfig::getResolvedLineBreakWordStyle(&lineBreakConfig);
+    if (mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+}
+
 Parcelable* TextView::onSaveInstanceState() {
     Parcelable* superState = View::onSaveInstanceState();
 

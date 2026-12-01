@@ -30,6 +30,7 @@
 #include <text/textwatcher.h>
 #include <text/textutils.h>
 #include <text/spannablestring.h>
+#include <text/precomputedtext.h>
 #include <text/boringlayout.h>
 #include <text/dynamiclayout.h>
 #include <text/editable.h>
@@ -518,6 +519,11 @@ public:
     void resetErrorChangedFlag();
     void hideErrorIfUnchanged();
     class SavedState;   // defined after the class (AOSP's static inner class)
+    /* android-36 TextView.java:5405-5434 — the PrecomputedText parameter
+     * pair: snapshot the paint + line-break/direction/hyphenation state,
+     * and re-apply it. */
+    PrecomputedText::Params getTextMetricsParams();
+    void setTextMetricsParams(const PrecomputedText::Params& params);
     Parcelable* onSaveInstanceState()override;      // AOSP public (TextView.java:7055)
     void onRestoreInstanceState(Parcelable& state)override;   // :7125
     // Accessibility text-traversal hooks (android-36 TextView.java:16099+):
