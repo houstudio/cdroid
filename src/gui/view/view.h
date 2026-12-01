@@ -507,7 +507,7 @@ public:
      * existing install site compiles unchanged), operator() keeps the
      * invoke sites, explicit operator bool keeps the guards, and an EMPTY
      * default-haptic slot IS the default method's true. */
-    struct OnLongClickListener {
+    struct OnLongClickListener:EventSet {
         std::function<bool(View&)> onLongClick;
         std::function<bool(View&)> onLongClickUseDefaultHapticFeedback;
         OnLongClickListener() = default;
