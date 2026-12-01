@@ -22,6 +22,7 @@ add_library(cdtext
     textline.cc
     packedintvector.cc
     character.cc
+    emoji.cc
     String.cc
     spannablestring.cc
     spannablestringbuilder.cc

@@ -4,6 +4,7 @@
  * 67=delete-right) and the Phase-1 grapheme stubs.
  */
 #include <text/method/basekeylistener.h>
+#include <text/emoji.h>
 #include <text/editable.h>
 #include <text/spannablestringbuilder.h>
 #include <text/selection.h>
@@ -15,7 +16,6 @@
 #include <widget/textview.h>
 #include <view/keyevent.h>
 #include <unicode/uchar.h>
-#include <minikin/Emoji.h>
 #include <algorithm>
 #include <stdexcept>
 
@@ -26,42 +26,7 @@ const NoCopySpan* BaseKeyListener::OLD_SEL_START = new NoCopySpan();
 // BreakIterator.DONE equivalent for WordIterator results.
 static constexpr int BI_DONE = -1;
 
-// Port of android.text.Emoji (@hide) — the emoji predicates the delete state
-// machine below runs on. The four UCD-backed predicates are shared code with
-// the layout engine: minikin/Emoji.h implements the same queries (including
-// the two hand-picked Emoji-4.0 modifier bases), so delegate instead of
-// keeping a second copy of the tables. The constants and the keycap/tag
-// predicates below are android.text.Emoji's own.
 namespace {
-struct Emoji {
-    static constexpr int COMBINING_ENCLOSING_KEYCAP = 0x20E3;
-    static constexpr int ZERO_WIDTH_JOINER = 0x200D;
-    static constexpr int VARIATION_SELECTOR_16 = 0xFE0F;
-    static constexpr int CANCEL_TAG = 0xE007F;
-
-    static bool isRegionalIndicatorSymbol(int codePoint) {
-        return minikin::isRegionalIndicator(codePoint);
-    }
-    static bool isEmojiModifier(int codePoint) {
-        return minikin::isEmojiModifier(codePoint);
-    }
-    static bool isEmojiModifierBase(int c) {
-        return minikin::isEmojiBase(c);
-    }
-    static bool isEmoji(int codePoint) {
-        return minikin::isEmoji(codePoint);
-    }
-    // True if the character can be a base of COMBINING ENCLOSING KEYCAP.
-    static bool isKeycapBase(int codePoint) {
-        return ('0' <= codePoint && codePoint <= '9') || codePoint == '#' || codePoint == '*';
-    }
-    // True if the character can be part of tag_spec in an emoji tag sequence.
-    // 0xE007F (CANCEL TAG) is not included.
-    static bool isTagSpecChar(int codePoint) {
-        return 0xE0020 <= codePoint && codePoint <= 0xE007E;
-    }
-};
-
 // Returns true if the given code point is a variation selector.
 bool isVariationSelector(int codepoint) {
     return u_hasBinaryProperty(codepoint, UCHAR_VARIATION_SELECTOR);
