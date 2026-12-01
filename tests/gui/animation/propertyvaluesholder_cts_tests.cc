@@ -253,12 +253,7 @@ TEST_F(PropertyValuesHolderCts, SetValues) {
 // keyframes are never overwritten, and a target CHANGE re-inits and re-fetches
 // start values (AOSP PropertyValuesHolder.setupSetterAndGetter refills
 // keyframes flagged valueWasSetOnStart, PropertyValuesHolder.java:816-846).
-// DEFERRED (framework): PropertyValuesHolder::setupSetterAndGetter does not
-// walk the keyframes back-filling empty (null-value) Keyframes from the
-// target property (android-36 PVH.java:810-860 setupSetterAndGetter's
-// keyframe loop); the holder stores the new arrays but the empty keyframes
-// keep their placeholder values.
-TEST_F(PropertyValuesHolderCts, DISABLED_ResetValues) {
+TEST_F(PropertyValuesHolderCts, ResetValues) {
     const float initialY = mBallView->getY();
 
     Keyframe* emptyKeyframe1 = Keyframe::ofFloat(.0f);
