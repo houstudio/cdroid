@@ -7704,6 +7704,20 @@ bool TextView::performAccessibilityActionInternal(int action, Bundle* arguments)
     }
 }
 
+void TextView::onPopulateAccessibilityEventInternal(AccessibilityEvent& event) {
+    /* android-36 TextView.java:13909-13923. The data-sensitivity gate
+     * (isAccessibilityDataSensitive) is not ported — no such surface.
+     * getTextForAccessibility() is the same hint-fallback face
+     * onInitializeAccessibilityNodeInfoInternal applies: empty text reads
+     * the hint; the transformed text otherwise. */
+    View::onPopulateAccessibilityEventInternal(event);
+    const std::string text = (mText != nullptr && TextUtils::isEmpty(*mText) && mHint != nullptr)
+            ? mHint->toUTF8() : (mTransformed ? mTransformed->toUTF8() : std::string());
+    if (!text.empty()) {
+        event.getText().push_back(text);
+    }
+}
+
 void TextView::onInitializeAccessibilityEventInternal(AccessibilityEvent& event) {
     View::onInitializeAccessibilityEventInternal(event);
 

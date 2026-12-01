@@ -838,6 +838,7 @@ public:
                     BoringLayout::Metrics* hintBoring,int ellipsisWidth, bool bringIntoView);
 
     std::string getAccessibilityClassName()const override;
+    void onPopulateAccessibilityEventInternal(AccessibilityEvent& event)override;
     void onInitializeAccessibilityEventInternal(AccessibilityEvent& event)override;
     void onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& info)override;
     bool performAccessibilityActionInternal(int action, Bundle* arguments)override;

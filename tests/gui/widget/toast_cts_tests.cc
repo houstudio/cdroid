@@ -46,6 +46,8 @@
 #include <widget/linearlayout.h>
 #include <drawable/colordrawable.h>
 #include <core/systemclock.h>
+#include <view/accessibility/accessibilityevent.h>
+#include <app/uiautomation.h>   // executeAndWaitForEvent harness
 #include <guienvironment.h>
 
 #include "R.h"
@@ -776,18 +778,58 @@ TEST_F(ToastCts, GetWindowParamsWhenCustomToastDoesNotReturnNull) {
     // The view stays caller-owned while never shown (no window took it).
 }
 
+// CTS testShow_whenTextToast_sendsAccessibilityEvent (ToastTest.java:999):
+// show() announces TYPE_NOTIFICATION_STATE_CHANGED carrying Toast's class
+// name, the presenting package, and the toast text. Same
+// executeAndWaitForEvent harness the textview a11y cases use.
 TEST_F(ToastCts, ShowWhenTextToastSendsAccessibilityEvent) {
-    GTEST_SKIP() << "not portable: needs UiAutomation.executeAndWaitForEvent "
-            "on AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED (the toast "
-            "notification event is sent from the SystemUI/intruder layer). "
-            "android-36 signature: android/widget/Toast.java:198 show() -> "
-            "trySendAccessibilityEvent TYPE_NOTIFICATION_STATE_CHANGED";
+    UiAutomation& ui = UiAutomation::getInstance();
+    ui.connect();
+    makeTextToast();
+
+    AccessibilityEvent* event = ui.executeAndWaitForEvent(
+            [this]() { mToast->show(); },
+            [](AccessibilityEvent& e) {
+                return e.getEventType()
+                        == AccessibilityEvent::TYPE_NOTIFICATION_STATE_CHANGED;
+            },
+            TIME_OUT);
+
+    ASSERT_NE(nullptr, event) << "no notification event observed";
+    EXPECT_EQ(AccessibilityEvent::TYPE_NOTIFICATION_STATE_CHANGED, event->getEventType());
+    EXPECT_EQ(std::string("android.widget.Toast"), event->getClassName());
+    EXPECT_EQ(App::getInstance().getPackageName(), event->getPackageName());
+    bool textFound = false;
+    for (const std::string& t : event->getText()) {
+        if (t == TEST_TOAST_TEXT) textFound = true;
+    }
+    EXPECT_TRUE(textFound) << "toast text not in event text";
 }
 
+// CTS testShow_whenCustomToast_sendsAccessibilityEvent (ToastTest.java:1016):
+// the custom-view toast announces with its TextView's text.
 TEST_F(ToastCts, ShowWhenCustomToastSendsAccessibilityEvent) {
-    GTEST_SKIP() << "not portable: same UiAutomation accessibility-event "
-            "surface as ShowWhenTextToastSendsAccessibilityEvent "
-            "(TYPE_NOTIFICATION_STATE_CHANGED)";
+    UiAutomation& ui = UiAutomation::getInstance();
+    ui.connect();
+    makeCustomToast();
+
+    AccessibilityEvent* event = ui.executeAndWaitForEvent(
+            [this]() { mToast->show(); },
+            [](AccessibilityEvent& e) {
+                return e.getEventType()
+                        == AccessibilityEvent::TYPE_NOTIFICATION_STATE_CHANGED;
+            },
+            TIME_OUT);
+
+    ASSERT_NE(nullptr, event) << "no notification event observed";
+    EXPECT_EQ(AccessibilityEvent::TYPE_NOTIFICATION_STATE_CHANGED, event->getEventType());
+    EXPECT_EQ(std::string("android.widget.Toast"), event->getClassName());
+    EXPECT_EQ(App::getInstance().getPackageName(), event->getPackageName());
+    bool textFound = false;
+    for (const std::string& t : event->getText()) {
+        if (t == TEST_CUSTOM_TOAST_TEXT) textFound = true;
+    }
+    EXPECT_TRUE(textFound) << "toast text not in event text";
 }
 
 TEST_F(ToastCts, PackageCantPostMoreThanMaxToastsQuickly) {

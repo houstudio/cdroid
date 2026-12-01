@@ -21,6 +21,8 @@
 #include <widget/internal_R.h>
 #include <core/app.h>
 #include <core/windowmanager.h>
+#include <view/accessibility/accessibilitymanager.h>
+#include <view/accessibility/accessibilityevent.h>
 #include <algorithm>   // std::find (removeCallback's List.remove)
 
 namespace cdroid{
@@ -181,10 +183,31 @@ void Toast::show(){
     WindowManager::getInstance().relayoutWindow(w);
     mWindow->addView(view);
     mWindow->requestLayout();
+    /* TN.handleShow drives the presenter's announcement once the window is
+     * up (ToastPresenter.show → trySendAccessibilityEvent); the port rides
+     * the end of show(). */
+    trySendAccessibilityEvent(*view);
     /* TN.handleShow → CallbackBinder.onToastShown: the shown fan-out rides
      * the end of show() — the window is up, matching AOSP's post-addView
      * notify point (android-36 fires on the TN handler after mWM.addView). */
     notifyCallbacks(/*shown=*/true);
+}
+
+void Toast::trySendAccessibilityEvent(View& view) {
+    /* android-36 ToastPresenter.java:307-337. The obtain'd event is pooled:
+     * the manager's send pipeline recycles it once handed off (View's
+     * obtain-then-drop contract); the only local drop path (accessibility
+     * disabled) returns before the obtain. */
+    AccessibilityManager& accessibilityManager = AccessibilityManager::getInstance(mContext);
+    if (!accessibilityManager.isEnabled()) {
+        return;
+    }
+    AccessibilityEvent* event = AccessibilityEvent::obtain(
+            AccessibilityEvent::TYPE_NOTIFICATION_STATE_CHANGED);
+    event->setClassName("android.widget.Toast");   // Toast.class.getName()
+    event->setPackageName(mContext->getPackageName());
+    view.dispatchPopulateAccessibilityEvent(*event);
+    accessibilityManager.sendAccessibilityEvent(*event);
 }
 
 void Toast::addCallback(const Callback& callback) {

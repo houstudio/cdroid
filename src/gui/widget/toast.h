@@ -64,6 +64,11 @@ private:
      * add/remove during a notification. */
     std::vector<Callback> mCallbacks;
     void notifyCallbacks(bool shown);
+    /* ToastPresenter.trySendAccessibilityEvent (android-36
+     * ToastPresenter.java:307-337): announce the toast to accessibility
+     * clients when enabled — TYPE_NOTIFICATION_STATE_CHANGED carrying
+     * Toast's class name and the presenting package. */
+    void trySendAccessibilityEvent(View& view);
     /* TN.mParams (de-nested): AOSP's Toast.TN owns its window LayoutParams
      * from construction — custom toasts hand them to getWindowParams() BEFORE
      * show; text toasts have no client-side params under
