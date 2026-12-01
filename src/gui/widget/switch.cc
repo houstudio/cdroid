@@ -278,6 +278,21 @@ void Switch::setTrackResource(int resId){
     setTrackDrawable(getContext()->getDrawable(resId));
 }
 
+// android-36 Switch.java:582-600 — the track Icon setters.
+void Switch::setTrackIcon(Icon* icon){
+    setTrackDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+std::function<void()> Switch::setTrackIconAsync(Icon* icon){
+    Drawable* drawable = icon != nullptr ? icon->loadDrawable(getContext()) : nullptr;
+    return [this, drawable]() { setTrackDrawable(drawable); };
+}
+
+void Switch::setTrackResourceAsync(int resId){
+    Drawable* drawable = resId != 0 ? getContext()->getDrawable(resId) : nullptr;
+    setTrackDrawable(drawable);
+}
+
 Drawable* Switch::getTrackDrawable() {
     return mTrackDrawable;
 }
@@ -346,6 +361,21 @@ void Switch::setThumbDrawable(Drawable* thumb){
 
 void Switch::setThumbResource(int resId){
     setThumbDrawable(getContext()->getDrawable(resId));
+}
+
+// android-36 Switch.java:763-780 — Icon setters and the async variants.
+void Switch::setThumbIcon(Icon* icon){
+    setThumbDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+std::function<void()> Switch::setThumbIconAsync(Icon* icon){
+    Drawable* drawable = icon != nullptr ? icon->loadDrawable(getContext()) : nullptr;
+    return [this, drawable]() { setThumbDrawable(drawable); };
+}
+
+void Switch::setThumbResourceAsync(int resId){
+    Drawable* drawable = resId != 0 ? getContext()->getDrawable(resId) : nullptr;
+    setThumbDrawable(drawable);
 }
 
 Drawable* Switch::getThumbDrawable(){

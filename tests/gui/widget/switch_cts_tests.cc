@@ -523,42 +523,98 @@ TEST_F(SwitchCts, CheckedStateAndListener) {
 // cases unlock together with the Icon surface.
 // =============================================================================
 
-// CTS testSetTrackIcon (SwitchTest.java:339-357).
-TEST_F(SwitchCts, DISABLED_SetTrackIcon) {
-    GTEST_SKIP() << "framework gap: setTrackIcon(Icon) is not ported"
-                    " (switch.h:119-171) and android.graphics.drawable.Icon"
-                    " has no port class";
+// CTS testSetTrackIcon (SwitchTest.java:573-591). Opened with the Icon class.
+TEST_F(SwitchCts, SetTrackIcon) {
+    Switch* s = newSwitch();
+    Icon* blueFill = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::blue_fill);
+    s->setTrackIcon(blueFill);
+    delete blueFill;
+
+    GradientDrawable* track = dynamic_cast<GradientDrawable*>(s->getTrackDrawable());
+    ASSERT_NE(nullptr, track);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, track->getShape());
+
+    s->setTrackIcon(nullptr);
+    EXPECT_EQ(nullptr, s->getTrackDrawable());
 }
 
-// CTS testSetTrackIconAsync (SwitchTest.java:359-377).
-TEST_F(SwitchCts, DISABLED_SetTrackIconAsync) {
-    GTEST_SKIP() << "framework gap: setTrackIconAsync(Icon) is not ported"
-                    " (switch.h:119-171) and Icon has no port class";
+// CTS testSetTrackIconAsync (SwitchTest.java:593-611).
+TEST_F(SwitchCts, SetTrackIconAsync) {
+    Switch* s = newSwitch();
+    Icon* blueFill = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::blue_fill);
+    s->setTrackIconAsync(blueFill)();
+    delete blueFill;
+
+    GradientDrawable* track = dynamic_cast<GradientDrawable*>(s->getTrackDrawable());
+    ASSERT_NE(nullptr, track);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, track->getShape());
+
+    s->setTrackIconAsync(nullptr)();
+    EXPECT_EQ(nullptr, s->getTrackDrawable());
 }
 
-// CTS testSetTrackResourceAsync (SwitchTest.java:379-396).
-TEST_F(SwitchCts, DISABLED_SetTrackResourceAsync) {
-    GTEST_SKIP() << "framework gap: setTrackResourceAsync(int) is not"
-                    " ported (switch.h:119-171)";
+// CTS testSetTrackResourceAsync (SwitchTest.java:613-631).
+TEST_F(SwitchCts, SetTrackResourceAsync) {
+    Switch* s = newSwitch();
+    s->setTrackResourceAsync(gui_test::R::drawable::blue_fill);
+
+    GradientDrawable* track = dynamic_cast<GradientDrawable*>(s->getTrackDrawable());
+    ASSERT_NE(nullptr, track);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, track->getShape());
+
+    s->setTrackResourceAsync(0);
+    EXPECT_EQ(nullptr, s->getTrackDrawable());
 }
 
-// CTS testSetThumbIcon (SwitchTest.java:398-416).
-TEST_F(SwitchCts, DISABLED_SetThumbIcon) {
-    GTEST_SKIP() << "framework gap: setThumbIcon(Icon) is not ported"
-                    " (switch.h:119-171) and android.graphics.drawable.Icon"
-                    " has no port class";
+// CTS testSetThumbIcon (SwitchTest.java:398-416). Opened: the Icon class
+// landed; the setter loads and delegates to setThumbDrawable.
+TEST_F(SwitchCts, SetThumbIcon) {
+    Switch* s = newSwitch();
+    Icon* blueFill = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::blue_fill);
+    s->setThumbIcon(blueFill);
+    delete blueFill;
+
+    GradientDrawable* thumb = dynamic_cast<GradientDrawable*>(s->getThumbDrawable());
+    ASSERT_NE(nullptr, thumb);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, thumb->getShape());
+    ASSERT_NE(nullptr, thumb->getColor());
+    EXPECT_EQ(0xFF0000FF, (uint32_t) thumb->getColor()->getDefaultColor());
+
+    s->setThumbIcon(nullptr);
+    EXPECT_EQ(nullptr, s->getThumbDrawable());
 }
 
-// CTS testSetThumbIconAsync (SwitchTest.java:418-436).
-TEST_F(SwitchCts, DISABLED_SetThumbIconAsync) {
-    GTEST_SKIP() << "framework gap: setThumbIconAsync(Icon) is not ported"
-                    " (switch.h:119-171) and Icon has no port class";
+// CTS testSetThumbIconAsync (SwitchTest.java:418-436). Opened: the async
+// variant loads eagerly and applies via the returned runnable.
+TEST_F(SwitchCts, SetThumbIconAsync) {
+    Switch* s = newSwitch();
+    Icon* blueFill = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::blue_fill);
+    s->setThumbIconAsync(blueFill)();
+    delete blueFill;
+
+    GradientDrawable* thumb = dynamic_cast<GradientDrawable*>(s->getThumbDrawable());
+    ASSERT_NE(nullptr, thumb);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, thumb->getShape());
+
+    s->setThumbIconAsync(nullptr)();
+    EXPECT_EQ(nullptr, s->getThumbDrawable());
 }
 
 // CTS testSetThumbResourceAsync (SwitchTest.java:438-457).
-TEST_F(SwitchCts, DISABLED_SetThumbResourceAsync) {
-    GTEST_SKIP() << "framework gap: setThumbResourceAsync(int) is not"
-                    " ported (switch.h:119-171)";
+TEST_F(SwitchCts, SetThumbResourceAsync) {
+    Switch* s = newSwitch();
+    s->setThumbResourceAsync(gui_test::R::drawable::blue_fill);
+
+    GradientDrawable* thumb = dynamic_cast<GradientDrawable*>(s->getThumbDrawable());
+    ASSERT_NE(nullptr, thumb);
+    EXPECT_EQ(GradientDrawable::RECTANGLE, thumb->getShape());
+
+    s->setThumbResourceAsync(0);
+    EXPECT_EQ(nullptr, s->getThumbDrawable());
 }
 
 }  // namespace

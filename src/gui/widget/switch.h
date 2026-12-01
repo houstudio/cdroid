@@ -3,6 +3,8 @@
 #include <core/cdroidefs.h>
 #include <widget/compoundbutton.h>
 #include <animation/objectanimator.h>
+#include <drawable/icon.h>
+#include <functional>
 
 namespace cdroid{
 class AllCapsTransformationMethod;
@@ -134,6 +136,10 @@ public:
     int  getThumbTextPadding()const;
     void setTrackDrawable(Drawable* track);
     void setTrackResource(int resId);
+    /* android-36 Switch.java:582-600 — the track Icon setters. */
+    void setTrackIcon(Icon* icon);
+    std::function<void()> setTrackIconAsync(Icon* icon);
+    void setTrackResourceAsync(int resId);
     Drawable* getTrackDrawable();
     void setTrackTintList(const cdroid::RefPtr<ColorStateList>& tint);
     const cdroid::RefPtr<ColorStateList> getTrackTintList();
@@ -141,6 +147,12 @@ public:
     PorterDuffMode getTrackTintMode()const;
     void setThumbDrawable(Drawable* thumb);
     void setThumbResource(int resId);
+    /* android-36 Switch.java:732-780 — the Icon setters (load + delegate)
+     * and the async RemotableViewMethod variants: load eagerly, apply via
+     * the returned runnable (the port's callers run it on the main loop). */
+    void setThumbIcon(Icon* icon);
+    std::function<void()> setThumbIconAsync(Icon* icon);
+    void setThumbResourceAsync(int resId);
     Drawable* getThumbDrawable();
     void setThumbTintList(const cdroid::RefPtr<ColorStateList> tint);
     const cdroid::RefPtr<ColorStateList> getThumbTintList()const;
