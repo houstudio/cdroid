@@ -6,7 +6,7 @@
 # Include roots:
 #   src/print            -> <print/...> <printservice/...> <os/...> <net/...>
 #                           <fileutil.h> (module-internal POSIX file helpers)
-#   src/gui              -> <core/bundle.h> <core/componentname.h> ... (cdroid's
+#   src/gui              -> <core/bundle.h> <content/componentname.h> ... (cdroid's
 #                           own include dirs are PRIVATE, do not propagate)
 #   ${CMAKE_BINARY_DIR}/include -> <porting/cdlog.h>
 #   vcpkg mdns           -> <mdns.h> (find_path; vcpkg's mdns port is

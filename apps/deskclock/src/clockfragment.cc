@@ -6,7 +6,7 @@
 #include <content/Locale.h>
 #include <core/calendar.h>
 #include <core/timezone.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <widget/button.h>
 #include <widget/textview.h>

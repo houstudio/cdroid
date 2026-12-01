@@ -31,7 +31,7 @@
 //    value equality — the exact Java Uri.equals port), via expectUriEquals.
 //  - The CTS stores Intents as Parcelable extras; the port's Intent does
 //    NOT implement Parcelable (android-36 Intent.java: "public class Intent
-//    implements Parcelable, Cloneable"; src/gui/core/intent.h has no base).
+//    implements Parcelable, Cloneable"; src/gui/content/intent.h has no base).
 //    Those cases store the suite's own TestParcelable (IntentTest.java:2306)
 //    instead — ported below as a local class.
 //  - MockActivity.class.getName() is spelled TEST_ACTIVITY; the Context for
@@ -87,9 +87,9 @@
 
 #include <core/app.h>           // App::getInstance() — the concrete Context
 #include <core/bundle.h>
-#include <core/componentname.h>
+#include <content/componentname.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/parcel.h>        // TestParcelable::writeToParcel
 #include <core/parcelable.h>
 #include <core/uri.h>
@@ -130,7 +130,7 @@ void expectUriEquals(const std::string& uriString, const Uri* actual) {
 }
 
 // ComponentName.flattenToShortString (android-36 ComponentName.java:214) —
-// not ported (core/componentname.h only has the full flattenToString); the
+// not ported (content/componentname.h only has the full flattenToString); the
 // toURI expectation computes the same "pkg/.Cls" short form test-side.
 std::string flattenToShortString(const ComponentName& name) {
     const std::string& pkg = name.getPackageName();
@@ -239,17 +239,19 @@ TEST_F(IntentCts2, testReadFromParcel) {
     parcel->recycle();
 }
 
-// IntentTest.java:204 testGetParcelableArrayListExtra
+// IntentTest.java:204 testGetParcelableArrayListExtra. Opened: the
+// vector-backed ArrayList faces landed (Intent is Parcelable now — the CTS
+// stores Intents themselves).
 TEST_F(IntentCts2, testGetParcelableArrayListExtra) {
-    // Java: ArrayList<Intent> expected = ...; putParcelableArrayListExtra /
-    // putExtra(name, ArrayList) then getParcelableArrayListExtra reads it back.
-    GTEST_SKIP() << "not portable: Intent.getParcelableArrayListExtra(String name)"
-                    " (android-36 Intent.java:9643) is not ported, and the CTS"
-                    " put leg resolves to putExtra(String, Serializable)"
-                    " (Intent.java:10932), also not ported. Note"
-                    " putParcelableArrayListExtra (Intent.java:10837) is declared"
-                    " at src/gui/core/intent.h:366 but its definition is commented"
-                    " out (intent.cc:1405) — a call would not link";
+    std::vector<Parcelable*> expected;
+    Intent intent(TEST_ACTION);
+    expected.push_back(&intent);
+
+    mIntent.putParcelableArrayListExtra(TEST_EXTRA_NAME, expected);
+    std::vector<Parcelable*> target = mIntent.getParcelableArrayListExtra(TEST_EXTRA_NAME);
+    EXPECT_EQ(1u, target.size());
+    ASSERT_EQ(1u, target.size());
+    EXPECT_EQ(&intent, target[0]);
 }
 
 // IntentTest.java:217 testGetParcelableArrayListExtraTypeSafe_withMismatchingType_returnsNull
@@ -411,7 +413,7 @@ TEST_F(IntentCts2, testResolveType1) {
 TEST_F(IntentCts2, testResolveType2) {
     GTEST_SKIP() << "not portable: Intent.resolveType(ContentResolver resolver)"
                     " (android-36 Intent.java:9226) is commented out of the"
-                    " port (src/gui/core/intent.h:217); no ContentResolver"
+                    " port (src/gui/content/intent.h:217); no ContentResolver"
                     " exists (Context.getContentResolver — Context.java:861)";
 }
 
@@ -453,14 +455,14 @@ TEST_F(IntentCts2, testParseIntent) {
                     " — none ported. Intent.parseIntent(Resources, XmlPullParser,"
                     " AttributeSet) (android-36 Intent.java:12821) exists in the"
                     " port only as parseIntent(XmlPullParser&, const AttributeSet&)"
-                    " (src/gui/core/intent.h:487, intent.cc:2205)";
+                    " (src/gui/content/intent.h:487, intent.cc:2205)";
 }
 
 // IntentTest.java:493 testSetClass
 TEST_F(IntentCts2, testSetClass) {
     GTEST_SKIP() << "not portable: Intent.setClass(Context packageContext,"
                     " Class<?> cls) (android-36 Intent.java:11500) is not"
-                    " ported (commented at src/gui/core/intent.h:420); its"
+                    " ported (commented at src/gui/content/intent.h:420); its"
                     " behavior is exactly setClassName(packageContext"
                     ".getPackageName(), cls.getName()) (Intent.java:11501),"
                     " which testSetClassName1/2 below cover";
@@ -470,7 +472,7 @@ TEST_F(IntentCts2, testSetClass) {
 TEST_F(IntentCts2, testResolveTypeIfNeeded) {
     GTEST_SKIP() << "not portable: Intent.resolveTypeIfNeeded(ContentResolver"
                     " resolver) (android-36 Intent.java:9250) is commented out"
-                    " of the port (src/gui/core/intent.h:218); no"
+                    " of the port (src/gui/content/intent.h:218); no"
                     " ContentResolver exists (Context.java:861)";
 }
 
@@ -686,7 +688,7 @@ TEST_F(IntentCts2, testToString) {
 // IntentTest.java:730 testSetExtrasClassLoader
 TEST_F(IntentCts2, testSetExtrasClassLoader) {
     // The Java body is empty (setExtrasClassLoader — commented out of the
-    // port at src/gui/core/intent.h:234); kept as an empty case so the CTS
+    // port at src/gui/content/intent.h:234); kept as an empty case so the CTS
     // case count lines up.
 }
 
@@ -709,7 +711,7 @@ TEST_F(IntentCts2, testGetCharSequenceArrayListExtra) {
 TEST_F(IntentCts2, testResolveActivityInfo) {
     GTEST_SKIP() << "not portable: Intent.resolveActivityInfo(PackageManager,"
                     " int) (android-36 Intent.java:10145) is not ported"
-                    " (commented at src/gui/core/intent.h:311); also needs"
+                    " (commented at src/gui/content/intent.h:311); also needs"
                     " PackageManager + ActivityInfo.targetActivity";
 }
 
@@ -851,7 +853,7 @@ TEST_F(IntentCts2, testGetParcelableArrayExtraTypeSafe_withBaseType_returnsObjec
 TEST_F(IntentCts2, testResolveActivityEmpty) {
     GTEST_SKIP() << "not portable: Intent.resolveActivity(PackageManager)"
                     " (android-36 Intent.java:10113) is not ported (commented"
-                    " at src/gui/core/intent.h:310); no PackageManager exists";
+                    " at src/gui/content/intent.h:310); no PackageManager exists";
 }
 
 // IntentTest.java:986 testResolveActivitySingleMatch

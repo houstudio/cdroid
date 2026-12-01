@@ -6,7 +6,7 @@
 #include <cstdint>   // INT64_MIN
 #include <content/sharedpreferences.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 
 #include <settingsdao.h>

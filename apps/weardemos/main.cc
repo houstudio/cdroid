@@ -26,8 +26,8 @@
 #include <cdroid.h>
 #include <cdlog.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
-#include <core/componentname.h>
+#include <content/intent.h>
+#include <content/componentname.h>
 #include <widget/button.h>
 #include <widgetEx/wear/wearablerecyclerview.h>
 #include <widgetEx/recyclerview/recyclerview.h>

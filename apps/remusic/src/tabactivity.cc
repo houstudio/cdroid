@@ -5,7 +5,7 @@
 #include <cdroid.h>
 #include <R.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <fragment/fragment.h>
 #include <fragment/fragmentactivity.h>
 #include <fragment/fragmentpageradapter.h>

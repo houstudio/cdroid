@@ -5,7 +5,7 @@
 #include <cstdint>   // INT64_MAX
 #include <core/app.h>
 #include <core/looper.h>
-#include <core/intent.h>
+#include <content/intent.h>
 
 #include <alarmklaxon.h>
 #include <datamodel.h>

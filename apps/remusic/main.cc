@@ -51,7 +51,7 @@ static void segvTrace(int sig) {
 
 #include <R.h>
 #include <core/cxxopts.h>
-#include <core/intent.h>
+#include <content/intent.h>
 
 #include "src/musicplayer.h"
 #include "src/playliststore.h"

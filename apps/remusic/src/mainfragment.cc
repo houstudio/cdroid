@@ -2,7 +2,7 @@
 
 #include <R.h>
 #include <core/app.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <widget/imageview.h>
 #include <widget/textview.h>
 #include <widgetEx/recyclerview/linearlayoutmanager.h>

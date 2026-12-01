@@ -11,7 +11,7 @@
 #include <content/resources.h>
 #include <core/bundle.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <fragment/fragmentfactory.h>
 #include <widget/cdwindow.h>

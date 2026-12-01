@@ -9,7 +9,7 @@
 
 #include <R.h>
 #include <core/cxxopts.h>
-#include <core/intent.h>
+#include <content/intent.h>
 
 #include <alarmstatemanager.h>
 #include <datamodel.h>

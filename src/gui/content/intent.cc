@@ -1,4 +1,4 @@
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/context.h>
 #include <core/uri.h>
 #include <algorithm>
@@ -1522,6 +1522,8 @@ Intent& Intent::putExtra(const std::string& name, const char* value) {
 }
 
 Intent& Intent::putExtra(const std::string& name, Parcelable* value) {
+    // android-36 putExtra(String, Parcelable): the borrowed parcelable slot
+    // (Bundle stores it unowned, single-threaded).
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
@@ -1537,13 +1539,21 @@ Intent& Intent::putExtra(const std::string& name, const std::vector<Parcelable*>
     return *this;
 }
 
-/*Intent& Intent::putParcelableArrayListExtra(const std::string&,ArrayList<? extends Parcelable> value) {
+std::vector<Parcelable*> Intent::getParcelableArrayListExtra(const std::string& name) {
+    return mExtras == nullptr ? std::vector<Parcelable*>()
+                              : mExtras->getParcelableArray(name);
+}
+
+Intent& Intent::putParcelableArrayListExtra(const std::string& name,
+        const std::vector<Parcelable*>& value) {
+    // android-36: bundle create-if-needed + the array slot (the port's
+    // ArrayList analog is the vector).
     if (mExtras == nullptr) {
         mExtras = new Bundle();
     }
-    mExtras->putParcelableArrayList(name, value);
+    mExtras->putParcelableArray(name, value);
     return *this;
-}*/
+}
 
 Intent& Intent::putIntegerArrayListExtra(const std::string& name,const std::vector<int>& value) {
     if (mExtras == nullptr) {

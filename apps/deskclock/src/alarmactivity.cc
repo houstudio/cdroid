@@ -2,7 +2,7 @@
 #include <R.h>
 #include <porting/cdlog.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/systemclock.h>
 #include <view/keyevent.h>
 #include <view/layoutinflater.h>

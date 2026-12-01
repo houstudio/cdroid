@@ -6,7 +6,7 @@
 #include <core/parcel.h>
 #include <core/parcelable.h>
 #include <core/bundle.h>
-#include <core/componentname.h>
+#include <content/componentname.h>
 
 namespace cdroid{
 class Uri;
@@ -279,6 +279,22 @@ public:
     std::string getStringExtra(const std::string& name);
 
     Parcelable* getParcelableExtra(const std::string& name);
+    /* API 33 type-safe face (Intent.java:7392/:7720): a null dynamic_cast is
+     * the Java null-on-mismatch. The typed ArrayList variant returns empty
+     * for Java null (vector-by-value). */
+    template<typename T> T* getParcelableExtra(const std::string& name) {
+        return dynamic_cast<T*>(getParcelableExtra(name));
+    }
+    std::vector<Parcelable*> getParcelableArrayListExtra(const std::string& name);
+    template<typename T> std::vector<T*> getParcelableArrayListExtra(const std::string& name) {
+        std::vector<T*> out;
+        for (Parcelable* p : getParcelableArrayListExtra(name)) {
+            T* t = dynamic_cast<T*>(p);
+            if (t == nullptr) return std::vector<T*>();   // Java null
+            out.push_back(t);
+        }
+        return out;
+    }
 
     std::vector<Parcelable*> getParcelableArrayExtra(const std::string& name);
 

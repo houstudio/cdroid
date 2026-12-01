@@ -42,7 +42,7 @@ SET(CORE_SOURCES
     core/imeselectioncontroller.cc
     core/inputmethodmanager.cc
     core/insets.cc
-    core/intent.cc
+    content/intent.cc
     core/activityfactory.cc
     core/uri.cc
     core/iostreams.cc

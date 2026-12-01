@@ -3,7 +3,7 @@
 #include <R.h>
 
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <widget/cdwindow.h>
 
 using namespace ::deskclock;

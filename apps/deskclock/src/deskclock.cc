@@ -4,7 +4,7 @@
 
 #include <animation/objectanimator.h>
 #include <core/activityfactory.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <fragment/fragmentmanager.h>
 #include <widget/internal_R.h>
 #include <menu/menuitem.h>
