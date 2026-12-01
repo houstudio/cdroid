@@ -218,6 +218,14 @@ void LinearLayout::setBaselineAligned(bool baselineAligned) {
     mBaselineAligned = baselineAligned;
 }
 
+void LinearLayout::setBaselineAlignedChildIndex(int i) {
+    if ((i < 0) || (i >= getChildCount())) {
+        throw std::invalid_argument("base aligned child index out of range (0, "
+                + std::to_string(getChildCount()) + ")");
+    }
+    mBaselineAlignedChildIndex = i;
+}
+
 bool LinearLayout::isMeasureWithLargestChildEnabled()const{
     return mUseLargestChild;
 }

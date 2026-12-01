@@ -133,16 +133,7 @@ public:
     int getBaseline()override;
     bool isBaselineAligned()const;
     void setBaselineAligned(bool baselineAligned);
-    // AOSP set/getBaselineAlignedChildIndex (the member and getBaseline's
-    // bounds logic predate the accessors).
-    // android-36 LinearLayout.java:654-660: range-checked.
-    void setBaselineAlignedChildIndex(int i) {
-        if ((i < 0) || (i >= getChildCount())) {
-            throw std::invalid_argument("base aligned child index out of range (0, "
-                    + std::to_string(getChildCount()) + ")");
-        }
-        mBaselineAlignedChildIndex = i;
-    }
+    void setBaselineAlignedChildIndex(int i);
     int getBaselineAlignedChildIndex() const { return mBaselineAlignedChildIndex; }
     bool isMeasureWithLargestChildEnabled()const;
     void setMeasureWithLargestChildEnabled(bool enabled);
