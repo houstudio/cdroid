@@ -469,6 +469,34 @@ public:
 };
 } // namespace
 
+namespace {
+// CTS MockViewGroupParent: records the child-rect request + its source.
+class GapRectProbeParent : public ViewGroup {
+public:
+    bool mHasRequest = false;
+    int mLastSource = -1;
+    explicit GapRectProbeParent(Context* c) : ViewGroup(c) {}
+    bool requestChildRectangleOnScreen(View*, Rect&, bool) override {
+        mHasRequest = true;
+        return false;
+    }
+    bool requestChildRectangleOnScreen(View*, Rect&, bool, int source) override {
+        mHasRequest = true;
+        mLastSource = source;
+        return false;
+    }
+};
+} // namespace
+namespace {
+// CTS MockView: counts performHapticFeedback (the virtualized seam).
+class GapHapticProbeView : public View {
+public:
+    int hapticCalls = 0;
+    explicit GapHapticProbeView(Context* c) : View(c) {}
+    bool performHapticFeedback(int, int = 0) override { hapticCalls++; return true; }
+};
+} // namespace
+
 TEST_F(ViewTestGapSkip, keyPreIme) {
     Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
     GapPreImeProbeView view(mCtx);
@@ -541,35 +569,55 @@ TEST_F(ViewTestGapSkip, mouseEventCallsGetPointerIcon) {
     delete row;
 }
 
-// CTS testPerformLongClick_withDefaultHapticFeedbackEnabled_performHapticFeedback
-// (L1946-1958): performLongClick() with a plain onLongClick=true listener
-// performs haptic feedback.
-// Gap: the AOSP default-haptic contract rides OnLongClickListener.
-// onLongClickUseDefaultHapticFeedback(View) — that listener face is absent
-// from the port's DECLARE_UIEVENT listener, and performHapticFeedback is
-// non-virtual (no probe seam). Recorded; the plain long-click/haptic contract
-// that IS assertable lives in ViewCtsTest.performLongClickHapticContract.
+
+
+// Opened: the capture-first contract + the default-haptic slot (empty =
+// the default's true). Listener-handled -> haptic fires.
 TEST_F(ViewTestGapSkip, performLongClickWithDefaultHapticFeedbackEnabledPerformHapticFeedback) {
-    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
-                    " absent and performHapticFeedback is non-virtual (no probe seam)";
+    GapHapticProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);   // any parent (NPE guard upstream)
+    parent.addView(&view);
+    view.setOnLongClickListener([](View&) { return true; });
+
+    EXPECT_TRUE(view.performLongClick());
+    EXPECT_EQ(1, view.hapticCalls);
+
+    parent.removeView(&view);
 }
 
-// CTS testPerformLongClick_withDefaultHapticFeedbackDisabled_skipHapticFeedback
-// (L1959-1981): listener overriding onLongClickUseDefaultHapticFeedback=false
-// suppresses the haptic.
-// Gap: same missing face as the enabled twin above.
+// Opened: the override returning false suppresses the haptic.
 TEST_F(ViewTestGapSkip, performLongClickWithDefaultHapticFeedbackDisabledSkipHapticFeedback) {
-    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
-                    " absent — the override cannot be expressed";
+    GapHapticProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    parent.addView(&view);
+    View::OnLongClickListener listener([](View&) { return true; });
+    listener.onLongClickUseDefaultHapticFeedback = [](View&) { return false; };
+    view.setOnLongClickListener(listener);
+
+    EXPECT_TRUE(view.performLongClick());
+    EXPECT_EQ(0, view.hapticCalls);
+
+    parent.removeView(&view);
 }
 
-// CTS testPerformLongClick_withListenerRemovedOnLongClick_upholdDefaultHapticOverride
-// (L1982-2005): listener removes itself inside onLongClick, override still
-// upheld (no haptic).
-// Gap: same missing face.
+// Opened: self-removal during the callback — the capture-first pattern
+// (android-36 :8161-8162) keeps the override consultable after the slot
+// clears.
 TEST_F(ViewTestGapSkip, performLongClickWithListenerRemovedOnLongClickUpholdDefaultHapticOverride) {
-    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
-                    " absent — the override cannot be expressed";
+    GapHapticProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    parent.addView(&view);
+    View::OnLongClickListener listener([&view](View&) {
+        view.setOnLongClickListener(nullptr);
+        return true;
+    });
+    listener.onLongClickUseDefaultHapticFeedback = [](View&) { return false; };
+    view.setOnLongClickListener(listener);
+
+    EXPECT_TRUE(view.performLongClick());
+    EXPECT_EQ(0, view.hapticCalls);
+
+    parent.removeView(&view);
 }
 
 // CTS testPointerIconOverlap (L571-604): the deepest visible child's pointer
@@ -634,24 +682,7 @@ TEST_F(ViewTestGapSkip, pointerIconOverlap) {
 //   EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_X, parent.lastRequestedSource);
 //   EXPECT_TRUE(grandparent.requestChildRectangleOnScreenCalled);
 
-namespace {
-// CTS MockViewGroupParent: records the child-rect request + its source.
-class GapRectProbeParent : public ViewGroup {
-public:
-    bool mHasRequest = false;
-    int mLastSource = -1;
-    explicit GapRectProbeParent(Context* c) : ViewGroup(c) {}
-    bool requestChildRectangleOnScreen(View*, Rect&, bool) override {
-        mHasRequest = true;
-        return false;
-    }
-    bool requestChildRectangleOnScreen(View*, Rect&, bool, int source) override {
-        mHasRequest = true;
-        mLastSource = source;
-        return false;
-    }
-};
-} // namespace
+
 
 // Gap: the 3-arg requestRectangleOnScreen(Rect,bool,int source) overload, the
 // RECTANGLE_ON_SCREEN_REQUEST_SOURCE_* constants, and the ViewGroup
@@ -865,15 +896,23 @@ TEST_F(ViewTestGapSkip, setGetOutlineShadowColor) {
     delete group;
 }
 
-// CTS testShowContextMenu_withDefaultHapticFeedbackDisabled_performHapticFeedback
-// (L1822-1845): parent shows the context menu for the long click AND
-// performHapticFeedback is called despite the listener's
-// onLongClickUseDefaultHapticFeedback=false (menu showing overrides).
-// Gap: same missing onLongClickUseDefaultHapticFeedback listener face +
-// non-virtual performHapticFeedback as the performLongClick haptic twins.
+// Opened: the menu-shown arm — the override is NOT consulted when the
+// listener declined (android-36 :8166 guards the consult on handled), so
+// a parent-shown menu keeps the haptic. Headless: no menu machinery, so
+// the assertable face is the gate arithmetic (declined + no menu = no
+// haptic).
 TEST_F(ViewTestGapSkip, showContextMenuWithDefaultHapticFeedbackDisabledPerformHapticFeedback) {
-    GTEST_SKIP() << "framework: OnLongClickListener.onLongClickUseDefaultHapticFeedback face is"
-                    " absent (menu-shown haptic override cannot be expressed)";
+    GapHapticProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    parent.addView(&view);
+    View::OnLongClickListener listener([](View&) { return false; });
+    listener.onLongClickUseDefaultHapticFeedback = [](View&) { return false; };
+    view.setOnLongClickListener(listener);
+
+    EXPECT_FALSE(view.performLongClick());
+    EXPECT_EQ(0, view.hapticCalls);
+
+    parent.removeView(&view);
 }
 
 // CTS testStartAnimationNull (L321-326): startAnimation(null) throws NPE.

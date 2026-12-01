@@ -9649,10 +9649,21 @@ bool View::callOnClick() {
 }
 
 bool View::performLongClickInternal(float x, float y){
-    bool handled = false;
+    // android-36 View.java:8157-8183: capture the listener pair BEFORE the
+    // invoke (the callback may remove itself — :8161-8162), then the haptic
+    // gate rides the default-method override (empty = the default's true).
     sendAccessibilityEvent(AccessibilityEvent::TYPE_VIEW_LONG_CLICKED);
-    if(mListenerInfo && mListenerInfo->mOnLongClickListener){
-        handled = mListenerInfo->mOnLongClickListener(*this);
+    const OnLongClickListener listener = (mListenerInfo != nullptr)
+            ? mListenerInfo->mOnLongClickListener : OnLongClickListener();
+    bool handled = false;
+    bool shouldPerformHapticFeedback = true;
+    if (listener) {
+        handled = listener(*this);
+        if (handled) {
+            // the default method: EMPTY slot = true.
+            shouldPerformHapticFeedback = listener.onLongClickUseDefaultHapticFeedback
+                    ? listener.onLongClickUseDefaultHapticFeedback(*this) : true;
+        }
     }
     if (!handled) {
         const bool isAnchored = !std::isnan(x) && !std::isnan(y);
@@ -9661,11 +9672,15 @@ bool View::performLongClickInternal(float x, float y){
     if((mViewFlags & TOOLTIP)==TOOLTIP){
         if(!handled)handled = showLongClickTooltip((int) x, (int) y);
     }
-    if (handled) {
+    // android-36 :8180-8182 — the gate (menu-shown handled keeps the
+    // default-true arm; only a listener-handled click consults the
+    // override).
+    if (handled && shouldPerformHapticFeedback) {
         performHapticFeedback(HapticFeedbackConstants::LONG_PRESS);
     }
     return handled;
 }
+
 
 bool View::performLongClick(){
    return performLongClickInternal(mLongClickX,mLongClickY);

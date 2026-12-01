@@ -184,7 +184,7 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
             changeValueByOne(false);
         }
     };
-    View::OnLongClickListener onLongClick=[this](View& v) {
+    View::OnLongClickListener onLongClick{[this](View& v) {
         hideSoftInput();
         mInputText->clearFocus();
         if (v.getId() == R::id::increment) {
@@ -193,7 +193,7 @@ NumberPicker::NumberPicker(Context* context,const AttributeSet* attrs,int defSty
             postChangeCurrentByOneFromLongPress(false, 0);
         }
         return true;
-    };
+    }};
     if(!mHasSelectorWheel){
         mIncrementButton =(ImageButton*)findViewById(R::id::increment);
         mDecrementButton =(ImageButton*)findViewById(R::id::decrement);

@@ -501,7 +501,25 @@ public:
     DECLARE_UIEVENT(bool,OnGenericMotionListener,View&v, MotionEvent&);
     DECLARE_UIEVENT(bool,OnCapturedPointerListener,View&v, MotionEvent&);
     DECLARE_UIEVENT(void,OnClickListener,View&);
-    DECLARE_UIEVENT(bool,OnLongClickListener,View&);
+    /* android-36 View.OnLongClickListener (View.java:31710-31729): the
+     * interface with its API-33 default method. The port shape: a struct
+     * with the two slots — a single lambda converts implicitly (every
+     * existing install site compiles unchanged), operator() keeps the
+     * invoke sites, explicit operator bool keeps the guards, and an EMPTY
+     * default-haptic slot IS the default method's true. */
+    struct OnLongClickListener {
+        std::function<bool(View&)> onLongClick;
+        std::function<bool(View&)> onLongClickUseDefaultHapticFeedback;
+        OnLongClickListener() = default;
+        // templated converting ctor: a lambda OR std::function installs in
+        // one user conversion (setOnLongClickListener([&](View&){...})
+        // compiles unchanged); same-type copies still pick the implicit
+        // copy ctor over the template.
+        template<typename F>
+        OnLongClickListener(F f) : onLongClick(std::move(f)) {}
+        bool operator()(View& v) const { return onLongClick(v); }
+        explicit operator bool() const { return static_cast<bool>(onLongClick); }
+    };
     DECLARE_UIEVENT(bool,OnDragListener,View&,DragEvent&);
     DECLARE_UIEVENT(bool,OnContextClickListener,View&);
     DECLARE_UIEVENT(void,OnCreateContextMenuListener,ContextMenu&,View&,ContextMenuInfo*);
@@ -1126,7 +1144,7 @@ public:
     void playSoundEffect(int soundConstant);
     void setHapticFeedbackEnabled(bool hapticFeedbackEnabled);
     bool isHapticFeedbackEnabled()const;
-    bool performHapticFeedback(int feedbackConstant, int flags=0);
+    virtual bool performHapticFeedback(int feedbackConstant, int flags=0);
     void performHapticFeedbackForInputDevice(int feedbackConstant, int inputDeviceId,int inputSource, int flags);
 
     void setSystemUiVisibility(int visibility);
