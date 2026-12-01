@@ -350,6 +350,13 @@ protected:
     CharSequence*mHint;
     Spannable*mSpannable;
     bool mFreezesText = false;   // AOSP TextView.mFreezesText (Java default false)
+    // android-36 mTextSelectHandle{,Left,Right} + their res ids — owned.
+    Drawable* mTextSelectHandle = nullptr;
+    Drawable* mTextSelectHandleLeft = nullptr;
+    Drawable* mTextSelectHandleRight = nullptr;
+    int mTextSelectHandleRes = 0;
+    int mTextSelectHandleLeftRes = 0;
+    int mTextSelectHandleRightRes = 0;
     PrecomputedText* mPrecomputed;
     CharSequence*mTransformed;
     ChangeWatcher* mChangeWatcher;
@@ -570,6 +577,10 @@ public:
      * widgets override instead of installing a listener (e.g. NumberPicker
      * clears focus on IME_ACTION_DONE). */
     virtual void onEditorAction(int actionCode);
+    // AOSP TextView.setOnEditorActionListener (TextView.java:8288): lazily
+    // create the Editor + InputContentType and store the listener — the
+    // fire path lives in onEditorAction(int).
+    void setOnEditorActionListener(const OnEditorActionListener& l);
     // Sets the languages the user is supposed to switch to (an empty list
     // clears the hint — Java null maps to LocaleList::getEmptyLocaleList()).
     void setImeHintLocales(const LocaleList& hintLocales);
@@ -646,6 +657,20 @@ public:
     int getShadowColor()const;
     const TextPaint& getPaint()const;
     int getPaintFlags() const;
+    /* android-36 TextView.java:3944-4110 — select-handle drawables. The
+     * @NonNull faces throw on null (Preconditions NPE contract), the resId
+     * faces on 0 (checkArgument IAE); stored drawables are owned and the
+     * res slot clears when an object is set. Rendering rides Editor's
+     * loadHandleDrawables, not ported. */
+    void setTextSelectHandle(Drawable* textSelectHandle);
+    void setTextSelectHandle(int textSelectHandleRes);
+    void setTextSelectHandleLeft(Drawable* textSelectHandleLeft);
+    void setTextSelectHandleLeft(int textSelectHandleLeftRes);
+    void setTextSelectHandleRight(Drawable* textSelectHandleRight);
+    void setTextSelectHandleRight(int textSelectHandleRightRes);
+    Drawable* getTextSelectHandle() const { return mTextSelectHandle; }
+    Drawable* getTextSelectHandleLeft() const { return mTextSelectHandleLeft; }
+    Drawable* getTextSelectHandleRight() const { return mTextSelectHandleRight; }
     void setPaintFlags(int);
     void setLineSpacing(float add, float mult);
     float getLineSpacingMultiplier()const;

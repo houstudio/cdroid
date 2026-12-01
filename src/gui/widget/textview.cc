@@ -499,6 +499,10 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_editable:
             editable = ta->getBoolean(i, getDefaultEditable());
             break;
+        case R::styleable::TextView_freezesText:
+            // android-36 TextView.java:7831 (attr parse in the ctor loop).
+            mFreezesText = ta->getBoolean(i, false);
+            break;
         case R::styleable::TextView_bufferType:
             buffertype = ta->getInt(i, 0);
             break;
@@ -906,6 +910,10 @@ void TextView::onConfigurationChanged(Configuration& newConfig){
 }
 
 TextView::~TextView() {
+    // Owned select-handle drawables (android-36 relies on GC here).
+    if (mTextSelectHandle != nullptr) delete mTextSelectHandle;
+    if (mTextSelectHandleLeft != nullptr) delete mTextSelectHandleLeft;
+    if (mTextSelectHandleRight != nullptr) delete mTextSelectHandleRight;
     // Belt: every "delete the tree without a detach dispatch" path
     // (AbsListView scrap clears, our resetList, ...) reaches here with the
     // preDraw listener still registered — the tree observer then fires it on
@@ -5992,8 +6000,79 @@ int TextView::getInputType()const {
     return mEditor ? mEditor->mInputType : EditorInfo::TYPE_NULL;
 }
 
-void TextView::onEditorAction(int actionCode) {
-    // AOSP TextView.onEditorAction(actionCode): listener first, then the
+// android-36 TextView.java:3944-3952 / :3965-3970 — the @NonNull contract is
+// a Preconditions NPE and the resId face an IAE on 0; the port's faces throw
+// std::invalid_argument. Stored drawables are owned (compound-drawables
+// convention: clear callback, delete the replaced one). The editor reload
+// (mEditor.loadHandleDrawables) rides the unported render side.
+void TextView::setTextSelectHandle(Drawable* textSelectHandle) {
+    if (textSelectHandle == nullptr) {
+        throw std::invalid_argument("The text select handle should not be null.");
+    }
+    if (mTextSelectHandle != nullptr) {
+        mTextSelectHandle->setCallback(nullptr);
+        delete mTextSelectHandle;
+    }
+    mTextSelectHandle = textSelectHandle;
+    mTextSelectHandleRes = 0;
+}
+
+void TextView::setTextSelectHandle(int textSelectHandleRes) {
+    if (textSelectHandleRes == 0) {
+        throw std::invalid_argument(
+                "The text select handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandle(mContext->getDrawable(textSelectHandleRes));
+}
+
+void TextView::setTextSelectHandleLeft(Drawable* textSelectHandleLeft) {
+    if (textSelectHandleLeft == nullptr) {
+        throw std::invalid_argument("The left text select handle should not be null.");
+    }
+    if (mTextSelectHandleLeft != nullptr) {
+        mTextSelectHandleLeft->setCallback(nullptr);
+        delete mTextSelectHandleLeft;
+    }
+    mTextSelectHandleLeft = textSelectHandleLeft;
+    mTextSelectHandleLeftRes = 0;
+}
+
+void TextView::setTextSelectHandleLeft(int textSelectHandleLeftRes) {
+    if (textSelectHandleLeftRes == 0) {
+        throw std::invalid_argument(
+                "The text select left handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandleLeft(mContext->getDrawable(textSelectHandleLeftRes));
+}
+
+void TextView::setTextSelectHandleRight(Drawable* textSelectHandleRight) {
+    if (textSelectHandleRight == nullptr) {
+        throw std::invalid_argument("The right text select handle should not be null.");
+    }
+    if (mTextSelectHandleRight != nullptr) {
+        mTextSelectHandleRight->setCallback(nullptr);
+        delete mTextSelectHandleRight;
+    }
+    mTextSelectHandleRight = textSelectHandleRight;
+    mTextSelectHandleRightRes = 0;
+}
+
+void TextView::setTextSelectHandleRight(int textSelectHandleRightRes) {
+    if (textSelectHandleRightRes == 0) {
+        throw std::invalid_argument(
+                "The text select right handle should be a valid drawable resource id.");
+    }
+    setTextSelectHandleRight(mContext->getDrawable(textSelectHandleRightRes));
+}
+
+void TextView::setOnEditorActionListener(const OnEditorActionListener& l) {
+    // android-36 TextView.java:8288-8291.
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->onEditorActionListener = l;
+}
+
+void TextView::onEditorAction(int actionCode) {    // AOSP TextView.onEditorAction(actionCode): listener first, then the
     // default NEXT/PREVIOUS/DONE handling, else an ENTER key pair flagged
     // EDITOR_ACTION dispatched from the IME (the insert/advance logic lives in
     // onKeyUp). Event times are zero -- no handler consults them.

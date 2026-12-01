@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS textview_hint_linksclickable_freezestext.xml freezesText slice:
+     the default view leaves it false, the second sets it true. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content">
+    <TextView
+        android:id="@+id/freezesText_default"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="default"/>
+    <TextView
+        android:id="@+id/freezesText_true"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="frozen"
+        android:freezesText="true"/>
+</LinearLayout>

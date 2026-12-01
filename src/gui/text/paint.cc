@@ -39,6 +39,9 @@ Paint::Paint(){
     mEndHyphenEdit=0;
     mWordSpace=0;
     mAntialias=false;
+    // android-36 Paint() -> this(ANTI_ALIAS_FLAG) -> setFlags(ANTI_ALIAS |
+    // HIDDEN_DEFAULT_PAINT_FLAGS) (Paint.java:683-685, :703, :359-360).
+    mFlags = ANTI_ALIAS_FLAG | HIDDEN_DEFAULT_PAINT_FLAGS;
     mLetterSpacing=0;
     mTextScaleX=1.f;
     mTextSize=12;
@@ -90,7 +93,10 @@ void Paint::ensureMinikinPaint() {
     }
 }
 
+// android-36 Paint.java:698-704 — flags arrive as if via setFlags, with the
+// hidden defaults OR'd in.
 Paint::Paint(int flags):Paint(){
+    setFlags(flags | HIDDEN_DEFAULT_PAINT_FLAGS);
 }
 
 Paint::Paint(const Paint&other){
@@ -123,6 +129,7 @@ void Paint::set(const Paint&o){
     mTypeface=o.mTypeface;
     mColor = o.mColor;
     mShader = o.mShader;
+    mFlags = o.mFlags;
     mAlpha = o.mAlpha;
     mTextSize=o.mTextSize;
     mTextAlign= o.mTextAlign;

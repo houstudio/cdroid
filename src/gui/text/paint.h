@@ -89,6 +89,9 @@ private:
     int mEndHyphenEdit;
     Style mStyle=FILL;
     bool mAntialias;
+    // android-36 mFlags — the flag word getFlags/setFlags expose (kept
+    // orthogonal to the typed accessors; renderers consult the typed ones).
+    int mFlags;
     bool mFakeBoldText;
     bool mStrikeThruText;
     bool mUnderlineText;
@@ -119,6 +122,25 @@ private:
     float mStrikeThruPosition;
     float mStrikeThruThickness;
 public:
+    // android-36 Paint.java:170-277 — the public flag-constant set.
+    static constexpr int ANTI_ALIAS_FLAG          = 0x01;
+    static constexpr int FILTER_BITMAP_FLAG       = 0x02;
+    static constexpr int DITHER_FLAG              = 0x04;
+    static constexpr int UNDERLINE_TEXT_FLAG      = 0x08;
+    static constexpr int STRIKE_THRU_TEXT_FLAG    = 0x10;
+    static constexpr int FAKE_BOLD_TEXT_FLAG      = 0x20;
+    static constexpr int LINEAR_TEXT_FLAG         = 0x40;
+    static constexpr int SUBPIXEL_TEXT_FLAG       = 0x80;
+    static constexpr int DEV_KERN_TEXT_FLAG       = 0x100;
+    static constexpr int LCD_RENDER_TEXT_FLAG     = 0x200;
+    static constexpr int EMBEDDED_BITMAP_TEXT_FLAG= 0x400;
+    static constexpr int AUTO_HINTING_TEXT_FLAG   = 0x800;
+    // android-36 Paint.java:359 — silently OR'd into every flags-based
+    // construction (hence a fresh TextView paint reads as the CTS's
+    // DEV_KERN|EMBEDDED_BITMAP|ANTI_ALIAS|FILTER_BITMAP).
+    static constexpr int HIDDEN_DEFAULT_PAINT_FLAGS =
+            DEV_KERN_TEXT_FLAG | EMBEDDED_BITMAP_TEXT_FLAG | FILTER_BITMAP_FLAG;
+
     Paint();
     Paint(int flags);
     Paint(const Paint&);
@@ -128,8 +150,8 @@ public:
     minikin::MinikinPaint* getMinikinPaint()const{return &mp();}
     virtual void set(const Paint&);
     bool hasEqualAttributes(const Paint&other)const;
-    void setFlags(int v){}
-    int getFlags()const{return 0;}
+    void setFlags(int v){ mFlags = v; }
+    int getFlags()const{ return mFlags; }
     Style getStyle()const{return mStyle;}
     void setStyle(Style v){mStyle=v;}
     void setFakeBoldText(bool v){mFakeBoldText=v;}

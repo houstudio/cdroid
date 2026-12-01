@@ -769,10 +769,22 @@ TEST_F(TextViewCts, AccessLinkTextColor) {
 }
 
 TEST_F(TextViewCts, AccessPaintFlags) {
-    GTEST_SKIP() << "the paint-flag machinery is a no-op stub in the port "
-                    "(text/paint.h:123-124: getFlags() always 0, setFlags empty); "
-                    "the AOSP flag constants (ANTI_ALIAS_FLAG etc., android-36 "
-                    "Paint.java:993+) are not modeled";
+    // Opened: Paint models the android-36 flag word — a fresh TextView paint
+    // reads ANTI_ALIAS|DEV_KERN|EMBEDDED_BITMAP|FILTER_BITMAP (the hidden
+    // defaults Paint(int) ORs in, Paint.java:359/:703), and setPaintFlags
+    // round-trips through getPaintFlags/getPaint().getFlags.
+    const int expectedDefault = Paint::DEV_KERN_TEXT_FLAG | Paint::EMBEDDED_BITMAP_TEXT_FLAG
+            | Paint::ANTI_ALIAS_FLAG | Paint::FILTER_BITMAP_FLAG;
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_EQ(expectedDefault, tv->getPaintFlags());
+
+    tv->setPaintFlags(Paint::UNDERLINE_TEXT_FLAG | Paint::FAKE_BOLD_TEXT_FLAG);
+    EXPECT_EQ(Paint::UNDERLINE_TEXT_FLAG | Paint::FAKE_BOLD_TEXT_FLAG, tv->getPaintFlags());
+    EXPECT_EQ(Paint::UNDERLINE_TEXT_FLAG | Paint::FAKE_BOLD_TEXT_FLAG,
+              tv->getPaint().getFlags());
+
+    tv->setPaintFlags(Paint::STRIKE_THRU_TEXT_FLAG | Paint::LINEAR_TEXT_FLAG);
+    EXPECT_EQ(Paint::STRIKE_THRU_TEXT_FLAG | Paint::LINEAR_TEXT_FLAG, tv->getPaintFlags());
 }
 
 // --------------------------------------------------------------------------
@@ -788,8 +800,26 @@ TEST_F(TextViewCts, AccessibilityActionNextGranularityLineOverText) {
 }
 
 TEST_F(TextViewCts, AccessFreezesText) {
-    GTEST_SKIP() << "setFreezesText/getFreezesText are not ported "
-                    "(android-36 TextView.java:7197/7210)";
+    // Opened: setFreezesText/getFreezesText landed with the ctor attr parse
+    // (android:freezesText); the CTS fixture pair asserts default-false and
+    // preset-true, then the property round-trips in code.
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_freezestext, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+    TextView* deflt = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::freezesText_default));
+    TextView* frozen = dynamic_cast<TextView*>(
+            root->findViewById(gui_test::R::id::freezesText_true));
+    ASSERT_NE(nullptr, deflt);
+    ASSERT_NE(nullptr, frozen);
+
+    EXPECT_FALSE(deflt->getFreezesText());
+    EXPECT_TRUE(frozen->getFreezesText());
+
+    deflt->setFreezesText(true);
+    EXPECT_TRUE(deflt->getFreezesText());
+    deflt->setFreezesText(false);
+    EXPECT_FALSE(deflt->getFreezesText());
 }
 
 TEST_F(TextViewCts, GetEditableText) {

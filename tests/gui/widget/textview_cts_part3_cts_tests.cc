@@ -122,6 +122,7 @@
 #include <core/typeface.h>
 #include <content/LocaleList.h>
 #include <content/typedvalue.h>
+#include <widget/editorinfo.h>
 #include <text/String.h>
 #include <text/editable.h>
 #include <text/inputtype.h>
@@ -1756,42 +1757,41 @@ TEST_F(TextViewCts3, SetIsTextSelectable) {
 }
 
 // CTS testSelectHandleDrawable_cannotBeSetToNull (TextViewTest.java:4425).
+// Opened: the six select-handle setters landed — the @NonNull faces throw
+// std::invalid_argument (the port's Preconditions NPE), the resId faces on 0.
 TEST_F(TextViewCts3, SelectHandleDrawableCannotBeSetToNull) {
-    GTEST_SKIP() << "TextView.setTextSelectHandle not ported (android-36 "
-                    "TextView.java:3944 `public void setTextSelectHandle("
-                    "@NonNull Drawable)` — NPE contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandle(nullptr), std::invalid_argument);
 }
 
 // CTS testSelectHandleDrawable_cannotBeSetToZeroResId (TextViewTest.java:4431).
 TEST_F(TextViewCts3, SelectHandleDrawableCannotBeSetToZeroResId) {
-    GTEST_SKIP() << "TextView.setTextSelectHandle(int) not ported (android-36 "
-                    "TextView.java:3965 — IllegalArgumentException contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandle(0), std::invalid_argument);
 }
 
 // CTS testSelectHandleDrawableLeft_cannotBeSetToNull (TextViewTest.java:4437).
 TEST_F(TextViewCts3, SelectHandleDrawableLeftCannotBeSetToNull) {
-    GTEST_SKIP() << "TextView.setTextSelectHandleLeft not ported (android-36 "
-                    "TextView.java:4001 — NPE contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandleLeft(nullptr), std::invalid_argument);
 }
 
 // CTS testSelectHandleDrawableLeft_cannotBeSetToZeroResId (TextViewTest.java:4443).
 TEST_F(TextViewCts3, SelectHandleDrawableLeftCannotBeSetToZeroResId) {
-    GTEST_SKIP() << "TextView.setTextSelectHandleLeft(int) not ported "
-                    "(android-36 TextView.java:4022 — IllegalArgumentException "
-                    "contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandleLeft(0), std::invalid_argument);
 }
 
 // CTS testSelectHandleDrawableRight_cannotBeSetToNull (TextViewTest.java:4449).
 TEST_F(TextViewCts3, SelectHandleDrawableRightCannotBeSetToNull) {
-    GTEST_SKIP() << "TextView.setTextSelectHandleRight not ported (android-36 "
-                    "TextView.java:4058 — NPE contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandleRight(nullptr), std::invalid_argument);
 }
 
 // CTS testSelectHandleDrawableRight_cannotBeSetToZeroResId (TextViewTest.java:4455).
 TEST_F(TextViewCts3, SelectHandleDrawableRightCannotBeSetToZeroResId) {
-    GTEST_SKIP() << "TextView.setTextSelectHandleRight(int) not ported "
-                    "(android-36 TextView.java:4079 — IllegalArgumentException "
-                    "contract)";
+    TextView textView(&App::getInstance());
+    EXPECT_THROW(textView.setTextSelectHandleRight(0), std::invalid_argument);
 }
 
 // CTS testTextActionModeCallback_loadsHandleDrawables (TextViewTest.java:4514).
@@ -2329,11 +2329,30 @@ TEST_F(TextViewCts3, VerifyDrawable) {
     EXPECT_TRUE(textView.verifyDrawablePublic(d));
 }
 
-// CTS testSetOnEditorActionListener (TextViewTest.java:5856).
+// CTS testSetOnEditorActionListener (TextViewTest.java:5856). Opened: the
+// public setter landed (lazy Editor + InputContentType), the fire path was
+// already in TextView::onEditorAction(int).
 TEST_F(TextViewCts3, SetOnEditorActionListener) {
-    GTEST_SKIP() << "TextView.setOnEditorActionListener not ported (android-36 "
-                    "TextView.java:8288; the port carries the listener as "
-                    "Editor::onEditorActionListener with no TextView setter)";
+    TextView* textView = createTextView();
+
+    int calls = 0;
+    int seenAction = -1;
+    TextView::OnEditorActionListener listener =
+            [&calls, &seenAction](TextView&, int actionCode, KeyEvent&) {
+        calls++;
+        seenAction = actionCode;
+        return false;
+    };
+    EXPECT_EQ(0, calls);
+
+    textView->setOnEditorActionListener(listener);
+    EXPECT_EQ(0, calls);
+
+    textView->onEditorAction(EditorInfo::IME_ACTION_DONE);
+    EXPECT_EQ(1, calls);
+    EXPECT_EQ(EditorInfo::IME_ACTION_DONE, seenAction);
+
+    delete textView;
 }
 
 // CTS testSetImeHintLocalesChangesInputType (TextViewTest.java:5923).
