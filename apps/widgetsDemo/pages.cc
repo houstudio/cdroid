@@ -1027,7 +1027,7 @@ void setupFlipper(View* page) {
     };
     if (vf) {
         // flipInterval/autoStart come from XML; attach → onWindowVisibilityChanged
-        // → updateRunning kicks the 2 s auto-flip loop.
+        // → updateRunning kicks the 5 s auto-flip loop.
         vf->setInAnimation(AnimationUtils::loadAnimation(
                 ctx, cdroid::internal::R::anim::slide_in_right));
         vf->setOutAnimation(AnimationUtils::loadAnimation(
@@ -1058,7 +1058,7 @@ void setupFlipper(View* page) {
         updateStatus(v);
     });
 
-    // TextSwitcher: 2 s auto ticker + manual advance, same interaction as the
+    // TextSwitcher: 5 s auto ticker + manual advance, same interaction as the
     // ViewFlipper card. ViewSwitcher has no built-in timer, so drive it with a
     // self-reposting View::postDelayed loop.
     TextSwitcher* ts = (TextSwitcher*)page->findViewById(widgetsDemo::R::id::ts_switcher);
@@ -1083,14 +1083,14 @@ void setupFlipper(View* page) {
                     ctx->getString(*tsAuto ? widgetsDemo::R::string::flip_state_auto
                                            : widgetsDemo::R::string::flip_state_paused)));
         };
-        // 2 s auto ticker driven by an infinitely RESTARTing ValueAnimator — the AOSP
+        // 5 s auto ticker driven by an infinitely RESTARTing ValueAnimator — the AOSP
         // loop primitive. A self-reposting Runnable cannot be written without a heap
         // self-reference (a local cannot capture itself, a make_shared<Runnable>
         // self-capture is an ownership cycle that leaked on every page build); the
         // animator has no such cycle. The view owns it via the detach listener:
         // page leaves the window -> cancel, which also retires the running animator.
         auto tsAnim = std::shared_ptr<ValueAnimator>(ValueAnimator::ofFloat({0.f, 1.f}));
-        tsAnim->setDuration(2000);
+        tsAnim->setDuration(5000);
         tsAnim->setRepeatCount(ValueAnimator::INFINITE);
         Animator::AnimatorListener tsTick;
         tsTick.onAnimationRepeat = [ts, idx, kTicker, updateTsStatus](Animator&) {
@@ -1130,7 +1130,7 @@ void setupFlipper(View* page) {
         });
     }
 
-    // ImageSwitcher: 2 s auto cycle + manual next over the demo photos
+    // ImageSwitcher: 5 s auto cycle + manual next over the demo photos
     // (res/drawable/demo_photo*.jpg, all 640x360; drawable, not mipmap -
     // mipmap is for launcher icons that the system picks per density).
     // getDrawable() returns a caller-owned instance (only the ConstantState is
@@ -1146,7 +1146,7 @@ void setupFlipper(View* page) {
         constexpr int kPhotoCount = (int)(sizeof(kPhotos) / sizeof(kPhotos[0]));
         auto which = std::make_shared<int>(0);
         auto iswAuto = std::make_shared<bool>(true);
-        // Decode the five photos ONCE: the switcher repeats forever (2s
+        // Decode the five photos ONCE: the switcher repeats forever (5s
         // cycle) and a per-tick getDrawable() re-decoded the PNG and re-scanned
         // alpha every time — under valgrind each tick cost tens of seconds
         // (the Misc-page crawl). Cache the protos; hand the view newDrawable
@@ -1165,7 +1165,7 @@ void setupFlipper(View* page) {
         // Same ticker shape as the TextSwitcher above: RESTARTing ValueAnimator,
         // view-owned via the detach listener — no self-reposting Runnable.
         auto iswAnim = std::shared_ptr<ValueAnimator>(ValueAnimator::ofFloat({0.f, 1.f}));
-        iswAnim->setDuration(2000);
+        iswAnim->setDuration(5000);
         iswAnim->setRepeatCount(ValueAnimator::INFINITE);
         Animator::AnimatorListener iswTick;
         iswTick.onAnimationRepeat = [isw, showPhoto](Animator&) { showPhoto(1); };
