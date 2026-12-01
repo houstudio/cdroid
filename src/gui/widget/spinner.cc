@@ -579,8 +579,13 @@ bool Spinner::onTouchEvent(MotionEvent& event){
 }
 
 PointerIcon* Spinner::onResolvePointerIcon(MotionEvent& event, int pointerIndex){
-    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()) {
-         return PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND);
+    // android-36 Spinner.java:943-951 — clickable + enabled + mouse hover
+    // resolves the arrow under the flag, the hand without it.
+    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()
+            && event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        const int pointerIcon = View::sEnableArrowIconOnHoverWhenClickable
+                ? PointerIcon::TYPE_ARROW : PointerIcon::TYPE_HAND;
+        return PointerIcon::getSystemIcon(getContext(), pointerIcon);
     }
     return AbsSpinner::onResolvePointerIcon(event, pointerIndex);
 }

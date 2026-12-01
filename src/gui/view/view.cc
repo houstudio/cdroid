@@ -4280,12 +4280,22 @@ void View::setNextClusterForwardId(int nextClusterForwardId){
 }
 
 PointerIcon* View::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
+    // android-36 View.java:30957-30971: the scrollbar arm uses the DEFAULT
+    // pointer icon (null at view level — the system substitutes the arrow
+    // cursor); the property icon only serves mouse-sourced events, styluses
+    // see null. (The old body returned an ARROW instance for the scrollbar
+    // arm and served mPointerIcon regardless of source.)
     const float x = event.getX(pointerIndex);
     const float y = event.getY(pointerIndex);
     if (isDraggingScrollBar() || isOnScrollbarThumb(x, y)) {
-        return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_ARROW);
+        return nullptr;
     }
-    return mPointerIcon;
+    // A drawing tablet carries both SOURCE_MOUSE and SOURCE_STYLUS but uses
+    // TOOL_TYPE_STYLUS; treat it like a mouse/touchpad, as upstream does.
+    if (event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        return mPointerIcon;
+    }
+    return nullptr;
 }
 
 void View::setPointerIcon(PointerIcon* pointerIcon) {
@@ -8913,6 +8923,10 @@ float View::getFrameContentVelocity() const{
 // folded to static bools defaulting flag-on.
 bool View::sToolkitSetFrameRateReadOnlyFlagValue = true;
 bool View::sToolkitViewGroupFrameRateApiFlagValue = true;
+// android-36 aconfig Flags.enableArrowIconOnHoverWhenClickable() (read by
+// Button/ImageButton/Spinner/TabWidget) — folded to a public static
+// defaulting flag-on so the flag-off CTS flavors can arrange it.
+bool View::sEnableArrowIconOnHoverWhenClickable = true;
 
 /**
  * Set the preferred frame rate of the view (touch boosting / view velocity /

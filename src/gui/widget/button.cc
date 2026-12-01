@@ -36,7 +36,11 @@ Button::~Button() {
 }
 
 PointerIcon* Button::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
-    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()) {
+    // android-36 Button.java:200-214 — the pointer default IS the arrow under
+    // the flag, so only the flag-off flavor installs the hand explicitly.
+    if (!View::sEnableArrowIconOnHoverWhenClickable && (getPointerIcon() == nullptr)
+            && isClickable() && isEnabled()
+            && event.isFromSource(InputDevice::SOURCE_MOUSE)) {
         return PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND);
     }
     return TextView::onResolvePointerIcon(event, pointerIndex);

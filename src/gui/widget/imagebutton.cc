@@ -35,8 +35,12 @@ ImageButton::ImageButton(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 }
 
 PointerIcon* ImageButton::onResolvePointerIcon(MotionEvent& event, int pointerIndex){
-    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()) {
-        return PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND);
+    // android-36 ImageButton.java:106-114 — same gated arrow/hand as Spinner.
+    if ((getPointerIcon() == nullptr) && isClickable() && isEnabled()
+            && event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        const int pointerIcon = View::sEnableArrowIconOnHoverWhenClickable
+                ? PointerIcon::TYPE_ARROW : PointerIcon::TYPE_HAND;
+        return PointerIcon::getSystemIcon(getContext(), pointerIcon);
     }
     return ImageView::onResolvePointerIcon(event, pointerIndex);
 }

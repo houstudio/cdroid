@@ -321,7 +321,9 @@ void TabWidget::addView(View* child) {
     child->setFocusable(true);
     child->setClickable(true);
 
-    if (child->getPointerIcon() == nullptr) {
+    // android-36 TabWidget.java:543-548 — by default the pointer icon is an
+    // arrow (null at view level); only the flag-off flavor installs the hand.
+    if (!View::sEnableArrowIconOnHoverWhenClickable && child->getPointerIcon() == nullptr) {
         child->setPointerIcon(PointerIcon::getSystemIcon(getContext(), PointerIcon::TYPE_HAND));
     }
 

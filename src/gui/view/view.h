@@ -1612,6 +1612,11 @@ public:
     static constexpr float REQUESTED_FRAME_RATE_CATEGORY_HIGH = -4;
     virtual void setRequestedFrameRate(float frameRate);
     float getRequestedFrameRate() const;
+    /* android-36 aconfig Flags.enableArrowIconOnHoverWhenClickable() — the
+     * arrow-vs-hand hover semantics of Button/ImageButton/Spinner/TabWidget.
+     * Folded to a public static defaulting flag-on (aconfig default); the
+     * flag-off CTS flavors flip it out-of-band, as their runners do. */
+    static bool sEnableArrowIconOnHoverWhenClickable;
 
     virtual void createContextMenu(ContextMenu& menu);
     virtual void createContextMenu(ContextMenu* menu);

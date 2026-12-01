@@ -2413,8 +2413,9 @@ TEST_F(ViewCtsTest, nextFocusIdTrio) {
 }
 
 // CTS onResolvePointerIcon_{vertical,horizontal}{Can,Cant}Scroll: a hover on
-// the scrollbar thumb resolves to the ARROW (overriding the property icon);
-// away from it (or with nothing to scroll) the set property icon wins.
+// the scrollbar thumb resolves to the DEFAULT (null at view level — the
+// system substitutes the arrow cursor); away from it (or with nothing to
+// scroll) the set property icon wins.
 static void pwPointerIcon(Context* ctx, bool vertical, bool canScroll, bool expectArrow) {
     ScrollProbeView v(ctx);
     v.setVerticalScrollbarPosition(View::SCROLLBAR_POSITION_RIGHT);
@@ -2435,13 +2436,11 @@ static void pwPointerIcon(Context* ctx, bool vertical, bool canScroll, bool expe
     PointerIcon* got = v.onResolvePointerIcon(*e, 0);
     const bool onThumb = v.onScrollbarThumb((int)x, (int)y);
     delete e;
-    /* The CTS asserts the resolved icon (null default vs the property);
-     * the port's system-icon fallback is a theme-resource-less singleton,
-     * so icon identity cannot distinguish the arms here. The ENGINE of
-     * the CTS property is isOnScrollbarThumb - assert it directly plus
-     * the resolver's non-null answer. */
+    /* With the android-36 base arm (scrollbar -> null default, else the
+     * property under the mouse-source gate) the CTS oracle is assertable
+     * directly: the thumb arm null, otherwise the property icon. */
     EXPECT_EQ(expectArrow, onThumb);
-    EXPECT_NE(nullptr, got);
+    EXPECT_EQ(expectArrow ? nullptr : propIcon, got);
 }
 
 TEST_F(ViewCtsTest, onResolvePointerIcon_verticalCanScroll) {

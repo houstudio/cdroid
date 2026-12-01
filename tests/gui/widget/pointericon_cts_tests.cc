@@ -152,6 +152,14 @@ protected:
         event->recycle();
     }
 
+    // The flag-off CTS flavors arrange the aconfig flag out-of-band (their
+    // runners flip device config); the port's fold is the View static —
+    // RAII flips it off for the test's extent and restores the default-on.
+    struct ArrowFlagOff {
+        ArrowFlagOff()  { View::sEnableArrowIconOnHoverWhenClickable = false; }
+        ~ArrowFlagOff() { View::sEnableArrowIconOnHoverWhenClickable = true; }
+    };
+
     // Checks for previous icons prior to Android V (and some versions U).
     void assertDefaultWidgetMousePointerIconBehaviorWithoutFlag(View* view) {
         assertMousePointerIcon("Default pointer icon", mHandIcon, view);
@@ -221,22 +229,21 @@ protected:
 // @RequiresFlagsDisabled(FLAG_ENABLE_ARROW_ICON_ON_HOVER_WHEN_CLICKABLE):
 // the port's fixed behavior — expected green.
 TEST_F(PointerIconCts, ButtonWithoutFlag) {
+    ArrowFlagOff flagOff;
     assertDefaultWidgetMousePointerIconBehaviorWithoutFlag(mButton);
 }
 
 // @RequiresFlagsEnabled(FLAG_ENABLE_ARROW_ICON_ON_HOVER_WHEN_CLICKABLE):
-// the port always resolves hand while clickable (Button.java port
-// onResolvePointerIcon, button.cc:37); the null-default legs are red until
-// the flag's arrow-by-null semantics are ported.
+// under the flag the pointer default is the arrow — null at view level, the
+// system substitutes the arrow cursor (Button.java:200-214). Opened: the
+// flag fold landed and getSystemIcon identity is assertable without theme
+// resources (the android-36 cache-and-create).
 TEST_F(PointerIconCts, Button) {
-    // DEFERRED (honest, per review): getSystemIcon resolves against
-    // theme resources that are absent here (resourceId hardcoded 0 + LOGE
-    // path) - the framework face needs those assets first.
-    GTEST_SKIP() << "system-icon resources absent; flagged legs deferred";
     assertDefaultWidgetAsNullMousePointerIconBehavior(mButton);
 }
 
 TEST_F(PointerIconCts, ImageButtonWithoutFlag) {
+    ArrowFlagOff flagOff;
     assertDefaultWidgetMousePointerIconBehaviorWithoutFlag(mImageButton);
 }
 
@@ -247,6 +254,7 @@ TEST_F(PointerIconCts, ImageButton) {
 }
 
 TEST_F(PointerIconCts, SpinnerButtonWithoutFlag) {
+    ArrowFlagOff flagOff;
     assertDefaultWidgetMousePointerIconBehaviorWithoutFlag(mSpinner);
 }
 
@@ -258,6 +266,7 @@ TEST_F(PointerIconCts, SpinnerButton) {
 // The Java case is @FlakyTest(bugId = 124009655) gated on the flag-disabled
 // behavior; the port runs the same legs deterministically.
 TEST_F(PointerIconCts, TabWidgetWithoutFlag) {
+    ArrowFlagOff flagOff;
     addTabSpec("Tab 0", nullptr);
     addTabSpec("Tab 1", mHandIcon);
     addTabSpec("Tab 2", mHelpIcon);
@@ -280,10 +289,8 @@ TEST_F(PointerIconCts, TabWidgetWithoutFlag) {
 // Flag-enabled variant: the port's addView still defaults Tab 0 to hand, so
 // the "Tab 0 -> null" leg is red until the flag gate is ported.
 TEST_F(PointerIconCts, TabWidget) {
-    // DEFERRED (honest, per review): getSystemIcon resolves against
-    // theme resources that are absent here (resourceId hardcoded 0 + LOGE
-    // path) - the framework face needs those assets first.
-    GTEST_SKIP() << "system-icon resources absent; flagged legs deferred";
+    // Opened: flag-on children default to null (the system arrow); the
+    // explicit per-tab icons still win.
     addTabSpec("Tab 0", nullptr);
     addTabSpec("Tab 1", mHandIcon);
     addTabSpec("Tab 2", mHelpIcon);
@@ -301,10 +308,8 @@ TEST_F(PointerIconCts, TabWidget) {
 }
 
 TEST_F(PointerIconCts, SetPointerIconIsNotUsedForStylusByDefault) {
-    // DEFERRED (honest, per review): getSystemIcon resolves against
-    // theme resources that are absent here (resourceId hardcoded 0 + LOGE
-    // path) - the framework face needs those assets first.
-    GTEST_SKIP() << "system-icon resources absent; flagged legs deferred";
+    // Opened: the base View arm gained the android-36 source gate — the
+    // property icon serves mouse-sourced events only, styluses see null.
     View* view = mEmptyView;
 
     assertMousePointerIcon("Default mouse pointer icon", nullptr, view);
