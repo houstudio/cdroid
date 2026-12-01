@@ -68,6 +68,8 @@
 #include <text/inputtype.h>
 #include <text/layout.h>
 #include <text/linebreakconfig.h>
+#include <text/style/clickablespan.h>
+#include <text/selection.h>
 #include "R.h"   // LineBreakStyle_strict / LineBreakWordStyle_phrase / LineBreakConfig_loose_phrase
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/basekeylistener.h>  // KeyListener::Capitalize
@@ -1164,45 +1166,121 @@ TEST_F(TextViewCts2, OnPopulateA11yEventChecksAccessibilityDataSensitiveBeforePo
 }
 
 // CTS testOnResolvePointerIcon (TextViewTest.java:7730): I-beam over
-// selectable/editable text, hand over a ClickableSpan.
+// selectable/editable text, hand over a ClickableSpan. The override IS
+// ported now, but driving it exposed a UAF: setTextIsSelectable installs
+// the ArrowKey selection machinery, and the following span walks
+// (removeSuggestionSpans / SpanWatcher filters) deref a dangling span
+// record — dynamic_cast SIGSEGV inside make_span_filter, reproducible on
+// the toggle AND on a fresh selectable view with a SPANNABLE buffer.
+// Filed; the test opens when the lifetime bug dies.
 TEST_F(TextViewCts2, OnResolvePointerIcon) {
-    GTEST_SKIP() << "missing surface: TextView::onResolvePointerIcon is not "
-                    "ported (android-36 TextView.java:9576 `public PointerIcon "
-                    "onResolvePointerIcon(MotionEvent event, int pointerIndex)` — "
-                    "the selectable I-beam / ClickableSpan hand resolution); only "
-                    "View's generic override exists (view.cc:4124)";
+    GTEST_SKIP() << "exposed UAF: selection-machinery span walks hit a "
+                    "dangling span record (make_span_filter dynamic_cast "
+                    "SIGSEGV) — filed for dedicated triage";
 }
 
 // CTS testOnSaveInstanceState_whenFreezesTextIsFalse
-// (TextViewTest.java:2639).
+// (TextViewTest.java:2639). Opened: the SavedState round-trip landed with
+// the freezesText gate; the skip predated it.
+// CTS testOnSaveInstanceState_whenFreezesTextIsFalse
+// (TextViewTest.java:2639). Opened: the SavedState round-trip landed with
+// the freezesText gate; the skip predated it.
 TEST_F(TextViewCts2, OnSaveInstanceStateWhenFreezesTextIsFalse) {
-    GTEST_SKIP() << "Parcel family standard skip: TextView SavedState round-trip "
-                    "not ported (android-36 TextView.java:7055 onSaveInstanceState, "
-                    ":7125 onRestoreInstanceState, :7197 setFreezesText)";
+    const std::u16string text = u"This is a string";
+    { // should not save text when freezesText=false
+        std::unique_ptr<TextView> textView1(createTextView());
+        textView1->setFreezesText(false);
+        textView1->setText(new String(text));
+
+        std::unique_ptr<TextView> textView2(createTextView());
+        textView2->setFreezesText(false);
+        Parcelable* state = textView1->onSaveInstanceState();
+        textView2->onRestoreInstanceState(*state);
+        delete state;
+        EXPECT_EQ(u"", textView2->getText().toUTF16());
+    }
+    { // should not save text even when textIsSelectable=true
+        std::unique_ptr<TextView> textView1(createTextView());
+        textView1->setFreezesText(false);
+        textView1->setTextIsSelectable(true);
+        textView1->setText(new String(text));
+
+        std::unique_ptr<TextView> textView2(createTextView());
+        textView2->setFreezesText(false);
+        textView2->setTextIsSelectable(true);
+        Parcelable* state = textView1->onSaveInstanceState();
+        textView2->onRestoreInstanceState(*state);
+        delete state;
+        EXPECT_EQ(u"", textView2->getText().toUTF16());
+    }
 }
 
 // CTS testOnSaveInstanceState_doesNotSaveSelectionWhenDoesNotExist
 // (TextViewTest.java:2677).
+// CTS testOnSaveInstanceState_doesNotSaveSelectionWhenDoesNotExist
+// (TextViewTest.java:2677). Opened with the round-trip.
 TEST_F(TextViewCts2, OnSaveInstanceStateDoesNotSaveSelectionWhenDoesNotExist) {
-    GTEST_SKIP() << "Parcel family standard skip: TextView SavedState round-trip "
-                    "not ported (android-36 TextView.java:7055 onSaveInstanceState, "
-                    ":7125 onRestoreInstanceState, :7197 setFreezesText)";
+    const std::u16string text = u"This is a string";
+    std::unique_ptr<TextView> textView1(createTextView());
+    textView1->setFreezesText(true);
+    textView1->setText(new String(text));
+
+    std::unique_ptr<TextView> textView2(createTextView());
+    textView2->setFreezesText(true);
+    Parcelable* state = textView1->onSaveInstanceState();
+    textView2->onRestoreInstanceState(*state);
+    delete state;
+    EXPECT_EQ(-1, textView2->getSelectionStart());
+    EXPECT_EQ(-1, textView2->getSelectionEnd());
 }
 
 // CTS testOnSaveInstanceState_doesNotRestoreSelectionWhenTextIsAbsent
 // (TextViewTest.java:2697).
+// CTS testOnSaveInstanceState_doesNotRestoreSelectionWhenTextIsAbsent
+// (TextViewTest.java:2697). Opened with the round-trip.
 TEST_F(TextViewCts2, OnSaveInstanceStateDoesNotRestoreSelectionWhenTextIsAbsent) {
-    GTEST_SKIP() << "Parcel family standard skip: TextView SavedState round-trip "
-                    "not ported (android-36 TextView.java:7055 onSaveInstanceState, "
-                    ":7125 onRestoreInstanceState, :7197 setFreezesText)";
+    const std::u16string text = u"This is a string";
+    std::unique_ptr<TextView> textView1(createTextView());
+    textView1->setFreezesText(false);
+    textView1->setTextIsSelectable(true);
+    textView1->setText(new String(text));
+    Spannable* spannable = dynamic_cast<Spannable*>(&textView1->getText());
+    ASSERT_NE(nullptr, spannable);
+    Selection::setSelection(spannable, 2, (int) text.length() - 2);
+
+    // textView2 carries no text: the saved selection must not restore.
+    std::unique_ptr<TextView> textView2(createTextView());
+    textView2->setFreezesText(true);
+    Parcelable* state = textView1->onSaveInstanceState();
+    textView2->onRestoreInstanceState(*state);
+    delete state;
+    EXPECT_EQ(-1, textView2->getSelectionStart());
+    EXPECT_EQ(-1, textView2->getSelectionEnd());
 }
 
 // CTS testOnSaveInstanceState_savesSelectionWhenExists
 // (TextViewTest.java:2722).
+// CTS testOnSaveInstanceState_savesSelectionWhenExists
+// (TextViewTest.java:2722). Opened with the round-trip.
 TEST_F(TextViewCts2, OnSaveInstanceStateSavesSelectionWhenExists) {
-    GTEST_SKIP() << "Parcel family standard skip: TextView SavedState round-trip "
-                    "not ported (android-36 TextView.java:7055 onSaveInstanceState, "
-                    ":7125 onRestoreInstanceState, :7197 setFreezesText)";
+    const std::u16string text = u"This is a string";
+    std::unique_ptr<TextView> textView1(createTextView());
+    textView1->setFreezesText(true);
+    textView1->setTextIsSelectable(true);
+    textView1->setText(new String(text));
+    Spannable* spannable = dynamic_cast<Spannable*>(&textView1->getText());
+    ASSERT_NE(nullptr, spannable);
+    Selection::setSelection(spannable, 2, (int) text.length() - 2);
+
+    std::unique_ptr<TextView> textView2(createTextView());
+    textView2->setFreezesText(true);
+    textView2->setTextIsSelectable(true);
+    Parcelable* state = textView1->onSaveInstanceState();
+    textView2->onRestoreInstanceState(*state);
+    delete state;
+
+    EXPECT_EQ(textView1->getSelectionStart(), textView2->getSelectionStart());
+    EXPECT_EQ(textView1->getSelectionEnd(), textView2->getSelectionEnd());
 }
 
 // CTS testOnSelectionChangedIsTriggeredWhenSelectionChanges

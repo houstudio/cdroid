@@ -6102,6 +6102,26 @@ void TextView::setTextSelectHandleRight(int textSelectHandleRightRes) {
     setTextSelectHandleRight(mContext->getDrawable(textSelectHandleRightRes));
 }
 
+PointerIcon* TextView::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
+    // android-36 TextView.java:9576-9593.
+    if (event.isFromSource(InputDevice::SOURCE_MOUSE)) {
+        if (mSpannable != nullptr && mLinksClickable) {
+            const float x = event.getX(pointerIndex);
+            const float y = event.getY(pointerIndex);
+            const int offset = getOffsetForPosition(x, y);
+            auto clickables = mSpannable->getSpans(offset, offset,
+                    make_span_filter<ClickableSpan>());
+            if (!clickables.empty()) {
+                return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_HAND);
+            }
+        }
+        if (isTextSelectable() || isTextEditable()) {
+            return PointerIcon::getSystemIcon(mContext, PointerIcon::TYPE_TEXT);
+        }
+    }
+    return View::onResolvePointerIcon(event, pointerIndex);
+}
+
 void TextView::setInputExtras(int xmlResId) {
     // android-36 TextView.java:8414-8422 — parse the <input-extras> XML into
     // a fresh bundle. AOSP hands getXml's null parser straight to

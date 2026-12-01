@@ -593,6 +593,10 @@ public:
      * setInputExtras (a missing resource throws where AOSP NPEs). */
     void setInputExtras(int xmlResId);
     Bundle* getInputExtras(bool create);
+    /* android-36 TextView.onResolvePointerIcon (TextView.java:9576-9593):
+     * hand over a ClickableSpan under a mouse hover, I-beam over selectable
+     * or editable text, else the base arm. */
+    PointerIcon* onResolvePointerIcon(MotionEvent& event, int pointerIndex) override;
     // android-36 TextView.java:5837-5840 — every URLSpan over the text.
     std::vector<URLSpan*> getUrls() const;
     /* AOSP TextView.onEditorAction(actionCode): the IME's action key lands here

@@ -2647,9 +2647,14 @@ TEST_F(TextViewCts, Ellipsize_setAutoSize) {
 }
 
 TEST_F(TextViewCts, EscapeStopsActionModeThenClearsFocus) {
-    GTEST_SKIP() << "ActionMode family: selection ActionMode + FLAG_ESCAPE_"
-                    "CLEARS_FOCUS key handling are not ported (android-36 "
-                    "TextView.java:15601)";
+    // RULED (1201): the selection ActionMode stays suppressed (clipboard
+    // unported — the floating menu is dead weight); the ESC ladder itself
+    // IS ported (TextView onKeyDown: KEYCODE_ESCAPE stop-mode-then-clear),
+    // but with no live mode the onDestroy assertion has nothing to observe.
+    // Revisit with the clipboard campaign.
+    GTEST_SKIP() << "selection ActionMode suppressed by product ruling "
+                    "(clipboard unported); ESC/BACK key ladders are ported "
+                    "but unobservable without a live mode";
 }
 
 TEST_F(TextViewCts, EscapeWithModifierDoesNotStopActionModeOrClearFocus) {
