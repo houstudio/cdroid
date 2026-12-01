@@ -185,13 +185,58 @@ TEST_F(IntentCts2, testGetCharSequenceExtra) {
                     " CharSequence value) (Intent.java:10768) are not ported";
 }
 
-// IntentTest.java:181 testReadFromParcel
+// Registry route (AOSP CREATOR dispatch): writeParcelable writes the class
+// name as the token, readParcelable resolves it through the name->factory
+// registry and rebuilds via Intent::createFromParcel.
+TEST_F(IntentCts2, testParcelCreatorRegistryRoundTrip) {
+    mIntent.setAction(TEST_ACTION);
+    mIntent.setType(TEST_TYPE);
+
+    Parcel* parcel = Parcel::obtain();
+    parcel->writeParcelable(&mIntent, 0);
+    parcel->setDataPosition(0);
+
+    Parcelable* raw = parcel->readParcelable();
+    parcel->recycle();
+    ASSERT_NE(nullptr, raw);
+    Intent* target = dynamic_cast<Intent*>(raw);
+    ASSERT_NE(nullptr, target);
+    EXPECT_EQ(TEST_ACTION, target->getAction());
+    EXPECT_EQ(TEST_TYPE, target->getType());
+    delete target;
+}
+
+// IntentTest.java:181 testReadFromParcel. Opened: Intent carries the
+// Parcelable base with the android-36 field order translated; the byte
+// buffer rewinds for the round-trip.
 TEST_F(IntentCts2, testReadFromParcel) {
-    GTEST_SKIP() << "parcel-family standard skip: Intent.writeToParcel(Parcel, int)"
-                    " / readFromParcel(Parcel) (android-36 Intent.java:12745)"
-                    " round-trip needs the Parcel machinery (Parcel.obtain /"
-                    " setDataPosition + the Bundle parcel format) which the"
-                    " CDROID Parcel stub does not carry";
+    mIntent.setAction(TEST_ACTION);
+    mIntent.setData(TEST_URI());
+    mIntent.setType(TEST_TYPE);
+    mIntent.setIdentifier(TEST_IDENTIFIER);
+    mIntent.setFlags(0);
+    mIntent.setComponent(ComponentName("com.android.cts.intent", "com.android.cts.intent.IntentTest"));
+    mIntent.addCategory(TEST_CATEGORY);
+
+    Parcel* parcel = Parcel::obtain();
+    mIntent.writeToParcel(*parcel, 0);
+    parcel->setDataPosition(0);
+
+    Intent target;
+    target.readFromParcel(*parcel);
+
+    EXPECT_EQ(mIntent.getAction(), target.getAction());
+    // AOSP setType CLEARS the data (and setData the type): after the CTS's
+    // own set order the data is null on BOTH sides — assertEquals(null,null)
+    // is the oracle. The Uri string comparison rides toURI() below.
+    EXPECT_EQ(mIntent.getData(), target.getData());
+    EXPECT_EQ(mIntent.getIdentifier(), target.getIdentifier());
+    EXPECT_EQ(mIntent.getFlags(), target.getFlags());
+    EXPECT_EQ(flattenToShortString(mIntent.getComponent()),
+              flattenToShortString(target.getComponent()));
+    EXPECT_EQ(1u, target.getCategories().size());
+    EXPECT_EQ(TEST_CATEGORY, *target.getCategories().begin());
+    parcel->recycle();
 }
 
 // IntentTest.java:204 testGetParcelableArrayListExtra

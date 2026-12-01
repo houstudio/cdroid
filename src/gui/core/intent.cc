@@ -10,6 +10,7 @@
 namespace cdroid{
 
 Intent::Intent() {
+    setParcelName("android.content.Intent");
     mData=nullptr;
 }
 
@@ -17,6 +18,7 @@ Intent::Intent(const Intent& o):Intent(o,COPY_MODE_ALL){
 }
 
 Intent::Intent(const Intent& o, int copyMode) {
+    setParcelName("android.content.Intent");
     mAction = o.mAction;
     // android-36 :7931: the identifier always copies (all copy modes).
     mIdentifier = o.mIdentifier;
@@ -56,11 +58,13 @@ Intent* Intent::cloneFilter() {
 }
 
 Intent::Intent(const std::string& action) {
+    setParcelName("android.content.Intent");
     mData = nullptr;
     setAction(action);
 }
 
 Intent::Intent(const std::string& action, Uri* uri) {
+    setParcelName("android.content.Intent");
     setAction(action);
     mData = uri;
 }
@@ -2319,98 +2323,110 @@ void Intent::toUriInner(std::ostringstream& uri, const std::string& scheme,const
 int Intent::describeContents() {
     return 0;//(mExtras != nullptr) ? mExtras->describeContents() : 0;
 }
-#if 0
+// android-36 Intent.java:12654-12700 — field order: action, data, type,
+// identifier, flags, extendedFlags, package, component, sourceBounds,
+// categories, selector, clipData, contentUserHint, extras. (writeString8 is
+// the port's writeString; Bundle carries a presence marker only — the
+// binder-domain deferral; ClipData is unported, the arm writes null.)
 void Intent::writeToParcel(Parcel& out, int flags) {
     out.writeString(mAction);
     Uri::writeToParcel(out, mData);
     out.writeString(mType);
+    out.writeString(mIdentifier);
     out.writeInt(mFlags);
+    out.writeInt(mExtendedFlags);
     out.writeString(mPackage);
-    ComponentName.writeToParcel(mComponent, out);
-
-    if (mSourceBounds != nullptr) {
+    ComponentName::writeToParcel(mComponent, out);
+    if (!mSourceBounds.empty()) {
         out.writeInt(1);
-        mSourceBounds.writeToParcel(out, flags);
+        // android.graphics.Rect parcels (left, top, right, bottom); the port
+        // stores width/height, the edges derive.
+        out.writeInt(mSourceBounds.left);
+        out.writeInt(mSourceBounds.top);
+        out.writeInt((int)mSourceBounds.right());
+        out.writeInt((int)mSourceBounds.bottom());
     } else {
         out.writeInt(0);
     }
-
-    if (mCategories != nullptr) {
-        final int N = mCategories.size();
-        out.writeInt(N);
-        for (int i=0; i<N; i++) {
-            out.writeString(mCategories.valueAt(i));
+    if (!mCategories.empty()) {
+        out.writeInt((int)mCategories.size());
+        for (const std::string& category : mCategories) {
+            out.writeString(category);
         }
     } else {
         out.writeInt(0);
     }
-
     if (mSelector != nullptr) {
         out.writeInt(1);
-        mSelector.writeToParcel(out, flags);
+        mSelector->writeToParcel(out, flags);
     } else {
         out.writeInt(0);
     }
-
-    if (mClipData != nullptr) {
-        out.writeInt(1);
-        mClipData.writeToParcel(out, flags);
-    } else {
-        out.writeInt(0);
-    }
+    // ClipData is not ported (forward-declared only): always null.
+    out.writeInt(0);
     out.writeInt(mContentUserHint);
-    out.writeBundle(mExtras);
+    out.writeBundle(mExtras != nullptr ? *mExtras : Bundle());
 }
 
-static final Parcelable.Creator<Intent> CREATOR
-        = new Parcelable.Creator<Intent>() {
-    Intent createFromParcel(Parcel in) {
-        return new Intent(in);
-    }
-    Intent[] newArray(int size) {
-        return new Intent[size];
-    }
-};
+// AOSP CREATOR.createFromParcel dispatch — registered below under the class
+// name Parcel writes as the dispatch token (writeParcelableCreator).
+Intent* Intent::createFromParcel(Parcel& in) {
+    Intent* intent = new Intent();
+    intent->readFromParcel(in);
+    return intent;
+}
 
 Intent::Intent(Parcel& in) {
+    setParcelName("android.content.Intent");
     readFromParcel(in);
 }
 
+// android-36 Intent.java:12815-12860 — the mirrored field order.
 void Intent::readFromParcel(Parcel& in) {
     setAction(in.readString());
-    mData = Uri.CREATOR.createFromParcel(in);
+    mData = Uri::readFromParcel(in);
     mType = in.readString();
+    mIdentifier = in.readString();
     mFlags = in.readInt();
+    mExtendedFlags = in.readInt();
     mPackage = in.readString();
-    mComponent = ComponentName.readFromParcel(in);
-
+    mComponent = ComponentName::readFromParcel(in);
     if (in.readInt() != 0) {
-        mSourceBounds = Rect.CREATOR.createFromParcel(in);
+        const int l = in.readInt();
+        const int t = in.readInt();
+        const int r = in.readInt();
+        const int b = in.readInt();
+        mSourceBounds.set(l, t, r - l, b - t);
     }
-
-    int N = in.readInt();
-    if (N > 0) {
-        mCategories = new ArraySet<String>();
-        int i;
-        for (i=0; i<N; i++) {
-            mCategories.add(in.readString().intern());
-        }
-    } else {
-        mCategories = null;
+    const int N = in.readInt();
+    mCategories.clear();
+    for (int i = 0; i < N; i++) {
+        mCategories.insert(in.readString());
     }
-
     if (in.readInt() != 0) {
         mSelector = new Intent(in);
     }
-
     if (in.readInt() != 0) {
-        mClipData = new ClipData(in);
+        // ClipData unported — the write side never emits 1.
+        mClipData = nullptr;
     }
     mContentUserHint = in.readInt();
     mExtras = in.readBundle();
 }
 
+namespace {
+// Parcel name -> factory registry (Java reflection stand-in): register the
+// CREATOR once, static-init safe.
+const bool sIntentParcelCreatorRegistered = [] {
+    Parcel::registerCreator("android.content.Intent", [](Parcel& in) -> Parcelable* {
+        return Intent::createFromParcel(in);
+    });
+    return true;
+}();
+} // namespace
 
+#if 0
+// parseIntent: parked half-translation (its CTS case skips with it).
 Intent* Intent::parseIntent(XmlPullParser& parser,const AttributeSet& attrs){
     Intent* intent = new Intent();
 

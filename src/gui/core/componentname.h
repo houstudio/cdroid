@@ -1,6 +1,7 @@
 #ifndef __COMPONENTNAME_H__
 #define __COMPONENTNAME_H__
 #include <core/cdroidefs.h>
+#include <core/parcel.h>
 /*********************************************************************************
  * Port of android.content.ComponentName — an opaque identifier for an application component
  * (an Activity/Service/etc.), defined by package name + class name. CDROID uses it to name the
@@ -74,6 +75,22 @@ public:
 private:
     std::string mPackage;
     std::string mClass;
+
+public:
+    /* android-36 ComponentName.java:346-351/:381-385 — the parcel format is
+     * the two strings. The AOSP static's null handling maps onto the port's
+     * value semantics: an empty ComponentName parcels as two empty strings
+     * and reads back empty (the class's null analog). */
+    static void writeToParcel(const ComponentName& c, Parcel& out) {
+        out.writeString(c.mPackage);
+        out.writeString(c.mClass);
+    }
+
+    static ComponentName readFromParcel(Parcel& in) {
+        const std::string pkg = in.readString();
+        const std::string cls = in.readString();
+        return ComponentName(pkg, cls);
+    }
 };
 
 }//namespace

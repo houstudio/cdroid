@@ -4,6 +4,7 @@
 #include <set>
 #include <core/rect.h>
 #include <core/parcel.h>
+#include <core/parcelable.h>
 #include <core/bundle.h>
 #include <core/componentname.h>
 
@@ -14,7 +15,11 @@ class ComponentName;
 class Context;
 class XmlPullParser;
 class AttributeSet;
-class CDROID_PUBLIC_API Intent{ 
+/* android.content.Intent implements Parcelable (Intent.java declaration);
+ * the port now carries the base — writeToParcel/readFromParcel translate
+ * the android-36 field order and the CREATOR registers under the class
+ * name for the Parcel name->factory dispatch. */
+class CDROID_PUBLIC_API Intent : public Parcelable{ 
 public:
     static constexpr int FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
     static constexpr int FLAG_GRANT_WRITE_URI_PERMISSION = 0x00000002;
@@ -501,9 +506,11 @@ public:
 
     std::string toUri(int flags);
 
-    int describeContents();
+    int describeContents() override;
 
-    void writeToParcel(Parcel& out, int flags);
+    void writeToParcel(Parcel& out, int flags) override;
+    /* AOSP Parcelable.Creator<Intent> CREATOR — the registry dispatch face. */
+    static Intent* createFromParcel(Parcel& in);
 
     void readFromParcel(Parcel& in);
 
