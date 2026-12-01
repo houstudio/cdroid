@@ -443,7 +443,7 @@ protected:
         // activity's gap is the WINDOW-coordinate top difference, which
         // equals the button's top within the parent.
         Rect rect;
-        mButton->getHitRect(rect);
+        mButton->getHitRect(&rect);
         const int gap = mButton->getTop();
         rect.top -= gap / 2;
         mParent->setTouchDelegate(new TouchDelegate(rect, mButton));

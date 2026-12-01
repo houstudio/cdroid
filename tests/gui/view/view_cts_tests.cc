@@ -108,12 +108,12 @@ TEST_F(ViewCtsTest, accessTag) {
     EXPECT_EQ(nullptr, v.getTag(0x20));
 }
 
-// CTS testGetHitRect (+ null form is UB under references, skipped).
+// CTS testGetHitRect; the null form is covered by ViewTestGapSkip.getHitRectNull.
 TEST_F(ViewCtsTest, getHitRect) {
     View v(mCtx);
     v.layout(10, 20, 100, 200);   // (x, y, w, h) convention
     Rect r;
-    v.getHitRect(r);
+    v.getHitRect(&r);
     EXPECT_EQ(10, r.left);
     EXPECT_EQ(20, r.top);
     EXPECT_EQ(100, r.width);

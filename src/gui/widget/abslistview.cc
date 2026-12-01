@@ -2604,7 +2604,7 @@ int AbsListView::pointToPosition(int x, int y) {
     for (int i = count - 1; i >= 0; i--) {
         View* child = getChildAt(i);
         if (child->getVisibility() == View::VISIBLE) {
-            child->getHitRect(frame);
+            child->getHitRect(&frame);
             if (frame.contains(x, y)) {
                 return mFirstPosition + i;
             }

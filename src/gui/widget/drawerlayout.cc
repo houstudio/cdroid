@@ -368,7 +368,7 @@ const std::string DrawerLayout::getDrawerTitle(int edgeGravity) const{
 
 bool DrawerLayout::isInBoundsOfChild(float x, float y, View* child) const{
     Rect tempRect;
-    child->getHitRect(tempRect);
+    child->getHitRect(&tempRect);
     return tempRect.contains((int) x, (int) y);
 }
 

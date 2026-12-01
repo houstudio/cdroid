@@ -4892,8 +4892,8 @@ void TextView::setTypeface(Typeface* tf) {
         } else {
             const int newWeight = std::min(
                     std::max(tf->getWeight() + mFontWeightAdjustment,
-                             FontStyle::FONT_WEIGHT_MIN),
-                    FontStyle::FONT_WEIGHT_MAX);
+                             (int)FontStyle::FONT_WEIGHT_MIN),
+                    (int)FontStyle::FONT_WEIGHT_MAX);
             const bool italic = (tf->getStyle() & Typeface::ITALIC) != 0;
             tf = Typeface::create(tf, newWeight, italic);
         }

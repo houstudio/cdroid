@@ -18,6 +18,7 @@
 #include <cdroid.h>
 #include <app/uiautomation.h>
 #include <view/layoutinflater.h>
+#include <stdexcept>
 #include "R.h"
 #include "../guienvironment.h"   // pumpUntilIdle
 using namespace cdroid;
@@ -288,11 +289,10 @@ TEST_F(ViewTestGapSkip, constructorNullContext2) {
 
 
 // CTS testCreateContextMenuNull (L1314-1320): createContextMenu(null) throws
-// NPE.
-// Gap: the port face is createContextMenu(ContextMenu&) — a reference
-// parameter cannot express null (recorded batch 14).
+// NPE. The nullable pointer overload maps this to std::invalid_argument.
 TEST_F(ViewTestGapSkip, createContextMenuNull) {
-    GTEST_SKIP() << "infra: createContextMenu(ContextMenu&) reference face cannot express null";
+    View view(mCtx);
+    EXPECT_THROW(view.createContextMenu(static_cast<ContextMenu*>(nullptr)), std::invalid_argument);
 }
 
 // CTS testFrameRateAPIsFlagEnabled (L5178-5206): getRequestedFrameRate()
@@ -376,26 +376,23 @@ TEST_F(ViewTestGapSkip, getDrawingCache) {
 }
 
 // CTS testGetHitRectNull (L788-793): getHitRect(null) throws NPE.
-// Gap: getHitRect(Rect&) reference face cannot express null (recorded batch
-// 14).
+// The pointer face preserves the Java null-input exception contract.
 TEST_F(ViewTestGapSkip, getHitRectNull) {
-    GTEST_SKIP() << "infra: getHitRect(Rect&) reference face cannot express null";
+    View view(mCtx);
+    EXPECT_THROW(view.getHitRect(nullptr), std::invalid_argument);
 }
 
-// CTS testGetLocationInWindowNullArray (L2439-2446): null out-array throws
-// NPE.
-// Gap: getLocationInWindow(int*) pointer face — passing nullptr is UB in the
-// port, not a catchable exception (recorded batch 14).
+// CTS testGetLocationInWindowNullArray (L2439-2446): null out-array is rejected.
 TEST_F(ViewTestGapSkip, getLocationInWindowNullArray) {
-    GTEST_SKIP() << "infra: getLocationInWindow(int*) with nullptr is UB, not an assertable NPE";
+    View view(mCtx);
+    EXPECT_THROW(view.getLocationInWindow(nullptr), std::invalid_argument);
 }
 
 // CTS testGetLocationOnScreenNullArray (L2475-2481): null out-array throws
 // IllegalArgumentException.
-// Gap: same pointer-face UB as getLocationInWindowNullArray.
 TEST_F(ViewTestGapSkip, getLocationOnScreenNullArray) {
-    GTEST_SKIP() << "infra: getLocationOnScreen(int*) with nullptr is UB, not an assertable"
-                    " IllegalArgumentException";
+    View view(mCtx);
+    EXPECT_THROW(view.getLocationOnScreen(nullptr), std::invalid_argument);
 }
 
 // CTS testGetUniqueDrawingId (L5576-5588): ids pairwise distinct across 50
@@ -523,7 +520,7 @@ TEST_F(ViewTestGapSkip, mouseEventCallsGetPointerIcon) {
     pumpUntilIdle(200);
 
     Rect r;
-    hit.getHitRect(r);
+    hit.getHitRect(&r);
     const int64_t now = SystemClock::uptimeMillis();
     MotionEvent* hover = MotionEvent::obtain(now, now, MotionEvent::ACTION_HOVER_MOVE,
             (float)(r.left + r.width / 2), (float)(r.top + r.height / 2), 0);
@@ -740,10 +737,9 @@ TEST_F(ViewTestGapSkip, showContextMenuWithDefaultHapticFeedbackDisabledPerformH
 }
 
 // CTS testStartAnimationNull (L321-326): startAnimation(null) throws NPE.
-// Gap: the port dereferences the animation immediately — nullptr is UB, not
-// an assertable exception (recorded).
 TEST_F(ViewTestGapSkip, startAnimationNull) {
-    GTEST_SKIP() << "infra: startAnimation(nullptr) derefs immediately — UB, not an assertable NPE";
+    View view(mCtx);
+    EXPECT_THROW(view.startAnimation(nullptr), std::invalid_argument);
 }
 
 // CTS testTouchMode (L4243-4316): tap enters touch mode and evicts focus;

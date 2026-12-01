@@ -280,7 +280,7 @@ int AbsSpinner::pointToPosition(int x, int y) {
         Rect frame;
         View* child = getChildAt(i);
         if (child->getVisibility() == View::VISIBLE) {
-            child->getHitRect(frame);
+            child->getHitRect(&frame);
             if (frame.contains(x, y)) {
                 return mFirstPosition + i;
             }

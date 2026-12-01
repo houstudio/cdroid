@@ -114,7 +114,7 @@ TEST_F(ViewTestGap2, accessTouchDelegate) {
     Button button(mCtx);
     button.layout(0, viewH, 120, viewH / 3);
     Rect rect;
-    button.getHitRect(rect);
+    button.getHitRect(&rect);
 
     // Heap-allocated because the owning setTouchDelegate(nullptr) below
     // deletes the installed delegate (port owns what is installed).

@@ -376,7 +376,7 @@ void ViewTransition::Animate::reactTo(int action, float x, float y) {
     }
     if (action == MotionEvent::ACTION_MOVE) {
         Rect rec;
-        mView->getHitRect(rec);
+        mView->getHitRect(&rec);
         if (!rec.contains((int)x, (int)y)) {
             if (!mReverse) reverse(true); // finger slid off the target: release
         }

@@ -102,7 +102,7 @@ namespace {
 void tapView(Window* activity, View* view) {
     const int64_t now = SystemClock::uptimeMillis();
     Rect r;
-    view->getHitRect(r);
+    view->getHitRect(&r);
     const float x = r.centerX();
     const float y = r.centerY();
     MotionEvent* down = MotionEvent::obtain(now, now, MotionEvent::ACTION_DOWN, x, y, 0);

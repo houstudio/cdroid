@@ -1045,7 +1045,7 @@ public:
     virtual void unscheduleDrawable(Drawable& who);
 
     const Rect getBound()const;
-    void getHitRect(Rect&);
+    void getHitRect(Rect*);
     bool pointInView(int localX,int localY,int slop)const;
     int64_t getDrawingTime()const;
     virtual void getFocusedRect(Rect&r);
@@ -1614,6 +1614,7 @@ public:
     float getRequestedFrameRate() const;
 
     virtual void createContextMenu(ContextMenu& menu);
+    virtual void createContextMenu(ContextMenu* menu);
     virtual int  commitText(const std::wstring&);
     virtual void dispatchDisplayHint(/*Visibility*/int hint);
     virtual void dispatchWindowVisibilityChanged(int visibility);

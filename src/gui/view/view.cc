@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cmath>
+#include <stdexcept>
 #include <view/view.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (internal_R.h is this TU's first cdroid header)
 #include <widget/internal_R.h>
@@ -1620,6 +1621,9 @@ Animation* View::getAnimation()const{
 }
 
 void View::startAnimation(Animation* animation) {
+    if (animation == nullptr) {
+        throw std::invalid_argument("animation must not be null");
+    }
     animation->setStartTime(Animation::START_ON_FIRST_FRAME);
     setAnimation(animation);
     invalidateParentCaches();
@@ -1994,6 +1998,9 @@ void View::mapRectFromViewToScreenCoords(RectF& rect, bool clipToParent){
 }
 
 void View::getLocationOnScreen(int*outLocation){
+    if (outLocation == nullptr) {
+        throw std::invalid_argument("outLocation must not be null");
+    }
     getLocationInWindow(outLocation);
 
     if (mAttachInfo) {
@@ -2003,6 +2010,9 @@ void View::getLocationOnScreen(int*outLocation){
 }
 
 void View::getLocationInWindow(int* outLocation) {
+    if (outLocation == nullptr) {
+        throw std::invalid_argument("outLocation must not be null");
+    }
     outLocation[0] = 0;
     outLocation[1] = 0;
     transformFromViewToWindowSpace(outLocation);
@@ -5458,16 +5468,19 @@ const Rect View::getClientRect()const{
     return Rect::Make(0,0,getWidth(),getHeight());
 }
 
-void View::getHitRect(Rect& outRect){
+void View::getHitRect(Rect* outRect){
+    if (outRect == nullptr) {
+        throw std::invalid_argument("outRect must not be null");
+    }
     if(hasIdentityMatrix()||(mAttachInfo==nullptr)){
-        outRect.set(mLeft,mTop,getWidth(),getHeight());
+        outRect->set(mLeft,mTop,getWidth(),getHeight());
     }else{
         // transform_rectangle writes a cairo_rectangle_t (4 doubles, 32B); casting a RectF (4 floats,
         // 16B) to Rectangle& would overflow tmpRect's storage. Use a real Rectangle instead.
         Rectangle tmp;
         tmp.x = 0; tmp.y = 0; tmp.width = getWidth(); tmp.height = getHeight();
         getMatrix().transform_rectangle(tmp);
-        outRect.set((int)(tmp.x + mLeft), (int)(tmp.y + mTop), (int)tmp.width, (int)tmp.height);
+        outRect->set((int)(tmp.x + mLeft), (int)(tmp.y + mTop), (int)tmp.width, (int)tmp.height);
     }
 }
 
@@ -9008,6 +9021,13 @@ void View::createContextMenu(ContextMenu& menu) {
     if (mParent != nullptr) {
         mParent->createContextMenu(menu);
     }
+}
+
+void View::createContextMenu(ContextMenu* menu) {
+    if (menu == nullptr) {
+        throw std::invalid_argument("menu must not be null");
+    }
+    createContextMenu(*menu);
 }
 
 ContextMenuInfo* View::getContextMenuInfo() {
