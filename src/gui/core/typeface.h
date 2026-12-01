@@ -27,6 +27,8 @@ namespace cdroid{ class Asset; }  // content/asset.h (finishAssetTypeface param,
 #include <cairomm/surface.h>
 #include <core/fontvariationaxis.h>
 #include <content/fontresourcesparser.h>  // createFromResources entry types (fwd-only header)
+#include <utils/LightRefBase.h>   // LightRefBase<Typeface> — the Animation-campaign refcount seam
+#include <utils/StrongPointer.h>  // sp<Typeface>
 namespace minikin{
     class FontFamily;
     class FontCollection;
@@ -37,7 +39,16 @@ namespace cdroid{
 class Context;
 class FontData;  // core/typeface.cc (blob holder: Asset-backed mmap font bytes)
 class CDROID_PUBLIC_API FontFamily{};
-class CDROID_PUBLIC_API Typeface{
+/* AOSP Typeface has no explicit lifetime API — GC owns it; every Java holder
+ * (Paint.mTypeface, TypefaceSpan) is a STRONG reference. The port translates
+ * with the Animation/Animator idiom: Typeface carries an intrusive refcount
+ * (LightRefBase) and every framework holder keeps sp<Typeface>; public
+ * factories still return the RAW pointer (app code — 128 call sites, 226
+ * files — compiles unchanged), safe because a strong holder owns the object
+ * behind it. System-registry faces stay sp-held for the process (AOSP's
+ * static-final caches are leak-by-design); only the asset/resource per-path
+ * cache evicts (the AOSP 16-entry sDynamicTypefaceCache). */
+class CDROID_PUBLIC_API Typeface : public LightRefBase<Typeface>{
 public:
     static constexpr bool ENABLE_LAZY_TYPEFACE_INITIALIZATION=true;
     static constexpr int RESOLVE_BY_FONT_TABLE = -1;
@@ -62,6 +73,10 @@ public:
     // typeface object" (returns sDefaults[NORMAL]). Paint's null-face
     // fallback resolves through here.
     static Typeface* getDefault();
+    /* INTERNAL (the asset LRU's eviction hook; no app should call this):
+     * the death-chain purge — see ~Typeface's note for why it lives at
+     * eviction time instead of destruction. */
+    void purgeCachesAtEviction();
 private:
     static constexpr int STYLE_MASK  = 0x03;
     static std::string mFallbackFamilyName;
@@ -76,8 +91,10 @@ private:
     mutable std::shared_ptr<minikin::FontCollection>mFontCollection;
     std::shared_ptr<minikin::MinikinFont> mMinikinFont;
     // The font bytes backing every FT_Face of this Typeface (file mmap or pak
-    // window). FT memory faces read lazily, so the blob must outlive them —
-    // it is held here and pinned process-lifetime inside FontData.
+    // window). FT memory faces read lazily, so the blob must outlive them:
+    // the cairo font face carries a FontData user_data reference (initFace)
+    // and the MinikinFont/ResourceFamilyState hold shared_ptrs — the blob
+    // dies with its last reader.
     std::shared_ptr<FontData> mFontData;
     // <font-family> resource state (typeface.cc). The base instance (built by
     // createFromResources) owns it; its style variants and itself reach it
@@ -88,11 +105,19 @@ private:
     static std::string mSystemLang;
     static Typeface* sDefaultTypeface;
     static Typeface* sDefaults[4];
-    static std::vector<std::shared_ptr<Typeface>> sSystemFontFaces;
-    static std::unordered_map<std::string,std::shared_ptr<Typeface>> sSystemFontMap;
+    // One counting system per object (the AnimatorSet lesson): the refcount is
+    // the ONLY owner of delete now — sp holders all the way down, no
+    // shared_ptr<Typeface> anywhere (that pair would double-free).
+    static std::vector<sp<Typeface>> sSystemFontFaces;
+    static std::unordered_map<std::string, sp<Typeface>> sSystemFontMap;
     static std::unordered_map<std::string,std::vector<FontFamily>>systemFallbackMap;
 private:
-    struct Deleter;
+    /* Weight-style copies (createWeightStyle) share the cairo face/collection
+     * and start at mCount 0 — the explicit LightRefBase base init keeps the
+     * copy OUT of the source's refcount (the Animation precedent). */
+    Typeface(const Typeface&);
+    friend class LightRefBase<Typeface>;   // decStrong deletes; dtor stays private
+    friend uint64_t assetTypefaceCacheBytes();   // typeface.cc: CacheRegistry accounting (reads mFontData)
     static void setDefault(Typeface* t);
     static bool hasFontFamily(const std::string&familyName);
     static Typeface* createWeightStyle(Typeface* base,int weight, bool italic);
@@ -120,8 +145,8 @@ private:
     // style in the family state.
     Typeface* selectResourceStyle(int style);
     static int loadFromFontsXml(const std::string& fontDir, const std::string& xmlPath);
-    ~Typeface()=default;
-    static std::shared_ptr<minikin::FontFamily>buildFamily(const std::string&family,const std::vector<std::shared_ptr<Typeface>>&faces);
+    ~Typeface();   // purge the port scaled-font LRU + minikin caches (not virtual: LightRefBase deletes statically)
+    static std::shared_ptr<minikin::FontFamily>buildFamily(const std::string&family,const std::vector<sp<Typeface>>&faces);
 public:
     int getWeight()const;
     int getStyle() const;

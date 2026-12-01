@@ -1394,12 +1394,12 @@ void TextView::setEnabled(bool _enabled) {
     }
 }
 
-void TextView::setTypeface(Typeface* tf,int style) {
+void TextView::setTypeface(sp<Typeface> tf,int style) {
     if (style > 0) {
         if (tf == nullptr) {
             tf = Typeface::defaultFromStyle(style);
         } else {
-            tf = Typeface::create(tf, style);
+            tf = Typeface::create(tf.get(), style);
         }
         setTypeface(tf);
         // now compute what (if any) algorithmic styling is needed
@@ -4879,7 +4879,7 @@ void TextView::resetResolvedDrawables() {
     mLastLayoutDirection = -1;
 }
 
-void TextView::setTypeface(Typeface* tf) {
+void TextView::setTypeface(sp<Typeface> tf) {
     // android-36 TextView.java:4831-4852 — keep the caller's face as the
     // pre-adjustment original, then apply the configuration bold-text
     // adjustment on top (clamped to [FONT_WEIGHT_MIN, FONT_WEIGHT_MAX]).
@@ -4895,7 +4895,7 @@ void TextView::setTypeface(Typeface* tf) {
                              (int)FontStyle::FONT_WEIGHT_MIN),
                     (int)FontStyle::FONT_WEIGHT_MAX);
             const bool italic = (tf->getStyle() & Typeface::ITALIC) != 0;
-            tf = Typeface::create(tf, newWeight, italic);
+            tf = Typeface::create(tf.get(), newWeight, italic);
         }
     }
     if(mTextPaint.getTypeface()!=tf) {
@@ -4908,13 +4908,13 @@ void TextView::setTypeface(Typeface* tf) {
     }
 }
 
-Typeface*TextView::getTypeface()const {
+sp<Typeface> TextView::getTypeface()const {
     // android-36 TextView.java:4872-4874 — the caller's face, pre-adjustment.
     return mOriginalTypeface;
 }
 
 int TextView::getTypefaceStyle() const {
-    Typeface* typeface = mTextPaint.getTypeface();
+    sp<Typeface> typeface = mTextPaint.getTypeface();
     return typeface != nullptr ? typeface->getStyle() : Typeface::NORMAL;
 }
 

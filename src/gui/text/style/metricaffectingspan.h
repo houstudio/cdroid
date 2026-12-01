@@ -143,7 +143,7 @@ public:
     // directly (updateTypeface prefers mTypeface over mFamily).
     explicit TypefaceSpan(Typeface* typeface) : mTypeface(typeface) {}
     const std::string& getFamily() const { return mFamily; }
-    Typeface* getTypeface() const { return mTypeface; }
+    sp<Typeface> getTypeface() const { return mTypeface; }
 
     // android-36 TypefaceSpan.java:86-122 — parcel face.
     explicit TypefaceSpan(Parcel& src);
@@ -156,7 +156,9 @@ public:
     TypefaceSpan* clone() const override { return new TypefaceSpan(*this); }
 private:
     std::string mFamily;
-    Typeface* mTypeface = nullptr;   // borrowed, like Paint's typeface
+    // AOSP TypefaceSpan.mTypeface is a final STRONG Java reference (TypefaceSpan.java:60).
+    // The sp slot is the port translation — the span keeps the face alive.
+    sp<Typeface> mTypeface;
 };
 
 // android-36 ScaleXSpan: multiplies the paint's text scaleX.

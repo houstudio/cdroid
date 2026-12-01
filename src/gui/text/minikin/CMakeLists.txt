@@ -37,6 +37,10 @@ target_sources(minikin PRIVATE
     libs/minikin/FontFamily.cpp
     libs/minikin/FontFeatureUtils.cpp
     #libs/minikin/FontFileParser.cpp
+    # ^^ DELIBERATELY EXCLUDED (refcount-migration pin): its hb_face_reference
+    # handout (FontFileParser.cpp:161-164) carries no buffer ownership — an
+    # escape from the FontData retention model (typeface.cc). Re-enabling this
+    # file (or a vendored re-sync that un-excludes it) reopens that hole.
     libs/minikin/FontUtils.cpp
     libs/minikin/GraphemeBreak.cpp
     libs/minikin/GreedyLineBreaker.cpp

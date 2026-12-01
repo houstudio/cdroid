@@ -23,6 +23,7 @@
 #include <core/path.h>
 #include <core/rect.h>
 #include <core/typeface.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 #include <text/textpaint.h>
 #include <text/textutils.h>
 #include <view/view.h>
@@ -93,7 +94,7 @@ private:
     mutable std::string mTextUtf8;        // lazy getText() view
     mutable bool mTextUtf8Valid = false;
     float mTextSize = DEFAULT_TEXT_SIZE;
-    Typeface* mTypeface = nullptr;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
     Typeface* mOriginalTypeface = nullptr;
     int mTextStyle = DEFAULT_TEXT_STYLE;
     int mFontWeight = -1;
@@ -165,7 +166,7 @@ public:
     /** Sets the text size for rendering the text */
     void setTextSize(float value);
     /** Gets the current Typeface that is used to style the text. */
-    Typeface* getTypeface() const;
+    sp<Typeface> getTypeface() const;
     /** Sets the typeface and style in which the text should be displayed. */
     void setTypeface(Typeface* value);
     /** Sets the typeface and style in which the text should be displayed. Note

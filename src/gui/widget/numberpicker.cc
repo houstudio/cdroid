@@ -1409,8 +1409,8 @@ void NumberPicker::setSelectedTextSize(int textSize) {
 void NumberPicker::setSelectedTypeface(Typeface* typeface){
     if (typeface != nullptr) {
         mSelectorWheelPaint.setTypeface(typeface);
-    } else if (mTypeface != nullptr) {
-        mSelectorWheelPaint.setTypeface(mTypeface);
+    } else if (mTypeface.get() != nullptr) {
+        mSelectorWheelPaint.setTypeface(mTypeface.get());
     } else {
         mSelectorWheelPaint.setTypeface(Typeface::MONOSPACE);
     }
@@ -1420,14 +1420,14 @@ void NumberPicker::setSelectedTypeface(const std::string& string, int style){
     setSelectedTypeface(Typeface::create(string, style));
 }
 
-Typeface* NumberPicker::getSelectedTypeface()const{
+sp<Typeface> NumberPicker::getSelectedTypeface()const{
     return mSelectorWheelPaint.getTypeface();
 }
 
 void NumberPicker::setTypeface(Typeface* typeface){
     mTypeface = typeface;
-    if (mTypeface != nullptr) {
-        mInputText->setTypeface(mTypeface);
+    if (mTypeface.get() != nullptr) {
+        mInputText->setTypeface(mTypeface.get());
     } else {
         mInputText->setTypeface(Typeface::MONOSPACE);
     }
@@ -1437,7 +1437,7 @@ void NumberPicker::setTypeface(const std::string& string, int style){
     setTypeface(Typeface::create(string, style));
 }
 
-Typeface* NumberPicker::getTypeface()const{
+sp<Typeface> NumberPicker::getTypeface()const{
     return mTypeface;
 }
 

@@ -521,13 +521,13 @@ void RadialTimePickerView::drawHours(Canvas& canvas, Path& selectorPath, float a
 
 void RadialTimePickerView::drawHoursClipped(Canvas& canvas, Paint& paint, int hoursAlpha, bool showActivated) {
     // Draw outer hours.
-    drawTextElements(canvas, mTextSize[HOURS], mTypeface, mTextColor[HOURS].get(), mOuterTextHours,
+    drawTextElements(canvas, mTextSize[HOURS], mTypeface.get(), mTextColor[HOURS].get(), mOuterTextHours,
             mOuterTextX[HOURS], mOuterTextY[HOURS], paint, hoursAlpha,
             showActivated && !mIsOnInnerCircle, mSelectionDegrees[HOURS], showActivated);
 
     // Draw inner hours (13-00) for 24-hour time.
     if (mIs24HourMode && !mInnerTextHours.empty()) {
-        drawTextElements(canvas, mTextSize[HOURS_INNER], mTypeface, mTextColor[HOURS_INNER].get(),
+        drawTextElements(canvas, mTextSize[HOURS_INNER], mTypeface.get(), mTextColor[HOURS_INNER].get(),
                 mInnerTextHours, mInnerTextX, mInnerTextY, paint, hoursAlpha,
                 showActivated && mIsOnInnerCircle, mSelectionDegrees[HOURS], showActivated);
     }
@@ -553,7 +553,7 @@ void RadialTimePickerView::drawMinutes(Canvas& canvas, Path& selectorPath, float
 }
 
 void RadialTimePickerView::drawMinutesClipped(Canvas& canvas, Paint& paint, int minutesAlpha, bool showActivated) {
-    drawTextElements(canvas, mTextSize[MINUTES], mTypeface, mTextColor[MINUTES].get(), mMinutesText,
+    drawTextElements(canvas, mTextSize[MINUTES], mTypeface.get(), mTextColor[MINUTES].get(), mMinutesText,
             mOuterTextX[MINUTES], mOuterTextY[MINUTES], paint, minutesAlpha,
             showActivated, mSelectionDegrees[MINUTES], showActivated);
 }

@@ -31,10 +31,14 @@
 #include <core/app.h>
 #include <content/asset.h>
 #include <content/assetmanager.h>
+#include <core/memorytag.h>   // memlimiter layer-3: font:blob residency accounting
+#include <core/lrucache.h>    // AssetTypefaceLru — the AOSP sDynamicTypefaceCache port
+#include <core/cachetrimregistry.h>  // CacheTrimRegistry/CacheRegistry — the pressure-loop wiring
 #include <core/typeface.h>
 #include <core/fontlistparser.h>
 #include <functional>
 #include <text/textutils.h>
+#include <text/minikin/include/minikin/Layout.h>   // purgeCaches (~Typeface death chain)
 #include <content/LocaleList.h>
 #include <minikin/LocaleList.h>
 #include <cairomm/matrix.h>
@@ -66,8 +70,23 @@ namespace cdroid {
 // getBuffer(false) everywhere: FreeType's memory-face reads are byte-wise, so
 // _MappedAsset's 4-byte-aligned heap-copy fallback is never taken.
 // The bytes back FT_New_Memory_Face faces, which read LAZILY during
-// rasterization — the holder must outlive them, hence the process-lifetime
-// pin (the same retention class as sSystemFontFaces itself).
+// rasterization. Retention used to be a process-lifetime pin vector
+// (keepAlive()); the refcount migration moved each C edge onto its own
+// reference instead (see attachFontDataToFace / FullMinikinFont::mFontData /
+// ResourceFamilyState::Entry), so the blob now dies with its last reader:
+//   - the cairo font face carries a FontData user_data slot (the cairo
+//     document's own ownership recipe for from-ft faces), so every scaled
+//     font — in the port LRU or cairo's internal caches — keeps the blob
+//     mapped while the face lives;
+//   - FullMinikinFont (minikin::Font::ExternalRefs co-residency) holds the
+//     shared_ptr<FontData> beside the hb_font that reads the same bytes;
+//   - minikin's LayoutCache keeps NON-OWNING FakedFont refs — ~Typeface
+//     purges it (minikin::Layout::purgeCaches) before the FontCollection
+//     dies with the face.
+// The hb_blob over these bytes (minikin Font.cpp) has no destroy hook: safe
+// ONLY because ExternalRefs co-owns the MinikinFont beside mBaseFont —
+// a vendored-minikin invariant this file relies on (see the ExternalRefs
+// regression test in typeface_core_tests).
 // ---------------------------------------------------------------------------
 class FontData {
 public:
@@ -75,11 +94,16 @@ public:
     // does not take it over; the mapping outlives the closed descriptor.
     // One FontData per file path (AOSP SkTypeface cache semantics): fonts.xml
     // lists the same file under several families/weights, and they share the
-    // mapping instead of opening a window each.
+    // mapping instead of opening a window each. The map holds WEAK refs —
+    // dedup while alive (all holders share one mapping), and the last holder
+    // out unmaps. A dead weak ref is dropped on lookup.
     static std::shared_ptr<FontData> fromFile(const std::string& path) {
-        static std::unordered_map<std::string, std::shared_ptr<FontData>> byPath;
+        static std::unordered_map<std::string, std::weak_ptr<FontData>> byPath;
         auto it = byPath.find(path);
-        if (it != byPath.end()) return it->second;
+        if (it != byPath.end()) {
+            if (auto live = it->second.lock()) return live;
+            byPath.erase(it);   // the last holder died: open a fresh window
+        }
         const int fd = ::open(path.c_str(), O_RDONLY);
         if (fd < 0) return nullptr;
         struct stat st;
@@ -105,20 +129,28 @@ public:
         out->mAsset = std::move(asset);
         out->mData = data;
         out->mSize = size;
-        keepAlive().push_back(out);
+        out->mTag = MemoryTagRegistry::findOrCreate("font:blob");
+        out->mTag->add((uint64_t)size);   // memlimiter layer-3: blob residency
         return out;
     }
     const void* data() const { return mData; }
     size_t size() const { return mSize; }
-private:
-    static std::vector<std::shared_ptr<FontData>>& keepAlive() {
+    // Fail-closed retention for faces whose cairo user_data attach failed:
+    // without the hook there is no edge-side reference, so the blob must not
+    // die with its Typeface. Deliberately the ONLY process pin left.
+    static void pinForProcess(const std::shared_ptr<FontData>& data) {
         static std::vector<std::shared_ptr<FontData>> pinned;
-        return pinned;
+        pinned.push_back(data);
     }
+    ~FontData() {
+        if (mTag) mTag->sub((uint64_t)mSize);
+    }
+private:
     FontData() = default;
     std::unique_ptr<Asset> mAsset;   // owns the mmap window / inflated buffer
     const void* mData = nullptr;
     size_t mSize = 0;
+    MemoryTag* mTag = nullptr;        // "font:blob" bytes accounting
 };
 
 class FullMinikinFont : public minikin::MinikinFont {
@@ -139,6 +171,22 @@ public:
     }
     int32_t GetSourceId() const override{
         return mSourceId;
+    }
+    // ~Typeface death chain: drop this source's scaled-font LRU entries so
+    // their cairo-face references die with the face (the LRU is non-owning
+    // from the Typeface's perspective but OWNS cairo refs that would pin the
+    // cairo face — and its FontData user_data — past the refcount's death).
+    static void purgeScaledFontsForSource(int32_t sourceId) {
+        auto& cache = getGlobalScaledFontCache();
+        auto& lru = getGlobalScaledFontLru();
+        for (auto it = cache.begin(); it != cache.end();) {
+            if (it->first.fontId == sourceId) {
+                lru.erase(it->second);
+                it = cache.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
     float GetHorizontalAdvance(uint32_t glyph_id, const minikin::MinikinPaint& paint, const minikin::FontFakery&) const override {
         Cairo::RefPtr<Cairo::FtScaledFont> scaledFont = getScaledFont(paint);
@@ -406,14 +454,69 @@ std::string Typeface::mFallbackFamilyName;
 std::string Typeface::sFontConfigXml;
 
 cdroid::Context* Typeface::mContext;
-std::vector<std::shared_ptr<Typeface>> Typeface::sSystemFontFaces;
-std::unordered_map<std::string, std::shared_ptr<Typeface> > Typeface::sSystemFontMap;
+std::vector<sp<Typeface>> Typeface::sSystemFontFaces;
+std::unordered_map<std::string, sp<Typeface> > Typeface::sSystemFontMap;
 
-struct Typeface::Deleter{
-    void operator()(Typeface* p) const noexcept {
-        delete p;
+// Weight/italic derivation cache (createWeightStyle). AOSP keeps this a
+// never-evicted process cache; the sp pair both directions means a base face
+// is held by its derived copies and copies by the cache — sDefaults[2]/[3]
+// and every create(family, weight, italic) product live exactly as long as
+// the cache does (the process), matching AOSP's leak-by-design.
+static std::map<std::tuple<Typeface*, int, bool>, sp<Typeface>>& sWeightStyleCache() {
+    static std::map<std::tuple<Typeface*, int, bool>, sp<Typeface>> cache;
+    return cache;
+}
+
+// ~Typeface death chain (fires at true death — refcount 0 — NOT at cache
+// eviction): the port scaled-font LRU and minikin's caches hold non-owning
+// references into this face's plumbing, so purge what can still be reached
+// before the members tear down. Order matters: this face's scaled-font LRU
+// entries first (their FtScaledFonts hold cairo-face refs; dropping them lets
+// the cairo face — and its FontData user_data — die naturally when this
+// object's own RefPtr goes), then the global minikin caches whose FakedFonts
+// point into FontCollection-owned fonts.
+Typeface::~Typeface() {
+    // Deliberately EMPTY. The death-chain purges (the port scaled-font LRU
+    // entries of this face + minikin's global caches) do NOT live here:
+    // static destruction releases Typefaces from the sp holders at arbitrary
+    // teardown phases, where (a) minikin's LayoutCache singleton may already
+    // be destroyed in ANOTHER DSO (gui_test links cdtext's copy — the ODR
+    // duplicate dies first; ~Typeface's purgeCaches walked the freed
+    // hashtable, exit 139, _M_begin this=0x0), and (b) the same-TU Meyers
+    // LRU may die before a sibling cache's faces. No ordering sentinel can
+    // cover the Meyers phases. Instead the purges ride the ONE mid-run death
+    // site — the asset LRU's entryRemoved when it holds the last reference
+    // (see AssetTypefaceLru and purgeCachesAtEviction). Every other factory
+    // route's product is held by a process-lifetime cache (system map, weight
+    // cache, resource owned-vector), so an evicted-unheld asset face is the
+    // only Typeface that ever dies mid-run.
+}
+
+// The eviction-time death chain (mid-run only by construction): drop this
+// face's scaled-font LRU entries (their cairo-face refs would otherwise pin
+// the cairo face — and its FontData user_data — past the refcount's death),
+// then minikin's global caches, whose LayoutPieces hold non-owning FakedFont
+// refs into this face's FontCollection.
+void Typeface::purgeCachesAtEviction() {
+    if (mMinikinFont) {
+        FullMinikinFont::purgeScaledFontsForSource(mMinikinFont->GetSourceId());
     }
-};
+    minikin::Layout::purgeCaches();
+}
+
+// Weight-style copy: shares the cairo face / FontData / collection, starts
+// at mCount 0 (explicit LightRefBase base init — the implicit copy ctor is
+// deleted under LightRefBase, and a base-refcounted copy would double-free).
+// The Animation precedent (animation.cc:49).
+Typeface::Typeface(const Typeface& src)
+    : LightRefBase<Typeface>(),
+      mFamily(src.mFamily), mFileName(src.mFileName), mFaceIndex(src.mFaceIndex),
+      mStyle(src.mStyle), mWeight(src.mWeight), mItalic(src.mItalic),
+      mFontFace(src.mFontFace), mFontCollection(src.mFontCollection),
+      mMinikinFont(src.mMinikinFont), mFontData(src.mFontData),
+      mResourceFamilyOwner(src.mResourceFamilyOwner),
+      mResourceFamily(src.mResourceFamily) {
+}
 
 void Typeface::setContext(cdroid::Context*ctx){
     mContext = ctx;
@@ -428,15 +531,57 @@ void Typeface::setFontConfigXml(const std::string& path) {
 }
 
 // Typeface built directly from Android fonts.xml font fields (no fontconfig).
-// Shared face bootstrap for both ctors: cairo's for-ft-face wrapper does NOT
-// take a reference, so the face is referenced once before the ctor's own Done
-// drops it — registry typefaces stay alive for the process. The family falls
-// back to the face's own name when the caller has none.
+// Shared face bootstrap for both ctors. cairo's for-ft-face wrapper does NOT
+// take a reference (cairo 1.18 stores the raw FT_Face pointer), so the face
+// is referenced once before the ctor's own Done drops it — and that reference
+// is now attached to the cairo face as user_data, whose destroy hook releases
+// it when the cairo face dies. That hook is also what carries the FontData
+// blob: every live cairo font face (hence every scaled font, in the port LRU
+// or cairo's internal caches) keeps the mapping alive — the cairo library's
+// own documented ownership recipe for from-ft faces.
+namespace {
+cairo_user_data_key_t gFontDataUserKey = {0};
+// What the cairo face carries: the blob (the FT_Face lazy-reads it) and the
+// port's manual FT reference (cairo holds none of its own).
+struct FaceCarriedData {
+    std::shared_ptr<FontData> data;
+    FT_Face face;
+};
+// user_data destroy: FT_Done_Face FIRST (the FT_Face lazy-reads the blob
+// during its own teardown), then release the blob. Ordering the other way
+// leaves FT's final table walks pointing into an unmapped window.
+void releaseFaceAndFontData(void* userData) {
+    auto* carried = static_cast<FaceCarriedData*>(userData);
+    if (carried->face != nullptr) FT_Done_Face(carried->face);
+    delete carried;
+}
+} // namespace
+
 void Typeface::initFace(FT_Face ftFace, const std::string& family) {
     mFamily = family.empty()
             ? std::string(ftFace->family_name ? ftFace->family_name : "") : family;
     FT_Reference_Face(ftFace);
     mFontFace = Cairo::FtFontFace::create(ftFace, 0);
+    // Attach the blob + the manual FT reference to the cairo face. SINGLE-
+    // ATTACH INVARIANT: a same-key re-attach fires this destroy immediately
+    // (cairo-array.c), a premature FT_Done_Face under the live cairo face —
+    // safe today because every initFace pairs a fresh FT_New_Memory_Face
+    // with a fresh cairo face; never share an FT_Face across cairo faces
+    // without revisiting this.
+    auto* carried = new FaceCarriedData{mFontData, ftFace};
+    const cairo_status_t st = cairo_font_face_set_user_data(
+            mFontFace->cobj(), &gFontDataUserKey, carried, releaseFaceAndFontData);
+    if (st != CAIRO_STATUS_SUCCESS) {
+        // Fail closed (cairo-ft-font.c's own recipe): destroy the wrapper,
+        // release the manual reference, and pin the blob for the process —
+        // the hook is this blob's ONLY edge-side retention; without it an
+        // evicted face would leave a scaled font reading an unmapped window.
+        cairo_font_face_destroy(mFontFace->cobj());
+        delete carried;
+        mFontFace = Cairo::FtFontFace::create(ftFace, 0);
+        FT_Done_Face(ftFace);
+        if (mFontData) FontData::pinForProcess(mFontData);
+    }
 }
 
 Typeface::Typeface(const std::string& family, int weight, bool italic,
@@ -463,15 +608,89 @@ Typeface::Typeface(const std::string& family, int weight, bool italic,
     FT_Done_Face(ftFace);
 }
 
+// CacheRegistry bytes reporter for the asset LRU (cdroid-scope: the friend in
+// typeface.h names THIS one; defined after assetTypefaceCache below).
+uint64_t assetTypefaceCacheBytes();
+
 namespace {
-// Faces loaded from pak entries (asset or R.font resource), cached per resolved
-// path for the process lifetime: repeated calls return the SAME instance (AOSP
-// parity) and one FT_Face/FontCollection is shared across every paint using it.
-std::unordered_map<std::string, std::shared_ptr<Typeface>>& assetTypefaceCache() {
-    static std::unordered_map<std::string, std::shared_ptr<Typeface>> cache;
+// Faces loaded from pak entries (asset or R.font resource): the AOSP
+// sDynamicTypefaceCache — a 16-entry LruCache (Typeface.java:149-151). Repeated
+// calls return the SAME instance while cached (AOSP parity); eviction happens
+// at 16 distinct paths or under memory-pressure trim (the CacheRegistry hook).
+// The cache holds STRONG refs and hands the value out on eviction
+// (entryRemoved drops the reference; the Typeface dies at refcount 0 — when no
+// Paint/TextView/Span holds it either, the reclaim this whole migration is for).
+// Negative entries (missing file / not-a-font) ride a BESIDE-THE-CACHE set:
+// cdroid::LruCache cannot store nulls (its null return is the miss contract),
+// and the set preserves the current "pay the openNonAsset roundtrip exactly
+// once" semantics (typeface.cc:774-778 note) without touching the
+// createFromResources/getFont null-return contract.
+class AssetTypefaceLru : public cdroid::LruCache<std::string, sp<Typeface>> {
+public:
+    AssetTypefaceLru() : cdroid::LruCache<std::string, sp<Typeface>>(16) {
+        // Live pressure path: BudgetWatch fires CacheTrimRegistry::trim(level)
+        // (budgetwatch.cc:75/:84); a COMPLETE drops every unheld face, a
+        // moderate pressure halves the cache. Faces Paint/TextView/Span hold
+        // stay alive — the whole point of the strong-slot migration.
+        CacheTrimRegistry::Listener listener;
+        listener = [this](int level) { onTrim(level); };
+        CacheTrimRegistry::registerListener(listener);
+        // Accounting half: --mem-report's cache table (app.cc:417) and the
+        // CacheRegistry::trimAll path, if anything ever fires it.
+        CacheReportEntry entry;
+        entry.name = "asset-typeface";
+        entry.bytes = [] { return assetTypefaceCacheBytes(); };
+        entry.trim = [this](int level) { onTrim(level); };
+        CacheRegistry::add(entry);
+    }
+    std::set<std::string>& badPaths() { return mBadPaths; }
+private:
+    void onTrim(int level) {
+        if (level >= CacheTrimRegistry::TRIM_MEMORY_COMPLETE) {
+            evictAll();   // the bad-path set stays: cheap, and it keeps the
+                          // openNonAsset-once semantics for bad paths
+        } else if (level >= CacheTrimRegistry::TRIM_MEMORY_RUNNING_MODERATE) {
+            trimToSize(maxSize() / 2);
+        }
+        // Per-face death chains ride entryRemoved below — evictAll/trimToSize
+        // route every eviction through it, mid-run by construction.
+    }
+    // LruCache's eviction handout (AOSP entryRemoved: the value is handed
+    // OUT, never deleted inside). When the popped entry was the LAST strong
+    // reference, the face dies the moment this sp param releases at return —
+    // purge the reach-through caches HERE, while everything they touch is
+    // provably alive (mid-run: the trim/put/evict path, never static dtors).
+    // A held face (Paint/TextView/Span sp slot) skips the purge: it dies
+    // later at its holder's release, and its LayoutCache entries can never
+    // match again (the MinikinPaint hash keys the dead FontCollection
+    // pointer) — dead weight the cache's own 5000-entry LRU bounds.
+    void entryRemoved(bool evicted, const std::string& key,
+            sp<Typeface> oldValue, sp<Typeface> newValue) override {
+        (void)evicted; (void)key; (void)newValue;
+        if (oldValue != nullptr && oldValue->getStrongCount() == 1) {
+            oldValue->purgeCachesAtEviction();
+        }
+    }
+    std::set<std::string> mBadPaths;
+};
+AssetTypefaceLru& assetTypefaceCache() {
+    static AssetTypefaceLru cache;
     return cache;
 }
 } // namespace
+
+// The CacheRegistry bytes reporter — a friend so it reads the private blob
+// (no public API invented for accounting).
+uint64_t assetTypefaceCacheBytes() {
+    uint64_t total = 0;
+    for (const auto& kv : assetTypefaceCache().snapshot()) {
+        const sp<Typeface>& tf = kv.second;
+        if (tf != nullptr && tf->mFontData != nullptr) {
+            total += (uint64_t)tf->mFontData->size();
+        }
+    }
+    return total;
+}
 
 // Typeface.createFromAsset (AOSP returns an app-held object backed by GC; here
 // the face is cached per asset path and owned by the cache for the process
@@ -479,8 +698,8 @@ std::unordered_map<std::string, std::shared_ptr<Typeface>>& assetTypefaceCache()
 // Reads through AssetManager.open like the AOSP original — not getInputStream.
 Typeface* Typeface::createFromAsset(const std::string path) {
     auto& cache = assetTypefaceCache();
-    auto it = cache.find(path);
-    if (it != cache.end()) return it->second.get();
+    if (sp<Typeface> hit = cache.get(path)) return hit.get();
+    if (cache.badPaths().count(path)) return nullptr;
 
     Asset* asset = App::getInstance().getAssets().open(path.c_str(), Asset::ACCESS_BUFFER);
     return finishAssetTypeface(path, asset, "createFromAsset");
@@ -623,7 +842,7 @@ struct ResourceFamilyState {
     };
     std::vector<Entry> entries;
     Typeface* styleVariants[4] = {nullptr, nullptr, nullptr, nullptr};
-    std::vector<std::shared_ptr<Typeface>> owned;
+    std::vector<sp<Typeface>> owned;
 };
 
 // AOSP Typeface.createFromResources(FamilyResourceEntry, AssetManager, path).
@@ -642,12 +861,12 @@ Typeface* Typeface::createFromResources(FontResourcesParser::FamilyResourceEntry
     if (filesEntry == nullptr) return nullptr;
 
     auto& cache = assetTypefaceCache();
-    auto it = cache.find(path);  // AOSP findFromCache
-    if (it != cache.end()) return it->second.get();
+    if (sp<Typeface> hit = cache.get(path)) return hit.get();  // AOSP findFromCache
+    if (cache.badPaths().count(path)) return nullptr;
 
     const auto fail = [&](const char* why, const std::string& what) {
         LOGW("createFromResources: %s: %s (family %s)", why, what.c_str(), path.c_str());
-        cache.emplace(path, nullptr);
+        cache.badPaths().insert(path);
         return nullptr;
     };
 
@@ -703,8 +922,8 @@ Typeface* Typeface::createFromResources(FontResourcesParser::FamilyResourceEntry
         }
     }
 
-    auto tf = std::shared_ptr<Typeface>(new Typeface(std::move(state), (int)best), Deleter{});
-    cache[path] = tf;
+    sp<Typeface> tf = new Typeface(std::move(state), (int)best);
+    cache.put(path, tf);
     return tf.get();
 }
 
@@ -744,11 +963,9 @@ Typeface* Typeface::selectResourceStyle(int style) {
         }
     }
     const auto& e = mResourceFamily->entries[best];
-    auto variant = std::shared_ptr<Typeface>(
-            new Typeface("", target.getWeight(),
-                    target.getSlant() == FontStyle::FONT_SLANT_ITALIC,
-                    e.fontData, e.ttcIndex, e.axes),
-            Deleter{});
+    sp<Typeface> variant = new Typeface("", target.getWeight(),
+            target.getSlant() == FontStyle::FONT_SLANT_ITALIC,
+            e.fontData, e.ttcIndex, e.axes);
     variant->mResourceFamily = mResourceFamily;
     mResourceFamily->owned.push_back(variant);
     slot = variant.get();
@@ -762,8 +979,8 @@ Typeface* Typeface::createFromResourcePath(const std::string path) {
     std::string entry = (path.rfind("res/", 0) == 0) ? path.substr(4) : path;
 
     auto& cache = assetTypefaceCache();
-    auto it = cache.find(entry);
-    if (it != cache.end()) return it->second.get();
+    if (sp<Typeface> hit = cache.get(entry)) return hit.get();
+    if (cache.badPaths().count(entry)) return nullptr;
 
     Asset* asset = App::getInstance().getAssets().openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
     return finishAssetTypeface(entry, asset, "createFromResourcePath");
@@ -772,11 +989,11 @@ Typeface* Typeface::createFromResourcePath(const std::string path) {
 Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, const char* tag) {
     auto& cache = assetTypefaceCache();
     if (asset == nullptr) {
-        // Negative cache: cache.emplace with nullptr keeps the miss, so a bad
-        // path logs and pays the openNonAsset roundtrip exactly once instead
-        // of once per TextView that carries the value.
+        // Negative cache: the beside-cache bad-path set keeps the miss, so a
+        // bad path logs and pays the openNonAsset roundtrip exactly once
+        // instead of once per TextView that carries the value.
         LOGW("%s: not found: %s", tag, path.c_str());
-        cache.emplace(path, nullptr);
+        cache.badPaths().insert(path);
         return nullptr;
     }
     // AOSP Font.createBuffer: the STORED pak entry maps straight through (the
@@ -794,7 +1011,7 @@ Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, c
     // measure. Probe the bytes once up front and fail closed (negative cache).
     if (!probeFontBytes(fontData)) {
         LOGW("%s: not a font: %s", tag, path.c_str());
-        cache.emplace(path, nullptr);
+        cache.badPaths().insert(path);
         return nullptr;
     }
     // AOSP Typeface.Builder(...).build(): a raw resource with no style
@@ -804,13 +1021,11 @@ Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, c
     const uint32_t packed = analyzeFontStyle(fontData->data(), fontData->size(), 0, nullptr);
     if (packed == FONT_ANALYZE_ERROR) {
         LOGW("%s: unreadable sfnt tables: %s", tag, path.c_str());
-        cache.emplace(path, nullptr);
+        cache.badPaths().insert(path);
         return nullptr;
     }
-    auto tf = std::shared_ptr<Typeface>(
-            new Typeface("", (int)(packed & 0xFFFFu), (packed & 0x10000u) != 0, fontData, 0),
-            Deleter{});
-    cache[path] = tf;
+    sp<Typeface> tf = new Typeface("", (int)(packed & 0xFFFFu), (packed & 0x10000u) != 0, fontData, 0);
+    cache.put(path, tf);
     return tf.get();
 }
 
@@ -861,9 +1076,7 @@ int Typeface::loadFromFontsXml(const std::string& fontDir, const std::string& xm
         for (const auto& fnt : fam.fonts) {
             std::ifstream test(fnt.fileName);
             if (!test.good()) { LOGW("font file missing, skip: %s", fnt.fileName.c_str()); continue; }
-            auto tf = std::shared_ptr<Typeface>(
-                    new Typeface(fam.name, fnt.weight, fnt.italic, fnt.fileName, fnt.index),
-                    Deleter{});  // ~Typeface is private; Deleter (a member struct) can call it
+            sp<Typeface> tf = new Typeface(fam.name, fnt.weight, fnt.italic, fnt.fileName, fnt.index);
             sSystemFontFaces.push_back(tf);
             sSystemFontMap.insert({fnt.fileName, tf});               // unique key per font
             const std::string famKey = !fam.name.empty() ? fam.name : tf->getFamily();
@@ -972,7 +1185,7 @@ Typeface* Typeface::create(Typeface*family, int style) {
     Typeface* typeface = family;
     int bestMactched=0;
     for(auto it= sSystemFontMap.begin(); it!= sSystemFontMap.end(); it++) {
-        auto face = it->second;
+        const sp<Typeface>& face = it->second;
         const int match= (face->getStyle()==style)+(face->getFamily().compare(family->getFamily())==0);
         if((face->getStyle()==style)&&(match>bestMactched)) {
             typeface = face.get();
@@ -1037,17 +1250,20 @@ Typeface* Typeface::createWeightStyle(Typeface* base,int weight, bool italic) {
     if (base->getWeight() == weight && base->isItalic() == italic) {
         return base;
     }
-    static std::map<std::tuple<Typeface*, int, bool>, Typeface*> sWeightStyleCache;
+    auto& cache = sWeightStyleCache();
     const auto key = std::make_tuple(base, weight, italic);
-    auto it = sWeightStyleCache.find(key);
-    if (it != sWeightStyleCache.end()) return it->second;
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second.get();
 
-    Typeface* tf = new Typeface(*base);   // share font faces/collection
+    // The copy starts at mCount 0 and the cache holds the sp — sDefaults[2]/
+    // [3] and every weight product live for the process through here (AOSP
+    // cache shape; the sp pair keeps the base alive from the copy side too).
+    sp<Typeface> tf = new Typeface(*base);
     tf->mWeight = weight;
     tf->mStyle = (weight >= 600 ? BOLD : 0) | (italic ? ITALIC : 0);
     tf->mItalic = italic ? 1 : 0;
-    sWeightStyleCache.emplace(key, tf);   // process-lifetime, AOSP cache shape
-    return tf;
+    cache.emplace(key, tf);
+    return tf.get();
 }
 
 void Typeface::setDefault(Typeface* t) {
@@ -1058,7 +1274,7 @@ Typeface* Typeface::getDefault() {
     return sDefaultTypeface;
 }
 
-std::shared_ptr<minikin::FontFamily>Typeface::buildFamily(const std::string&family,const std::vector<std::shared_ptr<Typeface>>&faces){
+std::shared_ptr<minikin::FontFamily>Typeface::buildFamily(const std::string&family,const std::vector<sp<Typeface>>&faces){
     std::vector<std::shared_ptr<minikin::Font>> fonts;
     for(auto f:faces){
         if(f->mFamily == family){

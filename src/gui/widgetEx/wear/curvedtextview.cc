@@ -438,8 +438,8 @@ void CurvedTextView::setTypefaceFromAttrs(const std::string& familyName,int type
         // Lookup normal Typeface from system font map.
         Typeface* normalTypeface = Typeface::create(familyName, Typeface::NORMAL);
         resolveStyleAndSetTypeface(normalTypeface, style, weight);
-    } else if (mTypeface != nullptr) {
-        resolveStyleAndSetTypeface(mTypeface, style, weight);
+    } else if (mTypeface.get() != nullptr) {
+        resolveStyleAndSetTypeface(mTypeface.get(), style, weight);
     } else { // both typeface and familyName is null.
         switch (typefaceIndex) {
             case 1:
@@ -464,7 +464,7 @@ void CurvedTextView::resolveStyleAndSetTypeface(Typeface* tf,int style,int weigh
     mFontWeight = weight;
     if (weight >= 0) {
         mTypeface = getAdjustedTypeface(tf, style, weight);
-        mPaint.setTypeface(mTypeface);
+        mPaint.setTypeface(mTypeface.get());
     } else {
         setTypeface(tf, style);
     }
@@ -498,7 +498,7 @@ void CurvedTextView::setTypeface(Typeface* tf,int style){
     mFontWeight = -1;
 
     mTypeface = getAdjustedTypeface(tf, style, -1);
-    mPaint.setTypeface(mTypeface);
+    mPaint.setTypeface(mTypeface.get());
 
     if (style > 0) {
         int typefaceStyle = mTypeface != nullptr ? mTypeface->getStyle() : 0;
@@ -695,7 +695,7 @@ void CurvedTextView::setTextSize(float value){
 }
 
 // java:849-869
-Typeface* CurvedTextView::getTypeface() const{
+sp<Typeface> CurvedTextView::getTypeface() const{
     return mTypeface;
 }
 
@@ -705,7 +705,7 @@ void CurvedTextView::setTypeface(Typeface* value){
     mFontWeight = -1;
 
     mTypeface = getAdjustedTypeface(value, DEFAULT_TEXT_STYLE, -1);
-    mPaint.setTypeface(mTypeface);
+    mPaint.setTypeface(mTypeface.get());
 
     mPaint.setFakeBoldText(false);
     mPaint.setTextSkewX(0.f);

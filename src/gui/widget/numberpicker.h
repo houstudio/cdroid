@@ -26,6 +26,7 @@
 #include <text/method/numberkeylistener.h>
 #include <memory>
 #include <text/inputtype.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 
 namespace cdroid{
 
@@ -80,7 +81,7 @@ private:
     int mInputTextGapWidth;
     int mInputTextGapHeight;
     int mTextAlign;
-    Typeface *mTypeface;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
     std::vector<std::string> mDisplayedValues;
     std::vector<Drawable*> mDisplayedDrawables;
     int mDisplayedDrawableCount;
@@ -303,10 +304,10 @@ public:
     int  getTextSize()const;
     void setSelectedTypeface(Typeface* typeface);
     void setSelectedTypeface(const std::string& string, int style);
-    Typeface* getSelectedTypeface()const;
+    sp<Typeface> getSelectedTypeface()const;
     void setTypeface(Typeface* typeface);
     void setTypeface(const std::string& string, int style);
-    Typeface* getTypeface()const;
+    sp<Typeface> getTypeface()const;
     void smoothScrollToPosition(int position);
     void smoothScroll(bool increment, int steps);
 

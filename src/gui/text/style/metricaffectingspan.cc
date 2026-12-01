@@ -153,7 +153,7 @@ void StyleSpan::writeToParcel(Parcel& dest, int flags) const {
 
 void StyleSpan::apply(Paint& paint, int style, int fontWeightAdjustment){
     int oldStyle =0;
-    Typeface* old = paint.getTypeface();
+    sp<Typeface> old = paint.getTypeface();
     if (old != nullptr) {
         oldStyle = old->getStyle();
     }
@@ -162,7 +162,7 @@ void StyleSpan::apply(Paint& paint, int style, int fontWeightAdjustment){
     if (old == nullptr) {
         tf = Typeface::defaultFromStyle(want);
     } else {
-        tf = Typeface::create(old, want);
+        tf = Typeface::create(old.get(), want);
     }
     // android-36 StyleSpan.java:164-175 — base typeface may already be
     // bolded by the auto-bold configuration; bold further under the
@@ -204,12 +204,12 @@ void TypefaceSpan::updateDrawState(TextPaint& paint) const {
 
 void TypefaceSpan::updateMeasureState(TextPaint& paint) const {
     // android-36 updateTypeface: an explicit typeface wins over the family.
-    if (mTypeface != nullptr) {
-        paint.setTypeface(mTypeface);
+    if (mTypeface.get() != nullptr) {
+        paint.setTypeface(mTypeface.get());
         return;
     }
     if (!mFamily.empty()) {
-        Typeface* old = paint.getTypeface();
+        sp<Typeface> old = paint.getTypeface();
         int style = old ? old->getStyle() : Typeface::NORMAL;
         Typeface* tf = Typeface::create(mFamily, style);
         if (tf != nullptr) {
@@ -403,7 +403,7 @@ void TextAppearanceSpan::updateMeasureState(TextPaint& ds) const {
     int style = 0;
 
     if (!mFamilyName.empty() || mStyle != 0) {
-        Typeface* tf = ds.getTypeface();
+        sp<Typeface> tf = ds.getTypeface();
         if (tf != nullptr) {
             style = tf->getStyle();
         }
@@ -414,7 +414,7 @@ void TextAppearanceSpan::updateMeasureState(TextPaint& ds) const {
         } else if (tf == nullptr) {
             styledTypeface = Typeface::defaultFromStyle(style);
         } else {
-            styledTypeface = Typeface::create(tf, style);
+            styledTypeface = Typeface::create(tf.get(), style);
         }
     }
 

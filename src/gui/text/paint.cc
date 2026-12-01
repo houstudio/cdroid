@@ -111,7 +111,7 @@ Paint::~Paint(){
 // collection must follow the typeface here or every later measurement keeps
 // drawing with the previous face. null "clears" — the cached collection falls
 // back to the default typeface's, never the stale previous face's.
-void Paint::setTypeface(Typeface*face){
+void Paint::setTypeface(sp<Typeface>face){
     mTypeface=face;
     Typeface* effective = effectiveTypeface();
     if(effective!=nullptr && mMinikinPaint!=nullptr){
@@ -122,7 +122,7 @@ void Paint::setTypeface(Typeface*face){
 // AOSP Paint.setTypeface(null): "Pass null to clear any previous typeface" —
 // the field stays null and metrics/draw use the default font (Paint.java:1586).
 Typeface* Paint::effectiveTypeface() const {
-    return mTypeface ? mTypeface : Typeface::getDefault();
+    return mTypeface.get() != nullptr ? mTypeface.get() : Typeface::getDefault();
 }
 
 void Paint::set(const Paint&o){

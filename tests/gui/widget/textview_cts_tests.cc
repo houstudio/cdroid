@@ -521,7 +521,7 @@ TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextEnabled_originalTypefaceKe
 
     EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
 
-    Typeface* forceBoldedPaintTf = tv->getPaint().getTypeface();
+    Typeface* forceBoldedPaintTf = tv->getPaint().getTypeface().get();
     EXPECT_TRUE(forceBoldedPaintTf->isBold());
     EXPECT_EQ(Typeface::create(Typeface::MONOSPACE, FontStyle::FONT_WEIGHT_BOLD, false),
               forceBoldedPaintTf);
@@ -2899,7 +2899,7 @@ TEST_F(TextViewCts, FontResourcesXml_setInXmlWithStyle) {
             root->findViewById(gui_test::R::id::textview_fontxmlresource_withStyle));
     ASSERT_NE(nullptr, tv);
 
-    Typeface* resultTypeface = tv->getTypeface();
+    Typeface* resultTypeface = tv->getTypeface().get();
     EXPECT_NE(resultTypeface, expected);
     EXPECT_EQ(Typeface::create(expected, Typeface::ITALIC), resultTypeface);
     ASSERT_NE(nullptr, resultTypeface);

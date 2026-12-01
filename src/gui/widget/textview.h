@@ -342,7 +342,8 @@ private:
     void spanChange(Spanned& buf,const ParcelableSpan* what, int oldStart, int newStart, int oldEnd, int newEnd);
     void sendOnTextChanged(CharSequence& text, int start, int before, int after);
 protected:
-    Cairo::RefPtr<Cairo::FontFace>mTypeFace;
+    // (the old Cairo::RefPtr<Cairo::FontFace> mTypeFace dead member is gone —
+    // zero references tree-wide; setTypeface keeps only what it uses)
     Layout* mLayout;
     Layout* mHintLayout;
     TransformationMethod* mTransformation;
@@ -359,7 +360,9 @@ protected:
     int mTextSelectHandleRightRes = 0;
     // android-36 TextView.java:870-871 — the caller's typeface (pre-adjust
     // view) and the configuration bold-text adjustment applied on top of it.
-    Typeface* mOriginalTypeface = nullptr;
+    // AOSP's field is a STRONG Java reference; the sp slot is the port
+    // translation (set into the view = kept alive past cache eviction).
+    sp<Typeface> mOriginalTypeface;
     int mFontWeightAdjustment = Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED;
     PrecomputedText* mPrecomputed;
     CharSequence*mTransformed;
@@ -433,9 +436,13 @@ public:
     int getAutoSizeMaxTextSize()const;
     std::vector<int> getAutoSizeTextAvailableSizes()const;
     void setEnabled(bool);
-    void setTypeface(Typeface* tf);
-    void setTypeface(Typeface* tf,int style);///
-    Typeface* getTypeface()const;
+    // The sp pair is AOSP's Java-reference semantics verbatim: a face
+    // handed in or out is a STRONG reference (raw args/locals keep
+    // compiling through sp's implicit ctor; add .get() where a raw
+    // pointer is genuinely wanted).
+    void setTypeface(sp<Typeface> tf);
+    void setTypeface(sp<Typeface> tf,int style);///
+    sp<Typeface> getTypeface()const;
     int getTypefaceStyle() const;
     void setText(int resid);
     void setText(int resid, BufferType type);

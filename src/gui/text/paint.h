@@ -7,12 +7,13 @@
 #include <cairomm/pattern.h>
 #include <core/rect.h>
 #include <content/LocaleList.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface — the field needs the complete template
+#include <core/typeface.h>          // complete Typeface: the sp slot's incStrong/decStrong instantiate here
 namespace minikin{
     class MinikinPaint;
 }
 namespace cdroid{
 class CharSequence;
-class Typeface;
 class Canvas;
 class Path;
 class CDROID_PUBLIC_API Paint{
@@ -72,7 +73,12 @@ private:
     // AOSP Paint.syncTextLocalesWithMinikin (Paint.java:1849): register
     // mTextLocales with minikin and keep MinikinPaint.localeListId in sync.
     void syncTextLocalesWithMinikin();
-    Typeface*mTypeface;
+    // AOSP Paint.mTypeface is a STRONG Java reference (GC keeps the face
+    // alive while the Paint holds it). The sp slot is the port's translation:
+    // a face set into a Paint survives cache eviction; the object dies with
+    // its last holder. Raw in/out on the public API (128 app call sites
+    // compile unchanged).
+    sp<Typeface> mTypeface;
     std::shared_ptr<minikin::MinikinPaint>mMinikinPaint;
     // Lazy MinikinPaint: AOSP news it in the ctor, but here every Paint pays
     // the block up front while paints that never measure text (the common
@@ -145,8 +151,11 @@ public:
     Paint(int flags);
     Paint(const Paint&);
     virtual ~Paint();
-    Typeface* getTypeface()const{return mTypeface;}
-    void setTypeface(Typeface*face);
+    sp<Typeface> getTypeface()const{return mTypeface;}
+    // AOSP Paint.setTypeface(Typeface): the param IS the strong reference —
+    // a Java caller's field keeps the face alive. The sp param is the port
+    // translation (raw args keep compiling through sp's implicit ctor).
+    void setTypeface(sp<Typeface>face);
     minikin::MinikinPaint* getMinikinPaint()const{return &mp();}
     virtual void set(const Paint&);
     bool hasEqualAttributes(const Paint&other)const;

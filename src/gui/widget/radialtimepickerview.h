@@ -6,6 +6,7 @@
 #include <vector>
 #include <view/view.h>
 #include <core/typeface.h>
+#include <utils/StrongPointer.h>   // sp<Typeface> mTypeface
 #include <core/attributeset.h>   // RefPtr
 #include <core/path.h>
 #include <text/paint.h>
@@ -55,7 +56,7 @@ private:
     int mCenterColor;
     int mBackgroundColor;
     class RadialPickerTouchHelper;
-    Typeface* mTypeface;
+    sp<Typeface> mTypeface;   // AOSP strong ref: setTypeface(f) keeps the face alive (Paint.h:76 seam note)
 
     RefPtr<ColorStateList> mTextColor[3];
     int mTextSize[3];
