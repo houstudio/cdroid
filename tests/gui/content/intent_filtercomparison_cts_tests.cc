@@ -37,48 +37,31 @@ protected:
     Intent mIntent;
 };
 
-// Intent_FilterComparisonTest.java:37 testConstructor
 TEST_F(IntentFilterComparisonCts, testConstructor) {
-    // Java: mFilterComparison = new Intent.FilterComparison(mIntent);
-    // assertNotNull(mFilterComparison);
-    GTEST_SKIP() << "not portable: Intent.FilterComparison (android-36"
-                    " Intent.java:11791 `public static final class"
-                    " FilterComparison`, ctor `public FilterComparison(Intent"
-                    " intent)`) is commented out of the port (src/gui/core/"
-                    "intent.h:435-459 / intent.cc:1692-1716)";
+    // Opened: FilterComparison translated (android-36 Intent.java:11791).
+    Intent::FilterComparison comparison(&mIntent);
+    EXPECT_EQ(&mIntent, comparison.getIntent());
 }
 
-// Intent_FilterComparisonTest.java:45 testHashCode
 TEST_F(IntentFilterComparisonCts, testHashCode) {
-    // Java: mFilterComparison = new Intent.FilterComparison(mIntent);
-    //       assertEquals(mIntent.filterHashCode(), mFilterComparison.hashCode());
-    GTEST_SKIP() << "not portable: Intent.FilterComparison.hashCode()"
-                    " (android-36 Intent.java:11791 class; the port keeps the"
-                    " whole nested class commented at src/gui/content/intent.h:435)"
-                    " is not ported — also note Intent::filterHashCode itself"
-                    " is partial (intent.cc:1735: the data/component/categories"
-                    " hash legs are commented out)";
+    Intent::FilterComparison comparison(&mIntent);
+    EXPECT_EQ(mIntent.filterHashCode(), comparison.hashCode());
 }
 
-// Intent_FilterComparisonTest.java:51 testEquals
 TEST_F(IntentFilterComparisonCts, testEquals) {
-    // Java: two FilterComparisons over equal Intents are equal; one built
-    // from new Intent("test") is not.
-    GTEST_SKIP() << "not portable: Intent.FilterComparison.equals(Object)"
-                    " (android-36 Intent.java:11791 class; commented out of the"
-                    " port at src/gui/core/intent.cc:1692-1716) — it delegates"
-                    " to Intent.filterEquals, which the port carries but with"
-                    " the component compare commented (intent.cc:1729)";
+    Intent::FilterComparison comparison(&mIntent);
+    Intent::FilterComparison target(&mIntent);
+    EXPECT_TRUE(comparison == target);
+
+    Intent other(std::string("test"));
+    Intent::FilterComparison different(&other);
+    EXPECT_FALSE(comparison == different);
 }
 
-// Intent_FilterComparisonTest.java:61 testGetIntent
 TEST_F(IntentFilterComparisonCts, testGetIntent) {
-    // Java: assertTrue(mFilterComparison.getIntent().equals(mIntent));
-    GTEST_SKIP() << "not portable: Intent.FilterComparison.getIntent()"
-                    " (android-36 Intent.java:11791 class; commented out of the"
-                    " port at src/gui/content/intent.h:435-459) — also needs"
-                    " Intent.equals(Object) semantics, which the port does not"
-                    " define (no operator== on Intent)";
+    Intent::FilterComparison comparison(&mIntent);
+    EXPECT_EQ(&mIntent, comparison.getIntent());
+    EXPECT_TRUE(comparison.getIntent()->filterEquals(&mIntent));
 }
 
 } // namespace

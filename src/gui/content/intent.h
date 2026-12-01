@@ -494,31 +494,21 @@ public:
 
     int fillIn(const Intent& other, int flags);
 
-    /*public static final class FilterComparison {
-        private final Intent mIntent;
-        private final int mHashCode;
-
-        public FilterComparison(Intent intent) {
-            mIntent = intent;
-            mHashCode = intent.filterHashCode();
-        }
-
-        public Intent getIntent() {
-            return mIntent;
-        }
-
-        public bool equals(Object obj) {
-            if (obj instanceof FilterComparison) {
-                Intent other = ((FilterComparison)obj).mIntent;
-                return mIntent.filterEquals(other);
-            }
-            return false;
-        }
-
-        public int hashCode() {
-            return mHashCode;
-        }
-    };*/
+    /* android-36 Intent.FilterComparison (Intent.java:11791-11825): wraps
+     * an Intent with its filter hash — the identity key for collections
+     * that must ignore extras mutations (equals/hashCode ride
+     * filterEquals/filterHashCode). */
+    class CDROID_PUBLIC_API FilterComparison {
+    public:
+        explicit FilterComparison(Intent* intent);   // borrowed (AOSP: strong ref)
+        Intent* getIntent() const { return mIntent; }
+        bool equals(const FilterComparison& other) const;
+        bool operator==(const FilterComparison& o) const { return equals(o); }
+        int hashCode() const { return mHashCode; }
+    private:
+        Intent* mIntent;
+        int mHashCode;
+    };
 
 
     bool filterEquals(const Intent* other);

@@ -1943,6 +1943,15 @@ int Intent::fillIn(const Intent& other, int flags) {
     }
 }*/
 
+Intent::FilterComparison::FilterComparison(Intent* intent)
+    : mIntent(intent), mHashCode(intent->filterHashCode()) {
+}
+
+// android-36 FilterComparison.equals (Intent.java:11809-11816).
+bool Intent::FilterComparison::equals(const FilterComparison& other) const {
+    return mIntent->filterEquals(other.mIntent);
+}
+
 bool Intent::filterEquals(const Intent* other) {
     if (other == nullptr) {
         return false;
