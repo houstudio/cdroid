@@ -17,6 +17,8 @@
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <app/uiautomation.h>
+#include <view/layoutinflater.h>
+#include "R.h"
 #include "../guienvironment.h"   // pumpUntilIdle
 using namespace cdroid;
 
@@ -40,6 +42,21 @@ protected:
 private:
     int mChanges = 0;
     bool mResolvedIcon = false;
+};
+
+// Exposes the protected AttachInfo pointer: the velocity / frame-rate flag
+// gates live on AttachInfo in the port (AOSP reads them as static aconfig
+// values), and the flag-off CTS flavors arrange the flag out-of-band — the
+// test translation flips the member on an attached view.
+class GapAttachProbeView : public View {
+public:
+    explicit GapAttachProbeView(Context* c) : View(c) {}
+    View::AttachInfo* attachInfo() { return mAttachInfo; }
+    // the flag-off CTS flavor arranges the aconfig flag out-of-band; the
+    // port's fold is a View protected static, reachable via a member fn.
+    static void setSetFrameRateReadOnlyFlag(bool on) {
+        sToolkitSetFrameRateReadOnlyFlagValue = on;
+    }
 };
 
 // ===========================================================================
@@ -147,28 +164,22 @@ TEST_F(ViewTestGapSkip, onFocusChanged) {
 }
 
 // CTS testStartActionModeWithoutParent (L4916-4924): parentless
-// startActionMode(cb) returns null.
-// Skeleton:
-//   View v(mCtx);
-//   EXPECT_EQ(nullptr, v.startActionMode(cb));
-// Gap: android-36 returns null for a detached view; cdroid builds a
-// FloatingActionMode whose FloatingToolbar ctor dereferences the null root
-// (widget/floatingtoolbar.cc) — the CTS call would segfault, not assert.
-// Fix = short-circuit to nullptr when no parent. Stub recorded as
-// ViewCtsTest.startActionModeWithoutParentSegfault.
+// startActionMode(cb) returns null. Opened: the parentless branch used to
+// build a FloatingActionMode directly (an invention — its FloatingToolbar
+// ctor dereferenced the null root); android-36 View.java:8286-8288 returns
+// null for a detached view before any mode is built.
 TEST_F(ViewTestGapSkip, startActionModeWithoutParent) {
-    GTEST_SKIP() << "framework: parentless startActionMode builds a FloatingActionMode whose"
-                    " FloatingToolbar ctor derefs a null root instead of returning null";
+    View view(mCtx);
+    ActionMode::Callback callback;   // never invoked on the null path
+    EXPECT_EQ(nullptr, view.startActionMode(callback));
 }
 
 // CTS testStartActionModeTypedWithoutParent (L4939-4947): same oracle for
 // startActionMode(cb, TYPE_FLOATING).
-// Skeleton:
-//   EXPECT_EQ(nullptr, v.startActionMode(cb, ActionMode::TYPE_FLOATING));
-// Gap: same short-circuit as startActionModeWithoutParent.
 TEST_F(ViewTestGapSkip, startActionModeTypedWithoutParent) {
-    GTEST_SKIP() << "framework: parentless startActionMode(Callback,int TYPE_FLOATING) derefs a"
-                    " null FloatingToolbar root instead of returning null";
+    View view(mCtx);
+    ActionMode::Callback callback;
+    EXPECT_EQ(nullptr, view.startActionMode(callback, ActionMode::TYPE_FLOATING));
 }
 
 // ===========================================================================
@@ -176,33 +187,70 @@ TEST_F(ViewTestGapSkip, startActionModeTypedWithoutParent) {
 // ===========================================================================
 
 // CTS testAccessDrawingCacheQuality (L1644-1663): quality mask bits stick.
-// Skeleton:
-//   EXPECT_EQ(0, v.getDrawingCacheQuality());
-//   v.setDrawingCacheQuality(1);        EXPECT_EQ(0, ...);       // invalid -> 0
-//   v.setDrawingCacheQuality(0x00100000); EXPECT_EQ(0x00100000, ...);
-//   v.setDrawingCacheQuality(0x00080000); EXPECT_EQ(0x00080000, ...);
-//   v.setDrawingCacheQuality(0xffffffff); EXPECT_EQ(0x00180000, ...); // mask
-// Gap: setDrawingCacheQuality/getDrawingCacheQuality are not ported (view.h
-// grep=0; the drawing-cache system is deliberately stubbed — see
-// ViewCtsTest.cacheFlags). Stub: ViewCtsTest.accessDrawingCacheQualityMissing.
+// Opened: the two @Deprecated flag-word accessors landed — the cache system
+// stays stubbed, but the bits ride mViewFlags exactly as in android-36.
 TEST_F(ViewTestGapSkip, accessDrawingCacheQuality) {
-    GTEST_SKIP() << "framework: View#setDrawingCacheQuality(int)/getDrawingCacheQuality() are"
-                    " not ported (drawing-cache system deliberately stubbed)";
+    View v(mCtx);
+    EXPECT_EQ(0, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(1);                      // 1 & mask == 0 -> no-op
+    EXPECT_EQ(0, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0x00100000);             // HIGH sticks
+    EXPECT_EQ(0x00100000, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0x00080000);             // LOW sticks
+    EXPECT_EQ(0x00080000, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0xffffffff);             // masked
+    EXPECT_EQ(0x00180000, v.getDrawingCacheQuality());
 }
 
 // CTS testAccessPointerIcon (L537-570): region-driven onResolvePointerIcon
 // over pointer_icon_layout — HELP/CROSSHAIR per child region, inheritance
 // from parent, custom resource icon, null outside, setPointerIcon override.
-// Skeleton (per region): EXPECT_EQ(systemIcon(TYPE_HELP),
-//                                  root->onResolvePointerIcon(event, 0));
-// Gap: the assertion surface is PointerIcon.getSystemIcon(...) identity, i.e.
-// resource-backed system icons; the port's system icons are resource-less
-// singletons (see ViewCtsTest.pointerIcon/createPointerIcons), so icon
-// equality cannot be asserted. The resolver engine itself is covered by the
-// onResolvePointerIcon_* wave (ViewCtsTest L2418+).
+// Opened: android-36's getSystemIcon is a type-keyed cache-and-create (no
+// per-app resource resolution), so per-type singleton identity is assertable;
+// the android:pointerIcon ctor attr parses (resource ref -> load, enum ->
+// system icon).
 TEST_F(ViewTestGapSkip, accessPointerIcon) {
-    GTEST_SKIP() << "framework: PointerIcon.getSystemIcon resource-backed identity has no port"
-                    " analog (icons are resource-less singletons)";
+    LayoutInflater* inflater = LayoutInflater::from(mCtx);
+    ViewGroup* view = dynamic_cast<ViewGroup*>(
+            inflater->inflate(gui_test::R::layout::pointer_icon_layout, nullptr));
+    ASSERT_NE(nullptr, view);
+    view->measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+                  MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    view->layout(0, 0, 100, 100);
+
+    const int64_t now = SystemClock::uptimeMillis();
+    MotionEvent* event = MotionEvent::obtain(now, now, MotionEvent::ACTION_HOVER_MOVE,
+            0.f, 0.f, 0);
+    event->setSource(InputDevice::SOURCE_MOUSE);
+
+    // First view has pointerIcon="help"
+    EXPECT_EQ(PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_HELP),
+              view->onResolvePointerIcon(*event, 0));
+
+    // Second view inherits pointerIcon="crosshair" from the parent
+    event->setLocation(0, 21);
+    EXPECT_EQ(PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_CROSSHAIR),
+              view->onResolvePointerIcon(*event, 0));
+
+    // Third view has custom pointer icon defined in a resource.
+    event->setLocation(0, 41);
+    EXPECT_NE(nullptr, view->onResolvePointerIcon(*event, 0));
+
+    // Parent view has pointerIcon="crosshair"
+    event->setLocation(0, 61);
+    EXPECT_EQ(PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_CROSSHAIR),
+              view->onResolvePointerIcon(*event, 0));
+
+    // Outside of the parent view, no pointer icon defined.
+    event->setLocation(0, 71);
+    EXPECT_EQ(nullptr, view->onResolvePointerIcon(*event, 0));
+
+    view->setPointerIcon(PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_TEXT));
+    EXPECT_EQ(PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_TEXT),
+              view->onResolvePointerIcon(*event, 0));
+
+    delete event;
+    delete view;
 }
 
 // CTS testConstructor2 (L235-264): reflectively constructs (Context,
@@ -249,31 +297,59 @@ TEST_F(ViewTestGapSkip, createContextMenuNull) {
 
 // CTS testFrameRateAPIsFlagEnabled (L5178-5206): getRequestedFrameRate()
 // defaults to REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, set(10) reads back 10,
-// set(CATEGORY_LOW) sticks across a draw pass.
-// Skeleton:
-//   EXPECT_NEAR(v.getRequestedFrameRate(), View::REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, .1);
-//   v.setRequestedFrameRate(10);
-//   EXPECT_NEAR(v.getRequestedFrameRate(), 10, .1);
-//   ... draw pass ... still CATEGORY_LOW
-// Gap: setRequestedFrameRate/getRequestedFrameRate + the CATEGORY constants
-// are not ported (view.h grep=0). Stub: ViewCtsTest.frameRateApisMissing.
+// set(CATEGORY_LOW) sticks across a draw pass. Opened: the accessor pair +
+// CATEGORY constants landed on the velocity-twin pattern (AttachInfo gate).
 TEST_F(ViewTestGapSkip, frameRateApisFlagEnabled) {
-    GTEST_SKIP() << "framework: View#setRequestedFrameRate(float)/getRequestedFrameRate() +"
-                    " REQUESTED_FRAME_RATE_CATEGORY_{DEFAULT,LOW} are not ported";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapAttachProbeView view(mCtx);
+    host->addView(&view);
+    pumpUntilIdle(200);
+
+    // default CATEGORY_DEFAULT (NaN; CTS's assertEquals(double,double,double)
+    // treats NaN==NaN, EXPECT_NEAR does not — assert isnan directly)
+    EXPECT_TRUE(std::isnan(view.getRequestedFrameRate()));
+
+    view.setRequestedFrameRate(10);
+    EXPECT_NEAR(view.getRequestedFrameRate(), 10, .1);
+
+    view.setRequestedFrameRate(View::REQUESTED_FRAME_RATE_CATEGORY_LOW);
+    EXPECT_NEAR(view.getRequestedFrameRate(), View::REQUESTED_FRAME_RATE_CATEGORY_LOW, .1);
+
+    view.requestLayout();
+    pumpUntilIdle(300);   // the draw pass — the value must remain
+    EXPECT_NEAR(view.getRequestedFrameRate(), View::REQUESTED_FRAME_RATE_CATEGORY_LOW, .1);
+
+    host->removeView(&view);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
-// CTS testFrameRateAPIsFlagDisabled (L5207-5324): with
+// CTS testFrameRateAPIsFlagDisabled (L5207-5230): with
 // FLAG_TOOLKIT_SET_FRAME_RATE_READ_ONLY disabled, every setter call leaves
-// the rate pinned at 0.
-// Skeleton:
-//   EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
-//   v.setRequestedFrameRate(10);  EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
-//   v.setRequestedFrameRate(-1);  EXPECT_NEAR(v.getRequestedFrameRate(), 0, .1);
-// Gap: same missing API surface as frameRateApisFlagEnabled, and the port has
-// no runtime aconfig-flag plumbing to express the disabled flavor either.
+// the rate pinned at 0. The flag arrangement is out-of-band in CTS (adb
+// device_config); the port's static aconfig fold is the flippable analog.
 TEST_F(ViewTestGapSkip, frameRateApisFlagDisabled) {
-    GTEST_SKIP() << "framework: requested-frame-rate surface absent (see frameRateApisFlagEnabled)"
-                    " and no runtime flag plumbing to pin it to 0";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapAttachProbeView view(mCtx);
+    host->addView(&view);
+    pumpUntilIdle(200);
+    GapAttachProbeView::setSetFrameRateReadOnlyFlag(false);
+
+    EXPECT_NEAR(view.getRequestedFrameRate(), 0, .1);
+    view.setRequestedFrameRate(10);
+    EXPECT_NEAR(view.getRequestedFrameRate(), 0, .1);
+    view.setRequestedFrameRate(-1);
+    EXPECT_NEAR(view.getRequestedFrameRate(), 0, .1);
+    view.requestLayout();
+    pumpUntilIdle(300);
+    EXPECT_NEAR(view.getRequestedFrameRate(), 0, .1);
+
+    GapAttachProbeView::setSetFrameRateReadOnlyFlag(true);   // restore
+    host->removeView(&view);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testGetApplicationWindowToken (L4015-4024): null when detached,
@@ -376,21 +452,51 @@ TEST_F(ViewTestGapSkip, inputConnection) {
 }
 
 // CTS testKeyPreIme (L4630-4644): sendKey(KEYCODE_A) on the focused view
-// fires dispatchKeyEventPreIme AND onKeyPreIme.
-// Skeleton:
-//   view.setFocusable(true); view.requestFocus();
-//   sendKeyDownUp(KEYCODE_A);   // through the Window front door
-//   EXPECT_TRUE(probe.dispatchKeyEventPreImeCalled);
-//   EXPECT_TRUE(probe.onKeyPreImeCalled);
-// Gap (recorded): the injected-key path historically had no pre-IME stage
-// (memory actv-pre-ime). UPDATE 2026-10-17: an uncommitted working-tree change
-// routes Window key dispatch through View::dispatchKeyEventPreIme
-// (cdwindow.cc:1186) — once that lands and Window-front-door key injection is
-// verified, this method should move to the PORTABLE ledger.
+// fires dispatchKeyEventPreIme AND onKeyPreIme. Opened: the pre-IME stage
+// landed in Window::processKeyEvent (cdwindow.cc, the ViewPreImeInputStage
+// translation) — sendKeySync's analog is the Window front door.
+namespace {
+class GapPreImeProbeView : public View {
+public:
+    explicit GapPreImeProbeView(Context* c) : View(c) {}
+    bool dispatchPreImeCalled = false;
+    bool onKeyPreImeCalled = false;
+    bool dispatchKeyEventPreIme(KeyEvent& event) override {
+        dispatchPreImeCalled = true;
+        return View::dispatchKeyEventPreIme(event);
+    }
+    bool onKeyPreIme(int keyCode, KeyEvent& event) override {
+        onKeyPreImeCalled = true;
+        return View::onKeyPreIme(keyCode, event);
+    }
+};
+} // namespace
+
 TEST_F(ViewTestGapSkip, keyPreIme) {
-    GTEST_SKIP() << "framework: injected-key path lacked a pre-IME stage at ledger time; the"
-                    " cdwindow.cc dispatchKeyEventPreIme seam is new/uncommitted — reclassify"
-                    " after it lands";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapPreImeProbeView view(mCtx);
+    view.setFocusable(true);
+    host->addView(&view);
+    pumpUntilIdle(200);
+    ASSERT_TRUE(view.requestFocus());
+
+    // sendKeySync's analog: the ViewRoot-level front door (processKeyEvent
+    // = the input-pipeline stages, where the PreImeInputStage sits), not the
+    // View-level dispatchKeyEvent keysender path.
+    const int64_t now = SystemClock::uptimeMillis();
+    KeyEvent* key = KeyEvent::obtain(now, now, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_A, 0, 0, 0, 0, 0, 0);
+    host->processKeyEvent(*key);
+    delete key;
+    pumpUntilIdle(100);
+
+    EXPECT_TRUE(view.dispatchPreImeCalled);
+    EXPECT_TRUE(view.onKeyPreImeCalled);
+
+    host->removeView(&view);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testMouseEventCallsGetPointerIcon (L516-536): injected mouse hover
@@ -469,15 +575,56 @@ TEST_F(ViewTestGapSkip, performLongClickWithListenerRemovedOnLongClickUpholdDefa
                     " absent — the override cannot be expressed";
 }
 
-// CTS testPointerIconOverlap (L571-668): the deepest visible child's pointer
+// CTS testPointerIconOverlap (L571-604): the deepest visible child's pointer
 // icon wins through onResolvePointerIcon; hiding children falls back
-// child2 -> child1 -> parent -> null.
-// Gap: the port's onResolvePointerIcon resolves the view's own icon only —
-// there is no deepest-visible-child delegation walk (wave-8 note), so the
-// overlap ladder cannot be asserted.
+// child2 -> child1 -> parent. Opened with accessPointerIcon: the
+// ViewGroup deepest-child walk was already ported (viewgroup.cc
+// onResolvePointerIcon/dispatchResolvePointerIcon) — only the identity
+// surface was missing.
 TEST_F(ViewTestGapSkip, pointerIconOverlap) {
-    GTEST_SKIP() << "framework: onResolvePointerIcon has no deepest-visible-child delegation"
-                    " walk — the overlap ladder cannot resolve";
+    LayoutInflater* inflater = LayoutInflater::from(mCtx);
+    ViewGroup* parent = dynamic_cast<ViewGroup*>(
+            inflater->inflate(gui_test::R::layout::pointer_icon_overlap, nullptr));
+    ASSERT_NE(nullptr, parent);
+    View* child1 = parent->findViewById(gui_test::R::id::pointer_icon_overlap_child1);
+    View* child2 = parent->findViewById(gui_test::R::id::pointer_icon_overlap_child2);
+    View* child3 = parent->findViewById(gui_test::R::id::pointer_icon_overlap_child3);
+    ASSERT_NE(nullptr, child1);
+    ASSERT_NE(nullptr, child2);
+    ASSERT_NE(nullptr, child3);
+
+    PointerIcon* iconParent = PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_HAND);
+    PointerIcon* iconChild1 = PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_HELP);
+    PointerIcon* iconChild2 = PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_TEXT);
+    PointerIcon* iconChild3 = PointerIcon::getSystemIcon(mCtx, PointerIcon::TYPE_GRAB);
+
+    parent->setPointerIcon(iconParent);
+    child1->setPointerIcon(iconChild1);
+    child2->setPointerIcon(iconChild2);
+    child3->setPointerIcon(iconChild3);
+
+    parent->measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+                    MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    parent->layout(0, 0, 100, 100);
+
+    const int64_t now = SystemClock::uptimeMillis();
+    MotionEvent* event = MotionEvent::obtain(now, now, MotionEvent::ACTION_HOVER_MOVE,
+            0.f, 0.f, 0);
+    event->setSource(InputDevice::SOURCE_MOUSE);
+
+    EXPECT_EQ(iconChild3, parent->onResolvePointerIcon(*event, 0));
+
+    child3->setVisibility(View::GONE);
+    EXPECT_EQ(iconChild2, parent->onResolvePointerIcon(*event, 0));
+
+    child2->setPointerIcon(nullptr);
+    EXPECT_EQ(iconChild1, parent->onResolvePointerIcon(*event, 0));
+
+    child1->setVisibility(View::GONE);
+    EXPECT_EQ(iconParent, parent->onResolvePointerIcon(*event, 0));
+
+    delete event;
+    delete parent;
 }
 
 // CTS testRequestRectangleOnScreen_withUndefinedSource (L3776-3801):
@@ -625,13 +772,29 @@ TEST_F(ViewTestGapSkip, updateDragShadow) {
 // CTS testVelocityAPIsFlagDisabled (L5153-5177): with
 // FLAG_TOOLKIT_FRAME_CONTENT_VELOCITY disabled, getFrameContentVelocity()
 // stays pinned at 0 regardless of setFrameContentVelocity(-10/20) and draw.
-// Gap: the velocity APIs exist in the port (view.h:1554-1555) but the attach
-// path enables them permanently — there is no runtime flag to pin them off.
-// The enabled flavor is live as ViewCtsTest.velocityApiFlagEnabled (its final
-// reset leg is a documented expected-red).
+// The flag arrangement is out-of-band in CTS; the port's AttachInfo gate is
+// the flippable analog (enabled flavor: ViewCtsTest.velocityApiFlagEnabled).
 TEST_F(ViewTestGapSkip, velocityApisFlagDisabled) {
-    GTEST_SKIP() << "infra: no runtime flag plumbing — the port attaches with the velocity API"
-                    " permanently enabled (enabled flavor: ViewCtsTest.velocityApiFlagEnabled)";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapAttachProbeView view(mCtx);
+    host->addView(&view);
+    pumpUntilIdle(200);
+    ASSERT_NE(nullptr, view.attachInfo());
+    view.attachInfo()->mViewVelocityApi = false;
+
+    EXPECT_NEAR(view.getFrameContentVelocity(), 0, .1);
+    view.setFrameContentVelocity(-10);
+    EXPECT_NEAR(view.getFrameContentVelocity(), 0, .1);
+    view.setFrameContentVelocity(20);
+    EXPECT_NEAR(view.getFrameContentVelocity(), 0, .1);
+    view.invalidate();
+    pumpUntilIdle(300);
+    EXPECT_NEAR(view.getFrameContentVelocity(), 0, .1);
+
+    host->removeView(&view);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testWindowVisibilityChanged (L2929-2955): addView fires

@@ -599,8 +599,21 @@ View::View(Context*ctx,const AttributeSet*pAttrs,int defStyleAttr,int defStyleRe
             }
             break;
         }
+        // android-36 View.java:6443-6451: a resource ref loads a custom icon,
+        // an enum int installs the system icon for that type.
+        case R::styleable::View_pointerIcon: {
+            const uint32_t resourceId = a->getResourceId(attr, 0);
+            if (resourceId != 0) {
+                setPointerIcon(PointerIcon::load(mContext, resourceId));
+            } else {
+                const int pointerType = a->getInt(attr, PointerIcon::TYPE_NOT_SPECIFIED);
+                if (pointerType != PointerIcon::TYPE_NOT_SPECIFIED) {
+                    setPointerIcon(PointerIcon::getSystemIcon(mContext, pointerType));
+                }
+            }
+            break;
+        }
         // --- not supported (deps not ported): AOSP structure preserved, no-op ---
-        case R::styleable::View_pointerIcon:                 // PointerIcon not ported
         case R::styleable::View_outlineSpotShadowColor:      // shadows unsupported
         case R::styleable::View_outlineAmbientShadowColor:   // shadows unsupported
         case R::styleable::View_forceDarkAllowed:            // RenderNode
@@ -793,6 +806,7 @@ void View::initView(){
     mTransientStateCount = 0;
     mWindowAttachCount = 0;
     mFrameContentVelocity = -1;
+    mPreferredFrameRate = REQUESTED_FRAME_RATE_CATEGORY_DEFAULT;
     mClipBounds.setEmpty();
 
     mRightPaddingDefined = false;
@@ -5041,27 +5055,16 @@ ActionMode* View::startActionMode(const ActionMode::Callback& callback){
 }
 
 ActionMode* View::startActionMode(const ActionMode::Callback& callback, int type){
-    // Android model: bubble up to the root (Window) for creation, rather
-    // than the leaf View creating the mode itself.
-    if(mParent != nullptr)
-        return mParent->startActionModeForChild(this, callback, type);
-    // Root view (no parent, e.g. Window): create a floating ActionMode and show it.
-    // onCreateActionMode returning false aborts. (Android bubbles to the Window/DecorView.)
-    FloatingActionMode* mode = new FloatingActionMode(getContext(), callback, this);
-    mode->setType(type);
-    // The Window route (startActionModeInternal) registers a posted-delete
-    // finished listener; this no-parent fallback had NO owner — finish()
-    // fired onDestroy into an empty listener and the mode plus its inflated
-    // toolbar leaked every time (valgrind, the long-press family follow-on).
-    mode->setOnFinishedListener([mode]() {
-        Handler* h = new Handler();
-        h->post([h, mode]() { delete mode; delete h; });
-    });
-    if(!mode->show()){
-        delete mode;
-        return nullptr;
-    }
-    return mode;
+    // android-36 View.java:8284-8297: bubble to the parent; a parentless
+    // (detached) view returns null BEFORE any mode is built. (AOSP also
+    // catches AbstractMethodError for old custom views exposing only the
+    // 1-arg startActionModeForChild — every ViewGroup here implements the
+    // 3-arg face, so no analogue is needed.) The former parentless branch
+    // built a FloatingActionMode directly — an invention whose
+    // FloatingToolbar ctor dereferenced the null root; detached callers
+    // must see nullptr, which is what CTS asserts.
+    if (mParent == nullptr) return nullptr;
+    return mParent->startActionModeForChild(this, callback, type);
 }
 
 int View::getWidth()const{
@@ -6064,6 +6067,16 @@ uint64_t View::getUniqueDrawingId() const {
 
 bool View::isSaveEnabled() const {
     return (mViewFlags & SAVE_DISABLED_MASK) != SAVE_DISABLED;
+}
+
+// android-36 View.java:12315-12324 / :12352-12355 — two one-line flag-word
+// delegations (@Deprecated there; the cache system itself stays stubbed).
+int View::getDrawingCacheQuality() const {
+    return mViewFlags & DRAWING_CACHE_QUALITY_MASK;
+}
+
+void View::setDrawingCacheQuality(int quality) {
+    setFlags(quality, DRAWING_CACHE_QUALITY_MASK);
 }
 
 void View::setFlags(int flags,int mask) {
@@ -8881,6 +8894,74 @@ float View::getFrameContentVelocity() const{
         return std::max(mFrameContentVelocity, 0.f);
     }
     return 0;
+}
+
+// android-36 View.java:2474-2475 / ViewGroup.java:9528 — aconfig reads,
+// folded to static bools defaulting flag-on.
+bool View::sToolkitSetFrameRateReadOnlyFlagValue = true;
+bool View::sToolkitViewGroupFrameRateApiFlagValue = true;
+
+/**
+ * Set the preferred frame rate of the view (touch boosting / view velocity /
+ * TextureView input to the frame-rate strategy). android-36 View.java:34427-
+ * 34437: forced-override skip and self-requested flag under the ViewGroup
+ * flag, the store under the read-only flag.
+ */
+void View::setRequestedFrameRate(float frameRate) {
+    if (sToolkitViewGroupFrameRateApiFlagValue && getForcedOverrideFrameRateFlag()) {
+        return;
+    }
+    if (sToolkitSetFrameRateReadOnlyFlagValue) {
+        mPreferredFrameRate = frameRate;
+    }
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        // NaN means default — only mark self-requested for real values.
+        setSelfRequestedFrameRateFlag(!std::isnan(mPreferredFrameRate));
+    }
+}
+
+/**
+ * Get the current preferred frame rate — a CATEGORY_* constant or a positive
+ * rate. android-36 View.java:34452-34457: the member under the flag, else 0.
+ */
+float View::getRequestedFrameRate() const {
+    if (sToolkitSetFrameRateReadOnlyFlagValue) {
+        return mPreferredFrameRate;
+    }
+    return 0;
+}
+
+// android-36 View.java:34459-34490 — the propagation seam (ViewGroup
+// overrides to fan out to children) and the two PFLAG4 accessors.
+void View::overrideFrameRate(float frameRate, bool forceOverride) {
+    setForcedOverrideFrameRateFlag(forceOverride);
+    if (forceOverride || !getSelfRequestedFrameRateFlag()) {
+        mPreferredFrameRate = frameRate;
+    }
+}
+
+void View::setForcedOverrideFrameRateFlag(bool forcedOverride) {
+    if (forcedOverride) {
+        mPrivateFlags4 |= PFLAG4_FORCED_OVERRIDE_FRAME_RATE;
+    } else {
+        mPrivateFlags4 &= ~PFLAG4_FORCED_OVERRIDE_FRAME_RATE;
+    }
+}
+
+bool View::getForcedOverrideFrameRateFlag() const {
+    return (mPrivateFlags4 & PFLAG4_FORCED_OVERRIDE_FRAME_RATE) != 0;
+}
+
+void View::setSelfRequestedFrameRateFlag(bool selfRequested) {
+    if (selfRequested) {
+        mPrivateFlags4 |= PFLAG4_SELF_REQUESTED_FRAME_RATE;
+    } else {
+        mPrivateFlags4 &= ~PFLAG4_SELF_REQUESTED_FRAME_RATE;
+    }
+}
+
+bool View::getSelfRequestedFrameRateFlag() const {
+    return (mPrivateFlags4 & PFLAG4_SELF_REQUESTED_FRAME_RATE) != 0;
 }
 
 /** This method is the last chance for the focused view and its ancestors to

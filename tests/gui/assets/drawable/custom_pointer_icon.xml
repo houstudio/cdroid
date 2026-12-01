@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOSP CTS res/drawable/custom_pointer_icon.xml, verbatim (bitmap ref +
+     hotspot); the icon_red bitmap ships with the gui_test assets. -->
+<pointer-icon xmlns:android="http://schemas.android.com/apk/res/android"
+              android:bitmap="@drawable/icon_red"
+              android:hotSpotX="16dp"
+              android:hotSpotY="16dp" />

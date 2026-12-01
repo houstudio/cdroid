@@ -400,20 +400,15 @@ TEST_F(UsingViewsCts, DISABLED_SetDrawingCacheEnabled) {
 }
 
 /* CTS testSetProperties' drawing-cache-quality block
- * (View_UsingViewsTest.java:163-169), split arm: the port carries the
- * DrawingCacheQuality ENUM (view.h:322-327) but neither
- * setDrawingCacheQuality() nor getDrawingCacheQuality() exists (grep view.h /
- * view.cc) — the quality only rides inside mViewFlags. The assertions stay
- * SKETCHED (below, valid C++ for a verbatim uncomment): unlike the enabled
- * arm there is no symbol to compile against, so a code body would require
- * inventing API — un-parking this arm by rename fails the BUILD, never a
- * vacuous pass. Enable when the accessors land. */
-TEST_F(UsingViewsCts, DISABLED_SetDrawingCacheQuality) {
-    // EXPECT_EQ(View::DRAWING_CACHE_QUALITY_AUTO, mEditText->getDrawingCacheQuality());
-    // mEditText->setDrawingCacheQuality(View::DRAWING_CACHE_QUALITY_LOW);
-    // EXPECT_EQ(View::DRAWING_CACHE_QUALITY_LOW, mEditText->getDrawingCacheQuality());
-    // mEditText->setDrawingCacheQuality(View::DRAWING_CACHE_QUALITY_HIGH);
-    // EXPECT_EQ(View::DRAWING_CACHE_QUALITY_HIGH, mEditText->getDrawingCacheQuality());
+ * (View_UsingViewsTest.java:163-169), split arm: un-parked — the
+ * setDrawingCacheQuality/getDrawingCacheQuality accessors landed as the two
+ * @Deprecated flag-word delegations (android-36 View.java:12315-12355). */
+TEST_F(UsingViewsCts, SetDrawingCacheQuality) {
+    EXPECT_EQ(View::DRAWING_CACHE_QUALITY_AUTO, mEditText->getDrawingCacheQuality());
+    mEditText->setDrawingCacheQuality(View::DRAWING_CACHE_QUALITY_LOW);
+    EXPECT_EQ(View::DRAWING_CACHE_QUALITY_LOW, mEditText->getDrawingCacheQuality());
+    mEditText->setDrawingCacheQuality(View::DRAWING_CACHE_QUALITY_HIGH);
+    EXPECT_EQ(View::DRAWING_CACHE_QUALITY_HIGH, mEditText->getDrawingCacheQuality());
 }
 
 /* CTS testSetFocus (View_UsingViewsTest.java:284-373) — RESOLVED:

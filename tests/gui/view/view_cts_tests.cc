@@ -2692,22 +2692,32 @@ TEST_F(ViewCtsTest, requestRectangleOnScreenSourceMissing) {
                     "onFocusChanged probe cannot intercept it)";
 }
 
-// CTS testFrameRateAPIsFlagEnabled/testFrameRateAPIsFlagDisabled: requested
-// frame rate surface is missing.
+// CTS testFrameRateAPIsFlagEnabled/testFrameRateAPIsFlagDisabled: the
+// accessor pair + CATEGORY constants landed (velocity-twin AttachInfo gate);
+// live twins carry both flavors in ViewTestGapSkip.
 TEST_F(ViewCtsTest, frameRateApisMissing) {
-    GTEST_SKIP() << "android-36 View#setRequestedFrameRate(float)/getRequestedFrameRate() + "
-                    "REQUESTED_FRAME_RATE_CATEGORY_{DEFAULT,LOW} are not ported";
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    View v(mCtx);
+    host->addView(&v);
+    pumpUntilIdle(200);
+    EXPECT_TRUE(std::isnan(v.getRequestedFrameRate()));
+    v.setRequestedFrameRate(10);
+    EXPECT_NEAR(v.getRequestedFrameRate(), 10, .1);
+    host->removeView(&v);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testStartActionModeWithoutParent/testStartActionModeTypedWithoutParent:
-// android-36 returns null for a parentless view; the port builds a
-// FloatingActionMode at the root instead, and FloatingToolbar(nullptr)
-// dereferences the null root (widget/floatingtoolbar.cc) — the detached call
-// from the CTS would segfault, not assert.
+// android-36 returns null for a parentless view. The former parentless branch
+// built a FloatingActionMode at the root (FloatingToolbar(nullptr) crashed);
+// now faithful — the null guard landed, live twins in ViewTestGapSkip.
 TEST_F(ViewCtsTest, startActionModeWithoutParentSegfault) {
-    GTEST_SKIP() << "android-36 View#startActionMode(Callback,int) returns null when no parent; "
-                    "cdroid creates a FloatingActionMode whose FloatingToolbar ctor derefs a null "
-                    "root view for detached views — expected framework gap";
+    View v(mCtx);
+    ActionMode::Callback callback;
+    EXPECT_EQ(nullptr, v.startActionMode(callback));
+    EXPECT_EQ(nullptr, v.startActionMode(callback, ActionMode::TYPE_FLOATING));
 }
 
 // CTS testStartActionModeWithParent: parent forwards and its mode wins.
@@ -3440,10 +3450,19 @@ TEST_F(ViewCtsTest, buildAndDestroyDrawingCache) {
     host->removeView(&v);
 }
 
-// CTS testAccessDrawingCacheQuality: quality-mask surface is missing.
+// CTS testAccessDrawingCacheQuality: the two @Deprecated flag-word
+// accessors landed (drawing-cache machinery itself stays stubbed).
 TEST_F(ViewCtsTest, accessDrawingCacheQualityMissing) {
-    GTEST_SKIP() << "android-36 View#setDrawingCacheQuality(int)/getDrawingCacheQuality() "
-                    "are not ported (only the DRAWING_CACHE_QUALITY_* constants exist)";
+    View v(mCtx);
+    EXPECT_EQ(0, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(1);                      // 1 & mask == 0 -> no-op
+    EXPECT_EQ(0, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0x00100000);
+    EXPECT_EQ(0x00100000, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0x00080000);
+    EXPECT_EQ(0x00080000, v.getDrawingCacheQuality());
+    v.setDrawingCacheQuality(0xffffffff);             // masked
+    EXPECT_EQ(0x00180000, v.getDrawingCacheQuality());
 }
 
 // CTS testAccessSaveEnabled: save-enabled flag surface is missing.

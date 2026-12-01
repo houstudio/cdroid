@@ -26,12 +26,17 @@ PointerIcon* PointerIcon::getDefaultIcon(Context* context) {
 }
 
 PointerIcon* PointerIcon::getSystemIcon(Context* context, int type) {
+    // android-36 PointerIcon.java:250-272 — the public face no longer
+    // resolves a theme resource per type (the system does that side via the
+    // @hide getLoadedSystemIcon and caches across apps), so this is a pure
+    // type-keyed cache-and-create. That per-type singleton identity is what
+    // makes CTS's getSystemIcon(TYPE_X) == resolved-icon assertions work;
+    // the former android-12-shaped body collapsed every type onto gNullIcon.
     if (context == nullptr) {
-        throw std::runtime_error("context must not be null");
+        throw std::invalid_argument("context must not be null");
     }
-
-    if (type == TYPE_NULL) {
-        return gNullIcon;
+    if (type == TYPE_CUSTOM) {
+        throw std::invalid_argument("cannot get system icon for TYPE_CUSTOM");
     }
 
     PointerIcon* icon = gSystemIcons.get(type);
@@ -39,26 +44,7 @@ PointerIcon* PointerIcon::getSystemIcon(Context* context, int type) {
         return icon;
     }
 
-    std::string typeIndex = getSystemIconTypeIndex(type);
-    if (typeIndex.empty()) {
-        typeIndex = getSystemIconTypeIndex(TYPE_DEFAULT);
-    }
-
-    //const int defStyle = sUseLargeIcons ? com.android.internal.R.style.LargePointer : com.android.internal.R.style.Pointer;
-    //TypedArray a = context.obtainStyledAttributes(nullptr, com.android.internal.R.styleable.Pointer,0, defStyle);
-    const int resourceId = 0;// = a.getResourceId(typeIndex, -1);
-
-    if (resourceId == 0) {
-        LOGW("Missing theme resources for pointer icon type %d",type);
-        return type == TYPE_DEFAULT ? gNullIcon : getSystemIcon(context, TYPE_DEFAULT);
-    }
-
     icon = new PointerIcon(type);
-    /*if ((resourceId & 0xff000000) == 0x01000000) {
-        icon->mSystemIconResourceId = resourceId;
-    } else */{
-        icon->loadResource(context, resourceId);
-    }
     gSystemIcons.append(type, icon);
     return icon;
 }

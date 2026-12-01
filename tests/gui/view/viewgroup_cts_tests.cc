@@ -3027,27 +3027,175 @@ TEST_F(ViewGroupCts, testFindViewById_shouldBeDFS) {
     EXPECT_EQ(w1, mMockViewGroup->findViewById(3));
 }
 
-// CTS testRequestedFrameRateApi (@RequiresFlagsEnabled upstream).
+// CTS testRequestedFrameRateApi (@RequiresFlagsEnabled upstream — the port's
+// static aconfig folds default flag-on). Opened: the accessor pair landed on
+// View (static flag gates, works detached) plus the ViewGroup propagation
+// surface (propagateRequestedFrameRate / overrideFrameRate fan-out).
 TEST_F(ViewGroupCts, testRequestedFrameRateApi) {
-    GTEST_SKIP() << "View.setRequestedFrameRate()/getRequestedFrameRate() are not ported "
-                    "to cdroid (android-36 View.java:34420 public void "
-                    "setRequestedFrameRate(float) / :34452 public float "
-                    "getRequestedFrameRate()); flag-gated upstream "
-                    "(FLAG_TOOLKIT_VIEWGROUP_SET_REQUESTED_FRAME_RATE_API)";
+    ViewGroup* vg = new MockViewGroup(mContext);
+    vg->setRequestedFrameRate(30.f);
+    EXPECT_NEAR(30.f, vg->getRequestedFrameRate(), 0);
+    vg->setRequestedFrameRate(60.f);
+    EXPECT_NEAR(60.f, vg->getRequestedFrameRate(), 0);
+    vg->setRequestedFrameRate(120.f);
+    EXPECT_NEAR(120.f, vg->getRequestedFrameRate(), 0);
+    vg->setRequestedFrameRate(-1.f);
+    EXPECT_NEAR(-1.f, vg->getRequestedFrameRate(), 0);
+    delete vg;
 }
 
-// CTS testPropagateRequestedFrameRate_shouldNotOverride.
+// CTS testPropagateRequestedFrameRate_shouldNotOverride — children that set
+// their own rate keep it; others inherit the propagated subtree rate.
 TEST_F(ViewGroupCts, testPropagateRequestedFrameRate_shouldNotOverride) {
-    GTEST_SKIP() << "ViewGroup.propagateRequestedFrameRate(float, boolean) is not ported "
-                    "to cdroid (android-36 ViewGroup.java:9563 public void "
-                    "propagateRequestedFrameRate(float frameRate, boolean forceOverride)); "
-                    "flag-gated upstream";
+    View* a1 = new View(mContext);
+    mMockViewGroup->addView(a1);
+
+    MockViewGroup* vg1 = new MockViewGroup(mContext);
+    View* b1 = new View(mContext);
+    View* b2 = new View(mContext);
+    View* b3 = new View(mContext);
+    b1->setRequestedFrameRate(30.f);
+    vg1->addView(b1);
+    vg1->addView(b2);
+    vg1->addView(b3);
+    mMockViewGroup->addView(vg1);
+
+    MockViewGroup* vg2 = new MockViewGroup(mContext);
+    View* c1 = new View(mContext);
+    View* c2 = new View(mContext);
+    View* c3 = new View(mContext);
+    vg2->addView(c1);
+    vg2->addView(c2);
+    vg2->propagateRequestedFrameRate(120.f, false);
+    vg2->addView(c3);
+
+    vg1->addView(vg2);
+    vg1->propagateRequestedFrameRate(60.f, false);
+
+    MockViewGroup* vg3 = new MockViewGroup(mContext);
+    vg3->setRequestedFrameRate(80.f);
+    View* d1 = new View(mContext);
+    View* d2 = new View(mContext);
+    vg3->addView(d1);
+    vg3->addView(d2);
+
+    vg1->addView(vg3);
+
+    MockViewGroup* vg4 = new MockViewGroup(mContext);
+    View* e1 = new View(mContext);
+    View* e2 = new View(mContext);
+
+    vg4->addView(e1);
+    vg2->addView(vg4);
+    vg4->addView(e2);
+
+    MockViewGroup* vg5 = new MockViewGroup(mContext);
+    View* f1 = new View(mContext);
+    View* f2 = new View(mContext);
+    vg5->addView(f1);
+    vg5->addView(f2);
+
+    vg3->addView(vg5);
+    vg5->propagateRequestedFrameRate(std::numeric_limits<float>::quiet_NaN(), false);
+
+    EXPECT_TRUE(std::isnan(a1->getRequestedFrameRate())); // should be default value
+
+    EXPECT_NEAR(60.f, vg1->getRequestedFrameRate(), 0);   // PropagateRequestedFrameRate 60
+    EXPECT_NEAR(30.f, b1->getRequestedFrameRate(), 0);    // explicitly request 30
+    EXPECT_NEAR(60.f, b2->getRequestedFrameRate(), 0);    // should inherit from vg1
+    EXPECT_NEAR(60.f, b3->getRequestedFrameRate(), 0);
+
+    EXPECT_NEAR(120.f, vg2->getRequestedFrameRate(), 0);  // PropagateRequestedFrameRate 120
+    EXPECT_NEAR(120.f, c1->getRequestedFrameRate(), 0);   // should inherit from vg2
+    EXPECT_NEAR(120.f, c2->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(120.f, c3->getRequestedFrameRate(), 0);
+
+    EXPECT_NEAR(80.f, vg3->getRequestedFrameRate(), 0);   // explicitly request 80
+    EXPECT_TRUE(std::isnan(d1->getRequestedFrameRate())); // no inherit from vg1 or vg3
+    EXPECT_TRUE(std::isnan(d2->getRequestedFrameRate()));
+
+    EXPECT_NEAR(120.f, vg4->getRequestedFrameRate(), 0);  // should inherit from vg2
+    EXPECT_NEAR(120.f, e1->getRequestedFrameRate(), 0);   // should inherit from vg4
+    EXPECT_NEAR(120.f, e2->getRequestedFrameRate(), 0);
+
+    EXPECT_TRUE(std::isnan(vg5->getRequestedFrameRate())); // frame rate should be reset
+    EXPECT_TRUE(std::isnan(f1->getRequestedFrameRate()));
+    EXPECT_TRUE(std::isnan(f2->getRequestedFrameRate()));
 }
 
-// CTS testPropagateRequestedFrameRate_shouldOverride.
+// CTS testPropagateRequestedFrameRate_shouldOverride — forceOverride trumps
+// every child's own rate; NaN resets the subtree to default.
 TEST_F(ViewGroupCts, testPropagateRequestedFrameRate_shouldOverride) {
-    GTEST_SKIP() << "ViewGroup.propagateRequestedFrameRate(float, boolean) is not ported "
-                    "to cdroid (android-36 ViewGroup.java:9563 public void "
-                    "propagateRequestedFrameRate(float frameRate, boolean forceOverride)); "
-                    "flag-gated upstream";
+    View* a1 = new View(mContext);
+    mMockViewGroup->addView(a1);
+
+    MockViewGroup* vg1 = new MockViewGroup(mContext);
+    View* b1 = new View(mContext);
+    View* b2 = new View(mContext);
+    View* b3 = new View(mContext);
+    b1->setRequestedFrameRate(30.f);
+    vg1->addView(b1);
+    vg1->addView(b2);
+    vg1->addView(b3);
+    mMockViewGroup->addView(vg1);
+
+    MockViewGroup* vg2 = new MockViewGroup(mContext);
+    View* c1 = new View(mContext);
+    View* c2 = new View(mContext);
+    View* c3 = new View(mContext);
+    vg2->addView(c1);
+    vg2->addView(c2);
+    vg2->propagateRequestedFrameRate(120.f, false);
+    vg2->addView(c3);
+
+    vg1->addView(vg2);
+    vg1->propagateRequestedFrameRate(60.f, true);
+
+    MockViewGroup* vg3 = new MockViewGroup(mContext);
+    vg3->setRequestedFrameRate(80.f);
+    View* d1 = new View(mContext);
+    View* d2 = new View(mContext);
+    vg3->addView(d1);
+    vg3->addView(d2);
+
+    vg1->addView(vg3);
+
+    MockViewGroup* vg4 = new MockViewGroup(mContext);
+    View* e1 = new View(mContext);
+    View* e2 = new View(mContext);
+
+    vg4->addView(e1);
+    vg2->addView(vg4);
+    vg4->addView(e2);
+    vg4->propagateRequestedFrameRate(120.f, false);
+    e1->setRequestedFrameRate(30.f);
+
+    MockViewGroup* vg5 = new MockViewGroup(mContext);
+    View* f1 = new View(mContext);
+    View* f2 = new View(mContext);
+    vg5->addView(f1);
+    vg5->addView(f2);
+
+    vg3->addView(vg5);
+    vg5->propagateRequestedFrameRate(std::numeric_limits<float>::quiet_NaN(), false);
+
+    EXPECT_TRUE(std::isnan(a1->getRequestedFrameRate())); // should be default value
+
+    EXPECT_NEAR(60.f, vg1->getRequestedFrameRate(), 0);   // should inherit from vg1
+    // the frame rate should be overridden to 60.
+    EXPECT_NEAR(60.f, b1->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, b2->getRequestedFrameRate(), 0);    // should inherit from vg1
+    EXPECT_NEAR(60.f, b3->getRequestedFrameRate(), 0);
+    // the frame rate should be overridden to 60.
+    EXPECT_NEAR(60.f, vg2->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, c1->getRequestedFrameRate(), 0);    // should inherit from vg2
+    EXPECT_NEAR(60.f, c2->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, c3->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, vg3->getRequestedFrameRate(), 0);   // should inherit from vg1
+    EXPECT_NEAR(60.f, d1->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, d2->getRequestedFrameRate(), 0);
+    // the frame rate should be overridden to 60.
+    EXPECT_NEAR(60.f, vg4->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, e1->getRequestedFrameRate(), 0);
+    EXPECT_NEAR(60.f, e2->getRequestedFrameRate(), 0);
 }

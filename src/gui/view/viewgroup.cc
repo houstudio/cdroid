@@ -2108,6 +2108,56 @@ void ViewGroup::addViewInner(View* child, int index,ViewGroup::LayoutParams* par
         setDefaultFocus(child);
     }
     touchAccessibilityNodeProviderIfNeeded(child);
+
+    // android-36 ViewGroup.java:5379-5382 — if a propagated value exists,
+    // pass it to the child.
+    if (sToolkitViewGroupFrameRateApiFlagValue && !std::isnan(getRequestedFrameRate())
+            && (mGroupFlags & FLAG_PROPAGATED_FRAME_RATE) != 0) {
+        child->overrideFrameRate(getRequestedFrameRate(), getForcedOverrideFrameRateFlag());
+    }
+}
+
+// android-36 ViewGroup.java:9535-9547 (@FlaggedApi
+// FLAG_TOOLKIT_VIEWGROUP_SET_REQUESTED_FRAME_RATE_API).
+void ViewGroup::setRequestedFrameRate(float frameRate) {
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        if (getForcedOverrideFrameRateFlag()) {
+            return;
+        }
+        View::setRequestedFrameRate(frameRate);
+        // NaN means it was set to the default value — only mark
+        // self-requested for real values.
+        setSelfRequestedFrameRateFlag(!std::isnan(getRequestedFrameRate()));
+        mGroupFlags &= ~FLAG_PROPAGATED_FRAME_RATE;
+    }
+}
+
+// android-36 ViewGroup.java:9558-9573.
+void ViewGroup::propagateRequestedFrameRate(float frameRate, bool forceOverride) {
+    if (sToolkitViewGroupFrameRateApiFlagValue) {
+        // Skip setting the frame rate if it's currently in forced override mode.
+        if (getForcedOverrideFrameRateFlag()) {
+            return;
+        }
+        // frame rate could be set previously with setRequestedFrameRate
+        // or propagateRequestedFrameRate
+        setSelfRequestedFrameRateFlag(false);
+        overrideFrameRate(frameRate, forceOverride);
+        setSelfRequestedFrameRateFlag(true);
+    }
+}
+
+// android-36 ViewGroup.java:9576-9588 — in forceOverride mode or with no
+// self-requested rate, the subtree takes the rate.
+void ViewGroup::overrideFrameRate(float frameRate, bool forceOverride) {
+    if (forceOverride || !getSelfRequestedFrameRateFlag()) {
+        View::overrideFrameRate(frameRate, forceOverride);
+        mGroupFlags |= FLAG_PROPAGATED_FRAME_RATE;
+        const int count = (int)mChildren.size();
+        for (int i = 0; i < count; i++) {
+            mChildren[i]->overrideFrameRate(frameRate, forceOverride);
+        }
+    }
 }
 
 void ViewGroup::touchAccessibilityNodeProviderIfNeeded(View* child) {

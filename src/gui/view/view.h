@@ -537,6 +537,10 @@ private:
     int mVerticalScrollbarPosition;
     float mLongClickX ,mLongClickY;
     float mFrameContentVelocity;
+    // android-36 View.java:5831 — CATEGORY_DEFAULT (NaN) until set; unlike
+    // the velocity twin the value persists across draw passes (CTS asserts
+    // it survives the draw).
+    float mPreferredFrameRate;
     int mNextFocusLeftId;
     int mNextFocusRightId;
     int mNextFocusUpId;
@@ -986,6 +990,23 @@ protected:
     void sendViewTextTraversedAtGranularityEvent(int action, int granularity,
             int fromIndex, int toIndex);
     void ensureTransformationInfo();
+    // android-36 View.java aconfig reads, folded to static bools defaulting
+    // flag-on (sToolkitSetFrameRateReadOnlyFlagValue :2474, plus the ViewGroup
+    // propagation flag ViewGroup.java:9528 reads). Unlike the velocity twin
+    // these are View STATICS in AOSP — the APIs work detached — so the port
+    // keeps them static; the flag-off CTS flavors arrange the flag out-of-band.
+    static bool sToolkitSetFrameRateReadOnlyFlagValue;
+    static bool sToolkitViewGroupFrameRateApiFlagValue;
+    static constexpr int PFLAG4_FORCED_OVERRIDE_FRAME_RATE = 0x40000000;
+    static constexpr int PFLAG4_SELF_REQUESTED_FRAME_RATE  =
+            (int)0x80000000;   // AOSP literal; two's-complement min int
+    // android-36 View.java:34459-34490 — the propagation seam ViewGroup
+    // overrides; the two PFLAG4 flag accessors ride mPrivateFlags4.
+    virtual void overrideFrameRate(float frameRate, bool forceOverride);
+    void setForcedOverrideFrameRateFlag(bool forcedOverride);
+    bool getForcedOverrideFrameRateFlag() const;
+    void setSelfRequestedFrameRateFlag(bool selfRequested);
+    bool getSelfRequestedFrameRateFlag() const;
 public:
     View(Context*ctx);   // AOSP View(Context)
     View(Context*ctx,const AttributeSet*attrs);
@@ -1456,6 +1477,10 @@ public:
     uint64_t getUniqueDrawingId() const;
     void setSaveEnabled(bool enabled);
     bool isSaveEnabled() const;
+    // @Deprecated upstream (android-36 View.java:12315-12355) — quality bits
+    // still ride the flag word even though the cache system is stubbed.
+    void setDrawingCacheQuality(int quality);
+    int getDrawingCacheQuality() const;
     virtual void setSelected(bool);
     bool isSelected()const;
     bool fitSystemWindowsInt(Rect& insets);
@@ -1575,6 +1600,18 @@ public:
     void removeOnUnhandledKeyEventListener(const OnUnhandledKeyEventListener& listener);
     void setFrameContentVelocity(float pixelsPerSecond);
     float getFrameContentVelocity()const;
+    /* android-36 View.java:5837-5845 (@FlaggedApi FLAG_TOOLKIT_SET_FRAME_RATE_
+     * READ_ONLY). Gate: the static aconfig fold above (flag-off CTS flavor
+     * flips it). ViewGroup overrides setRequestedFrameRate to clear the
+     * propagation flag (ViewGroup.java:9535). */
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_DEFAULT =
+            std::numeric_limits<float>::quiet_NaN();
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE = -1;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_LOW = -2;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_NORMAL = -3;
+    static constexpr float REQUESTED_FRAME_RATE_CATEGORY_HIGH = -4;
+    virtual void setRequestedFrameRate(float frameRate);
+    float getRequestedFrameRate() const;
 
     virtual void createContextMenu(ContextMenu& menu);
     virtual int  commitText(const std::wstring&);

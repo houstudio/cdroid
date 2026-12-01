@@ -34,6 +34,10 @@ private:
     static constexpr int FLAG_RUN_ANIMATION   = 0x8;
     static constexpr int FLAG_ANIMATION_DONE  = 0x10;
     static constexpr int FLAG_PADDING_NOT_NULL= 0x20;
+    // android-36 ViewGroup.java:457 — set by overrideFrameRate's fan-out,
+    // cleared by setRequestedFrameRate; addView hands a propagated rate to
+    // late-arriving children while it is set.
+    static constexpr int FLAG_PROPAGATED_FRAME_RATE = 0x40000000;
 
     static constexpr int FLAG_ANIMATION_CACHE = 0x40;
     static constexpr int FLAG_OPTIMIZE_INVALIDATE  = 0x80;
@@ -263,6 +267,16 @@ protected:
     void setChildrenDrawnWithCacheEnabled(bool enabled);
     bool isChildrenDrawingOrderEnabled()const;
     void setChildrenDrawingOrderEnabled(bool enabled);
+public:
+    /* android-36 ViewGroup.java:9528-9588 (@FlaggedApi
+     * FLAG_TOOLKIT_VIEWGROUP_SET_REQUESTED_FRAME_RATE_API): the override
+     * clears the propagation flag; propagateRequestedFrameRate drives
+     * overrideFrameRate down the subtree (respecting children that set
+     * their own rate unless forceOverride). */
+    void setRequestedFrameRate(float frameRate) override;
+    void propagateRequestedFrameRate(float frameRate, bool forceOverride);
+protected:
+    void overrideFrameRate(float frameRate, bool forceOverride) override;
     void setLayoutMode(int layoutMode,bool explicity);
 
     void attachViewToParent(View* child, int index, LayoutParams* params);
