@@ -203,10 +203,19 @@ KeyCharacterMap* KeyCharacterMap::getDefault() {
             std::ifstream fs(filename);
             if (fs.good()) {
                 KeyCharacterMap::load(filename, fs, FORMAT_ANY, map);
+                // Fingerprint: the 1201 key-family gate reds (45 across
+                // KeyEvent/KCM/KeyListener suites) all traced to the default
+                // map coming up empty-ish in SOME runs — nondeterministic,
+                // never reproduced solo. Log the load outcome so the next
+                // occurrence leaves a trace instead of a silent empty map.
+                LOGW_IF(map == nullptr, "getDefault: load returned null: %s",
+                        filename.c_str());
             } else {
                 if (Asset* asset = App::getInstance().openAsset(filename)) {
                     std::shared_ptr<std::istream> in = std::make_shared<AssetInputStream>(asset);
                     KeyCharacterMap::load(filename, *in, FORMAT_ANY, map);
+                    LOGW_IF(map == nullptr, "getDefault: asset load returned null: %s",
+                            filename.c_str());
                 }
             }
             return map;
@@ -233,7 +242,16 @@ KeyCharacterMap* KeyCharacterMap::getDefault() {
         }
         if (sDefault == nullptr) sDefault = tryLoad("Generic.kcm");
         if (sDefault == nullptr) sDefault = tryLoad("qwerty.kcm");
-        if (sDefault == nullptr) sDefault = KeyCharacterMap::empty();   // last resort
+        if (sDefault == nullptr) {
+            // The flake's silent face: every key test sees the EMPTY map
+            // (getEvents false / display labels 0 / keyboardType UNKNOWN).
+            // Make the fallback LOUD — a red family with this line in the log
+            // is a load failure, not a framework regression.
+            LOGE("getDefault: no .kcm found (exe-walk, CWD, assets) — the "
+                 "EMPTY map stands in; every key test will fail. Was the "
+                 "build tree's Generic.kcm/qwerty.kcm moved mid-run?");
+            sDefault = KeyCharacterMap::empty();   // last resort
+        }
     });
     return sDefault;
 }
