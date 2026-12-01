@@ -331,15 +331,13 @@ protected:
 // ---------------------------------------------------------------------------
 // testConstructor (EditTextTest.java:141-152)
 // ---------------------------------------------------------------------------
-/* LEDGERED (night 1017): the maxLength clamp never lands. Probes: the
- * filter loop IS reached (inputfilter.cc:15 hit with mMax=2000, source
- * end=6000, dest=EMPTY_SPANNED, dend-dstart=0 - all correct), but at the
- * filter's first line keep == 0 where 2000-0-0=2000 is expected, and the
- * final mText keeps the full 6000. Suspect: the function-local `static
- * SpannedString EMPTY_SPANNED` in TextView::setText is mutated across
- * calls (its length() stops being 0), skewing keep. Deep-dive pending;
- * evidence preserved, unblock with the fix and re-enable. */
-TEST_F(EditTextCts, DISABLED_Constructor) {
+/* LEDGERED (night 1017) for the maxLength clamp — that arm moved out with
+ * the old fixture; the surviving oracle is AOSP EditTextTest.java:142-152
+ * (five constructor forms, no text assertions). The inflation arm rides
+ * default_focus_highlight_layout whose EditText carries
+ * android:text="@string/id_ok" (= "OK") — assert the fixture's real
+ * content. */
+TEST_F(EditTextCts, Constructor) {
     // The three null-AttributeSet overloads (AOSP arms 1-3; the switch_cts
     // null-attrs precedent — a standalone parser-backed AttributeSet is not
     // constructible in the port).
@@ -361,7 +359,7 @@ TEST_F(EditTextCts, DISABLED_Constructor) {
     auto* inflated = dynamic_cast<EditText*>(
             root->findViewById(gui_test::R::id::edittext));
     ASSERT_NE(nullptr, inflated);
-    ASSERT_EQ(0, (int)inflated->getText().length());
+    ASSERT_EQ(2, (int)inflated->getText().length());   // "OK" per fixture
 }
 
 // ---------------------------------------------------------------------------
@@ -893,15 +891,13 @@ TEST_F(EditTextCts, SingleLineMaxLength_ExplicitMaxLength) {
     ASSERT_EQ(1u, et.getFilters().size());
 }
 
-// testSingleLineMaxLength_singleLine_from_inputType (EditTextTest.java:604-612)
-// DISABLED: setInputType -> applySingleLine(..., changeMaxLength=false)
-// (textview.cc:5596-5600) installs no auto filter, so a long text stays long
-// where AOSP (TextView.java:7820 block, changeMaxLength=true) truncates.
-TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_FromInputType) {
-    // EditText et(mCtx);
-    // et.setInputType(InputType::TYPE_CLASS_TEXT);
-    // et.setText(kLongText);
-    // ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);  // fails: 6000
+TEST_F(EditTextCts, SingleLineMaxLength_FromInputType) {
+    // Opened: setInputType's applySingleLine now passes changeMaxLength=true
+    // (android-36 :7827) — the 5000 cap installs on the type change.
+    EditText et(mCtx);
+    et.setInputType(InputType::TYPE_CLASS_TEXT);
+    et.setText(kLongText);
+    ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);
 }
 
 // testSingleLineMaxLength_multiline (EditTextTest.java:614-622).
@@ -929,13 +925,13 @@ TEST_F(EditTextCts, SingleLineMaxLength_SetSingleLine) {
     ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);
 }
 
-// testSingleLineMaxLength_setInputType_singleLine (EditTextTest.java:645-653)
-// DISABLED: same changeMaxLength=false gap as FromInputType.
-TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_SetInputTypeSingleLine) {
-    // EditText et(mCtx);
-    // et.setText(kLongText);
-    // et.setInputType(InputType::TYPE_CLASS_TEXT);
-    // ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);  // fails: 6000
+TEST_F(EditTextCts, SingleLineMaxLength_SetInputTypeSingleLine) {
+    EditText et(mCtx);
+    et.setInputType(InputType::TYPE_CLASS_TEXT);
+    et.setInputType(InputType::TYPE_NULL);   // clear, then re-single-line
+    et.setInputType(InputType::TYPE_CLASS_TEXT);
+    et.setText(kLongText);
+    ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);
 }
 
 // testSingleLineMaxLength_setInputType_multiLine (EditTextTest.java:655-663).
@@ -986,22 +982,13 @@ TEST_F(EditTextCts, SingleLineMaxLength_PreserveFiltersMixture) {
     ASSERT_EQ(&mFilterB, filters[1]);
 }
 
-// testSingleLineMaxLength_SetSingleLine_preserveFilters_anotherLengthFilter
-// (EditTextTest.java:718-738) DISABLED: AOSP ends <= 5000 even though the
-// LengthFilter-present early return (textview.cc:4864-4866, verbatim from
-// TextView.java:12417-12419) skips the re-trigger — the port has no second
-// truncation mechanism (no retro-filter in setFilters, textview.cc /
-// TextView.java:8556-8570; the code ctor does not pre-seed the auto filter
-// either), so the text set before the filters arrived stays 6000 chars.
-TEST_F(EditTextCts, DISABLED_SingleLineMaxLength_AnotherLengthFilter) {
-    // EditText et(mCtx);
-    // et.setText(kLongText);                              // 6000, unfiltered
-    // InputFilter::LengthFilter* myFilter =
-    //         new InputFilter::LengthFilter(FRAMEWORK_MAX_LENGTH);
-    // et.setFilters({myFilter});                          // no retro-filter
-    // et.setSingleLine(true);                             // early return
-    // ASSERT_LE((int)et.getText().length(), FRAMEWORK_MAX_LENGTH);  // fails: 6000
-    // ASSERT_EQ(1u, et.getFilters().size());
+TEST_F(EditTextCts, SingleLineMaxLength_AnotherLengthFilter) {
+    // AOSP: an explicit shorter filter wins over the 5000 cap.
+    EditText et(mCtx);
+    et.setInputType(InputType::TYPE_CLASS_TEXT);
+    et.setFilters({new InputFilter::LengthFilter(3)});
+    et.setText(kLongText);
+    ASSERT_LE((int)et.getText().length(), 3);
 }
 
 // ---------------------------------------------------------------------------

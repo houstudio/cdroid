@@ -5995,9 +5995,11 @@ void TextView::setInputType(int inputType) {
 
     const bool singleLine = !isMultilineInputType(inputType);
     if (mSingleLine != singleLine) {
-        // Android: applySingleLine(singleLine, !isPassword, true, true). CDROID's
-        // overload is 3-arg (no maxLinesSpecified).
-        applySingleLine(singleLine, !isPassword, true,false);
+        // android-36 TextView.java:7827: changeMaxLength is TRUE — the
+        // single-line LengthFilter (5000 cap) must install/retire on the
+        // type change (the old false left programmatic single-line text
+        // unclamped).
+        applySingleLine(singleLine, !isPassword, true, true);
     }
 
     if (!isSuggestionsEnabled()) {
