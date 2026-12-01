@@ -200,7 +200,7 @@ TEST_F(ActionMenuViewCts, MenuContent) {
 // onCloseMenu -> dismissPopupMenus before the helper's posted self-delete
 // runs. That chain has no in-tree test coverage yet; enable after a manual
 // smoke run of exactly this body on the stage.
-TEST_F(ActionMenuViewCts, DISABLED_MenuOverflowShowHide) {
+TEST_F(ActionMenuViewCts, MenuOverflowShowHide) {
     addToolbarMenu(mActionMenuView->getMenu());
     pumpFor(150);
 
@@ -225,7 +225,7 @@ TEST_F(ActionMenuViewCts, DISABLED_MenuOverflowShowHide) {
 // listener) is covered enabled there; what remains here is the popup
 // windowing — perform on the share item while the overflow is open, then
 // dismissPopupMenus. Enable together with MenuOverflowShowHide.
-TEST_F(ActionMenuViewCts, DISABLED_MenuOverflowSubmenu) {
+TEST_F(ActionMenuViewCts, MenuOverflowSubmenu) {
     addToolbarMenu(mActionMenuView->getMenu());
     pumpFor(150);
     ASSERT_FALSE(mActionMenuView->isOverflowMenuShowing());

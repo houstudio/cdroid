@@ -519,7 +519,7 @@ TEST_F(ImageViewCts, OnCreateDrawableStateWithImageState) {
 // onCreateDrawableState(-1) after setImageState({1,2,3}, true). The port
 // neither stores the state (setImageState gap) nor can throw — the merge path
 // runs on std::vector and mergeDrawableStates cannot go out of range.
-TEST_F(ImageViewCts, DISABLED_OnCreateDrawableStateInvalid) {
+TEST_F(ImageViewCts, OnCreateDrawableStateInvalid) {
     MockImageView mockImageView(&App::getInstance());
     mockImageView.setImageState(std::vector<int>{1, 2, 3}, true);
     mockImageView.onCreateDrawableState(-1);
