@@ -17,6 +17,13 @@ AccessibilityEvent::AccessibilityEvent(){
 }
 
 void AccessibilityEvent::init(const AccessibilityEvent&event){
+    /* AOSP AccessibilityEvent.init calls super.init(other) — the record-level
+     * state (className, text, content description, indices, ...) rode along.
+     * The port dropped the base call: every event COPY (UiAutomation's
+     * obtain(event) waiter, record marshalling) arrived with empty className
+     * and text while the event-level fields survived — first exposed by the
+     * Toast notification pair asserting the copied event's class name. */
+    AccessibilityRecord::init(event);
     mEventType = event.mEventType;
     mMovementGranularity = event.mMovementGranularity;
     mAction = event.mAction;

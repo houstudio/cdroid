@@ -7705,14 +7705,19 @@ bool TextView::performAccessibilityActionInternal(int action, Bundle* arguments)
 }
 
 void TextView::onPopulateAccessibilityEventInternal(AccessibilityEvent& event) {
-    /* android-36 TextView.java:13909-13923. The data-sensitivity gate
-     * (isAccessibilityDataSensitive) is not ported — no such surface.
-     * getTextForAccessibility() is the same hint-fallback face
-     * onInitializeAccessibilityNodeInfoInternal applies: empty text reads
-     * the hint; the transformed text otherwise. */
+    /* android-36 TextView.java:13909-13923, over getTextForAccessibility()
+     * (:15129): empty mText returns the hint, otherwise the TRANSFORMED text
+     * (trimToParcelableSize folds to identity — the port has no binder size
+     * cap). The data-sensitivity gate is not ported (no such surface). The
+     * one port adaptation: Java's mText is never null, so the port's
+     * not-yet-set mText rides the same empty-text hint arm. */
     View::onPopulateAccessibilityEventInternal(event);
-    const std::string text = (mText != nullptr && TextUtils::isEmpty(*mText) && mHint != nullptr)
-            ? mHint->toUTF8() : (mTransformed ? mTransformed->toUTF8() : std::string());
+    std::string text;
+    if (mText == nullptr || TextUtils::isEmpty(*mText)) {
+        if (mHint != nullptr) text = mHint->toUTF8();
+    } else if (mTransformed != nullptr) {
+        text = mTransformed->toUTF8();
+    }
     if (!text.empty()) {
         event.getText().push_back(text);
     }
