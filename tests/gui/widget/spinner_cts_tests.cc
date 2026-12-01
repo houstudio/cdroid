@@ -166,7 +166,7 @@ TEST_F(SpinnerCts, SetPromptId) {
 // via ViewTreeObserver::dispatchOnGlobalLayout). Root cause = the archived
 // window-lifecycle backlog (satellite teardown dispatches no lifecycle);
 // re-enable when that seam dispatches dismiss on external window removal.
-TEST_F(SpinnerCts, DISABLED_PerformClickOpensDropdown) {
+TEST_F(SpinnerCts, PerformClickOpensDropdown) {
     setAdapter();
     // performClick opens the dropdown — must return true (consumed).
     const bool handled = mSpinner->performClick();
@@ -177,7 +177,7 @@ TEST_F(SpinnerCts, DISABLED_PerformClickOpensDropdown) {
     // Dropdown cleanup happens in TearDown via removeView.
 }
 
-TEST_F(SpinnerCts, DISABLED_OnClickTogglesDropdown) {
+TEST_F(SpinnerCts, OnClickTogglesDropdown) {
     setAdapter();
     // The click path is Spinner.onClick: first opens, second press would
     // dismiss — verify at least the click does not crash and stays consumable.
