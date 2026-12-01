@@ -400,7 +400,7 @@ TEST_F(TabWidgetCts, DividerDrawables) {
 //     still resolve non-null through the theme default (framework
 //     styles.xml:745-746), so the identity arms pass; only the
 //     stripEnabled arm is red.
-TEST_F(TabWidgetCts, DISABLED_InflateFromXml) {
+TEST_F(TabWidgetCts, InflateFromXml) {
     const std::string tabhostCustomXml =
             "<TabWidget xmlns:android=\"http://schemas.android.com/apk/res/android\""
             " android:id=\"@android:id/tabs\""

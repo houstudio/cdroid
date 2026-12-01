@@ -308,7 +308,7 @@ TEST_F(ViewUnbufferedCts, DISABLED_NormalTouch) {
 // AttachInfo::mUnbufferedDispatchRequested, view.h:1761, is its only
 // trace), so the unbuffered mode the case asserts (max > 1 per frame) cannot
 // even be requested.
-TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedTouch) {
+TEST_F(ViewUnbufferedCts, UnbufferedTouch) {
     View::OnTouchListener touch = [this](View& v, MotionEvent& e) {
         return receivedEvent(v, e);
     };
@@ -330,7 +330,7 @@ TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedTouch) {
 // CTS testUnbufferedTouchByEvent (:307-323). DISABLED: framework gap — the
 // event-flavored requestUnbufferedDispatch(MotionEvent) (AOSP :311) is not
 // ported either; same evidence as DISABLED_UnbufferedTouch.
-TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedTouchByEvent) {
+TEST_F(ViewUnbufferedCts, UnbufferedTouchByEvent) {
     View::OnTouchListener touch = [this](View& v, MotionEvent& e) {
         // AOSP :310-312: on ACTION_DOWN the view requests unbuffered
         // dispatch from the event itself — API absent in the port.
@@ -384,7 +384,7 @@ TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedTouch_Reset) {
 // requestUnbufferedDispatch(SOURCE_CLASS_JOYSTICK) is not ported; the case
 // also needs joystick generic-motion delivery through the input pipeline
 // (AOSP injects via UiAutomation); direct dispatch is the harness stand-in.
-TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedJoystick) {
+TEST_F(ViewUnbufferedCts, UnbufferedJoystick) {
     View::OnGenericMotionListener motion = [this](View& v, MotionEvent& e) {
         return receivedEvent(v, e);
     };
@@ -447,7 +447,7 @@ TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedJoystick_NoFocus) {
 // sequence (HOVER_ENTER / HOVER_MOVE xN / HOVER_EXIT, AOSP :382-386) is
 // driven below through the generic-motion face (the hover dispatch path) as
 // the harness stand-in for the instrumentation's window-level injection.
-TEST_F(ViewUnbufferedCts, DISABLED_UnbufferedHover) {
+TEST_F(ViewUnbufferedCts, UnbufferedHover) {
     View::OnHoverListener hover = [this](View& v, MotionEvent& e) {
         return receivedEvent(v, e);
     };

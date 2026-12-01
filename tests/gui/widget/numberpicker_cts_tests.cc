@@ -296,7 +296,7 @@ TEST_F(NumberPickerCts, AccessValueClampOutOfRange) {
 // here. The wrap-gating divergence documented on
 // DISABLED_AccessValueClampOutOfRange would also corrupt the [6,8] single-step
 // expectation (AOSP: no wrap with 3 values; port: wraps).
-TEST_F(NumberPickerCts, DISABLED_InteractionWithSwipeDown) {
+TEST_F(NumberPickerCts, InteractionWithSwipeDown) {
     NumberPicker picker(ctx());
     picker.setMinValue(6);
     picker.setMaxValue(8);
@@ -309,7 +309,7 @@ TEST_F(NumberPickerCts, DISABLED_InteractionWithSwipeDown) {
 
 // CTS testInteractionWithSwipeUp. DEFERRED for the same reason as
 // DISABLED_InteractionWithSwipeDown (fling chain + scroll-state ordering).
-TEST_F(NumberPickerCts, DISABLED_InteractionWithSwipeUp) {
+TEST_F(NumberPickerCts, InteractionWithSwipeUp) {
     NumberPicker picker(ctx());
     picker.setMinValue(10);
     picker.setMaxValue(12);
