@@ -194,7 +194,10 @@ TEST(WMContentFrame, DialogPlacesInsideFrameAcrossRotation){
 TEST(WMContentFrame, VisibleDisplayFrameFollowsAcrossRotation){
     WindowManager& wm = WindowManager::getInstance();
     TextView* anchor = new TextView(&App::getInstance());
-    GUIEnvironment::content()->addView(anchor, new ViewGroup::LayoutParams(50, 30));
+    /* FrameLayout-typed params (content is a FrameLayout): a foreign
+     * ViewGroup::LayoutParams gets CLONED by addView and the original
+     * dropped — the vg-definite 24B leak this suite first exposed. */
+    GUIEnvironment::content()->addView(anchor, new FrameLayout::LayoutParams(50, 30));
     pumpFor(50);
     for(int rot = 0; rot < 4; rot++){
         RotationGuard guard(rot * 90);
