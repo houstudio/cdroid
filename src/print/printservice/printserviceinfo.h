@@ -13,7 +13,7 @@
 
 #include <string>
 
-#include <core/componentname.h>
+#include <content/componentname.h>
 
 namespace cdroid {
 namespace printservice {

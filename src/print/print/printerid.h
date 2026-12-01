@@ -7,7 +7,7 @@
 #ifndef __CDROID_PRINT_PRINTERID_H__
 #define __CDROID_PRINT_PRINTERID_H__
 
-#include <core/componentname.h>
+#include <content/componentname.h>
 
 #include <cstdint>
 #include <functional>

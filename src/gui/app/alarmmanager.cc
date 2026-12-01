@@ -6,7 +6,7 @@
  *********************************************************************************/
 #include <core/timezone.h>
 #include <app/alarmmanager.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/app.h>
 #include <app/pendingintent.h>
 #include <core/handler.h>

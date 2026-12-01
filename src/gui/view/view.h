@@ -27,7 +27,7 @@
 #include <core/systemclock.h>
 #include <core/attributeset.h>
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/display.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>

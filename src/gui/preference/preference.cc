@@ -33,7 +33,7 @@
 #include <widget/textview.h>
 #include <widget/imageview.h>
 #include <drawable/drawable.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <porting/cdlog.h>
 
 #include <preference/preferenceinflater.h>

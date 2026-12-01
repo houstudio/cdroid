@@ -7,7 +7,7 @@
 // with `public FilterComparison(Intent intent)`, `public Intent getIntent()`,
 // `public boolean equals(Object obj)` and `public int hashCode()` — exists in
 // the CDROID port only as the commented-out verbatim Java block at
-// src/gui/core/intent.h:435-459 / intent.cc:1692-1716. Reviving the suite
+// src/gui/content/intent.h:435-459 / intent.cc:1692-1716. Reviving the suite
 // needs that shell class plus the filter faces it delegates to; note two of
 // those are themselves partial in the port and would redden the cases the
 // moment the shell lands:
@@ -24,7 +24,7 @@
 // without the class, so each case skips at the point of first use.
 #include <gtest/gtest.h>
 
-#include <core/intent.h>
+#include <content/intent.h>
 
 using namespace cdroid;
 
@@ -54,7 +54,7 @@ TEST_F(IntentFilterComparisonCts, testHashCode) {
     //       assertEquals(mIntent.filterHashCode(), mFilterComparison.hashCode());
     GTEST_SKIP() << "not portable: Intent.FilterComparison.hashCode()"
                     " (android-36 Intent.java:11791 class; the port keeps the"
-                    " whole nested class commented at src/gui/core/intent.h:435)"
+                    " whole nested class commented at src/gui/content/intent.h:435)"
                     " is not ported — also note Intent::filterHashCode itself"
                     " is partial (intent.cc:1735: the data/component/categories"
                     " hash legs are commented out)";
@@ -76,7 +76,7 @@ TEST_F(IntentFilterComparisonCts, testGetIntent) {
     // Java: assertTrue(mFilterComparison.getIntent().equals(mIntent));
     GTEST_SKIP() << "not portable: Intent.FilterComparison.getIntent()"
                     " (android-36 Intent.java:11791 class; commented out of the"
-                    " port at src/gui/core/intent.h:435-459) — also needs"
+                    " port at src/gui/content/intent.h:435-459) — also needs"
                     " Intent.equals(Object) semantics, which the port does not"
                     " define (no operator== on Intent)";
 }

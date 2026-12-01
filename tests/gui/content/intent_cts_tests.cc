@@ -38,7 +38,7 @@
 //    pre-disabled; nothing here edits src/gui.
 #include <gtest/gtest.h>
 
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/uri.h>
 
 #include <memory>
@@ -225,7 +225,7 @@ TEST_F(IntentCts, testConstructor) {
     GTEST_SKIP() << "not portable: Intent(Context packageContext, Class<?> cls)"
                     " (android-36 Intent.java:8058) and Intent(String action, Uri uri,"
                     " Context packageContext, Class<?> cls) (Intent.java:8085) are not"
-                    " ported (src/gui/core/intent.h:184-185)";
+                    " ported (src/gui/content/intent.h:184-185)";
 }
 
 // IntentTest.java:1564 testCreateChooser

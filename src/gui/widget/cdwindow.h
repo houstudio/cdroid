@@ -9,7 +9,7 @@
 #include <view/actionmode.h>
 #include <view/pointericon.h>   // mResolvedPointerIcon (ViewRootImpl)
 #include <widget/windowcallback.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <widget/activitytransition.h>
 #include <functional>
 

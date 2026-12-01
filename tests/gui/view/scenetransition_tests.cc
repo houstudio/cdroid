@@ -8,7 +8,7 @@
  * window-level enter (the AOSP app-transition fallback).
  *********************************************************************************/
 #include <guienvironment.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/activityfactory.h>
 #include <widget/activityoptions.h>
 #include <widget/textview.h>

@@ -9,7 +9,7 @@
 #include <memory>
 #include <core/handler.h>
 #include <core/intentfilter.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/broadcastreceiver.h>
 #include "context.h"
 #include <view/layoutinflater.h>   // LayoutInflater (per-Context storage seam)

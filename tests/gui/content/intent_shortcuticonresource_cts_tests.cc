@@ -9,7 +9,7 @@
 // fromContext(Context context, int resourceId)` (Intent.java:951), the
 // public packageName/resourceName fields, toString(), describeContents()
 // and writeToParcel + CREATOR — is entirely absent from the CDROID port
-// (no trace anywhere under src/gui; core/intent.h has no such nested
+// (no trace anywhere under src/gui; content/intent.h has no such nested
 // class). The cases additionally ride the resource stack:
 //   - testToString / testFromContext need
 //     Context.getResources().getResourceName(R.string.notify)
@@ -26,7 +26,7 @@
 
 #include <core/app.h>       // App::getInstance() — the Context stand-in
 #include <core/context.h>
-#include <core/intent.h>
+#include <content/intent.h>
 
 using namespace cdroid;
 

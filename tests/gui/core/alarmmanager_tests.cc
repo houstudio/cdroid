@@ -12,7 +12,7 @@
 #include <app/alarmmanager.h>
 #include <app/pendingintent.h>
 #include <climits>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/looper.h>
 #include <core/systemclock.h>
 #include "guienvironment.h"

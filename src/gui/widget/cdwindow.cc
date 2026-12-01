@@ -16,8 +16,8 @@
 //#include <cdroid.h>
 #include <core/app.h>
 #include <content/contextthemewrapper.h>
-#include <core/intent.h>
-#include <core/componentname.h>
+#include <content/intent.h>
+#include <content/componentname.h>
 #include <widget/cdwindow.h>
 #include <menu/contextmenubuilder.h>  // ~Window: owned mContextMenu
 #include <menu/menudialoghelper.h>    // ~Window: mContextMenuHelper (dismiss only)

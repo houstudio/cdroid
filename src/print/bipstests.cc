@@ -27,7 +27,7 @@
 #include <chrono>
 
 #include <core/bundle.h>
-#include <core/componentname.h>
+#include <content/componentname.h>
 #include <print/printmanager.h>
 #include <print/printerdiscoverysession.h>
 #include <print/printjobinfo.h>

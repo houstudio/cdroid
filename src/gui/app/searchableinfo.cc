@@ -1,5 +1,5 @@
 #include <app/searchableinfo.h>
-#include <core/componentname.h>
+#include <content/componentname.h>
 
 namespace cdroid{
 

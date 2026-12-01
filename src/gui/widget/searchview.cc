@@ -1,7 +1,7 @@
 #include <widget/searchview.h>
 #include <app/searchableinfo.h>
-#include <core/componentname.h>
-#include <core/intent.h>
+#include <content/componentname.h>
+#include <content/intent.h>
 #include <core/bundle.h>
 #include <core/inputmethodmanager.h>
 #include <core/uri.h>

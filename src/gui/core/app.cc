@@ -62,7 +62,7 @@
 #include <core/xmlpullparser.h>
 #include <core/build.h>
 #include <core/messagequeue.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/activityfactory.h>
 #include <widget/activityoptions.h>
 #include <widget/cdwindow.h>

@@ -12,7 +12,7 @@
  *********************************************************************************/
 #include <navigation/navigator.h>
 #include <navigation/navdestination.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <string>
 namespace cdroid{
 class Context;

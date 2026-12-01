@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-#include <core/componentname.h>
+#include <content/componentname.h>
 #include <print/printjobinfo.h>
 #include <print/printerid.h>
 #include <printservice/printjob.h>

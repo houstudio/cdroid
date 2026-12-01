@@ -19,7 +19,7 @@
 #include <widget/internal_R.h>
 #include <core/context.h>
 #include <widget/analogclock.h>
-#include <core/intent.h>
+#include <content/intent.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>
 #include <systemclock.h>
