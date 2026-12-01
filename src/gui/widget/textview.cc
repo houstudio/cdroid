@@ -6102,6 +6102,37 @@ void TextView::setTextSelectHandleRight(int textSelectHandleRightRes) {
     setTextSelectHandleRight(mContext->getDrawable(textSelectHandleRightRes));
 }
 
+void TextView::setInputExtras(int xmlResId) {
+    // android-36 TextView.java:8414-8422 — parse the <input-extras> XML into
+    // a fresh bundle. AOSP hands getXml's null parser straight to
+    // parseBundleExtras and NPEs; the port throws instead.
+    createEditorIfNeeded();
+    auto parser = getContext()->getResources().getXml(xmlResId);
+    if (parser == nullptr) {
+        throw std::invalid_argument("invalid input extras xml resource");
+    }
+    mEditor->createInputContentTypeIfNeeded();
+    delete mEditor->mInputContentType->extras;   // AOSP GCs the replaced bundle
+    mEditor->mInputContentType->extras = new Bundle();
+    getContext()->getResources().parseBundleExtras(*parser,
+            *mEditor->mInputContentType->extras);
+}
+
+Bundle* TextView::getInputExtras(bool create) {
+    // android-36 TextView.java:8431-8445.
+    if (mEditor == nullptr && !create) return nullptr;
+    createEditorIfNeeded();
+    if (mEditor->mInputContentType == nullptr) {
+        if (!create) return nullptr;
+        mEditor->createInputContentTypeIfNeeded();
+    }
+    if (mEditor->mInputContentType->extras == nullptr) {
+        if (!create) return nullptr;
+        mEditor->mInputContentType->extras = new Bundle();
+    }
+    return mEditor->mInputContentType->extras;
+}
+
 void TextView::setOnEditorActionListener(const OnEditorActionListener& l) {
     // android-36 TextView.java:8288-8291.
     createEditorIfNeeded();

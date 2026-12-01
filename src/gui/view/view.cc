@@ -4279,6 +4279,48 @@ void View::setNextClusterForwardId(int nextClusterForwardId){
     mNextClusterForwardId = nextClusterForwardId;
 }
 
+// android-36 View.java:28225-28230 — two spaces per depth plus the base 3.
+std::string View::debugIndent(int depth) {
+    return std::string((depth * 2 + 3) * 2, ' ');
+}
+
+// android-36 View.java:28150-28206 (@hide) — log dump; CTS smoke-covers it.
+void View::debug(int depth) {
+    std::string output = debugIndent(depth - 1);
+    output += "+ " + std::to_string((uintptr_t)this);
+    const int id = getId();
+    if (id != -1) output += " (id=" + std::to_string(id) + ")";
+
+    if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
+        LOGD("%s FOCUSED", (debugIndent(depth) + " ").c_str());
+    }
+
+    LOGD("%sframe={%d, %d, %d, %d} scroll={%d, %d} ",
+            debugIndent(depth).c_str(), mLeft, mTop, mRight, mBottom, mScrollX, mScrollY);
+
+    if (mPaddingLeft != 0 || mPaddingTop != 0 || mPaddingRight != 0 || mPaddingBottom != 0) {
+        LOGD("%spadding={%d, %d, %d, %d}", debugIndent(depth).c_str(),
+                mPaddingLeft, mPaddingTop, mPaddingRight, mPaddingBottom);
+    }
+
+    LOGD("%smMeasureWidth=%d mMeasureHeight=%d", debugIndent(depth).c_str(),
+            mMeasuredWidth, mMeasuredHeight);
+
+    if (mLayoutParams == nullptr) {
+        LOGD("%sBAD! no layout params", debugIndent(depth).c_str());
+    } else {
+        // AOSP delegates to LayoutParams.debug(output); the port spells the
+        // base format inline rather than growing LayoutParams' vtable.
+        LOGD("%sViewGroup.LayoutParams={ width=%d, height=%d }",
+                debugIndent(depth).c_str(), mLayoutParams->width,
+                mLayoutParams->height);
+    }
+}
+
+void View::debug() {
+    debug(0);
+}
+
 PointerIcon* View::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
     // android-36 View.java:30957-30971: the scrollbar arm uses the DEFAULT
     // pointer icon (null at view level — the system substitutes the arrow

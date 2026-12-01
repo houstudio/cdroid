@@ -588,6 +588,11 @@ public:
     int getImeActionId() const;
     void setPrivateImeOptions(const std::string& type);
     std::string getPrivateImeOptions() const;   // empty = Java null
+    /* android-36 TextView.java:8414-8445 — the EditorInfo extras bundle:
+     * lazy on getInputExtras(true), populated from an <input-extras> XML by
+     * setInputExtras (a missing resource throws where AOSP NPEs). */
+    void setInputExtras(int xmlResId);
+    Bundle* getInputExtras(bool create);
     // android-36 TextView.java:5837-5840 — every URLSpan over the text.
     std::vector<URLSpan*> getUrls() const;
     /* AOSP TextView.onEditorAction(actionCode): the IME's action key lands here

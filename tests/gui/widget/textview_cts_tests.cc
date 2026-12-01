@@ -2348,8 +2348,21 @@ TEST_F(TextViewCts, ComputeVerticalScrollExtent) {
 }
 
 TEST_F(TextViewCts, Debug) {
-    GTEST_SKIP() << "View.debug(int depth) is not ported (android-36 View.java:"
-                    "28144 debug() family)";
+    // Opened: the @hide debug(int) log dump landed (View.java:28150-28206);
+    // CTS smoke-covers it (no observable output), before and after a layout.
+    // The protected face opens through a probe subclass (CTS: MockTextView).
+    class GapDebugProbeView : public TextView {
+    public:
+        explicit GapDebugProbeView(Context* c) : TextView(c) {}
+        using TextView::debug;
+    };
+    GapDebugProbeView tv(&App::getInstance());
+    tv.debug(0);
+    tv.setText("Hello!");
+    tv.measure(MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY),
+               MeasureSpec::makeMeasureSpec(100, MeasureSpec::EXACTLY));
+    tv.layout(0, 0, 100, 100);
+    tv.debug(1);
 }
 
 // CTS testDeprecatedSetTextAppearance (TextViewTest.java:5200), verbatim
@@ -3399,8 +3412,32 @@ TEST_F(TextViewCts, AccessImeHintLocales) {
 }
 
 TEST_F(TextViewCts, AccessInputExtras) {
-    GTEST_SKIP() << "IME family: getInputExtras(boolean)/setInputExtras(int) "
-                    "are not ported (android-36 TextView.java:8432/8414)";
+    // Opened: the EditorInfo extras bundle landed (lazy create + XML parse).
+    // The CTS's setInputExtras NPE arm rides a missing resource; the port's
+    // invalid-id throw stands in, and the fixture XML parses for real.
+    std::unique_ptr<TextView> tv(createTextView());
+    tv->setText(new String(""), TextView::BufferType::EDITABLE);
+    tv->setInputType(InputType::TYPE_CLASS_TEXT);
+
+    // do not create the extras
+    EXPECT_EQ(nullptr, tv->getInputExtras(false));
+
+    // create if it does not exist
+    Bundle* inputExtras = tv->getInputExtras(true);
+    ASSERT_NE(nullptr, inputExtras);
+    EXPECT_TRUE(inputExtras->isEmpty());
+
+    // it is created already
+    EXPECT_NE(nullptr, tv->getInputExtras(false));
+
+    tv->setInputExtras(gui_test::R::xml::input_extras);
+    Bundle* parsed = tv->getInputExtras(false);
+    ASSERT_NE(nullptr, parsed);
+    EXPECT_EQ("testValue", parsed->getString("testExtra"));
+
+    // missing resource: AOSP NPEs on the null parser; the port's resource
+    // layer throws (runtime_error from the asset lookup).
+    EXPECT_ANY_THROW(tv->setInputExtras(0x7f000000));
 }
 
 TEST_F(TextViewCts, AccessPrivateImeOptions) {

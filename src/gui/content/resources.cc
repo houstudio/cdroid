@@ -223,6 +223,10 @@ static void skipCurrentTag(XmlPullParser& p) {
 }
 
 void Resources::parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) const {
+    // AOSP ResourcesImpl.parseBundleExtras: every START_TAG goes to
+    // parseBundleExtra, which ignores non-<extra> tags WITHOUT skipping
+    // their subtrees (the old else-skipCurrentTag swallowed the whole tree
+    // under the <input-extras> root — every extras parse came back empty).
     const int outerDepth = parser.getDepth();
     int type;
     while ((type = parser.next()) != XmlPullParser::END_DOCUMENT
@@ -234,9 +238,9 @@ void Resources::parseBundleExtras(XmlPullParser& parser, Bundle& outBundle) cons
             const AttributeSet& attrs = parser;
             parseBundleExtra(parser.getName(), attrs, outBundle);
             skipCurrentTag(parser);
-        } else {
-            skipCurrentTag(parser);
         }
+        // else: walk into it — AOSP warns inside parseBundleExtra and
+        // returns; children still get their chance.
     }
 }
 

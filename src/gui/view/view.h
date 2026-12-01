@@ -990,6 +990,13 @@ protected:
     void sendViewTextTraversedAtGranularityEvent(int action, int granularity,
             int fromIndex, int toIndex);
     void ensureTransformationInfo();
+    /* android-36 View.java:28139-28206 (@hide) — dump view info to the log,
+     * indented by depth. Smoke-covered by CTS (no observable output). */
+    static std::string debugIndent(int depth);
+    void debug(int depth);
+public:
+    void debug();
+protected:
     // android-36 View.java aconfig reads, folded to static bools defaulting
     // flag-on (sToolkitSetFrameRateReadOnlyFlagValue :2474, plus the ViewGroup
     // propagation flag ViewGroup.java:9528 reads). Unlike the velocity twin

@@ -235,7 +235,10 @@ public:
     std::string privateImeOptions;
     CharSequence* imeActionLabel;
     int imeActionId;
-    //Bundle extras;
+    // android-36 Editor.InputContentType.extras — the EditorInfo extras
+    // bundle; lazily created by TextView.getInputExtras(true) /
+    // setInputExtras (owned here).
+    Bundle* extras = nullptr;
     TextView::OnEditorActionListener onEditorActionListener;
     bool enterDown;
     LocaleList imeHintLocales;   // empty list = Java null (no hint)

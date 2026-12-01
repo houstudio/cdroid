@@ -168,6 +168,7 @@ Editor::~Editor() {
     // a harmless dangling record, and we free the object here.
     delete mSpanController;
     mSpanController = nullptr;
+    if (mInputContentType != nullptr) delete mInputContentType->extras;
     delete mInputContentType;
     mInputContentType = nullptr;
     // The error balloon and the error text (AOSP Editor fields :353/:355,
