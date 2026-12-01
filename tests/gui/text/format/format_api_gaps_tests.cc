@@ -2,14 +2,12 @@
  * AOSP coretests android.text.format.* port — API-gap records.
  *
  * The android.text.format package is only partially ported (see
- * src/gui/content/dateutils.h / dateformat.h): DateUtils has the elapsed-time
- * and formatDateTime paths, DateFormat has is24HourFormat/hasSeconds/format/
- * getBestDateTimePattern (no DTPG engine). Everything these seven AOSP test
- * files exercise is in the un-ported remainder, so the suites are recorded
- * here as skips, one per AOSP file (long files collapsed to one skip with the
- * full method list in the message), following the text_api_gaps_tests.cc
- * convention: the gap becomes executable bookkeeping, and the file to extend
- * when the framework side lands.
+ * src/gui/content/dateutils.h / dateformat.h). Implemented subsets have active
+ * tests in the neighboring format test files; this file records only the
+ * remaining unsupported AOSP test groups. Long groups are collapsed to one
+ * skip with representative method names in the message, following the
+ * text_api_gaps_tests.cc convention: the gap stays visible, and this file can
+ * be extended when the missing framework surface lands.
  *
  * Two tiers among the skips: (a) APIs deliberately excluded from the
  * DateUtils/DateFormat in-tree subsets (dateutils.h / dateformat.h name them
@@ -32,12 +30,13 @@ namespace {
 // getDateFormatOrder are ported for real in dateformat_tests.cc (the statics
 // live on the folded java.text.DateFormat class — see content/dateformat.h).
 // Still skipped here: the two DISALLOW_DUPLICATE_FIELD_IN_SKELETON
-// compat-change cases (no platform compat framework, no full DTPG).
+// compat-change cases. The port has a DTPG-lite subset, but no platform
+// compat-change framework or full DTPG implementation for these assertions.
 TEST(CoreFormatDateFormatTest, testGetBestDateTimePattern_disableDuplicateField) {
-    GTEST_SKIP() << "DISALLOW_DUPLICATE_FIELD_IN_SKELETON compat change + DTPG not ported";
+    GTEST_SKIP() << "DISALLOW_DUPLICATE_FIELD_IN_SKELETON compat change is not ported";
 }
 TEST(CoreFormatDateFormatTest, testGetBestDateTimePattern_enableDuplicateField) {
-    GTEST_SKIP() << "getBestDateTimePattern has no DTPG engine (hm/Hm only)";
+    GTEST_SKIP() << "getBestDateTimePattern lacks full DTPG support for this compat-change test";
 }
 
 // ---- FormatterTest.java (5 cases) -------------------------------------------
@@ -45,6 +44,7 @@ TEST(CoreFormatDateFormatTest, testGetBestDateTimePattern_enableDuplicateField) 
 // in text/format/): testFormatBytes/Si/Iec pass; the FR/RU locale variants of
 // the two elapsed-time cases stay red (en-US unit-word table only — ICU
 // MeasureFormat is not ported).
+
 
 // ---- TimeTest.java (33 cases: normalize/switchTimezone/ctor/
 //      getActualMaximum/clear/compare/format/parse/... the android.text.format
@@ -73,8 +73,7 @@ TEST(CoreFormatDateIntervalFormatTest, DateIntervalFormat_not_ported) {
 // in-tree consumer).
 TEST(CoreFormatRelativeDateTimeFormatterTest, RelativeDateTimeFormatter_not_ported) {
     GTEST_SKIP() << "deliberately excluded from the in-tree subset (dateutils.h): "
-                    "RelativeDateTimeFormatter / DateUtils.getRelativeTimeSpanString "
-                    "(28 AOSP cases)";
+                    "android.icu.text.RelativeDateTimeFormatter (28 AOSP cases)";
 }
 
 // ---- TimeMigrationUtilsTest.java (2 cases:
