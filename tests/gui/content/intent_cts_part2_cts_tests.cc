@@ -152,15 +152,38 @@ public:
 
 class TestParcelable : public Parcelable {
 public:
-    explicit TestParcelable(int v) : value(v) {}
+    static constexpr const char* kParcelName =
+            "android.content.cts.IntentTest$TestParcelable";
+
+    explicit TestParcelable(int v) : value(v) { setParcelName(kParcelName); }
+    explicit TestParcelable(Parcel& in) : value(in.readInt()) { setParcelName(kParcelName); }
 
     int describeContents() override { return 0; }
     void writeToParcel(Parcel& dest, int) override { dest.writeInt(value); }
+
+    static TestParcelable* createFromParcel(Parcel& in) { return new TestParcelable(in); }
 
     bool operator==(const TestParcelable& other) const { return value == other.value; }
 
     const int value;
 };
+
+// TestParcelable's CREATOR (AOSP TestParcelable.CREATOR, IntentTest.java:2306)
+// — the roundtrip cases dispatch through the name->factory registry.
+REGISTER_PARCEL_CREATOR(TestParcelable, "android.content.cts.IntentTest$TestParcelable")
+
+// AOSP roundtrip() (IntentTest.java:2293): write the intent through the
+// CREATOR registry and read it back. The reconstruction — and every
+// parcelable its extras carry — is CALLER-OWNED (the port's extras slots
+// borrow, bundle.h): each case deletes what it reads out.
+Intent* roundtrip(Intent& from) {
+    Parcel* p = Parcel::obtain();
+    p->writeParcelable(&from, 0);
+    p->setDataPosition(0);
+    Intent* back = dynamic_cast<Intent*>(p->readParcelable());
+    p->recycle();
+    return back;
+}
 
 // CTS fixture: @Before setUp() (IntentTest.java:111) — fresh Intent per
 // test; mComponentName = new ComponentName(mContext, MockActivity.class)
@@ -265,26 +288,42 @@ TEST_F(IntentCts2, testGetParcelableArrayListExtra) {
 
 // IntentTest.java:217 testGetParcelableArrayListExtraTypeSafe_withMismatchingType_returnsNull
 TEST_F(IntentCts2, testGetParcelableArrayListExtraTypeSafe_withMismatchingType_returnsNull) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayListExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9661) — not ported";
+    TestParcelable element(0);
+    mIntent.putParcelableArrayListExtra(TEST_EXTRA_NAME, {&element});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    // typed as Intent: AOSP null (the port's empty vector)
+    EXPECT_TRUE(r->getParcelableArrayListExtra<Intent>(TEST_EXTRA_NAME).empty());
+    for (Parcelable* p : r->getParcelableArrayListExtra(TEST_EXTRA_NAME)) delete p;
+    delete r;
 }
 
 // IntentTest.java:227 testGetParcelableArrayListExtraTypeSafe_withMatchingType_returnsObject
 TEST_F(IntentCts2, testGetParcelableArrayListExtraTypeSafe_withMatchingType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayListExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9661) — not ported";
+    TestParcelable first(0), second(1);
+    mIntent.putParcelableArrayListExtra(TEST_EXTRA_NAME, {&first, &second});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    std::vector<TestParcelable*> target =
+            r->getParcelableArrayListExtra<TestParcelable>(TEST_EXTRA_NAME);
+    ASSERT_EQ(2u, target.size());
+    EXPECT_EQ(first, *target[0]);
+    EXPECT_EQ(second, *target[1]);
+    for (Parcelable* p : target) delete p;
+    delete r;
 }
 
 // IntentTest.java:239 testGetParcelableArrayListExtraTypeSafe_withBaseType_returnsObject
 TEST_F(IntentCts2, testGetParcelableArrayListExtraTypeSafe_withBaseType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayListExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9661) — not ported";
+    TestParcelable first(0), second(1);
+    mIntent.putParcelableArrayListExtra(TEST_EXTRA_NAME, {&first, &second});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    std::vector<Parcelable*> target =
+            r->getParcelableArrayListExtra<Parcelable>(TEST_EXTRA_NAME);
+    ASSERT_EQ(2u, target.size());
+    for (Parcelable* p : target) delete p;
+    delete r;
 }
 
 // IntentTest.java:250 testFilterHashCode
@@ -469,12 +508,15 @@ TEST_F(IntentCts2, testParseIntent) {
 
 // IntentTest.java:493 testSetClass
 TEST_F(IntentCts2, testSetClass) {
-    GTEST_SKIP() << "not portable: Intent.setClass(Context packageContext,"
-                    " Class<?> cls) (android-36 Intent.java:11500) is not"
-                    " ported (commented at src/gui/content/intent.h:420); its"
-                    " behavior is exactly setClassName(packageContext"
-                    ".getPackageName(), cls.getName()) (Intent.java:11501),"
-                    " which testSetClassName1/2 below cover";
+    EXPECT_TRUE(mIntent.getComponent().isEmpty());
+    // The App singleton is the test Context (testSetClassName1's precedent):
+    // Java's mComponentName fixture is ComponentName(mContext,
+    // MockActivity.class), so the expected component carries this context's
+    // package. setClass takes the class NAME — C++ has no Class objects to
+    // reflect (the CREATOR-registry convention).
+    const std::string contextPackage = App::getInstance().getPackageName();
+    mIntent.setClass(&App::getInstance(), TEST_ACTIVITY);
+    EXPECT_TRUE(ComponentName(contextPackage, TEST_ACTIVITY) == mIntent.getComponent());
 }
 
 // IntentTest.java:501 testResolveTypeIfNeeded
@@ -738,23 +780,27 @@ TEST_F(IntentCts2, testGetParcelableExtra) {
 
 // IntentTest.java:771 testGetParcelableExtraTypeSafe_withMismatchingType_returnsNull
 TEST_F(IntentCts2, testGetParcelableExtraTypeSafe_withMismatchingType_returnsNull) {
-    GTEST_SKIP() << "not portable: Intent.getParcelableExtra(String name,"
-                    " Class<T> clazz) (android-36 Intent.java:9589) is not"
-                    " ported";
+    TestParcelable extra(42);
+    mIntent.putExtra(TEST_EXTRA_NAME, &extra);
+    EXPECT_EQ(nullptr, mIntent.getParcelableExtra<Intent>(TEST_EXTRA_NAME));
 }
 
 // IntentTest.java:777 testGetParcelableExtraTypeSafe_withMatchingType_returnsObject
 TEST_F(IntentCts2, testGetParcelableExtraTypeSafe_withMatchingType_returnsObject) {
-    GTEST_SKIP() << "not portable: Intent.getParcelableExtra(String name,"
-                    " Class<T> clazz) (android-36 Intent.java:9589) is not"
-                    " ported";
+    TestParcelable original(42);
+    mIntent.putExtra(TEST_EXTRA_NAME, &original);
+    TestParcelable* target = mIntent.getParcelableExtra<TestParcelable>(TEST_EXTRA_NAME);
+    ASSERT_NE(nullptr, target);
+    EXPECT_EQ(original, *target);
 }
 
 // IntentTest.java:784 testGetParcelableExtraTypeSafe_withBaseType_returnsObject
 TEST_F(IntentCts2, testGetParcelableExtraTypeSafe_withBaseType_returnsObject) {
-    GTEST_SKIP() << "not portable: Intent.getParcelableExtra(String name,"
-                    " Class<T> clazz) (android-36 Intent.java:9589) is not"
-                    " ported";
+    TestParcelable original(42);
+    mIntent.putExtra(TEST_EXTRA_NAME, &original);
+    Parcelable* target = mIntent.getParcelableExtra<Parcelable>(TEST_EXTRA_NAME);
+    ASSERT_NE(nullptr, target);
+    EXPECT_EQ(original, *dynamic_cast<TestParcelable*>(target));
 }
 
 // IntentTest.java:816 testIsMismatchingFilter
@@ -839,26 +885,41 @@ TEST_F(IntentCts2, testGetParcelableArrayExtra) {
 
 // IntentTest.java:948 testGetParcelableArrayExtraTypeSafe_withMismatchingType_returnsNull
 TEST_F(IntentCts2, testGetParcelableArrayExtraTypeSafe_withMismatchingType_returnsNull) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9623) — not ported";
+    TestParcelable original(42);
+    mIntent.putExtra(TEST_EXTRA_NAME, std::vector<Parcelable*>{&original});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    EXPECT_TRUE(r->getParcelableArrayExtra<Intent>(TEST_EXTRA_NAME).empty());
+    for (Parcelable* p : r->getParcelableArrayExtra(TEST_EXTRA_NAME)) delete p;
+    delete r;
 }
 
 // IntentTest.java:956 testGetParcelableArrayExtraTypeSafe_withMatchingType_returnsObject
 TEST_F(IntentCts2, testGetParcelableArrayExtraTypeSafe_withMatchingType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9623) — not ported";
+    TestParcelable first(0), second(1);
+    mIntent.putExtra(TEST_EXTRA_NAME, std::vector<Parcelable*>{&first, &second});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    std::vector<TestParcelable*> target =
+            r->getParcelableArrayExtra<TestParcelable>(TEST_EXTRA_NAME);
+    ASSERT_EQ(2u, target.size());
+    EXPECT_EQ(first, *target[0]);
+    EXPECT_EQ(second, *target[1]);
+    for (Parcelable* p : target) delete p;
+    delete r;
 }
 
 // IntentTest.java:966 testGetParcelableArrayExtraTypeSafe_withBaseType_returnsObject
 TEST_F(IntentCts2, testGetParcelableArrayExtraTypeSafe_withBaseType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
-                    " getParcelableArrayExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9623) — not ported";
+    TestParcelable first(0), second(1);
+    mIntent.putExtra(TEST_EXTRA_NAME, std::vector<Parcelable*>{&first, &second});
+    Intent* r = roundtrip(mIntent);
+    ASSERT_NE(nullptr, r);
+    std::vector<Parcelable*> target =
+            r->getParcelableArrayExtra<Parcelable>(TEST_EXTRA_NAME);
+    ASSERT_EQ(2u, target.size());
+    for (Parcelable* p : target) delete p;
+    delete r;
 }
 
 // IntentTest.java:976 testResolveActivityEmpty
@@ -931,8 +992,8 @@ TEST_F(IntentCts2, testGetIntent) {
     target.reset(Intent::getIntent(uri));
     EXPECT_EQ(TEST_ACTION, target->getAction());
 
-    // Hold the Uri: setType below drops it without freeing (the port's
-    // documented drop face) — free it at the drop moment.
+    // setData OWNS the Uri now (setDataInternal): setType below frees it
+    // at the drop moment — no manual custody delete anymore.
     Uri* dataUri = TEST_URI();
     src.setData(dataUri);
     uri = src.toURI();
@@ -950,8 +1011,7 @@ TEST_F(IntentCts2, testGetIntent) {
     ASSERT_EQ(1u, target->getCategories().size());
     EXPECT_EQ(TEST_CATEGORY, *target->getCategories().begin());
 
-    src.setType(TEST_TYPE);
-    delete dataUri;  // the drop moment
+    src.setType(TEST_TYPE);  // frees dataUri (setDataInternal owns it)
     uri = src.toURI();
     target.reset(Intent::getIntent(uri));
     EXPECT_EQ(TEST_TYPE, target->getType());
@@ -1041,8 +1101,7 @@ TEST_F(IntentCts2, testToURI) {
     mIntent.addCategory(TEST_CATEGORY);
     EXPECT_NE(std::string::npos, mIntent.toURI().find("category="));
 
-    mIntent.setType(TEST_TYPE);
-    delete dataUri;  // the drop moment
+    mIntent.setType(TEST_TYPE);  // frees dataUri (setDataInternal owns it)
     EXPECT_NE(std::string::npos, mIntent.toURI().find("type=" + TEST_TYPE));
 
     mIntent.setIdentifier(TEST_IDENTIFIER);
@@ -1699,10 +1758,7 @@ TEST_F(IntentCts2, testSetData) {
     // Java assertNull — getType returns "" when unset (intent.cc:926).
     EXPECT_EQ("", mIntent.getType());
 
-    mIntent.setType(TEST_TYPE);
-    // setType clears mData without freeing (intent.cc:1249) — the port has
-    // no GC, so the orphaned Uri is deleted here.
-    delete first;
+    mIntent.setType(TEST_TYPE);  // frees `first` (setDataInternal owns it)
     mIntent.setData(TEST_URI());
     expectUriEquals(TEST_URI_STRING, mIntent.getData());
     EXPECT_EQ("", mIntent.getType());
@@ -1716,9 +1772,7 @@ TEST_F(IntentCts2, testSetType) {
 
     Uri* data = TEST_URI();
     mIntent.setData(data);
-    mIntent.setType(TEST_TYPE);
-    // setType cleared mData (AOSP parity) — delete the orphaned Uri here.
-    delete data;
+    mIntent.setType(TEST_TYPE);  // frees data (setDataInternal owns it)
     EXPECT_EQ(TEST_TYPE, mIntent.getType());
     EXPECT_EQ(nullptr, mIntent.getData());
 }
@@ -2093,26 +2147,20 @@ TEST_F(IntentCts2, testFilterEquals) {
     mIntent.setAction(TEST_ACTION);
     EXPECT_TRUE(mIntent.filterEquals(&target));
 
-    // Data legs — the port's filterEquals POINTER-compares mData
-    // (intent.cc:1726), matching AOSP's reference compare: the "true" leg
-    // needs both intents holding the SAME Uri, so one Uri is shared
-    // deliberately (alias broken below before either destructor runs).
-    Uri* sharedTestUri = TEST_URI();
-    target.setData(sharedTestUri);
+    // Data legs — filterEquals VALUE-compares Uris (Objects.equals, the 3c-m7
+    // fix), so each intent owns its own Uri; no shared-object choreography.
+    target.setData(TEST_URI());
     EXPECT_FALSE(mIntent.filterEquals(&target));
-    Uri* myUri = Uri::parse("myURI");
-    mIntent.setData(myUri);
+    mIntent.setData(Uri::parse("myURI"));
     EXPECT_FALSE(mIntent.filterEquals(&target));
-    mIntent.setData(nullptr);  // Java setData(null); drops the old pointer
-    delete myUri;              // Java GC — explicit here
+    mIntent.setData(nullptr);  // frees "myURI" (setDataInternal owns it)
     EXPECT_FALSE(mIntent.filterEquals(&target));
-    mIntent.setData(sharedTestUri);  // the same object target holds
+    mIntent.setData(TEST_URI());  // same VALUE as target's
     EXPECT_TRUE(mIntent.filterEquals(&target));
 
     target.setType(TEST_TYPE);
     EXPECT_FALSE(mIntent.filterEquals(&target));
-    mIntent.setType(TEST_TYPE + "test");  // setType clears mData (AOSP parity)
-    delete sharedTestUri;  // both intents dropped the shared Uri — free it here
+    mIntent.setType(TEST_TYPE + "test");  // frees the Uri (setDataInternal)
     EXPECT_FALSE(mIntent.filterEquals(&target));
     mIntent.setType("");  // Java setType(null)
     EXPECT_FALSE(mIntent.filterEquals(&target));
@@ -2212,26 +2260,38 @@ TEST_F(IntentCts2, testGetSerializableExtra) {
 
 // IntentTest.java:2162 testGetSerializableExtraTypeSafe_withMismatchingType_returnsNull
 TEST_F(IntentCts2, testGetSerializableExtraTypeSafe_withMismatchingType_returnsNull) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
+    GTEST_SKIP() << "the parcel roundtrip leg is live now (Bundle IO + the"
+                    " CREATOR registry), but the Serializable PAYLOAD cannot"
+                    " cross it: java.io ObjectOutputStream is not ported and"
+                    " writeBundle drops Serializable entries with a warning"
+                    " (the registry covers Parcelable only). Also needs"
                     " getSerializableExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9694) — not ported";
+                    " (android-36 Intent.java:9694). Parked with the"
+                    " java-serialization domain";
 }
 
 // IntentTest.java:2170 testGetSerializableExtraTypeSafe_withMatchingType_returnsObject
 TEST_F(IntentCts2, testGetSerializableExtraTypeSafe_withMatchingType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
+    GTEST_SKIP() << "the parcel roundtrip leg is live now (Bundle IO + the"
+                    " CREATOR registry), but the Serializable PAYLOAD cannot"
+                    " cross it: java.io ObjectOutputStream is not ported and"
+                    " writeBundle drops Serializable entries with a warning"
+                    " (the registry covers Parcelable only). Also needs"
                     " getSerializableExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9694) — not ported";
+                    " (android-36 Intent.java:9694). Parked with the"
+                    " java-serialization domain";
 }
 
 // IntentTest.java:2179 testGetSerializableExtraTypeSafe_withBaseType_returnsObject
 TEST_F(IntentCts2, testGetSerializableExtraTypeSafe_withBaseType_returnsObject) {
-    GTEST_SKIP() << "parcel-family standard skip: the case roundtrips through"
-                    " Parcel.writeParcelable/readParcelable; also needs"
+    GTEST_SKIP() << "the parcel roundtrip leg is live now (Bundle IO + the"
+                    " CREATOR registry), but the Serializable PAYLOAD cannot"
+                    " cross it: java.io ObjectOutputStream is not ported and"
+                    " writeBundle drops Serializable entries with a warning"
+                    " (the registry covers Parcelable only). Also needs"
                     " getSerializableExtra(String name, Class<T> clazz)"
-                    " (android-36 Intent.java:9694) — not ported";
+                    " (android-36 Intent.java:9694). Parked with the"
+                    " java-serialization domain";
 }
 
 // IntentTest.java:2187 testReplaceExtras

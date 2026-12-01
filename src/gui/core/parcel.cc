@@ -22,6 +22,9 @@
 #include <core/parcel.h>
 #include <core/classloader.h>   // creatorRegistry (ClassLoader<Parcelable, Parcel&>)
 #include <core/parcelable.h>   // Parcelable::writeToParcel dispatch (writeParcelable)
+#include <text/charsequence.h>  // Bundle IO: CharSequence slots (toUTF8 on write)
+#include <text/String.h>       // Bundle IO: reader-owned reconstruction of CharSequence slots
+#include <porting/cdlog.h>     // LOGW (the dropped-entry / desync warnings)
 namespace cdroid{
 
 /* ---- In-memory buffer primitives -------------------------------------- */
@@ -96,10 +99,135 @@ std::string Parcel::readString(){
 }
 
 Bundle* Parcel::readBundle(){
-    // Bundles are in-memory maps in the port (bundle.h); the parcel stream
-    // carries only their presence marker. Reconstructing needs the map face
-    // out of bytes — deferred with the binder domain.
-    return nullptr;
+    // The mirror of writeBundle above. A zero count is the old presence
+    // marker (absent/empty extras): null keeps the caller's "no extras"
+    // state, exactly the pre-IO behavior.
+    const int count = readInt();
+    if (count <= 0) return nullptr;
+    Bundle* out = new Bundle();
+    for (int i = 0; i < count; i++) {
+        const int tag = readInt();
+        const std::string key = readString();
+        switch (tag) {
+        case VAL_BOOLEAN: out->putBoolean(key, readInt() != 0); break;
+        case VAL_INTEGER: out->putInt(key, readInt()); break;
+        case VAL_LONG: out->putLong(key, readLong()); break;
+        case VAL_FLOAT: out->putFloat(key, readFloat()); break;
+        case VAL_DOUBLE: out->putDouble(key, readDouble()); break;
+        case VAL_STRING: out->putString(key, readString()); break;
+        case VAL_BUNDLE_ENTRY_BYTE: out->putByte(key, readByte()); break;
+        case VAL_SHORT: out->putShort(key, (int16_t)readInt()); break;
+        case VAL_BUNDLE_ENTRY_CHAR: out->putChar(key, (char)readByte()); break;
+        case VAL_CHARSEQUENCE:
+            // Reader-owned fresh String (the CharSequence slot borrows).
+            out->putCharSequence(key, new String(readCharSequence()));
+            break;
+        case VAL_PARCELABLE:
+            out->putParcelable(key, readParcelable());
+            break;
+        case VAL_LIST: {
+            std::vector<Parcelable*> list;
+            const int n = readInt();
+            for (int j = 0; j < n; j++) list.push_back(readParcelable());
+            out->putParcelableArray(key, list);
+            break;
+        }
+        case VAL_BUNDLE: {
+            Bundle* nested = readBundle();
+            if (nested != nullptr) out->putBundle(key, nested);
+            break;
+        }
+        case VAL_STRINGARRAY: out->putStringArray(key, createStringArrayList()); break;
+        case VAL_BYTEARRAY: {
+            std::vector<int8_t> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back((int8_t)readByte());
+            out->putByteArray(key, v);
+            break;
+        }
+        case VAL_INTARRAY: {
+            std::vector<int> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(readInt());
+            out->putIntArray(key, v);
+            break;
+        }
+        case VAL_LONGARRAY: {
+            std::vector<int64_t> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(readLong());
+            out->putLongArray(key, v);
+            break;
+        }
+        case VAL_BOOLEANARRAY: {
+            std::vector<bool> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(readInt() != 0);
+            out->putBooleanArray(key, v);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_FLOATARRAY: {
+            std::vector<float> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(readFloat());
+            out->putFloatArray(key, v);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_DOUBLEARRAY: {
+            std::vector<double> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(readDouble());
+            out->putDoubleArray(key, v);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_SHORTARRAY: {
+            std::vector<int16_t> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back((int16_t)readInt());
+            out->putShortArray(key, v);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_CHARARRAY: {
+            std::vector<char> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back((char)readByte());
+            out->putCharArray(key, v);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_CHARSEQ_LIST: {
+            std::vector<CharSequence*> v;
+            const int n = readInt();
+            v.reserve(n);
+            for (int j = 0; j < n; j++) v.push_back(new String(readCharSequence()));
+            out->putCharSequenceArrayList(key, v);
+            break;
+        }
+        case VAL_SPARSEARRAY: {
+            SparseArray<Parcelable*> sa;
+            const int n = readInt();
+            for (int j = 0; j < n; j++) {
+                const int k = readInt();
+                sa.put(k, readParcelable());
+            }
+            out->putSparseParcelableArray(key, sa);
+            break;
+        }
+        default:
+            LOGW("readBundle: unknown entry tag %d at key %s — stream desynced",
+                 tag, key.c_str());
+            delete out;
+            return nullptr;
+        }
+    }
+    return out;
 }
 
 std::string Parcel::readCharSequence(){
@@ -178,9 +306,160 @@ void Parcel::writeCharSequence(const std::string& val){
     writeString(val);
 }
 
-void Parcel::writeBundle(const Bundle&){
-    // Presence marker only — see readBundle.
-    writeInt(0);
+// ---- Bundle IO (AOSP Bundle.writeToParcel / readFromParcel) ----------------
+// The port's Bundle is an in-memory type-keyed map (basebundle.h): the stream
+// serializes every entry as {tag, key, payload} over the parcel's own scalar
+// primitives, in insertion order (the ArrayMap order AOSP wires — Bundle
+// round-trips must keep keySet order for toUriInner consumers). Parcelable
+// payloads ride the CREATOR registry (writeParcelable/readParcelable), so a
+// round-tripped entry comes back as a FRESH object the READER owns (the
+// Bundle slots borrow; the reader deletes what it reads out). Entries whose
+// type has no serializable face — java.io.Serializable (no ObjectOutputStream
+// in the port; the registry covers Parcelable only) — are dropped with a
+// warning: writing them would poison the stream for the reader.
+// One entry's tag, or -1 when the held type has no parcel face.
+int Parcel::bundleEntryTag(const any& value) {
+    const std::type_info& t = value.type();
+    if (t == typeid(bool)) return VAL_BOOLEAN;
+    if (t == typeid(int)) return VAL_INTEGER;
+    if (t == typeid(int64_t)) return VAL_LONG;
+    if (t == typeid(float)) return VAL_FLOAT;
+    if (t == typeid(double)) return VAL_DOUBLE;
+    if (t == typeid(std::string)) return VAL_STRING;
+    if (t == typeid(uint8_t)) return VAL_BUNDLE_ENTRY_BYTE;
+    if (t == typeid(int16_t)) return VAL_SHORT;
+    if (t == typeid(char)) return VAL_BUNDLE_ENTRY_CHAR;
+    if (t == typeid(cdroid::CharSequence*)) return VAL_CHARSEQUENCE;
+    if (t == typeid(cdroid::Parcelable*)) return VAL_PARCELABLE;
+    if (t == typeid(std::vector<cdroid::Parcelable*>)) return VAL_LIST;
+    if (t == typeid(cdroid::Bundle*)) return VAL_BUNDLE;
+    if (t == typeid(std::vector<std::string>)) return VAL_STRINGARRAY;
+    if (t == typeid(std::vector<int8_t>)) return VAL_BYTEARRAY;
+    if (t == typeid(std::vector<int>)) return VAL_INTARRAY;
+    if (t == typeid(std::vector<int64_t>)) return VAL_LONGARRAY;
+    if (t == typeid(std::vector<bool>)) return VAL_BOOLEANARRAY;
+    if (t == typeid(std::vector<float>)) return VAL_BUNDLE_ENTRY_FLOATARRAY;
+    if (t == typeid(std::vector<double>)) return VAL_BUNDLE_ENTRY_DOUBLEARRAY;
+    if (t == typeid(std::vector<int16_t>)) return VAL_BUNDLE_ENTRY_SHORTARRAY;
+    if (t == typeid(std::vector<char>)) return VAL_BUNDLE_ENTRY_CHARARRAY;
+    if (t == typeid(std::vector<cdroid::CharSequence*>)) return VAL_BUNDLE_ENTRY_CHARSEQ_LIST;
+    if (t == typeid(SparseArray<cdroid::Parcelable*>)) return VAL_SPARSEARRAY;
+    return -1;   // Serializable* and anything else: no face
+}
+
+void Parcel::writeBundle(const Bundle& bundle) {
+    // First pass counts only the encodable entries (drops are logged); the
+    // reader allocates by count up front, so a lying count would poison it.
+    int count = 0;
+    for (const std::string& key : bundle.keySet()) {
+        const any* value = bundle.find(key);
+        const int tag = value != nullptr ? bundleEntryTag(*value) : -1;
+        if (tag < 0) {
+            LOGW("writeBundle: dropping key %s (type has no parcel face)",
+                 key.c_str());
+        } else {
+            count++;
+        }
+    }
+    writeInt(count);
+    for (const std::string& key : bundle.keySet()) {
+        const any* value = bundle.find(key);
+        if (value == nullptr) continue;
+        const int tag = bundleEntryTag(*value);
+        if (tag < 0) continue;
+        writeInt(tag);
+        writeString(key);
+        switch (tag) {
+        case VAL_BOOLEAN: writeInt(any_cast<bool>(*value) ? 1 : 0); break;
+        case VAL_INTEGER: writeInt(any_cast<int>(*value)); break;
+        case VAL_LONG: writeLong(any_cast<int64_t>(*value)); break;
+        case VAL_FLOAT: writeFloat(any_cast<float>(*value)); break;
+        case VAL_DOUBLE: writeDouble(any_cast<double>(*value)); break;
+        case VAL_STRING: writeString(any_cast<std::string>(*value)); break;
+        case VAL_BUNDLE_ENTRY_BYTE: writeByte(any_cast<uint8_t>(*value)); break;
+        case VAL_SHORT: writeInt(any_cast<int16_t>(*value)); break;
+        case VAL_BUNDLE_ENTRY_CHAR: writeByte((uint8_t)any_cast<char>(*value)); break;
+        case VAL_CHARSEQUENCE:
+            writeCharSequence(any_cast<CharSequence*>(*value)->toUTF8());
+            break;
+        case VAL_PARCELABLE:
+            writeParcelable(any_cast<Parcelable*>(*value), 0);
+            break;
+        case VAL_LIST: {
+            const auto& list = any_cast<std::vector<Parcelable*>>(*value);
+            writeInt((int)list.size());
+            for (Parcelable* p : list) writeParcelable(p, 0);
+            break;
+        }
+        case VAL_BUNDLE:
+            writeBundle(*any_cast<Bundle*>(*value));
+            break;
+        case VAL_STRINGARRAY: writeStringArrayList(any_cast<std::vector<std::string>>(*value)); break;
+        case VAL_BYTEARRAY: {
+            const auto& v = any_cast<std::vector<int8_t>>(*value);
+            writeInt((int)v.size());
+            for (int8_t b : v) writeByte((uint8_t)b);
+            break;
+        }
+        case VAL_INTARRAY: {
+            const auto& v = any_cast<std::vector<int>>(*value);
+            writeInt((int)v.size());
+            for (int i : v) writeInt(i);
+            break;
+        }
+        case VAL_LONGARRAY: {
+            const auto& v = any_cast<std::vector<int64_t>>(*value);
+            writeInt((int)v.size());
+            for (int64_t l : v) writeLong(l);
+            break;
+        }
+        case VAL_BOOLEANARRAY: {
+            const auto& v = any_cast<std::vector<bool>>(*value);
+            writeInt((int)v.size());
+            for (bool b : v) writeInt(b ? 1 : 0);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_FLOATARRAY: {
+            const auto& v = any_cast<std::vector<float>>(*value);
+            writeInt((int)v.size());
+            for (float f : v) writeFloat(f);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_DOUBLEARRAY: {
+            const auto& v = any_cast<std::vector<double>>(*value);
+            writeInt((int)v.size());
+            for (double d : v) writeDouble(d);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_SHORTARRAY: {
+            const auto& v = any_cast<std::vector<int16_t>>(*value);
+            writeInt((int)v.size());
+            for (int16_t s : v) writeInt(s);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_CHARARRAY: {
+            const auto& v = any_cast<std::vector<char>>(*value);
+            writeInt((int)v.size());
+            for (char c : v) writeByte((uint8_t)c);
+            break;
+        }
+        case VAL_BUNDLE_ENTRY_CHARSEQ_LIST: {
+            const auto& v = any_cast<std::vector<CharSequence*>>(*value);
+            writeInt((int)v.size());
+            for (CharSequence* c : v) writeCharSequence(c->toUTF8());
+            break;
+        }
+        case VAL_SPARSEARRAY: {
+            const auto& sa = any_cast<SparseArray<Parcelable*>>(*value);
+            writeInt((int)sa.size());
+            for (size_t i = 0; i < sa.size(); i++) {
+                writeInt(sa.keyAt(i));
+                writeParcelable(sa.valueAt(i), 0);
+            }
+            break;
+        }
+        }
+    }
 }
 
 void Parcel::writeStringArrayList(const std::vector<std::string>& val){

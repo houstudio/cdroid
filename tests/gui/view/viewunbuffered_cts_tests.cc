@@ -125,9 +125,14 @@ protected:
          * focus — the results panel is focusable and sits ahead of the
          * content pane, so block it for the fixture's lifetime (the
          * InitialFocusCts parity idiom) and run an enter->leave touch-mode
-         * cycle. */
-        GUIEnvironment::panel()->setDescendantFocusability(
-                ViewGroup::FOCUS_BLOCK_DESCENDANTS);
+         * cycle. -ci builds no pane (panel() == nullptr is the contract,
+         * guienvironment.h:56) — nothing sits ahead there, the block is a
+         * no-op and the nullptr deref would kill the whole gate (the
+         * 8b822671c probe ran bare, where the pane exists). */
+        if (GUIEnvironment::panel() != nullptr) {
+            GUIEnvironment::panel()->setDescendantFocusability(
+                    ViewGroup::FOCUS_BLOCK_DESCENDANTS);
+        }
         GUIEnvironment::stage()->ensureTouchMode(true);
         pumpFor(50);
         GUIEnvironment::stage()->ensureTouchMode(false);

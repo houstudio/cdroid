@@ -60,6 +60,18 @@ private:
     static constexpr int VAL_BOOLEANARRAY = 23;
     static constexpr int VAL_CHARSEQUENCEARRAY = 24;
     static constexpr int VAL_PERSISTABLEBUNDLE = 25;
+    /* Port-internal BUNDLE-ENTRY tags (the AOSP writeValue set carries no
+     * byte/char/short/float[]/double[]/short[]/char[]/CharSequence-list
+     * tags — the in-memory bundle channel defines its own; never on any
+     * wire). Bundle IO (writeBundle/readBundle) types every entry with one
+     * of the VAL_* constants above plus these. */
+    static constexpr int VAL_BUNDLE_ENTRY_BYTE = 29;
+    static constexpr int VAL_BUNDLE_ENTRY_CHAR = 30;
+    static constexpr int VAL_BUNDLE_ENTRY_CHARSEQ_LIST = 31;
+    static constexpr int VAL_BUNDLE_ENTRY_FLOATARRAY = 32;
+    static constexpr int VAL_BUNDLE_ENTRY_DOUBLEARRAY = 33;
+    static constexpr int VAL_BUNDLE_ENTRY_SHORTARRAY = 34;
+    static constexpr int VAL_BUNDLE_ENTRY_CHARARRAY = 35;
     static constexpr int VAL_SIZE = 26;
     static constexpr int VAL_SIZEF = 27;
     static constexpr int VAL_DOUBLEARRAY = 28;
@@ -91,6 +103,10 @@ private:
     size_t mDataPos = 0;
     void ensureAppend(size_t n);
     void readRaw(void* out, size_t n);
+    /* Bundle IO (writeBundle/readBundle): the VAL_* tag for the entry the
+     * any holds, -1 when the type has no parcel face. A member so it can
+     * read the private VAL_* wire constants. */
+    static int bundleEntryTag(const any& value);
 
 public:
     static Parcel* obtain();

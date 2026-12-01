@@ -299,7 +299,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         // scheme
         else if (uri.compare(i,7,"scheme=")==0) {
             if (inSelector) {
-                intent->mData = Uri::parse(value + ":");
+                intent->setDataInternal(Uri::parse(value + ":"));
             } else {
                 scheme = value;
             }
@@ -402,7 +402,7 @@ Intent* Intent::parseUri(const std::string& uri,int flags) {
         }
 
         if (data.length() > 0) {
-            intent->mData = Uri::parse(data);
+            intent->setDataInternal(Uri::parse(data));
         }
     }
 
@@ -581,9 +581,9 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
         }
 
         if (isIntentFragment) {
-            intent->mData = Uri::parse(uri.substr(0, intentFragmentStart));
+            intent->setDataInternal(Uri::parse(uri.substr(0, intentFragmentStart)));
         } else {
-            intent->mData = Uri::parse(uri);
+            intent->setDataInternal(Uri::parse(uri));
         }
 
         if (intent->mAction.empty()) {
@@ -1390,8 +1390,13 @@ Intent& Intent::setAction(const std::string& action) {
     return *this;
 }
 
-Intent& Intent::setData(Uri* data) {
+void Intent::setDataInternal(Uri* data) {
+    if (data != mData) delete mData;
     mData = data;
+}
+
+Intent& Intent::setData(Uri* data) {
+    setDataInternal(data);
     mType.clear();
     return *this;
 }
@@ -1401,7 +1406,9 @@ Intent& Intent::setDataAndNormalize(Uri& data) {
 }
 
 Intent& Intent::setType(const std::string& type) {
-    mData = nullptr;
+    // AOSP: mData = null — the port frees the Uri it owns (vg: 232B
+    // definitely lost on the CTS setData->setType chain; no GC to absorb).
+    setDataInternal(nullptr);
     mType = type;
     return *this;
 }
@@ -1806,6 +1813,12 @@ Intent& Intent::setComponent(ComponentName component) {
 Intent& Intent::setClassName(Context* packageContext,const std::string& className) {
     mComponent = ComponentName(packageContext->getPackageName(), className);
     return *this;
+}
+
+// android-36 Intent.java:11500 — the body is exactly setClassName(packageContext,
+// cls.getName()); the className string IS the Class stand-in (no reflection).
+Intent& Intent::setClass(Context* packageContext, const std::string& className) {
+    return setClassName(packageContext, className);
 }
 
 Intent& Intent::setClassName(const std::string& packageName, const std::string& className) {

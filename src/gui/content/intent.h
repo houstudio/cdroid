@@ -163,6 +163,10 @@ private:
     std::string mType;
     std::string mPackage;
     ComponentName mComponent;
+    /* AOSP setDataInternal(Object) (Intent.java): every mData overwrite goes
+     * through here — the port frees the owned Uri first (AOSP's GC absorbs
+     * the old reference; ~Intent deletes only the final holder). */
+    void setDataInternal(Uri* data);
     int mFlags = 0;
     std::set<std::string> mCategories;
     Bundle* mExtras = nullptr;
@@ -315,6 +319,18 @@ public:
     }
 
     std::vector<Parcelable*> getParcelableArrayExtra(const std::string& name);
+    /* API 33 type-safe face (Intent.java:9623) — same contract as the
+     * ArrayList variant above: a null dynamic_cast is the Java null, any
+     * mismatching element nulls the whole result. */
+    template<typename T> std::vector<T*> getParcelableArrayExtra(const std::string& name) {
+        std::vector<T*> out;
+        for (Parcelable* p : getParcelableArrayExtra(name)) {
+            T* t = dynamic_cast<T*>(p);
+            if (t == nullptr) return std::vector<T*>();   // Java null
+            out.push_back(t);
+        }
+        return out;
+    }
 
     //Serializable getSerializableExtra(const std::string&name);
 
@@ -478,7 +494,11 @@ public:
 
     Intent& setClassName(const std::string& packageName, const std::string& className);
 
-    //Intent& setClass(Context* packageContext, Class<?> cls);
+    /* android-36 Intent.java:11500 setClass(Context, Class<?>) — the body is
+     * exactly setClassName(packageContext, cls.getName()). C++ has no Class
+     * objects; the port's no-reflection convention (the CREATOR registry's)
+     * takes the class NAME the caller would have reflected. */
+    Intent& setClass(Context* packageContext, const std::string& className);
 
     void setSourceBounds(const Rect* r);
 
