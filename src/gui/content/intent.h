@@ -74,6 +74,10 @@ public:
     static constexpr int URI_ANDROID_APP_SCHEME = 1<<1;
     static constexpr int URI_ALLOW_UNSAFE = 1<<2;
     ///////////////////////////////////////////////////////////////////////
+    // android-36 Intent.java:63 ACTION_CHOOSER + the chooser extras.
+    static constexpr const char*const ACTION_CHOOSER = "android.intent.action.CHOOSER";
+    static constexpr const char*const EXTRA_INTENT = "android.intent.extra.INTENT";
+    static constexpr const char*const EXTRA_TITLE = "android.intent.extra.TITLE";
     static constexpr const char*const ACTION_MAIN = "android.intent.action.MAIN";
     // Time domain (Intent.java:2607/2624): "time set" and the zone change.
     // Delivered in-process through core/TimeChangeHub (no Context broadcast
@@ -544,6 +548,12 @@ public:
 
     void readFromParcel(Parcel& in);
 
+    /* android-36 Intent.createChooser (Intent.java:1429-1486): wrap the
+     * target in an ACTION_CHOOSER intent (EXTRA_INTENT + optional
+     * EXTRA_TITLE). Title takes the value face (std::string; empty = the
+     * Java null arm) — a CharSequence* would borrow with no owner in the
+     * extras slot. The IntentSender variant waits on the sender face. */
+    static Intent* createChooser(Intent* target, const std::string& title);
     static Intent* parseIntent(XmlPullParser& parser, const AttributeSet& attrs);
 
     //void saveToXml(XmlSerializer& out);

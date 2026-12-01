@@ -599,6 +599,19 @@ Intent* Intent::getIntentOld(const std::string& uri, int flags) {
     return intent;
 }
 
+// android-36 Intent.createChooser (Intent.java:1429-1486): the chooser
+// wraps the target as EXTRA_INTENT with the optional EXTRA_TITLE. The
+// IntentSender third arm (EXTRA_CHOSEN_COMPONENT_INTENT_SENDER) waits on
+// the sender face; the CTS's PM line stays the honest gap.
+Intent* Intent::createChooser(Intent* target, const std::string& title) {
+    Intent* intent = new Intent(std::string(ACTION_CHOOSER));
+    intent->putExtra(EXTRA_INTENT, (Parcelable*)target);
+    if (!title.empty()) {
+        intent->putExtra(EXTRA_TITLE, title);
+    }
+    return intent;
+}
+
 #if 0
 interface CommandOptionHandler {
     bool handleOption(std::string opt, ShellCommand cmd);
@@ -2484,6 +2497,7 @@ const bool sIntentParcelCreatorRegistered = [] {
 
 #if 0
 // parseIntent: parked half-translation (its CTS case skips with it).
+
 Intent* Intent::parseIntent(XmlPullParser& parser,const AttributeSet& attrs){
     Intent* intent = new Intent();
 

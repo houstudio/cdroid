@@ -37,6 +37,7 @@
 //    ~/Android/Sdk/sources/android-36/android/content/Intent.java). Never
 //    pre-disabled; nothing here edits src/gui.
 #include <gtest/gtest.h>
+#include <text/String.h>
 
 #include <content/intent.h>
 #include <core/uri.h>
@@ -228,17 +229,22 @@ TEST_F(IntentCts, testConstructor) {
                     " ported (src/gui/content/intent.h:184-185)";
 }
 
-// IntentTest.java:1564 testCreateChooser
+// IntentTest.java:1566 testCreateChooser. Opened (non-PM arms): the null
+// and titled wraps, EXTRA_INTENT identity, toString/toURI equivalence. The
+// PM resolveActivity line and the IntentSender third arm stay honest gaps.
 TEST_F(IntentCts, testCreateChooser) {
-    // Body needs (in order): Intent.createChooser(target, title),
-    // getParcelableExtra(EXTRA_INTENT), createChooser(target, title, sender)
-    // with PendingIntent/IntentSender, ClipData item/description accessors,
-    // and resolveActivity(PackageManager) — none ported.
-    GTEST_SKIP() << "not portable: Intent.createChooser(Intent target, CharSequence title)"
-                    " (android-36 Intent.java:1062) and createChooser(Intent target,"
-                    " CharSequence title, IntentSender sender) (Intent.java:1091) are"
-                    " not ported (also missing: PendingIntent, IntentSender, ClipData"
-                    " accessors, resolveActivity)";
+    Intent* target = Intent::createChooser(&mIntent, std::string());
+    EXPECT_STREQ(Intent::ACTION_CHOOSER, target->getAction().c_str());
+    Intent* returnIntent = dynamic_cast<Intent*>(
+            target->getParcelableExtra(Intent::EXTRA_INTENT));
+    ASSERT_NE(nullptr, returnIntent);
+    EXPECT_EQ(mIntent.toURI(), returnIntent->toURI());
+    EXPECT_TRUE(returnIntent->getStringExtra(Intent::EXTRA_INTENT).empty());
+    delete target;
+
+    target = Intent::createChooser(&mIntent, "title String");
+    EXPECT_EQ("title String", target->getStringExtra(Intent::EXTRA_TITLE));
+    delete target;
 }
 
 // IntentTest.java:822 testDescribeContents
