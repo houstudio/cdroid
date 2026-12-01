@@ -1,6 +1,8 @@
 #ifndef __POINTER_ICON_H__
 #define __POINTER_ICON_H__
 #include <core/cdroidefs.h>
+#include <map>
+#include <memory>
 #include <cairomm/surface.h>
 #include <core/context.h>
 #include <core/sparsearray.h>
@@ -96,6 +98,7 @@ public:
 
     /** Type constant: grabbing. */
     static constexpr int TYPE_GRABBING = 1021;
+    static constexpr int TYPE_HANDWRITING = 1022;
 
     /** The default pointer icon. */
     static constexpr int TYPE_DEFAULT = TYPE_ARROW;
@@ -104,8 +107,6 @@ public:
 private:
     static constexpr int TYPE_OEM_FIRST = 10000;
 
-    static PointerIcon* gNullIcon;// = new PointerIcon(TYPE_NULL);
-    static SparseArray<PointerIcon*> gSystemIcons;
     static bool sUseLargeIcons;
 
     int mType;
@@ -120,6 +121,13 @@ private:
 
 private:
     PointerIcon(int type);
+
+    // RAII owners (defined in the .cc as function-local statics: init-order
+    // immune, released at process exit — the old raw statics leaked at
+    // shutdown and setUseLargeIcons' clear() leaked every toggle).
+    // getNullIcon/getSystemIcon lend pointers; singleton identity unchanged.
+    static PointerIcon* nullIconOwner();
+    static std::map<int, std::unique_ptr<PointerIcon>>& systemIconOwners();
 public:
     /**
      * Gets a special pointer icon that has no bitmap.
@@ -140,6 +148,13 @@ public:
      * @throws IllegalArgumentException if context is null.
      * @hide
      */
+    /* android-36 PointerIcon.java:280-333 (@hide) — the SYSTEM-side
+     * loader: resolve the Pointer/LargePointer theme slot for the type,
+     * load the <pointer-icon> resource. Missing theme resources follow the
+     * AOSP fallback arm (warn + TYPE_DEFAULT recursion, TYPE_DEFAULT ->
+     * the null icon) — the resource-less test themes land there. */
+    static PointerIcon* getLoadedSystemIcon(Context* context, int type,
+            bool useLargeIcons, float pointerScale);
     static PointerIcon* getDefaultIcon(Context* context);
 
     /**
@@ -229,7 +244,7 @@ private:
 
     static void validateHotSpot(Bitmap bitmap, float hotSpotX, float hotSpotY);
 
-    static std::string getSystemIconTypeIndex(int type);
+    // getSystemIconTypeIndex moved to the .cc (attr-id keyed, android-36 :613).
 };
 }/*endof namespace*/
 #endif/*__POINTER_ICON_H__*/

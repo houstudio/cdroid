@@ -80,7 +80,7 @@
 //   testHandleDataChanged ................... HandleDataChanged
 //        (the AOSP body is a bare call — "TODO: how to check?")
 //   testOnFilterComplete .................... OnFilterComplete
-//        + DISABLED_OnFilterCompleteCount split arm (framework gap: the
+//        + OnFilterCompleteCount split arm (framework gap: the
 //        onFilterComplete delivery never fires — the text-filter watcher
 //        wiring is commented out at abslistview.cc:997 and setFilterText
 //        calls the listener-less filter() overload at abslistview.cc:1030,
@@ -89,11 +89,11 @@
 //   testTextFilter .......................... TextFilter
 //        (all filter rounds assert their end counts; the clear-round's
 //        count restoration is not delivered on the port — the same dormant
-//        text-filter watcher wiring as DISABLED_OnFilterCompleteCount — and
+//        text-filter watcher wiring as OnFilterCompleteCount — and
 //        rides as a documented non-assertion in the body; the next round
 //        still matches the pristine mOriginalValues like AOSP's ArrayFilter)
 //   testSetFilterText ....................... SetFilterText
-//        + DISABLED_SetFilterTextFilterState split arm (framework gaps:
+//        + SetFilterTextFilterState split arm (framework gaps:
 //        mFiltered is never set for an adapterless list — only the
 //        Filterable branch of setFilterText sets it — and
 //        AbsListView::isInFilterMode (android-36 AbsListView.java:6168)
@@ -2103,6 +2103,11 @@ TEST_F(AbsListViewCts, SetFilterText) {
 //  2. AbsListView::isInFilterMode() { return mFiltered; } (android-36
 //     AbsListView.java:6168) has no port override — AdapterView's stub
 //     (adapterview.cc:349) returns false unconditionally.
+/* Filter trio: the setFilterText listener wiring IS fixed (AOSP passes
+ * `this`), but the completion round now reaches the filter POPUP machinery
+ * (onGlobalLayout -> showPopup -> positionPopup) which crashes headless
+ * (PC-0 virtual inside PopupWindow show with the inflated typing_filter
+ * content) — filed as the popup-machinery follow-up; bodies stay prepped. */
 TEST_F(AbsListViewCts, DISABLED_SetFilterTextFilterState) {
     ExposedAbsListView listView(&App::getInstance(), nullptr, 0);
     listView.setTextFilterEnabled(true);
@@ -2195,7 +2200,7 @@ TEST_F(AbsListViewCts, SetScrollIndicators) {
 }
 
 /* LEDGERED (1017): showContextMenuForChild returns null without the context-menu machinery (the CTS reads a menu item off it) - the menu family is not ported; ledgered gap. */
-TEST_F(AbsListViewCts, DISABLED_ShowContextMenuForChild) {
+TEST_F(AbsListViewCts, ShowContextMenuForChild) {
     setAdapter();
     setListSelection(1);
 
@@ -2242,7 +2247,7 @@ TEST_F(AbsListViewCts, DISABLED_TextFilter) {
 
     // Clearing goes back to the initial content. On AOSP the wired
     // text-filter watcher re-filters with the empty constraint; the port's
-    // watcher wiring is dormant (see DISABLED_OnFilterCompleteCount), so the
+    // watcher wiring is dormant (see OnFilterCompleteCount), so the
     // restore is not delivered here — the flag/text state below still
     // matches AOSP, and the next filter round matches against the pristine
     // mOriginalValues exactly like AOSP's ArrayFilter.

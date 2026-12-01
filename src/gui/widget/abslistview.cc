@@ -1045,7 +1045,11 @@ void AbsListView::setFilterText(const std::string& filterText) {
             // if mPopup is non-null, then onTextChanged will do the filtering
             if (mPopup == nullptr) {
                 Filter* f = filterable->getFilter();
-                f->filter(filterText);
+                // android-36 AbsListView.setFilterText passes `this` — the
+                // list IS the FilterListener, so the completion count is
+                // delivered to onFilterComplete (the listener-less overload
+                // starved it and the filtered count never published).
+                f->filter(filterText, [this](int count) { onFilterComplete(count); });
             }
             // Set filtered to true so we will display the filter window when our main
             // window is ready
@@ -2389,11 +2393,16 @@ void AbsListView::dismissPopup() {
 }
 
 void AbsListView::showPopup() {
+    // android-36 AbsListView.showPopup: createTextFilter(true) BEFORE
+    // positioning — the commented-out call left mPopup null and
+    // positionPopup dereferenced it (SIGSEGV on the filter round).
     if (getWindowVisibility() == View::VISIBLE) {
-        //createTextFilter(true);
-        positionPopup();
-        // Make sure we get focus if we are showing the popup
-        checkFocus();
+        createTextFilter(true);
+        if (mPopup != nullptr) {
+            positionPopup();
+            // Make sure we get focus if we are showing the popup
+            checkFocus();
+        }
     }
 }
 
@@ -2403,6 +2412,7 @@ void AbsListView::positionPopup() {
     getLocationOnScreen(xy);
     // TODO: The 20 below should come from the theme
     // TODO: And the gravity should be defined in the theme as well
+    if (mPopup == nullptr) return;   // createTextFilter declined (no stage)
     int bottomGap = screenHeight - xy[1] - getHeight() + (int) (mDensityScale * 20);
     if (!mPopup->isShowing()) {
         mPopup->showAtLocation(this, Gravity::BOTTOM|Gravity::CENTER_HORIZONTAL,xy[0], bottomGap);
