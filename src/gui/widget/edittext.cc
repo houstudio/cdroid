@@ -69,7 +69,7 @@ EditText::EditText(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         // AOSP's ctor seeding — leaves the listener locale-swappable.
         setInputType(EditorInfo::TYPE_CLASS_TEXT);
     }
-    setMovementMethod(ArrowKeyMovementMethod::getInstance());
+    setMovementMethod(getDefaultMovementMethod());
     // Android-aligned: an EditText's buffer is Editable from construction via
     // setText(EDITABLE) — not a runtime setEditable() conversion. setText also
     // creates the Editor and syncs mTransformed, so the Layout draws the same
@@ -115,6 +115,11 @@ Editable& EditText::getText() {
 
 bool EditText::getDefaultEditable() const{
     return true;
+}
+
+MovementMethod* EditText::getDefaultMovementMethod() const {
+    // android-36 EditText.java:197-199.
+    return ArrowKeyMovementMethod::getInstance();
 }
 
 int EditText::commitText(const std::wstring&ws){

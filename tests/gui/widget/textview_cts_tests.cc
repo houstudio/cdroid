@@ -459,46 +459,117 @@ TEST_F(TextViewCts, AccessKeyListener) {
     mTextView->setKeyListener(nullptr);
 }
 
-// testFontWeightAdjustment_* (8 cases): Configuration.fontWeightAdjustment is
-// the driver and the field is absent from the port's Configuration
-// (android-36 android/content/res/Configuration.java:409
-//  `public int fontWeightAdjustment;`; consumed at TextView.java:4662).
-// Skips, not reds: the input knob does not exist.
-#define FONT_WEIGHT_ADJUSTMENT_SKIP \
-    GTEST_SKIP() << "Configuration.fontWeightAdjustment is not ported " \
-                    "(android-36 Configuration.java:409; consumed by " \
-                    "TextView.java:4662) — no knob to drive the adjustment"
-
+// testFontWeightAdjustment_* (8 cases). Opened: Configuration carries
+// fontWeightAdjustment (FONT_WEIGHT_ADJUSTMENT_UNDEFINED = MAX_VALUE), and
+// TextView applies it in setTypeface (clamped weight create, DEFAULT_BOLD for
+// a null face) with getTypeface returning the pre-adjustment original.
+// Adaptation: the CTS reads the fixture view's default weight; here an
+// explicit Typeface::DEFAULT anchors it at 400.
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextEnabled_typefaceNull_textIsBolded) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    tv->setTypeface(Typeface::DEFAULT);
+    const int defaultFontWeight = tv->getTypeface()->getWeight();
+    tv->setTypeface(nullptr);
+
+    Configuration cf;
+    const int fontWeightAdjustment = FontStyle::FONT_WEIGHT_BOLD - defaultFontWeight;
+    cf.fontWeightAdjustment =
+            fontWeightAdjustment <= 0 ? FontStyle::FONT_WEIGHT_MAX : fontWeightAdjustment;
+    tv->dispatchConfigurationChanged(cf);
+
+    EXPECT_EQ(Typeface::DEFAULT_BOLD, tv->getPaint().getTypeface());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextEnabled_textIsBolded) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    tv->setTypeface(Typeface::DEFAULT);
+    const int defaultFontWeight = tv->getTypeface()->getWeight();
+
+    Configuration cf;
+    const int fontWeightAdjustment = FontStyle::FONT_WEIGHT_BOLD - defaultFontWeight;
+    cf.fontWeightAdjustment =
+            fontWeightAdjustment <= 0 ? FontStyle::FONT_WEIGHT_MAX : fontWeightAdjustment;
+    tv->dispatchConfigurationChanged(cf);
+
+    EXPECT_EQ(FontStyle::FONT_WEIGHT_BOLD, tv->getPaint().getTypeface()->getWeight());
+    EXPECT_EQ(defaultFontWeight, tv->getTypeface()->getWeight());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextDisabled_textIsUnbolded) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    tv->setTypeface(Typeface::DEFAULT);
+    const int defaultFontWeight = tv->getTypeface()->getWeight();
+
+    Configuration cf;
+    const int fontWeightAdjustment = FontStyle::FONT_WEIGHT_BOLD - defaultFontWeight;
+    cf.fontWeightAdjustment =
+            fontWeightAdjustment <= 0 ? FontStyle::FONT_WEIGHT_MAX : fontWeightAdjustment;
+    tv->dispatchConfigurationChanged(cf);
+    cf.fontWeightAdjustment = 0;
+    tv->dispatchConfigurationChanged(cf);
+
+    EXPECT_EQ(defaultFontWeight, tv->getPaint().getTypeface()->getWeight());
+    EXPECT_EQ(defaultFontWeight, tv->getTypeface()->getWeight());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextEnabled_originalTypefaceKeptWhenEnabled) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    Configuration cf;
+    cf.fontWeightAdjustment = FontStyle::FONT_WEIGHT_BOLD - FontStyle::FONT_WEIGHT_NORMAL;
+    tv->dispatchConfigurationChanged(cf);
+    tv->setTypeface(Typeface::MONOSPACE);
+
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
+
+    Typeface* forceBoldedPaintTf = tv->getPaint().getTypeface();
+    EXPECT_TRUE(forceBoldedPaintTf->isBold());
+    EXPECT_EQ(Typeface::create(Typeface::MONOSPACE, FontStyle::FONT_WEIGHT_BOLD, false),
+              forceBoldedPaintTf);
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextDisabled_originalTypefaceIsKept) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    Configuration cf;
+    cf.fontWeightAdjustment = 0;
+    tv->dispatchConfigurationChanged(cf);
+    tv->setTypeface(Typeface::MONOSPACE);
+
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getPaint().getTypeface());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_forceBoldTextEnabled_boldTypefaceIsBolded) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    Typeface* originalTypeface = Typeface::create(Typeface::MONOSPACE, Typeface::BOLD);
+    std::unique_ptr<TextView> tv(createTextView());
+    Configuration cf;
+    cf.fontWeightAdjustment = FontStyle::FONT_WEIGHT_BOLD - FontStyle::FONT_WEIGHT_NORMAL;
+    tv->dispatchConfigurationChanged(cf);
+    tv->setTypeface(originalTypeface);
+
+    EXPECT_EQ(originalTypeface, tv->getTypeface());
+    EXPECT_EQ(FontStyle::FONT_WEIGHT_MAX, tv->getPaint().getTypeface()->getWeight());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_adjustmentIsNegative_fontWeightIsLower) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    Configuration cf;
+    cf.fontWeightAdjustment = -200;
+    tv->dispatchConfigurationChanged(cf);
+    tv->setTypeface(Typeface::MONOSPACE);
+
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
+    EXPECT_EQ(200, tv->getPaint().getTypeface()->getWeight());
 }
 
 TEST_F(TextViewCts, FontWeightAdjustment_adjustmentIsNegative_fontWeightIsMinimum) {
-    FONT_WEIGHT_ADJUSTMENT_SKIP;
+    std::unique_ptr<TextView> tv(createTextView());
+    Configuration cf;
+    cf.fontWeightAdjustment = -500;
+    tv->dispatchConfigurationChanged(cf);
+    tv->setTypeface(Typeface::MONOSPACE);
+
+    EXPECT_EQ(Typeface::MONOSPACE, tv->getTypeface());
+    EXPECT_EQ(FontStyle::FONT_WEIGHT_MIN, tv->getPaint().getTypeface()->getWeight());
 }
 
 TEST_F(TextViewCts, AccessMovementMethod) {
@@ -2848,8 +2919,21 @@ TEST_F(TextViewCts, GetDefaultEditable) {
 }
 
 TEST_F(TextViewCts, GetDefaultMovementMethod) {
-    GTEST_SKIP() << "protected TextView.getDefaultMovementMethod() is not "
-                    "ported (android-36 TextView.java:2570)";
+    // Opened: the protected virtual landed — TextView's own is null (the
+    // CTS comment: "does nothing, always return null"); EditText's override
+    // (ArrowKeyMovementMethod) is asserted via the EditText fixture.
+    class GapMovementProbeView : public TextView {
+    public:
+        explicit GapMovementProbeView(Context* c) : TextView(c) {}
+        MovementMethod* defaultMovementMethod() const {
+            return getDefaultMovementMethod();
+        }
+    };
+    GapMovementProbeView textView(&App::getInstance());
+    EXPECT_EQ(nullptr, textView.defaultMovementMethod());
+
+    EditText editText(&App::getInstance());
+    EXPECT_EQ(ArrowKeyMovementMethod::getInstance(), editText.getMovementMethod());
 }
 
 TEST_F(TextViewCts, GetExtendedPaddingTop) {
@@ -2985,7 +3069,18 @@ TEST_F(TextViewCts, GetMarqueeRepeatLimit) {
 }
 
 TEST_F(TextViewCts, GetUrls) {
-    GTEST_SKIP() << "getUrls() is not ported (android-36 TextView.java:5838)";
+    // Opened: getUrls landed (all URLSpans over the text; a plain buffer
+    // has none).
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_EQ(0u, tv->getUrls().size());
+
+    const std::u16string url = u"http://www.google.com";
+    const std::u16string email = u"name@gmail.com";
+    SpannableString* spannable = new SpannableString(
+            url + u" mailto:" + email);
+    spannable->setSpan(new URLSpan("http://www.google.com"), 0, (int) url.length(), 0);
+    tv->setText(spannable, TextView::BufferType::SPANNABLE);
+    EXPECT_EQ(1u, tv->getUrls().size());
 }
 
 TEST_F(TextViewCts, GetResolvedTextAlignment) {
@@ -3270,9 +3365,17 @@ TEST_F(TextViewCts, AccessImeOptions) {
 }
 
 TEST_F(TextViewCts, AccessImeActionLabel) {
-    GTEST_SKIP() << "setImeActionLabel(CharSequence, int)/getImeActionLabel()/"
-                    "getImeActionId() are not ported (android-36 TextView.java:"
-                    "8249/8263/8275)";
+    // Opened: the InputContentType-backed accessors landed (null/0 defaults,
+    // borrowed label round-trip).
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_EQ(nullptr, tv->getImeActionLabel());
+    EXPECT_EQ(0, tv->getImeActionId());
+
+    String* label = new String("pinyin");
+    tv->setImeActionLabel(label, 1);
+    EXPECT_EQ("pinyin", tv->getImeActionLabel()->toUTF8());
+    EXPECT_EQ(1, tv->getImeActionId());
+    delete label;
 }
 
 TEST_F(TextViewCts, AccessImeHintLocales) {
@@ -3301,9 +3404,16 @@ TEST_F(TextViewCts, AccessInputExtras) {
 }
 
 TEST_F(TextViewCts, AccessPrivateImeOptions) {
-    GTEST_SKIP() << "IME family: setPrivateImeOptions(String)/"
-                    "getPrivateImeOptions() are not ported (android-36 "
-                    "TextView.java:8385/8398)";
+    // Opened: the storage accessors landed (empty string = Java null — the
+    // null arm of the CTS maps to clearing).
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_TRUE(tv->getPrivateImeOptions().empty());
+
+    tv->setPrivateImeOptions("com.example.myapp.SpecialMode=3");
+    EXPECT_EQ("com.example.myapp.SpecialMode=3", tv->getPrivateImeOptions());
+
+    tv->setPrivateImeOptions("");
+    EXPECT_TRUE(tv->getPrivateImeOptions().empty());
 }
 
 TEST_F(TextViewCts, AccessContentType) {
@@ -4361,26 +4471,30 @@ TEST_F(TextViewCts, AutoSizeUniform_getSetAutoSizeMaxTextSize) {
     delete textView;
 }
 
+// Opened: the validation throws std::invalid_argument (AOSP IAE) where it
+// used to FATAL() the process — the four bad-parameter arms assert the throw.
 TEST_F(TextViewCts, AutoSizeUniform_throwsException_whenMaxLessThanMin) {
-    GTEST_SKIP() << "the port validateAndSetAutoSizeTextTypeUniformConfiguration "
-                    "FATAL()s (process abort) where AOSP throws IllegalArgument"
-                    "Exception (android-36 TextView.java:2103) — running the case "
-                    "kills the test binary";
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_THROW(tv->setAutoSizeTextTypeUniformWithConfiguration(
+            10, 9, 1, TypedValue::COMPLEX_UNIT_SP), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_throwsException_minLessThanZero) {
-    GTEST_SKIP() << "the port validation FATAL()s instead of throwing Illegal"
-                    "ArgumentException (android-36 TextView.java:2103)";
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_THROW(tv->setAutoSizeTextTypeUniformWithConfiguration(
+            -1, 9, 1, TypedValue::COMPLEX_UNIT_SP), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_throwsException_maxLessThanZero) {
-    GTEST_SKIP() << "the port validation FATAL()s instead of throwing Illegal"
-                    "ArgumentException (android-36 TextView.java:2103)";
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_THROW(tv->setAutoSizeTextTypeUniformWithConfiguration(
+            10, -1, 1, TypedValue::COMPLEX_UNIT_SP), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_throwsException_granularityLessThanZero) {
-    GTEST_SKIP() << "the port validation FATAL()s instead of throwing Illegal"
-                    "ArgumentException (android-36 TextView.java:2103)";
+    std::unique_ptr<TextView> tv(createTextView());
+    EXPECT_THROW(tv->setAutoSizeTextTypeUniformWithConfiguration(
+            10, 20, -1, TypedValue::COMPLEX_UNIT_SP), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_equivalentConfigurations) {

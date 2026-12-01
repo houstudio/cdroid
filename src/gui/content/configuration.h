@@ -37,6 +37,12 @@ public:
      * to the base density scaling.
      */
     float fontScale;
+    // android-36 Configuration.java:396/:409 — the bold-text accessibility
+    // weight adjustment; Integer.MAX_VALUE (not 0) is the "unset" sentinel,
+    // and 0 explicitly means "no adjustment" (a distinct, reachable state).
+    static constexpr int FONT_WEIGHT_ADJUSTMENT_UNDEFINED =
+            (int)0x7fffffff;   // Integer.MAX_VALUE
+    int fontWeightAdjustment = FONT_WEIGHT_ADJUSTMENT_UNDEFINED;
 
     /**
      * IMSI MCC (Mobile Country Code), corresponding to

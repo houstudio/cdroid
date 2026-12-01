@@ -25,6 +25,9 @@ namespace cdroid{
 class CDROID_PUBLIC_API EditText:public TextView{
 protected:
     bool getDefaultEditable()const override;
+    // android-36 EditText.getDefaultMovementMethod (EditText.java:197):
+    // ArrowKeyMovementMethod — the ctor installs it through here.
+    MovementMethod* getDefaultMovementMethod()const override;
     int commitText(const std::wstring&ws)override;
 public:
     /* Inline composing (InputConnection.setComposingText family) - Editor

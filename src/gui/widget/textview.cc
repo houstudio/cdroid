@@ -839,7 +839,7 @@ void TextView::initView() {
     mBoring = nullptr;//new BoringLayout::Metrics;
     mHintBoring = nullptr;//new BoringLayout::Metrics;
     mLastLayoutDirection = -1;
-    mFontWeightAdjustment= 16;//INT_MAX;
+    mFontWeightAdjustment = Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED;   // was "= 16" (typo for INT_MAX)
     mMarqueeFadeMode = MARQUEE_FADE_NORMAL;
     mHorizontallyScrolling =false;
     mNeedsAutoSizeText = false;
@@ -901,6 +901,12 @@ void TextView::onConfigurationChanged(Configuration& newConfig){
     // activity recreation).
     if (!mLocalesChanged) {
         mTextPaint.setTextLocales(LocaleList::getDefault());
+    }
+    // android-36 TextView.java:4662-4665 — re-apply the typeface when the
+    // bold-text adjustment changed (setTypeface reads the new value).
+    if (mFontWeightAdjustment != newConfig.fontWeightAdjustment) {
+        mFontWeightAdjustment = newConfig.fontWeightAdjustment;
+        setTypeface(getTypeface());
     }
     if (mLayout != nullptr) {
         nullLayouts();
@@ -1141,18 +1147,27 @@ bool TextView::setupAutoSizeUniformPresetSizesConfiguration() {
 
 void TextView::validateAndSetAutoSizeTextTypeUniformConfiguration(float autoSizeMinTextSizeInPx,
         float autoSizeMaxTextSizeInPx, float autoSizeStepGranularityInPx) {
-    // First validate.
+    // First validate. android-36 TextView.java:7690-7718 throws
+    // IllegalArgumentException (the old FATAL()s aborted the process — a
+    // port deviation; the CTS arms assert the throw).
     if (autoSizeMinTextSizeInPx <= 0) {
-        FATAL("Minimum auto-size text size (%dpx) is less or equal to (0px)",autoSizeMinTextSizeInPx);
+        throw std::invalid_argument(
+                "Minimum auto-size text size (" + std::to_string((int)autoSizeMinTextSizeInPx)
+                + "px) is less or equal to (0px)");
     }
 
     if (autoSizeMaxTextSizeInPx <= autoSizeMinTextSizeInPx) {
-        FATAL("Maximum auto-size text size (%dpx) is less or equal to minimum auto-size text size (%dpx)",
-              autoSizeMaxTextSizeInPx,autoSizeMinTextSizeInPx);
+        throw std::invalid_argument(
+                "Maximum auto-size text size (" + std::to_string((int)autoSizeMaxTextSizeInPx)
+                + "px) is less or equal to minimum auto-size text size ("
+                + std::to_string((int)autoSizeMinTextSizeInPx) + "px)");
     }
 
     if (autoSizeStepGranularityInPx <= 0) {
-        FATAL("The auto-size step granularity (%d px) is less or equal to (0px)",autoSizeStepGranularityInPx);
+        throw std::invalid_argument(
+                "The auto-size step granularity ("
+                + std::to_string((int)autoSizeStepGranularityInPx)
+                + " px) is less or equal to (0px)");
     }
 
     // All good, persist the configuration.
@@ -1545,6 +1560,9 @@ void TextView::applyTextAppearance(class TextAppearanceAttributes *attr) {
     if ((attr->mTypefaceIndex != -1) && !attr->mFontFamilyExplicit) {
         attr->mFontFamily.clear();
     }
+    // android-36 TextView.java:1872 — read the adjustment before the attr
+    // application so attr-driven setTypeface calls already see it.
+    mFontWeightAdjustment = getContext()->getResources().getConfiguration().fontWeightAdjustment;
     setTypefaceFromAttrs(attr->mFontTypeface, attr->mFontFamily,
                          attr->mTypefaceIndex, attr->mTextStyle, attr->mFontWeight);
 
@@ -4862,6 +4880,24 @@ void TextView::resetResolvedDrawables() {
 }
 
 void TextView::setTypeface(Typeface* tf) {
+    // android-36 TextView.java:4831-4852 — keep the caller's face as the
+    // pre-adjustment original, then apply the configuration bold-text
+    // adjustment on top (clamped to [FONT_WEIGHT_MIN, FONT_WEIGHT_MAX]).
+    mOriginalTypeface = tf;
+    if (mFontWeightAdjustment != 0
+            && mFontWeightAdjustment != Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
+        if (tf == nullptr) {
+            // fixNullTypefaceBolding flag on: a null face bolds outright.
+            tf = Typeface::DEFAULT_BOLD;
+        } else {
+            const int newWeight = std::min(
+                    std::max(tf->getWeight() + mFontWeightAdjustment,
+                             FontStyle::FONT_WEIGHT_MIN),
+                    FontStyle::FONT_WEIGHT_MAX);
+            const bool italic = (tf->getStyle() & Typeface::ITALIC) != 0;
+            tf = Typeface::create(tf, newWeight, italic);
+        }
+    }
     if(mTextPaint.getTypeface()!=tf) {
         mTextPaint.setTypeface(tf);
         if (mLayout != nullptr) {
@@ -4873,7 +4909,8 @@ void TextView::setTypeface(Typeface* tf) {
 }
 
 Typeface*TextView::getTypeface()const {
-    return mTextPaint.getTypeface();
+    // android-36 TextView.java:4872-4874 — the caller's face, pre-adjustment.
+    return mOriginalTypeface;
 }
 
 int TextView::getTypefaceStyle() const {
@@ -6070,6 +6107,58 @@ void TextView::setOnEditorActionListener(const OnEditorActionListener& l) {
     createEditorIfNeeded();
     mEditor->createInputContentTypeIfNeeded();
     mEditor->mInputContentType->onEditorActionListener = l;
+}
+
+void TextView::setImeActionLabel(CharSequence* label, int actionId) {
+    // android-36 TextView.java:8153-8159 — the label is borrowed (AOSP
+    // aliases the caller's reference).
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->imeActionLabel = label;
+    mEditor->mInputContentType->imeActionId = actionId;
+}
+
+CharSequence* TextView::getImeActionLabel() const {
+    if (mEditor == nullptr) return nullptr;
+    return mEditor->mInputContentType ? mEditor->mInputContentType->imeActionLabel : nullptr;
+}
+
+int TextView::getImeActionId() const {
+    if (mEditor == nullptr || mEditor->mInputContentType == nullptr) return 0;
+    return mEditor->mInputContentType->imeActionId;
+}
+
+void TextView::setPrivateImeOptions(const std::string& type) {
+    // android-36 TextView.java:8306-8309 — null clears (empty string here).
+    createEditorIfNeeded();
+    mEditor->createInputContentTypeIfNeeded();
+    mEditor->mInputContentType->privateImeOptions = type;
+}
+
+std::string TextView::getPrivateImeOptions() const {
+    if (mEditor == nullptr || mEditor->mInputContentType == nullptr) return std::string();
+    return mEditor->mInputContentType->privateImeOptions;
+}
+
+std::vector<URLSpan*> TextView::getUrls() const {
+    // android-36 TextView.java:5837-5840 — all URLSpans over the text; a
+    // plain (non-Spanned) buffer has none.
+    std::vector<URLSpan*> urls;
+    if (mText == nullptr) return urls;
+    Spanned* spanned = dynamic_cast<Spanned*>(mText);
+    if (spanned == nullptr) return urls;
+    for (const ParcelableSpan* s : spanned->getSpans(0, (int) mText->length(),
+            make_span_filter<URLSpan>())) {
+        // AOSP hands back the stored spans; the span object itself is not
+        // const (getSpans' const is container-side).
+        urls.push_back(const_cast<URLSpan*>(dynamic_cast<const URLSpan*>(s)));
+    }
+    return urls;
+}
+
+MovementMethod* TextView::getDefaultMovementMethod() const {
+    // android-36 TextView.java:9140-9142 — the base has none.
+    return nullptr;
 }
 
 void TextView::onEditorAction(int actionCode) {    // AOSP TextView.onEditorAction(actionCode): listener first, then the

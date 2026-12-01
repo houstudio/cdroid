@@ -45,6 +45,7 @@ class PrecomputesText;
 class AccessibilityNodeInfo;
 class Editor;
 class MovementMethod;
+class URLSpan;
 class InputFilter;
 class Editable;
 class InputConnection;
@@ -148,7 +149,6 @@ private:
     // more bold.
     int mLastInputSource=InputDevice::SOURCE_TOUCHSCREEN;
     int mPrimePointerId=NO_POINTER_ID;
-    int mFontWeightAdjustment;
     // AOSP TextView.java:863: an explicit setTextLocale(s) (or the textLocale
     // attr) stops onConfigurationChanged from re-applying the process default.
     // AOSP TextView.java:889-891 (FLAG_FIX_LINE_HEIGHT_FOR_LOCALE): the
@@ -357,11 +357,19 @@ protected:
     int mTextSelectHandleRes = 0;
     int mTextSelectHandleLeftRes = 0;
     int mTextSelectHandleRightRes = 0;
+    // android-36 TextView.java:870-871 — the caller's typeface (pre-adjust
+    // view) and the configuration bold-text adjustment applied on top of it.
+    Typeface* mOriginalTypeface = nullptr;
+    int mFontWeightAdjustment = Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED;
     PrecomputedText* mPrecomputed;
     CharSequence*mTransformed;
     ChangeWatcher* mChangeWatcher;
     BufferType mBufferType = BufferType::NORMAL;
     virtual bool getDefaultEditable()const;
+    // android-36 TextView.java:9140-9142 — the class default movement method;
+    // TextView returns null (bufferType machinery), EditText overrides with
+    // ArrowKeyMovementMethod.
+    virtual MovementMethod* getDefaultMovementMethod()const;
     bool textCanBeSelected()const;
     void invalidateCursorPath();
     void invalidateCursor();
@@ -572,6 +580,16 @@ public:
     int getImeOptions()const;
     bool isInputMethodTarget()const;
     void setImeOptions(int imeOptions);
+    /* android-36 TextView.java:8153-8173 / :8306-8318 — the IME action
+     * label/id and private IME options ride the Editor's InputContentType
+     * (created lazily). The label is borrowed (AOSP aliases the caller's). */
+    void setImeActionLabel(CharSequence* label, int actionId);
+    CharSequence* getImeActionLabel() const;
+    int getImeActionId() const;
+    void setPrivateImeOptions(const std::string& type);
+    std::string getPrivateImeOptions() const;   // empty = Java null
+    // android-36 TextView.java:5837-5840 — every URLSpan over the text.
+    std::vector<URLSpan*> getUrls() const;
     /* AOSP TextView.onEditorAction(actionCode): the IME's action key lands here
      * (in-process stand-in for InputConnection.performEditorAction). Virtual:
      * widgets override instead of installing a listener (e.g. NumberPicker

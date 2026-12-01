@@ -1026,19 +1026,28 @@ Typeface* Typeface::defaultFromStyle(int style) {
 }
 
 Typeface* Typeface::createWeightStyle(Typeface* base,int weight, bool italic) {
-    //const int key = (weight << 1) | (italic ? 1 : 0);
-
-    Typeface* typeface = base;
-    int bestMactched = 0;
-    for(auto it= sSystemFontMap.begin(); it!= sSystemFontMap.end(); it++) {
-        auto face = it->second;
-        const int match= base->getFamily()==it->first;
-        if( (it->second->isItalic()==italic) && (match>bestMactched) ) {
-            typeface = face.get();
-            bestMactched=match;
-        }
+    // android-36 Typeface.create(family, weight, italic) contract: the
+    // REQUESTED weight/italic ride on the returned instance (rendering
+    // resolves the closest concrete font — here the base's own plumbing,
+    // shared by copy), identical (base, weight, italic) requests return the
+    // SAME instance (the AOSP process typeface cache), and a request equal
+    // to the base's own style returns the base. The old body ignored
+    // `weight` entirely (same-family italic scan), so any adjusted weight
+    // came back unadjusted.
+    if (base->getWeight() == weight && base->isItalic() == italic) {
+        return base;
     }
-    return typeface;
+    static std::map<std::tuple<Typeface*, int, bool>, Typeface*> sWeightStyleCache;
+    const auto key = std::make_tuple(base, weight, italic);
+    auto it = sWeightStyleCache.find(key);
+    if (it != sWeightStyleCache.end()) return it->second;
+
+    Typeface* tf = new Typeface(*base);   // share font faces/collection
+    tf->mWeight = weight;
+    tf->mStyle = (weight >= 600 ? BOLD : 0) | (italic ? ITALIC : 0);
+    tf->mItalic = italic ? 1 : 0;
+    sWeightStyleCache.emplace(key, tf);   // process-lifetime, AOSP cache shape
+    return tf;
 }
 
 void Typeface::setDefault(Typeface* t) {
