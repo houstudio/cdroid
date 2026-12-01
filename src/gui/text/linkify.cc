@@ -58,10 +58,17 @@ bool sPhoneNumberMatchFilter(const std::string& s, int start, int end) {
     return digits >= PHONE_NUMBER_MINIMUM_DIGITS;
 }
 
+// AOSP String.toLowerCase(Locale.ROOT) for the scheme entries (URL schemes are
+// ASCII; std::locale facet dance would buy nothing here).
+std::string asciiLower(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) c = (char)std::tolower((unsigned char)c);
+    return out;
+}
+
 // Map UTF-8 byte offsets to UTF-16 code-unit offsets. std::regex only runs on
 // the byte domain, but span offsets are UTF-16 code-unit indices (Spanned
-// contract): every match boundary must be lifted before it reaches applyLink,
-// or a 3-byte-per-char CJK prefix shifts each link by twice its code-unit
+// contract): every match boundary must be lifted before it reaches applyLink,// or a 3-byte-per-char CJK prefix shifts each link by twice its code-unit
 // distance (links landed on the wrong characters for any non-ASCII prefix).
 // map[b] = number of UTF-16 code units in utf8[0, b); size = byteLen + 1.
 // Assign AT byte boundaries (map[i] = units after consuming the codepoint
@@ -243,6 +250,85 @@ bool Linkify::addLinks(TextView* text, int mask) {
         return true;
     }
     return false;
+}
+
+bool Linkify::addLinks(Spannable* text, const std::regex& pattern, const std::string& scheme) {
+    // android-36 Linkify.java:496: delegate to the full form with no schemes.
+    return addLinks(text, pattern, scheme, std::vector<std::string>(), nullptr, nullptr);
+}
+
+bool Linkify::addLinks(Spannable* text, const std::regex& pattern, const std::string& scheme,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:517.
+    return addLinks(text, pattern, scheme, std::vector<std::string>(), matchFilter,
+            transformFilter);
+}
+
+bool Linkify::addLinks(Spannable* spannable, const std::regex& pattern,
+        const std::string& defaultScheme, const std::vector<std::string>& schemes,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:567 (minus the urlSpanFactory param — no C++
+    // consumer yet). schemesCopy[0] is the default scheme; every entry is
+    // lowercased (Locale.ROOT). The regex pass runs on the UTF-8 byte domain
+    // and each match boundary is lifted to UTF-16 code units through
+    // byteMap before applyLink — same contract as the mask forms.
+    if (spannable == nullptr) return false;
+    const std::string s = spannable->toUTF8();
+    if (containsUnsupportedCharacters(s)) return false;
+
+    std::vector<std::string> schemesCopy;
+    schemesCopy.reserve(schemes.size() + 1);
+    schemesCopy.push_back(asciiLower(defaultScheme)); // AOSP: null scheme -> ""
+    for (const std::string& scheme : schemes)
+        schemesCopy.push_back(asciiLower(scheme));    // AOSP: null entry -> ""
+
+    const std::vector<int> byteMap = byteToU16Offsets(s);
+    bool hasMatches = false;
+    for (auto it = std::sregex_iterator(s.begin(), s.end(), pattern),
+              end = std::sregex_iterator(); it != end; ++it) {
+        const int start = (int)it->position();
+        const int eend = start + (int)it->length();
+        if (matchFilter && !matchFilter(s, start, eend)) continue;
+        const std::string url = makeUrl(it->str(), schemesCopy, *it, transformFilter);
+        applyLink(url, byteMap[start], byteMap[eend], spannable);
+        hasMatches = true;
+    }
+    return hasMatches;
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& scheme) {
+    // android-36 Linkify.java:431.
+    addLinks(text, pattern, scheme, std::vector<std::string>(), nullptr, nullptr);
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& scheme,
+        MatchFilter matchFilter, TransformFilter transformFilter) {
+    // android-36 Linkify.java:450.
+    addLinks(text, pattern, scheme, std::vector<std::string>(), matchFilter, transformFilter);
+}
+
+void Linkify::addLinks(TextView* text, const std::regex& pattern, const std::string& defaultScheme,
+        const std::vector<std::string>& schemes, MatchFilter matchFilter,
+        TransformFilter transformFilter) {
+    // android-36 Linkify.java:473-492: SpannableString.valueOf(mText), linkify
+    // it, setText back when links were added. Ownership: a non-spanned buffer
+    // is valueOf-wrapped into a fresh SpannableString handed to setText
+    // (transfer); an already-Spannable buffer is linkified in place — AOSP
+    // setText(same reference) is harmless, but the C++ transfer-ownership
+    // setText would self-delete.
+    if (text == nullptr) return;
+    if (Spannable* s = dynamic_cast<Spannable*>(&text->getText())) {
+        if (addLinks(s, pattern, defaultScheme, schemes, matchFilter, transformFilter))
+            addLinkMovementMethod(text);
+        return;
+    }
+    SpannableString* spannable = new SpannableString(&text->getText(), false);
+    if (addLinks(spannable, pattern, defaultScheme, schemes, matchFilter, transformFilter)) {
+        text->setText(spannable);   // ownership transfer
+        addLinkMovementMethod(text);
+    } else {
+        delete spannable;
+    }
 }
 
 void Linkify::addLinkMovementMethod(TextView* t) {

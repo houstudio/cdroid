@@ -48,6 +48,32 @@ public:
      * the view's links are clickable. */
     static bool addLinks(TextView* text, int mask);
 
+    /* AOSP pattern forms (android-36 Linkify.java:431-586). Mapping notes:
+     * java.util.regex.Pattern -> const std::regex& (caller supplies an
+     * ECMAScript-compilable pattern — std::regex is the engine), @Nullable
+     * String scheme -> empty std::string (AOSP normalizes null to ""), and
+     * @Nullable String[] schemes -> empty vector (AOSP folds null and empty
+     * to EmptyArray.STRING). Unlike the mask forms these neither wipe old
+     * URLSpans nor prune overlaps — faithful to the AOSP bodies. */
+    static bool addLinks(Spannable* text, const std::regex& pattern,
+            const std::string& scheme);
+    static bool addLinks(Spannable* text, const std::regex& pattern,
+            const std::string& scheme, MatchFilter matchFilter,
+            TransformFilter transformFilter);
+    static bool addLinks(Spannable* text, const std::regex& pattern,
+            const std::string& defaultScheme, const std::vector<std::string>& schemes,
+            MatchFilter matchFilter, TransformFilter transformFilter);
+    /* Same on a TextView (android-36 :473-492): valueOf-wrap the buffer, link,
+     * setText back when links were added. */
+    static void addLinks(TextView* text, const std::regex& pattern,
+            const std::string& scheme);
+    static void addLinks(TextView* text, const std::regex& pattern,
+            const std::string& scheme, MatchFilter matchFilter,
+            TransformFilter transformFilter);
+    static void addLinks(TextView* text, const std::regex& pattern,
+            const std::string& defaultScheme, const std::vector<std::string>& schemes,
+            MatchFilter matchFilter, TransformFilter transformFilter);
+
 private:
     struct LinkSpec { std::string url; int start = 0; int end = 0; };
 
