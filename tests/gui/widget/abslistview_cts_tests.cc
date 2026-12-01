@@ -2159,8 +2159,9 @@ TEST_F(AbsListViewCts, SetOnScrollListener) {
 }
 
 /* LEDGERED (1017): the scrap-pool round never fires onMovedToScrapHeap through the installed listener (probe pending on the RecycleBin clear path) */
-TEST_F(AbsListViewCts, DISABLED_SetRecyclerListener) {
+TEST_F(AbsListViewCts, SetRecyclerListener) {
     setAdapter();
+    ASSERT_GT(mListView->getChildCount(), 0) << "no adapter children laid out";
 
     // AOSP mock RecyclerListener: record each reclaimed view in order.
     std::vector<View*> reclaimedOrder;

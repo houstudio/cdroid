@@ -172,8 +172,9 @@ void StyleSpan::apply(Paint& paint, int style, int fontWeightAdjustment){
                 && fontWeightAdjustment != Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
             const int newWeight = std::min(
                     std::max(tf->getWeight() + fontWeightAdjustment,
-                             FontStyle::FONT_WEIGHT_MIN),
-                    FontStyle::FONT_WEIGHT_MAX);
+                             (int)FontStyle::FONT_WEIGHT_MIN),
+                    (int)FontStyle::FONT_WEIGHT_MAX);   // casts: value reads,
+                                                        // not odr-uses (C++14)
             const bool italic = (want & Typeface::ITALIC) != 0;
             tf = Typeface::create(tf, newWeight, italic);
         }
