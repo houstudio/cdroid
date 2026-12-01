@@ -139,14 +139,18 @@ TEST_F(AnalogClockCts, Constructor) {
 // clocks. The port hands ownership of a freshly loaded drawable to each view.
 TEST_F(AnalogClockCts, SetDial) {
     AnalogClock clock(&App::getInstance());
-    clock.setDial(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    clock.setDial(icon);
+    delete icon;   // borrowed payload: the view loaded its own drawable
 
     Inflated in = inflateClocks();
     ASSERT_NE(nullptr, in.withAttrs);
     // The XML dial (blue_fill) is freed by the setter; magenta takes over.
-    in.withAttrs->setDial(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon2 = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    in.withAttrs->setDial(icon2);
+    delete icon2;
 }
 
 // CTS expects a NullPointerException; the port's setDial is null-guarded
@@ -163,13 +167,17 @@ TEST_F(AnalogClockCts, SetDialWithNull) {
 // instance is freed by the setter.
 TEST_F(AnalogClockCts, SetHourHand) {
     AnalogClock clock(&App::getInstance());
-    clock.setHourHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    clock.setHourHand(icon);
+    delete icon;
 
     Inflated in = inflateClocks();
     ASSERT_NE(nullptr, in.withAttrs);
-    in.withAttrs->setHourHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon2 = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    in.withAttrs->setHourHand(icon2);
+    delete icon2;
 }
 
 // CTS expects an NPE; the port's setHourHand stores the null without
@@ -183,13 +191,17 @@ TEST_F(AnalogClockCts, SetHourHandWithNull) {
 // CTS testSetMinuteHand.
 TEST_F(AnalogClockCts, SetMinuteHand) {
     AnalogClock clock(&App::getInstance());
-    clock.setMinuteHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    clock.setMinuteHand(icon);
+    delete icon;
 
     Inflated in = inflateClocks();
     ASSERT_NE(nullptr, in.withAttrs);
-    in.withAttrs->setMinuteHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon2 = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    in.withAttrs->setMinuteHand(icon2);
+    delete icon2;
 }
 
 // CTS expects an NPE; the port's setMinuteHand deletes the old hand and
@@ -202,13 +214,17 @@ TEST_F(AnalogClockCts, SetMinuteHandWithNull) {
 // CTS testSetSecondHand.
 TEST_F(AnalogClockCts, SetSecondHand) {
     AnalogClock clock(&App::getInstance());
-    clock.setSecondHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    clock.setSecondHand(icon);
+    delete icon;
 
     Inflated in = inflateClocks();
     ASSERT_NE(nullptr, in.withAttrs);
-    in.withAttrs->setSecondHand(App::getInstance().getDrawable(
-            gui_test::R::drawable::magenta_fill));
+    Icon* icon2 = Icon::createWithResource(&App::getInstance(),
+            gui_test::R::drawable::magenta_fill);
+    in.withAttrs->setSecondHand(icon2);
+    delete icon2;
 }
 
 // The CTS does NOT expect an NPE here (the second hand may be null), and the

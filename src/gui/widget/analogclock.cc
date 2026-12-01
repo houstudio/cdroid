@@ -66,7 +66,7 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
 
     // AOSP :129-149 — dial drawable, then dialTint/dialTintMode resolved into
     // mDialTintInfo and applied when either half is set.
-    setDial (ta->getDrawable(R::styleable::AnalogClock_dial));
+    setDialDrawable(ta->getDrawable(R::styleable::AnalogClock_dial));
     // AOSP :134-139
     cdroid::RefPtr<ColorStateList> dialTintList =
             ta->getColorStateList(R::styleable::AnalogClock_dialTint);
@@ -88,7 +88,7 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     }
 
     // AOSP :151-171 — hour hand + hand_hourTint/hand_hourTintMode.
-    setHourHand( ta->getDrawable(R::styleable::AnalogClock_hand_hour));
+    setHourHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_hour));
     // AOSP :156-161
     cdroid::RefPtr<ColorStateList> hourHandTintList =
             ta->getColorStateList(R::styleable::AnalogClock_hand_hourTint);
@@ -109,7 +109,7 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     }
 
     // AOSP :173-193 — minute hand + hand_minuteTint/hand_minuteTintMode.
-    setMinuteHand( ta->getDrawable(R::styleable::AnalogClock_hand_minute));
+    setMinuteHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_minute));
     // AOSP :178-183
     cdroid::RefPtr<ColorStateList> minuteHandTintList =
             ta->getColorStateList(R::styleable::AnalogClock_hand_minuteTint);
@@ -130,7 +130,7 @@ AnalogClock::AnalogClock(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr
     }
 
     // AOSP :195-212 — second hand (optional) + hand_secondTint/hand_secondTintMode.
-    setSecondHand( ta->getDrawable(R::styleable::AnalogClock_hand_second));
+    setSecondHandDrawable(ta->getDrawable(R::styleable::AnalogClock_hand_second));
     // AOSP :197-202
     cdroid::RefPtr<ColorStateList> secondHandTintList =
             ta->getColorStateList(R::styleable::AnalogClock_hand_secondTint);
@@ -240,9 +240,15 @@ Drawable* AnalogClock::apply(TintInfo*ti,Drawable*drawable){
     return newDrawable;
 }
 
-void AnalogClock::setDial(Icon icon) {
+void AnalogClock::setDial(Icon* icon) {
+    // AOSP setDial(Icon) (AnalogClock.java:225-235): load the payload, then
+    // the shared install (sizing + tint re-apply).
+    setDialDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setDialDrawable(Drawable* drawable) {
     delete mDial;
-    mDial = icon;//.loadDrawable(getContext());
+    mDial = drawable;
     if(mDial){
         mDialWidth  = mDial->getIntrinsicWidth();
         mDialHeight = mDial->getIntrinsicHeight();
@@ -282,13 +288,18 @@ int AnalogClock::getDialTintBlendMode()const {
     return mDialTintInfo->mTintBlendMode;
 }
 
-void AnalogClock::setHourHand(Icon icon) {
+void AnalogClock::setHourHand(Icon* icon) {
+    // AOSP setHourHand(Icon) (AnalogClock.java:301-310).
+    setHourHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setHourHandDrawable(Drawable* drawable) {
     // HOST-OWNED, like every sibling setter here (setDial/setMinuteHand/
     // setSecondHand): AOSP leans on GC for the swapped-out drawable; the
     // port's convention frees it at swap (found by the AnalogClock CTS
     // batch, review-grade: a replaced hour hand definite-leaked).
     delete mHourHand;
-    mHourHand = icon;//.loadDrawable(getContext());
+    mHourHand = drawable;
 
     // AOSP :303-305 — re-apply the tint record when either half is set.
     if (mHourHandTintInfo->mHasTintList || mHourHandTintInfo->mHasTintBlendMode) {
@@ -334,9 +345,14 @@ int AnalogClock::getHourHandTintBlendMode()const{
     return mHourHandTintInfo->mTintBlendMode;
 }
 
-void AnalogClock::setMinuteHand(Icon icon) {
+void AnalogClock::setMinuteHand(Icon* icon) {
+    // AOSP setMinuteHand(Icon) (AnalogClock.java:375-384).
+    setMinuteHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setMinuteHandDrawable(Drawable* drawable) {
     delete mMinuteHand;
-    mMinuteHand = icon;//.loadDrawable(getContext());
+    mMinuteHand = drawable;
 
     // AOSP :380-382 — apply mMinuteHandTintInfo to mMinuteHand. AOSP-diff fix:
     // the old body applied mHourHandTintInfo/mHourHand (copy-paste from
@@ -359,9 +375,14 @@ void AnalogClock::setMinuteHand(Icon icon) {
     requestLayout();
 }
 
-void AnalogClock::setSecondHand(Icon icon) {
+void AnalogClock::setSecondHand(Icon* icon) {
+    // AOSP setSecondHand(Icon) (AnalogClock.java:455-464).
+    setSecondHandDrawable(icon != nullptr ? icon->loadDrawable(getContext()) : nullptr);
+}
+
+void AnalogClock::setSecondHandDrawable(Drawable* drawable) {
     delete mSecondHand;
-    mSecondHand = icon;//.loadDrawable(getContext());
+    mSecondHand = drawable;
 
     // AOSP :460-462 — apply mSecondHandTintInfo to mSecondHand. AOSP-diff fix:
     // the old body applied mHourHandTintInfo/mHourHand (copy-paste from
