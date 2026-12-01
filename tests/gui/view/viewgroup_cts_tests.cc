@@ -34,6 +34,14 @@ using namespace cdroid;
 
 namespace {
 
+// Pixel read on a cairo ARGB32 surface (the visibilityfamily idiom) — the
+// MockCanvas recording override has no cdroid counterpart (Canvas is-a
+// Cairo::Context), so the clip cases observe the clip's pixel effect.
+static uint32_t pixelAt(const Cairo::RefPtr<Cairo::ImageSurface>& surface, int x, int y) {
+    const auto* row = surface->get_data() + (size_t) y * surface->get_stride();
+    return *(const uint32_t*) (row + (size_t) x * 4);
+}
+
 // --------------------------------------------------------------------------
 // Ported CTS util: android.view.cts.util.EventUtils#generateMouseEvent
 // --------------------------------------------------------------------------
@@ -192,6 +200,25 @@ public:
 // --------------------------------------------------------------------------
 // CTS MockViewGroup.
 // --------------------------------------------------------------------------
+// CTS's static resetRtlProperties-family counters (MockViewGroup/MockView2
+// increments; testResetRtlProperties clears + reads them per block).
+namespace {
+int resetRtlPropertiesCount = 0;
+int resetResolvedLayoutDirectionCount = 0;
+int resetResolvedTextDirectionCount = 0;
+int resetResolvedTextAlignmentCount = 0;
+int resetResolvedPaddingCount = 0;
+int resetResolvedDrawablesCount = 0;
+void clearRtlCounters() {
+    resetRtlPropertiesCount = 0;
+    resetResolvedLayoutDirectionCount = 0;
+    resetResolvedTextDirectionCount = 0;
+    resetResolvedTextAlignmentCount = 0;
+    resetResolvedPaddingCount = 0;
+    resetResolvedDrawablesCount = 0;
+}
+}  // namespace
+
 class MockViewGroup : public ViewGroup {
 public:
     bool isRecomputeViewAttributesCalled = false;
@@ -317,6 +344,44 @@ public:
         ViewGroup::drawableStateChanged();
     }
 
+    // CTS MockViewGroup.requestTransparentRegion: record + super.
+    void requestTransparentRegion(View* child) override {
+        isRequestTransparentRegionCalled = true;
+        ViewGroup::requestTransparentRegion(child);
+    }
+    // CTS MockViewGroup.debug: record the depth + super (the recursion
+    // contract — ViewGroup.debug walks children at depth + 1).
+    void debug(int depth) override {
+        debugDepth = depth;
+        ViewGroup::debug(depth);
+    }
+    // CTS MockViewGroup's resetRtlProperties recording overrides (the six
+    // file-scope counters; the RTL test clears + reads them around each
+    // block).
+    void resetRtlProperties() override {
+        ViewGroup::resetRtlProperties();
+        resetRtlPropertiesCount++;
+    }
+    void resetResolvedLayoutDirection() override {
+        ViewGroup::resetResolvedLayoutDirection();
+        resetResolvedLayoutDirectionCount++;
+    }
+    void resetResolvedTextDirection() override {
+        ViewGroup::resetResolvedTextDirection();   // the GROUP override walks children
+        resetResolvedTextDirectionCount++;
+    }
+    void resetResolvedTextAlignment() override {
+        ViewGroup::resetResolvedTextAlignment();
+        resetResolvedTextAlignmentCount++;
+    }
+    void resetResolvedPadding() override {
+        ViewGroup::resetResolvedPadding();
+        resetResolvedPaddingCount++;
+    }
+    void resetResolvedDrawables() override {
+        ViewGroup::resetResolvedDrawables();
+        resetResolvedDrawablesCount++;
+    }
     bool drawChild(Canvas& c, View* child, int64_t drawingTime) override {
         drawChildCalledTime++;
         return ViewGroup::drawChild(c, child, drawingTime);
@@ -445,28 +510,6 @@ public:
     }
 
     using ViewGroup::setStaticTransformationsEnabled;
-
-    // resetRtlProperties is non-virtual in cdroid; the resetResolved* family
-    // is virtual and keeps the RTL-counter mock behavior.
-    void resetResolvedLayoutDirection() override {
-        ViewGroup::resetResolvedLayoutDirection();
-    }
-
-    void resetResolvedTextDirection() override {
-        ViewGroup::resetResolvedTextDirection();
-    }
-
-    void resetResolvedTextAlignment() override {
-        ViewGroup::resetResolvedTextAlignment();
-    }
-
-    void resetResolvedPadding() override {
-        ViewGroup::resetResolvedPadding();
-    }
-
-    void resetResolvedDrawables() override {
-        ViewGroup::resetResolvedDrawables();
-    }
 
     void onDescendantInvalidated(View* child, View* target) override {
         isOnDescendantInvalidatedCalled = true;
@@ -618,6 +661,36 @@ protected:
 };
 
 // --------------------------------------------------------------------------
+// CTS MockView2: a plain View with the same recording overrides.
+class MockView2 : public View {
+public:
+    explicit MockView2(Context* context) : View(context) {}
+    void resetRtlProperties() override {
+        View::resetRtlProperties();
+        resetRtlPropertiesCount++;
+    }
+    void resetResolvedLayoutDirection() override {
+        View::resetResolvedLayoutDirection();
+        resetResolvedLayoutDirectionCount++;
+    }
+    void resetResolvedTextDirection() override {
+        View::resetResolvedTextDirection();
+        resetResolvedTextDirectionCount++;
+    }
+    void resetResolvedTextAlignment() override {
+        View::resetResolvedTextAlignment();
+        resetResolvedTextAlignmentCount++;
+    }
+    void resetResolvedPadding() override {
+        View::resetResolvedPadding();
+        resetResolvedPaddingCount++;
+    }
+    void resetResolvedDrawables() override {
+        View::resetResolvedDrawables();
+        resetResolvedDrawablesCount++;
+    }
+};
+
 // CTS TestClusterHier.
 // --------------------------------------------------------------------------
 class TestClusterHier {
@@ -1558,11 +1631,47 @@ TEST_F(ViewGroupCts, testIndexOfChild) {
     EXPECT_EQ(0, mMockViewGroup->indexOfChild(mTextView));
 }
 
-// CTS testInvalidateChild.
+// CTS testInvalidateChild — the CTS relays through
+// ViewGroupInvalidateChildCtsActivity: the stub layout's MockLinearLayout
+// records invalidateChildInParentCalled and the verdict rides a CTSResult
+// callback. Adapted: the same recording override, the real entry (a child
+// invalidate propagates through the damage chain into the parent's
+// invalidateChildInParent), attached to the shared content pane — the
+// stand-in for the CTS activity tree (testOnDescendantInvalidated's
+// precedent).
 TEST_F(ViewGroupCts, testInvalidateChild) {
-    GTEST_SKIP() << "Instrumentation-only: launches ViewGroupInvalidateChildCtsActivity "
-                    "and relays the verdict through the CTSResult callback "
-                    "(startActivity + waitForResult), no cdroid counterpart";
+    ViewGroup* content = GUIEnvironment::content();
+    ASSERT_NE(nullptr, content);
+
+    class RecordingParent : public MockViewGroup {
+    public:
+        bool invalidateChildInParentCalled = false;
+        explicit RecordingParent(Context* c) : MockViewGroup(c) {}
+        ViewGroup* invalidateChildInParent(int* location, Rect& dirty) override {
+            invalidateChildInParentCalled = true;
+            return MockViewGroup::invalidateChildInParent(location, dirty);
+        }
+    };
+    auto* parent = new RecordingParent(mContext);
+    View* child = new View(mContext);
+    parent->addView(child);
+    content->addView(parent);
+    parent->layout(0, 0, 100, 100);
+    child->layout(0, 0, 50, 50);
+
+    // The deprecated invalidateChild is the CTS activity's exact producer:
+    // its damage walk's first hop is THIS group's invalidateChildInParent
+    // (the location transform loop starts at parent = this — ViewGroup.java
+    // :6113's shape). Driving it directly avoids child->invalidate()'s
+    // scheduleTraversals on the mid-startup stage window (the first
+    // traversal then raced the harness's own construction sequence and
+    // crashed the compositor's region intersect).
+    Rect dirty = Rect::Make(0, 0, 50, 50);
+    parent->invalidateChild(child, dirty);
+
+    EXPECT_TRUE(parent->invalidateChildInParentCalled);
+    content->removeView(parent);
+    delete parent;
 }
 
 // CTS onInterceptHoverEvent_verticalCanScroll_intercepts and siblings: the
@@ -2431,19 +2540,79 @@ TEST_F(ViewGroupCts, testDefaultFocusWorksForClusters) {
     EXPECT_EQ(h.c1view1, h.top->findFocus());
 }
 
-// CTS testTouchscreenBlocksFocus.
+// CTS testTouchscreenBlocksFocus — the CTS drives touch mode through
+// InstrumentationRegistry.setInTouchMode(false) + PollingCheck over an
+// ActivityScenario-attached tree. The port needs no seam here: an
+// unattached tree already reads non-touch (View::isInTouchMode: no
+// AttachInfo -> false — the config_defaultInTouchMode=false default), which
+// is exactly the precondition the CTS polls for, so the cluster body runs
+// verbatim on the unattached TestClusterHier (testRestoreFocusInCluster's
+// precedent).
 TEST_F(ViewGroupCts, testTouchscreenBlocksFocus) {
-    GTEST_SKIP() << "Instrumentation-only: drives touch-mode propagation via "
-                    "InstrumentationRegistry.getInstrumentation().setInTouchMode(false) "
-                    "+ PollingCheck over an ActivityScenario-attached tree; cdroid has "
-                    "no setInTouchMode seam (View.isInTouchMode only)";
+    {
+        std::vector<View*> views;
+        TestClusterHier h(mContext, false);
+
+        // Can't focus/default-focus an element in touchscreenBlocksFocus
+        h.cluster1->setTouchscreenBlocksFocus(true);
+        h.c1view2->setFocusedByDefault(true);
+        h.top->restoreDefaultFocus();
+        EXPECT_EQ(h.c2view1, h.top->findFocus());
+        h.top->addFocusables(views, View::FOCUS_DOWN);
+        for (View* v : views) {
+            EXPECT_NE((View*)h.cluster1, v->getParent());
+        }
+        views.clear();
+
+        // Can cluster navigate into it though
+        h.top->addKeyboardNavigationClusters(views, View::FOCUS_DOWN);
+        EXPECT_NE(std::find(views.begin(), views.end(), (View*)h.cluster1), views.end());
+        views.clear();
+        h.cluster1->restoreFocusInCluster(View::FOCUS_DOWN);
+        EXPECT_EQ(h.c1view2, h.top->findFocus());
+        // can normal-navigate around once inside
+        h.top->addFocusables(views, View::FOCUS_DOWN);
+        EXPECT_NE(std::find(views.begin(), views.end(), (View*)h.c1view1), views.end());
+        views.clear();
+        h.c1view1->requestFocus();
+        EXPECT_EQ(h.c1view1, h.top->findFocus());
+        // focus loops within cluster (doesn't leave)
+        h.c1view2->requestFocus();
+        View* next = h.top->focusSearch(h.c1view2, View::FOCUS_FORWARD);
+        EXPECT_EQ(h.c1view1, next);
+        // but once outside, can no-longer navigate in.
+        h.c2view2->requestFocus();
+        h.c1view1->requestFocus();
+        EXPECT_EQ(h.c2view2, h.top->findFocus());
+    }
+    {
+        std::vector<View*> views;
+        TestClusterHier h2(mContext, false);
+
+        h2.c1view1->requestFocus();
+        h2.nestedGroup->setKeyboardNavigationCluster(true);
+        h2.nestedGroup->setTouchscreenBlocksFocus(true);
+        // since cluster is nested, it should ignore its touchscreenBlocksFocus behavior.
+        h2.c2view2->requestFocus();
+        EXPECT_EQ(h2.c2view2, h2.top->findFocus());
+        h2.top->addFocusables(views, View::FOCUS_DOWN);
+        EXPECT_NE(std::find(views.begin(), views.end(), (View*)h2.c2view2), views.end());
+        views.clear();
+    }
 }
 
-// CTS testRequestTransparentRegion.
+// CTS testRequestTransparentRegion — ViewGroup.requestTransparentRegion(View)
+// is now ported (the AOSP parent-chain propagation; the chain ends at the
+// Window root — the port compositor has no hw-surface translucency).
 TEST_F(ViewGroupCts, testRequestTransparentRegion) {
-    GTEST_SKIP() << "ViewGroup.requestTransparentRegion(View) is not ported to cdroid "
-                    "(android-36 ViewGroup.java:7340 public void requestTransparentRegion("
-                    "View child))";
+    MockViewGroup* parent = new MockViewGroup(mContext);
+    MockViewGroup* child1 = new MockViewGroup(mContext);
+    View* child2 = new View(mContext);
+    child1->addView(child2);
+    parent->addView(child1);
+    child1->requestTransparentRegion(child2);
+    EXPECT_TRUE(parent->isRequestTransparentRegionCalled);
+    delete parent;
 }
 
 // CTS testScheduleLayoutAnimation — the Mockito spy verify(start(), times(1))
@@ -2492,24 +2661,90 @@ TEST_F(ViewGroupCts, testSetChildrenDrawnWithCacheEnabled) {
     EXPECT_FALSE(mMockViewGroup->isChildrenDrawnWithCacheEnabled());
 }
 
-// CTS testSetClipChildren — observes the child clip through a MockCanvas
-// clipRect(int,int,int,int) recording override; cdroid Canvas is-a
-// Cairo::Context with no virtual clipRect/quickReject to intercept.
+// CTS testSetClipChildren — the CTS observes the child clip through a
+// MockCanvas clipRect(0,0,100,100) recording override during drawChild; the
+// port's Canvas is-a Cairo::Context (no virtual clipRect hook — the argument
+// recording is structurally unavailable), so the adaptation observes the
+// clip's PIXEL effect instead: a solid child drawn past the group's right
+// edge is cut at the bounds with clipChildren=true and bleeds out with
+// false. (The clip itself is the drawChild clipChildren arm — AOSP's
+// RenderNode setClipToBounds translation.)
 TEST_F(ViewGroupCts, testSetClipChildren) {
-    GTEST_SKIP() << "Canvas hook surface missing: cdroid Canvas subclasses Cairo::Context "
-                    "with non-virtual rectangle/clip (android-36 Canvas.java:1040 public "
-                    "boolean clipRect(int,int,int,int) / :1297 quickReject — the MockCanvas "
-                    "recording override has no cdroid counterpart)";
+    auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 200, 100);
+
+    // clipChildren=true: the child is cut at the group's right edge (100).
+    {
+        auto* group = new MockViewGroup(mContext);
+        group->setClipChildren(true);
+        View* child = new View(mContext);
+        child->setBackgroundColor(0xFF00FF00);
+        group->addView(child);
+        group->layout(0, 0, 100, 100);
+        child->layout(0, 0, 150, 100);
+        { Canvas canvas(surface); group->dispatchDraw(canvas); }
+        EXPECT_TRUE(pixelAt(surface, 50, 50) != 0);    // inside the group: painted
+        EXPECT_TRUE(pixelAt(surface, 125, 50) == 0);   // past the edge: clipped
+        delete group;
+    }
+
+    // clipChildren=false: the child bleeds past the group bounds.
+    {
+        auto* group = new MockViewGroup(mContext);
+        group->setClipChildren(false);
+        View* child = new View(mContext);
+        child->setBackgroundColor(0xFF00FF00);
+        group->addView(child);
+        group->layout(0, 0, 100, 100);
+        child->layout(0, 0, 150, 100);
+        { Canvas canvas(surface); group->dispatchDraw(canvas); }
+        EXPECT_TRUE(pixelAt(surface, 50, 50) != 0);
+        EXPECT_TRUE(pixelAt(surface, 125, 50) != 0);   // bleeds out
+        delete group;
+    }
 }
 
-// CTS testSetClipToPadding — same MockCanvas clipRect hook as
-// testSetClipChildren.
+// CTS testSetClipToPadding — same MockCanvas clipRect recording as
+// testSetClipChildren, which the port's Cairo-backed Canvas cannot host; the
+// pixel adaptation instead checks dispatchDraw's padding clip effect: with
+// clipToPadding=true the child is cut out of the padding area (the
+// canvas.rectangle(scrollX+paddingLeft, ...) + clip arm in dispatchDraw),
+// with false it paints to the frame edge.
 TEST_F(ViewGroupCts, testSetClipToPadding) {
-    GTEST_SKIP() << "Canvas hook surface missing: cdroid Canvas subclasses Cairo::Context "
-                    "with non-virtual rectangle/clip (android-36 Canvas.java:1040 public "
-                    "boolean clipRect(int,int,int,int)); the recorded clip values "
-                    "(10, 20, -frameLeft, -frameTop) are call arguments, not observable "
-                    "post-state";
+    auto surface = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, 100, 100);
+
+    // clipToPadding=true: the padding area stays empty.
+    {
+        auto* group = new MockViewGroup(mContext);
+        group->setClipToPadding(true);
+        group->setPadding(10, 20, 0, 0);
+        View* child = new View(mContext);
+        child->setBackgroundColor(0xFF00FF00);
+        group->addView(child);
+        group->layout(0, 0, 100, 100);
+        child->layout(0, 0, 100, 100);
+        { Canvas canvas(surface); group->dispatchDraw(canvas); }
+        EXPECT_TRUE(pixelAt(surface, 50, 50) != 0);    // content area: painted
+        EXPECT_TRUE(pixelAt(surface, 5, 50) == 0);     // left padding: clipped
+        EXPECT_TRUE(pixelAt(surface, 50, 5) == 0);     // top padding: clipped
+        delete group;
+    }
+
+    // clipToPadding=false: the child paints into the padding.
+    {
+        auto* group = new MockViewGroup(mContext);
+        group->setClipToPadding(false);
+        group->setPadding(10, 20, 0, 0);
+        View* child = new View(mContext);
+        child->setBackgroundColor(0xFF00FF00);
+        group->addView(child);
+        group->layout(0, 0, 100, 100);
+        child->layout(0, 0, 100, 100);
+        { Canvas canvas(surface); group->dispatchDraw(canvas); }
+        EXPECT_TRUE(pixelAt(surface, 50, 50) != 0);
+        EXPECT_TRUE(pixelAt(surface, 5, 50) != 0);     // padding painted too
+        EXPECT_TRUE(pixelAt(surface, 50, 5) != 0);
+        delete group;
+    }
 }
 
 // CTS testSetDescendantFocusability.
@@ -2702,11 +2937,19 @@ TEST_F(ViewGroupCts, testUpdateViewLayout) {
     delete parent;
 }
 
-// CTS testDebug.
+// CTS testDebug — ViewGroup.debug(int)/View.debug(int) are ported (the
+// hierarchy dump logger); the CTS contract is the recursion: a group at
+// depth 100 reaches its child at 101.
 TEST_F(ViewGroupCts, testDebug) {
-    GTEST_SKIP() << "ViewGroup.debug(int) is not ported to cdroid (android-36 "
-                    "ViewGroup.java:6879 protected void debug(int depth); "
-                    "View.java:28158 protected void debug(int depth))";
+    const int EXPECTED = 100;
+    MockViewGroup* parent = new MockViewGroup(mContext);
+    MockViewGroup* child = new MockViewGroup(mContext);
+    parent->addView(child);
+
+    parent->debug(EXPECTED);
+    EXPECT_EQ(EXPECTED + 1, child->debugDepth);
+
+    delete parent;
 }
 
 // CTS testDispatchKeyEventPreIme (ViewGroupTest.java:2400) — the pre-IME stage
@@ -2970,17 +3213,57 @@ TEST_F(ViewGroupCts, testTemporaryDetach) {
     delete vgParent;
 }
 
-// CTS testResetRtlProperties — resetRtlProperties went virtual and the
-// counting mock works, but the propagation counts diverge in block 2 (2/3
-// rtl, 3/4 resolved): the port resolves a group's layout direction EAGERLY
-// when it gains a child, flipping isLayoutDirectionInherited() early, where
-// android-36 keeps the group inherited until draw (addViewInner :5340 +
-// ViewGroup.resetResolvedLayoutDirection :8003-8010 child walk). The rtl
-// resolve-timing divergence is its own knife; the test waits for it.
+// CTS testResetRtlProperties — the propagation-count census over the
+// resetRtlProperties family. The old skip claimed an eager-resolve
+// divergence, but the port's addViewInner guard is now verbatim android-36
+// (viewgroup.cc:2081 == ViewGroup.java:5339-5341) and the INHERIT/LOCALE
+// root-resolution work landed since — re-armed against the current tree.
 TEST_F(ViewGroupCts, testResetRtlProperties) {
-    GTEST_SKIP() << "port resolves layout direction eagerly on addView "
-                    "(isLayoutDirectionInherited flips early) — propagation "
-                    "counts diverge from android-36; dedicated knife queued";
+    clearRtlCounters();
+
+    auto* v1 = new MockView2(mContext);
+    auto* v2 = new MockView2(mContext);
+    auto* v3 = new MockViewGroup(mContext);
+    auto* v4 = new MockView2(mContext);
+
+    v3->addView(v4);
+    EXPECT_EQ(1, resetRtlPropertiesCount);
+    EXPECT_EQ(1, resetResolvedLayoutDirectionCount);
+    EXPECT_EQ(1, resetResolvedTextDirectionCount);
+    EXPECT_EQ(1, resetResolvedTextAlignmentCount);
+    EXPECT_EQ(1, resetResolvedPaddingCount);
+    EXPECT_EQ(1, resetResolvedDrawablesCount);
+
+    clearRtlCounters();
+    mMockViewGroup->addView(v1);
+    mMockViewGroup->addView(v2);
+    mMockViewGroup->addView(v3);
+
+    EXPECT_EQ(3, resetRtlPropertiesCount); // for v1 / v2 / v3 only
+    EXPECT_EQ(4, resetResolvedLayoutDirectionCount); // for v1 / v2 / v3 / v4
+    EXPECT_EQ(4, resetResolvedTextDirectionCount);
+    EXPECT_EQ(3, resetResolvedTextAlignmentCount); // for v1 / v2 / v3 only
+    EXPECT_EQ(4, resetResolvedPaddingCount);
+    EXPECT_EQ(4, resetResolvedDrawablesCount);
+
+    clearRtlCounters();
+    mMockViewGroup->resetRtlProperties();
+    EXPECT_EQ(1, resetRtlPropertiesCount); // for mMockViewGroup only
+    EXPECT_EQ(5, resetResolvedLayoutDirectionCount); // for all
+    EXPECT_EQ(5, resetResolvedTextDirectionCount);
+    // for mMockViewGroup only as TextAlignment is not inherited (default is Gravity)
+    EXPECT_EQ(1, resetResolvedTextAlignmentCount);
+    EXPECT_EQ(5, resetResolvedPaddingCount);
+    EXPECT_EQ(5, resetResolvedDrawablesCount);
+
+    // Teardown: detach the borrowed heap views from the fixture group (its
+    // destructor would free attached children), then free each exactly once.
+    mMockViewGroup->removeView(v1);
+    mMockViewGroup->removeView(v2);
+    mMockViewGroup->removeView(v3);
+    delete v1;
+    delete v2;
+    delete v3;   // cascades v4 (still attached)
 }
 
 // CTS testLayoutNotCalledWithSuppressLayoutTrue.

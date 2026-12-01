@@ -4279,47 +4279,6 @@ void View::setNextClusterForwardId(int nextClusterForwardId){
     mNextClusterForwardId = nextClusterForwardId;
 }
 
-// android-36 View.java:28225-28230 — two spaces per depth plus the base 3.
-std::string View::debugIndent(int depth) {
-    return std::string((depth * 2 + 3) * 2, ' ');
-}
-
-// android-36 View.java:28150-28206 (@hide) — log dump; CTS smoke-covers it.
-void View::debug(int depth) {
-    std::string output = debugIndent(depth - 1);
-    output += "+ " + std::to_string((uintptr_t)this);
-    const int id = getId();
-    if (id != -1) output += " (id=" + std::to_string(id) + ")";
-
-    if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
-        LOGD("%s FOCUSED", (debugIndent(depth) + " ").c_str());
-    }
-
-    LOGD("%sframe={%d, %d, %d, %d} scroll={%d, %d} ",
-            debugIndent(depth).c_str(), mLeft, mTop, mRight, mBottom, mScrollX, mScrollY);
-
-    if (mPaddingLeft != 0 || mPaddingTop != 0 || mPaddingRight != 0 || mPaddingBottom != 0) {
-        LOGD("%spadding={%d, %d, %d, %d}", debugIndent(depth).c_str(),
-                mPaddingLeft, mPaddingTop, mPaddingRight, mPaddingBottom);
-    }
-
-    LOGD("%smMeasureWidth=%d mMeasureHeight=%d", debugIndent(depth).c_str(),
-            mMeasuredWidth, mMeasuredHeight);
-
-    if (mLayoutParams == nullptr) {
-        LOGD("%sBAD! no layout params", debugIndent(depth).c_str());
-    } else {
-        // AOSP delegates to LayoutParams.debug(output); the port spells the
-        // base format inline rather than growing LayoutParams' vtable.
-        LOGD("%sViewGroup.LayoutParams={ width=%d, height=%d }",
-                debugIndent(depth).c_str(), mLayoutParams->width,
-                mLayoutParams->height);
-    }
-}
-
-void View::debug() {
-    debug(0);
-}
 
 PointerIcon* View::onResolvePointerIcon(MotionEvent& event, int pointerIndex) {
     // android-36 View.java:30957-30971: the scrollbar arm uses the DEFAULT
@@ -5866,6 +5825,16 @@ void View::onFocusChanged(bool gainFocus,int direct,Rect*previouslyFocusedRect){
         onFocusLost();
     } else if ((imm!=nullptr)&& mAttachInfo && mAttachInfo->mHasWindowFocus) {
         imm->focusIn(this);
+        // android-37.1 View.java:8957-8972 (flag REQUEST_RECTANGLE_WITH_
+        // SOURCE): on a window-focused gain, request the visible rect with
+        // the INPUT_FOCUS source. The fixFocusScrollingOffsets rect choice
+        // folds to getLocalVisibleRect (the pre-flag offset behavior).
+        if (sRequestRectangleWithSource) {
+            Rect r;
+            getLocalVisibleRect(r);
+            requestRectangleOnScreen(r, false,
+                    RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS);
+        }
     }
 
     invalidate();
@@ -6391,6 +6360,11 @@ void View::processScrollEventForRotaryEncoderHaptics() {
 }
 
 void View::onAttachedToWindow(){
+    // AOSP View.java:22537-22540 — a view carrying a pending transparent-
+    // region request from before attach relays it up the chain here.
+    if (mParent != nullptr && (mPrivateFlags & PFLAG_REQUEST_TRANSPARENT_REGIONS) != 0) {
+        mParent->requestTransparentRegion(this);
+    }
     mPrivateFlags3 &= ~PFLAG3_IS_LAID_OUT;
     jumpDrawablesToCurrentState();
     resetSubtreeAccessibilityStateChanged();
@@ -6399,7 +6373,65 @@ void View::onAttachedToWindow(){
     if(isFocused()){
         InputMethodManager*imm = InputMethodManager::peekInstance();
         if(imm!=nullptr)imm->focusIn((View*)this);
-    } 
+    }
+}
+
+// AOSP View.java:28227 debugIndent: (depth*2+3)*2 spaces.
+std::string View::debugIndent(int depth) {
+    const size_t spaces = (size_t)((depth * 2) + 3) * 2;
+    return std::string(spaces, ' ');
+}
+
+// AOSP View.java:28158 @hide debug(int depth): the per-view dump line — the
+// ViewHierarchyEncoder-era text logger. The AOSP tail prints flags through
+// ViewDebug's string tables (printFlags/printPrivateFlags), which the port
+// has no face for; those two lines print raw hex instead (the structure and
+// every numeric line stay verbatim).
+void View::debug(int depth) {
+    std::string output = debugIndent(depth - 1);
+    output += "+ View " + std::to_string((uintptr_t)this);
+    const int id = getId();
+    if (id != NO_ID) {
+        output += " (id=" + std::to_string(id) + ")";
+    }
+    const void* tag = getTag();
+    if (tag != nullptr) {
+        output += " (tag=" + std::to_string((uintptr_t)tag) + ")";
+    }
+    LOGD("%s", output.c_str());
+
+    if ((mPrivateFlags & PFLAG_FOCUSED) != 0) {
+        LOGD("%s", (debugIndent(depth) + " FOCUSED").c_str());
+    }
+
+    output = debugIndent(depth);
+    output += "frame={" + std::to_string(mLeft) + ", " + std::to_string(mTop)
+            + ", " + std::to_string(mRight) + ", " + std::to_string(mBottom)
+            + "} scroll={" + std::to_string(mScrollX) + ", " + std::to_string(mScrollY) + "} ";
+    LOGD("%s", output.c_str());
+
+    if (mPaddingLeft != 0 || mPaddingTop != 0 || mPaddingRight != 0 || mPaddingBottom != 0) {
+        output = debugIndent(depth);
+        output += "padding={" + std::to_string(mPaddingLeft) + ", " + std::to_string(mPaddingTop)
+                + ", " + std::to_string(mPaddingRight) + ", " + std::to_string(mPaddingBottom) + "}";
+        LOGD("%s", output.c_str());
+    }
+
+    output = debugIndent(depth);
+    output += "mMeasureWidth=" + std::to_string(mMeasuredWidth)
+            + " mMeasureHeight=" + std::to_string(mMeasuredHeight);
+    LOGD("%s", output.c_str());
+
+    output = debugIndent(depth);
+    output += (mLayoutParams == nullptr) ? std::string("BAD! no layout params")
+            : ("layoutParams={" + std::to_string(mLayoutParams->width)
+               + ", " + std::to_string(mLayoutParams->height) + "}");
+    LOGD("%s", output.c_str());
+
+    output = debugIndent(depth);
+    output += "flags={" + std::to_string(mViewFlags) + "} privateFlags={"
+            + std::to_string(mPrivateFlags) + "}";
+    LOGD("%s", output.c_str());
 }
 
 void View::onDetachedFromWindow(){
@@ -7515,7 +7547,17 @@ View*View::focusSearch(int direction)const{
     return nullptr;
 }
 
+// android-37.1 aconfig fold (FLAG_REQUEST_RECTANGLE_WITH_SOURCE): ship-off.
+bool View::sRequestRectangleWithSource = false;
+
 bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate){
+    // android-37.1 View.java:8665: the original API infers UNDEFINED.
+    return requestRectangleOnScreen(rectangle, immediate,
+            RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED);
+}
+
+bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate, int source){
+    // android-37.1 View.java:8714-8738: the source-bearing ancestor walk.
     if (mParent == nullptr) {
         return false;
     }
@@ -7532,7 +7574,7 @@ bool View::requestRectangleOnScreen(Rect& rectangle, bool immediate){
         rectangle.set((int) position.left, (int) position.top,
                (int) position.width, (int) position.height);
 
-        scrolled |= parent->requestChildRectangleOnScreen(child, rectangle, immediate);
+        scrolled |= parent->requestChildRectangleOnScreen(child, rectangle, immediate, source);
 
         //if (!(parent instanceof View)) { break; }
         // move it from child's content coordinate space to parent's content coordinate space

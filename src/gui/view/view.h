@@ -865,6 +865,13 @@ protected:
     virtual void onAttachedToWindow();
     virtual void onDetachedFromWindow();
     virtual void onDetachedFromWindowInternal();
+    /* AOSP View.java:28158 @hide debug(int depth) — the hierarchy dump
+     * logger. Protected upstream; the port keeps it virtual-protected and
+     * test mocks publicize through a using-decl (the attachLayoutAnimation
+     * Parameters precedent in the CTS file). */
+    virtual void debug(int depth);
+    /* AOSP View.debugIndent (View.java:28227): (depth*2+3)*2 spaces. */
+    static std::string debugIndent(int depth);
     virtual void  onMeasure(int widthMeasureSpec, int heightMeasureSpec);
     virtual void dispatchDraw(Canvas&);
     virtual void onFocusChanged(bool,int,Rect*);
@@ -990,12 +997,8 @@ protected:
     void sendViewTextTraversedAtGranularityEvent(int action, int granularity,
             int fromIndex, int toIndex);
     void ensureTransformationInfo();
-    /* android-36 View.java:28139-28206 (@hide) — dump view info to the log,
-     * indented by depth. Smoke-covered by CTS (no observable output). */
-    static std::string debugIndent(int depth);
-    void debug(int depth);
 public:
-    void debug();
+    void debug();   // android-36 View.java:28139: debug(0)
 protected:
     // android-36 View.java aconfig reads, folded to static bools defaulting
     // flag-on (sToolkitSetFrameRateReadOnlyFlagValue :2474, plus the ViewGroup
@@ -1527,6 +1530,18 @@ public:
     virtual bool restoreFocusNotInCluster();
     virtual bool restoreDefaultFocus();
     bool requestRectangleOnScreen(Rect& rectangle, bool immediate=false);
+    /* android-37.1 View.java:5974-5993 — the rectangle-request sources. */
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED  = 0x00000000;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_SCROLL_ONLY = 0x00000001;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR  = 0x00000002;
+    static constexpr int RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS  = 0x00000003;
+    /* The source-bearing walk (View.java:8714-8738): every ancestor's 4-arg
+     * requestChildRectangleOnScreen sees the source. */
+    virtual bool requestRectangleOnScreen(Rect& rectangle, bool immediate, int source);
+    /* aconfig FLAG_REQUEST_RECTANGLE_WITH_SOURCE fold (default off, the
+     * 37.1 ship state) — gates the onFocusChanged INPUT_FOCUS arm; the
+     * flag-on CTS flavor flips it out-of-band. */
+    static bool sRequestRectangleWithSource;
     virtual void clearFocus();
     virtual View*findFocus();
     bool requestFocus(int direction=FOCUS_DOWN);

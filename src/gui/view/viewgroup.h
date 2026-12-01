@@ -253,6 +253,11 @@ protected:
     bool dispatchTooltipHoverEvent(MotionEvent& event)override;
     virtual bool onRequestFocusInDescendants(int direction,Rect* previouslyFocusedRect);
     virtual bool requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate);
+    /* android-37.1 ViewParent.java:377 default method: the source-bearing
+     * face delegates onto the legacy virtual (the walk calls this one so
+     * overriding parents observe the source). */
+    virtual bool requestChildRectangleOnScreen(View* child,Rect& rectangle,
+            bool immediate, int source);
     virtual ActionMode* startActionModeForChild(View* child, const ActionMode::Callback& callback);
     virtual ActionMode* startActionModeForChild(View* child, const ActionMode::Callback& callback, int type);
     virtual bool onRequestSendAccessibilityEvent(View* child, AccessibilityEvent& event);
@@ -471,6 +476,17 @@ public:
     virtual void onViewRemoved(View* child);
     virtual ViewGroup*invalidateChildInParent(int* location,Rect& dirty);
     void invalidateChild(View*child,Rect&dirty);
+    /* AOSP ViewGroup.java:7340 — public void requestTransparentRegion(View
+     * child): mark the child and walk the chain up. A ViewRootImpl at the
+     * top would then make the window translucent; the port's chain ends at
+     * the Window root (no hw-surface translucency to switch) — the
+     * parent-chain propagation is the observable contract (and the
+     * PFLAG_REQUEST_TRANSPARENT_REGIONS consumption at viewgroup.cc:3531). */
+    virtual void requestTransparentRegion(View* child);
+    /* AOSP ViewGroup.java:6879 debug(int depth): the group dump — focused/
+     * default/cluster members first, then every child at depth+1 (the CTS
+     * recursion contract). */
+    void debug(int depth) override;
 
     virtual LayoutParams* generateLayoutParams(const AttributeSet& attrs)const;
     static int getChildMeasureSpec(int spec, int padding, int childDimension);

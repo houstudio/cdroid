@@ -633,54 +633,173 @@ TEST_F(ViewTestGapSkip, pointerIconOverlap) {
 //   EXPECT_TRUE(parent.requestChildRectangleOnScreenCalled);
 //   EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_X, parent.lastRequestedSource);
 //   EXPECT_TRUE(grandparent.requestChildRectangleOnScreenCalled);
+
+namespace {
+// CTS MockViewGroupParent: records the child-rect request + its source.
+class GapRectProbeParent : public ViewGroup {
+public:
+    bool mHasRequest = false;
+    int mLastSource = -1;
+    explicit GapRectProbeParent(Context* c) : ViewGroup(c) {}
+    bool requestChildRectangleOnScreen(View*, Rect&, bool) override {
+        mHasRequest = true;
+        return false;
+    }
+    bool requestChildRectangleOnScreen(View*, Rect&, bool, int source) override {
+        mHasRequest = true;
+        mLastSource = source;
+        return false;
+    }
+};
+} // namespace
+
 // Gap: the 3-arg requestRectangleOnScreen(Rect,bool,int source) overload, the
 // RECTANGLE_ON_SCREEN_REQUEST_SOURCE_* constants, and the ViewGroup
 // requestChildRectangleOnScreen source parameter are not ported (view.h has
 // the 2-arg form only, and it is non-virtual so probes cannot intercept).
 // Stub: ViewCtsTest.requestRectangleOnScreenSourceMissing (consolidates all
 // five source-family methods).
+// Opened: the source-bearing walk (android-37.1 View.java:8714-8738) —
+// every ancestor's 4-arg face sees the source (GapRectProbeParent = the
+// CTS MockViewGroupParent).
 TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithUndefinedSource) {
-    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
-                    " constants are not ported";
+    GapAttachProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    GapRectProbeParent grandparent(mCtx);
+    parent.addView(&view);
+    grandparent.addView(&parent);
+
+    EXPECT_FALSE(parent.mHasRequest);
+    EXPECT_FALSE(grandparent.mHasRequest);
+
+    Rect rectangle;
+    EXPECT_FALSE(view.requestRectangleOnScreen(rectangle, false, View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED));
+    EXPECT_TRUE(parent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED, parent.mLastSource);
+    EXPECT_TRUE(grandparent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED, grandparent.mLastSource);
+
+    // stack children detach before the parents die (~ViewGroup deletes)
+    parent.removeView(&view);
+    grandparent.removeView(&parent);
 }
 
 // CTS testRequestRectangleOnScreen_withTextCursorSource (L3802-3829): the
 // TEXT_CURSOR source rides the same parent->grandparent chain.
 // Gap: same source-parameter family as the UNDEFINED twin.
+// Opened: the source-bearing walk (android-37.1 View.java:8714-8738) —
+// every ancestor's 4-arg face sees the source (GapRectProbeParent = the
+// CTS MockViewGroupParent).
 TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithTextCursorSource) {
-    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
-                    " constants are not ported";
+    GapAttachProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    GapRectProbeParent grandparent(mCtx);
+    parent.addView(&view);
+    grandparent.addView(&parent);
+
+    EXPECT_FALSE(parent.mHasRequest);
+    EXPECT_FALSE(grandparent.mHasRequest);
+
+    Rect rectangle;
+    EXPECT_FALSE(view.requestRectangleOnScreen(rectangle, false, View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR));
+    EXPECT_TRUE(parent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR, parent.mLastSource);
+    EXPECT_TRUE(grandparent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR, grandparent.mLastSource);
+
+    // stack children detach before the parents die (~ViewGroup deletes)
+    parent.removeView(&view);
+    grandparent.removeView(&parent);
 }
 
 // CTS testRequestRectangleOnScreen_withInputFocusSource (L3830-3857): the
 // INPUT_FOCUS source rides the chain.
 // Gap: same source-parameter family.
+// Opened: the source-bearing walk (android-37.1 View.java:8714-8738) —
+// every ancestor's 4-arg face sees the source (GapRectProbeParent = the
+// CTS MockViewGroupParent).
 TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithInputFocusSource) {
-    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
-                    " constants are not ported";
+    GapAttachProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    GapRectProbeParent grandparent(mCtx);
+    parent.addView(&view);
+    grandparent.addView(&parent);
+
+    EXPECT_FALSE(parent.mHasRequest);
+    EXPECT_FALSE(grandparent.mHasRequest);
+
+    Rect rectangle;
+    EXPECT_FALSE(view.requestRectangleOnScreen(rectangle, false, View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS));
+    EXPECT_TRUE(parent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS, parent.mLastSource);
+    EXPECT_TRUE(grandparent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS, grandparent.mLastSource);
+
+    // stack children detach before the parents die (~ViewGroup deletes)
+    parent.removeView(&view);
+    grandparent.removeView(&parent);
 }
 
 // CTS testRequestRectangleOnScreen_withScrollOnlySource (L3858-3899): the
 // SCROLL_ONLY source rides the chain.
 // Gap: same source-parameter family.
+// Opened: the source-bearing walk (android-37.1 View.java:8714-8738) —
+// every ancestor's 4-arg face sees the source (GapRectProbeParent = the
+// CTS MockViewGroupParent).
 TEST_F(ViewTestGapSkip, requestRectangleOnScreenWithScrollOnlySource) {
-    GTEST_SKIP() << "framework: requestRectangleOnScreen(Rect,bool,int source) + SOURCE_*"
-                    " constants are not ported";
+    GapAttachProbeView view(mCtx);
+    GapRectProbeParent parent(mCtx);
+    GapRectProbeParent grandparent(mCtx);
+    parent.addView(&view);
+    grandparent.addView(&parent);
+
+    EXPECT_FALSE(parent.mHasRequest);
+    EXPECT_FALSE(grandparent.mHasRequest);
+
+    Rect rectangle;
+    EXPECT_FALSE(view.requestRectangleOnScreen(rectangle, false, View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_SCROLL_ONLY));
+    EXPECT_TRUE(parent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_SCROLL_ONLY, parent.mLastSource);
+    EXPECT_TRUE(grandparent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_SCROLL_ONLY, grandparent.mLastSource);
+
+    // stack children detach before the parents die (~ViewGroup deletes)
+    parent.removeView(&view);
+    grandparent.removeView(&parent);
 }
 
-// CTS testOnFocusChanged_callsRequestRectangleOnScreen (L3531-3546):
-// flag-gated sibling — focus gain requests the rect with the INPUT_FOCUS
-// source.
-// Skeleton:
-//   v.requestFocus();
-//   EXPECT_TRUE(probe.hasCalledRequestRectangleOnScreen());
-//   EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS,
-//             probe.getLastRequestRectangleOnScreenSource());
-// Gap: same missing source surface (the does-not-request arm under the flag
-// off is live as ViewCtsTest.onFocusChangedDoesNotRequestRectangleOnScreen).
+// Opened: the REQUEST_RECTANGLE_WITH_SOURCE fold (RAII) + the 37.1
+// onFocusChanged arm — a window-focused gain requests the visible rect
+// with the INPUT_FOCUS source (observable through a probe parent).
+namespace {
+class RectSourceFlagOn {
+public:
+    RectSourceFlagOn()  { View::sRequestRectangleWithSource = true; }
+    ~RectSourceFlagOn() { View::sRequestRectangleWithSource = false; }
+};
+} // namespace
+
 TEST_F(ViewTestGapSkip, onFocusChangedCallsRequestRectangleOnScreen) {
-    GTEST_SKIP() << "framework: requestRectangleOnScreen source-parameter family is not ported"
-                    " (non-flag arm live in ViewCtsTest)";
+    RectSourceFlagOn flagOn;
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    GapRectProbeParent parent(mCtx);
+    GapAttachProbeView view(mCtx);
+    view.setFocusable(true);
+    parent.addView(&view);
+    host->addView(&parent);
+    pumpUntilIdle(200);
+    ASSERT_TRUE(view.requestFocus());
+    pumpUntilIdle(100);
+
+    EXPECT_TRUE(view.hasFocus());
+    EXPECT_TRUE(parent.mHasRequest);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_INPUT_FOCUS, parent.mLastSource);
+
+    parent.removeView(&view);
+    host->removeView(&parent);
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
 }
 
 // CTS testSetEnabled_receiveEvent (L1757-1773).

@@ -2595,6 +2595,33 @@ void ViewGroup::dispatchDisplayHint(int hint){
 }
 
 bool ViewGroup::drawChild(Canvas& canvas, View* child, int64_t drawingTime){
+    /* AOSP clips each child's display list to the group bounds when
+     * FLAG_CLIP_CHILDREN is set (RenderNode.setClipToBounds — the software
+     * era expressed it as drawChild's canvas.clipRect, which is what the
+     * MockCanvas CTS case observes). The port draws straight through cairo,
+     * so the equivalent is the canvas clip right here. A child fully inside
+     * the bounds skips the clip: a contained clip is a visual no-op, and the
+     * common case must not pay a per-frame save/rectangle/clip/restore on
+     * the hot draw path. (The clip region follows the sibling
+     * clipToPadding arm's convention: scroll-adjusted group-local space.) */
+    if ((mGroupFlags & FLAG_CLIP_CHILDREN) == FLAG_CLIP_CHILDREN) {
+        const int w = mRight - mLeft;
+        const int h = mBottom - mTop;
+        if (w > 0 && h > 0) {   // an un-laid-out group has no clip region to offer
+            const int cl = child->mLeft - mScrollX;
+            const int ct = child->mTop - mScrollY;
+            const int cr = child->mRight - mScrollX;
+            const int cb = child->mBottom - mScrollY;
+            if (cl < 0 || ct < 0 || cr > w || cb > h) {
+                canvas.save();
+                canvas.rectangle(mScrollX, mScrollY, w, h);
+                canvas.clip();
+                const bool more = child->draw(canvas, this, drawingTime);
+                canvas.restore();
+                return more;
+            }
+        }
+    }
     return child->draw(canvas,this,drawingTime);
 }
 
@@ -2886,6 +2913,51 @@ void ViewGroup::invalidateChild(View*child,Rect&dirty){
     }
 }
 
+void ViewGroup::requestTransparentRegion(View* child) {
+    // AOSP ViewGroup.java:7340-7347: mark the child, then relay through the
+    // parent chain. The port's mParent is a ViewGroup* directly (the AOSP
+    // ViewParent hop collapses); the chain ends at the Window root, where
+    // mParent is null — AOSP's ViewRootImpl would switch the window surface
+    // to translucent there, which the Cairo compositor has no face for.
+    if (child != nullptr) {
+        child->mPrivateFlags |= View::PFLAG_REQUEST_TRANSPARENT_REGIONS;
+        if (mParent != nullptr) {
+            mParent->requestTransparentRegion(this);
+        }
+    }
+}
+
+// AOSP ViewGroup.java:6879-6908 debug(int depth): the group dump — the
+// focused/default/cluster members recurse first, then the brace-wrapped
+// children at depth+1. The CTS recursion contract (child.debugDepth ==
+// parentDepth + 1) rides the child walk.
+void ViewGroup::debug(int depth) {
+    View::debug(depth);
+
+    if (mFocused != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mFocused").c_str());
+        mFocused->debug(depth + 1);
+    }
+    if (mDefaultFocus != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mDefaultFocus").c_str());
+        mDefaultFocus->debug(depth + 1);
+    }
+    if (mFocusedInCluster != nullptr) {
+        LOGD("%s", (debugIndent(depth) + "mFocusedInCluster").c_str());
+        mFocusedInCluster->debug(depth + 1);
+    }
+    const int count = getChildCount();
+    if (count != 0) {
+        LOGD("%s", (debugIndent(depth) + "{").c_str());
+    }
+    for (int i = 0; i < count; i++) {
+        getChildAt(i)->debug(depth + 1);
+    }
+    if (count != 0) {
+        LOGD("%s", (debugIndent(depth) + "}").c_str());
+    }
+}
+
 ViewGroup*ViewGroup::invalidateChildInParent(int* location, Rect& dirty){
     if (1||(mPrivateFlags & (PFLAG_DRAWN | PFLAG_DRAWING_CACHE_VALID)) != 0) {
         //TODO remove 1: either DRAWN, or DRAWING_CACHE_VALID
@@ -3120,6 +3192,13 @@ bool ViewGroup::onRequestFocusInDescendants(int direction,Rect* previouslyFocuse
 
 bool ViewGroup::requestChildRectangleOnScreen(View* child,Rect& rectangle, bool immediate) {
     return false;
+}
+
+// android-37.1 ViewParent.java:377 default method: source-bearing face
+// delegates onto the legacy virtual.
+bool ViewGroup::requestChildRectangleOnScreen(View* child,Rect& rectangle,
+        bool immediate, int source) {
+    return requestChildRectangleOnScreen(child, rectangle, immediate);
 }
 
 namespace {
