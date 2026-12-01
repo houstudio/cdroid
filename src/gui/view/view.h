@@ -958,8 +958,8 @@ protected:
     bool performButtonActionOnTouchDown(MotionEvent&);
     virtual bool updateLocalSystemUiVisibility(int localValue, int localChanges);
 
-    void onAnimationStart();
-    void onAnimationEnd();
+    virtual void onAnimationStart();
+    virtual void onAnimationEnd();
     virtual bool onSetAlpha(int alpha);
 
     bool isVerticalScrollBarHidden()const;
@@ -1164,7 +1164,7 @@ public:
     void setAccessibilityHeading(bool isHeading);
     virtual void drawableHotspotChanged(float x, float y);
     virtual void dispatchDrawableHotspotChanged(float x,float y);
-    void refreshDrawableState();
+    virtual void refreshDrawableState();
     virtual bool isDefaultFocusHighlightNeeded(const Drawable* background,const Drawable* foreground)const;
     virtual const std::vector<int>& getDrawableState();   // AOSP returns the cached int[] reference (zero copy)
     bool getKeepScreenOn()const;
@@ -1648,7 +1648,7 @@ public:
     virtual int getBaseline();
     static bool isLayoutModeOptical(View*);
     virtual bool resolveRtlPropertiesIfNeeded();
-    void resetRtlProperties();
+    virtual void resetRtlProperties();
     
     virtual void dispatchScreenStateChanged(int screenState);
     virtual void onScreenStateChanged(int screenState);

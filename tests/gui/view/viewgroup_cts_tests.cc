@@ -90,11 +90,15 @@ public:
     bool isClearFocusCalled = false;
     bool isDispatchRestoreInstanceStateCalled = false;
     int visibility = 0;
-    // refreshDrawableState() is non-virtual in cdroid (View.java:26161 face
-    // exists); mIsRefreshDrawableStateCalled cannot be recorded here.
+    bool mIsRefreshDrawableStateCalled = false;   // refreshDrawableState went virtual
     bool isDrawCalled = false;
 
     explicit MockTextView(Context* context) : TextView(context) {}
+
+    void refreshDrawableState() override {
+        mIsRefreshDrawableStateCalled = true;
+        TextView::refreshDrawableState();
+    }
 
     void draw(Canvas& canvas) override {
         TextView::draw(canvas);
@@ -251,6 +255,22 @@ public:
         top = t;
         right = r;
         bottom = b;
+    }
+
+    // CTS MockViewGroup recording overrides (the bases went virtual).
+    void refreshDrawableState() override {
+        isRefreshDrawableStateCalled = true;
+        ViewGroup::refreshDrawableState();
+    }
+
+    void onAnimationStart() override {
+        isOnAnimationStartCalled = true;
+        View::onAnimationStart();
+    }
+
+    void onAnimationEnd() override {
+        isOnAnimationEndCalled = true;
+        View::onAnimationEnd();
     }
 
     // addViewInLayout overloads are public on the cdroid base already.
@@ -1024,10 +1044,13 @@ TEST_F(ViewGroupCts, testCheckLayoutParams) {
 
 // CTS testChildDrawableStateChanged — requires overriding the non-virtual
 // cdroid View::refreshDrawableState() to observe the call.
+// Opened: refreshDrawableState went virtual (Java default-virtual); the
+// mock's recording override observes the child-state propagation.
 TEST_F(ViewGroupCts, testChildDrawableStateChanged) {
-    GTEST_SKIP() << "View::refreshDrawableState() is non-virtual in cdroid "
-                    "(android-36 View.java:26161 public void refreshDrawableState()); "
-                    "the mock's recording override cannot be expressed";
+    mMockViewGroup->setAddStatesFromChildren(true);
+
+    mMockViewGroup->childDrawableStateChanged(nullptr);
+    EXPECT_TRUE(mMockViewGroup->isRefreshDrawableStateCalled);
 }
 
 // CTS testCleanupLayoutState.
@@ -1315,12 +1338,15 @@ TEST_F(ViewGroupCts, testDispatchWindowVisibilityChanged) {
     EXPECT_EQ(expected, mMockTextView->visibility);
 }
 
-// CTS testDrawableStateChanged — requires overriding the non-virtual cdroid
-// View::refreshDrawableState() on MockTextView to observe the call.
+// CTS testDrawableStateChanged — opened: refreshDrawableState went virtual;
+// the duplicate-parent-state child observes the group's refresh.
 TEST_F(ViewGroupCts, testDrawableStateChanged) {
-    GTEST_SKIP() << "View::refreshDrawableState() is non-virtual in cdroid "
-                    "(android-36 View.java:26161 public void refreshDrawableState()); "
-                    "MockTextView.mIsRefreshDrawableStateCalled cannot be recorded";
+    mMockTextView->setDuplicateParentStateEnabled(true);
+
+    mMockViewGroup->addView(mMockTextView);
+    mMockViewGroup->setAddStatesFromChildren(false);
+    mMockViewGroup->drawableStateChanged();
+    EXPECT_TRUE(mMockTextView->mIsRefreshDrawableStateCalled);
 }
 
 // CTS testDrawChild. The CTS MockCanvas exists to defeat quickReject and
@@ -1861,19 +1887,39 @@ TEST_F(ViewGroupCts, testOffsetRectIntoDescendantCoords) {
     EXPECT_EQ(6, rect.right());
 }
 
-// CTS testOnAnimationEnd — callback observed through a mock override of the
-// non-virtual cdroid View::onAnimationEnd(); not expressible.
+// CTS testOnAnimationEnd — opened: onAnimationEnd went virtual; drawChild's
+// finish path fires it on a started-but-expired animation (a real Canvas
+// stands in for MockCanvas — the asserts read the callback, not the canvas).
 TEST_F(ViewGroupCts, testOnAnimationEnd) {
-    GTEST_SKIP() << "View::onAnimationEnd() is non-virtual in cdroid "
-                    "(android-36 View.java:28794 protected void onAnimationEnd()); "
-                    "child.isOnAnimationEndCalled cannot be recorded";
+    class GapAnimProbeGroup : public MockViewGroup {
+    public:
+        using MockViewGroup::MockViewGroup;
+        using View::onAnimationStart;   // CTS calls the protected face on the child
+    };
+    GapAnimProbeGroup parent(&App::getInstance());
+    GapAnimProbeGroup child(&App::getInstance());
+    child.setAnimation(new MockAnimation());
+    child.onAnimationStart();
+    parent.addView(&child);
+
+    Canvas canvas(100, 100);
+    EXPECT_FALSE(parent.drawChild(canvas, &child, 100));
+    EXPECT_TRUE(child.isOnAnimationEndCalled);
+
+    parent.removeView(&child);   // stack children detach before the parents die
 }
 
-// CTS testOnAnimationStart — same non-virtual gap as onAnimationEnd.
+// CTS testOnAnimationStart — opened with the virtual pair.
 TEST_F(ViewGroupCts, testOnAnimationStart) {
-    GTEST_SKIP() << "View::onAnimationStart() is non-virtual in cdroid "
-                    "(android-36 View.java:28781 protected void onAnimationStart()); "
-                    "child.isOnAnimationStartCalled cannot be recorded";
+    MockViewGroup parent(&App::getInstance());
+    MockViewGroup child(&App::getInstance());
+    parent.addView(&child);
+
+    Canvas canvas(100, 100);
+    EXPECT_FALSE(parent.drawChild(canvas, &child, 100));
+    EXPECT_FALSE(child.isOnAnimationStartCalled);
+
+    parent.removeView(&child);
 }
 
 // CTS testOnCreateDrawableState.
@@ -2924,11 +2970,17 @@ TEST_F(ViewGroupCts, testTemporaryDetach) {
     delete vgParent;
 }
 
-// CTS testResetRtlProperties.
+// CTS testResetRtlProperties — resetRtlProperties went virtual and the
+// counting mock works, but the propagation counts diverge in block 2 (2/3
+// rtl, 3/4 resolved): the port resolves a group's layout direction EAGERLY
+// when it gains a child, flipping isLayoutDirectionInherited() early, where
+// android-36 keeps the group inherited until draw (addViewInner :5340 +
+// ViewGroup.resetResolvedLayoutDirection :8003-8010 child walk). The rtl
+// resolve-timing divergence is its own knife; the test waits for it.
 TEST_F(ViewGroupCts, testResetRtlProperties) {
-    GTEST_SKIP() << "View.resetRtlProperties() is non-virtual in cdroid (android-36 "
-                    "View.java:22605 public void resetRtlProperties()); the case counts "
-                    "calls through mock overrides of resetRtlProperties()";
+    GTEST_SKIP() << "port resolves layout direction eagerly on addView "
+                    "(isLayoutDirectionInherited flips early) — propagation "
+                    "counts diverge from android-36; dedicated knife queued";
 }
 
 // CTS testLayoutNotCalledWithSuppressLayoutTrue.
