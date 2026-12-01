@@ -123,6 +123,8 @@
 #include <content/LocaleList.h>
 #include <content/typedvalue.h>
 #include <widget/editorinfo.h>
+#include <app/uiautomation.h>
+#include <widget/edittext.h>
 #include <text/String.h>
 #include <text/editable.h>
 #include <text/inputtype.h>
@@ -3065,9 +3067,34 @@ TEST_F(TextViewCts3, TextIsSelectableFocusAndOnClick) {
 }
 
 // CTS testSendAccessibilityContentChangeTypeErrorAndInvalid (TextViewTest.java:7795).
+// Opened: setError already emits CONTENT_CHANGE_TYPE_ERROR |
+// CONTENT_CHANGE_TYPE_CONTENT_INVALID (textview.cc setError); the
+// UiAutomation executeAndWaitForEvent harness is the same one
+// setEnabledReceiveEvent proved.
 TEST_F(TextViewCts3, SendAccessibilityContentChangeTypeErrorAndInvalid) {
-    GTEST_SKIP() << "a11y-family standard skip: UiAutomation event subscription "
-                    "over CONTENT_CHANGE_TYPE_ERROR/INVALID is not ported";
+    UiAutomation& ui = UiAutomation::getInstance();
+    ui.connect();
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    TextView* tv = new EditText(&App::getInstance());
+    host->addView(tv);
+    pumpUntilIdle(200);
+
+    AccessibilityEvent* event = ui.executeAndWaitForEvent(
+            [tv]() { tv->setError("error", nullptr); },
+            [](AccessibilityEvent& e) {
+                const int expected = AccessibilityEvent::CONTENT_CHANGE_TYPE_ERROR
+                        | AccessibilityEvent::CONTENT_CHANGE_TYPE_CONTENT_INVALID;
+                return (e.getContentChangeTypes() & expected) == expected;
+            },
+            2000);
+    EXPECT_NE(nullptr, event) << "no ERROR|CONTENT_INVALID event observed";
+
+    host->removeView(tv);
+    delete tv;
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
+    ui.disconnect();
 }
 
 // ---------------------------------------------------------------------------
