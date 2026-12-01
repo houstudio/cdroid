@@ -20,7 +20,7 @@
 #include <core/context.h>
 #include <core/timezone.h>
 #include <content/intent.h>
-#include <core/intentfilter.h>
+#include <content/intentfilter.h>
 #include <widget/textclock.h>
 #include <core/cdroidefs.h>   // CDROID_PUBLIC_API (framework_styleable.h is this TU's first cdroid header)
 #include <widget/framework_styleable.h>

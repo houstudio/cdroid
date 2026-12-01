@@ -8,7 +8,7 @@
 #include <content/dateformatsymbols.h>
 #include <core/timezone.h>
 #include <core/broadcastreceiver.h>
-#include <core/intentfilter.h>
+#include <content/intentfilter.h>
 #include <widget/textclock.h>
 #include <widget/cdwindow.h>
 #include <content/LocaleList.h>
