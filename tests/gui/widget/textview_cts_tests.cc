@@ -859,10 +859,8 @@ TEST_F(TextViewCts, AccessHint) {
     delete tv;
 }
 
-TEST_F(TextViewCts, AccessError) {
-    GTEST_SKIP() << "setError(CharSequence[, Drawable])/getError() are not "
-                    "ported (android-36 TextView.java:8503/8490)";
-}
+// CTS testAccessError is exercised by TextViewCts3.AccessError, which covers
+// error round-tripping and clearing after accepted/rejected keyboard input.
 
 TEST_F(TextViewCts, AccessFilters) {
     // Opened 2026-11-30: the 2026-10-15 ownership gap is fixed (5ff7473a4 —

@@ -1505,12 +1505,6 @@ TEST_F(ViewGroupCts, testGetLayoutAnimationListener) {
     EXPECT_EQ(1, listenerStarts);
 }
 
-// CTS testGetPersistentDrawingCache.
-TEST_F(ViewGroupCts, testGetPersistentDrawingCache) {
-    GTEST_SKIP() << "ViewGroup.getPersistentDrawingCache() is not ported to cdroid "
-                    "(android-36 ViewGroup.java:6729 public int getPersistentDrawingCache())";
-}
-
 // CTS testHasFocus.
 TEST_F(ViewGroupCts, testHasFocus) {
     EXPECT_FALSE(mMockViewGroup->hasFocus());
@@ -1747,14 +1741,6 @@ TEST_F(ViewGroupCts, testIsAlwaysDrawnWithCacheEnabled) {
     EXPECT_FALSE(mMockViewGroup->isAlwaysDrawnWithCacheEnabled());
     mMockViewGroup->setAlwaysDrawnWithCacheEnabled(true);
     EXPECT_TRUE(mMockViewGroup->isAlwaysDrawnWithCacheEnabled());
-}
-
-// CTS testIsAnimationCacheEnabled.
-TEST_F(ViewGroupCts, testIsAnimationCacheEnabled) {
-    GTEST_SKIP() << "ViewGroup.isAnimationCacheEnabled()/setAnimationCacheEnabled() are "
-                    "not ported to cdroid (android-36 ViewGroup.java:6542 public boolean "
-                    "isAnimationCacheEnabled() / :6561 public void setAnimationCacheEnabled("
-                    "boolean enabled))";
 }
 
 // CTS testIsChildrenDrawnWithCacheEnabled.
@@ -2449,13 +2435,6 @@ TEST_F(ViewGroupCts, testSetAddStatesFromChildren) {
     EXPECT_FALSE(mMockViewGroup->addStatesFromChildren());
 }
 
-// CTS testSetChildrenDrawingCacheEnabled.
-TEST_F(ViewGroupCts, testSetChildrenDrawingCacheEnabled) {
-    GTEST_SKIP() << "ViewGroup.setAnimationCacheEnabled() is not ported to cdroid "
-                    "(android-36 ViewGroup.java:6561 public void "
-                    "setAnimationCacheEnabled(boolean enabled))";
-}
-
 // CTS testSetChildrenDrawnWithCacheEnabled.
 TEST_F(ViewGroupCts, testSetChildrenDrawnWithCacheEnabled) {
     EXPECT_FALSE(mMockViewGroup->isChildrenDrawnWithCacheEnabled());
@@ -2627,13 +2606,6 @@ TEST_F(ViewGroupCts, testSetPaddingRelative) {
     EXPECT_EQ(start, mMockViewGroup->getPaddingStart());
     EXPECT_EQ(end, mMockViewGroup->getPaddingEnd());
     EXPECT_TRUE(mMockViewGroup->isPaddingRelative());
-}
-
-// CTS testSetPersistentDrawingCache.
-TEST_F(ViewGroupCts, testSetPersistentDrawingCache) {
-    GTEST_SKIP() << "ViewGroup.setPersistentDrawingCache(int) is not ported to cdroid "
-                    "(android-36 ViewGroup.java:6758 public void setPersistentDrawingCache("
-                    "int drawingCacheToKeep))";
 }
 
 // CTS testShowContextMenuForChild.

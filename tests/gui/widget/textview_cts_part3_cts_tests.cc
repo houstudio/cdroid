@@ -74,8 +74,6 @@
 //    testTextAttr_zeroTextSize (the textview_textAttr_zeroTextSize block is
 //    not in the pak), testXmlIsSingleLineFalse (the fixture is in the pak, a
 //    one-line mirror of the live true arm, unclaimed),
-//    testXmlTypefaceFontFamilyHierarchy (its block rides a
-//    res/layout/textview_layout.xml arm not lifted into the pak),
 //    testUseBoundsForWidth_ByXml_{false,true},
 //    testUseLocalePreferredLineHeightForMinimum{True,False}{TextView,EditText}.
 //    The DEFAULT halves of the useLocalePreferredLineHeightForMinimum family
@@ -2264,10 +2262,17 @@ TEST_F(TextViewCts3, XmlTextAppearance) {
 
 // CTS testXmlTypefaceFontFamilyHierarchy (TextViewTest.java:5315).
 TEST_F(TextViewCts3, XmlTypefaceFontFamilyHierarchy) {
-    GTEST_SKIP() << "XML-attribute fixture: typeface=serif on the view vs "
-                    "fontFamily on the appearance (res/layout/"
-                    "textview_layout.xml textappearance_attrs_serif_fontfamily); "
-                    "no compiled fixture in the gui_test pak";
+    std::unique_ptr<View> root(LayoutInflater::from(&App::getInstance())->inflate(
+            gui_test::R::layout::textview_textappearance, nullptr, false));
+    ASSERT_NE(nullptr, root.get());
+
+    // The view's typeface=serif takes precedence over the fontFamily on its
+    // TextAppearance, as in the CTS fixture.
+    TextView* tv = dynamic_cast<TextView*>(root->findViewById(
+            gui_test::R::id::textview_textappearance_attrs_serif_fontfamily));
+    ASSERT_NE(nullptr, tv);
+    ASSERT_NE(nullptr, Typeface::SERIF);
+    EXPECT_EQ(Typeface::SERIF, tv->getTypeface());
 }
 
 // CTS testSetHorizontallyScrolling (TextViewTest.java:5388).
