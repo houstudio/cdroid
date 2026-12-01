@@ -4,6 +4,12 @@
 #include <string>
 namespace cdroid{
 class Parcel;   // cdroid::Parcel (core/parcel.h) - the parcel channel Parcelable writes into
+/* java.io.Serializable — the marker interface. The port's translation is an
+ * empty tag base: putExtra(String, Serializable)/getSerializableExtra store
+ * and cast the borrowed pointer (in-memory semantics; the wire format is the
+ * binder-domain deferral). */
+class CDROID_PUBLIC_API Serializable {};
+
 class CDROID_PUBLIC_API Parcelable {
 public:
 

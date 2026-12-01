@@ -1521,6 +1521,53 @@ Intent& Intent::putExtra(const std::string& name, const char* value) {
     return putExtra(name, value == nullptr ? std::string() : std::string(value));
 }
 
+// android-36 Intent.putExtra(String, CharSequence) / getCharSequenceExtra:
+// the borrowed CharSequence slot (Bundle stores it unowned).
+Intent& Intent::putExtra(const std::string& name, CharSequence* value) {
+    if (mExtras == nullptr) {
+        mExtras = new Bundle();
+    }
+    mExtras->putCharSequence(name, value);
+    return *this;
+}
+
+CharSequence* Intent::getCharSequenceExtra(const std::string& name) {
+    return mExtras == nullptr ? nullptr : mExtras->getCharSequence(name);
+}
+
+// android-36 putExtra(String, Serializable) / getSerializableExtra: the
+// marker-cast slot (in-memory; the wire format is binder-domain).
+Intent& Intent::putExtra(const std::string& name, Serializable* value) {
+    if (mExtras == nullptr) {
+        mExtras = new Bundle();
+    }
+    mExtras->putSerializable(name, value);
+    return *this;
+}
+
+Serializable* Intent::getSerializableExtra(const std::string& name) {
+    return mExtras == nullptr ? nullptr : mExtras->getSerializable(name);
+}
+
+Intent& Intent::putCharSequenceArrayListExtra(const std::string& name,
+        const std::vector<CharSequence*>& value) {
+    if (mExtras == nullptr) {
+        mExtras = new Bundle();
+    }
+    mExtras->putCharSequenceArrayList(name, value);
+    return *this;
+}
+
+std::vector<CharSequence*> Intent::getCharSequenceArrayListExtra(const std::string& name) {
+    return mExtras == nullptr ? std::vector<CharSequence*>()
+                              : mExtras->getCharSequenceArrayList(name);
+}
+
+// CharSequence[] rides the string-array slot (toString equivalence).
+std::vector<std::string> Intent::getCharSequenceArrayExtra(const std::string& name) {
+    return getStringArrayExtra(name);
+}
+
 Intent& Intent::putExtra(const std::string& name, Parcelable* value) {
     // android-36 putExtra(String, Parcelable): the borrowed parcelable slot
     // (Bundle stores it unowned, single-threaded).

@@ -5,6 +5,7 @@
 #include <core/rect.h>
 #include <core/parcel.h>
 #include <core/parcelable.h>
+#include <text/charsequence.h>
 #include <core/bundle.h>
 #include <content/componentname.h>
 
@@ -277,6 +278,19 @@ public:
     double getDoubleExtra(const std::string& name, double defaultValue);
 
     std::string getStringExtra(const std::string& name);
+    /* android-36 CharSequence/Serializable extras (in-memory borrowed
+     * slots): putExtra(String, CharSequence)/getCharSequenceExtra, the
+     * Serializable marker pair, and the CharSequence list/array faces (the
+     * array rides the string-array slot — CharSequence[] vs String[] is a
+     * toString equivalence in the CTS). */
+    Intent& putExtra(const std::string& name, CharSequence* value);
+    CharSequence* getCharSequenceExtra(const std::string& name);
+    Intent& putExtra(const std::string& name, Serializable* value);
+    Serializable* getSerializableExtra(const std::string& name);
+    Intent& putCharSequenceArrayListExtra(const std::string& name,
+            const std::vector<CharSequence*>& value);
+    std::vector<CharSequence*> getCharSequenceArrayListExtra(const std::string& name);
+    std::vector<std::string> getCharSequenceArrayExtra(const std::string& name);
 
     Parcelable* getParcelableExtra(const std::string& name);
     /* API 33 type-safe face (Intent.java:7392/:7720): a null dynamic_cast is
