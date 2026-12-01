@@ -7,12 +7,8 @@
 //    ported (Gallery.java:183-198 ctor set in android-36; only its drawables
 //    remain in the framework res). The R.layout.gallery_test XML-AttributeSet
 //    legs ride on the same gap.
-//  - testPointToPosition / testGetSelectedView — both drive a Gallery (the
-//    only multi-child AbsSpinner: N children in adapter order, so
-//    getChildAt(1)/getChildAt(2) exist). Spinner::layout keeps exactly ONE
-//    child (the selection; the rest live in the dropdown popup,
-//    spinner.cc:231), so the multi-child geometry those cases assert is
-//    unrepresentable on every ported subclass.
+// testPointToPosition / testGetSelectedView use a test-only multi-child
+// AbsSpinner subclass to exercise the real base methods without Gallery.
 //
 // The CTS reads its spinner from RelativeLayoutCtsActivity's R.id.spinner1;
 // the headless fixture code-builds a Spinner on the shared stage (the
@@ -29,6 +25,48 @@
 using namespace cdroid;
 
 namespace {
+
+// Gallery is not ported. This fixture supplies only the layout of its adapter
+// children; pointToPosition and getSelectedView are the real AbsSpinner methods.
+class MultiChildAbsSpinner : public AbsSpinner {
+public:
+    explicit MultiChildAbsSpinner(Context* context) : AbsSpinner(context) {}
+protected:
+    void onLayout(bool changed, int left, int top, int width, int height) override {
+        AbsSpinner::onLayout(changed, left, top, width, height);
+        if (getChildCount() == 0 && mAdapter != nullptr) {
+            for (int i = 0; i < mAdapter->getCount(); ++i) {
+                View* child = mAdapter->getView(i, nullptr, this);
+                addViewInLayout(child, -1, new ViewGroup::LayoutParams(20, 20));
+                child->layout(i * 20, 0, 20, 20);
+            }
+        }
+        layout(0, false);
+    }
+    void layout(int delta, bool animate) override {
+        (void)delta;
+        (void)animate;
+        if (mNextSelectedPosition >= 0) {
+            setSelectedPositionInt(mNextSelectedPosition);
+        }
+    }
+};
+
+class MultiChildAdapter : public Adapter {
+public:
+    explicit MultiChildAdapter(Context* context, int count) : mContext(context), mCount(count) {}
+    int getCount() const override { return mCount; }
+    void* getItem(int position) const override { (void)position; return nullptr; }
+    long getItemId(int position) const override { return position; }
+    View* getView(int position, View* convertView, ViewGroup* parent) override {
+        (void)position;
+        (void)parent;
+        return convertView != nullptr ? convertView : new View(mContext);
+    }
+private:
+    Context* mContext;
+    int mCount;
+};
 
 class AbsSpinnerCts : public testing::Test {
 protected:
@@ -176,9 +214,32 @@ TEST_F(AbsSpinnerCts, GetCount) {
  * 2. Should return INVALID_POSITION if the point does not intersect an item
  */
 TEST_F(AbsSpinnerCts, PointToPosition) {
-    GTEST_SKIP() << "needs a multi-child AbsSpinner: android.widget.Gallery "
-                    "not ported (android-36 Gallery.java:183); Spinner keeps "
-                    "a single child (spinner.cc:231)";
+    Context* context = &App::getInstance();
+    MultiChildAdapter adapter(context, 3);
+    MultiChildAbsSpinner spinner(context);
+    EXPECT_EQ(AdapterView::INVALID_POSITION, spinner.pointToPosition(10, 10));
+
+    spinner.setAdapter(&adapter);
+    spinner.View::layout(0, 0, 100, 100);
+    ASSERT_EQ(3, spinner.getChildCount());
+    spinner.getChildAt(0)->layout(0, 0, 20, 100);
+    spinner.getChildAt(1)->layout(20, 0, 50, 100);
+    spinner.getChildAt(2)->layout(70, 0, 30, 100);
+
+    EXPECT_EQ(AdapterView::INVALID_POSITION, spinner.pointToPosition(-1, -1));
+    EXPECT_EQ(0, spinner.pointToPosition(1, 99));
+    EXPECT_EQ(1, spinner.pointToPosition(21, 99));
+    EXPECT_EQ(2, spinner.pointToPosition(71, 99));
+    EXPECT_EQ(AdapterView::INVALID_POSITION, spinner.pointToPosition(101, 99));
+    EXPECT_EQ(1, spinner.pointToPosition(20, 0));
+    EXPECT_EQ(2, spinner.pointToPosition(70, 0));
+    EXPECT_EQ(AdapterView::INVALID_POSITION, spinner.pointToPosition(100, 99));
+    EXPECT_EQ(AdapterView::INVALID_POSITION, spinner.pointToPosition(1, 100));
+
+    spinner.getChildAt(2)->layout(20, 0, 30, 100);
+    EXPECT_EQ(2, spinner.pointToPosition(21, 99));
+    spinner.getChildAt(2)->setVisibility(View::INVISIBLE);
+    EXPECT_EQ(1, spinner.pointToPosition(21, 99));
 }
 
 /**
@@ -187,9 +248,23 @@ TEST_F(AbsSpinnerCts, PointToPosition) {
  * 2. Should return null if nothing is selected.
  */
 TEST_F(AbsSpinnerCts, GetSelectedView) {
-    GTEST_SKIP() << "needs a multi-child AbsSpinner: android.widget.Gallery "
-                    "not ported (android-36 Gallery.java:183); Spinner keeps "
-                    "a single child (spinner.cc:231)";
+    Context* context = &App::getInstance();
+    MultiChildAdapter adapter(context, 2);
+    MultiChildAbsSpinner spinner(context);
+    EXPECT_EQ(nullptr, spinner.getSelectedView());
+
+    spinner.setAdapter(&adapter);
+    spinner.View::layout(0, 0, 20, 20);
+    ASSERT_EQ(2, spinner.getChildCount());
+    ASSERT_NE(nullptr, spinner.getChildAt(0));
+    EXPECT_EQ(spinner.getChildAt(0), spinner.getSelectedView());
+
+    spinner.setSelection(1, true);
+    ASSERT_NE(nullptr, spinner.getChildAt(1));
+    EXPECT_EQ(spinner.getChildAt(1), spinner.getSelectedView());
+
+    spinner.setAdapter(nullptr);
+    EXPECT_EQ(nullptr, spinner.getSelectedView());
 }
 
 /**
