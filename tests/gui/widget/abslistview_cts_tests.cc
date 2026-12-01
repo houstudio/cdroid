@@ -1696,8 +1696,11 @@ TEST_F(AbsListViewCts, GenerateLayoutParams) {
     delete res;   // generated LayoutParams are caller-owned
 }
 
-/* LEDGERED (1017): ContextMenuInfo API: AbsListView::getContextMenuInfo() is not ported (android-36 AbsListView.java:6295; the MockAbsListView mock cannot synthesize one without the face) - ledgered gap. */
-TEST_F(AbsListViewCts, DISABLED_GetContextMenuInfo) {
+/* Opened (1201): getContextMenuInfo IS ported (abslistview.h:376) — the
+ * 1017 ledger predated it. The long-press seam (performLongPress) sets the
+ * info and fires the item-long-click listener, exactly what the CTS's
+ * emulateLongPressOnViewCenter drives on-device. */
+TEST_F(AbsListViewCts, GetContextMenuInfo) {
     auto* adapter = new CountryAdapter();
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
@@ -1715,7 +1718,8 @@ TEST_F(AbsListViewCts, DISABLED_GetContextMenuInfo) {
                 mItemLongClicked = true;
                 mItemLongClickPosition = position;
                 mItemLongClickId = id;
-                return true;
+                return false;   // the CTS mock's Mockito default: unconsumed
+                                // -> the context-menu info path runs
             });
 
     // Now long click our view.

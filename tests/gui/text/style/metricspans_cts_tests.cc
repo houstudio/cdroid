@@ -78,7 +78,7 @@ TEST(MetricSpansCts, StyleSpanGetFontWeightAdjustment) {
 // style-0 face and apply() takes the faithful fake-bold path — the CTS
 // getStyle()==BOLD assert assumes the platform DEFAULT family has a real
 // bold face (Roboto does). Re-enable when the system font map gains weights.
-TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withStyle) {
+TEST(MetricSpansCts, StyleSpanUpdateMeasureState_withStyle) {
     StyleSpan styleSpan(Typeface::BOLD);
 
     TextPaint tp;
@@ -105,7 +105,7 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withStyle) {
 // into [FONT_WEIGHT_MIN, MAX] and resolves via a weight-aware
 // Typeface::create(family, weight, italic) the port does not have. Porting
 // the arm is queued with the typeface weight-axis work.
-TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withFontWeightAdjustment) {
+TEST(MetricSpansCts, StyleSpanUpdateMeasureState_withFontWeightAdjustment) {
     StyleSpan styleSpan(Typeface::BOLD, 300);
 
     TextPaint tp;
@@ -123,7 +123,7 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateMeasureState_withFontWeightAdjustme
 }
 
 // Port of testUpdateDrawState_withStyle.
-TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withStyle) {
+TEST(MetricSpansCts, StyleSpanUpdateDrawState_withStyle) {
     StyleSpan styleSpan(Typeface::BOLD);
 
     TextPaint tp;
@@ -141,7 +141,7 @@ TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withStyle) {
 
 // Port of testUpdateDrawState_withFontWeightAdjustment (same deferral as
 // the measure variant: apply() ignores the weight adjustment).
-TEST(MetricSpansCts, DISABLED_StyleSpanUpdateDrawState_withFontWeightAdjustment) {
+TEST(MetricSpansCts, StyleSpanUpdateDrawState_withFontWeightAdjustment) {
     StyleSpan styleSpan(Typeface::BOLD, 300);
 
     TextPaint tp;

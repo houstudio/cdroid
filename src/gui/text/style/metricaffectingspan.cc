@@ -1,4 +1,5 @@
 #include <core/typeface.h>
+#include <content/configuration.h>   // FONT_WEIGHT_ADJUSTMENT_UNDEFINED
 #include <core/systemclock.h>
 #include <core/parcel.h>
 #include <content/Locale.h>
@@ -162,6 +163,20 @@ void StyleSpan::apply(Paint& paint, int style, int fontWeightAdjustment){
         tf = Typeface::defaultFromStyle(want);
     } else {
         tf = Typeface::create(old, want);
+    }
+    // android-36 StyleSpan.java:164-175 — base typeface may already be
+    // bolded by the auto-bold configuration; bold further under the
+    // adjustment (clamped to the weight range).
+    if ((style & Typeface::BOLD) != 0) {
+        if (fontWeightAdjustment != 0
+                && fontWeightAdjustment != Configuration::FONT_WEIGHT_ADJUSTMENT_UNDEFINED) {
+            const int newWeight = std::min(
+                    std::max(tf->getWeight() + fontWeightAdjustment,
+                             FontStyle::FONT_WEIGHT_MIN),
+                    FontStyle::FONT_WEIGHT_MAX);
+            const bool italic = (want & Typeface::ITALIC) != 0;
+            tf = Typeface::create(tf, newWeight, italic);
+        }
     }
     const int fake = want & ~tf->getStyle();
     if ((fake & Typeface::BOLD) != 0) {
