@@ -140,7 +140,12 @@ public:
                             cdroid::WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE);
             mPanel = new cdroid::LinearLayout(&cdroid::App::getInstance());
             mPanel->setOrientation(cdroid::LinearLayout::VERTICAL);
-            mPane->addView(mPanel, new cdroid::ViewGroup::LayoutParams(-1, -1));
+            /* FrameLayout-typed params: addView CLONES a foreign params type
+               (viewgroup.cc addViewInner checkLayoutParams path) and drops
+               the original — a bare ViewGroup::LayoutParams here leaked its
+               24B in vg. The pane IS a FrameLayout (Window), so hand it the
+               exact type it keeps. */
+            mPane->addView(mPanel, new cdroid::FrameLayout::LayoutParams(-1, -1));
             /* Content frame = display minus the pane frame, as PER-EDGE
                trimming of the pane's bounding box (direction-agnostic: a
                left strip trims cf.left, a right strip trims cf.width, a top

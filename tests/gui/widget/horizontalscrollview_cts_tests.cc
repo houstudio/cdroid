@@ -7,44 +7,33 @@
 // specs they received.
 //
 // Not ported:
-//  - the seven stretch/edge-effect catch cases (testStretchAtLeft[AndCatch],
-//    testStretchAtRight[AndCatch], testRequestDisallowInterceptTouchEventNotCalled,
-//    testFlingWhileStretchedLeft/Right): they inject a custom EdgeEffect into
-//    the private mEdgeGlowLeft/mEdgeGlowRight fields and drive the API-31
-//    over-scroll rubber-banding through drag-and-hold touch synthesis plus
-//    setSystemGestureExclusionRects — that harness layer is not ported (same
-//    as the ScrollView port).
+//  - the two SurfaceView stretch/screenshot cases, which require a separate
+//    SurfaceView compositor and screenshot verification.
 //  - the addView(..., null) NullPointerException sub-cases of
 //    testAddViewWithLayoutParams / testAddViewWithIndexAndLayoutParams: the
 //    port's FrameLayout::generateLayoutParams(nullptr) copy-constructs from a
 //    null pointer (segfault), not the AOSP NullPointerException — no seam to
 //    assert, so they are omitted.
-//  - ValueAnimator.getDurationScale/setDurationScale from setup/teardown:
-//    irrelevant here (no animator-scale interaction under test).
 // (History: the second-direct-child IllegalStateException and the
 // past-end IndexOutOfBoundsException were silently swallowed by the port
 // until 2026-10-15; the overloads now throw 36-shaped and the addView
 // cases assert EXPECT_THROW.)
 //
-// android-16 delta wave (2026-10-21): the six input-source scroll cases are
-// EXECUTABLE (tail section): scrollFromRotaryStretchesLeft/Right +
-// scrollFromMouseDoesNotStretchLeft/Right ride the adapted contract the
-// ScrollView port established (dispatch consumed / not consumed + the scroll
-// stays clamped at the limit); flingLeftWhileStretchedAtLeft /
-// flingRightWhileStretchedAtRight arm the REAL edge (rotary into the limit)
-// and assert the fling-away-is-not-absorbed outcome. The AOSP
-// injected-EdgeEffect observation tail (CaptureOnReleaseEdgeEffect
-// isFinished / getDistance / onReleaseCalled, ScrollViewTest.java:1587-1599)
-// remains the mEdgeGlowLeft/Right injection gap above.
+// The stretch cases below use the Android 36 CTS geometry and synthesize the
+// StretchEdgeUtil touch sequences through an attached parent view tree.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/horizontalscrollview.h>
 #include <widget/linearlayout.h>
 #include <widget/textview.h>
 #include <widget/edgeeffect.h>
+#include <animation/valueanimator.h>
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <memory>
+#include <stdexcept>
+#include <utility>
 #include <guienvironment.h>
 using namespace cdroid;
 
@@ -104,6 +93,16 @@ protected:
 class MockHSV : public HorizontalScrollView {
 public:
     explicit MockHSV(Context* c) : HorizontalScrollView(c) {}
+    // The view takes ownership of each fresh replacement and deletes it in
+    // the HorizontalScrollView destructor; callers retain only borrowed pointers.
+    void replaceLeftEdgeEffect(std::unique_ptr<EdgeEffect> effect) {
+        delete mEdgeGlowLeft;
+        mEdgeGlowLeft = effect.release();
+    }
+    void replaceRightEdgeEffect(std::unique_ptr<EdgeEffect> effect) {
+        delete mEdgeGlowRight;
+        mEdgeGlowRight = effect.release();
+    }
     void measureChildPublic(View* child, int pw, int ph) {
         measureChild(child, pw, ph);
     }
@@ -164,6 +163,14 @@ static bool pumpScroll(HorizontalScrollView* sv, std::function<bool()> done, int
 class HorizontalScrollViewCts : public testing::Test {
 protected:
     Context* mCtx = &App::getInstance();
+    float mDurationScale = 1.f;
+    void SetUp() override {
+        mDurationScale = ValueAnimator::getDurationScale();
+        ValueAnimator::setDurationScale(1.f);
+    }
+    void TearDown() override {
+        ValueAnimator::setDurationScale(mDurationScale);
+    }
 };
 
 // CTS testConstructor.
@@ -840,52 +847,215 @@ TEST_F(HorizontalScrollViewCts, edgeEffectColors) {
     EXPECT_EQ(sv.getRightEdgeEffectColor(), 0xFF00FF00);
 }
 
-// =============================================================================
-// android-16 CTS delta wave (HorizontalScrollViewTest.java): the API-31
-// stretch family — same classification as the ScrollView side (the STRETCH
-// over-scroll mode is not ported; these drive it via dragAndHoldExecute +
-// mEdgeGlowLeft/Right injection).
-// =============================================================================
+namespace {
 
-#define HSV_STRETCH_SKIP(case_name, note) \
-TEST_F(HorizontalScrollViewCts, case_name) { \
-    GTEST_SKIP() << "framework gap: the API-31 over-scroll STRETCH mode" \
-                    " (View stretch distortion / StretchFilter," \
-                    " android-31 HorizontalScrollView.java) is not ported;" \
-                    " this case drives it via dragAndHoldExecute +" \
-                    " mEdgeGlowLeft/Right injection" note; \
+// Combines CTS NoReleaseEdgeEffect and its release/absorb capture probes.
+class StretchEdgeProbe : public EdgeEffect {
+public:
+    bool pauseRelease = false;
+    bool onReleaseCalled = false;
+    int absorbVelocity = 0;
+    int zeroPullCount = 0;
+    int drawCount = 0;
+
+    explicit StretchEdgeProbe(Context* context) : EdgeEffect(context) {}
+    float onPullDistance(float delta, float displacement) override {
+        if (delta == 0.f) ++zeroPullCount;
+        return EdgeEffect::onPullDistance(delta, displacement);
+    }
+    void onRelease() override {
+        onReleaseCalled = true;
+        if (!pauseRelease) EdgeEffect::onRelease();
+    }
+    void onAbsorb(int velocity) override {
+        absorbVelocity = velocity;
+        EdgeEffect::onAbsorb(velocity);
+    }
+    bool draw(Canvas& canvas) override {
+        ++drawCount;
+        return EdgeEffect::draw(canvas);
+    }
+};
+
+class InterceptProbe : public FrameLayout {
+public:
+    bool requestDisallowInterceptCalled = false;
+    explicit InterceptProbe(Context* context) : FrameLayout(context) {}
+    void requestDisallowInterceptTouchEvent(bool disallow) override {
+        requestDisallowInterceptCalled = true;
+        FrameLayout::requestDisallowInterceptTouchEvent(disallow);
+    }
+};
+
+constexpr int STRETCH_SIZE = 180;
+constexpr int STRETCH_END = 420;
+
+// The content tree owns its children; the fixture detaches and deletes the
+// parent, which in turn destroys the scroller and its owned edge probes.
+class StretchScene {
+public:
+    InterceptProbe* parent;
+    MockHSV* scroll;
+    explicit StretchScene(Context* context) {
+        parent = new InterceptProbe(context);
+        scroll = new MockHSV(context);
+        scroll->setPadding(0, 0, 0, 0);
+        LinearLayout* row = new LinearLayout(context);
+        row->setOrientation(LinearLayout::HORIZONTAL);
+        for (int i = 0; i < 6; ++i) {
+            row->addView(new FixedView(context, 100, STRETCH_SIZE),
+                    new LinearLayout::LayoutParams(100, STRETCH_SIZE));
+        }
+        scroll->addView(row);
+        parent->addView(scroll, new FrameLayout::LayoutParams(STRETCH_SIZE, STRETCH_SIZE));
+        GUIEnvironment::content()->addView(parent,
+                new FrameLayout::LayoutParams(STRETCH_SIZE, STRETCH_SIZE));
+        pumpFor(50);
+        EXPECT_EQ(STRETCH_SIZE, scroll->getWidth());
+        EXPECT_EQ(STRETCH_SIZE, scroll->getHeight());
+        EXPECT_EQ(600, row->getWidth());
+    }
+    ~StretchScene() {
+        GUIEnvironment::content()->removeView(parent);
+        delete parent;
+    }
+    StretchEdgeProbe* install(Context* context, bool right, bool pauseRelease) {
+        std::unique_ptr<StretchEdgeProbe> effect(new StretchEdgeProbe(context));
+        effect->pauseRelease = pauseRelease;
+        StretchEdgeProbe* probe = effect.get(); // Borrowed until the view is destroyed.
+        if (right) scroll->replaceRightEdgeEffect(std::move(effect));
+        else scroll->replaceLeftEdgeEffect(std::move(effect));
+        if (right) {
+            scroll->scrollTo(STRETCH_END, 0);
+            EXPECT_EQ(STRETCH_END, scroll->getScrollX());
+        }
+        return probe;
+    }
+    void send(int action, float x, nsecs_t downTime, nsecs_t eventTime) {
+        MotionEvent* event = MotionEvent::obtain(downTime, eventTime, action,
+                x, STRETCH_SIZE / 2.f, 0);
+        event->setSource(InputDevice::SOURCE_TOUCHSCREEN);
+        EXPECT_TRUE(parent->dispatchTouchEvent(*event));
+        event->recycle();
+    }
+    // StretchEdgeUtil.emulateDragGesture: same timestamps, move count and
+    // positions; delivery is synchronous through the actual parent tree.
+    void drag(int amount, int durationMs, int moves) {
+        const nsecs_t down = SystemClock::uptimeMillis() - durationMs;
+        const int center = STRETCH_SIZE / 2;
+        send(MotionEvent::ACTION_DOWN, center, down, down);
+        for (int i = 0; i < moves; ++i) {
+            send(MotionEvent::ACTION_MOVE, center + amount * i / moves,
+                    down, down + durationMs * i / moves);
+        }
+        send(MotionEvent::ACTION_UP, center + amount, down, down + durationMs);
+    }
+    void dragAndHold(StretchEdgeProbe& effect, int amount,
+            const std::function<void()>& beforeDown,
+            const std::function<void()>& beforeUp) {
+        drag(amount, 160, 20);
+        pumpFor(16); // CTS waits for the drag's draw before releasing the edge.
+        effect.pauseRelease = false;
+        effect.onRelease();
+        if (beforeDown) beforeDown();
+        const nsecs_t down = SystemClock::uptimeMillis();
+        send(MotionEvent::ACTION_DOWN, STRETCH_SIZE / 2, down, down);
+        if (beforeUp) beforeUp();
+        send(MotionEvent::ACTION_UP, STRETCH_SIZE / 2, down,
+                std::max(down + 10, SystemClock::uptimeMillis()));
+    }
+};
+
+} // namespace
+
+TEST_F(HorizontalScrollViewCts, stretchAtLeft) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, false, true);
+    scene.drag(300, 160, 20);
+    pumpFor(16);
+    EXPECT_GT(effect->getDistance(), 0.f);
 }
 
-HSV_STRETCH_SKIP(flingWhileStretchedLeft, " (fling while left-stretched).")
-HSV_STRETCH_SKIP(flingWhileStretchedRight, " (fling while right-stretched).")
-HSV_STRETCH_SKIP(stretchAtLeft, ".")
-HSV_STRETCH_SKIP(stretchAtRight, ".")
-HSV_STRETCH_SKIP(stretchAtLeftAndCatch, " (overscroll past the stretch limit).")
-HSV_STRETCH_SKIP(stretchAtRightAndCatch, " (overscroll past the stretch limit).")
-HSV_STRETCH_SKIP(surfaceViewStretchAtEnd, " (SurfaceView content stretch).")
-HSV_STRETCH_SKIP(surfaceViewStretchAtEndWithScale, " (scaled SurfaceView stretch).")
-HSV_STRETCH_SKIP(requestDisallowInterceptTouchEventNotCalled,
-                 " (holds a stretched edge while watching"
-                 " requestDisallowInterceptTouchEvent).")
+TEST_F(HorizontalScrollViewCts, stretchAtRight) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, true, true);
+    scene.drag(-300, 160, 20);
+    pumpFor(16);
+    EXPECT_GT(effect->getDistance(), 0.f);
+}
+
+TEST_F(HorizontalScrollViewCts, stretchAtLeftAndCatch) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, false, true);
+    float start = 0.f, next = 0.f;
+    scene.dragAndHold(*effect, 300, nullptr, [&] {
+        start = effect->getDistance();
+        const int frame = effect->drawCount;
+        pumpUntil([&] { return effect->drawCount > frame; }, 250);
+        EXPECT_GT(effect->drawCount, frame);
+        next = effect->getDistance();
+    });
+    EXPECT_GT(start, 0.f);
+    EXPECT_FLOAT_EQ(start, next);
+    EXPECT_GT(effect->zeroPullCount, 0);
+}
+
+TEST_F(HorizontalScrollViewCts, stretchAtRightAndCatch) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, true, true);
+    float start = 0.f, next = 0.f;
+    scene.dragAndHold(*effect, -300, nullptr, [&] {
+        start = effect->getDistance();
+        const int frame = effect->drawCount;
+        pumpUntil([&] { return effect->drawCount > frame; }, 250);
+        EXPECT_GT(effect->drawCount, frame);
+        next = effect->getDistance();
+    });
+    EXPECT_GT(start, 0.f);
+    EXPECT_FLOAT_EQ(start, next);
+    EXPECT_GT(effect->zeroPullCount, 0);
+}
+
+TEST_F(HorizontalScrollViewCts, requestDisallowInterceptTouchEventNotCalled) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, false, true);
+    scene.dragAndHold(*effect, 300, [&] {
+        EXPECT_TRUE(scene.parent->requestDisallowInterceptCalled);
+        scene.parent->requestDisallowInterceptCalled = false;
+    }, [&] {
+        EXPECT_FALSE(scene.parent->requestDisallowInterceptCalled);
+    });
+    EXPECT_FALSE(scene.parent->requestDisallowInterceptCalled);
+    EXPECT_FALSE(scene.parent->requestDisallowInterceptCalled);
+}
+
+TEST_F(HorizontalScrollViewCts, flingWhileStretchedLeft) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, false, false);
+    scene.drag(300, 16, 4);
+    EXPECT_GT(effect->absorbVelocity, 0);
+}
+
+TEST_F(HorizontalScrollViewCts, flingWhileStretchedRight) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, true, false);
+    scene.drag(-300, 16, 4);
+    EXPECT_GT(effect->absorbVelocity, 0);
+}
+
+TEST_F(HorizontalScrollViewCts, surfaceViewStretchAtEnd) {
+    GTEST_SKIP() << "SurfaceView compositor and screenshot verification are unavailable";
+}
+
+TEST_F(HorizontalScrollViewCts, surfaceViewStretchAtEndWithScale) {
+    GTEST_SKIP() << "SurfaceView compositor and screenshot verification are unavailable";
+}
 
 // =============================================================================
 // The rotary-encoder / mouse scroll family (AOSP scrollFromRotaryStretches* /
 // scrollFromMouseDoesNotStretch*, HorizontalScrollViewTest.java:1113-1187)
-// and the fling-out-of-stretch pair (flingLeftWhileStretchedAtLeft:1189 /
-// flingRightWhileStretchedAtRight:1219). The ACTION_SCROLL events ARE
-// portable: MotionEvent::obtain with PointerProperties/PointerCoords, the
-// axis chosen by source (AXIS_SCROLL for rotary, AXIS_HSCROLL for mouse) on
-// a MOUSE tool pointer - the HSV twin of the ScrollView port's
-// createScrollEvent. HSV::onGenericMotionEvent (horizontalscrollview.cc:564)
-// distinguishes the sources: SOURCE_CLASS_POINTER reads AXIS_HSCROLL,
-// SOURCE_ROTARY_ENCODER reads AXIS_SCROLL, and canOverscroll is false for
-// SOURCE_MOUSE (horizontalscrollview.cc:587). What is NOT portable is the
-// AOSP observation tail: it swaps a CaptureOnReleaseEdgeEffect into the
-// private mEdgeGlowLeft/Right (horizontalscrollview.h:32-33; AOSP 31 keeps
-// them public for the CTS) - the same injection gap as the STRETCH family.
-// Adapted contract: a rotary event at a scroll limit IS consumed (the edge
-// pulls + releases, scroll stays clamped); a mouse event at a limit is NOT
-// consumed and the scroll stays put.
+// and the fling-out-of-stretch pair. ACTION_SCROLL uses the source-specific
+// axis and a mouse tool pointer, as in CTS createScrollEvent.
 // =============================================================================
 
 // CTS createScrollEvent (HorizontalScrollViewTest.java:1255).
@@ -910,10 +1080,16 @@ TEST_F(HorizontalScrollViewCts, scrollFromRotaryStretchesLeft) {
     sv.addView(buildRow(mCtx));
     measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
     EXPECT_EQ(0, sv.getScrollX());
+    std::unique_ptr<StretchEdgeProbe> probe(new StretchEdgeProbe(mCtx));
+    StretchEdgeProbe* effect = probe.get();
+    sv.replaceLeftEdgeEffect(std::move(probe));
 
     MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_ROTARY_ENCODER);
     EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
     delete event;
+    EXPECT_FALSE(effect->isFinished());
+    EXPECT_GT(effect->getDistance(), 0.f);
+    EXPECT_TRUE(effect->onReleaseCalled);
     pumpUntilIdle(200);
     EXPECT_EQ(0, sv.getScrollX());   // clamped at the left limit
 }
@@ -927,10 +1103,15 @@ TEST_F(HorizontalScrollViewCts, scrollFromMouseDoesNotStretchLeft) {
     sv.addView(buildRow(mCtx));
     measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT, host);
     EXPECT_EQ(0, sv.getScrollX());
+    std::unique_ptr<StretchEdgeProbe> probe(new StretchEdgeProbe(mCtx));
+    StretchEdgeProbe* effect = probe.get();
+    sv.replaceLeftEdgeEffect(std::move(probe));
 
     MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_MOUSE);
     EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
     delete event;
+    EXPECT_TRUE(effect->isFinished());
+    EXPECT_FALSE(effect->onReleaseCalled);
     pumpUntilIdle(200);
     EXPECT_EQ(0, sv.getScrollX());
 }
@@ -946,10 +1127,16 @@ TEST_F(HorizontalScrollViewCts, scrollFromRotaryStretchesRight) {
     sv.scrollTo(SCROLL_RIGHT, 0);
     pumpUntilIdle(100);
     EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());   // scrollToEnd
+    std::unique_ptr<StretchEdgeProbe> probe(new StretchEdgeProbe(mCtx));
+    StretchEdgeProbe* effect = probe.get();
+    sv.replaceRightEdgeEffect(std::move(probe));
 
     MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_ROTARY_ENCODER);
     EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
     delete event;
+    EXPECT_FALSE(effect->isFinished());
+    EXPECT_GT(effect->getDistance(), 0.f);
+    EXPECT_TRUE(effect->onReleaseCalled);
     pumpUntilIdle(200);
     EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());   // clamped at the right limit
 }
@@ -964,26 +1151,20 @@ TEST_F(HorizontalScrollViewCts, scrollFromMouseDoesNotStretchRight) {
     sv.scrollTo(SCROLL_RIGHT, 0);
     pumpUntilIdle(100);
     EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
+    std::unique_ptr<StretchEdgeProbe> probe(new StretchEdgeProbe(mCtx));
+    StretchEdgeProbe* effect = probe.get();
+    sv.replaceRightEdgeEffect(std::move(probe));
 
     MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_MOUSE);
     EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
     delete event;
+    EXPECT_TRUE(effect->isFinished());
+    EXPECT_FALSE(effect->onReleaseCalled);
     pumpUntilIdle(200);
     EXPECT_EQ(SCROLL_RIGHT, sv.getScrollX());
 }
 
-// CTS flingLeftWhileStretchedAtLeft (HorizontalScrollViewTest.java:1189).
-// ADAPTED arming: AOSP holds a drag stretch with an injected
-// NoReleaseEdgeEffect; the port has no injection seam (private
-// mEdgeGlowLeft) and no StretchEdgeUtil drag-hold harness, so the stretch is
-// armed through the REAL edge via the rotary dispatch above (pull + release
-// -> STATE_RECEDE, isFinished() false until the 600 ms recede settles -
-// edgeeffect.cc:174-191) and fling() follows on the same iteration, so the
-// fling-while-edge-active branch (horizontalscrollview.cc:1277) is entered
-// deterministically. The guarded contract: flinging AWAY from the active
-// edge is not absorbed into it (shouldAbsorb sees the negative velocity -
-// horizontalscrollview.cc:1313 - and the fling distance dwarfs the edge
-// distance) - the scroll departs 0 instead of snapping in place.
+// Additional rotary-armed fling coverage retained from the existing port.
 TEST_F(HorizontalScrollViewCts, flingLeftWhileStretchedAtLeft) {
     Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
     MockHSV sv(mCtx);
@@ -1032,4 +1213,38 @@ TEST_F(HorizontalScrollViewCts, flingRightWhileStretchedAtRight) {
     // ... then the fling takes over and the scroll departs the end.
     EXPECT_TRUE(pumpScroll(&sv, [&] { return sv.getScrollX() != SCROLL_RIGHT; }));
     EXPECT_NE(SCROLL_RIGHT, sv.getScrollX());
+}
+
+// Android 36 CTS: drag, release, catch, then fling away from each edge.
+TEST_F(HorizontalScrollViewCts, flingLeftWhileStretchedAtLeftDrag) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, false, true);
+    scene.dragAndHold(*effect, 3000, nullptr, [&] {
+        EXPECT_NE(0.f, effect->getDistance());
+    });
+    effect->onReleaseCalled = false;
+    EXPECT_EQ(0, scene.scroll->getScrollX());
+    scene.scroll->fling(10000);
+    EXPECT_FALSE(effect->onReleaseCalled);
+    EXPECT_NE(0.f, effect->getDistance());
+    EXPECT_EQ(0, scene.scroll->getScrollX());
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return effect->getDistance() == 0.f; }, 1000));
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return scene.scroll->getScrollX() != 0; }, 1000));
+}
+
+TEST_F(HorizontalScrollViewCts, flingRightWhileStretchedAtRightDrag) {
+    StretchScene scene(mCtx);
+    auto* effect = scene.install(mCtx, true, true);
+    EXPECT_EQ(420, scene.scroll->getScrollX());
+    scene.dragAndHold(*effect, -3000, nullptr, [&] {
+        EXPECT_NE(0.f, effect->getDistance());
+    });
+    effect->onReleaseCalled = false;
+    EXPECT_EQ(420, scene.scroll->getScrollX());
+    scene.scroll->fling(-10000);
+    EXPECT_FALSE(effect->onReleaseCalled);
+    EXPECT_NE(0.f, effect->getDistance());
+    EXPECT_EQ(420, scene.scroll->getScrollX());
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return effect->getDistance() == 0.f; }, 1000));
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return scene.scroll->getScrollX() != 420; }, 1000));
 }

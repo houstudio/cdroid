@@ -17,7 +17,6 @@
  *********************************************************************************/
 #ifndef __SCROLL_VIEW__
 #define __SCROLL_VIEW__
-#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/overscroller.h>
 #include <widget/edgeeffect.h>
@@ -45,8 +44,10 @@ private:
 
     OverScroller* mScroller;
     VelocityTracker*mVelocityTracker;
+protected:
     EdgeEffect* mEdgeGlowTop;
     EdgeEffect* mEdgeGlowBottom;
+private:
     float mVerticalScrollFactor;
     int mActivePointerId = INVALID_POINTER;
     int mScrollOffset[2] ;

@@ -17,7 +17,6 @@
  *********************************************************************************/
 #ifndef __HORIZONTAL_SCROLLVIEW_H__
 #define __HORIZONTAL_SCROLLVIEW_H__
-#include <core/cdroidefs.h>
 #include <widget/framelayout.h>
 #include <widget/overscroller.h>
 #include <widget/edgeeffect.h>
@@ -30,8 +29,10 @@ private:
     static constexpr int INVALID_POINTER = -1;
     OverScroller* mScroller;
     VelocityTracker* mVelocityTracker;
+protected:
     EdgeEffect* mEdgeGlowLeft;
     EdgeEffect* mEdgeGlowRight;
+private:
     View* mChildToScrollTo = nullptr;
     bool mIsBeingDragged = false;
     bool mIsLayoutDirty = true;

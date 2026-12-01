@@ -1,8 +1,7 @@
 // AOSP CTS ScrollViewTest port (android-16, ZERO -> full).
 // Source: /home/houzh/Android/Cts/tests/tests/widget/src/android/widget/cts/
 //   ScrollViewTest.java (Apache 2.0) - all 53 @Test methods mapped:
-//   42 EXECUTABLE + 11 skipped placeholders (the API-31 over-scroll STRETCH
-//   family, same classification as the sibling horizontalscrollview_cts wave).
+//   51 EXECUTABLE + 2 SurfaceView skips.
 //
 // FULL @Test LEDGER (AOSP method -> status/mapping):
 //   testConstructor ..................... EXECUTABLE Constructor
@@ -91,38 +90,29 @@
 //   testScrollTo ........................ EXECUTABLE ScrollTo
 //        X arms need a child WIDER than the viewport: the CTS column is
 //        250dip wide inside a 100dip viewport (scrollview_layout.xml) - the
-//        fixture column reproduces exactly that (15 x 250x100, WRAP_CONTENT
-//        column), so scrollX clamps at 150 = mScrollRight.
+//        test sets the column's width to 250 and height to WRAP_CONTENT,
+//        so scrollX clamps at 150 = mScrollRight.
 //   testGetVerticalFadingEdgeStrengths .. EXECUTABLE GetVerticalFadingEdgeStrengths
 //   testScrollDescendant ................ EXECUTABLE ScrollDescendant
 //        scrollToDescendant is public in the port (package-private in AOSP).
 //   testEdgeEffectColors ................ EXECUTABLE EdgeEffectColors
-//   testStretchAtTop .................... SKIP (STRETCH family, see macro)
-//   testStretchAtTopAndCatch ............ SKIP
+//   testStretchAtTop .................... EXECUTABLE StretchAtTop
+//   testStretchAtTopAndCatch ............ EXECUTABLE StretchAtTopAndCatch
 //   testSurfaceViewStretchAtEnd ......... SKIP (+ SurfaceView has no port)
 //   testSurfaceViewStretchAtEndWithScale  SKIP
-//   testRequestDisallowInterceptTouchEventNotCalled SKIP
-//   testStretchAtBottom ................. SKIP
-//   testStretchAtBottomAndCatch ......... SKIP
-//   testFlingWhileStretchedTop .......... SKIP
-//   testFlingWhileStretchedBottom ....... SKIP
-//   flingUpWhileStretchedAtTop .......... SKIP
-//   flingDownWhileStretchedAtBottom ..... SKIP
-//        The 11 STRETCH cases inject a custom EdgeEffect into mEdgeGlowTop /
-//        mEdgeGlowBottom, which AOSP keeps PUBLIC for exactly this
-//        (ScrollView.java:117 "public EdgeEffect mEdgeGlowTop", :129 bottom);
-//        the port has them private with no setter (scrollview.h:47-48) - the
-//        framework gap is that injection seam (plus StretchEdgeUtil's
-//        drag-and-hold synthesis and, for the two SurfaceView cases, a
-//        SurfaceView class that the port does not have at all).
+//   testRequestDisallowInterceptTouchEventNotCalled EXECUTABLE
+//   testStretchAtBottom ................. EXECUTABLE StretchAtBottom
+//   testStretchAtBottomAndCatch ......... EXECUTABLE StretchAtBottomAndCatch
+//   testFlingWhileStretchedTop .......... EXECUTABLE FlingWhileStretchedTop
+//   testFlingWhileStretchedBottom ....... EXECUTABLE FlingWhileStretchedBottom
+//   flingUpWhileStretchedAtTop .......... EXECUTABLE FlingUpWhileStretchedAtTop
+//   flingDownWhileStretchedAtBottom ..... EXECUTABLE FlingDownWhileStretchedAtBottom
+//        The tests transfer a real probe effect to ScrollView and dispatch
+//        complete touch gestures through an attached parent. SurfaceView is
+//        not ported, so its two screenshot tests remain skipped.
 //   scrollFromRotaryStretchesTop ........ EXECUTABLE ScrollFromRotaryStretchesTop
-//        ADAPTED: MotionEvent::obtain with PointerProperties/PointerCoords
-//        (AXIS_SCROLL + TOOL_TYPE_MOUSE + SOURCE_ROTARY_ENCODER) is portable
-//        and ScrollView::onGenericMotionEvent handles it (scrollview.cc:637);
-//        asserted = the event is consumed (edge absorbed at the limit) and
-//        the scroll stays clamped. The AOSP edge-observation tail
-//        (isFinished/getDistance/onReleaseCalled) needs the injection seam
-//        above - framework gap, not portable here.
+//        The replacement effect supplies the CTS isFinished, distance, and
+//        onRelease observations before the next animation frame.
 //   scrollFromMouseDoesNotStretchTop .... EXECUTABLE ScrollFromMouseDoesNotStretchTop
 //        mouse wheel at the top limit: not consumed (canOverscroll is false
 //        for SOURCE_MOUSE, scrollview.cc:660), scroll unchanged.
@@ -148,7 +138,8 @@
 //   - Ownership: children handed to addView are host-owned; a child removed
 //     via removeAllViews() is detached, not deleted -> delete manually.
 //     LayoutParams passed to addView are converted -> the caller deletes the
-//     instance it new'ed. KeyEvent/MotionEvent::obtain returns are deleted.
+//     instance it new'ed. Stretch probes are owned by the ScrollView, and
+//     synthesized MotionEvents are recycled after dispatch.
 #include <gtest/gtest.h>
 #include <cdroid.h>
 #include <widget/scrollview.h>
@@ -162,6 +153,7 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <stdexcept>
 #include <guienvironment.h>
 using namespace cdroid;
 
@@ -252,12 +244,19 @@ public:
     void scrollToEnd() {
         scrollTo(0, computeVerticalScrollRange());
     }
+    template<typename T>
+    T* replaceEdgeEffect(bool bottom) {
+        T* effect = new T(getContext());
+        EdgeEffect*& current = bottom ? mEdgeGlowBottom : mEdgeGlowTop;
+        delete current;
+        current = effect;
+        // The returned pointer is borrowed; ScrollView owns the replacement.
+        return effect;
+    }
 };
 
-// scroll_view_custom's content: a 250-wide vertical column of ITEM_COUNT
-// fixed cells (total 250 x 1500). WRAP_CONTENT so the column keeps its
-// natural 250 width inside the 100-wide viewport - the CTS numbers
-// (mScrollRight = 150) ride on that.
+// scroll_view_custom's content: a vertical column of ITEM_COUNT fixed cells
+// (250 x 1500). The parent determines the column's layout parameters.
 static LinearLayout* buildColumn(Context* ctx) {
     LinearLayout* column = new LinearLayout(ctx);
     column->setOrientation(LinearLayout::VERTICAL);
@@ -324,6 +323,134 @@ static MotionEvent* createScrollEvent(float scrollAmount, int source) {
     return MotionEvent::obtain(0, 0, MotionEvent::ACTION_SCROLL, 1, &props, &coords,
             0, 0, 0.f, 0.f, 0, 0, source, 0);
 }
+
+// The CTS probe suppresses release until explicitly enabled, but otherwise
+// delegates to the real EdgeEffect state machine.
+class NoReleaseEdgeEffect : public EdgeEffect {
+public:
+    bool pauseRelease = true;
+    bool onReleaseCalled = false;
+    bool onPullDistanceCalled = false;
+    int drawCount = 0;
+    explicit NoReleaseEdgeEffect(Context* ctx) : EdgeEffect(ctx) {}
+    float onPullDistance(float delta, float displacement) override {
+        onPullDistanceCalled = true;
+        return EdgeEffect::onPullDistance(delta, displacement);
+    }
+    void onRelease() override {
+        onReleaseCalled = true;
+        if (!pauseRelease) EdgeEffect::onRelease();
+    }
+    bool draw(Canvas& canvas) override {
+        ++drawCount;
+        return EdgeEffect::draw(canvas);
+    }
+};
+
+class CaptureOnReleaseEdgeEffect : public EdgeEffect {
+public:
+    bool onReleaseCalled = false;
+    explicit CaptureOnReleaseEdgeEffect(Context* ctx) : EdgeEffect(ctx) {}
+    void onRelease() override {
+        onReleaseCalled = true;
+        EdgeEffect::onRelease();
+    }
+};
+
+class CaptureOnAbsorbEdgeEffect : public EdgeEffect {
+public:
+    int onAbsorbVelocity = 0;
+    explicit CaptureOnAbsorbEdgeEffect(Context* ctx) : EdgeEffect(ctx) {}
+    void onAbsorb(int velocity) override {
+        onAbsorbVelocity = velocity;
+        EdgeEffect::onAbsorb(velocity);
+    }
+};
+
+class InterceptView : public FrameLayout {
+public:
+    bool requestDisallowInterceptCalled = false;
+    int drawCount = 0;
+    explicit InterceptView(Context* ctx) : FrameLayout(ctx) {}
+    void requestDisallowInterceptTouchEvent(bool disallow) override {
+        requestDisallowInterceptCalled = true;
+        FrameLayout::requestDisallowInterceptTouchEvent(disallow);
+    }
+protected:
+    void dispatchDraw(Canvas& canvas) override {
+        ++drawCount;
+        FrameLayout::dispatchDraw(canvas);
+    }
+};
+
+// Attached parent tree: dispatch every gesture through the actual parent,
+// including the second DOWN used by CTS to catch a releasing stretch.
+class StretchScene {
+    int64_t mLastEventTime = 0;
+public:
+    InterceptView* parent;
+    MockScrollView* scroll;
+    explicit StretchScene(Context* ctx) {
+        parent = new InterceptView(ctx);
+        scroll = new MockScrollView(ctx);
+        scroll->addView(buildStretchColumn(ctx));
+        parent->addView(scroll, new FrameLayout::LayoutParams(STRETCH_SIZE, STRETCH_SIZE));
+        GUIEnvironment::content()->addView(parent,
+                new FrameLayout::LayoutParams(STRETCH_SIZE, STRETCH_SIZE));
+        pumpUntilIdle(100);
+        parent->measure(MeasureSpec::makeMeasureSpec(STRETCH_SIZE, MeasureSpec::EXACTLY),
+                        MeasureSpec::makeMeasureSpec(STRETCH_SIZE, MeasureSpec::EXACTLY));
+        parent->layout(0, 0, STRETCH_SIZE, STRETCH_SIZE);
+        EXPECT_TRUE(scroll->isAttachedToWindow());
+        EXPECT_EQ(STRETCH_SIZE, scroll->getWidth());
+        EXPECT_EQ(STRETCH_SIZE, scroll->getHeight());
+        EXPECT_EQ(STRETCH_ITEM_H * STRETCH_COUNT, scroll->getChildAt(0)->getHeight());
+    }
+    ~StretchScene() {
+        GUIEnvironment::content()->removeView(parent);
+        delete parent;
+    }
+    template<typename T>
+    T* setEdge(bool bottom) {
+        return scroll->replaceEdgeEffect<T>(bottom);
+    }
+    bool touch(int action, int64_t downTime, int64_t time, int y) {
+        MotionEvent* event = MotionEvent::obtain(downTime, time, action,
+                STRETCH_SIZE / 2.f, (float)y, 0);
+        event->setSource(InputDevice::SOURCE_TOUCHSCREEN);
+        const bool handled = parent->dispatchTouchEvent(*event);
+        event->recycle();
+        mLastEventTime = std::max(mLastEventTime, time);
+        return handled;
+    }
+    void drag(int deltaY, int duration, int count) {
+        const int center = STRETCH_SIZE / 2;
+        const int64_t down = std::max<int64_t>(SystemClock::uptimeMillis(), mLastEventTime + 1);
+        EXPECT_TRUE(touch(MotionEvent::ACTION_DOWN, down, down, center));
+        for (int i = 0; i < count; ++i) {
+            EXPECT_TRUE(touch(MotionEvent::ACTION_MOVE, down, down + duration * i / count,
+                    center + deltaY * i / count));
+        }
+        const int previousDrawCount = parent->drawCount;
+        EXPECT_TRUE(touch(MotionEvent::ACTION_UP, down, down + duration, center + deltaY));
+        // StretchEdgeUtil waits for a draw after the gesture.
+        pumpUntil([&] { return parent->drawCount > previousDrawCount; }, 1000);
+        EXPECT_GT(parent->drawCount, previousDrawCount);
+    }
+    void dragAndHold(NoReleaseEdgeEffect& edge, int deltaY,
+            const std::function<void()>& beforeDown,
+            const std::function<void()>& beforeUp) {
+        drag(deltaY, 160, 20);
+        edge.pauseRelease = false;
+        edge.onRelease();
+        if (beforeDown) beforeDown();
+        const int center = STRETCH_SIZE / 2;
+        const int64_t down = std::max<int64_t>(SystemClock::uptimeMillis(), mLastEventTime + 1);
+        EXPECT_TRUE(touch(MotionEvent::ACTION_DOWN, down, down, center));
+        if (beforeUp) beforeUp();
+        EXPECT_TRUE(touch(MotionEvent::ACTION_UP, down, down + 10, center));
+    }
+};
 
 }  // namespace
 
@@ -964,13 +1091,16 @@ TEST_F(ScrollViewCts, SmoothScrollTo) {
 
 // CTS testComputeScrollDeltaToGetChildRectOnScreen: a rect within the fading
 // edge needs no delta; one just past it scrolls by the overshoot. Java
-// Rect(l,t,r,b) -> cdroid Rect(l,t,w,h); the edge length is read live.
+// Rect(l,t,r,b) -> cdroid Rect(l,t,w,h).
 TEST_F(ScrollViewCts, ComputeScrollDeltaToGetChildRectOnScreen) {
     MockScrollView sv(mCtx);
     sv.setSmoothScrollingEnabled(false);
+    sv.setVerticalFadingEdgeEnabled(true);
+    sv.setFadingEdgeLength(10);
     sv.addView(buildColumn(mCtx));
     measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT);
     const int edge = sv.getVerticalFadingEdgeLength();
+    ASSERT_EQ(10, edge);
 
     Rect rect;
     rect.set(0, 0, 0, 0);
@@ -1027,10 +1157,12 @@ TEST_F(ScrollViewCts, RequestChildRectangleOnScreen) {
     MockScrollView sv(mCtx);
     sv.setSmoothScrollingEnabled(false);
     sv.setVerticalFadingEdgeEnabled(true);
+    sv.setFadingEdgeLength(10);
     LinearLayout* column = buildColumn(mCtx);
     sv.addView(column);
     measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT);
     const int edge = sv.getVerticalFadingEdgeLength();
+    ASSERT_EQ(10, edge);
     View* child = column->getChildAt(0);
     const int orgRectSize = 10;   // 10 * density, raw px here
 
@@ -1080,17 +1212,18 @@ TEST_F(ScrollViewCts, Fling) {
 
 // CTS testScrollTo: X clamps to [0, content - viewport] over the 250-wide
 // column; Y to [0, 1400]; negatives clamp to 0.
-/* LEDGERED (night 1017): the case call reaches ScrollView::scrollTo with
- * getWidth()==0 (gdb: hit x=10, this->getWidth()=0), so clamp() zeroes both
- * axes and the scroll no-ops - the manual measureAndLayout(EXACTLY 100x100)
- * helper's bounds did not stick for this instance (the suite's other
- * geometry cases pass). Morning pass: find why this view's frame never
- * lands; evidence preserved. */
-TEST_F(ScrollViewCts, DISABLED_ScrollTo) {
+TEST_F(ScrollViewCts, ScrollTo) {
     MockScrollView sv(mCtx);
     sv.setSmoothScrollingEnabled(false);
-    sv.addView(buildColumn(mCtx));
+    LinearLayout* column = buildColumn(mCtx);
+    column->setLayoutParams(new FrameLayout::LayoutParams(
+            ITEM_WIDTH, ViewGroup::LayoutParams::WRAP_CONTENT));
+    sv.addView(column);
     measureAndLayout(&sv, PAGE_WIDTH, PAGE_HEIGHT);
+    ASSERT_EQ(PAGE_WIDTH, sv.getWidth());
+    ASSERT_EQ(PAGE_HEIGHT, sv.getHeight());
+    ASSERT_EQ(ITEM_WIDTH, column->getWidth());
+    ASSERT_EQ(ITEM_HEIGHT * ITEM_COUNT, column->getHeight());
 
     sv.scrollTo(10, 10);
     EXPECT_EQ(10, sv.getScrollY());
@@ -1171,121 +1304,181 @@ TEST_F(ScrollViewCts, EdgeEffectColors) {
     EXPECT_EQ(sv.getBottomEdgeEffectColor(), 0xFF00FF00);
 }
 
-// =============================================================================
-// The API-31 over-scroll STRETCH family: the CTS injects a custom EdgeEffect
-// into mEdgeGlowTop / mEdgeGlowBottom, which AOSP keeps PUBLIC for exactly
-// this (ScrollView.java:117/129); the port has them private with no setter
-// (scrollview.h:47-48). Plus the drag-and-hold synthesis (StretchEdgeUtil)
-// is not ported, and the two SurfaceView cases need a SurfaceView class the
-// port does not have. Classified skips naming the missing surface.
-// =============================================================================
-
-#define STRETCH_SKIP(case_name, note) \
-TEST_F(ScrollViewCts, case_name) { \
-    GTEST_SKIP() << "framework gap: the API-31 over-scroll STRETCH machinery" \
-                    " (public mEdgeGlowTop/mEdgeGlowBottom injection face," \
-                    " ScrollView.java:117/129 - private in the port," \
-                    " scrollview.h:47-48 - plus StretchEdgeUtil drag-hold" \
-                    " synthesis) is not ported" note; \
+// API-31 stretch tests: distance and callbacks are observed on real effects.
+TEST_F(ScrollViewCts, StretchAtTop) {
+    StretchScene scene(mCtx);
+    auto* edge = scene.setEdge<NoReleaseEdgeEffect>(false);
+    scene.drag(300, 160, 20);
+    EXPECT_TRUE(edge->onPullDistanceCalled);
+    EXPECT_GT(edge->getDistance(), 0.f);
 }
 
-STRETCH_SKIP(StretchAtTop, " (drag stretches the top edge).")
-STRETCH_SKIP(StretchAtTopAndCatch, " (overscroll past the stretch limit).")
-STRETCH_SKIP(StretchAtBottom, " (drag stretches the bottom edge).")
-STRETCH_SKIP(StretchAtBottomAndCatch, " (overscroll past the stretch limit).")
-STRETCH_SKIP(RequestDisallowInterceptTouchEventNotCalled,
-             " (holds a stretched edge while watching"
-             " requestDisallowInterceptTouchEvent).")
-STRETCH_SKIP(FlingWhileStretchedTop, " (fling absorbs into the stretched top edge).")
-STRETCH_SKIP(FlingWhileStretchedBottom, " (fling absorbs into the stretched bottom edge).")
-STRETCH_SKIP(FlingUpWhileStretchedAtTop, " (fling out of a held top stretch).")
-STRETCH_SKIP(FlingDownWhileStretchedAtBottom, " (fling out of a held bottom stretch).")
+TEST_F(ScrollViewCts, StretchAtBottom) {
+    StretchScene scene(mCtx);
+    scene.scroll->scrollToEnd();
+    auto* edge = scene.setEdge<NoReleaseEdgeEffect>(true);
+    scene.drag(-300, 160, 20);
+    EXPECT_TRUE(edge->onPullDistanceCalled);
+    EXPECT_GT(edge->getDistance(), 0.f);
+}
+
+static void checkDragAndHold(StretchScene& scene, bool bottom, int distance) {
+    if (bottom) scene.scroll->scrollToEnd();
+    auto* edge = scene.setEdge<NoReleaseEdgeEffect>(bottom);
+    float startDistance = 0.f;
+    float nextFrameDistance = 0.f;
+    scene.dragAndHold(*edge, distance,
+            [&] { edge->onPullDistanceCalled = false; },
+            [&] {
+                EXPECT_TRUE(edge->onPullDistanceCalled);
+                startDistance = edge->getDistance();
+                const int previousDrawCount = edge->drawCount;
+                pumpUntil([&] { return edge->drawCount > previousDrawCount; }, 1000);
+                EXPECT_GT(edge->drawCount, previousDrawCount);
+                nextFrameDistance = edge->getDistance();
+            });
+    EXPECT_EQ(startDistance, nextFrameDistance);
+    EXPECT_GT(startDistance, 0.f);
+}
+
+TEST_F(ScrollViewCts, StretchAtTopAndCatch) {
+    StretchScene scene(mCtx);
+    checkDragAndHold(scene, false, 3000);
+}
+
+TEST_F(ScrollViewCts, StretchAtBottomAndCatch) {
+    StretchScene scene(mCtx);
+    checkDragAndHold(scene, true, -300);
+}
+
+TEST_F(ScrollViewCts, RequestDisallowInterceptTouchEventNotCalled) {
+    StretchScene scene(mCtx);
+    auto* edge = scene.setEdge<NoReleaseEdgeEffect>(false);
+    scene.dragAndHold(*edge, 300,
+            [&] {
+                EXPECT_GT(edge->getDistance(), 0.f);
+                edge->onPullDistanceCalled = false;
+                scene.parent->requestDisallowInterceptCalled = false;
+            },
+            [&] {
+                EXPECT_TRUE(edge->onPullDistanceCalled);
+                EXPECT_GT(edge->getDistance(), 0.f);
+            });
+    EXPECT_FALSE(scene.parent->requestDisallowInterceptCalled);
+}
+
+TEST_F(ScrollViewCts, FlingWhileStretchedTop) {
+    StretchScene scene(mCtx);
+    auto* edge = scene.setEdge<CaptureOnAbsorbEdgeEffect>(false);
+    scene.drag(300, 16, 4);
+    EXPECT_GT(edge->onAbsorbVelocity, 0);
+}
+
+TEST_F(ScrollViewCts, FlingWhileStretchedBottom) {
+    StretchScene scene(mCtx);
+    scene.scroll->scrollToEnd();
+    auto* edge = scene.setEdge<CaptureOnAbsorbEdgeEffect>(true);
+    scene.drag(-300, 16, 4);
+    EXPECT_GT(edge->onAbsorbVelocity, 0);
+}
+
+static void checkFlingOutOfStretch(StretchScene& scene, bool bottom) {
+    if (bottom) scene.scroll->scrollToEnd();
+    const int initialY = bottom ? STRETCH_SCROLL_END : 0;
+    auto* edge = scene.setEdge<NoReleaseEdgeEffect>(bottom);
+    scene.dragAndHold(*edge, bottom ? -3000 : 3000, nullptr,
+            [&] { EXPECT_NE(edge->getDistance(), 0.f); });
+    edge->onReleaseCalled = false;
+    EXPECT_EQ(initialY, scene.scroll->getScrollY());
+    scene.scroll->fling(bottom ? -10000 : 10000);
+    EXPECT_FALSE(edge->onReleaseCalled);
+    EXPECT_NE(edge->getDistance(), 0.f);
+    EXPECT_EQ(initialY, scene.scroll->getScrollY());
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return edge->getDistance() == 0.f; }, 1000));
+    EXPECT_TRUE(pumpScroll(scene.scroll, [&] { return scene.scroll->getScrollY() != initialY; }, 1000));
+}
+
+TEST_F(ScrollViewCts, FlingUpWhileStretchedAtTop) {
+    StretchScene scene(mCtx);
+    checkFlingOutOfStretch(scene, false);
+}
+
+TEST_F(ScrollViewCts, FlingDownWhileStretchedAtBottom) {
+    StretchScene scene(mCtx);
+    checkFlingOutOfStretch(scene, true);
+}
 
 #define SURFACEVIEW_SKIP(case_name, note) \
 TEST_F(ScrollViewCts, case_name) { \
     GTEST_SKIP() << "framework gap: SurfaceView is not ported (src/gui has no" \
-                    " surface view class), and the case also drives the" \
-                    " un-ported STRETCH machinery (see the STRETCH_SKIP" \
-                    " notes above)" note; \
+                    " surface view class)" note; \
 }
 
 SURFACEVIEW_SKIP(SurfaceViewStretchAtEnd, " (SurfaceView content stretch).")
 SURFACEVIEW_SKIP(SurfaceViewStretchAtEndWithScale, " (scaled SurfaceView stretch).")
 
 // =============================================================================
-// The rotary-encoder / mouse scroll family (AOSP scrollFromRotaryStretches* /
-// scrollFromMouseDoesNotStretch*): the ACTION_SCROLL events ARE portable
-// (MotionEvent::obtain with PointerProperties/PointerCoords, AXIS_SCROLL vs
-// AXIS_VSCROLL, TOOL_TYPE_MOUSE, and ScrollView::onGenericMotionEvent
-// distinguishes the sources, scrollview.cc:637-704). What is NOT portable is
-// the injected CaptureOnReleaseEdgeEffect observation tail (isFinished /
-// getDistance / onReleaseCalled) - the same injection gap as the STRETCH
-// family. The adapted contract: the rotary event at a scroll limit IS
-// consumed (the edge absorbs it, scroll stays clamped); the mouse event at a
-// limit is NOT consumed and the scroll stays put.
+// The rotary / mouse cases observe the edge synchronously, before a frame can
+// advance its release animation, as in the CTS UI-thread assertions.
 // =============================================================================
 
 // AOSP scrollFromRotaryStretchesTop.
 TEST_F(ScrollViewCts, ScrollFromRotaryStretchesTop) {
-    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
-    MockScrollView sv(mCtx);
-    sv.addView(buildStretchColumn(mCtx));
-    measureAndLayout(&sv, STRETCH_SIZE, STRETCH_SIZE, host);
-    EXPECT_EQ(0, sv.getScrollY());
+    StretchScene scene(mCtx);
+    EXPECT_EQ(0, scene.scroll->getScrollY());
+    auto* edge = scene.setEdge<CaptureOnReleaseEdgeEffect>(false);
 
     MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_ROTARY_ENCODER);
-    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
-    delete event;
-    pumpUntilIdle(200);
-    EXPECT_EQ(0, sv.getScrollY());   // clamped at the top
+    EXPECT_TRUE(scene.scroll->dispatchGenericMotionEvent(*event));
+    event->recycle();
+    EXPECT_FALSE(edge->isFinished());
+    EXPECT_GT(edge->getDistance(), 0.f);
+    EXPECT_TRUE(edge->onReleaseCalled);
+    EXPECT_EQ(0, scene.scroll->getScrollY());   // clamped at the top
 }
 
 // AOSP scrollFromMouseDoesNotStretchTop.
 TEST_F(ScrollViewCts, ScrollFromMouseDoesNotStretchTop) {
-    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
-    MockScrollView sv(mCtx);
-    sv.addView(buildStretchColumn(mCtx));
-    measureAndLayout(&sv, STRETCH_SIZE, STRETCH_SIZE, host);
-    EXPECT_EQ(0, sv.getScrollY());
+    StretchScene scene(mCtx);
+    EXPECT_EQ(0, scene.scroll->getScrollY());
+    auto* edge = scene.setEdge<CaptureOnReleaseEdgeEffect>(false);
 
     MotionEvent* event = createScrollEvent(2.f, InputDevice::SOURCE_MOUSE);
-    EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
-    delete event;
-    pumpUntilIdle(200);
-    EXPECT_EQ(0, sv.getScrollY());
+    EXPECT_FALSE(scene.scroll->dispatchGenericMotionEvent(*event));
+    event->recycle();
+    EXPECT_TRUE(edge->isFinished());
+    EXPECT_FALSE(edge->onReleaseCalled);
+    EXPECT_EQ(0, scene.scroll->getScrollY());
 }
 
 // AOSP scrollFromRotaryStretchesBottom.
 TEST_F(ScrollViewCts, ScrollFromRotaryStretchesBottom) {
-    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
-    MockScrollView sv(mCtx);
-    sv.addView(buildStretchColumn(mCtx));
-    measureAndLayout(&sv, STRETCH_SIZE, STRETCH_SIZE, host);
-    sv.scrollToEnd();
-    pumpUntilIdle(100);
-    EXPECT_EQ(STRETCH_SCROLL_END, sv.getScrollY());
+    StretchScene scene(mCtx);
+    scene.scroll->scrollToEnd();
+    EXPECT_EQ(STRETCH_SCROLL_END, scene.scroll->getScrollY());
+    auto* edge = scene.setEdge<CaptureOnReleaseEdgeEffect>(true);
 
     MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_ROTARY_ENCODER);
-    EXPECT_TRUE(sv.dispatchGenericMotionEvent(*event));
-    delete event;
-    pumpUntilIdle(200);
-    EXPECT_EQ(STRETCH_SCROLL_END, sv.getScrollY());   // clamped at the end
+    EXPECT_TRUE(scene.scroll->dispatchGenericMotionEvent(*event));
+    event->recycle();
+    EXPECT_FALSE(edge->isFinished());
+    EXPECT_GT(edge->getDistance(), 0.f);
+    EXPECT_TRUE(edge->onReleaseCalled);
+    EXPECT_EQ(STRETCH_SCROLL_END, scene.scroll->getScrollY());   // clamped at the end
 }
 
 // AOSP scrollFromMouseDoesNotStretchBottom (includes the CTS's live 210
 // check after scrollToEnd).
 TEST_F(ScrollViewCts, ScrollFromMouseDoesNotStretchBottom) {
-    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
-    MockScrollView sv(mCtx);
-    sv.addView(buildStretchColumn(mCtx));
-    measureAndLayout(&sv, STRETCH_SIZE, STRETCH_SIZE, host);
-    sv.scrollToEnd();
-    pumpUntilIdle(100);
-    EXPECT_EQ(STRETCH_SCROLL_END, sv.getScrollY());
+    StretchScene scene(mCtx);
+    scene.scroll->scrollToEnd();
+    EXPECT_EQ(STRETCH_SCROLL_END, scene.scroll->getScrollY());
+    auto* edge = scene.setEdge<CaptureOnReleaseEdgeEffect>(true);
 
     MotionEvent* event = createScrollEvent(-2.f, InputDevice::SOURCE_MOUSE);
-    EXPECT_FALSE(sv.dispatchGenericMotionEvent(*event));
-    delete event;
-    pumpUntilIdle(200);
-    EXPECT_EQ(STRETCH_SCROLL_END, sv.getScrollY());
+    EXPECT_FALSE(scene.scroll->dispatchGenericMotionEvent(*event));
+    event->recycle();
+    EXPECT_TRUE(edge->isFinished());
+    EXPECT_FALSE(edge->onReleaseCalled);
+    EXPECT_EQ(STRETCH_SCROLL_END, scene.scroll->getScrollY());
 }
