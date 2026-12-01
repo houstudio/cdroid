@@ -92,6 +92,25 @@ static Window* liveToastWindow() {
 
 class ToastCts : public testing::Test {
 protected:
+    /* CTS ConditionCallback (ToastTest.java:1100): flags for the two
+     * ConditionVariables, fed through the EventSet listener slots.
+     * Fixture-scoped, not stack-local: if a body's wait budget times out,
+     * TearDown's expiry pump still fires onToastHidden — a dead stack
+     * callback's std::function would capture dangling flags. Copies handed
+     * to addCallback share the EventSet identity, so removeCallback(mCb)
+     * unregisters even though the toast stored a copy. */
+    Toast::Callback mCb, mCb2;
+    bool mCbShown = false, mCbHidden = false;
+    bool mCb2Shown = false, mCb2Hidden = false;
+
+    void armCallbacks() {
+        mCbShown = mCbHidden = mCb2Shown = mCb2Hidden = false;
+        mCb.onToastShown = [this] { mCbShown = true; };
+        mCb.onToastHidden = [this] { mCbHidden = true; };
+        mCb2.onToastShown = [this] { mCb2Shown = true; };
+        mCb2.onToastHidden = [this] { mCb2Hidden = true; };
+    }
+
     Toast* mToast = nullptr;        // non-owning: the ToastWindow deletes it
     View* mToastView = nullptr;     // non-owning: owned by the toast window
     bool mLayoutDone = false;
@@ -101,6 +120,9 @@ protected:
 
     void TearDown() override {
         waitForToastToExpire();
+        // Fresh flags per case; the callbacks outlive the pumps above (that
+        // is why they live on the fixture, not the test body's stack).
+        mCbShown = mCbHidden = mCb2Shown = mCb2Hidden = false;
     }
 
     void registerLayoutListener(View* view) {
@@ -627,26 +649,60 @@ TEST_F(ToastCts, SetTextFromStringNonNullView) {
     delete toast;
 }
 
+// CTS testRemovedCallbackIsNotCalled (ToastTest.java:814): two callbacks
+// registered, one removed — only the survivor hears shown+hidden.
 TEST_F(ToastCts, RemovedCallbackIsNotCalled) {
-    GTEST_SKIP() << "not portable: Toast.Callback is not ported. android-36 "
-            "signatures: android/widget/Toast.java:461 addCallback(Callback), "
-            ":471 removeCallback(Callback), :835 abstract static class Callback "
-            "{ onToastShown(); onToastHidden(); }";
+    armCallbacks();
+    makeTextToast();
+    mToast->addCallback(mCb);    // the doomed registration
+    mToast->addCallback(mCb2);   // the survivor
+    mToast->removeCallback(mCb);
+
+    mToast->show();
+    assertTextToastShownAndHidden();
+
+    EXPECT_FALSE(mCbShown);
+    EXPECT_FALSE(mCbHidden);
+    EXPECT_TRUE(mCb2Shown);
+    EXPECT_TRUE(mCb2Hidden);
 }
 
+// CTS testAddCallback_whenNull_throws (ToastTest.java:852): the NPE contract
+// has no port-side representation — addCallback takes the listener by const
+// reference (the EventSet convention), and there is no null reference to
+// reject. Folded, like the other reference-contract NPE legs.
 TEST_F(ToastCts, AddCallbackWhenNullThrows) {
-    GTEST_SKIP() << "not portable: Toast.addCallback is not ported (android/"
-            "widget/Toast.java:461 addCallback(@NonNull Callback))";
+    GTEST_SKIP() << "folded: addCallback(const Callback&) has no null arm — "
+                    "the reference contract replaces AOSP's checkNotNull NPE "
+                    "(ToastTest.java:852)";
 }
 
+// CTS testCallback_whenTextToast_isCalled (ToastTest.java:858): both
+// notifications arrive for a system(text) toast within the timeout.
 TEST_F(ToastCts, CallbackWhenTextToastIsCalled) {
-    GTEST_SKIP() << "not portable: Toast.Callback is not ported (android/"
-            "widget/Toast.java:835 class Callback; :461 addCallback)";
+    armCallbacks();
+    makeTextToast();
+    mToast->addCallback(mCb);
+
+    mToast->show();
+    assertTextToastShownAndHidden();
+
+    EXPECT_TRUE(mCbShown);
+    EXPECT_TRUE(mCbHidden);
 }
 
+// CTS testCallback_whenCustomToast_isCalled (ToastTest.java:872): the same
+// pair for a custom-view toast.
 TEST_F(ToastCts, CallbackWhenCustomToastIsCalled) {
-    GTEST_SKIP() << "not portable: Toast.Callback is not ported (android/"
-            "widget/Toast.java:835 class Callback; :461 addCallback)";
+    armCallbacks();
+    makeCustomToast();
+    mToast->addCallback(mCb);
+
+    mToast->show();
+    assertCustomToastShownAndHidden();
+
+    EXPECT_TRUE(mCbShown);
+    EXPECT_TRUE(mCbHidden);
 }
 
 TEST_F(ToastCts, TextToastAllowedWhenInTheForeground) {
@@ -702,15 +758,22 @@ TEST_F(ToastCts, CustomToastBlockedWhenBehindTranslucentActivity) {
             "setLaunchWindowingMode(int)";
 }
 
+// CTS testGetWindowParams_whenTextToast_returnsNull (ToastTest.java:983):
+// text toasts are system-rendered — no client-side window params.
 TEST_F(ToastCts, GetWindowParamsWhenTextToastReturnsNull) {
-    GTEST_SKIP() << "not portable: Toast.getWindowParams() is not ported. "
-            "android-36 signature: android/widget/Toast.java:482 "
-            "getWindowParams() returns @Nullable WindowManager.LayoutParams";
+    Toast* toast = Toast::makeText(&App::getInstance(), "Text", Toast::LENGTH_LONG);
+    EXPECT_EQ(nullptr, toast->getWindowParams());
+    delete toast;   // never shown — nothing was handed to the window
 }
 
+// CTS testGetWindowParams_whenCustomToast_doesNotReturnNull
+// (ToastTest.java:991): TN params exist from construction, pre-show.
 TEST_F(ToastCts, GetWindowParamsWhenCustomToastDoesNotReturnNull) {
-    GTEST_SKIP() << "not portable: Toast.getWindowParams() is not ported "
-            "(android/widget/Toast.java:482 getWindowParams())";
+    Toast toast(&App::getInstance());
+    TextView view(&App::getInstance());
+    toast.setView(&view);
+    EXPECT_NE(nullptr, toast.getWindowParams());
+    // The view stays caller-owned while never shown (no window took it).
 }
 
 TEST_F(ToastCts, ShowWhenTextToastSendsAccessibilityEvent) {

@@ -21,6 +21,7 @@
 #include <widget/internal_R.h>
 #include <core/app.h>
 #include <core/windowmanager.h>
+#include <algorithm>   // std::find (removeCallback's List.remove)
 
 namespace cdroid{
 using namespace cdroid::internal;
@@ -66,6 +67,11 @@ ToastWindow::ToastWindow(Toast*toast,int x,int y,int w,int h,int duration)
 
 ToastWindow::~ToastWindow(){
     LOGD("Window=%p mToast=%p",this,mToast);
+    /* TN.handleHide notifies while the Toast is still whole (AOSP then leaks
+     * it to GC); the hidden fan-out must run before the delete below or it
+     * would walk a freed callback list. Every close path (duration expiry,
+     * cancel, teardown) lands here exactly once. */
+    mToast->notifyCallbacks(/*shown=*/false);
     delete mToast;
 }
 
@@ -95,6 +101,18 @@ Toast::Toast(Context*context){
     mNextView = nullptr;
     mDuration = 0;
     mTextSet = false;
+    /* TN's constructor seeds its window params: TYPE_TOAST + the toast
+     * window flags (Toast.java:1069-1081 in android-36's TN). The port's
+     * ToastWindow re-applies type/flags/animations on itself (they are
+     * window ctor concerns there); mParams carries the placement geometry
+     * show() computes (gravity/x/y/margins, ToastPresenter.adjustLayoutParams
+     * :184-207) and pre-show getWindowParams() for custom toasts. */
+    mParams.type = Window::TYPE_TOAST;
+    /* The TN window params also carry the non-focusable flag and the themed
+     * toast animations (android-36 TN ctor; the ToastWindow ctor applies the
+     * same pair to itself — the show()-time copy below must not wipe them). */
+    mParams.flags = WindowManager::LayoutParams::FLAG_NOT_FOCUSABLE;
+    mParams.windowAnimations = (int)internal::R::style::Animation_Toast;
 }
 Toast::~Toast(){
     /* AOSP needs no view cleanup here: makeText creates NO view (the text is
@@ -149,18 +167,61 @@ void Toast::show(){
     /* ToastPresenter.adjustLayoutParams (ToastPresenter.java:184-207):
      * gravity, x/y offsets and the margins all ride the window's
      * WindowManager.LayoutParams; placement is the window manager's
-     * (applyGravityAndUpdateFrame = WindowManager::relayoutWindow). */
-    WindowManager::LayoutParams& params = w->getAttributes();
-    params.width  = view->getMeasuredWidth();
-    params.height = view->getMeasuredHeight();
-    params.gravity = mGravity;
-    params.x = mX;
-    params.y = mY;
-    params.horizontalMargin = mHorizontalMargin;
-    params.verticalMargin   = mVerticalMargin;
+     * (applyGravityAndUpdateFrame = WindowManager::relayoutWindow). The
+     * values are computed into TN's mParams and copied onto the window —
+     * AOSP's TN hands ITS params to mWM.addView. */
+    mParams.width  = view->getMeasuredWidth();
+    mParams.height = view->getMeasuredHeight();
+    mParams.gravity = mGravity;
+    mParams.x = mX;
+    mParams.y = mY;
+    mParams.horizontalMargin = mHorizontalMargin;
+    mParams.verticalMargin   = mVerticalMargin;
+    w->getAttributes() = mParams;
     WindowManager::getInstance().relayoutWindow(w);
     mWindow->addView(view);
     mWindow->requestLayout();
+    /* TN.handleShow → CallbackBinder.onToastShown: the shown fan-out rides
+     * the end of show() — the window is up, matching AOSP's post-addView
+     * notify point (android-36 fires on the TN handler after mWM.addView). */
+    notifyCallbacks(/*shown=*/true);
+}
+
+void Toast::addCallback(const Callback& callback) {
+    mCallbacks.push_back(callback);
+}
+
+WindowManager::LayoutParams* Toast::getWindowParams() {
+    /* android-36 Toast.java:487-497 — with text toasts system-rendered,
+     * params exist only for custom toasts (mNextView != null); text toasts
+     * report null. */
+    return mNextView != nullptr ? &mParams : nullptr;
+}
+
+void Toast::removeCallback(const Callback& callback) {
+    /* android-36 Toast.java:469-473 — List.remove: the FIRST identity match
+     * only. EventSet copies share mID, so the caller's original compares
+     * equal to the stored registration it came from. */
+    auto it = std::find_if(mCallbacks.begin(), mCallbacks.end(),
+            [&callback](const Callback& c) { return c == callback; });
+    if (it != mCallbacks.end()) {
+        mCallbacks.erase(it);
+    }
+}
+
+void Toast::notifyCallbacks(bool shown) {
+    /* CallbackBinder.onToastShown/onToastHidden (android-36 Toast.java:864-
+     * 879): the binder posts a SNAPSHOT fan-out — iterate a copy so a
+     * callback that calls add/removeCallback mid-notification cannot
+     * invalidate the walk. An unset slot is Java's empty default body. */
+    const std::vector<Callback> snapshot = mCallbacks;
+    for (const Callback& callback : snapshot) {
+        if (shown) {
+            if (callback.onToastShown) callback.onToastShown();
+        } else {
+            if (callback.onToastHidden) callback.onToastHidden();
+        }
+    }
 }
 
 void Toast::cancel(){
