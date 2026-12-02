@@ -40,6 +40,13 @@
 #include <drawable/drawables.h>
 #include <core/app.h>
 #include <core/rect.h>
+/* Complete type at the `delete aliased` site below: app.h's chain only
+ * forward-declares Asset, and `delete` through an incomplete type emits a
+ * bare operator delete with NO destructor call — the _FileAsset never
+ * unregisters from the global asset chain (asset.cc gHead/gTail), leaving
+ * a freed node every later Asset create/destroy writes through (the
+ * glibc "corrupted double-linked list" family). */
+#include <content/asset.h>
 #include <guienvironment.h>
 
 using namespace cdroid;
