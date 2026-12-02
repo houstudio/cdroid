@@ -4570,10 +4570,13 @@ TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesFilteringAndSorting) {
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesNullArray) {
-    GTEST_SKIP() << "the CTS NPE case needs a null int[] — the port signature "
-                    "is setAutoSizeTextTypeUniformWithPresetSizes(const "
-                    "std::vector<int>&, int) (android-36 TextView.java:2145); "
-                    "null is unrepresentable";
+    // CTS testAutoSizeUniform_predefinedSizesNullArray
+    // (TextViewTest.java:8630, @Test(expected = NullPointerException)):
+    // the @NonNull preset-sizes array NPEs on entry (android-36 :2148
+    // deref). The port's null face is the nullptr overload.
+    ASSERT_EQ(TextView::AUTO_SIZE_TEXT_TYPE_NONE, mTextView->getAutoSizeTextType());
+    EXPECT_THROW(mTextView->setAutoSizeTextTypeUniformWithPresetSizes(
+            nullptr, TypedValue::COMPLEX_UNIT_PX), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesEmptyArray) {
