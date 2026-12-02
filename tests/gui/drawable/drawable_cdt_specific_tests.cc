@@ -36,14 +36,25 @@ using namespace cdroid;
 
 /* Blits the offscreen drawing surface into the shared content area through the
    unified View pipeline (the shared App's GraphDevice composes/flips) — replaces
-   the old GFXInit()/GFXCreateSurface()/GFXBlit()/GFXFlip() direct-surface path. */
+   the old GFXInit()/GFXCreateSurface()/GFXBlit()/GFXFlip() direct-surface path.
+   The view fills the content pane (fill-width keeps at least one axis filled);
+   the 800x600 source scales to the view, so the canvas reads full-pane instead
+   of squatting top-left wrap-sized. */
 class SurfaceBlitView:public View{
 public:
     cdroid::RefPtr<ImageSurface>mSrc;
     SurfaceBlitView(int w,int h):View(&App::getInstance()){}
     void onDraw(Canvas&c){
         View::onDraw(c);
-        if(mSrc){ c.set_source(mSrc,0,0); c.paint(); }
+        if(mSrc){
+            const double sx = (double)getWidth()  / mSrc->get_width();
+            const double sy = (double)getHeight() / mSrc->get_height();
+            c.save();
+            c.scale(sx, sy);
+            c.set_source(mSrc,0,0);
+            c.paint();
+            c.restore();
+        }
     }
 };
 
@@ -98,7 +109,9 @@ public:
            test listener (which deletes it). */
         mView=new SurfaceBlitView(mScreenWidth,mScreenHeight);
         mView->mSrc=std::dynamic_pointer_cast<ImageSurface>(ctx->get_target());
-        GUIEnvironment::content()->addView(mView);
+        GUIEnvironment::content()->addView(mView, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::MATCH_PARENT));
         ctx->save();
         ctx->set_source_rgba(0,0,0,1);
         ctx->rectangle(0,0,mScreenWidth,mScreenHeight);
