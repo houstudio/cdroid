@@ -18,6 +18,7 @@
 #ifndef __INPUT_EVENT_H__
 #define __INPUT_EVENT_H__
 #include <core/cdroidefs.h>
+#include <core/parcelable.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -83,8 +84,10 @@ enum {
     POLICY_FLAG_PASS_TO_USER = 0x40000000,
 };
 
-class CDROID_PUBLIC_API InputEvent{
+class CDROID_PUBLIC_API InputEvent : public Parcelable{
 protected:
+    static constexpr int PARCEL_TOKEN_MOTION_EVENT = 1;
+    static constexpr int PARCEL_TOKEN_KEY_EVENT = 2;
     // Same debt family as SystemClock::NANOS_PER_MS: Java long is 64-bit,
     // so the port's constant must not ride the C++ long word size.
     static constexpr int64_t NS_PER_MS = 1000000;

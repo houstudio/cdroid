@@ -287,16 +287,6 @@ public:
     MotionEvent*split(int idBits);
     void setSource(int32_t)override;
     int getType()const override{return INPUT_EVENT_TYPE_MOTION;}
-    /* android-36 MotionEvent Parcelable face (InputEvent implements Parcelable;
-     * MotionEvent overrides both). AOSP delegates writeToParcel to
-     * nativeWriteToParcel, so the port owns this wire layout: token, the
-     * InputEvent identity fields, the motion fields, both transforms (nine
-     * floats, column-major - the order ui::Transform::set expects), downTime,
-     * the pointer properties, then every sample's eventTime + per-pointer
-     * coords (axis bitset, resample flag, present axis values ascending). */
-    int describeContents() override { return 0; }
-    void writeToParcel(Parcel& dest, int flags) override;
-    static MotionEvent* createFromParcel(Parcel& source);
     void setAction(int32_t action);
     inline int32_t getActionMasked() const { return mAction &ACTION_MASK; }
     int getActionIndex()const{
