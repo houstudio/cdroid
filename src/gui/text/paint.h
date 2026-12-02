@@ -79,6 +79,8 @@ private:
     // its last holder. Raw in/out on the public API (128 app call sites
     // compile unchanged).
     sp<Typeface> mTypeface;
+    // AOSP Paint.mFontVariationSettings — stored verbatim; empty = null.
+    std::string mFontVariationSettings;
     std::shared_ptr<minikin::MinikinPaint>mMinikinPaint;
     // Lazy MinikinPaint: AOSP news it in the ctor, but here every Paint pays
     // the block up front while paints that never measure text (the common
@@ -156,6 +158,17 @@ public:
     // a Java caller's field keeps the face alive. The sp param is the port
     // translation (raw args keep compiling through sp's implicit ctor).
     void setTypeface(sp<Typeface>face);
+    /* AOSP Paint.setFontVariationSettings(String)/getFontVariationSettings
+     * (Paint.java:2101/:2153): the settings string is stored verbatim; an
+     * empty string IS the null default (AOSP's nullIfEmpty). Returns false
+     * when NO axis of the string is declared by the current typeface — the
+     * settings then stay untouched; malformed strings throw (the parser's
+     * IllegalArgumentException). Derives the typeface with the SUPPORTED
+     * axes via Typeface.createFromTypefaceWithVariation; a later
+     * setTypeface() clears the settings (AOSP contract — the face is the
+     * variation carrier). */
+    bool setFontVariationSettings(const std::string& fontVariationSettings);
+    const std::string& getFontVariationSettings()const{ return mFontVariationSettings; }
     minikin::MinikinPaint* getMinikinPaint()const{return &mp();}
     virtual void set(const Paint&);
     bool hasEqualAttributes(const Paint&other)const;

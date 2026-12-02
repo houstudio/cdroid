@@ -43,6 +43,9 @@ public:
     // null); malformed input throws std::invalid_argument (AOSP
     // IllegalArgumentException).
     static std::vector<FontVariationAxis> fromFontVariationSettings(const std::string& settings);
+    // AOSP toFontVariationSettings: serialize axes back to the settings
+    // string ("'tag' value" joined with ", ").
+    static std::string toFontVariationSettings(const std::vector<FontVariationAxis>& axes);
 private:
     int mTag;
     std::string mTagString;

@@ -449,6 +449,20 @@ public:
     void setTypeface(sp<Typeface> tf,int style);///
     sp<Typeface> getTypeface()const;
     int getTypefaceStyle() const;
+    /* AOSP TextView.setFontVariationSettings (TextView.java:5538) /
+     * getFontVariationSettings (:5213) — delegates to the TextPaint; an
+     * effective change rebuilds the layouts. The @Nullable string maps to
+     * the port's empty-string convention. */
+    bool setFontVariationSettings(const std::string& fontVariationSettings);
+    std::string getFontVariationSettings()const;
+    /* AOSP static TextView.getTextColors(Context, TypedArray)
+     * (TextView.java:13563): null attrs preserves the pre-removal NPE (the
+     * CTS null leg rides it); the passed array is otherwise ignored — AOSP
+     * re-obtains the TextView filter array itself — resolving textColor
+     * with the textAppearance fallback. The CTS's older 3-arg
+     * getTextColor(Context, TypedArray, int) maps here (API removed
+     * upstream, null contract preserved). */
+    static std::shared_ptr<ColorStateList> getTextColors(Context* context, class TypedArray* attrs);
     void setText(int resid);
     void setText(int resid, BufferType type);
     virtual void setText(const std::string&txt);

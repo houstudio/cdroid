@@ -3127,7 +3127,16 @@ bool TextView::bringPointIntoView(int offset) {
         getInterestingRect(mTempRect, line);
         mTempRect.offset(mScrollX, mScrollY);
 
-        if (requestRectangleOnScreen(mTempRect)) {
+        /* FLAG_REQUEST_RECTANGLE_WITH_SOURCE (android-37.1, the aconfig fold
+         * View::sRequestRectangleWithSource — off by default): the cursor
+         * request reports its source. Flag off keeps the original 2-arg call
+         * (UNDEFINED), the shape android-36's own source ships. */
+        if (View::sRequestRectangleWithSource) {
+            if (requestRectangleOnScreen(mTempRect, false,
+                    RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR)) {
+                changed = true;
+            }
+        } else if (requestRectangleOnScreen(mTempRect)) {
             changed = true;
         }
     }
@@ -4969,6 +4978,49 @@ sp<Typeface> TextView::getTypeface()const {
 int TextView::getTypefaceStyle() const {
     sp<Typeface> typeface = mTextPaint.getTypeface();
     return typeface != nullptr ? typeface->getStyle() : Typeface::NORMAL;
+}
+
+bool TextView::setFontVariationSettings(const std::string& fontVariationSettings) {
+    /* android-36 TextView.java:5538-5586 (the typefaceRedesignReadonly
+     * fontWeightAdjustment branch stays unported — no flag surface): hand
+     * the string to the TextPaint (its early-true on unchanged covers the
+     * AOSP existingSettings shortcut), and when the change is effective
+     * rebuild the layouts — new axes mean new metrics. */
+    const bool effective = mTextPaint.setFontVariationSettings(fontVariationSettings);
+    if (effective && mLayout != nullptr) {
+        nullLayouts();
+        requestLayout();
+        invalidate();
+    }
+    return effective;
+}
+
+std::string TextView::getFontVariationSettings()const {
+    return mTextPaint.getFontVariationSettings();
+}
+
+std::shared_ptr<ColorStateList> TextView::getTextColors(Context* context, TypedArray* attrs) {
+    /* android-36 TextView.java:13563-13590: preserve the pre-removal NPE on
+     * null attrs (the house invalid_argument translation), then resolve
+     * against a FRESH TextView filter array — the passed one is deliberately
+     * unused ("not safe to use this method from apps") — falling back to the
+     * textAppearance style's textColor. The shared_ptr return is the port's
+     * GC translation (AOSP hands the reference out). */
+    if (attrs == nullptr) {
+        throw std::invalid_argument("TextView.getTextColors: null attrs (AOSP NPE)");
+    }
+    TypedArrayPtr a = context->obtainStyledAttributes(R::styleable::TextView);
+    std::shared_ptr<ColorStateList> colors =
+            a->getColorStateList(R::styleable::TextView_textColor);
+    if (colors == nullptr) {
+        const int ap = (int) a->getResourceId(R::styleable::TextView_textAppearance, 0);
+        if (ap != 0) {
+            TypedArrayPtr appearance = context->obtainStyledAttributes(
+                    ap, R::styleable::TextAppearance);
+            colors = appearance->getColorStateList(R::styleable::TextAppearance_textColor);
+        }
+    }
+    return colors;
 }
 
 void TextView::drawableStateChanged() {

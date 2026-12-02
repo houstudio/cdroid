@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <climits>
+#include <algorithm>   // sort/binary_search (isSupportedAxes cache)
 #include <memory>
 #include <list>
 #include <set>
@@ -984,6 +985,54 @@ Typeface* Typeface::createFromResourcePath(const std::string path) {
 
     Asset* asset = App::getInstance().getAssets().openNonAsset(entry.c_str(), Asset::ACCESS_BUFFER);
     return finishAssetTypeface(entry, asset, "createFromResourcePath");
+}
+
+Typeface* Typeface::createFromTypefaceWithVariation(
+        Typeface* family, const std::vector<FontVariationAxis>& axes) {
+    /* AOSP Typeface.java:1086-1101: null family = DEFAULT; the derive shares
+     * the source's font blob and carries its style, baking the axes into its
+     * OWN FT face (the memory-backed ctor + applyVariationAxes). The count-0
+     * LightRefBase start keeps it out of the source's refcount — the caller's
+     * sp (Paint::mTypeface) is the first and only owner until handed on. */
+    Typeface* base = family != nullptr ? family : sDefaultTypeface;
+    if (base == nullptr || base->mFontData == nullptr) {
+        // A registry-family (fonts.xml) face has no single blob to re-face;
+        // the CTS variation legs always ride a createFromAsset face. Return
+        // the base unchanged rather than a style-only clone that would
+        // silently drop the axes (a wrong-metrics hazard).
+        return base;
+    }
+    return new Typeface(base->mFamily, base->mWeight, base->mItalic != 0,
+                        base->mFontData, base->mFaceIndex, axes);
+}
+
+bool Typeface::isSupportedAxes(int axis) {
+    /* AOSP Typeface.java:1715-1725: resolve the face's variation-axis tags
+     * once (nativeGetSupportedAxes), binary-search afterwards. The port
+     * re-opens the blob's FT face transiently — the ctor closes its face
+     * after initFace, and a permanent handle would pin FT library state for
+     * every asset typeface in the process cache. */
+    if (!mSupportedAxesResolved) {
+        mSupportedAxesResolved = true;
+        mSupportedAxes.clear();
+        if (mFontData != nullptr && mFontData->size() > 0) {
+            if (ftLibrary == nullptr) FT_Init_FreeType(&ftLibrary);
+            FT_Face ftFace = nullptr;
+            if (FT_New_Memory_Face(ftLibrary, (const FT_Byte*)mFontData->data(),
+                    (FT_Long)mFontData->size(), mFaceIndex, &ftFace) == 0 && ftFace != nullptr) {
+                FT_MM_Var* mm = nullptr;
+                if (FT_Get_MM_Var(ftFace, &mm) == 0 && mm != nullptr) {
+                    for (FT_UInt i = 0; i < mm->num_axis; i++) {
+                        mSupportedAxes.push_back((int)mm->axis[i].tag);
+                    }
+                    std::sort(mSupportedAxes.begin(), mSupportedAxes.end());
+                    FT_Done_MM_Var(ftLibrary, mm);
+                }
+                FT_Done_Face(ftFace);
+            }
+        }
+    }
+    return std::binary_search(mSupportedAxes.begin(), mSupportedAxes.end(), axis);
 }
 
 Typeface* Typeface::finishAssetTypeface(const std::string& path, Asset* asset, const char* tag) {

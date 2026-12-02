@@ -49,6 +49,16 @@ int FontVariationAxis::makeTag(const std::string& tagString) {
             | ((int)(unsigned char)tagString[2] << 8) | (int)(unsigned char)tagString[3];
 }
 
+std::string FontVariationAxis::toFontVariationSettings(const std::vector<FontVariationAxis>& axes) {
+    // AOSP toFontVariationSettings: "'tag' value" joined with ", ".
+    std::string b;
+    for (size_t i = 0; i < axes.size(); i++) {
+        if (i > 0) b += ", ";
+        b += axes[i].toString();
+    }
+    return b;
+}
+
 // AOSP fromFontVariationSettings, line by line: skip whitespace, a tag is
 // four chars wrapped in matching single/double quotes, then a float up to
 // the next ',' (or end). Note AOSP's loop bug-for-bug: `length < i + 6`

@@ -1723,20 +1723,101 @@ TEST_F(TextViewCts3, SetLetterSpacingChangesTextWidth) {
     delete layout;
 }
 
-// CTS testSetGetFontVariationSettings_Api35 (TextViewTest.java:3803).
+// CTS testSetGetFontVariationSettings_Api35 (TextViewTest.java:3803). The
+// settings-string contract against multiaxis.ttf, whose four declared axes
+// are "aaaa", "BBBB", "a b " and " C D" (case- and whitespace-sensitive).
 TEST_F(TextViewCts3, SetGetFontVariationSettingsApi35) {
-    GTEST_SKIP() << "TextView.setFontVariationSettings/getFontVariationSettings "
-                    "not ported (android-36 TextView.java:5538 `public boolean "
-                    "setFontVariationSettings(@Nullable String)`, :5213 `public "
-                    "String getFontVariationSettings()`); also needs the "
-                    "multiaxis.ttf variation-axis test font";
+    TextView* textView = createTextView();
+    Typeface* typeface = Typeface::createFromAsset("font/multiaxis.ttf");
+    ASSERT_NE(nullptr, typeface);
+    textView->setTypeface(typeface);
+
+    // The default variation settings should be null (port: empty).
+    EXPECT_TRUE(textView->getFontVariationSettings().empty());
+
+    const std::vector<std::string> invalidFormatSettings = {
+            "invalid syntax",
+            "'aaa' 1.0",  // tag is not 4 ascii chars
+    };
+    for (const std::string& settings : invalidFormatSettings) {
+        EXPECT_ANY_THROW(textView->setFontVariationSettings(settings));
+        EXPECT_TRUE(textView->getFontVariationSettings().empty())
+                << "Must not change settings for " << settings;
+    }
+
+    const std::vector<std::string> nonEffectiveSettings = {
+            "'bbbb' 1.0",  // unsupported tag
+            "'    ' 1.0",  // unsupported tag
+            "'AAAA' 0.7",  // unsupported tag (case sensitive)
+            "' a b' 1.3",  // unsupported tag (white space should not be ignored)
+            "'C D ' 1.3",  // unsupported tag (white space should not be ignored)
+            "'bbbb' 1.0, 'cccc' 2.0",  // none of them are supported.
+    };
+    for (const std::string& notEffectiveSetting : nonEffectiveSettings) {
+        EXPECT_FALSE(textView->setFontVariationSettings(notEffectiveSetting))
+                << "Must return false for " << notEffectiveSetting;
+        EXPECT_TRUE(textView->getFontVariationSettings().empty())
+                << "Must not change settings for " << notEffectiveSetting;
+    }
+
+    const std::string retainSettings = "'aaaa' 1.0";
+    EXPECT_TRUE(textView->setFontVariationSettings(retainSettings));
+    for (const std::string& notEffectiveSetting : nonEffectiveSettings) {
+        EXPECT_FALSE(textView->setFontVariationSettings(notEffectiveSetting));
+        EXPECT_EQ(retainSettings, textView->getFontVariationSettings())
+                << "Must not change settings for " << notEffectiveSetting;
+    }
+
+    // At least one axis is supported, the settings should be applied.
+    const std::vector<std::string> effectiveSettings = {
+            "'aaaa' 1.0",  // supported tag
+            "'a b ' .7",  // supported tag (contains whitespace)
+            "'aaaa' 1.0, 'BBBB' 0.5",  // both are supported
+            "'aaaa' 1.0, ' C D' 0.5",  // both are supported
+            "'aaaa' 1.0, 'bbbb' 0.4",  // 'bbbb' is unspported.
+    };
+    for (const std::string& effectiveSetting : effectiveSettings) {
+        EXPECT_TRUE(textView->setFontVariationSettings(effectiveSetting));
+        EXPECT_EQ(effectiveSetting, textView->getFontVariationSettings());
+    }
+    delete textView;
 }
 
-// CTS testSetGetFontVariationSettings (TextViewTest.java:3873).
+// CTS testSetGetFontVariationSettings (TextViewTest.java:3873): the same
+// contract plus the empty-string clear.
 TEST_F(TextViewCts3, SetGetFontVariationSettings) {
-    GTEST_SKIP() << "TextView.setFontVariationSettings/getFontVariationSettings "
-                    "not ported (android-36 TextView.java:5538/:5213); also "
-                    "needs the multiaxis.ttf variation-axis test font";
+    TextView* textView = createTextView();
+    Typeface* typeface = Typeface::createFromAsset("font/multiaxis.ttf");
+    ASSERT_NE(nullptr, typeface);
+    textView->setTypeface(typeface);
+
+    EXPECT_TRUE(textView->getFontVariationSettings().empty());
+
+    const std::vector<std::string> invalidFormatSettings = {
+            "invalid syntax",
+            "'aaa' 1.0",  // tag is not 4 ascii chars
+    };
+    for (const std::string& settings : invalidFormatSettings) {
+        EXPECT_ANY_THROW(textView->setFontVariationSettings(settings));
+        EXPECT_TRUE(textView->getFontVariationSettings().empty())
+                << "Must not change settings for " << settings;
+    }
+
+    const std::vector<std::string> varSettingsList = {
+            "'aaaa' 1.0",  // supported tag
+            "'a b ' .7",  // supported tag (contains whitespace)
+            "'aaaa' 1.0, 'BBBB' 0.5",  // both are supported
+            "'aaaa' 1.0, ' C D' 0.5",  // both are supported
+            "'aaaa' 1.0, 'bbbb' 0.4",  // 'bbbb' is unspported.
+    };
+    for (const std::string& varSettings : varSettingsList) {
+        EXPECT_TRUE(textView->setFontVariationSettings(varSettings));
+        EXPECT_EQ(varSettings, textView->getFontVariationSettings());
+    }
+
+    textView->setFontVariationSettings("");
+    EXPECT_TRUE(textView->getFontVariationSettings().empty());
+    delete textView;
 }
 
 // CTS testSetIsTextSelectable (TextViewTest.java:4138).

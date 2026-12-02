@@ -734,10 +734,13 @@ TEST_F(TextViewCts, AccessTextColor) {
 }
 
 TEST_F(TextViewCts, GetTextColor) {
-    // The @hide static TextView.getTextColor(Context, TypedArray, int) is not
-    // ported (android-36 TextView.java:13568). Nothing to drive.
-    GTEST_SKIP() << "static TextView.getTextColor(Context, TypedArray, int) "
-                    "is @hide and not ported (android-36 TextView.java:13568)";
+    // CTS testGetTextColor: the only oracle the CTS itself has for the @hide
+    // static is the null-TypedArray NPE. The CTS's 3-arg
+    // getTextColor(Context, TypedArray, int) is the API android-36 removed;
+    // the current 2-arg getTextColors(Context, TypedArray) preserves the
+    // null contract verbatim ("Preserve behavior prior to removal").
+    EXPECT_THROW(TextView::getTextColors(&App::getInstance(), nullptr),
+                 std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AccessHighlightColor) {
@@ -2039,19 +2042,70 @@ TEST_F(TextViewCts, BringPointIntoView) {
     ASSERT_FALSE(mTextView->bringPointIntoView(2));
 }
 
+// CTS testBringPointIntoView_callsRequestRectangleOnScreenWithUndefinedSource
+// (TextViewTest.java:6153, flag DISABLED arm): the spy records the 3-arg
+// requestRectangleOnScreen the cursor bring rides — any rect, immediate
+// false, source UNDEFINED. Opened: the 3-arg virtual + source constants
+// landed with the requestRect source family; this skip predates it.
+namespace {
+class RequestRectSpyTextView : public TextView {
+public:
+    using TextView::TextView;
+    struct Call { Rect rect; bool immediate; int source; };
+    std::vector<Call> calls;
+    bool requestRectangleOnScreen(Rect& rectangle, bool immediate, int source) override {
+        calls.push_back({rectangle, immediate, source});
+        return false;   // the spy declines; the CTS verify only counts calls
+    }
+};
+} // namespace
+
 TEST_F(TextViewCts, BringPointIntoView_callsRequestRectangleOnScreenWithUndefinedSource) {
-    GTEST_SKIP() << "spy-verification case: the port's requestRectangleOnScreen"
-                    "(Rect&, bool) is non-virtual (view.h:1473; android-36 "
-                    "View.java:8525) and the 3-arg source variant "
-                    "(RECTANGLE_ON_SCREEN_REQUEST_SOURCE_*, hidden) is not ported "
-                    "— no seam to intercept";
+    RequestRectSpyTextView* spy = new RequestRectSpyTextView(&App::getInstance());
+    spy->setText("Hello! Text view!");
+    spy->setFocusable(true);
+    StageGuard guard(spy);
+    attachToStage(spy);
+    ASSERT_TRUE(spy->requestFocus());
+    ASSERT_TRUE(spy->hasFocus());
+
+    spy->bringPointIntoView(1);
+
+    ASSERT_EQ(1u, spy->calls.size());
+    EXPECT_FALSE(spy->calls[0].immediate);
+    EXPECT_EQ(View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_UNDEFINED, spy->calls[0].source);
 }
 
+// CTS testBringPointIntoView_callsRequestRectangleOnScreenWithTextCursorSource
+// (TextViewTest.java:6175, @RequiresFlagsEnabled arm): the same cursor bring
+// reports TEXT_CURSOR under FLAG_REQUEST_RECTANGLE_WITH_SOURCE — the port's
+// aconfig fold is the View static (RAII flips it on for the test's extent).
 TEST_F(TextViewCts, BringPointIntoView_callsRequestRectangleOnScreenWithTextCursorSource) {
-    GTEST_SKIP() << "flag-gated (FLAG_REQUEST_RECTANGLE_WITH_SOURCE) hidden 3-arg "
-                    "requestRectangleOnScreen(rect, immediate, source) — not ported "
-                    "(android-36 View.java:8508 area; the two public overloads "
-                    "sit at View.java:8504/8525)";
+    struct FlagOn {
+        FlagOn()  { View::sRequestRectangleWithSource = true; }
+        ~FlagOn() { View::sRequestRectangleWithSource = false; }
+    } flagOn;
+
+    RequestRectSpyTextView* spy = new RequestRectSpyTextView(&App::getInstance());
+    spy->setText("Hello! Text view!");
+    spy->setFocusable(true);
+    StageGuard guard(spy);
+    attachToStage(spy);
+    ASSERT_TRUE(spy->requestFocus());
+    ASSERT_TRUE(spy->hasFocus());
+
+    spy->bringPointIntoView(1);
+
+    // The flag ALSO fires the INPUT_FOCUS request on the focus gain (the
+    // onFocusChanged arm, view.cc) — the CTS's Mockito verify(times(1),
+    // any(), eq(false), eq(TEXT_CURSOR)) counts only the matching args.
+    int matching = 0;
+    for (const auto& call : spy->calls) {
+        if (!call.immediate && call.source == View::RECTANGLE_ON_SCREEN_REQUEST_SOURCE_TEXT_CURSOR) {
+            matching++;
+        }
+    }
+    ASSERT_EQ(1, matching);
 }
 
 TEST_F(TextViewCts, CancelLongPress) {

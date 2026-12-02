@@ -125,6 +125,39 @@ Typeface* Paint::effectiveTypeface() const {
     return mTypeface.get() != nullptr ? mTypeface.get() : Typeface::getDefault();
 }
 
+bool Paint::setFontVariationSettings(const std::string& fontVariationSettings) {
+    /* AOSP Paint.java:2153-2187 (the String flavor, verbatim): early-true on
+     * unchanged; empty/null clears the settings and re-derives the face with
+     * NO axes; otherwise parse (throws on malformed), keep only the axes the
+     * CURRENT typeface declares, return false without touching anything when
+     * none survive, and store the string verbatim + re-derive with the
+     * survivors. The null typeface is DEFAULT (AOSP's own comment). */
+    const std::string& settings = fontVariationSettings;  // "" == null here
+    if (settings == mFontVariationSettings) {
+        return true;
+    }
+    if (settings.empty()) {
+        mFontVariationSettings.clear();
+        setTypeface(Typeface::createFromTypefaceWithVariation(
+                mTypeface.get(), std::vector<FontVariationAxis>()));
+        return true;
+    }
+    Typeface* targetTypeface = effectiveTypeface();
+    std::vector<FontVariationAxis> axes = FontVariationAxis::fromFontVariationSettings(settings);
+    std::vector<FontVariationAxis> filteredAxes;
+    for (const FontVariationAxis& axis : axes) {
+        if (targetTypeface->isSupportedAxes(axis.getOpenTypeTagValue())) {
+            filteredAxes.push_back(axis);
+        }
+    }
+    if (filteredAxes.empty()) {
+        return false;
+    }
+    mFontVariationSettings = settings;
+    setTypeface(Typeface::createFromTypefaceWithVariation(targetTypeface, filteredAxes));
+    return true;
+}
+
 void Paint::set(const Paint&o){
     mTypeface=o.mTypeface;
     mColor = o.mColor;

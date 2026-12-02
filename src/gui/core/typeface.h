@@ -96,6 +96,9 @@ private:
     // and the MinikinFont/ResourceFamilyState hold shared_ptrs — the blob
     // dies with its last reader.
     std::shared_ptr<FontData> mFontData;
+    // isSupportedAxes cache (AOSP mSupportedAxes, null-until-first-query).
+    std::vector<int> mSupportedAxes;
+    bool mSupportedAxesResolved = false;
     // <font-family> resource state (typeface.cc). The base instance (built by
     // createFromResources) owns it; its style variants and itself reach it
     // through the raw pointer — lifetime is the process typeface cache.
@@ -186,6 +189,20 @@ public:
     // unusable font files (AOSP IllegalArgumentException -> null).
     static Typeface* createFromResources(FontResourcesParser::FamilyResourceEntry* entry,
                                          const std::string& path);
+    /* AOSP Typeface.createFromTypefaceWithVariation (Typeface.java:1086):
+     * derive a new Typeface from `family` with the variation axes baked into
+     * its face — shares the source's font bytes (the memory-backed blob),
+     * own FT face + coordinates. A null family means DEFAULT. Axes the font
+     * does not declare are ignored at the FT layer (applyVariationAxes);
+     * callers filter with isSupportedAxes first (Paint's contract). */
+    static Typeface* createFromTypefaceWithVariation(
+            Typeface* family, const std::vector<FontVariationAxis>& axes);
+    /* AOSP Typeface.isSupportedAxes (Typeface.java:1715): does this face
+     * declare the variation axis tag? Lazily resolved from the FT MM table
+     * and cached (AOSP mSupportedAxes). Only memory-backed faces carry a
+     * queryable blob — family-registry faces resolve against their file
+     * paths; those report no axes (nothing today queries them). */
+    bool isSupportedAxes(int axis);
     static void loadPreinstalledSystemFontMap();
     void initFace(FT_Face ftFace, const std::string& family);
 private:
