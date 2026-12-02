@@ -424,19 +424,47 @@ public:
     enum { SELECTION = 0, INSERTION = 1 };
     explicit TextActionModeCallback(Editor* editor, int mode) {
         const bool hasSelection = (mode == SELECTION) && editor->mTextView->hasSelection();
-        onCreateActionMode = [editor, hasSelection](ActionMode& am, Menu& menu)->bool {
+        // android-36 Editor.java:4745-4749 getCustomCallback: selection rides
+        // the selection callback, insertion the insertion one.
+        const ActionMode::Callback* custom = hasSelection
+                ? &editor->mCustomSelectionActionModeCallback
+                : &editor->mCustomInsertionActionModeCallback;
+        onCreateActionMode = [editor, hasSelection, custom](ActionMode& am, Menu& menu)->bool {
             am.setTitle("");
             am.setSubtitle("");
             am.setTitleOptionalHint(true);
             editor->populateTextActionModeMenu(menu, hasSelection);
+            // android-36 Editor.java:4725-4735: the custom callback may veto;
+            // a veto collapses the selection and dismisses the mode.
+            if (custom->onCreateActionMode) {
+                if (!(custom->onCreateActionMode)(am, menu)) {
+                    Spannable* e = editor->mTextView->getEditableText();
+                    if (e) {
+                        const int selEnd = Selection::getSelectionEnd(e);
+                        Selection::setSelection(e, selEnd);
+                    }
+                    return false;
+                }
+            }
             return true;
         };
-        onPrepareActionMode = [](ActionMode&, Menu&)->bool { return true; };
-        onActionItemClicked = [editor](ActionMode&, MenuItem& item)->bool {
+        // android-36 Editor.java:4808-4813: the custom callback's verdict
+        // replaces the default true.
+        onPrepareActionMode = [custom](ActionMode& am, Menu& menu)->bool {
+            if (custom->onPrepareActionMode) return (custom->onPrepareActionMode)(am, menu);
+            return true;
+        };
+        onActionItemClicked = [editor, custom](ActionMode& am, MenuItem& item)->bool {
+            if (custom->onActionItemClicked && (custom->onActionItemClicked)(am, item)) {
+                return true;
+            }
             return editor->mTextView->onTextContextMenuItem(item.getItemId());
         };
-        onDestroyActionMode = [editor](ActionMode&) {
+        onDestroyActionMode = [editor, custom](ActionMode& am) {
             editor->mTextActionMode = nullptr;
+            // android-36 Editor.java:4862-4864: forward the destroy to the
+            // custom callback BEFORE the selection collapse.
+            if (custom->onDestroyActionMode) (custom->onDestroyActionMode)(am);
             // 收起选区为光标 (对齐 AOSP onDestroyActionMode 的 !mPreserveSelection 分支)
             Spannable* e = editor->mTextView->getEditableText();
             if (e) {
@@ -452,11 +480,11 @@ public:
 
 // 对齐 AOSP Editor.startActionModeInternal (Editor.java:2602)
 bool Editor::startActionModeInternal(int actionMode) {
-    /* TEMPORARILY SUPPRESSED (product call): the floating text menu offers
-     * cut/copy/paste, but the clipboard is not ported, so the menu is dead
-     * weight. Selection and caret editing still work - only the toolbar
-     * display is cut. Re-enable by deleting this return. */
-    return false;
+    /* Re-enabled (was a product-call suppression from the clipboard-less
+     * era): the text ActionMode now starts for real. The cut/copy/paste
+     * MENU items remain stubs (clipboard unported) — an installed custom
+     * callback sees the full lifecycle regardless, which is what the CTS
+     * key-ladder and SetAndGet families observe. */
     if (mTextActionMode != nullptr) {
         mTextActionMode->invalidate();
         return false;

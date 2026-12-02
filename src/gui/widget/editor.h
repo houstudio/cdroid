@@ -72,6 +72,12 @@ private:
     SpanController* mSpanController = nullptr;// owned; attached as a borrowed NoCopySpan span
     InputContentType* mInputContentType =nullptr;
     ActionMode* mTextActionMode=nullptr;
+    /* android-36 Editor.java:394-396 — the app-supplied callbacks the
+     * TextActionModeCallback consults (selection vs insertion by
+     * mHasSelection). EventSet identity: the stored copy compares equal to
+     * the caller's original. */
+    ActionMode::Callback mCustomSelectionActionModeCallback;
+    ActionMode::Callback mCustomInsertionActionModeCallback;
     Runnable mBlink;
     bool mBlinkCancelled = false;
     bool mCursorVisible = true;

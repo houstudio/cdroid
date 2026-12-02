@@ -451,6 +451,13 @@ public:
     int getTypefaceStyle() const;
     bool setFontVariationSettings(const std::string& fontVariationSettings);
     std::string getFontVariationSettings()const;
+    /* android-36 TextView.java:15402-15430 — the custom ActionMode callbacks
+     * the Editor's TextActionModeCallback consults (stored copies; EventSet
+     * identity makes the getter's copy compare equal to the original). */
+    void setCustomSelectionActionModeCallback(const ActionMode::Callback& actionModeCallback);
+    ActionMode::Callback getCustomSelectionActionModeCallback() const;
+    void setCustomInsertionActionModeCallback(const ActionMode::Callback& actionModeCallback);
+    ActionMode::Callback getCustomInsertionActionModeCallback() const;
     static std::shared_ptr<ColorStateList> getTextColors(Context* context, class TypedArray* attrs);
     void setText(int resid);
     void setText(int resid, BufferType type);

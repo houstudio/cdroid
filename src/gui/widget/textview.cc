@@ -5151,6 +5151,26 @@ std::string TextView::getFontVariationSettings()const {
     return mTextPaint.getFontVariationSettings();
 }
 
+void TextView::setCustomSelectionActionModeCallback(const ActionMode::Callback& actionModeCallback) {
+    createEditorIfNeeded();
+    mEditor->mCustomSelectionActionModeCallback = actionModeCallback;
+}
+
+ActionMode::Callback TextView::getCustomSelectionActionModeCallback() const {
+    return mEditor != nullptr ? mEditor->mCustomSelectionActionModeCallback
+                              : ActionMode::Callback();
+}
+
+void TextView::setCustomInsertionActionModeCallback(const ActionMode::Callback& actionModeCallback) {
+    createEditorIfNeeded();
+    mEditor->mCustomInsertionActionModeCallback = actionModeCallback;
+}
+
+ActionMode::Callback TextView::getCustomInsertionActionModeCallback() const {
+    return mEditor != nullptr ? mEditor->mCustomInsertionActionModeCallback
+                              : ActionMode::Callback();
+}
+
 std::shared_ptr<ColorStateList> TextView::getTextColors(Context* context, TypedArray* attrs) {
     /* android-36 TextView.java:13563-13590: preserve the pre-removal NPE on
      * null attrs (the house invalid_argument translation), then resolve

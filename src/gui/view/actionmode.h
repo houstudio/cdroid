@@ -1,6 +1,7 @@
 #ifndef __ACTIONMODE_H__
 #define __ACTIONMODE_H__
 #include <core/cdroidefs.h>
+#include <core/callbackbase.h>   // EventSet (listener identity across copies)
 #include <string>
 #include <functional>
 #include <core/rect.h>   // Rect (CRect<int> typedef, 不能前向声明)
@@ -90,7 +91,12 @@ public:
         return true;
     }
 
-    struct Callback {
+    /* The house listener shape: EventSet base gives copies a comparable
+     * identity (setCustomSelectionActionModeCallback stores a copy; the
+     * getter must compare equal to the caller's original — the CTS
+     * SetAndGet pair's assertSame). Empty slots are the Java default
+     * methods' defaults (create/prepare true, the rest no-ops). */
+    struct Callback : public EventSet {
         std::function<bool(ActionMode&,Menu&)> onCreateActionMode;//(ActionMode& mode, Menu& menu);
 
         std::function<bool(ActionMode&,Menu&)>onPrepareActionMode;//(ActionMode& mode, Menu& menu);
