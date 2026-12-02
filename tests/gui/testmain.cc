@@ -405,12 +405,77 @@ const char*const VISUAL_SUITES[]={
        live in the pure (default) set. */
 };
 
-std::string visualFilter(){
-    std::string f;
+/* A-class cases: they live inside a visual suite yet never paint anything
+   (animator cache/keyframe sampling, app logic, key-listener input, never-shown
+   dialogs, empty-view stubs). They belong to the pure regression gate, so the
+   visual set is enumerated per case and this table removes the exceptions.
+   Suite wildcards cannot express "S.* minus S.case" — gtest filters have no
+   subtraction — hence the enumeration. Keep the names verbatim: a typo here
+   silently lets the case stay visual. */
+const char*const PURE_CASES[]={
+    /* ANIMATORINFLATOR: offscreen cache/keyframes assertions, never addView */
+    "ANIMATORINFLATOR.statelistanimator_scale_runs","ANIMATORINFLATOR.animator_cache_double_load",
+    "ANIMATORINFLATOR.sla_cache_double_load","ANIMATORINFLATOR.constantstate_newinstance_independent",
+    "ANIMATORINFLATOR.slide_in_left","ANIMATORINFLATOR.interpolator_cache_id_keyed",
+    "ANIMATORINFLATOR.keyframes_uniform_interpolation","ANIMATORINFLATOR.keyframes_nonuniform_fractions",
+    "ANIMATORINFLATOR.keyframes_single_value_hasvalue","ANIMATORINFLATOR.keyframes_clone_independent",
+    "ANIMATORINFLATOR.keyframes_xml","ANIMATORINFLATOR.pathkeyframes_sampling",
+    "ANIMATORINFLATOR.pathxy_xml","ANIMATORINFLATOR.pathdata_animator_start",
+    /* APP: pure argument/exec/velocity logic, no view built */
+    "APP.EmptyArgs","APP.exec","APP.getStringVariadic","APP.add","APP.velocity",
+    /* key listeners: Editable assertions, no UI */
+    "BaseKeyListenerTest.Backspace","BaseKeyListenerTest.Backspace_withShift",
+    "BaseKeyListenerTest.Backspace_withAlt","BaseKeyListenerTest.Backspace_withSendKeys",
+    "BaseKeyListenerTest.Backspace_withCtrl","BaseKeyListenerTest.ForwardDelete_withCtrl",
+    "BaseKeyListenerTest.PressKey","BaseKeyListenerTest.OnKeyOther",
+    "MultiTapKeyListenerTest.Constructor","MultiTapKeyListenerTest.OnSpanChanged",
+    "MultiTapKeyListenerTest.OnKeyDown_capitalizeNone","MultiTapKeyListenerTest.OnKeyDown_capitalizeCharacters",
+    "MultiTapKeyListenerTest.OnKeyDown_capitalizeSentences","MultiTapKeyListenerTest.OnKeyDown_capitalizeWords",
+    "MultiTapKeyListenerTest.GetInstance","MultiTapKeyListenerTest.OnSpanRemoved",
+    "MultiTapKeyListenerTest.GetInputType",
+    /* CDCONTEXT logic group: empty clips, package name / dirs / prefs */
+    "CDCONTEXT.Clip2","CDCONTEXT.Clip3","CDCONTEXT.PackageNameIsStableManifestId",
+    "CDCONTEXT.DataDirsFollowAospShape","CDCONTEXT.PrefsReadLegacyFlatStore",
+    /* DIALOG never-shown / lifecycle family: the popup must never be visible */
+    "DIALOG.PopupMenuNeverShownDelete","DIALOG.PopupMenuLegacyDeleteAfterDismiss",
+    "DIALOG.WindowDoubleClose","DIALOG.DismissAfterExternalWindowClose",
+    "DIALOG.ShowAfterExternalWindowClose",
+    /* stragglers: text/keys/view stubs with nothing to look at */
+    "EDITTEXT.setTextDoorsAreEditable","WIDGET.View","WIDGET.TextView",
+    "SCENE.NoPairFallsBackToWindowEnter"
+};
+
+static bool isPureCase(const std::string&full){
+    for(const char*c:PURE_CASES) if(full==c) return true;
+    return false;
+}
+
+/* Enumerate every case of every VISUAL_SUITES member, minus PURE_CASES. The
+   case-level granularity is what lets the A-class cases join the pure run
+   while the rest of their suite stays visual. `excluded` receives the pattern
+   count; `warn` prints the unknown-suite banner warning. */
+std::string visualFilter(int*excluded=nullptr,bool warn=false){
+    const testing::UnitTest*unit=testing::UnitTest::GetInstance();
+    std::string f; int n=0;
     for(const char*s:VISUAL_SUITES){
-        if(!f.empty()) f+=':';
-        f+=std::string(s)+".*";
+        const testing::TestSuite*ts=nullptr;
+        for(int i=0;i<unit->total_test_suite_count();i++){
+            const testing::TestSuite*t=unit->GetTestSuite(i);
+            if(t&&!strcmp(t->name(),s)){ ts=t; break; }
+        }
+        if(ts==nullptr){
+            if(warn) printf("*** WARNING: VISUAL_SUITES lists unknown suite '%s' (typo?) ***\n",s);
+            continue;
+        }
+        for(int j=0;j<ts->total_test_count();j++){
+            const testing::TestInfo*ti=ts->GetTestInfo(j);
+            const std::string full=std::string(s)+"."+ti->name();
+            if(isPureCase(full)) continue;
+            if(!f.empty()) f+=':';
+            f+=full; n++;
+        }
     }
+    if(excluded) *excluded=n;
     return f;
 }
 
@@ -446,8 +511,9 @@ int main(int argc,char*argv[])
     LogParseModules(argc,(const char**)argv);
     testing::InitGoogleTest(&argc,argv);
     if(!explicitFilter){
-        if(visual)      testing::GTEST_FLAG(filter)=visualFilter();
-        else if(!all)   testing::GTEST_FLAG(filter)="-"+visualFilter();
+        const std::string vf=visualFilter();
+        if(visual)                    testing::GTEST_FLAG(filter)=vf;
+        else if(!all&&!vf.empty())    testing::GTEST_FLAG(filter)="-"+vf;
     }
 
     /* Loud mode banner: a "full" run must never silently skip suites. Print
@@ -462,25 +528,17 @@ int main(int argc,char*argv[])
         printf("*** gui_test mode: %s%s — %d cases registered ***\n",
                mode, explicitFilter ? ", explicit --gtest_filter" : "", total);
         if(!visual && !all && !explicitFilter){
-            /* Suite-name index (gtest's GetTestSuite is by int index, not name). */
-            std::unordered_map<std::string, int> suiteCases;
-            for(int i = 0; i < unit->total_test_suite_count(); i++){
-                if(const testing::TestSuite* ts = unit->GetTestSuite(i))
-                    suiteCases[ts->name()] = ts->total_test_count();
-            }
             int excluded = 0;
+            visualFilter(&excluded,true);
             std::string names;
             for(const char* s:VISUAL_SUITES){
                 if(!names.empty()) names += ", ";
                 names += s;
-                auto it = suiteCases.find(s);
-                if(it != suiteCases.end()){
-                    excluded += it->second;
-                }else{
-                    printf("*** WARNING: VISUAL_SUITES lists unknown suite '%s' (typo?) ***\n", s);
-                }
             }
-            printf("*** %d visual suites / %d cases excluded: %s\n", (int)(sizeof(VISUAL_SUITES)/sizeof(VISUAL_SUITES[0])), excluded, names.c_str());
+            printf("*** %d visual suites / %d cases excluded (case-level): %s\n",
+                   (int)(sizeof(VISUAL_SUITES)/sizeof(VISUAL_SUITES[0])), excluded, names.c_str());
+            printf("*** %d A-class cases ride the pure run (PURE_CASES) ***\n",
+                   (int)(sizeof(PURE_CASES)/sizeof(PURE_CASES[0])));
             printf("*** use -all (everything) or -visual (excluded set only) ***\n");
         }
         fflush(stdout);
