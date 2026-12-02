@@ -2723,6 +2723,37 @@ TEST_F(TextViewCts, DynamicLayoutReflowCrash_b75652829) {
 // testE* family
 // --------------------------------------------------------------------------
 
+// Port-authored regression probe (no CTS oracle exists for the visual
+// interplay): ellipsize=END + uniform auto-size — the fit probe measures the
+// UN-ellipsized text (suggestedSizeFitsInSpace never sets ellipsize), so the
+// size ladder must shrink until the raw text fits and the ellipsis never
+// fires. Guards the autosize-ellipsize feedback loop (the "(56)" harness
+// watchdog family) and the early-stop shape (ellipsis pinned because the
+// probe measured the truncated width).
+TEST_F(TextViewCts, AutoSizeShrinksPastEllipsize) {
+    TextView* tv = createTextView();
+    StageGuard guard(tv);
+    tv->setText("a fairly long run of text that cannot fit the bounded box at the default size");
+    tv->setEllipsize(TextUtils::TruncateAt::END);
+    const float initialSize = tv->getTextSize();   // ~14px default
+    // An explicit ladder in px: 14 does not fit the box, ~7-8 does — the
+    // ladder must step down until the RAW text fits, and then no line
+    // carries an ellipsis.
+    tv->setAutoSizeTextTypeUniformWithConfiguration(6, 14, 1,
+            TypedValue::COMPLEX_UNIT_PX);
+    attachToStage(tv, 150, 45);
+    pumpFor(300);
+
+    Layout* layout = tv->getLayout();
+    ASSERT_NE(nullptr, layout);
+    EXPECT_LT(tv->getTextSize(), initialSize);
+    for (int line = 0; line < layout->getLineCount(); line++) {
+        EXPECT_EQ(0, layout->getEllipsisCount(line))
+                << "line " << line << " still truncated at size "
+                << tv->getTextSize();
+    }
+}
+
 TEST_F(TextViewCts, Ellipsize_setAutoSize) {
     // ellipsize first, then enable auto-size
     const TextUtils::TruncateAt newEllipsizeValue = TextUtils::TruncateAt::END;
