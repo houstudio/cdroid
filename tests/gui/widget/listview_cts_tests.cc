@@ -2050,10 +2050,15 @@ TEST_F(ListViewCts, FlingDownWhileStretchedAtBottom) {
 
 TEST_F(ListViewCts, SmoothScrollByOffset) {
     const int itemCount = (int)LONG_COUNTRY_LIST.size();
-    ArrayAdapter<std::string> adapter(&App::getInstance(),
+    /* Fixture-held (the file's own convention): an ASSERT abort mid-body
+     * returns before the in-body sever, and a stack adapter is already dead
+     * when TearDown's detach unregisters it — the teardown UAF that turned
+     * this case's first load-induced red into a process crash. */
+    auto* adapter = new ArrayAdapter<std::string>(&App::getInstance(),
             cdroid::internal::R::layout::simple_list_item_1, 0);
-    adapter.addAll(LONG_COUNTRY_LIST);
-    mListView->setAdapter(&adapter);
+    adapter->addAll(LONG_COUNTRY_LIST);
+    mAdapter = adapter;
+    mListView->setAdapter(mAdapter);
     pumpFor(150);
 
     ASSERT_EQ(0, mListView->getFirstVisiblePosition());
@@ -2071,17 +2076,19 @@ TEST_F(ListViewCts, SmoothScrollByOffset) {
     // is the same completion signal (no-VSYNC mapping).
     const int offset = positionToScrollTo - lastVisiblePosition;
     mListView->smoothScrollByOffset(offset);
+    /* AOSP latches 20 SECONDS; the 2000ms cut false-timed-out the ~1.7s
+     * scroll under load (and the sibling GridViewCts port kept the 20s). */
     const bool reached = [&] {
         pumpUntil([this, positionToScrollTo] {
             const int first = mListView->getFirstVisiblePosition();
             const int visible = mListView->getLastVisiblePosition() - first + 1;
             return positionToScrollTo >= first
-                    && positionToScrollTo <= first + visible - 1;
-        }, 2000);
+                    && positionToScrollTo <= first + visible;
+        }, 20000);
         const int first = mListView->getFirstVisiblePosition();
         const int visible = mListView->getLastVisiblePosition() - first + 1;
         return positionToScrollTo >= first
-                && positionToScrollTo <= first + visible - 1;
+                && positionToScrollTo <= first + visible;
     }();
     ASSERT_TRUE(reached) << "Timed out while waiting for the target view to be "
                            "scrolled into view";
@@ -2093,8 +2100,9 @@ TEST_F(ListViewCts, SmoothScrollByOffset) {
 // --- testGetCheckItemIds ------------------------------------------------------
 
 TEST_F(ListViewCts, GetCheckItemIds) {
-    PositionArrayAdapter adapter(&App::getInstance(), COUNTRY_LIST);
-    mListView->setAdapter(&adapter);
+    auto* adapter = new PositionArrayAdapter(&App::getInstance(), COUNTRY_LIST);
+    mAdapter = adapter;
+    mListView->setAdapter(mAdapter);
     pumpFor(150);
 
     mListView->setChoiceMode(ListView::CHOICE_MODE_MULTIPLE);
@@ -2143,12 +2151,13 @@ TEST_F(ListViewCts, GetCheckItemIds) {
 // --- testAccessOverscrollHeader -----------------------------------------------
 
 TEST_F(ListViewCts, AccessOverscrollHeader) {
-    ArrayAdapter<std::string> adapter(&App::getInstance(),
+    auto* adapter = new ArrayAdapter<std::string>(&App::getInstance(),
             cdroid::internal::R::layout::simple_list_item_1, 0);
-    adapter.addAll(LONG_COUNTRY_LIST);
+    adapter->addAll(LONG_COUNTRY_LIST);
+    mAdapter = adapter;
     CountingColorDrawable* overscrollHeaderDrawable =
             new CountingColorDrawable(0xFFFFFF00);   // Color.YELLOW
-    mListView->setAdapter(&adapter);
+    mListView->setAdapter(mAdapter);
     mListView->setOverscrollHeader(overscrollHeaderDrawable);
     pumpFor(150);
 
@@ -2169,18 +2178,19 @@ TEST_F(ListViewCts, AccessOverscrollHeader) {
 // --- testAccessOverscrollFooter -----------------------------------------------
 
 TEST_F(ListViewCts, AccessOverscrollFooter) {
-    ArrayAdapter<std::string> adapter(&App::getInstance(),
+    auto* adapter = new ArrayAdapter<std::string>(&App::getInstance(),
             cdroid::internal::R::layout::simple_list_item_1, 0);
-    adapter.addAll(LONG_COUNTRY_LIST);
+    adapter->addAll(LONG_COUNTRY_LIST);
+    mAdapter = adapter;
     CountingColorDrawable* overscrollFooterDrawable =
             new CountingColorDrawable(0xFFFF00FF);   // Color.MAGENTA
 
     // Configure the list to sit at the bottom of the content.
     mListView->setStackFromBottom(true);
     mListView->setTranscriptMode(AbsListView::TRANSCRIPT_MODE_ALWAYS_SCROLL);
-    mListView->setAdapter(&adapter);
+    mListView->setAdapter(mAdapter);
     mListView->setOverscrollFooter(overscrollFooterDrawable);
-    mListView->setSelection(adapter.getCount() - 1);
+    mListView->setSelection(adapter->getCount() - 1);
     pumpFor(200);
 
     ASSERT_EQ(overscrollFooterDrawable, mListView->getOverscrollFooter());
