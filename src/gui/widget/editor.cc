@@ -247,7 +247,13 @@ void Editor::showError() {
 
     TextView* tv = (TextView*)mErrorPopup->getContentView();
     chooseSize(*mErrorPopup, *mError, *tv);
-    tv->setText(mError);
+    /* setText takes ownership of its argument, but mError stays owned by the
+     * Editor (~Editor deletes it; setError replaces it) — handing the popup's
+     * TextView the SAME pointer gave the string two owners: the next setError
+     * freed it under the popup's mText, and the popup's eventual replace/tear
+     * down freed it again (UAF read on every re-set, double-free at popup
+     * teardown). Hand the TextView its own deep copy instead. */
+    tv->setText(TextUtils::stringOrSpannedString(mError));
 
     mErrorPopup->showAsDropDown(mTextView, getErrorX(), getErrorY(),
             Gravity::TOP | Gravity::LEFT);
