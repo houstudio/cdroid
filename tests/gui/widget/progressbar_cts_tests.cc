@@ -829,7 +829,7 @@ TEST_F(ProgressBarCts, QueryAnimationState) {
 
     ProgressBar* progressHorizontal = horizontal();
     GUIEnvironment::content()->addView(progressHorizontal, 1,
-            new FrameLayout::LayoutParams(360, 40));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 40));
     pumpFor(150);
     EXPECT_FALSE(progressHorizontal->isAnimating());
 
@@ -921,7 +921,7 @@ TEST_F(ProgressBarCts, AnimationNotOverwriteNewProgress) {
     TestProgressBar* bar = new TestProgressBar(&App::getInstance(), nullptr,
             cdroid::internal::R::attr::progressBarStyleHorizontal);
     GUIEnvironment::content()->addView(bar, 0,
-            new FrameLayout::LayoutParams(360, 40));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 40));
     pumpFor(150);   // attach + first layout (the CTS activity bar)
 
     bar->setMin(0);

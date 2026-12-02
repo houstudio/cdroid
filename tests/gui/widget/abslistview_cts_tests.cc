@@ -333,7 +333,12 @@ protected:
         mExposed = new ExposedAbsListView(&App::getInstance());
         mListView = mExposed;
         mListView->setMinimumHeight(400);
-        GUIEnvironment::content()->addView(mListView);
+        // The CTS activity's list fills the screen (AOSP ListViewTest/
+        // AbsListViewTest setContentView full-match); the stage pane plays
+        // that screen, so fill it instead of squatting wrap-sized top-left.
+        GUIEnvironment::content()->addView(mListView, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::MATCH_PARENT));
         // CTS setUp: the activity's list is laid out full-screen before each
         // case; give the stage one traversal so child rows exist.
         pumpFor(150);
@@ -880,7 +885,7 @@ protected:
         // the position math to hold.
         mListView->setDivider(nullptr);
         ViewGroup::LayoutParams* setupLp = new ViewGroup::LayoutParams(
-                SCROLL_LIST_HEIGHT_PX, SCROLL_LIST_HEIGHT_PX);
+                ViewGroup::LayoutParams::MATCH_PARENT, SCROLL_LIST_HEIGHT_PX);
         GUIEnvironment::content()->addView(mListView, 0, setupLp);
         delete setupLp;   // addView converted it (child holds its own copy)
         // CTS setUp: runOnMainAndDrawSync(setAdapter).
@@ -1651,7 +1656,7 @@ TEST_F(AbsListViewCts, EnterKey) {
     adapter->addAll(SCROLL_COUNTRY_LIST);
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
-            new FrameLayout::LayoutParams(300, 300));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 300));
     listView.setAdapter(adapter);
     listView.setTextFilterEnabled(true);
     listView.requestFocus();
@@ -1715,7 +1720,7 @@ TEST_F(AbsListViewCts, GetContextMenuInfo) {
     auto* adapter = new CountryAdapter();
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
-            new FrameLayout::LayoutParams(300, 300));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 300));
     listView.setAdapter(adapter);
     listView.setSelection(2);
     pumpFor(150);
@@ -1905,7 +1910,7 @@ TEST_F(AbsListViewCts, OnFilterComplete) {
     adapter->addAll(SCROLL_COUNTRY_LIST);
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
-            new FrameLayout::LayoutParams(300, 300));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 300));
     listView.setAdapter(adapter);
     listView.setTextFilterEnabled(true);
     pumpFor(150);
@@ -1942,7 +1947,7 @@ TEST_F(AbsListViewCts, DISABLED_OnFilterCompleteCount) {
     adapter->addAll(SCROLL_COUNTRY_LIST);
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
-            new FrameLayout::LayoutParams(300, 300));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 300));
     listView.setAdapter(adapter);
     listView.setTextFilterEnabled(true);
     pumpFor(150);
@@ -1961,7 +1966,7 @@ TEST_F(AbsListViewCts, RequestChildRectangleOnScreenOnScrollChangedCalled) {
     auto* adapter = new CountryAdapter();
     ExposedAbsListView listView(&App::getInstance());
     GUIEnvironment::content()->addView(&listView,
-            new FrameLayout::LayoutParams(300, 300));
+            new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 300));
     listView.setAdapter(adapter);
     pumpFor(150);
     View* row = listView.getChildAt(0);

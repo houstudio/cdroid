@@ -135,7 +135,9 @@ TEST_F(LayoutDirectionCts, DirectionFromXml) {
     {
         LinearLayout* children[4];
         LinearLayout* parent = buildXmlBlock(View::LAYOUT_DIRECTION_LTR, children);
-        GUIEnvironment::content()->addView(parent, 0);
+        GUIEnvironment::content()->addView(parent, 0, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
         pumpFor(100);
         EXPECT_EQ(View::LAYOUT_DIRECTION_LTR, parent->getLayoutDirection());
         EXPECT_EQ(View::LAYOUT_DIRECTION_LTR, children[0]->getLayoutDirection());
@@ -151,7 +153,9 @@ TEST_F(LayoutDirectionCts, DirectionFromXml) {
     {
         LinearLayout* children[4];
         LinearLayout* parent = buildXmlBlock(View::LAYOUT_DIRECTION_RTL, children);
-        GUIEnvironment::content()->addView(parent, 0);
+        GUIEnvironment::content()->addView(parent, 0, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
         pumpFor(100);
         EXPECT_EQ(View::LAYOUT_DIRECTION_RTL, parent->getLayoutDirection());
         EXPECT_EQ(View::LAYOUT_DIRECTION_LTR, children[0]->getLayoutDirection());
@@ -167,7 +171,9 @@ TEST_F(LayoutDirectionCts, DirectionFromXml) {
     {
         LinearLayout* children[4];
         LinearLayout* parent = buildXmlBlock(View::LAYOUT_DIRECTION_LOCALE, children);
-        GUIEnvironment::content()->addView(parent, 0);
+        GUIEnvironment::content()->addView(parent, 0, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
         pumpFor(100);
         // running with English locale
         EXPECT_EQ(View::LAYOUT_DIRECTION_LTR, parent->getLayoutDirection());
@@ -184,7 +190,9 @@ TEST_F(LayoutDirectionCts, DirectionFromXml) {
     {
         LinearLayout* children[4];
         LinearLayout* parent = buildXmlBlock(View::LAYOUT_DIRECTION_INHERIT, children);
-        GUIEnvironment::content()->addView(parent, 0);
+        GUIEnvironment::content()->addView(parent, 0, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT,
+                ViewGroup::LayoutParams::WRAP_CONTENT));
         pumpFor(100);
         // default is LTR
         EXPECT_EQ(View::LAYOUT_DIRECTION_LTR, parent->getLayoutDirection());

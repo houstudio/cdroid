@@ -549,7 +549,8 @@ protected:
          * early then skips its setAdapter(nullptr) sever, leaving TearDown's
          * detach walking the header-wrap's dangling inner adapter. */
         GUIEnvironment::content()->addView(mListView, 0,
-                new FrameLayout::LayoutParams(240, 320));
+                new FrameLayout::LayoutParams(
+                        ViewGroup::LayoutParams::MATCH_PARENT, 320));
         pumpFor(150);
     }
 

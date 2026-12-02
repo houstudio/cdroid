@@ -307,7 +307,7 @@ protected:
         mEditText = new EditText(mCtx);
         // Explicit size: the layout-dependent legs (CursorDrag, focus arms)
         // need a real box; the pane is the shared FrameLayout.
-        mEditText->setLayoutParams(new ViewGroup::LayoutParams(480, 96));
+        mEditText->setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 96));
         GUIEnvironment::content()->addView(mEditText, 0);
         pumpFor(100);
     }
@@ -811,11 +811,13 @@ TEST_F(EditTextCts, EnterKey) {
     box->setOrientation(LinearLayout::VERTICAL);
     EditText* et1 = new EditText(mCtx);
     EditText* et2 = new EditText(mCtx);
-    et1->setLayoutParams(new LinearLayout::LayoutParams(480, 96));
-    et2->setLayoutParams(new LinearLayout::LayoutParams(480, 96));
+    et1->setLayoutParams(new LinearLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 96));
+    et2->setLayoutParams(new LinearLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 96));
     box->addView(et1);
     box->addView(et2);
-    GUIEnvironment::content()->addView(box, 0);
+    GUIEnvironment::content()->addView(box, 0, new FrameLayout::LayoutParams(
+            ViewGroup::LayoutParams::MATCH_PARENT,
+            ViewGroup::LayoutParams::WRAP_CONTENT));
     pumpFor(80);
 
     et1->setSingleLine(true);
@@ -1078,7 +1080,7 @@ TEST_F(EditTextCts, DISABLED_SuspendAndResumeBlinkingCursor) {
 // testCursorBlinking_ViewDynamicallyAdded_WithFocus (EditTextTest.java:896-911)
 TEST_F(EditTextCts, CursorBlinking_ViewDynamicallyAdded_WithFocus) {
     std::unique_ptr<EditText> editText(new EditText(mCtx));
-    editText->setLayoutParams(new ViewGroup::LayoutParams(480, 96));
+    editText->setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 96));
     editText->requestFocus();   // pre-attach focus is legal (handleFocusGain
                                 // fires onFocusChanged even detached)
     GUIEnvironment::content()->addView(editText.get(), 0);
@@ -1092,7 +1094,7 @@ TEST_F(EditTextCts, CursorBlinking_ViewDynamicallyAdded_WithFocus) {
 // testCursorNotBlinking_ViewDynamicallyAdded_NoFocus (EditTextTest.java:917-931)
 TEST_F(EditTextCts, CursorNotBlinking_ViewDynamicallyAdded_NoFocus) {
     std::unique_ptr<EditText> editText(new EditText(mCtx));
-    editText->setLayoutParams(new ViewGroup::LayoutParams(480, 96));
+    editText->setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 96));
     GUIEnvironment::content()->addView(editText.get(), 0);
     pumpFor(80);
     ASSERT_FALSE(blinking(editText.get()));

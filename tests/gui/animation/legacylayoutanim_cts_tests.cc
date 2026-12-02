@@ -216,7 +216,8 @@ protected:
         mController = new LayoutAnimationController(
                 AnimationUtils::loadAnimation(&app, gui_test::R::anim::layout_anim_controller_animation),
                 DEFAULT_DELAY);
-        GUIEnvironment::content()->addView(mListView, 0);
+        GUIEnvironment::content()->addView(mListView, 0, new FrameLayout::LayoutParams(
+                ViewGroup::LayoutParams::MATCH_PARENT, 240));
         pumpFor(150);   // initial fill: 3 children laid out
     }
 

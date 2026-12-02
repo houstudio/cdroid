@@ -154,7 +154,7 @@ TEST_F(ViewTreeObserverCts, RemoveOnDrawListenerInDispatch) {
 // persistent stage before teardown.
 TEST_F(ViewTreeObserverCts, GlobalFocusChangeListener_AddAndRemove) {
     LinearLayout host(&App::getInstance());
-    host.setLayoutParams(new ViewGroup::LayoutParams(300, 200));
+    host.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 200));
     Button view1(&App::getInstance());
     view1.setFocusable(true);
     Button view2(&App::getInstance());
@@ -291,7 +291,7 @@ TEST_F(ViewTreeObserverCts, AccessOnScrollChangedListener) {
     // contract under test — scroll -> dispatchOnScrollChanged — is driven
     // with a direct scrollTo on an attached view.
     View view(&App::getInstance());
-    view.setLayoutParams(new ViewGroup::LayoutParams(200, 150));
+    view.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 150));
     GUIEnvironment::content()->addView(&view, 0);
     pumpFor(150);
 

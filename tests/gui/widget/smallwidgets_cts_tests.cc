@@ -119,7 +119,7 @@ TEST_F(SmallWidgetsCts, Chronometer_StartStopAndListener) {
     int ticks = 0;
     chrono.setOnChronometerTickListener([&ticks](Chronometer& c) { ticks++; });
     // updateRunning gates on isShown() — attach to the shared stage.
-    chrono.setLayoutParams(new ViewGroup::LayoutParams(200, 60));
+    chrono.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     GUIEnvironment::content()->addView(&chrono, 0);
     pumpFor(100);
 
@@ -145,7 +145,7 @@ TEST_F(SmallWidgetsCts, Chronometer_StartStopTextCadence) {
     chrono.setBase(SystemClock::elapsedRealtime() - 500);
     // FrameLayout::LayoutParams: the content pane's own type (bare
     // ViewGroup::LayoutParams converts caller-owned and leaks).
-    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     pumpFor(80);   // attach traversal before driving the view
 
     chrono.start();
@@ -178,7 +178,7 @@ TEST_F(SmallWidgetsCts, Chronometer_CountDown) {
 
     int ticks = 0;
     chrono.setOnChronometerTickListener([&ticks](Chronometer&) { ticks++; });
-    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     pumpFor(80);   // attach traversal before start
 
     chrono.start();
@@ -198,7 +198,7 @@ TEST_F(SmallWidgetsCts, Chronometer_CountUp) {
 
     int ticks = 0;
     chrono.setOnChronometerTickListener([&ticks](Chronometer&) { ticks++; });
-    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(200, 60));
+    GUIEnvironment::content()->addView(&chrono, new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     pumpFor(80);   // attach traversal before start
 
     chrono.start();
@@ -231,7 +231,7 @@ TEST_F(SmallWidgetsCts, RatingBar_ListenerFiresOnSet) {
     RatingBar rb(&App::getInstance());
     // The progress-notify chain runs on the attached/visible path — attach
     // to the shared stage like the Chronometer case.
-    rb.setLayoutParams(new ViewGroup::LayoutParams(200, 60));
+    rb.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     GUIEnvironment::content()->addView(&rb, 0);
     pumpFor(150);
 

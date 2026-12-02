@@ -222,7 +222,8 @@ protected:
          * materialize and mItemCount stays 0, breaking every
          * isHeaderOrFooterPosition-based assertion below. */
         GUIEnvironment::content()->addView(mElv, 0,
-                new FrameLayout::LayoutParams(360, 420));
+                new FrameLayout::LayoutParams(
+                        ViewGroup::LayoutParams::MATCH_PARENT, 420));
         pumpFor(80);   // first frame before any focus/selection work
         /* The CTS class runs under hardware-key instrumentation (the
          * activity window is key-addressable, selection-capable):

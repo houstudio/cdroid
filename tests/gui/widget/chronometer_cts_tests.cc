@@ -84,7 +84,7 @@ TEST_F(ChronometerCts, AccessFormat) {
 
     // start() recomputes the text through the format (needs the attached /
     // visible path — the shared stage, like the CTS activity's chronometer).
-    chrono.setLayoutParams(new ViewGroup::LayoutParams(200, 60));
+    chrono.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     GUIEnvironment::content()->addView(&chrono, 0);
     pumpFor(100);
 
@@ -103,7 +103,7 @@ TEST_F(ChronometerCts, AccessFormat) {
 
 TEST_F(ChronometerCts, AccessOnChronometerTickListener) {
     Chronometer chrono(&App::getInstance());
-    chrono.setLayoutParams(new ViewGroup::LayoutParams(200, 60));
+    chrono.setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 60));
     GUIEnvironment::content()->addView(&chrono, 0);
     pumpFor(100);
 

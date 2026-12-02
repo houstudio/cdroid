@@ -165,7 +165,7 @@ TEST_F(TabWidgetCts, ChildDrawableStateChanged) {
 
 TEST_F(TabWidgetCts, SetCurrentTab) {
     auto* tw = new TabWidget(ctx());
-    tw->setLayoutParams(new ViewGroup::LayoutParams(400, 64));
+    tw->setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 64));
     tw->addView(new TextView(ctx()));
     GUIEnvironment::content()->addView(tw, 0);
     pumpFor(150);
@@ -198,7 +198,7 @@ TEST_F(TabWidgetCts, SetCurrentTab) {
 
 TEST_F(TabWidgetCts, FocusCurrentTab) {
     auto* tw = new TabWidget(ctx());
-    tw->setLayoutParams(new ViewGroup::LayoutParams(400, 64));
+    tw->setLayoutParams(new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT, 64));
     tw->addView(new TextView(ctx()));
     GUIEnvironment::content()->addView(tw, 0);
     pumpFor(150);
