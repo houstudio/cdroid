@@ -14,6 +14,7 @@
 #include <drawable/drawable.h>
 #include <drawable/bitmapdrawable.h>
 #include <porting/cdlog.h>
+#include "R.h"
 #include <guienvironment.h>
 using namespace cdroid;
 
@@ -85,14 +86,17 @@ TEST_F(WIDGET,Button){
 TEST_F(WIDGET,ImageView){
    ViewGroup*w=GUIEnvironment::content();
    ImageView*iv=new ImageView(&App::getInstance());
-   /* BitmapDrawable(ctx, path) with ctx==nullptr segfaults in the DEBUG
-      opacity probe (ctx->getDisplayMetrics()) — always pass a real context.
-      Path is relative to the pak dir the harness chdir()s to. */
-   Drawable*d=new BitmapDrawable(&App::getInstance(),
-        "../../../tests/gui/assets/drawable/ninepatch_1.9.png");
+   /* The pak-id route every green ninepatch sibling uses
+      (cts_ninepatchdrawable_test.cc). The old loose-path BitmapDrawable ctor
+      never acquired a bitmap: openAsset's package gate short-circuits on the
+      resname out-param before the filesystem fallback (contextimpl.cc:263 —
+      the manifest package "cdroid.gui_test" misses the exe-basename map key),
+      so the drawable rendered zero pixels — silently, this case asserts
+      nothing about pixels. */
+   Drawable*d=App::getInstance().getDrawable(gui_test::R::drawable::ninepatch_1);
+   ASSERT_NE(nullptr,d);
    iv->setImageDrawable(d);
-   w->addView(iv);
-   iv->layout(100,100,400,400);
+   w->addView(iv);   // FrameLayout defaults: fills the pane
    pumpFor(500);
 }
 
