@@ -98,12 +98,15 @@ TEST_F(LAYOUT,radiogroup){
         rb->setButtonDrawable(d);
         rb->setGravity(Gravity::LEFT|Gravity::CENTER_VERTICAL);
         rb->setTextColor(0xFFFF0000);
+        /* Row background: the radio column is full-width; without it the
+           glyph bbox reads as a corner blob. */
+        rb->setBackground(new ColorDrawable(0xFF2E4257));
         LinearLayout::LayoutParams*lp=new LinearLayout::LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT);
         rg->addView(rb,i,lp);
     }
     rg->measure(500,300);
     rg->layout(0,0,500,300);
-    w->addView(rg);
+    w->addView(rg,new FrameLayout::LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT));
     pumpFor(500);
 }
 TEST_F(LAYOUT,frame){
@@ -135,20 +138,23 @@ TEST_F(LAYOUT,absolute){
     App&app=App::getInstance();
     ViewGroup*w=GUIEnvironment::content();
     AbsoluteLayout*ll=new AbsoluteLayout(&app);
-    AbsoluteLayout::LayoutParams*lp=new AbsoluteLayout::LayoutParams(300,50,100,100);
+    /* Container fills the pane (a visible background makes the footprint
+       read), children keep absolute placement but spread across it. */
+    ll->setBackground(new ColorDrawable(0xFF2E4257));
+    AbsoluteLayout::LayoutParams*lp=new AbsoluteLayout::LayoutParams(300,50,80,80);
     TextView*tv=new TextView(&app); tv->setText("A crown fox jump over the lazy dog!");
     tv->setBackground(new ColorDrawable(0xFF4444ff));
     tv->setTextColor(0xFF00FF00);
     ll->addView(tv,lp);
 
-    lp=new AbsoluteLayout::LayoutParams(150,60,200,200);
+    lp=new AbsoluteLayout::LayoutParams(150,60,480,420);
     Button *btn=new Button(&app); btn->setText("Browser");
     btn->setBackground(new ColorDrawable(0xFF4444ff));
     btn->setTextColor(0xFF00FF00);
     ll->addView(btn,lp);
     ll->measure(800,600);
     ll->layout(0,0,800,600);
-    w->addView(ll);
+    w->addView(ll,new FrameLayout::LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::MATCH_PARENT));
     pumpFor(500);
 }
 
@@ -177,6 +183,10 @@ TEST_F(LAYOUT,table){
     const char*captions[]={"OK","Cancel","Ignore"};
     ViewGroup*w=GUIEnvironment::content();
     TableLayout*tbl=new TableLayout(&app);
+    /* Stretch columns: AOSP's own mechanism for full-width rows (row width
+       is column-driven in a TableLayout - the row LP width field is not the
+       driver). */
+    tbl->setStretchAllColumns(true);
     TableRow* row[4];
     for(int j=0;j<4;j++){
         row[j]=new TableRow(&app);
@@ -188,7 +198,7 @@ TEST_F(LAYOUT,table){
             btn->setTextColor(0xFF00FF00+i*20);
             row[j]->addView(btn,rp);
         }
-        TableLayout::LayoutParams*tp=new TableLayout::LayoutParams(800,80);
+        TableLayout::LayoutParams*tp=new TableLayout::LayoutParams(LayoutParams::MATCH_PARENT,80);
         tp->setMarginsRelative(0,5,0,5);
         tbl->addView(row[j],tp);
         //row[j]->measure(800,80);
@@ -196,7 +206,7 @@ TEST_F(LAYOUT,table){
     }
     tbl->measure(800,320);
     tbl->layout(0,0,800,320);
-    w->addView(tbl);
+    w->addView(tbl,new FrameLayout::LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT));
     pumpFor(500);
 }
 

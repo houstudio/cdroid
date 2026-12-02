@@ -76,9 +76,13 @@ TEST_F(WIDGET,Button){
        Toast::makeText(v.getContext(),txt,2000);
    });
    //btn2->setOnClickListener(click);//it click listener is not set ,view's parent will recv WM_CLICK message
-   layout->addView(btn1);
-   layout->addView(btn2);
-   w->addView(layout);
+   /* Explicit half-width each. (The weight idiom needs (0, WRAP, 1.0f) — a
+      bare int 1 resolves to the (w,h,gravity) overload and the button
+      measures to zero; see the 1.0f precedent at layout_tests.cc:51.) */
+   int bw=w->getWidth()/2; if(bw<=0) bw=400;
+   layout->addView(btn1,new LinearLayout::LayoutParams(bw,LayoutParams::WRAP_CONTENT));
+   layout->addView(btn2,new LinearLayout::LayoutParams(bw,LayoutParams::WRAP_CONTENT));
+   w->addView(layout,new FrameLayout::LayoutParams(LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT));
    btn2->setId(ID_CANCEL);
    pumpFor(500);
 }
@@ -106,7 +110,7 @@ TEST_F(WIDGET,ProgressBar){
     ProgressBar*pb;
     LinearLayout*ll=new LinearLayout(&App::getInstance());
     pb=new ProgressBar(&App::getInstance());
-    ll->addView(pb,new LinearLayout::LayoutParams(800,20));pb->setId(100);
+    ll->addView(pb,new LinearLayout::LayoutParams(LinearLayout::LayoutParams::MATCH_PARENT,20));pb->setId(100);
     pb->setProgress(30);
 
     pb = new ProgressBar(&App::getInstance());
@@ -114,7 +118,7 @@ TEST_F(WIDGET,ProgressBar){
     pb->setId(101);
 
     pb=new ProgressBar(&App::getInstance());
-    ll->addView(pb,new LinearLayout::LayoutParams(800,20));
+    ll->addView(pb,new LinearLayout::LayoutParams(LinearLayout::LayoutParams::MATCH_PARENT,20));
     pb->setIndeterminate(true);
 
     pb=new ProgressBar(&App::getInstance());
@@ -122,7 +126,7 @@ TEST_F(WIDGET,ProgressBar){
     pb=new ProgressBar(&App::getInstance());
     ll->addView(pb,new LinearLayout::LayoutParams(200,200));
     pb->setIndeterminate(true);
-    w->addView(ll);
+    w->addView(ll,new FrameLayout::LayoutParams(FrameLayout::LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT));
 
     /* Bounded self-repost: stops after `ticks` reach the cap so the Runnable
        never outlives this case (its &pos/&ticks captures would dangle). */
@@ -141,7 +145,11 @@ TEST_F(WIDGET,ProgressBar){
 TEST_F(WIDGET,SeekBar){
     ViewGroup*w=GUIEnvironment::content();
     SeekBar*sb=new SeekBar(&App::getInstance());
-    w->addView(sb,new ViewGroup::LayoutParams(400,40));
+    /* Light track background + mid-position thumb: the native track is too
+       dark to read against the pane (the pixel scan sees only the thumb). */
+    sb->setBackground(new ColorDrawable(0xFF2E4257));
+    sb->setProgress(40);
+    w->addView(sb,new ViewGroup::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT,40));
     pumpFor(500);
 }
 
@@ -158,9 +166,11 @@ TEST_F(WIDGET,Keyboard){
     KeyboardView*kbv=new KeyboardView(&App::getInstance());
     kbv->setBackgroundColor(0xFFEEEEEE);
     const int qwertyRes = app.getResources().getIdentifier("qwerty", "xml", "android");
-    Keyboard*kbd=new Keyboard(&app,qwertyRes,800,200);
+    /* KeyboardView never measures wider than the Keyboard's display width,
+       so build the keyboard at the pane's real width. */
+    int kw=w->getWidth(); if(kw<=0) kw=800;
+    Keyboard*kbd=new Keyboard(&app,qwertyRes,kw,200);
     kbv->setKeyboard(kbd);
-    w->addView(kbv);
-    kbv->layout(20,10,800,300);
+    w->addView(kbv,new FrameLayout::LayoutParams(ViewGroup::LayoutParams::MATCH_PARENT,LayoutParams::WRAP_CONTENT));
     pumpFor(500);
 }

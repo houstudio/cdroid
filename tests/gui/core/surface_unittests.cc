@@ -192,12 +192,18 @@ TEST_F(CDCONTEXT,Clip3){
 
 TEST_F(CDCONTEXT,Mask){
     cdroid::RefPtr<ImageSurface>img=loadFixturePng("im_game.png");
-    GUIEnvironment::content()->addView(newDrawView([img](Canvas&ctx){
+    ViewGroup*content=GUIEnvironment::content();
+    int W=content?content->getWidth():0;  if(W<=0)W=1280;
+    int H=content?content->getHeight():0; if(H<=0)H=720;
+    GUIEnvironment::content()->addView(newDrawView([img,W,H](Canvas&ctx){
             CanvasStateGuard _canvasGuard(ctx);
         cdroid::RefPtr<Pattern>pat1=SurfacePattern::create(img);
         cdroid::RefPtr<Pattern>pat2=SolidPattern::create_rgba(0,1.0,0,.5);
+        /* Extend REPEAT: the fixture is 390x290 — without it the pattern
+           draws once at the top-left and the masked pane reads empty. */
+        pat1->set_extend(Cairo::Pattern::Extend::REPEAT);
         ctx.set_source(pat1);
-        ctx.rectangle(0,0,800,600);
+        ctx.rectangle(0,0,W,H);
         ctx.mask(pat2);
         ctx.paint();
     }));
@@ -206,7 +212,10 @@ TEST_F(CDCONTEXT,Mask){
 
 TEST_F(CDCONTEXT,ImageSurface){
     cdroid::RefPtr<ImageSurface>img=loadFixturePng("im_game.png");
-    GUIEnvironment::content()->addView(newDrawView([img](Canvas&ctx){
+    ViewGroup*content=GUIEnvironment::content();
+    int W=content?content->getWidth():0;  if(W<=0)W=1280;
+    int H=content?content->getHeight():0; if(H<=0)H=720;
+    GUIEnvironment::content()->addView(newDrawView([img,W,H](Canvas&ctx){
             CanvasStateGuard _canvasGuard(ctx);
         cdroid::RefPtr<Cairo::Context>ictx=Cairo::Context::create(img);
         cdroid::RefPtr<Gradient>pat=LinearGradient::create(0,0,400,0);
@@ -219,6 +228,9 @@ TEST_F(CDCONTEXT,ImageSurface){
         ictx->set_source(pat1);
         ictx->rectangle(0,0,400,400);
         ictx->fill();
+        /* Scale the natural-size blit to cover the pane (the fixture is
+           390x290 — drawn raw it reads as a corner blob). */
+        ctx.scale(W/400.0,H/400.0);
         ctx.set_source(img,0,0);
         ctx.rectangle(0,0,400,400);
         ctx.fill();
@@ -227,16 +239,20 @@ TEST_F(CDCONTEXT,ImageSurface){
 }
 
 TEST_F(CDCONTEXT,Pattern_Line){
-    GUIEnvironment::content()->addView(newDrawView([](Canvas&ctx){
+    ViewGroup*content=GUIEnvironment::content();
+    int W=content?content->getWidth():0;  if(W<=0)W=1280;
+    int H=content?content->getHeight():0; if(H<=0)H=720;
+    GUIEnvironment::content()->addView(newDrawView([W,H](Canvas&ctx){
             CanvasStateGuard _canvasGuard(ctx);
         int i, j;
-        cdroid::RefPtr<RadialGradient>radpat(RadialGradient::create(200, 150, 80, 400, 300, 400));
-        cdroid::RefPtr<LinearGradient>linpat(LinearGradient::create(200, 210, 600, 390));
+        const double stepX=W/10.0, stepY=H/10.0;
+        cdroid::RefPtr<RadialGradient>radpat(RadialGradient::create(W*0.2, H*0.2, 80, W*0.45, H*0.45, H*0.5));
+        cdroid::RefPtr<LinearGradient>linpat(LinearGradient::create(W*0.25, H*0.3, W*0.75, H*0.55));
         radpat->add_color_stop_rgb ( 0, 1.0, 0.8, 0.8);
         radpat->add_color_stop_rgb ( 1, 0.9, 0.0, 0.0);
-        for (i=1; i<10; i++)
-             for (j=1; j<10; j++)
-                 ctx.rectangle ( i*50, j*50,48 ,48);
+        for (i=0; i<10; i++)
+             for (j=0; j<10; j++)
+                 ctx.rectangle ( i*stepX, j*stepY, stepX-2 , stepY-2);
         ctx.set_source ( radpat);
         ctx.fill ();
         linpat->add_color_stop_rgba ( .0, 1, 1, 1, 0);
@@ -244,7 +260,7 @@ TEST_F(CDCONTEXT,Pattern_Line){
         linpat->add_color_stop_rgba ( .4, 1, 1, 1, 0);
         linpat->add_color_stop_rgba ( .6, 0, 0, 1, 0.5);
         linpat->add_color_stop_rgba ( .8, 1, 1, 1, 0);
-        ctx.rectangle ( 0, 0, 800, 600);
+        ctx.rectangle ( 0, 0, W, H);
         ctx.set_source(linpat);
         ctx.fill ();
     }));
@@ -252,13 +268,17 @@ TEST_F(CDCONTEXT,Pattern_Line){
 }
 
 TEST_F(CDCONTEXT,Pattern_Radio){
-    GUIEnvironment::content()->addView(newDrawView([](Canvas&ctx){
+    ViewGroup*content=GUIEnvironment::content();
+    int W=content?content->getWidth():0;  if(W<=0)W=1280;
+    int H=content?content->getHeight():0; if(H<=0)H=720;
+    GUIEnvironment::content()->addView(newDrawView([W,H](Canvas&ctx){
             CanvasStateGuard _canvasGuard(ctx);
-        cdroid::RefPtr<RadialGradient>radpat(RadialGradient::create(200, 200, 10, 200, 200, 150));
+        const double r=std::min(W,H)/2.0-20.0;
+        cdroid::RefPtr<RadialGradient>radpat(RadialGradient::create(W/2, H/2, 10, W/2, H/2, r));
         radpat->add_color_stop_rgb ( .0, 1., 1., 1.);
         radpat->add_color_stop_rgb ( 1., 1., .0,.0);
         ctx.set_source ( radpat);
-        ctx.arc(200,200,150,.0,3.1415*2);
+        ctx.arc(W/2,H/2,r,.0,3.1415*2);
         ctx.fill ();
     }));
     pumpFor(1500);
