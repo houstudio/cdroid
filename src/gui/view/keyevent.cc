@@ -20,6 +20,8 @@
 #include <porting/cdlog.h>
 #include <core/inputeventsource.h>
 #include <private/keycharactermap.h>
+#include <core/parcel.h>
+#include <core/inputdevice.h>
 #include <sstream>
 namespace cdroid{
 
@@ -87,6 +89,7 @@ bool KeyEvent::isPrintingKey() const {
 KeyEvent* KeyEvent::obtain(){
     KeyEvent*ev = PooledInputEventFactory::getInstance().createKeyEvent();
     ev->prepareForReuse();
+    ev->mCharacters.clear();   // pooled events must not inherit a payload
     return ev;
 }
 
@@ -105,7 +108,66 @@ KeyEvent* KeyEvent::obtain(nsecs_t downTime, nsecs_t eventTime, int action,int c
     ev->mFlags = flags;
     ev->mSource = source;
     ev->mDisplayId = displayId;
-    //ev->mCharacters = characters;
+    return ev;
+}
+
+/* android-36 KeyEvent.java:1628: the ACTION_MULTIPLE ctor. The key code is
+ * KEYCODE_UNKNOWN and the payload rides mCharacters (java:1619-1626). */
+KeyEvent* KeyEvent::obtain(nsecs_t downTime, const std::string& characters, int deviceId, int flags) {
+    KeyEvent* ev = obtain();
+    ev->mId = InputEvent::nextId();
+    ev->mDownTime = downTime;
+    ev->mEventTime = downTime;
+    ev->mAction = ACTION_MULTIPLE;
+    ev->mKeyCode = KEYCODE_UNKNOWN;
+    ev->mRepeatCount = 0;
+    ev->mMetaState = 0;
+    ev->mScanCode = 0;
+    ev->mFlags = flags;
+    ev->mDeviceId = deviceId;
+    ev->mSource = InputDevice::SOURCE_KEYBOARD;
+    ev->mDisplayId = 0;
+    ev->mCharacters = characters;
+    return ev;
+}
+
+/* android-36 KeyEvent.java writeToParcel: AOSP field order, no token/hmac
+ * (the port has neither face). */
+void KeyEvent::writeToParcel(Parcel& dest, int flags) {
+    dest.writeInt(PARCEL_TOKEN_KEY_EVENT);
+    dest.writeInt(mId);
+    dest.writeInt(mDeviceId);
+    dest.writeInt(mSource);
+    dest.writeInt(mDisplayId);
+    dest.writeInt(mAction);
+    dest.writeInt(mKeyCode);
+    dest.writeInt(mRepeatCount);
+    dest.writeInt(mMetaState);
+    dest.writeInt(mScanCode);
+    dest.writeInt(mFlags);
+    dest.writeLong(mDownTime);
+    dest.writeLong(mEventTime);
+    dest.writeString(mCharacters);
+}
+
+/* android-36 KeyEvent.java private KeyEvent(Parcel in) - the CREATOR's body. */
+KeyEvent* KeyEvent::createFromParcel(Parcel& source) {
+    const int token = source.readInt();
+    LOGW_IF(token != PARCEL_TOKEN_KEY_EVENT, "KeyEvent parcel token %d", token);
+    KeyEvent* ev = obtain();
+    ev->mId = source.readInt();
+    ev->mDeviceId = source.readInt();
+    ev->mSource = source.readInt();
+    ev->mDisplayId = source.readInt();
+    ev->mAction = source.readInt();
+    ev->mKeyCode = source.readInt();
+    ev->mRepeatCount = source.readInt();
+    ev->mMetaState = source.readInt();
+    ev->mScanCode = source.readInt();
+    ev->mFlags = source.readInt();
+    ev->mDownTime = source.readLong();
+    ev->mEventTime = source.readLong();
+    ev->mCharacters = source.readString();
     return ev;
 }
 
@@ -123,6 +185,7 @@ KeyEvent* KeyEvent::obtain(const KeyEvent& other){
     ev->mFlags = other.mFlags;
     ev->mSource = other.mSource;
     ev->mDisplayId = other.mDisplayId;
+    ev->mCharacters = other.mCharacters;
     //ev->mCharacters = other.mCharacters;
     return ev;
 }
@@ -237,6 +300,7 @@ void KeyEvent::initialize(int32_t deviceId, int32_t source,int32_t displayId,int
     mRepeatCount = repeatCount;
     mDownTime = downTime;
     mEventTime = eventTime;
+    mCharacters.clear();
 }
 
 void KeyEvent::initialize(const KeyEvent& from) {
@@ -250,6 +314,7 @@ void KeyEvent::initialize(const KeyEvent& from) {
     mRepeatCount = from.mRepeatCount;
     mDownTime = from.mDownTime;
     mEventTime = from.mEventTime;
+    mCharacters = from.mCharacters;
 }
 static const char*META_SYMBOLIC_NAMES[]={
     "META_SHIFT_ON",

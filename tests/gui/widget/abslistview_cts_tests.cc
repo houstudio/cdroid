@@ -193,6 +193,7 @@ public:
         if (!tv) {
             tv = new TextView(parent->getContext());
             tv->setMinHeight(40);
+            tv->setTextColor(0xFFFFFFFF);
         }
         tv->setText(COUNTRY_LIST[position]);
         return tv;

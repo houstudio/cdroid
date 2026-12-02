@@ -21,9 +21,11 @@
 #include <view/keycodes.h>
 #include <view/inputevent.h>
 #include <core/sparsearray.h>
+#include <string>
 namespace cdroid{
 
 class KeyCharacterMap;
+class Parcel;
 
 class CDROID_PUBLIC_API KeyEvent:public InputEvent{
 private:
@@ -33,6 +35,9 @@ private:
     int32_t mMetaState;
     int32_t mRepeatCount;
     nsecs_t mDownTime;//SystemClock#uptimeMillis
+    /* android-36 KeyEvent.mCharacters: the ACTION_MULTIPLE payload (empty
+     * where Java carries null). */
+    std::string mCharacters;
     static int metaStateFilterDirectionalModifiers(int metaState,int modifiers, int basic, int left, int right);
     static KeyEvent*obtain();
 public:
@@ -142,6 +147,9 @@ public:
     void initialize(const KeyEvent& from);
     static KeyEvent* obtain(nsecs_t downTime, nsecs_t eventTime, int action,int code, int repeat, int metaState,
                int deviceId, int scancode, int flags, int32_t source,int displayId=0/*,std::string characters*/);
+    /* android-36 KeyEvent.java:1628 ctor (downTime, characters, deviceId, flags):
+     * an ACTION_MULTIPLE event carrying a character sequence. */
+    static KeyEvent* obtain(nsecs_t downTime, const std::string& characters, int deviceId, int flags);
     static KeyEvent* obtain(const KeyEvent& other);
     virtual int getType()const override{return INPUT_EVENT_TYPE_KEY;}
     KeyEvent*copy()const override{return obtain(*this);}
@@ -159,6 +167,10 @@ public:
         return normalizeMetaState(mMetaState) & META_MODIFIER_MASK;
     }
     int getRepeatCount()const {return mRepeatCount;}
+    /* android-36 KeyEvent.java getCharacters(): the ACTION_MULTIPLE payload;
+     * empty when the event carries none (the Java null face). */
+    const std::string& getCharacters()const { return mCharacters; }
+    bool hasCharacters()const { return !mCharacters.empty(); }
     // Ported from Android KeyEvent.getUnicodeChar. Maps this key + modifier state
     // to a Unicode char via the device KeyCharacterMap. CDROID routes through the
     // InputMethodManager's loaded key map (equivalent to Android's per-device
@@ -195,6 +207,14 @@ public:
     /* android-36 KeyEvent.java:1849: combines a dead key with a base char
      * (delegates to KeyCharacterMap.getDeadChar). */
     static int getDeadChar(int accent, int c);
+    /* android-36 KeyEvent.java Parcelable face. The port writes AOSP's field
+     * order (id, deviceId, source, displayId, action, keyCode, repeatCount,
+     * metaState, scanCode, flags, downTime, eventTime, characters); the AOSP
+     * PARCEL_TOKEN_KEY_EVENT header and the mHmac byte array are not carried
+     * (the port has no event-queue token or verified-event surface). */
+    int describeContents() override { return 0; }
+    void writeToParcel(Parcel& dest, int flags) override;
+    static KeyEvent* createFromParcel(Parcel& source);
     inline nsecs_t getDownTime() const { return mDownTime; }
     bool hasNoModifiers()const;
     bool hasModifiers(int modifiers)const;

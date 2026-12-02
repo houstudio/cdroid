@@ -3,6 +3,7 @@
 #include <view/motionevent.h>
 #include <private/keycharactermap.h>
 #include <core/inputdevice.h>
+#include <core/parcel.h>
 #include <core/systemclock.h>
 #include <text/method/metakeylistener.h>
 #include <fstream>
@@ -194,6 +195,15 @@ public:
 
 }  // namespace
 
+// android-36 KeyEventTest.parcelUnparcel: a real Parcel round trip through the
+// port's writeToParcel/CREATOR pair (position rewound before the read).
+std::unique_ptr<KeyEvent> parcelUnparcel(KeyEvent& event) {
+    Parcel parcel;
+    event.writeToParcel(parcel, 0);
+    parcel.setDataPosition(0);
+    return std::unique_ptr<KeyEvent>(KeyEvent::createFromParcel(parcel));
+}
+
 class KeyEventCtsTest : public testing::Test {
 protected:
     KeyEvent* mKeyEvent = nullptr;
@@ -233,9 +243,21 @@ TEST_F(KeyEventCtsTest, Constructor) {
 }
 
 TEST_F(KeyEventCtsTest, GetCharacters) {
-    GTEST_SKIP() << "framework gap: KeyEvent has no characters surface. android-36 KeyEvent.java: "
-                    "public String getCharacters() (and the ACTION_MULTIPLE ctor "
-                    "KeyEvent(long downTime, String characters, int repeat, int flags)) are not ported.";
+    /* android-36 KeyEventTest.java:3958 testGetCharacters: the ACTION_MULTIPLE ctor
+     * carries a character sequence, the payload survives the parcel round trip,
+     * and a plain key event carries none. */
+    const std::string characters = "android_test";
+    KeyEvent* event = KeyEvent::obtain(mDownTime, characters, 0, KeyEvent::FLAG_SOFT_KEYBOARD);
+    EXPECT_EQ(KeyEvent::ACTION_MULTIPLE, event->getAction());
+    EXPECT_EQ(KeyEvent::KEYCODE_UNKNOWN, event->getKeyCode());
+    EXPECT_EQ(characters, event->getCharacters());
+
+    std::unique_ptr<KeyEvent> roundTrip = parcelUnparcel(*event);
+    EXPECT_EQ(event->getCharacters(), roundTrip->getCharacters());
+
+    KeyEvent* plain = KeyEvent::obtain(mDownTime, mEventTime, KeyEvent::ACTION_DOWN,
+            KeyEvent::KEYCODE_0, 0, 0, 0, 0, 0, 0);
+    EXPECT_TRUE(plain->getCharacters().empty());
 }
 
 TEST_F(KeyEventCtsTest, GetMaxKeyCode) {
@@ -720,13 +742,26 @@ TEST_F(KeyEventCtsTest, GetRepeatCount) {
 }
 
 TEST_F(KeyEventCtsTest, WriteToParcel) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). android-36 KeyEvent.java: "
-                    "public void writeToParcel(Parcel parcel, int flags).";
+    /* android-36 KeyEventTest.java:29791 testWriteToParcel: every field survives
+     * the round trip. */
+    std::unique_ptr<KeyEvent> keyEvent = parcelUnparcel(*mKeyEvent);
+
+    EXPECT_EQ(mKeyEvent->getAction(), keyEvent->getAction());
+    EXPECT_EQ(mKeyEvent->getKeyCode(), keyEvent->getKeyCode());
+    EXPECT_EQ(mKeyEvent->getRepeatCount(), keyEvent->getRepeatCount());
+    EXPECT_EQ(mKeyEvent->getMetaState(), keyEvent->getMetaState());
+    EXPECT_EQ(mKeyEvent->getDeviceId(), keyEvent->getDeviceId());
+    EXPECT_EQ(mKeyEvent->getScanCode(), keyEvent->getScanCode());
+    EXPECT_EQ(mKeyEvent->getFlags(), keyEvent->getFlags());
+    EXPECT_EQ(mKeyEvent->getDownTime(), keyEvent->getDownTime());
+    EXPECT_EQ(mKeyEvent->getEventTime(), keyEvent->getEventTime());
+    EXPECT_EQ(mKeyEvent->getCharacters(), keyEvent->getCharacters());
 }
 
 TEST_F(KeyEventCtsTest, DescribeContents) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). android-36 KeyEvent.java: "
-                    "public int describeContents().";
+    /* android-36 KeyEventTest.java:30614 testDescribeContents: the call must not
+     * throw; the value is the no-special-objects zero. */
+    EXPECT_EQ(0, mKeyEvent->describeContents());
 }
 
 TEST_F(KeyEventCtsTest, GetKeyCode) {
