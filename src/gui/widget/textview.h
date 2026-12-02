@@ -356,10 +356,9 @@ protected:
     CharSequence*mHint;
     Spannable*mSpannable;
     bool mFreezesText = false;   // AOSP TextView.mFreezesText (Java default false)
-    // android-36 mTextSelectHandle{,Left,Right} + their res ids — owned.
-    Drawable* mTextSelectHandle = nullptr;
-    Drawable* mTextSelectHandleLeft = nullptr;
-    Drawable* mTextSelectHandleRight = nullptr;
+    mutable Drawable* mTextSelectHandle = nullptr;
+    mutable Drawable* mTextSelectHandleLeft = nullptr;
+    mutable Drawable* mTextSelectHandleRight = nullptr;
     int mTextSelectHandleRes = 0;
     int mTextSelectHandleLeftRes = 0;
     int mTextSelectHandleRightRes = 0;
@@ -435,6 +434,7 @@ public:
     void setAutoSizeTextTypeUniformWithConfiguration(int autoSizeMinTextSize,
         int autoSizeMaxTextSize, int autoSizeStepGranularity, int unit);
     void setAutoSizeTextTypeUniformWithPresetSizes(const std::vector<int>& presetSizes, int unit);
+    void setAutoSizeTextTypeUniformWithPresetSizes(std::nullptr_t, int unit);
     int getAutoSizeTextType()const;
     int getAutoSizeStepGranularity()const;
     int getAutoSizeMinTextSize()const;
@@ -449,19 +449,8 @@ public:
     void setTypeface(sp<Typeface> tf,int style);///
     sp<Typeface> getTypeface()const;
     int getTypefaceStyle() const;
-    /* AOSP TextView.setFontVariationSettings (TextView.java:5538) /
-     * getFontVariationSettings (:5213) — delegates to the TextPaint; an
-     * effective change rebuilds the layouts. The @Nullable string maps to
-     * the port's empty-string convention. */
     bool setFontVariationSettings(const std::string& fontVariationSettings);
     std::string getFontVariationSettings()const;
-    /* AOSP static TextView.getTextColors(Context, TypedArray)
-     * (TextView.java:13563): null attrs preserves the pre-removal NPE (the
-     * CTS null leg rides it); the passed array is otherwise ignored — AOSP
-     * re-obtains the TextView filter array itself — resolving textColor
-     * with the textAppearance fallback. The CTS's older 3-arg
-     * getTextColor(Context, TypedArray, int) maps here (API removed
-     * upstream, null contract preserved). */
     static std::shared_ptr<ColorStateList> getTextColors(Context* context, class TypedArray* attrs);
     void setText(int resid);
     void setText(int resid, BufferType type);
@@ -688,9 +677,9 @@ public:
     void setTextSelectHandleLeft(int textSelectHandleLeftRes);
     void setTextSelectHandleRight(Drawable* textSelectHandleRight);
     void setTextSelectHandleRight(int textSelectHandleRightRes);
-    Drawable* getTextSelectHandle() const { return mTextSelectHandle; }
-    Drawable* getTextSelectHandleLeft() const { return mTextSelectHandleLeft; }
-    Drawable* getTextSelectHandleRight() const { return mTextSelectHandleRight; }
+    Drawable* getTextSelectHandle() const;
+    Drawable* getTextSelectHandleLeft() const;
+    Drawable* getTextSelectHandleRight() const;
     void setPaintFlags(int);
     void setLineSpacing(float add, float mult);
     float getLineSpacingMultiplier()const;

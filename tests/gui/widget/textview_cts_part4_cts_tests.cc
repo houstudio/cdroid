@@ -146,6 +146,8 @@
 #include <text/layout.h>                 // Layout::BREAK_STRATEGY_SIMPLE
 #include <view/viewgroup.h>
 #include <widget/textview.h>
+#include <drawable/bitmapdrawable.h>     // handle-drawables resource leg
+#include "R.h"
 
 #include <guienvironment.h>
 
@@ -195,50 +197,79 @@ protected:
 
 // CTS testHandleDrawables_areNotNullByDefault (TextViewTest.java:4381): the
 // three getters must return the theme-default material drawables.
+// CTS testHandleDrawables_areNotNullByDefault (TextViewTest.java:4381): the
+// theme carries the three handle drawables; the ctor stores their res ids
+// and the getters materialize lazily. Opened: the attr read
+// (TextView.java:1546-1557) and the lazy getters (:3983/:4031/:4085) landed.
 TEST_F(TextViewCts4, HandleDrawablesAreNotNullByDefault) {
-    GTEST_SKIP() << "TextView.getTextSelectHandle()/getTextSelectHandleLeft()/"
-                    "getTextSelectHandleRight() not ported (android-36 "
-                    "TextView.java:3983/:4040/:4097); Editor declares "
-                    "mSelectHandle{Left,Right,Center} (editor.h:59-61) but "
-                    "nothing loads them — theme drawables orphaned at "
-                    "themes.xml:248-250";
+    TextView* textView = new TextView(&App::getInstance());
+    EXPECT_NE(nullptr, textView->getTextSelectHandle());
+    EXPECT_NE(nullptr, textView->getTextSelectHandleLeft());
+    EXPECT_NE(nullptr, textView->getTextSelectHandleRight());
+    delete textView;
+}
+
+// CTS testHandleDrawables_canBeSet_toDrawables (TextViewTest.java:4390):
+// set-then-assertSame over the three slots (the port adopts ownership).
+TEST_F(TextViewCts4, HandleDrawablesCanBeSetToDrawables) {
+    TextView* textView = new TextView(&App::getInstance());
+    Drawable* blue = App::getInstance().getDrawable(gui_test::R::drawable::icon_blue);
+    Drawable* yellow = App::getInstance().getDrawable(gui_test::R::drawable::icon_yellow);
+    Drawable* red = App::getInstance().getDrawable(gui_test::R::drawable::icon_red);
+    ASSERT_NE(nullptr, blue);
+    ASSERT_NE(nullptr, yellow);
+    ASSERT_NE(nullptr, red);
+    textView->setTextSelectHandle(blue);
+    textView->setTextSelectHandleLeft(yellow);
+    textView->setTextSelectHandleRight(red);
+    EXPECT_EQ(blue, textView->getTextSelectHandle());
+    EXPECT_EQ(yellow, textView->getTextSelectHandleLeft());
+    EXPECT_EQ(red, textView->getTextSelectHandleRight());
+    delete textView;
+}
+
+// CTS testHandleDrawables_canBeSet_toDrawableResources
+// (TextViewTest.java:4401): the resource flavors decode to the same pixels
+// as a direct load (WidgetTestUtils.assertEquals analog: same-dimension
+// surfaces, byte-identical content).
+TEST_F(TextViewCts4, HandleDrawablesCanBeSetToDrawableResources) {
+    TextView* textView = new TextView(&App::getInstance());
+    const int res[3] = {gui_test::R::drawable::icon_blue,
+            gui_test::R::drawable::icon_yellow, gui_test::R::drawable::icon_red};
+    textView->setTextSelectHandle(res[0]);
+    textView->setTextSelectHandleLeft(res[1]);
+    textView->setTextSelectHandleRight(res[2]);
+    Drawable* got[3] = {textView->getTextSelectHandle(),
+            textView->getTextSelectHandleLeft(), textView->getTextSelectHandleRight()};
+    for (int i = 0; i < 3; i++) {
+        auto* actual = dynamic_cast<BitmapDrawable*>(got[i]);
+        ASSERT_NE(nullptr, actual) << "slot " << i;
+        auto* expected = dynamic_cast<BitmapDrawable*>(
+                App::getInstance().getDrawable(res[i]));
+        ASSERT_NE(nullptr, expected) << "slot " << i;
+        Cairo::RefPtr<Cairo::ImageSurface> a = actual->getBitmap();
+        Cairo::RefPtr<Cairo::ImageSurface> e = expected->getBitmap();
+        ASSERT_EQ(e->get_width(), a->get_width()) << "slot " << i;
+        ASSERT_EQ(e->get_height(), a->get_height()) << "slot " << i;
+        const int stride = a->get_stride();
+        ASSERT_EQ(0, memcmp(a->get_data(), e->get_data(),
+                            (size_t) stride * a->get_height()))
+                << "slot " << i << " pixels differ";
+    }
+    delete textView;
 }
 
 // CTS testHandleDrawables_canBeSet_toDrawables (TextViewTest.java:4390):
 // setTextSelectHandle{,Left,Right}(Drawable) + assertSame through the
 // getters. A code-built ColorDrawable stand-in is ready for the day the
 // API lands (the VerifyDrawable idiom, part3:1846).
-TEST_F(TextViewCts4, HandleDrawablesCanBeSetToDrawables) {
-    GTEST_SKIP() << "TextView.setTextSelectHandle(Drawable)/"
-                    "setTextSelectHandleLeft/setTextSelectHandleRight not "
-                    "ported (android-36 TextView.java:3944/:4001/:4058) — "
-                    "same gap family as the six testSelectHandleDrawable_* "
-                    "siblings skipped in part3:1431-1468";
-}
-
-// CTS testHandleDrawables_canBeSet_toDrawableResources (TextViewTest.java:
-// 4408): the resId overloads plus a BitmapDrawable bitmap identity check.
-// Beyond the missing setters (android-36 TextView.java:3965/:4022/:4079)
-// this arm needs R.drawable.start/pass/failed assets in the gui_test pak
-// (test-asset gap, same class as part3's XML-fixture group C).
-TEST_F(TextViewCts4, HandleDrawablesCanBeSetToDrawableResources) {
-    GTEST_SKIP() << "TextView.setTextSelectHandle(int resId) overloads not "
-                    "ported (android-36 TextView.java:3965/:4022/:4079); "
-                    "also needs the R.drawable.{start,pass,failed} assets, "
-                    "absent from the gui_test pak";
-}
-
-// CTS testHandleDrawable_canBeSet_whenInsertionHandleIsShown
-// (TextViewTest.java:4460): tap to show the insertion handle, swap in
-// TestHandleDrawable recorders, assert only the center handle drew. Needs
-// the setters above PLUS the Editor insertion-handle population/draw path
 // (the tap arm is already available — part3's emulateTapOnViewCenter).
 TEST_F(TextViewCts4, HandleDrawableCanBeSetWhenInsertionHandleIsShown) {
-    GTEST_SKIP() << "select-handle setters not ported (android-36 "
-                    "TextView.java:3944-4097) and Editor has no insertion-"
-                    "handle display path (mSelectHandleCenter unused, "
-                    "editor.h:61) — the Editor handle controllers are "
-                    "unported";
+    GTEST_SKIP() << "the setters landed; what is missing is the Editor "
+                    "insertion-handle display path (mSelectHandleCenter is "
+                    "never populated/drawn — the handle controllers are "
+                    "unported), so the shown-while-swapped oracle has no "
+                    "live handle to observe";
 }
 
 // CTS testHandleDrawables_canBeSet_whenSelectionHandlesAreShown

@@ -461,6 +461,19 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
         case R::styleable::TextView_textCursorDrawable:
             mCursorDrawableRes = ta->getResourceId(i, 0);
             break;
+        // android-36 TextView.java:1546-1557 — same res-id-only shape for the
+        // select handles; the getters materialize lazily. The theme carries
+        // the defaults (themes.xml), which is what makes a fresh view's
+        // handles non-null (CTS HandleDrawables_areNotNullByDefault).
+        case R::styleable::TextView_textSelectHandleLeft:
+            mTextSelectHandleLeftRes = ta->getResourceId(i, 0);
+            break;
+        case R::styleable::TextView_textSelectHandleRight:
+            mTextSelectHandleRightRes = ta->getResourceId(i, 0);
+            break;
+        case R::styleable::TextView_textSelectHandle:
+            mTextSelectHandleRes = ta->getResourceId(i, 0);
+            break;
         case R::styleable::TextView_cursorVisible:
             cursorVisible = ta->getBoolean(i, true);
             break;
@@ -1123,6 +1136,15 @@ void TextView::setAutoSizeTextTypeUniformWithConfiguration(int autoSizeMinTextSi
             invalidate();
         }
     }
+}
+
+void TextView::setAutoSizeTextTypeUniformWithPresetSizes(std::nullptr_t, int) {
+    /* android-36 TextView.java:2145-2148 — the @NonNull int[] derefs
+     * (presetSizes.length) on entry; the null call NPEs before anything
+     * else. The reference signature cannot carry null, so the port's null
+     * face is this overload (the CTS expected=NPE leg). */
+    throw std::invalid_argument(
+            "setAutoSizeTextTypeUniformWithPresetSizes: null presetSizes (AOSP NPE)");
 }
 
 void TextView::setAutoSizeTextTypeUniformWithPresetSizes(const std::vector<int>& presetSizes, int unit) {
@@ -6279,6 +6301,30 @@ int TextView::getInputType()const {
 // std::invalid_argument. Stored drawables are owned (compound-drawables
 // convention: clear callback, delete the replaced one). The editor reload
 // (mEditor.loadHandleDrawables) rides the unported render side.
+/* android-36 TextView.java:3983-3986 (and the Left/:4031, Right/:4085
+ * twins) — the @Nullable getters materialize lazily from the stored res id;
+ * the ctor's attr read parked the theme defaults there. */
+Drawable* TextView::getTextSelectHandle() const {
+    if (mTextSelectHandle == nullptr && mTextSelectHandleRes != 0) {
+        mTextSelectHandle = mContext->getDrawable(mTextSelectHandleRes);
+    }
+    return mTextSelectHandle;
+}
+
+Drawable* TextView::getTextSelectHandleLeft() const {
+    if (mTextSelectHandleLeft == nullptr && mTextSelectHandleLeftRes != 0) {
+        mTextSelectHandleLeft = mContext->getDrawable(mTextSelectHandleLeftRes);
+    }
+    return mTextSelectHandleLeft;
+}
+
+Drawable* TextView::getTextSelectHandleRight() const {
+    if (mTextSelectHandleRight == nullptr && mTextSelectHandleRightRes != 0) {
+        mTextSelectHandleRight = mContext->getDrawable(mTextSelectHandleRightRes);
+    }
+    return mTextSelectHandleRight;
+}
+
 void TextView::setTextSelectHandle(Drawable* textSelectHandle) {
     if (textSelectHandle == nullptr) {
         throw std::invalid_argument("The text select handle should not be null.");
