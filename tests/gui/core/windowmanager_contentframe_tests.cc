@@ -33,10 +33,20 @@ class RotationGuard{
 public:
     explicit RotationGuard(int newRot){
         mPrev = WindowManager::getInstance().getDisplayRotation(0);
+        /* Park the results pane while the world is half-rotated (WM state
+         * only; the framebuffer is not, so a redrawn pane canvas carries the
+         * rotation matrix into an unrotated footprint — the transient
+         * garbage strip). compose skips INVISIBLE windows; every assertion
+         * below reads pane->mWindowFrame or the frame provider, neither of
+         * which visibility touches. */
+        if(Window* pane = GUIEnvironment::paneWindow())
+            pane->setVisibility(View::INVISIBLE);
         WindowManager::getInstance().setDisplayRotation(0, newRot);
     }
     ~RotationGuard(){
         WindowManager::getInstance().setDisplayRotation(0, mPrev < 0 ? 0 : mPrev);
+        if(Window* pane = GUIEnvironment::paneWindow())
+            pane->setVisibility(View::VISIBLE);
     }
 };
 
