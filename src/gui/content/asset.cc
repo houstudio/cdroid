@@ -2,8 +2,9 @@
 //
 // Provide access to read-only assets. Logic translated verbatim from the AOSP
 // original; adaptations (IncFs -> heap buffers, StreamingZipInflater -> zlib,
-// String8 -> std::string) are called out inline. No locking: CDROID resource
-// access is single-threaded on the UI thread (AOSP's gAssetLock dropped).
+// String8 -> std::string) are called out inline. The debug-accounting list runs
+// under gAssetLock like AOSP's Asset.cpp: asset opens happen on the UI and
+// input threads alike.
 
 #define LOG_TAG "asset"
 
