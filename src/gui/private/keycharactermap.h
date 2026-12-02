@@ -135,6 +135,24 @@ public:
     static bool deviceHasKey(int32_t keyCode);
     static std::vector<bool> deviceHasKeys(const std::vector<int>& keyCodes);
 
+    /* android-36 KeyCharacterMap.java:151-157: bit and mask of the "dead key"
+     * accent a get() result may carry. */
+    static constexpr int COMBINING_ACCENT = (int) 0x80000000;
+    static constexpr int COMBINING_ACCENT_MASK = 0x7FFFFFFF;
+
+    /* android-36 KeyCharacterMap.java:431-441: the character produced by the key
+     * under the meta state, or COMBINING_ACCENT|accent for a dead key. */
+    int get(int32_t keyCode, int32_t metaState) const;
+
+    /* android-36 KeyCharacterMap.java:562: combines a dead key with a base char. */
+    static int getDeadChar(int accent, int c);
+
+    /* android-36 KeyCharacterMap.java:599: the combining char an accent stands for. */
+    static int getCombiningChar(int accent);
+
+    /* android-36 KeyCharacterMap.java:766-774. */
+    int getModifierBehavior() const;
+
     /* Returns true if the key produces a glyph (android-36 KeyCharacterMap.java:703:
      * Character.getType of the display label, separators/controls/formats excluded). */
     bool isPrintingKey(int32_t keyCode) const;

@@ -192,6 +192,9 @@ public:
     bool getKeyData(KeyData& results) const;
     /* android-36 KeyEvent.java:3433: the device map's printing classifier. */
     bool isPrintingKey() const;
+    /* android-36 KeyEvent.java:1849: combines a dead key with a base char
+     * (delegates to KeyCharacterMap.getDeadChar). */
+    static int getDeadChar(int accent, int c);
     inline nsecs_t getDownTime() const { return mDownTime; }
     bool hasNoModifiers()const;
     bool hasModifiers(int modifiers)const;

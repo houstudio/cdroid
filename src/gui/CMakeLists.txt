@@ -36,6 +36,11 @@ set(SOURCES_GUI
 
 add_subdirectory(text)
 add_library(cdroid SHARED ${SOURCES_GUI})
+# The bundled myicu normalizer (minikin/include/myicu) must win over the vcpkg
+# ICU headers this target would otherwise see: KeyCharacterMap's dead-key
+# composition links against the in-tree unorm2 port, while the system headers
+# rename the entry points to *_70 and nothing provides those.
+target_include_directories(cdroid BEFORE PRIVATE "${PROJECT_SOURCE_DIR}/text/minikin/include/myicu")
 # Visibility diet: everything hidden unless CDROID_PUBLIC_API-marked (see
 # gui_features.h.cmake). GNU/clang path only — the MSVC branch keeps
 # WINDOWS_EXPORT_ALL_SYMBOLS semantics (below) until the port cares.

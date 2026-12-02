@@ -299,9 +299,8 @@ TEST_F(KeyEventCtsTest, MetaKeyStates) {
 }
 
 TEST_F(KeyEventCtsTest, GetDeadChar) {
-    GTEST_SKIP() << "framework gap: KeyEvent.getDeadChar delegates to the KCM dead-key table, "
-                    "which is blocked on the gui target's unicode include order (system ICU "
-                    "headers shadow the bundled myicu normalizer).";
+    /* android-36 KeyEventTest.java:191-194: decimal 232 is &egrave;. */
+    EXPECT_EQ(232, KeyEvent::getDeadChar('`', 'e'));
 }
 
 TEST_F(KeyEventCtsTest, GetKeyData) {

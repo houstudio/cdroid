@@ -322,11 +322,32 @@ TEST_F(KeyCharacterMapCts, GetKeyData) {
 }
 
 TEST_F(KeyCharacterMapCts, GetDeadChar) {
-    GTEST_SKIP() << "framework gap: the dead-key table needs the NFC normalizer, and the gui "
-                    "target's include order resolves <unicode/unorm2.h> to the system ICU "
-                    "(renamed *_70 entry points, unlinked) instead of the bundled myicu port. "
-                    "android-36 KeyCharacterMap.java:562 is ready to land once the gui target "
-                    "sees minikin/include/myicu first.";
+    /* android-36 KeyCharacterMapTest.java testGetDeadChar: the stroke modifier's
+     * non-standard pairs plus the NFC grave compositions. */
+    EXPECT_EQ(0x0110, KeyCharacterMap::getDeadChar('-', 'D'));
+    EXPECT_EQ(0x01E4, KeyCharacterMap::getDeadChar('-', 'G'));
+    EXPECT_EQ(0x0126, KeyCharacterMap::getDeadChar('-', 'H'));
+    EXPECT_EQ(0x0197, KeyCharacterMap::getDeadChar('-', 'I'));
+    EXPECT_EQ(0x0141, KeyCharacterMap::getDeadChar('-', 'L'));
+    EXPECT_EQ(0x00D8, KeyCharacterMap::getDeadChar('-', 'O'));
+    EXPECT_EQ(0x0166, KeyCharacterMap::getDeadChar('-', 'T'));
+    EXPECT_EQ(0x0111, KeyCharacterMap::getDeadChar('-', 'd'));
+    EXPECT_EQ(0x01E5, KeyCharacterMap::getDeadChar('-', 'g'));
+    EXPECT_EQ(0x0127, KeyCharacterMap::getDeadChar('-', 'h'));
+    EXPECT_EQ(0x0268, KeyCharacterMap::getDeadChar('-', 'i'));
+    EXPECT_EQ(0x0142, KeyCharacterMap::getDeadChar('-', 'l'));
+    EXPECT_EQ(0x00F8, KeyCharacterMap::getDeadChar('-', 'o'));
+    EXPECT_EQ(0x0167, KeyCharacterMap::getDeadChar('-', 't'));
+    EXPECT_EQ(0x00E0, KeyCharacterMap::getDeadChar('`', 'a'));
+    EXPECT_EQ(0x00C0, KeyCharacterMap::getDeadChar('`', 'A'));
+    EXPECT_EQ(0x00E8, KeyCharacterMap::getDeadChar('`', 'e'));
+    EXPECT_EQ(0x00C8, KeyCharacterMap::getDeadChar('`', 'E'));
+    /* java:599-601: the accent's combining char, and the identity/space arms. */
+    EXPECT_EQ(0x0300, KeyCharacterMap::getCombiningChar('`'));
+    EXPECT_EQ(0x0301, KeyCharacterMap::getCombiningChar('\''));
+    EXPECT_EQ(0, KeyCharacterMap::getCombiningChar('a'));
+    EXPECT_EQ(0x02CB, KeyCharacterMap::getDeadChar(0x02CB, 0x02CB));
+    EXPECT_EQ(0x02CB, KeyCharacterMap::getDeadChar(0x02CB, ' '));
 }
 
 }  // namespace

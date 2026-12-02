@@ -75,6 +75,10 @@ bool KeyEvent::getKeyData(KeyData& results) const {
     return true;
 }
 
+int KeyEvent::getDeadChar(int accent, int c) {
+    return KeyCharacterMap::getDeadChar(accent, c);
+}
+
 bool KeyEvent::isPrintingKey() const {
     const KeyCharacterMap* map = getKeyCharacterMap();
     return (map != nullptr) && map->isPrintingKey(mKeyCode);
