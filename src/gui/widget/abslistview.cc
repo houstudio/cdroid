@@ -3410,7 +3410,12 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
 
             const float x = ev.getX();
             const float y = ev.getY();
-            const bool inList = x > mListPadding.left && x < getWidth() - mListPadding.width;
+            /* AOSP: x < getWidth() - mListPadding.right. This class stores the
+             * RIGHT padding in the Rect::width slot (onMeasure writes it field
+             * by field), so the accessor is the honest read — the raw field
+             * name reads like a width and has been mistaken for one. */
+            const bool inList = x > getListPaddingLeft()
+                    && x < getWidth() - getListPaddingRight();
             if (inList && !child->hasExplicitFocusable()) {
                 mPerformClick->mClickMotionPosition = mMotionPosition;
                 mPerformClick->rememberWindowAttachCount();
@@ -3492,7 +3497,11 @@ void AbsListView::onTouchUp(MotionEvent&ev) {
             const int firstChildTop = getChildAt(0)->getTop();
             const int lastChildBottom = getChildAt(childCount - 1)->getBottom();
             const int contentTop = mListPadding.top;
-            const int contentBottom = getHeight() - mListPadding.width;
+            /* AOSP: getHeight() - mListPadding.bottom. This class keeps the
+             * BOTTOM padding in the Rect::height slot (onMeasure writes it
+             * field by field), so `height` is the bottom term; the width slot
+             * is the RIGHT padding and was a wrong read here. */
+            const int contentBottom = getHeight() - mListPadding.height;
             if ((mFirstPosition == 0) && (firstChildTop >= contentTop) &&
                     (mFirstPosition + childCount < mItemCount) &&
                     (lastChildBottom <= getHeight() - contentBottom) ) {

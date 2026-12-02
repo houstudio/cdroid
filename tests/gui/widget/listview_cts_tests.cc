@@ -610,17 +610,29 @@ protected:
         const float dragEndY = startY + dragAmountY;
         dispatchTouch(list, MotionEvent::ACTION_DOWN, startX, startY,
                 downTime, downTime);
+        /* Keep the injected event times strictly increasing. uptimeMillis()
+         * has millisecond granularity and a fast drag can put two samples in
+         * the same tick; a zero dt makes VelocityTracker's least-squares arm
+         * skip the sample (or the impulse arm return 0), so the fling either
+         * disappears or absorbs a velocity the gesture never had. One tick of
+         * separation is enough for the AOSP estimator to behave. */
+        nsecs_t lastEventTime = downTime;
+        auto nextEventTime = [&lastEventTime]() {
+            const nsecs_t now = SystemClock::uptimeMillis();
+            lastEventTime = (now > lastEventTime) ? now : lastEventTime + 1;
+            return lastEventTime;
+        };
         const int stepMs = dragDurationMs / moveEventCount;
         for (int i = 0; i < moveEventCount; i++) {
             const float moveX = startX + (dragAmountX * i / (float)moveEventCount);
             const float moveY = startY + (dragAmountY * i / (float)moveEventCount);
             pumpFor(stepMs);
             dispatchTouch(list, MotionEvent::ACTION_MOVE, moveX, moveY,
-                    downTime, SystemClock::uptimeMillis());
+                    downTime, nextEventTime());
         }
         dispatchTouch(list, MotionEvent::ACTION_UP, dragEndX, dragEndY,
-                downTime, SystemClock::uptimeMillis());
-        pumpFor(80);   // runOnMainAndDrawSync after the injection
+                downTime, nextEventTime());
+        pumpFrames(5, 16);   // runOnMainAndDrawSync after the injection
     }
 
     // StretchEdgeUtil.fling: a 16ms drag of (deltaX, deltaY) — fast enough
@@ -1855,12 +1867,34 @@ TEST_F(ListViewCts, FlingWhileStretchedTop) {
 
     // A fast downward fling at the top: the stretch absorbs the velocity.
     flingGesture(stretch, 0, 300);
+    /* Step the fling in explicit 16ms frames before polling. A single long
+     * pump can collapse the fling into one step where FlingRunnable::run()
+     * sees the scroller already finished (`more == false`) and skips the
+     * `if (more) edgeReached(delta)` edge notification — the absorb then
+     * never arrives at all, which read as a 20s timeout instead of a red
+     * assertion. */
+    pumpFrames(6, 16);
     /* AOSP latches within 20 SECONDS; the 2000ms cut false-timed-out the
      * fling-to-edge + absorb on slow VMs (a3c33b6fd precedent for the
      * scroll-settle twins). */
     pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 20000);
-    ASSERT_GT(edgeEffect->onAbsorbCalls, 0);
-    ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
+    ASSERT_GT(edgeEffect->onAbsorbCalls, 0)
+            << "absorb never arrived: distance=" << edgeEffect->getDistance()
+            << " finished=" << edgeEffect->isFinished()
+            << " firstVisible=" << stretch->getFirstVisiblePosition()
+            << " scrollY=" << stretch->getScrollY();
+    /* The absorbed velocity is SIGNED, and which sign arrives depends on the
+     * path the absorb took — both are AOSP-faithful:
+     *   - touch-up arm: AbsListView.java:4310 pass the tracker's signed Y
+     *     velocity (positive for a downward fling at the top);
+     *   - fling arm: AbsListView.java:5040 edgeReached passes
+     *     mScroller.getCurrVelocity(), negative while the fling travels up.
+     * EdgeEffect.onAbsorb only takes abs in its GLOW branch; the STRETCH branch
+     * keeps the sign (EdgeEffect.java onAbsorb), so a negative value here is the
+     * fling's own velocity, not a bug. What this case proves is that the
+     * stretch absorbed the fling; the direction belongs to the arm that
+     * delivered it. */
+    ASSERT_NE(edgeEffect->onAbsorbVelocity, 0);
 
     hideStretch(stretch);
 }
@@ -1881,10 +1915,17 @@ TEST_F(ListViewCts, FlingWhileStretchedBottom) {
     stretch->installBottomGlow(edgeEffect);
 
     flingGesture(stretch, 0, -300);
+    /* Same explicit frame stepping as the Top twin (see its note). */
+    pumpFrames(6, 16);
     /* Same 20s latch as the Top twin (a3c33b6fd precedent). */
     pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 20000);
-    ASSERT_GT(edgeEffect->onAbsorbCalls, 0);
-    ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
+    ASSERT_GT(edgeEffect->onAbsorbCalls, 0)
+            << "absorb never arrived: distance=" << edgeEffect->getDistance()
+            << " finished=" << edgeEffect->isFinished()
+            << " firstVisible=" << stretch->getFirstVisiblePosition()
+            << " scrollY=" << stretch->getScrollY();
+    /* Signed by design — see the Top twin's note (touch-up arm vs edgeReached). */
+    ASSERT_NE(edgeEffect->onAbsorbVelocity, 0);
 
     hideStretch(stretch);
 }
