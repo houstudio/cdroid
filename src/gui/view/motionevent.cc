@@ -21,6 +21,7 @@
 #include <utils/mathutils.h>
 #include <text/textutils.h>
 #include <porting/cdlog.h>
+#include <core/parcel.h>
 #include <sstream>
 
 namespace cdroid{
@@ -1270,5 +1271,97 @@ PointerCoords MotionEvent::calculateTransformedCoords(uint32_t source, int32_t f
     PointerCoords out = coords;
     calculateTransformedCoordsInPlace(out, source, flags, transform);
     return out;
+}
+
+void MotionEvent::writeToParcel(Parcel& dest, int flags) {
+    /* The legacy native layout's analog (see the header comment): token,
+     * pointers, samples with per-pointer coords, event-level tail. */
+    dest.writeInt(PARCEL_TOKEN_MOTION_EVENT);
+    const int pointerCount = (int)mPointerProperties.size();
+    dest.writeInt(pointerCount);
+    for (const PointerProperties& properties : mPointerProperties) {
+        dest.writeInt(properties.id);
+        dest.writeInt(properties.toolType);
+    }
+    const int sampleCount = (int)mSampleEventTimes.size();
+    dest.writeInt(sampleCount);
+    for (nsecs_t t : mSampleEventTimes) {
+        dest.writeLong(t);
+    }
+    for (size_t s = 0; s < mSampleEventTimes.size(); s++) {
+        for (int p = 0; p < pointerCount; p++) {
+            const PointerCoords& c = mSamplePointerCoords[s * pointerCount + p];
+            dest.writeFloat(c.getAxisValue(AXIS_X));
+            dest.writeFloat(c.getAxisValue(AXIS_Y));
+            dest.writeFloat(c.getAxisValue(AXIS_PRESSURE));
+            dest.writeFloat(c.getAxisValue(AXIS_SIZE));
+        }
+    }
+    dest.writeInt(mId);
+    dest.writeInt(mDeviceId);
+    dest.writeInt(mSource);
+    dest.writeInt(mDisplayId);
+    dest.writeInt(mAction);
+    dest.writeInt(mFlags);
+    dest.writeInt(mEdgeFlags);
+    dest.writeInt(mMetaState);
+    dest.writeInt(mButtonState);
+    dest.writeFloat(mXPrecision);
+    dest.writeFloat(mYPrecision);
+    dest.writeLong(mDownTime);
+}
+
+MotionEvent* MotionEvent::createFromParcel(Parcel& source) {
+    /* The CREATOR's body; the two count fields gate the CTS invalid-parcel
+     * pair (zero pointers / zero samples -> the house invalid_argument,
+     * AOSP's IllegalArgumentException from the native reader). */
+    const int token = source.readInt();
+    LOGW_IF(token != PARCEL_TOKEN_MOTION_EVENT, "MotionEvent parcel token %d", token);
+    const int pointerCount = source.readInt();
+    if (pointerCount < 1) {
+        throw std::invalid_argument("MotionEvent parcel: invalid pointer count "
+                + std::to_string(pointerCount));
+    }
+    std::vector<PointerProperties> properties(pointerCount);
+    for (int p = 0; p < pointerCount; p++) {
+        properties[p].id = source.readInt();
+        properties[p].toolType = source.readInt();
+    }
+    const int sampleCount = source.readInt();
+    if (sampleCount < 1) {
+        throw std::invalid_argument("MotionEvent parcel: invalid sample count "
+                + std::to_string(sampleCount));
+    }
+    std::vector<nsecs_t> sampleTimes(sampleCount);
+    for (int s = 0; s < sampleCount; s++) {
+        sampleTimes[s] = source.readLong();
+    }
+    std::vector<PointerCoords> sampleCoords((size_t)sampleCount * pointerCount);
+    for (size_t s = 0; s < (size_t)sampleCount; s++) {
+        for (int p = 0; p < pointerCount; p++) {
+            PointerCoords& c = sampleCoords[s * pointerCount + p];
+            c.setAxisValue(AXIS_X, source.readFloat());
+            c.setAxisValue(AXIS_Y, source.readFloat());
+            c.setAxisValue(AXIS_PRESSURE, source.readFloat());
+            c.setAxisValue(AXIS_SIZE, source.readFloat());
+        }
+    }
+    MotionEvent* ev = obtain();
+    ev->mId = source.readInt();
+    ev->mDeviceId = source.readInt();
+    ev->mSource = source.readInt();
+    ev->mDisplayId = source.readInt();
+    ev->mAction = source.readInt();
+    ev->mFlags = source.readInt();
+    ev->mEdgeFlags = source.readInt();
+    ev->mMetaState = source.readInt();
+    ev->mButtonState = source.readInt();
+    ev->mXPrecision = source.readFloat();
+    ev->mYPrecision = source.readFloat();
+    ev->mDownTime = source.readLong();
+    ev->mPointerProperties = std::move(properties);
+    ev->mSampleEventTimes = std::move(sampleTimes);
+    ev->mSamplePointerCoords = std::move(sampleCoords);
+    return ev;
 }
 }

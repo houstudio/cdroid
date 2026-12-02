@@ -43,6 +43,7 @@
 //    never produces a usable rotation (the old testAddBatchWithTransform bug).
 #include <gtest/gtest.h>
 #include <view/motionevent.h>
+#include <core/parcel.h>   // the parcel-face round trips
 #include <view/keyevent.h>
 #include <core/inputdevice.h>
 #include <core/systemclock.h>
@@ -749,24 +750,56 @@ TEST_F(MotionEventCtsTest, testGetHistoricalData) {
 }
 
 TEST_F(MotionEventCtsTest, testDescribeContents) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). describeContents() is declared "
-                    "on the InputEvent base, not MotionEvent — android-36 InputEvent.java:254: "
-                    "public int describeContents().";
+    /* android-36 MotionEventTest.testDescribeContents: the call must not
+     * throw; the value is the no-special-objects zero. */
+    EXPECT_EQ(0, mMotionEvent2->describeContents());
 }
 
 TEST_F(MotionEventCtsTest, testWriteToParcel) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). android-36 MotionEvent.java: "
-                    "public void writeToParcel(Parcel parcel, int flags).";
+    /* android-36 MotionEventTest.testWriteToParcel: every observable field
+     * survives the round trip through the port's writeToParcel/CREATOR pair
+     * (position rewound before the read). */
+    Parcel parcel;
+    mMotionEvent2->writeToParcel(parcel, Parcelable::PARCELABLE_WRITE_RETURN_VALUE);
+    parcel.setDataPosition(0);
+    std::unique_ptr<MotionEvent> roundTrip(MotionEvent::createFromParcel(parcel));
+
+    EXPECT_EQ(mMotionEvent2->getAction(), roundTrip->getAction());
+    EXPECT_EQ(mMotionEvent2->getDownTime(), roundTrip->getDownTime());
+    EXPECT_EQ(mMotionEvent2->getEventTime(), roundTrip->getEventTime());
+    EXPECT_EQ(mMotionEvent2->getEdgeFlags(), roundTrip->getEdgeFlags());
+    EXPECT_EQ(mMotionEvent2->getDeviceId(), roundTrip->getDeviceId());
+    EXPECT_FLOAT_EQ(mMotionEvent2->getRawX(), roundTrip->getRawX());
+    EXPECT_FLOAT_EQ(mMotionEvent2->getRawY(), roundTrip->getRawY());
+    EXPECT_FLOAT_EQ(mMotionEvent2->getX(), roundTrip->getX());
+    EXPECT_FLOAT_EQ(mMotionEvent2->getY(), roundTrip->getY());
+    EXPECT_FLOAT_EQ(mMotionEvent2->getPressure(0), roundTrip->getPressure(0));
+    EXPECT_FLOAT_EQ(mMotionEvent2->getSize(0), roundTrip->getSize(0));
+    EXPECT_EQ(mMotionEvent2->getPointerId(0), roundTrip->getPointerId(0));
 }
 
 TEST_F(MotionEventCtsTest, testReadFromParcelWithInvalidPointerCountSize) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). android-36 MotionEvent.java: "
-                    "MotionEvent.CREATOR.createFromParcel(Parcel) invalid-pointer-count rejection.";
+    /* android-36 MotionEventTest.testReadFromParcelWithInvalidPointerCountSize:
+     * a zero pointer count must be rejected by the CREATOR (AOSP
+     * IllegalArgumentException -> the house invalid_argument). */
+    Parcel parcel;
+    parcel.writeInt(1 /* PARCEL_TOKEN_MOTION_EVENT */);
+    parcel.writeInt(0 /* pointerCount */);
+    parcel.setDataPosition(0);
+    EXPECT_THROW(MotionEvent::createFromParcel(parcel), std::invalid_argument);
 }
 
 TEST_F(MotionEventCtsTest, testReadFromParcelWithInvalidSampleSize) {
-    GTEST_SKIP() << "parcel face: not ported (write-marker channel). android-36 MotionEvent.java: "
-                    "MotionEvent.CREATOR.createFromParcel(Parcel) invalid-sample-count rejection.";
+    /* android-36 MotionEventTest.testReadFromParcelWithInvalidSampleSize: a
+     * zero sample count must be rejected by the CREATOR. */
+    Parcel parcel;
+    parcel.writeInt(1 /* PARCEL_TOKEN_MOTION_EVENT */);
+    parcel.writeInt(1 /* pointerCount */);
+    parcel.writeInt(0 /* pointerCount properties read: id+toolType */);
+    parcel.writeInt(1 /* toolType */);
+    parcel.writeInt(0 /* sampleCount */);
+    parcel.setDataPosition(0);
+    EXPECT_THROW(MotionEvent::createFromParcel(parcel), std::invalid_argument);
 }
 
 TEST_F(MotionEventCtsTest, testToString) {

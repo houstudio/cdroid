@@ -238,6 +238,9 @@ public:
     MotionEvent();
     MotionEvent(const MotionEvent&m);
     MotionEvent*copy()const override{return obtain(*this);}
+    int describeContents() override { return 0; }
+    void writeToParcel(Parcel& dest, int flags) override;
+    static MotionEvent* createFromParcel(Parcel& source);
     void initialize(int deviceId,int source,int displayId,int action,int actionButton,
         int flags, int edgeFlags,int metaState, int buttonState, int classification,
         float xoffset,float yoffset,float xPrecision, float yPrecision,
