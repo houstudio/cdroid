@@ -1297,4 +1297,9 @@ void LayerDrawable::updateLayerFromTypedArray(ChildDrawable*layer,const TypedArr
     }
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(LayerDrawable, "layer-list")
+
 }
+

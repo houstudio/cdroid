@@ -176,45 +176,6 @@ Drawable* DrawableInflater::inflateFromXmlForDensity(Resources& r,const std::str
     return drawable;
 }
 
-/* AOSP's DrawableInflater keeps a static tag->Class table plus the
- * Class.forName fallback; the port folds both faces into the shared
- * ClassLoader<Drawable> registry (tags and FQCNs are both keys - the map's
- * FQCN entries are the precedent). Applications register their own classes by
- * calling ClassLoader<Drawable>::instance().registerClass(), or with
- * REGISTER_DRAWABLE in their own TU. */
-namespace {
-bool registerBuiltinDrawables() {
-    auto& registry = ClassLoader<Drawable>::instance();
-    registry.registerClass("AnimationScaleListDrawable", [](){ return new AnimationScaleListDrawable(); });
-    registry.registerClass("com.android.internal.graphics.drawable.AnimationScaleListDrawable",
-            [](){ return new AnimationScaleListDrawable(); });
-    registry.registerClass("animated-rotate", [](){ return new AnimatedRotateDrawable(); });
-    registry.registerClass("animation-list", [](){ return new AnimationDrawable(); });
-    registry.registerClass("animated-image", [](){ return new AnimatedImageDrawable(); });
-    registry.registerClass("animated-vector", [](){ return new AnimatedVectorDrawable(); });
-    registry.registerClass("animated-selector", [](){ return new AnimatedStateListDrawable(); });
-    registry.registerClass("adaptive-icon", [](){ return new AdaptiveIconDrawable(); });
-    registry.registerClass("selector", [](){ return new StateListDrawable(); });
-    registry.registerClass("level-list", [](){ return new LevelListDrawable(); });
-    registry.registerClass("layer-list", [](){ return new LayerDrawable(); });
-    registry.registerClass("transition", [](){ return new TransitionDrawable(); });
-    registry.registerClass("ripple", [](){ return new RippleDrawable(); });
-    registry.registerClass("color", [](){ return new ColorDrawable(0); });
-    registry.registerClass("shape", [](){ return new GradientDrawable(); });
-    registry.registerClass("vector", [](){ return new VectorDrawable(); });
-    registry.registerClass("scale", [](){ return new ScaleDrawable(); });
-    registry.registerClass("clip", [](){ return new ClipDrawable(); });
-    registry.registerClass("rotate", [](){ return new RotateDrawable(); });
-    registry.registerClass("inset", [](){ return new InsetDrawable(); });
-    registry.registerClass("bitmap", [](){ return new BitmapDrawable(); });
-    registry.registerClass("nine-patch", [](){ return new NinePatchDrawable(); });
-    registry.registerClass("RoundedDrawable", [](){ return new RoundedDrawable(); });
-    registry.registerClass("androidx.wear.widget.RoundedDrawable", [](){ return new RoundedDrawable(); });
-    return true;
-}
-const bool sDrawableRegistrations = registerBuiltinDrawables();
-}  // namespace
-
 Drawable* DrawableInflater::inflateFromTag(const std::string& name) {
     return ClassLoader<Drawable>::instance().create(name).release();
 }

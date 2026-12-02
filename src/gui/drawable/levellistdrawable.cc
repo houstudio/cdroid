@@ -161,4 +161,9 @@ void LevelListDrawable::inflateChildElements(Resources& r,XmlPullParser& parser,
     onLevelChange(getLevel());
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(LevelListDrawable, "level-list")
+
 }
+

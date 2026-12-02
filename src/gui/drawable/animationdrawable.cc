@@ -273,4 +273,9 @@ int64_t AnimationDrawable::AnimationState::getTotalDuration()const{
 }
 
 #pragma GCC pop_options
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimationDrawable, "animation-list")
+
 }
+

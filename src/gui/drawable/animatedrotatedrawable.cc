@@ -267,4 +267,9 @@ void AnimatedRotateDrawable::updateStateFromTypedArray(const TypedArray& a){
     setFramesDuration(a.getInt(R::styleable::AnimatedRotateDrawable_frameDuration, mState->mFrameDuration));
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedRotateDrawable, "animated-rotate")
+
 }
+

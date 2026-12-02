@@ -96,11 +96,4 @@ public:
 };
 }/*endof namspace*/
 
-/* Register a drawable class for the class-name inflation path (AOSP's
- * Class.forName arm; the tag table is the tag-name face of the same registry).
- * Use from a drawable's own TU, where the class is complete. */
-#define REGISTER_DRAWABLE(Class, key)                                                  \
-    static const bool __drawable_registered_##Class =                                  \
-        ::cdroid::ClassLoader< ::cdroid::Drawable>::instance().registerClass(           \
-            key, []() -> ::cdroid::Drawable* { return new Class(); })
 #endif/*__DRAWABLE_INFLATER_H__*/

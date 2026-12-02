@@ -154,4 +154,9 @@ void ClipDrawable::updateStateFromTypedArray(const TypedArray& a){
     mState->mGravity = a.getInt(R::styleable::ClipDrawable_gravity, mState->mGravity);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(ClipDrawable, "clip")
+
 }/*endof namespace*/
+

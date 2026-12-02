@@ -724,4 +724,9 @@ static struct DecodeThreadReaper {
     }
 } sDecodeThreadReaper;
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedImageDrawable, "animated-image")
+
 }
+

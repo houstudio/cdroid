@@ -1611,4 +1611,9 @@ void GradientDrawable::updateGradientDrawablePadding(const TypedArray& a){
     mPadding = pad;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(GradientDrawable, "shape")
+
 }//end namespace
+

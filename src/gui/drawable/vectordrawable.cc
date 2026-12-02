@@ -1627,4 +1627,9 @@ void VectorDrawable::VFullPath::setTrimPathOffset(float trimPathOffset) {
     }
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(VectorDrawable, "vector")
+
 }/*endof namespace*/
+

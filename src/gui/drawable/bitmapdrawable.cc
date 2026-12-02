@@ -838,5 +838,10 @@ void BitmapDrawable::inflate(Resources&r,XmlPullParser&parser,const AttributeSet
     mTintFilter = updateTintFilter(mTintFilter, mBitmapState->mTint, mBitmapState->mTintMode);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(BitmapDrawable, "bitmap")
+
 }
+
 

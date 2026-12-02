@@ -18,6 +18,7 @@
 #ifndef __DRAWABLE_H__
 #define __DRAWABLE_H__
 #include <core/cdroidefs.h>
+#include <core/classloader.h>
 #include <core/canvas.h>
 #include <drawable/stateset.h>
 #include <drawable/colorstatelist.h>
@@ -263,4 +264,16 @@ public:
 };
 
 }
+
+/* Self-registration of a drawable class for DrawableInflater's class-name path
+ * (AOSP's Class.forName arm). Each drawable registers itself from its own TU so
+ * no central list has to know every class; the tag table is the tag-name face
+ * of the same ClassLoader<Drawable> registry. */
+#define CDROID_DRAWABLE_REG_CAT_(a, b) a##b
+#define CDROID_DRAWABLE_REG_CAT(a, b) CDROID_DRAWABLE_REG_CAT_(a, b)
+#define REGISTER_DRAWABLE(Class, key)                                                  \
+    static const bool CDROID_DRAWABLE_REG_CAT(cdroid_drawable_registered_, __LINE__) =  \
+        ::cdroid::ClassLoader< ::cdroid::Drawable>::instance().registerFunction(        \
+            key, []() -> ::cdroid::Drawable* { return new Class(); });
+
 #endif

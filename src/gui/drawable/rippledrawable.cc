@@ -834,4 +834,9 @@ void RippleDrawable::updateLocalState() {
     // Initialize from constant state.
     mMask = findDrawableByLayerId(R::id::mask);
 }
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(RippleDrawable, "ripple")
+
 }
+

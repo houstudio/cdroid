@@ -847,4 +847,9 @@ void AdaptiveIconDrawable::LayerState::invalidateCache() {
     mCheckedStateful = false;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AdaptiveIconDrawable, "adaptive-icon")
+
 }/*endof namespace*/
+

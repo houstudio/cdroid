@@ -214,4 +214,9 @@ void RotateDrawable::updateStateFromTypedArray(const TypedArray& a){
     mState->mToDegrees = a.getFloat(R::styleable::RotateDrawable_toDegrees, mState->mToDegrees);
     mState->mCurrentDegrees = mState->mFromDegrees;
 }
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(RotateDrawable, "rotate")
+
 }/*endof namespace*/
+

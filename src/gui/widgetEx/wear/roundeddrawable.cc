@@ -150,6 +150,11 @@ void RoundedDrawable::setRadius(int radius) {
 
 int RoundedDrawable::getRadius() const{
     return mRadius;
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(RoundedDrawable, "RoundedDrawable")
+REGISTER_DRAWABLE(RoundedDrawable, "androidx.wear.widget.RoundedDrawable")
+
 }
 
 }/*endof namespace*/

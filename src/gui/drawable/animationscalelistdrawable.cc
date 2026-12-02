@@ -208,4 +208,11 @@ int AnimationScaleListDrawable::AnimationScaleListState::getCurrentDrawableIndex
     return mAnimatableDrawableIndex;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimationScaleListDrawable, "AnimationScaleListDrawable")
+REGISTER_DRAWABLE(AnimationScaleListDrawable, "com.android.internal.graphics.drawable.AnimationScaleListDrawable")
+
 }/*endof namespace*/
+
+

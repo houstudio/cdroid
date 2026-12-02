@@ -264,4 +264,9 @@ std::vector<int> StateListDrawable::extractStateSet(const AttributeSet& attrs) c
     return states;
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(StateListDrawable, "selector")
+
 }
+

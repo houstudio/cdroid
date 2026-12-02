@@ -239,5 +239,10 @@ void InsetDrawable::updateStateFromTypedArray(const TypedArray& a){
     setInset(mState->mInsetRight,  R::styleable::InsetDrawable_insetRight);
     setInset(mState->mInsetBottom, R::styleable::InsetDrawable_insetBottom);
 }
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(InsetDrawable, "inset")
+
 }/*endof namespace*/
+
 

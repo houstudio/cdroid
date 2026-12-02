@@ -559,4 +559,9 @@ void AnimatedStateListDrawable::AnimatedVectorDrawableTransition::stop(){
     mAvd->stop();
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedStateListDrawable, "animated-selector")
+
 }//endof namespace
+

@@ -42,7 +42,7 @@ namespace lifecycle{
         ::cdroid::ClassLoader< ::cdroid::lifecycle::ViewModel,                         \
                                ::cdroid::lifecycle::CreationExtras&>::instance()       \
             .registerFunction(key, [](::cdroid::lifecycle::CreationExtras&)            \
-                     -> ::cdroid::lifecycle::ViewModel* { return new Class(); })
+                     -> ::cdroid::lifecycle::ViewModel* { return new Class(); });
 
 class CDROID_PUBLIC_API HasDefaultViewModelProviderFactory{
 public:

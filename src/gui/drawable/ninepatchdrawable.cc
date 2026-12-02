@@ -508,5 +508,10 @@ void NinePatchDrawable::NinePatchState::draw(Canvas&canvas,const Rect&rect,int a
     mNinePatch->draw(canvas,rect.left,rect.top,float(alpha)/255.f);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(NinePatchDrawable, "nine-patch")
+
 }
+
 

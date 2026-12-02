@@ -1356,4 +1356,9 @@ void AnimatedVectorDrawable::VectorDrawableAnimatorRT::transferPendingActions(Ve
     mPendingAnimationActions.clear();
 }
 #endif
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(AnimatedVectorDrawable, "animated-vector")
+
 }/*endof namespace*/
+

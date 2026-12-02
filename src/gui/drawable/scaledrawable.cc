@@ -189,4 +189,9 @@ void ScaleDrawable::updateStateFromTypedArray(const TypedArray& a){
     mState->mInitialLevel = a.getInt(R::styleable::ScaleDrawable_level, mState->mInitialLevel);
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(ScaleDrawable, "scale")
+
 }
+

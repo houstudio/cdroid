@@ -243,4 +243,9 @@ void ColorDrawable::draw(Canvas&canvas){
     canvas.restore();
 }
 
+
+// DrawableInflater class-name registry (see drawable.h).
+REGISTER_DRAWABLE(ColorDrawable, "color")
+
 }
+
