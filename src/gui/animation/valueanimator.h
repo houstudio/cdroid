@@ -124,6 +124,19 @@ public:
     virtual void setValues(const std::vector<PropertyValuesHolder*>&);
     virtual void setIntValues(const std::vector<int>&);
     virtual void setFloatValues(const std::vector<float>&);
+    // AOSP setObjectValues (ValueAnimator.java:596) — the AnimateValue (=
+    // java Object) form; a custom evaluator is assignable through
+    // setEvaluator afterwards. Deliberately NOT virtual, unlike the
+    // setInt/FloatValues siblings above: the parameter carries AnimateValue
+    // — nonstd::variant when the library builds at gnu++14, std::variant at
+    // a gnu++17 consumer — and a vtable slot is referenced from EVERY
+    // subclass-vtable emission, which would break the link of any gnu++17
+    // TU deriving ValueAnimator/ObjectAnimator (the test tree) against the
+    // gnu++14 library, callers or not. No in-tree call site dispatches
+    // through a base pointer (AnimatorInflater et al. are statically
+    // typed), so static linkage is observationally identical; the vtable
+    // layout also stays untouched for existing C++14 consumers.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     std::vector<PropertyValuesHolder*>&getValues();
     const std::vector<PropertyValuesHolder*>&getValues()const;
     PropertyValuesHolder*getValues(int idx);

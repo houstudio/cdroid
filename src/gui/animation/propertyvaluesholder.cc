@@ -227,6 +227,23 @@ void PropertyValuesHolder::setValues(const std::vector<PathParser::PathData>&val
     mEvaluator= PathDataEvaluator;
 }
 
+void PropertyValuesHolder::setObjectValues(const std::vector<AnimateValue>&values){
+    // AOSP PVH.java:662-668: mValueType = values[0].getClass();
+    // mKeyframes = KeyframeSet.ofObject(values); if (mEvaluator != null)
+    // mKeyframes.setEvaluator(mEvaluator). The variant alternative maps to
+    // the Property::*_TYPE space via ObjectKeyframe's ctor (keyframe.cc).
+    delete mKeyframes;
+    mKeyframes = KeyframeSet::ofObject(values);
+    if(!values.empty()) {
+        mAnimateValue = values[0];
+        mValueType = mKeyframes->getType();
+    }
+    // AOSP hands a NON-NULL evaluator through; mEvaluator==nullptr keeps the
+    // scratch-free two-frame path in KeyframeSet::getValue returning the
+    // end keyframe (end-value snap) until setEvaluator arrives.
+    if(mEvaluator) mKeyframes->setEvaluator(mEvaluator);
+}
+
 void PropertyValuesHolder::init(){
     if(mEvaluator==nullptr){
         mEvaluator = evaluator;
@@ -397,6 +414,16 @@ PropertyValuesHolder*PropertyValuesHolder::ofObject(const Property*prop,TypeEval
     pvh->mKeyframes = KeyframeSet::ofObject(values);
     pvh->mEvaluator = evaluator;
     pvh->mAnimateValue = values.front();
+    return pvh;
+}
+
+// AOSP ofObject(propertyName, evaluator, values) (PVH.java:403): the
+// evaluator may be null here — ValueAnimator.setEvaluator hands the real one
+// in later (setObjectValues only forwards a NON-null mEvaluator).
+PropertyValuesHolder*PropertyValuesHolder::ofObject(const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values){
+    PropertyValuesHolder*pvh = new PropertyValuesHolder(propertyName);
+    pvh->setObjectValues(values);
+    pvh->setEvaluator(evaluator);
     return pvh;
 }
 

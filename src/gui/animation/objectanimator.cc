@@ -172,6 +172,22 @@ void ObjectAnimator::setFloatValues(const std::vector<float>&values){
     }
 }
 
+/* AOSP ObjectAnimator.java:785-795: piecemeal construction seeds the holder
+ * from the current property/propertyName (evaluator still null here); with
+ * holders present it defers to ValueAnimator.setObjectValues (java:596),
+ * which hands the values to mValues[0]. Non-virtual per the base's note. */
+void ObjectAnimator::setObjectValues(const std::vector<AnimateValue>&values){
+    if (mValues.size() == 0) {
+        if (mProperty) {
+            setValues({PropertyValuesHolder::ofObject(mProperty, (TypeEvaluator) nullptr, values)});
+        } else {
+            setValues({PropertyValuesHolder::ofObject(mPropertyName, (TypeEvaluator) nullptr, values)});
+        }
+    } else {
+        ValueAnimator::setObjectValues(values);
+    }
+}
+
 void ObjectAnimator::setAutoCancel(bool cancel){
     mAutoCancel = cancel;
 }

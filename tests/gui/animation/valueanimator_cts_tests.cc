@@ -9,10 +9,20 @@
 //  - testDuration, testIsRunning, testIsStarted, testStartDelay, testCancel,
 //    testSetInterpolator: already covered 1:1 by animation/valueanimator_cts_tests.cc
 //    (the AnimatorTest port) — not duplicated per suite-split convention.
-//  - testSetObjectValues: DISABLED_SetObjectValues below (no setObjectValues
-//    entry point; TypeEvaluator paths carry AnimateValue& — ABI seam).
-//  - setEvaluator (newer-AOSP surface): skipped for the same ABI reason —
-//    its parameter type TypeEvaluatorFn carries AnimateValue&.
+//  - testSetObjectValues: the surface IS ported (ValueAnimator::setObject-
+//    Values — non-virtual, present for C++11/14 consumers — PVH::setObject-
+//    Values + ofObject(name, evaluator, values), the ObjectAnimator
+//    piecemeal variant), but the case cannot link here: the body's calls
+//    carry AnimateValue& = nonstd::variant under this tree's gnu++14
+//    library, which mangles differently from this TU's gnu++17
+//    std::variant. One file, macro-decided: CDROID_CPP17_LIBABI (defined
+//    when the library itself is built C++17) compiles the live case;
+//    without it the name degrades to an empty DISABLED (SKIP) stub —
+//    today's state against the stock gnu++14 library. Verified green in
+//    the cdroidTest experiment (C++17 library): SetObjectValues + suite
+//    38/38.
+//  - setEvaluator (newer-AOSP surface): no standalone case; the setter is
+//    exercised inside SetObjectValues' body under the same gate.
 //
 // Second wave (cases below AnimationDurationNoShortenByTinkeredScale): the
 // android-12 @Test surface above is complete, so the file extends to the
@@ -464,14 +474,75 @@ TEST_F(ValueAnimatorCts, ValuesSetterAndGetter) {
     ASSERT_LE(maxY, 2.f);
 }
 
-// AOSP testSetObjectValues: ValueAnimator.setObjectValues(PointF, PointF) with
-// a custom TypeEvaluator. Framework gap: the port has no setObjectValues entry
-// point, and TypeEvaluator (= TypeEvaluatorFn) plus every evaluator path
-// carries AnimateValue& — the gnu++14 (library) vs gnu++17 (tests) variant
-// mangles differently, so the test cannot link against them. Deferred until
-// the object/evaluator surface is ported.
+// AOSP testSetObjectValues (ValueAnimatorTest.java:424): setObjectValues(
+// PointF(0,0), PointF(1,1)) with a custom TypeEvaluator — every update's
+// animated PointF must stay within [0,1] and onAnimationEnd(false) must fire
+// inside the verify window. The entry point ships for all consumers
+// (non-virtual ValueAnimator::setObjectValues — C++11/14 apps call it fine),
+// but THIS CASE can only exist where the library itself is built C++17: the
+// body's calls carry AnimateValue& = nonstd::variant under the stock gnu++14
+// library, which mangles differently from this TU's gnu++17 std::variant —
+// the symbols cannot link. So against the stock library the case compiles
+// as an empty DISABLED (SKIP) stub, and comes alive whole under
+// CDROID_CPP17_LIBABI (the library built C++17 — the cdroidTest experiment,
+// where it runs green: SetObjectValues + suite 38/38).
+#ifdef CDROID_CPP17_LIBABI
+namespace {
+// AOSP's anonymous TypeEvaluator<PointF> with its tmpValue scratch — the
+// port's evaluator shape is the TypeEvaluatorFn free function; the out
+// param IS the scratch (KeyframeSet::getValue hands its mAnimatedValue
+// buffer in). The AOSP lerp formula kept verbatim — it is the
+// reverse-direction blend (fraction*start + (1-fraction)*end), walking
+// (1,1) -> (0,0); with symmetric endpoints both axes stay inside [0,1].
+AnimateValue& testPointFEvaluator(float fraction, AnimateValue& out,
+        const AnimateValue& startValue, const AnimateValue& endValue) {
+    const PointF& s = GET_VARIANT(startValue, PointF);
+    const PointF& e = GET_VARIANT(endValue, PointF);
+    PointF tmpValue;
+    tmpValue.x = fraction * s.x + (1.f - fraction) * e.x;
+    tmpValue.y = fraction * s.y + (1.f - fraction) * e.y;
+    out = tmpValue;
+    return out;
+}
+} // namespace
+
+TEST_F(ValueAnimatorCts, SetObjectValues) {
+    ValueAnimator* a1 = new ValueAnimator();
+    mOwned.push_back(a1);
+    a1->setDuration(50);
+    a1->setObjectValues({AnimateValue(PointF{0.f, 0.f}), AnimateValue(PointF{1.f, 1.f})});
+    a1->setEvaluator(testPointFEvaluator);
+
+    bool inBounds = true;
+    ValueAnimator::AnimatorUpdateListener update;
+    update = [&](ValueAnimator& animation) {
+        // AOSP casts (PointF) animation.getAnimatedValue(); the port reads
+        // the PointF alternative out of the AnimateValue variant.
+        const PointF& point = GET_VARIANT(animation.getAnimatedValue(), PointF);
+        if (!(point.x >= 0.f && point.x <= 1.f)) inBounds = false;
+        if (!(point.y >= 0.f && point.y <= 1.f)) inBounds = false;
+    };
+    a1->addUpdateListener(update);
+
+    int endCount = 0;
+    bool endIsReverse = true;
+    Animator::AnimatorListener l1;
+    l1.onAnimationEnd = [&](Animator&, bool isReverse) {
+        endCount++;
+        endIsReverse = isReverse;
+    };
+    a1->addListener(l1);
+
+    a1->start();
+    pumpUntil([&] { return endCount > 0; }, 400);
+    ASSERT_EQ(1, endCount);
+    ASSERT_FALSE(endIsReverse);
+    ASSERT_TRUE(inBounds);
+}
+#else
 TEST_F(ValueAnimatorCts, DISABLED_SetObjectValues) {
 }
+#endif // CDROID_CPP17_LIBABI
 
 // AOSP testEnd: a repeating REVERSE ObjectAnimator on the ball's "y" must
 // snap the property to the end value on end().

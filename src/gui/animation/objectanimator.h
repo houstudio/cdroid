@@ -58,6 +58,12 @@ public:
     const std::string getPropertyName()const;
     void setIntValues(const std::vector<int>&)override;
     void setFloatValues(const std::vector<float>&values)override;
+    // AOSP ObjectAnimator.java:785 — piecemeal construction routes through the
+    // property/propertyName ofObject; with holders present it defers to
+    // ValueAnimator::setObjectValues. Non-virtual like the base's (see
+    // ValueAnimator.h — the AnimateValue vtable-slot seam); statically typed
+    // callers observe exactly what AOSP's override delivered.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     ObjectAnimator*clone()const override;
     void setAutoCancel(bool);
     bool shouldAutoCancel(const AnimationHandler::AnimationFrameCallback*anim);

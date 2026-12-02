@@ -199,7 +199,7 @@ void ChangeBounds::captureValues(TransitionValues& values) {
             if (view->getClipBounds(clip)) {
                 values.values[PROPNAME_CLIP] = clip;
             } else {
-                values.values[PROPNAME_CLIP] = nonstd::variants::monostate{};
+                values.values[PROPNAME_CLIP] = nonstd::monostate{};
             }
         }
     }

@@ -107,6 +107,9 @@ public:
     void setValues(const std::vector<int>&values);
     void setValues(const std::vector<float>&values);
     void setValues(const std::vector<PathParser::PathData>&values);
+    // AOSP setObjectValues (PVH.java:662): generic object values; the
+    // evaluator (if any) is handed to the keyframes right away.
+    void setObjectValues(const std::vector<AnimateValue>&values);
     void getPropertyValues(PropertyValues&values);
     const AnimateValue& getAnimatedValue()const;
 
@@ -133,6 +136,9 @@ public:
     static PropertyValuesHolder*ofObject(const std::string&propertyName,const std::vector<PathParser::PathData>&);
     // Generic ofObject for AnimateValue-typed properties (Rect/PointF/...) with a caller-supplied evaluator.
     static PropertyValuesHolder*ofObject(const Property*prop,TypeEvaluator evaluator,const std::vector<AnimateValue>&values);
+    // AOSP ofObject(propertyName, evaluator, values) (PVH.java:403): the null
+    // evaluator arrives later through setEvaluator (ValueAnimator.setEvaluator).
+    static PropertyValuesHolder*ofObject(const std::string&propertyName,TypeEvaluator evaluator,const std::vector<AnimateValue>&values);
     // Drives a PointF-typed property along a Path (sampled to N points; PointFEvaluator in between).
     static PropertyValuesHolder*ofPointF(const Property*prop,const Cairo::RefPtr<cdroid::Path>& path);
 };

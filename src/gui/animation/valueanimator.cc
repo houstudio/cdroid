@@ -196,6 +196,25 @@ void ValueAnimator::setFloatValues(const std::vector<float>&values){
     mInitialized = false;
 }
 
+/* AOSP ValueAnimator.java:596-607 (android-36):
+ * setObjectValues: no holders yet -> setValues(ofObject("", null, values));
+ * else hand the values to mValues[0].setObjectValues(values). Then
+ * mInitialized = false (re-init before the next start). The port's Object
+ * is AnimateValue; the evaluator follows through setEvaluator (java:610)
+ * which forwards to mValues[0].setEvaluator -> mKeyframes.setEvaluator.
+ * Non-virtual per the header's vtable-slot note. */
+void ValueAnimator::setObjectValues(const std::vector<AnimateValue>&values){
+    if(values.empty())return;
+    if(mValues.size()==0){
+        setValues({PropertyValuesHolder::ofObject("",(TypeEvaluator)nullptr,values)});
+    }else{
+        mValues[0]->setObjectValues(values);
+    }
+    // New property/values/target should cause re-initialization prior to
+    // starting (android-36:607).
+    mInitialized = false;
+}
+
 void ValueAnimator::setValues(const std::vector<PropertyValuesHolder*>&values){
     // mValues is owned storage (the copy ctor deep-clones it, the dtor deletes
     // it), so replacing it must free the old holders — AOSP drops the array for
