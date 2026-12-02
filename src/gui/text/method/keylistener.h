@@ -17,6 +17,7 @@
 #ifndef CDROID_KEYLISTENER_H
 #define CDROID_KEYLISTENER_H
 #include <core/cdroidefs.h>
+#include <core/classloader.h>
 
 namespace cdroid{
 
@@ -61,6 +62,24 @@ public:
      */
     virtual void clearMetaKeyState(View& view, Editable& content, int states) = 0;
 };
+
+/* Class.forName(inputMethod) stand-in (TextView.java:1689). Keyed by the
+   upstream FQCN; REGISTER_KEYLISTENER from each listener's own TU. */
+#define REGISTER_KEYLISTENER(Class, key)                                              \
+    static const bool cdroid_keylistener_##__COUNTER__ = [](){                      \
+        auto& reg = ::cdroid::ClassLoader<::cdroid::KeyListener>::instance();       \
+        reg.setPackagePrefix("android.text.method.");                                \
+        reg.registerFunction(key, []() -> ::cdroid::KeyListener* {                  \
+            return new Class(); });                                                 \
+        return true; }();
+
+/* For classes without a default ctor: register a factory function instead. */
+#define REGISTER_KEYLISTENER_FACTORY(fn, key)                                         \
+    static const bool cdroid_keylistener_##__COUNTER__ = [](){                      \
+        auto& reg = ::cdroid::ClassLoader<::cdroid::KeyListener>::instance();       \
+        reg.setPackagePrefix("android.text.method.");                                \
+        reg.registerFunction(key, fn);                                              \
+        return true; }();
 
 } // namespace cdroid
 

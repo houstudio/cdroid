@@ -89,4 +89,7 @@ std::u16string TimeKeyListener::getAcceptedChars() const {
     return mCharacters;
 }
 
+REGISTER_KEYLISTENER(TimeKeyListener, "android.text.method.TimeKeyListener")
+
 } // namespace cdroid
+

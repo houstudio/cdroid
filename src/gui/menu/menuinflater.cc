@@ -313,7 +313,12 @@ void MenuInflater::MenuState::readItem(const AttributeSet& attrs) {
 
     const bool hasActionProvider = !itemActionProviderClassName.empty();
     if (hasActionProvider && itemActionViewLayout == 0 && itemActionViewClassName.empty()) {
-        //itemActionProvider = newInstance(itemActionProviderClassName,ACTION_PROVIDER_CONSTRUCTOR_SIGNATURE,mActionProviderConstructorArguments);
+        // Class.forName(...).newInstance() (MenuInflater.java:448), (Context) signature.
+        itemActionProvider = ClassLoader<ActionProvider, Context*>::instance()
+                .create(itemActionProviderClassName, mContext).release();
+        if (itemActionProvider == nullptr)
+            LOGW("Cannot instantiate action provider class: %s",
+                 itemActionProviderClassName.c_str());
     } else {
         LOGW_IF(hasActionProvider,"Ignoring attribute 'actionProviderClass'. Action view already specified.");
         itemActionProvider = nullptr;

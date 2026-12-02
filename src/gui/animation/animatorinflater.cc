@@ -136,7 +136,8 @@ Animator* AnimatorInflater::createAnimatorFromXml(Resources*res,const Resources:
             }
             gotValues = true;
         } else {
-            LOGE("Unknown animator name:%s",name.c_str());
+            // AOSP java:694 throws; falling through pushed the stale anim.
+            throw std::runtime_error("Unknown animator name: " + name);
         }
 
         if ((parent != nullptr) && !gotValues) {

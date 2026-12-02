@@ -81,4 +81,7 @@ std::u16string DateKeyListener::getAcceptedChars() const {
     return mCharacters;
 }
 
+REGISTER_KEYLISTENER(DateKeyListener, "android.text.method.DateKeyListener")
+
 } // namespace cdroid
+

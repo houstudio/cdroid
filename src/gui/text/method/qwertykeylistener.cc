@@ -171,4 +171,9 @@ bool QwertyKeyListener::onKeyDown(View& view, Editable& content, int keyCode, co
     return BaseKeyListener::onKeyDown(view, content, keyCode, event);
 }
 
+// No default ctor; newInstance() maps to the full-keyboard instance.
+static KeyListener* newQwertyKeyListener() { return QwertyKeyListener::getInstanceForFullKeyboard(); }
+REGISTER_KEYLISTENER_FACTORY(newQwertyKeyListener, "android.text.method.QwertyKeyListener")
+
 } // namespace cdroid
+

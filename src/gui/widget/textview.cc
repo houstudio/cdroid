@@ -680,13 +680,13 @@ TextView::TextView(Context*ctx,const AttributeSet* pAttrs,int defStyleAttr)
     // Editor / input-method configuration (Android TextView ctor ~1253-1269, 1685-1790).
     // Android gathers these into locals first, then resolves a KeyListener below.
 
-    // CDROID has no reflection, so Android's inputMethod branch —
-    //   c = Class.forName(inputMethod); mEditor.mKeyListener = c.newInstance();
-    // — cannot be honored. We still record the requested input type and DEFER the
-    //   KeyListener instantiation.
-    // TODO(DEFERRED): port inputMethod KeyListener instantiation.
+    // Class.forName(inputMethod) (TextView.java:1689) — the listener registry.
     if (!inputMethod.empty()) {
+        auto listener = ClassLoader<KeyListener>::instance().create(inputMethod);
+        if (!listener)
+            throw std::runtime_error("Unknown inputMethod: " + inputMethod);
         createEditorIfNeeded();
+        mEditor->mKeyListener = listener.release();
         mEditor->mInputType = (inputType != EditorInfo::TYPE_NULL)
                               ? inputType : EditorInfo::TYPE_CLASS_TEXT;
     } else if (!digits.empty()) {

@@ -312,4 +312,7 @@ CharSequence* DigitsKeyListener::filter(CharSequence* source, int start, int end
     }
 }
 
+REGISTER_KEYLISTENER(DigitsKeyListener, "android.text.method.DigitsKeyListener")
+
 } // namespace cdroid
+

@@ -114,4 +114,8 @@ bool TextKeyListener::onKeyOther(View& view, Editable& content, const KeyEvent& 
     return im->onKeyOther(view, content, event);
 }
 
+static KeyListener* newTextKeyListener() { return TextKeyListener::getInstance(); }
+REGISTER_KEYLISTENER_FACTORY(newTextKeyListener, "android.text.method.TextKeyListener")
+
 } // namespace cdroid
+
