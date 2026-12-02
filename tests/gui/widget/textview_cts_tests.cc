@@ -171,6 +171,18 @@ struct StageGuard {
     ~StageGuard() { detachFromStage(view); }
 };
 
+// The CTS driver behind the action-mode family: select 0..len through
+// performAccessibilityAction(ACTION_SET_SELECTION), which also engages the
+// selection action mode (TextView.java:15601 counterpart).
+void selectAllViaAccessibility(TextView& view) {
+    Bundle args;
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_START_INT, 0);
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_END_INT,
+                (int) view.getText().length());
+    view.performAccessibilityAction(AccessibilityNodeInfo::ACTION_SET_SELECTION, &args);
+    pumpFor(100);
+}
+
 // CtsKeyEventUtil.sendKey: one logical press (ACTION_DOWN + ACTION_UP sharing
 // a downTime) delivered like a focused delivery (KeyListenerTestCase idiom).
 void sendKey(TextView* view, int keyCode, int metaState = 0) {
@@ -2839,19 +2851,68 @@ TEST_F(TextViewCts, Ellipsize_setAutoSize) {
 }
 
 TEST_F(TextViewCts, EscapeStopsActionModeThenClearsFocus) {
-    // RULED (1201): the selection ActionMode stays suppressed (clipboard
-    // unported — the floating menu is dead weight); the ESC ladder itself
-    // IS ported (TextView onKeyDown: KEYCODE_ESCAPE stop-mode-then-clear),
-    // but with no live mode the onDestroy assertion has nothing to observe.
-    // Revisit with the clipboard campaign.
-    GTEST_SKIP() << "selection ActionMode suppressed by product ruling "
-                    "(clipboard unported); ESC/BACK key ladders are ported "
-                    "but unobservable without a live mode";
+    /* android-36 TextViewTest.java testEscapeStopsActionModeThenClearsFocus: the
+     * selection action mode is started through a11y ACTION_SET_SELECTION (ported
+     * at TextView.java:15601's port counterpart), the first ESC stops it while
+     * focus stays, the second ESC clears focus. */
+    EditText* editText = new EditText(&App::getInstance());
+    std::unique_ptr<EditText> owner(editText);
+    StageGuard guard(editText);
+    attachToStage(editText);
+    editText->setText(new SpannableStringBuilder(std::u16string(u"abcde")),
+            TextView::BufferType::SPANNABLE);
+    editText->setTextIsSelectable(true);
+    editText->requestFocus();
+    editText->setSelected(true);
+    pumpFor(100);
+
+    int created = 0, destroyed = 0;
+    ActionMode::Callback callback;
+    callback.onCreateActionMode = [&created](ActionMode&, Menu&) { created++; return true; };
+    callback.onDestroyActionMode = [&destroyed](ActionMode&) { destroyed++; };
+    editText->setCustomSelectionActionModeCallback(callback);
+
+    selectAllViaAccessibility(*editText);
+    EXPECT_EQ(1, created);
+
+    // First escape stops the action mode but keeps focus.
+    sendKey(editText, KeyEvent::KEYCODE_ESCAPE);
+    pumpFor(100);
+    EXPECT_EQ(1, destroyed);
+    EXPECT_TRUE(editText->hasFocus());
+
+    // Second escape clears focus.
+    sendKey(editText, KeyEvent::KEYCODE_ESCAPE);
+    pumpFor(100);
+    EXPECT_FALSE(editText->hasFocus());
 }
 
 TEST_F(TextViewCts, EscapeWithModifierDoesNotStopActionModeOrClearFocus) {
-    GTEST_SKIP() << "ActionMode family: selection ActionMode is not ported "
-                    "(android-36 TextView.java:15601)";
+    /* android-36 TextViewTest.java testEscapeWithModifierDoesNotStopActionMode:
+     * a modified ESC (CTRL) must neither stop the mode nor clear focus. */
+    EditText* editText = new EditText(&App::getInstance());
+    std::unique_ptr<EditText> owner(editText);
+    StageGuard guard(editText);
+    attachToStage(editText);
+    editText->setText(new SpannableStringBuilder(std::u16string(u"abcde")),
+            TextView::BufferType::SPANNABLE);
+    editText->setTextIsSelectable(true);
+    editText->requestFocus();
+    editText->setSelected(true);
+    pumpFor(100);
+
+    int destroyed = 0;
+    ActionMode::Callback callback;
+    callback.onCreateActionMode = [](ActionMode&, Menu&) { return true; };
+    callback.onDestroyActionMode = [&destroyed](ActionMode&) { destroyed++; };
+    editText->setCustomSelectionActionModeCallback(callback);
+
+    selectAllViaAccessibility(*editText);
+
+    sendKey(editText, KeyEvent::KEYCODE_ESCAPE, KeyEvent::META_CTRL_ON);
+    pumpFor(100);
+    EXPECT_EQ(0, destroyed);
+    EXPECT_TRUE(editText->hasFocus());
 }
 
 TEST_F(TextViewCts, ExtractText) {
@@ -2860,8 +2921,31 @@ TEST_F(TextViewCts, ExtractText) {
 }
 
 TEST_F(TextViewCts, BackStopsActionMode) {
-    GTEST_SKIP() << "ActionMode family: selection ActionMode back-key handling "
-                    "is not ported (android-36 TextView.java:15601)";
+    /* android-36 TextViewTest.java testBackStopsActionMode: BACK stops the
+     * selection action mode and focus stays. */
+    EditText* editText = new EditText(&App::getInstance());
+    std::unique_ptr<EditText> owner(editText);
+    StageGuard guard(editText);
+    attachToStage(editText);
+    editText->setText(new SpannableStringBuilder(std::u16string(u"abcde")),
+            TextView::BufferType::SPANNABLE);
+    editText->setTextIsSelectable(true);
+    editText->requestFocus();
+    editText->setSelected(true);
+    pumpFor(100);
+
+    int destroyed = 0;
+    ActionMode::Callback callback;
+    callback.onCreateActionMode = [](ActionMode&, Menu&) { return true; };
+    callback.onDestroyActionMode = [&destroyed](ActionMode&) { destroyed++; };
+    editText->setCustomSelectionActionModeCallback(callback);
+
+    selectAllViaAccessibility(*editText);
+
+    sendKey(editText, KeyEvent::KEYCODE_BACK);
+    pumpFor(100);
+    EXPECT_EQ(1, destroyed);
+    EXPECT_TRUE(editText->hasFocus());
 }
 
 // --------------------------------------------------------------------------

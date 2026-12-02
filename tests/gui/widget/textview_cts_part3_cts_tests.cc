@@ -47,9 +47,10 @@
 //        testTextActionModeCallback_loadsHandleDrawables (also rides the
 //        missing select-handle drawables + a11y ACTION_SET_SELECTION).
 //      - set/getCustomSelectionActionModeCallback (:15402/:15412) and
-//        setCustomInsertionActionModeCallback (:15440) —
-//        testSetAndGetCustomSelectionActionModeCallback /
-//        testSetAndGetCustomInsertionActionMode (ActionMode family).
+//        setCustomInsertionActionModeCallback (:15440) — NOW PORTED (the
+//        ActionMode callback family landed); testSetAndGetCustomInsertionActionMode
+//        runs live below, testSetAndGetCustomSelectionActionModeCallback still
+//        needs its a11y ACTION_SET_SELECTION driver.
 //      - setLineHeight(int unit, float size) (:6584) — testSetLineHeightInUnits
 //        and the negativeSp/Dp/Px trio (only setLineHeight(int) is ported).
 //      - testSendAccessibilityContentChangeTypeErrorAndInvalid — a11y-family
@@ -124,6 +125,8 @@
 #include <content/typedvalue.h>
 #include <widget/editorinfo.h>
 #include <app/uiautomation.h>
+#include <view/accessibility/accessibilitynodeinfo.h>   // ACTION_SET_SELECTION args
+#include <core/bundle.h>
 #include <widget/edittext.h>
 #include <text/String.h>
 #include <text/editable.h>
@@ -3023,17 +3026,80 @@ TEST_F(TextViewCts3, UseLocalePreferredLineHeightForMinimumFalseEditText) {
 
 // CTS testSetAndGetCustomSelectionActionModeCallback (TextViewTest.java:7178).
 TEST_F(TextViewCts3, SetAndGetCustomSelectionActionModeCallback) {
-    GTEST_SKIP() << "TextView.setCustomSelectionActionModeCallback/"
-                    "getCustomSelectionActionModeCallback not ported "
-                    "(android-36 TextView.java:15402/:15412; ActionMode "
-                    "family), and the driver rides a11y ACTION_SET_SELECTION";
+    /* android-36 TextViewTest.java:7178: default null, set/get identity
+     * (EventSet copy equality), and the full veto-then-live lifecycle: a
+     * create-veto blocks the mode (no destroy fires), re-enabling lets the
+     * a11y selection start it, and the copy item stops it. The driver is the
+     * ACTION_SET_SELECTION arm (textview.cc) — the same one the part1
+     * key-ladder trio rides. */
+    EditText* editText = new EditText(&App::getInstance());
+    GUIEnvironment::content()->addView(editText, 0);
+    editText->setText(new String(u"abcde"), TextView::BufferType::EDITABLE);
+    editText->setTextIsSelectable(true);
+    editText->requestFocus();
+    editText->setSelected(true);
+    pumpFor(100);
+
+    // Check default value (Java null = no handlers).
+    const ActionMode::Callback defaultCallback =
+            editText->getCustomSelectionActionModeCallback();
+    EXPECT_FALSE(defaultCallback.onCreateActionMode);
+
+    int createCalls = 0;
+    int destroyCalls = 0;
+    bool allowCreate = false;
+    ActionMode::Callback callback;
+    callback.onCreateActionMode = [&](ActionMode&, Menu&) {
+        createCalls++;
+        return allowCreate;
+    };
+    callback.onDestroyActionMode = [&](ActionMode&) { destroyCalls++; };
+    editText->setCustomSelectionActionModeCallback(callback);
+    EXPECT_TRUE(callback == editText->getCustomSelectionActionModeCallback());
+
+    // Select through the a11y action: the custom create runs once and VETOES
+    // (the default false arm) - the mode never lives, destroy never fires.
+    Bundle args;
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_START_INT, 0);
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_END_INT, 5);
+    editText->performAccessibilityAction(AccessibilityNodeInfo::ACTION_SET_SELECTION,
+            &args);
+    pumpFor(100);
+    EXPECT_EQ(1, createCalls);
+    EXPECT_EQ(0, destroyCalls);
+
+    // Re-enable and re-select: the mode starts...
+    allowCreate = true;
+    editText->performAccessibilityAction(AccessibilityNodeInfo::ACTION_SET_SELECTION,
+            &args);
+    pumpFor(100);
+    EXPECT_EQ(2, createCalls);
+    // ...and the copy item stops it - the custom destroy fires exactly once.
+    editText->onTextContextMenuItem(internal::R::id::copy);
+    pumpFor(100);
+    EXPECT_EQ(1, destroyCalls);
+
+    GUIEnvironment::content()->removeView(editText);
+    delete editText;
 }
 
 // CTS testSetAndGetCustomInsertionActionMode (TextViewTest.java:7291).
 TEST_F(TextViewCts3, SetAndGetCustomInsertionActionMode) {
-    GTEST_SKIP() << "TextView.setCustomInsertionActionModeCallback not "
-                    "ported (android-36 TextView.java:15440; ActionMode "
-                    "family)";
+    /* android-36 TextViewTest.java:7291: the default is null, and after the set
+     * the getter returns an equal callback. The port's EventSet identity rides
+     * the copy, so the returned aggregate compares equal to the installed one.
+     * (The Java TODO - "tests the set callback is actually used" - is open
+     * upstream too, so only the set/get pair runs.) */
+    TextView* tv = new TextView(&App::getInstance());
+    tv->setText("abcd");
+
+    const ActionMode::Callback defaultCallback = tv->getCustomInsertionActionModeCallback();
+    EXPECT_FALSE(defaultCallback.onCreateActionMode);   // Java null: no handler
+
+    ActionMode::Callback callback;
+    callback.onCreateActionMode = [](ActionMode&, Menu&) { return false; };
+    tv->setCustomInsertionActionModeCallback(callback);
+    EXPECT_TRUE(tv->getCustomInsertionActionModeCallback() == callback);
 }
 
 // CTS testRespectsViewFocusability (TextViewTest.java:7429). The CTS reads
