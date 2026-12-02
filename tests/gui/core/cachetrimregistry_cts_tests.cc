@@ -133,6 +133,10 @@ TEST_F(TrimRegistryTest, ConcurrentRegisterDuringTrim) {
     }
     churner.join();
     EXPECT_EQ(200, received.load());
+    // The registry would outlive this test's stack frame holding keeper's
+    // by-ref capture — any later trim() (e.g. a typeface-eviction test) wrote
+    // into the dead frame (ASan stack-buffer-overflow).
+    CacheTrimRegistry::unregisterListener(keeper);
 }
 
 // ---- CacheRegistry (the named-cache accounting + trimAll face) ------------
