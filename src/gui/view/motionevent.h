@@ -287,6 +287,16 @@ public:
     MotionEvent*split(int idBits);
     void setSource(int32_t)override;
     int getType()const override{return INPUT_EVENT_TYPE_MOTION;}
+    /* android-36 MotionEvent Parcelable face (InputEvent implements Parcelable;
+     * MotionEvent overrides both). AOSP delegates writeToParcel to
+     * nativeWriteToParcel, so the port owns this wire layout: token, the
+     * InputEvent identity fields, the motion fields, both transforms (nine
+     * floats, column-major - the order ui::Transform::set expects), downTime,
+     * the pointer properties, then every sample's eventTime + per-pointer
+     * coords (axis bitset, resample flag, present axis values ascending). */
+    int describeContents() override { return 0; }
+    void writeToParcel(Parcel& dest, int flags) override;
+    static MotionEvent* createFromParcel(Parcel& source);
     void setAction(int32_t action);
     inline int32_t getActionMasked() const { return mAction &ACTION_MASK; }
     int getActionIndex()const{
@@ -374,8 +384,7 @@ public:
     //////////////////////////////////////////////////////////////////////////////////////////    
     int getPointerProperties(size_t pointerIndex,PointerProperties&pp) const;
     void addSample(nsecs_t eventTime,const PointerCoords*);
-    void offsetLocation(float xOffset, float yOffset);
-    void setLocation(float x,float y);
+    void offsetLocation(float xOffset, float yOffset);    void setLocation(float x,float y);
     void scale(float scaleFactor);
 
     // Apply 3x3 perspective matrix transformation.
@@ -383,6 +392,7 @@ public:
     void transform(const std::array<float,9>& matrix);
     void applyTransform(const std::array<float,9>&matrix);
     void transform(const Cairo::Matrix & matrix);
+    void transform(std::nullptr_t);
     void addBatch(nsecs_t eventTime, float x, float y, float pressure, float size, int metaState);
     void addBatch(nsecs_t eventTime,const std::vector<PointerCoords>& pointerCoords, int metaState);
     bool addBatch(const MotionEvent& event);

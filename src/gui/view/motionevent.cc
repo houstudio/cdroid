@@ -489,6 +489,160 @@ const PointerCoords& MotionEvent::getRawPointerCoords(size_t pointerIndex) const
     return mSamplePointerCoords[getHistorySize() * getPointerCount() + pointerIndex];
 }
 
+namespace {
+
+/* The parcel's PointerCoords shape: axis bitset, resample flag, then the present
+ * axis values in ascending axis order (the packing PointerCoords::values uses). */
+void writePointerCoordsToParcel(Parcel& dest, const PointerCoords& coords) {
+    dest.writeLong((int64_t) coords.bits);
+    dest.writeInt(coords.isResampled ? 1 : 0);
+    for (int axis = 0; axis < 64; axis++) {
+        if (coords.bits & (1ull << (uint64_t) axis)) dest.writeFloat(coords.getAxisValue(axis));
+    }
+}
+
+PointerCoords readPointerCoordsFromParcel(Parcel& source) {
+    PointerCoords coords;
+    coords.bits = (uint64_t) source.readLong();
+    coords.isResampled = source.readInt() != 0;
+    for (int axis = 0; axis < 64; axis++) {
+        if (coords.bits & (1ull << (uint64_t) axis)) coords.setAxisValue(axis, source.readFloat());
+    }
+    return coords;
+}
+
+/* ui::Transform::set takes the nine floats column-major, the same order
+ * operator[] exposes its columns in. */
+void writeTransformToParcel(Parcel& dest, const ui::Transform& transform) {
+    for (size_t col = 0; col < 3; col++) {
+        const vec3& c = transform[col];
+        dest.writeFloat(c[0]);
+        dest.writeFloat(c[1]);
+        dest.writeFloat(c[2]);
+    }
+}
+
+ui::Transform readTransformFromParcel(Parcel& source) {
+    std::array<float, 9> matrix{};
+    for (size_t i = 0; i < matrix.size(); i++) matrix[i] = source.readFloat();
+    ui::Transform transform;
+    transform.set(matrix);
+    return transform;
+}
+
+}  // namespace
+
+/* android-36 MotionEvent.writeToParcel (java: the nativeWriteToParcel call). */
+void MotionEvent::writeToParcel(Parcel& dest, int flags) {
+    dest.writeInt(PARCEL_TOKEN_MOTION_EVENT);
+    dest.writeInt(mId);
+    dest.writeInt(mDeviceId);
+    dest.writeInt(mSource);
+    dest.writeInt(mDisplayId);
+    dest.writeInt(mAction);
+    dest.writeInt(mActionButton);
+    dest.writeInt(mFlags);
+    dest.writeInt(mEdgeFlags);
+    dest.writeInt(mMetaState);
+    dest.writeInt(mButtonState);
+    dest.writeInt(mClassification);
+    dest.writeFloat(mXPrecision);
+    dest.writeFloat(mYPrecision);
+    dest.writeFloat(mCursorXPosition);
+    dest.writeFloat(mCursorYPosition);
+    dest.writeFloat(mRawXCursorPosition);
+    dest.writeFloat(mRawYCursorPosition);
+    writeTransformToParcel(dest, mTransform);
+    writeTransformToParcel(dest, mRawTransform);
+    dest.writeLong(mDownTime);
+    const size_t pointerCount = mPointerProperties.size();
+    dest.writeInt((int) pointerCount);
+    for (size_t i = 0; i < pointerCount; i++) {
+        dest.writeInt(mPointerProperties[i].id);
+        dest.writeInt(mPointerProperties[i].toolType);
+    }
+    dest.writeInt((int) mSampleEventTimes.size());
+    for (size_t s = 0; s < mSampleEventTimes.size(); s++) {
+        dest.writeLong(mSampleEventTimes[s]);
+        for (size_t i = 0; i < pointerCount; i++) {
+            writePointerCoordsToParcel(dest, mSamplePointerCoords[s * pointerCount + i]);
+        }
+    }
+}
+
+/* android-36 MotionEvent.CREATOR.createFromParcel: reject a structurally invalid
+ * stream (pointer/sample counts outside the event's capacity) the way the native
+ * reader throws, then rebuild the event and replay its history. */
+MotionEvent* MotionEvent::createFromParcel(Parcel& source) {
+    const int token = source.readInt();
+    if (token != PARCEL_TOKEN_MOTION_EVENT) {
+        throw std::invalid_argument("MotionEvent: bad parcel token");
+    }
+    const int id = source.readInt();
+    const int deviceId = source.readInt();
+    const int eventSource = source.readInt();
+    const int displayId = source.readInt();
+    const int action = source.readInt();
+    const int actionButton = source.readInt();
+    const int flags = source.readInt();
+    const int edgeFlags = source.readInt();
+    const int metaState = source.readInt();
+    const int buttonState = source.readInt();
+    const int classification = source.readInt();
+    const float xPrecision = source.readFloat();
+    const float yPrecision = source.readFloat();
+    const float cursorX = source.readFloat();
+    const float cursorY = source.readFloat();
+    const float rawCursorX = source.readFloat();
+    const float rawCursorY = source.readFloat();
+    const ui::Transform transform = readTransformFromParcel(source);
+    const ui::Transform rawTransform = readTransformFromParcel(source);
+    const nsecs_t downTime = source.readLong();
+
+    const int pointerCount = source.readInt();
+    if (pointerCount <= 0 || pointerCount > (int) MAX_POINTERS) {
+        throw std::invalid_argument("MotionEvent: invalid pointer count");
+    }
+    std::vector<PointerProperties> properties((size_t) pointerCount);
+    for (int i = 0; i < pointerCount; i++) {
+        properties[i].id = source.readInt();
+        properties[i].toolType = source.readInt();
+    }
+
+    const int sampleCount = source.readInt();
+    if (sampleCount <= 0) {
+        throw std::invalid_argument("MotionEvent: invalid sample count");
+    }
+    std::vector<nsecs_t> sampleTimes((size_t) sampleCount);
+    std::vector<PointerCoords> sampleCoords((size_t) sampleCount * (size_t) pointerCount);
+    for (int s = 0; s < sampleCount; s++) {
+        sampleTimes[s] = source.readLong();
+        for (int i = 0; i < pointerCount; i++) {
+            sampleCoords[(size_t) s * (size_t) pointerCount + (size_t) i] =
+                    readPointerCoordsFromParcel(source);
+        }
+    }
+
+    MotionEvent* event = obtain(sampleTimes[sampleCount - 1], sampleTimes[0], action,
+            pointerCount, properties.data(), sampleCoords.data(), metaState, buttonState,
+            xPrecision, yPrecision, deviceId, edgeFlags, eventSource, displayId, flags);
+    event->mId = id;
+    event->mActionButton = actionButton;
+    event->mClassification = classification;
+    event->mCursorXPosition = cursorX;
+    event->mCursorYPosition = cursorY;
+    event->mRawXCursorPosition = rawCursorX;
+    event->mRawYCursorPosition = rawCursorY;
+    event->mTransform = transform;
+    event->mRawTransform = rawTransform;
+    for (int s = 0; s + 1 < sampleCount; s++) {
+        std::vector<PointerCoords> batch(sampleCoords.begin() + (size_t) s * pointerCount,
+                                         sampleCoords.begin() + (size_t) (s + 1) * pointerCount);
+        event->addBatch(sampleTimes[s], batch, metaState);
+    }
+    return event;
+}
+
 MotionEvent* MotionEvent::clampNoHistory(float left, float top, float right, float bottom){
     MotionEvent*ev = obtain();
     const size_t pointerCount = getPointerCount();
@@ -769,6 +923,12 @@ std::string MotionEvent::classificationToString(int classification) {
     }
 }
 
+void MotionEvent::transform(std::nullptr_t) {
+    /* android-36 MotionEvent.java:3690 — the @NonNull Matrix deref contract;
+     * the house invalid_argument is the NPE translation. */
+    throw std::invalid_argument("MotionEvent::transform: null matrix (AOSP IllegalArgumentException)");
+}
+
 void MotionEvent::transform(const std::array<float,9>& matrix){
     // We want to preserve the raw axes values stored in the PointerCoords, so we just update the
     // transform using the values passed in.
@@ -950,11 +1110,20 @@ float MotionEvent::getHistoricalRawY(size_t pointerIndex, size_t historicalIndex
 }
 
 int MotionEvent::getPointerCoords(int pointerIndex,PointerCoords&pc)const{
-    return getHistoricalRawPointerCoords(pointerIndex,HISTORY_CURRENT,pc);
+    /* android-36 MotionEvent.getPointerCoords: the TRANSFORMED coordinates —
+     * nativeGetPointerCoords applies mTransform on the way out. The raw face
+     * is getHistoricalRawPointerCoords (getRawX/getRawY read it); returning
+     * the raw coords here left the CTS rotate-and-read case seeing its own
+     * inputs back (the parked skip's exact symptom). */
+    const int rc = getHistoricalRawPointerCoords(pointerIndex,HISTORY_CURRENT,pc);
+    calculateTransformedCoordsInPlace(pc, mSource, mFlags, mTransform);
+    return rc;
 }
 
 int MotionEvent::getHistoricalPointerCoords(size_t pointerIndex, size_t historicalIndex,PointerCoords&pc) const{
-    return getHistoricalRawPointerCoords(pointerIndex,historicalIndex,pc);
+    const int rc = getHistoricalRawPointerCoords(pointerIndex,historicalIndex,pc);
+    calculateTransformedCoordsInPlace(pc, mSource, mFlags, mTransform);
+    return rc;
 }
 
 float MotionEvent::getHistoricalAxisValue(int axis,size_t pointerIndex,size_t historicalIndex)const{

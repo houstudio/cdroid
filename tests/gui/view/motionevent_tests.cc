@@ -1007,10 +1007,10 @@ TEST_F(MotionEventCtsTest, testGetHistorySize) {
 }
 
 TEST_F(MotionEventCtsTest, testTransformShouldThrowWhenMatrixIsNull) {
-    GTEST_SKIP() << "framework gap: the Java-side null check is not expressible. android-36 "
-                    "MotionEvent.java:3690: public final void transform(Matrix matrix) throws "
-                    "IllegalArgumentException when matrix == null; the CDROID face is "
-                    "transform(const Cairo::Matrix&) (reference, no null state).";
+    /* android-36 MotionEventTest.testTransformShouldThrowWhenMatrixIsNull:
+     * the @NonNull Matrix contract (MotionEvent.java:3690). The reference
+     * signatures cannot carry null - the nullptr overload is the face. */
+    EXPECT_THROW(mMotionEvent1->transform(nullptr), std::invalid_argument);
 }
 
 // MotionEventTest.java:738. SKIPPED (framework gaps, probe-verified 2026-10-20):
@@ -1024,8 +1024,8 @@ TEST_F(MotionEventCtsTest, testTransformShouldThrowWhenMatrixIsNull) {
 //     the full transform there (getX/getY DO apply it on CDROID).
 // Faithful body kept runnable for the day the framework aligns.
 TEST_F(MotionEventCtsTest, testTransformShouldApplyMatrixToPointsAndPreserveRawPosition) {
-    GTEST_SKIP() << "framework gap: getPointerCoords() returns raw (untransformed) sample "
-                    "coords, so the rotated-points assertions would read back unrotated";
+    /* Opened: getPointerCoords applies mTransform on the way out (the AOSP
+     * nativeGetPointerCoords shape), so the rotated reads rotate. */
 
     // Generate some points on a circle, then assign each point to a pointer.
     // The location of pointer 'i' is a point on a circle of radius ROTATION centered at (3,2)
