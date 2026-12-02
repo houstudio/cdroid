@@ -39,7 +39,7 @@ CandidateView::CandidateView(Context*ctx,const AttributeSet* pAttrs,int defStyle
      * theme reskins this view with the stock TextView knobs. The explicit
      * layout values (the IME chrome) always win over the theme defaults. */
     static const uint32_t tvAttrs[] = {
-        (uint32_t)R::attr::textSize, (uint32_t)R::attr::textColor,
+        (uint32_t)R::attr::textSize, (uint32_t)R::attr::textColor, 0,
     };
     auto tv = ctx->obtainStyledAttributes(pAttrs, tvAttrs, defStyleAttr, 0);
     auto ta = ctx->obtainStyledAttributes(pAttrs, R::styleable::CandidateView);
@@ -55,7 +55,7 @@ CandidateView::CandidateView(Context*ctx,const AttributeSet* pAttrs,int defStyle
      * "one visible candidate" trap. */
     static const uint32_t cellAttrs[] = {
         (uint32_t)R::attr::colorControlHighlight,
-        (uint32_t)R::attr::colorControlActivated,
+        (uint32_t)R::attr::colorControlActivated, 0,
     };
     auto cell = ctx->obtainStyledAttributes(cellAttrs);
     mColorCellIdle   = cell->getColor(0, 0x22FFFFFF);
