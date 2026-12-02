@@ -828,6 +828,9 @@ public:
     void setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right,Drawable*bottom);
     void setCompoundDrawablesWithIntrinsicBounds(Drawable* left,Drawable* top,Drawable* right,Drawable*bottom);
     void setCompoundDrawablesWithIntrinsicBounds(int left,int top,int right,int bottom);
+    void setCompoundDrawablesRelative(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom);
+    void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom);
+    void setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom);
     int computeHorizontalScrollRange()override;
     int computeVerticalScrollRange()override;
 

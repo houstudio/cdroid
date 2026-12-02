@@ -1899,10 +1899,56 @@ TEST_F(TextViewCts, Compound) {
     ASSERT_EQ(tv->getPaddingBottom(), tv->getCompoundPaddingBottom());
 }
 
+// CTS testGetCompoundDrawablesRelative (TextViewTest.java:3333): the setter
+// populates the SEMANTIC slots under both layout directions (the getter
+// returns start/end, not the resolved physical left/right), and the null
+// clear empties all four. SizedDrawable stands in for the CTS bitmap
+// drawables (fixed intrinsic size, identity-stable). Opened: the relative
+// setter family landed with the AOSP :3357/:3480/:3504 trio.
 TEST_F(TextViewCts, GetCompoundDrawablesRelative) {
-    GTEST_SKIP() << "setCompoundDrawablesRelative(start, top, end, bottom) is "
-                    "not ported (android-36 TextView.java:3357) — only the "
-                    "getter exists; nothing can populate the relative slots";
+    TextView* textView = createTextView();
+    // Ownership: the setter family ADOPTS what it installs (replaced slots
+    // are deleted, the clear arm frees them) — raw pointers, handed over;
+    // the null clear at the end releases all four before the view dies.
+    Drawable* start = new SizedDrawable(20, 20);
+    Drawable* end = new SizedDrawable(21, 21);
+    Drawable* top = new SizedDrawable(22, 22);
+    Drawable* bottom = new SizedDrawable(23, 23);
+
+    std::vector<Drawable*> drawables = textView->getCompoundDrawablesRelative();
+    ASSERT_EQ(4u, drawables.size());
+    EXPECT_EQ(nullptr, drawables[0]);
+    EXPECT_EQ(nullptr, drawables[1]);
+    EXPECT_EQ(nullptr, drawables[2]);
+    EXPECT_EQ(nullptr, drawables[3]);
+
+    textView->setLayoutDirection(View::LAYOUT_DIRECTION_LTR);
+    textView->setCompoundDrawablesRelative(start, top, end, bottom);
+    drawables = textView->getCompoundDrawablesRelative();
+    ASSERT_EQ(4u, drawables.size());
+    EXPECT_EQ(start, drawables[0]);
+    EXPECT_EQ(top, drawables[1]);
+    EXPECT_EQ(end, drawables[2]);
+    EXPECT_EQ(bottom, drawables[3]);
+
+    // The same semantic slots survive a direction flip through a re-set.
+    textView->setLayoutDirection(View::LAYOUT_DIRECTION_RTL);
+    textView->setCompoundDrawablesRelative(start, top, end, bottom);
+    drawables = textView->getCompoundDrawablesRelative();
+    ASSERT_EQ(4u, drawables.size());
+    EXPECT_EQ(start, drawables[0]);
+    EXPECT_EQ(top, drawables[1]);
+    EXPECT_EQ(end, drawables[2]);
+    EXPECT_EQ(bottom, drawables[3]);
+
+    textView->setCompoundDrawablesRelative(nullptr, nullptr, nullptr, nullptr);
+    drawables = textView->getCompoundDrawablesRelative();
+    ASSERT_EQ(4u, drawables.size());
+    EXPECT_EQ(nullptr, drawables[0]);
+    EXPECT_EQ(nullptr, drawables[1]);
+    EXPECT_EQ(nullptr, drawables[2]);
+    EXPECT_EQ(nullptr, drawables[3]);
+    delete textView;
 }
 
 TEST_F(TextViewCts, AccessCompoundDrawableTint) {
@@ -4037,9 +4083,23 @@ TEST_F(TextViewCts, AutoSizeCallers_setCompoundDrawables) {
     autoSizeTextView->setCompoundDrawables(nullptr, nullptr, nullptr, nullptr);
 }
 
+// CTS testAutoSizeCallers_setCompoundDrawablesRelative: one drawable in all
+// four relative slots eats layout space and the uniform auto-size steps the
+// text down. Opened with the :3357 setter family.
 TEST_F(TextViewCts, AutoSizeCallers_setCompoundDrawablesRelative) {
-    GTEST_SKIP() << "setCompoundDrawablesRelative(start, top, end, bottom) is "
-                    "not ported (android-36 TextView.java:3357)";
+    TextView* autoSizeTextView = prepareAutoSizeUniformTextView(false);
+    std::unique_ptr<TextView> owner(autoSizeTextView);
+    StageGuard guard(autoSizeTextView);
+    const float initialTextSize = autoSizeTextView->getTextSize();
+
+    // The setter adopts what it installs (four aliases of ONE drawable are
+    // legal — every replace/free path dedups on identity).
+    Drawable* drawable = new SizedDrawable(autoSizeTextView->getWidth() / 3,
+            autoSizeTextView->getHeight() / 3);
+    autoSizeTextView->setCompoundDrawablesRelative(drawable, drawable, drawable, drawable);
+    pumpFor(100);
+
+    EXPECT_LT(autoSizeTextView->getTextSize(), initialTextSize);
 }
 
 TEST_F(TextViewCts, AutoSizeCallers_setCompoundDrawablePadding) {

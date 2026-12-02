@@ -4305,6 +4305,136 @@ std::vector<Drawable*>TextView::getCompoundDrawables()const {
     return std::vector<Drawable*> {nullptr,nullptr,nullptr,nullptr};
 }
 
+void TextView::setCompoundDrawablesRelative(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom) {
+    /* android-36 TextView.java:3357-3432 — the relative mirror of
+     * setCompoundDrawables. Switching to relative discards the ABSOLUTE
+     * left/right slots; mShowing[LEFT/RIGHT] may hold the ALIASED start/end
+     * resolve() installed — those instances stay owned by
+     * mDrawableStart/mDrawableEnd (the alias guard the absolute head applies,
+     * roles inverted). */
+    Drawables* dr = mDrawables;
+    if (dr != nullptr) {
+        /* mShowing[LEFT/RIGHT] under a RELATIVE setup holds the resolve()
+         * alias of start OR end — WHICH one depends on the layout
+         * direction (RTL flips them). Guard against BOTH owners before
+         * freeing; only a true absolute leftover dies here. */
+        if (dr->mShowing[Drawables::LEFT] != nullptr
+                && dr->mShowing[Drawables::LEFT] != dr->mDrawableStart
+                && dr->mShowing[Drawables::LEFT] != dr->mDrawableEnd) {
+            dr->mShowing[Drawables::LEFT]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::LEFT];
+        }
+        dr->mShowing[Drawables::LEFT] = nullptr;
+        dr->mDrawableLeftInitial = nullptr;
+        if (dr->mShowing[Drawables::RIGHT] != nullptr
+                && dr->mShowing[Drawables::RIGHT] != dr->mDrawableStart
+                && dr->mShowing[Drawables::RIGHT] != dr->mDrawableEnd) {
+            dr->mShowing[Drawables::RIGHT]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::RIGHT];
+        }
+        dr->mShowing[Drawables::RIGHT] = nullptr;
+        dr->mDrawableRightInitial = nullptr;
+        dr->mDrawableSizeLeft = dr->mDrawableHeightLeft = 0;
+        dr->mDrawableSizeRight = dr->mDrawableHeightRight = 0;
+    }
+    const bool drawables = (start != nullptr) || (top != nullptr)
+            || (end != nullptr) || (bottom != nullptr);
+    if (!drawables) {
+        // Clearing drawables: the absolute clear arm's shape, over the
+        // RELATIVE slots. Dedup on identity first (the CTS may install one
+        // drawable into several slots), tint preserved across the free (the
+        // AccessCompoundDrawableTint contract), aliases nulled before the
+        // structure dies.
+        if (dr != nullptr) {
+            std::set<Drawable*> ownedSlots = { dr->mDrawableStart, dr->mDrawableEnd,
+                dr->mShowing[Drawables::TOP], dr->mShowing[Drawables::BOTTOM] };
+            for (Drawable* d : ownedSlots) {
+                if (d != nullptr) d->setCallback(nullptr);
+                delete d;
+            }
+            dr->mDrawableStart = dr->mDrawableEnd = nullptr;
+            dr->mShowing[Drawables::TOP] = dr->mShowing[Drawables::BOTTOM] = nullptr;
+            dr->mDrawableSizeStart = dr->mDrawableHeightStart = 0;
+            dr->mDrawableSizeEnd = dr->mDrawableHeightEnd = 0;
+            dr->mDrawableSizeTop = dr->mDrawableWidthTop = 0;
+            dr->mDrawableSizeBottom = dr->mDrawableWidthBottom = 0;
+            dr->mDrawableError = dr->mDrawableTemp = nullptr;
+            const auto savedTintList = dr->mTintList;
+            const auto savedTintMode = dr->mTintMode;
+            const bool hadTintState = (savedTintList != nullptr)
+                    || (savedTintMode != PorterDuff::Mode::NOOP);
+            delete mDrawables;
+            mDrawables = nullptr;
+            if (hadTintState) {
+                mDrawables = dr = new Drawables(getContext());
+                dr->mTintList = savedTintList;
+                dr->mTintMode = savedTintMode;
+            }
+            dr = nullptr;
+        }
+    } else {
+        // start/end ride the attr-path helper (bounds/state/callback/
+        // ownership/resolve); top/bottom mirror the absolute arms.
+        setRelativeDrawablesIfNeeded(start, end);
+        dr = mDrawables;
+        std::vector<int> state = getDrawableState();
+        Rect compoundRect;
+        if ((dr->mShowing[Drawables::TOP] != top) && (dr->mShowing[Drawables::TOP] != nullptr)) {
+            dr->mShowing[Drawables::TOP]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::TOP];
+        }
+        dr->mShowing[Drawables::TOP] = top;
+        if ((dr->mShowing[Drawables::BOTTOM] != bottom) && (dr->mShowing[Drawables::BOTTOM] != nullptr)) {
+            dr->mShowing[Drawables::BOTTOM]->setCallback(nullptr);
+            delete dr->mShowing[Drawables::BOTTOM];
+        }
+        dr->mShowing[Drawables::BOTTOM] = bottom;
+        if (top != nullptr) {
+            top->setState(state);
+            compoundRect = top->getBounds();
+            top->setCallback(this);
+            dr->mDrawableSizeTop = compoundRect.height;
+            dr->mDrawableWidthTop = compoundRect.width;
+        } else {
+            dr->mDrawableSizeTop = dr->mDrawableWidthTop = 0;
+        }
+        if (bottom != nullptr) {
+            bottom->setState(state);
+            compoundRect = bottom->getBounds();
+            bottom->setCallback(this);
+            dr->mDrawableSizeBottom = compoundRect.height;
+            dr->mDrawableWidthBottom = compoundRect.width;
+        } else {
+            dr->mDrawableSizeBottom = dr->mDrawableWidthBottom = 0;
+        }
+    }
+    resetResolvedDrawables();
+    resolveDrawables();
+    applyCompoundDrawableTint();
+    invalidate(true);
+    requestLayout();
+}
+
+void TextView::setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable* start, Drawable* top, Drawable* end, Drawable* bottom) {
+    // android-36 TextView.java:3480-3500: size each drawable to its
+    // intrinsic bounds, then the plain relative set.
+    if (start)  start->setBounds(0, 0, start->getIntrinsicWidth(), start->getIntrinsicHeight());
+    if (top)    top->setBounds(0, 0, top->getIntrinsicWidth(), top->getIntrinsicHeight());
+    if (end)    end->setBounds(0, 0, end->getIntrinsicWidth(), end->getIntrinsicHeight());
+    if (bottom) bottom->setBounds(0, 0, bottom->getIntrinsicWidth(), bottom->getIntrinsicHeight());
+    setCompoundDrawablesRelative(start, top, end, bottom);
+}
+
+void TextView::setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {
+    // android-36 TextView.java:3504-3512: 0 means "no drawable" for that
+    // edge; resolve the rest by resource id.
+    setCompoundDrawablesRelativeWithIntrinsicBounds(
+            start  ? mContext->getDrawable(start)  : nullptr,
+            top    ? mContext->getDrawable(top)    : nullptr,
+            end    ? mContext->getDrawable(end)    : nullptr,
+            bottom ? mContext->getDrawable(bottom) : nullptr);
+}
+
 void TextView::setCompoundDrawables(Drawable* left,Drawable* top,Drawable* right,Drawable*bottom) {
     // We're switching to absolute, discard relative.
     Drawables*dr = mDrawables;
