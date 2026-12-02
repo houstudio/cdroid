@@ -890,6 +890,19 @@ void App::parsePackageManifest(const std::string& pakPath) {
     LOGI("manifest: appTheme=0x%x label='%s' activities=%zu launcher='%s'",
          mApplicationTheme, mApplicationLabel.c_str(), mActivityInfos.size(),
          getLauncherActivity().c_str());
+    /* The app pak registered under its REGISTRATION name (exe basename) in
+     * addResource — before this parse ran, so the alias seeding there could
+     * not have fired (mPackageName was still empty). Seed it now: the
+     * manifest's package name is the default package every package-less
+     * reference resolves through, and without the alias that family misses
+     * the map (the openAsset gate case: "cdroid.gui_test" vs "gui_test"). */
+    if (!mPackageName.empty()) {
+        const size_t pos = mName.rfind(PATH_SEP);
+        const std::string key = (pos == std::string::npos) ? mName : mName.substr(pos + 1);
+        auto it = mResources.find(key);
+        if (it != mResources.end() && mResources.find(mPackageName) == mResources.end())
+            mResources.insert({mPackageName, it->second});
+    }
 }
 
 void App::handleConfigurationChanged(const Configuration& newConfig){
@@ -1308,6 +1321,15 @@ int App::addResource(const std::string&path,const std::string&name,bool isSystem
             package = package.substr(0,pos);
     }
     mResources.insert({package,pak});
+    /* The manifest package (parsed before registration, planted into
+     * mPackageName) is the DEFAULT package name every package-less
+     * "id/name" reference resolves through (parseResource) — but the map
+     * key above is the registration name (exe basename / explicit name),
+     * and aapt2 forces the two apart (e.g. "gui_test" vs
+     * "cdroid.gui_test"). Register the manifest name as an ALIAS so the
+     * default-package lookup family hits the same pak under either key. */
+    if (!mPackageName.empty() && mPackageName != package)
+        mResources.insert({mPackageName, pak});
 
     int count=0;
     auto sttm = SystemClock::uptimeMillis();

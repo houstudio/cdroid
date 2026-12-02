@@ -227,4 +227,12 @@ TEST_F(CtsNinePatchDrawableTest, testLooseFileBitmapDrawableLoads) {
             "../../../tests/gui/assets/drawable/absent_file.png");
     EXPECT_EQ(-1, missing.getIntrinsicWidth());
     EXPECT_EQ(-1, missing.getIntrinsicHeight());
+
+    /* The alias leg: a package-qualified pak entry under the MANIFEST package
+       (aapt2's dotted form) must open — the map's registration key is the exe
+       basename, the manifest name rides as an alias (App::addResource). */
+    Asset* aliased = App::getInstance().openAsset(
+            App::getInstance().getPackageName() + ":res/drawable/ninepatch_1.png");
+    ASSERT_NE(nullptr, aliased);
+    delete aliased;
 }
