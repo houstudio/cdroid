@@ -217,14 +217,22 @@ void TransitionInflater::loadTransition(const AttributeSet& attrs, ViewGroup* sc
     const int transitionId = a->getResourceId(internal::R::styleable::TransitionManager_transition, -1);
     const int fromId = a->getResourceId(internal::R::styleable::TransitionManager_fromScene, -1);
     const int toId = a->getResourceId(internal::R::styleable::TransitionManager_toScene, -1);
-    (void)fromId;
     if (transitionId >= 0 && toId >= 0) {
         Transition* transition = inflateTransition(transitionId);
         if (transition != nullptr) {
-            // toScene/fromScene are layout resources; the Scene layoutId path is stubbed, so a
-            // plain Scene(sceneRoot) stands in for toScene. Best-effort.
-            Scene* toScene = new Scene(sceneRoot);
-            tm->setTransition(toScene, transition);
+            /* AOSP TransitionInflater.java:327-340: both scenes come from the
+             * getSceneForLayout FACTORY (the root's SparseArray cache), so the
+             * registration and every later lookup key on the SAME Scene
+             * object — the identity the manager's ArrayMap keys on. A bare
+             * new Scene(sceneRoot) registered and never matched anything. */
+            Scene* fromScene = (fromId < 0) ? nullptr
+                    : Scene::getSceneForLayout(sceneRoot, fromId, mContext);
+            Scene* toScene = Scene::getSceneForLayout(sceneRoot, toId, mContext);
+            if (fromScene == nullptr) {
+                tm->setTransition(toScene, transition);
+            } else {
+                tm->setTransition(fromScene, toScene, transition);
+            }
         }
     }
 }

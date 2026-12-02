@@ -135,10 +135,27 @@ void Scene::enter() {
             const int resId = mContext->getResources().getIdentifier(name, "layout", "cdroid");
             if (resId) LayoutInflater::from(mContext)->inflate(resId, mSceneRoot, true);
         } else if (mLayoutId > 0) {
-            // Android int layoutId: CDROID has no runtime int→resource table, so this cannot
-            // resolve. Use the string-resource overload of getSceneForLayout instead.
-            LOGW("Scene::enter: int layoutId inflation not supported (mLayoutId=%d); use the "
-                 "string-resource getSceneForLayout overload", mLayoutId);
+            /* The arsc is the runtime int→resource table AOSP's AppWidget/Java
+             * reflection had for free: resolve the id to its qualified name and
+             * ride the id-keyed inflater like every other id-driven inflate.
+             * (The old "no runtime table" DEFERRED predates the arsc port.) */
+            std::string resName;
+            if (mContext && mContext->getResources().getResourceName(mLayoutId, &resName)) {
+                const size_t slash = resName.rfind('/');
+                const std::string entry = resName.substr(slash + 1);
+                const size_t colon = resName.find(':');
+                const std::string pkg = (colon == std::string::npos)
+                        ? std::string() : resName.substr(0, colon);
+                const int resId = mContext->getResources().getIdentifier(entry, "layout", pkg);
+                if (resId) {
+                    LayoutInflater::from(mContext)->inflate(resId, mSceneRoot, true);
+                } else {
+                    LOGW("Scene::enter: layout id %d (\"%s\") not found in the arsc",
+                         mLayoutId, resName.c_str());
+                }
+            } else {
+                LOGW("Scene::enter: cannot resolve layout id %d to a name", mLayoutId);
+            }
         } else {
             mSceneRoot->addView(mLayout);
         }

@@ -166,8 +166,14 @@ struct BaseTransitionHarness {
         pumpFor(50);
     }
 
-    // BaseTransitionTest.loadScene(int): the int overload is a port no-op, so the
-    // string-resource overload is the working path (divergence noted in scene.h).
+    // BaseTransitionTest.loadScene(int): the int overload now inflates via the
+    // arsc name bridge, so it is the AOSP-faithful path — and the one the
+    // transition_manager XML keys on (same factory, same Scene identity).
+    Scene* loadScene(int layoutId) {
+        return Scene::getSceneForLayout(sceneRoot, layoutId, &App::getInstance());
+    }
+
+    // The string form still serves the hand-built XML-less cases.
     Scene* loadScene(const char* layoutName) {
         return Scene::getSceneForLayout(sceneRoot,
                 std::string("cdroid:layout/") + layoutName, &App::getInstance());
@@ -1014,19 +1020,12 @@ TEST(TransitionInflaterCts, Inflation) {
     delete inflater;
 }
 
-// Port of testInflateTransitionManager. The port's loadTransition registers a
-// plain new Scene(sceneRoot) per <transition> entry instead of
-// Scene.getSceneForLayout(sceneRoot, toId/fromId, ...) (transitioninflater.cc:193),
-// so the scenes the test builds never match the registered keys and
-// getTransition(sceneN) falls through to the default AutoTransition — the
-// instanceof Fade / ChangeBounds asserts are expected red until the inflater
-// builds real layout scenes.
-// DEFERRED (framework, scene identity): inflateTransitionManager keys its
-// scene table by the @layout-inflated Scene; the port's string-form
-// getSceneForLayout creates a fresh Scene object, so getTransition(scene)
-// resolves through a different identity than AOSP's and returns the wrong
-// entry. Scene-identity seam ledgered.
-TEST(TransitionInflaterCts, DISABLED_InflateTransitionManager) {
+// Port of testInflateTransitionManager. AOSP TransitionInflater.java:327-340:
+// both fromScene and toScene come from Scene.getSceneForLayout — the root's
+// cached factory — so the registration and this test's lookups key on the
+// SAME Scene object. The int form of loadScene is the CTS-faithful path (the
+// XML's @layout ids and gui_test::R::layout::sceneN are the same arsc ids).
+TEST(TransitionInflaterCts, InflateTransitionManager) {
     BaseTransitionHarness h;
     App& app = App::getInstance();
 
@@ -1035,18 +1034,17 @@ TEST(TransitionInflaterCts, DISABLED_InflateTransitionManager) {
             inflater->inflateTransitionManager(gui_test::R::transition::transition_manager, h.sceneRoot);
     ASSERT_NE(transitionManager, nullptr);
 
-    Scene* scene1 = h.loadScene("scene1");
+    Scene* scene1 = h.loadScene(gui_test::R::layout::scene1);
     Transition* transition = transitionManager->getTransition(scene1);
     ASSERT_NE(transition, nullptr);
     EXPECT_NE(dynamic_cast<Fade*>(transition), nullptr);
     h.enterScene(scene1);
 
-    Scene* scene2 = h.loadScene("scene2");
+    Scene* scene2 = h.loadScene(gui_test::R::layout::scene2);
     transition = transitionManager->getTransition(scene2);
     ASSERT_NE(transition, nullptr);
     EXPECT_NE(dynamic_cast<ChangeBounds*>(transition), nullptr);
 
-    h.releaseScenes({scene1, scene2});
     // The manager itself owns nothing (its maps hold borrowed Scene*/Transition*,
     // and the XML-inflated Fade/ChangeBounds follow the port's borrowed
     // convention), so freeing the manager is safe.
