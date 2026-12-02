@@ -129,6 +129,7 @@ private:
     std::string  mAssetSource;
     Asset*       mNext = nullptr;   // global Asset linked list (debug accounting)
     Asset*       mPrev = nullptr;
+    bool         mRegistered = false;
 };
 
 

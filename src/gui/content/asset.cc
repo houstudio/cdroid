@@ -17,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <memory.h>
+#include <mutex>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -31,12 +32,16 @@ using namespace cdroid;
 
 static const bool kIsDebug = false;
 
-// Global debug/accounting list (faithful to AOSP; lock dropped).
+// Global debug/accounting list (AOSP Asset.cpp keeps it under gAssetLock).
+static std::mutex gAssetLock;
 static int32_t gCount = 0;
 static Asset* gHead = nullptr;
 static Asset* gTail = nullptr;
 
 void Asset::registerAsset(Asset* asset) {
+    std::lock_guard<std::mutex> lock(gAssetLock);
+    if (asset->mRegistered) return;   // double-register would relink a live node
+    asset->mRegistered = true;
     gCount++;
     asset->mNext = asset->mPrev = nullptr;
     if (gTail == nullptr) {
@@ -50,6 +55,9 @@ void Asset::registerAsset(Asset* asset) {
 }
 
 void Asset::unregisterAsset(Asset* asset) {
+    std::lock_guard<std::mutex> lock(gAssetLock);
+    if (!asset->mRegistered) return;   // idempotent: a stale second call is a no-op
+    asset->mRegistered = false;
     gCount--;
     if (gHead == asset) gHead = asset->mNext;
     if (gTail == asset) gTail = asset->mPrev;
@@ -60,10 +68,12 @@ void Asset::unregisterAsset(Asset* asset) {
 }
 
 int32_t Asset::getGlobalCount() {
+    std::lock_guard<std::mutex> lock(gAssetLock);
     return gCount;
 }
 
 std::string Asset::getAssetAllocations() {
+    std::lock_guard<std::mutex> lock(gAssetLock);
     std::string res;
     for (Asset* cur = gHead; cur != nullptr; cur = cur->mNext) {
         if (cur->isAllocated()) {
