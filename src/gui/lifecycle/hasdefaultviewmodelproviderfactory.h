@@ -26,8 +26,23 @@
  *********************************************************************************/
 #include <lifecycle/viewmodelprovider.h>
 #include <lifecycle/creationextras.h>
+#include <core/classloader.h>
+#include <functional>
+#include <string>
 namespace cdroid{
 namespace lifecycle{
+
+/* androidx.lifecycle keeps DefaultViewModelProviderFactory package-private, so
+ * its class stays in the .cc. What the port exposes is the registry itself: the
+ * process-wide ClassLoader<ViewModel, CreationExtras&>, the Class.forName
+ * stand-in every ViewModel registers into (same idiom as
+ * REGISTER_KEYLISTENER / REGISTER_DRAWABLE). */
+#define REGISTER_VIEWMODEL(Class, key)                                                 \
+    static const bool cdroid_viewmodel_registered_##Class =                            \
+        ::cdroid::ClassLoader< ::cdroid::lifecycle::ViewModel,                         \
+                               ::cdroid::lifecycle::CreationExtras&>::instance()       \
+            .registerFunction(key, [](::cdroid::lifecycle::CreationExtras&)            \
+                     -> ::cdroid::lifecycle::ViewModel* { return new Class(); })
 
 class CDROID_PUBLIC_API HasDefaultViewModelProviderFactory{
 public:

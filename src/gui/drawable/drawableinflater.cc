@@ -148,23 +148,20 @@ Drawable* DrawableInflater::inflateFromXmlForDensity(Resources& r,const std::str
     // can't contain $, so the <drawable> tag allows developers to specify
     // the class in an attribute. We'll still run it through inflateFromTag
     // to stay consistent with how LayoutInflater works.
-    /*if (name.compare("drawable")==0) {
-        name = attrs.getAttributeValue(null, "class");
-        if (name == null) {
-            throw ("<drawable> tag must specify class attribute");
+    Drawable* drawable = nullptr;
+    if (name.compare("drawable")==0) {
+        // Inner classes are written Outer$Inner; XML tags cannot carry '$', so the
+        // <drawable> tag takes the class name from its attribute instead.
+        const std::string drawableName = attrs.getAttributeValue(nullptr, "class");
+        if (drawableName.empty()) {
+            throw std::runtime_error("<drawable> tag must specify class attribute");
         }
-    }*/
-
-    Drawable* drawable = inflateFromTag(name);
-    // AOSP inflateFromClass throws on an unknown tag; dereferencing a null
-    // result crashed instead.
-    if (drawable == nullptr) {
-        LOGE("unknown drawable root tag <%s>",name.c_str());
-        return nullptr;
+        drawable = inflateFromClass(drawableName);
+    } else {
+        drawable = inflateFromTag(name);
+        // AOSP inflateFromClass: a tag the table does not know is a class name.
+        if (drawable == nullptr) drawable = inflateFromClass(name);
     }
-    /*if (drawable == nullptr) {
-        drawable = inflateFromClass(name);
-    }*/
     drawable->setSrcDensityOverride(density);
     try {
         drawable->inflate(r, parser, attrs, theme);
@@ -179,40 +176,55 @@ Drawable* DrawableInflater::inflateFromXmlForDensity(Resources& r,const std::str
     return drawable;
 }
 
-static const std::unordered_map<std::string,std::function<Drawable*()>>drawableParsers={
-    {"AnimationScaleListDrawable",[](){return new AnimationScaleListDrawable();}},
-    {"com.android.internal.graphics.drawable.AnimationScaleListDrawable",
-        [](){return new AnimationScaleListDrawable();}},
-    {"animated-rotate", [](){return new AnimatedRotateDrawable();}},
-    {"animation-list" , [](){return new AnimationDrawable();}},
-    {"animated-image" , [](){return new AnimatedImageDrawable();}},
-    {"animated-vector", [](){return new AnimatedVectorDrawable();}},
-    {"animated-selector", [](){return new AnimatedStateListDrawable();}},
-    {"adaptive-icon",[]{return new AdaptiveIconDrawable();}},
-    {"selector" , [](){return new StateListDrawable();}},
-    {"level-list",[](){return new LevelListDrawable();}},
-    {"layer-list",[](){return new LayerDrawable();}},
-    {"transition",[](){return new TransitionDrawable();}},
-    {"ripple",    [](){return new RippleDrawable();}},
-    {"color" ,    [](){return new ColorDrawable(0);}},
-    {"shape",     [](){return new GradientDrawable();}},
-    {"vector",    [](){return new VectorDrawable();}},
-    {"scale",     [](){return new ScaleDrawable();}},
-    {"clip",      [](){return new ClipDrawable();}},
-    {"rotate",    [](){return new RotateDrawable();}},
-    {"inset",     [](){return new InsetDrawable();}},
-    {"bitmap",    [](){return new BitmapDrawable();}},
-    {"nine-patch",[](){return new NinePatchDrawable();}},
-    {"RoundedDrawable",[](){return new RoundedDrawable();}},
-    {"androidx.wear.widget.RoundedDrawable",[](){return new RoundedDrawable();}}
-};
+/* AOSP's DrawableInflater keeps a static tag->Class table plus the
+ * Class.forName fallback; the port folds both faces into the shared
+ * ClassLoader<Drawable> registry (tags and FQCNs are both keys - the map's
+ * FQCN entries are the precedent). Applications register their own classes by
+ * calling ClassLoader<Drawable>::instance().registerClass(), or with
+ * REGISTER_DRAWABLE in their own TU. */
+namespace {
+bool registerBuiltinDrawables() {
+    auto& registry = ClassLoader<Drawable>::instance();
+    registry.registerClass("AnimationScaleListDrawable", [](){ return new AnimationScaleListDrawable(); });
+    registry.registerClass("com.android.internal.graphics.drawable.AnimationScaleListDrawable",
+            [](){ return new AnimationScaleListDrawable(); });
+    registry.registerClass("animated-rotate", [](){ return new AnimatedRotateDrawable(); });
+    registry.registerClass("animation-list", [](){ return new AnimationDrawable(); });
+    registry.registerClass("animated-image", [](){ return new AnimatedImageDrawable(); });
+    registry.registerClass("animated-vector", [](){ return new AnimatedVectorDrawable(); });
+    registry.registerClass("animated-selector", [](){ return new AnimatedStateListDrawable(); });
+    registry.registerClass("adaptive-icon", [](){ return new AdaptiveIconDrawable(); });
+    registry.registerClass("selector", [](){ return new StateListDrawable(); });
+    registry.registerClass("level-list", [](){ return new LevelListDrawable(); });
+    registry.registerClass("layer-list", [](){ return new LayerDrawable(); });
+    registry.registerClass("transition", [](){ return new TransitionDrawable(); });
+    registry.registerClass("ripple", [](){ return new RippleDrawable(); });
+    registry.registerClass("color", [](){ return new ColorDrawable(0); });
+    registry.registerClass("shape", [](){ return new GradientDrawable(); });
+    registry.registerClass("vector", [](){ return new VectorDrawable(); });
+    registry.registerClass("scale", [](){ return new ScaleDrawable(); });
+    registry.registerClass("clip", [](){ return new ClipDrawable(); });
+    registry.registerClass("rotate", [](){ return new RotateDrawable(); });
+    registry.registerClass("inset", [](){ return new InsetDrawable(); });
+    registry.registerClass("bitmap", [](){ return new BitmapDrawable(); });
+    registry.registerClass("nine-patch", [](){ return new NinePatchDrawable(); });
+    registry.registerClass("RoundedDrawable", [](){ return new RoundedDrawable(); });
+    registry.registerClass("androidx.wear.widget.RoundedDrawable", [](){ return new RoundedDrawable(); });
+    return true;
+}
+const bool sDrawableRegistrations = registerBuiltinDrawables();
+}  // namespace
 
 Drawable* DrawableInflater::inflateFromTag(const std::string& name) {
-    auto it = drawableParsers.find(name);
-    if(it!=drawableParsers.end()){
-        Drawable*d = it->second();
-        return d;
+    return ClassLoader<Drawable>::instance().create(name).release();
+}
+
+/* AOSP inflateFromClass: an unknown class throws ("Class not found"). */
+Drawable* DrawableInflater::inflateFromClass(const std::string& name) {
+    Drawable* drawable = ClassLoader<Drawable>::instance().create(name).release();
+    if (drawable == nullptr) {
+        throw std::runtime_error("DrawableInflater: class not found: " + name);
     }
-    return nullptr;
+    return drawable;
 }
 }/*endof namespace*/

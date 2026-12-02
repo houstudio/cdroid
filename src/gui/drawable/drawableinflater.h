@@ -20,11 +20,16 @@
 #include <core/cdroidefs.h>
 #include <core/context.h>
 #include <content/resources.h>   // Resources::Theme (themed inflation)
+#include <core/classloader.h>
 namespace cdroid{
 class XmlPullParser;
 class CDROID_PUBLIC_API DrawableInflater {
 private:
     static Drawable* inflateFromTag(const std::string& name);
+    /* AOSP inflateFromClass(String): the class-name path behind
+     * <drawable class="..."> and an unknown root tag. The port resolves it
+     * through the process-wide ClassLoader<Drawable> registry. */
+    static Drawable* inflateFromClass(const std::string& name);
 public:
     /**
      * Loads the drawable resource with the specified identifier.
@@ -90,4 +95,12 @@ public:
     static Drawable* inflateFromXmlForDensity(Resources& r,const std::string& name,XmlPullParser& parser,const AttributeSet& attrs, int density,const Resources::Theme* theme);
 };
 }/*endof namspace*/
+
+/* Register a drawable class for the class-name inflation path (AOSP's
+ * Class.forName arm; the tag table is the tag-name face of the same registry).
+ * Use from a drawable's own TU, where the class is complete. */
+#define REGISTER_DRAWABLE(Class, key)                                                  \
+    static const bool __drawable_registered_##Class =                                  \
+        ::cdroid::ClassLoader< ::cdroid::Drawable>::instance().registerClass(           \
+            key, []() -> ::cdroid::Drawable* { return new Class(); })
 #endif/*__DRAWABLE_INFLATER_H__*/
