@@ -1729,8 +1729,13 @@ TEST_F(ListViewCts, TransientStateStableIds) {
 // --- testStretchAtTop ---------------------------------------------------------
 
 TEST_F(ListViewCts, StretchAtTop) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     NoReleaseEdgeEffect* edgeEffect = new NoReleaseEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
 
@@ -1744,8 +1749,13 @@ TEST_F(ListViewCts, StretchAtTop) {
 // --- testStretchTopAndCatch ---------------------------------------------------
 
 TEST_F(ListViewCts, StretchTopAndCatch) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     NoReleaseEdgeEffect* edgeEffect = new NoReleaseEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
 
@@ -1776,8 +1786,13 @@ TEST_F(ListViewCts, StretchTopAndCatch) {
 // --- testStretchAtBottom ------------------------------------------------------
 
 TEST_F(ListViewCts, StretchAtBottom) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     NoReleaseEdgeEffect* edgeEffect = new NoReleaseEdgeEffect(&App::getInstance());
     stretch->installBottomGlow(edgeEffect);
@@ -1792,8 +1807,13 @@ TEST_F(ListViewCts, StretchAtBottom) {
 // --- testStretchBottomAndCatch ------------------------------------------------
 
 TEST_F(ListViewCts, StretchBottomAndCatch) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     NoReleaseEdgeEffect* edgeEffect = new NoReleaseEdgeEffect(&App::getInstance());
     stretch->installBottomGlow(edgeEffect);
@@ -1822,15 +1842,23 @@ TEST_F(ListViewCts, StretchBottomAndCatch) {
 // --- testFlingWhileStretchedTop -----------------------------------------------
 
 TEST_F(ListViewCts, FlingWhileStretchedTop) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     CaptureOnAbsorbEdgeEffect* edgeEffect =
             new CaptureOnAbsorbEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
 
     // A fast downward fling at the top: the stretch absorbs the velocity.
     flingGesture(stretch, 0, 300);
-    pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 2000);
+    /* AOSP latches within 20 SECONDS; the 2000ms cut false-timed-out the
+     * fling-to-edge + absorb on slow VMs (a3c33b6fd precedent for the
+     * scroll-settle twins). */
+    pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 20000);
     ASSERT_GT(edgeEffect->onAbsorbCalls, 0);
     ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
 
@@ -1840,15 +1868,21 @@ TEST_F(ListViewCts, FlingWhileStretchedTop) {
 // --- testFlingWhileStretchedBottom --------------------------------------------
 
 TEST_F(ListViewCts, FlingWhileStretchedBottom) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     CaptureOnAbsorbEdgeEffect* edgeEffect =
             new CaptureOnAbsorbEdgeEffect(&App::getInstance());
     stretch->installBottomGlow(edgeEffect);
 
     flingGesture(stretch, 0, -300);
-    pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 2000);
+    /* Same 20s latch as the Top twin (a3c33b6fd precedent). */
+    pumpUntil([edgeEffect] { return edgeEffect->onAbsorbCalls > 0; }, 20000);
     ASSERT_GT(edgeEffect->onAbsorbCalls, 0);
     ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
 
@@ -1858,8 +1892,13 @@ TEST_F(ListViewCts, FlingWhileStretchedBottom) {
 // --- testScrollAfterStretch ---------------------------------------------------
 
 TEST_F(ListViewCts, ScrollAfterStretch) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     ClickColorAdapter clickAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
     NoReleaseEdgeEffect* edgeEffect = new NoReleaseEdgeEffect(&App::getInstance());
     stretch->setAdapter(&clickAdapter);
@@ -1888,8 +1927,13 @@ TEST_F(ListViewCts, ScrollAfterStretch) {
 // --- scrollFromRotaryStretchesTop ---------------------------------------------
 
 TEST_F(ListViewCts, ScrollFromRotaryStretchesTop) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     CaptureOnReleaseEdgeEffect* edgeEffect =
             new CaptureOnReleaseEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
@@ -1908,8 +1952,13 @@ TEST_F(ListViewCts, ScrollFromRotaryStretchesTop) {
 // --- scrollFromMouseDoesNotStretchTop -----------------------------------------
 
 TEST_F(ListViewCts, ScrollFromMouseDoesNotStretchTop) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     CaptureOnReleaseEdgeEffect* edgeEffect =
             new CaptureOnReleaseEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
@@ -1927,8 +1976,13 @@ TEST_F(ListViewCts, ScrollFromMouseDoesNotStretchTop) {
 // --- scrollFromRotaryStretchesBottom ------------------------------------------
 
 TEST_F(ListViewCts, ScrollFromRotaryStretchesBottom) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     CaptureOnReleaseEdgeEffect* edgeEffect =
             new CaptureOnReleaseEdgeEffect(&App::getInstance());
@@ -1948,8 +2002,13 @@ TEST_F(ListViewCts, ScrollFromRotaryStretchesBottom) {
 // --- scrollFromMouseDoesNotStretchBottom --------------------------------------
 
 TEST_F(ListViewCts, ScrollFromMouseDoesNotStretchBottom) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     CaptureOnReleaseEdgeEffect* edgeEffect =
             new CaptureOnReleaseEdgeEffect(&App::getInstance());
@@ -1968,8 +2027,13 @@ TEST_F(ListViewCts, ScrollFromMouseDoesNotStretchBottom) {
 // --- flingUpWhileStretchedAtTop -----------------------------------------------
 
 TEST_F(ListViewCts, FlingUpWhileStretchedAtTop) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     CaptureOnReleaseEdgeEffect* edgeEffect =
             new CaptureOnReleaseEdgeEffect(&App::getInstance());
     stretch->installTopGlow(edgeEffect);
@@ -2008,8 +2072,13 @@ TEST_F(ListViewCts, FlingUpWhileStretchedAtTop) {
 // --- flingDownWhileStretchedAtBottom ------------------------------------------
 
 TEST_F(ListViewCts, FlingDownWhileStretchedAtBottom) {
-    ColorAdapter colorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
-    StretchListView* stretch = showOnlyStretch(&colorAdapter);
+    /* Fixture-held (a3c33b6fd convention): an ASSERT abort mid-body returns
+     * before hideStretch(), and a stack adapter is already dead when the
+     * harness cleanup's detach unregisters it — the teardown SEGV that
+     * masked this suite's load-induced reds as process crashes. */
+    auto* colorAdapter = new ColorAdapter(&App::getInstance(), COLOR_LIST, COLOR_COUNT);
+    mAdapter = colorAdapter;   // TearDown frees whichever is installed
+    StretchListView* stretch = showOnlyStretch(colorAdapter);
     scrollToBottomOfStretch(stretch);
     const int bottomItem = stretch->getLastVisiblePosition();
 
