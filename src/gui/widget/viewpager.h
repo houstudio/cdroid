@@ -224,6 +224,10 @@ protected:
     void onPageScrolled(int position, float offset, int offsetPixels);
     void draw(Canvas& canvas)override;
     void onDraw(Canvas& canvas)override;
+    bool shouldDisplayEdgeEffects()const;
+    /* AOSP 31+ TYPE_STRETCH: horizontal content offset (see .cc). */
+    float getOverscrollStretchOffset();
+    void dispatchDraw(Canvas& canvas)override;
     LayoutParams* generateDefaultLayoutParams();
     LayoutParams* generateLayoutParams(ViewGroup::LayoutParams* p);
     bool checkLayoutParams(ViewGroup::LayoutParams* p);

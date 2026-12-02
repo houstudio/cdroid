@@ -396,7 +396,7 @@ public:
    Suite names must stay unique vs the pure suites (they are used verbatim in
    the gtest filter). */
 const char*const VISUAL_SUITES[]={
-    "LAYOUT","EDITTEXT","EDGEEFFECT","WIDGET","APP","DIALOG","CDCONTEXT",
+    "LAYOUT","EDITTEXT","EDGEEFFECT","VIEWPAGER","WIDGET","APP","DIALOG","CDCONTEXT",
     "FOCUS","ANIMATORINFLATOR","DRAWABLE_CDT","SCENE",
     "BaseKeyListenerTest","MultiTapKeyListenerTest",
     /* Retired members (ANIMATOR hand-written cases -> AnimatorCts family,

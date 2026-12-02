@@ -1780,6 +1780,37 @@ int ViewPager::determineTargetPage(int currentPage, float pageOffset, int veloci
     return targetPage;
 }
 
+bool ViewPager::shouldDisplayEdgeEffects()const{
+    return getOverScrollMode() != OVER_SCROLL_NEVER;
+}
+
+/* AOSP 31+ TYPE_STRETCH overscroll - pager variant (see ScrollView for the
+ * mechanism note: canvas translation stands in for RenderNode.stretch). The
+ * glow-era edge draws in draw() stay - STRETCH's draw() is physics-only, they
+ * feed the spring that drives this offset back to 0. */
+float ViewPager::getOverscrollStretchOffset() {
+    if (!shouldDisplayEdgeEffects()) return 0;
+    if (mLeftEdge->getCurrentEdgeEffectBehavior() != EdgeEffect::TYPE_STRETCH) return 0;
+    if (!mLeftEdge->isFinished() && mLeftEdge->getDistance() > 0)
+        return mLeftEdge->dampStretchVector(mLeftEdge->getDistance()) * getWidth();
+    if (!mRightEdge->isFinished() && mRightEdge->getDistance() > 0)
+        return -mRightEdge->dampStretchVector(mRightEdge->getDistance()) * getWidth();
+    return 0;
+}
+
+void ViewPager::dispatchDraw(Canvas& canvas) {
+    const float stretch = getOverscrollStretchOffset();
+    if (stretch != 0) {
+        canvas.save();
+        canvas.translate(stretch, 0);
+        ViewGroup::dispatchDraw(canvas);
+        canvas.restore();
+        postInvalidateOnAnimation();
+    } else {
+        ViewGroup::dispatchDraw(canvas);
+    }
+}
+
 void ViewPager::draw(Canvas& canvas){
      ViewGroup::draw(canvas);
      bool needsInvalidate = false;
