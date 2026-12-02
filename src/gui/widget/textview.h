@@ -587,8 +587,8 @@ public:
     void setScroller(Scroller* s);
     void beginBatchEdit();
     void endBatchEdit();
-    void onBeginBatchEdit();
-    void onEndBatchEdit();
+    virtual void onBeginBatchEdit();
+    virtual void onEndBatchEdit();
     bool onPrivateIMECommand(const std::string,const Bundle*);
     void setAllCaps(bool allCaps);
     bool isAllCaps() const;
@@ -611,36 +611,17 @@ public:
     int getImeOptions()const;
     bool isInputMethodTarget()const;
     void setImeOptions(int imeOptions);
-    /* android-36 TextView.java:8153-8173 / :8306-8318 — the IME action
-     * label/id and private IME options ride the Editor's InputContentType
-     * (created lazily). The label is borrowed (AOSP aliases the caller's). */
     void setImeActionLabel(CharSequence* label, int actionId);
     CharSequence* getImeActionLabel() const;
     int getImeActionId() const;
     void setPrivateImeOptions(const std::string& type);
     std::string getPrivateImeOptions() const;   // empty = Java null
-    /* android-36 TextView.java:8414-8445 — the EditorInfo extras bundle:
-     * lazy on getInputExtras(true), populated from an <input-extras> XML by
-     * setInputExtras (a missing resource throws where AOSP NPEs). */
     void setInputExtras(int xmlResId);
     Bundle* getInputExtras(bool create);
-    /* android-36 TextView.onResolvePointerIcon (TextView.java:9576-9593):
-     * hand over a ClickableSpan under a mouse hover, I-beam over selectable
-     * or editable text, else the base arm. */
     PointerIcon* onResolvePointerIcon(MotionEvent& event, int pointerIndex) override;
-    // android-36 TextView.java:5837-5840 — every URLSpan over the text.
     std::vector<URLSpan*> getUrls() const;
-    /* AOSP TextView.onEditorAction(actionCode): the IME's action key lands here
-     * (in-process stand-in for InputConnection.performEditorAction). Virtual:
-     * widgets override instead of installing a listener (e.g. NumberPicker
-     * clears focus on IME_ACTION_DONE). */
     virtual void onEditorAction(int actionCode);
-    // AOSP TextView.setOnEditorActionListener (TextView.java:8288): lazily
-    // create the Editor + InputContentType and store the listener — the
-    // fire path lives in onEditorAction(int).
     void setOnEditorActionListener(const OnEditorActionListener& l);
-    // Sets the languages the user is supposed to switch to (an empty list
-    // clears the hint — Java null maps to LocaleList::getEmptyLocaleList()).
     void setImeHintLocales(const LocaleList& hintLocales);
     LocaleList getImeHintLocales() const;
     // AOSP TextView minimum-font-metrics family (TextView.java:5057/5069,
@@ -648,23 +629,13 @@ public:
     // and keeps an owned copy (Java aliases the caller's object).
     void setMinimumFontMetrics(const Paint::FontMetrics* minimumFontMetrics);
     const Paint::FontMetrics* getMinimumFontMetrics() const;
-    // AOSP TextView.java:5090/5110: use the locale-preferred line height as
-    // the minimum line height (ignored when a custom minimum was set).
     bool isLocalePreferredLineHeightForMinimumUsed() const;
     void setLocalePreferredLineHeightForMinimumUsed(bool flag);
-    // AOSP TextView.java:13819/13858: the locale text services (word iterator
-    // / spell checker) should use — the spell checker settings, the IME's
-    // locale, or the system default. @hide in AOSP.
     Locale getTextServicesLocale();
     Locale getSpellCheckerLocale();
     bool isAnyPasswordInputType()const;   // Android TextView (TextView.java:7862)
     void setFilters(const std::vector<InputFilter*>& filters);
     std::vector<InputFilter*> getFilters();
-    // Android TextView.setSpannableFactory / setEditableFactory: replace the factory
-    // used to wrap a buffer into a Spannable / Editable inside setText (BufferType
-    // SPANNABLE / EDITABLE). The factory MUST return a freshly-owned object (default:
-    // new SpannableString / new SpannableStringBuilder, which copy the source); setText
-    // adopts the result and frees the source — see the copy-and-orphan handling there.
     void setSpannableFactory(const Spannable::Factory& factory);
     void setEditableFactory(const Editable::Factory& factory);
     int getLineHeight()const;
@@ -677,11 +648,7 @@ public:
     void setTextSize(float size);
     void setTextSize(int unit, float size);
     float getTextSize()const;
-    // AOSP TextView.java:4783 — the unit the developer's textSize was defined
-    // in (resource or setTextSize(int,float) argument). -1 = never set.
     int getTextSizeUnit()const;
-    /* TextView's registry adds "textSize" (the string form reflects onto
-     * setTextSize in AOSP). Base resolution via the View chain. */
     const Property* ofProperty(const std::string& propertyName) const override;
     float getScaledTextSize() const;
     float getTextScaleX()const;
@@ -715,11 +682,6 @@ public:
     int getShadowColor()const;
     const TextPaint& getPaint()const;
     int getPaintFlags() const;
-    /* android-36 TextView.java:3944-4110 — select-handle drawables. The
-     * @NonNull faces throw on null (Preconditions NPE contract), the resId
-     * faces on 0 (checkArgument IAE); stored drawables are owned and the
-     * res slot clears when an object is set. Rendering rides Editor's
-     * loadHandleDrawables, not ported. */
     void setTextSelectHandle(Drawable* textSelectHandle);
     void setTextSelectHandle(int textSelectHandleRes);
     void setTextSelectHandleLeft(Drawable* textSelectHandleLeft);

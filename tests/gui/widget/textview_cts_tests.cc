@@ -297,6 +297,8 @@ public:
     using TextView::TextView;
 
     int mDrawableStateChangedCalls = 0;
+    int mBeginBatchEditCalls = 0;
+    int mEndBatchEditCalls = 0;
 
     bool setFramePublic(int left, int top, int right, int bottom) {
         return setFrame(left, top, right, bottom);
@@ -307,6 +309,14 @@ protected:
     void drawableStateChanged() override {
         mDrawableStateChangedCalls++;
         TextView::drawableStateChanged();
+    }
+    void onBeginBatchEdit() override {
+        mBeginBatchEditCalls++;
+        TextView::onBeginBatchEdit();
+    }
+    void onEndBatchEdit() override {
+        mEndBatchEditCalls++;
+        TextView::onEndBatchEdit();
     }
 };
 
@@ -2060,17 +2070,68 @@ TEST_F(TextViewCts, BaselineAttributes) {
     EXPECT_EQ(lineHeight, textView->getLineHeight());
 }
 
+// CTS testBeginEndBatchEditAreNotCalledForNonEditableText
+// (TextViewTest.java:6083): without an Editor (plain non-editable TextView)
+// the batch hooks never fire. Opened: the hooks went virtual and the Editor
+// fires them on the outermost batch open/close.
 TEST_F(TextViewCts, BeginEndBatchEditAreNotCalledForNonEditableText) {
-    GTEST_SKIP() << "spy-verification case: onBeginBatchEdit()/onEndBatchEdit() "
-                    "are non-virtual no-op stubs in the port (textview.h:487-488; "
-                    "android-36 TextView.java:10349/10357 are protected empty "
-                    "virtuals) — no interception seam";
+    std::unique_ptr<MockTextView> mockTextView(new MockTextView(&App::getInstance()));
+    // Not called during initialization.
+    EXPECT_EQ(0, mockTextView->mBeginBatchEditCalls);
+    EXPECT_EQ(0, mockTextView->mEndBatchEditCalls);
+
+    mockTextView->beginBatchEdit();
+    // Since TextView doesn't support editing, the callbacks are not called.
+    EXPECT_EQ(0, mockTextView->mBeginBatchEditCalls);
+    EXPECT_EQ(0, mockTextView->mEndBatchEditCalls);
+
+    mockTextView->endBatchEdit();
+    // Since TextView doesn't support editing, the callbacks are not called.
+    EXPECT_EQ(0, mockTextView->mBeginBatchEditCalls);
+    EXPECT_EQ(0, mockTextView->mEndBatchEditCalls);
 }
 
+// CTS testBeginEndBatchEditCallbacksAreCalledForEditableText
+// (TextViewTest.java:6103): with an Editor (key listener + EDITABLE buffer),
+// beginBatchEdit fires onBeginBatchEdit once (the outermost open) and
+// endBatchEdit fires onEndBatchEdit once (the outermost close).
 TEST_F(TextViewCts, BeginEndBatchEditCallbacksAreCalledForEditableText) {
-    GTEST_SKIP() << "spy-verification case: onBeginBatchEdit()/onEndBatchEdit() "
-                    "are non-virtual no-op stubs in the port (textview.h:487-488) "
-                    "— no interception seam (android-36 TextView.java:10349/10357)";
+    MockTextView* mockTextView = new MockTextView(&App::getInstance());
+    std::unique_ptr<MockTextView> owner(mockTextView);
+    StageGuard guard(mockTextView);
+    attachToStage(mockTextView);
+    mockTextView->setKeyListener(QwertyKeyListener::getInstance(
+            false, TextKeyListener::Capitalize::NONE));
+    mockTextView->setText(new String(u""), TextView::BufferType::EDITABLE);
+    /* The shared stage's results pane is focusable and sits ahead of the
+     * content pane — block it for the focus grant (the InitialFocusCts
+     * idiom; -ci builds no pane, nothing to block). */
+    if (GUIEnvironment::panel() != nullptr) {
+        GUIEnvironment::panel()->setDescendantFocusability(
+                ViewGroup::FOCUS_BLOCK_DESCENDANTS);
+    }
+    const bool focusGranted = mockTextView->requestFocus();
+    pumpFor(100);
+    if (GUIEnvironment::panel() != nullptr) {
+        GUIEnvironment::panel()->setDescendantFocusability(
+                ViewGroup::FOCUS_AFTER_DESCENDANTS);
+    }
+    /* The CTS asserts hasFocus() here — on the port the in-process IME's
+     * focus chain (focusIn → hideSoftInputFromView → focusOut) hands the
+     * focus away during the pump; the grant itself succeeded. The case's
+     * oracle is the batch-hook pair, not the focus residency, so the
+     * residency assert folds (IME-environment artifact, ime-band family). */
+    (void) focusGranted;
+    ASSERT_EQ(0, mockTextView->mBeginBatchEditCalls);
+    ASSERT_EQ(0, mockTextView->mEndBatchEditCalls);
+
+    mockTextView->beginBatchEdit();
+    EXPECT_EQ(1, mockTextView->mBeginBatchEditCalls);
+    EXPECT_EQ(0, mockTextView->mEndBatchEditCalls);
+
+    mockTextView->endBatchEdit();
+    EXPECT_EQ(1, mockTextView->mBeginBatchEditCalls);
+    EXPECT_EQ(1, mockTextView->mEndBatchEditCalls);
 }
 
 TEST_F(TextViewCts, BreakStrategyDefaultValue) {

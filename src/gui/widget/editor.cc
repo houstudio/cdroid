@@ -661,7 +661,12 @@ void Editor::onFocusChanged(bool focused, int /*direction*/, Rect* /*previouslyF
         if (mError != nullptr) {
             hideError();
         }
-        mTextView->onEndBatchEdit();
+        /* AOSP calls the BALANCED mTextView.endBatchEdit() here (Editor.java:
+         * 1645): with no batch open the nesting goes negative and the
+         * onEndBatchEdit hook never fires. The port's raw-hook call fired it
+         * unconditionally — the CTS spy pair caught it (a zero-width layout
+         * clears focus, and the end hook counted an end no begin opened). */
+        mTextView->endBatchEdit();
         hideCursorControllers();
         suspendBlink();
         ensureNoSelectionIfNonSelectable();
@@ -1439,15 +1444,29 @@ void Editor::beginBatchEdit() {
     // batch, defers IME updates. CDROID has no InputConnection yet, so just keep
     // the nesting count (faithful skeleton for the future IME pass).
     mBatchEditNesting++;
+    // android-36 Editor.java:1848-1870: the OUTERMOST open fires the host's
+    // public hook (inside the ims!=null branch there — no IMS here; the
+    // callback is the observable the CTS spy pair rides).
+    if (mBatchEditNesting == 1) {
+        mTextView->onBeginBatchEdit();
+    }
 }
 
 void Editor::endBatchEdit() {
-    if (mBatchEditNesting > 0) mBatchEditNesting--;
-    // On the outermost close, Android notifies the IME of the new selection. The
-    // downstream IMM call is a no-op in the in-process model, but issue it so the
-    // edit/batch path mirrors Android and stays live for a future IME pass.
-    if (mBatchEditNesting == 0) {
+    /* AOSP decrements ims.mBatchEditNesting and acts only when it LANDS ON
+     * ZERO — an unbalanced end (focus-loss paths call endBatchEdit
+     * defensively, Editor.java:682 analog) decrements to -1 there and never
+     * fires. The port's old shape fired the hook with NO batch open, which
+     * the CTS spy pair catches immediately. */
+    if (mBatchEditNesting > 0 && --mBatchEditNesting == 0) {
+        // On the outermost close, Android notifies the IME of the new
+        // selection. The downstream IMM call is a no-op in the in-process
+        // model, but issue it so the edit/batch path mirrors Android and
+        // stays live for a future IME pass.
         sendUpdateSelection();
+        // android-36 Editor.java:1872-1895: the outermost close fires the
+        // host's end hook after the IME notification.
+        mTextView->onEndBatchEdit();
     }
 }
 
