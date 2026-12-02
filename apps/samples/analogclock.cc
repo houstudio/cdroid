@@ -1,5 +1,6 @@
 #include<cdroid.h>
 #include<cdlog.h>
+#include<drawable/icon.h>   // the hands install as Icons (AnalogClock.java:225)
 using namespace cdroid;
 
 /*watch's picture got from https://amazfitwatchfaces.com*/
@@ -15,9 +16,9 @@ int main(int argc,const char*argv[]){
     };
     Window*w=new Window(0,0,-1,-1);
     AnalogClock*clk=new AnalogClock(&app);
-    clk->setDial(app.getDrawable(fwid("clock_dial")));
-    clk->setHourHand(app.getDrawable(fwid("clock_hand_hour")));
-    clk->setMinuteHand(app.getDrawable(fwid("clock_hand_minute")));
+    clk->setDial(Icon::createWithResource(&app, fwid("clock_dial")));
+    clk->setHourHand(Icon::createWithResource(&app, fwid("clock_hand_hour")));
+    clk->setMinuteHand(Icon::createWithResource(&app, fwid("clock_hand_minute")));
     // clock_hand_second does not exist in the framework res set (the old string
     // call silently set a null second hand).
     w->addView(clk);
