@@ -190,6 +190,8 @@ public:
     // Ported from Android KeyEvent.getKeyData: fills `results` from the loaded key
     // map. Returns false if the key has no display label (unmapped key).
     bool getKeyData(KeyData& results) const;
+    /* android-36 KeyEvent.java:3433: the device map's printing classifier. */
+    bool isPrintingKey() const;
     inline nsecs_t getDownTime() const { return mDownTime; }
     bool hasNoModifiers()const;
     bool hasModifiers(int modifiers)const;

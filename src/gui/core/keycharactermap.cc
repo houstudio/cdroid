@@ -1,16 +1,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <core/inputdevice.h>
+#include <view/keyevent.h>
 #include <private/inputeventlabels.h>
 #include <private/keycharactermap.h>
 #include <core/tokenizer.h>
-#include <cdtypes.h>
-#include <cdlog.h>
+#include <porting/cdtypes.h>
+#include <porting/cdlog.h>
 #include <fstream>
 #include <chrono>
 #include <mutex>
 #include <core/iostreams.h>   // AssetInputStream
 #include <core/app.h>
+#include <text/character.h>
 // Enables debug output for the parser.
 #define DEBUG_PARSER 0
 
@@ -57,7 +59,7 @@ static const Modifier modifiers[] = {
         { "lalt", AMETA_ALT_LEFT_ON },
         { "ralt", AMETA_ALT_RIGHT_ON },
         { "ctrl", AMETA_CTRL_ON },
-        { "lctrl", AMETA_CTRL_LEFT_ON },
+        { "lctrl", KeyEvent::META_CTRL_LEFT_ON },
         { "rctrl", AMETA_CTRL_RIGHT_ON },
         { "meta", AMETA_META_ON },
         { "lmeta", AMETA_META_LEFT_ON },
@@ -323,6 +325,7 @@ bool KeyCharacterMap::getFallbackAction(int32_t keyCode, int32_t metaState,
 
 char16_t KeyCharacterMap::getMatch(int32_t keyCode, const char16_t* chars, size_t numChars,
         int32_t metaState) const {
+    if (chars == nullptr) throw std::invalid_argument("chars must not be null.");
     char16_t result = 0;
     const Key* key;
     if (getKey(keyCode, &key)) {
@@ -353,6 +356,7 @@ char16_t KeyCharacterMap::getMatch(int32_t keyCode, const char16_t* chars, size_
 
 bool KeyCharacterMap::getEvents(int32_t deviceId, const char16_t* chars, size_t numChars,
         std::vector<KeyEvent>& outEvents) const {
+    if (chars == nullptr) throw std::invalid_argument("chars must not be null.");
     nsecs_t now = std::chrono::steady_clock::now().time_since_epoch().count();// systemTime(SYSTEM_TIME_MONOTONIC);
      
     for (size_t i = 0; i < numChars; i++) {
@@ -1220,6 +1224,54 @@ Error:
     }
     LOGE("%s: Malformed character literal.", mTokenizer->getLocation().c_str());
     return BAD_VALUE;
+}
+
+
+
+/* android-36 KeyCharacterMap.java:703: printing == the display label's
+ * Character.getType is not a separator/control/format category. */
+bool KeyCharacterMap::isPrintingKey(int32_t keyCode) const {
+    const int type = Character::getType((int) getDisplayLabel(keyCode));
+    switch (type) {
+        case Character::SPACE_SEPARATOR:
+        case Character::LINE_SEPARATOR:
+        case Character::PARAGRAPH_SEPARATOR:
+        case Character::CONTROL:
+        case Character::FORMAT:
+            return false;
+        default:
+            return true;
+    }
+}
+
+
+/* android-36 KeyCharacterMap.java:647-666: fills display label, number and the
+ * [none, shift, alt, shift+alt] characters. java:648-651's meta-length check has
+ * no C++ expression (KeyData.meta is a fixed char[4]). */
+bool KeyCharacterMap::getKeyData(int32_t keyCode, KeyData& results) const {
+    const char16_t displayLabel = getDisplayLabel(keyCode);
+    if (displayLabel == 0) return false;
+    results.displayLabel = displayLabel;
+    results.number = getNumber(keyCode);
+    results.meta[0] = getCharacter(keyCode, 0);
+    results.meta[1] = getCharacter(keyCode, KeyEvent::META_SHIFT_ON);
+    results.meta[2] = getCharacter(keyCode, KeyEvent::META_ALT_ON);
+    results.meta[3] = getCharacter(keyCode, KeyEvent::META_ALT_ON | KeyEvent::META_SHIFT_ON);
+    return true;
+}
+
+/* android-36 KeyCharacterMap.java:783-798, answered from the default map: the
+ * port has no InputManager device table to consult. */
+bool KeyCharacterMap::deviceHasKey(int32_t keyCode) {
+    KeyCharacterMap* map = getDefault();
+    return (map != nullptr) && (map->getDisplayLabel(keyCode) != 0);
+}
+
+std::vector<bool> KeyCharacterMap::deviceHasKeys(const std::vector<int>& keyCodes) {
+    std::vector<bool> result;
+    result.reserve(keyCodes.size());
+    for (int code : keyCodes) result.push_back(deviceHasKey(code));
+    return result;
 }
 
 } // namespace cdroid

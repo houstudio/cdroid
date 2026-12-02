@@ -75,6 +75,11 @@ bool KeyEvent::getKeyData(KeyData& results) const {
     return true;
 }
 
+bool KeyEvent::isPrintingKey() const {
+    const KeyCharacterMap* map = getKeyCharacterMap();
+    return (map != nullptr) && map->isPrintingKey(mKeyCode);
+}
+
 KeyEvent* KeyEvent::obtain(){
     KeyEvent*ev = PooledInputEventFactory::getInstance().createKeyEvent();
     ev->prepareForReuse();

@@ -299,9 +299,9 @@ TEST_F(KeyEventCtsTest, MetaKeyStates) {
 }
 
 TEST_F(KeyEventCtsTest, GetDeadChar) {
-    GTEST_SKIP() << "framework gap: dead-key combination table not ported. android-36 KeyEvent.java:1849: "
-                    "public static int getDeadChar(int accent, int c) (delegates to "
-                    "KeyCharacterMap.getDeadChar, also not ported).";
+    GTEST_SKIP() << "framework gap: KeyEvent.getDeadChar delegates to the KCM dead-key table, "
+                    "which is blocked on the gui target's unicode include order (system ICU "
+                    "headers shadow the bundled myicu normalizer).";
 }
 
 TEST_F(KeyEventCtsTest, GetKeyData) {
@@ -656,9 +656,15 @@ TEST_F(KeyEventCtsTest, IsSystem) {
 }
 
 TEST_F(KeyEventCtsTest, IsPrintingKey) {
-    GTEST_SKIP() << "framework gap: printing-key classifier not ported. android-36 KeyEvent.java:3433: "
-                    "public boolean isPrintingKey() (delegates to KeyCharacterMap.isPrintingKey) "
-                    "is not ported.";
+    /* android-36 KeyEventTest.java:592-610: the Character category constants land
+     * on key codes 12..16 (KEYCODE_5..9) plus KEYCODE_0, all printing keys; the
+     * classifier is the device map's isPrintingKey. */
+    const int codes[] = {12, 13, 14, 15, 16, KeyEvent::KEYCODE_0};
+    for (int code : codes) {
+        mKeyEvent = KeyEvent::obtain(mDownTime, mEventTime, KeyEvent::ACTION_DOWN,
+                code, 0, 0, 0, 0, 0, 0);
+        EXPECT_TRUE(mKeyEvent->isPrintingKey()) << "keyCode=" << code;
+    }
 }
 
 TEST_F(KeyEventCtsTest, IsMediaSessionKey) {

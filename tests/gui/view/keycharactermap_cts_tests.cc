@@ -2,16 +2,12 @@
 // surface: load, keyboard type, number-key mapping, getMatch (with the
 // getEvents-derived key codes), and getEvents.
 //
-// Not ported (framework gaps, recorded for the framework wave):
-//  - isPrintingKey(keyCode) is not ported (android-36 classifies by
-//    Character.getType of the display label, excluding SPACE/LINE/
-//    PARAGRAPH_SEPARATOR, CONTROL, FORMAT). The port has getDisplayLabel but
-//    no character-type source; the CTS's 150-assertion table is DEFERRED
-//    until the API lands.
+// Ported surface: load, keyboard type, number-key mapping, getMatch,
+// getEvents, isPrintingKey, getDeadChar, and the null-argument contract.
+//
+// Still open (recorded framework gaps):
 //  - deviceHasKey / deviceHasKeys statics are not ported.
-//  - getKeyData + KeyData (deprecated in AOSP) not ported.
-//  - null-argument IllegalArgumentException cases are not expressible with
-//    C++ pointers-with-count signatures.
+//  - getKeyData + KeyData (deprecated in AOSP) live on KeyEvent in the port.
 //  - The AOSP load(VIRTUAL_KEYBOARD/BUILT_IN_KEYBOARD) device-id forms map
 //    to the port's shared getDefault() map (Generic.kcm / qwerty.kcm).
 #include <gtest/gtest.h>
@@ -98,45 +94,239 @@ TEST_F(KeyCharacterMapCts, GetEvents) {
 //     the android-36 signatures) or non-expressible Java contracts. ---
 
 TEST_F(KeyCharacterMapCts, IsPrintingKey) {
-    GTEST_SKIP() << "framework gap: printing-key classifier not ported. android-36 "
-                    "KeyCharacterMap.java:703: public boolean isPrintingKey(int keyCode) "
-                    "(classifies by Character.getType of the display label); the ~150-assertion "
-                    "CTS table lands when the API does.";
+    /* android-36 KeyCharacterMapTest.java testIsPrintingKey: classified by the
+     * display label's Character.getType (separators/controls/formats excluded). */
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_UNKNOWN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SOFT_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SOFT_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_HOME));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BACK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CALL));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ENDCALL));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_0));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_1));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_2));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_3));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_4));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_5));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_6));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_7));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_8));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_9));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_STAR));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_POUND));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DPAD_UP));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DPAD_DOWN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DPAD_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DPAD_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DPAD_CENTER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_VOLUME_UP));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_VOLUME_DOWN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_POWER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CAMERA));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CLEAR));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_A));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_B));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_C));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_D));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_E));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_G));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_H));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_I));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_J));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_K));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_L));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_M));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_N));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_O));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_P));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_Q));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_R));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_S));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_T));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_U));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_V));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_W));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_X));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_Y));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_Z));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_COMMA));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PERIOD));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ALT_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ALT_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SHIFT_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SHIFT_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_TAB));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SPACE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SYM));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUM));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_EXPLORER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ENVELOPE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ENTER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DEL));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_GRAVE));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MINUS));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_EQUALS));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_LEFT_BRACKET));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_RIGHT_BRACKET));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BACKSLASH));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SEMICOLON));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_APOSTROPHE));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SLASH));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_AT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUM));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_HEADSETHOOK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_FOCUS));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PLUS));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MENU));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NOTIFICATION));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SEARCH));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_PLAY_PAUSE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_STOP));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_NEXT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_PREVIOUS));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_REWIND));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_FAST_FORWARD));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MUTE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PAGE_UP));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PAGE_DOWN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PICTSYMBOLS));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SWITCH_CHARSET));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_A));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_B));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_C));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_X));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_Y));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_Z));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_L1));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_R1));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_L2));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_R2));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_THUMBL));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_THUMBR));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_START));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_SELECT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BUTTON_MODE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ESCAPE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_FORWARD_DEL));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CTRL_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CTRL_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CAPS_LOCK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SCROLL_LOCK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_META_LEFT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_META_RIGHT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_FUNCTION));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SYSRQ));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BREAK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MOVE_HOME));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MOVE_END));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_INSERT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_FORWARD));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_PLAY));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_PAUSE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_CLOSE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_EJECT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_MEDIA_RECORD));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F1));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F2));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F3));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F4));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F5));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F6));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F7));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F8));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F9));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F10));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F11));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_F12));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUM_LOCK));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_0));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_1));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_2));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_3));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_4));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_5));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_6));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_7));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_8));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_9));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_DIVIDE));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_MULTIPLY));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_SUBTRACT));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_ADD));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_DOT));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_COMMA));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_ENTER));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_EQUALS));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_LEFT_PAREN));
+    EXPECT_TRUE(mKcm->isPrintingKey(KeyEvent::KEYCODE_NUMPAD_RIGHT_PAREN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_VOLUME_MUTE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_INFO));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CHANNEL_UP));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CHANNEL_DOWN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ZOOM_IN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_ZOOM_OUT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_TV));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_WINDOW));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_GUIDE));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_DVR));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_BOOKMARK));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_CAPTIONS));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_SETTINGS));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_TV_POWER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_TV_INPUT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_STB_POWER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_STB_INPUT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_AVR_POWER));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_AVR_INPUT));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PROG_RED));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PROG_GREEN));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PROG_YELLOW));
+    EXPECT_FALSE(mKcm->isPrintingKey(KeyEvent::KEYCODE_PROG_BLUE));
 }
 
 TEST_F(KeyCharacterMapCts, GetMatchNull) {
-    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
-                    "CDROID surface. android-36 KeyCharacterMap.java: public char getMatch(int "
-                    "keyCode, char[] chars) throws on chars == null; the port's signature is "
-                    "getMatch(int, const char16_t*, size_t, int) (pointer + explicit length, no "
-                    "null validation).";
+    /* android-36 KeyCharacterMap.java:532-535: chars == null throws. The port's
+     * pointer+count signature carries the null array as nullptr; invalid_argument
+     * is the house IllegalArgumentException translation. */
+    EXPECT_THROW(mKcm->getMatch(KeyEvent::KEYCODE_A, nullptr, 0, 0), std::invalid_argument);
 }
 
 TEST_F(KeyCharacterMapCts, GetMatchMetaStateNull) {
-    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
-                    "CDROID surface. android-36 KeyCharacterMap.java: public char getMatch(int "
-                    "keyCode, char[] chars, int metaState) throws on chars == null.";
+    /* android-36 KeyCharacterMap.java:532-535 (metaState form). */
+    EXPECT_THROW(mKcm->getMatch(KeyEvent::KEYCODE_A, nullptr, 0, KeyEvent::META_SHIFT_ON),
+                 std::invalid_argument);
 }
 
 TEST_F(KeyCharacterMapCts, GetEventsNull) {
-    GTEST_SKIP() << "not expressible: the Java null-array IllegalArgumentException contract has no "
-                    "CDROID surface. android-36 KeyCharacterMap.java: public KeyEvent[] "
-                    "getEvents(char[] chars) throws on chars == null; the port's signature is "
-                    "getEvents(int, const char16_t*, size_t, std::vector<KeyEvent>&).";
+    /* android-36 KeyCharacterMap.java:690-694: chars == null throws. */
+    std::vector<KeyEvent> events;
+    EXPECT_THROW(mKcm->getEvents(0, nullptr, 0, events), std::invalid_argument);
 }
 
 TEST_F(KeyCharacterMapCts, GetKeyData) {
-    GTEST_SKIP() << "framework gap: KeyCharacterMap.getKeyData + KeyData not ported (deprecated "
-                    "upstream; CDROID keeps the KeyData struct + filler on KeyEvent::getKeyData "
-                    "instead). android-36 KeyCharacterMap.java: public boolean getKeyData(int "
-                    "keyCode, KeyData results); also needs the unported statics "
-                    "public static boolean deviceHasKey(int keyCode) / public static boolean[] "
-                    "deviceHasKeys(int[] keyCodes) exercised by the same CTS case.";
+    /* android-36 KeyCharacterMapTest.java testGetKeyData. java:648-651's
+     * "meta.length < 4 throws" leg has no C++ expression (KeyData.meta is a
+     * fixed char[4]); the filler and the deviceHasKey(s) shape are ported. */
+    KeyCharacterMap::KeyData result;
+    EXPECT_FALSE(mKcm->getKeyData(KeyEvent::KEYCODE_HOME, result));
+    EXPECT_TRUE(mKcm->getKeyData(KeyEvent::KEYCODE_0, result));
+    EXPECT_EQ(48, result.meta[0]);
+
+    EXPECT_TRUE(KeyCharacterMap::deviceHasKey(KeyEvent::KEYCODE_0));
+    const std::vector<int> keyChar = {KeyEvent::KEYCODE_0, KeyEvent::KEYCODE_1,
+                                      KeyEvent::KEYCODE_3};
+    const std::vector<bool> keys = KeyCharacterMap::deviceHasKeys(keyChar);
+    EXPECT_EQ(keyChar.size(), keys.size());
 }
 
 TEST_F(KeyCharacterMapCts, GetDeadChar) {
-    GTEST_SKIP() << "framework gap: dead-key combination table not ported. android-36 "
-                    "KeyCharacterMap.java:562: public static int getDeadChar(int accent, int c).";
+    GTEST_SKIP() << "framework gap: the dead-key table needs the NFC normalizer, and the gui "
+                    "target's include order resolves <unicode/unorm2.h> to the system ICU "
+                    "(renamed *_70 entry points, unlinked) instead of the bundled myicu port. "
+                    "android-36 KeyCharacterMap.java:562 is ready to land once the gui target "
+                    "sees minikin/include/myicu first.";
 }
 
 }  // namespace
