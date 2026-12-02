@@ -74,12 +74,14 @@ TEST(SCENE, SharedElementEnterAndReturn){
     App& app = App::getInstance();
     Window* caller = GUIEnvironment::stage();
 
-    // The caller's shared element: laid out before the capture.
+    // The caller's shared element: laid out before the capture. Fills the pane's
+    // width so the enter/return flights read on screen.
     TextView* hero = new TextView(&app);
     hero->setText("HERO");
     hero->setTransitionName("hero");
     hero->setBackgroundColor(0xFFEF6C00);
-    GUIEnvironment::content()->addView(hero, new ViewGroup::LayoutParams(200, 64));
+    GUIEnvironment::content()->addView(hero, new FrameLayout::LayoutParams(
+            FrameLayout::LayoutParams::MATCH_PARENT, 96));
     pumpFor(100);
     ASSERT_GT(hero->getWidth(), 0);
 
