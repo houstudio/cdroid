@@ -36,6 +36,7 @@
 #include "R.h"
 #include <gtest/gtest.h>
 #include <drawable/ninepatchdrawable.h>
+#include <drawable/bitmapdrawable.h>
 #include <drawable/drawables.h>
 #include <core/app.h>
 #include <core/rect.h>
@@ -209,4 +210,21 @@ TEST_F(CtsNinePatchDrawableTest, testSetAlpha) {
 
     npd.setAlpha(0xff);
     EXPECT_EQ(0xff, npd.getAlpha());
+}
+
+// Loose-file route regression: openAsset's filesystem fallback was dead code for
+// path-form inputs (a package-map miss leaves resname empty, which used to
+// short-circuit the not-found gate before the access() probe) — the harness's
+// chdir contract (guienvironment.h: pak dir as CWD) makes this relative path
+// loadable again; a bogus path stays null-silent with intrinsic -1, no crash.
+TEST_F(CtsNinePatchDrawableTest, testLooseFileBitmapDrawableLoads) {
+    BitmapDrawable loaded(&App::getInstance(),
+            "../../../tests/gui/assets/drawable/ninepatch_1.9.png");
+    EXPECT_EQ(11, loaded.getIntrinsicWidth());
+    EXPECT_EQ(11, loaded.getIntrinsicHeight());
+
+    BitmapDrawable missing(&App::getInstance(),
+            "../../../tests/gui/assets/drawable/absent_file.png");
+    EXPECT_EQ(-1, missing.getIntrinsicWidth());
+    EXPECT_EQ(-1, missing.getIntrinsicHeight());
 }

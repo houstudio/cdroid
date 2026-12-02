@@ -260,7 +260,13 @@ Asset* ContextImpl::openAsset(const std::string&fullresid) {
         }
     }
     if(asset) return asset;
-    if( fullresid.empty() || resname.empty() || (access(fullresid.c_str(),F_OK)<0)){
+    /* Path-form inputs reach here with an EMPTY resname by construction:
+     * getResource writes the out-param only on a package-map hit, and a loose
+     * path's default package (the manifest name) never matches the
+     * exe-basename registration key — the old resname.empty() term
+     * short-circuited before access(), making this filesystem fallback dead
+     * code for the loose-file route. The probe is the gate. */
+    if( fullresid.empty() || (access(fullresid.c_str(),F_OK)<0)){
         LOGD("resoure:\"%s\" not found",fullresid.c_str());
         return nullptr;
     }
