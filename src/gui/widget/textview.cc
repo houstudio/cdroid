@@ -7421,7 +7421,13 @@ CharSequence* TextView::removeSuggestionSpans(CharSequence* text) {
 }
 
 bool TextView::hasPasswordTransformationMethod()const {
-    return mTransformation;
+    /* android-36 TextView.java: `mTransformation instanceof
+     * PasswordTransformationMethod`. The old truthiness test said "yes" for ANY
+     * installed transformation - a single-line edit carries a
+     * SingleLineTransformationMethod - so canCopy/canCut/canSelectAllText all
+     * returned false, the floating selection menu was populated with ZERO items
+     * (menu size=0, nothing to draw) and the text popup appeared "closed". */
+    return dynamic_cast<const PasswordTransformationMethod*>(mTransformation) != nullptr;
 }
 
 float TextView::getLeftFadingEdgeStrength() {
