@@ -754,31 +754,29 @@ TEST_F(VisibilityCts, OnAppear) {
 // testOnDisppear (sic - upstream method name): the removed-view leg passes a
 // null endValues; the visibility-flip leg passes the live endValues.
 TEST_F(VisibilityCts, OnDisppear) {
+    // CTS reuses one `transition` local; both Java instances live to method end
+    // (the 2nd resetListener removes mListener from the 1st), so no block scopes.
     // First, test with overlay
-    {
-        enterScene("scene5");
-        DisappearTransition transition(true);
-        useTransition(transition);
-        TransitionManager::go(loadScene("scene4"), &transition);
-        waitForStart();
-        pumpUntil([&transition] { return *transition.onDisappearCalled; }, 500);
-        EXPECT_TRUE(*transition.onDisappearCalled);
-        // No need to end the transition since DisappearTransition doesn't create
-        // any animators.
-    }
+    enterScene("scene5");
+    DisappearTransition withOverlay(true);
+    useTransition(withOverlay);
+    TransitionManager::go(loadScene("scene4"), &withOverlay);
+    waitForStart();
+    pumpUntil([&] { return *withOverlay.onDisappearCalled; }, 500);
+    EXPECT_TRUE(*withOverlay.onDisappearCalled);
+    // No need to end the transition since DisappearTransition doesn't create
+    // any animators.
 
     // Next test without overlay
-    {
-        enterScene("scene5");
-        DisappearTransition transition(false);
-        useTransition(transition);
-        View* text = mSceneRoot->findViewById(gui_test::R::id::text);
-        ASSERT_NE(text, nullptr);
-        TransitionManager::beginDelayedTransition(mSceneRoot, &transition);
-        text->setVisibility(View::GONE);
-        pumpUntil([&transition] { return *transition.onDisappearCalled; }, 500);
-        EXPECT_TRUE(*transition.onDisappearCalled);
-    }
+    enterScene("scene5");
+    DisappearTransition noOverlay(false);
+    useTransition(noOverlay);
+    View* text = mSceneRoot->findViewById(gui_test::R::id::text);
+    ASSERT_NE(text, nullptr);
+    TransitionManager::beginDelayedTransition(mSceneRoot, &noOverlay);
+    text->setVisibility(View::GONE);
+    pumpUntil([&] { return *noOverlay.onDisappearCalled; }, 500);
+    EXPECT_TRUE(*noOverlay.onDisappearCalled);
 }
 
 // testApplyingTwoVisibility: both children of the set must animate the same
