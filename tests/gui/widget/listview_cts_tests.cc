@@ -669,19 +669,34 @@ protected:
         const float x = list->getWidth() / 2.f;
         const float y = list->getHeight() / 2.f;
         const nsecs_t downTime = SystemClock::uptimeMillis();
-        nsecs_t lastEventTime = downTime;
-        auto nextEventTime = [&lastEventTime]() {
-            const nsecs_t now = SystemClock::uptimeMillis();
-            lastEventTime = (now > lastEventTime) ? now : lastEventTime + 1;
-            return lastEventTime;
+        /* Synthetic strictly-increasing event timebase. The gesture's own
+         * contract is "a 16ms fast drag" - wall-clock timestamps made the
+         * computed velocity machine-dependent: on a fast host two samples
+         * landed in the same millisecond (dt=0, the LSQ arm skipped them),
+         * while on a slow VM the real gaps spread the same 300px over
+         * hundreds of milliseconds, so the tracker's recent window held only
+         * {last move, UP-at-the-same-position} and the velocity collapsed to
+         * 0 - no fling arm qualified and the absorb never fired
+         * (CDROID_FAKE_SLOW=100 reproduces it on any host). A synthetic
+         * timebase is deterministic on both ends: the velocity is always
+         * 300px per 16ms span. */
+        nsecs_t synthEventTime = downTime;
+        auto nextEventTime = [&synthEventTime]() {
+            synthEventTime += 4;   // monotone by construction, independent of the wall clock
+            return synthEventTime;
         };
         dispatchTouch(list, MotionEvent::ACTION_DOWN, x, y, downTime, downTime);
         tracePoint("down", -1, x, y);
+        /* Diagnostic knob: simulate the slow-VM inter-event gap so the
+         * velocity starvation shape (real-clock timestamps spread over a long
+         * span => computed fling velocity under the minimum) reproduces on a
+         * fast host. CDROID_FAKE_SLOW=<ms> pads every pump between moves. */
+        static const int fakeSlow = getenv("CDROID_FAKE_SLOW") ? atoi(getenv("CDROID_FAKE_SLOW")) : 0;
         float fx = x, fy = y;
         for (int i = 0; i < 4; i++) {
             fx = x + deltaX * i / 4.f;
             fy = y + deltaY * i / 4.f;
-            pumpFor(4);
+            pumpFor(4 + fakeSlow);
             dispatchTouch(list, MotionEvent::ACTION_MOVE, fx, fy, downTime, nextEventTime());
             tracePoint("move", i, fx, fy);
         }
@@ -690,16 +705,21 @@ protected:
         for (int extra = 0; extra < 8 && edge->getDistance() <= 0.f; extra++) {
             fx += stepX;
             fy += stepY;
-            pumpFor(4);
+            pumpFor(4 + fakeSlow);
             dispatchTouch(list, MotionEvent::ACTION_MOVE, fx, fy, downTime, nextEventTime());
             tracePoint("extra", extra, fx, fy);
         }
         ASSERT_GT(edge->getDistance(), 0.f)
                 << "no stretch even after the extended drag: firstVisible="
                 << list->getFirstVisiblePosition() << " scrollY=" << list->getScrollY();
-        tracePoint("preup", -1, fx, fy);
-        dispatchTouch(list, MotionEvent::ACTION_UP, fx, fy, downTime, nextEventTime());
-        tracePoint("postup", -1, fx, fy);   // immediate post-UP state (before settling)
+        /* CTS contract (StretchEdgeUtil.emulateDragGesture:248-316): the UP
+         * lands at the DRAG ENDPOINT - one step beyond the last move - so the
+         * tracker's final sample is another +step/4ms of positive velocity,
+         * never a same-position zero-displacement sample diluting the fit. */
+        tracePoint("preup", -1, fx + stepX, fy + stepY);
+        dispatchTouch(list, MotionEvent::ACTION_UP, fx + stepX, fy + stepY,
+                downTime, nextEventTime());
+        tracePoint("postup", -1, fx + stepX, fy + stepY);   // immediate post-UP state (before settling)
         pumpFrames(5, 16);   // runOnMainAndDrawSync after the injection
         tracePoint("done", -1, fx, fy);
     }
@@ -1959,11 +1979,11 @@ TEST_F(ListViewCts, FlingWhileStretchedTop) {
      *   - fling arm: AbsListView.java:5040 edgeReached passes
      *     mScroller.getCurrVelocity(), negative while the fling travels up.
      * EdgeEffect.onAbsorb only takes abs in its GLOW branch; the STRETCH branch
-     * keeps the sign (EdgeEffect.java onAbsorb), so a negative value here is the
-     * fling's own velocity, not a bug. What this case proves is that the
-     * stretch absorbed the fling; the direction belongs to the arm that
-     * delivered it. */
-    ASSERT_NE(edgeEffect->onAbsorbVelocity, 0);
+     * keeps the sign - but the CTS contract (ListViewTest.java:1281) asserts
+     * STRICTLY POSITIVE: the synthetic-timebase gesture guarantees the UP
+     * touch-up arm fires synchronously with the tracker's signed positive
+     * velocity, so the original assertion is restored. */
+    ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
 
     hideStretch(stretch);
 }
@@ -1993,8 +2013,8 @@ TEST_F(ListViewCts, FlingWhileStretchedBottom) {
             << " finished=" << edgeEffect->isFinished()
             << " firstVisible=" << stretch->getFirstVisiblePosition()
             << " scrollY=" << stretch->getScrollY();
-    /* Signed by design — see the Top twin's note (touch-up arm vs edgeReached). */
-    ASSERT_NE(edgeEffect->onAbsorbVelocity, 0);
+    /* CTS contract: strictly positive (see the Top twin's note). */
+    ASSERT_GT(edgeEffect->onAbsorbVelocity, 0);
 
     hideStretch(stretch);
 }
