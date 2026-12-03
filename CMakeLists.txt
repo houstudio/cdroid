@@ -66,6 +66,14 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_SOURCE_DIR}/cmake/modules)
 #set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=address -g")
 #set(CMAKE_LINKER_FLAGS_DEBUG "${CMAKE_LINKER_FLAGS_DEBUG} -fsanitize=address")
 
+# Canonical framework.apk path (one definition for the whole tree): it lives
+# beside cdroid.pak in src/gui's binary dir so every pak rule keeps its OUTPUTs
+# in one directory - the Makefile generator duplicates a rule whose outputs are
+# reachable from several directory fragments. The out-root framework.apk is an
+# in-recipe copy (see CreatePAK). Read by CreatePAK, the app/shared-lib paks and
+# the styleable generator.
+set(CDROID_FRAMEWORK_APK "${CMAKE_BINARY_DIR}/src/gui/framework.apk"
+    CACHE PATH "built framework.apk: the aapt2 -I input of every pak")
 include(cmake/depchecks.cmake)
 include(cmake/common_functions.cmake)
 include(cmake/options.cmake)

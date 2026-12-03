@@ -110,10 +110,10 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py --shared-lib
                     ${ResourceDIR} ${PakPath} ${rhpath}
                     --namespace ${PAK_NAMESPACE} --package-id ${PAK_PACKAGE_ID}
-                    --aapt2 ${CDROID_AAPT2} -I ${CMAKE_BINARY_DIR}/framework.apk
+                    --aapt2 ${CDROID_AAPT2} -I ${CDROID_FRAMEWORK_APK}
             COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PakPath} ${CMAKE_BINARY_DIR}
             DEPENDS ${_pak_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
-                    ${CMAKE_BINARY_DIR}/framework.apk
+                    ${CDROID_FRAMEWORK_APK}
             WORKING_DIRECTORY ${ResourceDIR}
             COMMENT "Package ${project} assets (shared-lib package-id ${PAK_PACKAGE_ID})")
         add_custom_target(${project}_assets DEPENDS "${PakPath}")
@@ -131,7 +131,6 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
         return()
     endif()
     set(extra_args "")
-    set(_framework_apk "${CMAKE_BINARY_DIR}/framework.apk")
     if(EXISTS "${CDROID_SDK_RES}")
         if("${project}" STREQUAL "cdroid")
             # Only cdroid.pak gets the full SDK framework res. The built framework.apk
@@ -140,7 +139,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             # extension attrs (pattern/frameDuration/wheelItemCount/...) that a stock
             # android.jar doesn't expose (private or absent).
             set(extra_args "${CDROID_AAPT2}" "${CDROID_ANDROID_JAR}" "${CDROID_SDK_RES}"
-                           "--framework-apk-out" "${_framework_apk}")
+                           "--framework-apk-out" "${CDROID_FRAMEWORK_APK}")
             if(CDROID_SDK_RES_FILTER AND EXISTS "${CDROID_SDK_RES_FILTER}")
                 list(APPEND extra_args "${CDROID_SDK_RES_FILTER}")
             endif()
@@ -160,7 +159,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             # --widgetex-apk lets app aapt2 link -I the fixed-id 0x02 shared lib so
             # widgetEx attrs resolve to 0x02 (matching the runtime styleable) instead
             # of being re-declared at 0x7f in the app's own arsc.
-            set(extra_args "${CDROID_AAPT2}" "${_framework_apk}"
+            set(extra_args "${CDROID_AAPT2}" "${CDROID_FRAMEWORK_APK}"
                            "--widgetex-apk" "${CMAKE_BINARY_DIR}/widgetex.apk")
             # Optional per-app knobs forwarded to pakbuilder:
             #   SHARED_RES_MODE link|merge — how shared resource libs reach the
@@ -226,9 +225,9 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
             # a fresh Make tree died with "No rule to make target
             # 'framework.apk'". pakbuilder writes it on every run, so
             # declaring it as an OUTPUT is honest for both generators.
-            list(APPEND _pak_extra_outputs "${_framework_apk}")
+            list(APPEND _pak_extra_outputs "${CDROID_FRAMEWORK_APK}")
         else()
-            list(APPEND _pak_dep_extra "${_framework_apk}")
+            list(APPEND _pak_dep_extra "${CDROID_FRAMEWORK_APK}")
             # App paks -I the root widgetex.apk, so they file-depend on it.
             # The shared widgetex build itself PRODUCES that root copy (see
             # the EMIT_SHARED_APK byproduct below) — adding it as its own
@@ -278,6 +277,16 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                 --dir "${_app_fonts_dir}" "${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
         message(STATUS "CreatePAK(${project}): app fonts -> ${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
     endif()
+    # Out-root framework.apk staging: a plain in-recipe copy, the same way the
+    # root cdroid.pak is staged below. Declaring the root path as a second
+    # OUTPUT is what made the Makefile generator duplicate the whole pak rule
+    # (its OUTPUT list spanned two directories); the file still lands in the
+    # out root for the runtime and for anything that keys off the path.
+    set(_framework_apk_cmd "")
+    if("${project}" STREQUAL "cdroid" AND EXISTS "${CDROID_SDK_RES}")
+        set(_framework_apk_cmd COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CDROID_FRAMEWORK_APK}" "${CMAKE_BINARY_DIR}")
+    endif()
     # OUTPUT-based rule (was an always-run custom target + unconditional cp):
     # rerun only when inputs change; the root copy is copy_if_different so an
     # unchanged pak stops bumping the root file's mtime (that churn relinked
@@ -288,6 +297,7 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                 ${project} ${ResourceDIR} ${PakPath} ${rhpath} ${extra_args}
         ${_app_fonts_cmd}
         ${_pak_shared_apk_cmd}
+        ${_framework_apk_cmd}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PakPath} ${CMAKE_BINARY_DIR}
         DEPENDS ${_pak_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py ${_pak_dep_extra}
         BYPRODUCTS ${_pak_byproducts} "${rhpath}"
@@ -434,11 +444,11 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
                         ${CMAKE_SOURCE_DIR}/src/gui/widgetEx
                         ${CMAKE_CURRENT_BINARY_DIR}/widgetex.pak
                         ${CMAKE_CURRENT_BINARY_DIR}/widgetex_pakbuild/widgetex_R.h
-                        ${CDROID_AAPT2} ${CMAKE_BINARY_DIR}/framework.apk
+                        ${CDROID_AAPT2} ${CDROID_FRAMEWORK_APK}
                         --widgetex-apk ${CMAKE_BINARY_DIR}/widgetex.apk
                         --filter ${_fw_filter}
                 DEPENDS ${_pwx_res_files} ${CMAKE_SOURCE_DIR}/scripts/pakbuilder.py
-                        ${CDROID_AAPT2} ${CMAKE_BINARY_DIR}/framework.apk
+                        ${CDROID_AAPT2} ${CDROID_FRAMEWORK_APK}
                         ${CMAKE_BINARY_DIR}/widgetex.apk ${_fw_filter}
                 BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/widgetex_pakbuild/widgetex_R.h"
                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}

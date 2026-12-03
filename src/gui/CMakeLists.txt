@@ -24,7 +24,14 @@ GetGitVersion(CDROID)
 message("VERSION=${CDROID_VERSION} ${CDROID_VERSION_MAJOR}.${CDROID_VERSION_MINOR}.${CDROID_VERSION_PATCH}
 CDROID_BUILD_NUMBER=${CDROID_BUILD_NUMBER} COMMIT_ID=${CDROID_COMMITID}")
 
-configure_file(core/build.h.cmake ${PROJECT_SOURCE_DIR}/core/build.h)
+# Generated build facts belong in the binary tree: writing build.h back into
+# the source tree dirtied it on every configure (and made the header-copy glob
+# race the generated copy). Two copies keep both consumers honest - the
+# library's own <core/build.h> lookup (PROJECT_BINARY_DIR is a BEFORE include
+# dir) and the public include tree the cmds/apps compile against.
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/include/gui/core)
+configure_file(core/build.h.cmake ${PROJECT_BINARY_DIR}/core/build.h)
+configure_file(core/build.h.cmake ${CMAKE_BINARY_DIR}/include/gui/core/build.h)
 configure_file(gui_features.h.cmake  ${PROJECT_BINARY_DIR}/gui_features.h)
 
 set(SOURCES_GUI
@@ -201,15 +208,22 @@ foreach(each_file ${filtered_files})
       DEPENDS "${PROJECT_SOURCE_DIR}/${each_file}"
       COMMENT "Public header ${each_file}")
   list(APPEND _public_header_outputs "${_hdr_dst}")
-  install(FILES  ${PROJECT_SOURCE_DIR}/${each_file} DESTINATION "${CMAKE_BINARY_DIR}/include/gui/${FILE_PATH}")
+  # No install() for the build-tree copies: they already live in the SDK's
+  # include tree (CMAKE_BINARY_DIR/include/gui) and an install() aimed at that
+  # same path only bloated cmake_install.cmake with one no-op line per header.
 endforeach(each_file)
 add_custom_target(cdroid_public_headers DEPENDS ${_public_header_outputs})
 add_dependencies(cdroid cdroid_public_headers)
-# The pak rule carries multi-directory outputs (cdroid.pak here + the root
-# framework.apk), so the Makefile generator emits it into BOTH umbrella
-# fragments; under make -j they ran two pakbuilder.py instances into the same
-# cdroid_pakbuild scratch (Errno 17). Serializing the umbrellas makes the
-# second fragment's copy an up-to-date no-op. Ninja dedups by output already.
+# The pak rules keep every OUTPUT in this directory (framework.apk lives beside
+# cdroid.pak now; the out-root copy is an in-recipe command, see CreatePAK), so
+# a rule can no longer leak into another directory's fragment through an OUTPUT
+# path. It still can through a BYPRODUCT: widget/R.h and widgetEx/widgetex_R.h
+# are pak byproducts that live in the source tree, the public-header copy rules
+# pick them up, and that makes cdroid_public_headers transitively depend on the
+# pak outputs - the Makefile generator then emits the pak recipe in BOTH
+# targets' build.make and `make -j` runs two pakbuilder.py instances against the
+# same scratch (Errno 17). Ordering the two targets makes CMake emit the recipe
+# once. Ninja dedups by output regardless.
 add_dependencies(cdroid_assets cdroid_public_headers)
 
 # --- pkg-config (cdroid.pc) public/private link split ---

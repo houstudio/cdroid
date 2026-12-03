@@ -16,12 +16,11 @@ set(_FW_STYLEABLE_INCLUDE ${PROJECT_SOURCE_DIR}/widget/framework_styleable_inclu
 # auto-rewrite drifted entries (--fix): the arsc is the single source of
 # truth, so the tables follow it instead of failing the build.
 set(_ATTRIDS_CHECK ${CMAKE_SOURCE_DIR}/scripts/check_attrids.py)
-set(_FRAMEWORK_APK ${CMAKE_BINARY_DIR}/framework.apk)
 add_custom_command(
     OUTPUT  ${PROJECT_SOURCE_DIR}/widget/framework_styleable.h
             ${PROJECT_SOURCE_DIR}/widget/framework_styleable.cc
     COMMAND ${Python_EXECUTABLE} ${_ATTRIDS_CHECK}
-            --framework-apk ${_FRAMEWORK_APK}
+            --framework-apk ${CDROID_FRAMEWORK_APK}
             --table ${CMAKE_SOURCE_DIR}/scripts/framework_attrids.txt
             --table ${CMAKE_SOURCE_DIR}/scripts/cdroid_attrids.txt
             --fix
@@ -43,7 +42,7 @@ add_custom_command(
             ${_FW_STYLEABLE_GEN}
             ${_FW_STYLEABLE_INCLUDE}
             ${_ATTRIDS_CHECK}
-            ${_FRAMEWORK_APK}
+            ${CDROID_FRAMEWORK_APK}
     COMMENT "Checking attr id tables, then generating widget/framework_styleable.{h,cc}"
     VERBATIM
 )
