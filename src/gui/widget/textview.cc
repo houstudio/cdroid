@@ -56,6 +56,8 @@
 #include <text/method/datetimekeylistener.h>
 #include <text/precomputedtext.h>
 #include <core/textutils.h>
+#include <text/spannablestring.h>
+#include <view/extractedtext.h>
 #include <porting/cdlog.h>
 #include <float.h>
 
@@ -6950,6 +6952,61 @@ bool TextView::setPrimaryClip(ClipData* clip) {
 // the selection. The AOSP ContentInfo/performReceiveContent pipeline is not
 // ported, so the clip's text splices directly (withFormatting collapses to
 // plain text until the styled-clip face lands).
+/* android-36 TextView.java:10233 — the IME pushes what it is editing. A full
+ * push replaces the text; a partial one (partialStartOffset >= 0) replaces just
+ * the covered range, and when the range already matches the pushed text only the
+ * spans are relocated (TextUtils.copySpansFrom with the range's offset). The
+ * selection is clamped into range afterwards (Java: clients are not trusted).
+ * FLAG_SELECTING rides MetaKeyKeyListener.start/stopSelecting, which the port
+ * does not carry — the flag arm is recorded here instead of half-implemented. */
+void TextView::setExtractedText(ExtractedText* text) {
+    if (text == nullptr) return;
+    Editable* content = getEditableText();
+    if (text->text != nullptr) {
+        if (content == nullptr) {
+            /* setText takes ownership of the CharSequence, but the IME's text is
+             * borrowed (Java reference semantics) — hand it an owned copy, span
+             * preserving when the pushed text is Spanned. */
+            CharSequence* owned = nullptr;
+            if (dynamic_cast<const Spanned*>(text->text) != nullptr) {
+                owned = new SpannableString(text->text, /*ignoreNoCopySpan=*/true);
+            } else {
+                owned = text->text->toString();
+            }
+            setText(owned, BufferType::EDITABLE);
+        } else {
+            int start = 0;
+            int end = (int) content->length();
+            if (text->partialStartOffset >= 0) {
+                const int N = (int) content->length();
+                start = std::min(text->partialStartOffset, N);
+                end = std::min(text->partialEndOffset, N);
+            }
+            removeParcelableSpans(content, start, end);
+            CharSequence* covered = content->subSequence(start, end);
+            const bool same = (covered != nullptr) && TextUtils::equals(covered, text->text);
+            delete covered;
+            if (same) {
+                if (Spanned* spanSource = dynamic_cast<Spanned*>(text->text)) {
+                    TextUtils::copySpansFrom(spanSource, 0, end - start,
+                            make_span_filter<ParcelableSpan>(), content, start);
+                }
+            } else {
+                content->replace(start, end, *text->text);
+            }
+        }
+    }
+
+    Spannable* sp = dynamic_cast<Spannable*>(&getText());
+    if (sp != nullptr) {
+        const int N = (int) sp->length();
+        int start = std::max(0, std::min(text->selectionStart, N));
+        int end = std::max(0, std::min(text->selectionEnd, N));
+        Selection::setSelection(sp, start, end);
+    }
+    setHintInternal(text->hint);
+}
+
 void TextView::paste(bool withFormatting) {
     const ClipData* clip = ClipboardManager::getInstance().getPrimaryClip();
     if (clip == nullptr || clip->getItemCount() == 0) return;

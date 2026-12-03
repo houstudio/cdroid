@@ -45,6 +45,7 @@ class Layout;
 class CompletionInfo;
 class PrecomputesText;
 class AccessibilityNodeInfo;
+class ExtractedText;
 class Editor;
 class MovementMethod;
 class URLSpan;
@@ -497,6 +498,9 @@ public:
     void setHint(const CharSequence& hint);
     virtual void setHint(CharSequence*);
     CharSequence* getHint()const;
+    /* android-36 TextView.java:10233 — the IME's extracted-text push (replaces the
+     * covered range, relocates its spans, then moves the selection into range). */
+    void setExtractedText(ExtractedText* text);
     bool bringPointIntoView(int offset);
     bool moveCursorToVisibleOffset();
     void computeScroll()override;

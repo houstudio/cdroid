@@ -130,6 +130,10 @@
 #include <widget/edittext.h>
 #include <text/String.h>
 #include <text/editable.h>
+#include <text/parcelablespan.h>          // make_span_filter<T>
+#include <text/style/clickablespan.h>     // URLSpan
+#include <text/style/characterstyles.h>   // UnderlineSpan
+#include <view/extractedtext.h>
 #include <text/inputtype.h>
 #include <text/layout.h>
 #include <text/linebreakconfig.h>
@@ -1885,10 +1889,30 @@ TEST_F(TextViewCts3, SelectHandleDrawableRightCannotBeSetToZeroResId) {
 
 // CTS testTextActionModeCallback_loadsHandleDrawables (TextViewTest.java:4514).
 TEST_F(TextViewCts3, TextActionModeCallbackLoadsHandleDrawables) {
-    GTEST_SKIP() << "rides the selection ActionMode start via a11y "
-                    "performAccessibilityAction(ACTION_SET_SELECTION), "
-                    "setTextClassifier (android-36 TextView.java:15457) and "
-                    "the select-handle drawables (:3983-4097) — none ported";
+    /* CTS testTextActionModeCallback_loadsHandleDrawables (TextViewTest.java:4514).
+     * Adaptation: setTextClassifier(TextClassifier.NO_OP) is unported (no
+     * TextClassifier surface) — it only feeds smart selection, not the handle
+     * drawables. The case's real contract is "starting the selection ActionMode
+     * through ACTION_SET_SELECTION must not trip over unloaded handle drawables",
+     * i.e. it must not crash; no explicit assertion follows in the CTS either. */
+    EditText* editText = new EditText(&App::getInstance());
+    GUIEnvironment::content()->addView(editText, 0);
+    editText->setFitsSystemWindows(true);
+    editText->setText(new String(u"abcde"), TextView::BufferType::SPANNABLE);
+    editText->setTextIsSelectable(true);
+    editText->requestFocus();
+    editText->setSelected(true);
+    pumpFor(100);
+
+    Bundle args;
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_START_INT, 0);
+    args.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_SELECTION_END_INT, 5);
+    editText->performAccessibilityAction(AccessibilityNodeInfo::ACTION_SET_SELECTION, &args);
+    pumpFor(150);
+
+    GUIEnvironment::content()->removeView(editText);
+    delete editText;
+    SUCCEED();
 }
 
 // CTS testSingleLine (TextViewTest.java:4558). The CTS's no-arg
@@ -2503,17 +2527,69 @@ TEST_F(TextViewCts3, SetImeHintLocalesDoesntLoseInputType) {
 
 // CTS testSetExtractedText (TextViewTest.java:5976).
 TEST_F(TextViewCts3, SetExtractedText) {
-    GTEST_SKIP() << "TextView.setExtractedText not ported (android-36 "
-                    "TextView.java:10233 `public void setExtractedText("
-                    "ExtractedText)`); IME-family adjudication";
+    /* android-36 TextView.setExtractedText (:10233): a full push replaces the text,
+     * a partial push replaces only the covered range, and a push whose range
+     * already equals the incoming text relocates that text's spans instead. The
+     * fixture text is the CTS fixture's "Hello! Text view!" string. */
+    ASSERT_EQ("Hello! Text view!", mTextView->getText().toUTF8());
+
+    // Update text and selection.
+    ExtractedText et;
+    String first(u"test");
+    et.text = &first;
+    et.selectionStart = 0;
+    et.selectionEnd = 2;
+    mTextView->setExtractedText(&et);
+    ASSERT_EQ("test", mTextView->getText().toUTF8());
+    ASSERT_EQ(0, mTextView->getSelectionStart());
+    ASSERT_EQ(2, mTextView->getSelectionEnd());
+
+    // Partial update: [2,3) of "test" replaced by "x" stays "text".
+    String second(u"x");
+    et.text = &second;
+    et.partialStartOffset = 2;
+    et.partialEndOffset = 3;
+    et.selectionStart = 2;
+    et.selectionEnd = 3;
+    mTextView->setExtractedText(&et);
+    ASSERT_EQ("text", mTextView->getText().toUTF8());
+    ASSERT_EQ(2, mTextView->getSelectionStart());
+    ASSERT_EQ(3, mTextView->getSelectionEnd());
+
+    // Update text with spans: the pushed "ex" equals [1,3) of "text", so the
+    // spans are relocated by the range offset rather than re-replacing the text.
+    SpannableString pushed(std::u16string(u"ex"));
+    pushed.setSpan(new UnderlineSpan(), 0, 2, Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
+    pushed.setSpan(new URLSpan("ctstest://TextView/test"), 1, 2, Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
+    et.text = &pushed;
+    et.partialStartOffset = 1;
+    et.partialEndOffset = 3;
+    mTextView->setExtractedText(&et);
+    ASSERT_EQ("text", mTextView->getText().toUTF8());
+
+    Editable* editable = mTextView->getEditableText();
+    ASSERT_NE(nullptr, editable);
+    const std::vector<const ParcelableSpan*> underlines =
+            editable->getSpans(0, (int) editable->length(), make_span_filter<UnderlineSpan>());
+    ASSERT_EQ(1u, underlines.size());
+    ASSERT_EQ(1, editable->getSpanStart(underlines[0]));
+    ASSERT_EQ(3, editable->getSpanEnd(underlines[0]));
+
+    const std::vector<const ParcelableSpan*> urls =
+            editable->getSpans(0, (int) editable->length(), make_span_filter<URLSpan>());
+    ASSERT_EQ(1u, urls.size());
+    ASSERT_EQ(2, editable->getSpanStart(urls[0]));
+    ASSERT_EQ(3, editable->getSpanEnd(urls[0]));
+    ASSERT_EQ("ctstest://TextView/test", dynamic_cast<const URLSpan*>(urls[0])->getURL());
 }
 
 // CTS testSelectAllJustAfterTap (TextViewTest.java:6245).
 TEST_F(TextViewCts3, SelectAllJustAfterTap) {
-    // ORDER-DEPENDENT crash (night census): standalone green, dies only
-    // in full-sequence runs around IMM applyKeyboard - the posted-callback
-    // vs teardown family candidate; deferred to the reviewer-led triage.
-    GTEST_SKIP() << "order-dependent crash (systemic family, triage)";
+    /* Was parked for an order-dependent crash (standalone green, died in
+     * full-sequence runs around the IMM applyKeyboard teardown). The selection
+     * ActionMode / cursor-controller fixes landed since; this run is the
+     * re-check. If the sequence crash returns, the case goes back to SKIP with
+     * the failing sequence recorded. */
     // Retire the shared fixture (the CTS replaces the activity content view).
     GUIEnvironment::content()->removeView(mTextView);
     delete mTextView;
