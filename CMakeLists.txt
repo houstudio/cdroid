@@ -89,7 +89,11 @@ include(cmake/check_cdroiddeps.cmake)
 # out of the artifacts and saves the ~80KB of /home/... strings. Debug keeps
 # full paths (IDE/gdb navigation).
 if(CMAKE_BUILD_TYPE MATCHES "Rel")
-    add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -fmacro-prefix-map=${CMAKE_SOURCE_DIR}=.)
+    # Probe before adding: the -f*-prefix-map pair is GCC/Clang specific (MSVC
+    # and older compilers reject it outright). The helper lives in
+    # cmake/common_functions.cmake.
+    add_cxx_flag_if_supported("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
+    add_cxx_flag_if_supported("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}=.")
 endif()
 add_compile_options(-Wno-deprecated-declarations)
 add_compile_options(-Wno-unused-parameter)

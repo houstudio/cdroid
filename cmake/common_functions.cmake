@@ -2,6 +2,21 @@
 # a list of convenience libraries. This can lead to missing symbols in the final output.
 # We add --whole-archive to all libraries manually to prevent the linker from trimming
 # symbols that we actually need later.
+
+# Compiler-flag probing: an option is only added when the C++ compiler accepts it.
+# Some flags are toolchain-family specific (the -f*-prefix-map pair is GCC/Clang
+# only - MSVC and older compilers reject them), so unconditional
+# add_compile_options() would break those builds. The probe result lands in a
+# cache variable (SUPPORT_<mangled flag>), so repeated configure runs are cheap.
+include(CheckCXXCompilerFlag)
+function(add_cxx_flag_if_supported flag)
+    string(MAKE_C_IDENTIFIER "SUPPORT_${flag}" var)
+    check_cxx_compiler_flag("${flag}" ${var})
+    if(${var})
+        add_compile_options(${flag})
+    endif()
+endfunction()
+
 macro(ADD_WHOLE_ARCHIVE_TO_LIBRARIES _list_name)
     foreach (library IN LISTS ${_list_name})
       list(APPEND ${_list_name}_TMP -Wl,--whole-archive ${library} -Wl,--no-whole-archive)
