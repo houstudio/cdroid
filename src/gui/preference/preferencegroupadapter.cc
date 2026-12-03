@@ -87,12 +87,15 @@ PreferenceGroupAdapter::~PreferenceGroupAdapter() {
      * API — and drop the queued sync posts via ~Handler (the adapter owns
      * mHandler, whose dtor removes its messages). A re-created adapter
      * re-wires all of this in its constructor/updatePreferences. */
-    mPreferenceGroup.setOnPreferenceChangeInternalListener(nullptr);
+    mPreferenceGroup.setOnPreferenceChangeInternalListener(
+            Preference::OnPreferenceChangeInternalListener());
     for (Preference* preference : mPreferences) {
-        preference->setOnPreferenceChangeInternalListener(nullptr);
+        preference->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
     }
     for (Preference* p : mVisiblePreferences) {
-        p->setOnPreferenceChangeInternalListener(nullptr);
+        p->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
         // Adapter-owned ephemerals in the last visible list (androidx: GC);
         // real preferences are owned by the PreferenceGroup tree and survive.
         if (dynamic_cast<ExpandButton*>(p) != nullptr) delete p;
@@ -103,7 +106,8 @@ void PreferenceGroupAdapter::updatePreferences() {
     for (Preference* preference : mPreferences) {
         // Clear out the listeners in anticipation of some items being removed. This listener
         // will be set again on any remaining preferences when we flatten the group.
-        preference->setOnPreferenceChangeInternalListener(nullptr);
+        preference->setOnPreferenceChangeInternalListener(
+                Preference::OnPreferenceChangeInternalListener());
     }
     mPreferences.clear();
     flattenPreferenceGroup(mPreferences, mPreferenceGroup);

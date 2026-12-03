@@ -126,7 +126,7 @@ void LabelDialogFragment::showDialog(FragmentManager* manager,
     if (existing != nullptr) {
         tx->remove(existing);
     }
-    tx->addToBackStack(nullptr);
+    tx->addToBackStack(std::string());
 
     fragment->show(tx, TAG);
 }

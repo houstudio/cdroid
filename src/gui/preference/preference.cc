@@ -607,10 +607,6 @@ void Preference::setOnPreferenceChangeInternalListener(const OnPreferenceChangeI
     mListener = listener;
 }
 
-void Preference::setOnPreferenceChangeInternalListener(std::nullptr_t) {
-    mListener = OnPreferenceChangeInternalListener();
-}
-
 void Preference::notifyChanged() {
     if (mListener.onPreferenceChange) {
         mListener.onPreferenceChange(*this);

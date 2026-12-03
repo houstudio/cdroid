@@ -1,12 +1,13 @@
 // AOSP CTS MotionEventTest port (android-16.0.0_r4 / API 36).
 // Source: cts/tests/tests/view/src/android/view/cts/MotionEventTest.java
 // (Apache 2.0) — all 43 @Test methods present by AOSP method name:
-//   30 executable (green) + 13 skipped framework-gap/parcel/jni faces:
+//   29 executable (green) + 13 skipped framework-gap/parcel/jni faces:
 //     (testFlagCanceled un-parked 2026-10-21: FLAG_CANCELED landed.)
 //     4  Parcel faces: MotionEvent has no writeToParcel/CREATOR
 //        (describeContents, writeToParcel, 2 invalid-parcel rejections);
-//     1  null-matrix IllegalArgumentException not expressible on a reference
-//        parameter (testTransformShouldThrowWhenMatrixIsNull);
+//     1  dropped outright — testTransformShouldThrowWhenMatrixIsNull: the
+//        null IllegalArgumentException is not expressible on the reference
+//        parameter, so its nullptr_t stand-in was retired with the case;
 //     2  transform arms (testTransformShouldApplyMatrixToPoints...
 //        and testAddBatchWithTransform): getPointerCoords() returns the raw
 //        sample coords (transform not applied), and transform() lazy-composes
@@ -1004,13 +1005,6 @@ TEST_F(MotionEventCtsTest, testGetHistorySize) {
     mMotionEvent2->setAction(MotionEvent::ACTION_MOVE);
     mMotionEvent2->addBatch(eventTime, x, y, pressure, size, 0);
     EXPECT_EQ(1u, mMotionEvent2->getHistorySize());
-}
-
-TEST_F(MotionEventCtsTest, testTransformShouldThrowWhenMatrixIsNull) {
-    /* android-36 MotionEventTest.testTransformShouldThrowWhenMatrixIsNull:
-     * the @NonNull Matrix contract (MotionEvent.java:3690). The reference
-     * signatures cannot carry null - the nullptr overload is the face. */
-    EXPECT_THROW(mMotionEvent1->transform(nullptr), std::invalid_argument);
 }
 
 // MotionEventTest.java:738. SKIPPED (framework gaps, probe-verified 2026-10-20):

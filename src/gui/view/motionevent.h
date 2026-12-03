@@ -382,7 +382,6 @@ public:
     void transform(const std::array<float,9>& matrix);
     void applyTransform(const std::array<float,9>&matrix);
     void transform(const Cairo::Matrix & matrix);
-    void transform(std::nullptr_t);
     void addBatch(nsecs_t eventTime, float x, float y, float pressure, float size, int metaState);
     void addBatch(nsecs_t eventTime,const std::vector<PointerCoords>& pointerCoords, int metaState);
     bool addBatch(const MotionEvent& event);

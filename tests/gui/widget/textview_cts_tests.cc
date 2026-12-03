@@ -74,6 +74,11 @@
 #include <view/motionevent.h>
 #include <view/viewconfiguration.h>
 #include <view/accessibility/accessibilitynodeinfo.h>
+#include <app/uiautomation.h>
+#include <core/bundle.h>
+#include <view/accessibility/accessibilityevent.h>
+#include <widget/cdwindow.h>
+#include <core/windowmanager.h>
 #include <content/configuration.h>
 #include <content/typedvalue.h>
 #include <content/Locale.h>
@@ -911,11 +916,71 @@ TEST_F(TextViewCts, AccessPaintFlags) {
 // --------------------------------------------------------------------------
 
 TEST_F(TextViewCts, AccessibilityActionNextGranularityLineOverText) {
-    GTEST_SKIP() << "a11y family: needs a live UiAutomation accessibility "
-                    "interaction (findAccessibilityNodeInfosByText + movement-"
-                    "granularity ACTION_NEXT events), which the in-process port "
-                    "cannot observe (android-36 TextView.java:16099 "
-                    "getIteratorForGranularity)";
+    /* android-36 TextViewTest.java:7823. The earlier skip predates the a11y
+     * node-info family and UiAutomation's root/event harness: every leg this
+     * case drives is now ported — getRootInActiveWindow,
+     * findAccessibilityNodeInfosByText, getMovementGranularities,
+     * performAction(ACTION_NEXT_AT_MOVEMENT_GRANULARITY) (the host's
+     * performAccessibilityAction arm), TextView.getIteratorForGranularity
+     * (LineTextSegmentIterator, TextView.java:16099) and the
+     * TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY emission. The CTS's
+     * two-line fixture is reproduced inline (the pak has no such string). */
+    static const char* TWO_LINES = "Hello!\nThis text spans two lines.";
+    UiAutomation& ui = UiAutomation::getInstance();
+    ui.connect();
+    Window* host = new Window(&App::getInstance(), 0, 0, -1, -1);
+    TextView* textView = new TextView(&App::getInstance());
+    textView->setLayoutParams(new ViewGroup::MarginLayoutParams(
+            ViewGroup::LayoutParams::WRAP_CONTENT, ViewGroup::LayoutParams::WRAP_CONTENT));
+    host->addView(textView);
+    pumpUntilIdle(200);
+
+    textView->setLayoutParams(new ViewGroup::MarginLayoutParams(
+            ViewGroup::LayoutParams::WRAP_CONTENT, ViewGroup::LayoutParams::WRAP_CONTENT));
+    textView->setMinWidth(0);
+    textView->setMinWidth(INT_MAX);
+    textView->setText(std::string(TWO_LINES));
+    pumpUntilIdle(200);
+
+    // The forced relayout makes sure the text stays a plain CharSequence for
+    // accessibility (not Spannable) — the CTS's ensureIterableText... contract.
+    EXPECT_EQ(nullptr, dynamic_cast<Spannable*>(&textView->getText()));
+
+    AccessibilityNodeInfo* root = ui.getRootInActiveWindow();
+    ASSERT_NE(nullptr, root);
+    const std::vector<AccessibilityNodeInfo*> nodes =
+            root->findAccessibilityNodeInfosByText(TWO_LINES);
+    ASSERT_FALSE(nodes.empty()) << "two-line TextView node not found by text";
+    AccessibilityNodeInfo* text = nodes[0];
+
+    const int granularities = text->getMovementGranularities();
+    EXPECT_NE(0, granularities & AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE);
+
+    Bundle arguments;
+    arguments.putInt(AccessibilityNodeInfo::ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT,
+                     AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE);
+    AccessibilityEvent* event = ui.executeAndWaitForEvent(
+            [text, &arguments]() {
+                text->performAction(
+                        AccessibilityNodeInfo::ACTION_NEXT_AT_MOVEMENT_GRANULARITY, &arguments);
+            },
+            [](AccessibilityEvent& e) {
+                return e.getEventType()
+                                == AccessibilityEvent::TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY
+                        && e.getAction()
+                                == AccessibilityNodeInfo::ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+                        && e.getMovementGranularity()
+                                == AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE;
+            },
+            2000);
+    EXPECT_NE(nullptr, event) << "no TRAVERSED_AT_MOVEMENT_GRANULARITY event observed";
+
+    host->removeView(textView);
+    delete textView;
+    WindowManager::getInstance().removeWindow(host);
+    pumpUntilIdle(100);
+    delete host;
+    ui.disconnect();
 }
 
 TEST_F(TextViewCts, AccessFreezesText) {
@@ -4899,16 +4964,6 @@ TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesFilteringAndSorting) {
     std::vector<int> expected = {10, 40, 400};
     ASSERT_EQ(expected, mTextView->getAutoSizeTextAvailableSizes());
     mTextView->setAutoSizeTextTypeWithDefaults(TextView::AUTO_SIZE_TEXT_TYPE_NONE);
-}
-
-TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesNullArray) {
-    // CTS testAutoSizeUniform_predefinedSizesNullArray
-    // (TextViewTest.java:8630, @Test(expected = NullPointerException)):
-    // the @NonNull preset-sizes array NPEs on entry (android-36 :2148
-    // deref). The port's null face is the nullptr overload.
-    ASSERT_EQ(TextView::AUTO_SIZE_TEXT_TYPE_NONE, mTextView->getAutoSizeTextType());
-    EXPECT_THROW(mTextView->setAutoSizeTextTypeUniformWithPresetSizes(
-            nullptr, TypedValue::COMPLEX_UNIT_PX), std::invalid_argument);
 }
 
 TEST_F(TextViewCts, AutoSizeUniform_predefinedSizesEmptyArray) {

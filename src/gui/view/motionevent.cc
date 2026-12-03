@@ -769,12 +769,6 @@ std::string MotionEvent::classificationToString(int classification) {
     }
 }
 
-void MotionEvent::transform(std::nullptr_t) {
-    /* android-36 MotionEvent.java:3690 — the @NonNull Matrix deref contract;
-     * the house invalid_argument is the NPE translation. */
-    throw std::invalid_argument("MotionEvent::transform: null matrix (AOSP IllegalArgumentException)");
-}
-
 void MotionEvent::transform(const std::array<float,9>& matrix){
     // We want to preserve the raw axes values stored in the PointerCoords, so we just update the
     // transform using the values passed in.

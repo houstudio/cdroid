@@ -436,7 +436,6 @@ public:
     void setAutoSizeTextTypeUniformWithConfiguration(int autoSizeMinTextSize,
         int autoSizeMaxTextSize, int autoSizeStepGranularity, int unit);
     void setAutoSizeTextTypeUniformWithPresetSizes(const std::vector<int>& presetSizes, int unit);
-    void setAutoSizeTextTypeUniformWithPresetSizes(std::nullptr_t, int unit);
     int getAutoSizeTextType()const;
     int getAutoSizeStepGranularity()const;
     int getAutoSizeMinTextSize()const;

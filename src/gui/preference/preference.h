@@ -253,8 +253,6 @@ public:
     bool operator==(const Preference& another) const { return this == &another; }
 
     void setOnPreferenceChangeInternalListener(const OnPreferenceChangeInternalListener& listener);
-    /** Java setOnPreferenceChangeInternalListener(null) — detaches the adapter. */
-    void setOnPreferenceChangeInternalListener(std::nullptr_t);
 
     PreferenceManager* getPreferenceManager() const;
 

@@ -1142,15 +1142,6 @@ void TextView::setAutoSizeTextTypeUniformWithConfiguration(int autoSizeMinTextSi
     }
 }
 
-void TextView::setAutoSizeTextTypeUniformWithPresetSizes(std::nullptr_t, int) {
-    /* android-36 TextView.java:2145-2148 — the @NonNull int[] derefs
-     * (presetSizes.length) on entry; the null call NPEs before anything
-     * else. The reference signature cannot carry null, so the port's null
-     * face is this overload (the CTS expected=NPE leg). */
-    throw std::invalid_argument(
-            "setAutoSizeTextTypeUniformWithPresetSizes: null presetSizes (AOSP NPE)");
-}
-
 void TextView::setAutoSizeTextTypeUniformWithPresetSizes(const std::vector<int>& presetSizes, int unit) {
     if (supportsAutoSizeText()) {
         const int presetSizesLength = presetSizes.size();
@@ -8246,20 +8237,24 @@ void TextView::onInitializeAccessibilityNodeInfoInternal(AccessibilityNodeInfo& 
         }
     }
 
-#if 0
-
+    /* AOSP TextView.java:14256-14262: non-empty text exposes the movement-
+     * granularity actions and the four granularity bits (this is what
+     * AccessibilityActionNextGranularityLineOverText reads off the node).
+     * Opened from the former #if 0 tail; AOSP's
+     * setAvailableExtraData(EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY) line stays
+     * deferred - the node-info extra-data face is not ported. */
     if (!TextUtils::isEmpty(mText)) {
-        info.addAction(AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY);
-        info.addAction(AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY);
-        info.setMovementGranularities(AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH
-                                      | AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE);
-        info.addAction(AccessibilityNodeInfo.ACTION_SET_SELECTION);
-        info.setAvailableExtraData(
-            Arrays.asList(EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY));
+        info.addAction(AccessibilityNodeInfo::ACTION_NEXT_AT_MOVEMENT_GRANULARITY);
+        info.addAction(AccessibilityNodeInfo::ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY);
+        info.setMovementGranularities(AccessibilityNodeInfo::MOVEMENT_GRANULARITY_CHARACTER
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_WORD
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_LINE
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_PARAGRAPH
+                                      | AccessibilityNodeInfo::MOVEMENT_GRANULARITY_PAGE);
+        info.addAction(AccessibilityNodeInfo::ACTION_SET_SELECTION);
     }
+
+#if 0
 
     if (isFocused()) {
         if (canCopy()) {

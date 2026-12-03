@@ -94,7 +94,7 @@ public:
         cdroid::FragmentManager* fm = getSupportFragmentManager();
         cdroid::FragmentTransaction* tx = fm->beginTransaction();
         if(cdroid::Fragment* existing = fm->findFragmentByTag(DIALOG_TAG)) tx->remove(existing);
-        tx->addToBackStack(nullptr);
+        tx->addToBackStack(std::string());
         f->show(tx, DIALOG_TAG);   // mBackStackId = commit()'s back-stack entry id
         postDelayed([this, f]{
             f->dismiss();   // exercises the dismiss-by-id pop from inside a dialog callback
