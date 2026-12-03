@@ -116,6 +116,7 @@ Asset* Asset::createFromFd(int fd, const char* fileName, AccessMode mode) {
     status_t result = pAsset->openChunk(fileName, fd, 0, length);
     if (result != NO_ERROR) {
         delete pAsset;
+        ::close(fd);   // AOSP closes on the failure path (ownership not taken)
         return nullptr;
     }
     pAsset->mAccessMode = mode;
