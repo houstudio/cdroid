@@ -35,6 +35,8 @@
 #include <view/viewgroup.h>
 #include <menu/menuitem.h>
 #include <drawable/colordrawable.h>
+#include <drawable/gradientdrawable.h>
+#include <content/typedvalue.h>
 #include <drawable/drawable.h>
 #include <core/context.h>
 #include <core/rect.h>
@@ -774,9 +776,33 @@ ViewGroup* LocalFloatingToolbarPopup::createMainPanel() {
     return panel;
 }
 
+/* Resolve a theme attribute carrying a colour (Theme.colorXxx). False when the
+ * theme does not define it - the layout's own colour then stands. */
+static bool resolveThemeColor(Context* ctx, int attr, int& outColor) {
+    if (ctx == nullptr) return false;
+    Resources::Theme theme = ctx->getTheme();   // Context::getTheme() returns by value
+    TypedValue tv;
+    if (!theme.resolveAttribute(attr, &tv, true)) return false;
+    if (tv.type >= TypedValue::TYPE_FIRST_COLOR_INT && tv.type <= TypedValue::TYPE_LAST_COLOR_INT) {
+        outColor = (int) tv.data;
+        return true;
+    }
+    return false;
+}
+
 ViewGroup* LocalFloatingToolbarPopup::createContentContainer(Context* context) {
     ViewGroup* contentContainer = (ViewGroup*) LayoutInflater::from(context)
             ->inflate(cdroid::internal::R::layout::floating_popup_container, nullptr);
+    /* The layout's <solid> is the pinned LIGHT Material surface: colors_dynamic
+     * maps materialColorSurfaceContainerHighest to its _light value, so a dark app
+     * got a light floating panel. The floating background is a theme attribute
+     * (Theme.colorBackgroundFloating); when the theme defines it, tint the
+     * inflated shape - corners/outline stay the layout's. */
+    int bgColor = 0;
+    if (resolveThemeColor(context, cdroid::internal::R::attr::colorBackgroundFloating, bgColor)) {
+        GradientDrawable* shape = dynamic_cast<GradientDrawable*>(contentContainer->getBackground());
+        if (shape != nullptr) shape->setColor(bgColor);
+    }
     ViewGroup::LayoutParams* lp = new ViewGroup::LayoutParams(
             ViewGroup::LayoutParams::WRAP_CONTENT, ViewGroup::LayoutParams::WRAP_CONTENT);
     contentContainer->setLayoutParams(lp);
@@ -880,13 +906,15 @@ void LocalFloatingToolbarPopup::updateMenuItemButton(
         if (buttonText) {
             buttonText->setVisibility(View::VISIBLE);
             buttonText->setText(menuItem->getTitle());
-            /* The layout's own color (@androidprv:color/materialColorOnSurface, which
-             * colors_dynamic pins to the LIGHT variant) is the one that matches the
-             * container background (@drawable/floating_popup_background is the light
-             * Material surface, for the same reason). The old hardcoded white was a
-             * leftover from "the toolbar background is dark" and produced
-             * white-on-light. TODO(3c): once colors_dynamic follows the theme's
-             * light/dark variant, tint both from ?attr/floatingToolbarForegroundColor. */
+            /* Follow the theme like the app's popup menus do: textColorPrimary on
+             * the floating background (resolved above). When the theme has no such
+             * attribute the layout's own materialColorOnSurface stands - the light
+             * surface's partner, so the pair stays readable either way. */
+            int fgColor = 0;
+            if (resolveThemeColor(menuItemButton->getContext(),
+                    cdroid::internal::R::attr::textColorPrimary, fgColor)) {
+                buttonText->setTextColor(fgColor);
+            }
         }
     }
     ImageView* buttonIcon = (ImageView*) menuItemButton->findViewById(R::id::floating_toolbar_menu_item_image);
