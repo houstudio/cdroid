@@ -38,6 +38,7 @@
 #include <text/method/transformationmethod.h>
 #include <text/method/keylistener.h>
 #include <content/LocaleList.h>
+#include <content/clipdata.h>
 
 namespace cdroid {
 class Layout;
@@ -508,6 +509,10 @@ public:
     bool canPaste()const;
     bool canPasteAsPlainText()const;
     bool selectAllText();
+    // TextView.java:15288 / :15737 / :15764 (the clipboard helpers).
+    CharSequence* getTransformedText(int start, int end);
+    bool setPrimaryClip(ClipData* clip);
+    void paste(bool withFormatting);
     int getSelectionStart()const;
     int getSelectionEnd()const;
     int getSelectionStartTransformed() const;

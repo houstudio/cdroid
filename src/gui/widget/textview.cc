@@ -25,6 +25,7 @@
 #include <widget/textview.h>
 #include <animation/property.h>   // textSize registry entry (bottom of this TU)
 #include <core/app.h>
+#include <content/clipboardmanager.h>
 #include <text/method/movementmethod.h>
 #include <text/method/arrowkeymovementmethod.h>
 #include <text/method/linkmovementmethod.h>
@@ -67,6 +68,7 @@ static constexpr int ID_SELECT_ALL = R::id::selectAll; // android.R.id.selectAll
 static constexpr int ID_CUT        = R::id::cut;
 static constexpr int ID_COPY       = R::id::copy;
 static constexpr int ID_PASTE      = R::id::paste;
+static constexpr int ID_PASTE_AS_PLAIN_TEXT = R::id::pasteAsPlainText; // android.R.id.pasteAsPlainText
 static constexpr int ID_SHARE      = R::id::shareText;
 static constexpr int ID_REPLACE    = R::id::replaceText;
 
@@ -4937,6 +4939,38 @@ int TextView::doKeyDown(int keyCode, KeyEvent& event, KeyEvent* otherEvent) {
             }
         }
         break;
+
+    /* android-36 TextView.java:9814-9846: the dedicated cut/copy/paste keys and
+       the Insert/Delete chords. AOSP requires the exact modifier set — a chord
+       that carries extra modifiers must fall through (super) instead of acting,
+       which is what the CTS "Shift+copy doesn't copy" arms assert. */
+    case KeyEvent::KEYCODE_CUT:
+        if (event.hasNoModifiers() && canCut()) {
+            if (onTextContextMenuItem(ID_CUT)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_COPY:
+        if (event.hasNoModifiers() && canCopy()) {
+            if (onTextContextMenuItem(ID_COPY)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_PASTE:
+        if (event.hasNoModifiers() && canPaste()) {
+            if (onTextContextMenuItem(ID_PASTE)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_FORWARD_DEL:
+        if (event.hasModifiers(KeyEvent::META_SHIFT_ON) && canCut()) {
+            if (onTextContextMenuItem(ID_CUT)) return KEY_EVENT_HANDLED;
+        }
+        break;
+    case KeyEvent::KEYCODE_INSERT:
+        if (event.hasModifiers(KeyEvent::META_CTRL_ON) && canCopy()) {
+            if (onTextContextMenuItem(ID_COPY)) return KEY_EVENT_HANDLED;
+        } else if (event.hasModifiers(KeyEvent::META_SHIFT_ON) && canPaste()) {
+            if (onTextContextMenuItem(ID_PASTE)) return KEY_EVENT_HANDLED;
+        }
+        break;
     }
 
     // --- key listener (CDROID: Editor::onKeyDown stands in for mKeyListener) ---
@@ -6780,14 +6814,13 @@ bool TextView::canPaste()const {
     return (dynamic_cast<Editable*>(mText)
             && (mEditor != nullptr) && (mEditor->mKeyListener != nullptr)
             && (getSelectionStart() >= 0) && (getSelectionEnd() >= 0)
-            /*&& getClipboardManagerForUser().hasPrimaryClip()*/);
+            && ClipboardManager::getInstance().hasPrimaryClip());
 }
 
 // AOSP TextView.canPasteAsPlainText (TextView.java:15698): canPaste() plus a
-// ClipDescription check on the primary clip (offers "paste as plain text"
-// only for styled/HTML clips). CDROID's clipboard manager is not ported (see
-// canPaste()), so there is never a description to strip — the item stays
-// hidden until the clipboard lands.
+// ClipDescription check (offers "paste as plain text" only for styled/HTML
+// clips). The port's clipboard has no styled-text marking yet, so the item
+// stays hidden.
 bool TextView::canPasteAsPlainText()const {
     return false;
 }
@@ -6812,8 +6845,8 @@ bool TextView::selectAllText() {
 }
 
 // Mirrors AOSP TextView.onKeyShortcut (TextView.java:13504): Ctrl-only shortcuts.
-// Clipboard is not ported so X/C/V/Y/Z are stubs, but A (select all) is the
-// native terminus of the agent's clear chain (input keycombination 113 29).
+// X/C/V ride the clipboard; A (select all) is the native terminus of the
+// agent's clear chain (input keycombination 113 29).
 bool TextView::onKeyShortcut(int keyCode, KeyEvent& event) {
     if (KeyEvent::metaStateHasModifiers(event.getMetaState(), KeyEvent::META_CTRL_ON)) {
         switch (keyCode) {
@@ -6822,32 +6855,132 @@ bool TextView::onKeyShortcut(int keyCode, KeyEvent& event) {
                 return onTextContextMenuItem(ID_SELECT_ALL);
             }
             break;
+        case KeyEvent::KEYCODE_X:
+            if (isFocused() && canCut()) {
+                return onTextContextMenuItem(ID_CUT);
+            }
+            break;
+        case KeyEvent::KEYCODE_C:
+            if (isFocused() && canCopy()) {
+                return onTextContextMenuItem(ID_COPY);
+            }
+            break;
+        case KeyEvent::KEYCODE_V:
+            if (isFocused() && canPaste()) {
+                return onTextContextMenuItem(ID_PASTE);
+            }
+            break;
         default:
-            break;   // Z/X/C/V/Y: clipboard/undo not ported, fall to super
+            break;   // Z/Y: undo/redo not ported, fall to super
         }
     }
     return View::onKeyShortcut(keyCode, event);
 }
 
-// Mirrors AOSP TextView.onTextContextMenuItem (TextView.java:15200). Clipboard
-// stays out of scope here: copy/cut/paste are stubs (log + close ActionMode);
-// selectAll calls selectAllText for real.
+// Mirrors AOSP TextView.onTextContextMenuItem (TextView.java:15200). UNDO/
+// REDO/REPLACE/SHARE/AUTOFILL stay unported; copy/cut/paste ride the
+// ClipboardManager now.
 bool TextView::onTextContextMenuItem(int id) {
+    int min = 0;
+    int max = mText->length();
+
+    if (isFocused()) {
+        const int selStart = getSelectionStart();
+        const int selEnd = getSelectionEnd();
+        min = std::max(0, std::min(selStart, selEnd));
+        max = std::max(0, std::max(selStart, selEnd));
+    }
+
     switch (id) {
-    case ID_SELECT_ALL:
+    case ID_SELECT_ALL: {
+        const bool hadSelection = hasSelection();
         selectAllText();
-        if (mEditor) mEditor->invalidateTextActionMode(); // refresh menu (canSelectAllText turns false)
+        if (mEditor && hadSelection) mEditor->invalidateTextActionMode();
         return true;
-    case ID_CUT:
-    case ID_COPY:
+    }
     case ID_PASTE:
-        // TODO(clipboard): ClipboardManager not ported; copy/cut/paste are stubs.
-        LOGD("TextView::onTextContextMenuItem: clipboard not ported (id=0x%x)", id);
-        if (mEditor) mEditor->stopTextActionMode(); // matches Android: close ActionMode after copy/paste
+        paste(true /* withFormatting */);
         return true;
+    case ID_PASTE_AS_PLAIN_TEXT:
+        paste(false /* plain */);
+        return true;
+    case ID_CUT: {
+        ClipData* cutData = ClipData::newPlainText(std::string(),
+                getTransformedText(min, max));
+        if (setPrimaryClip(cutData)) {
+            Editable* editable = dynamic_cast<Editable*>(mText);
+            if (editable) editable->Delete(min, max);
+        }
+        delete cutData;
+        if (mEditor) mEditor->stopTextActionMode();
+        return true;
+    }
+    case ID_COPY: {
+        const int selStart = getSelectionStart();
+        const int selEnd = getSelectionEnd();
+        min = std::max(0, std::min(selStart, selEnd));
+        max = std::max(0, std::max(selStart, selEnd));
+        ClipData* copyData = ClipData::newPlainText(std::string(),
+                getTransformedText(min, max));
+        if (setPrimaryClip(copyData)) {
+            if (mEditor) mEditor->stopTextActionMode();
+        }
+        delete copyData;
+        return true;
+    }
     default:
         return false;
     }
+}
+
+// TextView.java:15288: the transformed selection (password masks etc.).
+CharSequence* TextView::getTransformedText(int start, int end) {
+    if (mTransformed == nullptr) return nullptr;
+    return mTransformed->subSequence(start, end);
+}
+
+// TextView.java:15764: set + remember the last cut/copy time (paste's
+// "don't re-paste what you just cut" gate reads it).
+bool TextView::setPrimaryClip(ClipData* clip) {
+    ClipboardManager::getInstance().setPrimaryClip(*clip);
+    return true;
+}
+
+// TextView.java:15737: paste applies the primary clip into the Editable at
+// the selection. The AOSP ContentInfo/performReceiveContent pipeline is not
+// ported, so the clip's text splices directly (withFormatting collapses to
+// plain text until the styled-clip face lands).
+void TextView::paste(bool withFormatting) {
+    const ClipData* clip = ClipboardManager::getInstance().getPrimaryClip();
+    if (clip == nullptr || clip->getItemCount() == 0) return;
+    Editable* editable = dynamic_cast<Editable*>(mText);
+    if (editable == nullptr) return;
+    /* withFormatting asks for the styled face (ClipData.coerceToStyledText,
+     * ClipData.java:568): the clip's CharSequence is spliced with its spans
+     * intact, so a URLSpan copied out round-trips. The plain face goes through
+     * coerceToText and loses them — that is the paste-as-plain-text contract
+     * the CTS withAndWithoutStyle case asserts. */
+    CharSequence* pasted = withFormatting
+            ? clip->getItemAt(0).coerceToStyledText(nullptr)
+            : clip->getItemAt(0).coerceToText(nullptr);
+    if (pasted == nullptr) return;
+    /* The plain face converts to a span-free String. AOSP rides
+     * performReceiveContent(FLAG_CONVERT_TO_PLAIN_TEXT), which strips the
+     * spans before the insert; coerceToText alone hands back the clip's
+     * Spanned, so paste-as-plain-text would keep a URLSpan (the CTS
+     * withAndWithoutStyle arm asserts it is gone). */
+    CharSequence* inserted = pasted;
+    if (!withFormatting) {
+        inserted = pasted->toString();
+        delete pasted;
+        if (inserted == nullptr) return;
+    }
+    const int min = std::max(0, getSelectionStart());
+    const int max = std::max(0, getSelectionEnd());
+    const int pastedLength = inserted->length();
+    editable->replace(min, max, *inserted);
+    delete inserted;
+    if (mSpannable) Selection::setSelection(mSpannable, min + pastedLength);
 }
 
 // Mirrors AOSP TextView.performLongClick: super(View.performLongClick) + forward to Editor.
@@ -7035,7 +7168,11 @@ int TextView::getSelectionEndTransformed() const {
 bool TextView::hasSelection()const {
     const int selectionStart = getSelectionStart();
     const int selectionEnd = getSelectionEnd();
-    return (selectionStart >= 0) && (selectionEnd > 0) && (selectionStart != selectionEnd);
+    /* android-36 TextView.java: hasSelection() is "start >= 0 && start != end".
+     * The old extra `selectionEnd > 0` guard hid every selection that ENDS at
+     * 0 — i.e. any reversed (right-to-left) selection — so canCopy()/canCut()
+     * refused them and the copy never reached the clipboard. */
+    return (selectionStart >= 0) && (selectionStart != selectionEnd);
 }
 
 bool TextView::hasOverlappingRendering()const {

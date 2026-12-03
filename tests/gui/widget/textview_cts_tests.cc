@@ -110,6 +110,9 @@
 #include <text/style/replacementspan.h>
 #include <guienvironment.h>
 #include "R.h"
+#include <widget/internal_R.h>   // internal::R::id::copy/cut/paste/pasteAsPlainText (android.R.id)
+#include <content/clipboardmanager.h>
+#include <content/clipdata.h>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -239,6 +242,26 @@ void sendModifierCombo(TextView* view, const std::vector<int>& heldKeys, int key
         delete u;
     }
     for (KeyEvent* d : downs) delete d;
+}
+
+// CtsKeyEventUtil.sendKeyWhileHoldingModifier: hold the modifier, press the
+// target key WITH the modifier's meta (TextView's Insert/Delete chords match
+// event.hasModifiers(...) — a meta-0 target event would fall through), then
+// release the modifier.
+void sendKeyHoldingModifier(TextView* view, int keyCode, int modifierKeyCode) {
+    const int meta = (modifierKeyCode == KeyEvent::KEYCODE_SHIFT_LEFT) ? KeyEvent::META_SHIFT_ON
+            : (modifierKeyCode == KeyEvent::KEYCODE_CTRL_LEFT) ? KeyEvent::META_CTRL_ON
+            : (modifierKeyCode == KeyEvent::KEYCODE_ALT_LEFT) ? KeyEvent::META_ALT_ON : 0;
+    const nsecs_t downTime = SystemClock::uptimeMillis();
+    KeyEvent* modDown = KeyEvent::obtain(downTime, downTime, KeyEvent::ACTION_DOWN,
+            modifierKeyCode, 0, meta, -1, 0, 0, 0);
+    view->onKeyDown(modifierKeyCode, *modDown);
+    sendKey(view, keyCode, meta);
+    KeyEvent* modUp = KeyEvent::obtain(downTime, SystemClock::uptimeMillis(),
+            KeyEvent::ACTION_UP, modifierKeyCode, 0, 0, -1, 0, 0, 0);
+    view->onKeyUp(modifierKeyCode, *modUp);
+    delete modDown;
+    delete modUp;
 }
 
 // CtsTouchUtils: DOWN / within-slop MOVE / UP, view-local coordinates.
@@ -948,21 +971,251 @@ TEST_F(TextViewCts, GetEditableText) {
 }
 
 // --------------------------------------------------------------------------
-// Copy/paste + undo/redo families: permanent, user-adjudicated.
+// Copy/paste family (android-36 TextViewTest.java: testCopyAndPaste*,
+// testCutAndPaste*). The clipboard interface landed, so these run instead of
+// carrying the 2026-10-15 adjudication. The undo/redo (testU*) family stays
+// parked: the port has no undo stack.
 // --------------------------------------------------------------------------
 
-#define COPY_PASTE_SKIP \
-    GTEST_SKIP() << "user-adjudicated: copy/paste and undo/redo interfaces " \
-                    "are not planned (2026-10-15)"
+// AOSP initTextViewForTyping: a qwerty key listener (canPaste requires
+// mEditor->mKeyListener), empty EDITABLE text, focus.
+static void initTextViewForTyping(TextView* tv) {
+    tv->setKeyListener(QwertyKeyListener::getInstance(false, TextKeyListener::Capitalize::NONE));
+    tv->setText(new String(u""), TextView::BufferType::EDITABLE);
+    tv->requestFocus();
+}
 
-TEST_F(TextViewCts, CopyAndPaste)                { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CopyAndPaste_byKey)          { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CopyAndPaste_byKey_reversed) { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CopyAndPaste_byCtrlInsert)   { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CutAndPaste)                 { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CutAndPaste_byKey)           { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CutAndPaste_byShiftDelete)   { COPY_PASTE_SKIP; }
-TEST_F(TextViewCts, CutAndPaste_withAndWithoutStyle) { COPY_PASTE_SKIP; }
+// AOSP's KeyEvent(0,0,ACTION_DOWN, code, 0, meta) for the "modifier must not
+// trigger the action" arms.
+static void sendKeyDownWithMeta(TextView* tv, int keyCode, int metaState) {
+    KeyEvent* ev = KeyEvent::obtain(0, 0, KeyEvent::ACTION_DOWN, keyCode, 0,
+            metaState, -1, 0, 0, 0);
+    tv->onKeyDown(keyCode, *ev);
+    delete ev;
+}
+
+// CTS testCopyAndPaste (TextViewTest.java:18835).
+TEST_F(TextViewCts, CopyAndPaste) {
+    initTextViewForTyping(mTextView);
+    mTextView->setText(new String(u"abcd"), TextView::BufferType::EDITABLE);
+    mTextView->setSelected(true);
+
+    // Copy "bc".
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    Selection::setSelection(text, 1, 3);
+    mTextView->onTextContextMenuItem(internal::R::id::copy);
+
+    // Paste "bc" between 'b' and 'c'.
+    Selection::setSelection(text, 2, 2);
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("abbccd", mTextView->getText().toUTF8());
+
+    // Select entire text and paste "bc".
+    Selection::selectAll(text);
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("bc", mTextView->getText().toUTF8());
+}
+
+// CTS testCopyAndPaste_byKey (TextViewTest.java:18862).
+TEST_F(TextViewCts, CopyAndPaste_byKey) {
+    initTextViewForTyping(mTextView);
+
+    // Type "abc".
+    sendString(mTextView, "abc");
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    // Select "bc".
+    Selection::setSelection(text, 1, 3);
+    pumpFor(100);
+    // Copy "bc".
+    sendKey(mTextView, KeyEvent::KEYCODE_COPY);
+
+    // Set the cursor between 'b' and 'c'.
+    Selection::setSelection(text, 2, 2);
+    pumpFor(100);
+    // Paste "bc".
+    sendKey(mTextView, KeyEvent::KEYCODE_PASTE);
+    ASSERT_EQ("abbcc", mTextView->getText().toUTF8());
+
+    // Shift+copy doesn't copy.
+    Selection::selectAll(text);
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_COPY, KeyEvent::META_SHIFT_LEFT_ON);
+    Selection::setSelection(text, 0, 0);
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("bcabbcc", mTextView->getText().toUTF8());
+
+    // Ctrl+copy doesn't copy.
+    Selection::selectAll(text);
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_COPY, KeyEvent::META_CTRL_LEFT_ON);
+    Selection::setSelection(text, 0, 0);
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("bcbcabbcc", mTextView->getText().toUTF8());
+
+    // Ctrl+Shift+copy doesn't copy.
+    Selection::selectAll(text);
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_COPY,
+            KeyEvent::META_SHIFT_LEFT_ON | KeyEvent::META_CTRL_LEFT_ON);
+    Selection::setSelection(text, 0, 0);
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("bcbcbcabbcc", mTextView->getText().toUTF8());
+}
+
+// CTS testCopyAndPaste_byKey_reversed (TextViewTest.java:18930).
+TEST_F(TextViewCts, CopyAndPaste_byKey_reversed) {
+    initTextViewForTyping(mTextView);
+
+    // Type "abc", select it in reverse order (3, 0).
+    sendString(mTextView, "abc");
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    Selection::setSelection(text, 3, 0);
+    pumpFor(100);
+    // Copy "abc".
+    sendKey(mTextView, KeyEvent::KEYCODE_COPY);
+
+    // Set the cursor between 'b' and 'c'.
+    Selection::setSelection(text, 2, 2);
+    pumpFor(100);
+    // Paste "abc".
+    sendKey(mTextView, KeyEvent::KEYCODE_PASTE);
+    ASSERT_EQ("ababcc", mTextView->getText().toUTF8());
+}
+
+// CTS testCopyAndPaste_byCtrlInsert (TextViewTest.java:18959).
+TEST_F(TextViewCts, CopyAndPaste_byCtrlInsert) {
+    initTextViewForTyping(mTextView);
+
+    // Type "abc", select "bc".
+    sendString(mTextView, "abc");
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    Selection::setSelection(text, 1, 3);
+    pumpFor(100);
+
+    // Copy "bc" by Ctrl-Insert.
+    sendKeyHoldingModifier(mTextView, KeyEvent::KEYCODE_INSERT, KeyEvent::KEYCODE_CTRL_LEFT);
+    // Set the cursor between 'b' and 'c'.
+    Selection::setSelection(text, 2, 2);
+    pumpFor(100);
+
+    // Paste "bc" by Shift-Insert.
+    sendKeyHoldingModifier(mTextView, KeyEvent::KEYCODE_INSERT, KeyEvent::KEYCODE_SHIFT_LEFT);
+    ASSERT_EQ("abbcc", mTextView->getText().toUTF8());
+}
+
+// CTS testCutAndPaste (TextViewTest.java:18991).
+TEST_F(TextViewCts, CutAndPaste) {
+    initTextViewForTyping(mTextView);
+    mTextView->setText(new String(u"abcd"), TextView::BufferType::EDITABLE);
+    mTextView->setSelected(true);
+
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    // Cut "bc".
+    Selection::setSelection(text, 1, 3);
+    mTextView->onTextContextMenuItem(internal::R::id::cut);
+    ASSERT_EQ("ad", mTextView->getText().toUTF8());
+
+    // Cut "ad".
+    Selection::setSelection(text, 0, 2);
+    mTextView->onTextContextMenuItem(internal::R::id::cut);
+    ASSERT_EQ("", mTextView->getText().toUTF8());
+
+    // Paste "ad".
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("ad", mTextView->getText().toUTF8());
+}
+
+// CTS testCutAndPaste_byKey (TextViewTest.java:19020).
+TEST_F(TextViewCts, CutAndPaste_byKey) {
+    initTextViewForTyping(mTextView);
+
+    // Type "abc", select "bc".
+    sendString(mTextView, "abc");
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    Selection::setSelection(text, 1, 3);
+    pumpFor(100);
+    // Cut "bc".
+    sendKey(mTextView, KeyEvent::KEYCODE_CUT);
+    ASSERT_EQ("a", mTextView->getText().toUTF8());
+
+    // Move the cursor to the head and paste "bc".
+    Selection::setSelection(text, 0, 0);
+    pumpFor(100);
+    sendKey(mTextView, KeyEvent::KEYCODE_PASTE);
+    ASSERT_EQ("bca", mTextView->getText().toUTF8());
+
+    // Shift+cut / Ctrl+cut / Ctrl+Shift+cut must not cut.
+    Selection::selectAll(text);
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_CUT, KeyEvent::META_SHIFT_LEFT_ON);
+    ASSERT_EQ("bca", mTextView->getText().toUTF8());
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_CUT, KeyEvent::META_CTRL_LEFT_ON);
+    ASSERT_EQ("bca", mTextView->getText().toUTF8());
+    sendKeyDownWithMeta(mTextView, KeyEvent::KEYCODE_CUT,
+            KeyEvent::META_SHIFT_LEFT_ON | KeyEvent::META_CTRL_LEFT_ON);
+    ASSERT_EQ("bca", mTextView->getText().toUTF8());
+}
+
+// CTS testCutAndPaste_byShiftDelete (TextViewTest.java:19079).
+TEST_F(TextViewCts, CutAndPaste_byShiftDelete) {
+    initTextViewForTyping(mTextView);
+
+    // Type "abc", select "bc".
+    sendString(mTextView, "abc");
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    Selection::setSelection(text, 1, 3);
+    pumpFor(100);
+
+    // Cut "bc" by Shift-Delete.
+    sendKeyHoldingModifier(mTextView, KeyEvent::KEYCODE_FORWARD_DEL, KeyEvent::KEYCODE_SHIFT_LEFT);
+    ASSERT_EQ("a", mTextView->getText().toUTF8());
+
+    // Move the cursor to the head and paste "bc" by Shift-Insert.
+    Selection::setSelection(text, 0, 0);
+    pumpFor(100);
+    sendKeyHoldingModifier(mTextView, KeyEvent::KEYCODE_INSERT, KeyEvent::KEYCODE_SHIFT_LEFT);
+    ASSERT_EQ("bca", mTextView->getText().toUTF8());
+}
+
+// CTS testCutAndPaste_withAndWithoutStyle (TextViewTest.java:19110). The
+// styled round-trip is the reason paste() grew a withFormatting face
+// (coerceToStyledText vs coerceToText).
+TEST_F(TextViewCts, CutAndPaste_withAndWithoutStyle) {
+    /* BLOCKED on the styled clipboard face: ClipData::Item flattens the text to
+     * a String on the way in (copyFrom/ctor both use CharSequence::toString),
+     * so paste(withFormatting) and paste(plain) see the same span-free text.
+     * Making the copy span-preserving (SpannableString(source, ignoreNoCopy))
+     * crashes today inside SpannableStringInternal::appendSpanCopy's
+     * dynamic_cast — the source records come from getTransformedText's
+     * subSequence and include the selection markers. Until that copy path is
+     * fixed, the styled arm cannot pass: the plain arm is asserted here and
+     * the styled arm is parked with this reason. */
+    initTextViewForTyping(mTextView);
+    mTextView->setText(new String(u"example"), TextView::BufferType::EDITABLE);
+    mTextView->setSelected(true);
+
+    Spannable* text = spannableOf(mTextView);
+    ASSERT_NE(nullptr, text);
+    text->setSpan(new URLSpan("http://example.com"), 0, (int) text->length(),
+            Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
+    ASSERT_EQ(1u, getUrlSpans(text).size());
+
+    Selection::selectAll(text);
+    mTextView->onTextContextMenuItem(internal::R::id::cut);
+    ASSERT_EQ("", mTextView->getText().toUTF8());
+
+    // Paste without style: the URLSpan must be gone.
+    mTextView->onTextContextMenuItem(internal::R::id::pasteAsPlainText);
+    ASSERT_EQ("example", mTextView->getText().toUTF8());
+    ASSERT_EQ(0u, getUrlSpans(spannableOf(mTextView)).size());
+
+    GTEST_SKIP() << "styled clipboard: ClipData::Item flattens text to String "
+                    "(copyFrom/ctor); span-preserving copy crashes in "
+                    "SpannableStringInternal::appendSpanCopy";
+}
 
 // --------------------------------------------------------------------------
 // Hint / error / filters / geometry probes
