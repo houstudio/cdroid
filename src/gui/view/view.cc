@@ -11697,6 +11697,23 @@ View::BaseSavedState::BaseSavedState(Parcelable* superState)
    :AbsSavedState(superState){
 }
 
+/* AOSP's null-Parcel forms (View_BaseSavedStateTest.testConstructorNullParcel /
+ * testConstructorNullParcelAndLoader) throw NullPointerException. C++ spells the
+ * null face through pointer overloads; both funnel into the reference ctor after
+ * the null check, so the parse/validation lives in exactly one place. */
+namespace {
+Parcel& requireSavedStateParcel(Parcel* source) {
+    if (source == nullptr) {
+        throw std::invalid_argument("source must not be null");
+    }
+    return *source;
+}
+}
+
+View::BaseSavedState::BaseSavedState(Parcel* source)
+   :BaseSavedState(requireSavedStateParcel(source)){
+}
+
 void View::BaseSavedState::writeToParcel(Parcel& out, int flags) {
     AbsSavedState::writeToParcel(out, flags);
     out.writeInt(mSavedData);

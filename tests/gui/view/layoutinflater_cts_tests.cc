@@ -9,9 +9,10 @@
 //    inflater_layout.xml with the android.view.cts.MockViewStub tag,
 //    registered locally below; 9 onCreateView calls, 9 children, the
 //    context-propagation contract).
-//  - Skipped (6): testInflateParserNullParser / testInflateParserAttachToRootNullParser
-//    (the port's inflate takes XmlPullParser& — a null parser is unrepresentable),
-//    testInflateTags (inflater_layout_tags.xml + tag strings not in the pak),
+//  - Skipped (5): testInflateParserNullParser / testInflateParserAttachToRootNullParser
+//    (the port's inflate takes XmlPullParser& — a null parser is unrepresentable;
+//    a pointer-overload stand-in was tried and retired: only these two CTS cases
+//    would ever pass null, and the reference is the honest signature),
 //    testOverrideTheme / testInclude / testIncludeMissingAttr — the A-wave
 //    fixtures for all three ARE in the pak now (verified by run + gdb), but
 //    they expose REAL FRAMEWORK GAPS: the android:theme wrapper context never
@@ -568,14 +569,25 @@ TEST_F(LayoutInflaterCts, testOverrideTheme) {
 }
 
 TEST_F(LayoutInflaterCts, testInflateTags) {
-    // XML-semantics case: needs res/layout/inflater_layout_tags.xml — a root
-    // LinearLayout and a child View each carrying a <tag android:id=...
-    // android:value="@string/tagN"> child element, plus the tag1/tag2 strings.
-    // Not in the test pak. (The port's parseViewTag surface exists — it stores
-    // the value string via setTag(key, void*, dtor) — so only the asset gates
-    // this case.)
-    GTEST_SKIP() << "asset inflater_layout_tags.xml (<tag id/value> elements) + "
-                 << "tag strings not in test pak";
+    /* CTS testInflateTags: each <tag android:id="@+id/..." android:value=
+     * "@string/..."> child element is consumed by LayoutInflater.parseViewTag
+     * and stored on its parent view under the tag id. inflater_layout_tags.xml
+     * and the tag1/tag2 strings are the AOSP CTS view fixtures, verbatim. The
+     * port stores the value as an owned std::string (setTag(key, void*, dtor)). */
+    View* view = mLayoutInflater->inflate(gui_test::R::layout::inflater_layout_tags, nullptr);
+    ASSERT_NE(nullptr, view);
+    auto checkViewTag = [view](int viewId, int tagId, int stringRes) {
+        View* tagged = view->findViewById(viewId);
+        ASSERT_NE(nullptr, tagged);
+        const std::string* tag = static_cast<const std::string*>(tagged->getTag(tagId));
+        ASSERT_NE(nullptr, tag);
+        EXPECT_EQ(App::getInstance().getString(stringRes), *tag);
+    };
+    checkViewTag(gui_test::R::id::viewlayout_root, gui_test::R::id::tag_viewlayout_root,
+                 gui_test::R::string::tag1);
+    checkViewTag(gui_test::R::id::mock_view, gui_test::R::id::tag_mock_view,
+                 gui_test::R::string::tag2);
+    delete view;
 }
 
 TEST_F(LayoutInflaterCts, testInclude) {

@@ -7,4 +7,7 @@
     <string name="text_view_hello">Hello! Text view!</string>
     <string name="sample_text">Sample text goes here. I wanted something creative and whimsical
 but then I just got bored...</string>
+    <!-- AOSP CTS view res values/strings.xml:155-156 (inflater_layout_tags.xml). -->
+    <string name="tag1">tag 1</string>
+    <string name="tag2">tag 2</string>
 </resources>

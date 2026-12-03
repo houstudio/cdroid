@@ -60,14 +60,24 @@ TEST_F(ViewBaseSavedStateCts, testConstructorNullParcelable) {
 }
 
 TEST_F(ViewBaseSavedStateCts, testConstructorNullParcel) {
-    GTEST_SKIP() << "BaseSavedState(Parcel&) takes a reference — the AOSP "
-                    "null-Parcel NPE form has no C++ expression; port's ctor "
-                    "signature is BaseSavedState(Parcel& source) (view.h:1959)";
+    /* CTS testConstructorNullParcel: new BaseSavedState((Parcel) null) throws
+     * NullPointerException. C++ spells the null face with the Parcel* overload,
+     * which throws the house invalid_argument. */
+    EXPECT_THROW({
+        View::BaseSavedState state((cdroid::Parcel*) nullptr);
+        (void) state;
+    }, std::invalid_argument);
 }
 
 TEST_F(ViewBaseSavedStateCts, testConstructorNullParcelAndLoader) {
-    GTEST_SKIP() << "No BaseSavedState(Parcel, ClassLoader) overload in the "
-                    "port; the parcel surface is a write-marker stub family";
+    /* CTS testConstructorNullParcelAndLoader: new BaseSavedState(null, null)
+     * throws NullPointerException on the null Parcel (the loader is never
+     * reached). The port has no java.lang.ClassLoader type, so the loader slot
+     * takes any pointer (the template overload in view.h). */
+    EXPECT_THROW({
+        View::BaseSavedState state((cdroid::Parcel*) nullptr, (void*) nullptr);
+        (void) state;
+    }, std::invalid_argument);
 }
 
 TEST_F(ViewBaseSavedStateCts, testConstructors) {

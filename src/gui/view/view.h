@@ -2118,6 +2118,9 @@ public:
 public:
     BaseSavedState(Parcel& source);
     BaseSavedState(Parcelable* superState);
+    BaseSavedState(Parcel* source);
+    template<typename LoaderT>
+    BaseSavedState(Parcel* source, LoaderT* /*loader*/) : BaseSavedState(source) {}
     void writeToParcel(Parcel& out, int flags)override;
 };
 

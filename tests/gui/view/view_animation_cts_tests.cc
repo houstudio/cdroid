@@ -93,8 +93,10 @@ TEST_F(ViewAnimationCts, Animation) {
 
 // CTS testStartAnimationNull: expects NullPointerException.
 TEST_F(ViewAnimationCts, StartAnimationNull) {
-    GTEST_SKIP() << "android-36 behavior missing: View#startAnimation(null) must throw "
-            "NullPointerException; the port dereferences the pointer unchecked";
+    /* android-36 View.startAnimation (View.java:19093) dereferences the
+     * animation and NPEs on null; the port guards it with the house
+     * invalid_argument (View::startAnimation, view.cc). */
+    EXPECT_THROW(mMockView->startAnimation(nullptr), std::invalid_argument);
 }
 
 // CTS testStartAnimation.
