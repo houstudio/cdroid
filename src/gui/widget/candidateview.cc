@@ -118,8 +118,8 @@ void CandidateView::onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
     Rect padding={0,0,0,0};
     if(mSelectionHighlight)
         mSelectionHighlight->getPadding(padding);
-    int desiredHeight = mPaint.getTextSize() + getPaddingTop() + getPaddingBottom()
-                      + padding.top + padding.bottom();
+    int desiredHeight = (int)mPaint.getTextSize() + getPaddingTop() + getPaddingBottom()
+                      + padding.top + padding.height;   // .height slot = bottom padding
     if(getBackground())desiredHeight =std::max(desiredHeight,getSuggestedMinimumHeight());
     // Maximum possible width and desired height
     LOGV("size=%dx%d",measuredWidth,resolveSize(desiredHeight, heightMeasureSpec));

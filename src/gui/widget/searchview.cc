@@ -1137,7 +1137,8 @@ void SearchView::adjustDropDownSizeAndPosition() {  // 36:1477
         }
         mSearchSrcTextView->setDropDownHorizontalOffset(offset);
         const int width = mDropDownAnchor->getWidth() + dropDownPadding.left
-                + dropDownPadding.right() + iconOffset - anchorPadding;
+                /* .width slot = right padding (SearchView.java:1496 reads the field) */
+                + dropDownPadding.width + iconOffset - anchorPadding;
         mSearchSrcTextView->setDropDownWidth(width);
     }
 }
