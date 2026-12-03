@@ -243,11 +243,11 @@ Drawable::ConstantState* loadThemed(Resources& res, const Resources::Theme& them
 TEST_F(DrawableCacheTest, testContentIdenticalThemesShareCache) {
     App& ctx = App::getInstance();
     Resources& res = ctx.getResources();
-    const uint32_t appStyle = cdroid::internal::R::style::Theme_Material;
-
-    // The app context's theme already has Theme_Material applied. A wrapper
-    // over it is newTheme() -> setTo(app) -> applyStyle(app's own style):
-    // the content is identical to the app theme's.
+    // Baseline = the style the app theme was actually built from: earlier
+    // suites may have setTheme'd (DIALOG applies Light, no restore), and only
+    // re-applying the engine's own style is content-identical.
+    const uint32_t appStyle = (uint32_t)ctx.getApplicationTheme();
+    ASSERT_NE(appStyle, 0u) << "no application theme recorded - baseline unusable";
     Resources::Theme appTheme = ctx.getTheme();
     Resources::Theme wrapper = res.newTheme();
     wrapper.setTo(appTheme);
