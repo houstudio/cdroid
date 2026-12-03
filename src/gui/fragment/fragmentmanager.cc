@@ -461,6 +461,17 @@ void FragmentManager::reclaimFragment(Fragment* f){
     // deleted eagerly — an app/test reference to a torn-down fragment stays valid (ASan: the
     // fragment_tests BasicLifecycle body read a reclaimed CountingFragment).
     mReclaimedFragments.push_back(f);
+    // The park is deliberately BOUNDED: it is a short liveness grace for stragglers, not a
+    // lifetime guarantee. A dialog-heavy app mints one DialogFragment per open/close
+    // (DialogFragments reclaim through reclaimContainerlessOrphans), and an unbounded park shows
+    // up as a slow malloc InUse climb - ~2.6KB per dismissed dialog, preferencedemo +3MB/h under
+    // --auto-test. The oldest parked objects are the least likely to be read by a straggler, so
+    // keep only the most recent few and free the rest.
+    static constexpr size_t kMaxParkedFragments = 16;
+    while (mReclaimedFragments.size() > kMaxParkedFragments) {
+        delete mReclaimedFragments.front();
+        mReclaimedFragments.erase(mReclaimedFragments.begin());
+    }
 }
 
 bool FragmentManager::isFragmentReferencedByBackStack(Fragment* f) const {
