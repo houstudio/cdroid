@@ -63,8 +63,9 @@ FragmentManager::~FragmentManager(){
     // CDROID has no GC: FM owns every Fragment it added (mActive/mAdded/mStateManagers). The
     // BackStackRecords (which may hold Fragment* in op.mFragment for pop) are deleted above, so
     // those pointers are defunct. mStateManagers keys are exactly the not-yet-reclaimed fragments
-    // (added / retained / removed-but-effect-pending); reclaimFragment already erased+freed the
-    // rest, so deleting each key here is sole-owner — no double-free. ~Fragment does NOT delete
+    // (added / retained / removed-but-effect-pending); reclaimFragment erased the rest into the
+    // parked list (freed below), so deleting each key here is sole-owner — no double-free.
+    // ~Fragment does NOT delete
     // mView (reclaimed by the effect-end path / the host window's view-tree teardown). Deleting
     // NavHostFragment runs ~NavHostFragment -> deletes NavController -> ~NavController deletes
     // mGraph, releasing the whole nav chain at exit.
@@ -76,6 +77,10 @@ FragmentManager::~FragmentManager(){
         delete kv.first;   // Fragment
     }
     mStateManagers.clear();
+    // Parked (reclaimed) fragments: freed now, so a running app still holding one is safe until
+    // its manager dies, and nothing leaks past the host.
+    for(Fragment* f : mReclaimedFragments) delete f;
+    mReclaimedFragments.clear();
     mAdded.clear();
     mActive.clear();
     // Per-fragment saved state (androidx FragmentStore.mSavedState) — owned by this FM.
@@ -112,6 +117,11 @@ Fragment::SavedState* FragmentManager::saveFragmentInstanceState(Fragment* fragm
 FragmentStateManager* FragmentManager::getOrCreateStateManager(Fragment* f){
     auto it = mStateManagers.find(f);
     if(it != mStateManagers.end()) return it->second;
+    // Re-activation un-parks: a fragment minting a fresh FSM hands its
+    // ownership back to mStateManagers, or ~FM would delete it twice
+    // (map loop + parked loop).
+    mReclaimedFragments.erase(std::remove(mReclaimedFragments.begin(),
+            mReclaimedFragments.end(), f), mReclaimedFragments.end());
     FragmentStateManager* fsm = new FragmentStateManager(this, f);
     fsm->setFragmentManagerState(mCurState);
     mStateManagers[f] = fsm;
@@ -446,7 +456,11 @@ void FragmentManager::reclaimFragment(Fragment* f){
     // already null (stepDown VIEW_CREATED clears it) or reclaimed by the same effect-end path that
     // invoked this hook. Never calls back into the FSM — no busy-loop, no synchronous-completeEffect
     // invariant violation.
-    delete f;
+    // AOSP parity on lifetime: Java's Fragment dies only when unreachable (GC). The port cannot
+    // prove unreachability, so the object is parked here and freed with the manager instead of
+    // deleted eagerly — an app/test reference to a torn-down fragment stays valid (ASan: the
+    // fragment_tests BasicLifecycle body read a reclaimed CountingFragment).
+    mReclaimedFragments.push_back(f);
 }
 
 bool FragmentManager::isFragmentReferencedByBackStack(Fragment* f) const {

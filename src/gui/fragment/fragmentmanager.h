@@ -225,6 +225,12 @@ private:
     void reclaimContainerlessOrphans();
 
     // --- private data ---
+    /* CDROID has no GC: a destroyed Fragment stays a valid object until its
+     * manager dies (the conservative floor of Java's reachability — it cannot
+     * know when the last user reference drops). reclaimFragment parks the
+     * object here instead of deleting it; ~FragmentManager frees the list;
+     * re-activation (getOrCreateStateManager) un-parks. */
+    std::vector<Fragment*> mReclaimedFragments;
     std::unordered_map<Fragment*, FragmentStateManager*> mStateManagers;
     FragmentHostCallback* mHost = nullptr;
     FragmentContainer* mContainer = nullptr;

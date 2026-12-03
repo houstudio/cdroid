@@ -54,6 +54,10 @@ public:
 void cleanup(Window* w) {
     WindowManager::getInstance().removeWindow(w);
     pumpFor(20);
+    // The activity owns the FragmentManager: deleting it exercises the
+    // manager's teardown (incl. the parked-fragment frees) rather than
+    // leaking the whole tree per test.
+    delete static_cast<TestFragmentActivity*>(w);
 }
 
 } // namespace
