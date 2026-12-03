@@ -114,9 +114,12 @@ public:
 
     /* Re-reads Get-Printer-Attributes from the default printer and applies
      * the live telemetry (state / marker levels / media) to the ViewModel;
-     * `done` (main thread) fires afterwards. No-op without a printer. */
+     * `done` (main thread) fires afterwards. No-op without a printer.
+     * The worker is joinable; call joinTelemetryWorker() on the main thread
+     * during teardown, while the main looper still drains. */
     static void refreshTelemetry(PrinterViewModel& vm,
             std::function<void(bool)> done = nullptr);
+    static void joinTelemetryWorker();
 };
 
 } // namespace printerdemo
@@ -166,6 +169,7 @@ inline void PrinterPortal::refreshTelemetry(PrinterViewModel&,
         std::function<void(bool)> done) {
     if (done) done(false);
 }
+inline void PrinterPortal::joinTelemetryWorker() {}
 } // namespace printerdemo
 #endif  // !CDROID_PRINT_ENABLED
 

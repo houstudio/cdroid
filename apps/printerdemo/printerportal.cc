@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <fstream>
 #include <memory>
+#include <thread>
 
 #include <cdroid.h>
 #include <widget/linearlayout.h>
@@ -68,6 +69,7 @@ std::string sDefaultPrinterUri;   // uuid-form identity uri of the first seen
 std::string sDefaultPrinterPath;  // ipp://host:port/rp from the nsd TXT
 std::string sDefaultPrinterName;  // display name of the default printer
 cdroid::print::PrinterId* sDefaultPrinterId = nullptr;  // owned copy
+std::thread sTelemetryWorker;    // joinable telemetry worker (exit quiesce)
 std::vector<PrinterPortal::PrintTarget> sPrinters;   // live discovery list
 std::vector<cdroid::print::PrinterId*> sPrinterIds;  // owned copies (job targets)
 // The persistent client session (quiet pass in init() + app-driven rescans).
@@ -703,7 +705,25 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
         if (done) done(false);
         return;
     }
-    std::thread([uri = sDefaultPrinterPath, &vm, done]() {
+    /* MAIN-thread resolution before the spawn: the worker must not touch
+     * App::getString (resource reads) or the ViewModel — the app can quit
+     * mid-refresh and the worker would walk a dying App. Everything the
+     * posts need is captured by value here. */
+    const std::string statusIdle = cdroid::App::getInstance()
+            .getString(printerdemo::R::string::state_idle);
+    const std::string statusProcessing = cdroid::App::getInstance()
+            .getString(printerdemo::R::string::state_processing);
+    const std::string statusStopped = cdroid::App::getInstance()
+            .getString(printerdemo::R::string::state_stopped);
+    const std::string fallbackStatus = vm.getStatusText();
+    const std::string fallbackTray = vm.getPaperTrayName();
+    const auto fallbackPaper = vm.getPaper();
+    const std::string uri = sDefaultPrinterPath;
+
+    // Joinable worker (registered for the exit join; detach() leaves a
+    // reader alive across ~App — the exit-crash family's shape).
+    sTelemetryWorker = std::thread([uri, done, statusIdle, statusProcessing,
+            statusStopped, fallbackStatus, fallbackTray, fallbackPaper, &vm]() {
         const std::string scheme = "ipp://";
         std::string rest = uri.compare(0, scheme.size(), scheme) == 0
                 ? uri.substr(scheme.size()) : uri;
@@ -721,44 +741,28 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
                 cdroid::net::ipp::getCapabilities(host, port, path);
         const bool ok = caps != nullptr;
         if (caps != nullptr) {
-            // caps -> plain values (viewmodel stays print-stack-free)
-            const std::string kStates[] = {"", cdroid::App::getInstance().getString(printerdemo::R::string::state_idle),
-                    cdroid::App::getInstance().getString(printerdemo::R::string::state_processing),
-                    cdroid::App::getInstance().getString(printerdemo::R::string::state_stopped)};
             std::string status = caps->printerState >= 3 && caps->printerState <= 5
-                    ? kStates[caps->printerState - 2] : vm.getStatusText();
+                    ? (caps->printerState == 3 ? statusIdle
+                    : caps->printerState == 4 ? statusProcessing : statusStopped)
+                    : fallbackStatus;
             std::vector<std::pair<std::string, int>> inks;
             for (size_t i = 0; i < caps->markerNames.size()
                     && i < caps->markerLevels.size(); ++i) {
                 inks.emplace_back(caps->markerNames[i], caps->markerLevels[i]);
             }
             std::string paperName = caps->mediaDefault.empty()
-                    ? vm.getPaperTrayName()
+                    ? fallbackTray
                     : cdroid::App::getInstance().getString(printerdemo::R::string::portal_tray, {caps->mediaDefault});
-            // One lazily-created main-looper handler shared by every refresh
-            // (a fresh `new` Handler per call leaked one per telemetry pull —
-            // the printersUiHandler() idiom; C++ magic statics keep the
-            // first-touch race safe).
             static cdroid::Handler* const main =
                     new cdroid::Handler(cdroid::Looper::getMainLooper());
-            // Lifetime print counter: completed-job impressions (pages).
-            // No IPP surface for scans — that counter stays session-local.
-            // The stats TCP round trip runs CONCURRENTLY with the caps
-            // plumbing above (two full round trips used to serialize — the
-            // V3 review latency note).
             int jobs = -1, pages = 0;
             std::thread stats([&] {
                 cdroid::net::ipp::getCompletedJobStats(host, port, path, jobs, pages);
             });
-            // Telemetry applies ride the MAIN looper (the same one `done`
-            // takes): the worker used to write ViewModel state while the UI
-            // read it on main (the V3 review cross-thread note). All VM
-            // reads move into the post as well — no worker-side VM access
-            // remains.
             const std::string endpoint = host + ":" + std::to_string(port);
-            main->post([&vm, status, inks, paperName, endpoint, main] {
-                vm.applyTelemetry(status, inks, paperName, vm.getPaper().remaining,
-                        vm.getPaper().capacity, endpoint);
+            main->post([&vm, status, inks, paperName, endpoint, main, fallbackPaper] {
+                vm.applyTelemetry(status, inks, paperName,
+                        fallbackPaper.remaining, fallbackPaper.capacity, endpoint);
             });
             stats.join();
             if (jobs >= 0) {
@@ -771,7 +775,16 @@ void PrinterPortal::refreshTelemetry(PrinterViewModel& vm,
                     new cdroid::Handler(cdroid::Looper::getMainLooper());
             main->post([done, ok] { done(ok); });
         }
-    }).detach();
+    });
+}
+
+/* Exit quiesce: the join must happen while the main looper still drains
+ * (posts reference vm/done). OnTestProgramEnd-era teardowns and the app's
+ * quit path both run on the main thread after the UI stops. */
+void PrinterPortal::joinTelemetryWorker() {
+    if (sTelemetryWorker.joinable()) {
+        sTelemetryWorker.join();
+    }
 }
 
 } // namespace printerdemo
