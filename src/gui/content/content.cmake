@@ -14,6 +14,10 @@ set(CONTENT_SOURCES
     content/asset.cc
     content/assetdir.cc
     content/assetmanager.cc
+    # android.content: clipboard family (unwired: no Context service seam yet)
+    content/clipdata.cc
+    content/clipdescription.cc
+    content/clipboardmanager.cc
     content/configuration.cc
     content/resources.cc
     content/resourcesimpl.cc
