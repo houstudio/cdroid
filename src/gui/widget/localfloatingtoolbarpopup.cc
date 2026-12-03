@@ -880,9 +880,13 @@ void LocalFloatingToolbarPopup::updateMenuItemButton(
         if (buttonText) {
             buttonText->setVisibility(View::VISIBLE);
             buttonText->setText(menuItem->getTitle());
-            // The layout's textColor ?attr/floatingToolbarForegroundColor may not resolve in the
-            // popup's theme; force a visible color (toolbar background is dark). TODO(3c): theme tint.
-            buttonText->setTextColor(0xFFFFFFFF);
+            /* The layout's own color (@androidprv:color/materialColorOnSurface, which
+             * colors_dynamic pins to the LIGHT variant) is the one that matches the
+             * container background (@drawable/floating_popup_background is the light
+             * Material surface, for the same reason). The old hardcoded white was a
+             * leftover from "the toolbar background is dark" and produced
+             * white-on-light. TODO(3c): once colors_dynamic follows the theme's
+             * light/dark variant, tint both from ?attr/floatingToolbarForegroundColor. */
         }
     }
     ImageView* buttonIcon = (ImageView*) menuItemButton->findViewById(R::id::floating_toolbar_menu_item_image);
