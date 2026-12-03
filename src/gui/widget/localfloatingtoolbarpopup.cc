@@ -790,6 +790,16 @@ static bool resolveThemeColor(Context* ctx, int attr, int& outColor) {
     return false;
 }
 
+/* Legible label colour for a surface: white on a dark background, black on a light
+ * one (Rec.601 luma). Used only when Theme.textColorPrimary cannot be flattened. */
+static int contrastColorFor(int argb) {
+    const int r = (argb >> 16) & 0xFF;
+    const int g = (argb >> 8) & 0xFF;
+    const int b = argb & 0xFF;
+    const int luma = (r * 299 + g * 587 + b * 114) / 1000;
+    return (luma < 128) ? (int) 0xFFFFFFFF : (int) 0xFF000000;
+}
+
 ViewGroup* LocalFloatingToolbarPopup::createContentContainer(Context* context) {
     ViewGroup* contentContainer = (ViewGroup*) LayoutInflater::from(context)
             ->inflate(cdroid::internal::R::layout::floating_popup_container, nullptr);
@@ -906,14 +916,20 @@ void LocalFloatingToolbarPopup::updateMenuItemButton(
         if (buttonText) {
             buttonText->setVisibility(View::VISIBLE);
             buttonText->setText(menuItem->getTitle());
-            /* Follow the theme like the app's popup menus do: textColorPrimary on
-             * the floating background (resolved above). When the theme has no such
-             * attribute the layout's own materialColorOnSurface stands - the light
-             * surface's partner, so the pair stays readable either way. */
+            /* Follow the theme like the app's popup menus do: textColorPrimary on the
+             * floating background. Theme.textColorPrimary usually resolves to a
+             * ColorStateList REFERENCE, which resolveThemeColor cannot flatten, so the
+             * fallback is the legible colour for the background we actually painted
+             * (white on a dark floating surface, black on a light one). */
             int fgColor = 0;
+            int bgColor = 0;
+            const bool haveBg = resolveThemeColor(menuItemButton->getContext(),
+                    cdroid::internal::R::attr::colorBackgroundFloating, bgColor);
             if (resolveThemeColor(menuItemButton->getContext(),
                     cdroid::internal::R::attr::textColorPrimary, fgColor)) {
                 buttonText->setTextColor(fgColor);
+            } else if (haveBg) {
+                buttonText->setTextColor(contrastColorFor(bgColor));
             }
         }
     }
