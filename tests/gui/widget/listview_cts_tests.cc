@@ -699,6 +699,7 @@ protected:
                 << list->getFirstVisiblePosition() << " scrollY=" << list->getScrollY();
         tracePoint("preup", -1, fx, fy);
         dispatchTouch(list, MotionEvent::ACTION_UP, fx, fy, downTime, nextEventTime());
+        tracePoint("postup", -1, fx, fy);   // immediate post-UP state (before settling)
         pumpFrames(5, 16);   // runOnMainAndDrawSync after the injection
         tracePoint("done", -1, fx, fy);
     }
@@ -770,9 +771,17 @@ protected:
         stretch->setAdapter(adapter);
         stretch->setDivider(nullptr);
         stretch->setDividerHeight(0);
+        /* Settled-at-top is part of the stretch contract: a fast downward
+         * fling only absorbs when the list starts at position 0. Waiting for
+         * childCount alone let a slow machine begin the gesture mid-list
+         * (VM diagnostic: firstVisible=4) — the travel then scrolled instead
+         * of stretching. */
         pumpUntil([stretch] {
-            return stretch->getWidth() == 90 && stretch->getChildCount() > 0;
+            return stretch->getWidth() == 90 && stretch->getChildCount() > 0
+                    && stretch->getFirstVisiblePosition() == 0;
         }, 2000);
+        EXPECT_EQ(0, stretch->getFirstVisiblePosition())
+                << "stretch list did not settle at the top";
         return stretch;
     }
 
