@@ -604,7 +604,7 @@ protected:
     // UP at the end point. View-local, pace kept with pumps.
     void emulateDragGesture(ListView* list, float startX, float startY,
             int dragAmountX, int dragAmountY, int dragDurationMs,
-            int moveEventCount) {
+            int moveEventCount, const std::function<void()>& beforeUp = nullptr) {
         const nsecs_t downTime = SystemClock::uptimeMillis();
         const float dragEndX = startX + dragAmountX;
         const float dragEndY = startY + dragAmountY;
@@ -630,6 +630,7 @@ protected:
             dispatchTouch(list, MotionEvent::ACTION_MOVE, moveX, moveY,
                     downTime, nextEventTime());
         }
+        if (beforeUp) beforeUp();
         dispatchTouch(list, MotionEvent::ACTION_UP, dragEndX, dragEndY,
                 downTime, nextEventTime());
         pumpFrames(5, 16);   // runOnMainAndDrawSync after the injection
@@ -637,10 +638,69 @@ protected:
 
     // StretchEdgeUtil.fling: a 16ms drag of (deltaX, deltaY) — fast enough
     // that the UP always flings.
-    void flingGesture(ListView* list, int deltaX, int deltaY) {
+    void flingGesture(ListView* list, int deltaX, int deltaY,
+            const std::function<void()>& beforeUp = nullptr) {
         const float x = list->getWidth() / 2.f;
         const float y = list->getHeight() / 2.f;
-        emulateDragGesture(list, x, y, deltaX, deltaY, 16, 4);
+        emulateDragGesture(list, x, y, deltaX, deltaY, 16, 4, beforeUp);
+    }
+
+    /* Fling that guarantees the edge is pulled before the release. The stretch
+     * twins need a live (non-finished) edge at UP; on a slow VM the injected
+     * travel can be spent scrolling back to the edge, so the effect reads
+     * distance=0/finished=true at UP, the absorb arm is skipped, and the case
+     * times out after 20s (measured: firstVisible=4, the fling then rolled the
+     * list the other way). Extend the drag in place — same direction, more
+     * MOVEs — until the effect reports a pull, then release at the extended
+     * point with a fast, strictly increasing event timebase. */
+    void flingGesturePulling(ListView* list, EdgeEffect* edge, int deltaX, int deltaY) {
+        /* Opt-in trace (CDROID_FLING_TRACE=1): the absorb flake is rare (~1 in
+         * 15 runs on a slow VM), so a permanent dump would drown the logs. With
+         * the switch on, every injected MOVE records the position and the edge
+         * state, which is what a rare failure needs to be explained offline. */
+        static const bool trace = getenv("CDROID_FLING_TRACE") != nullptr;
+        auto tracePoint = [&](const char* tag, int idx, float px, float py) {
+            if (trace) {
+                fprintf(stderr, "FLING_TRACE %s i=%d x=%.1f y=%.1f dist=%.3f finished=%d first=%d scrollY=%d\n",
+                        tag, idx, px, py, edge->getDistance(), (int) edge->isFinished(),
+                        list->getFirstVisiblePosition(), list->getScrollY());
+            }
+        };
+        const float x = list->getWidth() / 2.f;
+        const float y = list->getHeight() / 2.f;
+        const nsecs_t downTime = SystemClock::uptimeMillis();
+        nsecs_t lastEventTime = downTime;
+        auto nextEventTime = [&lastEventTime]() {
+            const nsecs_t now = SystemClock::uptimeMillis();
+            lastEventTime = (now > lastEventTime) ? now : lastEventTime + 1;
+            return lastEventTime;
+        };
+        dispatchTouch(list, MotionEvent::ACTION_DOWN, x, y, downTime, downTime);
+        tracePoint("down", -1, x, y);
+        float fx = x, fy = y;
+        for (int i = 0; i < 4; i++) {
+            fx = x + deltaX * i / 4.f;
+            fy = y + deltaY * i / 4.f;
+            pumpFor(4);
+            dispatchTouch(list, MotionEvent::ACTION_MOVE, fx, fy, downTime, nextEventTime());
+            tracePoint("move", i, fx, fy);
+        }
+        const float stepX = deltaX / 4.f;
+        const float stepY = deltaY / 4.f;
+        for (int extra = 0; extra < 8 && edge->getDistance() <= 0.f; extra++) {
+            fx += stepX;
+            fy += stepY;
+            pumpFor(4);
+            dispatchTouch(list, MotionEvent::ACTION_MOVE, fx, fy, downTime, nextEventTime());
+            tracePoint("extra", extra, fx, fy);
+        }
+        ASSERT_GT(edge->getDistance(), 0.f)
+                << "no stretch even after the extended drag: firstVisible="
+                << list->getFirstVisiblePosition() << " scrollY=" << list->getScrollY();
+        tracePoint("preup", -1, fx, fy);
+        dispatchTouch(list, MotionEvent::ACTION_UP, fx, fy, downTime, nextEventTime());
+        pumpFrames(5, 16);   // runOnMainAndDrawSync after the injection
+        tracePoint("done", -1, fx, fy);
     }
 
     // StretchEdgeUtil.dragStretches (the cases assert distance > 0 after).
@@ -1866,7 +1926,7 @@ TEST_F(ListViewCts, FlingWhileStretchedTop) {
     stretch->installTopGlow(edgeEffect);
 
     // A fast downward fling at the top: the stretch absorbs the velocity.
-    flingGesture(stretch, 0, 300);
+    flingGesturePulling(stretch, edgeEffect, 0, 300);
     /* Step the fling in explicit 16ms frames before polling. A single long
      * pump can collapse the fling into one step where FlingRunnable::run()
      * sees the scroller already finished (`more == false`) and skips the
@@ -1914,7 +1974,7 @@ TEST_F(ListViewCts, FlingWhileStretchedBottom) {
             new CaptureOnAbsorbEdgeEffect(&App::getInstance());
     stretch->installBottomGlow(edgeEffect);
 
-    flingGesture(stretch, 0, -300);
+    flingGesturePulling(stretch, edgeEffect, 0, -300);
     /* Same explicit frame stepping as the Top twin (see its note). */
     pumpFrames(6, 16);
     /* Same 20s latch as the Top twin (a3c33b6fd precedent). */
