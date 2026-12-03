@@ -32,11 +32,10 @@ public:
     class AnimationParameters {
     /* The number of children in the view group containing the view to which
      * these parameters are attached.*/
-    public: int count;
-
-    /** The index of the view to which these parameters are attached in its
-     * containing view group.*/
-    public: int index;
+    public:
+        int count;
+        int index;
+        virtual ~AnimationParameters() = default;
     };
 private:
     float mDelay;
