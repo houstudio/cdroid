@@ -23,6 +23,8 @@
 #include <preference/checkboxpreference.h>
 #include <preference/switchpreference.h>
 #include <preference/edittextpreference.h>
+#include <text/inputfilter.h>
+#include <text/String.h>
 #include <preference/listpreference.h>
 #include <preference/multiselectlistpreference.h>
 #include <transition/slide.h>
@@ -43,6 +45,31 @@ using namespace cdroid;  // the app code uses bare framework names
 /* showAutoDelete retired: every former call site now shows a
  * prefdialogfragments.h DialogFragment (the fragment owns the dialog —
  * the fire-and-forget shell leak class is gone at the source). */
+
+/* "Apps alias" (Settings' device name) input rule: ASCII letters and digits
+ * only, at most 30 characters. The preference dialog inflates its own EditText,
+ * so the rule is installed through EditTextPreference's on-bind hook - the same
+ * place androidx applies android:digits / maxLength to that dialog field.
+ * TextView borrows its filters, so both live as process-lifetime statics. */
+namespace {
+class AliasCharsFilter : public InputFilter {
+public:
+    CharSequence* filter(CharSequence* source, int start, int end,
+                         Spanned* /*dest*/, int /*dstart*/, int /*dend*/) override {
+        std::u16string kept;
+        kept.reserve(static_cast<size_t>(end > start ? end - start : 0));
+        bool dropped = false;
+        for (int i = start; i < end; i++) {
+            const int c = source->charAt(i);
+            const bool alnum = (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'z')
+                    || (c >= u'A' && c <= u'Z');
+            if (alnum) kept.push_back(static_cast<char16_t>(c));
+            else dropped = true;
+        }
+        return dropped ? new String(kept) : nullptr;   // owned replacement
+    }
+};
+}  // namespace
 
 int themeColor(cdroid::Context& ctx, int attr, int fallback) {
     cdroid::TypedValue v;
@@ -105,6 +132,18 @@ void SettingsFragment::onCreatePreferences(cdroid::Bundle* /*savedInstanceState*
 
     applySimpleSummaryProviders(getPreferenceScreen());
     watchTwoStateToggles(getPreferenceScreen());
+
+    // "Apps alias" (Settings' device name): letters/digits only, <= 30 chars.
+    // The dialog's EditText is created by the dialog fragment, so the rule rides
+    // the on-bind hook (where androidx applies android:digits + maxLength too).
+    if (auto* aliasPref = dynamic_cast<EditTextPreference*>(
+                findPreference("app_pref_device_alias"))) {
+        aliasPref->setOnBindEditTextListener([](EditText& edit) {
+            static InputFilter::LengthFilter sAliasLength(30);
+            static AliasCharsFilter sAliasChars;
+            edit.setFilters({&sAliasLength, &sAliasChars});
+        });
+    }
 
     // Timezone picker as a READ-ONLY showcase of the framework zone
     // engine (core/timezone.cc over the tzdata blob): the entry list is

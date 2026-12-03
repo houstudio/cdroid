@@ -111,11 +111,15 @@ bool QwertyKeyListener::onKeyDown(View& view, Editable& content, int keyCode, co
 
         // CDROID's adjustSpansForReplace does not advance a cursor at the insertion
         // offset (unlike Android's SpannableStringBuilder), so move the caret to
-        // after the inserted character explicitly.
-        Selection::setSelection(&content, selStart + 1);
+        // after the inserted character explicitly. A filter may reject the
+        // character (empty replacement - e.g. digits/maxLength rules), which
+        // leaves the length unchanged; the caret then has to land on the current
+        // end instead of one past it (Selection.setSelection throws on the
+        // out-of-range index, faithful to AOSP's IndexOutOfBoundsException).
+        Selection::setSelection(&content, std::min(selStart + 1, (int)content.length()));
 
         const int oldStart = content.getSpanStart(OLD_SEL_START);   // MARK_MARK → stays at selStart
-        selEnd = Selection::getSelectionEnd(&content);              // == selStart + 1
+        selEnd = Selection::getSelectionEnd(&content);              // caret set above (selStart+1, capped at len)
 
         if (oldStart < selEnd) {
             content.setSpan(TextKeyListener::LAST_TYPED, oldStart, selEnd,
