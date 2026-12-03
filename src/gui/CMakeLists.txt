@@ -205,6 +205,12 @@ foreach(each_file ${filtered_files})
 endforeach(each_file)
 add_custom_target(cdroid_public_headers DEPENDS ${_public_header_outputs})
 add_dependencies(cdroid cdroid_public_headers)
+# The pak rule carries multi-directory outputs (cdroid.pak here + the root
+# framework.apk), so the Makefile generator emits it into BOTH umbrella
+# fragments; under make -j they ran two pakbuilder.py instances into the same
+# cdroid_pakbuild scratch (Errno 17). Serializing the umbrellas makes the
+# second fragment's copy an up-to-date no-op. Ninja dedups by output already.
+add_dependencies(cdroid_assets cdroid_public_headers)
 
 # --- pkg-config (cdroid.pc) public/private link split ---
 # cairo/cairomm is PUBLIC: cdroid public headers expose Cairo::Context / ImageSurface / RefPtr

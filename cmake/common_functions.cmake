@@ -471,27 +471,41 @@ function(Translate pofile transtopath)
 endfunction()
 
 function(GetGitVersion TARGET)
+    # WORKING_DIRECTORY is not optional here: the Makefile generator re-runs
+    # CMake from the build directory (cmake_check_build_system), where a bare
+    # `git` has no repository and every probe comes back empty - configure then
+    # died on `string(TOUPPER ${LAST_COMMIT_HASH})`. Pin the source dir so the
+    # version is the same whichever generator (or cwd) drives the configure.
     execute_process(
         COMMAND git describe --tags
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         OUTPUT_VARIABLE LATEST_TAG
+        ERROR_QUIET
         OUTPUT_STRIP_TRAILING_WHITESPACE
     )
 
     execute_process(
         COMMAND git rev-parse --short ${LATEST_TAG}
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         OUTPUT_VARIABLE LAST_COMMIT_HASH
+        ERROR_QUIET
         OUTPUT_STRIP_TRAILING_WHITESPACE
     )
 
     execute_process(
         COMMAND git rev-list --count ${LATEST_TAG}
         #We can change LATEST_TAG to CDVERSION to get commit count since your TAG is created"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
         OUTPUT_VARIABLE COMMIT_COUNT
+        ERROR_QUIET
         OUTPUT_STRIP_TRAILING_WHITESPACE
     )
 
     set(CHANGELOG_FILE "${CMAKE_SOURCE_DIR}/ChangeLog.md")
-    file(READ "${CHANGELOG_FILE}" CHANGELOG_CONTENT)
+    set(CHANGELOG_CONTENT "")
+    if(EXISTS "${CHANGELOG_FILE}")
+        file(READ "${CHANGELOG_FILE}" CHANGELOG_CONTENT)
+    endif()
     set(VERSION_REGEX "([0-9]+)\\.([0-9]+)\\.([0-9]+)")
     string(REGEX MATCH "${VERSION_REGEX}" FULL_MATCH "${CHANGELOG_CONTENT}")
     if(FULL_MATCH)
@@ -499,12 +513,14 @@ function(GetGitVersion TARGET)
     else()
         execute_process(
             COMMAND git describe --tags --abbrev=0
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
             OUTPUT_VARIABLE CDVERSION
+            ERROR_QUIET
             OUTPUT_STRIP_TRAILING_WHITESPACE)
     endif()
 
     # Extract MAJOR, MINOR, PATCH from VERSION if MAJOR, MINOR, PATCH are provided
-    if(DEFINED CDVERSION)
+    if(CDVERSION)
         string(REGEX MATCHALL "([0-9]+)\\.([0-9]+)(\\.[0-9]+)?" matches ${CDVERSION})
         set(${TARGET}_VERSION_MAJOR ${CMAKE_MATCH_1} PARENT_SCOPE)
         set(${TARGET}_VERSION_MINOR ${CMAKE_MATCH_2} PARENT_SCOPE)
@@ -518,7 +534,7 @@ function(GetGitVersion TARGET)
             set(${TARGET}_VERSION "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.0" PARENT_SCOPE)
         endif()
     endif()
-    if(DEFINED COMMIT_COUNT AND DEFINED LAST_COMMIT_HASH)
+    if(COMMIT_COUNT AND LAST_COMMIT_HASH)
         set(${TARGET}_BUILD_NUMBER ${COMMIT_COUNT}  PARENT_SCOPE)
         string(TOUPPER ${LAST_COMMIT_HASH} LAST_COMMIT_HASH)
         set(${TARGET}_COMMITID ${LAST_COMMIT_HASH} PARENT_SCOPE)
