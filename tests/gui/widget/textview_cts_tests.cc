@@ -1184,25 +1184,18 @@ TEST_F(TextViewCts, CutAndPaste_byShiftDelete) {
 // styled round-trip is the reason paste() grew a withFormatting face
 // (coerceToStyledText vs coerceToText).
 TEST_F(TextViewCts, CutAndPaste_withAndWithoutStyle) {
-    /* BLOCKED on the styled clipboard face: ClipData::Item flattens the text to
-     * a String on the way in (copyFrom/ctor both use CharSequence::toString),
-     * so paste(withFormatting) and paste(plain) see the same span-free text.
-     * Making the copy span-preserving (SpannableString(source, ignoreNoCopy))
-     * crashes today inside SpannableStringInternal::appendSpanCopy's
-     * dynamic_cast — the source records come from getTransformedText's
-     * subSequence and include the selection markers. Until that copy path is
-     * fixed, the styled arm cannot pass: the plain arm is asserted here and
-     * the styled arm is parked with this reason. */
     initTextViewForTyping(mTextView);
     mTextView->setText(new String(u"example"), TextView::BufferType::EDITABLE);
     mTextView->setSelected(true);
 
     Spannable* text = spannableOf(mTextView);
     ASSERT_NE(nullptr, text);
+    // Set a URLSpan over the whole text.
     text->setSpan(new URLSpan("http://example.com"), 0, (int) text->length(),
             Spanned::SPAN_EXCLUSIVE_EXCLUSIVE);
     ASSERT_EQ(1u, getUrlSpans(text).size());
 
+    // Cut the entire text.
     Selection::selectAll(text);
     mTextView->onTextContextMenuItem(internal::R::id::cut);
     ASSERT_EQ("", mTextView->getText().toUTF8());
@@ -1212,9 +1205,11 @@ TEST_F(TextViewCts, CutAndPaste_withAndWithoutStyle) {
     ASSERT_EQ("example", mTextView->getText().toUTF8());
     ASSERT_EQ(0u, getUrlSpans(spannableOf(mTextView)).size());
 
-    GTEST_SKIP() << "styled clipboard: ClipData::Item flattens text to String "
-                    "(copyFrom/ctor); span-preserving copy crashes in "
-                    "SpannableStringInternal::appendSpanCopy";
+    // Paste with style: the URLSpan must come back.
+    Selection::selectAll(spannableOf(mTextView));
+    mTextView->onTextContextMenuItem(internal::R::id::paste);
+    ASSERT_EQ("example", mTextView->getText().toUTF8());
+    ASSERT_EQ(1u, getUrlSpans(spannableOf(mTextView)).size());
 }
 
 // --------------------------------------------------------------------------

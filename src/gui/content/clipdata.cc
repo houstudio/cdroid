@@ -6,12 +6,31 @@
 #include <content/clipdata.h>
 #include <content/intent.h>
 #include <text/String.h>
+#include <text/spannablestring.h>
 #include <core/uri.h>
 #include <core/context.h>
 #include <porting/cdlog.h>
 #include <cstring>
 
 namespace cdroid{
+
+/* AOSP's Item keeps the CharSequence identity, so a Spanned clip carries its
+ * spans and TextView.paste's withFormatting face reads them back. The port owns
+ * the text, so every copy must clone the spans: SpannableString(source) is the
+ * AOSP span-copying clone.
+ *
+ * NoCopySpan records (selection markers, the Editor's watchers) are DROPPED:
+ * they are borrowed pointers into live text objects, and a clip outlives the
+ * text mutations that free them - carrying them made the second copy (the
+ * styled paste) dereference a freed watcher. A clipboard parcel could not carry
+ * them either; AOSP's clip text is a plain ParcelableSpan list. */
+static CharSequence* cloneClipText(const CharSequence* text) {
+    if (text == nullptr) return nullptr;
+    if (dynamic_cast<const Spanned*>(text) != nullptr) {
+        return new SpannableString(text, true /* ignoreNoCopySpan */);
+    }
+    return text->toString();
+}
 
 // ---- ClipData.Item ---------------------------------------------------------
 
@@ -45,7 +64,7 @@ ClipData::Item::Item(const CharSequence* text, const std::string& htmlText,
         LOGE("Plain text must be supplied if HTML text is supplied");
     }
     mHtmlText = htmlText;
-    mText = text ? text->toString() : nullptr;   // owned deep copy in
+    mText = cloneClipText(text);   // owned deep copy in (span-preserving)
 }
 
 ClipData::Item::Item(const Item& other) {
@@ -66,7 +85,7 @@ ClipData::Item& ClipData::Item::operator=(const Item& other) {
 }
 
 void ClipData::Item::copyFrom(const Item& other) {
-    mText = other.mText ? other.mText->toString() : nullptr;
+    mText = cloneClipText(other.mText);
     mHtmlText = other.mHtmlText;
     mIntent = other.mIntent;
     mUri = other.mUri;
@@ -93,7 +112,9 @@ const Uri* ClipData::Item::getUri() const {
  * same shape AOSP takes for non-content: schemes. */
 CharSequence* ClipData::Item::coerceToText(Context*) const {
     if (mText != nullptr) {
-        return mText->toString();
+        // AOSP returns the item's CharSequence as-is (spans included); the
+        // plain-paste stripping belongs to the paste layer, not here.
+        return cloneClipText(mText);
     }
     if (mUri != nullptr) {
         const std::string scheme = mUri->getScheme();
@@ -110,10 +131,9 @@ CharSequence* ClipData::Item::coerceToText(Context*) const {
 }
 
 CharSequence* ClipData::Item::coerceToStyledText(Context* context) const {
-    /* Spanned text passes through untouched; HTML -> spans needs the Html
-     * porter (not ported), so we fall back on plain text per the AOSP catch
-     * shape. */
-    return mText ? mText->toString() : coerceToText(context);
+    /* AOSP: a Spanned text passes through untouched; HTML -> spans needs the
+     * Html porter (not ported), so the fallback stays plain text. */
+    return mText ? cloneClipText(mText) : coerceToText(context);
 }
 
 /* ClipData.java:600-641 (coerceToHtmlText): uriToHtml for URIs, the stored
