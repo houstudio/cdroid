@@ -592,6 +592,9 @@ void CascadingMenuPopup::onCloseMenu(MenuBuilder* menu, bool allMenusAreClosing)
         if (mShownAnchorView != nullptr) {
             mShownAnchorView->removeOnAttachStateChangeListener(mAttachStateChangeListener);
         }
+        // AOSP keeps the (GC-safe) stale reference after the last close; with
+        // no GC it must drop here or ~CascadingMenuPopup touches freed memory.
+        mShownAnchorView = nullptr;
 
         // If every [sub]menu was dismissed, that means the whole thing was
         // dismissed, so notify the owner. AOSP null-checks the listener here;
