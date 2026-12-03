@@ -79,6 +79,11 @@ include(cmake/common_functions.cmake)
 include(cmake/options.cmake)
 include(cmake/check_cdroiddeps.cmake)
 
+# Host font snapshot (the out-root fonts.xml default) is declared by
+# cdroid_ensure_host_fonts() in cmake/common_functions.cmake, from the two
+# executable choke points (add_cdroid_executable, CreatePAK) - libraries and
+# library-side paks never reach it.
+
 # Release path hygiene + size: rewrite absolute source paths (__FILE__, assert
 # messages, LOG location tokens) to relative ones — keeps build-machine paths
 # out of the artifacts and saves the ~80KB of /home/... strings. Debug keeps

@@ -267,12 +267,25 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # next to the app binary at build time — Typeface probes it by walking up
     # from the executable, so the app's own font world wins over the shared
     # out-root snapshot without any runtime configuration.
+    #
+    # Executable projects only: the snapshot is consumed by a process at run
+    # time (Typeface walks up from argv[0]); paks built for libraries — plugin
+    # shared libs, widgetex — must not drop a fonts.xml into their subproject
+    # build dir. Shared-lib paks already returned above; this guard also keeps
+    # any other library-side CreatePAK call clean.
     set(_app_fonts_cmd "")
     set(_app_fonts_dir "${ResourceDIR}/../fonts")
-    if(EXISTS "${_app_fonts_dir}" AND NOT DEFINED CDROID_FC_SCAN)
+    set(_app_fonts_is_exe FALSE)
+    if(TARGET ${project})
+        get_target_property(_app_fonts_target_type ${project} TYPE)
+        if("${_app_fonts_target_type}" STREQUAL "EXECUTABLE")
+            set(_app_fonts_is_exe TRUE)
+        endif()
+    endif()
+    if(_app_fonts_is_exe AND EXISTS "${_app_fonts_dir}" AND NOT DEFINED CDROID_FC_SCAN)
         find_program(CDROID_FC_SCAN fc-scan)
     endif()
-    if(EXISTS "${_app_fonts_dir}" AND CDROID_FC_SCAN)
+    if(_app_fonts_is_exe AND EXISTS "${_app_fonts_dir}" AND CDROID_FC_SCAN)
         set(_app_fonts_cmd COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/genfontsxml.sh
                 --dir "${_app_fonts_dir}" "${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
         message(STATUS "CreatePAK(${project}): app fonts -> ${CMAKE_CURRENT_BINARY_DIR}/fonts.xml")
@@ -307,6 +320,16 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     # Pak-only projects (no executable named ${project}) skip this link.
     if(TARGET ${project})
         add_dependencies(${project} ${project}_assets)
+    endif()
+    # Host out-root font default: every EXECUTABLE app build produces it, even
+    # a single-target one - apps without their own fonts/ fall back to that
+    # snapshot at run time. Library paks (widgetex/plugin libs) never do: their
+    # build dir must not grow a fonts.xml.
+    if(_app_fonts_is_exe)
+        cdroid_ensure_host_fonts()
+    endif()
+    if(_app_fonts_is_exe AND TARGET cdroid_host_fonts)
+        add_dependencies(${project}_assets cdroid_host_fonts)
     endif()
     # App paks need widgetex.apk (for -I linking); ensure widgetex builds first.
     if(TARGET widgetex_assets AND NOT "${project}" STREQUAL "widgetex" AND NOT "${project}" STREQUAL "cdroid")
@@ -467,19 +490,6 @@ function(CreatePAK project ResourceDIR PakPath rhpath)
     install(FILES ${PakPath} DESTINATION data)
 endfunction()
 
-function(Translate pofile transtopath)
-   add_custom_target(translate
-      #po2json translate   pofile to string_xx.json
-      COMMAND ${Python_EXECUTABLE}  ${CMAKE_SOURCE_DIR}/scripts/po2json.py ${pofile}
-      # convert xls (after your custom finished translate) to string_xx.json for pak 
-      #COMMAND python  ${CMAKE_SOURCE_DIR}/scripts/po2json.py ${CMAKE_CURRENT_BINARY_DIR}/newglee.po.xls
-      COMMAND cp  ${PROJECT_BINARY_DIR}/string*.json ${PROJECT_SOURCE_DIR}/assets/strings
-      BYPRODUCTS ntvplus
-      WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
-      COMMENT "Translate strings resource...${PROJECT_BINARY_DIR}"
-   )
-endfunction()
-
 function(GetGitVersion TARGET)
     # WORKING_DIRECTORY is not optional here: the Makefile generator re-runs
     # CMake from the build directory (cmake_check_build_system), where a bare
@@ -570,9 +580,43 @@ endfunction()
 # - main() must be `int main(int argc, const char* argv[])`; any other
 #   signature fails at link time (undefined cdroid_app_main reference)
 #   instead of crashing at runtime.
+# Host out-root font default: the snapshot every app WITHOUT its own fonts/
+# directory falls back to at run time (apps WITH fonts/ get a per-app snapshot
+# from CreatePAK instead).
+#
+# Declared lazily from the two executable choke points - add_cdroid_executable
+# and CreatePAK when the pak belongs to an executable project - so libraries and
+# library-side paks can never grow a fonts.xml, and a single-target app build
+# still leaves a runnable tree. Generated as a build step (not at configure): a
+# re-installed host font set refreshes on the next build, and the file only
+# rebuilds when missing so no-op builds stay no-ops.
+function(cdroid_ensure_host_fonts)
+    if(TARGET cdroid_host_fonts)
+        return()
+    endif()
+    if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "Android")
+        return()
+    endif()
+    find_program(CDROID_FC_MATCH fc-match)
+    if(NOT CDROID_FC_MATCH)
+        return()
+    endif()
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/fonts.xml
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/genfontsxml.sh ${CMAKE_BINARY_DIR}/fonts.xml
+        COMMENT "Generating the host fonts.xml snapshot (out-root default)")
+    add_custom_target(cdroid_host_fonts ALL DEPENDS ${CMAKE_BINARY_DIR}/fonts.xml)
+endfunction()
+
 function(add_cdroid_executable target)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
         add_executable(${target} ${ARGN})
+        # Host builds: produce the out-root default font snapshot. Declared
+        # lazily here (this function only ever creates executables), so every
+        # app build - including a single-target one - leaves a runnable tree.
+        cdroid_ensure_host_fonts()
+        if(TARGET cdroid_host_fonts)
+            add_dependencies(${target} cdroid_host_fonts)
+        endif()
         # pthread at the final-executable level: the hal chain (cdroid ->
         # tvhal's evdev reader thread) and app-side threads alike resolve
         # here on pre-2.34 glibc hosts where pthread is a separate library;

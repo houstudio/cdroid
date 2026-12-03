@@ -45,6 +45,12 @@ include_directories(
 )
 link_directories(${CMAKE_BINARY_DIR}/lib)
 add_executable(gui_test ${SRCS_GUI_TESTS})
+# Typeface cases read the host font snapshot. gui_test is hand-rolled (not via
+# add_cdroid_executable), so declare/attach the out-root default here too.
+cdroid_ensure_host_fonts()
+if(TARGET cdroid_host_fonts)
+    add_dependencies(gui_test cdroid_host_fonts)
+endif()
 # TimeZone engine sidecar: tests read ./tzdata.dat next to the binary
 # (registry fallback path), so calendar/datetime suites exercise real zones.
 add_custom_command(TARGET gui_test POST_BUILD

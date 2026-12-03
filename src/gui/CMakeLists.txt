@@ -214,17 +214,28 @@ foreach(each_file ${filtered_files})
 endforeach(each_file)
 add_custom_target(cdroid_public_headers DEPENDS ${_public_header_outputs})
 add_dependencies(cdroid cdroid_public_headers)
-# The pak rules keep every OUTPUT in this directory (framework.apk lives beside
-# cdroid.pak now; the out-root copy is an in-recipe command, see CreatePAK), so
-# a rule can no longer leak into another directory's fragment through an OUTPUT
-# path. It still can through a BYPRODUCT: widget/R.h and widgetEx/widgetex_R.h
-# are pak byproducts that live in the source tree, the public-header copy rules
-# pick them up, and that makes cdroid_public_headers transitively depend on the
-# pak outputs - the Makefile generator then emits the pak recipe in BOTH
-# targets' build.make and `make -j` runs two pakbuilder.py instances against the
-# same scratch (Errno 17). Ordering the two targets makes CMake emit the recipe
-# once. Ninja dedups by output regardless.
-add_dependencies(cdroid_assets cdroid_public_headers)
+# Generated headers must be copied AFTER their generators run: widget/R.h and
+# widget/internal_R.h are pak BYPRODUCTS, widget/framework_styleable.{h,cc} come
+# from the styleable generator. Their copies in the source tree are only
+# IDE/CI conveniences - a clean tree that copies them before the pak runs
+# compiles against the stale ones, the pak then rewrites the sources and the
+# NEXT build re-copies + recompiles (the "no-op" build that still rebuilt three
+# TUs and relinked six binaries). Ordering the copies behind both generators
+# makes the first build authoritative. The direction also keeps the Makefile
+# generator from emitting the pak recipe into two umbrella fragments: CMake
+# collapses the rule into one target either way, and this direction additionally
+# fixes the first-build staleness. Ninja dedups by output regardless.
+add_dependencies(cdroid_public_headers cdroid_assets)
+if(TARGET framework_styleable_gen)
+    add_dependencies(cdroid_public_headers framework_styleable_gen)
+endif()
+# cdtext compiles from the same public include tree (its TUs pick up R.h /
+# internal_R.h through it). Without this edge its first-build objects are built
+# from the stale copies and the next build recompiles them - the residual
+# three-TU + six-link catch-up after an otherwise authoritative first build.
+if(TARGET cdtext)
+    add_dependencies(cdtext cdroid_public_headers)
+endif()
 
 # --- pkg-config (cdroid.pc) public/private link split ---
 # cairo/cairomm is PUBLIC: cdroid public headers expose Cairo::Context / ImageSurface / RefPtr

@@ -21,7 +21,12 @@ import zlib
 import zipfile
 import difflib
 import subprocess
+import time
 import xml.etree.ElementTree as ET
+try:
+    import fcntl            # advisory scratch-dir lock (POSIX; see _ScratchLock)
+except ImportError:         # pragma: no cover - non-POSIX host keeps old behaviour
+    fcntl = None
 
 try:
     from lxml import etree
@@ -57,6 +62,60 @@ _USAGE = ("pakbuilder.py <namespace> <resdir> <pakpath> <rhpath> <aapt2>"
           " <android.jar|framework.apk> [sdk_res] [filter.json]"
           " [--widgetex-apk <apk>] [--framework-apk-out <apk>]"
           " [--filter <json>] [--overlay <dir>]...")
+
+class _ScratchLock(object):
+    """Advisory exclusive lock serializing pakbuilder runs that share one
+    scratch dir.
+
+    The generators emit a pak rule once now, but a duplicate rule (old
+    Makefile trees), a re-run during a CMake restart or two builds of the same
+    out tree can still overlap. The old failure mode was the second instance
+    rmtree-ing the first's <ns>_pakbuild/ staging copy mid-copy and dying with
+    [Errno 17] File exists. The lock file sits beside the scratch dir (the dir
+    itself is wiped on entry) and is held until the process exits; hosts
+    without fcntl keep the previous behaviour."""
+
+    def __init__(self, workdir):
+        self._path = workdir.rstrip(os.sep) + ".lock"
+        self._fh = None
+
+    def acquire(self):
+        if fcntl is None:
+            return
+        parent = os.path.dirname(self._path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        self._fh = open(self._path, "a+")
+        fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX)
+
+    def release(self):
+        if self._fh is None:
+            return
+        try:
+            fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            self._fh.close()
+            self._fh = None
+
+
+def _retry(fn, what, attempts=3):
+    """Run fn(), retrying the transient failures a concurrently touched build
+    tree produces: aapt2 "resource not found" after the staging res/ was torn
+    out from under the link, Errno 17 from a half-removed scratch dir. The
+    callee re-creates its scratch on entry, so a retry re-stages from source
+    and normally wins. The first fresh build must not die on a race that a
+    second attempt would clear."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except (Aapt2Error, OSError, shutil.Error) as exc:
+            if attempt == attempts:
+                raise
+            sys.stderr.write("pakbuilder: %s attempt %d/%d failed (%s); "
+                             "re-staging and retrying\n"
+                             % (what, attempt, attempts, exc))
+            time.sleep(0.5 * attempt)
+
 
 def _synth_manifest_text(package, trailing_nl=False, versioned=False):
     """Byte-exact synthesized <manifest>: aapt2 bakes the source manifest's
@@ -377,6 +436,18 @@ class PakBuilder:
         compiled.zip, out.apk/framework.apk, synthesized manifest)."""
         d = os.path.join(os.path.dirname(os.path.abspath(self.pak_path)),
                          "%s_pakbuild" % self.namespace)
+        # Serialize on the scratch dir BEFORE wiping it: an overlapping run
+        # (duplicate rule / re-run during a CMake restart / two builds of one
+        # out tree) would otherwise rmtree the staging copy under the first
+        # instance - the [Errno 17] File exists family. Held for the process
+        # lifetime: one builder instance builds one pak. A retry re-enters
+        # here, so drop the previous hold first (flock on a second fd would
+        # block against ourselves).
+        if getattr(self, "_scratch_lock", None) is not None:
+            self._scratch_lock.release()
+            self._scratch_lock = None
+        self._scratch_lock = _ScratchLock(d)
+        self._scratch_lock.acquire()
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d, exist_ok=True)
         return d
@@ -1471,10 +1542,10 @@ class PakBuilder:
         if self.namespace == "widgetex":
             if self.overlay_dirs:
                 sys.exit("widgetex.pak (attrs-only shared lib) does not support --overlay")
-            self._compile_shared_lib()
+            _retry(self._compile_shared_lib, "widgetex shared-lib compile")
             return
         # SDK mode: build complete framework from SDK data/res/ via aapt2 -x.
-        sdk_data = self._compile_sdk_res() if self.use_sdk else {}
+        sdk_data = _retry(self._compile_sdk_res, "SDK-res compile") if self.use_sdk else {}
         # aapt2 renames qualifier-less density dirs with the -v4 suffix
         # (drawable-nodpi/ -> drawable-nodpi-v4/), and the sdk keys carry the
         # apk's 'res/' prefix while the staged walk compares source-tree names
@@ -1492,7 +1563,8 @@ class PakBuilder:
         # cdroid.pak res IS the framework res (already built -x; app link on it
         # collides 0x01 vs 0x7f — "package already has ID").
         binary_xmls, app_arsc, app_apk_files, _app_nine = \
-            self._compile_aapt2() if not self.use_sdk else ({}, None, set(), {})
+            _retry(self._compile_aapt2, "app aapt2 compile") \
+            if not self.use_sdk else ({}, None, set(), {})
 
         # aapt2 9-patch shim: lift the link output's compiled .9 entries
         # (npTc offset-normalized, re-bundled as cdNp). The walk prefers
@@ -1757,6 +1829,10 @@ def build_shared_lib_pak(res_dir, pak_path, rh_path, namespace,
     Returns True on success."""
     tmpdir = os.path.join(os.path.dirname(os.path.abspath(pak_path)),
                           os.path.splitext(os.path.basename(pak_path))[0] + "_pakbuild")
+    # Same scratch-dir serialization as PakBuilder._workdir: an overlapping
+    # plugin-pak run must not wipe this one's staging copy.
+    _scratch_lock = _ScratchLock(tmpdir)
+    _scratch_lock.acquire()
     if os.path.exists(tmpdir):
         shutil.rmtree(tmpdir)
     os.makedirs(tmpdir)
