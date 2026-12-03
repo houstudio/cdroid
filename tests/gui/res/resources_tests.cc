@@ -495,11 +495,13 @@ TEST_F(RESOURCES_CTS, rawResource) {
     EXPECT_EQ(expected.size(), cur);
     EXPECT_EQ(0, raw->read(buffer, 0));
     raw->close();
+    delete raw;   // caller-owned: AOSP GCs the InputStream, the port must delete
 
     TypedValue tv;
     Asset* withValue = mResources.openRawResource(gui_test::R::raw::text, &tv);
     ASSERT_NE(withValue, nullptr);
     withValue->close();
+    delete withValue;
 
     EXPECT_EQ(nullptr, mResources.openRawResourceFd(gui_test::R::raw::text));
 }
