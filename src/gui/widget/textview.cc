@@ -5060,14 +5060,14 @@ bool TextView::onTouchEvent(MotionEvent& event) {
      * whatever the menu action was trying to affect. If the long press should have triggered an
      * insertion action mode, we can now actually show it.
      */
-    /*if (mEditor != nullptr && mEditor->mDiscardNextActionUp && action == MotionEvent::ACTION_UP) {
+    if (mEditor != nullptr && mEditor->mDiscardNextActionUp && action == MotionEvent::ACTION_UP) {
         mEditor->mDiscardNextActionUp = false;
         if (mEditor->mIsInsertionActionModeStartPending) {
             mEditor->startInsertionActionMode();
             mEditor->mIsInsertionActionModeStartPending = false;
         }
         return superResult;
-    }*/
+    }
 
     const bool touchIsFinished = (action == MotionEvent::ACTION_UP) && isFocused()
                                  && (mEditor == nullptr || !mEditor->ignoreActionUpEvent());

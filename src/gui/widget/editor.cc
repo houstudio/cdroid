@@ -1396,7 +1396,13 @@ bool Editor::selectCurrentWord() {
         return false;
     }
     if(needsToSelectAllToSelectWordOrParagraph()){
-        return mTextView->selectAllText();
+        /* The select-all fallback is still a successful "select the text under
+         * the press" - it must open the floating SELECTION menu like the word
+         * branch below does, otherwise a long press on a single-line editor
+         * selects the text yet leaves the menu closed. */
+        if (!mTextView->selectAllText()) return false;
+        startSelectionActionMode();
+        return true;
     }
 
     const int offset = mLastTouchOffset;
@@ -1432,10 +1438,17 @@ bool Editor::selectCurrentWord() {
 bool Editor::performLongClick(bool handled) {
     if (handled) return handled;
     if (mTextView->length() <= 0) return handled;
+    /* android-36 Editor.performLongClick + the selection controller's DOWN arm
+     * (Editor.java:1500/:6999): the release that follows a long press must not
+     * be read as a tap - onTouchUpEvent would drop the caret into the selection
+     * the long press just made (collapsing it) and the floating menu would be
+     * dismissed with it. Mark the next ACTION_UP as discardable; TextView's UP
+     * arm consumes the flag (TextView.java:13279-13292). */
     const bool selected = selectCurrentWord();
     if (!selected) {
         startInsertionActionMode();
     }
+    mDiscardNextActionUp = true;
     return handled;
 }
 
@@ -1514,7 +1527,13 @@ void Editor::prepareCursorControllers() {
     // and cursor visibility.
     const bool enabled = mTextView->getLayout() != nullptr;
     mInsertionControllerEnabled = enabled && isCursorVisible();
-    mSelectionControllerEnabled = enabled && mTextView->canSelectText();
+    /* android-36 Editor.java:1006 gates on TextView.textCanBeSelected(), NOT on
+     * canSelectText(): the latter asks hasSelectionController(), which reads the
+     * very flag being assigned here — the old circular form could never turn the
+     * selection controller on, so canSelectText() stayed false forever, a long
+     * press could not select a word and the floating SELECTION menu never
+     * opened (only the insertion one did). */
+    mSelectionControllerEnabled = enabled && mTextView->textCanBeSelected();
 
     if (!mInsertionControllerEnabled || !mSelectionControllerEnabled) {
         hideCursorControllers();

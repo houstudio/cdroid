@@ -91,6 +91,11 @@ private:
     bool mTextIsSelectable= false;
     bool mInsertionControllerEnabled = false;
     bool mSelectionControllerEnabled = false;
+    /* android-36 Editor.java:334 / :440 — the release after a long press (or a
+     * filtered-out event) must not be read as a tap, and an insertion action
+     * mode started from the empty-space long press waits for that release. */
+    bool mDiscardNextActionUp = false;
+    bool mIsInsertionActionModeStartPending = false;
     bool mShowSoftInputOnFocus = true;
     bool mPreserveSelection;
     bool mRestartActionModeOnNextRefresh;
