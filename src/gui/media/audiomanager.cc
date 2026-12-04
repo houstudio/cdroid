@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  *********************************************************************************/
 #include <cstring>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <core/context.h>
@@ -53,6 +54,10 @@ void AudioManager::loadSoundEffects(){
     int audioAssetsRes = res.getIdentifier("audio_assets", "xml", mContext->getPackageName());
     if(audioAssetsRes == 0) audioAssetsRes = cdroid::internal::R::xml::audio_assets;
     auto parser = res.getXml(audioAssetsRes);
+    if (parser == nullptr) {
+        LOGE("AudioManager: audio_assets xml (0x%x) not found", audioAssetsRes);
+        return;
+    }
     int type;
     std::unordered_map<std::string,std::string> sounds;
     const AttributeSet& attrs =(*parser);
@@ -127,6 +132,7 @@ void  AudioManager::playSoundEffect(int effectType){
 
 void AudioManager::unloadSoundEffects(){
     mSoundPool = nullptr;
+    std::fill(SOUND_EFFECT_FILES_MAP.begin(), SOUND_EFFECT_FILES_MAP.end(), 0);
 }
 
 void  AudioManager::playSoundEffect(int effectType,int userId){
@@ -138,6 +144,7 @@ void  AudioManager::playSoundEffect(int effectType, float volume){
         LOGW("AudioManager effectType value%d outof range", effectType);
         return;
     }
+    if (mSoundPool == nullptr) return;   // after unloadSoundEffects(): no pool
     std::string sndfile = SOUND_EFFECT_FILES[effectType];
     const int sid = SOUND_EFFECT_FILES_MAP[effectType];
     const int stid= mSoundPool->play(sid,volume);

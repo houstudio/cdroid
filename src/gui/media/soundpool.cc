@@ -24,6 +24,21 @@
 #include <cstring>
 #include <sstream>
 #include <rtaudio/RtAudio.h>
+/* RtAudio's API split across majors, named once so the guards below read as
+ * intent instead of a bare magic number:
+ *   4.x / 5.x : stream calls throw RtAudioError; openStream takes a trailing
+ *               RtAudioErrorCallback argument (and there is no
+ *               RtAudioErrorType). The legacy form below is that shape.
+ *   6.x       : every stream call returns RtAudioErrorType instead of throwing,
+ *               openStream's error callback is gone (setErrorCallback() owns it),
+ *               startStream()/stopStream() report errors by return value.
+ * Note: a 5.x build that carries the 6.x error-code API would need the
+ * threshold moved to >=5; the vcpkg triplet here is 6.0.1. */
+#if defined(RTAUDIO_VERSION_MAJOR) && (RTAUDIO_VERSION_MAJOR >= 6)
+#define CDROID_RTAUDIO_ERROR_CODE_API 1
+#else
+#define CDROID_RTAUDIO_ERROR_CODE_API 0
+#endif
 #include <unistd.h>
 #include <algorithm>
 #include <cstdint>
@@ -68,6 +83,11 @@ struct SoundPool::Channel{
     int channels;
     int channelKey;
     int playingSounds;
+    /* Per-channel mix scratch, reused across frames. The audio callback used to
+     * allocate two vectors PER FRAME (1024 allocations per 512-frame buffer, on
+     * the audio thread and under the pool lock). */
+    std::vector<int64_t> mixInt;
+    std::vector<float> mixFloat;
 };
 
 struct SoundPool::Sound{
@@ -90,10 +110,14 @@ struct SoundPool::Stream{
     float rate;
     int loop;
     bool playing;
+    /* Paused is NOT "not playing": the callback reaps ended streams, and it used
+     * to reap paused ones too (resume() could then never find them). */
+    bool paused;
 };
 
 SoundPool::SoundPool(int maxStreams, int streamType, int srcQuality){
     mNextStreamId=0;
+    mNextSoundId=0;
     mMaxStreams=std::max(1,maxStreams);
 #if ENABLE(AUDIO)
     std::ostringstream oss;
@@ -115,63 +139,116 @@ SoundPool::SoundPool(int maxStreams, int streamType, int srcQuality){
 
 SoundPool::~SoundPool() {
 #if ENABLE(AUDIO)
-    for(int i=0;i<mAudioChannels.size();i++){
-	auto audio=mAudioChannels.valueAt(i)->audio;
-        if (audio->isStreamOpen()) {
-            audio->closeStream();
+    /* Close every channel's stream BEFORE the members go away, and never hold
+     * mLock across stopStream/closeStream: those join the audio thread, which
+     * wants mLock in the callback. The Channels are held by the local vector
+     * (they are the callback's userData), so they outlive the close. */
+    std::vector<std::shared_ptr<Channel>> channels;
+    {
+        std::lock_guard<std::recursive_mutex>_l(mLock);
+        for(int i=0;i<mAudioChannels.size();i++)
+            channels.push_back(mAudioChannels.valueAt(i));
+        mAudioChannels.clear();
+        mSounds.clear();
+        mStreams.clear();
+    }
+    for(auto& channel : channels){
+        auto& audio = channel->audio;
+        if (audio && audio->isStreamOpen()) {
+            try {
+                if (audio->isStreamRunning()) audio->stopStream();
+                audio->closeStream();
+            } catch (...) {
+                // legacy API throws; a destructor must not
+            }
         }
     }
 #endif
 }
 
-int32_t SoundPool::readChunk(std::istream&is,SoundPool::Sound&sound){
-    uint8_t buf[32];
-    uint32_t ret=8;
-    auto& data=sound.data;
-    is.read((char*)buf,8);
-    uint32_t chunkSize = buf[4]|(buf[5]<<8)|(buf[6]<<16)|(buf[7]<<24);
-    LOGD("chunkId:%c%c%c%c size %d gc=%d",buf[0],buf[1],buf[2],buf[3],chunkSize,is.gcount());
+/* RIFF chunk reader. The old one read a `fmt ` body of arbitrary length into a
+ * 32-byte stack buffer (WAVE_FORMAT_EXTENSIBLE's fmt chunk is 40 bytes -> stack
+ * smash), let a bogus size drive an unbounded resize, and its RIFF loop could
+ * spin on a zero/underflowed size. Now: bounded reads, every chunk consumes at
+ * least its header, and the return value is the exact number of bytes consumed
+ * (header + body + pad), so callers can account without a seekable stream.
+ * Returns -1 on a malformed/truncated stream. */
+int32_t SoundPool::readChunk(std::istream&is,SoundPool::Sound&sound,int depth){
+    static const uint32_t MAX_CHUNK = 256u*1024u*1024u;   // 256 MiB per chunk
+    if (depth > 8) return -1;                              // recursion bound
+    uint8_t buf[32] = {0};
+    if (!is.read((char*)buf,8) || (is.gcount() != 8)) return -1;
+    const uint32_t chunkSize = (uint32_t)buf[4]|((uint32_t)buf[5]<<8)
+                             |((uint32_t)buf[6]<<16)|((uint32_t)buf[7]<<24);
+    if (chunkSize > MAX_CHUNK) { LOGE("chunk too large: %u", chunkSize); return -1; }
+    const uint32_t pad = chunkSize & 1u;                   // RIFF word alignment
+
     if((memcmp(buf,"RIFF",4)==0)||(memcmp(buf,"list",4)==0)){
-        uint32_t subChunkSize=0;
-        is.read((char*)buf,4);
-        ret+=4;
-        LOGD("chunkType:%c%c%c%c",buf[0],buf[1],buf[2],buf[3]);
-        while(subChunkSize<chunkSize-4)subChunkSize+=readChunk(is,sound);
-        //is.seekg(chunkSize-4,std::ios_base::cur);
-    }else{
-        if(memcmp(buf,"fmt",3)==0){
-            is.read((char*)buf,chunkSize);
-            sound.format  = (buf[0]|buf[1]<<8);
-            sound.channels= (buf[2]|buf[3]<<8);
-            sound.sampleRate= buf[4]|(buf[5]<<8)|(buf[6]<<16)|(buf[7]<<24);
-            sound.byteRate  = buf[8]|(buf[9]<<8)|(buf[10]<<16)|(buf[11]<<24);
-            sound.blockAlign= buf[12]|(buf[13]<<8);
-            sound.bitsPerSample=buf[14]|(buf[15]<<8);
-        }else if(memcmp(buf,"data",4)==0){
-            const size_t oldsize=data.size();
-            data.resize(oldsize+chunkSize);
-            is.read(data.data()+oldsize,chunkSize);
-        }else{
-            is.seekg(chunkSize,std::ios_base::cur);
+        uint8_t type[4];
+        if(chunkSize < 4 || !is.read((char*)type,4)) return -1;
+        uint32_t remaining = chunkSize - 4;
+        int32_t total = 4;
+        while (remaining >= 8) {
+            const int32_t n = readChunk(is, sound, depth+1);
+            if (n <= 0) break;
+            const uint32_t used = (uint32_t)n;
+            total += n;
+            remaining = (used >= remaining) ? 0 : (remaining - used);
         }
+        if (remaining) {
+            // Malformed tail (or a chunk we refused): consume it so the caller
+            // stays aligned, then report failure only if nothing was usable.
+            is.seekg(remaining, std::ios_base::cur);
+            total += (int32_t)remaining;
+            remaining = 0;
+        }
+        if (pad) is.seekg(pad, std::ios_base::cur);
+        return 8 + total + (int32_t)pad;   // header + type + children + pad
     }
-    ret+=chunkSize;
-    return ret;
+    if(memcmp(buf,"fmt",3)==0){
+        if (chunkSize < 16) { is.seekg(chunkSize+pad, std::ios_base::cur); return 8+(int32_t)chunkSize+(int32_t)pad; }
+        const size_t take = std::min<size_t>(chunkSize, sizeof(buf));
+        if (!is.read((char*)buf,take)) return -1;
+        sound.format   = buf[0]|(buf[1]<<8);
+        sound.channels = buf[2]|(buf[3]<<8);
+        sound.sampleRate = buf[4]|(buf[5]<<8)|(buf[6]<<16)|((uint32_t)buf[7]<<24);
+        sound.byteRate   = buf[8]|(buf[9]<<8)|(buf[10]<<16)|((uint32_t)buf[11]<<24);
+        sound.blockAlign = buf[12]|(buf[13]<<8);
+        sound.bitsPerSample = buf[14]|(buf[15]<<8);
+        const size_t skip = (size_t)chunkSize - take + pad;
+        if (skip) is.seekg((std::streamoff)skip, std::ios_base::cur);
+        return 8+(int32_t)take+(int32_t)skip;
+    }
+    if(memcmp(buf,"data",4)==0){
+        const size_t oldsize = sound.data.size();
+        if (oldsize + chunkSize > MAX_CHUNK) { LOGE("sound data too large"); return -1; }
+        sound.data.resize(oldsize+chunkSize);
+        if (!is.read(sound.data.data()+oldsize, chunkSize)) {
+            sound.data.resize(oldsize);        // keep what we had
+            return -1;
+        }
+        if (pad) is.seekg(pad, std::ios_base::cur);
+        return 8+(int32_t)chunkSize+(int32_t)pad;
+    }
+    is.seekg((std::streamoff)(chunkSize+pad), std::ios_base::cur);
+    return 8+(int32_t)chunkSize+(int32_t)pad;
 }
 
 int SoundPool::_load(std::istream& is,int priority){
     (void)priority;/*AOSP: priority currently has no effect*/
     auto sound = std::make_shared<Sound>();
 #if ENABLE(AUDIO)
-    readChunk(is,*sound);
-    if(sound->format==0){
+    readChunk(is,*sound,0);
+    if((sound->format==0)||(sound->data.empty())||(sound->channels<=0)){
         LOGW("invalid or unsupported audio format");
         return 0;/*AOSP: 0 = failure*/
     }
     LOGD("\tAudioFormat:%d Channels=%d sampleRate=%d",sound->format,sound->channels,sound->sampleRate);
     LOGD("\tByteRate:%d blockAlign=%d bitsPerSample=%d",sound->byteRate,sound->blockAlign,sound->bitsPerSample);
     std::lock_guard<std::recursive_mutex>_l(mLock);
-    const int soundId = mSounds.size()+1;
+    // Monotonic id: `mSounds.size()+1` reused ids after unload(), silently
+    // overwriting a live sound (and handing playing streams the wrong PCM).
+    const int soundId = ++mNextSoundId;
     sound->playingSounds=0;
     switch(sound->format){
     case 1:
@@ -281,9 +358,14 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
         channel->audio = std::make_shared<RtAudio>();
         mAudioChannels.put(channelKey,channel);
         LOGD("create channel: %p  key:%d",channel,channelKey);
-#if RTAUDIO_VERSION_MAJOR>5
-        channel->audio->setErrorCallback([channel](RtAudioErrorType type,const std::string&errorText){
-            LOGW("deviceId=%d Error:%d:%s",channel->deviceId,type,errorText.c_str());
+#if CDROID_RTAUDIO_ERROR_CODE_API
+        // weak_ptr, not shared_ptr: RtAudio stores this lambda, and the lambda
+        // holding shared_ptr<Channel> closed a reference cycle with
+        // channel->audio (every channel leaked its RtAudio forever).
+        std::weak_ptr<Channel> weakChannel = channel;
+        channel->audio->setErrorCallback([weakChannel](RtAudioErrorType type,const std::string&errorText){
+            if (auto ch = weakChannel.lock())
+                LOGW("deviceId=%d Error:%d:%s",ch->deviceId,type,errorText.c_str());
         });
 #endif
     }
@@ -330,7 +412,7 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
         parameters.firstChannel = 0;
         channel->channels = parameters.nChannels;
         channel->deviceId = gOutput.deviceId;
-#if RTAUDIO_VERSION_MAJOR>5
+#if CDROID_RTAUDIO_ERROR_CODE_API
         RtAudioErrorType rtError=audio->openStream(&parameters, nullptr, sound->format, sound->sampleRate, &bufferFrames, &audioCallback, channel.get());
         LOGD("%s openStream=%d bufferFrames=%d outputChanels=%d inputChannels=%d",gOutput.name.c_str(),rtError,bufferFrames,gOutput.outputChannels,0);
 #else
@@ -356,8 +438,27 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
         gOutput.noOutputUntilMs = SystemClock::elapsedRealtime() + 60'000;
         return 0;/*AOSP play: 0 = failure*/
     }
-    if(!audio->isStreamRunning())
-        audio->startStream();
+    if(!audio->isStreamRunning()) {
+#if CDROID_RTAUDIO_ERROR_CODE_API
+        // v6 reports start failures by return value; rolling back here matters
+        // because the counters/stream table must not claim a dead stream.
+        const RtAudioErrorType startError = audio->startStream();
+        if (startError != RTAUDIO_NO_ERROR) {
+            LOGW("SoundPool: startStream failed: %d", (int)startError);
+            audio->closeStream();
+            gOutput.deviceId = -1;
+            gOutput.noOutputUntilMs = SystemClock::elapsedRealtime() + 60'000;
+            return 0;/*AOSP play: 0 = failure*/
+        }
+#else
+        try {
+            audio->startStream();
+        } catch (...) {
+            audio->closeStream();
+            return 0;/*AOSP play: 0 = failure*/
+        }
+#endif
+    }
     const int32_t streamId = ++mNextStreamId;
     auto stream = std::make_shared<Stream>();
     stream->soundId = soundId;
@@ -378,24 +479,48 @@ int SoundPool::play(int soundId,float leftVolume, float rightVolume,int priority
 
 void SoundPool::stop(int streamId) {
 #if ENABLE(AUDIO)
-    std::lock_guard<std::recursive_mutex>_l(mLock);
-    auto stream = mStreams.get(streamId);
-    if(stream == nullptr)return;/*AOSP: invalid ids are ignored; play() now returns 0 on failure*/
-    auto sound  = mSounds.get(stream->soundId);
-    if(sound == nullptr)return;
-    if(stream->playing==false)return;
+    /* The stream's RtAudio callback carries the Channel* as userData, so the
+     * Channel must outlive the close: hold a shared_ptr across it. stop/close
+     * also join the audio thread, which wants mLock — hence the two phases. */
+    std::shared_ptr<Channel> channelToClose;
+    std::shared_ptr<RtAudio> audioToClose;
+    {
+        std::lock_guard<std::recursive_mutex>_l(mLock);
+        auto stream = mStreams.get(streamId);
+        if(stream == nullptr)return;   /*AOSP: invalid ids are ignored*/
+        auto sound  = mSounds.get(stream->soundId);
+        if(sound == nullptr){ mStreams.remove(streamId); return; }
+        if(!stream->playing && !stream->paused) { mStreams.remove(streamId); return; }
 
-    const int channelKey=SOUNDKEY(sound);
-    auto channel = mAudioChannels.get(channelKey);
-    stream->playing = false;
-    stream->position= 0;
-    sound->playingSounds--;
-    channel->playingSounds--;
-    if(channel->playingSounds==0){
-        auto audio = channel->audio;
-        audio->stopStream();
-        audio->closeStream();
-        mAudioChannels.remove(channelKey);
+        const int channelKey=SOUNDKEY(sound);
+        // A paused stream already returned its reference counts in pause();
+        // stopping it must not decrement them twice.
+        const bool wasPlaying = stream->playing;
+        stream->playing = false;
+        stream->paused  = false;
+        stream->position= 0;
+        mStreams.remove(streamId);
+        if(wasPlaying && (sound->playingSounds>0)) sound->playingSounds--;
+        auto channel = mAudioChannels.get(channelKey);
+        if(channel){
+            if(wasPlaying && (channel->playingSounds>0)) channel->playingSounds--;
+            if(channel->playingSounds==0){
+                channel->playingSounds = 0;
+                channelToClose = channel;           // userData lives in here
+                audioToClose   = channel->audio;
+                mAudioChannels.remove(channelKey);
+            }
+        }
+    }
+    if (audioToClose) {
+        // 4.x/5.x throw from these calls; 6.x returns an error code. Neither may
+        // escape stop(), and nothing may escape the destructor below.
+        try {
+            if (audioToClose->isStreamRunning()) audioToClose->stopStream();
+            if (audioToClose->isStreamOpen())    audioToClose->closeStream();
+        } catch (...) {
+            LOGW("SoundPool: stop/closeStream failed");
+        }
     }
 #endif
 }
@@ -405,24 +530,28 @@ void SoundPool::pause(int streamId){
     auto stream =mStreams.get(streamId);
     if(stream&&stream->playing){
         stream->playing=false;
+        stream->paused=true;
         auto sound  = mSounds.get(stream->soundId);
+        if(sound==nullptr)return;
         const int channelKey=SOUNDKEY(sound);
         auto channel = mAudioChannels.get(channelKey);
-        sound->playingSounds--;
-        channel->playingSounds--;
+        if(sound->playingSounds>0) sound->playingSounds--;
+        if(channel&&(channel->playingSounds>0)) channel->playingSounds--;
     }
 }
 
 void SoundPool::resume(int streamId){
     std::lock_guard<std::recursive_mutex>_l(mLock);
     auto stream =mStreams.get(streamId);
-    if(stream){
-        stream->playing=true;
+    if(stream&&stream->paused){        // only a paused stream resumes; the old
+        stream->paused=false;          // guard-free version double-counted on
+        stream->playing=true;          // a repeated resume (channel pinned open)
         auto sound  = mSounds.get(stream->soundId);
+        if(sound==nullptr)return;
         const int channelKey=SOUNDKEY(sound);
         auto channel = mAudioChannels.get(channelKey);
         sound->playingSounds++;
-        channel->playingSounds++;
+        if(channel) channel->playingSounds++;
     }
 }
 
@@ -466,52 +595,82 @@ void SoundPool::setLoop(int streamId, int loop){
 }
 
 void SoundPool::setRate(int streamId, float rate){
+    std::lock_guard<std::recursive_mutex>_l(mLock);
     auto stream = mStreams.get(streamId);
     if(stream)stream->rate = rate;
 }
 
+/* Mix one output frame. The accumulator is sized by the OUTPUT channel count
+ * (the old one sized it by playingSounds*4 and indexed it by channel — an empty
+ * vector write the moment the last sound ended, plus a 6-channel overflow), the
+ * sample bounds are checked BEFORE the dereference, and the output stride is the
+ * real channel count (the old hardcoded 2 overran mono buffers). */
 void SoundPool::sendOneSample(SoundPool::Channel*channel,void*outputBuffer,uint32_t i){
 #if ENABLE(AUDIO)
-    const int playingSounds = channel->playingSounds;
-    std::vector<int64_t> sumedSampleInt(playingSounds*4,0);
-    std::vector<float> sumedSampleFloat(playingSounds*4,0.f);
-    for(int c = 0;c < channel->channels;c++){
-        for(int i = 0;i < mStreams.size();i++){
-            auto streamId = mStreams.keyAt(i);
-            auto stream= mStreams.valueAt(i);
-            auto sound = mSounds.get(stream->soundId);
-            const uint32_t position = stream->position*stream->rate;
-            const int32_t ccIndex = (c<sound->channels?c:sound->channels-1);/*for monochannels copy left to right*/
-            const void*sample = (void*)(sound->data.data() + position + (sound->bitsPerSample>>3) * ccIndex);
-            if((SOUNDKEY(sound)!=channel->channelKey)||(stream->playing==false))continue;
-            switch(sound->format){
-            case RTAUDIO_SINT8 : sumedSampleInt[c]+=static_cast<int8_t>(*((int8_t*)sample)*stream->leftVolume); break;
-            case RTAUDIO_SINT16: sumedSampleInt[c]+=static_cast<int16_t>(*((int16_t*)sample)*stream->leftVolume);break;
-            case RTAUDIO_SINT32: sumedSampleInt[c]+=static_cast<int32_t>(*((int32_t*)sample)*stream->leftVolume);break;
-            case RTAUDIO_FLOAT32:sumedSampleFloat[c]+=static_cast<float>(*((float*)sample)*stream->leftVolume);break;
+    const int channels = channel->channels;
+    if(channels <= 0) return;
+    if((int)channel->mixInt.size() < channels){
+        channel->mixInt.assign(channels, 0);
+        channel->mixFloat.assign(channels, 0.f);
+    }
+    std::fill(channel->mixInt.begin(), channel->mixInt.begin()+channels, 0);
+    std::fill(channel->mixFloat.begin(), channel->mixFloat.begin()+channels, 0.f);
+
+    const int playingSounds = std::max(0, channel->playingSounds);
+    const int bytesPerOut = (channel->format==RTAUDIO_SINT8)?1:((channel->format==RTAUDIO_SINT32||channel->format==RTAUDIO_FLOAT32)?4:2);
+    if(playingSounds == 0){
+        // Nothing on this channel: silence the frame (the callback keeps running
+        // until the stream is closed by stop()/the pool dtor).
+        std::memset((char*)outputBuffer + (size_t)i*channels*bytesPerOut, 0, (size_t)channels*bytesPerOut);
+        return;
+    }
+    for(size_t si = 0; si < mStreams.size(); si++){
+        auto stream = mStreams.valueAt(si);
+        auto sound  = mSounds.get(stream->soundId);
+        if(!sound || !stream->playing) continue;
+        if(SOUNDKEY(sound) != channel->channelKey) continue;
+        const uint32_t bytesPerSample = (uint32_t)(sound->bitsPerSample>>3);
+        const uint32_t frameBytes = bytesPerSample * (uint32_t)sound->channels;
+        const uint64_t position = (uint64_t)((double)stream->position * (double)stream->rate);
+        if((frameBytes == 0) || (position + frameBytes > sound->data.size())){
+            // End of buffer: wrap or retire this stream (bounds first, the old
+            // code dereferenced one sample past the end at every wrap).
+            stream->loop--;
+            stream->position = 0;
+            if(!(stream->playing = (stream->loop > 0))){
+                if(sound->playingSounds>0) sound->playingSounds--;
+                if(channel->playingSounds>0) channel->playingSounds--;
             }
-            if((position>=sound->data.size())&&stream->playing){
-                stream->loop--;
-                stream->position= 0;
-                if(!(stream->playing = (stream->loop>0))){
-                    sound->playingSounds--;
-                    channel->playingSounds--;
-                }
-                LOGD("soundid:%d streamid=%d loop=%d",stream->soundId,streamId,stream->loop);
+            continue;
+        }
+        for(int c = 0; c < channels; c++){
+            const int32_t ccIndex = (c < sound->channels ? c : sound->channels-1);
+            const char* sample = sound->data.data() + position + (size_t)bytesPerSample*(size_t)ccIndex;
+            switch(sound->format){
+            case RTAUDIO_SINT8  : channel->mixInt[c]   += (int64_t)(int8_t)  (*((const int8_t*)sample)  * stream->leftVolume); break;
+            case RTAUDIO_SINT16 : channel->mixInt[c]   += (int64_t)(int16_t) (*((const int16_t*)sample) * stream->leftVolume); break;
+            case RTAUDIO_SINT32 : channel->mixInt[c]   += (int64_t)(int32_t) (*((const int32_t*)sample) * stream->leftVolume); break;
+            case RTAUDIO_FLOAT32: channel->mixFloat[c] += (float)(*((const float*)sample) * stream->leftVolume); break;
+            default: break;
             }
         }
     }
-    for(int i=0;i<mStreams.size();i++){
-        auto stream=mStreams.valueAt(i);
-        auto sound =mSounds.get(stream->soundId);
-        if(stream->playing)stream->position+=(sound->bitsPerSample>>3)*sound->channels;
+    for(size_t si = 0; si < mStreams.size(); si++){
+        auto stream = mStreams.valueAt(si);
+        if(!stream->playing) continue;
+        auto sound = mSounds.get(stream->soundId);
+        if(!sound) continue;
+        stream->position += (uint32_t)(sound->bitsPerSample>>3) * (uint32_t)sound->channels;
     }
-    for(int c=0;c<channel->channels&&playingSounds;c++){
+    const int divisor = std::max(1, channel->playingSounds);
+    for(int c = 0; c < channels; c++){
+        const size_t idx = (size_t)i*channels + c;
         switch(channel->format){
-        case RTAUDIO_SINT8  : ((int8_t*)outputBuffer)[2*i+c] = static_cast<int8_t>(sumedSampleInt[c]/playingSounds);break;
-        case RTAUDIO_SINT16 : ((int16_t*)outputBuffer)[2*i+c] = static_cast<int16_t>(sumedSampleInt[c]/playingSounds);break;
-        case RTAUDIO_SINT32 : ((int32_t*)outputBuffer)[2*i+c] = static_cast<int32_t>(sumedSampleInt[c]/playingSounds);break;
-        case RTAUDIO_FLOAT32: ((float*)outputBuffer)[2*i+c] = static_cast<float>(sumedSampleFloat[c]/playingSounds);break;
+        case RTAUDIO_SINT8  : ((int8_t*)outputBuffer)[idx]  = (int8_t) (channel->mixInt[c]/divisor); break;
+        case RTAUDIO_SINT16 : ((int16_t*)outputBuffer)[idx] = (int16_t)(channel->mixInt[c]/divisor); break;
+        case RTAUDIO_SINT32 : ((int32_t*)outputBuffer)[idx] = (int32_t)(channel->mixInt[c]/divisor); break;
+        case RTAUDIO_FLOAT32: ((float*)outputBuffer)[idx]   = (float)(channel->mixFloat[c]/divisor); break;
+        default: break;
         }
     }
 #endif
@@ -522,11 +681,11 @@ int32_t SoundPool::audioCallback(void* outputBuffer, void* inputBuffer, unsigned
     Channel* channel = static_cast<Channel*>(userData);
     SoundPool*soundPool = channel->pool;
     std::lock_guard<std::recursive_mutex>_l(soundPool->mLock);
-    for(int i = 0; i < nBufferFrames ; i++)
+    for(unsigned int i = 0; i < nBufferFrames ; i++)
         soundPool->sendOneSample(channel,outputBuffer,i);
     for(int i = soundPool->mStreams.size() - 1; i >= 0 ; i--){
         auto s = soundPool->mStreams.valueAt(i);
-        if(s->playing==false){
+        if((s->playing==false) && (s->paused==false)){   // paused streams stay
             soundPool->mStreams.removeAt(i);
         }
     }

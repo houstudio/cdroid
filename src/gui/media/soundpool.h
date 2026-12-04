@@ -33,12 +33,13 @@ private:
     struct Channel;
     struct Stream;
     int32_t mNextStreamId;
+    int32_t mNextSoundId;      // monotonic: ids must never be reused
     uint32_t mMaxStreams;
     std::recursive_mutex mLock;
     SparseArray<std::shared_ptr<Channel>>mAudioChannels;
     SparseArray<std::shared_ptr<Sound>> mSounds;
     SparseArray<std::shared_ptr<Stream>>mStreams;
-    int32_t readChunk(std::istream&,Sound&s);
+    int32_t readChunk(std::istream&,Sound&s,int depth);
     void sendOneSample(Channel*channel,void*outputBuffer,uint32_t i);
     static int audioCallback(void* outputBuffer, void* inputBuffer, unsigned int nBufferFrames,
                     double streamTime, uint32_t status, void* userData);
